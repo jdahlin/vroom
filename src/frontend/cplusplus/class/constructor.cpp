@@ -951,7 +951,7 @@ analysis_result semantic_analysis::special_member_declarator(
             has_defaults = true;
     }
     if (!m.has_id || m.qualifier || m.aligned ||
-        (m.gnu_flags & (gnu_packed | gnu_used)))
+        (m.gnu_flags & (GnuFlag::packed | GnuFlag::used)))
         return not_supported_because(
             declaration, "class.ctor",
             "a constructor or destructor with a qualified or missing name, "
@@ -1055,7 +1055,8 @@ analysis_result semantic_analysis::special_member_declarator(
                 !entity_table[k].constraint_unsatisfied &&
                 /* [ext:gnu_attributes] [impl.clang] a constructor with
                    clang's enable_if is another than one without */
-                !((entity_table[k].gnu_flags ^ m.gnu_flags) & gnu_enable_if))
+                entity_table[k].gnu_flags.has(GnuFlag::enable_if) ==
+                    m.gnu_flags.has(GnuFlag::enable_if))
                 /* [class.mem]/5, [over.load] */
                 return ill_formed_at_token(m.id,
                                            "a member shall not be declared "
@@ -1103,8 +1104,8 @@ analysis_result semantic_analysis::special_member_declarator(
     if (m.id)
         used(m.id, c);
     /* [ext:gnu_attributes] its symbol's */
-    x.gnu_flags = m.gnu_flags &
-                  (gnu_function_symbol_flags | gnu_enable_if | gnu_unavailable);
+    x.gnu_flags = m.gnu_flags & (gnu_function_symbol_flags |
+                                 GnuFlag::enable_if | GnuFlag::unavailable);
     /* (a condition evaluated per call has no mangled form kept, so the
        constructor's symbol is refused: all of them or none) */
     if (m.enable_if && !enable_ifs_deferred)
@@ -4747,7 +4748,8 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
             added_defaults = true;
     VTRY_SET(r, refuse_unapplied_attributes(n, m.gnu_flags, m.section));
     entity_index c = m.qualifier;
-    if (!c || !m.has_id || m.aligned || (m.gnu_flags & (gnu_packed | gnu_used)))
+    if (!c || !m.has_id || m.aligned ||
+        (m.gnu_flags & (GnuFlag::packed | GnuFlag::used)))
         return not_supported_because(
             n, "dcl.fct.def.general",
             "an out-of-class special member with no class qualifier or name, "
@@ -4809,7 +4811,7 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
                                    "dcl.meaning");
     VTRY_SET(r, constexpr_redeclaration(m.id, e, constexpr_specified));
     VTRY_SET(r, compatible_exceptions(
-                    m.id, e, resolved_exceptions(m.exceptions, type, 0)));
+                    m.id, e, resolved_exceptions(m.exceptions, type, {})));
     /* [basic.def.odr]/1 */
     if (entity_table[e].defined)
         return ill_formed_at_token(m.id,

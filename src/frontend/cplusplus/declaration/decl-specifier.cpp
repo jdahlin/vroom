@@ -1352,7 +1352,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     /* a specifier with no rules yet (an attribute after a class-specifier
        may change the class's layout) before any class is defined */
     trailing_class_alignment = 0;
-    trailing_class_flags = 0;
+    trailing_class_flags = {};
     gnu_attributes vector_attribute;
     bool vector_given = false;
     for (uint32_t i = 0; i < seq.size(); i++) {
@@ -1400,7 +1400,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
             class_specifier_before(seq, i)) {
             gnu_attributes g;
             VTRY(r, gnu_attribute_specifier(c, g));
-            if (!(g.flags & ~(gnu_packed | gnu_visibility_flags)) &&
+            if (!g.flags.without(GnuFlag::packed | gnu_visibility_flags) &&
                 !g.section && !g.abi_tag && !g.mode && !g.vector_bytes) {
                 if (g.aligned > trailing_class_alignment)
                     trailing_class_alignment = static_cast<uint32_t>(g.aligned);

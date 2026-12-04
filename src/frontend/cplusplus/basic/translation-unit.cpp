@@ -626,7 +626,7 @@ analysis_result semantic_analysis::declare(
                 /* [impl.clang] the library function a builtin declares
                    implicitly is noexcept, and a declaration of the
                    library's name without noexcept is of it */
-                bool library = x.gnu_flags & gnu_library_function;
+                bool library = x.gnu_flags.has(GnuFlag::library_function);
                 if (!(x.type == type) &&
                     !(library && differ_in_exceptions(x.type, type)))
                     return not_supported_because(
@@ -661,7 +661,7 @@ analysis_result semantic_analysis::declare(
             function_template_of(prior)) {
             if (entity_index e = entity_table.find_c_linkage(name, kind)) {
                 const entity &x = entity_table[e];
-                bool library = x.gnu_flags & gnu_library_function;
+                bool library = x.gnu_flags.has(GnuFlag::library_function);
                 if (x.type == type ||
                     (library && differ_in_exceptions(x.type, type))) {
                     bool present = false;
@@ -806,7 +806,7 @@ analysis_result semantic_analysis::declare(
         /* [ext:microsoft_declspec] dllimport (ignored on clang's target)
            still makes a declaration without an initializer a
            non-definition */
-        if (((s.gnu_flags & gnu_dllimport) || declarator_dllimport) &&
+        if ((s.gnu_flags.has(GnuFlag::dllimport) || declarator_dllimport) &&
             !initialized)
             definition = false;
         /* [dcl.link]/7: "A declaration directly contained in a
@@ -1059,7 +1059,8 @@ analysis_result semantic_analysis::declare(
              o = entity_table[o].details().next_overload)
             if (same_parameters(type_table, entity_table[o].type.unqualified(),
                                 type.unqualified()) &&
-                !((entity_table[o].gnu_flags ^ s.gnu_flags) & gnu_enable_if))
+                entity_table[o].gnu_flags.has(GnuFlag::enable_if) ==
+                    s.gnu_flags.has(GnuFlag::enable_if))
                 same = o;
         /* a function declared before by a friend declaration only
            ([namespace.memdef]/3), whose name is bound to others */
@@ -1101,7 +1102,7 @@ analysis_result semantic_analysis::declare(
                internal linkage has none */
             for (entity_index o : overloads_of(prior))
                 if (c_language && !s.static_ && !in_unnamed &&
-                    !(s.gnu_flags & gnu_overloadable) &&
+                    !s.gnu_flags.has(GnuFlag::overloadable) &&
                     entity_table[o].c_language_linkage &&
                     entity_table[o].linkage_of_name != linkage::internal)
                     return ill_formed_at_token(id,
@@ -1262,7 +1263,8 @@ analysis_result semantic_analysis::declare(
            a given entity shall agree." */
         if (implied == linkage::internal && !in_unnamed &&
             e.linkage_of_name == linkage::external &&
-            kind == entity_kind::function && (s.gnu_flags & gnu_overloadable)) {
+            kind == entity_kind::function &&
+            s.gnu_flags.has(GnuFlag::overloadable)) {
             /* clang's __attribute__((overloadable)) (glibc _FORTIFY_SOURCE=2):
                a static inline fortify wrapper over an extern C declaration */
         } else if (implied == linkage::internal && !in_unnamed &&
@@ -1732,7 +1734,7 @@ analysis_result semantic_analysis::declare_in_block_with_linkage(
             made.linkage_of_name = linkage::internal;
         /* [dcl.link]/5 */
         if (c_language && !(kind == entity_kind::function &&
-                            (s.gnu_flags & gnu_overloadable)))
+                            s.gnu_flags.has(GnuFlag::overloadable)))
             entity_table.give_c_linkage(target);
         block_declared.append(target);
     }

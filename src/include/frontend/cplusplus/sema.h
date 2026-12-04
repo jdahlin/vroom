@@ -523,122 +523,125 @@ enum class allocation_function : uint8_t {
 
 /* [ext:gnu_attributes] the GNU attributes analysis has rules for, as a
    function's or variable's flags */
-enum gnu_attribute_flag : uint64_t {
-    gnu_noinline = 1,
-    gnu_always_inline = 2,
-    gnu_noreturn = 4,
-    gnu_weak = 8,
-    gnu_used = 16,
-    gnu_section = 32,
-    gnu_aligned = 64,
-    gnu_packed = 128,
+enum class GnuFlag : uint64_t {
+    noinline = 1,
+    always_inline = 2,
+    noreturn = 4,
+    weak = 8,
+    used = 16,
+    section = 32,
+    aligned = 64,
+    packed = 128,
     /* nothrow: no code changes, but clang's function type is noexcept */
-    gnu_nothrow = 256,
+    nothrow = 256,
     /* visibility("default"): explicitly default, which -fvisibility= and
        -fvisibility-inlines-hidden do not change [impl.clang]; (also the
        rule of type_visibility, whose "default" has no effect on members) */
-    gnu_default_visibility = 512,
+    default_visibility = 512,
     /* clang's using_if_exists, on a using-declarator */
-    gnu_using_if_exists = 1024,
+    using_if_exists = 1024,
     /* visibility("hidden"): the symbol is hidden (STV_HIDDEN) */
-    gnu_hidden_visibility = 2048,
+    hidden_visibility = 2048,
     /* abi_tag("tag"): the tag is part of the mangled name ([abi:mangling]
        <abi-tag>); the string-literal is the entity's abi_tag */
-    gnu_abi_tag = 4096,
+    abi_tag = 4096,
     /* clang's exclude_from_explicit_instantiation: an explicit
        instantiation of the class leaves the member out */
-    gnu_exclude_from_explicit_instantiation = 8192,
+    exclude_from_explicit_instantiation = 8192,
     /* [ext:gnu_library_builtins] __builtin_is_constant_evaluated: a
        manifestly constant evaluation's call is true, any other false */
-    gnu_is_constant_evaluated = 16384,
+    is_constant_evaluated = 16384,
     /* [ext:clang_builtin_functions] coroutine handle builtins */
-    gnu_coroutine_builtin = 1u << 29,
+    coroutine_builtin = 1u << 29,
     /* [ext:gnu_library_builtins] a builtin of vcc's C front end
        (__builtin_unreachable, __c11_atomic_thread_fence): lowered to its
        builtin node, no function */
-    gnu_compiler_builtin = 32768,
+    compiler_builtin = 32768,
     /* clang's enable_if with a constant true condition: a function of its
        own, preferred in overload resolution, mangled with
        Ua9enable_ifILb1EE (gnu_attribute_specifier) */
-    gnu_enable_if = 65536,
+    enable_if = 65536,
     /* mode(M): the type of the typedef or variable (gnu_mode_type) */
-    gnu_mode = 131072,
+    mode = 131072,
     /* vector_size(N): the type of the typedef-name or variable */
-    gnu_vector_size = 1u << 30,
+    vector_size = 1u << 30,
     /* [ext:gnu_library_builtins] the C library function a __builtin_NAME
        declares implicitly (library_builtin): a declaration of the library's
        own name, with or without noexcept, is of this function, as clang's
        are */
-    gnu_library_function = 1048576,
+    library_function = 1048576,
     /* clang's __attribute__((overloadable)): allows static inline fortify
        wrappers over extern C declarations (glibc _FORTIFY_SOURCE=2) */
-    gnu_overloadable = 2097152,
+    overloadable = 2097152,
     /* [dcl.attr.nouniqueaddr] [[no_unique_address]] (the standard's, not a
        GCC attribute): a non-static data member that may share its bytes
        with another subobject (entity::no_unique_address) */
-    gnu_no_unique_address = 4194304,
+    no_unique_address = 4194304,
     /* "gnu_inline: This attribute should be used with a function that is
        also declared with the inline keyword ... In C++, this attribute does
        not depend on extern in any way, but it still requires the inline
        keyword to enable its special behavior": the definition is used only
        for inlining, never emitted (glibc's __extern_inline) */
-    gnu_inline_definition = 8388608,
+    inline_definition = 8388608,
     /* "constructor (priority)", "destructor (priority)": the function runs
        before main, or after it returns or exit is called, as an entry of
        .init_array or .fini_array (the priority is gnu_priority) */
-    gnu_constructor = 16777216,
-    gnu_destructor = 33554432,
+    constructor = 16777216,
+    destructor = 33554432,
     /* "cleanup (cleanup_function)": a local variable's function, called
        with its address when it goes out of scope (gnu_cleanup) */
-    gnu_cleanup = 67108864,
+    cleanup = 67108864,
     /* nonnull, with or without argument positions: a null pointer passed
        is not a constant expression (clang), which the evaluator does not
        decide by position: it does not answer for a null argument */
-    gnu_nonnull = 1u << 31,
+    nonnull = 1u << 31,
     /* [ext:microsoft_declspec] __declspec(dllimport): on clang's target
        ignored (a warning) except that a variable it declares without an
        initializer is not a definition, as with extern */
-    gnu_dllimport = 262144,
+    dllimport = 262144,
     /* clang's require_constant_initialization: on a variable with static
        or thread storage duration, constinit's rule ([dcl.constinit]/2) */
-    gnu_require_constant_initialization = 1u << 27,
+    require_constant_initialization = 1u << 27,
     /* clang's unavailable, with or without a message: a use of the function
        or variable is an error, except inside an unavailable function
        (unavailable_use) */
-    gnu_unavailable = 1u << 28,
+    unavailable = 1u << 28,
     /* [impl.clang] diagnose_if(condition, "message", "error" | "warning"):
        a call where the condition holds is diagnosed (diagnose_if_call) */
-    gnu_diagnose_if = 524288,
+    diagnose_if = 524288,
     /* [ext:gnu_attributes] clang's preserve_most and preserve_all: the
        function's definition keeps registers (ast_preserve) */
-    gnu_preserve_most = 1ull << 32,
-    gnu_preserve_all = 1ull << 33,
+    preserve_most = 1ull << 32,
+    preserve_all = 1ull << 33,
 };
+template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
+using GnuFlags = Flags<GnuFlag>;
 /* the GNU attributes of a function's own symbol that analysis carries to
    member functions and function templates */
-const uint64_t gnu_function_symbol_flags =
-    gnu_hidden_visibility | gnu_default_visibility | gnu_abi_tag |
-    gnu_exclude_from_explicit_instantiation | gnu_diagnose_if | gnu_nonnull;
+constexpr GnuFlags gnu_function_symbol_flags =
+    GnuFlag::hidden_visibility | GnuFlag::default_visibility |
+    GnuFlag::abi_tag | GnuFlag::exclude_from_explicit_instantiation |
+    GnuFlag::diagnose_if | GnuFlag::nonnull;
 /* [impl.clang] type_visibility("default") on a class: its virtual table
    and type_info objects are default whatever -fvisibility= says, its members
    keep theirs (libc++abi's _LIBCXXABI_TYPE_VIS).  A class has no use for
    the coroutine builtin's bit, which it shares. */
-const uint64_t gnu_type_visibility_default = gnu_coroutine_builtin;
+constexpr GnuFlags gnu_type_visibility_default = GnuFlag::coroutine_builtin;
 /* visibility("hidden") and visibility("default"), type_visibility("default") */
-const uint64_t gnu_visibility_flags = gnu_hidden_visibility |
-                                      gnu_default_visibility |
-                                      gnu_type_visibility_default;
+constexpr GnuFlags gnu_visibility_flags = GnuFlag::hidden_visibility |
+                                          GnuFlag::default_visibility |
+                                          gnu_type_visibility_default;
 /* the attributes a class template's declaration (not its definition) may
    carry without effect: libc++'s _LIBCPP_HIDE_FROM_ABI on struct */
-const uint64_t gnu_class_template_declaration_flags =
-    gnu_visibility_flags | gnu_exclude_from_explicit_instantiation |
-    gnu_abi_tag;
+constexpr GnuFlags gnu_class_template_declaration_flags =
+    gnu_visibility_flags | GnuFlag::exclude_from_explicit_instantiation |
+    GnuFlag::abi_tag;
 /* noinline, always_inline, noreturn and preserve_most or preserve_all, which
    lowering gives a member function or function template's specialization as a
    non-member's */
-const uint64_t gnu_inline_flags = gnu_noinline | gnu_always_inline |
-                                  gnu_noreturn | gnu_preserve_most |
-                                  gnu_preserve_all;
+constexpr GnuFlags gnu_inline_flags =
+    GnuFlag::noinline | GnuFlag::always_inline | GnuFlag::noreturn |
+    GnuFlag::preserve_most | GnuFlag::preserve_all;
 
 /* [ext:clang_ext_vector_type] ext_vector_type(N) taken where a declaration
    allows it (an alias-declaration, a typedef): N, or the entity of the
@@ -1107,7 +1110,7 @@ struct entity {
        its declarations gave it (gnu_attribute_flag) and a section
        attribute's string-literal, 0 if none; its aligned attribute's
        alignment is alignment */
-    uint64_t gnu_flags = 0;
+    GnuFlags gnu_flags;
     /* ... and an abi_tag attribute's string-literal, 0 if none */
     token_index abi_tag = 0;
     /* a specialization ([temp.spec]): its instantiation record
@@ -3294,14 +3297,14 @@ class semantic_analysis
     bool extraneous_template_headers(SyntaxElement n) const;
     analysis_result explicit_instantiation(ExplicitInstantiation n);
     void explicitly_instantiated_data_members(SyntaxRef n, entity_index c);
-    void apply_instantiation_visibility(entity_index e, uint32_t visibility);
+    void apply_instantiation_visibility(entity_index e, GnuFlags visibility);
     analysis_result explicitly_instantiate_class(SyntaxRef n, entity_index c,
                                                  bool extern_, uint32_t prior,
-                                                 uint32_t visibility = 0);
+                                                 GnuFlags visibility = {});
     analysis_result class_explicit_instantiation(SyntaxRef n, SyntaxRef id,
                                                  bool extern_,
                                                  entity_index qualifier = 0,
-                                                 uint32_t visibility = 0);
+                                                 GnuFlags visibility = {});
     analysis_result member_explicit_instantiation(SyntaxRef n,
                                                   SyntaxRef declaration,
                                                   uint32_t lead, bool extern_,
@@ -3411,7 +3414,7 @@ class semantic_analysis
         bool declares_enumeration = false;
         /* [ext:gnu_attributes] the GNU attributes among the
            decl-specifiers and before them */
-        uint64_t gnu_flags = 0;
+        GnuFlags gnu_flags;
         token_index section = 0, abi_tag = 0;
         uint32_t gnu_priority = 0;
         entity_index gnu_cleanup = 0;
@@ -3515,7 +3518,7 @@ class semantic_analysis
            the declared entity must be a function */
         token_index noreturn_suffix = 0;
         uint64_t alignas_suffix_value = 0;
-        uint64_t gnu_flags = 0;
+        GnuFlags gnu_flags;
         token_index section = 0, abi_tag = 0;
         uint32_t gnu_priority = 0;
         entity_index gnu_cleanup = 0;
@@ -4358,7 +4361,7 @@ class semantic_analysis
        (or a gnu-attribute-specifier-seq) analysis has rules for */
     struct gnu_attributes {
         uint64_t aligned = 0;
-        uint64_t flags = 0;
+        GnuFlags flags;
         token_index section = 0, abi_tag = 0;
         uint32_t priority = 0;
         entity_index cleanup = 0;
@@ -4377,7 +4380,7 @@ class semantic_analysis
     /* a declaration that takes no attributes of the symbol or its layout
        (a friend, a special member, a lambda): one among flags, or a
        section, is refused rather than left out */
-    analysis_result refuse_unapplied_attributes(SyntaxRef at, uint64_t flags,
+    analysis_result refuse_unapplied_attributes(SyntaxRef at, GnuFlags flags,
                                                 token_index section);
     /* the same for the GNU attributes before a declaration */
     analysis_result refuse_unapplied_leading_attributes(SyntaxRef declaration);
@@ -4444,7 +4447,7 @@ class semantic_analysis
        -seq or -list) changes nothing vcc generates */
     bool attributes_without_effect(SyntaxElement n) const;
     /* ... or [[noreturn]], whose GCC flag goes into flags */
-    bool attributes_as_gnu(SyntaxElement n, uint64_t &flags) const;
+    bool attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const;
     bool gnu_attributes_without_effect(SyntaxElement n) const;
     bool attribute_arguments_are_messages(SyntaxElement c) const;
     bool class_head_attributes_without_effect(SyntaxElement c) const;
@@ -4457,7 +4460,7 @@ class semantic_analysis
        it (unsupported if not); the GNU flags they record go into flags */
     analysis_result attributes_appertain(SyntaxElement c,
                                          AttributeSubject subject,
-                                         uint64_t &flags);
+                                         GnuFlags &flags);
     /* [dcl.enum]/1: the attributes c of an enum-head, which nothing
        generated depends on (a layout or symbol attribute is refused) */
     analysis_result enum_head_attributes(SyntaxElement c);
@@ -4479,7 +4482,7 @@ class semantic_analysis
     entity_index declare_builtin(uint32_t name, uint32_t symbol,
                                  qualified_type result,
                                  checked_span<const qualified_type> parameters,
-                                 bool variadic, uint32_t flags,
+                                 bool variadic, GnuFlags flags,
                                  bool non_throwing = false);
     qualified_type builtin_pointer(fundamental_type f, uint32_t pointee_cv);
     qualified_type builtin_scalar(fundamental_type f);
@@ -5837,7 +5840,7 @@ class semantic_analysis
     dynamic_exception_value(SyntaxRef n, owned_array<uint32_t> &types);
     exception_specification
     resolved_exceptions(exception_specification exceptions, qualified_type type,
-                        uint64_t gnu_flags) const;
+                        GnuFlags gnu_flags) const;
     bool same_exceptions(exception_specification a,
                          exception_specification b) const;
     void bind_guide_member_types(SyntaxRef definition, entity_index scope);
@@ -6734,8 +6737,8 @@ class semantic_analysis
                                  qualified_type &type);
     analysis_result
     function_template_attributes(SyntaxRef n, const specified &s,
-                                 const declarator_meaning &m, uint64_t allowed,
-                                 const char *subclause, uint64_t &gnu_flags,
+                                 const declarator_meaning &m, GnuFlags allowed,
+                                 const char *subclause, GnuFlags &gnu_flags,
                                  token_index &abi_tag);
     bool nested_class_awaits(entity_index c, SyntaxRef declaration,
                              uint8_t access);
@@ -7222,7 +7225,7 @@ class semantic_analysis
        class_specifier takes it before the class is laid out */
     uint32_t trailing_class_alignment = 0;
     /* ... and its other attributes (gnu_packed) */
-    uint32_t trailing_class_flags = 0;
+    GnuFlags trailing_class_flags;
     /* the access of the member-declaration analysed (an enumeration's and
        its enumerators' in a class) */
     uint8_t declaration_access = 0;
@@ -7504,7 +7507,7 @@ class semantic_analysis
         bool unusable = false;
         /* a function template: the GNU attributes of its specializations'
            symbols (gnu_function_symbol_flags) and abi_tag */
-        uint64_t gnu_flags = 0;
+        GnuFlags gnu_flags;
         uint32_t enable_if = 0;
         token_index abi_tag = 0;
         /* a function template: its trailing parameters with a default

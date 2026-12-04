@@ -407,7 +407,7 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
             }
             if (only_gnu && !gnu.aligned && !gnu.section && !gnu.priority &&
                 !gnu.cleanup && gnu.flags &&
-                !(gnu.flags & ~gnu_class_template_declaration_flags))
+                !gnu.flags.without(gnu_class_template_declaration_flags))
                 at = 2;
         }
     }

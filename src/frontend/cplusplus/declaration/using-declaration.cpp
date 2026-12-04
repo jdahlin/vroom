@@ -205,7 +205,8 @@ analysis_result semantic_analysis::using_declaration(UsingDeclaration n)
                 if (r != analysis_result::well_formed)
                     return worse(result, r);
             }
-            if ((g.flags & ~(gnu_using_if_exists | gnu_default_visibility)) ||
+            if ((g.flags.without(GnuFlag::using_if_exists |
+                                 GnuFlag::default_visibility)) ||
                 g.aligned || g.section)
                 return worse(result, not_supported_because(
                                          n, "namespace.udecl",
@@ -217,11 +218,13 @@ analysis_result semantic_analysis::using_declaration(UsingDeclaration n)
                 after++;
             if (after < items.size() &&
                 items[after].is(preprocessing_op_or_punc::ELLIPSIS))
-                result = worse(result, using_declarator_pack(
-                                           d, g.flags & gnu_using_if_exists));
+                result = worse(result,
+                               using_declarator_pack(
+                                   d, g.flags.has(GnuFlag::using_if_exists)));
             else
                 result = worse(
-                    result, using_declarator(d, g.flags & gnu_using_if_exists));
+                    result,
+                    using_declarator(d, g.flags.has(GnuFlag::using_if_exists)));
             any = true;
         } else if (d.is(syntax_kind::gnu_attribute_specifier) ||
                    d.is(preprocessing_op_or_punc::ELLIPSIS)) {

@@ -20,6 +20,7 @@
 #include "frontend/cplusplus/optional.h"
 #include "frontend/cplusplus/table-index.h"
 #include "frontend/cplusplus/cplusplus.h"
+#include "frontend/cplusplus/flags.h"
 
 namespace cplusplus
 {
@@ -833,14 +834,17 @@ constexpr AttributeSubjects operator|(AttributeSubject a, AttributeSubject b)
     return AttributeSubjects(a) | AttributeSubjects(b);
 }
 
+/* the GNU attributes analysis has rules for (its flags are in sema.h) */
+enum class GnuFlag : uint64_t;
+
 /* what analysis knows of an attribute by its name: whether it has a rule,
    what it may appertain to, the subclause saying so, and the GNU flag that
-   records it (0: changes nothing vcc generates) */
+   records it (none: changes nothing vcc generates) */
 struct AttributeRule {
     bool known = false;
     AttributeSubjects subjects;
     const char *subclause = "ext.gnu";
-    uint64_t flag = 0;
+    Flags<GnuFlag> flag;
 };
 struct attribute_facts {
     /* [dcl.attr.likelihood]: the attribute-tokens likely and unlikely */

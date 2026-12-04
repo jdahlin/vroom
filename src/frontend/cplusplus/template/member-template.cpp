@@ -227,11 +227,13 @@ analysis_result semantic_analysis::member_function_template(
     if (s.constexpr_ && !s.static_ && !constructor &&
         tokens.files.behavior.edition < standard_edition::cplusplus_14)
         function_cv |= cv_const;
-    uint64_t gnu_flags = 0;
+    GnuFlags gnu_flags;
     token_index abi_tag = 0;
-    VTRY_SET(r, function_template_attributes(
-                    n, s, m, gnu_inline_flags | gnu_enable_if | gnu_unavailable,
-                    "temp.mem", gnu_flags, abi_tag));
+    VTRY_SET(r, function_template_attributes(n, s, m,
+                                             gnu_inline_flags |
+                                                 GnuFlag::enable_if |
+                                                 GnuFlag::unavailable,
+                                             "temp.mem", gnu_flags, abi_tag));
     uint32_t name = tokens.identifier(m.id);
     /* [temp.over]/1: other member function templates of the name are
        overloads; a non-template member of the name too ([temp.mem]/2):

@@ -253,7 +253,7 @@ bool itanium_mangler::unqualified_name(entity_index e, bool as_type)
    and E */
 bool itanium_mangler::enable_if_qualifier(entity_index e)
 {
-    if (!(analysis.entity_table[e].gnu_flags & gnu_enable_if))
+    if (!analysis.entity_table[e].gnu_flags.has(GnuFlag::enable_if))
         return true;
     uint32_t chain = analysis.entity_table[e].details().enable_if;
     if (!chain)

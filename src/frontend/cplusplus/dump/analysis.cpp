@@ -195,7 +195,7 @@ static void dump_declaration_claims(const semantic_analysis &analysis,
            clang (void () __attribute__((noreturn))), which the types here
            do not say */
         if (d.entity && (analysis.entity_table[d.entity].gnu_flags &
-                         (gnu_noreturn | gnu_nothrow)))
+                         (GnuFlag::noreturn | GnuFlag::nothrow)))
             continue;
         const syntax_node &node = tree[d.declaration];
         bool from_macro = false;
@@ -320,7 +320,7 @@ static void dump_type_claims(const semantic_analysis &analysis,
         /* a noreturn function's type (write_declaration_claims) */
         if (x.meaning.entity &&
             (analysis.entity_table[x.meaning.entity].gnu_flags &
-             (gnu_noreturn | gnu_nothrow)))
+             (GnuFlag::noreturn | GnuFlag::nothrow)))
             continue;
         claim.clear();
         qualified_type claimed = x.meaning.type;

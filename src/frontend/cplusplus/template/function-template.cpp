@@ -141,13 +141,13 @@ analysis_result semantic_analysis::function_template_declarator(
  */
 analysis_result semantic_analysis::function_template_attributes(
     SyntaxRef n, const specified &s, const declarator_meaning &m,
-    uint64_t allowed, const char *subclause, uint64_t &gnu_flags,
+    GnuFlags allowed, const char *subclause, GnuFlags &gnu_flags,
     token_index &abi_tag)
 {
     gnu_flags = s.gnu_flags | m.gnu_flags;
     /* [dcl.stc]/1: extern, a storage-class-specifier, names the linkage a
        function template has anyway ([basic.link]/3) */
-    if (s.typedef_ || (gnu_flags & ~(gnu_function_symbol_flags | allowed)) ||
+    if (s.typedef_ || gnu_flags.without(gnu_function_symbol_flags | allowed) ||
         s.aligned || m.aligned || s.section || m.section || m.asm_label ||
         (s.abi_tag && m.abi_tag && s.abi_tag != m.abi_tag))
         return not_supported_because(
@@ -259,11 +259,11 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     if (defines && !defining_class && is_namespace(outer))
         definition_checks(n, tail[1], tail[2 + trailing], first,
                           static_cast<uint32_t>(parameters.size()));
-    uint64_t gnu_flags = 0;
+    GnuFlags gnu_flags;
     token_index abi_tag = 0;
-    VTRY_SET(r, function_template_attributes(n, s, m,
-                                             gnu_inline_flags | gnu_enable_if,
-                                             "temp.fct", gnu_flags, abi_tag));
+    VTRY_SET(r, function_template_attributes(
+                    n, s, m, gnu_inline_flags | GnuFlag::enable_if, "temp.fct",
+                    gnu_flags, abi_tag));
     /* [dcl.fct.default]/4: the trailing parameters with a default
        argument */
     uint32_t defaults = 0;
@@ -407,7 +407,8 @@ semantic_analysis::function_template_definition(SyntaxRef n,
         /* [ext:gnu_attributes] [impl.clang] one with clang's enable_if is
            another template than one without */
         bool same =
-            !((f.gnu_flags ^ gnu_flags) & gnu_enable_if) &&
+            f.gnu_flags.has(GnuFlag::enable_if) ==
+                gnu_flags.has(GnuFlag::enable_if) &&
             equivalent_template(f, n, first,
                                 static_cast<uint32_t>(parameters.size()), type);
         /* [namespace.udecl]/13: one a using-declaration introduced joins

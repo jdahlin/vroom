@@ -573,7 +573,7 @@ const char *class_layout::data_member(entity &m)
         member_size = analysis.pointer_size();
         member_alignment = member_size;
     }
-    if (m.gnu_flags & gnu_packed)
+    if (m.gnu_flags.has(GnuFlag::packed))
         member_alignment = 1;
     if (m.details().alignment > member_alignment)
         member_alignment = m.details().alignment;
@@ -582,7 +582,7 @@ const char *class_layout::data_member(entity &m)
     uint32_t cap = table[c].details().max_field_alignment;
     if (cap && member_alignment > cap) {
         member_alignment = cap;
-        m.gnu_flags |= gnu_packed;
+        m.gnu_flags |= GnuFlag::packed;
         m.set(&entity_details::alignment, 0);
         if (cap > 1)
             m.set(&entity_details::alignment, cap);
@@ -639,7 +639,7 @@ const char *class_layout::allocation_of_members()
     /* [ext:gnu_attributes] a packed class's members have no padding; with
        a base or a virtual table pointer clang packs them too, in rules this
        does not follow yet */
-    if ((x.gnu_flags & gnu_packed) &&
+    if (x.gnu_flags.has(GnuFlag::packed) &&
         (x.details().base_count || x.details().virtual_base_count ||
          x.details().dynamic))
         return "ext.gnu";
@@ -673,7 +673,7 @@ const char *class_layout::allocation_of_members()
                 return "cpp.pragma";
             /* a packed bit-field starts at the next bit whatever its
                type's alignment */
-            if ((m.gnu_flags | x.gnu_flags) & gnu_packed) {
+            if ((m.gnu_flags | x.gnu_flags).has(GnuFlag::packed)) {
                 /* (a zero-width one aligns to its type: not followed) */
                 if (!m.details().bit_width)
                     return "ext.gnu";

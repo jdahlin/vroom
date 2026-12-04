@@ -1023,14 +1023,14 @@ uint32_t c_lowering::call(const semantic_node &n)
             named = node(named).a;
         if (node(named).kind == semantic_kind::entity &&
             (analysis.entity_table[node(named).entity_a()].gnu_flags &
-             gnu_is_constant_evaluated))
+             GnuFlag::is_constant_evaluated))
             return cc::ast_builder_integer(
                 c,
                 ast_unqualified_type(type(record(function_type).operand, n.at)),
                 0);
         if (node(named).kind == semantic_kind::entity &&
             (analysis.entity_table[node(named).entity_a()].gnu_flags &
-             gnu_coroutine_builtin)) {
+             GnuFlag::coroutine_builtin)) {
             checked_span<const uint32_t> items =
                 analysis.semantics.items(n.first);
             uint32_t seq = 0;
@@ -1116,7 +1116,7 @@ uint32_t c_lowering::call(const semantic_node &n)
            the library's ::sqrt) is another entity and is called. */
         if (node(named).kind == semantic_kind::entity && n.count == 1 &&
             (analysis.entity_table[node(named).entity_a()].gnu_flags &
-             gnu_library_function)) {
+             GnuFlag::library_function)) {
             owned_buffer fn_name;
             spelling(node(named).entity_a(), fn_name);
             checked_span<const uint32_t> items =
@@ -1163,7 +1163,7 @@ uint32_t c_lowering::call(const semantic_node &n)
         }
         if (node(named).kind == semantic_kind::entity &&
             (analysis.entity_table[node(named).entity_a()].gnu_flags &
-             gnu_compiler_builtin))
+             GnuFlag::compiler_builtin))
         /* [ext:gnu_library_builtins] no function: the C front end's
                builtin node, made below */
         {

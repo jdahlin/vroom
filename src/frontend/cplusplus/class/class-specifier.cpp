@@ -172,7 +172,7 @@ analysis_result semantic_analysis::anonymous_union_member(entity_index c,
             "a namespace-scope anonymous union that is not static");
     if (s.typedef_ || (s.static_ && !in_namespace) || s.extern_ || s.mutable_ ||
         s.inline_ || s.constexpr_ || (s.type.cv() & ~cv_const) || s.aligned ||
-        (s.gnu_flags & ~gnu_default_visibility) ||
+        s.gnu_flags.without(GnuFlag::default_visibility) ||
         record.kind != type_kind::class_type)
         return not_supported_because(
             n, "class.union.anon",
@@ -416,9 +416,9 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
        class's alignment: its own, before the name or after the closing
        brace */
     if (gnu.section || gnu.priority || gnu.cleanup ||
-        (gnu.flags & ~(gnu_visibility_flags | gnu_abi_tag |
-                       gnu_exclude_from_explicit_instantiation | gnu_packed |
-                       gnu_dllimport)))
+        gnu.flags.without(gnu_visibility_flags | GnuFlag::abi_tag |
+                          GnuFlag::exclude_from_explicit_instantiation |
+                          GnuFlag::packed | GnuFlag::dllimport))
         return not_supported_because(
             n, "ext.gnu",
             "a class-head attribute other than the handled ones, such as "
@@ -868,7 +868,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     entity_table[c].set(&entity_details::max_field_alignment, packing);
     entity_table[c].gnu_flags |= trailing_class_flags;
     trailing_class_alignment = 0;
-    trailing_class_flags = 0;
+    trailing_class_flags = {};
     if (gnu.aligned > entity_table[c].details().requested_alignment)
         entity_table[c].set(&entity_details::requested_alignment,
                             static_cast<uint32_t>(gnu.aligned));
@@ -1349,7 +1349,7 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
        changes what vcc generates (class_head_attributes_without_effect) */
     auto e = n;
     uint32_t at = 1;
-    uint64_t visibility = 0;
+    GnuFlags visibility;
     if (e.size() > 2 && class_head_attributes_without_effect(e[1])) {
         at = 2;
     } else if (e.size() > 2 && e[1].is(syntax_kind::gnu_attribute_specifier)) {
@@ -1370,7 +1370,8 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
             flagless || (name.size() == 19 &&
                          !memcmp(name.data(), "__type_visibility__", 19));
         if (!gnu.aligned && !gnu.section && !gnu.priority && !gnu.cleanup &&
-            (gnu.flags || flagless) && !(gnu.flags & ~gnu_visibility_flags)) {
+            (gnu.flags || flagless) &&
+            !gnu.flags.without(gnu_visibility_flags)) {
             at = 2;
             visibility = gnu.flags;
         }
@@ -1380,7 +1381,7 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
         if (trivial_abi)
             entity_table[k].trivial_abi_attribute = true;
         if (visibility) {
-            entity_table[k].gnu_flags &= ~gnu_visibility_flags;
+            entity_table[k].gnu_flags -= gnu_visibility_flags;
             entity_table[k].gnu_flags |= visibility;
         }
     };
@@ -3062,7 +3063,7 @@ analysis_result semantic_analysis::member_declarator(
             "a member declaration without a type specifier");
     if (s.typedef_) {
         if (s.static_ || s.inline_ || s.constexpr_ || s.virtual_ ||
-            ((s.gnu_flags | m.gnu_flags) & ~gnu_default_visibility) ||
+            (s.gnu_flags | m.gnu_flags).without(GnuFlag::default_visibility) ||
             m.section)
             return not_supported_because(declaration, "dcl.typedef",
                                          "a member typedef with a specifier "
@@ -3164,34 +3165,33 @@ analysis_result semantic_analysis::member_declarator(
                                    "in the declaration of a non-static "
                                    "member function",
                                    "dcl.fct.spec");
-    if ((is_function && (m.aligned || (m.gnu_flags & gnu_packed))) ||
-        (!is_function && (m.gnu_flags & gnu_used)))
+    if ((is_function && (m.aligned || m.gnu_flags.has(GnuFlag::packed))) ||
+        (!is_function && m.gnu_flags.has(GnuFlag::used)))
         return not_supported_because(
             declaration, "ext.gnu",
             "a member function with aligned or packed, or a member with used");
     /* a member's symbol attributes (a member function's weak and section,
        a static data member's, a data member's function attributes) are not
        analysed yet; on a non-static data member they are GCC's error */
-    uint32_t static_member_symbol_flags =
-        gnu_visibility_flags | gnu_abi_tag |
-        gnu_exclude_from_explicit_instantiation;
+    GnuFlags static_member_symbol_flags =
+        gnu_visibility_flags | GnuFlag::abi_tag |
+        GnuFlag::exclude_from_explicit_instantiation;
     /* (a static data member's require_constant_initialization asks for a
        diagnostic of its definition's initializer, which changes nothing
        generated) */
-    uint32_t unhandled =
-        gnu_weak | gnu_mode | gnu_constructor | gnu_destructor | gnu_cleanup;
+    GnuFlags unhandled = GnuFlag::weak | GnuFlag::mode | GnuFlag::constructor |
+                         GnuFlag::destructor | GnuFlag::cleanup;
     if (is_function || !is_static)
-        unhandled |= gnu_require_constant_initialization;
+        unhandled |= GnuFlag::require_constant_initialization;
     /* (a member function's section is its definition's: abseil's
        LowLevelAlloc::Alloc) */
     if (!is_function)
-        unhandled |= gnu_section;
-    if ((m.gnu_flags & unhandled) ||
-        (!is_function && !is_static &&
-         (m.gnu_flags & (gnu_inline_flags | gnu_function_symbol_flags))) ||
+        unhandled |= GnuFlag::section;
+    GnuFlags function_flags = gnu_inline_flags | gnu_function_symbol_flags;
+    if (m.gnu_flags.any(unhandled) ||
+        (!is_function && !is_static && m.gnu_flags.any(function_flags)) ||
         (!is_function && is_static &&
-         (m.gnu_flags & ((gnu_inline_flags | gnu_function_symbol_flags) &
-                         ~static_member_symbol_flags))))
+         m.gnu_flags.any(function_flags.without(static_member_symbol_flags))))
         return not_supported_because(declaration, "ext.gnu",
                                      "a member with a GNU symbol or function "
                                      "attribute that is not handled");
@@ -3282,7 +3282,8 @@ analysis_result semantic_analysis::member_declarator(
                 continue;
             /* [ext:gnu_attributes] [impl.clang] a function with clang's
                enable_if is another than one without */
-            if ((x.gnu_flags ^ m.gnu_flags) & gnu_enable_if)
+            if (x.gnu_flags.has(GnuFlag::enable_if) !=
+                m.gnu_flags.has(GnuFlag::enable_if))
                 continue;
             /* conversion functions to different types have different
                names ([class.conv.fct]/1), here one */
@@ -3434,10 +3435,10 @@ analysis_result semantic_analysis::member_declarator(
         /* [ext:gnu_attributes] its symbol's */
         entity_table[e].gnu_flags |=
             m.gnu_flags & (gnu_function_symbol_flags | gnu_inline_flags |
-                           gnu_enable_if | gnu_used);
+                           GnuFlag::enable_if | GnuFlag::used);
         entity_table[e].abi_tag = m.abi_tag;
         if (m.section) {
-            entity_table[e].gnu_flags |= gnu_section;
+            entity_table[e].gnu_flags |= GnuFlag::section;
             entity_table[e].set(&entity_details::section, m.section);
         }
         if (m.enable_if)
@@ -3692,11 +3693,11 @@ analysis_result semantic_analysis::member_declarator(
         if (named > entity_table[e].details().alignment)
             entity_table[e].set(&entity_details::alignment, named);
         entity_table[e].gnu_flags =
-            (m.gnu_flags | entity_table[c].gnu_flags) & gnu_packed;
+            (m.gnu_flags | entity_table[c].gnu_flags) & GnuFlag::packed;
         /* [dcl.attr.nouniqueaddr]/2: the declaration's or the
            declarator's */
         entity_table[e].no_unique_address =
-            ((s.gnu_flags | m.gnu_flags) & gnu_no_unique_address) != 0;
+            (s.gnu_flags | m.gnu_flags).has(GnuFlag::no_unique_address);
     }
     entity_table[e].linkage_of_name = entity_table[c].linkage_of_name;
     entity_table[e].access = access;
@@ -4399,7 +4400,7 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
         x.value = value.value;
     }
     x.definition = value.node;
-    if (constexpr_reference && !(x.gnu_flags & gnu_weak)) {
+    if (constexpr_reference && !x.gnu_flags.has(GnuFlag::weak)) {
         uint32_t bound = value.node;
         if (bound && semantics[bound].kind == semantic_kind::bind_reference)
             bound = semantics[bound].a;

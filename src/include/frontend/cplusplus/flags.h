@@ -51,6 +51,16 @@ template <typename E> class Flags
     {
         return Flags(static_cast<Bits>(a.bits & b.bits));
     }
+    /* the set without f */
+    constexpr Flags without(Flags f) const
+    {
+        return Flags(static_cast<Bits>(bits & ~f.bits));
+    }
+    constexpr Flags &operator-=(Flags f)
+    {
+        bits = static_cast<Bits>(bits & ~f.bits);
+        return *this;
+    }
     constexpr Flags &operator|=(Flags f)
     {
         bits = static_cast<Bits>(bits | f.bits);

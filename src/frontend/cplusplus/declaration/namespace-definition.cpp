@@ -315,7 +315,7 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
     owned_array<component> components;
     bool inline_next = false;
     bool body = false;
-    uint64_t namespace_visibility = 0;
+    GnuFlags namespace_visibility;
     /* the tokens before the '{': inline, namespace, the names and ::, and
        those of an enclosing-namespace-specifier */
     owned_array<SyntaxElement> head;
@@ -332,7 +332,7 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
             /* (visibility: its members' [impl.clang]) */
             gnu_attributes g;
             VTRY(r, gnu_attribute_specifier(c, g));
-            if ((g.flags & ~gnu_visibility_flags) || g.aligned || g.section)
+            if (g.flags.without(gnu_visibility_flags) || g.aligned || g.section)
                 return not_supported_because(
                     n, "dcl.attr",
                     "a GNU attribute on a namespace that has an effect");
@@ -464,7 +464,7 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
         scope = e;
     }
     if (namespace_visibility) {
-        entity_table[scope].gnu_flags &= ~gnu_visibility_flags;
+        entity_table[scope].gnu_flags -= gnu_visibility_flags;
         entity_table[scope].gnu_flags |= namespace_visibility;
     }
     scoped_value in_namespace(current_scope, scope);

@@ -838,7 +838,8 @@ semantic_analysis::alias_type(AliasDeclaration n, bool may_define)
         } else {
             VTRY(r, gnu_attribute_specifier(n[2], g));
         }
-        if ((g.flags & ~(gnu_mode | gnu_vector_size)) || g.section || g.abi_tag)
+        if (g.flags.without(GnuFlag::mode | GnuFlag::vector_size) ||
+            g.section || g.abi_tag)
             return not_supported_because(
                 n, "dcl.attr",
                 "a __declspec or attribute before a using alias");
@@ -1140,7 +1141,7 @@ bool semantic_analysis::same_abi_tag(token_index a, token_index b) const
    [[nodiscard]] before libc++'s functions */
 bool semantic_analysis::gnu_or_without_effect(SyntaxRef n) const
 {
-    uint64_t flags = 0;
+    GnuFlags flags;
     if (n.is(syntax_kind::attribute_specifier))
         return attributes_as_gnu(n, flags);
     if (!n.is(syntax_kind::attribute_specifier_seq))
@@ -2040,9 +2041,9 @@ analysis_result semantic_analysis::declare_with_initializer(
     uint64_t aligned = m.aligned;
     if (s.aligned > aligned)
         aligned = s.aligned;
-    uint64_t gnu_flags =
-        (m.gnu_flags | s.gnu_flags) &
-        ~(gnu_aligned | gnu_packed | gnu_mode | gnu_vector_size);
+    GnuFlags gnu_flags = (m.gnu_flags | s.gnu_flags)
+                             .without(GnuFlag::aligned | GnuFlag::packed |
+                                      GnuFlag::mode | GnuFlag::vector_size);
     if (m.mode) {
         /* mode: the type of a typedef-name or of a variable */
         if (m.qualifier || m.qualified_namespace)
@@ -2110,23 +2111,23 @@ analysis_result semantic_analysis::declare_with_initializer(
        abi_tag and visibility: checked against the member below; and
        exclude_from_explicit_instantiation and noinline, which only mark
        the member) */
-    uint64_t others =
-        gnu_flags & ~(gnu_abi_tag | gnu_visibility_flags | gnu_always_inline |
-                      gnu_exclude_from_explicit_instantiation | gnu_noinline |
-                      gnu_preserve_most | gnu_preserve_all |
-                      /* [dcl.attr.noreturn]/1: repeated from the member's
-                         first declaration */
-                      gnu_noreturn);
+    GnuFlags others = gnu_flags.without(
+        GnuFlag::abi_tag | gnu_visibility_flags | GnuFlag::always_inline |
+        GnuFlag::exclude_from_explicit_instantiation | GnuFlag::noinline |
+        GnuFlag::preserve_most | GnuFlag::preserve_all |
+        /* [dcl.attr.noreturn]/1: repeated from the member's first
+           declaration */
+        GnuFlag::noreturn);
     /* (a static data member defined outside its class takes its section
        and used there) */
-    uint64_t qualified_others = others;
+    GnuFlags qualified_others = others;
     if (!is_function_type && !s.typedef_ && m.qualifier)
-        qualified_others &=
-            ~(gnu_section | gnu_used | gnu_require_constant_initialization);
+        qualified_others -= GnuFlag::section | GnuFlag::used |
+                            GnuFlag::require_constant_initialization;
     /* (noreturn repeated on a member function's definition:
        partition_alloc's [[noreturn]] void C::f()) */
     if (is_function_type && m.qualifier)
-        qualified_others &= ~static_cast<uint64_t>(gnu_noreturn);
+        qualified_others -= GnuFlag::noreturn;
     /* [dcl.align]/6: the defining declaration of a variable may have an
        alignment its other declarations have not (partition_alloc's static
        member); [ext:gnu_attributes] visibility on the definition of a
@@ -2135,20 +2136,21 @@ analysis_result semantic_analysis::declare_with_initializer(
     /* (weak on a namespace's or a class's member function definition:
        abseil's ABSL_ATTRIBUTE_WEAK StatusBuilder& StatusBuilder::SetCode) */
     if (is_function_type && (m.qualified_namespace || m.qualifier))
-        qualified_others &= ~static_cast<uint64_t>(gnu_weak);
-    uint64_t qualified_ns_allowed = 0;
+        qualified_others -= GnuFlag::weak;
+    GnuFlags qualified_ns_allowed;
     if (defines_variable)
         qualified_ns_allowed = gnu_visibility_flags;
     else if (is_function_type)
         /* (noreturn repeated on the definition of a namespace's function:
            llvm-objdump's [[noreturn]] void objdump::reportError,
            [dcl.attr.noreturn]/1) */
-        qualified_ns_allowed = gnu_visibility_flags | gnu_noinline |
-                               gnu_always_inline | gnu_weak | gnu_noreturn;
+        qualified_ns_allowed = gnu_visibility_flags | GnuFlag::noinline |
+                               GnuFlag::always_inline | GnuFlag::weak |
+                               GnuFlag::noreturn;
     if ((aligned && (s.typedef_ || is_function_type)) ||
         ((qualified_others || (aligned && !defines_variable)) &&
          (m.qualifier || m.qualified_namespace)) ||
-        (m.qualified_namespace && (gnu_flags & ~qualified_ns_allowed)))
+        (m.qualified_namespace && gnu_flags.without(qualified_ns_allowed)))
         return not_supported_because(
             declaration, "ext.gnu",
             "a GNU attribute on this typedef, function or qualified name");
@@ -2188,8 +2190,9 @@ analysis_result semantic_analysis::declare_with_initializer(
            member's (V8's ALWAYS_INLINE) */
         if (redeclared == analysis_result::well_formed && last_declared)
             entity_table[last_declared].gnu_flags |=
-                gnu_flags & (gnu_noinline | gnu_always_inline |
-                             gnu_preserve_most | gnu_preserve_all | gnu_weak);
+                gnu_flags & (GnuFlag::noinline | GnuFlag::always_inline |
+                             GnuFlag::preserve_most | GnuFlag::preserve_all |
+                             GnuFlag::weak);
         if (redeclared != analysis_result::well_formed ||
             !added_member_defaults || !last_declared)
             return redeclared;
@@ -2251,7 +2254,7 @@ analysis_result semantic_analysis::declare_with_initializer(
         return ill_formed_at_token(m.noreturn_suffix,
                                    "noreturn applies to a function only",
                                    "dcl.attr.noreturn");
-    if ((gnu_flags & gnu_noreturn) && kind != entity_kind::function)
+    if (gnu_flags.has(GnuFlag::noreturn) && kind != entity_kind::function)
         return not_supported_because(declaration, "ext.gnu",
                                      "noreturn on something not a function");
     /* [ext:gnu_attributes] require_constant_initialization: on a variable
@@ -2259,7 +2262,7 @@ analysis_result semantic_analysis::declare_with_initializer(
        global variables"), the declarator's own definition or a static data
        member's (LLVM's options structs' Default) */
     bool require_constant_initialization =
-        (gnu_flags & gnu_require_constant_initialization) != 0;
+        gnu_flags.has(GnuFlag::require_constant_initialization);
     if (require_constant_initialization &&
         (kind != entity_kind::variable || m.qualified_namespace ||
          !(is_namespace(current_scope) || function_state.active) ||
@@ -2427,7 +2430,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     } else {
         qualified_declarator = m.qualified_namespace;
         qualified_scope = m.namespace_qualifier;
-        declarator_dllimport = (m.gnu_flags & gnu_dllimport) != 0;
+        declarator_dllimport = m.gnu_flags.has(GnuFlag::dllimport);
         declarator_constinit = require_constant_initialization;
         r = declare(declaration, m.id, kind, type, s, m.exceptions, definition,
                     initialized, declared_entity);
@@ -2502,7 +2505,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     if (r == analysis_result::well_formed)
         set_typedef_alignment(declared_entity, typedef_alignment);
     if (r == analysis_result::well_formed && gnu_priority && !s.typedef_ &&
-        !(gnu_flags & (gnu_constructor | gnu_destructor))) {
+        !(gnu_flags & (GnuFlag::constructor | GnuFlag::destructor))) {
         /* [ext:gnu_attributes] init_priority(N): "the order of dynamic
            initialization of namespace-scope objects" (GCC, Attribute
            Syntax); on a static data member or a local variable not
@@ -2529,11 +2532,11 @@ analysis_result semantic_analysis::declare_with_initializer(
            a particular section"; on a variable of automatic storage
            duration it is an error (clang: "'section' attribute only
            applies to functions, global variables ...") */
-        if ((gnu_flags & gnu_section) && x.automatic)
+        if (gnu_flags.has(GnuFlag::section) && x.automatic)
             return not_supported_because(
                 declaration, "ext.gnu",
                 "a section attribute on an automatic variable");
-        if ((gnu_flags & (gnu_abi_tag | gnu_hidden_visibility)) &&
+        if ((gnu_flags & (GnuFlag::abi_tag | GnuFlag::hidden_visibility)) &&
             (x.automatic ||
              (x.abi_tag && abi_tag && !same_abi_tag(x.abi_tag, abi_tag)) ||
              (m.qualifier && abi_tag != 0 && x.abi_tag == 0)))
@@ -2547,13 +2550,14 @@ analysis_result semantic_analysis::declare_with_initializer(
            destruction of its own (the function runs, then C++'s
            destructor: not analysed) and whose cleanup function takes one
            parameter, a pointer */
-        if ((gnu_flags & (gnu_constructor | gnu_destructor)) &&
+        if ((gnu_flags & (GnuFlag::constructor | GnuFlag::destructor)) &&
             (x.kind != entity_kind::function ||
-             ((gnu_flags & gnu_constructor) && (gnu_flags & gnu_destructor))))
+             (gnu_flags.has(GnuFlag::constructor) &&
+              gnu_flags.has(GnuFlag::destructor))))
             return not_supported_because(declaration, "ext.gnu",
                                          "a constructor or destructor "
                                          "attribute not alone on a function");
-        if (gnu_flags & gnu_cleanup) {
+        if (gnu_flags.has(GnuFlag::cleanup)) {
             entity_index k = element_class(x.type);
             if (x.kind != entity_kind::variable || !x.automatic ||
                 (k && !trivial_class(k)) ||
@@ -2567,7 +2571,7 @@ analysis_result semantic_analysis::declare_with_initializer(
         uint32_t enable_if = enable_if_joined(s.enable_if, m.enable_if);
         if (enable_if)
             x.set(&entity_details::enable_if, enable_if);
-        if (gnu_flags & (gnu_constructor | gnu_destructor))
+        if (gnu_flags & (GnuFlag::constructor | GnuFlag::destructor))
             x.set(&entity_details::gnu_priority, gnu_priority);
         if (section)
             x.set(&entity_details::section, section);
@@ -2577,7 +2581,7 @@ analysis_result semantic_analysis::declare_with_initializer(
             x.set(&entity_details::alignment, static_cast<uint32_t>(aligned));
         if (object_alignment > x.details().alignment)
             x.set(&entity_details::alignment, object_alignment);
-        if (gnu_flags & gnu_diagnose_if)
+        if (gnu_flags.has(GnuFlag::diagnose_if))
             diagnose_if_declared(declaration, declared_entity);
     }
     /* [ext:clang_c11_thread_local] _Thread_local: a variable of thread
@@ -2664,7 +2668,8 @@ analysis_result semantic_analysis::declare_with_initializer(
        ([dcl.link]/6: a later declaration without one keeps it) */
     if (r == analysis_result::well_formed && c_language && !at_block_scope() &&
         (kind == entity_kind::function || kind == entity_kind::variable) &&
-        !(kind == entity_kind::function && (s.gnu_flags & gnu_overloadable)) &&
+        !(kind == entity_kind::function &&
+          s.gnu_flags.has(GnuFlag::overloadable)) &&
         entity_table[declared_entity].linkage_of_name != linkage::internal)
         entity_table.give_c_linkage(declared_entity);
     if (r == analysis_result::well_formed && kind == entity_kind::variable &&
@@ -3105,7 +3110,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     /* [impl.clang] a weak variable's initializer "is not considered
        constant because it may be different at runtime" ([ext:gnu_attributes]
        weak): not usable in constant expressions */
-    if (e.gnu_flags & gnu_weak)
+    if (e.gnu_flags.has(GnuFlag::weak))
         integral_const = false;
     if (s.constexpr_ || integral_const) {
         e.usable = value.evaluation;
@@ -3118,7 +3123,7 @@ analysis_result semantic_analysis::declare_with_initializer(
        object's address is a permitted result) */
     if ((record.kind == type_kind::lvalue_reference ||
          record.kind == type_kind::rvalue_reference) &&
-        !(e.gnu_flags & gnu_weak)) {
+        !e.gnu_flags.has(GnuFlag::weak)) {
         uint32_t bound = value.node;
         if (bound && semantics[bound].kind == semantic_kind::bind_reference)
             bound = semantics[bound].a;

@@ -1860,7 +1860,7 @@ analysis_result semantic_analysis::declarator(SyntaxRef declaration,
                    attributes appertain to the entity declared;
                    [dcl.attr.noreturn]/1 noreturn to a function (GCC's
                    noreturn flag says the same) */
-                uint64_t flags = 0;
+                GnuFlags flags;
                 /* clang: "'fallthrough' attribute cannot be applied to a
                    declaration" */
                 if (token_index t = statement_only_attribute(c.first_token(),
@@ -1944,7 +1944,7 @@ void semantic_analysis::implicitly_non_throwing(declarator_meaning &m,
                         m.allocation == allocation_function::delete_array;
     if (f.kind == type_kind::function &&
         m.exceptions.allows == exception_allowance::implicit &&
-        (deallocation || m.destructor || (m.gnu_flags & gnu_nothrow)))
+        (deallocation || m.destructor || m.gnu_flags.has(GnuFlag::nothrow)))
         m.exceptions.allows = exception_allowance::none;
     if (f.kind == type_kind::function && !f.non_throwing &&
         !m.exceptions.written && (deallocation || m.destructor) &&

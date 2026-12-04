@@ -652,14 +652,14 @@ semantic_analysis::exception_type(const exception_specification &allowed,
 exception_specification
 semantic_analysis::resolved_exceptions(exception_specification exceptions,
                                        qualified_type type,
-                                       uint64_t gnu_flags) const
+                                       GnuFlags gnu_flags) const
 {
     if (exceptions.allows != exception_allowance::implicit)
         return exceptions;
     const struct type &f = type_table[type.unqualified()];
     exceptions.allows = exception_allowance::all;
     if ((f.kind == type_kind::function && f.non_throwing) ||
-        (gnu_flags & gnu_nothrow))
+        gnu_flags.has(GnuFlag::nothrow))
         exceptions.allows = exception_allowance::none;
     return exceptions;
 }
