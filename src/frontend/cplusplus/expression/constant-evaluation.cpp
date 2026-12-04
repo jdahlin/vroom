@@ -1239,8 +1239,8 @@ bool semantic_analysis::has_mutable_subobject(qualified_type type) const
     if (type_table[object.unqualified()].kind != type_kind::class_type)
         return false;
     const entity &k = entity_table[type_table[object.unqualified()].entity];
-    for (uint32_t i = 0; i < k.member_count; i++) {
-        const entity &m = entity_table[class_members[k.first_member + i]];
+    for (entity_index member_index : members_of(k)) {
+        const entity &m = entity_table[member_index];
         if (m.mutable_member || has_mutable_subobject(m.type))
             return true;
     }
@@ -1253,8 +1253,8 @@ bool semantic_analysis::has_mutable_subobject(qualified_type type) const
 bool semantic_analysis::has_default_member_initializer(entity_index c) const
 {
     const entity &k = entity_table[c];
-    for (uint32_t i = 0; i < k.member_count; i++) {
-        const entity &m = entity_table[class_members[k.first_member + i]];
+    for (entity_index member_index : members_of(k)) {
+        const entity &m = entity_table[member_index];
         if (m.details().default_initializer)
             return true;
         const struct type *t = &type_table[m.type.unqualified()];
@@ -1273,8 +1273,8 @@ bool semantic_analysis::has_default_member_initializer(entity_index c) const
 bool semantic_analysis::default_initializers_name_nothing(entity_index c) const
 {
     const entity &k = entity_table[c];
-    for (uint32_t i = 0; i < k.member_count; i++) {
-        const entity &m = entity_table[class_members[k.first_member + i]];
+    for (entity_index member_index : members_of(k)) {
+        const entity &m = entity_table[member_index];
         if (m.details().default_initializer &&
             !initializer_names_nothing(m.details().default_initializer))
             return false;
@@ -1665,8 +1665,8 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
     if (c_entity) {
         listed = 0;
         const entity &x = entity_table[c_entity];
-        for (uint32_t i = 0; i < x.member_count; i++)
-            if (initializer_member(class_members[x.first_member + i]))
+        for (entity_index member : members_of(x))
+            if (initializer_member(member))
                 listed++;
     }
     /* a list that has an item for each member, the unnamed bit-fields
@@ -3349,8 +3349,8 @@ semantic_analysis::derived_object_place(const constant_evaluation &state,
             !whole.value.designator)
             return CONST_UNKNOWN;
         const entity &held = entity_table[whole.value.designator];
-        for (uint32_t i = 0; i < held.member_count; i++)
-            if (class_members[held.first_member + i] == base)
+        for (entity_index member_index : members_of(held))
+            if (member_index == base)
                 return CONST_UNKNOWN;
         return CONST_NOT_CONSTANT_NOTE(rule_note::cast_dynamic_type);
     }
@@ -6046,9 +6046,8 @@ constness semantic_analysis::evaluate_invocation(
        location builtin were folded at the wrong place */
     if (e.implicit && e.enclosing) {
         const entity &k = entity_table[e.enclosing];
-        for (uint32_t i = 0; i < k.member_count; i++)
-            if (entity_table[class_members[k.first_member + i]]
-                    .initializer_located)
+        for (entity_index member_index : members_of(k))
+            if (entity_table[member_index].initializer_located)
                 return CONST_UNKNOWN;
     }
     /* analysing a postponed body makes entities, which moves entity_table:
@@ -6220,10 +6219,8 @@ bool semantic_analysis::bases_construct_nothing(entity_index c) const
         if (x.details().constructor_template ||
             x.details().constructor_templates)
             return false;
-        for (uint32_t i = 0; i < x.member_count; i++)
-            if (entity_table[class_members[x.first_member + i]]
-                    .details()
-                    .default_initializer)
+        for (entity_index member : members_of(x))
+            if (entity_table[member].details().default_initializer)
                 return false;
         bool provided = false;
         for (entity_index f = x.details().first_constructor; f;

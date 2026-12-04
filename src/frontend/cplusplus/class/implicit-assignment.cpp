@@ -473,9 +473,8 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
         bool ambiguous = false;
         bool member = false;
         const entity &derived = entity_table[c];
-        for (uint32_t i = 0; i < derived.member_count; i++) {
-            const entity &m =
-                entity_table[class_members[derived.first_member + i]];
+        for (entity_index member_index : members_of(derived)) {
+            const entity &m = entity_table[member_index];
             if (!m.base_subobject && element_class(m.type) == k)
                 member = true;
         }

@@ -271,10 +271,9 @@ bool semantic_analysis::default_initializer_names_later_member(
     entity_index c) const
 {
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        SyntaxRef init = entity_table[class_members[x.first_member + i]]
-                             .details()
-                             .default_initializer;
+    for (entity_index member_index : members_of(x)) {
+        SyntaxRef init =
+            entity_table[member_index].details().default_initializer;
         if (!init)
             continue;
         for (token_index t = init.first_token(); t < init.end_token(); t++) {
@@ -309,8 +308,8 @@ bool semantic_analysis::variant_initialized(entity_index m) const
         entity_table[t.entity].details().anonymous_object != m)
         return false;
     const entity &x = entity_table[t.entity];
-    for (uint32_t i = 0; i < x.member_count; i++)
-        if (variant_initialized(class_members[x.first_member + i]))
+    for (entity_index member_index : members_of(x))
+        if (variant_initialized(member_index))
             return true;
     return false;
 }
@@ -322,8 +321,7 @@ analysis_result semantic_analysis::bind_anonymous_members(entity_index c,
                                                           entity_index u)
 {
     const entity &x = entity_table[u];
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        entity_index m = class_members[x.first_member + i];
+    for (entity_index m : members_of(x)) {
         const entity &member = entity_table[m];
         if (!member.name) {
             entity_index inner = 0;
@@ -1777,8 +1775,8 @@ bool semantic_analysis::is_aggregate(entity_index c) const
         if (b2.virtual_base || b2.access)
             return false;
     }
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member : members_of(x)) {
+        const entity &m = entity_table[member];
         if (m.base_subobject)
             continue; /* its access is the base-specifier's, checked above */
         if (m.access)
@@ -2979,8 +2977,7 @@ analysis_result semantic_analysis::member_declarator(
             /* [class.union]/2: "At most one variant member of a union may
                have a default member initializer" */
             const entity &x = entity_table[c];
-            for (uint32_t i = 0; i < x.member_count; i++) {
-                entity_index o = class_members[x.first_member + i];
+            for (entity_index o : members_of(x)) {
                 if (o != e && variant_initialized(o))
                     return ill_formed(declaration,
                                       "initializing multiple members of "

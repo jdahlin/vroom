@@ -867,10 +867,8 @@ static void dump_layout_claims(const semantic_analysis &analysis,
             common::buffer_append(lines.get(), name.data(), name.size());
             common::buffer_string_append(lines.get(), "\n");
         }
-        for (uint32_t i = 0; i < x.member_count; i++) {
-            const entity &m =
-                analysis
-                    .entity_table[analysis.class_members[x.first_member + i]];
+        for (entity_index member : analysis.members_of(x)) {
+            const entity &m = analysis.entity_table[member];
             if (m.base_subobject)
                 continue;
             if (m.bit_field)

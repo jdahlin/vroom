@@ -496,8 +496,8 @@ uint32_t semantic_analysis::binding_member_count(entity_index c) const
 {
     const entity &x = entity_table[c];
     uint32_t count = 0;
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member : members_of(x)) {
+        const entity &m = entity_table[member];
         if (binding_data_member(m))
             count++;
     }
@@ -526,8 +526,8 @@ analysis_result semantic_analysis::binding_members_class(SyntaxRef n,
             n, "dcl.struct.bind",
             "an incomplete class or one with virtual bases");
     uint32_t own = 0;
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member_index : members_of(x)) {
+        const entity &m = entity_table[member_index];
         if (!binding_data_member(m))
             continue;
         /* an anonymous union (or struct) member */
@@ -842,8 +842,7 @@ analysis_result semantic_analysis::structured_binding_declaration(
                 "static bindings of members of a base class"));
         const entity &h = entity_table[holder];
         uint32_t k = 0;
-        for (uint32_t j = 0; j < h.member_count; j++) {
-            entity_index x = class_members[h.first_member + j];
+        for (entity_index x : members_of(h)) {
             if (!binding_data_member(entity_table[x]))
                 continue;
             if (!automatic && entity_table[x].access)

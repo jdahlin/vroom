@@ -1038,8 +1038,8 @@ bool semantic_analysis::destructor_vtable_store_unneeded(entity_index c)
     const entity &x = entity_table[c];
     if (x.final_)
         return true;
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member_index : members_of(x)) {
+        const entity &m = entity_table[member_index];
         if (m.base_subobject)
             continue;
         entity_index k = element_class(m.type);

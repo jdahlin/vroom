@@ -79,8 +79,8 @@ bool empty_class(const semantic_analysis &a, entity_index c)
        pointer */
     if (x.details().dynamic)
         return false;
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = a.entity_table[a.class_members[x.first_member + i]];
+    for (entity_index member_index : a.members_of(x)) {
+        const entity &m = a.entity_table[member_index];
         if (m.bit_field && !m.details().bit_width)
             continue;
         if (m.base_subobject && empty_class(a, class_of_component(a, m)))
@@ -124,8 +124,8 @@ bool pod_for_layout(const semantic_analysis &a, entity_index c)
          k = a.entity_table[k].details().next_constructor)
         if (!a.entity_table[k].deleted)
             return false;
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = a.entity_table[a.class_members[x.first_member + i]];
+    for (entity_index member_index : a.members_of(x)) {
+        const entity &m = a.entity_table[member_index];
         if (m.bit_field && !m.name)
             continue;
         /* [impl.clang] a default member initializer (no aggregate in
@@ -235,8 +235,8 @@ class class_layout
             if (has_empty_subobject(class_of_component(analysis, b), false))
                 return true;
         }
-        for (uint32_t i = 0; i < x.member_count; i++) {
-            const entity &m = table[analysis.class_members[x.first_member + i]];
+        for (entity_index member : analysis.members_of(x)) {
+            const entity &m = table[member];
             entity_index inner = class_of_component(analysis, m);
             if (!inner || m.base_subobject)
                 continue;
@@ -314,8 +314,8 @@ bool class_layout::each_subobject(entity_index of, uint64_t at, bool complete,
                             at + b.details().offset, false, f))
             return false;
     }
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = table[analysis.class_members[x.first_member + i]];
+    for (entity_index member_index : analysis.members_of(x)) {
+        const entity &m = table[member_index];
         entity_index inner = class_of_component(analysis, m);
         if (!inner || m.base_subobject || !has_empty_subobject(inner, true))
             continue;
@@ -669,8 +669,8 @@ const char *class_layout::allocation_of_members()
         if (rule)
             return rule;
     }
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        entity &m = table[analysis.class_members[x.first_member + i]];
+    for (entity_index member : analysis.members_of(x)) {
+        entity &m = table[member];
         if (m.base_subobject)
             continue;
         if (m.bit_field) {
@@ -853,8 +853,8 @@ bool class_layout::zero_size_members_only(const entity &x) const
         x.details().virtual_base_count)
         return false;
     bool any = false;
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = table[analysis.class_members[x.first_member + i]];
+    for (entity_index member : analysis.members_of(x)) {
+        const entity &m = table[member];
         if (m.bit_field && !m.details().bit_width)
             continue;
         if (analysis.size_of_type(m.type))

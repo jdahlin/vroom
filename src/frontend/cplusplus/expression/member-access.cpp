@@ -146,8 +146,8 @@ bool semantic_analysis::trivial_zero_initialized(entity_index c)
     if (!trivial_default_constructor(c, known) || !known)
         return false;
     const entity &k = entity_table[c];
-    for (uint32_t i = 0; i < k.member_count; i++) {
-        const entity &m = entity_table[class_members[k.first_member + i]];
+    for (entity_index member_index : members_of(k)) {
+        const entity &m = entity_table[member_index];
         if (m.kind != entity_kind::variable || !m.nonstatic_member)
             continue;
         const struct type &t = type_table[m.type.unqualified()];

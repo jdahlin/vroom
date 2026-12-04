@@ -619,9 +619,8 @@ bool c_lowering::has_mutable_subobject(qualified_type type) const
     if (record(object).kind != type_kind::class_type)
         return false;
     const entity &k = analysis.entity_table[record(object).entity];
-    for (uint32_t i = 0; i < k.member_count; i++) {
-        const entity &m =
-            analysis.entity_table[analysis.class_members[k.first_member + i]];
+    for (entity_index member : analysis.members_of(k)) {
+        const entity &m = analysis.entity_table[member];
         if (m.mutable_member || has_mutable_subobject(m.type))
             return true;
     }
@@ -1146,9 +1145,7 @@ uint32_t c_lowering::initializer_list(const semantic_node &n)
         /* the members C zero-fills: a pointer to data member's null value
            is not zero bits ([abi:data-member-pointers]) */
         if (holds_data_member_pointer(n.type)) {
-            for (uint32_t i = 0; i < x.member_count; i++) {
-                entity_index member =
-                    analysis.class_members[x.first_member + i];
+            for (entity_index member : analysis.members_of(x)) {
                 if (c_fields[member] >= values.size() &&
                     holds_data_member_pointer(
                         analysis.entity_table[member].type))

@@ -28,8 +28,8 @@ bool semantic_analysis::default_constructed(entity_index c,
                            .type.unqualified()]
                 .entity == k)
             return true;
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member_index : members_of(x)) {
+        const entity &m = entity_table[member_index];
         if (m.base_subobject || m.details().default_initializer)
             continue;
         if (element_class(m.type) == k)
@@ -62,8 +62,8 @@ bool semantic_analysis::destructor_deleted(entity_index c) const
     /* [class.dtor]/7: a union-like class (a union, or a class with an
        anonymous union) that has a variant member with a non-trivial
        destructor */
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member_index : members_of(x)) {
+        const entity &m = entity_table[member_index];
         if (m.kind != entity_kind::variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
@@ -76,8 +76,8 @@ bool semantic_analysis::destructor_deleted(entity_index c) const
         if (owner == c && !x.union_)
             continue;
         const entity &u = entity_table[owner];
-        for (uint32_t j = 0; j < u.member_count; j++) {
-            const entity &v = entity_table[class_members[u.first_member + j]];
+        for (entity_index member_index_index : members_of(u)) {
+            const entity &v = entity_table[member_index_index];
             if (v.kind != entity_kind::variable || !v.nonstatic_member ||
                 v.base_subobject)
                 continue;
@@ -139,8 +139,8 @@ bool semantic_analysis::default_constructor_deleted(entity_index c) const
            constructor has a deleted defaulted default constructor */
         bool has_default_init = false;
         bool has_nontrivial = false;
-        for (uint32_t i = 0; i < x.member_count; i++) {
-            const entity &m = entity_table[class_members[x.first_member + i]];
+        for (entity_index member_index : members_of(x)) {
+            const entity &m = entity_table[member_index];
             if (m.kind != entity_kind::variable || !m.nonstatic_member)
                 continue;
             if (m.details().default_initializer)
@@ -161,8 +161,8 @@ bool semantic_analysis::default_constructor_deleted(entity_index c) const
             if (!entity_table[k].implicit)
                 return false;
     }
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member_index : members_of(x)) {
+        const entity &m = entity_table[member_index];
         if (m.kind != entity_kind::variable || !m.nonstatic_member ||
             m.details().default_initializer || (m.bit_field && !m.name))
             continue;
@@ -388,10 +388,9 @@ bool semantic_analysis::copy_assignment_deleted(entity_index c)
         entity_table[c].closure_assignment_deleted)
         return true;
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        type_kind k = type_table[entity_table[class_members[x.first_member + i]]
-                                     .type.unqualified()]
-                          .kind;
+    for (entity_index member_index : members_of(x)) {
+        type_kind k =
+            type_table[entity_table[member_index].type.unqualified()].kind;
         if (k == type_kind::lvalue_reference ||
             k == type_kind::rvalue_reference)
             return true;
@@ -405,8 +404,8 @@ bool semantic_analysis::copy_assignment_deleted(entity_index c)
             copy_assignment_deleted(k))
             return true;
     }
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member : members_of(x)) {
+        const entity &m = entity_table[member];
         if (m.base_subobject)
             continue;
         entity_index k = element_class(m.type);
@@ -423,8 +422,8 @@ bool semantic_analysis::copy_assignment_deleted(entity_index c)
 bool semantic_analysis::bytewise_const_member(entity_index c) const
 {
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member_index : members_of(x)) {
+        const entity &m = entity_table[member_index];
         /* an unnamed bit-field is no member that is assigned */
         if (!m.name && m.bit_field)
             continue;

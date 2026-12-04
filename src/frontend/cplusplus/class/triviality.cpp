@@ -131,10 +131,8 @@ bool semantic_analysis::trivial_default_constructor(entity_index c,
         !defaulted_default_constructor_is_the_one(c))
         return false;
     /* (3.2) */
-    for (uint32_t i = 0; i < x.member_count; i++)
-        if (entity_table[class_members[x.first_member + i]]
-                .details()
-                .default_initializer)
+    for (entity_index member : members_of(x))
+        if (entity_table[member].details().default_initializer)
             return false;
     /* (3.3), (3.4) */
     owned_array<entity_index> classes;
@@ -289,8 +287,7 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
        constructor is implicitly declared (no entity when trivial), and an
        rvalue selects it; /14: it moves each subobject from an xvalue */
     bool user_move_assignment = x.defaulted_move_assignment;
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        entity_index f = class_members[x.first_member + i];
+    for (entity_index f : members_of(x)) {
         if (entity_table[f].kind == entity_kind::function &&
             !entity_table[f].implicit && move_assignment_operator(f, c))
             user_move_assignment = true;
@@ -335,8 +332,8 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
         if (!trivial_copy_selected(k, sub_rvalue, sub_const, known))
             return false;
     }
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m = entity_table[class_members[x.first_member + i]];
+    for (entity_index member_index : members_of(x)) {
+        const entity &m = entity_table[member_index];
         if (m.base_subobject)
             continue;
         entity_index k = element_class(m.type);
@@ -447,10 +444,8 @@ bool semantic_analysis::trivial_special_members(entity_index c) const
     if (x.details().dynamic || x.details().destructor ||
         x.details().user_copy_assignments)
         return false;
-    for (uint32_t i = 0; i < x.member_count; i++)
-        if (entity_table[class_members[x.first_member + i]]
-                .details()
-                .default_initializer)
+    for (entity_index member_index : members_of(x))
+        if (entity_table[member_index].details().default_initializer)
             return false;
     owned_array<entity_index> classes;
     subobject_classes(c, classes);

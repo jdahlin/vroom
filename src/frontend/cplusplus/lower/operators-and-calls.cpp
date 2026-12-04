@@ -741,9 +741,7 @@ uint32_t c_lowering::special_builtin(builtin_lowering lowering,
                     if (!b.virtual_base)
                         self(self, b.type, base_off + b.details().offset);
                 }
-                for (uint32_t i = 0; i < cx.member_count; i++) {
-                    entity_index me =
-                        analysis.class_members[cx.first_member + i];
+                for (entity_index me : analysis.members_of(cx)) {
                     const entity &mx = analysis.entity_table[me];
                     if (mx.bit_field) {
                         uint64_t start_byte =

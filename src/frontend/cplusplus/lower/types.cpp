@@ -374,8 +374,7 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
     if (!x.union_ && dynamic && dynamic->primary_base &&
         !dynamic->primary_is_virtual)
         member_order.append(dynamic->primary_base);
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        entity_index member = analysis.class_members[x.first_member + i];
+    for (entity_index member : analysis.members_of(x)) {
         if (!x.union_ && dynamic && !dynamic->primary_is_virtual &&
             member == dynamic->primary_base)
             continue;
@@ -553,8 +552,7 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
                 c, made, c_fields[member_order[i]], debug_type(m.type, at));
     }
     debug_virtual_bases(e, made, at);
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        entity_index member = analysis.class_members[x.first_member + i];
+    for (entity_index member : analysis.members_of(x)) {
         const entity &m = analysis.entity_table[member];
         uint32_t f = c_fields[member];
         uint64_t bit_off = m.details().offset * 8;
@@ -663,9 +661,8 @@ bool c_lowering::built_in_place(qualified_type t) const
 bool c_lowering::holds_address(entity_index c_) const
 {
     const entity &x = analysis.entity_table[c_];
-    for (uint32_t i = 0; i < x.member_count; i++) {
-        const entity &m =
-            analysis.entity_table[analysis.class_members[x.first_member + i]];
+    for (entity_index member : analysis.members_of(x)) {
+        const entity &m = analysis.entity_table[member];
         qualified_type t = m.type;
         while (record(t).kind == type_kind::array)
             t = record(t).operand;
