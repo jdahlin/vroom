@@ -216,6 +216,7 @@ __attribute__((weak, noreturn)) void __stack_chk_fail(void) { abort(); }
 /* the C++ ABI's pure virtual function slot ([abi:pure-virtual] in
    doc/PLAN-cxx-sema.md R6): a call of one terminates */
 void __cxa_pure_virtual(void) { abort(); }
+void __cxa_deleted_virtual(void) { abort(); }
 /* [abi:dso-dtor]: destructors of objects with static storage duration,
    run by exit in the reverse order of their registration, interleaved
    with atexit's functions ([basic.start.term]/3) */

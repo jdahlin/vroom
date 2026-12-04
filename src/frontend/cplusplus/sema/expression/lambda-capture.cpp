@@ -982,6 +982,36 @@ analysis_result semantic_analysis::implicit_captures(
                     mt && entity_table[function_templates[mt].entity]
                               .nonstatic_member;
             }
+            /* [temp.variadic]/5: a function parameter pack of the
+               enclosing specialization (m(in...)): each element is
+               captured, as a capture in... would ([expr.prim.lambda.capture]/17) */
+            if (!member_template && !e && !found.ambiguous) {
+                entity_index pack = find_pack(name);
+                if (pack && !entity_table[pack].nonstatic_member) {
+                    uint32_t pack_first =
+                        static_cast<uint32_t>(entity_table[pack].value);
+                    for (uint32_t i = 0; i < entity_table[pack].member_count;
+                         i++) {
+                        entity_index element = pack_elements[pack_first + i];
+                        const entity &y = entity_table[element];
+                        if (y.kind != entity_kind::variable || !y.automatic)
+                            continue;
+                        bool held = false;
+                        for (size_t k = l.first_capture;
+                             k < lambda_captures.size(); k++)
+                            held = held ||
+                                   (lambda_captures[k].variable == element &&
+                                    !lambda_captures[k].init_capture);
+                        if (held)
+                            continue;
+                        VTRY(r,
+                             variable_capture(n, l, element, t,
+                                              l.default_capture ==
+                                                  capture_default::reference));
+                    }
+                    continue;
+                }
+            }
             if (!member_template && (found.ambiguous || found.unknown || !e))
                 continue;
             if (member_template) {

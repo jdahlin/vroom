@@ -1265,6 +1265,14 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                StringLiteral x = Name;) */
             if (lone_argument)
                 made = true;
+            /* (a prvalue of a complete specialization in a specialization's
+               body, a call's result: ArrayRef x = f(); in a member of a
+               class template's specialization) */
+            if (!made && function_state.active && instantiation_depth &&
+                arguments[0].category == value_category::prvalue &&
+                entity_table[argument.entity].defined &&
+                !depends_on_template_parameter(arguments[0].type))
+                made = true;
             /* (an object of a specialization, in a function that is no
                template's: the class is the argument's whatever names it, a
                variable, a member, a call's result) */
