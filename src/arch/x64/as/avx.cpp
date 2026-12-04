@@ -757,6 +757,22 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
         f->evex_length = 2;
     if (in->tuple == 64)
         f->tuple = bytes;
+    /* {1toN}: one element read and copied to every lane, EVEX.b, disp8 in
+       units of the element (W picks dword or qword) */
+    if (rm->broadcast) {
+        int element = 4;
+
+        if (in->w)
+            element = 8;
+        if (in->tuple != 64 || form == as::LOAD || form == as::VECTOR_STORE ||
+            rm->broadcast * element != bytes)
+            return false;
+        f->tuple = element;
+        f->broadcast = 1;
+    }
+    for (const auto &xop : common::vspan(o, n))
+        if (xop.broadcast && &xop != rm)
+            return false;
     if (source && !x64_is_plain_vector(source, bytes))
         return false;
     f->mask = dst->mask;

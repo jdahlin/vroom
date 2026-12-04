@@ -208,7 +208,7 @@ VPRIV int x64_regname(const char *s, size_t n, as::XOp *o)
 }
 
 /* one decoration's text, between its braces: a writemask k1..k7 (with % in
-   AT&T syntax) or z (zeroing) */
+   AT&T syntax), z (zeroing) or 1toN (an embedded broadcast of N elements) */
 static int x64_decoration(as::Context *a, const char *p, const char *e,
                           as::XOp *o)
 {
@@ -219,6 +219,21 @@ static int x64_decoration(as::Context *a, const char *p, const char *e,
         if (o->kind != as::XK_REG)
             return as::error_report(a, "invalid writemask");
         o->zero = 1;
+        return 0;
+    }
+    if (e - p > 3 && !memcmp(p, "1to", 3)) {
+        int lanes = 0;
+
+        for (const char *q = p + 3; q < e; q++) {
+            if (!as::char_is_digit(static_cast<unsigned char>(*q)) ||
+                lanes > 64)
+                return as::error_report(a, "invalid broadcast");
+            lanes = lanes * 10 + (*q - '0');
+        }
+        if ((lanes != 2 && lanes != 4 && lanes != 8 && lanes != 16) ||
+            (o->kind != as::XK_MEM && o->kind != as::XK_EXPR) || o->broadcast)
+            return as::error_report(a, "invalid broadcast");
+        o->broadcast = static_cast<uint8_t>(lanes);
         return 0;
     }
     as::XOp k = {};
@@ -906,8 +921,9 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
 
             if (rm->kind == as::XK_MEM && rm->vsib)
                 high = rm->index & 16; /* the vector index's bit 4 (V') */
-            *out++ = static_cast<uint8_t>(f->zero << 7 | f->evex_length << 5 |
-                                          !high << 3 | f->mask);
+            *out++ =
+                static_cast<uint8_t>(f->zero << 7 | f->evex_length << 5 |
+                                     f->broadcast << 4 | !high << 3 | f->mask);
         } else if (X && B && !W && mm == 1) {
             *out++ = 0xc5;
             *out++ = static_cast<uint8_t>(R << 7 | tail);
@@ -1505,7 +1521,7 @@ static bool x64_needs_evex(const char *mn, common::vspan_range<const as::XOp> o)
     };
 
     for (auto &xop : o) {
-        if (xop.mask)
+        if (xop.mask || xop.broadcast)
             return true;
         if (xop.kind != as::XK_REG)
             continue;
