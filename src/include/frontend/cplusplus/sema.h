@@ -22,6 +22,7 @@
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/stable-array.h"
 #include "common/fail.h"
+#include "frontend/cplusplus/flags.h"
 
 namespace cplusplus
 {
@@ -2276,14 +2277,17 @@ enum class conversion_kind : uint8_t {
 };
 
 /* [expr.cast]/4: the casts that may perform an explicit conversion */
-enum cast_kinds : uint8_t {
-    cast_const = 1,       /* [expr.const.cast] */
-    cast_static = 2,      /* [expr.static.cast] */
-    cast_reinterpret = 4, /* [expr.reinterpret.cast] */
-    /* the cast notation: each, and static_cast or reinterpret_cast
-       followed by a const_cast */
-    cast_notation = 7,
+enum class CastKind : uint8_t {
+    const_ = 1,      /* [expr.const.cast] */
+    static_ = 2,     /* [expr.static.cast] */
+    reinterpret = 4, /* [expr.reinterpret.cast] */
 };
+template <> inline constexpr bool is_flag_enum<CastKind> = true;
+using CastKinds = Flags<CastKind>;
+/* the cast notation: each, and static_cast or reinterpret_cast followed
+   by a const_cast */
+constexpr CastKinds any_cast =
+    CastKind::const_ | CastKind::static_ | CastKind::reinterpret;
 
 enum class increment_kind : uint8_t {
     pre_increment,
@@ -5082,15 +5086,15 @@ class semantic_analysis
        cast notation's, [expr.cast]/4, or one named cast's) */
     analysis_result explicit_conversion(SyntaxRef at, qualified_type to,
                                         expression_meaning &m,
-                                        uint8_t kinds = cast_notation);
+                                        CastKinds kinds = any_cast);
     /* ill-formed: no cast in kinds performs the conversion */
-    analysis_result no_cast(SyntaxRef at, uint8_t kinds);
+    analysis_result no_cast(SyntaxRef at, CastKinds kinds);
     /* explicit_conversion's pointer to pointer conversions */
     analysis_result pointer_conversion(SyntaxRef at, qualified_type to,
-                                       expression_meaning &m, uint8_t kinds);
+                                       expression_meaning &m, CastKinds kinds);
     /* ... to a reference: the glvalue m through a pointer to it */
     analysis_result reference_cast(SyntaxRef at, qualified_type to,
-                                   expression_meaning &m, uint8_t kinds);
+                                   expression_meaning &m, CastKinds kinds);
     /* ... of a class by its conversion function ([over.match.ref]) */
     analysis_result reference_by_conversion_function(SyntaxRef at,
                                                      qualified_type to,
@@ -5098,10 +5102,10 @@ class semantic_analysis
                                                      bool &converted);
     /* ... to a pointer to member ([expr.static.cast]/12) */
     analysis_result member_pointer_cast(SyntaxRef at, qualified_type to,
-                                        expression_meaning &m, uint8_t kinds);
+                                        expression_meaning &m, CastKinds kinds);
     /* ... between pointers to classes related by derivation */
     analysis_result class_pointer_cast(SyntaxRef at, qualified_type to,
-                                       expression_meaning &m, uint8_t kinds,
+                                       expression_meaning &m, CastKinds kinds,
                                        bool &handled);
     /* [expr.mul] to [expr.log.or] */
     analysis_result binary(SyntaxRef n, expression_meaning &m);

@@ -274,7 +274,7 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
 {
     SyntaxRef n = cast.node;
     standard_keyword keyword = cast.keyword().keyword();
-    uint8_t kinds = cast_static;
+    CastKinds kinds = CastKind::static_;
     if (keyword == standard_keyword::dynamic_cast_) {
         VTRY_VALUE(to, type_id(cast.type_id()));
         VTRY(er, target_expression(cast.operand(), to, m));
@@ -326,7 +326,7 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
                     "a dynamic_cast involving an incomplete class");
             bool ambiguous = false;
             if (src == dst || base_step(src, dst, ambiguous))
-                return explicit_conversion(n, to, m, cast_static);
+                return explicit_conversion(n, to, m, CastKind::static_);
         }
         if (!polymorphic_class(src))
             return ill_formed(
@@ -339,9 +339,9 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
         return analysis_result::well_formed;
     }
     if (keyword == standard_keyword::const_cast_)
-        kinds = cast_const;
+        kinds = CastKind::const_;
     else if (keyword == standard_keyword::reinterpret_cast_)
-        kinds = cast_reinterpret;
+        kinds = CastKind::reinterpret;
     else if (keyword != standard_keyword::static_cast_)
         return not_supported_because(n, "expr.dynamic.cast",
                                      "a named cast keyword that has no rules");
@@ -396,7 +396,7 @@ semantic_analysis::dynamic_cast_to_reference(SyntaxRef n, qualified_type to,
             "a dynamic_cast involving an incomplete class");
     bool ambiguous = false;
     if (src == dst || base_step(src, dst, ambiguous))
-        return explicit_conversion(n, to, m, cast_static);
+        return explicit_conversion(n, to, m, CastKind::static_);
     if (!polymorphic_class(src))
         return ill_formed(
             n, "the operand of a runtime dynamic_cast shall be polymorphic",
