@@ -4566,6 +4566,9 @@ class semantic_analysis
     entity_index invented_parameter = 0;
     /* t with its placeholder replaced by by */
     qualified_type replace_placeholder(qualified_type t, qualified_type by);
+    /* a, with the part that the placeholder of p stands for replaced by
+       p's placeholder (a non-deduced context, [temp.deduct.funcaddr]/2) */
+    qualified_type placeholder_part_of(qualified_type p, qualified_type a);
     /* the function type f with its return type replaced by returns */
     qualified_type function_returning(qualified_type f, qualified_type returns);
     /* a deduced type the analysis does not take (array, function, void) */

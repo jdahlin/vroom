@@ -86,6 +86,7 @@ bool semantic_analysis::contains_placeholder(
     case type_kind::rvalue_reference:
     case type_kind::array:
     case type_kind::function:
+    case type_kind::pointer_to_member:
         return contains_placeholder(r.operand, decltype_auto, named_concept);
     default:
         return false;
@@ -115,8 +116,64 @@ qualified_type semantic_analysis::replace_placeholder(qualified_type t,
             array_with_element(r, replace_placeholder(r.operand, by)), t.cv());
     case type_kind::function:
         return function_returning(t, replace_placeholder(r.operand, by));
+    case type_kind::pointer_to_member: {
+        /* [dcl.mptr]/1: auto (C::*)(U), its class kept (a dependent
+           one's type in bound) */
+        qualified_type member = replace_placeholder(r.operand, by);
+        if (r.entity)
+            return qualified_type::make(
+                type_table.pointer_to_member(r.entity, member), t.cv());
+        return qualified_type::make(
+            type_table.dependent_pointer_to_member(
+                type_index{static_cast<uint32_t>(r.bound)}, member),
+            t.cv());
+    }
     default:
         return t;
+    }
+}
+
+/* [temp.deduct.funcaddr]/2: "A placeholder type in the return type of a
+   function template is a non-deduced context": the rest of P's return
+   type (T and U in auto (T::*)(U)) is still deduced from a's, whose
+   shape it must have */
+qualified_type semantic_analysis::placeholder_part_of(qualified_type p,
+                                                      qualified_type a)
+{
+    const struct type rp = type_table[p.unqualified()];
+    if (rp.kind == type_kind::placeholder)
+        return p;
+    const struct type ra = type_table[a.unqualified()];
+    if (rp.kind != ra.kind || !contains_placeholder(p))
+        return a;
+    switch (ra.kind) {
+    case type_kind::pointer:
+        return qualified_type::make(
+            type_table.pointer_to(placeholder_part_of(rp.operand, ra.operand)),
+            a.cv());
+    case type_kind::lvalue_reference:
+    case type_kind::rvalue_reference:
+        return reference_to(placeholder_part_of(rp.operand, ra.operand),
+                            ra.kind == type_kind::rvalue_reference);
+    case type_kind::array:
+        return qualified_type::make(
+            array_with_element(ra, placeholder_part_of(rp.operand, ra.operand)),
+            a.cv());
+    case type_kind::function:
+        return function_returning(a,
+                                  placeholder_part_of(rp.operand, ra.operand));
+    case type_kind::pointer_to_member: {
+        qualified_type member = placeholder_part_of(rp.operand, ra.operand);
+        if (ra.entity)
+            return qualified_type::make(
+                type_table.pointer_to_member(ra.entity, member), a.cv());
+        return qualified_type::make(
+            type_table.dependent_pointer_to_member(
+                type_index{static_cast<uint32_t>(ra.bound)}, member),
+            a.cv());
+    }
+    default:
+        return a;
     }
 }
 
@@ -1174,6 +1231,13 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
                     cv & (cv_const | cv_volatile))),
                 cv_none);
         }
+        /* [dcl.spec.auto]/3: "The placeholder type can appear with a
+           function declarator in the decl-specifier-seq,
+           type-specifier-seq, conversion-function-id, or
+           trailing-return-type": -> auto, its return type deduced from
+           the return statements as auto f()'s; a type-id's (using A =
+           auto () -> auto) is no function's declarator ([dcl.spec.auto]/6) */
+        placeholder_allowed = !abstract;
         r = type_id(trailing[1]).into(returned);
     }
     function_parameters.clear();
