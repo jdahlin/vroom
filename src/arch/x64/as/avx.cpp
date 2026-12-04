@@ -191,6 +191,10 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 if (rm->kind == as::XK_IMM ||
                     (vx[i].form == 2 && rm->kind != as::XK_REG))
                     continue;
+                /* no VEX form reads a general register here: vpbroadcastd
+                   %edx, %ymm14 is EVEX's */
+                if (rm->kind == as::XK_REG && rm->cls != as::XR_XMM)
+                    continue;
                 if (rm->kind == as::XK_EXPR)
                     rm->kind = as::XK_MEM;
                 if (dst->kind != as::XK_REG || dst->cls != as::XR_XMM ||

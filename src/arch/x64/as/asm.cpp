@@ -1535,6 +1535,9 @@ static bool x64_needs_evex(const char *mn, common::vspan_range<const as::XOp> o)
             return true;
         if (xop.cls == as::XR_XMM && xop.reg > 15)
             return true;
+        /* vpbroadcastd %edx, %ymm14: only EVEX broadcasts a general register */
+        if (xop.cls == as::XR_GPR && !strncmp(mn, "vpbroadcast", 11))
+            return true;
     }
     if (*mn != 'v')
         return false;
