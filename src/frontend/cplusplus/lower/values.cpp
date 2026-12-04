@@ -133,7 +133,7 @@ bool c_lowering::folded_read(const semantic_node &x) const
     /* (not x.evaluation: a glvalue naming an automatic variable is no
        constant expression, its read is [expr.const]/5.8) */
     return x.kind == semantic_kind::entity &&
-           !(analysis.entity_table[x.entity_a()].type.cv() & cv_volatile) &&
+           !analysis.entity_table[x.entity_a()].type.cv().has(cv_volatile) &&
            analysis.entity_table[x.entity_a()].kind == entity_kind::variable &&
            analysis.entity_table[x.entity_a()].usable == constness::constant &&
            /* (a class object or a vector has no scalar value to fold: its
@@ -490,7 +490,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
             if (object.kind == semantic_kind::entity) {
                 const entity &x = analysis.entity_table[object.entity_a()];
                 if (x.kind == entity_kind::variable && x.constexpr_ &&
-                    x.definition && !(x.type.cv() & cv_volatile) &&
+                    x.definition && !x.type.cv().has(cv_volatile) &&
                     analysis.type_table[x.type.unqualified()].kind ==
                         type_kind::pointer &&
                     analysis.type_table[node(x.definition).type.unqualified()]

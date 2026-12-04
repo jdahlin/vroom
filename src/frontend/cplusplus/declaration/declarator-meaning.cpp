@@ -26,7 +26,7 @@ namespace cplusplus
  * cv-qualifiers are ignored"; [dcl.fct]/7: on top of a function type "the
  * cv-qualifiers are ignored".
  */
-qualified_type semantic_analysis::add_cv(qualified_type t, uint32_t cv)
+qualified_type semantic_analysis::add_cv(qualified_type t, Qualifiers cv)
 {
     if (!cv)
         return t;

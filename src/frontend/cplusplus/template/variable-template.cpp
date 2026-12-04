@@ -65,7 +65,7 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
                                      "a variable template parameter with no "
                                      "default after a defaulted one");
     entity_index saved_scope = current_scope;
-    uint32_t saved_cv = function_cv;
+    Qualifiers saved_cv = function_cv;
     current_scope = scope;
     scoped_value<entity_index> member_scope(template_member_scope, scope);
     /* [class.access]/6, /7: the decl-specifier-seq and the qualified
@@ -86,7 +86,7 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
     placeholder_allowed = false;
     qualified_type type = s.type;
     if (r == analysis_result::well_formed) {
-        function_cv = 0;
+        function_cv = cv_none;
         r = declarator(declaration, decl_part, type, m);
         if (r == analysis_result::well_formed)
             r = misplaced_function_qualifiers(declaration, type, false);

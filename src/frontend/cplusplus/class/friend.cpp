@@ -356,7 +356,7 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
            ... a specialization of a function template or class template":
            the specialization named */
         type_index named = 0;
-        uint32_t cv = 0;
+        Qualifiers cv = cv_none;
         declaring_specializations++;
         uint32_t outer_naming = naming_friend;
         if (type[1][0].is_token())
@@ -702,7 +702,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
         return analysis_result::well_formed;
     }
     declarator_meaning m;
-    function_cv = 0;
+    function_cv = cv_none;
     function_parameters.clear();
     entity_index class_before = defining_class;
     friend_declarator = true;
@@ -1522,7 +1522,7 @@ analysis_result semantic_analysis::friend_function_body(
     qualified_type type = s.type;
     declarator_meaning m;
     if (r == analysis_result::well_formed) {
-        function_cv = 0;
+        function_cv = cv_none;
         function_parameters.clear();
         r = declarator(definition, definition.declarator(), type, m);
         if (r == analysis_result::well_formed)

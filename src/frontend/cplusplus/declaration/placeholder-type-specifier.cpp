@@ -1187,7 +1187,8 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
     owned_array<parameter_meaning> parameters;
     for (const parameter_meaning &parameter : function_parameters)
         parameters.append(parameter);
-    uint32_t cv = function_cv, empty_pack = function_empty_pack;
+    Qualifiers cv = function_cv;
+    uint32_t empty_pack = function_empty_pack;
     qualified_type returned;
     {
         scoped_value in_scope(current_scope);

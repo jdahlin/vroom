@@ -171,8 +171,8 @@ analysis_result semantic_analysis::anonymous_union_member(entity_index c,
             n, "class.union.anon",
             "a namespace-scope anonymous union that is not static");
     if (s.typedef_ || (s.static_ && !in_namespace) || s.extern_ || s.mutable_ ||
-        s.inline_ || s.constexpr_ || (s.type.cv() & ~cv_const) || s.aligned ||
-        s.gnu_flags.without(GnuFlag::default_visibility) ||
+        s.inline_ || s.constexpr_ || s.type.cv().without(cv_const) ||
+        s.aligned || s.gnu_flags.without(GnuFlag::default_visibility) ||
         record.kind != type_kind::class_type)
         return not_supported_because(
             n, "class.union.anon",
@@ -3000,7 +3000,7 @@ analysis_result semantic_analysis::member_declarator(
     qualified_type type = s.type;
     declarator_meaning m;
     m.alignas_allowed = true;
-    function_cv = 0;
+    function_cv = cv_none;
     in_member_declarator = true;
     function_parameters.clear();
     analysis_result r = declarator(declaration, d, type, m);
@@ -3080,7 +3080,7 @@ analysis_result semantic_analysis::member_declarator(
        const-qualified nor a reference type." */
     if (s.mutable_ &&
         (type_table[type.unqualified()].kind == type_kind::function ||
-         (type.cv() & cv_const) ||
+         type.cv().has(cv_const) ||
          type_table[type.unqualified()].kind == type_kind::lvalue_reference ||
          type_table[type.unqualified()].kind == type_kind::rvalue_reference))
         return ill_formed_at_token(m.id,
@@ -3314,9 +3314,9 @@ analysis_result semantic_analysis::member_declarator(
                name, the same parameter-type-list, and the same trailing
                requires-clause cannot be overloaded if any, but not all,
                have a ref-qualifier" */
-            uint32_t refs = cv_ref_lvalue | cv_ref_rvalue;
+            Qualifiers refs = cv_ref_lvalue | cv_ref_rvalue;
             if (x.nonstatic_member && !is_static &&
-                !(x.member_cv & refs) != !(function_cv & refs))
+                x.member_cv.any(refs) != function_cv.any(refs))
                 return ill_formed_at_token(m.id,
                                            "member function declarations "
                                            "with the same name and the same "
@@ -3927,7 +3927,7 @@ semantic_analysis::member_function_definition(entity_index c,
         qualified_type type = qualified_type::make(
             type_table.fundamental(fundamental_type::void_), cv_none);
         declarator_meaning m;
-        function_cv = 0;
+        function_cv = cv_none;
         in_member_declarator = true;
         reanalysing_member_declarator = true;
         /* [ext:gnu_attributes] a constructor's conditions on its
@@ -3971,7 +3971,7 @@ semantic_analysis::member_function_definition(entity_index c,
     qualified_type type = s.type;
     declarator_meaning m;
     if (r == analysis_result::well_formed) {
-        function_cv = 0;
+        function_cv = cv_none;
         in_member_declarator = true;
         r = declarator(definition, definition.declarator(), type, m);
         in_member_declarator = false;
@@ -4248,7 +4248,7 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
             declared_names.back().type = type;
         deduced = true;
     }
-    uint32_t cv = cv_of(type_table, type);
+    Qualifiers cv = cv_of(type_table, type);
     const struct type record = type_table[type.unqualified()];
     /* [class.static.data]/4: integral or enumeration type;
        [dcl.constexpr]/1: a static constexpr data member of floating-point
@@ -4276,11 +4276,11 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
        expressions is one, and its value, are unknown: a later member's
        initializer that names it is not thereby not a constant expression */
     if (s.constexpr_ ||
-        ((cv & cv_const) && !(cv & cv_volatile) && integral_or_enumeration))
+        (cv.has(cv_const) && !cv.has(cv_volatile) && integral_or_enumeration))
         entity_table[e].usable = constness::unknown;
     const bool dynamic_inline =
         s.inline_ && !s.constexpr_ &&
-        !((cv & cv_const) && !(cv & cv_volatile) && integral_or_enumeration);
+        !(cv.has(cv_const) && !cv.has(cv_volatile) && integral_or_enumeration);
     if (dynamic_inline) {
         if (!deduced) {
             qualified_type before = type;
@@ -4307,7 +4307,7 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
         return analysis_result::well_formed;
     }
     if (!constexpr_reference &&
-        (!(cv & cv_const) || (cv & cv_volatile) ||
+        (!cv.has(cv_const) || cv.has(cv_volatile) ||
          (!integral_or_enumeration && !constexpr_floating && !constexpr_class &&
           !constexpr_null)))
         return not_supported_because(

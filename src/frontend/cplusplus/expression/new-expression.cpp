@@ -974,7 +974,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             return deleted_default_construction(n);
         if (c && entity_table[c].details().first_constructor) {
             r = construct(n, type, none, object.node, value);
-        } else if (type.cv() & cv_const) {
+        } else if (type.cv().has(cv_const)) {
             bool constructible = c && const_default_constructible(c);
             if (!constructible)
                 return ill_formed(n,

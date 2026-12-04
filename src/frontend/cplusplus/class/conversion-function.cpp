@@ -288,7 +288,7 @@ bool semantic_analysis::conversion_ignores_value_category(entity_index c) const
         return false;
     return std::ranges::none_of(
         overloads_of(own_conversion_functions(c)), [&](entity_index f) {
-            return entity_table[f].member_cv & (cv_ref_lvalue | cv_ref_rvalue);
+            return entity_table[f].member_cv.any(cv_ref_lvalue | cv_ref_rvalue);
         });
 }
 

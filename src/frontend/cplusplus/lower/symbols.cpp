@@ -293,7 +293,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
     while (record(object).kind == type_kind::array)
         object = record(object).operand;
     if (x.kind == entity_kind::variable && !x.automatic && x.definition &&
-        (object.cv() & cv_const) &&
+        object.cv().has(cv_const) &&
         (!constant_initializer(x.definition) ||
          element_destructor(x.type, element) || has_mutable_subobject(x.type)))
         t = writable_type(x.type, at);
@@ -662,7 +662,7 @@ void c_lowering::symbol_visibility(entity_index e, uint32_t s)
 
 void c_lowering::class_symbol_visibility(type_index t, uint32_t s)
 {
-    int v = type_visibility(qualified_type::make(t, 0), 0);
+    int v = type_visibility(qualified_type::make(t, cv_none), 0);
     if (v == default_visibility &&
         !(analysis.type_table[t].kind == type_kind::class_type &&
           analysis.type_table[t].entity &&

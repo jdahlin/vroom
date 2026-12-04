@@ -258,8 +258,7 @@ cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
     }
     /* the qualifiers are C's bits: const 1, volatile 2 */
     if (t.cv())
-        made =
-            cc::ast_builder_type_qualified(c, made, static_cast<int>(t.cv()));
+        made = cc::ast_builder_type_qualified(c, made, c_qualifiers(t.cv()));
     return made;
 }
 
@@ -606,8 +605,7 @@ cc::ast_qualified_type c_lowering::pointee_type(qualified_type t,
     deferred_classes.append(r.entity);
     deferred_at.append(at);
     if (t.cv())
-        made =
-            cc::ast_builder_type_qualified(c, made, static_cast<int>(t.cv()));
+        made = cc::ast_builder_type_qualified(c, made, c_qualifiers(t.cv()));
     return made;
 }
 

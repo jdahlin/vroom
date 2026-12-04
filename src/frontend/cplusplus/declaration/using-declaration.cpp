@@ -488,7 +488,7 @@ bool semantic_analysis::no_own_member_templates(entity_index c,
 analysis_result semantic_analysis::using_typename(UsingDeclarator n)
 {
     type_index type = 0;
-    uint32_t cv = 0;
+    Qualifiers cv = cv_none;
     if (!defining_class)
         return not_supported_because(
             n, "namespace.udecl",

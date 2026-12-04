@@ -194,9 +194,9 @@ semantic_analysis::select_copy_constructor(entity_index c, bool rvalue,
                            .parameters(entity_table[k].type.unqualified())[0]
                            .unqualified()];
         bool is_rvalue = p.kind == type_kind::rvalue_reference;
-        uint8_t cv = p.operand.cv() & (cv_const | cv_volatile);
+        Qualifiers cv = p.operand.cv() & (cv_const | cv_volatile);
         /* [dcl.init.ref]/5: the reference is at least as cv-qualified */
-        if (source_const && !(cv & cv_const))
+        if (source_const && !cv.has(cv_const))
             continue;
         /* [over.ics.rank]/3.2.3: an rvalue binds to an rvalue reference
            in preference; an lvalue does not bind to one */
@@ -207,7 +207,7 @@ semantic_analysis::select_copy_constructor(entity_index c, bool rvalue,
             if (is_rvalue != selected.rvalue_reference)
                 better = rvalue && is_rvalue;
             else if (cv != selected.cv)
-                better = (cv & selected.cv) == cv;
+                better = !cv.without(selected.cv);
             else {
                 selected.known = false;
                 return selected;
@@ -256,7 +256,7 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
     entity_index best = selected.constructor;
     bool have_best = best != 0;
     bool best_rvalue = selected.rvalue_reference;
-    uint8_t best_cv = selected.cv;
+    Qualifiers best_cv = selected.cv;
     /* [over.ics.rank]/3.2.3: X(X&&) = default, no entity when trivial,
        beats a copy constructor for an rvalue that is not const: the
        selection below is the defaulted move constructor's, not the copy
@@ -303,7 +303,7 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
         sub_rvalue = true;
     }
     /* [class.copy.ctor]/7: X(X&) copies each subobject from a non-const one */
-    if (have_best && !best_rvalue && !(best_cv & cv_const))
+    if (have_best && !best_rvalue && !best_cv.has(cv_const))
         sub_const = false;
     /* [class.copy.ctor]/14: each base or member is copied "in the manner
        appropriate to its type", from the corresponding subobject of the

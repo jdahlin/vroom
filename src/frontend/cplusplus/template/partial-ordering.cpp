@@ -35,7 +35,7 @@ bool is_reference(const types &table, qualified_type t)
    type referred to"; /7: "Remove any top-level cv-qualifiers" (the cv the
    referred type had kept for /6) */
 qualified_type transformed(const types &table, qualified_type t,
-                           unsigned &referred_cv)
+                           Qualifiers &referred_cv)
 {
     if (is_reference(table, t))
         t = table[t.unqualified()].operand;
@@ -44,9 +44,9 @@ qualified_type transformed(const types &table, qualified_type t,
 }
 
 /* (a more cv-qualified than b) */
-bool more_cv(unsigned a, unsigned b)
+bool more_cv(Qualifiers a, Qualifiers b)
 {
-    return (a & b) == b && a != b;
+    return !b.without(a) && a != b;
 }
 
 } // namespace
@@ -375,7 +375,7 @@ bool semantic_analysis::at_least_as_specialized(template_ref f, template_ref g,
             type_table[a.unqualified()].kind == type_kind::lvalue_reference;
         bool p_lvalue =
             type_table[p.unqualified()].kind == type_kind::lvalue_reference;
-        unsigned acv = 0, pcv = 0;
+        Qualifiers acv = cv_none, pcv = cv_none;
         qualified_type at = transformed(type_table, a, acv);
         qualified_type pt = transformed(type_table, p, pcv);
         if (references) {
@@ -505,7 +505,7 @@ int semantic_analysis::conversion_template_order(entity_index t1,
         function_templates[entity_table[t2].template_record];
     qualified_type o1 = type_table[entity_table[t1].type.unqualified()].operand;
     qualified_type o2 = type_table[entity_table[t2].type.unqualified()].operand;
-    unsigned cv1 = 0, cv2 = 0;
+    Qualifiers cv1 = cv_none, cv2 = cv_none;
     qualified_type r1 = transformed(type_table, o1, cv1);
     qualified_type r2 = transformed(type_table, o2, cv2);
     ordering_deduction found;
@@ -561,7 +561,7 @@ bool semantic_analysis::template_parameter_alone(template_ref t,
     const struct type &r = type_table[type.unqualified()];
     if (r.kind != type_kind::function || i >= r.parameter_count)
         return false;
-    unsigned cv = 0;
+    Qualifiers cv = cv_none;
     qualified_type p = transformed(
         type_table, type_table.parameters(type.unqualified())[i], cv);
     return type_table[p.unqualified()].kind == type_kind::template_parameter;
@@ -577,7 +577,7 @@ bool semantic_analysis::template_specialization_parameter(template_ref t,
     const struct type &r = type_table[type.unqualified()];
     if (r.kind != type_kind::function || i >= r.parameter_count)
         return false;
-    unsigned cv = 0;
+    Qualifiers cv = cv_none;
     qualified_type p = transformed(
         type_table, type_table.parameters(type.unqualified())[i], cv);
     const struct type &q = type_table[p.unqualified()];
@@ -604,8 +604,8 @@ void semantic_analysis::with_object_parameter(
     const entity &m = entity_table[function_templates[t].entity];
     qualified_type x = qualified_type::make(
         entity_table[m.enclosing].type.unqualified(), object_cv(m.member_cv));
-    bool rvalue = (m.member_cv & cv_ref_rvalue) != 0;
-    if (!(m.member_cv & (cv_ref_lvalue | cv_ref_rvalue)) && other.size() &&
+    bool rvalue = m.member_cv.has(cv_ref_rvalue);
+    if (!m.member_cv.any(cv_ref_lvalue | cv_ref_rvalue) && other.size() &&
         type_table[other[0].unqualified()].kind == type_kind::rvalue_reference)
         rvalue = true;
     type_index object = type_table.lvalue_reference_to(x);

@@ -106,7 +106,7 @@ analysis_result semantic_analysis::pack_index(SyntaxRef n, uint32_t &element,
 /* [ext:clang_pack_indexing] T...[I] as a type */
 analysis_result semantic_analysis::pack_index_type(SyntaxRef n,
                                                    qualified_type &type,
-                                                   uint32_t &cv)
+                                                   Qualifiers &cv)
 {
     uint32_t element = 0;
     bool dependent = false;

@@ -602,7 +602,7 @@ analysis_result semantic_analysis::best_viable_function(
                         referred = type_table[referred.unqualified()].operand;
                     if (tr.kind == type_kind::rvalue_reference ||
                         (tr.kind == type_kind::lvalue_reference &&
-                         (referred.cv() & cv_const)))
+                         referred.cv().has(cv_const)))
                         list_target = qualified_type::make(
                             tr.operand.unqualified(), cv_none);
                     if (designated_list(written_arguments.value()[k]) &&

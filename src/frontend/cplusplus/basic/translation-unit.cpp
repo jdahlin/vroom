@@ -56,7 +56,7 @@ node_index parser::translation_unit()
 /* [basic.type.qualifier]/3: "An array type whose elements are
    cv-qualified is also considered to have the same cv-qualifications as its
    elements." */
-uint32_t cv_of(const types &table, qualified_type t)
+Qualifiers cv_of(const types &table, qualified_type t)
 {
     const type &record = table[t.unqualified()];
     if (record.kind == type_kind::array)
@@ -922,7 +922,7 @@ analysis_result semantic_analysis::declare(
             user_default = const_default_constructible(
                 type_table[element.unqualified()].entity);
         if (definition && !initialized && !user_default &&
-            (cv_of(type_table, type) & cv_const))
+            cv_of(type_table, type).has(cv_const))
             return ill_formed_at_token(id,
                                        "the default-initialization of an "
                                        "object of a const-qualified type "
@@ -980,14 +980,14 @@ analysis_result semantic_analysis::declare(
         implied = linkage::none;
     else if (s.static_)
         implied = linkage::internal;
-    uint32_t cv = cv_of(type_table, type);
+    Qualifiers cv = cv_of(type_table, type);
     /* [dcl.link]/7: a declaration directly contained in a
        linkage-specification without braces is treated as if it contains
        the extern specifier "for the purpose of determining the linkage of
        the declared name", so a const variable of it keeps external
        linkage */
-    bool const_object = kind == entity_kind::variable && (cv & cv_const) &&
-                        !(cv & cv_volatile) && !s.extern_ && !s.inline_ &&
+    bool const_object = kind == entity_kind::variable && cv.has(cv_const) &&
+                        !cv.has(cv_volatile) && !s.extern_ && !s.inline_ &&
                         !linkage_without_braces;
     if (block)
         return declare_local(declaration, id, kind, type, s, declared_entity);

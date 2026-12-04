@@ -485,7 +485,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
             if (lambda_captures[i].star_this) {
                 qualified_type object =
                     type_table[outer->enclosing_this.unqualified()].operand;
-                uint32_t cv = object.cv();
+                Qualifiers cv = object.cv();
                 if (!outer->mutable_)
                     cv |= cv_const;
                 l.enclosing_this = qualified_type::make(

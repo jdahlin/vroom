@@ -131,7 +131,7 @@ analysis_result semantic_analysis::operand_value(SyntaxRef at,
             read = e.usable;
             if (e.usable == constness::constant)
                 m.value = e.value;
-            if (m.type.cv() & cv_volatile)
+            if (m.type.cv().has(cv_volatile))
                 read = constness::not_constant;
         }
         m.type = qualified_type::make(m.type.unqualified(), cv_none);
@@ -828,7 +828,7 @@ bool semantic_analysis::qualification_convertible(qualified_type from,
     qualified_type f = f0.operand, t = t0.operand;
     bool const_above = true;
     for (;;) {
-        uint32_t cvf = f.cv(), cvt = t.cv();
+        Qualifiers cvf = f.cv(), cvt = t.cv();
         for (qualified_type e = f;
              type_table[e.unqualified()].kind == type_kind::array;) {
             e = type_table[e.unqualified()].operand;
@@ -839,7 +839,7 @@ bool semantic_analysis::qualification_convertible(qualified_type from,
             e = type_table[e.unqualified()].operand;
             cvt |= e.cv();
         }
-        if (cvf & ~cvt)
+        if (cvf.without(cvt))
             return false;
         const struct type pf = type_table[f.unqualified()];
         const struct type pt = type_table[t.unqualified()];
@@ -861,7 +861,7 @@ bool semantic_analysis::qualification_convertible(qualified_type from,
             return false;
         if (leaf)
             return true;
-        const_above = const_above && (cvt & cv_const);
+        const_above = const_above && cvt.has(cv_const);
         f = pf.operand;
         t = pt.operand;
     }
@@ -1063,7 +1063,8 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
         const struct type tp = type_table[target_pointee.unqualified()];
         if (!converts && tp.kind == type_kind::fundamental &&
             tp.fundamental == fundamental_type::void_ &&
-            is_object_pointer(m.type) && !(pointee.cv() & ~target_pointee.cv()))
+            is_object_pointer(m.type) &&
+            !pointee.cv().without(target_pointee.cv()))
             converts = true;
         /* [diff.lex]/3: "String literals made const. ... char* p =
            "abc"; // valid in C, invalid in C++": C++03's deprecated
@@ -1085,7 +1086,7 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
             if (fp.kind == type_kind::class_type &&
                 tp.kind == type_kind::class_type &&
                 entity_table[fp.entity].details().size &&
-                !(pointee.cv() & ~target_pointee.cv()) &&
+                !pointee.cv().without(target_pointee.cv()) &&
                 base_step(fp.entity, tp.entity, ambiguous))
                 return pointer_to_base(at.first_token(), fp.entity, tp.entity,
                                        to, m);

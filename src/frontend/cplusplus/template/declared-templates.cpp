@@ -1620,7 +1620,7 @@ analysis_result semantic_analysis::template_type(SyntaxRef id,
                                                  entity_index scope,
                                                  bool qualified,
                                                  type_index &type,
-                                                 optional<uint32_t &> cv)
+                                                 optional<Qualifiers &> cv)
 {
     SyntaxElement template_name = id.simple_template_id().template_name();
     if (!template_name)

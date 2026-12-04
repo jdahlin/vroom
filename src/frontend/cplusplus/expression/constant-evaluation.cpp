@@ -972,7 +972,7 @@ constness semantic_analysis::unusable_variable_read(const entity &e,
        another variable (a reference, a const one) may be one analysis could
        not classify */
     if (e.kind == entity_kind::variable && !e.automatic && !e.constexpr_ &&
-        !(e.type.cv() & cv_const) &&
+        !e.type.cv().has(cv_const) &&
         evaluated_type(e.type) != fundamental_type::none) {
         if (potential)
             return CONST_NOT_CONSTANT;
@@ -2100,7 +2100,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             if (e.usable == constness::unknown)
                 o.opaque = true;
             else if (e.usable == constness::constant &&
-                     tk != type_kind::pointer && !(e.type.cv() & cv_volatile))
+                     tk != type_kind::pointer && !e.type.cv().has(cv_volatile))
                 o.value = value_of(evaluated_type(e.type), e.value);
             else
                 o.unusable = true;
@@ -2166,7 +2166,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             o.entity = x.entity_a();
             o.read_only = true;
             /* [expr.const]/5.8: a volatile object is never read */
-            o.unusable = (e.type.cv() & cv_volatile) != 0;
+            o.unusable = e.type.cv().has(cv_volatile);
             object = static_cast<uint32_t>(state.objects.size());
             /* [expr.const]/4: another object of static storage duration
                (declared extern, or not constexpr) is not usable in
@@ -2958,7 +2958,7 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
         v.kind = constant_value_kind::pointer;
         return constness::constant;
     }
-    if (x.type.cv() & cv_volatile)
+    if (x.type.cv().has(cv_volatile))
         /* [expr.const]/5.8: "a non-volatile glvalue" */
         return undefined_value(state);
     /* (a member of a volatile object is volatile, [basic.type.qualifier]/5:
@@ -2985,10 +2985,10 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
         if (semantics[m].kind == semantic_kind::entity && semantics[m].a &&
             entity_table[semantics[m].entity_a()].kind ==
                 entity_kind::variable &&
-            (entity_table[semantics[m].entity_a()].type.cv() & cv_volatile) &&
+            entity_table[semantics[m].entity_a()].type.cv().has(cv_volatile) &&
             !state.potential)
             return CONST_NOT_CONSTANT_NOTE(rule_note::read_volatile_object);
-        if (semantics[m].type.cv() & cv_volatile)
+        if (semantics[m].type.cv().has(cv_volatile))
             return undefined_value(state);
         if (semantics[m].kind == semantic_kind::entity && semantics[m].a) {
             const struct type &rt =
@@ -2996,7 +2996,7 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
                                .type.unqualified()];
             if ((rt.kind == type_kind::lvalue_reference ||
                  rt.kind == type_kind::rvalue_reference) &&
-                (rt.operand.cv() & cv_volatile))
+                rt.operand.cv().has(cv_volatile))
                 return undefined_value(state);
         }
     }
@@ -4438,7 +4438,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         }
         if (k == conversion_kind::lvalue_to_rvalue &&
             is_vector_kind(type_table[x.type.unqualified()].kind) &&
-            !(semantics[x.a].type.cv() & cv_volatile)) {
+            !semantics[x.a].type.cv().has(cv_volatile)) {
             uint32_t object = 0;
             c = evaluate_object(state, x.a, object);
             if (c != constness::constant)
@@ -7430,7 +7430,7 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
            operator: no specialization of it is constexpr, its call is
            none, [expr.prim.lambda.closure]/4, [expr.const]/5.2) */
         if (!e.automatic) {
-            if (!e.constexpr_ && !(e.type.cv() & cv_const))
+            if (!e.constexpr_ && !e.type.cv().has(cv_const))
                 return CONST_NOT_CONSTANT_RULE;
             return CONST_UNKNOWN;
         }

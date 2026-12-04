@@ -1332,7 +1332,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     bool allow_placeholder = placeholder_allowed && !parameter;
     placeholder_allowed = false;
     simple_type_keywords k;
-    uint32_t cv = cv_none;
+    Qualifiers cv = cv_none;
     unsigned const_ = 0, volatile_ = 0, typedef_ = 0, static_ = 0, extern_ = 0,
              mutable_ = 0, inline_ = 0, constexpr_ = 0, virtual_ = 0,
              friend_ = 0, explicit_ = 0, consteval_ = 0, c11_thread_local = 0,
@@ -1464,16 +1464,16 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
             } else if (c.is(syntax_kind::elaborated_enum_specifier))
                 r = elaborated_enum_specifier(c, class_type);
             else if (c.is(syntax_kind::simple_template_id)) {
-                uint32_t named_cv = 0;
+                Qualifiers named_cv = cv_none;
                 r = template_type(c, 0, false, class_type, named_cv);
                 cv |= named_cv;
             } else if (c.is(syntax_kind::simple_type_specifier)) {
-                uint32_t named_cv = 0;
+                Qualifiers named_cv = cv_none;
                 r = qualified_type_name(c, class_type, named_cv,
                                         allow_placeholder);
                 cv |= named_cv;
             } else if (c.is(syntax_kind::typename_specifier)) {
-                uint32_t named_cv = 0;
+                Qualifiers named_cv = cv_none;
                 r = typename_type(c, class_type, named_cv);
                 cv |= named_cv;
             } else if (c.is(syntax_kind::decltype_specifier)) {
@@ -1513,7 +1513,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
             } else if (c.is(syntax_kind::clang_pack_index_specifier)) {
                 /* [ext:clang_pack_indexing] */
                 qualified_type denoted;
-                uint32_t named_cv = 0;
+                Qualifiers named_cv = cv_none;
                 r = pack_index_type(c, denoted, named_cv);
                 class_type = denoted.unqualified();
                 cv |= named_cv;
@@ -2257,10 +2257,10 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
  */
 analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
                                                        type_index &type,
-                                                       uint32_t &cv,
+                                                       Qualifiers &cv,
                                                        bool allow_placeholder)
 {
-    cv = 0;
+    cv = cv_none;
     if (n.size() != 2 || !n[0].is(syntax_kind::nested_name_specifier) ||
         !n[1].is_identifier()) {
         /* [temp.names]: nested-name-specifier template_opt
@@ -2352,9 +2352,11 @@ analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
  * enumeration or typedef-name, accessible ([class.access]/1), as a type and
  * its cv-qualifiers; anything else is not supported yet (cited by citation).
  */
-analysis_result semantic_analysis::named_member_type(
-    SyntaxRef n, token_index t, entity_index e, const char *citation,
-    type_index &type, uint32_t &cv, bool allow_placeholder, entity_index naming)
+analysis_result
+semantic_analysis::named_member_type(SyntaxRef n, token_index t, entity_index e,
+                                     const char *citation, type_index &type,
+                                     Qualifiers &cv, bool allow_placeholder,
+                                     entity_index naming)
 {
     /* [temp.res]/3, [dcl.type.simple]/2: the name of a
        typename-specifier or type-name names a type; a variable, function

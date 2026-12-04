@@ -53,6 +53,19 @@ class located
     uint32_t previous;
 };
 
+/* the C qualifiers (cc::AST_QUALIFIER_*) of cv */
+inline int c_qualifiers(Qualifiers cv)
+{
+    int q = 0;
+    if (cv.has(cv_const))
+        q |= cc::AST_QUALIFIER_CONST;
+    if (cv.has(cv_volatile))
+        q |= cc::AST_QUALIFIER_VOLATILE;
+    if (cv.has(cv_restrict))
+        q |= cc::AST_QUALIFIER_RESTRICT;
+    return q;
+}
+
 /* C nodes said once */
 inline uint32_t c_variable(cc::Context *c, uint32_t s, cc::ast_qualified_type t)
 {

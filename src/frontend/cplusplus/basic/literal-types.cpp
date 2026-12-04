@@ -252,7 +252,7 @@ constness semantic_analysis::literal_class(entity_index c) const
     for (entity_index member_index : members_of(x)) {
         qualified_type m = entity_table[member_index].type;
         constness literal = constness::not_constant;
-        if (!(m.cv() & cv_volatile))
+        if (!m.cv().has(cv_volatile))
             literal = literal_type(m);
         if (!x.union_)
             members = both(members, literal);

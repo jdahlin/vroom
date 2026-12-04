@@ -184,7 +184,7 @@ analysis_result semantic_analysis::deduction_guide_type(SyntaxRef guide,
     type_index returned = 0;
     VTRY(r, template_type(g.id, 0, false, returned));
     type = qualified_type::make(returned, cv_none);
-    function_cv = 0;
+    function_cv = cv_none;
     function_parameters.clear();
     return function(g.parameters, type);
 }
@@ -223,7 +223,7 @@ void semantic_analysis::implicit_deduction_guides(template_ref ct)
         size_t unsupported_before = unsupported.size();
         scoped_value in_scope(current_scope);
         scoped_value in_class(defining_class);
-        uint32_t saved_cv = function_cv;
+        Qualifiers saved_cv = function_cv;
         owned_array<parameter_meaning> saved_params =
             static_cast<owned_array<parameter_meaning> &&>(function_parameters);
         {
@@ -360,7 +360,7 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
         dependent_specialization(c.entity, own_arguments), cv_none);
     current_scope = scope;
     defining_class = 0;
-    function_cv = 0;
+    function_cv = cv_none;
     function_parameters.clear();
     bind_guide_member_types(c.definition, scope);
     VTRY(typed, function(ctor.parameters().index(), type));
@@ -407,7 +407,7 @@ semantic_analysis::implicit_guide_type(const function_template &ft,
     VTRY(r, instantiate_class(at, ct, arguments,
                               function_templates[ct].parameter_count, c));
     type = entity_table[c].type;
-    function_cv = 0;
+    function_cv = cv_none;
     function_parameters.clear();
     scoped_value saved_scope(current_scope);
     /* [over.match.class.deduct]/1.1: the guide is the primary template's

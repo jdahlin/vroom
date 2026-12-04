@@ -188,7 +188,7 @@ bool semantic_analysis::value_parameter_constructible(entity_index k, bool move,
         if (p.kind == type_kind::rvalue_reference) {
             moving = f;
             movings++;
-        } else if (p.operand.cv() & cv_const) {
+        } else if (p.operand.cv().has(cv_const)) {
             copy = f;
             copies++;
         } else {
@@ -309,7 +309,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
             return assignment_use::unknown;
         const struct type &function = type_table[x.type.unqualified()];
         if (function.parameter_count != 1 || function.variadic ||
-            x.details().default_arguments || (x.member_cv & cv_const))
+            x.details().default_arguments || x.member_cv.has(cv_const))
             return assignment_use::unknown;
         qualified_type p = type_table.parameters(x.type.unqualified())[0];
         const struct type &r = type_table[p.unqualified()];
@@ -326,12 +326,12 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
             copies++;
             const_copy = true;
         } else if (r.kind == type_kind::lvalue_reference && of_k) {
-            if (!(r.operand.cv() & cv_const)) {
+            if (!r.operand.cv().has(cv_const)) {
                 /* [class.copy.assign]/7: the X& form: not viable for a
                    const source, so the class's implicit one is X&
                    operator=(X&) (nonconst_form), and an xvalue binds
                    to it no more than to a const X& (below) */
-                if (r.operand.cv() & cv_volatile)
+                if (r.operand.cv().has(cv_volatile))
                     return assignment_use::unknown;
                 saw_nonconst = true;
                 nonconst_copy = overload;
@@ -652,7 +652,7 @@ void semantic_analysis::declare_implicit_assignment(entity_index c,
     qualified_type result =
         qualified_type::make(type_table.lvalue_reference_to(self), cv_none);
     qualified_type parameter;
-    uint32_t source_cv = cv_const;
+    Qualifiers source_cv = cv_const;
     if (nonconst)
         source_cv = cv_none;
     if (move)
@@ -798,7 +798,7 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
         const struct type &r = type_table[t.unqualified()];
         if (r.kind == type_kind::lvalue_reference ||
             r.kind == type_kind::rvalue_reference ||
-            (cv_of(type_table, t) & cv_const)) {
+            cv_of(type_table, t).has(cv_const)) {
             /* /7: a member of reference type or of const type */
             copy_deleted = true;
             move_deleted = true;
@@ -983,7 +983,7 @@ semantic_analysis::defaulted_assignment_definition(SyntaxRef n, entity_index f)
             n, "class.copy.assign",
             "a defaulted assignment of a union or a class with virtual bases");
     /* [dcl.fct.def.default]/2: of the implicit declaration's type */
-    if (entity_table[f].member_cv & (cv_const | cv_volatile))
+    if (entity_table[f].member_cv.any(cv_const | cv_volatile))
         return ill_formed(n,
                           "an explicitly-defaulted assignment operator "
                           "cannot have cv-qualifiers",

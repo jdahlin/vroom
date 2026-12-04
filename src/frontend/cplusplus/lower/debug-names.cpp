@@ -99,9 +99,9 @@ void c_lowering::debug_type_name(qualified_type t, common::Buffer *out)
 {
     /* (a copy: naming an argument may make types, which moves the table) */
     const struct type r = record(t);
-    if (t.cv() & cv_const)
+    if (t.cv().has(cv_const))
         common::buffer_string_append(out, "const ");
-    if (t.cv() & cv_volatile)
+    if (t.cv().has(cv_volatile))
         common::buffer_string_append(out, "volatile ");
     switch (r.kind) {
     case type_kind::fundamental:
@@ -216,9 +216,8 @@ cc::ast_qualified_type c_lowering::debug_type(qualified_type t, token_index at)
     default:
         break;
     }
-    if (made && static_cast<int>(t.cv()) != 0)
-        made =
-            cc::ast_builder_type_qualified(c, made, static_cast<int>(t.cv()));
+    if (made && t.cv())
+        made = cc::ast_builder_type_qualified(c, made, c_qualifiers(t.cv()));
     return made;
 }
 

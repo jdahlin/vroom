@@ -90,10 +90,10 @@ node_index parser::typename_specifier()
  * rejects one that is not, at the instantiation; analysis says not supported).
  */
 analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
-                                                 uint32_t &cv)
+                                                 Qualifiers &cv)
 {
     type = 0;
-    cv = 0;
+    cv = cv_none;
     /* a type-requirement ([expr.prim.req.type]) is one with a ';' */
     uint32_t count = n.size();
     if (n.is(syntax_kind::type_requirement))

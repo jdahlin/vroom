@@ -38,7 +38,7 @@ node_index parser::gnu_va_arg_expression()
     return finish_node(syntax_kind::gnu_va_arg_expression, mark, first);
 }
 
-bool semantic_analysis::is_va_list(qualified_type t, uint32_t &cv) const
+bool semantic_analysis::is_va_list(qualified_type t, Qualifiers &cv) const
 {
     cv = t.cv();
     if (fundamental_of(t) == fundamental_type::builtin_va_list)
@@ -99,7 +99,7 @@ analysis_result semantic_analysis::gnu_va_arg(SyntaxRef n,
         depends_on_template_parameter(list.type))
         return not_supported_because(n, "temp.dep.constexpr",
                                      "va_arg with a dependent type or va_list");
-    uint32_t list_cv = 0;
+    Qualifiers list_cv = cv_none;
     if (!is_va_list(list.type, list_cv))
         return ill_formed(n,
                           "first argument to 'va_arg' is of type that is not "
@@ -111,7 +111,7 @@ analysis_result semantic_analysis::gnu_va_arg(SyntaxRef n,
     /* the va_list is read and advanced: clang's "binding reference of type
        '__builtin_va_list' to value of type 'const __builtin_va_list' drops
        'const' qualifier" */
-    if (list_cv & cv_const)
+    if (list_cv.has(cv_const))
         return ill_formed(n, "the va_list of va_arg shall not be const",
                           "ext.gnu");
     t = qualified_type::make(t.unqualified(), cv_none);

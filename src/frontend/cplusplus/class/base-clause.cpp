@@ -278,7 +278,7 @@ analysis_result semantic_analysis::base_class_name(SyntaxElement name,
           name[1].is(standard_keyword::template_) &&
           name[2].is(syntax_kind::simple_template_id)))) {
         type_index t = 0;
-        uint32_t cv = 0;
+        Qualifiers cv = cv_none;
         VTRY(r, qualified_type_name(name, t, cv));
         id = name[name.size() - 1].first_token();
         if (type_table[t].kind != type_kind::class_type)
@@ -1439,7 +1439,7 @@ analysis_result semantic_analysis::pointer_along_path(
     conversion_kind kind = conversion_kind::derived_to_base;
     if (to_derived)
         kind = conversion_kind::base_to_derived;
-    uint32_t cv = type_table[type.unqualified()].operand.cv();
+    Qualifiers cv = type_table[type.unqualified()].operand.cv();
     if (shifts.empty()) {
         m.type = type;
         if (to_derived && m.evaluation == constness::constant)

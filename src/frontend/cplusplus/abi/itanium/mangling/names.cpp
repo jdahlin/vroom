@@ -72,9 +72,9 @@ void itanium_mangler::member_cv_ref_qualifiers(const entity &x)
 {
     cv_qualifiers(x.member_cv & (cv_volatile | cv_const));
     int ref = 0;
-    if (x.member_cv & cv_ref_lvalue)
+    if (x.member_cv.has(cv_ref_lvalue))
         ref = 1;
-    if (x.member_cv & cv_ref_rvalue)
+    if (x.member_cv.has(cv_ref_rvalue))
         ref = 2;
     ref_qualifier(ref);
 }
@@ -317,7 +317,7 @@ bool itanium_mangler::enable_if_term_of(const enable_if_term &term)
         enc.write(terminal::E_end);
         return true;
     case enable_if_term_kind::parameter:
-        function_param(static_cast<uint32_t>(term.value), 0, true);
+        function_param(static_cast<uint32_t>(term.value), cv_none, true);
         return true;
     case enable_if_term_kind::unmangled:
         break;

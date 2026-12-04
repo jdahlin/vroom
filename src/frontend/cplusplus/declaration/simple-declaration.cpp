@@ -722,7 +722,7 @@ bool semantic_analysis::member_initialized_in_class(
         entity_table[e].nonstatic_member)
         return false;
     return entity_table[e].initializer_declared &&
-           (entity_table[e].type.cv() & cv_const);
+           entity_table[e].type.cv().has(cv_const);
 }
 
 analysis_result semantic_analysis::empty_declaration(EmptyDeclaration)
@@ -1939,7 +1939,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     declarator_meaning m;
     m.ext_vector.allowed = s.ext_vector.allowed;
     m.alignas_allowed = true;
-    function_cv = 0;
+    function_cv = cv_none;
     /* the parameters of this declarator's function declarator, if it has
        one (function sets them) */
     function_parameters.clear();
@@ -2778,9 +2778,9 @@ analysis_result semantic_analysis::declare_with_initializer(
        value of a variable that may be usable in constant expressions is
        unknown */
     {
-        uint32_t cv = cv_of(type_table, type);
+        Qualifiers cv = cv_of(type_table, type);
         if (s.constexpr_ ||
-            ((cv & cv_const) && !(cv & cv_volatile) && is_integral(type)))
+            (cv.has(cv_const) && !cv.has(cv_volatile) && is_integral(type)))
             entity_table[declared_entity].usable = constness::unknown;
     }
     initialized_value value;
@@ -3103,9 +3103,9 @@ analysis_result semantic_analysis::declare_with_initializer(
        its initializing declaration is encountered if it is a constexpr
        variable, or it is a constant-initialized variable of
        const-qualified integral or enumeration type." */
-    uint32_t cv = cv_of(type_table, type);
+    Qualifiers cv = cv_of(type_table, type);
     bool integral_const =
-        (cv & cv_const) && !(cv & cv_volatile) &&
+        cv.has(cv_const) && !cv.has(cv_volatile) &&
         ((record.kind == type_kind::fundamental && is_integral(type)) ||
          record.kind == type_kind::enumeration);
     e.usable = constness::not_constant;

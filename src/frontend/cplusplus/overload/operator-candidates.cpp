@@ -261,14 +261,14 @@ bool semantic_analysis::converts_to_callable(entity_index c) const
  * shape.
  */
 entity_index semantic_analysis::preferred_pointer_conversion(
-    const owned_array<entity_index> &functions, uint32_t object)
+    const owned_array<entity_index> &functions, Qualifiers object)
 {
-    uint32_t cv = object_cv(object);
+    Qualifiers cv = object_cv(object);
     entity_index preferred = 0;
     for (entity_index f : functions) {
         if (entity_table[f].explicit_)
             continue;
-        if (entity_table[f].member_cv & (cv_ref_lvalue | cv_ref_rvalue))
+        if (entity_table[f].member_cv.any(cv_ref_lvalue | cv_ref_rvalue))
             return 0;
         if (object_cv(entity_table[f].member_cv) != cv)
             continue;
@@ -292,7 +292,7 @@ entity_index semantic_analysis::preferred_pointer_conversion(
             type_table[conversion_function_result(f).type.unqualified()];
         if (r.kind != type_kind::pointer ||
             r.operand.unqualified() != best.operand.unqualified() ||
-            (r.operand.cv() & best.operand.cv()) != best.operand.cv())
+            best.operand.cv().without(r.operand.cv()))
             return 0;
     }
     return preferred;
@@ -1508,7 +1508,7 @@ analysis_result semantic_analysis::overloaded_operator(
                      !(implicit_move && rvalue_operand &&
                        assigned_bitwise(c))) ||
                     (ref.kind == type_kind::lvalue_reference &&
-                     !(ref.operand.cv() & cv_const)) ||
+                     !ref.operand.cv().has(cv_const)) ||
                     !assigned_bitwise(c))
                     copy = true;
             }
@@ -1521,7 +1521,7 @@ analysis_result semantic_analysis::overloaded_operator(
         if (copy && operands.size() == 2 &&
             operands[1].category != value_category::lvalue &&
             operands[1].type.unqualified() == operands[0].type.unqualified() &&
-            !(operands[1].type.cv() & (cv_const | cv_volatile)) &&
+            !operands[1].type.cv().any(cv_const | cv_volatile) &&
             !restricted_trivial_assignment(c) && moved_bitwise(c))
             return analysis_result::well_formed;
         if (!copy) {
@@ -1541,13 +1541,13 @@ analysis_result semantic_analysis::overloaded_operator(
                non-const, non-volatile members, no candidates for a cv
                left operand ([over.match.funcs]/4): std::ignore = x */
             bool implicit_viable =
-                !(operands[0].type.cv() & (cv_const | cv_volatile));
+                !operands[0].type.cv().any(cv_const | cv_volatile);
             /* their parameters, const X& and X&&, bind no volatile X
                ([dcl.init.ref]/5) */
             if (operands.size() == 2 &&
                 operands[1].type.unqualified() ==
                     operands[0].type.unqualified() &&
-                (operands[1].type.cv() & cv_volatile))
+                operands[1].type.cv().has(cv_volatile))
                 implicit_viable = false;
             /* [over.ics.rank]/3.1: "List-initialization sequence L1 is a
                better conversion sequence than list-initialization sequence
@@ -1662,7 +1662,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 !copy_assignment_deleted(c) && operands.size() == 2 &&
                 operands[1].type.unqualified() ==
                     operands[0].type.unqualified() &&
-                !(operands[0].type.cv() & cv_const) && assigned_bitwise(c)) {
+                !operands[0].type.cv().has(cv_const) && assigned_bitwise(c)) {
                 /* [class.copy.assign]/2, [over.ics.rank]/3.2: the implicit
                    copy assignment operator C& operator=(const C&) has an
                    identity conversion for a right operand of type C; any
@@ -1747,7 +1747,7 @@ analysis_result semantic_analysis::overloaded_operator(
                     const entity &ke = entity_table[k.function];
                     const struct type &ft = type_table[ke.type.unqualified()];
                     if (ft.kind != type_kind::function ||
-                        ft.parameter_count != 1 || (ke.member_cv & cv_const))
+                        ft.parameter_count != 1 || ke.member_cv.has(cv_const))
                         continue;
                     checked_span<const qualified_type> params =
                         type_table.parameters(ke.type.unqualified());
@@ -1782,7 +1782,7 @@ analysis_result semantic_analysis::overloaded_operator(
             }
             if (implicit_viable && derived_right && derived_right_wins &&
                 !declares_move && !copy_assignment_deleted(c) &&
-                operands.size() == 2 && !(operands[0].type.cv() & cv_const) &&
+                operands.size() == 2 && !operands[0].type.cv().has(cv_const) &&
                 assigned_bitwise(c))
                 return analysis_result::well_formed;
             /* [over.match.viable]/2: where no declared operator= is viable
@@ -1791,7 +1791,7 @@ analysis_result semantic_analysis::overloaded_operator(
                are the only candidates: class_assignment converts */
             if (implicit_viable && !declares_move &&
                 !copy_assignment_deleted(c) && operands.size() == 2 &&
-                !(operands[0].type.cv() & cv_const) && assigned_bitwise(c)) {
+                !operands[0].type.cv().has(cv_const) && assigned_bitwise(c)) {
                 owned_array<expression_meaning> trial;
                 for (const expression_meaning &e : operands)
                     trial.append(e);
@@ -1816,7 +1816,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 !copy_assignment_deleted(c) && operands.size() == 2 &&
                 syntax.size() == 2 &&
                 syntax[1].is(syntax_kind::braced_init_list) &&
-                !(operands[0].type.cv() & cv_const) && assigned_bitwise(c)) {
+                !operands[0].type.cv().has(cv_const) && assigned_bitwise(c)) {
                 owned_array<SyntaxElement> list_items;
                 owned_array<uint32_t> list_packs;
                 if (list_clauses(syntax[1], list_items, list_packs) ==
@@ -1840,7 +1840,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 operands[1].type.unqualified() ==
                     operands[0].type.unqualified() &&
                 (operands[1].category == value_category::lvalue ||
-                 (operands[1].type.cv() & cv_const)) &&
+                 operands[1].type.cv().has(cv_const)) &&
                 copied_bitwise(c))
                 return analysis_result::well_formed;
             /* (a non-const rvalue of the class is bound better by the
@@ -1853,7 +1853,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 operands[1].type.unqualified() ==
                     operands[0].type.unqualified() &&
                 operands[1].category != value_category::lvalue &&
-                !(operands[1].type.cv() & cv_const))
+                !operands[1].type.cv().has(cv_const))
                 implicit_viable = false;
             /* (a right operand of no class type converts to X by a
                constructor, [over.best.ics]/6, the same one for the declared
@@ -1954,9 +1954,9 @@ analysis_result semantic_analysis::overloaded_operator(
            rvalue is bound better by an rvalue reference (/3.2.3), which any
            choice but X by value is taken to be */
         bool movable = operands[1].category != value_category::lvalue &&
-                       !(operands[1].type.cv() & cv_const);
+                       !operands[1].type.cv().has(cv_const);
         bool better = false;
-        if (!none_viable && !(operands[0].type.cv() & cv_const)) {
+        if (!none_viable && !operands[0].type.cv().has(cv_const)) {
             const overload_candidate &win = candidates[chosen];
             const struct type &ft = type_table[win.type.unqualified()];
             better = movable;
@@ -1969,11 +1969,11 @@ analysis_result semantic_analysis::overloaded_operator(
                     better = parameter.unqualified() !=
                              operands[1].type.unqualified();
                 else
-                    better = !(operands[1].type.cv() & cv_const) &&
+                    better = !operands[1].type.cv().has(cv_const) &&
                              reference.kind == type_kind::lvalue_reference &&
                              reference.operand.unqualified() ==
                                  operands[1].type.unqualified() &&
-                             !(reference.operand.cv() & cv_const);
+                             !reference.operand.cv().has(cv_const);
             }
         }
         if (!better)
@@ -2155,7 +2155,7 @@ analysis_result semantic_analysis::overloaded_operator(
             "no viable member operator on a class with conversion functions");
     if (r == analysis_result::well_formed && none_viable &&
         op == preprocessing_op_or_punc::EQUAL &&
-        (operands[0].type.cv() & cv_const))
+        operands[0].type.cv().has(cv_const))
         /* the copy assignment operator was found above, so the class
            declares one and ([class.copy.assign]/2-3) no implicit operator=
            is a candidate besides: with a const left operand, whose
@@ -2314,8 +2314,8 @@ analysis_result semantic_analysis::overloaded_operator(
     if (c.member && x.trivial_assignment &&
         op == preprocessing_op_or_punc::EQUAL && operands.size() == 2 &&
         operands[0].category == value_category::lvalue &&
-        !(operands[0].type.cv() & (cv_const | cv_volatile)) &&
-        !(operands[1].type.cv() & cv_volatile) &&
+        !operands[0].type.cv().any(cv_const | cv_volatile) &&
+        !operands[1].type.cv().has(cv_volatile) &&
         operands[0].type.unqualified() == operands[1].type.unqualified())
         /* [class.copy.assign]/9: selected and accessible, a trivial one
            copies the bytes: the built-in assignment's meaning, as for a

@@ -242,7 +242,7 @@ analysis_result semantic_analysis::gnu_asm_operand(GnuAsmOperand n, bool output,
         /* [basic.lval]/10: an lvalue is modifiable unless its type is
            const-qualified or is a function type; clang: "invalid lvalue in
            asm output" */
-        if (m.category != value_category::lvalue || (m.type.cv() & cv_const) ||
+        if (m.category != value_category::lvalue || m.type.cv().has(cv_const) ||
             type_table[m.type.unqualified()].kind == type_kind::function)
             return ill_formed(n, "an asm output shall be a modifiable lvalue",
                               "ext.gnu");

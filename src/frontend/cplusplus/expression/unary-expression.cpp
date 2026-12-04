@@ -728,7 +728,7 @@ analysis_result semantic_analysis::increment_of(SyntaxRef n, token_index at,
     }
     /* [basic.lval]/10: "An lvalue is modifiable unless its type is
        const-qualified or is a function type." */
-    if (m.category != value_category::lvalue || (m.type.cv() & cv_const))
+    if (m.category != value_category::lvalue || m.type.cv().has(cv_const))
         return ill_formed(n, "the operand shall be a modifiable lvalue",
                           subclause);
     /* [over.match.oper]/1: "If no operand of an operator in an expression
@@ -1111,9 +1111,9 @@ analysis_result semantic_analysis::member_pointer_constant(
     qualified_type pointee = x.type;
     if (x.kind == entity_kind::function && x.member_cv) {
         uint8_t ref = 0;
-        if (x.member_cv & cv_ref_lvalue)
+        if (x.member_cv.has(cv_ref_lvalue))
             ref = 1;
-        if (x.member_cv & cv_ref_rvalue)
+        if (x.member_cv.has(cv_ref_rvalue))
             ref = 2;
         pointee = qualified_type::make(
             type_table.function_qualified(x.type.unqualified(),

@@ -133,7 +133,7 @@ bool semantic_analysis::covariant_override(type_index base_function,
             b.function_ref) != function)
         return false;
     qualified_type bc = br.operand, dc = dr.operand;
-    if (dc.cv() & ~bc.cv())
+    if (dc.cv().without(bc.cv()))
         return false;
     const struct type &bt = type_table[bc.unqualified()];
     const struct type &dt = type_table[dc.unqualified()];

@@ -33,22 +33,22 @@ qualified_type semantic_analysis::throwing_function_pointer(qualified_type a)
                                 a.cv());
 }
 
-qualified_type semantic_analysis::remove_cv(qualified_type t, uint32_t cv)
+qualified_type semantic_analysis::remove_cv(qualified_type t, Qualifiers cv)
 {
     const struct type record = type_table[t.unqualified()];
     if (record.kind != type_kind::array)
-        return qualified_type::make(t.unqualified(), t.cv() & ~cv);
+        return qualified_type::make(t.unqualified(), t.cv().without(cv));
     qualified_type element = remove_cv(record.operand, cv);
     if (record.entity)
         return qualified_type::make(
             type_table.array_of_parameter_bound(element, record.entity.index(),
                                                 record.bound),
-            t.cv() & ~cv);
+            t.cv().without(cv));
     if (record.bound_known)
         return qualified_type::make(type_table.array_of(element, record.bound),
-                                    t.cv() & ~cv);
+                                    t.cv().without(cv));
     return qualified_type::make(type_table.array_of_unknown_bound_of(element),
-                                t.cv() & ~cv);
+                                t.cv().without(cv));
 }
 
 /*
@@ -75,8 +75,8 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
            cv-qualified" deduced A, or 4.2's qualification conversion; the
            call's conversions check the rest.  An array's cv-qualifiers are
            its elements', [basic.type.qualifier]/3) */
-        uint32_t acv = cv_of(type_table, a);
-        if (exact && (p.cv() & ~acv))
+        Qualifiers acv = cv_of(type_table, a);
+        if (exact && p.cv().without(acv))
             return false;
         uint32_t i = static_cast<uint32_t>(entity_table[pr.entity].value);
         qualified_type value = remove_cv(a, p.cv());
@@ -195,7 +195,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                          entity_table[ar.entity].instantiation;
         /* ([temp.deduct.call]/4.1: P may be more cv-qualified) */
         if ((ar.kind != type_kind::class_type && !dependent) ||
-            (a.cv() & ~p.cv()) || (exact && p.cv() != a.cv()) ||
+            (a.cv().without(p.cv())) || (exact && p.cv() != a.cv()) ||
             (!dependent && !entity_table[ar.entity].instantiation))
             return false;
         entity_index pt = specialized_template(pr.entity);
@@ -511,7 +511,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
     bool more_qualified_vector =
         !exact &&
         (pr.kind == type_kind::ext_vector || pr.kind == type_kind::vector) &&
-        !(a.cv() & ~p.cv());
+        !a.cv().without(p.cv());
     /* [temp.deduct.decl]/1 with [temp.deduct.type]/4: an explicit
        specialization's declared type is the template's with the arguments
        substituted, whose reference collapsing ([dcl.ref]/6) makes T&& an
@@ -972,20 +972,20 @@ qualified_type semantic_analysis::qualified_argument(qualified_type p,
                                                      qualified_type a)
 {
     owned_array<qualified_type> levels;
-    owned_array<uint32_t> cvs;
+    owned_array<Qualifiers> cvs;
     bool added = false, constant = true;
     qualified_type x = p, y = a;
     while (type_table[x.unqualified()].kind == type_kind::pointer &&
            type_table[y.unqualified()].kind == type_kind::pointer) {
         x = type_table[x.unqualified()].operand;
         y = type_table[y.unqualified()].operand;
-        uint32_t cv = y.cv() | x.cv();
+        Qualifiers cv = y.cv() | x.cv();
         if (cv != y.cv()) {
             if (!constant)
                 return qualified_type();
             added = true;
         }
-        constant = constant && (cv & cv_const);
+        constant = constant && cv.has(cv_const);
         cvs.append(cv);
     }
     /* (pointers to functions, whose type takes no cv-qualifiers, are not
@@ -995,7 +995,7 @@ qualified_type semantic_analysis::qualified_argument(qualified_type p,
         return qualified_type();
     qualified_type t = qualified_type::make(y.unqualified(), cvs.back());
     for (size_t i = cvs.size(); i-- > 0;) {
-        uint32_t cv = a.cv();
+        Qualifiers cv = a.cv();
         if (i)
             cv = cvs[i - 1];
         t = qualified_type::make(type_table.pointer_to(t), cv);
@@ -1535,7 +1535,7 @@ analysis_result semantic_analysis::deduce_from_call(
            compares as types */
         if (reference && type_table[p.unqualified()].kind == type_kind::array &&
             type_table[a.unqualified()].kind == type_kind::array &&
-            !(cv_of(type_table, a) & ~cv_of(type_table, p)))
+            !cv_of(type_table, a).without(cv_of(type_table, p)))
             a = add_cv(a, cv_of(type_table, p));
         /* a parameter that does not match: deduction fails, which
            overload resolution of the function templates of the name and
@@ -2009,7 +2009,7 @@ analysis_result semantic_analysis::deduce_from_overload_set(
        cv-qualifier-seq is kept in the entity, so the target is compared
        without the one it has */
     qualified_type compared = ft;
-    uint32_t wanted_cv = 0;
+    Qualifiers wanted_cv = cv_none;
     if (member_class) {
         const struct type &tf = type_table[ft.unqualified()];
         if (tf.function_ref)
@@ -2019,7 +2019,8 @@ analysis_result semantic_analysis::deduce_from_overload_set(
                 "pointer");
         wanted_cv = tf.function_cv;
         compared = qualified_type::make(
-            type_table.function_qualified(ft.unqualified(), 0, 0), ft.cv());
+            type_table.function_qualified(ft.unqualified(), cv_none, 0),
+            ft.cv());
     }
     for (entity_index f : members.functions) {
         if (entity_table[f].nonstatic_member != (member_class != 0))

@@ -295,7 +295,8 @@ entity_index semantic_analysis::argument_scope(
             shared = false;
         argument_scope_keys.append(static_cast<uint64_t>(a.kind) |
                                    static_cast<uint64_t>(a.count) << 8);
-        argument_scope_keys.append(static_cast<uint64_t>(a.type.cv()) << 32 |
+        argument_scope_keys.append(static_cast<uint64_t>(a.type.cv().raw())
+                                       << 32 |
                                    a.type.unqualified().index());
         argument_scope_keys.append(a.value);
         argument_scope_keys.append(a.template_entity.index() | instead << 32);
@@ -1179,7 +1180,7 @@ analysis_result semantic_analysis::template_argument_for(
     if (entity_table[p].kind == entity_kind::typedef_name) {
         if (written.is(syntax_kind::qualified_id)) {
             type_index qt = 0;
-            uint32_t cv = cv_none;
+            Qualifiers cv = cv_none;
             VTRY(qr, qualified_type_name(written, qt, cv));
             out.type = qualified_type::make(qt, cv);
             return analysis_result::well_formed;

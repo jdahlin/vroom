@@ -358,7 +358,7 @@ bool semantic_analysis::composite_multilevel(qualified_type x, qualified_type y,
                                              qualified_type &composite)
 {
     constexpr size_t max_levels = 16;
-    uint32_t cx[max_levels], cy[max_levels], cu[max_levels];
+    Qualifiers cx[max_levels], cy[max_levels], cu[max_levels];
     size_t depth = 0;
     qualified_type px = x, py = y;
     for (;;) {
@@ -1112,7 +1112,7 @@ analysis_result semantic_analysis::conditional_conversion(
                       base_step(source.entity, target.entity, ambiguous) != 0;
     bool from_is_base = source_class && target_class &&
                         base_step(target.entity, source.entity, ambiguous) != 0;
-    bool cv_included = (from.type.cv() & ~to.type.cv()) == 0;
+    bool cv_included = !from.type.cv().without(to.type.cv());
     if (ambiguous)
         return not_supported_because(
             n, "class.member.lookup",
@@ -1374,13 +1374,13 @@ analysis_result semantic_analysis::conditional_operands(
        cv-qualifiers to include the source's */
     if (e2.category != value_category::prvalue && e2.category == e3.category &&
         e2.type.unqualified() == e3.type.unqualified()) {
-        uint32_t cv2 = e2.type.cv(), cv3 = e3.type.cv();
+        Qualifiers cv2 = e2.type.cv(), cv3 = e3.type.cv();
         /* a bit-field converted to the other's more cv-qualified type does
            not bind directly ([dcl.init.ref]/5.2's temporary) */
         bool bit_field_converted =
-            (cv2 != cv3 && (cv2 & ~cv3) == 0 && e2.bit_field_width) ||
-            (cv2 != cv3 && (cv3 & ~cv2) == 0 && e3.bit_field_width);
-        if (!bit_field_converted && (!(cv2 & ~cv3) || !(cv3 & ~cv2))) {
+            (cv2 != cv3 && !cv2.without(cv3) && e2.bit_field_width) ||
+            (cv2 != cv3 && !cv3.without(cv2) && e3.bit_field_width);
+        if (!bit_field_converted && (!cv2.without(cv3) || !cv3.without(cv2))) {
             /* [expr.cond]/5: "If the second and third operands are
                glvalues of the same value category and have the same type,
                the result is of that type and value category" */
@@ -1441,8 +1441,8 @@ analysis_result semantic_analysis::conditional_operands(
         /* [expr.cond]/6: "the result is a prvalue", whose object is
            initialized from the selected operand: a glvalue operand is
            copied (a move from an xvalue) */
-        uint32_t cv2 = e2.type.cv(), cv3 = e3.type.cv();
-        if ((cv2 & ~cv3) && (cv3 & ~cv2))
+        Qualifiers cv2 = e2.type.cv(), cv3 = e3.type.cv();
+        if (cv2.without(cv3) && cv3.without(cv2))
             return ill_formed(n,
                               "the class operands' cv-qualifications are not "
                               "ordered",

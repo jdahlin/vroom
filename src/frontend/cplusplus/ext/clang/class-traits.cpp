@@ -686,7 +686,7 @@ static bool assign_trait(int which)
 bool semantic_analysis::class_property_trait(int which, qualified_type t,
                                              bool &answer)
 {
-    bool const_qualified = (t.cv() & cv_const) != 0;
+    bool const_qualified = t.cv().has(cv_const);
     t = qualified_type::make(t.unqualified(), cv_none);
     /* an array of T is as T for what follows ([basic.types]/9) */
     type_kind kind = type_table[t.unqualified()].kind;
@@ -694,7 +694,7 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
     bool unbounded = array && !type_table[t.unqualified()].bound_known;
     while (kind == type_kind::array) {
         t = type_table[t.unqualified()].operand;
-        if (t.cv() & cv_const)
+        if (t.cv().has(cv_const))
             const_qualified = true;
         t = qualified_type::make(t.unqualified(), cv_none);
         kind = type_table[t.unqualified()].kind;
@@ -2196,10 +2196,10 @@ bool semantic_analysis::relocatable_type(qualified_type t, bool cpp26,
             m.base_subobject)
             continue;
         qualified_type f = m.type;
-        bool constant = (f.cv() & cv_const) != 0;
+        bool constant = f.cv().has(cv_const);
         while (type_table[f.unqualified()].kind == type_kind::array) {
             f = type_table[f.unqualified()].operand;
-            constant = constant || (f.cv() & cv_const);
+            constant = constant || f.cv().has(cv_const);
         }
         type_kind fk = type_table[f.unqualified()].kind;
         /* a reference member: P2786's rule excludes it, clang's own does

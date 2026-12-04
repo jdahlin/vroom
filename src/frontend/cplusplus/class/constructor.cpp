@@ -913,7 +913,7 @@ analysis_result semantic_analysis::special_member_declarator(
     qualified_type type = qualified_type::make(
         type_table.fundamental(fundamental_type::void_), cv_none);
     declarator_meaning m;
-    function_cv = 0;
+    function_cv = cv_none;
     in_member_declarator = true;
     function_parameters.clear();
     scoped_value<bool> deferral(enable_if_deferral_allowed, true);
@@ -1191,7 +1191,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
     qualified_type type = qualified_type::make(
         type_table.fundamental(fundamental_type::void_), cv_none);
     declarator_meaning m;
-    function_cv = 0;
+    function_cv = cv_none;
     in_member_declarator = true;
     function_parameters.clear();
     analysis_result r = declarator(n, d, type, m);
@@ -1323,7 +1323,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
                 [type_table.parameters(entity_table[k].type.unqualified())[0]
                      .unqualified()];
             if (p.kind == type_kind::lvalue_reference &&
-                !(p.operand.cv() & cv_const))
+                !p.operand.cv().has(cv_const))
                 return not_supported_because(
                     n, "class.mem",
                     "a defaulted copy constructor in a class with an earlier "
@@ -1372,7 +1372,7 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
             "a constexpr defaulted assignment in a class with virtual bases");
     qualified_type type = s.type;
     declarator_meaning m;
-    function_cv = 0;
+    function_cv = cv_none;
     in_member_declarator = true;
     function_parameters.clear();
     analysis_result r = declarator(n, d, type, m);
@@ -2797,7 +2797,7 @@ analysis_result semantic_analysis::ctor_initializer(
         const struct type &record = type_table[declared.unqualified()];
         if (record.kind == type_kind::lvalue_reference ||
             record.kind == type_kind::rvalue_reference ||
-            ((declared.cv() & cv_const) &&
+            (declared.cv().has(cv_const) &&
              (record.kind == type_kind::fundamental ||
               record.kind == type_kind::pointer ||
               record.kind == type_kind::enumeration)))
@@ -3374,7 +3374,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
             qualified_type t = mj.type;
             while (type_table[t.unqualified()].kind == type_kind::array)
                 t = type_table[t.unqualified()].operand;
-            if (t.cv() & cv_const)
+            if (t.cv().has(cv_const))
                 const_member = true;
         }
         /* [class.copy.ctor]/11: a trivial X(X&&) = default may be no
@@ -3501,7 +3501,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                      .unqualified()];
             if (entity_table[c].defaulted_copy_constructor &&
                 p.kind == type_kind::lvalue_reference &&
-                !(p.operand.cv() & cv_const)) {
+                !p.operand.cv().has(cv_const)) {
                 copy = true;
                 continue;
             }
@@ -4071,7 +4071,7 @@ bool semantic_analysis::has_const_copy_constructor(entity_index c) const
         if (p.kind != type_kind::lvalue_reference)
             continue;
         any = true;
-        if (p.operand.cv() & cv_const)
+        if (p.operand.cv().has(cv_const))
             return true;
     }
     return !any;
@@ -4090,7 +4090,7 @@ void semantic_analysis::declare_implicit(entity_index c, ImplicitMember kind,
            constructed subobject of a class type M (or array thereof) has a
            copy constructor whose first parameter is of type const M& or
            const volatile M&"; otherwise X::X(X&) */
-        uint32_t parameter_cv = cv_const;
+        Qualifiers parameter_cv = cv_const;
         if (nonconst)
             parameter_cv = cv_none;
         parameter = qualified_type::make(
@@ -4731,7 +4731,7 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
     }
     VTRY(attributes, refuse_unapplied_leading_attributes(n));
     declarator_meaning m;
-    function_cv = 0;
+    function_cv = cv_none;
     function_parameters.clear();
     /* [class.access]/6, as init_declarators */
     entity_index context = declarator_access_class(n);
