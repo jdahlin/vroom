@@ -115,9 +115,11 @@ name_class classify(parser &p, unsigned ahead, unsigned *length,
             /* [basic.lookup.qual]/1: before a :: only namespaces, types
                and templates count */
             bool nested = p.at(preprocessing_op_or_punc::COLON_COLON, i + 1);
+            /* a member class of an explicit specialization
+               (MT<d::Obj>::Y::Y, LLVM's dsymutil YamlDMO) */
             if (qualified && nested)
-                kind = p.names.lookup_qualified_nested(scope, name, found,
-                                                       found_dependent);
+                kind = p.lookup_qualified_or_specialization(
+                    scope, name, found, found_dependent, true);
             else if (qualified)
                 kind = p.lookup_qualified_or_specialization(scope, name, found,
                                                             found_dependent);
