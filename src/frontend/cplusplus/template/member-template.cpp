@@ -153,13 +153,13 @@ analysis_result semantic_analysis::member_function_template(
             return not_supported_because(
                 n, "class.copy.assign",
                 "an operator= template with an explicit object parameter");
-        if (s.static_ || s.virtual_ || function_cv)
+        if (s.any({static_, virtual_}) || function_cv)
             return ill_formed_at_token(
                 m.id,
                 "an explicit object member function shall not be static or "
                 "virtual and shall not have a cv-qualifier-seq",
                 "dcl.fct");
-        s.static_ = true;
+        s.add(static_);
     }
     /* an explicit-specifier's condition ([dcl.fct.spec]/2) may have
        instantiated templates, whose records came before this one: the
@@ -173,7 +173,7 @@ analysis_result semantic_analysis::member_function_template(
         }
     }
     /* [temp.mem]/3: "A member function template shall not be virtual." */
-    if (s.virtual_)
+    if (s[virtual_])
         return ill_formed_at_token(m.id,
                                    "a member function template shall not be "
                                    "virtual",
@@ -187,7 +187,7 @@ analysis_result semantic_analysis::member_function_template(
         return not_supported_because(n, "temp.mem", "a destructor");
     if (m.literal_operator)
         return not_supported_because(n, "temp.mem", "a literal operator");
-    if (s.explicit_ && !constructor && !conversion)
+    if (s[explicit_] && !constructor && !conversion)
         return not_supported_because(
             n, "temp.mem",
             "explicit on a member that is no constructor or "
@@ -215,10 +215,10 @@ analysis_result semantic_analysis::member_function_template(
                                              "argument");
         /* [class.free]/1, /3: a static member function; the declaration is
            analysed (a new-expression's overload resolution may rely on it) */
-        s.static_ = true;
+        s.add(static_);
         allocation_declarations_analysed++;
     }
-    if (s.static_ && function_cv)
+    if (s[static_] && function_cv)
         return ill_formed_at_token(m.id,
                                    "a static member function shall not be "
                                    "declared const, volatile, or const "
@@ -226,7 +226,7 @@ analysis_result semantic_analysis::member_function_template(
                                    "class.static.mfct");
     /* C++11 [dcl.constexpr]/8: a constexpr non-static member function that
        is not a constructor is const (C++14 dropped it) */
-    if (s.constexpr_ && !s.static_ && !constructor &&
+    if (s[constexpr_] && !s[static_] && !constructor &&
         tokens.files.behavior.edition < standard_edition::cplusplus_14)
         function_cv |= cv_const;
     uint64_t gnu_flags = 0;
@@ -322,7 +322,7 @@ analysis_result semantic_analysis::member_function_template(
                     n, "over.load",
                     "an explicit object member function template beside "
                     "an implicit object one of its name");
-            if (entity_table[f.entity].nonstatic_member != s.static_ ||
+            if (entity_table[f.entity].nonstatic_member != s[static_] ||
                 entity_table[f.entity].enclosing != c)
                 continue;
             if (equivalent_template(f, n, first,
@@ -357,7 +357,7 @@ analysis_result semantic_analysis::member_function_template(
     entity_table[t].type = type;
     entity_table[t].defined = defines;
     entity_table[t].linkage_of_name = entity_table[c].linkage_of_name;
-    entity_table[t].nonstatic_member = !s.static_;
+    entity_table[t].nonstatic_member = !s[static_];
     entity_table[t].explicit_object = explicit_object;
     if (explicit_object && defines) {
         VTRY(body, explicit_object_body(n, c, definition[definition.size() - 1],
@@ -369,22 +369,22 @@ analysis_result semantic_analysis::member_function_template(
        inline for its specializations' vague linkage alone) */
     entity_table[t].inline_ = true;
     entity_table[t].inline_for_linkage =
-        !defines && !s.inline_ && !s.constexpr_;
-    entity_table[t].constexpr_ = s.constexpr_;
-    entity_table[t].immediate = s.consteval_;
+        !defines && !s.any({inline_, constexpr_});
+    entity_table[t].constexpr_ = s[constexpr_];
+    entity_table[t].immediate = s[consteval_];
     entity_table[t].operator_function = m.operator_function;
     entity_table[t].set(&entity_details::allocation, m.allocation);
     entity_table[t].conversion_function = conversion;
     entity_table[t].set(&entity_details::implemented, m.implemented);
     if (conversion) {
-        entity_table[t].explicit_ = s.explicit_;
+        entity_table[t].explicit_ = s[explicit_];
         entity_table[t].explicit_dependent = s.explicit_dependent;
     }
     if (constructor) {
         /* [class.ctor]/2: a constructor has no name to find; the class
            keeps its templates' (construct, class_sequence) */
         entity_table[t].special = special_member::constructor;
-        entity_table[t].explicit_ = s.explicit_;
+        entity_table[t].explicit_ = s[explicit_];
         entity_table[t].explicit_dependent = s.explicit_dependent;
         prior = entity_table[c].details().constructor_templates;
         if (!prior) {

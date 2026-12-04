@@ -682,8 +682,8 @@ analysis_result semantic_analysis::for_range_declaration(
     /* [stmt.ranged]/2: "In the decl-specifier-seq of a for-range-declaration,
        each decl-specifier shall be either a type-specifier or constexpr.
        The decl-specifier-seq shall not define a class or enumeration." */
-    if (s.typedef_ || s.static_ || s.extern_ || s.inline_ || s.virtual_ ||
-        s.friend_ || s.explicit_)
+    if (s.any({typedef_, static_, extern_, inline_, virtual_, friend_,
+               explicit_}))
         return ill_formed(at,
                           "in the decl-specifier-seq of a "
                           "for-range-declaration, each decl-specifier shall "

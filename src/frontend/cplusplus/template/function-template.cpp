@@ -151,7 +151,7 @@ analysis_result semantic_analysis::function_template_attributes(
     gnu_flags = s.gnu_flags | m.gnu_flags;
     /* [dcl.stc]/1: extern, a storage-class-specifier, names the linkage a
        function template has anyway ([basic.link]/3) */
-    if (s.typedef_ || (gnu_flags & ~(gnu_function_symbol_flags | allowed)) ||
+    if (s[typedef_] || (gnu_flags & ~(gnu_function_symbol_flags | allowed)) ||
         s.aligned || m.aligned || s.section || m.section || m.asm_label ||
         (s.abi_tag && m.abi_tag && s.abi_tag != m.abi_tag))
         return not_supported_because(
@@ -428,7 +428,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
            its declarator the one specializations are made from) */
         bool first_defaults = defaults && defines && f.friend_declaration &&
                               !f.hidden_friend && !f.default_arguments &&
-                              !f.definition && !s.friend_;
+                              !f.definition && !s[friend_];
         bool refused =
             (defaults && !first_defaults) ||
             (f.default_arguments && (f.hidden_friend || f.friend_declaration));
@@ -438,8 +438,8 @@ semantic_analysis::function_template_definition(SyntaxRef n,
                 "a redeclared function template with default arguments");
         /* (equivalent_template: the same template-head and function
            type) */
-        if (old.enclosing != outer || old.constexpr_ != s.constexpr_ ||
-            (s.static_ && old.linkage_of_name != linkage::internal))
+        if (old.enclosing != outer || old.constexpr_ != s[constexpr_] ||
+            (s[static_] && old.linkage_of_name != linkage::internal))
             return not_supported_because(
                 n, "temp.over.link",
                 "a redeclaration with a different scope, constexpr or linkage");
@@ -460,11 +460,11 @@ semantic_analysis::function_template_definition(SyntaxRef n,
                 renamed = true;
         /* [dcl.inline]/5: an inline declaration after the definition is
            ill-formed; one before it makes the template inline */
-        if (s.inline_ && !old.inline_ && f.definition)
+        if (s[inline_] && !old.inline_ && f.definition)
             return not_supported_because(n, "dcl.inline",
                                          "an inline redeclaration after a "
                                          "function template's definition");
-        if (s.inline_)
+        if (s[inline_])
             entity_table[f.entity].inline_ = true;
         entity_table.add_declaration(f.entity, n);
         last_function_template = earlier;
@@ -478,7 +478,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
                                       n, function_templates[earlier], first,
                                       static_cast<bool>(f.definition), false));
         }
-        if (!s.friend_) {
+        if (!s[friend_]) {
             function_templates[earlier].hidden_friend = false;
             function_templates[earlier].friend_declaration = false;
         }
@@ -520,7 +520,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     record.gnu_flags = gnu_flags;
     record.unanalysed_enable_if = enable_ifs_unanalysed != 0;
     record.enable_if = enable_if_joined(s.enable_if, m.enable_if);
-    record.hidden_friend = s.friend_ && defines;
+    record.hidden_friend = s[friend_] && defines;
     record.abi_tag = abi_tag;
     record.default_arguments = defaults;
     entity_index t = record.entity;
@@ -528,16 +528,16 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     entity_table[t].defined = defines;
     entity_table[t].exceptions =
         resolved_exceptions(m.exceptions, type, gnu_flags);
-    entity_table[t].inline_ = s.inline_;
-    entity_table[t].constexpr_ = s.constexpr_;
-    entity_table[t].immediate = s.consteval_;
+    entity_table[t].inline_ = s[inline_];
+    entity_table[t].constexpr_ = s[constexpr_];
+    entity_table[t].immediate = s[consteval_];
     /* [over.oper]: an operator function template's specializations are
        operator functions (named by the operator: [abi:mangling-operator]) */
     entity_table[t].operator_function = m.operator_function;
     entity_table[t].set(&entity_details::implemented, m.implemented);
     /* [basic.link]/3.1: a function template declared static has internal
        linkage */
-    if (s.static_)
+    if (s[static_])
         entity_table[t].linkage_of_name = linkage::internal;
     if (defines)
         record.definition = definition;

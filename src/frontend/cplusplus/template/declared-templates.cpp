@@ -895,8 +895,8 @@ analysis_result semantic_analysis::declare_template_parameters(
                 if ((!own_parameter_type && !placeholder &&
                      !made_of_template_parameter(type_table, type) &&
                      !structural_parameter_type(type)) ||
-                    sp.typedef_ || sp.static_ || sp.extern_ || sp.constexpr_ ||
-                    sp.inline_ || sp.gnu_flags) {
+                    sp.any({typedef_, static_, extern_, constexpr_, inline_}) ||
+                    sp.gnu_flags) {
                     analysis_result refused = not_supported(node, "temp.param");
                     const char *why = parameter_refusal_reason(type, sp);
                     last_unsupported_detail(why, strlen(why));

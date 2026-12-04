@@ -107,8 +107,9 @@ analysis_result semantic_analysis::conversion_type(SyntaxRef id,
         seq = t[0].index();
     specified s;
     VTRY(r, decl_specifier_seq(seq, s, false));
-    if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.inline_ ||
-        s.constexpr_ || s.virtual_ || s.friend_ ||
+    if (!s.has_type ||
+        s.any({typedef_, static_, extern_, inline_, constexpr_, virtual_,
+               friend_}) ||
         (s.gnu_flags & ~gnu_default_visibility) || s.aligned)
         return not_supported_because(
             seq, "class.conv.fct",
@@ -186,12 +187,12 @@ semantic_analysis::conversion_function_member(entity_index c, SyntaxRef n,
                               "no return type can be specified for a "
                               "conversion function",
                               "class.conv.fct");
-        if (s.static_)
+        if (s[static_])
             return ill_formed(n,
                               "a conversion function shall be a non-static "
                               "member function",
                               "class.conv.fct");
-        if (s.typedef_ || s.extern_)
+        if (s.any({typedef_, extern_}))
             return not_supported_because(
                 n, "class.conv.fct",
                 "a conversion function declared typedef or extern");

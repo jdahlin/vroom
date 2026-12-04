@@ -86,8 +86,8 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
     function_cv = saved_cv;
     if (r != analysis_result::well_formed)
         return r;
-    if (!m.has_id || m.qualified_namespace || !s.has_type || s.typedef_ ||
-        s.extern_ || s.declares_enumeration ||
+    if (!m.has_id || m.qualified_namespace || !s.has_type ||
+        s.any({typedef_, extern_}) || s.declares_enumeration ||
         (s.gnu_flags & ~gnu_default_visibility) || s.aligned ||
         m.operator_function || m.literal_operator ||
         type_table[type.unqualified()].kind == type_kind::function ||
@@ -154,7 +154,7 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
         name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
     has_definition = has_definition || has_init;
     entity_table[record.entity].defined = has_definition;
-    entity_table[record.entity].constexpr_ = s.constexpr_;
+    entity_table[record.entity].constexpr_ = s[constexpr_];
     if (has_definition)
         record.definition = declaration;
     record.declarator = declaration;

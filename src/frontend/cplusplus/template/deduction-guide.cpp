@@ -347,7 +347,7 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
             specified ds;
             if (decl_specifier_seq(m[0].index(), ds, false) ==
                     analysis_result::well_formed &&
-                ds.typedef_ && ds.type.unqualified()) {
+                ds[typedef_] && ds.type.unqualified()) {
                 make_typedef_name(
                     scope, tokens.identifier(declared_name.token()), ds.type);
             }

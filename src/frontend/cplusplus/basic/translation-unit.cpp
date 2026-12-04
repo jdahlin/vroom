@@ -726,7 +726,7 @@ analysis_result semantic_analysis::declare(
     if (block) {
         /* [dcl.inline]/4: "The inline specifier shall not appear on a block
            scope declaration" */
-        if (s.inline_)
+        if (s[inline_])
             return ill_formed_at_token(id,
                                        "the inline specifier shall not "
                                        "appear on a block scope declaration",
@@ -734,7 +734,7 @@ analysis_result semantic_analysis::declare(
         /* a block-scope declaration of a function, or of a variable with
            extern: it declares a member of the namespace ([basic.link]/6) */
         if (kind == entity_kind::function ||
-            (s.extern_ && kind == entity_kind::variable)) {
+            (s[extern_] && kind == entity_kind::variable)) {
             if (hides)
                 return not_supported_because(declaration, "basic.scope.hiding",
                                              "a block function or extern that "
@@ -742,7 +742,7 @@ analysis_result semantic_analysis::declare(
             return declare_in_block_with_linkage(declaration, id, kind, type, s,
                                                  initialized, declared_entity);
         }
-        if (s.extern_)
+        if (s[extern_])
             return not_supported_because(
                 declaration, "basic.link",
                 "a block-scope extern declaration of this kind of entity");
@@ -763,7 +763,7 @@ analysis_result semantic_analysis::declare(
         /* [basic.def]/2: a declaration is a definition unless "it
            contains the extern specifier ... and neither an initializer nor
            a function-body" */
-        definition = !s.extern_ || initialized;
+        definition = !s[extern_] || initialized;
         /* [ext:microsoft_declspec] dllimport (ignored on clang's target)
            still makes a declaration without an initializer a
            non-definition */
@@ -779,7 +779,7 @@ analysis_result semantic_analysis::declare(
         /* [dcl.ref]/5: "The declaration of a reference shall contain an
            initializer except when the declaration contains an explicit
            extern specifier" */
-        if (is_reference && !s.extern_ && !initialized)
+        if (is_reference && !s[extern_] && !initialized)
             return ill_formed_at_token(id,
                                        "the declaration of a reference shall "
                                        "contain an initializer except when "
@@ -921,7 +921,7 @@ analysis_result semantic_analysis::declare(
             }
         }
     }
-    if (kind != entity_kind::function && s.inline_ &&
+    if (kind != entity_kind::function && s[inline_] &&
         kind != entity_kind::variable)
         return not_supported_because(
             declaration, "dcl.inline",
@@ -936,7 +936,7 @@ analysis_result semantic_analysis::declare(
     linkage implied = linkage::external;
     if (kind == entity_kind::typedef_name)
         implied = linkage::none;
-    else if (s.static_)
+    else if (s[static_])
         implied = linkage::internal;
     uint32_t cv = cv_of(type_table, type);
     /* [dcl.link]/7: a declaration directly contained in a
@@ -945,7 +945,7 @@ analysis_result semantic_analysis::declare(
        the declared name", so a const variable of it keeps external
        linkage */
     bool const_object = kind == entity_kind::variable && (cv & cv_const) &&
-                        !(cv & cv_volatile) && !s.extern_ && !s.inline_ &&
+                        !(cv & cv_volatile) && !s.any({extern_, inline_}) &&
                         !linkage_without_braces;
     if (block)
         return declare_local(declaration, id, kind, type, s, declared_entity);
@@ -1059,7 +1059,7 @@ analysis_result semantic_analysis::declare(
                internal linkage has none */
             for (entity_index o = prior; o;
                  o = entity_table[o].details().next_overload)
-                if (c_language && !s.static_ && !in_unnamed &&
+                if (c_language && !s[static_] && !in_unnamed &&
                     !(s.gnu_flags & gnu_overloadable) &&
                     entity_table[o].c_language_linkage &&
                     entity_table[o].linkage_of_name != linkage::internal)
@@ -1215,7 +1215,7 @@ analysis_result semantic_analysis::declare(
                                        "variable or function",
                                        "basic.def.odr");
         if (kind == entity_kind::function && e.kind == entity_kind::function) {
-            VTRY(r, constexpr_redeclaration(id, prior, s.constexpr_));
+            VTRY(r, constexpr_redeclaration(id, prior, s[constexpr_]));
         }
         /* [dcl.stc]/6: "The linkages implied by successive declarations for
            a given entity shall agree." */
@@ -1316,17 +1316,17 @@ analysis_result semantic_analysis::declare(
        shall be reachable from the end of every definition domain in which
        it is odr-used outside of a discarded statement."  So it is emitted
        where it is used; an entity is inline once a declaration says so */
-    if (s.inline_)
+    if (s[inline_])
         entity_table[declared_entity].inline_ = true;
     /* [dcl.constexpr]/1: "A function or static data member declared with
        the constexpr or consteval specifier is implicitly an inline function
        or variable"; the rules on a definition's body are function_body's
        (function-definition.cpp) */
-    if (s.constexpr_ &&
+    if (s[constexpr_] &&
         entity_table[declared_entity].kind == entity_kind::function) {
         entity_table[declared_entity].inline_ = true;
         entity_table[declared_entity].constexpr_ = true;
-        entity_table[declared_entity].immediate = s.consteval_;
+        entity_table[declared_entity].immediate = s[consteval_];
     }
     declared_name d;
     d.declaration = declaration;
@@ -1471,7 +1471,7 @@ analysis_result semantic_analysis::declare_in_block_with_linkage(
     entity_index space = enclosing_namespace(block);
     /* [dcl.stc]/4: "There can be no static function declarations within a
        block" */
-    if (kind == entity_kind::function && s.static_)
+    if (kind == entity_kind::function && s[static_])
         return ill_formed_at_token(id,
                                    "there can be no static function "
                                    "declarations within a block",
@@ -1484,7 +1484,7 @@ analysis_result semantic_analysis::declare_in_block_with_linkage(
                                    "with external or internal linkage that "
                                    "has an initializer is ill-formed",
                                    "dcl.init");
-    if ((s.constexpr_ && kind != entity_kind::function) || function_cv)
+    if ((s[constexpr_] && kind != entity_kind::function) || function_cv)
         return not_supported_because(
             declaration, "basic.link",
             "a constexpr or cv-qualified block declaration with linkage");
@@ -1525,7 +1525,7 @@ analysis_result semantic_analysis::declare_in_block_with_linkage(
                     "a block-scope overload of a function with linkage");
                 return false;
             }
-            r = constexpr_redeclaration(id, e, s.constexpr_);
+            r = constexpr_redeclaration(id, e, s[constexpr_]);
             if (r != analysis_result::well_formed)
                 return false;
             /* [over.load]/2 */
@@ -1682,7 +1682,7 @@ analysis_result semantic_analysis::declare_in_block_with_linkage(
         target = entity_table.make(kind, name, space);
         entity &made = entity_table[target];
         made.type = type;
-        if (kind == entity_kind::function && s.constexpr_) {
+        if (kind == entity_kind::function && s[constexpr_]) {
             made.constexpr_ = true;
             made.inline_ = true;
         }
@@ -1696,7 +1696,7 @@ analysis_result semantic_analysis::declare_in_block_with_linkage(
             entity_table.give_c_linkage(target);
         block_declared.append(target);
     }
-    if (s.inline_)
+    if (s[inline_])
         return ill_formed_at_token(id,
                                    "the inline specifier shall not appear on "
                                    "a block scope declaration",
@@ -1866,7 +1866,7 @@ analysis_result semantic_analysis::declare_local(
        scope and are not explicitly declared static, thread_local, or
        extern have automatic storage duration." */
     entity_table[e].automatic =
-        kind == entity_kind::variable && !s.static_ && !s.c11_thread_local;
+        kind == entity_kind::variable && !s.any({static_, c11_thread_local});
     entity_table.add_declaration(e, declaration);
     entity_table.bind(scope, name, e);
     declared_entity = e;

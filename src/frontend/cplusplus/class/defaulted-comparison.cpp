@@ -588,8 +588,9 @@ bool semantic_analysis::defaulted_member_equality(entity_index c,
                                                   SyntaxElement d,
                                                   const specified &s)
 {
-    if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.virtual_ ||
-        s.friend_ || s.explicit_ || s.declares_class || s.aligned)
+    if (!s.has_type ||
+        s.any({typedef_, static_, extern_, virtual_, friend_, explicit_}) ||
+        s.declares_class || s.aligned)
         return false;
     qualified_type type = s.type;
     declarator_meaning m;

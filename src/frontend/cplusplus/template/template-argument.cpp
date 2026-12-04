@@ -53,15 +53,15 @@ const char *
 semantic_analysis::parameter_refusal_reason(qualified_type t,
                                             const specified &sp) const
 {
-    if (sp.typedef_)
+    if (sp[typedef_])
         return "parameter has decl-specifier typedef";
-    if (sp.static_)
+    if (sp[static_])
         return "parameter has decl-specifier static";
-    if (sp.extern_)
+    if (sp[extern_])
         return "parameter has decl-specifier extern";
-    if (sp.constexpr_)
+    if (sp[constexpr_])
         return "parameter has decl-specifier constexpr";
-    if (sp.inline_)
+    if (sp[inline_])
         return "parameter has decl-specifier inline";
     if (sp.gnu_flags & ~gnu_default_visibility)
         return "parameter has a GNU decl-specifier";

@@ -1644,7 +1644,7 @@ analysis_result semantic_analysis::define_member_template_of(
         const function_template f = function_templates[g];
         const entity old = entity_table[f.entity];
         if (old.enclosing != c || old.member_cv != cv ||
-            old.constexpr_ != s.constexpr_)
+            old.constexpr_ != s[constexpr_])
             continue;
         /* (one with a requires-clause is matched by it too, never by the
            signature alone) */

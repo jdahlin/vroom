@@ -28,29 +28,6 @@ namespace cplusplus
 namespace
 {
 
-/* the keyword decl-specifiers of one decl-specifier-seq: each at most once
-   ([dcl.spec]/2), their combinations checked as sets */
-enum class SpecifierKeyword : uint8_t {
-    const_,
-    volatile_,
-    typedef_,
-    static_,
-    extern_,
-    mutable_,
-    register_,
-    thread_local_,
-    c11_thread_local,
-    inline_,
-    constexpr_,
-    consteval_,
-    constinit_,
-    virtual_,
-    friend_,
-    explicit_,
-    atomic_qualifier,
-};
-using SpecifierKeywords = common::EnumSet<SpecifierKeyword>;
-
 /*
  * The name at tokens[ahead ...]: ::_opt (name ::)* name, where a name is an
  * identifier or a simple-template-id (template_opt after a '::'), looked
@@ -1347,7 +1324,6 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     placeholder_allowed = false;
     simple_type_keywords k;
     uint32_t cv = cv_none;
-    using enum SpecifierKeyword;
     SpecifierKeywords seen{};
     constexpr SpecifierKeywords storage_classes{
         static_, extern_, register_, mutable_, thread_local_, c11_thread_local};
@@ -2185,22 +2161,11 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     s.has_type = type != 0;
     s.declares_class = declares_class;
     s.declares_enumeration = declares_enumeration;
-    s.typedef_ = seen[typedef_];
-    s.static_ = seen[static_];
-    s.register_ = seen[register_];
-    s.extern_ = seen[extern_];
     /* [basic.stc.thread]: thread_local's thread storage duration is
        _Thread_local's (the entity's c11_thread_local) */
-    s.c11_thread_local = seen.any({c11_thread_local, thread_local_});
-    s.cxx_thread_local = seen[thread_local_];
-    s.constinit_ = seen[constinit_];
-    s.mutable_ = seen[mutable_];
-    s.inline_ = seen[inline_];
-    s.virtual_ = seen[virtual_];
-    s.friend_ = seen[friend_];
-    s.explicit_ = seen[explicit_];
-    s.constexpr_ = seen[constexpr_];
-    s.consteval_ = seen[consteval_];
+    if (seen[thread_local_])
+        seen.add(c11_thread_local);
+    s.bits = seen.bits;
     /* [ext:clang_atomic] C's _Atomic qualifier: the type the specifiers
        name made atomic, as _Atomic(T) (C23 6.7.4.1/3 "The type modified by
        the _Atomic qualifier shall not be an array type or a function

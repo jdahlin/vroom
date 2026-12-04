@@ -38,6 +38,11 @@ template <typename E> struct EnumSet {
     {
         return std::popcount(bits & m.bits);
     }
+    /* v in the set when on, out of it otherwise */
+    constexpr void set(E v, bool on)
+    {
+        bits = (bits & ~bit(v)) | (uint64_t{on} << static_cast<unsigned>(v));
+    }
     /* false when v was in the set already */
     constexpr bool add(E v)
     {

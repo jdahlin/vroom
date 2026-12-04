@@ -598,11 +598,11 @@ analysis_result semantic_analysis::structured_binding_declaration(
        other than static, thread_local, auto ([dcl.spec.auto]), or
        cv-qualifiers, the program is ill-formed." */
     /* (C++26's constexpr structured bindings, P2686R5: not analysed) */
-    if (s.constexpr_)
+    if (s[constexpr_])
         return not_supported_because(declaration, "dcl.struct.bind",
                                      "a constexpr structured binding");
-    if (s.typedef_ || s.extern_ || s.inline_ || s.virtual_ || s.friend_ ||
-        s.explicit_ || s.declares_class ||
+    if (s.any({typedef_, extern_, inline_, virtual_, friend_, explicit_}) ||
+        s.declares_class ||
         type_table[s.type.unqualified()].kind != type_kind::placeholder ||
         s.type.unqualified() == placeholder_type(true).unqualified())
         return ill_formed(declaration,
@@ -620,7 +620,7 @@ analysis_result semantic_analysis::structured_binding_declaration(
        ([basic.link]/3.2: internal for static, or "a non-template variable
        of non-volatile const-qualified type", unless extern or inline,
        which a structured binding declaration cannot have) */
-    bool automatic = function_state.active && !s.static_;
+    bool automatic = function_state.active && !s[static_];
     if (c_language && !automatic)
         return not_supported_because(
             declaration, "dcl.link",
@@ -629,7 +629,7 @@ analysis_result semantic_analysis::structured_binding_declaration(
     if (!automatic)
         binding_storage = linkage::external;
     if (!automatic &&
-        (s.static_ || (s.type.cv() & (cv_const | cv_volatile)) == cv_const))
+        (s[static_] || (s.type.cv() & (cv_const | cv_volatile)) == cv_const))
         binding_storage = linkage::internal;
     /* [basic.scope.pdecl]/10: "The point of declaration of a structured
        binding is immediately after the identifier-list of the structured

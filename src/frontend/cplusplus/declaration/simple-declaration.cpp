@@ -880,9 +880,9 @@ semantic_analysis::alias_type(AliasDeclaration n, bool may_define)
     VTRY(r, decl_specifier_seq(id[0], s, false));
     if (s.ext_vector.given())
         g.ext_vector = s.ext_vector;
-    if (!s.has_type || (s.declares_enumeration && !may_define) || s.typedef_ ||
-        s.static_ || s.extern_ || s.inline_ || s.constexpr_ || s.gnu_flags ||
-        s.aligned)
+    if (!s.has_type || (s.declares_enumeration && !may_define) ||
+        s.any({typedef_, static_, extern_, inline_, constexpr_}) ||
+        s.gnu_flags || s.aligned)
         return not_supported_because(n, "dcl.typedef",
                                      "these specifiers in this alias");
     type = s.type;
@@ -1548,7 +1548,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
     /* [dcl.constexpr]/1: "The constexpr specifier shall be applied only
        to the definition of a variable or variable template or the
        declaration of a function or function template" */
-    if (items.empty() && s.constexpr_)
+    if (items.empty() && s[constexpr_])
         return ill_formed(declaration,
                           "the constexpr specifier shall be applied only to "
                           "the definition of a variable or variable template "
@@ -1560,9 +1560,9 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
            specifier with it is [dcl.pre]/5's "ill-formed" or clang's
            warning, not analysed */
         bool anonymous = declares_unnamed_class(specifiers);
-        if (s.typedef_ ||
-            (s.static_ && !(anonymous && is_namespace(current_scope))) ||
-            s.extern_ || s.inline_ || s.constexpr_ || s.type.cv())
+        if (s[typedef_] ||
+            (s[static_] && !(anonymous && is_namespace(current_scope))) ||
+            s.any({extern_, inline_, constexpr_}) || s.type.cv())
             return not_supported_because(
                 declaration, "dcl.pre",
                 "a storage class or qualifier on an unnamed class declaration");
@@ -1926,7 +1926,7 @@ analysis_result semantic_analysis::declare_with_initializer(
 {
     last_declared = 0;
     scoped_value<bool> constant_declarator(declarator_constant,
-                                           s.constexpr_ || s.constinit_);
+                                           s.any({constexpr_, constinit_}));
     qualified_type type = s.type;
     declarator_meaning m;
     m.ext_vector.allowed = s.ext_vector.allowed;
@@ -1937,9 +1937,9 @@ analysis_result semantic_analysis::declare_with_initializer(
     function_parameters.clear();
     /* [ext:clang_vla] an automatic variable's array bounds may be run-time
        values */
-    bool variable_length = function_state.active && !s.static_ && !s.extern_ &&
-                           !s.typedef_ && !s.constexpr_ &&
-                           !s.cxx_thread_local && !s.c11_thread_local;
+    bool variable_length =
+        function_state.active && !s.any({static_, extern_, typedef_, constexpr_,
+                                         thread_local_, c11_thread_local});
     analysis_result r = analysis_result::well_formed;
     {
         scoped_value<bool> run_time(variable_length_declarator,
@@ -1950,7 +1950,7 @@ analysis_result semantic_analysis::declare_with_initializer(
        or to a class data member, ... It shall not be applied to a typedef,
        ... " (clang: only variables, data members and tag types) */
     if (m.alignas_suffix &&
-        (s.typedef_ ||
+        (s[typedef_] ||
          type_table[type.unqualified()].kind == type_kind::function))
         return ill_formed(declaration,
                           "an alignment-specifier applies only to "
@@ -2057,7 +2057,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     }
     if (m.ext_vector.given() || s.ext_vector.given()) {
         /* [ext:clang_ext_vector_type] only a typedef-name's */
-        if (!s.typedef_ || m.qualifier || m.qualified_namespace)
+        if (!s[typedef_] || m.qualifier || m.qualified_namespace)
             return not_supported_because(
                 declaration, "ext.clang",
                 "ext_vector_type on a declaration that is no typedef");
@@ -2084,7 +2084,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     bool is_function_type =
         type_table[type.unqualified()].kind == type_kind::function;
     uint32_t typedef_alignment = 0;
-    if (s.typedef_ && !is_function_type) {
+    if (s[typedef_] && !is_function_type) {
         if (s.declares_class && aligned)
             lower_unnamed_class_alignment(type, aligned);
         VTRY_VALUE(t, typedef_declarator(declaration, m.id, type, s, aligned));
@@ -2094,7 +2094,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     /* [ext:gnu_attributes] an object of a typedef-name's type declared
        with aligned */
     uint32_t object_alignment = 0;
-    if (!s.typedef_ && !is_function_type)
+    if (!s[typedef_] && !is_function_type)
         object_alignment = typedef_alignment_of(s, type);
     if (!is_function_type) {
         VTRY(checked, array_element_alignment(declaration, type,
@@ -2114,7 +2114,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     /* (a static data member defined outside its class takes its section
        and used there) */
     uint64_t qualified_others = others;
-    if (!is_function_type && !s.typedef_ && m.qualifier)
+    if (!is_function_type && !s[typedef_] && m.qualifier)
         qualified_others &= ~(gnu_section | gnu_used);
     /* (noreturn repeated on a member function's definition:
        partition_alloc's [[noreturn]] void C::f()) */
@@ -2124,7 +2124,7 @@ analysis_result semantic_analysis::declare_with_initializer(
        alignment its other declarations have not (partition_alloc's static
        member); [ext:gnu_attributes] visibility on the definition of a
        namespace's variable (boringssl's OPENSSL_ia32cap_P) */
-    bool defines_variable = !is_function_type && !s.typedef_;
+    bool defines_variable = !is_function_type && !s[typedef_];
     /* (weak on a namespace's or a class's member function definition:
        abseil's ABSL_ATTRIBUTE_WEAK StatusBuilder& StatusBuilder::SetCode) */
     if (is_function_type && (m.qualified_namespace || m.qualifier))
@@ -2135,7 +2135,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     else if (is_function_type)
         qualified_ns_allowed =
             gnu_visibility_flags | gnu_noinline | gnu_always_inline | gnu_weak;
-    if ((aligned && (s.typedef_ || is_function_type)) ||
+    if ((aligned && (s[typedef_] || is_function_type)) ||
         ((qualified_others || (aligned && !defines_variable)) &&
          (m.qualifier || m.qualified_namespace)) ||
         (m.qualified_namespace && (gnu_flags & ~qualified_ns_allowed)))
@@ -2221,7 +2221,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                                    "specify a function or an array",
                                    "stmt.pre");
     entity_kind kind = entity_kind::variable;
-    if (s.typedef_)
+    if (s[typedef_])
         kind = entity_kind::typedef_name;
     else if (type_table[type.unqualified()].kind == type_kind::function)
         kind = entity_kind::function;
@@ -2254,8 +2254,7 @@ analysis_result semantic_analysis::declare_with_initializer(
         (kind != entity_kind::variable || m.qualifier ||
          m.qualified_namespace ||
          !(is_namespace(current_scope) || function_state.active) ||
-         (at_block_scope() && !s.static_ && !s.extern_ &&
-          !s.c11_thread_local) ||
+         (at_block_scope() && !s.any({static_, extern_, c11_thread_local})) ||
          (!initialized && element_class(type))))
         return not_supported_because(
             declaration, "ext.gnu",
@@ -2263,16 +2262,16 @@ analysis_result semantic_analysis::declare_with_initializer(
     /* [dcl.constinit]/1: "The constinit specifier shall be applied only
        to a declaration of a variable with static or thread storage
        duration." */
-    if (s.constinit_ &&
+    if (s[constinit_] &&
         (kind != entity_kind::variable ||
-         (at_block_scope() && !s.static_ && !s.extern_ && !s.c11_thread_local)))
+         (at_block_scope() && !s.any({static_, extern_, c11_thread_local}))))
         return ill_formed(declaration,
                           "the constinit specifier shall be applied only to "
                           "a declaration of a variable with static or "
                           "thread storage duration",
                           "dcl.constinit");
     /* [dcl.constexpr]/2: consteval only on a function */
-    if (s.consteval_ && kind != entity_kind::function)
+    if (s[consteval_] && kind != entity_kind::function)
         return ill_formed(declaration,
                           "the consteval specifier shall be applied only to "
                           "the declaration of a function or function "
@@ -2289,9 +2288,9 @@ analysis_result semantic_analysis::declare_with_initializer(
     bool initialized_in_class =
         !initialized &&
         (constexpr_member_redeclaration(m) || member_initialized_in_class(m));
-    if (redundant && s.constexpr_)
+    if (redundant && s[constexpr_])
         type = add_cv(type, cv_const);
-    if (s.constexpr_ && kind == entity_kind::variable && !redundant) {
+    if (s[constexpr_] && kind == entity_kind::variable && !redundant) {
         /* [dcl.constexpr]/10: "A constexpr specifier used in an object
            declaration declares the object as const.  Such an object shall
            have literal type and shall be initialized." */
@@ -2413,7 +2412,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                                      definition, declared_entity);
         if (r == analysis_result::well_formed)
             current_scope = m.qualifier;
-        if (r == analysis_result::well_formed && s.constexpr_ && !s.inline_ &&
+        if (r == analysis_result::well_formed && s[constexpr_] && !s[inline_] &&
             kind == entity_kind::variable &&
             tokens.files.behavior.edition >= standard_edition::cplusplus_17)
             weak_static_members.append(declared_entity);
@@ -2463,7 +2462,7 @@ analysis_result semantic_analysis::declare_with_initializer(
         declared_entity && initialized)
         entity_table[declared_entity].initializer_declared = true;
     if (r == analysis_result::well_formed && kind == entity_kind::variable &&
-        (s.constinit_ || require_constant_initialization)) {
+        (s[constinit_] || require_constant_initialization)) {
         /* [dcl.constinit]/1: "If the specifier is applied to any
            declaration of a variable, it shall be applied to the
            initializing declaration": one added to a later declaration is
@@ -2477,7 +2476,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                               "the constinit specifier shall be applied to "
                               "the initializing declaration",
                               "dcl.constinit");
-        if (s.extern_ && !initialized && x.defined && !x.constinit_)
+        if (s[extern_] && !initialized && x.defined && !x.constinit_)
             return not_supported_because(
                 declaration, "dcl.constinit",
                 "constinit added on a later declaration");
@@ -2488,7 +2487,7 @@ analysis_result semantic_analysis::declare_with_initializer(
         entity_table[declared_entity].placeholder_return = true;
     if (r == analysis_result::well_formed)
         set_typedef_alignment(declared_entity, typedef_alignment);
-    if (r == analysis_result::well_formed && gnu_priority && !s.typedef_ &&
+    if (r == analysis_result::well_formed && gnu_priority && !s[typedef_] &&
         !(gnu_flags & (gnu_constructor | gnu_destructor))) {
         /* [ext:gnu_attributes] init_priority(N): "the order of dynamic
            initialization of namespace-scope objects" (GCC, Attribute
@@ -2509,7 +2508,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                               "ext.gnu");
         x.set(&entity_details::gnu_priority, gnu_priority);
     }
-    if (r == analysis_result::well_formed && !s.typedef_ &&
+    if (r == analysis_result::well_formed && !s[typedef_] &&
         (aligned || gnu_flags || object_alignment)) {
         entity &x = entity_table[declared_entity];
         /* GCC: "The section attribute specifies that a function lives in
@@ -2570,13 +2569,13 @@ analysis_result semantic_analysis::declare_with_initializer(
     /* [ext:clang_c11_thread_local] _Thread_local: a variable of thread
        storage duration; clang: "'_Thread_local' variables must have global
        storage" (at block scope, static too) */
-    if (r == analysis_result::well_formed && s.c11_thread_local) {
+    if (r == analysis_result::well_formed && s[c11_thread_local]) {
         entity &x = entity_table[declared_entity];
         if (x.kind != entity_kind::variable)
             return ill_formed(declaration,
                               "_Thread_local applies only to a variable",
                               "ext.clang");
-        if (!s.cxx_thread_local && !s.static_ && !s.extern_ && !m.qualifier &&
+        if (!s.any({thread_local_, static_, extern_}) && !m.qualifier &&
             at_block_scope())
             return ill_formed(declaration,
                               "a _Thread_local variable at block scope is "
@@ -2586,7 +2585,7 @@ analysis_result semantic_analysis::declare_with_initializer(
            thread storage duration in a constexpr function's body (before
            C++23): clang's "never produces a constant expression" is not
            analysed */
-        if (s.cxx_thread_local && function_state.active &&
+        if (s[thread_local_] && function_state.active &&
             function_state.function &&
             entity_table[function_state.function].constexpr_)
             return not_supported_because(
@@ -2598,9 +2597,9 @@ analysis_result semantic_analysis::declare_with_initializer(
             (m.qualifier || x.first_declaration != x.last_declaration))
             return thread_local_mismatch(declaration);
         x.c11_thread_local = true;
-        x.cxx_thread_local |= s.cxx_thread_local;
+        x.cxx_thread_local |= s[thread_local_];
     }
-    if (r == analysis_result::well_formed && !s.c11_thread_local &&
+    if (r == analysis_result::well_formed && !s[c11_thread_local] &&
         kind == entity_kind::variable && declared_entity &&
         entity_table[declared_entity].c11_thread_local &&
         !specialization_declares_member && !variable_instantiating)
@@ -2608,7 +2607,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     /* [dcl.stc]: register only on a variable of block scope.
        [ext:gnu_asm_labels] GNU's register variables, which name a machine
        register, have no rules */
-    if (r == analysis_result::well_formed && s.register_) {
+    if (r == analysis_result::well_formed && s[register_]) {
         if (m.asm_label)
             return not_supported_because(declaration, "ext.gnu",
                                          "a register variable in a register");
@@ -2624,7 +2623,8 @@ analysis_result semantic_analysis::declare_with_initializer(
        different one is clang's error */
     if (r == analysis_result::well_formed && m.asm_label) {
         entity &x = entity_table[declared_entity];
-        if (s.typedef_ || x.automatic || m.qualifier || m.qualified_namespace ||
+        if (s[typedef_] || x.automatic || m.qualifier ||
+            m.qualified_namespace ||
             (x.kind != entity_kind::function &&
              x.kind != entity_kind::variable))
             return not_supported_because(declaration, "ext.gnu",
@@ -2672,7 +2672,7 @@ analysis_result semantic_analysis::declare_with_initializer(
        potentially invoked" for an object defined here: a deleted one is
        ill-formed (as clang) [impl.clang] */
     if (r == analysis_result::well_formed && kind == entity_kind::variable &&
-        entity_table[declared_entity].defined && !s.extern_ &&
+        entity_table[declared_entity].defined && !s[extern_] &&
         !entity_table[declared_entity].nonstatic_member) {
         entity_index record = element_class(element_type(type));
         if (is_class_entity(record) && destructor_deleted(record))
@@ -2694,10 +2694,10 @@ analysis_result semantic_analysis::declare_with_initializer(
     bool default_constructed = false;
     if (r == analysis_result::well_formed && !initialized &&
         !initialized_in_class && kind == entity_kind::variable &&
-        entity_table[declared_entity].defined && !s.extern_) {
+        entity_table[declared_entity].defined && !s[extern_]) {
         VTRY(r2,
              default_initialize_variable(declaration, declared_entity, type,
-                                         s.constexpr_, default_constructed));
+                                         s[constexpr_], default_constructed));
     }
     if (r == analysis_result::well_formed && !initialized &&
         entity_table[declared_entity].automatic && function_state.active &&
@@ -2760,7 +2760,7 @@ analysis_result semantic_analysis::declare_with_initializer(
        unknown */
     {
         uint32_t cv = cv_of(type_table, type);
-        if (s.constexpr_ ||
+        if (s[constexpr_] ||
             ((cv & cv_const) && !(cv & cv_volatile) && is_integral(type)))
             entity_table[declared_entity].usable = constness::unknown;
     }
@@ -2779,7 +2779,7 @@ analysis_result semantic_analysis::declare_with_initializer(
        folded below (or the declaration is ill-formed): its temporaries live
        only in the constant evaluation, as a static_assert's */
     unsigned constant_scalar = 0;
-    if (s.constexpr_ && !entity_table[declared_entity].automatic &&
+    if (s[constexpr_] && !entity_table[declared_entity].automatic &&
         !function_state.active &&
         (is_arithmetic(type) ||
          type_table[type.unqualified()].kind == type_kind::enumeration))
@@ -2803,7 +2803,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     } else {
         /* (a constexpr reference to a static temporary: the evaluator has
            no rule for it) */
-        declared_initializer = !s.constexpr_;
+        declared_initializer = !s[constexpr_];
         r = initializer(init, type, value);
         declared_initializer = false;
     }
@@ -2818,14 +2818,14 @@ analysis_result semantic_analysis::declare_with_initializer(
     }
     /* [stmt.ranged]/1: "= *begin" reads the variable begin, which is not
        usable in constant expressions ([expr.const]) */
-    if (supplied && !s.constexpr_)
+    if (supplied && !s[constexpr_])
         value.evaluation = constness::not_constant;
     /* [expr.const]/5.16 allows the modification of an object "whose
        lifetime began within the evaluation of E" (a temporary bound to a
        member of the object being initialized), which the analysis takes
        for one that is not a constant expression: the evaluator decides
        for an object of class type */
-    if (s.constexpr_ && value.node &&
+    if (s[constexpr_] && value.node &&
         value.evaluation == constness::not_constant) {
         qualified_type element = type;
         while (type_table[element.unqualified()].kind == type_kind::array)
@@ -2838,7 +2838,7 @@ analysis_result semantic_analysis::declare_with_initializer(
        is constant-initialized": whether an initializer that invokes a
        constexpr function is one is the evaluator's; its value becomes the
        initializer, which lowering emits as data */
-    if (s.constexpr_ && value.evaluation == constness::unknown &&
+    if (s[constexpr_] && value.evaluation == constness::unknown &&
         (type_table[type.unqualified()].kind == type_kind::lvalue_reference ||
          type_table[type.unqualified()].kind == type_kind::rvalue_reference) &&
         value.node)
@@ -2847,7 +2847,7 @@ analysis_result semantic_analysis::declare_with_initializer(
        expressions, which decides whether a lambda that names it captures
        it: evaluated, not refused if the evaluator cannot tell (it is then
        unknown, as before) */
-    if (entity_table[declared_entity].automatic && !s.constexpr_ &&
+    if (entity_table[declared_entity].automatic && !s[constexpr_] &&
         value.node && value.evaluation == constness::unknown &&
         entity_table[declared_entity].usable == constness::unknown) {
         constant_value v;
@@ -2867,14 +2867,14 @@ analysis_result semantic_analysis::declare_with_initializer(
     }
     /* [dcl.constinit]/2: a constinit variable's initialization is checked
        as a constexpr variable's is */
-    bool constinit_here = s.constinit_ || declarator_constinit ||
+    bool constinit_here = s[constinit_] || declarator_constinit ||
                           entity_table[declared_entity].constinit_;
     /* [ext:gnu_vector_size] (a vector's list, cast or operator is analysed
        as not constant: the evaluator says) */
     bool vector_constexpr =
-        s.constexpr_ && is_vector_kind(type_table[type.unqualified()].kind) &&
+        s[constexpr_] && is_vector_kind(type_table[type.unqualified()].kind) &&
         value.evaluation == constness::not_constant;
-    if (((s.constexpr_ || constinit_here ||
+    if (((s[constexpr_] || constinit_here ||
           (!entity_table[declared_entity].automatic &&
            constexpr_calls != calls_before)) &&
          value.evaluation == constness::unknown) ||
@@ -2893,7 +2893,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                 type_kind::pointer_to_member ||
             !(element == type);
         if (!value.node) {
-            if (s.constexpr_)
+            if (s[constexpr_])
                 return not_supported_because(
                     declaration, expr_const_reason(),
                     "a constexpr variable with no initializer value");
@@ -2922,7 +2922,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                leave subobjects uninitialized, which constinit allows,
                [dcl.constinit]/2, [dcl.constexpr]/4) */
             bool own_construction =
-                !defaulted_construction && !s.constexpr_ && constinit_here &&
+                !defaulted_construction && !s[constexpr_] && constinit_here &&
                 semantics[value.node].kind == semantic_kind::construct;
             /* (or an address constant: a pointer to a function, an object
                or a string literal, [expr.const]/13) */
@@ -2941,7 +2941,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                     value.evaluation = constness::constant;
                     value.node = data;
                 }
-            } else if (s.constexpr_ ||
+            } else if (s[constexpr_] ||
                        (constinit_here &&
                         (defaulted_construction || address_constant))) {
                 uint32_t data = 0;
@@ -2956,7 +2956,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                     else
                         value.evaluation = constness::constant;
                 }
-                if (c == constness::constant && !s.constexpr_)
+                if (c == constness::constant && !s[constexpr_])
                     value.evaluation = constness::constant;
                 if (c == constness::unknown) {
                     analysis_result refused =
@@ -2971,7 +2971,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                 if (data)
                     value.node = data;
             }
-        } else if (s.constexpr_ &&
+        } else if (s[constexpr_] &&
                    keep_wide_value(declared_entity, value.node)) {
             /* (a 128-bit value: the evaluator's, the initializer as
                written) */
@@ -2989,12 +2989,12 @@ analysis_result semantic_analysis::declare_with_initializer(
                                              semantics[value.node].at);
                 value.evaluation = constness::constant;
                 value.value = folded.value;
-            } else if (s.constexpr_) {
+            } else if (s[constexpr_]) {
                 value.evaluation = constness::not_constant;
             }
         }
     }
-    if (!s.constexpr_ && !constinit_here)
+    if (!s[constexpr_] && !constinit_here)
         constant_construction(declared_entity, type, value);
     /* (a value not folded, a 128-bit one, is lowered as written, with the
        temporaries constant_only let through; one the evaluator calls not
@@ -3029,13 +3029,13 @@ analysis_result semantic_analysis::declare_with_initializer(
        expression" */
     /* [basic.start.static]/2: constant initialization, the value as data */
     initialized_value lanes_value;
-    if (s.constexpr_ && value.evaluation == constness::not_constant &&
+    if (s[constexpr_] && value.evaluation == constness::not_constant &&
         splat_call_value(declaration, value.node, type, lanes_value)) {
         value.node = lanes_value.node;
         value.evaluation = constness::constant;
         entity_table[declared_entity].definition = value.node;
     }
-    if (s.constexpr_ && value.evaluation == constness::not_constant) {
+    if (s[constexpr_] && value.evaluation == constness::not_constant) {
         /* [ext:gnu_vector_size] a vector computed by a function or by lane
            operators: the evaluator has no rules for it, so whether it is a
            constant is not known */
@@ -3046,7 +3046,7 @@ analysis_result semantic_analysis::declare_with_initializer(
             return not_supported_because(declaration, "expr.const",
                                          "a computed constexpr vector");
     }
-    if (s.constexpr_) {
+    if (s[constexpr_]) {
         if (value.evaluation == constness::not_constant) {
             entity_table[declared_entity].usable = constness::not_constant;
             /* (only when the evaluator applies a rule of [expr.const]/5
@@ -3078,10 +3078,10 @@ analysis_result semantic_analysis::declare_with_initializer(
        weak): not usable in constant expressions */
     if (e.gnu_flags & gnu_weak)
         integral_const = false;
-    if (s.constexpr_ || integral_const) {
+    if (s[constexpr_] || integral_const) {
         e.usable = value.evaluation;
         e.value = value.value;
-        e.constexpr_ = s.constexpr_;
+        e.constexpr_ = s[constexpr_];
     }
     /* [expr.const]/3: a variable of reference type is potentially-constant
        too; bound to a variable of static storage duration, its

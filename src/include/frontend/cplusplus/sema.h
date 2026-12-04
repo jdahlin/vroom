@@ -22,6 +22,7 @@
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/stable-array.h"
 #include "common/fail.h"
+#include "common/enum-set.h"
 
 namespace cplusplus
 {
@@ -3103,14 +3104,41 @@ class semantic_analysis
     analysis_result init_declarators(SyntaxRef declaration,
                                      SyntaxRef specifiers, bool definition);
 
-    /* [dcl.spec]: what a decl-specifier-seq says */
-    struct specified {
+    /* the keyword decl-specifiers of one decl-specifier-seq: each at most
+       once ([dcl.spec]/2), their combinations checked as sets */
+    enum class SpecifierKeyword : uint8_t {
+        const_,
+        volatile_,
+        typedef_,
+        static_,
+        extern_,
+        mutable_,
+        register_,
+        thread_local_,
+        c11_thread_local,
+        inline_,
+        constexpr_,
+        consteval_,
+        constinit_,
+        virtual_,
+        friend_,
+        explicit_,
+        atomic_qualifier,
+    };
+    using enum SpecifierKeyword;
+    using SpecifierKeywords = common::EnumSet<SpecifierKeyword>;
+    /* [dcl.spec]: what a decl-specifier-seq says.  The keywords there are the
+       set it derives from: constexpr_ also for consteval ([dcl.constexpr]/2),
+       c11_thread_local for _Thread_local and thread_local
+       ([ext:clang_c11_thread_local]), thread_local_ for thread_local alone
+       ([dcl.stc]/1); friend_ only where friend_allowed, mutable_ where
+       mutable_allowed ([dcl.stc]/8), explicit_ where explicit_allowed
+       ([class.conv.fct]/2) */
+    struct specified : SpecifierKeywords {
         qualified_type type;
         /* [dcl.type]/3: a defining-type-specifier that is not a
            cv-qualifier was there */
         bool has_type = false;
-        bool typedef_ = false, static_ = false, extern_ = false,
-             inline_ = false, constexpr_ = false, virtual_ = false;
         /* [ext:clang_ext_vector_type] ext_vector_type(N) among the specifiers
            (only where the declaration applies it: ext_vector_allowed) */
         ext_vector_attribute ext_vector;
@@ -3119,22 +3147,6 @@ class semantic_analysis
            which says it takes one) */
         uint64_t vector_bytes = 0;
         bool vector_size_allowed = false;
-        /* [dcl.constexpr]/2: consteval (constexpr_ too) */
-        bool consteval_ = false;
-        /* [diff.cpp14.dcl.dcl]/1: register */
-        bool register_ = false;
-        /* [class.friend]: the friend specifier (only where friend_allowed) */
-        bool friend_ = false;
-        /* [dcl.stc]/8: mutable (only where mutable_allowed) */
-        bool mutable_ = false;
-        /* [ext:clang_c11_thread_local] _Thread_local */
-        bool c11_thread_local = false;
-        /* [dcl.stc]/1: thread_local (c11_thread_local too) */
-        bool cxx_thread_local = false;
-        /* [dcl.constinit]/1: constinit */
-        bool constinit_ = false;
-        /* [class.conv.fct]/2: explicit (only where explicit_allowed) */
-        bool explicit_ = false;
         /* explicit ( value-dependent condition ): see entity */
         bool explicit_dependent = false;
         /* a class-specifier or elaborated-type-specifier was there: a
@@ -3174,7 +3186,7 @@ class semantic_analysis
         specified specifiers() const
         {
             specified s;
-            s.typedef_ = true;
+            s.add(typedef_);
             s.type = type;
             s.has_type = true;
             return s;

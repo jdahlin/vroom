@@ -166,12 +166,13 @@ analysis_result semantic_analysis::anonymous_union_member(entity_index c,
     /* [class.union.anon]/1: at block scope an anonymous union variable of
        automatic storage duration */
     bool in_block = entity_table[c].kind == entity_kind::block_scope;
-    if (in_namespace && !s.static_ && !within_unnamed_namespace(c))
+    if (in_namespace && !s[static_] && !within_unnamed_namespace(c))
         return not_supported_because(
             n, "class.union.anon",
             "a namespace-scope anonymous union that is not static");
-    if (s.typedef_ || (s.static_ && !in_namespace) || s.extern_ || s.mutable_ ||
-        s.inline_ || s.constexpr_ || (s.type.cv() & ~cv_const) || s.aligned ||
+    if (s[typedef_] || (s[static_] && !in_namespace) ||
+        s.any({extern_, mutable_, inline_, constexpr_}) ||
+        (s.type.cv() & ~cv_const) || s.aligned ||
         (s.gnu_flags & ~gnu_default_visibility) ||
         record.kind != type_kind::class_type)
         return not_supported_because(
@@ -2796,8 +2797,9 @@ analysis_result semantic_analysis::member_declarators(
     }
     if (declarators.empty()) {
         /* [class.mem]/3: a member enumeration ([dcl.pre]/5) */
-        bool plain = !s.typedef_ && !s.static_ && !s.extern_ && !s.mutable_ &&
-                     !s.inline_ && !s.constexpr_ && !s.type.cv();
+        bool plain = !s.any({typedef_, static_, extern_, mutable_, inline_,
+                             constexpr_}) &&
+                     !s.type.cv();
         if (s.declares_enumeration && plain)
             return analysis_result::well_formed;
         auto seq = n[first - 1];
@@ -2901,7 +2903,7 @@ analysis_result semantic_analysis::member_declarator(
     uint8_t access, bool definition, bool initialized)
 {
     /* an explicit object parameter makes the member static-like */
-    bool is_static = s.static_;
+    bool is_static = s[static_];
     if (d.is(syntax_kind::member_declarator)) {
         /* identifier_opt attribute-specifier-seq_opt : constant-expression */
         for (auto x : d.elements())
@@ -2991,7 +2993,7 @@ analysis_result semantic_analysis::member_declarator(
                           "a constructor declared with a specifier "
                           "or cv-qualifier but no type",
                           "class.ctor");
-    if (s.cxx_thread_local && !is_static)
+    if (s[thread_local_] && !is_static)
         /* [dcl.stc]/3: "It shall be applied only to the declaration of a
            variable of namespace or block scope, to a structured binding
            declaration, or to the declaration of a static data member." */
@@ -3019,13 +3021,13 @@ analysis_result semantic_analysis::member_declarator(
     function_explicit_object = false;
     if (explicit_object) {
         VTRY(checked,
-             explicit_object_member(c, declaration, m, is_static, s.virtual_));
+             explicit_object_member(c, declaration, m, is_static, s[virtual_]));
         is_static = true;
     }
     /* C++11 [dcl.constexpr]/8: "A constexpr specifier for a non-static
        member function that is not a constructor declares that member
        function to be const" (C++14 dropped it) */
-    if (s.constexpr_ && !is_static &&
+    if (s[constexpr_] && !is_static &&
         tokens.files.behavior.edition < standard_edition::cplusplus_14 &&
         type_table[type.unqualified()].kind == type_kind::function)
         function_cv |= cv_const;
@@ -3064,8 +3066,8 @@ analysis_result semantic_analysis::member_declarator(
         return not_supported_because(
             declaration, "dcl.type",
             "a member declaration without a type specifier");
-    if (s.typedef_) {
-        if (s.static_ || s.inline_ || s.constexpr_ || s.virtual_ ||
+    if (s[typedef_]) {
+        if (s.any({static_, inline_, constexpr_, virtual_}) ||
             ((s.gnu_flags | m.gnu_flags) & ~gnu_default_visibility) ||
             m.section)
             return not_supported_because(declaration, "dcl.typedef",
@@ -3080,7 +3082,7 @@ analysis_result semantic_analysis::member_declarator(
     /* [dcl.stc]/8: "The mutable specifier shall appear only in the
        declaration of a non-static data member whose type is neither
        const-qualified nor a reference type." */
-    if (s.mutable_ &&
+    if (s[mutable_] &&
         (type_table[type.unqualified()].kind == type_kind::function ||
          (type.cv() & cv_const) ||
          type_table[type.unqualified()].kind == type_kind::lvalue_reference ||
@@ -3095,13 +3097,13 @@ analysis_result semantic_analysis::member_declarator(
        the definition of a variable or variable template or the declaration
        of a function or function template": a static data member's is not
        analysed yet */
-    if (s.constexpr_ && !is_static &&
+    if (s[constexpr_] && !is_static &&
         type_table[type.unqualified()].kind != type_kind::function)
         return not_supported_because(declaration, "dcl.constexpr",
                                      "a constexpr non-static data member");
     /* [class.mem]/11: "A member shall not be declared with the extern
        storage-class-specifier." */
-    if (s.extern_)
+    if (s[extern_])
         return ill_formed_at_token(m.id,
                                    "a member shall not be declared with the "
                                    "extern storage-class-specifier",
@@ -3112,13 +3114,13 @@ analysis_result semantic_analysis::member_declarator(
     /* [dcl.constinit]/1: "applied only to a declaration of a variable with
        static or thread storage duration": of members, a static data
        member */
-    if (s.constinit_ && (is_function || !s.static_))
+    if (s[constinit_] && (is_function || !s[static_]))
         return ill_formed_at_token(m.id,
                                    "the constinit specifier shall be applied "
                                    "only to a declaration of a variable with "
                                    "static or thread storage duration",
                                    "dcl.constinit");
-    if (is_function && !s.typedef_ &&
+    if (is_function && !s[typedef_] &&
         type_table[s.type.unqualified()].kind == type_kind::function &&
         type == s.type && entity_table[c].instantiation)
         /* [temp.spec]/8: "If a function declaration acquired its function type
@@ -3133,7 +3135,7 @@ analysis_result semantic_analysis::member_declarator(
     if (placeholder_return) {
         /* [dcl.spec.auto]/10: "A virtual function shall not have a
            declared return type that uses a placeholder type." */
-        if (s.virtual_ || virt_override || virt_final || virt_pure)
+        if (s[virtual_] || virt_override || virt_final || virt_pure)
             return ill_formed_at_token(m.id,
                                        "a virtual function shall not have a "
                                        "declared return type that uses a "
@@ -3162,7 +3164,7 @@ analysis_result semantic_analysis::member_declarator(
     }
     /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
        initial declaration of a non-static class member function" */
-    if (s.virtual_ && !is_function)
+    if (s[virtual_] && !is_function)
         return ill_formed_at_token(m.id,
                                    "the virtual specifier shall be used only "
                                    "in the declaration of a non-static "
@@ -3408,21 +3410,21 @@ analysis_result semantic_analysis::member_declarator(
            ([dcl.inline])" */
         /* [dcl.constexpr]/3 (and clang before C++20 for any non-static
            member function): not in a class with virtual bases */
-        if (s.constexpr_ && !is_static &&
+        if (s[constexpr_] && !is_static &&
             entity_table[c].details().virtual_base_count)
             return not_supported_because(
                 declaration, "dcl.constexpr",
                 "a constexpr member function of a class with virtual bases");
-        entity_table[e].inline_ = definition || s.inline_ || s.constexpr_;
+        entity_table[e].inline_ = definition || s.any({inline_, constexpr_});
         /* [dcl.constexpr]/1: constexpr makes it inline; its body's rules
            and its invocations in constant expressions are the evaluator's
            (S6) */
-        entity_table[e].constexpr_ = s.constexpr_;
+        entity_table[e].constexpr_ = s[constexpr_];
         /* [dcl.constexpr]/2: "A function or constructor declared with the
            consteval specifier is called an immediate function."  A call of
            a member one, an operator's too, is an immediate invocation
            ([expr.const]/13) */
-        entity_table[e].immediate = s.consteval_;
+        entity_table[e].immediate = s[consteval_];
         /* [support.srcloc.cons]: std::source_location::current()'s value
            is the call site's, a default argument's use too, and its class
            value is not kept as constant data: it stays a call made at run
@@ -3475,7 +3477,7 @@ analysis_result semantic_analysis::member_declarator(
                                            "no non-object parameters",
                                            "class.conv.fct");
             entity_table[e].conversion_function = true;
-            entity_table[e].explicit_ = s.explicit_;
+            entity_table[e].explicit_ = s[explicit_];
         }
         if (m.literal_operator) {
             VTRY(checked, literal_operator_declaration(declaration, e));
@@ -3505,7 +3507,7 @@ analysis_result semantic_analysis::member_declarator(
                                   "over.oper");
             defer_default_arguments(e, declaration, parameters);
         }
-        VTRY(v, virtual_member(c, e, declaration, m.id, s.virtual_));
+        VTRY(v, virtual_member(c, e, declaration, m.id, s[virtual_]));
     } else if (has_defaults) {
         /* /3: a default argument of a member that is not a function */
         return not_supported_because(
@@ -3520,7 +3522,7 @@ analysis_result semantic_analysis::member_declarator(
            constexpr static data member is an inline variable, defined by
            its declaration in the class (its initializer:
            static_member_initializer) */
-        if (s.constexpr_)
+        if (s[constexpr_])
             type = add_cv(type, cv_const);
         if (local_class_rule(c))
             /* [class.local]/4: "A local class cannot have static data
@@ -3537,14 +3539,14 @@ analysis_result semantic_analysis::member_declarator(
         /* [class.static.data]/1: "A static data member is not part of the
            subobjects of a class." */
         entity_table[e].nonstatic_member = false;
-        entity_table[e].inline_ = s.inline_;
-        entity_table[e].defined = s.inline_;
+        entity_table[e].inline_ = s[inline_];
+        entity_table[e].defined = s[inline_];
         entity_table[e].initializer_declared = initialized;
         /* [basic.stc.thread]: one object per thread; [dcl.constinit]/1:
            the definition outside the class is checked too */
-        entity_table[e].c11_thread_local = s.c11_thread_local;
-        entity_table[e].cxx_thread_local = s.cxx_thread_local;
-        entity_table[e].constinit_ = s.constinit_;
+        entity_table[e].c11_thread_local = s[c11_thread_local];
+        entity_table[e].cxx_thread_local = s[thread_local_];
+        entity_table[e].constinit_ = s[constinit_];
         entity_table[e].set(&entity_details::alignment,
                             static_cast<uint32_t>(m.aligned));
         entity_table[e].gnu_flags |= m.gnu_flags & static_member_symbol_flags;
@@ -3562,13 +3564,13 @@ analysis_result semantic_analysis::member_declarator(
         declared_names.append(first);
         /* [class.static.data]/3, [dcl.init]/12: an inline one without an
            initializer is defined here, default-initialized */
-        if (s.inline_ && !initialized) {
+        if (s[inline_] && !initialized) {
             bool constructed = false;
             VTRY(made, default_initialize_variable(declaration, e, type,
-                                                   s.constexpr_, constructed));
+                                                   s[constexpr_], constructed));
         }
     } else {
-        if (s.inline_)
+        if (s[inline_])
             /* [dcl.inline]/5: "The inline specifier shall not appear on a
                block scope declaration or on the declaration of a function
                parameter."  On a non-static data member it is clang's
@@ -3691,7 +3693,7 @@ analysis_result semantic_analysis::member_declarator(
         uint32_t named = typedef_alignment_of(s, type);
         VTRY(checked, array_element_alignment(declaration, type, named));
         e = make_data_member(c, name, type);
-        entity_table[e].mutable_member = s.mutable_;
+        entity_table[e].mutable_member = s[mutable_];
         entity_table[e].set(&entity_details::alignment,
                             static_cast<uint32_t>(m.aligned));
         if (named > entity_table[e].details().alignment)
@@ -4107,7 +4109,7 @@ analysis_result semantic_analysis::member_redeclaration(
         return not_supported_because(
             declaration, "class.static.data",
             "an out-of-class redeclaration that is not of function type");
-    if (!definition || s.static_ || s.typedef_ || s.extern_)
+    if (!definition || s.any({static_, typedef_, extern_}))
         return not_supported_because(
             declaration, "class.mfct",
             "an out-of-class member function that is no definition or is "
@@ -4119,7 +4121,7 @@ analysis_result semantic_analysis::member_redeclaration(
                                      "whose declaration was not analysed");
     /* [dcl.meaning]/1: the member function of the set it declares again */
     entity_index o = 0;
-    if (s.constexpr_ &&
+    if (s[constexpr_] &&
         tokens.files.behavior.edition < standard_edition::cplusplus_14) {
         /* C++11 [dcl.constexpr]/8: the in-class declaration's constexpr
            made it const; the definition's own constexpr does as well (a
@@ -4179,7 +4181,7 @@ analysis_result semantic_analysis::member_redeclaration(
                                    "declaration shall refer to a previously "
                                    "declared member of the class",
                                    "dcl.meaning");
-    VTRY(r, constexpr_redeclaration(id, e, s.constexpr_));
+    VTRY(r, constexpr_redeclaration(id, e, s[constexpr_]));
     VTRY(compatible,
          compatible_exceptions(
              id, e, resolved_exceptions(exceptions, type, s.gnu_flags)));
@@ -4190,7 +4192,7 @@ analysis_result semantic_analysis::member_redeclaration(
                                    "than one definition of any function",
                                    "basic.def.odr");
     entity_table[e].defined = true;
-    if (s.inline_)
+    if (s[inline_])
         entity_table[e].inline_ = true;
     entity_table.add_declaration(e, declaration);
     last_declared = e;
@@ -4255,30 +4257,31 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
     const bool integral_or_enumeration =
         record.kind == type_kind::enumeration ||
         (record.kind == type_kind::fundamental && is_integral(type));
-    const bool constexpr_floating = s.constexpr_ &&
+    const bool constexpr_floating = s[constexpr_] &&
                                     record.kind == type_kind::fundamental &&
                                     is_floating(type);
     /* (and of a literal class, array or pointer type: [dcl.constexpr]/10,
        the value the evaluator's as a constexpr variable's) */
     const bool constexpr_class =
-        s.constexpr_ &&
+        s[constexpr_] &&
         (record.kind == type_kind::class_type ||
          record.kind == type_kind::array || record.kind == type_kind::pointer);
     /* std::nullptr_t, a scalar type ([basic.types]/9) */
     const bool constexpr_null =
-        s.constexpr_ && fundamental_of(type) == fundamental_type::std_nullptr_t;
+        s[constexpr_] &&
+        fundamental_of(type) == fundamental_type::std_nullptr_t;
     const bool constexpr_reference =
-        s.constexpr_ && (record.kind == type_kind::lvalue_reference ||
-                         record.kind == type_kind::rvalue_reference);
+        s[constexpr_] && (record.kind == type_kind::lvalue_reference ||
+                          record.kind == type_kind::rvalue_reference);
     /* [expr.const]/3: until the initializer is analysed (and if analysis
        has no rules for it) whether a member that may be usable in constant
        expressions is one, and its value, are unknown: a later member's
        initializer that names it is not thereby not a constant expression */
-    if (s.constexpr_ ||
+    if (s[constexpr_] ||
         ((cv & cv_const) && !(cv & cv_volatile) && integral_or_enumeration))
         entity_table[e].usable = constness::unknown;
     const bool dynamic_inline =
-        s.inline_ && !s.constexpr_ &&
+        s[inline_] && !s[constexpr_] &&
         !((cv & cv_const) && !(cv & cv_volatile) && integral_or_enumeration);
     if (dynamic_inline) {
         if (!deduced) {
@@ -4417,17 +4420,17 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
                 x.set(&entity_details::constant_referent, referent);
         }
     }
-    if (s.constexpr_ || s.inline_) {
+    if (s.any({constexpr_, inline_})) {
         /* [dcl.inline]/1 (C++17): "A function or static data member
            declared with the constexpr specifier is implicitly an inline
            function or variable"; this declaration (of it or of an inline
            one) is its definition ([basic.def]/2.3), and an odr-use emits it
            (COMDAT, [impl.clang] as clang) */
-        x.constexpr_ = s.constexpr_;
+        x.constexpr_ = s[constexpr_];
         /* before C++17 it is not inline: the declaration in the class is not
            a definition, as for a const integral member ([class.static.data]/3,
            C++14) */
-        if (s.inline_ ||
+        if (s[inline_] ||
             tokens.files.behavior.edition >= standard_edition::cplusplus_17) {
             x.inline_ = true;
             x.defined = true;
@@ -4455,19 +4458,19 @@ analysis_result semantic_analysis::static_member_definition(
         return not_supported_because(
             declaration, "class.static.data",
             "a static data member definition at block scope");
-    if (s.typedef_)
+    if (s[typedef_])
         return not_supported_because(
             declaration, "class.static.data",
             "a typedef definition of a static data member");
     /* [dcl.inline]/6 and [class.static.data]/3: an inline or constexpr
        definition makes it an inline variable (C++17) */
-    if ((s.inline_ || s.constexpr_) &&
+    if ((s.any({inline_, constexpr_})) &&
         tokens.files.behavior.edition < standard_edition::cplusplus_17)
         return not_supported_because(
             declaration, "class.static.data",
             "an inline static data member definition before C++17");
     /* static or extern on the definition: clang's error */
-    if (s.static_ || s.extern_)
+    if (s.any({static_, extern_}))
         return ill_formed(
             declaration,
             "a static data member definition declared static or extern",
@@ -4527,9 +4530,9 @@ analysis_result semantic_analysis::static_member_definition(
        definition (it has no extern) */
     (void)definition;
     entity_table[e].defined = true;
-    if (s.inline_ || s.constexpr_) {
+    if (s.any({inline_, constexpr_})) {
         entity_table[e].inline_ = true;
-        entity_table[e].constexpr_ |= s.constexpr_;
+        entity_table[e].constexpr_ |= s[constexpr_];
     }
     if (type_table[type.unqualified()].kind == type_kind::array &&
         type_table[type.unqualified()].bound_known)

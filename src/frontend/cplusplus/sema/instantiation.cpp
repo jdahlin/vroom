@@ -157,7 +157,7 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
             type = lambda_type;
         if (lambda) {
             type = lambda_type;
-            s.constexpr_ = t.constexpr_;
+            s.set(constexpr_, t.constexpr_);
         }
         if (r == analysis_result::well_formed && !lambda && !guide) {
             function_cv = 0;
@@ -185,7 +185,7 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
                                        m.exceptions, e);
             instantiating = outer;
             if (r == analysis_result::well_formed && constructor)
-                entity_table[e].explicit_ = s.explicit_;
+                entity_table[e].explicit_ = s[explicit_];
             if (r == analysis_result::well_formed && ft.friend_class &&
                 ft.definition) {
                 entity_table[e].inline_ = true;
@@ -2142,8 +2142,8 @@ analysis_result semantic_analysis::declare_specialization(
     /* (a member function template is inline, [class.mfct]/1; the
        definition's declarator may leave out the inline of an earlier
        declaration, [dcl.inline]/5) */
-    bool inline_ = s.inline_ || !is_namespace(t.enclosing);
-    if ((inline_ && !t.inline_) || s.constexpr_ != t.constexpr_)
+    bool is_inline = s[inline_] || !is_namespace(t.enclosing);
+    if ((is_inline && !t.inline_) || s[constexpr_] != t.constexpr_)
         return not_supported_because(
             declaration, "temp.inst",
             "a member function template definition whose inline or constexpr "
@@ -2179,7 +2179,7 @@ analysis_result semantic_analysis::declare_specialization(
     /* [dcl.fct.spec]/2: a dependent condition is the specialization's own */
     entity_table[e].explicit_ = t.explicit_;
     if (t.explicit_dependent)
-        entity_table[e].explicit_ = s.explicit_;
+        entity_table[e].explicit_ = s[explicit_];
     entity_table.add_declaration(e, declaration);
     const function_template ft = function_templates[t.template_record];
     entity_table[e].gnu_flags = ft.gnu_flags;
@@ -2226,7 +2226,8 @@ analysis_result semantic_analysis::declare_variable_specialization(
     const entity t =
         entity_table[instantiations.at_index(index).template_entity];
     bool explicit_ = instantiations.at_index(index).explicit_specialization;
-    if ((s.constexpr_ != t.constexpr_ && !explicit_) || s.extern_ || s.typedef_)
+    if ((s[constexpr_] != t.constexpr_ && !explicit_) ||
+        s.any({extern_, typedef_}))
         return not_supported_because(
             declaration, "temp.inst",
             "a variable template definition declared extern or typedef, or "
@@ -2235,16 +2236,16 @@ analysis_result semantic_analysis::declare_variable_specialization(
         entity_table.make(entity_kind::variable, t.name, t.enclosing);
     entity_table[e].type = type;
     entity_table[e].linkage_of_name = t.linkage_of_name;
-    if (s.static_ || type_without_external_linkage(type))
+    if (s[static_] || type_without_external_linkage(type))
         entity_table[e].linkage_of_name = linkage::internal;
     /* ([temp.expl.spec]/12: an explicit specialization's as declared) */
     /* ([dcl.constexpr]/1: a static data member declared constexpr is
        inline) */
     bool constexpr_member =
-        s.constexpr_ && t.enclosing &&
+        s[constexpr_] && t.enclosing &&
         entity_table[t.enclosing].kind == entity_kind::class_type;
-    entity_table[e].inline_ = !explicit_ || s.inline_ || constexpr_member;
-    entity_table[e].constexpr_ = s.constexpr_;
+    entity_table[e].inline_ = !explicit_ || s[inline_] || constexpr_member;
+    entity_table[e].constexpr_ = s[constexpr_];
     /* [temp.inst]/3: a specialization of a variable template whose
        declaration is no definition (a static data member template not
        defined) is an implicit instantiation of no definition: an external

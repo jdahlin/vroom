@@ -289,7 +289,8 @@ analysis_result semantic_analysis::friend_type(entity_index c, SyntaxRef n,
     friend_allowed = outer;
     if (r != analysis_result::well_formed)
         return r;
-    if (!s.friend_ || !s.has_type || s.declares_class || s.declares_enumeration)
+    if (!s[friend_] || !s.has_type || s.declares_class ||
+        s.declares_enumeration)
         return not_supported_because(
             n, "class.friend",
             "a friend type declaration without a type, or with a class or "
@@ -645,14 +646,13 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
         for (SyntaxElement x : tail[0].elements())
             if (x.is(syntax_kind::class_specifier))
                 defines_class = true;
-    if (!s.friend_ || s.typedef_ || defines_class || s.declares_enumeration)
+    if (!s[friend_] || s[typedef_] || defines_class || s.declares_enumeration)
         return not_supported_because(
             n, "class.friend",
             "a friend function without friend, or with typedef or a class or "
             "enumeration definition");
     /* /8 */
-    if (s.static_ || s.extern_ || s.mutable_ || s.c11_thread_local ||
-        s.cxx_thread_local)
+    if (s.any({static_, extern_, mutable_, c11_thread_local, thread_local_}))
         return ill_formed(tail[0],
                           "no storage-class-specifier shall appear in the "
                           "decl-specifier-seq of a friend declaration",
@@ -660,7 +660,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
     /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
        initial declaration of a non-static member function" (a friend is
        not a member, /1) */
-    if (s.virtual_)
+    if (s[virtual_])
         return ill_formed(tail[0],
                           "virtual only in the declaration of a member "
                           "function",
@@ -722,7 +722,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
         return qualified_friend_function(c, n, m, type);
     }
     if (m.qualifier && m.has_id)
-        return friend_member_function(c, n, m, type, no_type, s.constexpr_);
+        return friend_member_function(c, n, m, type, no_type, s[constexpr_]);
     if (no_type)
         return not_supported_because(
             n, "class.friend",
@@ -949,15 +949,15 @@ analysis_result semantic_analysis::befriend_function(
     /* [dcl.inline]: a function is inline once a declaration says so;
        [dcl.constexpr]/1: constexpr implies inline, and every declaration
        of the function must have it */
-    if (s.inline_)
+    if (s[inline_])
         entity_table[f].inline_ = true;
     if (entity_table[f].first_declaration) {
-        VTRY(c1, constexpr_redeclaration(m.id, f, s.constexpr_));
+        VTRY(c1, constexpr_redeclaration(m.id, f, s[constexpr_]));
     }
-    if (s.constexpr_) {
+    if (s[constexpr_]) {
         entity_table[f].inline_ = true;
         entity_table[f].constexpr_ = true;
-        entity_table[f].immediate = s.consteval_;
+        entity_table[f].immediate = s[consteval_];
     }
     if (m.operator_function) {
         VTRY(o, operator_function_declaration(n, f));

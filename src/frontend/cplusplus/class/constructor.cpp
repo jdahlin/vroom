@@ -279,7 +279,7 @@ analysis_result semantic_analysis::constructor_specifiers(SyntaxRef seq,
                                   "contextually converted constant "
                                   "expression of type bool",
                                   "dcl.fct.spec");
-            s.explicit_ = value;
+            s.set(explicit_, value);
             continue;
         }
         if (!x.is_token())
@@ -288,17 +288,17 @@ analysis_result semantic_analysis::constructor_specifiers(SyntaxRef seq,
                 "a constructor template specifier that is no keyword");
         switch (x.keyword()) {
         case standard_keyword::constexpr_:
-            s.constexpr_ = true;
+            s.add(constexpr_);
             continue;
         case standard_keyword::consteval_:
-            s.constexpr_ = true;
-            s.consteval_ = true;
+            s.add(constexpr_);
+            s.add(consteval_);
             continue;
         case standard_keyword::inline_:
-            s.inline_ = true;
+            s.add(inline_);
             continue;
         case standard_keyword::explicit_:
-            s.explicit_ = true;
+            s.add(explicit_);
             continue;
         default:
             return not_supported_because(
@@ -1357,13 +1357,14 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
                                                              const specified &s,
                                                              uint8_t access)
 {
-    if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.virtual_ ||
-        s.friend_ || s.explicit_ || s.declares_class || s.aligned)
+    if (!s.has_type ||
+        s.any({typedef_, static_, extern_, virtual_, friend_, explicit_}) ||
+        s.declares_class || s.aligned)
         return not_supported_because(
             n, "dcl.fct.def.default",
             "a defaulted assignment that has no type or has a "
             "specifier such as static or virtual");
-    if (s.constexpr_ && entity_table[c].details().virtual_base_count)
+    if (s[constexpr_] && entity_table[c].details().virtual_base_count)
         return not_supported_because(
             n, "dcl.fct.def.default",
             "a constexpr defaulted assignment in a class with virtual bases");
@@ -4754,8 +4755,8 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
             "or with alignment, packed or used");
     if (conversion && instantiating) {
         specified s;
-        s.constexpr_ = constexpr_specified;
-        s.inline_ = inline_specified;
+        s.set(constexpr_, constexpr_specified);
+        s.set(inline_, inline_specified);
         entity_index e = 0;
         VTRY_SET(r, declare_specialization(n, m.id, type, s, m.exceptions, e));
         if (!body.plain())
@@ -4774,8 +4775,8 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
            specialization of a constructor template, which declares the
            specialization (named_specialization made it) */
         specified s;
-        s.constexpr_ = constexpr_specified;
-        s.inline_ = inline_specified;
+        s.set(constexpr_, constexpr_specified);
+        s.set(inline_, inline_specified);
         entity_index e = 0;
         VTRY_SET(r, declare_specialization(n, m.id, type, s, m.exceptions, e));
         last_declared = e;
