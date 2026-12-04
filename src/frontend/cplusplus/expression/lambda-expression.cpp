@@ -508,7 +508,24 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     /* [abi:closure-types] a closure type in a default member initializer
        belongs to the data member, whose class is its scope */
     uint32_t default_parameter = 0;
-    if (in_default && !current_lambda()) {
+    /* a default argument of a member function template's specialization,
+       analysed at a call (the function's parameter scope hangs under its
+       class, no function): the specialization is the closure's scope, as
+       it is for a member declared in its class */
+    bool in_default_call = false;
+    if (!in_default && function_state.active && default_argument_function &&
+        !current_lambda() &&
+        entity_table[entity_table[default_argument_function].enclosing].kind ==
+            entity_kind::class_type) {
+        entity_index outermost = current_scope;
+        while (outermost &&
+               entity_table[outermost].kind == entity_kind::block_scope)
+            outermost = entity_table[outermost].enclosing;
+        in_default_call =
+            outermost &&
+            outermost == entity_table[default_argument_function].enclosing;
+    }
+    if ((in_default || in_default_call) && !current_lambda()) {
         scope = default_argument_function;
         /* [abi:closure-types] "d [<number>] _": the parameter, counted
            from the last (omitted), 0 the one before it */
@@ -538,6 +555,9 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     entity_table[c].set(&entity_details::closure_variable, member);
     entity_table[c].set(&entity_details::default_argument_parameter,
                         default_parameter);
+    if (default_parameter)
+        entity_table[c].set(&entity_details::default_argument_definition,
+                            default_argument_closure_context(scope));
     entity_table[c].type = qualified_type::make(
         type_table.of_entity(type_kind::class_type, c), cv_none);
     entity_table[c].set(&entity_details::lambda, n);

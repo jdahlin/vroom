@@ -887,6 +887,11 @@ struct entity_details {
        number plus one among that function's ([abi:closure-types]
        d <number> _) */
     uint32_t default_argument_parameter = 0;
+    /* ... of a member function template defined outside its class
+       ([impl.clang]: the lambda is the definition's, not the parameter's):
+       1 numbered (an inline definition), 2 unique to the translation
+       unit ($_N); 0 otherwise (default_argument_closure_context) */
+    uint8_t default_argument_definition = 0;
     /* an init-capture's name ([expr.prim.lambda.capture]/6): the variable
        is the closure's non-static data member this names */
     entity_index capture_member = 0;
@@ -8754,6 +8759,11 @@ class semantic_analysis
             return entity_index();
         return instantiations[entity_table[e].instantiation].template_entity;
     }
+    /* the function-definition of function template t (0: not defined) */
+    SyntaxRef template_definition(entity_index t) const
+    {
+        return function_templates[entity_table[t].template_record].definition;
+    }
     /* [abi:mangle.requires-clause]: the requires-clause of the function
        template t's template-head (none: no bits), its template parameter
        and the concept a token of it names (0: neither) */
@@ -8972,6 +8982,13 @@ class semantic_analysis
     /* whether specialization e has internal linkage only from local
        classes or closure types other translation units name too: its
        symbol has its template's linkage (basic/translation-unit.cpp) */
+    /* [impl.clang] the closure type of a lambda in a default argument of
+       specialization function, of a member function template of a class
+       that is no specialization: its definition outside the class gives
+       the lambda no parameter scope, numbered when the definition is
+       inline (1), else unique to the translation unit (2); 0 for any other
+       function */
+    uint8_t default_argument_closure_context(entity_index function) const;
     bool specialization_visible(entity_index e) const;
     bool unit_local(entity_index e) const;
     bool unit_local_uncached(entity_index e) const;

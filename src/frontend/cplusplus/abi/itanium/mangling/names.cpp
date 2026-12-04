@@ -37,13 +37,7 @@ bool itanium_mangler::name(entity_index e)
             return false;
         /* [abi:mangling-scope] a default argument's scope:
            d [<number>] _ */
-        if (uint32_t parameter =
-                table[local_class].details().default_argument_parameter) {
-            enc.write(terminal::d_default_argument);
-            if (parameter > 1)
-                enc.number(parameter - 2);
-            enc.write(terminal::underscore);
-        }
+        default_argument_scope(local_class);
         if (!nested_name(e))
             return false;
         local_class_discriminator(local_class, local);

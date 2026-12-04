@@ -223,6 +223,43 @@ bool semantic_analysis::unit_local(entity_index e) const
     return local;
 }
 
+uint8_t
+semantic_analysis::default_argument_closure_context(entity_index function) const
+{
+    if (!function || !entity_table[function].instantiation)
+        return 0;
+    entity_index pattern = specialized_template(function);
+    if (!pattern)
+        return 0;
+    entity_index owner = entity_table[pattern].enclosing;
+    if (!owner || entity_table[owner].kind != entity_kind::class_type ||
+        entity_table[owner].instantiation)
+        return 0;
+    SyntaxRef definition = template_definition(pattern);
+    if (!definition)
+        return 0;
+    for (uint32_t d = entity_table[owner].first_declaration; d;
+         d = entity_table.declaration(d).next) {
+        SyntaxRef inside = entity_table.declaration(d).node;
+        if (inside.first_token() <= definition.first_token() &&
+            definition.end_token() <= inside.end_token())
+            return 0;
+    }
+    if (entity_table[pattern].inline_ &&
+        !entity_table[pattern].inline_for_linkage)
+        return 1;
+    /* (inline written on the definition, outside the class) */
+    while (definition.is(syntax_kind::template_declaration) &&
+           definition.back().is_node())
+        definition = definition.back();
+    for (SyntaxElement part : definition.elements())
+        if (part.is(syntax_kind::decl_specifier_seq))
+            for (SyntaxElement specifier : part.elements())
+                if (specifier.keyword() == standard_keyword::inline_)
+                    return 1;
+    return 2;
+}
+
 bool semantic_analysis::unit_local_uncached(entity_index e) const
 {
     for (entity_index k = e; k; k = entity_table[k].enclosing) {

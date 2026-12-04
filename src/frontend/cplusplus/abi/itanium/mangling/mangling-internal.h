@@ -462,6 +462,8 @@ class itanium_mangler
     bool closure_type_name(entity_index c);
     bool explicit_head(entity_index c) const;
     bool closure_numbered(entity_index c) const;
+    /* writes "d [<number>] _" for a closure type or a class of one that is in a default argument, [abi:mangling-scope] */
+    void default_argument_scope(entity_index local_class);
     bool translation_unit_number(entity_index c);
 
     /* ---- types.cpp: [abi:mangling-type] ---- */

@@ -32,6 +32,8 @@ entity_index next_enclosing_function(const entities &table, entity_index f)
 
 bool visible_local_class(const entities &table, entity_index c)
 {
+    if (table[c].details().default_argument_definition)
+        return table[c].details().default_argument_definition == 1;
     if (table[c].details().closure_variable ||
         table[c].details().default_argument_parameter)
         return true;
@@ -201,9 +203,27 @@ bool itanium_mangler::local_name(entity_index e, entity_index function)
  * (a lambda's function call operator is inline: one in a lambda's body
  * too); a closure type elsewhere is "unique to the translation unit".
  */
+void itanium_mangler::default_argument_scope(entity_index local_class)
+{
+    uint32_t parameter =
+        analysis.entity_table[local_class].details().default_argument_parameter;
+    if (!parameter || analysis.entity_table[local_class]
+                          .details()
+                          .default_argument_definition)
+        return;
+    enc.write(terminal::d_default_argument);
+    if (parameter > 1)
+        enc.number(parameter - 2);
+    enc.write(terminal::underscore);
+}
+
 bool itanium_mangler::closure_numbered(entity_index c) const
 {
     const entities &table = analysis.entity_table;
+    /* [impl.clang] a default argument of a member function template
+       defined outside its class: numbered only by an inline definition */
+    if (uint8_t outside = table[c].details().default_argument_definition)
+        return outside == 1;
     if (table[c].details().closure_variable ||
         table[c].details().default_argument_parameter)
         return true;
