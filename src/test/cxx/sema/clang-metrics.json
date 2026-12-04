@@ -1,6 +1,6 @@
 {
  "constants_refuted": 24,
- "constants_verified": 113832,
+ "constants_verified": 113840,
  "crashes": 0,
  "decl_agree": 104771,
  "decl_not_parsed": 6247,
@@ -21,7 +21,7 @@
  "symbols_verified": 4796,
  "tests": 2867,
  "types_refuted": 34,
- "types_verified": 184501,
+ "types_verified": 184519,
  "unsupported_by_subclause": {
   "basic.def.odr": 141,
   "basic.link": 52,
