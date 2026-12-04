@@ -2228,7 +2228,7 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
         [&](AliasDeclaration a) {
             /* [dcl.typedef]/2: "A typedef-name can also be introduced by
                an alias-declaration", a member-declaration ([class.mem]/1) */
-            alias_meaning alias;
+            typedef_meaning alias;
             analysis_result r = alias_type(a, alias, true);
             if (r != analysis_result::well_formed) {
                 /* a member alias not analysed still declares its name: a
@@ -2245,10 +2245,7 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
                 }
                 return r;
             }
-            VTRY_SET(r, member_typedef(c, a, alias.name, alias.type,
-                                       alias.specifiers(), declarator_meaning(),
-                                       access));
-            set_alias_alignment(last_declared, alias);
+            return member_typedef(c, a, alias, access);
             return r;
         },
         [&](TemplateDeclaration t) {
@@ -3071,8 +3068,20 @@ analysis_result semantic_analysis::member_declarator(
         return not_supported_because(
             declaration, "dcl.type",
             "a member declaration without a type specifier");
-    if (s.typedef_)
-        return member_typedef(c, declaration, m.id, type, s, m, access);
+    if (s.typedef_) {
+        if (s.static_ || s.inline_ || s.constexpr_ || s.virtual_ ||
+            ((s.gnu_flags | m.gnu_flags) & ~gnu_default_visibility) ||
+            m.section)
+            return not_supported_because(declaration, "dcl.typedef",
+                                         "a member typedef with a specifier "
+                                         "or attribute");
+        uint64_t aligned = m.aligned;
+        if (s.aligned > aligned)
+            aligned = s.aligned;
+        typedef_meaning t;
+        VTRY_SET(r, typedef_declarator(declaration, m.id, type, s, aligned, t));
+        return member_typedef(c, declaration, t, access);
+    }
     /* [dcl.stc]/8: "The mutable specifier shall appear only in the
        declaration of a non-static data member whose type is neither
        const-qualified nor a reference type." */
@@ -3750,26 +3759,13 @@ analysis_result semantic_analysis::member_declarator(
  * the class ([dcl.typedef]/3 allows one at namespace scope; [class.mem]/5
  * not in a class) and attributes on it have no rules yet.
  */
-analysis_result semantic_analysis::member_typedef(
-    entity_index c, SyntaxRef declaration, token_index id, qualified_type type,
-    const specified &s, const declarator_meaning &m, uint8_t access)
+analysis_result semantic_analysis::member_typedef(entity_index c,
+                                                  SyntaxRef declaration,
+                                                  const typedef_meaning &t,
+                                                  uint8_t access)
 {
-    if (s.static_ || s.inline_ || s.constexpr_ || s.virtual_ ||
-        ((s.gnu_flags | m.gnu_flags) & ~gnu_default_visibility) || m.section ||
-        m.asm_label)
-        return not_supported_because(declaration, "dcl.typedef",
-                                     "a member typedef with a specifier, "
-                                     "attribute or asm label");
-    /* [ext:gnu_attributes] */
-    uint64_t asked = m.aligned;
-    if (s.aligned > asked)
-        asked = s.aligned;
-    uint32_t alignment = 0;
-    VTRY(checked,
-         typedef_name_alignment(declaration, type, asked,
-                                typedef_alignment_of(s.type.unqualified(), type,
-                                                     s.typedef_aligned),
-                                alignment));
+    token_index id = t.name;
+    qualified_type type = t.type;
     uint32_t name = tokens.identifier(id);
     if (name == entity_table[c].name)
         return ill_formed_at_token(id,
@@ -3808,8 +3804,7 @@ analysis_result semantic_analysis::member_typedef(
     entity_table[e].type = type;
     entity_table[e].defined = true;
     entity_table[e].access = access;
-    if (alignment)
-        entity_table[e].set(&entity_details::alignment, alignment);
+    set_typedef_alignment(e, t.alignment);
     entity_table.add_declaration(e, declaration);
     entity_table.bind(c, name, e);
     last_declared = e;

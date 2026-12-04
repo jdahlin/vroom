@@ -495,14 +495,10 @@ analysis_result semantic_analysis::using_typename(UsingDeclarator n)
     if (!type)
         return not_supported_because(n, "namespace.udecl",
                                      "a using typename that names no type");
-    qualified_type q;
-    q = qualified_type::make(type, cv);
-    specified s;
-    s.typedef_ = true;
-    s.type = q;
-    s.has_type = true;
-    return member_typedef(defining_class, n, n[2].token(), q, s,
-                          declarator_meaning(), declaration_access);
+    typedef_meaning t;
+    t.name = n[2].token();
+    t.type = qualified_type::make(type, cv);
+    return member_typedef(defining_class, n, t, declaration_access);
 }
 
 analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
