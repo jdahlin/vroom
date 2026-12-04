@@ -34,6 +34,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
 {
@@ -280,7 +281,7 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
                               "the operand of __underlying_type is an "
                               "enumeration type",
                               "meta.trans.other");
-        fundamental_type u = enumerations.underlying(t);
+        fundamental_type u = as_enumeration(t)->underlying();
         if (u == fundamental_type::none)
             return not_supported_because(n, "dcl.enum",
                                          "__underlying_type of an enumeration "
@@ -457,7 +458,7 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
         answer = kind == type_kind::enumeration;
         break;
     case unary_trait_kind::is_scoped_enum:
-        answer = enumerations.scoped(t);
+        answer = scoped_enumeration(t);
         break;
     case unary_trait_kind::is_class:
         answer = kind == type_kind::class_type && !is_union;

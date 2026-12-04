@@ -21,6 +21,7 @@
 #include "frontend/cplusplus/syntax.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/stable-array.h"
+#include "frontend/cplusplus/sema/enum-properties.h"
 #include "common/fail.h"
 
 namespace cplusplus
@@ -345,6 +346,10 @@ enum class entity_kind : uint8_t {
 };
 
 class semantic_analysis;
+namespace sema
+{
+class Enum;
+}
 
 /*
  * An entity_index known to be an entity of kind K: the index of an
@@ -368,12 +373,12 @@ template <entity_kind K> class EntityIndexOf
 
   private:
     friend class semantic_analysis;
+    friend class sema::Enum;
     explicit EntityIndexOf(entity_index checked) : value(checked)
     {
     }
     entity_index value{};
 };
-using EnumIndex = EntityIndexOf<entity_kind::enumeration>;
 
 /*
  * What [abi:mangle.template-arg] spells of a value-dependent argument
@@ -731,37 +736,6 @@ enum class condition_answer : uint8_t { holds, fails, unknown };
 struct AttributeUse {
     SyntaxRef at;
     AttributeRule rule;
-};
-
-/*
- * [dcl.enum]: what an enumeration's declarations determine.  Its
- * enum-specifier (enum-specifier.cpp) works a record out and
- * sema::Enumeration publishes it whole at two points: the enum-head
- * (enum-key, enum-base) and the closing brace; nothing else writes one, and
- * a published record is never changed (a copy of the entity, an
- * instantiation's, keeps it).  semantic_analysis::properties(e) reads it.
- */
-struct EnumProperties {
-    /* whether it is scoped ([dcl.enum]/2) and whether its underlying type
-       is fixed ([dcl.enum]/5) */
-    bool scoped = false, fixed_underlying = false;
-    /* its underlying type once it is complete (none before: [dcl.enum]/6, a
-       fixed one is complete after its enum-base) */
-    fundamental_type underlying = fundamental_type::none;
-    /* the type it promotes to ([conv.prom]/4: a fixed underlying type's
-       promotion, else the first of int, unsigned int, ... holding its
-       values), none while it is incomplete */
-    fundamental_type promoted = fundamental_type::none;
-    /* its underlying type not fixed: the bits of its values' range
-       ([dcl.enum]/8): of the largest enumerator value and of the most
-       negative one (0: none negative) */
-    uint8_t positive_bits = 0, negative_bits = 0;
-
-    /* [dcl.enum]/6: complete once its underlying type is known */
-    bool complete() const
-    {
-        return underlying != fundamental_type::none;
-    }
 };
 
 /*
@@ -2464,62 +2438,6 @@ struct designation_set {
 void gnu_asm_string_value(token_stream &tokens, token_index t,
                           owned_buffer &out);
 
-namespace sema
-{
-
-/*
- * [dcl.enum]: the analysis of enumerations, which semantic_analysis owns
- * (as clang's Sema owns SemaObjC and the like).  It keeps the
- * EnumProperties records and publishes them; enum-specifier.cpp declares
- * and completes an enumeration through it.
- */
-class Enumeration
-{
-  public:
-    explicit Enumeration(semantic_analysis &context) : analysis(context)
-    {
-    }
-    /* what e's declarations determine so far */
-    const EnumProperties &properties(EnumIndex enumeration) const;
-    /* the enum-head (enum-key, enum-base): [dcl.enum]/6, a fixed underlying
-       type makes the enumeration complete (fixed is none for another) */
-    void declare(EnumIndex enumeration, bool scoped, bool is_fixed,
-                 fundamental_type fixed);
-    /* e without an underlying type: a definition analysis gave up in
-       leaves its enumeration incomplete */
-    void abandon(EnumIndex enumeration);
-    /* [dcl.enum]/5, /7: the closing brace: the enumeration is defined, its
-       underlying type chosen where it is not fixed (clang's: the first that
-       holds the bits of the largest and the most negative enumerator value,
-       false if none does) and each of the enumerators (declared with the
-       enumeration's type or the fixed underlying one) takes its value in
-       it and the enumeration's type */
-    bool complete(EnumIndex enumeration, unsigned positive_bits,
-                  unsigned negative_bits,
-                  const owned_array<entity_index> &enumerators);
-    /* t's enumeration's underlying type: none if t is no enumeration type
-       or the enumeration is not complete */
-    fundamental_type underlying(qualified_type t) const;
-    /* whether t is a scoped, or an unscoped, enumeration type
-       ([dcl.enum]/2), complete or not */
-    bool scoped(qualified_type t) const;
-    bool unscoped(qualified_type t) const;
-    /* [dcl.enum]/8: whether n is a value of the enumeration e: in the
-       smallest bit-field that holds every enumerator value
-       ([expr.static.cast]/10); every value of one whose underlying type is
-       fixed or that is not defined */
-    bool holds(EnumIndex enumeration, __int128 n) const;
-
-  private:
-    /* properties replace e's: a new record, as one published is never
-       changed */
-    void publish(EnumIndex enumeration, const EnumProperties &properties);
-    semantic_analysis &analysis;
-    stable_array<EnumProperties> records;
-};
-
-} // namespace sema
-
 class semantic_analysis
 {
   public:
@@ -2532,7 +2450,7 @@ class semantic_analysis
     semantic_analysis &operator=(const semantic_analysis &) = delete;
     /* the per-subclause analyses read the rest of the analysis (as clang's
        SemaBase classes read Sema) */
-    friend class sema::Enumeration;
+    friend class sema::Enum;
 
     /* [basic.link]: every declaration of the translation unit, in order */
     void translation_unit();
@@ -2582,18 +2500,18 @@ class semantic_analysis
 
     types type_table;
     entities entity_table;
-    sema::Enumeration enumerations{*this};
-    /* what e's declarations determine */
-    const EnumProperties &properties(EnumIndex enumeration) const
-    {
-        return enumerations.properties(enumeration);
-    }
+    /* the EnumProperties of the enumerations (sema::Enum) */
+    stable_array<EnumProperties> enum_records;
     /* e as an enumeration, none if it is no enumeration */
-    optional<EnumIndex> as_enumeration(entity_index e) const;
+    optional<sema::Enum> as_enumeration(entity_index e) const;
     /* the enumeration t is the type of, complete or not */
-    optional<EnumIndex> as_enumeration(qualified_type t) const;
+    optional<sema::Enum> as_enumeration(qualified_type t) const;
     /* the enumeration t, none if t is no complete enumeration */
-    optional<EnumIndex> enumeration_of(qualified_type t) const;
+    optional<sema::Enum> enumeration_of(qualified_type t) const;
+    /* whether t is a scoped, or an unscoped, enumeration type
+       ([dcl.enum]/2), complete or not */
+    bool scoped_enumeration(qualified_type t) const;
+    bool unscoped_enumeration(qualified_type t) const;
     /* [abi:mangling-scope]: per local class, enumeration or static local
        variable, its number among the function's earlier ones of its name,
        plus one (0: not counted yet).  The count scans the entities made
@@ -6501,12 +6419,14 @@ class semantic_analysis
                                         bool allow_placeholder = false);
     /* [dcl.enum]: an enum-specifier, the enumeration's type */
     analysis_result enum_specifier(SyntaxRef n, type_index &type);
+    sema::Enum make_enumeration(uint32_t name, entity_index scope,
+                                entity_index hider);
     analysis_result enum_specifier_rules(SyntaxRef n, type_index &type);
     /* [dcl.enum]/4: the enumeration a qualified enum-head-name refers to */
     analysis_result
     enumeration_previously_declared(NestedNameSpecifier nested_name_specifier,
                                     uint32_t identifier, token_index at,
-                                    entity_index &previous_declaration);
+                                    optional<sema::Enum> &previous_declaration);
     /* [dcl.type.elab]: enum identifier, the enumeration's type */
     analysis_result elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                               type_index &type);

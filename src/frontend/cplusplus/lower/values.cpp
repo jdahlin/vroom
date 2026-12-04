@@ -1,5 +1,6 @@
 /* values.cpp: values: reads, constants, string literals, conversions (lower-internal.h) */
 #include "lower-internal.h"
+#include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus::lowering
 {
@@ -224,7 +225,7 @@ uint32_t c_lowering::constant(const semantic_node &n)
                     ast_unqualified_type(t), cc::AST_CAST_NULL_POINTER);
     fundamental_type f = r.fundamental;
     if (r.kind == type_kind::enumeration)
-        f = analysis.enumerations.underlying(n.type);
+        f = analysis.as_enumeration(n.type)->underlying();
     else if (r.kind != type_kind::fundamental)
         return fail("a constant of this type", n.at);
     /* ([ext:gnu_float128] a binary128 constant the evaluator made,

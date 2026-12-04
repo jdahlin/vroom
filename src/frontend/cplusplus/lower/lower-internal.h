@@ -28,6 +28,7 @@
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/lower.h"
+#include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus::lowering
 {
@@ -710,7 +711,7 @@ class c_lowering
     void debug_scope(entity_index e, common::Buffer *out) const;
     void debug_virtual_bases(entity_index e, cc::ast_qualified_type made,
                              token_index at);
-    cc::ast_qualified_type debug_enum_type(EnumIndex enumeration,
+    cc::ast_qualified_type debug_enum_type(sema::Enum enumeration,
                                            token_index at);
     cc::ast_qualified_type debug_type(qualified_type t, token_index at);
     void debug_class_name(entity_index e, common::Buffer *out);

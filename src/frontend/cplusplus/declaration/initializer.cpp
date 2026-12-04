@@ -16,6 +16,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 #include "common/span.h"
 
 namespace cplusplus
@@ -1897,8 +1898,7 @@ analysis_result semantic_analysis::scalar_list_initialization(
         VTRY(r, target_expression(clauses[0], type, e));
         if (e.type.unqualified() == type.unqualified())
             return initialize_with(list, e, type, direct, true).into(result);
-        const EnumProperties &en =
-            properties(as_enumeration(target.entity).value());
+        const EnumProperties &en = as_enumeration(target.entity)->properties();
         if (!direct || !en.fixed_underlying ||
             en.underlying == fundamental_type::none)
             return initialize_with(list, e, type, direct, true).into(result);

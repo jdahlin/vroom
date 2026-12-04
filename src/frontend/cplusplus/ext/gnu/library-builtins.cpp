@@ -19,6 +19,7 @@
 #include "frontend/cplusplus/c-front-end.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
 {
@@ -896,16 +897,16 @@ semantic_analysis::atomic_builtin_result(SyntaxRef n, entity_index called,
         /* an unscoped enumeration is its underlying integer ([dcl.enum]/5:
            clang rejects a scoped one, but for the __c11_atomic forms that
            only move values) */
-        if (enumeration_of(pointee)) {
+        if (optional<sema::Enum> enumeration = enumeration_of(pointee)) {
             bool moves =
                 c11 && !spelled_with(spelling, length, "__c11_atomic_fetch_");
-            if (enumerations.scoped(pointee) && !moves)
+            if (scoped_enumeration(pointee) && !moves)
                 return ill_formed(n,
                                   "address argument to atomic operation must "
                                   "be a pointer to integer, pointer or "
                                   "supported floating point type",
                                   "ext.clang");
-            f = enumerations.underlying(pointee);
+            f = enumeration->underlying();
         }
         /* the generic forms take an object of any trivially copyable class
            type that is as large as an atomic one ([intro.object]) */

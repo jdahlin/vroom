@@ -56,6 +56,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
 {
@@ -1584,7 +1585,7 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
             term.type = qualified_type::make(m.type.unqualified(), cv_none);
             fundamental_type held = record.fundamental;
             if (enumeration)
-                held = enumerations.underlying(m.type);
+                held = as_enumeration(m.type)->underlying();
             __int128 value =
                 integer_value(tokens.files.behavior, held, m.value);
             if (size_or_alignment && boolean) {

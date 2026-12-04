@@ -78,6 +78,11 @@ template <typename T> class optional
             return stored;
         return otherwise;
     }
+    constexpr const T *operator->() const
+    {
+        check_present(present);
+        return &stored;
+    }
     friend constexpr bool operator==(optional a, optional b)
     {
         if (a.present != b.present)

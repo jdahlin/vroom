@@ -22,6 +22,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
 {
@@ -299,7 +300,7 @@ uint64_t semantic_analysis::size_of_type(qualified_type t) const
         return entity_table[record.entity].object_size();
     case type_kind::enumeration: {
         /* [dcl.enum]/8 and [abi:layout]: the underlying type's */
-        fundamental_type u = enumerations.underlying(t);
+        fundamental_type u = as_enumeration(t)->underlying();
         if (u == fundamental_type::none)
             return 0;
         /* (bool's width is its one value bit, its size one byte) */

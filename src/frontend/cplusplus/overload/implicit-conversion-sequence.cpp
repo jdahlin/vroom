@@ -22,6 +22,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
 {
@@ -144,7 +145,7 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
            [conv.integral]/1, [conv.fpint]/2, [conv.bool]: the rest are
            Conversions; a scoped enumeration converts implicitly to nothing
            ([dcl.enum]/10) */
-        const EnumProperties &e = properties(as_enumeration(f.entity).value());
+        const EnumProperties &e = as_enumeration(f.entity)->properties();
         if (!e.complete())
             return of_form(sequence::form::unknown);
         if (e.scoped || !arithmetic_type(tf))

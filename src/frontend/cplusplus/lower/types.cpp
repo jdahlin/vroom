@@ -1,5 +1,6 @@
 /* types.cpp: types: C types of C++ types, a class as a C struct, parameters (lower-internal.h) */
 #include "lower-internal.h"
+#include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus::lowering
 {
@@ -229,7 +230,7 @@ cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
     case type_kind::enumeration: {
         /* [dcl.enum]/8: an enumeration is its underlying type's values,
            and has its representation ([basic.fundamental]/10) */
-        fundamental_type u = analysis.enumerations.underlying(t);
+        fundamental_type u = analysis.as_enumeration(t)->underlying();
         if (u == fundamental_type::none) {
             fail("an incomplete enumeration type", at);
             return cc::ast_builder_type_basic(cc::AST_TYPE_INT);

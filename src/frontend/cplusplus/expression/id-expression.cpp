@@ -9,6 +9,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
 {
@@ -1173,12 +1174,12 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
                           "expr.prim.id.qual");
     }
     entity_index c = scope.entity;
-    if (optional<EnumIndex> enumeration = as_enumeration(c)) {
+    if (optional<sema::Enum> enumeration = as_enumeration(c)) {
         /* an unscoped enumeration's enumerators are bound in it as well as
            in its enclosing scope (enum_specifier) */
         entity_index e = entity_table.find(c, name);
         if (!e || entity_table[e].kind != entity_kind::enumerator) {
-            if (!properties(enumeration.value()).complete())
+            if (!enumeration->complete())
                 return not_supported_because(
                     n, "dcl.enum",
                     "an enumerator not found in an enum without a fixed "

@@ -12,6 +12,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
 {
@@ -69,8 +70,8 @@ analysis_result semantic_analysis::read_through_ellipsis(SyntaxRef n,
                passable_through_ellipsis(record.entity);
         return analysis_result::well_formed;
     }
-    if (enumeration_of(t))
-        f = enumerations.underlying(t);
+    if (optional<sema::Enum> enumeration = enumeration_of(t))
+        f = enumeration->underlying();
     kept = is_pointer(t) || record.kind == type_kind::pointer_to_member ||
            f == fundamental_type::double_ ||
            f == fundamental_type::long_double ||

@@ -1,31 +1,22 @@
 /*
- * enumeration.cpp: sema::Enumeration, the analysis of enumerations
- * ([dcl.enum]).
+ * enumeration.cpp: sema::Enum, one enumeration ([dcl.enum]): what its
+ * enum-head and its closing brace determine.
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus::sema
 {
 
-const EnumProperties &Enumeration::properties(EnumIndex enumeration) const
+void Enum::publish(const EnumProperties &replacement) const
 {
-    uint32_t stored =
-        analysis.entity_table[enumeration.index()].details().properties;
-    return records[stored - 1];
+    uint32_t next = static_cast<uint32_t>(analysis->enum_records.size()) + 1;
+    analysis->enum_records.append(replacement);
+    analysis->entity_table[id.index()].set(&entity_details::properties, next);
 }
 
-void Enumeration::publish(EnumIndex enumeration,
-                          const EnumProperties &properties)
-{
-    uint32_t next = static_cast<uint32_t>(records.size()) + 1;
-    records.append(properties);
-    analysis.entity_table[enumeration.index()].set(&entity_details::properties,
-                                                   next);
-}
-
-void Enumeration::declare(EnumIndex enumeration, bool scoped, bool is_fixed,
-                          fundamental_type fixed)
+void Enum::declare(bool scoped, bool is_fixed, fundamental_type fixed) const
 {
     EnumProperties head;
     head.scoped = scoped;
@@ -33,44 +24,33 @@ void Enumeration::declare(EnumIndex enumeration, bool scoped, bool is_fixed,
     head.underlying = fixed;
     if (is_fixed)
         /* [conv.prom]/4: as its underlying type promotes */
-        head.promoted = analysis.promotion_of(fixed);
-    publish(enumeration, head);
+        head.promoted = analysis->promotion_of(fixed);
+    publish(head);
 }
 
-void Enumeration::abandon(EnumIndex enumeration)
+void Enum::abandon() const
 {
-    EnumProperties unfinished = properties(enumeration);
+    EnumProperties unfinished = properties();
     unfinished.underlying = fundamental_type::none;
     unfinished.promoted = fundamental_type::none;
-    publish(enumeration, unfinished);
+    publish(unfinished);
 }
 
-fundamental_type Enumeration::underlying(qualified_type t) const
+void Enum::type_enumerators(
+    const owned_array<EnumeratorIndex> &enumerators) const
 {
-    optional<EnumIndex> enumeration = analysis.as_enumeration(t);
-    if (!enumeration)
-        return fundamental_type::none;
-    return properties(enumeration.value()).underlying;
+    for (EnumeratorIndex enumerator : enumerators)
+        analysis->entity_table[enumerator.index()].type = type();
 }
 
-bool Enumeration::scoped(qualified_type t) const
+/* [dcl.enum]/7: "If the underlying type is not fixed, the type of each
+   enumerator prior to the closing brace is determined as follows ..."; the
+   underlying type is clang's (enum_specifier) */
+bool Enum::define(unsigned positive_bits, unsigned negative_bits,
+                  const owned_array<EnumeratorIndex> &enumerators) const
 {
-    optional<EnumIndex> enumeration = analysis.as_enumeration(t);
-    return enumeration && properties(enumeration.value()).scoped;
-}
-
-bool Enumeration::unscoped(qualified_type t) const
-{
-    optional<EnumIndex> enumeration = analysis.as_enumeration(t);
-    return enumeration && !properties(enumeration.value()).scoped;
-}
-
-bool Enumeration::complete(EnumIndex enumeration, unsigned positive_bits,
-                           unsigned negative_bits,
-                           const owned_array<entity_index> &enumerators)
-{
-    const implementation_defined_behavior &b = analysis.tokens.files.behavior;
-    EnumProperties known = properties(enumeration);
+    const implementation_defined_behavior &b = analysis->tokens.files.behavior;
+    EnumProperties known = properties();
     if (!known.fixed_underlying) {
         unsigned int_width = fundamental_type_width(b, fundamental_type::int_);
         unsigned long_width =
@@ -107,25 +87,23 @@ bool Enumeration::complete(EnumIndex enumeration, unsigned positive_bits,
         known.positive_bits = static_cast<uint8_t>(positive_bits);
         known.negative_bits = static_cast<uint8_t>(negative_bits);
     }
-    publish(enumeration, known);
-    entity &definition = analysis.entity_table[enumeration.index()];
-    definition.defined = true;
-    for (entity_index enumerator : enumerators) {
-        entity &constant = analysis.entity_table[enumerator];
+    publish(known);
+    analysis->entity_table[id.index()].defined = true;
+    for (EnumeratorIndex enumerator : enumerators) {
+        struct entity &constant = analysis->entity_table[enumerator.index()];
         __int128 value = integer_value(
-            b, analysis.fundamental_of(constant.type), constant.value);
+            b, analysis->fundamental_of(constant.type), constant.value);
         constant.value = integer_wrap(b, known.underlying,
                                       static_cast<unsigned __int128>(value));
-        constant.type = definition.type;
     }
+    type_enumerators(enumerators);
     return true;
 }
 
-bool Enumeration::holds(EnumIndex enumeration, __int128 n) const
+bool Enum::holds(__int128 n) const
 {
-    const EnumProperties &known = properties(enumeration);
-    if (known.fixed_underlying ||
-        !analysis.entity_table[enumeration.index()].defined)
+    const EnumProperties &known = properties();
+    if (known.fixed_underlying || !defined())
         return true;
     unsigned neg = known.negative_bits;
     unsigned width = known.positive_bits;

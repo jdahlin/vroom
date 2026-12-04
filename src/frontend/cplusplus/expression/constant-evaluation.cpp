@@ -37,6 +37,7 @@
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 #include "common/span.h"
 #include <math.h>
 
@@ -418,9 +419,10 @@ fundamental_type semantic_analysis::evaluated_type(qualified_type t) const
 {
     fundamental_type f = fundamental_of(t);
     if (f == fundamental_type::none) {
-        if (!enumeration_of(t))
+        optional<sema::Enum> enumeration = enumeration_of(t);
+        if (!enumeration)
             return fundamental_type::none;
-        f = enumerations.underlying(t);
+        f = enumeration->underlying();
     }
     if (f == fundamental_type::float_ || f == fundamental_type::double_ ||
         f == fundamental_type::long_double || f == fundamental_type::float16 ||
@@ -4706,7 +4708,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         if (k == conversion_kind::integral &&
             v.kind == constant_value_kind::integer &&
             type_table[x.type.unqualified()].kind == type_kind::enumeration) {
-            optional<EnumIndex> enumeration = enumeration_of(x.type);
+            optional<sema::Enum> enumeration = enumeration_of(x.type);
             fundamental_type from = evaluated_type(semantics[x.a].type);
             const semantic_node &operand = semantics[x.a];
             bool from_floating = operand.kind == semantic_kind::conversion &&
@@ -4714,8 +4716,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                                      conversion_kind::floating_integral;
             if (enumeration && !from_floating &&
                 fundamental_type_is_integral(from) &&
-                !enumerations.holds(enumeration.value(),
-                                    integer_value(tokens.files.behavior, from,
+                !enumeration->holds(integer_value(tokens.files.behavior, from,
                                                   kept_of(from, v))))
                 return CONST_NOT_CONSTANT;
         }

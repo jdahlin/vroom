@@ -1,0 +1,52 @@
+/*
+ * sema/enum-properties.h: what an enumeration's declarations determine
+ * (sema/enum.h's Enum reads and writes it; semantic_analysis keeps the
+ * records).
+ */
+#ifndef VCC_FRONTEND_CPLUSPLUS_SEMA_ENUM_PROPERTIES_H
+#define VCC_FRONTEND_CPLUSPLUS_SEMA_ENUM_PROPERTIES_H
+
+#include "frontend/cplusplus/cplusplus.h"
+
+namespace cplusplus
+{
+
+/*
+ * [dcl.enum]: what an enumeration's declarations determine.  Its
+ * enum-specifier (enum-specifier.cpp) works a record out and
+ * sema::Enumeration publishes it whole at two points: the enum-head
+ * (enum-key, enum-base) and the closing brace; nothing else writes one, and
+ * a published record is never changed (a copy of the entity, an
+ * instantiation's, keeps it).  semantic_analysis::properties(e) reads it.
+ */
+struct EnumProperties {
+    /* whether it is scoped ([dcl.enum]/2) and whether its underlying type
+       is fixed ([dcl.enum]/5) */
+    bool scoped = false, fixed_underlying = false;
+    /* its underlying type once it is complete (none before: [dcl.enum]/6, a
+       fixed one is complete after its enum-base) */
+    fundamental_type underlying = fundamental_type::none;
+    /* the type it promotes to ([conv.prom]/4: a fixed underlying type's
+       promotion, else the first of int, unsigned int, ... holding its
+       values), none while it is incomplete */
+    fundamental_type promoted = fundamental_type::none;
+    /* its underlying type not fixed: the bits of its values' range
+       ([dcl.enum]/8): of the largest enumerator value and of the most
+       negative one (0: none negative) */
+    uint8_t positive_bits = 0, negative_bits = 0;
+
+    /* [dcl.enum]/6: complete once its underlying type is known */
+    bool complete() const
+    {
+        return underlying != fundamental_type::none;
+    }
+};
+
+/* a record moves to an arena as it is: no owner, no destructor to run */
+static_assert(__is_trivially_destructible(EnumProperties) &&
+                  __is_trivially_copyable(EnumProperties),
+              "EnumProperties is a plain record");
+
+} // namespace cplusplus
+
+#endif

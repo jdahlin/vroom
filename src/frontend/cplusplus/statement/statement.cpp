@@ -26,6 +26,7 @@
  */
 #include <bit>
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 #include "ambiguity-resolution.h"
 
 namespace cplusplus
@@ -1193,7 +1194,7 @@ analysis_result semantic_analysis::switch_condition(SyntaxRef at,
     }
     VTRY(r, operand_value(at, m));
     switched_enumeration = qualified_type();
-    if (enumeration_of(m.type) && enumerations.scoped(m.type))
+    if (enumeration_of(m.type) && scoped_enumeration(m.type))
         switched_enumeration =
             qualified_type::make(m.type.unqualified(), cv_none);
     /* [stmt.switch]/2: "The condition shall be of integral type,

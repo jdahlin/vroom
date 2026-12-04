@@ -9,6 +9,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 
 #include <math.h>
 
@@ -299,14 +300,17 @@ semantic_analysis::integral_promotion(const expression_meaning &m) const
     return to;
 }
 
-optional<EnumIndex> semantic_analysis::as_enumeration(entity_index e) const
+optional<sema::Enum> semantic_analysis::as_enumeration(entity_index e) const
 {
     if (entity_table[e].kind != entity_kind::enumeration)
         return none_value;
-    return EnumIndex(e);
+    /* const_cast: an Enum is a handle that reads the analysis; only its
+       declare, define and abandon write, called from analysis code that is
+       not const */
+    return sema::Enum(const_cast<semantic_analysis &>(*this), EnumIndex(e));
 }
 
-optional<EnumIndex> semantic_analysis::as_enumeration(qualified_type t) const
+optional<sema::Enum> semantic_analysis::as_enumeration(qualified_type t) const
 {
     const struct type &record = type_table[t.unqualified()];
     if (record.kind != type_kind::enumeration)
@@ -314,22 +318,35 @@ optional<EnumIndex> semantic_analysis::as_enumeration(qualified_type t) const
     return as_enumeration(record.entity);
 }
 
-optional<EnumIndex> semantic_analysis::enumeration_of(qualified_type t) const
+optional<sema::Enum> semantic_analysis::enumeration_of(qualified_type t) const
 {
-    optional<EnumIndex> found = as_enumeration(t);
-    if (found && !properties(found.value()).complete())
+    optional<sema::Enum> found = as_enumeration(t);
+    if (found && !found->complete())
         return none_value;
     return found;
+}
+
+bool semantic_analysis::scoped_enumeration(qualified_type t) const
+{
+    optional<sema::Enum> enumeration = as_enumeration(t);
+    return enumeration && enumeration->scoped();
+}
+
+bool semantic_analysis::unscoped_enumeration(qualified_type t) const
+{
+    optional<sema::Enum> enumeration = as_enumeration(t);
+    return enumeration && !enumeration->scoped();
 }
 
 /* the value is unchanged: an enumeration's value is kept as its
    underlying type's is */
 bool semantic_analysis::enumeration_as_underlying(expression_meaning &m)
 {
-    if (!enumeration_of(m.type))
+    optional<sema::Enum> enumeration = enumeration_of(m.type);
+    if (!enumeration)
         return false;
     m.type = qualified_type::make(
-        type_table.fundamental(enumerations.underlying(m.type)), cv_none);
+        type_table.fundamental(enumeration->underlying()), cv_none);
     m.zero_literal = false;
     converted(m, conversion_kind::integral);
     return true;
@@ -350,10 +367,10 @@ bool semantic_analysis::enumeration_as_underlying(expression_meaning &m)
  */
 bool semantic_analysis::promote_enumeration(expression_meaning &m)
 {
-    optional<EnumIndex> enumeration = enumeration_of(m.type);
+    optional<sema::Enum> enumeration = enumeration_of(m.type);
     if (!enumeration)
         return false;
-    const EnumProperties &p = properties(enumeration.value());
+    const EnumProperties &p = enumeration->properties();
     if (p.scoped)
         return false;
     enumeration_as_underlying(m);
@@ -369,8 +386,8 @@ void semantic_analysis::enumeration_operands(expression_meaning &a,
                                              expression_meaning &b,
                                              bool comparison)
 {
-    optional<EnumIndex> x = enumeration_of(a.type), y = enumeration_of(b.type);
-    if (comparison && x && x == y && enumerations.scoped(a.type)) {
+    optional<sema::Enum> x = enumeration_of(a.type), y = enumeration_of(b.type);
+    if (comparison && x && x == y && scoped_enumeration(a.type)) {
         enumeration_as_underlying(a);
         enumeration_as_underlying(b);
         return;
@@ -894,7 +911,7 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
             m.type = to;
             return analysis_result::well_formed;
         }
-        optional<EnumIndex> e = enumeration_of(m.type);
+        optional<sema::Enum> e = enumeration_of(m.type);
         if (target.kind == type_kind::enumeration || !e) {
             if (!enumeration_of(to) && target.kind == type_kind::enumeration)
                 return not_supported_because(
@@ -938,7 +955,7 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
            can be converted to a prvalue of an integer type."; [conv.bool],
            [conv.fpint]/2 likewise.  A scoped one converts implicitly to
            nothing ([dcl.enum]/10) */
-        if (enumerations.scoped(m.type))
+        if (scoped_enumeration(m.type))
             return ill_formed(at, rule, "dcl.init");
         enumeration_as_underlying(m);
     }

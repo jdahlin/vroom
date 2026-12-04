@@ -7,6 +7,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
 {
@@ -276,7 +277,7 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
            resulting value is the same as converting the original value to
            the underlying type of the enumeration ([conv.fpint]), and
            subsequently to the enumeration type." */
-        optional<EnumIndex> enumeration = enumeration_of(to);
+        optional<sema::Enum> enumeration = enumeration_of(to);
         if (!enumeration)
             return not_supported_because(
                 at, "dcl.enum",
@@ -304,7 +305,7 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
            truncated value cannot be represented in the destination type."
            bool is an integer type here, not [conv.bool]'s: 0.5 is false,
            2.5 has no value (clang 23; CWG1094 changes it later) */
-        if (enumerations.underlying(to) == fundamental_type::bool_ &&
+        if (enumeration->underlying() == fundamental_type::bool_ &&
             is_floating(m.type)) {
             convert_arithmetic(m, fundamental_type::long_long_int);
             if (m.evaluation == constness::constant && m.value > 1)
@@ -324,10 +325,10 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
         if (m.evaluation == constness::constant &&
             fundamental_type_is_integral(from)) {
             __int128 n = integer_value(tokens.files.behavior, from, m.value);
-            if (!enumerations.holds(enumeration.value(), n))
+            if (!enumeration->holds(n))
                 m.evaluation = constness::not_constant;
         }
-        convert_arithmetic(m, enumerations.underlying(to));
+        convert_arithmetic(m, enumeration->underlying());
         m.type = qualified_type::make(to.unqualified(), cv_none);
         converted(m, conversion_kind::integral);
         return analysis_result::well_formed;
