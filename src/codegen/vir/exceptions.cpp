@@ -230,8 +230,9 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
                 if (closes)
                     break;
             }
-    if (e->is_reachable)
-        virbuild_jump(e, W->return_label);
+    /* (unreachable too: the block after a noreturn call, which the walker
+       leaves open, as a label after it would close it with a branch) */
+    virbuild_jump(e, W->return_label);
     W->eh_in_pads = 1;
     resume = virbuild_block_new(e);
     /* the pads: the exception kept, then the node's cleanups */
