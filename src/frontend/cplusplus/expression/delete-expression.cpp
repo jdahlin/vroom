@@ -268,9 +268,18 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
     }
     entity_index function = 0;
     bool sized = false;
-    VTRY_SET(r, usual_deallocation(n, c, global || incomplete, array, function,
-                                   sized, false, cookie != 0, over_aligned,
-                                   false, !incomplete));
+    DeallocationLookup how;
+    if (global || incomplete)
+        how |= Deallocation::global;
+    if (array)
+        how |= Deallocation::array;
+    if (cookie)
+        how |= Deallocation::cookie;
+    if (over_aligned)
+        how |= Deallocation::over_aligned;
+    if (incomplete)
+        how |= Deallocation::unsized_only;
+    VTRY_SET(r, usual_deallocation(n, c, how, function, sized));
     owned_array<expression_meaning> arguments;
     arguments.append(deleted);
     if (sized)
@@ -394,11 +403,13 @@ analysis_result semantic_analysis::array_cookie(SyntaxRef n, entity_index c,
  * class c (0: not a class) calls, ::delete when global, delete[] when
  * array; sized when it takes the size.
  */
-analysis_result semantic_analysis::usual_deallocation(
-    SyntaxRef n, entity_index c, bool global, bool array,
-    entity_index &function, bool &is_sized, bool class_complete, bool cookie,
-    bool over_aligned, bool at_definition, bool allow_sized)
+analysis_result semantic_analysis::usual_deallocation(SyntaxRef n,
+                                                      entity_index c,
+                                                      DeallocationLookup how,
+                                                      entity_index &function,
+                                                      bool &is_sized)
 {
+    bool array = how.has(Deallocation::array);
     /* /9: "When the keyword delete in a delete-expression is preceded by
        the unary :: operator, the deallocation function's name is looked up
        in global scope.  Otherwise, the lookup considers class-specific
@@ -411,10 +422,10 @@ analysis_result semantic_analysis::usual_deallocation(
     owned_array<entity_index> set;
     bool in_class = false;
     entity_index scope = c;
-    if (global)
+    if (how.has(Deallocation::global))
         scope = 0;
-    VTRY(r,
-         allocation_functions(n, kind, scope, set, in_class, class_complete));
+    VTRY(r, allocation_functions(n, kind, scope, set, in_class,
+                                 how.has(Deallocation::class_complete)));
     /* [basic.stc.dynamic.deallocation]/3: "A usual deallocation function
        is a deallocation function whose parameters after the first are ...
        optionally, a parameter of type std::size_t" (the other forms are
@@ -463,7 +474,7 @@ analysis_result semantic_analysis::usual_deallocation(
             uint32_t count = ft.parameter_count;
             bool has_align =
                 have_align && count >= 2 && parameters[count - 1] == align_type;
-            bool preferred = has_align == over_aligned;
+            bool preferred = has_align == how.has(Deallocation::over_aligned);
             if (pass == 0 && !preferred)
                 continue;
             if (pass == 1 && preferred)
@@ -486,7 +497,8 @@ analysis_result semantic_analysis::usual_deallocation(
             unsized = sized = 0;
         }
     }
-    if (class_complete && in_class && other && !unsized && !sized)
+    if (how.has(Deallocation::class_complete) && in_class && other &&
+        !unsized && !sized)
         /* a class's deallocation functions that are not all usual ones:
            clang's ambiguities ("multiple suitable 'operator delete'") are
            not followed */
@@ -507,10 +519,13 @@ analysis_result semantic_analysis::usual_deallocation(
        sized one for a single object and an array with a cookie, the unsized one
        for another array. */
     function = unsized;
-    if (allow_sized && (!unsized || (sized && !in_class && (!array || cookie))))
+    if (!how.has(Deallocation::unsized_only) &&
+        (!unsized ||
+         (sized && !in_class && (!array || how.has(Deallocation::cookie)))))
         function = sized;
     is_sized = function && function == sized;
-    if (!function && in_class && !at_definition && all_void_first)
+    if (!function && in_class && !how.has(Deallocation::at_definition) &&
+        all_void_first)
         /* [expr.delete]/9 finds the class's deallocation functions, and
            none is usual ([basic.stc.dynamic.deallocation]/2): clang's "no
            suitable member 'operator delete' in 'C'" */

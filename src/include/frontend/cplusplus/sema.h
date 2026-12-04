@@ -10116,13 +10116,23 @@ class semantic_analysis
     analysis_result delete_expression(DeleteExpression n,
                                       expression_meaning &m);
     analysis_result throw_expression(ThrowExpression n, expression_meaning &m);
-    analysis_result usual_deallocation(SyntaxRef n, entity_index c, bool global,
-                                       bool array, entity_index &function,
-                                       bool &sized, bool class_complete = false,
-                                       bool cookie = false,
-                                       bool over_aligned = false,
-                                       bool at_definition = false,
-                                       bool allow_sized = true);
+    /* what selects the usual deallocation function ([expr.delete]/9-11):
+       ::delete, delete[], a complete class, an array cookie, an
+       over-aligned type, a destructor's definition, an incomplete type
+       (only the unsized function) */
+    enum class Deallocation : uint8_t {
+        global = 1,
+        array = 2,
+        class_complete = 4,
+        cookie = 8,
+        over_aligned = 16,
+        at_definition = 32,
+        unsized_only = 64,
+    };
+    using DeallocationLookup = Flags<Deallocation>;
+    analysis_result usual_deallocation(SyntaxRef n, entity_index c,
+                                       DeallocationLookup how,
+                                       entity_index &function, bool &sized);
     /* [abi:array-cookies]: the size of the cookie before an array of
        element (of class c, 0 if none) that a new[] or delete[] (::delete[]
        when global) gives, 0 if none */

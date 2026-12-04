@@ -1156,9 +1156,14 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         bool sized = false;
         /* (an array's cookie, if any, selects between the two forms as for
            delete[]) */
-        VTRY_SET(r, usual_deallocation(n, c, global, array, deallocation, sized,
-                                       false, array && cookie != 0, false,
-                                       false, true));
+        DeallocationLookup how;
+        if (global)
+            how |= Deallocation::global;
+        if (array)
+            how |= Deallocation::array;
+        if (array && cookie)
+            how |= Deallocation::cookie;
+        VTRY_SET(r, usual_deallocation(n, c, how, deallocation, sized));
         /* (a class's operator delete[] defined as deleted is referred to
            by delete[], not here: clang) [impl.clang] */
         if (array && deallocation && entity_table[deallocation].deleted)
