@@ -703,7 +703,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     if (a->x64_vex_derived) {
         derived = *f;
         derived.vex = 1;
-        derived.vl = 0;
+        derived.vl = a->x64_vex_derived_256;
         derived.vvvv = a->x64_vex_derived - 1;
         if (derived.rep == 0x66)
             derived.rep = 0, derived.opsz16 = 1;
@@ -1470,10 +1470,14 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
     as::XOp legacy[4];
     int n = 0, source = 0;
     bool extra = registers == 3 || (shift && registers == 2);
+    bool wide = false;
 
     if (forms[k].three && !extra)
         return as::X64_NEXT;
     for (int i = 0; i < nops; i++) {
+        if (o[i].kind == as::XK_REG && o[i].cls == as::XR_XMM &&
+            o[i].size == 32)
+            wide = true;
         /* the extra operand: the one before the last, or the last (a shift's
          * destination) */
         if (extra && i == nops - 2 + shift) {
@@ -1491,9 +1495,11 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
 
     snprintf(plain, sizeof plain, "%s", name);
     a->x64_vex_derived = source + 1;
+    a->x64_vex_derived_256 = wide;
     int r = x64_family_assemble(a, plain, legacy, n);
 
     a->x64_vex_derived = 0;
+    a->x64_vex_derived_256 = false;
     return r;
 }
 
