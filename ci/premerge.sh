@@ -87,6 +87,8 @@ arm64)
 	# C++ programs lowered to C's AST (vpp -c, -O0..-O3) run as clang++'s under qemu
 	step cxx-run      python3 bench/cxx-run.py -j "$J" -O "$CXX_RUN_LEVELS"
 	step cxx-reuse    python3 bench/cxx-reuse.py -j "$J"
+	# code the C++ front end has no rules for yet: each refused at the construct, as its .stderr
+	step cxx-unsupported python3 bench/cxx-unsupported.py --bin-dir "$BUILD"
 	# programs using libc++ headers: OK or a clean refusal, never a crash (needs libc++ headers; skipped without)
 	[ -d "${LIBCXX_INC:-/usr/lib/llvm-23/include/c++/v1}" ] && step cxx-libcxx-apps python3 bench/cxx-libcxx-apps.py -j "$J" --bin-dir "$BUILD"
 	# Cover VIR at -O0, -O2 and -O3, and the direct emitter at -O1.
