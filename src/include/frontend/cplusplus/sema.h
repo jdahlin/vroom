@@ -9518,6 +9518,9 @@ class semantic_analysis
     /* [over.ics.list]/10 */
     conversion_sequence list_scalar_sequence(SyntaxElement list,
                                              qualified_type to);
+    /* [dcl.init.list]/3.9: whether the list's one element is an lvalue of
+       the type to (cv aside), which an rvalue reference to to cannot bind */
+    bool list_element_is_lvalue_of(SyntaxElement list, qualified_type to);
     /* [over.ics.list]/5, /6: the worst conversion of an element */
     conversion_sequence
     list_elements_sequence(const owned_array<SyntaxElement> &clauses,

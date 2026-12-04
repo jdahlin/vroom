@@ -329,6 +329,12 @@ struct tree_checker {
             child(n, node.a, tree_sort::initializer, false, "initializer");
             break;
         case semantic_kind::bind_reference:
+            /* a reference initialized from {}: the temporary is the value
+               initialization of its type, a zero ([dcl.init.list]/3.10,
+               /3.11) */
+            if (node.a &&
+                analysis.semantics[node.a].kind == semantic_kind::zero)
+                break;
             child(n, node.a, tree_sort::expression, false, "referent");
             break;
         case semantic_kind::construct:

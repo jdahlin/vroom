@@ -274,7 +274,6 @@ symbols SemaCXX/PR38913.cpp -std=gnu++17: _Z1av is not a symbol clang -O0 define
 symbols SemaCXX/PR38913.cpp -std=gnu++17: _Z1bv is not a symbol clang -O0 defines
 symbols SemaCXX/attr-exclude_from_explicit_instantiation.explicit_instantiation.cpp -std=gnu++17: _ZN3FooIiE18static_data_memberE is not a symbol clang -O0 defines
 tree CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp -std=c++2a: p3-2a.cpp:206:25: address: the operand is a zero
-tree CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp -std=c++2a: p3-2a.cpp:206:28: bind_reference: the referent is a zero
 tree CXX/special/class.copy/p11.0x.move.cpp -std=c++11: p11.0x.move.cpp:151:1: assignment: the right operand is a bind_reference
 tree CXX/special/class.copy/p11.0x.move.cpp -std=c++11: p11.0x.move.cpp:151:1: assignment: the right operand is not a prvalue
 tree SemaCXX/lambda-expressions.cpp -std=c++11 -Wno-unused-value: lambda-expressions.cpp:426:12: initializer_list: no element

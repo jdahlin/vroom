@@ -262,6 +262,29 @@ semantic_analysis::list_scalar_sequence(SyntaxElement list, qualified_type to)
     return list_element_sequence(clauses[0], packs[0], to);
 }
 
+/* [dcl.init.list]/3.9: "if T is a reference type ... and the initializer
+   list has a single element of a type reference-related to T, the reference
+   is initialized from that element" directly: an rvalue reference binds no
+   lvalue ([dcl.init.ref]/5.4.4) */
+bool semantic_analysis::list_element_is_lvalue_of(SyntaxElement list,
+                                                  qualified_type to)
+{
+    owned_array<SyntaxElement> clauses;
+    owned_array<uint32_t> packs;
+    if (list_clauses(list, clauses, packs) != analysis_result::well_formed ||
+        clauses.size() != 1 || clauses[0].is(syntax_kind::braced_init_list))
+        return false;
+    substitution_mark mark = mark_substitution();
+    expression_meaning e;
+    substituting++;
+    analysis_result r = expansion_expression(clauses[0], packs[0], e);
+    substituting--;
+    undo_substitution(mark);
+    return r == analysis_result::well_formed && e.node &&
+           e.category == value_category::lvalue &&
+           e.type.unqualified() == to.unqualified();
+}
+
 /* the sequence of a list's single element, clause, to the type to */
 semantic_analysis::conversion_sequence
 semantic_analysis::list_element_sequence(SyntaxElement clause, uint32_t pack,
@@ -723,6 +746,24 @@ analysis_result semantic_analysis::best_viable_function(
                            T{{0}} to T(int) */
                         a = list_scalar_sequence(written_arguments.value()[k],
                                                  list_target);
+                        bool to_reference =
+                            tr.kind == type_kind::lvalue_reference ||
+                            tr.kind == type_kind::rvalue_reference;
+                        bool element_lvalue = list_element_is_lvalue_of(
+                            written_arguments.value()[k], list_target);
+                        if (tr.kind == type_kind::rvalue_reference &&
+                            a.kind != sequence::form::bad && element_lvalue)
+                            a.kind = sequence::form::bad;
+                        /* [over.ics.rank]/3.2.3: a reference binding an
+                           rvalue is better as an rvalue reference */
+                        if (to_reference && a.kind != sequence::form::bad &&
+                            a.kind != sequence::form::unknown &&
+                            !element_lvalue) {
+                            a.reference = true;
+                            a.binds_rvalue = true;
+                            a.rvalue_reference =
+                                tr.kind == type_kind::rvalue_reference;
+                        }
                     }
                 } else if (argument.overload_name) {
                     a = overload_set_sequence(argument, target);
