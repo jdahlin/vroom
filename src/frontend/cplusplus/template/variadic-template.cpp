@@ -332,6 +332,57 @@ static bool token_is(token_stream &tokens, token_index t,
     return is_operator(tokens[t], op);
 }
 
+static bool token_opens(token_stream &tokens, token_index t)
+{
+    return token_is(tokens, t, preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
+           token_is(tokens, t, preprocessing_op_or_punc::LEFT_BRACKET) ||
+           token_is(tokens, t, preprocessing_op_or_punc::LEFT_BRACE);
+}
+
+static bool token_closes(token_stream &tokens, token_index t)
+{
+    return token_is(tokens, t, preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
+           token_is(tokens, t, preprocessing_op_or_punc::RIGHT_BRACKET) ||
+           token_is(tokens, t, preprocessing_op_or_punc::RIGHT_BRACE);
+}
+
+/* [temp.variadic]/5: the pattern of the pack expansion whose ellipsis is at
+   `ellipsis`, within [first, ellipsis): back to the comma or opening
+   bracket that begins its list element (g<A, Ts>(xs)...: the angle
+   brackets of a template-argument-list are its own) */
+static token_index inner_pattern_start(token_stream &tokens, token_index first,
+                                       token_index ellipsis)
+{
+    uint32_t depth = 0, angles = 0;
+    for (token_index t = ellipsis; t > first; t--) {
+        token_index p = t - 1;
+        if (token_closes(tokens, p)) {
+            depth++;
+            continue;
+        }
+        if (token_opens(tokens, p)) {
+            if (!depth)
+                return t;
+            depth--;
+            continue;
+        }
+        if (depth)
+            continue;
+        if (token_is(tokens, p, preprocessing_op_or_punc::GREATER))
+            angles++;
+        else if (token_is(tokens, p, preprocessing_op_or_punc::GREATER_GREATER))
+            angles += 2;
+        else if (token_is(tokens, p, preprocessing_op_or_punc::LESS)) {
+            if (!angles)
+                return t;
+            angles--;
+        } else if (token_is(tokens, p, preprocessing_op_or_punc::COMMA) &&
+                   !angles)
+            return t;
+    }
+    return first;
+}
+
 /* [temp.variadic]/7: "All of the packs expanded by a pack expansion shall
    have the same number of arguments specified." */
 bool semantic_analysis::expansion_count(token_index first, token_index end,
@@ -340,20 +391,49 @@ bool semantic_analysis::expansion_count(token_index first, token_index end,
 {
     bool found = false;
     count = 0;
+    /* [temp.variadic]/5: the packs of an inner pack expansion whose pattern
+       is more than a name (f(g<Ts>(xs)...)...) are its own: [from, to] */
+    owned_array<token_index> inner;
     for (token_index t = first; t < end; t++) {
-        if (token_is(tokens, t, preprocessing_op_or_punc::ELLIPSIS))
-            return false;
-        if (tokens[t].kind != token_kind::identifier)
+        if (!token_is(tokens, t, preprocessing_op_or_punc::ELLIPSIS))
             continue;
-        /* [temp.variadic]/5: a name an inner expansion of it alone expands
-           (f(g<Ts...>(a...), us)...) is not the outer one's */
-        /* (not a declarator's ellipsis, T ...A) */
-        if (t + 1 < end &&
-            token_is(tokens, t + 1, preprocessing_op_or_punc::ELLIPSIS) &&
-            (t + 2 >= end || tokens[t + 2].kind != token_kind::identifier)) {
-            t++;
+        /* (a declarator's T ...A, sizeof...(Ts), a fold-expression's
+           operator ...: not such an expansion) */
+        if (t == first ||
+            (t + 1 < end && tokens[t + 1].kind == token_kind::identifier))
+            return false;
+        token_index before = t - 1;
+        /* [expr.sizeof]/5: sizeof...(Ts) names Ts, expands none */
+        if (syntax_parser.keyword_of(tokens[before]) ==
+            standard_keyword::sizeof_) {
+            token_index close = t + 1;
+            while (close < end &&
+                   !token_is(tokens, close,
+                             preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+                close++;
+            inner.append(before);
+            inner.append(close);
             continue;
         }
+        if (!token_closes(tokens, before) &&
+            tokens[before].kind != token_kind::identifier &&
+            !token_is(tokens, before, preprocessing_op_or_punc::GREATER))
+            return false;
+        if (tokens[before].kind == token_kind::identifier &&
+            syntax_parser.keyword_of(tokens[before]) != standard_keyword::none)
+            return false;
+        inner.append(inner_pattern_start(tokens, first, t));
+        inner.append(t);
+    }
+    for (token_index t = first; t < end; t++) {
+        bool in_inner = false;
+        for (size_t i = 0; i < inner.size(); i += 2)
+            if (t >= inner[i] && t <= inner[i + 1])
+                in_inner = true;
+        if (in_inner)
+            continue;
+        if (tokens[t].kind != token_kind::identifier)
+            continue;
         /* (a member's name after . -> or ::) */
         if (t > first &&
             (token_is(tokens, t - 1, preprocessing_op_or_punc::DOT) ||
