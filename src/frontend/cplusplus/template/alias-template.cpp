@@ -48,7 +48,7 @@ semantic_analysis::alias_template_definition(SyntaxRef n,
         return not_supported_because(n, "temp.param",
                                      "an alias template parameter with no "
                                      "default after a defaulted one");
-    typedef_meaning pattern;
+    TypedefMeaning pattern;
     entity_index saved_scope = current_scope;
     current_scope = scope;
     size_t unsupported_before = unsupported.size();
@@ -302,7 +302,7 @@ analysis_result semantic_analysis::alias_template_specialization(
     current_scope = scope;
     lookup_horizon = ft.declaration.first_token();
     expanding = false;
-    typedef_meaning expansion;
+    TypedefMeaning expansion;
     const qualified_type &t = expansion.type;
     size_t entities_before = entity_table.size();
     size_t refusals_before = unsupported.size();

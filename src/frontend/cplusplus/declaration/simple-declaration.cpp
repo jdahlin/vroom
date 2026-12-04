@@ -813,10 +813,10 @@ semantic_analysis::static_assert_declaration(StaticAssertDeclaration n)
  * alias-declaration has no attributes.
  */
 analysis_result semantic_analysis::alias_type(AliasDeclaration n,
-                                              typedef_meaning &alias,
+                                              TypedefMeaning &alias,
                                               bool may_define)
 {
-    alias = typedef_meaning{};
+    alias = TypedefMeaning{};
     alias.name = n.identifier().token();
     qualified_type &type = alias.type;
     /* using identifier attribute-specifier-seq_opt = defining-type-id ;
@@ -910,9 +910,7 @@ analysis_result semantic_analysis::alias_type(AliasDeclaration n,
         VTRY_SET(r, clang_ext_vector_type(n, g, type));
     }
     return typedef_name_alignment(
-        n, type, g.aligned,
-        typedef_alignment_of(s.type.unqualified(), type, s.typedef_aligned),
-        alias.alignment);
+        n, type, g.aligned, typedef_alignment_of(s, type), alias.alignment);
 }
 
 void semantic_analysis::set_typedef_alignment(entity_index declared,
@@ -928,18 +926,27 @@ void semantic_analysis::set_typedef_alignment(entity_index declared,
         named.set(&entity_details::self_typedef_alignment, alignment);
 }
 
+entity_index semantic_analysis::make_typedef_name(entity_index scope,
+                                                  uint32_t name,
+                                                  qualified_type type)
+{
+    entity_index e = entity_table.make(entity_kind::typedef_name, name, scope);
+    entity_table[e].type = type;
+    entity_table[e].defined = true;
+    entity_table.bind(scope, name, e);
+    return e;
+}
+
 analysis_result
 semantic_analysis::typedef_declarator(SyntaxRef declaration, token_index id,
                                       qualified_type type, const specified &s,
-                                      uint64_t aligned, typedef_meaning &t)
+                                      uint64_t aligned, TypedefMeaning &t)
 {
-    t = typedef_meaning{};
+    t = TypedefMeaning{};
     t.name = id;
     t.type = type;
-    return typedef_name_alignment(
-        declaration, type, aligned,
-        typedef_alignment_of(s.type.unqualified(), type, s.typedef_aligned),
-        t.alignment);
+    return typedef_name_alignment(declaration, type, aligned,
+                                  typedef_alignment_of(s, type), t.alignment);
 }
 
 /*
@@ -1003,7 +1010,7 @@ analysis_result semantic_analysis::alias_declaration(AliasDeclaration n)
     if (defining_class && !function_state.active)
         return not_supported_because(n, "class.mem",
                                      "an alias-declaration in a class here");
-    typedef_meaning alias;
+    TypedefMeaning alias;
     VTRY(r, alias_type(n, alias, true));
     entity_index declared = 0;
     r = declare(n, alias.name, entity_kind::typedef_name, alias.type,
@@ -2077,7 +2084,7 @@ analysis_result semantic_analysis::declare_with_initializer(
         cleanup_function = s.gnu_cleanup;
     bool is_function_type =
         type_table[type.unqualified()].kind == type_kind::function;
-    typedef_meaning typedef_name;
+    TypedefMeaning typedef_name;
     if (s.typedef_ && !is_function_type) {
         if (s.declares_class && aligned)
             lower_unnamed_class_alignment(type, aligned);
@@ -2089,13 +2096,10 @@ analysis_result semantic_analysis::declare_with_initializer(
        with aligned */
     uint32_t object_alignment = 0;
     if (!s.typedef_ && !is_function_type)
-        object_alignment =
-            typedef_alignment_of(s.type.unqualified(), type, s.typedef_aligned);
+        object_alignment = typedef_alignment_of(s, type);
     if (!is_function_type) {
-        VTRY(checked, array_element_alignment(
-                          declaration, type,
-                          typedef_alignment_of(s.type.unqualified(), type,
-                                               s.typedef_aligned)));
+        VTRY(checked, array_element_alignment(declaration, type,
+                                              typedef_alignment_of(s, type)));
     }
     /* (a member defined outside its class may repeat the declaration's
        abi_tag and visibility: checked against the member below; and

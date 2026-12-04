@@ -495,7 +495,7 @@ analysis_result semantic_analysis::using_typename(UsingDeclarator n)
     if (!type)
         return not_supported_because(n, "namespace.udecl",
                                      "a using typename that names no type");
-    typedef_meaning t;
+    TypedefMeaning t;
     t.name = n[2].token();
     t.type = qualified_type::make(type, cv);
     return member_typedef(defining_class, n, t, declaration_access);

@@ -2228,7 +2228,7 @@ semantic_analysis::member_declaration(entity_index c, MemberDeclaration m,
         [&](AliasDeclaration a) {
             /* [dcl.typedef]/2: "A typedef-name can also be introduced by
                an alias-declaration", a member-declaration ([class.mem]/1) */
-            typedef_meaning alias;
+            TypedefMeaning alias;
             analysis_result r = alias_type(a, alias, true);
             if (r != analysis_result::well_formed) {
                 /* a member alias not analysed still declares its name: a
@@ -3078,7 +3078,7 @@ analysis_result semantic_analysis::member_declarator(
         uint64_t aligned = m.aligned;
         if (s.aligned > aligned)
             aligned = s.aligned;
-        typedef_meaning t;
+        TypedefMeaning t;
         VTRY_SET(r, typedef_declarator(declaration, m.id, type, s, aligned, t));
         return member_typedef(c, declaration, t, access);
     }
@@ -3701,8 +3701,7 @@ analysis_result semantic_analysis::member_declarator(
                             static_cast<uint32_t>(m.aligned));
         /* [ext:gnu_attributes] a member of a typedef-name's type declared
            with aligned */
-        uint32_t named =
-            typedef_alignment_of(s.type.unqualified(), type, s.typedef_aligned);
+        uint32_t named = typedef_alignment_of(s, type);
         VTRY(checked, array_element_alignment(declaration, type, named));
         if (named > entity_table[e].details().alignment)
             entity_table[e].set(&entity_details::alignment, named);
@@ -3761,7 +3760,7 @@ analysis_result semantic_analysis::member_declarator(
  */
 analysis_result semantic_analysis::member_typedef(entity_index c,
                                                   SyntaxRef declaration,
-                                                  const typedef_meaning &t,
+                                                  const TypedefMeaning &t,
                                                   uint8_t access)
 {
     token_index id = t.name;
@@ -3798,15 +3797,12 @@ analysis_result semantic_analysis::member_typedef(entity_index c,
                 "a member typedef of an already declared name");
         hides = prior;
     }
-    entity_index e = entity_table.make(entity_kind::typedef_name, name, c);
+    entity_index e = make_typedef_name(c, name, type);
     if (hides)
         entity_table[e].set(&entity_details::hidden_type, hides);
-    entity_table[e].type = type;
-    entity_table[e].defined = true;
     entity_table[e].access = access;
     set_typedef_alignment(e, t.alignment);
     entity_table.add_declaration(e, declaration);
-    entity_table.bind(c, name, e);
     last_declared = e;
     /* [dcl.typedef]/9: the first typedef-name of an unnamed class (or
        enumeration) the declaration defines is its name for linkage

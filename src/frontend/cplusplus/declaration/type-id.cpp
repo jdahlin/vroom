@@ -59,18 +59,17 @@ node_index parser::type_id()
  * that makes a pointer, reference or function leaves it behind, an array
  * keeps it (the elements', [dcl.array]/1).
  */
-uint32_t semantic_analysis::typedef_alignment_of(type_index specified,
-                                                 qualified_type declared,
-                                                 uint32_t typedef_aligned) const
+uint32_t semantic_analysis::typedef_alignment_of(const specified &s,
+                                                 qualified_type declared) const
 {
-    if (!typedef_aligned)
+    if (!s.typedef_aligned)
         return 0;
     type_index t = declared.unqualified();
     while (type_table[t].kind == type_kind::array)
         t = type_table[t].operand.unqualified();
-    if (t != specified)
+    if (t != s.type.unqualified())
         return 0;
-    return typedef_aligned;
+    return s.typedef_aligned;
 }
 
 /*
@@ -131,8 +130,7 @@ semantic_analysis::type_id(TypeId n, qualified_type &type,
         return not_supported_because(
             n, "dcl.name", "an abstract declarator that declares a name");
     if (typedef_alignment)
-        typedef_alignment.value() =
-            typedef_alignment_of(s.type.unqualified(), type, s.typedef_aligned);
+        typedef_alignment.value() = typedef_alignment_of(s, type);
     return r;
 }
 

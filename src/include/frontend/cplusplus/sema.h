@@ -2911,10 +2911,10 @@ class semantic_analysis
     /* [dcl.typedef]/2: an alias-declaration's typedef-name */
     analysis_result alias_declaration(AliasDeclaration n);
     void lower_unnamed_class_alignment(qualified_type type, uint64_t asked);
-    /* ... what it declares (typedef_meaning); may_define: not the declaration of a template, so it may define a
+    /* ... what it declares (TypedefMeaning); may_define: not the declaration of a template, so it may define a
        class ([dcl.typedef]/2) */
-    struct typedef_meaning;
-    analysis_result alias_type(AliasDeclaration n, typedef_meaning &alias,
+    struct TypedefMeaning;
+    analysis_result alias_type(AliasDeclaration n, TypedefMeaning &alias,
                                bool may_define = false);
     /* ... its alignment on the entity it declared: the typedef-name's, or
        the class's or enumeration's whose own name it redeclares
@@ -3109,7 +3109,7 @@ class semantic_analysis
        for.  A typedef specifier's declarator (typedef_declarator), an
        alias-declaration (alias_type, [dcl.typedef]/2) or a using typename
        in a class ([namespace.udecl]/10) */
-    struct typedef_meaning {
+    struct TypedefMeaning {
         token_index name{};
         qualified_type type;
         /* 0: the type's own */
@@ -3124,16 +3124,20 @@ class semantic_analysis
             return s;
         }
     };
-    /* [dcl.typedef]/1: the typedef_meaning of a typedef specifier's declarator, the specifiers and declarator
+    /* [dcl.typedef]/1: the TypedefMeaning of a typedef specifier's declarator, the specifiers and declarator
        already joined */
     analysis_result typedef_declarator(SyntaxRef declaration, token_index id,
                                        qualified_type type, const specified &s,
-                                       uint64_t aligned, typedef_meaning &t);
-    /* the alignment of typedef_aligned that applies to declared, the type
-       a declarator made of specified (arrays keep it, a pointer,
+                                       uint64_t aligned, TypedefMeaning &t);
+    /* the alignment of s.typedef_aligned that applies to declared, the
+       type a declarator made of s.type (arrays keep it, a pointer,
        reference or function does not) */
-    uint32_t typedef_alignment_of(type_index specified, qualified_type declared,
-                                  uint32_t typedef_aligned) const;
+    uint32_t typedef_alignment_of(const specified &s,
+                                  qualified_type declared) const;
+    /* [dcl.typedef]: a typedef-name name of scope for type, declared and
+       bound there */
+    entity_index make_typedef_name(entity_index scope, uint32_t name,
+                                   qualified_type type);
     analysis_result decl_specifier_seq(SyntaxRef seq, specified &s,
                                        bool parameter);
     /* [temp.explicit], [temp.expl.spec]: the function template's
@@ -6807,7 +6811,7 @@ class semantic_analysis
     uint8_t declaration_access = 0;
     /* [dcl.typedef] in a class: a member typedef-name */
     analysis_result member_typedef(entity_index c, SyntaxRef declaration,
-                                   const typedef_meaning &t, uint8_t access);
+                                   const TypedefMeaning &t, uint8_t access);
     analysis_result member_bit_field(entity_index c, SyntaxRef declaration,
                                      SyntaxElement d, const specified &s,
                                      uint8_t access);
