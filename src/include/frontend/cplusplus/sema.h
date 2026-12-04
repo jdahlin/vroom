@@ -9138,6 +9138,18 @@ class semantic_analysis
     /* whether the argument is a value-dependent expression
        (entity_kind::dependent_value), which is not mangled yet */
     bool signed_literal(qualified_type t) const;
+    /* function f's parameter i's default argument as written, when it is a
+       literal (= 0, = false, the pointer literal) or a negated one (= -1): its
+       literal_kind, type, value and whether a - is written before it;
+       literal_kind::none for any other (or none) */
+    struct WrittenDefaultLiteral {
+        literal_kind literal = literal_kind::none;
+        fundamental_type type = fundamental_type::none;
+        uint64_t value = 0;
+        bool negated = false;
+    };
+    WrittenDefaultLiteral default_argument_literal(entity_index f,
+                                                   uint32_t i) const;
     bool specialization_parameter_object(entity_index e, uint32_t i,
                                          entity_index &object,
                                          uint32_t element = 0) const;

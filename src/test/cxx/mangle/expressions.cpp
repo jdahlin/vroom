@@ -82,3 +82,50 @@ struct call {
 } // namespace bound_pack
 void use_bound_pack() { bound_pack::fn<int(int, char)> f{bound_pack::call()}; }
 // MANGLE: _ZN10bound_pack2fnIFiicEEC2INS_4callEEET_PNS_7only_ifIXneszclcl4makeIS5_EEclL_ZNS_4makeIiEEOS5_vEEclL_ZNS7_IcEES8_vEEELi0EEvE4typeE
+
+/* [impl.clang] T{} in a decltype: tl <type> and the default constructor's
+   arguments, its default arguments as written (= 0 for a bool is Li0E,
+   = -1 ngLi1E, = nullptr LDnE); none for X() or an aggregate */
+namespace braced_defaults {
+struct flag {
+    bool ok;
+    flag(bool b = false) : ok(b) {}
+};
+struct zero {
+    zero(bool b = 0) {}
+};
+struct pair {
+    int a, b;
+    pair(int x = 3, int y = -1) : a(x), b(y) {}
+};
+struct pointer {
+    pointer(const char *p = nullptr) {}
+};
+struct plain {
+    plain() {}
+};
+struct aggregate {
+    int a;
+};
+template <class T> auto f(T t) -> decltype(void(t), flag{}) { return {}; }
+template <class T> auto z(T t) -> decltype(void(t), zero{}) { return {}; }
+template <class T> auto g(T t) -> decltype(void(t), pair{}) { return {}; }
+template <class T> auto p(T t) -> decltype(void(t), pointer{}) { return {}; }
+template <class T> auto h(T t) -> decltype(void(t), plain{}) { return {}; }
+template <class T> auto k(T t) -> decltype(void(t), aggregate{}) { return {}; }
+} // namespace braced_defaults
+void use_braced_defaults()
+{
+    braced_defaults::f(1);
+    braced_defaults::z(1);
+    braced_defaults::g(1);
+    braced_defaults::p(1);
+    braced_defaults::h(1);
+    braced_defaults::k(1);
+}
+// MANGLE: _ZN15braced_defaults1fIiEEDTcmcvvfp_tlNS_4flagELb0EEET_
+// MANGLE: _ZN15braced_defaults1zIiEEDTcmcvvfp_tlNS_4zeroELi0EEET_
+// MANGLE: _ZN15braced_defaults1gIiEEDTcmcvvfp_tlNS_4pairELi3EngLi1EEET_
+// MANGLE: _ZN15braced_defaults1pIiEEDTcmcvvfp_tlNS_7pointerELDnEEET_
+// MANGLE: _ZN15braced_defaults1hIiEEDTcmcvvfp_tlNS_5plainEEET_
+// MANGLE: _ZN15braced_defaults1kIiEEDTcmcvvfp_tlNS_9aggregateEEET_

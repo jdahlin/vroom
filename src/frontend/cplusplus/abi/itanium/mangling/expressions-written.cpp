@@ -857,6 +857,8 @@ itanium_mangler::form itanium_mangler::cast_of_written(SyntaxElement expression)
             enc.write(terminal::tl_braced_cast);
             if (!type_operand_of_written(braced_type))
                 return written_form(false);
+            if (!default_constructor_arguments(operand))
+                return written_form(false);
             enc.write(terminal::E_end);
             return written_form(true);
         }
@@ -897,11 +899,52 @@ itanium_mangler::form itanium_mangler::cast_of_written(SyntaxElement expression)
             if (braced.elements() &&
                 !expression_list_of_written(braced.elements()))
                 return written_form(false);
+            if (!braced.elements() && !default_constructor_arguments(b.type))
+                return written_form(false);
             enc.write(terminal::E_end);
             return written_form(true);
         }
     }
     return form::none;
+}
+
+/* [impl.clang] T{} of a class whose default constructor has parameters
+   (Result(bool b = false)): clang mangles the constructor call's
+   arguments, the default arguments as written (tlNS0_6ResultELb0EE; = 0
+   for a bool is Li0E, = -1 ngLi1E); a class with no such constructor (an
+   aggregate, X() with no parameter) has none.  A default argument other
+   than a literal or a negated one is refused */
+bool itanium_mangler::default_constructor_arguments(qualified_type t)
+{
+    const struct type r = record(t);
+    if (r.kind != type_kind::class_type || !r.entity)
+        return true;
+    const entity &c = analysis.entity_table[r.entity];
+    if (c.kind != entity_kind::class_type)
+        return true;
+    for (entity_index k = c.details().first_constructor; k;
+         k = analysis.entity_table[k].details().next_constructor) {
+        const entity &f = analysis.entity_table[k];
+        const struct type &ft = analysis.type_table[f.type.unqualified()];
+        if (ft.kind != type_kind::function || !ft.parameter_count ||
+            ft.variadic || f.details().default_arguments != ft.parameter_count)
+            continue;
+        for (uint32_t i = 0; i < ft.parameter_count; i++) {
+            semantic_analysis::WrittenDefaultLiteral w =
+                analysis.default_argument_literal(k, i);
+            if (w.literal == literal_kind::none)
+                return refuse("a default constructor's default argument "
+                              "other than a literal or a negated one");
+            if (w.negated)
+                enc.write(itanium_operator::ng_negate);
+            if (w.literal == literal_kind::pointer_literal)
+                expr_primary_nullptr();
+            else if (!expr_primary_value(w.type, false, w.value))
+                return false;
+        }
+        return true;
+    }
+    return true;
 }
 
 itanium_mangler::form

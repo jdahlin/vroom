@@ -539,6 +539,7 @@ class itanium_mangler
 
     /* ---- expressions.cpp: what the four sources share ---- */
     bool expr_primary_external(entity_index e);
+    bool default_constructor_arguments(qualified_type t);
     bool expr_primary_value(qualified_type t, bool negative,
                             uint64_t magnitude);
     bool expr_primary_value(fundamental_type t, bool negative,

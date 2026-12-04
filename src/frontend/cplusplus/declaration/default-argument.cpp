@@ -496,4 +496,56 @@ void semantic_analysis::defer_default_arguments(
     pending_defaults.append(p);
 }
 
+/* a default argument's tokens "= literal" or "= - literal" up to the ","
+   or ")" that ends the parameter-declaration ([dcl.fct]/3), around the
+   token its initialization is reported at: what the mangler writes of a
+   default argument T{} uses ([abi:expressions], clang mangles the argument
+   as written) */
+semantic_analysis::WrittenDefaultLiteral
+semantic_analysis::default_argument_literal(entity_index f, uint32_t i) const
+{
+    WrittenDefaultLiteral w;
+    uint32_t first = entity_table[f].details().first_default;
+    if (!first)
+        return w;
+    uint32_t node = default_argument_nodes[first + i];
+    if (!node)
+        return w;
+    uint32_t at = semantics[node].at.index();
+    auto punctuator = [&](uint32_t t, preprocessing_op_or_punc op) {
+        return tokens[token_index(t)].kind ==
+                   token_kind::operator_or_punctuator &&
+               preprocessing_op_or_punc_primary(
+                   tokens[token_index(t)].op_or_punc) == op;
+    };
+    auto ends = [&](uint32_t t) {
+        return punctuator(t, preprocessing_op_or_punc::COMMA) ||
+               punctuator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS);
+    };
+    auto plain_literal = [&](uint32_t t) {
+        literal_kind k = tokens[token_index(t)].literal;
+        return k == literal_kind::integer_literal ||
+               k == literal_kind::character_literal ||
+               k == literal_kind::boolean_literal ||
+               k == literal_kind::pointer_literal;
+    };
+    for (uint32_t start = at; start + 1 >= at && start >= 1; start--) {
+        if (!punctuator(start - 1, preprocessing_op_or_punc::EQUAL))
+            continue;
+        bool negated = punctuator(start, preprocessing_op_or_punc::MINUS);
+        uint32_t literal = start;
+        if (negated)
+            literal = start + 1;
+        if (!plain_literal(literal) || !ends(literal + 1) || at > literal)
+            continue;
+        const token &k = tokens[token_index(literal)];
+        w.literal = k.literal;
+        w.type = k.type;
+        w.value = tokens.files.value_of(k).value;
+        w.negated = negated;
+        return w;
+    }
+    return w;
+}
+
 } // namespace cplusplus
