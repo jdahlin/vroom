@@ -1239,7 +1239,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
             return analysis_result::well_formed;
         /* virtual ~X() = default: the implicit destructor's definition,
            virtual ([class.virtual]/7) */
-        declare_implicit(c, special_member::destructor, false);
+        declare_implicit(c, ImplicitMember::destructor);
         entity_index e = entity_table[c].details().destructor;
         entity_table[e].access = access;
         if (constexpr_specified)
@@ -1255,7 +1255,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
         x.defaulted_default_constructor = true;
         x.explicit_default_constructor = explicit_specified;
         if (access) {
-            declare_implicit(c, special_member::constructor, false);
+            declare_implicit(c, ImplicitMember::default_constructor);
             entity_index constructor =
                 entity_table[c].details().first_constructor;
             while (entity_table[constructor].details().next_constructor)
@@ -3491,7 +3491,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
             has_default = true;
     if (x.defaulted_default_constructor && user_constructors && construction &&
         !has_default)
-        declare_implicit(c, special_member::constructor, false);
+        declare_implicit(c, ImplicitMember::default_constructor);
     /* [dcl.fct.def.default]/2: X(X&) = default is trivial when each
        subobject copies its bytes (no entity, construct); else it is declared
        as the implicit one of its form */
@@ -3502,7 +3502,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                 by_bytes = false;
         if (!by_bytes) {
             entity_table[c].defaulted_nonconst_copy_constructor = false;
-            declare_implicit(c, special_member::constructor, true, false, true);
+            declare_implicit(c, ImplicitMember::copy_constructor, true);
         }
     }
     bool user_copy = false;
@@ -3579,7 +3579,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                ([over.match.funcs]/8) when a subobject can be neither
                moved nor copied: none is declared */
             if (!move_deleted)
-                declare_implicit(c, special_member::constructor, false, true);
+                declare_implicit(c, ImplicitMember::move_constructor);
             move_declared = false;
         }
     }
@@ -3637,8 +3637,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                 n, "dcl.fct.def.default",
                 "X(const X&) = default where a subobject's copy "
                 "constructor takes a non-const reference");
-        declare_implicit(c, special_member::constructor, true, false,
-                         nonconst_copy);
+        declare_implicit(c, ImplicitMember::copy_constructor, nonconst_copy);
     }
     /* [class.copy.ctor]/8: beside a constructor template the implicit
        X(X&&) is a constructor of its own even where each subobject moves
@@ -3664,7 +3663,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
             return not_supported_because(
                 n, "class.copy.ctor",
                 "an implicit move constructor of a union");
-        declare_implicit(c, special_member::constructor, false, true);
+        declare_implicit(c, ImplicitMember::move_constructor);
     }
     if (!user_constructors && !entity_table[c].implicit_default_deleted &&
         (construction || entity_table[c].details().first_constructor)) {
@@ -3678,7 +3677,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
         if (default_constructor_deleted(c))
             entity_table[c].implicit_default_deleted = true;
         else
-            declare_implicit(c, special_member::constructor, false);
+            declare_implicit(c, ImplicitMember::default_constructor);
     }
     if (entity_table[c].defaulted_default_constructor &&
         default_constructor_deleted(c)) {
@@ -3690,7 +3689,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                 entity_table[k].deleted = true;
     }
     if (destruction && !entity_table[c].details().destructor)
-        declare_implicit(c, special_member::destructor, false);
+        declare_implicit(c, ImplicitMember::destructor);
     VTRY(assignments, implicit_assignments(c));
     /* [class.copy.ctor]/8, /11: without a move constructor of its own the
        class would copy a subobject that can only be moved: its implicit
@@ -3703,7 +3702,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
             !entity_table[c].union_)
             entity_table[c].defaulted_move_constructor = true;
         else if (!entity_table[c].union_)
-            declare_implicit(c, special_member::constructor, false, true);
+            declare_implicit(c, ImplicitMember::move_constructor);
     }
     VTRY(accessible, defaulted_assignment_access(c, n));
     return inherit_constructors(c, n);
@@ -3825,7 +3824,7 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             entity_table[c].implicit_default_deleted = true;
         if (!user_declared && !has_default &&
             !entity_table[c].implicit_default_deleted)
-            declare_implicit(c, special_member::constructor, false);
+            declare_implicit(c, ImplicitMember::default_constructor);
         bool base_default = false;
         for (entity_index k =
                  entity_table[base_class].details().first_constructor;
@@ -3937,7 +3936,7 @@ void semantic_analysis::inherit_trivial_default_constructor(entity_index c)
         if (!type_table[entity_table[k].type.unqualified()].parameter_count)
             return;
     if (!default_constructor_deleted(c))
-        declare_implicit(c, special_member::constructor, false);
+        declare_implicit(c, ImplicitMember::default_constructor);
 }
 
 /*
@@ -4107,22 +4106,21 @@ bool semantic_analysis::has_const_copy_constructor(entity_index c) const
     return !any;
 }
 
-void semantic_analysis::declare_implicit(entity_index c, special_member kind,
-                                         bool copy, bool move,
-                                         bool nonconst_copy)
+void semantic_analysis::declare_implicit(entity_index c, ImplicitMember kind,
+                                         bool nonconst)
 {
     qualified_type v = qualified_type::make(
         type_table.fundamental(fundamental_type::void_), cv_none);
     qualified_type parameter;
     size_t count = 0;
-    if (copy) {
+    if (kind == ImplicitMember::copy_constructor) {
         /* [class.copy.ctor]/7: "The implicitly-declared copy constructor
            for a class X will have the form X::X(const X&) if each potentially
            constructed subobject of a class type M (or array thereof) has a
            copy constructor whose first parameter is of type const M& or
            const volatile M&"; otherwise X::X(X&) */
         uint32_t parameter_cv = cv_const;
-        if (nonconst_copy)
+        if (nonconst)
             parameter_cv = cv_none;
         parameter = qualified_type::make(
             type_table.lvalue_reference_to(qualified_type::make(
@@ -4130,7 +4128,7 @@ void semantic_analysis::declare_implicit(entity_index c, special_member kind,
             cv_none);
         count = 1;
     }
-    if (move) {
+    if (kind == ImplicitMember::move_constructor) {
         /* [class.copy.ctor]/3: "If the definition of a class X does not
            explicitly declare a move constructor, a non-explicit one will
            be implicitly declared as defaulted" with the form X::X(X&&) */
@@ -4143,9 +4141,10 @@ void semantic_analysis::declare_implicit(entity_index c, special_member kind,
     /* [except.spec]/8: an implicitly-declared destructor is non-throwing
        when its subobjects' are (all of the classes analysed); part of the
        type since C++17 */
-    bool non_throwing = kind == special_member::destructor &&
-                        tokens.files.behavior.has(
-                            language_feature::exception_specification_in_type);
+    bool destructor = kind == ImplicitMember::destructor;
+    bool non_throwing =
+        destructor && tokens.files.behavior.has(
+                          language_feature::exception_specification_in_type);
     qualified_type type = qualified_type::make(
         type_table.function(v, {&parameter, count}, false, non_throwing),
         cv_none);
@@ -4154,20 +4153,22 @@ void semantic_analysis::declare_implicit(entity_index c, special_member kind,
     entity &f = entity_table[e];
     f.type = type;
     f.nonstatic_member = true;
-    f.special = kind;
+    f.special = special_member::constructor;
+    if (destructor)
+        f.special = special_member::destructor;
     /* [except.spec]/8: an implicitly declared destructor's is non-throwing
        (its subobjects' are, of the classes analysed); /7's of the other
        special members is left unrecorded */
-    if (kind == special_member::destructor)
+    if (destructor)
         f.exceptions.allows = exception_allowance::none;
     f.inline_ = true;
     f.defined = true;
     f.implicit = true;
     f.linkage_of_name = entity_table[c].linkage_of_name;
     /* explicit X() = default */
-    f.explicit_ = kind == special_member::constructor && !copy && !move &&
+    f.explicit_ = kind == ImplicitMember::default_constructor &&
                   entity_table[c].explicit_default_constructor;
-    if (kind == special_member::destructor) {
+    if (destructor) {
         entity_table[c].set(&entity_details::destructor, e);
         return;
     }

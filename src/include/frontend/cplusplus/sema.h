@@ -446,6 +446,16 @@ enum class constness : uint8_t { constant, not_constant, unknown };
 
 /* [special]: a member function a class's objects are made and ended by */
 enum class special_member : uint8_t { none, constructor, destructor };
+/* the special members a class can declare implicitly (clang's
+   CXXSpecialMemberKind) */
+enum class ImplicitMember : uint8_t {
+    default_constructor,
+    copy_constructor,
+    move_constructor,
+    destructor,
+    copy_assignment,
+    move_assignment,
+};
 
 /* [except.spec]/7: what is known of a default member initializer's
    exceptions */
@@ -6812,9 +6822,10 @@ class semantic_analysis
        not; checked when c is complete */
     analysis_result moved_by_template(SyntaxRef n, entity_index k, bool &moves);
     analysis_result implicit_special_members(entity_index c, SyntaxRef n);
-    /* copy: X(const X&); move (with copy): X(X&&) */
-    void declare_implicit(entity_index c, special_member kind, bool copy,
-                          bool move = false, bool nonconst_copy = false);
+    /* c's implicitly-declared kind; a copy's source is X& when nonconst,
+       else const X& */
+    void declare_implicit(entity_index c, ImplicitMember kind,
+                          bool nonconst = false);
     bool has_const_copy_constructor(entity_index c) const;
     analysis_result implicit_definitions(entity_index c, SyntaxRef n);
     analysis_result
@@ -6833,8 +6844,9 @@ class semantic_analysis
                                         bool &nonconst_form);
     bool assignment_not_trivial(entity_index c);
     bool variant_member_prevents_assignment(entity_index u, bool move);
-    void declare_implicit_assignment(entity_index c, bool move, bool deleted,
-                                     bool non_throwing, bool nonconst = false);
+    void declare_implicit_assignment(entity_index c, ImplicitMember kind,
+                                     bool deleted, bool non_throwing,
+                                     bool nonconst = false);
     analysis_result implicit_assignments(entity_index c, bool named = false);
     analysis_result named_assignment_operators(entity_index c, SyntaxRef at);
     analysis_result defaulted_assignment_access(entity_index c, SyntaxRef n);
