@@ -34,6 +34,7 @@ ALLOWED = {
     'array': 'fixed-size arrays with a size',
     'algorithm': 'std::sort with a comparator, std::min/max/clamp, searches',
     'atomic': 'std::atomic and std::atomic_ref of lock-free sizes',
+    'optional': 'std::optional: a value or nothing, in place; *, has_value, value_or (value() aborts under -fno-exceptions)',
     'source_location': 'std::source_location: the calling line as a default argument',
 }
 
