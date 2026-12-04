@@ -349,7 +349,8 @@ class semantic_analysis;
 namespace sema
 {
 class Enum;
-}
+struct PriorDeclaration;
+} // namespace sema
 
 /*
  * An entity_index known to be an entity of kind K: the index of an
@@ -6421,12 +6422,20 @@ class semantic_analysis
     analysis_result enum_specifier(SyntaxRef n, type_index &type);
     sema::Enum make_enumeration(uint32_t name, entity_index scope,
                                 entity_index hider);
+    /* the enumeration (or other entity) a name is declared as in scope */
+    sema::PriorDeclaration find_prior_declaration(entity_index scope,
+                                                  uint32_t name);
+    /* [class.access]: an error for a member named without access */
+    analysis_result member_access_allowed(token_index t, entity_index e);
+    /* [dcl.type.elab]: the enumeration type (or a typedef-name's) e names */
+    analysis_result elaborated_enum_type(SyntaxRef n, entity_index e,
+                                         type_index &type);
     analysis_result enum_specifier_rules(SyntaxRef n, type_index &type);
     /* [dcl.enum]/4: the enumeration a qualified enum-head-name refers to */
     analysis_result
     enumeration_previously_declared(NestedNameSpecifier nested_name_specifier,
                                     uint32_t identifier, token_index at,
-                                    optional<sema::Enum> &previous_declaration);
+                                    entity_index &scope);
     /* [dcl.type.elab]: enum identifier, the enumeration's type */
     analysis_result elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                               type_index &type);

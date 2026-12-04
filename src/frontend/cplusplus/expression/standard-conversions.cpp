@@ -320,7 +320,7 @@ optional<sema::Enum> semantic_analysis::as_enumeration(qualified_type t) const
 
 optional<sema::Enum> semantic_analysis::enumeration_of(qualified_type t) const
 {
-    optional<sema::Enum> found = as_enumeration(t);
+    auto found = as_enumeration(t);
     if (found && !found->complete())
         return none_value;
     return found;
@@ -328,13 +328,13 @@ optional<sema::Enum> semantic_analysis::enumeration_of(qualified_type t) const
 
 bool semantic_analysis::scoped_enumeration(qualified_type t) const
 {
-    optional<sema::Enum> enumeration = as_enumeration(t);
+    auto enumeration = as_enumeration(t);
     return enumeration && enumeration->scoped();
 }
 
 bool semantic_analysis::unscoped_enumeration(qualified_type t) const
 {
-    optional<sema::Enum> enumeration = as_enumeration(t);
+    auto enumeration = as_enumeration(t);
     return enumeration && !enumeration->scoped();
 }
 
@@ -342,7 +342,7 @@ bool semantic_analysis::unscoped_enumeration(qualified_type t) const
    underlying type's is */
 bool semantic_analysis::enumeration_as_underlying(expression_meaning &m)
 {
-    optional<sema::Enum> enumeration = enumeration_of(m.type);
+    auto enumeration = enumeration_of(m.type);
     if (!enumeration)
         return false;
     m.type = qualified_type::make(
@@ -367,7 +367,7 @@ bool semantic_analysis::enumeration_as_underlying(expression_meaning &m)
  */
 bool semantic_analysis::promote_enumeration(expression_meaning &m)
 {
-    optional<sema::Enum> enumeration = enumeration_of(m.type);
+    auto enumeration = enumeration_of(m.type);
     if (!enumeration)
         return false;
     const EnumProperties &p = enumeration->properties();
@@ -911,7 +911,7 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
             m.type = to;
             return analysis_result::well_formed;
         }
-        optional<sema::Enum> e = enumeration_of(m.type);
+        auto e = enumeration_of(m.type);
         if (target.kind == type_kind::enumeration || !e) {
             if (!enumeration_of(to) && target.kind == type_kind::enumeration)
                 return not_supported_because(

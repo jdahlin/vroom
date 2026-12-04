@@ -1459,7 +1459,7 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
         entity_index me =
             entity_table.find(instantiations.at_index(index).specialization,
                               tokens.identifier(enum_name));
-        optional<sema::Enum> member = as_enumeration(me);
+        auto member = as_enumeration(me);
         if (!member || !member->scoped())
             now = true;
     }

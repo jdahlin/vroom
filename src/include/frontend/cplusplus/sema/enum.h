@@ -47,10 +47,6 @@ class Enum
     {
         return properties().scoped;
     }
-    bool fixed() const
-    {
-        return properties().fixed_underlying;
-    }
     bool complete() const
     {
         return properties().complete();
@@ -60,20 +56,16 @@ class Enum
     {
         return properties().underlying;
     }
-    fundamental_type promoted() const
-    {
-        return properties().promoted;
-    }
     /* the entity's own facts (inline below semantic_analysis) */
     bool defined() const;
     qualified_type type() const;
     uint8_t access() const;
-    /* the scope it is declared in */
-    bool declared_in(entity_index scope) const;
-    entity_index enclosing() const;
-    /* the entity of it, for a name binding or a scope: where enumeration
-       code meets the rest of the analysis */
-    entity_index entity() const;
+    /* its own scope, for a name looked up in it: where enumeration code
+       meets the rest of the analysis */
+    entity_index as_scope() const
+    {
+        return id.index();
+    }
     /* [dcl.enum]/8: whether n is a value of it: in the smallest bit-field
        that holds every enumerator value ([expr.static.cast]/10); every value
        of one whose underlying type is fixed or that is not defined */
@@ -92,6 +84,18 @@ class Enum
        its enumeration, however far the definition got */
     void
     type_enumerators(const owned_array<EnumeratorIndex> &enumerators) const;
+    /* another declaration of it */
+    void redeclare() const;
+    /* [dcl.enum]/2: declares the enumerator at (a token) with its value
+       (unknown after a refused initializer) and binds its name; added is
+       it, the enumerators declared so far being the caller's */
+    analysis_result add_enumerator(SyntaxRef n, token_index at,
+                                   fundamental_type value_type, __int128 value,
+                                   bool value_unknown,
+                                   EnumeratorIndex &added) const;
+    /* [enum.udecl]/2: its enumerators' names brought into scope */
+    analysis_result introduce_enumerators(SyntaxRef n,
+                                          entity_index scope) const;
     /* a definition analysis gave up in leaves it incomplete */
     void abandon() const;
 
@@ -103,10 +107,13 @@ class Enum
     EnumIndex id;
 };
 
-} // namespace sema
-
-namespace sema
-{
+/* a name's declaration in a scope: the enumeration it is, or another entity
+   (other), and the variable, function or enumerator that hides it */
+struct PriorDeclaration {
+    optional<Enum> enumeration;
+    bool other = false;
+    entity_index hider{};
+};
 
 inline const EnumProperties &Enum::properties() const
 {
@@ -126,19 +133,6 @@ inline uint8_t Enum::access() const
 {
     return analysis->entity_table[id.index()].access;
 }
-inline bool Enum::declared_in(entity_index scope) const
-{
-    return analysis->entity_table[id.index()].enclosing == scope;
-}
-inline entity_index Enum::enclosing() const
-{
-    return analysis->entity_table[id.index()].enclosing;
-}
-inline entity_index Enum::entity() const
-{
-    return id.index();
-}
-
 } // namespace sema
 
 } // namespace cplusplus

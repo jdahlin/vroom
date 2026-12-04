@@ -1174,7 +1174,7 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
                           "expr.prim.id.qual");
     }
     entity_index c = scope.entity;
-    if (optional<sema::Enum> enumeration = as_enumeration(c)) {
+    if (auto enumeration = as_enumeration(c)) {
         /* an unscoped enumeration's enumerators are bound in it as well as
            in its enclosing scope (enum_specifier) */
         entity_index e = entity_table.find(c, name);

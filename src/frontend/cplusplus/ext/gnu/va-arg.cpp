@@ -70,7 +70,7 @@ analysis_result semantic_analysis::read_through_ellipsis(SyntaxRef n,
                passable_through_ellipsis(record.entity);
         return analysis_result::well_formed;
     }
-    if (optional<sema::Enum> enumeration = enumeration_of(t))
+    if (auto enumeration = enumeration_of(t))
         f = enumeration->underlying();
     kept = is_pointer(t) || record.kind == type_kind::pointer_to_member ||
            f == fundamental_type::double_ ||

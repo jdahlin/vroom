@@ -419,7 +419,7 @@ fundamental_type semantic_analysis::evaluated_type(qualified_type t) const
 {
     fundamental_type f = fundamental_of(t);
     if (f == fundamental_type::none) {
-        optional<sema::Enum> enumeration = enumeration_of(t);
+        auto enumeration = enumeration_of(t);
         if (!enumeration)
             return fundamental_type::none;
         f = enumeration->underlying();
@@ -4708,7 +4708,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         if (k == conversion_kind::integral &&
             v.kind == constant_value_kind::integer &&
             type_table[x.type.unqualified()].kind == type_kind::enumeration) {
-            optional<sema::Enum> enumeration = enumeration_of(x.type);
+            auto enumeration = enumeration_of(x.type);
             fundamental_type from = evaluated_type(semantics[x.a].type);
             const semantic_node &operand = semantics[x.a];
             bool from_floating = operand.kind == semantic_kind::conversion &&

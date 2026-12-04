@@ -890,8 +890,7 @@ void semantic_analysis::hold_enum_name(SyntaxRef declaration)
                                                        current_scope);
                     entity_table.bind(current_scope, name, e);
                     note_held(e);
-                } else if (optional<sema::Enum> enumeration =
-                               as_enumeration(found)) {
+                } else if (auto enumeration = as_enumeration(found)) {
                     if (!enumeration->defined())
                         enumeration->abandon();
                 }

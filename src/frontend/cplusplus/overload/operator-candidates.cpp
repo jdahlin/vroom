@@ -2063,9 +2063,8 @@ analysis_result semantic_analysis::overloaded_operator(
             if (seq.kind == conversion_sequence::form::standard &&
                 seq.rank != 0 && !class_operand) {
                 fundamental_type promoted = integral_promotion(arguments[ai]);
-                if (optional<sema::Enum> enumeration =
-                        enumeration_of(arguments[ai].type))
-                    promoted = enumeration->promoted();
+                if (auto enumeration = enumeration_of(arguments[ai].type))
+                    promoted = enumeration->properties().promoted;
                 if (promoted != fundamental_type::none) {
                     conversion_sequence builtin = implicit_conversion_sequence(
                         arguments[ai],
@@ -2300,7 +2299,7 @@ analysis_result semantic_analysis::overloaded_operator(
            resolution for an operator @, its return type shall be cv bool" */
         qualified_type result =
             qualified_type::make(type.operand.unqualified(), cv_none);
-        optional<sema::Enum> result_enum = enumeration_of(result);
+        auto result_enum = enumeration_of(result);
         /* [impl.clang] an integral or unscoped enumeration type is accepted
            too (V8's `int operator==`), with a warning there: != converts it
            to bool below, == keeps it.  Not in a substitution, where clang

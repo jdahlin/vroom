@@ -1739,7 +1739,7 @@ analysis_result semantic_analysis::template_argument_for(
        allows the integral promotions: an unscoped enumerator is its value
        as the promoted underlying type (fmt's conditional_t<long_short,
        ...>, long_short an enumerator) */
-    if (optional<sema::Enum> enumeration = enumeration_of(m.type)) {
+    if (auto enumeration = enumeration_of(m.type)) {
         const EnumProperties &en = enumeration->properties();
         if (!en.scoped && en.promoted != fundamental_type::none)
             m.type = qualified_type::make(type_table.fundamental(en.promoted),

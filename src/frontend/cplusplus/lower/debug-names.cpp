@@ -160,7 +160,7 @@ void c_lowering::gather_enumerators()
 cc::ast_qualified_type c_lowering::debug_enum_type(sema::Enum enumeration,
                                                    token_index at)
 {
-    entity_index e = enumeration.entity();
+    entity_index e = enumeration.as_scope();
     if (debug_enums[e])
         return debug_enums[e];
     const EnumProperties &known = enumeration.properties();
@@ -195,7 +195,7 @@ cc::ast_qualified_type c_lowering::debug_type(qualified_type t, token_index at)
     cc::ast_qualified_type made = 0;
     switch (r.kind) {
     case type_kind::enumeration: {
-        optional<sema::Enum> enumeration = analysis.enumeration_of(t);
+        auto enumeration = analysis.enumeration_of(t);
         if (!enumeration)
             return 0;
         made = debug_enum_type(enumeration.value(), at);

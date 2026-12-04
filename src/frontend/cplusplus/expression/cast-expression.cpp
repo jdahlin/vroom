@@ -277,7 +277,7 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
            resulting value is the same as converting the original value to
            the underlying type of the enumeration ([conv.fpint]), and
            subsequently to the enumeration type." */
-        optional<sema::Enum> enumeration = enumeration_of(to);
+        auto enumeration = enumeration_of(to);
         if (!enumeration)
             return not_supported_because(
                 at, "dcl.enum",

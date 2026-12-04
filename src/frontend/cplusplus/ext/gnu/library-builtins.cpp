@@ -897,7 +897,7 @@ semantic_analysis::atomic_builtin_result(SyntaxRef n, entity_index called,
         /* an unscoped enumeration is its underlying integer ([dcl.enum]/5:
            clang rejects a scoped one, but for the __c11_atomic forms that
            only move values) */
-        if (optional<sema::Enum> enumeration = enumeration_of(pointee)) {
+        if (auto enumeration = enumeration_of(pointee)) {
             bool moves =
                 c11 && !spelled_with(spelling, length, "__c11_atomic_fetch_");
             if (scoped_enumeration(pointee) && !moves)
