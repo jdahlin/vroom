@@ -675,6 +675,25 @@ itanium_mangler::sizeof_of_written(SyntaxElement expression)
             enc.write(terminal::E_end);
             return written_form(true);
         }
+        /* [abi:expressions] "If the operand of a sizeof or alignof
+           operator is not instantiation-dependent it is encoded as an
+           integer literal reflecting the result of the operator" (a type
+           an alias template's instantiation bound, sizeof(R) of R = int:
+           Lm4E) */
+        if (of_type) {
+            qualified_type known;
+            fundamental_type keyword_type = fundamental_type::none;
+            if (type_of_written_operand(operand, known, keyword_type) &&
+                keyword_type == fundamental_type::none && known.bits &&
+                !analysis.type_depends_on_template_parameter(known)) {
+                uint64_t bytes = analysis.size_of_type(known);
+                if (!size)
+                    bytes = analysis.alignment_of_type(known);
+                if (bytes)
+                    return written_form(expr_primary_value(
+                        fundamental_type::unsigned_long_int, false, bytes));
+            }
+        }
         if (of_type) {
             if (size)
                 enc.write(terminal::st_sizeof_type);

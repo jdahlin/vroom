@@ -1581,6 +1581,18 @@ analysis_result semantic_analysis::template_argument_for(
         }
         to = deduced;
     }
+    /* [impl.clang] an expression of an alias template's specialization
+       of dependent arguments that names the alias's parameters
+       (alias_argument_kept): kept, as a value-dependent one is */
+    if ((is_integral(to) ||
+         type_table[to.unqualified()].kind == type_kind::enumeration) &&
+        alias_argument_kept(written)) {
+        out.kind = template_argument::kind_t::value;
+        out.type = to;
+        out.template_entity = dependent_value_entity(written);
+        out.value = UINT32_MAX;
+        return analysis_result::well_formed;
+    }
     /* [temp.dep.constexpr]/2: another expression naming a template
        parameter (is_integral<T>::value): value-dependent, not analysed
        until an instantiation gives the parameters values */

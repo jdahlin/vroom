@@ -217,6 +217,120 @@ bool semantic_analysis::alias_template_defaulted(SyntaxRef at,
     return true;
 }
 
+/* the simple-template-id an alias-declaration's defining-type-id is
+   (using A = [ns::] X<args>;), 0 for another type-id */
+static SyntaxRef alias_template_id(SyntaxRef alias)
+{
+    SyntaxElement e;
+    for (uint32_t i = 0; i < alias.size(); i++)
+        if (alias[i].is(syntax_kind::defining_type_id))
+            e = alias[i];
+    while (e && e.is_node()) {
+        SyntaxRef n = e;
+        if (n.is(syntax_kind::simple_template_id))
+            return n;
+        if (n.size() == 1)
+            e = n[0];
+        else if (n.is(syntax_kind::simple_type_specifier) && n.size() == 2 &&
+                 n[0].is(syntax_kind::nested_name_specifier))
+            e = n[1];
+        else
+            return SyntaxRef();
+    }
+    return SyntaxRef();
+}
+
+/* [impl.clang] whether a, an argument of k's template-id, is one clang
+   keeps substituted in an alias template's specialization of dependent
+   arguments: an expression, not a type-id, that names one of the
+   alias's parameters other than by that name alone, parenthesized or not
+   (which is its argument): I<N + 1> is I<3 + 1>, Impl<sizeof...(R) != 0>
+   names R */
+bool semantic_analysis::kept_alias_argument(const KeptAliasArguments &k,
+                                            SyntaxElement a)
+{
+    if (!a || a.is_token() || a.is(syntax_kind::type_id))
+        return false;
+    SyntaxElement inner = a;
+    while (inner.is(syntax_kind::primary_expression) && inner.size() == 3 &&
+           inner[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
+           inner[2].is(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+        inner = inner[1];
+    if (inner.is_token())
+        return false;
+    for (token_index t = a.first_token(); t < a.end_token(); t++) {
+        if (tokens[t].kind != token_kind::identifier)
+            continue;
+        uint32_t name = tokens.identifier(t);
+        for (uint32_t i = 0; i < k.parameter_count; i++)
+            if (entity_table[template_parameter_entities[k.first_parameter + i]]
+                    .name == name)
+                return true;
+    }
+    return false;
+}
+
+/* the arguments of k's template-id, each passed to f until it returns
+   true; whether one did */
+template <class F> static bool any_alias_argument(SyntaxRef id, F f)
+{
+    for (uint32_t i = 1; i < id.size(); i++) {
+        SyntaxElement c = id[i];
+        if (!c.is(syntax_kind::template_argument_list)) {
+            if (f(c))
+                return true;
+            continue;
+        }
+        SyntaxRef list = c;
+        for (uint32_t j = 0; j < list.size(); j++)
+            if (f(list[j]))
+                return true;
+    }
+    return false;
+}
+
+/* whether written, the template argument being analysed, is one of
+   alias_arguments_kept's template-id that is kept (kept_alias_argument) */
+bool semantic_analysis::alias_argument_kept(SyntaxElement written)
+{
+    const KeptAliasArguments k = alias_arguments_kept;
+    if (!k.template_id || !written || written.is_token())
+        return false;
+    return any_alias_argument(k.template_id, [&](SyntaxElement a) {
+        return !a.is_token() && a.first_token() == written.first_token() &&
+               a.end_token() == written.end_token() &&
+               kept_alias_argument(k, written);
+    });
+}
+
+/* whether any argument of k's template-id is kept (kept_alias_argument) */
+bool semantic_analysis::alias_keeps_arguments(const KeptAliasArguments &k)
+{
+    return any_alias_argument(k.template_id, [&](SyntaxElement a) {
+        return kept_alias_argument(k, a);
+    });
+}
+
+void semantic_analysis::set_alias_mangled_expansion(entity_index e,
+                                                    qualified_type t)
+{
+    for (AliasMangledExpansion &x : alias_mangled_expansions)
+        if (x.specialization == e) {
+            x.type = t;
+            return;
+        }
+    alias_mangled_expansions.append({e, t});
+}
+
+qualified_type
+semantic_analysis::alias_mangled_expansion_of(entity_index e) const
+{
+    for (const AliasMangledExpansion &x : alias_mangled_expansions)
+        if (x.specialization == e)
+            return x.type;
+    return qualified_type();
+}
+
 /* the type alias template function_templates[at] denotes with
    arguments (one per parameter, a pack's as one) */
 analysis_result semantic_analysis::alias_template_specialization(
@@ -310,8 +424,36 @@ analysis_result semantic_analysis::alias_template_specialization(
         scoped_value<alias_locus> locus(
             substituted_alias, {scope, entity_table[ft.entity].enclosing,
                                 ft.declaration.first_token()});
+        scoped_value<KeptAliasArguments> keep(alias_arguments_kept, {});
         diagnostics_suppressed_if hush(diagnostics, opaque);
         r = alias_type(ft.definition, t, alignment);
+    }
+    /* [impl.clang] what clang mangles of the specialization of dependent
+       arguments: the type-id with the value arguments that name the
+       alias's parameters kept (alias_argument_kept), where they are */
+    qualified_type mangled;
+    KeptAliasArguments kept;
+    if (r == analysis_result::well_formed && !opaque && !partial_arguments &&
+        dependent_arguments(arguments) &&
+        !depends_on_template_parameter(
+            qualified_type::make(t.unqualified(), cv_none))) {
+        kept.template_id = alias_template_id(ft.definition);
+        kept.first_parameter = ft.first_parameter;
+        kept.parameter_count = ft.parameter_count;
+    }
+    if (kept.template_id && alias_keeps_arguments(kept)) {
+        size_t refusals = unsupported.size();
+        scoped_value<alias_locus> locus(
+            substituted_alias, {scope, entity_table[ft.entity].enclosing,
+                                ft.declaration.first_token()});
+        scoped_value<KeptAliasArguments> keep(alias_arguments_kept, kept);
+        diagnostics_suppressed_if hush(diagnostics, true);
+        uint32_t kept_alignment = 0;
+        if (alias_type(ft.definition, mangled, kept_alignment) !=
+                analysis_result::well_formed ||
+            mangled.unqualified() == t.unqualified())
+            mangled = qualified_type();
+        unsupported.resize(refusals);
     }
     current_scope = saved_scope;
     lookup_horizon = saved_horizon;
@@ -381,6 +523,10 @@ analysis_result semantic_analysis::alias_template_specialization(
             entity_table[type_table[type].entity].set(
                 &entity_details::alias_expansion,
                 qualified_type::make(t.unqualified(), cv_none));
+            if (mangled.unqualified())
+                set_alias_mangled_expansion(
+                    type_table[type].entity,
+                    qualified_type::make(mangled.unqualified(), cv_none));
             if (cv)
                 cv.value() = t.cv();
             return analysis_result::well_formed;

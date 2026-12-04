@@ -338,6 +338,12 @@ bool itanium_mangler::type(qualified_type t, entity_index member_class)
         }
         qualified_type x =
             analysis.entity_table[r.entity].details().alias_expansion;
+        /* (its value arguments that name the alias's parameters kept,
+           Impl<sizeof...(R) != 0>: alias_mangled_expansion_of; in a
+           value-dependent argument clang has the value) */
+        qualified_type kept = analysis.alias_mangled_expansion_of(r.entity);
+        if (!dependent_value_depth && kept.unqualified())
+            x = kept;
         return type(qualified_type::make(x.unqualified(), x.cv() | t.cv()),
                     member_class);
     }

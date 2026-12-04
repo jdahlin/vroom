@@ -3216,7 +3216,7 @@ class semantic_analysis
         bool conversion_function = false;
         /* the declarator-id is a simple-template-id (declarator_template_id
            allows it): an explicit specialization's or instantiation's */
-        SyntaxRef template_id = 0;
+        SyntaxRef template_id{};
         /* [except.spec]/1: the exception specification of the function
            the declarator declares (the last function declarator analysed,
            the one of the declarator-id) */
@@ -7516,6 +7516,39 @@ class semantic_analysis
         token_index first = 0;  /* the alias template's first token */
     };
     alias_locus substituted_alias;
+    /* [impl.clang] what clang mangles of an alias template's
+       specialization of dependent arguments whose type is not dependent:
+       the template-id its defining-type-id is, with the value arguments
+       that name the alias's own parameters kept as expressions
+       (Impl<sizeof...(R) != 0> stays one; Impl<N> is the argument).  Set
+       while alias_template_specialization substitutes the alias a second
+       time for that form (alias_mangled_expansions): the template-id, and
+       the alias's parameters (function_templates' first_parameter,
+       parameter_count) */
+    struct KeptAliasArguments {
+        SyntaxRef template_id{};
+        uint32_t first_parameter = 0, parameter_count = 0;
+    };
+    KeptAliasArguments alias_arguments_kept;
+    /* whether written, an argument of alias_arguments_kept's template-id,
+       is kept as an expression (alias_template_specialization) */
+    bool alias_argument_kept(SyntaxElement written);
+    bool alias_keeps_arguments(const KeptAliasArguments &k);
+    bool kept_alias_argument(const KeptAliasArguments &k, SyntaxElement a);
+    /* the alias template specializations (dependent_specialization) whose
+       alias_expansion clang mangles with arguments kept: that form */
+    struct AliasMangledExpansion {
+        entity_index specialization;
+        qualified_type type;
+    };
+    owned_array<AliasMangledExpansion> alias_mangled_expansions;
+    void set_alias_mangled_expansion(entity_index e, qualified_type t);
+
+  public:
+    /* ... of the specialization e, none if it is its alias_expansion */
+    qualified_type alias_mangled_expansion_of(entity_index e) const;
+
+  private:
     token_index declaring_token(entity_index e) const;
     /* the function template (member: member function template) whose name
        the held entity is, plus one */

@@ -55,6 +55,13 @@ bool itanium_mangler::expression_of_dependent_value(entity_index d)
                    expression_of_dependent_value(entity_index_in(x.name));
         }
     if (is(form::sizeof_type)) {
+        /* [abi:expressions]: of a type that is not instantiation-dependent
+           (one an alias template's instantiation bound), the size as an
+           integer literal */
+        if (!analysis.type_depends_on_template_parameter(x.type))
+            if (uint64_t bytes = analysis.size_of_type(x.type))
+                return expr_primary_value(fundamental_type::unsigned_long_int,
+                                          false, bytes);
         enc.write(terminal::st_sizeof_type);
         return type(x.type);
     }

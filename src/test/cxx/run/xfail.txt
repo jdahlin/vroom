@@ -1,2 +1,1 @@
 # expected failures of bench/cxx-run.py: NAME<TAB>vcc first error
-temp.alias-mangle-sizeof-pack-parameter-type	symbols: Or6<X, yes> as a parameter type mangled Impl<true> (ILb1EE), clang keeps sizeof...(R) != 0 (IXnesZT0_Li0EEE)

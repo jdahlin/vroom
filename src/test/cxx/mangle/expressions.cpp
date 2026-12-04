@@ -152,3 +152,21 @@ void use_sizeof_pack_return()
 }
 // MANGLE: _ZN18sizeof_pack_return4makeIiJiiiEEENS_3arrIT_XsZT0_EEEDpT0_
 // MANGLE: _ZN18sizeof_pack_return5firstIiJiiEEENS_3arrIT_XsZT0_EEEDpT0_
+
+/* [abi:expressions] sizeof of a type that is not instantiation-dependent
+   in a value-dependent argument: the size, Lm4E (libc++'s
+   __to_chars_integral) */
+namespace sizeof_known {
+template <bool C, class T = void> struct en {};
+template <class T> struct en<true, T> {
+    typedef T type;
+};
+template <unsigned B, class T,
+          typename en<(sizeof(T) >= sizeof(unsigned)), int>::type = 0>
+int f(T)
+{
+    return 0;
+}
+} // namespace sizeof_known
+int use_sizeof_known() { return sizeof_known::f<2>(1ul); }
+// MANGLE: _ZN12sizeof_known1fILj2EmTnNS_2enIXgestT0_Lm4EEiE4typeELi0EEEiS2_

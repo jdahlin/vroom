@@ -965,6 +965,18 @@ void semantic_analysis::collect_written_bindings(
             found.append(b);
             continue;
         }
+        /* a non-type parameter an alias template bound to a value
+           (enumerator_value's), which mangling spells as its value
+           ([impl.clang] Impl<N + 1> of N = 3: plLi3ELi1E) */
+        if (e && entity_table[e].kind == entity_kind::enumerator &&
+            entity_table[e].argument_bound) {
+            written_binding b;
+            b.identifier = id;
+            b.type = entity_table[e].type;
+            b.specialization = e;
+            found.append(b);
+            continue;
+        }
         if (e) {
             /* (a template parameter's own name is no binding) */
             const struct type &r =
