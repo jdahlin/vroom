@@ -83,7 +83,7 @@ VPRIV ld::CrelResult compact_relocations_expand(ld::Context *ctx, ld::Object *o)
         uint64_t count = 0;
         unsigned shift = 0;
         if (!ld::crel_header_read(&p, p + h->sh_size, &count, &shift) ||
-            !vchecked_add(total, count, &total) || total > UINT32_MAX) {
+            !common::checked_add(total, count, &total) || total > UINT32_MAX) {
             ld::error_report(ctx, "%s: invalid or unsupported CREL section %u",
                              o->path, s);
             return ld::LD_CREL_INVALID;

@@ -12,6 +12,7 @@
 #include "common/literal.h"
 #include "vir-internal.h"
 #include "common/span.h"
+#include "common/checked-arithmetic.h"
 
 namespace vir
 {
@@ -347,13 +348,12 @@ static bool verify_exposure_build(vir::Function *f, uint8_t *mark,
                 return false;
         }
     }
-    if (__builtin_mul_overflow(static_cast<size_t>(f->insn_count),
-                               sizeof(*g->head), &heads) ||
-        __builtin_mul_overflow(nedges, sizeof(*g->edge), &edges) ||
-        __builtin_add_overflow(heads, heads, &total) ||
-        __builtin_add_overflow(total, edges, &total) ||
-        __builtin_add_overflow(total, static_cast<size_t>(f->slot_count),
-                               &total))
+    if (!common::checked_multiply(static_cast<size_t>(f->insn_count),
+                                  sizeof(*g->head), &heads) ||
+        !common::checked_multiply(nedges, sizeof(*g->edge), &edges) ||
+        !common::checked_add(heads, heads, &total) ||
+        !common::checked_add(total, edges, &total) ||
+        !common::checked_add(total, static_cast<size_t>(f->slot_count), &total))
         return false;
     g->memory_values = malloc(total);
     if (!g->memory_values)

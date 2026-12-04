@@ -33,6 +33,7 @@
 #include <string.h>
 
 #include "common/fail.h"
+#include "common/checked-arithmetic.h"
 
 namespace common
 {
@@ -49,7 +50,7 @@ static inline size_t vector_capacity(size_t cap, size_t need, size_t size)
             return 0;
         cap *= 2;
     }
-    if (__builtin_mul_overflow(cap, size, &bytes))
+    if (!common::checked_multiply(cap, size, &bytes))
         return 0;
     return cap;
 }

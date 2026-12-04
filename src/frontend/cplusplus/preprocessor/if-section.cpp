@@ -37,6 +37,7 @@
 #include <sys/stat.h>
 
 #include "../cplusplus-internal.h"
+#include "common/checked-arithmetic.h"
 
 namespace cplusplus
 {
@@ -571,7 +572,7 @@ static bool evaluate_binary(preprocessor &p, preprocessor::expression_reader &r,
                 result = left.bits * right.bits;
             else {
                 int64_t product;
-                overflow = __builtin_mul_overflow(a, b, &product);
+                overflow = !common::checked_multiply(a, b, &product);
                 result = static_cast<uint64_t>(product);
             }
             break;
@@ -615,7 +616,7 @@ static bool evaluate_binary(preprocessor &p, preprocessor::expression_reader &r,
                 result = left.bits + right.bits;
             else {
                 int64_t sum;
-                overflow = __builtin_add_overflow(a, b, &sum);
+                overflow = !common::checked_add(a, b, &sum);
                 result = static_cast<uint64_t>(sum);
             }
             break;
@@ -624,7 +625,7 @@ static bool evaluate_binary(preprocessor &p, preprocessor::expression_reader &r,
                 result = left.bits - right.bits;
             else {
                 int64_t difference;
-                overflow = __builtin_sub_overflow(a, b, &difference);
+                overflow = !common::checked_subtract(a, b, &difference);
                 result = static_cast<uint64_t>(difference);
             }
             break;
