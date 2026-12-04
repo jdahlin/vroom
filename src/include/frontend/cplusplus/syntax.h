@@ -860,7 +860,7 @@ template <> struct SyntaxExtra<FunctionDefinition> : SyntaxExtraBase {
  * it (an identifier, a literal, this).
  */
 struct syntax_pattern_item {
-    enum what_t : uint8_t {
+    enum class What : uint8_t {
         punctuator, /* value: preprocessing_op_or_punc */
         keyword,    /* value: standard_keyword */
         identifier,
@@ -873,7 +873,7 @@ struct syntax_pattern_item {
            whose kind the parser's table has */
         any_keyword,
     };
-    what_t what;
+    What what;
     bool optional;
     /* nonterminal: a token other than a punctuator may stand for it */
     bool token;
@@ -887,7 +887,7 @@ inline bool syntax_pattern_item_matches(const syntax_pattern_item &p,
                                         SyntaxElement c)
 {
     switch (p.what) {
-    case syntax_pattern_item::punctuator:
+    case syntax_pattern_item::What::punctuator:
         /* the > that closes a template-argument-list may be half of a >>
            ([temp.names]/4) */
         if (static_cast<preprocessing_op_or_punc>(p.value) ==
@@ -895,20 +895,20 @@ inline bool syntax_pattern_item_matches(const syntax_pattern_item &p,
             c.is(preprocessing_op_or_punc::GREATER_GREATER))
             return true;
         return c.is(static_cast<preprocessing_op_or_punc>(p.value));
-    case syntax_pattern_item::keyword:
+    case syntax_pattern_item::What::keyword:
         return c.is(static_cast<standard_keyword>(p.value));
-    case syntax_pattern_item::identifier:
+    case syntax_pattern_item::What::identifier:
         return c.is_identifier();
-    case syntax_pattern_item::any_keyword:
+    case syntax_pattern_item::What::any_keyword:
         return c.is_token() &&
                syntax_ambient->tokens[c.token()].kind == token_kind::keyword;
-    case syntax_pattern_item::punctuator_any:
+    case syntax_pattern_item::What::punctuator_any:
         return c.is_token() && syntax_ambient->tokens[c.token()].kind ==
                                    token_kind::operator_or_punctuator;
-    case syntax_pattern_item::string_literal:
+    case syntax_pattern_item::What::string_literal:
         return c.is_token() &&
                syntax_ambient->tokens[c.token()].kind == token_kind::literal;
-    case syntax_pattern_item::nonterminal:
+    case syntax_pattern_item::What::nonterminal:
         if (c.is_token())
             return p.token && syntax_ambient->tokens[c.token()].kind !=
                                   token_kind::operator_or_punctuator;

@@ -454,16 +454,16 @@ void diagnostic_text(const diagnostic_message &message, common::Buffer *out)
 void diagnostic_consumer::render(const diagnostic_message &message,
                                  common::Buffer *out) const
 {
-    static constexpr const char *severities[] = {
-        "ignored", "note", "remark", "warning", "error", "fatal error"};
+    static constexpr auto severities =
+        enum_table<diagnostic_severity, const char *>(
+            {"ignored", "note", "remark", "warning", "error", "fatal error"});
     source_position p;
     if (files)
         p = files->position(message.location);
     else
         p = file->position(message.location);
-    common::buffer_format_append(
-        out, "%s:%u:%u: %s: ", p.file_name, p.line, p.column,
-        severities[static_cast<int>(message.severity)]);
+    common::buffer_format_append(out, "%s:%u:%u: %s: ", p.file_name, p.line,
+                                 p.column, severities[message.severity]);
     diagnostic_text(message, out);
     const char *group = diagnostic_group(message.id);
     if (*group)

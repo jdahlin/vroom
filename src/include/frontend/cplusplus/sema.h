@@ -1716,6 +1716,9 @@ enum class [[nodiscard]] analysis_result : uint8_t {
     /* the parser's: it has an erroneous node, or one kept as tokens */
     not_parsed,
 };
+template <>
+inline constexpr size_t enum_count<analysis_result> =
+    std::to_underlying(analysis_result::not_parsed) + 1;
 const char *analysis_result_name(analysis_result result);
 
 /*
@@ -2084,6 +2087,7 @@ enum class semantic_kind : uint8_t {
 #define SEMANTIC_KIND(name) name,
 #include "../../../frontend/cplusplus/sema/semantic-kinds.inc"
 #undef SEMANTIC_KIND
+    count
 };
 
 /* [dcl.fct.def.general]/8, [ext:clang_predefined_names]: which name */
@@ -2355,6 +2359,19 @@ struct designation_set {
    token t, escape sequences decoded, appended to out (ext/gnu/asm-statement.cpp) */
 void gnu_asm_string_value(token_stream &tokens, token_index t,
                           owned_buffer &out);
+
+/* the special members clang's GNU type traits ask about
+   (ext/clang/class-traits.cpp) */
+enum class GnuMember {
+    default_constructor,
+    copy_constructor,
+    move_constructor,
+    copy_assignment,
+    move_assignment
+};
+template <>
+inline constexpr size_t enum_count<GnuMember> =
+    std::to_underlying(GnuMember::move_assignment) + 1;
 
 class semantic_analysis
 {
@@ -4030,7 +4047,8 @@ class semantic_analysis
        b the next), a token (word its kind << 48, keyword << 24 and
        op_or_punc), a non-type template parameter (word its position), an
        entity or identifier (a), a literal (tag_literal plus its
-       literal_kind: word its value, a its fundamental_type) */
+       literal_kind: word its value, a its fundamental_type).  Plain: a tag
+       is a number, tag_literal + literal_kind, kept in a uint32_t field */
     enum structure_tag : uint32_t {
         tag_none = 1,
         tag_token,
@@ -5156,13 +5174,6 @@ class semantic_analysis
                                      expression_meaning &m);
     void member_declaring_fields(entity_index c,
                                  owned_array<entity_index> &out) const;
-    enum class GnuMember {
-        default_constructor,
-        copy_constructor,
-        move_constructor,
-        copy_assignment,
-        move_assignment
-    };
     struct GnuMemberFacts {
         bool exists = false, trivial = false, nothrow = false;
         bool deleted = false;

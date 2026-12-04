@@ -22,12 +22,14 @@ struct op_or_punc_description {
     const char *clang_name;
 };
 
-constexpr op_or_punc_description op_or_punc_descriptions[] = {
+/* by enumerator; the scanner below walks its rows by number (elements) */
+constexpr auto op_or_punc_descriptions =
+    enum_table<preprocessing_op_or_punc, op_or_punc_description>({
 #define PREPROCESSING_OP_OR_PUNC(name, spelling, primary, clang_name)          \
     {spelling, preprocessing_op_or_punc::primary, clang_name},
 #include "operator-or-punctuator.inc"
 #undef PREPROCESSING_OP_OR_PUNC
-};
+    });
 
 /*
  * The rows of the table that start with one character, the longest spelling
@@ -54,7 +56,7 @@ constexpr op_or_punc_index make_op_or_punc_index()
     op_or_punc_index index{};
     uint8_t rows = static_cast<uint8_t>(preprocessing_op_or_punc::count);
     for (uint8_t i = 0; i < rows; i++) {
-        const char *spelling = op_or_punc_descriptions[i].spelling;
+        const char *spelling = op_or_punc_descriptions.elements[i].spelling;
         uint8_t n = 0;
         while (spelling[n])
             n++;
@@ -91,7 +93,7 @@ static_assert(
 
 const char *preprocessing_op_or_punc_spelling(preprocessing_op_or_punc op)
 {
-    return op_or_punc_descriptions[static_cast<int>(op)].spelling;
+    return op_or_punc_descriptions[op].spelling;
 }
 
 /* [lex.digraph]/2: "each alternative token behaves the same, respectively,
@@ -99,13 +101,13 @@ const char *preprocessing_op_or_punc_spelling(preprocessing_op_or_punc op)
 preprocessing_op_or_punc
 preprocessing_op_or_punc_primary(preprocessing_op_or_punc op)
 {
-    return op_or_punc_descriptions[static_cast<int>(op)].primary;
+    return op_or_punc_descriptions[op].primary;
 }
 
 VPRIV const char *
 preprocessing_op_or_punc_clang_name(preprocessing_op_or_punc op)
 {
-    return op_or_punc_descriptions[static_cast<int>(op)].clang_name;
+    return op_or_punc_descriptions[op].clang_name;
 }
 
 /*
@@ -158,7 +160,7 @@ uint32_t lexer::scan_preprocessing_op_or_punc(uint32_t at,
     for (uint8_t k = 0; k < candidates.count; k++) {
         int i = candidates.row[k];
         size_t n = candidates.length[k];
-        const char *s = op_or_punc_descriptions[i].spelling;
+        const char *s = op_or_punc_descriptions.elements[i].spelling;
         bool matches = true;
         for (size_t j = 1; j < n; j++)
             if (s[j] != c[j])

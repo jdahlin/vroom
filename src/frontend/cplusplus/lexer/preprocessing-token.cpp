@@ -391,12 +391,14 @@ preprocessing_token lexer::lex(bool header_name_permitted)
 
 const char *clang_token_name(const lexer &l, const preprocessing_token &token)
 {
-    static constexpr const char *character_literals[] = {
-        "char_constant", "utf8_char_constant", "utf16_char_constant",
-        "utf32_char_constant", "wide_char_constant"};
-    static constexpr const char *string_literals[] = {
-        "string_literal", "utf8_string_literal", "utf16_string_literal",
-        "utf32_string_literal", "wide_string_literal"};
+    static constexpr auto character_literals =
+        enum_table<encoding_prefix, const char *>(
+            {"char_constant", "utf8_char_constant", "utf16_char_constant",
+             "utf32_char_constant", "wide_char_constant"});
+    static constexpr auto string_literals =
+        enum_table<encoding_prefix, const char *>(
+            {"string_literal", "utf8_string_literal", "utf16_string_literal",
+             "utf32_string_literal", "wide_string_literal"});
     (void)l;
     switch (token.kind) {
     case preprocessing_token_kind::header_name:
@@ -407,10 +409,10 @@ const char *clang_token_name(const lexer &l, const preprocessing_token &token)
         return "numeric_constant";
     case preprocessing_token_kind::character_literal:
     case preprocessing_token_kind::user_defined_character_literal:
-        return character_literals[static_cast<int>(token.prefix)];
+        return character_literals[token.prefix];
     case preprocessing_token_kind::string_literal:
     case preprocessing_token_kind::user_defined_string_literal:
-        return string_literals[static_cast<int>(token.prefix)];
+        return string_literals[token.prefix];
     case preprocessing_token_kind::preprocessing_op_or_punc:
         return preprocessing_op_or_punc_clang_name(token.op_or_punc);
     case preprocessing_token_kind::comment:

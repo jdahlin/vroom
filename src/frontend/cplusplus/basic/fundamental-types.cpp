@@ -31,12 +31,12 @@ implementation_defined_behavior::for_edition(standard_edition edition,
 
 const char *fundamental_type_name(fundamental_type type)
 {
-    static constexpr const char *names[] = {
+    static constexpr auto names = enum_table<fundamental_type, const char *>({
 #define FUNDAMENTAL_TYPE(name, spelling) spelling,
 #include "fundamental-types.inc"
 #undef FUNDAMENTAL_TYPE
-    };
-    return names[static_cast<int>(type)];
+    });
+    return names[type];
 }
 
 /* [basic.fundamental]/4: the width is the number of value bits plus the sign

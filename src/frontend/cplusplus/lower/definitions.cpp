@@ -106,7 +106,7 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
             if (variant == 2 && i)
                 at++;
             scope_record r;
-            r.kind = scope_record::object;
+            r.kind = scope_record::Kind::object;
             r.symbol = parameters[at];
             r.object_type = t;
             if (items[i])
@@ -121,7 +121,7 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
     size_t parameter_objects = live.size();
     if (body.c) {
         scope_record r;
-        r.kind = scope_record::subobjects;
+        r.kind = scope_record::Kind::subobjects;
         r.symbol = body.c;
         live.append(r);
     }
@@ -144,7 +144,7 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
            cleared where the constructor is left normally */
         initializations.append(block_node);
         for (size_t i = live.size(); i-- > 0;)
-            if (live[i].kind == scope_record::constructed)
+            if (live[i].kind == scope_record::Kind::constructed)
                 initializations.append(
                     c_statement(c, guard_clear(live[i].guard)));
         block_node = block(initializations);

@@ -112,22 +112,22 @@ static bool is_single(fundamental_type f)
 }
 
 /* the classes of fpclassify, in clang's order of its five arguments */
-enum fp_class { fp_nan, fp_infinite, fp_normal, fp_subnormal, fp_zero };
+enum class FpClass : uint8_t { nan, infinite, normal, subnormal, zero };
 
-static fp_class classify_floating_value(double d, bool single)
+static FpClass classify_floating_value(double d, bool single)
 {
     if (isnan(d))
-        return fp_nan;
+        return FpClass::nan;
     if (isinf(d))
-        return fp_infinite;
+        return FpClass::infinite;
     if (d == 0)
-        return fp_zero;
+        return FpClass::zero;
     double least = 2.2250738585072014e-308;
     if (single)
         least = 1.17549435082228750797e-38;
     if (fabs(d) < least)
-        return fp_subnormal;
-    return fp_normal;
+        return FpClass::subnormal;
+    return FpClass::normal;
 }
 
 constness semantic_analysis::evaluate_floating_classification(
@@ -163,36 +163,37 @@ constness semantic_analysis::evaluate_floating_classification(
             return constness::unknown;
     }
     double a = x[0].floating, c2 = x[1].floating;
-    fp_class k = classify_floating_value(a, single);
+    FpClass k = classify_floating_value(a, single);
     bool unordered = isnan(a) || isnan(c2);
     long result = 0;
     switch (static_cast<builtin_float_op>(b.which)) {
     case builtin_float_op::isnan:
-        result = k == fp_nan;
+        result = k == FpClass::nan;
         break;
     case builtin_float_op::isinf:
-        result = k == fp_infinite;
+        result = k == FpClass::infinite;
         break;
     case builtin_float_op::isfinite:
-        result = k != fp_nan && k != fp_infinite;
+        result = k != FpClass::nan && k != FpClass::infinite;
         break;
     case builtin_float_op::isnormal:
-        result = k == fp_normal;
+        result = k == FpClass::normal;
         break;
     case builtin_float_op::signbit:
         result = signbit(a) != 0;
         break;
     case builtin_float_op::isinf_sign:
-        if (k == fp_infinite)
+        if (k == FpClass::infinite)
             result = 1;
-        if (k == fp_infinite && signbit(a))
+        if (k == FpClass::infinite && signbit(a))
             result = -1;
         break;
     case builtin_float_op::fpclassify: {
         /* the argument of the class: nan, infinite, normal, subnormal,
            zero */
         constant_value chosen;
-        constness c = evaluate_node(state, items[k], chosen);
+        constness c =
+            evaluate_node(state, items[std::to_underlying(k)], chosen);
         if (c != constness::constant)
             return c;
         v = chosen;
@@ -217,10 +218,10 @@ constness semantic_analysis::evaluate_floating_classification(
         result = unordered;
         break;
     case builtin_float_op::iszero:
-        result = k == fp_zero;
+        result = k == FpClass::zero;
         break;
     case builtin_float_op::issubnormal:
-        result = k == fp_subnormal;
+        result = k == FpClass::subnormal;
         break;
     case builtin_float_op::isfpclass: {
         /* LLVM's FPClassTest bits: signalling and quiet NaN, then negative
@@ -230,27 +231,27 @@ constness semantic_analysis::evaluate_floating_classification(
         bool negative = (bits >> 63) != 0;
         unsigned selected = 0;
         switch (k) {
-        case fp_nan:
+        case FpClass::nan:
             selected = 1;
             if ((bits >> 51) & 1)
                 selected = 2;
             break;
-        case fp_infinite:
+        case FpClass::infinite:
             selected = 0x200;
             if (negative)
                 selected = 0x4;
             break;
-        case fp_normal:
+        case FpClass::normal:
             selected = 0x100;
             if (negative)
                 selected = 0x8;
             break;
-        case fp_subnormal:
+        case FpClass::subnormal:
             selected = 0x80;
             if (negative)
                 selected = 0x10;
             break;
-        case fp_zero:
+        case FpClass::zero:
             selected = 0x40;
             if (negative)
                 selected = 0x20;

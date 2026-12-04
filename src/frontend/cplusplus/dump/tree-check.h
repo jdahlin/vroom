@@ -161,6 +161,7 @@ struct tree_checker {
             problem(n, "no type");
         switch (node.kind) {
         case semantic_kind::none:
+        case semantic_kind::count:
             problem(n, "a node of no kind");
             break;
         case semantic_kind::constant:

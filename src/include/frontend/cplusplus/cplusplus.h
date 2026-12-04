@@ -230,6 +230,9 @@ enum class diagnostic_severity : uint8_t {
     error,
     fatal
 };
+template <>
+inline constexpr size_t enum_count<diagnostic_severity> =
+    std::to_underlying(diagnostic_severity::fatal) + 1;
 
 /* an argument of a message: an integer, or text the message keeps a copy of
    (the lexer's spellings are often in a buffer it reuses) */
@@ -379,6 +382,9 @@ enum class preprocessing_token_kind : uint8_t {
 
 /* [lex.ccon]/1, [lex.string]: encoding-prefix */
 enum class encoding_prefix : uint8_t { none, u8, u, U, L };
+template <>
+inline constexpr size_t enum_count<encoding_prefix> =
+    std::to_underlying(encoding_prefix::L) + 1;
 
 /* [lex.operators]: preprocessing-op-or-punc, in the order of the grammar; a
    digraph of [lex.digraph] Table 1 is an entry of its own whose primary token
@@ -441,6 +447,7 @@ enum class fundamental_type : uint8_t {
 #define FUNDAMENTAL_TYPE(name, spelling) name,
 #include "../../../frontend/cplusplus/basic/fundamental-types.inc"
 #undef FUNDAMENTAL_TYPE
+    count
 };
 
 const char *fundamental_type_name(fundamental_type type);

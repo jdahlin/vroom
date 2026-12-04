@@ -914,16 +914,15 @@ static void dump_layout_claims(const semantic_analysis &analysis,
    line when sections were */
 static bool section(const dump_request &r, dump_output d, common::Buffer *out)
 {
-    static const char *const names[] = {
+    static constexpr auto names = enum_table<dump_output, const char *>({
 #define X(identifier, name, phase, what) name,
         CPLUSPLUS_DUMPS(X)
 #undef X
-    };
+    });
     if (!r.has(d))
         return false;
     if (r.sections)
-        common::buffer_format_append(out, "#cxx-dump %s\n",
-                                     names[static_cast<uint32_t>(d)]);
+        common::buffer_format_append(out, "#cxx-dump %s\n", names[d]);
     return true;
 }
 
@@ -931,10 +930,10 @@ void dump_analysis(const dump_request &r, const semantic_analysis &analysis,
                    const syntax_tree &tree, token_stream &tokens,
                    common::Buffer *out)
 {
-    size_t by_result[4] = {};
+    EnumArray<analysis_result, size_t> by_result = {};
     section(r, dump_output::analysis, out);
     for (const analysed_declaration &d : analysis.declarations) {
-        by_result[static_cast<size_t>(d.result)]++;
+        by_result[d.result]++;
         if (!r.has(dump_output::analysis))
             continue;
         const syntax_node &s = tree[d.node];
@@ -1000,10 +999,10 @@ void dump_analysis(const dump_request &r, const semantic_analysis &analysis,
             "declarations %zu\nwell-formed %zu\nill-formed %zu\n"
             "unsupported %zu\nnot-parsed %zu\ntypes %zu\nentities %zu\n",
             analysis.declarations.size(),
-            by_result[static_cast<size_t>(analysis_result::well_formed)],
-            by_result[static_cast<size_t>(analysis_result::ill_formed)],
-            by_result[static_cast<size_t>(analysis_result::unsupported)],
-            by_result[static_cast<size_t>(analysis_result::not_parsed)],
+            by_result[analysis_result::well_formed],
+            by_result[analysis_result::ill_formed],
+            by_result[analysis_result::unsupported],
+            by_result[analysis_result::not_parsed],
             analysis.type_table.size() - 1, analysis.entity_table.size() - 1);
     }
 }

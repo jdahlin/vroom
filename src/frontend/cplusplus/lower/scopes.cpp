@@ -15,17 +15,17 @@ void c_lowering::destroy(size_t mark, owned_array<uint32_t> &out,
 {
     for (size_t i = live.size(); i-- > mark;) {
         const scope_record &r = live[i];
-        if (r.kind == scope_record::subobjects) {
+        if (r.kind == scope_record::Kind::subobjects) {
             uint32_t destructions2 = subobject_destructions(r.symbol);
             if (destructions2)
                 out.append(destructions2);
             continue;
         }
-        if (r.kind == scope_record::constructed) {
+        if (r.kind == scope_record::Kind::constructed) {
             out.append(c_statement(c, guard_clear(r.guard)));
             continue;
         }
-        if (r.kind != scope_record::object)
+        if (r.kind != scope_record::Kind::object)
             continue;
         if (r.in_result) {
             cc::ast_qualified_type vp = pointer_to(void_type);
@@ -194,9 +194,9 @@ uint32_t c_lowering::counted_loop(uint32_t i, cc::ast_qualified_type t,
 bool c_lowering::leaving_objects() const
 {
     for (const scope_record &r : live)
-        if (r.kind == scope_record::object ||
-            r.kind == scope_record::subobjects ||
-            r.kind == scope_record::constructed)
+        if (r.kind == scope_record::Kind::object ||
+            r.kind == scope_record::Kind::subobjects ||
+            r.kind == scope_record::Kind::constructed)
             return true;
     return false;
 }
@@ -204,8 +204,8 @@ bool c_lowering::leaving_objects() const
 size_t c_lowering::leaving(bool is_break) const
 {
     for (size_t i = live.size(); i-- > 0;)
-        if (live[i].kind == scope_record::loop ||
-            (is_break && live[i].kind == scope_record::switch_))
+        if (live[i].kind == scope_record::Kind::loop ||
+            (is_break && live[i].kind == scope_record::Kind::switch_))
             return i + 1;
     return 0;
 }
