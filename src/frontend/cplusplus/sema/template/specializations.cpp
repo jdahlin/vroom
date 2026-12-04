@@ -2421,6 +2421,13 @@ semantic_analysis::explicitly_instantiated(entity_index f) const
     for (entity_index c = x.enclosing;
          c && entity_table[c].kind == entity_kind::class_type;
          c = entity_table[c].enclosing) {
+        /* /10 names the members instantiated from the template: an
+           explicitly specialized member class (LLVM's
+           InnerAnalysisManagerProxy<...>::Result) is not one, its inline
+           members are emitted where they are used */
+        if (entity_table[c].details().explicitly_instantiated ==
+            instantiation_kind::specialization)
+            return instantiation_kind::none;
         if (entity_table[c].details().explicitly_instantiated !=
             instantiation_kind::none)
             return entity_table[c].details().explicitly_instantiated;
