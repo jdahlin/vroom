@@ -51,7 +51,7 @@ spec.loader.exec_module(cj)
 
 
 def commands():
-    """[(source, is C++, arguments without compiler, -MF and -o)]"""
+    """[(source, is C++, arguments without compiler, -MF and -o, object)]"""
     with open(os.path.join(BUILD, 'compile_commands.json')) as f:
         entries = json.load(f)
     out = []
@@ -83,7 +83,7 @@ def commands():
                 skip = True
             elif word != '-MD':
                 args.append(word)
-        out.append((src, '++' in compiler, args))
+        out.append((src, '++' in compiler, args, e.get('output')))
     return out
 
 
@@ -132,7 +132,7 @@ def main():
             cache = json.load(f)
     st = os.stat(vpp)
     todo, results = [], {}
-    for number, (src, _, args) in enumerate(commands()):
+    for number, (src, _, args, _) in enumerate(commands()):
         if a.pattern not in src:
             continue
         if a.sample and number % a.sample:
