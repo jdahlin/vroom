@@ -422,7 +422,8 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
  */
 analysis_result semantic_analysis::implicit_member_access(token_index at,
                                                           entity_index e,
-                                                          expression_meaning &m)
+                                                          expression_meaning &m,
+                                                          entity_index naming)
 {
     bool ambiguous = false;
     /* [class.union.anon]/1: a member of an anonymous union is one of the
@@ -537,8 +538,30 @@ analysis_result semantic_analysis::implicit_member_access(token_index at,
             "a non-static member used without a usable this pointer");
     }
     VTRY(r, this_object(at, object));
+    /* [expr.ref]/7 with [class.access.base]/6: a qualified-id's naming
+       class is the step between (*this) and the member's class: B1::f in a
+       class derived from B1 and B2, both derived from A, is B1's A::f,
+       though A is an ambiguous base of the class (LLVM's
+       MirroringOutputBackend calling ProxyOutputBackend1::createFileImpl) */
+    entity_index written_class = {};
+    if (naming && naming != member_of &&
+        type_table[object.type.unqualified()].entity != naming) {
+        bool through_ambiguous = false;
+        bool member_ambiguous = false;
+        if (base_step(type_table[object.type.unqualified()].entity, naming,
+                      through_ambiguous) &&
+            !through_ambiguous &&
+            base_step(naming, member_of, member_ambiguous) &&
+            !member_ambiguous) {
+            /* ([class.protected]/1: access is checked against the class
+               of *this) */
+            written_class = type_table[object.type.unqualified()].entity;
+            scoped_value<bool> to_naming(implicit_member_object, true);
+            VTRY_SET(r, to_base(at, naming, object, false, true));
+        }
+    }
     scoped_value<bool> through_this(implicit_member_object, true);
-    VTRY_SET(r, member_access(at, e, object));
+    VTRY_SET(r, member_access(at, e, object, written_class));
     m = object;
     return analysis_result::well_formed;
 }

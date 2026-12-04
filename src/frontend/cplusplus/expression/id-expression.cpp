@@ -1571,7 +1571,7 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
     if (x.nonstatic_member && n == member_pointer_operand)
         return member_pointer_constant(t, e, m, qualified_naming_class(n));
     if (x.nonstatic_member)
-        return implicit_member_access(t, e, m);
+        return implicit_member_access(t, e, m, qualified_naming_class(n));
     /* [impl.clang]: -fms-compatibility takes a dependent type name without
        typename */
     if (instantiation_depth && !tokens.files.behavior.microsoft_compatibility &&

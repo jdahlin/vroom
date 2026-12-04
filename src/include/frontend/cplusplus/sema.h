@@ -6605,7 +6605,8 @@ class semantic_analysis
     /* [class.mfct.non-static]/2: a name of a non-static member used in a
        member function: (*this).name */
     analysis_result implicit_member_access(token_index at, entity_index e,
-                                           expression_meaning &m);
+                                           expression_meaning &m,
+                                           entity_index naming = {});
     bool overload_set_called(token_index t, entity_index e) const;
     /* [class.access]: whether a member with this access can be named
        here */
