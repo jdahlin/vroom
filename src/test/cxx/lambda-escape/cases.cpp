@@ -19,6 +19,8 @@ template <class F> void run(F f) { f(); }
 template <class... F> struct Overloaded : F... { using F::operator()...; };
 template <class... F> Overloaded(F...) -> Overloaded<F...>;
 
+#include "system-forward.h"
+
 void field(int x) { keep([&] { x++; }); }
 void reference(int x) { auto l = [&x] { x++; }; ref(l); }
 void copied(int x) { auto in = [&] { x++; }; outer([in] { in(); }); }
@@ -40,3 +42,5 @@ void allowed(int x)
 }
 // allowed: captures by value only, so it may go anywhere
 void by_value(int x) { keep([x] { (void)x; }); }
+// allowed: a system header's algorithm forwards the closure internally
+bool through_system_header(int x) { return any_of_like([&] { return x > 0; }); }

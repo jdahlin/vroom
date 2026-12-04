@@ -6,6 +6,10 @@
 set bind-root false
 set output diag
 
+# a system header forwards a callable it was handed (std::ranges::any_of moves it
+# to an inner function): not ours, and the caller's own use is what is checked
+let Ours unless(isExpansionInSystemHeader())
+
 # a closure type with a reference capture, one that holds such a closure by
 # value, and a class derived from either (Overloaded)
 let Direct cxxRecordDecl(isLambda(), has(fieldDecl(hasType(referenceType()))))
@@ -16,8 +20,8 @@ let Kept cxxRecordDecl(anyOf(Closure, isDerivedFrom(Closure)))
 let Value hasUnqualifiedDesugaredType(recordType(hasDeclaration(Kept)))
 let Any qualType(anyOf(qualType(Value), references(qualType(Value)), pointsTo(qualType(Value))))
 
-match fieldDecl(unless(hasParent(cxxRecordDecl(isLambda()))), hasType(Any)).bind("field")
-match varDecl(anyOf(hasStaticStorageDuration(), hasThreadStorageDuration()), hasType(Any)).bind("static")
-match cxxNewExpr(has(cxxConstructExpr(hasType(Any)))).bind("new")
-match castExpr(hasType(anyOf(pointsTo(voidType()), pointsTo(isAnyCharacter()))), hasSourceExpression(ignoringParenImpCasts(hasType(pointsTo(qualType(Value)))))).bind("cast")
-match functionDecl(unless(isImplicit()), unless(cxxDeductionGuideDecl()), unless(cxxMethodDecl(ofClass(cxxRecordDecl(isLambda())))), returns(Any)).bind("return")
+match fieldDecl(Ours, unless(hasParent(cxxRecordDecl(isLambda()))), hasType(Any)).bind("field")
+match varDecl(Ours, anyOf(hasStaticStorageDuration(), hasThreadStorageDuration()), hasType(Any)).bind("static")
+match cxxNewExpr(Ours, has(cxxConstructExpr(hasType(Any)))).bind("new")
+match castExpr(Ours, hasType(anyOf(pointsTo(voidType()), pointsTo(isAnyCharacter()))), hasSourceExpression(ignoringParenImpCasts(hasType(pointsTo(qualType(Value)))))).bind("cast")
+match functionDecl(Ours, unless(isImplicit()), unless(cxxDeductionGuideDecl()), unless(cxxMethodDecl(ofClass(cxxRecordDecl(isLambda())))), returns(Any)).bind("return")
