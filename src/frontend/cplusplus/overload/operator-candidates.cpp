@@ -1143,6 +1143,23 @@ analysis_result semantic_analysis::overloaded_operator(
         r = collect(spaceship, true, false);
     if (r == analysis_result::well_formed && three_way)
         VTRY_SET(r, collect(spaceship, true, true));
+    /* [over.match.oper] (P2468R2, C++23's /4; clang applies it to C++20):
+       a rewritten operator== candidate is one only where it is a rewrite
+       target with its first operand */
+    if (r == analysis_result::well_formed && rewrites) {
+        size_t kept = 0;
+        for (size_t i = 0; i < candidates.size(); i++) {
+            const overload_candidate &c = candidates[i];
+            size_t first = 0;
+            if (c.reversed)
+                first = operands.size() - 1;
+            if (c.rewritten && entity_table[c.function].name == equality &&
+                !rewrite_target(c, operands[first].type))
+                continue;
+            candidates[kept++] = candidates[i];
+        }
+        candidates.resize(kept);
+    }
     /* [over.ics.rank]/3.2.6, /3.3: an operator() chosen among the members
        whose every parameter is a reference binding its argument's own type
        (Pn &&... of a forwarding call: LLVM's callable_detail::Callable)
@@ -2512,6 +2529,80 @@ void semantic_analysis::remove_hidden_assignments(
         members[kept++] = f;
     }
     members.resize(kept);
+}
+
+/*
+ * [over.match.oper] (P2468R2, C++23's /4, which clang applies to C++20): a
+ * function or function template F named operator== is a rewrite target
+ * with first operand o unless a search for operator!= in a scope S finds
+ * one that would correspond to F if its name were operator== (the same
+ * parameter-type-list and qualifiers; for templates equivalent ones,
+ * [temp.over.link]/7).  S is the class of o when F is a member, else the
+ * namespace F is a member of (not one a using-declaration named it in).
+ * A search is of S alone: no inline namespace, no base.
+ */
+bool semantic_analysis::rewrite_target(const overload_candidate &c,
+                                       qualified_type first_operand)
+{
+    entity_index f = c.function;
+    if (c.template_index)
+        f = function_templates[c.template_index].entity;
+    entity_index scope = entity_table[f].enclosing;
+    if (c.member) {
+        const struct type *o = &type_table[first_operand.unqualified()];
+        if (o->kind == type_kind::lvalue_reference ||
+            o->kind == type_kind::rvalue_reference)
+            o = &type_table[o->operand.unqualified()];
+        if (o->kind != type_kind::class_type)
+            return true;
+        scope = o->entity;
+    } else {
+        while (scope && !is_namespace(scope))
+            scope = entity_table[scope].enclosing;
+    }
+    entity_index g = entity_table.find(
+        scope, operator_name(preprocessing_op_or_punc::EXCLAMATION_EQUAL));
+    if (!g)
+        return true;
+    const struct type &fp = type_table[entity_table[f].type.unqualified()];
+    if (c.template_index) {
+        const function_template &own = function_templates[c.template_index];
+        /* (the templates g, or one it shadows, holds: not
+           function_template_overloads', which adds the inline
+           namespaces') */
+        const record_chains &chains = held_templates();
+        for (entity_index h = g; h;
+             h = entity_table[h].details().using_shadow_of)
+            for (uint32_t i = chains.first(h); i; i = chains.after(i)) {
+                const function_template &other =
+                    function_templates[template_ref::from_number(i)];
+                if (other.unusable || other.is_class || other.is_alias ||
+                    other.is_variable)
+                    continue;
+                if (equivalent_template(
+                        own, other.declaration, other.first_parameter,
+                        other.parameter_count, entity_table[other.entity].type))
+                    return false;
+            }
+        return true;
+    }
+    owned_array<entity_index> functions;
+    if (entity_table[g].kind == entity_kind::function)
+        overload_set(g, functions);
+    for (const template_name_function &named : template_name_functions)
+        if (named.name == g)
+            functions.append(named.function);
+    for (entity_index other : functions) {
+        const struct type &gp =
+            type_table[entity_table[other].type.unqualified()];
+        if (entity_table[other].kind == entity_kind::function &&
+            same_parameters(type_table, entity_table[f].type.unqualified(),
+                            entity_table[other].type.unqualified()) &&
+            fp.function_cv == gp.function_cv &&
+            fp.function_ref == gp.function_ref)
+            return false;
+    }
+    return true;
 }
 
 } // namespace cplusplus

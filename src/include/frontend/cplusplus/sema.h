@@ -9577,6 +9577,10 @@ class semantic_analysis
     bool builtin_comparison_beats_all(
         const owned_array<expression_meaning> &operands,
         const owned_array<overload_candidate> &candidates);
+    /* [over.match.oper] (P2468R2): whether c's operator== is a rewrite
+       target with a first operand of type first_operand */
+    bool rewrite_target(const overload_candidate &c,
+                        qualified_type first_operand);
     /* [temp.over]/1: the specializations of the templates in group
        whose deduction from the call's arguments succeeds, appended to
        candidates; with first_arguments, where each one's deduced
