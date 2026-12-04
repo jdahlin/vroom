@@ -104,10 +104,10 @@ VPRIV int compile_delegate(const struct vccd::Request *r, const char *prog,
             r, vccd::request_environment_get(r, "VCC_DELEGATE_SKIP"))) {
         if (vccd::compile_in_process(r, nullptr, 0, false) == 0) {
             *kind = "cc-own";
-            atomic_fetch_add(&vccd::compile_count, 1);
+            std::atomic_fetch_add(&vccd::compile_count, 1);
             return 0;
         }
-        atomic_fetch_add(&vccd::fallback_count, 1);
+        std::atomic_fetch_add(&vccd::fallback_count, 1);
         if (vccd::log_requests)
             fprintf(stderr, "vccd fallback to %s: %s\n", prog,
                     r->argv[r->argc - 1]);
@@ -115,7 +115,7 @@ VPRIV int compile_delegate(const struct vccd::Request *r, const char *prog,
     } else {
         *kind = "dg";
     }
-    atomic_fetch_add(&vccd::spawn_count, 1);
+    std::atomic_fetch_add(&vccd::spawn_count, 1);
     return vccd::program_spawn(r, prog);
 }
 /*

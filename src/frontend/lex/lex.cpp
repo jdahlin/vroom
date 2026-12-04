@@ -18,7 +18,7 @@
 #include <pthread/qos.h>
 #endif
 #include <sched.h>
-#include <stdatomic.h>
+#include <atomic>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1244,8 +1244,9 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
 	 */
     size_t gap = 0;
 
-    if (unlikely(!atomic_load_explicit((_Atomic(const void *) *)&disp[0],
-                                       memory_order_acquire))) {
+    if (unlikely(
+            !std::atomic_load_explicit((std::atomic<const void *> *)&disp[0],
+                                       std::memory_order_acquire))) {
         static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
         pthread_mutex_lock(&lock);
@@ -1291,9 +1292,9 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
 		 * briefly point '"', '/', '\\' ... at l_other while another
 		 * thread is already lexing with the table.
 		 */
-        if (!atomic_load_explicit(
-                reinterpret_cast<_Atomic(const void *) *>(&disp[0]),
-                memory_order_relaxed)) {
+        if (!std::atomic_load_explicit(
+                reinterpret_cast<std::atomic<const void *> *>(&disp[0]),
+                std::memory_order_relaxed)) {
             pthread_once(&lex::tables_once, lex::tables_init);
             lex::structure_tables_init();
             for (int c = 1; c < 256; c++) {
@@ -1308,9 +1309,9 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
             for (unsigned i = 0; i < sizeof(map) / sizeof(map[0]); i++)
                 for (const char *c = map[i].chars; *c; c++)
                     disp[static_cast<uint8_t>(*c)] = map[i].label;
-            atomic_store_explicit(
-                reinterpret_cast<_Atomic(const void *) *>(&disp[0]), &&l_nul,
-                memory_order_release);
+            std::atomic_store_explicit(
+                reinterpret_cast<std::atomic<const void *> *>(&disp[0]),
+                &&l_nul, std::memory_order_release);
         }
         pthread_mutex_unlock(&lock);
     }
@@ -2057,12 +2058,12 @@ struct CacheEntry {
     lex::CacheEntry
         *next; /* the bucket's chain, newest first; set before publication */
     uint32_t hash, len;
-    _Atomic int state;
-    _Atomic uint32_t
+    std::atomic<int> state;
+    std::atomic<uint32_t>
         epoch; /* the cache epoch this entry was last known to match the file system in */
-    _Atomic int
+    std::atomic<int>
         dead; /* found changed: later lookups skip it (the file is read again) */
-    _Atomic int
+    std::atomic<int>
         racy; /* modified just before it was read: checked at every lookup (below) */
     uint64_t sm[2]; /* size and mtime (ns) of the file as read */
 };
@@ -2081,16 +2082,16 @@ static inline const char *cache_path(const lex::CacheEntry *p)
  * stay allocated: pointers into them stay valid).  The directory and include
  * caches check the same epoch.
  */
-static _Atomic uint32_t cache_epoch = 1;
+static std::atomic<uint32_t> cache_epoch = 1;
 
 uint32_t vcache_epoch(void)
 {
-    return atomic_load_explicit(&cache_epoch, memory_order_acquire);
+    return std::atomic_load_explicit(&cache_epoch, std::memory_order_acquire);
 }
 
 void vcache_new_epoch(void)
 {
-    atomic_fetch_add_explicit(&cache_epoch, 1, memory_order_acq_rel);
+    std::atomic_fetch_add_explicit(&cache_epoch, 1, std::memory_order_acq_rel);
 }
 
 static bool entry_fresh(const lex::CacheEntry *e, int st)
@@ -2120,16 +2121,17 @@ static bool entry_fresh(const lex::CacheEntry *e, int st)
  * and a long batch (vccd, vpp --batch) probes far more than any table size.
  */
 constexpr auto LEX_CACHE_TABLE_BITS = 16;
-static _Atomic(lex::CacheEntry *) cache_table[1u << LEX_CACHE_TABLE_BITS];
+static std::atomic<lex::CacheEntry *> cache_table[1u << LEX_CACHE_TABLE_BITS];
 
 /* the entry for path, inserted in state st0 if absent (*ins set then) */
 static lex::CacheEntry *cache_entry_get(const char *path, size_t len, int st0,
                                         bool *ins)
 {
     uint32_t h = common::intern_hash(path, len);
-    _Atomic(lex::CacheEntry *) *b =
+    std::atomic<lex::CacheEntry *> *b =
         &lex::cache_table[h >> (32 - LEX_CACHE_TABLE_BITS)];
-    lex::CacheEntry *head = atomic_load_explicit(b, memory_order_acquire),
+    lex::CacheEntry *head =
+                        std::atomic_load_explicit(b, std::memory_order_acquire),
                     *seen = nullptr, *mine = nullptr;
 
     *ins = false;
@@ -2137,7 +2139,7 @@ static lex::CacheEntry *cache_entry_get(const char *path, size_t len, int st0,
         for (lex::CacheEntry *e = head; e != seen; e = e->next)
             if (e->hash == h && e->len == len &&
                 !memcmp(lex::cache_path(e), path, len) &&
-                !atomic_load_explicit(&e->dead, memory_order_relaxed))
+                !std::atomic_load_explicit(&e->dead, std::memory_order_relaxed))
                 return e; /* mine, if allocated, is wasted arena space: rare */
         if (!mine) {
             mine = static_cast<lex::CacheEntry *>(
@@ -2148,13 +2150,14 @@ static lex::CacheEntry *cache_entry_get(const char *path, size_t len, int st0,
             memcpy((reinterpret_cast<char *>(mine + 1)), path, len);
             (reinterpret_cast<char *>(mine + 1))[len] = 0;
             mine->f.path = (reinterpret_cast<char *>(mine + 1));
-            atomic_init(&mine->state, st0);
-            atomic_init(&mine->epoch, lex::vcache_epoch());
+            std::atomic_init(&mine->state, st0);
+            std::atomic_init(&mine->epoch, lex::vcache_epoch());
         }
         mine->next = head;
         seen = head; /* scanned: only entries pushed after it are new */
-        if (atomic_compare_exchange_strong_explicit(
-                b, &head, mine, memory_order_acq_rel, memory_order_acquire)) {
+        if (std::atomic_compare_exchange_strong_explicit(
+                b, &head, mine, std::memory_order_acq_rel,
+                std::memory_order_acquire)) {
             *ins = true;
             return mine;
         }
@@ -2163,8 +2166,9 @@ static lex::CacheEntry *cache_entry_get(const char *path, size_t len, int st0,
 
 static bool cache_entry_claim(lex::CacheEntry *e, int from, int to)
 {
-    return atomic_compare_exchange_strong_explicit(
-        &e->state, &from, to, memory_order_acq_rel, memory_order_acquire);
+    return std::atomic_compare_exchange_strong_explicit(
+        &e->state, &from, to, std::memory_order_acq_rel,
+        std::memory_order_acquire);
 }
 
 /*
@@ -2192,10 +2196,10 @@ static uint64_t now_nanoseconds(void)
 static void cache_entry_publish(lex::CacheEntry *e, bool ok)
 {
     if (ok && e->sm[1] + LEX_RACY_NANOSECONDS > lex::now_nanoseconds())
-        atomic_store_explicit(&e->racy, 1, memory_order_relaxed);
-    atomic_store_explicit(&e->state,
-                          ok ? lex::LEX_CACHE_OK : lex::LEX_CACHE_MISSING,
-                          memory_order_release);
+        std::atomic_store_explicit(&e->racy, 1, std::memory_order_relaxed);
+    std::atomic_store_explicit(&e->state,
+                               ok ? lex::LEX_CACHE_OK : lex::LEX_CACHE_MISSING,
+                               std::memory_order_release);
 }
 
 const lex::File *file_trigraphs_replace(const lex::File *f)
@@ -2422,8 +2426,8 @@ const lex::File *(*file_get_hook)(const char *path, size_t len);
 void cache_flush(void)
 {
     for (size_t i = 0; i < (1u << LEX_CACHE_TABLE_BITS); i++)
-        atomic_store_explicit(&lex::cache_table[i], nullptr,
-                              memory_order_release);
+        std::atomic_store_explicit(&lex::cache_table[i], nullptr,
+                                   std::memory_order_release);
 }
 
 const lex::File *file_get(const char *path, size_t len)
@@ -2446,14 +2450,16 @@ const lex::File *file_get(const char *path, size_t len)
         }
     }
     for (int spin = 0;; spin++) {
-        int st = atomic_load_explicit(&e->state, memory_order_acquire);
+        int st =
+            std::atomic_load_explicit(&e->state, std::memory_order_acquire);
 
         if (st == lex::LEX_CACHE_OK || st == lex::LEX_CACHE_MISSING) {
             uint32_t cur = lex::vcache_epoch();
 
-            if (likely(atomic_load_explicit(&e->epoch, memory_order_relaxed) ==
-                       cur) &&
-                likely(!atomic_load_explicit(&e->racy, memory_order_relaxed))) {
+            if (likely(std::atomic_load_explicit(
+                           &e->epoch, std::memory_order_relaxed) == cur) &&
+                likely(!std::atomic_load_explicit(&e->racy,
+                                                  std::memory_order_relaxed))) {
                 if (st == lex::LEX_CACHE_OK) {
                     return &e->f;
                 } else {
@@ -2462,18 +2468,21 @@ const lex::File *file_get(const char *path, size_t len)
             }
             if (entry_fresh(
                     e, st)) { /* (no lock: threads that race each stat once) */
-                if (atomic_load_explicit(&e->racy, memory_order_relaxed) &&
+                if (std::atomic_load_explicit(&e->racy,
+                                              std::memory_order_relaxed) &&
                     e->sm[1] + LEX_RACY_NANOSECONDS <= lex::now_nanoseconds())
-                    atomic_store_explicit(
-                        &e->racy, 0, memory_order_relaxed); /* old enough now */
-                atomic_store_explicit(&e->epoch, cur, memory_order_relaxed);
+                    std::atomic_store_explicit(
+                        &e->racy, 0,
+                        std::memory_order_relaxed); /* old enough now */
+                std::atomic_store_explicit(&e->epoch, cur,
+                                           std::memory_order_relaxed);
                 if (st == lex::LEX_CACHE_OK) {
                     return &e->f;
                 } else {
                     return nullptr;
                 }
             }
-            atomic_store_explicit(&e->dead, 1, memory_order_relaxed);
+            std::atomic_store_explicit(&e->dead, 1, std::memory_order_relaxed);
             return lex::file_get(path, len); /* a fresh entry, read now */
         }
         if (st == lex::LEX_CACHE_QUEUED &&
@@ -2551,8 +2560,8 @@ static void *prefetch_thread_run(void *arg)
                 e->sm[1] = id[3];
                 e->f.src = src;
                 e->f.size = static_cast<uint32_t>(size);
-                atomic_store_explicit(&e->state, lex::LEX_CACHE_READ,
-                                      memory_order_release);
+                std::atomic_store_explicit(&e->state, lex::LEX_CACHE_READ,
+                                           std::memory_order_release);
             } else {
                 lex::cache_entry_publish(e, false);
             }

@@ -27,8 +27,9 @@ VPRIV void codegen_reference_claim(codegen_context *e, uint32_t ref)
     if (CODEGEN_REFERENCE_KIND(ref) == CODEGEN_REFERENCE_STRING) {
         uint32_t i = CODEGEN_REFERENCE_INDEX(ref);
 
-        if (!atomic_load_explicit(&E->strings_done[i], memory_order_relaxed) &&
-            !atomic_exchange(&E->strings_done[i], 1))
+        if (!std::atomic_load_explicit(&E->strings_done[i],
+                                       std::memory_order_relaxed) &&
+            !std::atomic_exchange(&E->strings_done[i], 1))
             codegen_work_enqueue(E, 0x80000000u | i);
         return;
     }
@@ -44,11 +45,12 @@ VPRIV void codegen_reference_claim(codegen_context *e, uint32_t ref)
             ((y->flags & cc::AST_SYMBOL_FLAG_WEAK) ||
              (!(y->flags & cc::AST_SYMBOL_FLAG_TENTATIVE) &&
               codegen_symbol_attributes(c, s)->visibility)) &&
-            !atomic_load_explicit(&E->symbol_referenced[s],
-                                  memory_order_relaxed) &&
-            !atomic_exchange(&E->symbol_referenced[s], 1))
+            !std::atomic_load_explicit(&E->symbol_referenced[s],
+                                       std::memory_order_relaxed) &&
+            !std::atomic_exchange(&E->symbol_referenced[s], 1))
             e->weak_references[e->weak_reference_count++] = s;
-        if (atomic_load_explicit(&E->claimed[s], memory_order_relaxed))
+        if (std::atomic_load_explicit(&E->claimed[s],
+                                      std::memory_order_relaxed))
             return;
         if (y->kind == cc::AST_SYMBOL_FUNCTION) {
             if (unlikely(y->flags & cc::AST_SYMBOL_FLAG_LAZY))
@@ -78,7 +80,7 @@ VPRIV void codegen_reference_claim(codegen_context *e, uint32_t ref)
         }
         if (unlikely(codegen_symbol_attributes(c, s)->alias))
             return; /* a .set in the tail (codegen_unit_emit keeps its target), not storage */
-        if (!atomic_exchange(&E->claimed[s], 1))
+        if (!std::atomic_exchange(&E->claimed[s], 1))
             codegen_work_enqueue(E, s);
     }
 }

@@ -8,7 +8,7 @@ constexpr auto PP_MACRO_CANONICAL_TABLE_BITS = 18;
 
 namespace pp
 {
-static _Atomic(const pp::Macro *)
+static std::atomic<const pp::Macro *>
     macro_canonical_table[1u << PP_MACRO_CANONICAL_TABLE_BITS];
 const lex::Token macro_empty_body[1] = {0};
 
@@ -63,8 +63,8 @@ static const pp::Macro *macro_canonical_get(const pp::Macro *m)
 
     for (uint32_t i = h >> (32 - PP_MACRO_CANONICAL_TABLE_BITS), k = 0; k < 64;
          i = (i + 1) & ((1u << PP_MACRO_CANONICAL_TABLE_BITS) - 1), k++) {
-        const pp::Macro *e = atomic_load_explicit(&pp::macro_canonical_table[i],
-                                                  memory_order_acquire);
+        const pp::Macro *e = std::atomic_load_explicit(
+            &pp::macro_canonical_table[i], std::memory_order_acquire);
 
         if (!e) {
             if (!c) {
@@ -109,9 +109,9 @@ static const pp::Macro *macro_canonical_get(const pp::Macro *m)
                     c->parameter_indices = x;
                 }
             }
-            if (atomic_compare_exchange_strong_explicit(
-                    &pp::macro_canonical_table[i], &e, c, memory_order_acq_rel,
-                    memory_order_acquire))
+            if (std::atomic_compare_exchange_strong_explicit(
+                    &pp::macro_canonical_table[i], &e, c,
+                    std::memory_order_acq_rel, std::memory_order_acquire))
                 return c;
         }
         if (e->hash == h && pp::macro_is_same(e, m))
@@ -153,7 +153,7 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
     uint32_t eoff;
     bool site = c->lex_file != &p->builtin_file &&
                 c->file_index != 0; /* a header: one macro per directive */
-    _Atomic(const pp::Macro *) *slot;
+    std::atomic<const pp::Macro *> *slot;
     if (site) {
         slot = &VUNCONST(pp::Skeleton *, c->skeleton)
                     ->macros[c->next_directive - 1];
@@ -172,7 +172,7 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
         return;
     }
     if (slot) {
-        m = atomic_load_explicit(slot, memory_order_acquire);
+        m = std::atomic_load_explicit(slot, std::memory_order_acquire);
     } else {
         m = nullptr;
     }
@@ -219,8 +219,9 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
         if (site) {
             const pp::Macro *z = nullptr;
 
-            if (!atomic_compare_exchange_strong_explicit(
-                    slot, &z, n, memory_order_acq_rel, memory_order_acquire))
+            if (!std::atomic_compare_exchange_strong_explicit(
+                    slot, &z, n, std::memory_order_acq_rel,
+                    std::memory_order_acquire))
                 n = VUNCONST(pp::Macro *,
                              z); /* the same definition, built by another TU */
             m = n;

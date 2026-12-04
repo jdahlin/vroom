@@ -1032,9 +1032,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         fputs("vld: out of memory\n", err ? err : stderr);
         return 1;
     }
-    ctx->diagnostics =
-        VCC_LITERAL(struct ld::Diagnostics, .error_stream = err ? err : stderr,
-                    .program = "vld", .error_limit = 20);
+    ctx->diagnostics.reset(err, "vld", 20);
     ctx->text_section = ctx->stubs_section = ctx->got_section = MACHO_NONE;
     const char *out = "a.out";
     const char **inputs = static_cast<const char **>(
@@ -1086,7 +1084,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     }
     if (!ninputs)
         macho_error_report(ctx, "no input files");
-    if (atomic_load(&ctx->diagnostics.error_count))
+    if (std::atomic_load(&ctx->diagnostics.error_count))
         return macho_link_finish(ctx, inputs, 1);
 
     /* read inputs */
@@ -1117,7 +1115,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         if (got != o->size || !macho_object_read(ctx, o))
             macho_error_report(ctx, "%s: cannot read", input);
     }
-    if (atomic_load(&ctx->diagnostics.error_count))
+    if (std::atomic_load(&ctx->diagnostics.error_count))
         return macho_link_finish(ctx, inputs, 1);
 
     /* output sections: __text and __stubs first in __TEXT, __got alone in __DATA_CONST */
@@ -1280,13 +1278,13 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     uint32_t gmain = macho_global_find_or_add(ctx, "_main", false);
     if (gmain == MACHO_NONE || ctx->globals[gmain].object == MACHO_NONE)
         macho_error_report(ctx, "undefined symbol: _main");
-    if (atomic_load(&ctx->diagnostics.error_count))
+    if (std::atomic_load(&ctx->diagnostics.error_count))
         return macho_link_finish(ctx, inputs, 1);
 
     /* scan relocations: stubs, GOT slots, pointer fixups (addresses come later) */
     /* (pass 0 needs no addresses except for fixups, which are redone after layout) */
     macho_relocations_process(ctx, 0, nullptr);
-    if (atomic_load(&ctx->diagnostics.error_count))
+    if (std::atomic_load(&ctx->diagnostics.error_count))
         return macho_link_finish(ctx, inputs, 1);
     ctx->output_sections[ctx->stubs_section].size = 12ull * ctx->stub_count;
     ctx->output_sections[ctx->got_section].size = 8ull * ctx->got_count;
@@ -1429,7 +1427,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
                 ctx, "pointer fixup target 0x%llx out of range",
                 static_cast<unsigned long long>(ctx->fixups[k].value));
     }
-    if (atomic_load(&ctx->diagnostics.error_count))
+    if (std::atomic_load(&ctx->diagnostics.error_count))
         return macho_link_finish(ctx, inputs, 1);
 
     /* ---- __LINKEDIT ---- */
@@ -1986,7 +1984,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     free(order);
     free(syms);
     free(sorted);
-    if (atomic_load(&ctx->diagnostics.error_count)) {
+    if (std::atomic_load(&ctx->diagnostics.error_count)) {
         free(img);
         return macho_link_finish(ctx, inputs, 1);
     }

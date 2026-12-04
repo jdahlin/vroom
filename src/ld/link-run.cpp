@@ -11,7 +11,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
 {
     ld::thread_count = ld::parallel_default_width();
     ld::arguments_parse(ctx, argc, argv);
-    if (atomic_load(&ctx->diagnostics.error_count))
+    if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
     /* the standalone tool: the process is this link, so --threads is the budget
 	   (inside vccd the server's budget stays, and nthreads only caps the width) */
@@ -29,7 +29,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
 
     ld::inputs_load(ctx);
     ld::phase_time_report(ctx, "map+parse inputs");
-    if (atomic_load(&ctx->diagnostics.error_count))
+    if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
     if (!ctx->inputs.x86 && ctx->inputs.objects.n &&
         (ctx->options.pie || ctx->dso.dsos.n)) {
@@ -55,7 +55,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
         if (!b)
             return 1;
         ld::script_parse(ctx, reinterpret_cast<const char *>(b), n);
-        if (atomic_load(&ctx->diagnostics.error_count))
+        if (std::atomic_load(&ctx->diagnostics.error_count))
             return 1;
     }
     ld::input_sections_alloc(ctx, 0);
@@ -65,7 +65,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     ld::parallel_for(ctx->inputs.objects.n, ld::object_symbols_resolve, ctx);
     ld::parallel_for(ctx->inputs.objects.n, ld::duplicate_symbols_check, ctx);
     ld::phase_time_report(ctx, "resolve symbols");
-    if (atomic_load(&ctx->diagnostics.error_count))
+    if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
     if (ctx->options.relocatable)
         return ld::relocatable_link(ctx);
@@ -122,7 +122,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     ld::phase_time_report(ctx, "assign sections");
     ld::merges_finalize(ctx);
     ld::phase_time_report(ctx, "merge sections");
-    if (atomic_load(&ctx->diagnostics.error_count))
+    if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
 
     ld::symbol_assignments_process(ctx);
@@ -130,7 +130,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     if (ctx->output.got_section != LD_NONE)
         for (auto object : ctx->inputs.objects)
             if (object->file_bytes && object->first_global_index)
-                object->local_needs_got = static_cast<_Atomic(uint8_t) *>(
+                object->local_needs_got = static_cast<std::atomic<uint8_t> *>(
                     calloc(object->first_global_index, 1));
     void (*selected)(void *, size_t);
     if (ctx->inputs.x86) {
@@ -144,7 +144,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
 	 * file (lld postScanRelocations) */
     for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
         uint32_t g = ctx->symbols.order.v[i];
-        if (atomic_load(&ctx->symbols.globals[g].needs_got)) {
+        if (std::atomic_load(&ctx->symbols.globals[g].needs_got)) {
             ctx->symbols.globals[g].got_index = ctx->output.got_symbols.n;
             VVEC_PUSH(ctx->output.got_symbols, g, ld::region_alloc);
             if (ctx->relocations.pic && ctx->output.got_section != LD_NONE &&
@@ -218,7 +218,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     }
     ld::dynamic_sections_build(ctx);
     ld::phase_time_report(ctx, "scan relocations");
-    if (atomic_load(&ctx->diagnostics.error_count))
+    if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
 
     /* room for thunk sections without moving isecs */
@@ -275,7 +275,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     for (uint32_t i = 0; i < ctx->script.assert_failures.n; i++)
         ld::error_report(ctx, "%s", ctx->script.assert_failures.v[i]);
     ld::phase_time_report(ctx, "layout");
-    if (atomic_load(&ctx->diagnostics.error_count))
+    if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
 
     /* drop empty thunk sections (none are kept by construction) */
@@ -378,7 +378,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     ld::synthetic_sections_write(ctx);
     ld::headers_write(ctx);
     ld::phase_time_report(ctx, "symtab, headers");
-    if (atomic_load(&ctx->diagnostics.error_count)) {
+    if (std::atomic_load(&ctx->diagnostics.error_count)) {
         ld::output_image_discard(ctx);
         return 1;
     }
@@ -403,7 +403,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
                 ld::region_unmap(dso->buf, dso->size);
     ld::global_table_free(ctx);
     common::string_index_free(&ctx->dyn.xstr_index);
-    if (rc || atomic_load(&ctx->diagnostics.error_count)) {
+    if (rc || std::atomic_load(&ctx->diagnostics.error_count)) {
         return 1;
     } else {
         return 0;

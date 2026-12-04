@@ -17,7 +17,7 @@ struct RegionBlock {
 static ld::RegionBlock *region_blocks; /* all blocks, freed after the link */
 static pthread_mutex_t region_blocks_lock = PTHREAD_MUTEX_INITIALIZER;
 static __thread uint8_t *region_current, *region_end;
-static _Atomic unsigned
+static std::atomic<unsigned>
     region_generation; /* bumped when all arenas are freed */
 static __thread unsigned region_thread_generation;
 
@@ -50,7 +50,8 @@ VPRIV void *region_alloc(size_t n)
 
     n = (n + 15) & ~static_cast<size_t>(15);
     if (ld::region_thread_generation !=
-        atomic_load_explicit(&ld::region_generation, memory_order_relaxed)) {
+        std::atomic_load_explicit(&ld::region_generation,
+                                  std::memory_order_relaxed)) {
         ld::region_current = ld::region_end = nullptr;
         ld::region_thread_generation = ld::region_generation;
     }
@@ -88,7 +89,7 @@ VPRIV void regions_free(void)
         ld::region_unmap(b, b->size);
     }
     ld::region_blocks = nullptr;
-    atomic_fetch_add(&ld::region_generation, 1);
+    std::atomic_fetch_add(&ld::region_generation, 1);
 }
 VPRIV char *region_string_duplicate(const char *s)
 {

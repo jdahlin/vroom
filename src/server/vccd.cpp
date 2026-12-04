@@ -295,7 +295,7 @@ listening:
         for (;;) {
             int c;
 
-            if (atomic_load(&vccd::generation_restart_pending))
+            if (std::atomic_load(&vccd::generation_restart_pending))
                 break; /* (parks at the loop's top) */
             c = accept(ls, nullptr, nullptr);
 

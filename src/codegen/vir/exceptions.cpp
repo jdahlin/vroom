@@ -15,6 +15,7 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
+#include "common/vector.h"
 
 /* at the start of a function's build: nothing kept from the last one */
 VPRIV void virbuild_eh_function_begin(codegen_context *e)

@@ -122,7 +122,7 @@ VPRIV void final_addresses_compute(ld::Context *ctx)
             static_cast<size_t>(ctx->inputs.sections.n) * sizeof(uint64_t)));
     ld::parallel_for(ctx->inputs.sections.n,
                      ld::input_section_final_address_set, ctx);
-    ld::parallel_for(atomic_load(&ctx->symbols.count),
+    ld::parallel_for(std::atomic_load(&ctx->symbols.count),
                      ld::global_symbol_final_address_set, ctx);
 }
 

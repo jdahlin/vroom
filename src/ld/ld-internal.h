@@ -49,7 +49,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include <stdarg.h>
-#include <stdatomic.h>
+#include <atomic>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -123,7 +123,7 @@ struct Object {
     const char *section_name_table;
     uint32_t first_input_section; /* ISec id of section 0 */
     uint32_t *global_slots;       /* global slot of sym[firstg + i] */
-    _Atomic uint8_t *
+    std::atomic<uint8_t> *
         local_needs_got; /* local k needs a .got slot (only when there is a .got) */
     uint32_t *local_got_index; /* its slot */
     uint32_t index;
@@ -277,16 +277,17 @@ enum {
 };
 
 struct GlobalSymbol {
-    _Atomic uint64_t
+    std::atomic<uint64_t>
         definition; /* best definition: rank<<62 | obj<<32 | symidx (rank: 0 strong, 1 common, 2 weak) */
-    _Atomic uint64_t
+    std::atomic<uint64_t>
         first_occurrence; /* first occurrence, for symbol table order */
-    _Atomic uint8_t
+    std::atomic<uint8_t>
         visibility_rank; /* min visibility (rank, see ld_visibility_rank()) */
     uint8_t state, type, binding, visibility, hidden_by_script;
     uint8_t demoted, provide_is_live, defined_by_script, duplicate, common;
-    _Atomic uint8_t strong_reference; /* some non-weak undefined reference */
-    uint32_t object;                  /* defining object, LD_NONE for script */
+    std::atomic<uint8_t>
+        strong_reference; /* some non-weak undefined reference */
+    uint32_t object;      /* defining object, LD_NONE for script */
     uint32_t symbol_index;
     uint32_t
         input_section; /* LD_SYMBOL_STATE_OBJECT: ISec id or LD_NONE (absolute) */
@@ -299,12 +300,12 @@ struct GlobalSymbol {
     uint64_t final_address; /* after layout: ld_global_symbol_address() */
     bool is_absolute,
         is_undefined; /* ld_global_symbol_is_absolute(); undefined or demoted */
-    _Atomic uint8_t needs_got; /* some GOT relocation names it */
-    uint32_t got_index;        /* its .got slot */
-    uint16_t version;          /* VERSION index: 0 local, 1 global, 2.. named */
-    uint32_t dynamic_index;    /* index in .dynsym, 0 if not exported */
+    std::atomic<uint8_t> needs_got; /* some GOT relocation names it */
+    uint32_t got_index;             /* its .got slot */
+    uint16_t version;       /* VERSION index: 0 local, 1 global, 2.. named */
+    uint32_t dynamic_index; /* index in .dynsym, 0 if not exported */
     uint32_t dso1, dsym, pltidx;
-    _Atomic uint8_t needplt, needcopy, canon;
+    std::atomic<uint8_t> needplt, needcopy, canon;
 };
 
 /* ---- the parsed linker script: expressions, input section descriptions, output sections, PHDRS, VERSION nodes and symbol assignments ---- */
@@ -529,7 +530,7 @@ struct RelocatableSection {
 /* the relocation scan, thunks and the final addresses relocations read */
 struct Relocations {
     bool pic; /* -shared or -pie: absolute relocations become RELATIVE */
-    _Atomic bool
+    std::atomic<bool>
         got_seen; /* some relocation needs a .got slot (the GOT probe) */
     uint64_t *
         final_section_addresses; /* ld_input_section_address(s, 0), or UINT64_MAX: take ld_relocation_target_find */
@@ -616,7 +617,7 @@ struct Dynamic {
 /* the objects, their sections and the merge sets, and the loading passes */
 struct Inputs {
     bool x86; /* the inputs are x86-64 (arch/x64/ld/relocation.cpp) */
-    _Atomic uint16_t
+    std::atomic<uint16_t>
         machine; /* e_machine of the first object loaded (ld_object_parse) */
     VVEC(ld::Object *) objects;
     VVEC(ld::InputSection) sections;
@@ -633,13 +634,13 @@ struct Inputs {
 
 /* the global symbol table and the symbols the script and the stub pass make */
 struct Symbols {
-    _Atomic(const char *) *slot_names; /* per slot */
-    _Atomic uint64_t
+    std::atomic<const char *> *slot_names; /* per slot */
+    std::atomic<uint64_t>
         *slot_words; /* per slot: hash << 32 | id + 1, 0 until published */
     uint32_t slot_mask;
     const char **names;        /* per id */
     ld::GlobalSymbol *globals; /* per id */
-    _Atomic uint32_t count;
+    std::atomic<uint32_t> count;
     VVEC(uint32_t) order; /* ids in symbol table order */
     uint64_t script_order;
     VVEC(uint32_t)
@@ -794,8 +795,8 @@ VPRIV int parallel_default_width(void);
 /* global-symbols.c */
 VPRIV uint32_t visibility_rank(uint8_t v);
 VPRIV uint8_t visibility_from_rank(uint32_t r);
-VPRIV void atomic_u64_min(_Atomic uint64_t *p, uint64_t v);
-VPRIV void atomic_u8_min(_Atomic uint8_t *p, uint8_t v);
+VPRIV void atomic_u64_min(std::atomic<uint64_t> *p, uint64_t v);
+VPRIV void atomic_u8_min(std::atomic<uint8_t> *p, uint8_t v);
 } // namespace ld
 #include "dyn-api.h"
 namespace ld
@@ -1081,15 +1082,15 @@ static inline uint32_t name_hash(const char *s, size_t n)
     return static_cast<uint32_t>(common::digest_xxh3(s, n));
 }
 
-static inline uint64_t key_load(_Atomic uint64_t *p)
+static inline uint64_t key_load(std::atomic<uint64_t> *p)
 {
-    return ~atomic_load_explicit(p, memory_order_relaxed);
+    return ~std::atomic_load_explicit(p, std::memory_order_relaxed);
 }
 
-static inline uint32_t visibility_load(_Atomic uint8_t *p)
+static inline uint32_t visibility_load(std::atomic<uint8_t> *p)
 {
-    uint32_t r =
-        static_cast<uint8_t>(~atomic_load_explicit(p, memory_order_relaxed));
+    uint32_t r = static_cast<uint8_t>(
+        ~std::atomic_load_explicit(p, std::memory_order_relaxed));
     if (r > 3) {
         return 3;
     } else {

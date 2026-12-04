@@ -51,7 +51,7 @@ void diagnostic_report(ld::Diagnostics *d, const char *kind, const char *fmt,
                        va_list ap)
 {
     if (!strcmp(kind, "error")) {
-        int n = atomic_fetch_add(&d->error_count, 1);
+        int n = std::atomic_fetch_add(&d->error_count, 1);
         if (d->error_limit && n >= d->error_limit) {
             if (n == d->error_limit && d->limit_is_announced) {
                 VLOCK(ld::diagnostics_lock);

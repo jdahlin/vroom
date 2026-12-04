@@ -31,18 +31,18 @@ VPRIV uint8_t visibility_from_rank(uint32_t r)
  * Slots live in zeroed mmap memory, so "unset" must be 0: keys are stored
  * complemented and combined with atomic max, which is a min on the key.
  */
-VPRIV void atomic_u64_min(_Atomic uint64_t *p, uint64_t v)
+VPRIV void atomic_u64_min(std::atomic<uint64_t> *p, uint64_t v)
 {
     v = ~v;
-    uint64_t cur = atomic_load_explicit(p, memory_order_relaxed);
-    while (v > cur && !atomic_compare_exchange_weak(p, &cur, v))
+    uint64_t cur = std::atomic_load_explicit(p, std::memory_order_relaxed);
+    while (v > cur && !std::atomic_compare_exchange_weak(p, &cur, v))
         ;
 }
-VPRIV void atomic_u8_min(_Atomic uint8_t *p, uint8_t v)
+VPRIV void atomic_u8_min(std::atomic<uint8_t> *p, uint8_t v)
 {
     v = static_cast<uint8_t>(~v);
-    uint8_t cur = atomic_load_explicit(p, memory_order_relaxed);
-    while (v > cur && !atomic_compare_exchange_weak(p, &cur, v))
+    uint8_t cur = std::atomic_load_explicit(p, std::memory_order_relaxed);
+    while (v > cur && !std::atomic_compare_exchange_weak(p, &cur, v))
         ;
 }
 
@@ -59,29 +59,30 @@ VPRIV uint32_t global_name_intern(ld::Context *ctx, const char *name)
     uint32_t h = ld::name_hash(name, n);
     for (uint32_t i = h & ctx->symbols.slot_mask;;
          i = (i + 1) & ctx->symbols.slot_mask) {
-        const char *cur = atomic_load_explicit(&ctx->symbols.slot_names[i],
-                                               memory_order_acquire);
+        const char *cur = std::atomic_load_explicit(&ctx->symbols.slot_names[i],
+                                                    std::memory_order_acquire);
         if (!cur) {
-            if (atomic_compare_exchange_strong(&ctx->symbols.slot_names[i],
-                                               &cur, name)) {
-                uint32_t d = atomic_fetch_add_explicit(&ctx->symbols.count, 1,
-                                                       memory_order_relaxed);
+            if (std::atomic_compare_exchange_strong(&ctx->symbols.slot_names[i],
+                                                    &cur, name)) {
+                uint32_t d = std::atomic_fetch_add_explicit(
+                    &ctx->symbols.count, 1, std::memory_order_relaxed);
                 ctx->symbols.names[d] = name;
-                atomic_store_explicit(&ctx->symbols.slot_words[i],
-                                      static_cast<uint64_t>(h) << 32 | (d + 1),
-                                      memory_order_release);
+                std::atomic_store_explicit(&ctx->symbols.slot_words[i],
+                                           static_cast<uint64_t>(h) << 32 |
+                                               (d + 1),
+                                           std::memory_order_release);
                 return d;
             }
         }
-        uint64_t w = atomic_load_explicit(&ctx->symbols.slot_words[i],
-                                          memory_order_acquire);
+        uint64_t w = std::atomic_load_explicit(&ctx->symbols.slot_words[i],
+                                               std::memory_order_acquire);
         if (w && static_cast<uint32_t>(w >> 32) != h)
             continue;
         if (cur == name || !strcmp(cur, name)) {
             while (!w) {
                 sched_yield();
-                w = atomic_load_explicit(&ctx->symbols.slot_words[i],
-                                         memory_order_acquire);
+                w = std::atomic_load_explicit(&ctx->symbols.slot_words[i],
+                                              std::memory_order_acquire);
             }
             return static_cast<uint32_t>(w) - 1;
         }
@@ -93,10 +94,10 @@ VPRIV uint32_t global_name_find(ld::Context *ctx, const char *name)
     uint32_t h = ld::name_hash(name, n);
     for (uint32_t i = h & ctx->symbols.slot_mask;;
          i = (i + 1) & ctx->symbols.slot_mask) {
-        const char *cur = atomic_load(&ctx->symbols.slot_names[i]);
+        const char *cur = std::atomic_load(&ctx->symbols.slot_names[i]);
         if (!cur)
             return LD_NONE;
-        uint64_t w = atomic_load(&ctx->symbols.slot_words[i]);
+        uint64_t w = std::atomic_load(&ctx->symbols.slot_words[i]);
         if (static_cast<uint32_t>(w >> 32) == h && !strcmp(cur, name))
             return static_cast<uint32_t>(w) - 1;
     }

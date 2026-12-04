@@ -540,11 +540,11 @@ static port::JobRegionPool codegen_round_pool = VJOB_REGION_POOL_INIT(20);
  * in its own discard COMDAT as clang writes them (every TU that needs one has its copy; the linker
  * keeps one); the MinGW runtime's pseudo-relocations fix one up when NAME lives in a DLL.
  */
-static void win64_tail(cc::Context *c, common::tbuf *b, _Atomic uint8_t *refptr,
-                       bool stack_guard)
+static void win64_tail(cc::Context *c, common::tbuf *b,
+                       std::atomic<uint8_t> *refptr, bool stack_guard)
 {
     for (uint32_t s = 0; refptr && s < c->nsym; s++)
-        if (atomic_load_explicit(&refptr[s], memory_order_relaxed)) {
+        if (std::atomic_load_explicit(&refptr[s], std::memory_order_relaxed)) {
             common::vtext_string_append(b, "\t.section\t.rdata$.refptr.");
             codegen_symbol_name_append(c, b, s);
             common::vtext_string_append(b, ",\"dr\",discard,.refptr.");
@@ -567,9 +567,10 @@ static void win64_tail(cc::Context *c, common::tbuf *b, _Atomic uint8_t *refptr,
 
     if (stack_guard &&
         !(g && refptr &&
-          atomic_load_explicit(
+          std::atomic_load_explicit(
               &refptr[g],
-              memory_order_relaxed))) /* (-fstack-protector: libssp's variable, extern data as clang reaches it; once, if the TU names it too) */
+              std::
+                  memory_order_relaxed))) /* (-fstack-protector: libssp's variable, extern data as clang reaches it; once, if the TU names it too) */
         common::vtext_string_append(
             b, "\t.section\t.rdata$.refptr.__stack_chk_guard,"
                "\"dr\",discard,.refptr.__stack_chk_guard\n"
@@ -598,15 +599,15 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                     *xr[64];
 
     memset(&E, 0, sizeof(E));
-    static _Atomic uint64_t codegen_round_serial;
-    E.borrow_serial = atomic_fetch_add(&codegen_round_serial, 1) + 1;
+    static std::atomic<uint64_t> codegen_round_serial;
+    E.borrow_serial = std::atomic_fetch_add(&codegen_round_serial, 1) + 1;
     E.compile_context = c;
     E.options = o;
     E.inline_everywhere = mf;
     E.previous_keep = K;
-    E.claimed = static_cast<_Atomic(uint8_t) *>(
+    E.claimed = static_cast<std::atomic<uint8_t> *>(
         port::job_region_acquire(&er[0], c->nsym + 64, "emit.claimed"));
-    E.symbol_referenced = static_cast<_Atomic(uint8_t) *>(
+    E.symbol_referenced = static_cast<std::atomic<uint8_t> *>(
         port::job_region_acquire(&er[1], c->nsym + 64, "emit.extref"));
     E.refptr = CODEGEN_IS_WIN64(c)
                    ? static_cast<__typeof__(E.refptr)>(calloc(c->nsym + 64, 1))
@@ -615,7 +616,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         port::job_region_acquire(&er[2], c->nsym + 64, "emit.sflags"));
     E.float_facts = static_cast<uint8_t *>(
         port::job_region_acquire(&er[14], c->nsym + 64, "emit.ffacts"));
-    E.strings_done = static_cast<_Atomic(uint8_t) *>(
+    E.strings_done = static_cast<std::atomic<uint8_t> *>(
         port::job_region_acquire(&er[3], c->nstr + 64, "emit.strdone"));
     E.node_flags = static_cast<uint8_t *>(
         port::job_region_acquire(&er[4], c->nnode + 64, "emit.nflags"));
@@ -637,7 +638,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     pthread_mutex_init(&E.chunk_mutex, nullptr);
     pthread_mutex_init(&E.diagnostic_mutex, nullptr);
     pthread_mutex_init(&E.debug_mutex, nullptr);
-    E.walked = static_cast<_Atomic(uint8_t) *>(
+    E.walked = static_cast<std::atomic<uint8_t> *>(
         port::job_region_acquire(&er[9], c->nsym + 64, "emit.walked"));
     E.function_node_counts = static_cast<uint16_t *>(port::job_region_acquire(
         &er[10], (c->nsym + 64) * sizeof(uint16_t), "emit.fnsize"));
@@ -936,8 +937,8 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             wasm_tail(c, &tail, E.claimed);
         else if (CODEGEN_IS_WIN64(c))
             win64_tail(c, &tail, E.refptr,
-                       atomic_load_explicit(&E.stack_guard_refptr,
-                                            memory_order_relaxed));
+                       std::atomic_load_explicit(&E.stack_guard_refptr,
+                                                 std::memory_order_relaxed));
         else {
             /* exceptions: the word holding the personality routine's address, the operand of
                .cfi_personality 155 (arch/x64/codegen/print.cpp) */
@@ -1124,7 +1125,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
  * VCC_EMIT_REPEAT=N: generate N times over the same AST (profiling), write once.
  * A round that marks functions for inlining (need_fold) is generated again.
  */
-extern _Atomic unsigned long long driver_emit_nanoseconds;
+extern std::atomic<unsigned long long> driver_emit_nanoseconds;
 
 int codegen_unit_emit(cc::Context *c, const cc::Options *o)
 {

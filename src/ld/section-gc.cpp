@@ -87,8 +87,8 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
        nothing in the executable calls but glibc's own calls reach), and in an
        executable one that a shared object's undefined symbol names */
     bool export_all = ctx->options.shared || ctx->options.export_dynamic;
-    for (uint32_t g = 0; export_all && g < atomic_load(&ctx->symbols.count);
-         g++)
+    for (uint32_t g = 0;
+         export_all && g < std::atomic_load(&ctx->symbols.count); g++)
         if (ctx->symbols.globals[g].state == ld::LD_SYMBOL_STATE_OBJECT &&
             (ctx->symbols.globals[g].visibility == ld::STV_DEFAULT ||
              ctx->symbols.globals[g].visibility == ld::STV_PROTECTED))

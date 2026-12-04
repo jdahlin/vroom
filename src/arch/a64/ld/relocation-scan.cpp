@@ -125,10 +125,10 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
         case ld::R_AARCH64_ADR_GOT_PAGE:
         case ld::R_AARCH64_LD64_GOT_LO12_NC:
             if (symi < o->first_global_index)
-                atomic_store_explicit(&o->local_needs_got[symi], 1,
-                                      memory_order_relaxed);
+                std::atomic_store_explicit(&o->local_needs_got[symi], 1,
+                                           std::memory_order_relaxed);
             else
-                atomic_store(
+                std::atomic_store(
                     &ctx->symbols
                          .globals[o->global_slots[symi - o->first_global_index]]
                          .needs_got,

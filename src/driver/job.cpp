@@ -572,9 +572,9 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
                 "vpp: %.1f ms, %zu bytes out; include candidates %lu, %lu "
                 "ruled out by the directory cache (%lu dirs probed)\n",
                 (driver::clock_seconds() - job->start_time) * 1e3, o.length,
-                atomic_load(&pp::include_lookup_count),
-                atomic_load(&pp::include_guard_skip_count),
-                atomic_load(&pp::directory_probe_count));
+                std::atomic_load(&pp::include_lookup_count),
+                std::atomic_load(&pp::include_guard_skip_count),
+                std::atomic_load(&pp::directory_probe_count));
     }
     if (pp::error_count(p)) {
         /* clang: -E to stdout still prints the text; with -o it writes no file */

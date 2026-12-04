@@ -1,5 +1,5 @@
 /* vcc front end: VCC_DRCOV, coverage of a per-region declaration replay */
-#include <stdatomic.h>
+#include <atomic>
 
 #include "cc-internal.h"
 #include "common/span.h"
@@ -21,7 +21,7 @@ CC_PRIVATE bool replay_coverage_is_active(void)
     return cc::replay_coverage_on;
 }
 
-static _Atomic uint64_t replay_coverage_tokens, replay_coverage_hits,
+static std::atomic<uint64_t> replay_coverage_tokens, replay_coverage_hits,
     replay_coverage_hit_tokens, replay_coverage_ok, replay_coverage_ok_tokens,
     replay_coverage_ok_top_level, replay_coverage_end_bad,
     replay_coverage_start_bad, replay_coverage_declarations;
@@ -75,16 +75,16 @@ CC_PRIVATE void replay_coverage_finish(cc::Context *c)
         else
             sb += len;
     }
-    atomic_fetch_add(&cc::replay_coverage_tokens, pp::token_count(c->p));
-    atomic_fetch_add(&cc::replay_coverage_hits, n);
-    atomic_fetch_add(&cc::replay_coverage_hit_tokens, htok);
-    atomic_fetch_add(&cc::replay_coverage_ok, ok);
-    atomic_fetch_add(&cc::replay_coverage_ok_tokens, oktok);
-    atomic_fetch_add(&cc::replay_coverage_ok_top_level, oktop);
-    atomic_fetch_add(&cc::replay_coverage_end_bad, eb);
-    atomic_fetch_add(&cc::replay_coverage_start_bad, sb);
-    atomic_fetch_add(&cc::replay_coverage_declarations,
-                     pp::skipped_token_count(c->p));
+    std::atomic_fetch_add(&cc::replay_coverage_tokens, pp::token_count(c->p));
+    std::atomic_fetch_add(&cc::replay_coverage_hits, n);
+    std::atomic_fetch_add(&cc::replay_coverage_hit_tokens, htok);
+    std::atomic_fetch_add(&cc::replay_coverage_ok, ok);
+    std::atomic_fetch_add(&cc::replay_coverage_ok_tokens, oktok);
+    std::atomic_fetch_add(&cc::replay_coverage_ok_top_level, oktop);
+    std::atomic_fetch_add(&cc::replay_coverage_end_bad, eb);
+    std::atomic_fetch_add(&cc::replay_coverage_start_bad, sb);
+    std::atomic_fetch_add(&cc::replay_coverage_declarations,
+                          pp::skipped_token_count(c->p));
     free(c->drb);
     c->drb = nullptr;
 }

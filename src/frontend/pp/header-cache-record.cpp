@@ -394,8 +394,8 @@ VPRIV void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k)
     L->ndirs = 0;
     L->nfile = static_cast<uint32_t>(p->file_context_count -
                                      1); /* before the region's file */
-    atomic_fetch_add_explicit(&pp::header_cache_statistics.miss, 1,
-                              memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&pp::header_cache_statistics.miss, 1,
+                                   std::memory_order_relaxed);
 }
 
 } // namespace pp

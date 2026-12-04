@@ -337,9 +337,11 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
         switch (type) {
         case R_X86_64_PLT32:
             if (func || s->type == ld::STT_NOTYPE)
-                atomic_store_explicit(&s->needplt, 1, memory_order_relaxed);
+                std::atomic_store_explicit(&s->needplt, 1,
+                                           std::memory_order_relaxed);
             else
-                atomic_store_explicit(&s->needcopy, 1, memory_order_relaxed);
+                std::atomic_store_explicit(&s->needcopy, 1,
+                                           std::memory_order_relaxed);
             return 0;
         case R_X86_64_64:
             if (wr)
@@ -354,10 +356,13 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
         case R_X86_64_8:
         case R_X86_64_PC8:
             if (func) {
-                atomic_store_explicit(&s->needplt, 1, memory_order_relaxed);
-                atomic_store_explicit(&s->canon, 1, memory_order_relaxed);
+                std::atomic_store_explicit(&s->needplt, 1,
+                                           std::memory_order_relaxed);
+                std::atomic_store_explicit(&s->canon, 1,
+                                           std::memory_order_relaxed);
             } else
-                atomic_store_explicit(&s->needcopy, 1, memory_order_relaxed);
+                std::atomic_store_explicit(&s->needcopy, 1,
+                                           std::memory_order_relaxed);
             return 0;
         case R_X86_64_GOTTPOFF:
         case R_X86_64_TLSGD:
@@ -500,7 +505,7 @@ VPRIV void dyn_localize(ld::Context *ctx)
 {
     if (!ctx->dyn.dynexe)
         return;
-    uint32_t ng = atomic_load(&ctx->symbols.count);
+    uint32_t ng = std::atomic_load(&ctx->symbols.count);
     uint64_t coff = 0;
     uint32_t calign = 1;
 
@@ -572,7 +577,7 @@ VPRIV void dyn_localize(ld::Context *ctx)
                     if (h == LD_NONE) {
                         h = ld::global_name_intern(ctx, an);
                         VVEC_PUSH(ctx->symbols.order, h, ld::region_alloc);
-                        ng = atomic_load(&ctx->symbols.count);
+                        ng = std::atomic_load(&ctx->symbols.count);
                     }
                     ld::GlobalSymbol *q = &ctx->symbols.globals[h];
 
@@ -655,7 +660,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
 {
     if (!ctx->dyn.dynexe)
         return;
-    uint32_t ng = atomic_load(&ctx->symbols.count);
+    uint32_t ng = std::atomic_load(&ctx->symbols.count);
 
     /* exported definitions: -E, or named by a shared object's undefined symbol */
     ctx->dyn.xexport = static_cast<uint8_t *>(ld::region_alloc(ng + 1));
@@ -731,7 +736,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     ctx->dyn.needed.n = 0;
     for (uint32_t d = 0; d < ctx->dso.dsos.n; d++)
         if (!ctx->dso.dsos.v[d]->as_needed ||
-            atomic_load(&ctx->dso.dsos.v[d]->used))
+            std::atomic_load(&ctx->dso.dsos.v[d]->used))
             VVEC_PUSH(ctx->dyn.needed,
                       ld::xstr_add(ctx, ctx->dso.dsos.v[d]->soname),
                       ld::region_alloc);

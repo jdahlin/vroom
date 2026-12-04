@@ -67,7 +67,7 @@ VPRIV void output_mode_set(int fd)
 
 VPRIV bool output_temporary_name(char *t, size_t cap, const char *f)
 {
-    static _Atomic unsigned seq;
+    static std::atomic<unsigned> seq;
     struct stat st;
 
     /* /dev/null, a fifo, ...: written where it is, a rename would replace it */
@@ -76,7 +76,7 @@ VPRIV bool output_temporary_name(char *t, size_t cap, const char *f)
         return false;
     }
     snprintf(t, cap, "%s.vcc%d.%u.tmp", f, static_cast<int>(getpid()),
-             atomic_fetch_add(&seq, 1));
+             std::atomic_fetch_add(&seq, 1));
     return true;
 }
 
@@ -122,7 +122,7 @@ VPRIV int output_write(const char *cwd, const char *out, int outfd,
 }
 
 /* phase times over all -c jobs (ns): front end + codegen, assembler, finish + write */
-_Atomic unsigned long long compile_nanoseconds, emit_nanoseconds,
+std::atomic<unsigned long long> compile_nanoseconds, emit_nanoseconds,
     object_nanoseconds, object_bytes, tokens_taken, tokens_skipped;
 _Thread_local port::Perf phase_counters[driver::DRIVER_PHASE_COUNT];
 

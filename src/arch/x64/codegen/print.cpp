@@ -223,8 +223,8 @@ static void x64_stack_guard_append(codegen_context *e, common::tbuf *b)
         common::vtext_string_append(b,
                                     "\tmovq\t.refptr.__stack_chk_guard(%rip), "
                                     "%r11\n\tmovq\t(%r11), %r11\n");
-        atomic_store_explicit(&e->unit->stack_guard_refptr, 1,
-                              memory_order_relaxed);
+        std::atomic_store_explicit(&e->unit->stack_guard_refptr, 1,
+                                   std::memory_order_relaxed);
     } else if (o->sp_sym)
         common::vtext_format_append(b, "\tmovq\t%%%s:%s(%%rip), %%r11\n",
                                     o->sp_gs ? "gs" : "fs", o->sp_sym);
@@ -532,8 +532,10 @@ static void x64w_indirect(codegen_context *e, common::tbuf *b,
     } else {
         common::vtext_string_append(b, ".refptr.");
         if (e->unit->refptr &&
-            !atomic_load_explicit(&e->unit->refptr[s], memory_order_relaxed))
-            atomic_store_explicit(&e->unit->refptr[s], 1, memory_order_relaxed);
+            !std::atomic_load_explicit(&e->unit->refptr[s],
+                                       std::memory_order_relaxed))
+            std::atomic_store_explicit(&e->unit->refptr[s], 1,
+                                       std::memory_order_relaxed);
     }
     codegen_reference_name_append(
         c, b, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, s));

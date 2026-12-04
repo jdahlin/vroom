@@ -14,13 +14,14 @@ namespace ld
  */
 VPRIV uint8_t *output_image_map(ld::Context *ctx, uint64_t size)
 {
-    static _Atomic uint32_t serial;
+    static std::atomic<uint32_t> serial;
     ctx->output.image_mapped = false;
     if (size && !ctx->options.relocatable) {
         size_t n = strlen(ctx->options.output_path) + 64;
         char *temporary = static_cast<char *>(ld::region_alloc(n));
         snprintf(temporary, n, "%s.vlink-tmp-%ld-%u", ctx->options.output_path,
-                 static_cast<long>(getpid()), atomic_fetch_add(&serial, 1) + 1);
+                 static_cast<long>(getpid()),
+                 std::atomic_fetch_add(&serial, 1) + 1);
         int fd = openat(ctx->options.directory_fd, temporary,
                         O_RDWR | O_CREAT | O_EXCL, 0777);
         if (fd >= 0) {

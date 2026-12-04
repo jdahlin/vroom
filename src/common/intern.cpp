@@ -16,7 +16,7 @@
  */
 #include "common/literal.h"
 #include "port/crc32c.h"
-#include <stdatomic.h>
+#include <atomic>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -50,14 +50,14 @@ const uint64_t intern_wmask[17][2] = {
 
 struct InternTable {
     uint32_t bits;
-    _Atomic uint64_t slot[];
+    std::atomic<uint64_t> slot[];
 };
 
-static _Atomic(common::InternTable *) table;
+static std::atomic<common::InternTable *> table;
 static pthread_mutex_t table_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint32_t table_used; /* slots in use (table_lock) */
 common::vident *intern_ents;
-static _Atomic uint32_t nent = 1; /* id 0 = none */
+static std::atomic<uint32_t> nent = 1; /* id 0 = none */
 
 /* mapped where touched (port/reserve.h): the records and spellings are
    written front to back */
@@ -154,7 +154,8 @@ static inline uint32_t probe(common::InternTable *t, const char *s, size_t len,
     uint32_t mask = (1u << t->bits) - 1;
 
     for (uint32_t i = hash >> (32 - t->bits);; i = (i + 1) & mask) {
-        uint64_t v = atomic_load_explicit(&t->slot[i], memory_order_acquire);
+        uint64_t v =
+            std::atomic_load_explicit(&t->slot[i], std::memory_order_acquire);
 
         if (!v) {
             *empty = i;
@@ -172,19 +173,21 @@ static void grow(common::InternTable *t)
         return;
     common::InternTable *n = table_new(t->bits + 1);
     uint32_t mask = (1u << n->bits) - 1;
-    uint32_t count = atomic_load_explicit(&nent, memory_order_relaxed);
+    uint32_t count =
+        std::atomic_load_explicit(&nent, std::memory_order_relaxed);
 
     for (uint32_t id = 1; id < count; id++) {
         uint32_t hash = common::intern_ents[id].hash;
         uint32_t i = hash >> (32 - n->bits);
-        while (atomic_load_explicit(&n->slot[i], memory_order_relaxed))
+        while (
+            std::atomic_load_explicit(&n->slot[i], std::memory_order_relaxed))
             i = (i + 1) & mask;
-        atomic_store_explicit(&n->slot[i],
-                              static_cast<uint64_t>(hash) << 32 | id,
-                              memory_order_relaxed);
+        std::atomic_store_explicit(&n->slot[i],
+                                   static_cast<uint64_t>(hash) << 32 | id,
+                                   std::memory_order_relaxed);
     }
     /* the old table is left to the lookups still probing it */
-    atomic_store_explicit(&table, n, memory_order_release);
+    std::atomic_store_explicit(&table, n, std::memory_order_release);
 }
 
 /* a miss: under the lock, looked up again and inserted */
@@ -195,20 +198,21 @@ static __attribute__((noinline)) uint32_t insert(const char *s, size_t len,
     uint32_t empty, id;
 
     pthread_mutex_lock(&table_lock);
-    common::InternTable *t = atomic_load_explicit(&table, memory_order_relaxed);
+    common::InternTable *t =
+        std::atomic_load_explicit(&table, std::memory_order_relaxed);
     id = probe(t, s, len, hash, w0, w1, &empty);
     if (!id) {
-        id = atomic_load_explicit(&nent, memory_order_relaxed);
+        id = std::atomic_load_explicit(&nent, std::memory_order_relaxed);
         if (id >= MAX_ENT) {
             pthread_mutex_unlock(&table_lock);
             common::intern_full();
         }
         common::intern_ents[id] =
             VCC_LITERAL(common::vident, s, (uint32_t)len, hash, w0, w1);
-        atomic_store_explicit(&nent, id + 1, memory_order_release);
-        atomic_store_explicit(&t->slot[empty],
-                              static_cast<uint64_t>(hash) << 32 | id,
-                              memory_order_release);
+        std::atomic_store_explicit(&nent, id + 1, std::memory_order_release);
+        std::atomic_store_explicit(&t->slot[empty],
+                                   static_cast<uint64_t>(hash) << 32 | id,
+                                   std::memory_order_release);
         if (++table_used * 2 > (1u << t->bits))
             grow(t);
     }
@@ -237,8 +241,9 @@ static
     uint32_t empty;
 
     common::intern_words(s, len, &w0, &w1);
-    uint32_t id = probe(atomic_load_explicit(&table, memory_order_acquire), s,
-                        len, hash, w0, w1, &empty);
+    uint32_t id =
+        probe(std::atomic_load_explicit(&table, std::memory_order_acquire), s,
+              len, hash, w0, w1, &empty);
     if (id)
         return id;
     return insert(s, len, hash, w0, w1);
@@ -256,12 +261,12 @@ uint32_t intern_find(const char *s, size_t len, uint32_t hash)
     uint32_t empty;
 
     common::intern_words(s, len, &w0, &w1);
-    return probe(atomic_load_explicit(&table, memory_order_acquire), s, len,
-                 hash, w0, w1, &empty);
+    return probe(std::atomic_load_explicit(&table, std::memory_order_acquire),
+                 s, len, hash, w0, w1, &empty);
 }
 
 /* bump allocator for copied spellings */
-static _Atomic size_t copy_used;
+static std::atomic<size_t> copy_used;
 static char *copy_buf;
 constexpr auto COPY_MAX = 256u << 20;
 
@@ -274,7 +279,7 @@ uint32_t intern_copy(const char *s, size_t len)
 
     if (id)
         return id;
-    off = atomic_fetch_add(&copy_used, (len + 16) & ~(size_t)7);
+    off = std::atomic_fetch_add(&copy_used, (len + 16) & ~(size_t)7);
     d = copy_buf + off;
 
     if (off + len + 16 > COPY_MAX)
@@ -296,7 +301,7 @@ uint32_t intern_cstr(const char *s)
 
 uint32_t intern_count(void)
 {
-    return atomic_load(&nent) - 1;
+    return std::atomic_load(&nent) - 1;
 }
 
 static const char *const
@@ -312,8 +317,8 @@ void intern_preset(const char *const *names, size_t n)
 static void init_once(void)
 {
     /* lazily backed: only touched pages cost anything */
-    atomic_store_explicit(&table, table_new(SLOT_BITS_FIRST),
-                          memory_order_release);
+    std::atomic_store_explicit(&table, table_new(SLOT_BITS_FIRST),
+                               std::memory_order_release);
     common::intern_ents = static_cast<common::vident *>(
         reserve(MAX_ENT * sizeof(*common::intern_ents)));
     copy_buf = static_cast<char *>(reserve(COPY_MAX));

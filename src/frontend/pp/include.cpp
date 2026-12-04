@@ -50,8 +50,8 @@ VPRIV char *string_copy(pp::Context *p, const char *s, size_t n)
     return d;
 }
 
-_Atomic unsigned long include_lookup_count;
-_Atomic unsigned long include_guard_skip_count; /* VPP_TIME */
+std::atomic<unsigned long> include_lookup_count;
+std::atomic<unsigned long> include_guard_skip_count; /* VPP_TIME */
 
 /*
  * The file at a candidate path, if any: misses in missing directories cost
@@ -63,19 +63,20 @@ _Atomic unsigned long include_guard_skip_count; /* VPP_TIME */
 static const lex::File *path_try_inner(const char *cwd, const char *path,
                                        size_t len)
 {
-    static _Atomic int off_ = -1;
-    int off = atomic_load_explicit(&off_, memory_order_relaxed);
+    static std::atomic<int> off_ = -1;
+    int off = std::atomic_load_explicit(&off_, std::memory_order_relaxed);
 
     if (off < 0)
-        atomic_store_explicit(&off_, off = getenv("VPP_NODIRCACHE") != nullptr,
-                              memory_order_relaxed);
-    atomic_fetch_add_explicit(&pp::include_lookup_count, 1,
-                              memory_order_relaxed);
+        std::atomic_store_explicit(&off_,
+                                   off = getenv("VPP_NODIRCACHE") != nullptr,
+                                   std::memory_order_relaxed);
+    std::atomic_fetch_add_explicit(&pp::include_lookup_count, 1,
+                                   std::memory_order_relaxed);
     const lex::File *f;
 
     if (!off && (!cwd || path[0] == '/') && !pp::directory_exists(path, len)) {
-        atomic_fetch_add_explicit(&pp::include_guard_skip_count, 1,
-                                  memory_order_relaxed);
+        std::atomic_fetch_add_explicit(&pp::include_guard_skip_count, 1,
+                                       std::memory_order_relaxed);
         return nullptr;
     }
     if (cwd && path[0] != '/') {
@@ -90,8 +91,8 @@ static const lex::File *path_try_inner(const char *cwd, const char *path,
         abs[cl + 1 + len] = 0;
         /* relative -I (meson): the same skip, on the joined path */
         if (!off && !pp::directory_exists(abs, cl + 1 + len)) {
-            atomic_fetch_add_explicit(&pp::include_guard_skip_count, 1,
-                                      memory_order_relaxed);
+            std::atomic_fetch_add_explicit(&pp::include_guard_skip_count, 1,
+                                           std::memory_order_relaxed);
             return nullptr;
         }
         return lex::file_get(abs, cl + 1 + len);
@@ -220,17 +221,17 @@ include_find_inner(pp::Context *p, const pp::pp_context *from, const char *name,
 }
 
 constexpr auto PP_INCLUDE_ANSWER_TABLE_BITS = 17;
-static _Atomic(pp::IncludeAnswer *)
+static std::atomic<pp::IncludeAnswer *>
     include_answer_table[1u << PP_INCLUDE_ANSWER_TABLE_BITS];
-static _Atomic uint32_t include_answer_count;
+static std::atomic<uint32_t> include_answer_count;
 
 /* a new build: forget every include answer (pp.h) */
 void include_cache_flush(void)
 {
     for (size_t i = 0; i < (1u << PP_INCLUDE_ANSWER_TABLE_BITS); i++)
-        atomic_store_explicit(&pp::include_answer_table[i], nullptr,
-                              memory_order_release);
-    atomic_store(&pp::include_answer_count, 0);
+        std::atomic_store_explicit(&pp::include_answer_table[i], nullptr,
+                                   std::memory_order_release);
+    std::atomic_store(&pp::include_answer_count, 0);
 }
 
 static inline bool include_answer_matches(const pp::IncludeAnswer *e,
@@ -398,7 +399,7 @@ include_find_at(pp::Context *p, const pp::pp_context *from, const char *name,
     size_t dl, kl, kp;
     int32_t mode;
     pp::IncludeAnswer *e, *old = nullptr;
-    _Atomic(pp::IncludeAnswer *) *stale = nullptr;
+    std::atomic<pp::IncludeAnswer *> *stale = nullptr;
     uint32_t ep;
     uint64_t h, w;
 
@@ -427,8 +428,8 @@ include_find_at(pp::Context *p, const pp::pp_context *from, const char *name,
     ep = lex::vcache_epoch();
     for (i = static_cast<uint32_t>(h >> (64 - PP_INCLUDE_ANSWER_TABLE_BITS));;
          i = (i + 1) & ((1u << PP_INCLUDE_ANSWER_TABLE_BITS) - 1)) {
-        e = atomic_load_explicit(&pp::include_answer_table[i],
-                                 memory_order_acquire);
+        e = std::atomic_load_explicit(&pp::include_answer_table[i],
+                                      std::memory_order_acquire);
         if (!e)
             break;
         if (pp::include_answer_matches(e, h, sig, fsig, mode, kb, kl)) {
@@ -442,7 +443,7 @@ include_find_at(pp::Context *p, const pp::pp_context *from, const char *name,
     f = pp::include_find_inner(p, from, name, nlen, angled, next, sdir, path,
                                &used);
     if (p->search_path_signatures[used] == PP_HEADER_CACHE_NONE ||
-        (!stale && atomic_fetch_add(&pp::include_answer_count, 1) >=
+        (!stale && std::atomic_fetch_add(&pp::include_answer_count, 1) >=
                        (3u << PP_INCLUDE_ANSWER_TABLE_BITS) / 4))
         goto done;
     {
@@ -466,17 +467,17 @@ include_find_at(pp::Context *p, const pp::pp_context *from, const char *name,
             memcpy((reinterpret_cast<char *>(m + 1)) + kp, *path, pl + 1);
             m->path = (reinterpret_cast<char *>(m + 1)) + kp;
         }
-        if (stale &&
-            atomic_compare_exchange_strong_explicit(
-                stale, &old, m, memory_order_acq_rel, memory_order_acquire)) {
+        if (stale && std::atomic_compare_exchange_strong_explicit(
+                         stale, &old, m, std::memory_order_acq_rel,
+                         std::memory_order_acquire)) {
             e = m;
             goto hit;
         }
         for (;; i = (i + 1) & ((1u << PP_INCLUDE_ANSWER_TABLE_BITS) - 1)) {
             e = nullptr;
-            if (atomic_compare_exchange_strong_explicit(
-                    &pp::include_answer_table[i], &e, m, memory_order_acq_rel,
-                    memory_order_acquire)) {
+            if (std::atomic_compare_exchange_strong_explicit(
+                    &pp::include_answer_table[i], &e, m,
+                    std::memory_order_acq_rel, std::memory_order_acquire)) {
                 e = m;
                 break;
             }
@@ -886,7 +887,7 @@ VPRIV void include_run(pp::Context *p, pp::pp_context *c, uint32_t b,
     pp::ptok t;
     const pp::IncludeAnswer *ie;
     /* "x" or <x> as written: the name is the site's, so is the answer while the options and directory are */
-    _Atomic(const pp::IncludeAnswer *) *site;
+    std::atomic<const pp::IncludeAnswer *> *site;
     if (b < e &&
         (c->lexed_tokens[b].kind == lex::LEX_TOKEN_STRING ||
          c->lexed_tokens[b].kind == lex::LEX_TOKEN_LESS) &&
@@ -910,7 +911,8 @@ VPRIV void include_run(pp::Context *p, pp::pp_context *c, uint32_t b,
                      c->lexed_tokens[i - 1].kind != lex::LEX_TOKEN_LESS))
             pp::directive_extra_token_warn(p, c, b - 1, i);
     }
-    if (site && (ie = atomic_load_explicit(site, memory_order_acquire))) {
+    if (site &&
+        (ie = std::atomic_load_explicit(site, std::memory_order_acquire))) {
         const char *fp;
         size_t dl;
         int32_t mode = pp::include_lookup_mode(
@@ -968,7 +970,7 @@ VPRIV void include_run(pp::Context *p, pp::pp_context *c, uint32_t b,
         return;
     }
     if (site && ie)
-        atomic_store_explicit(site, ie, memory_order_release);
+        std::atomic_store_explicit(site, ie, std::memory_order_release);
     pp::file_enter(p, f, path, sd);
 }
 

@@ -7,7 +7,7 @@
  *   bench/vccbuild.py task-test && build/linux/src/task-test
  */
 #include <pthread.h>
-#include <stdatomic.h>
+#include <atomic>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,9 +36,9 @@ static int failures;
 
 typedef struct counts {
 	size_t n;
-	_Atomic int *seen;
-	_Atomic int threads_seen[1024];
-	_Atomic int concurrent, max_concurrent;
+	std::atomic<int> *seen;
+	std::atomic<int> threads_seen[1024];
+	std::atomic<int> concurrent, max_concurrent;
 	unsigned spin;
 } counts;
 
@@ -52,14 +52,14 @@ static void spin(unsigned k)
 static void count_item(void *arg, size_t i)
 {
 	counts *c = (counts *)arg;
-	int now = atomic_fetch_add(&c->concurrent, 1) + 1, m;
+	int now = std::atomic_fetch_add(&c->concurrent, 1) + 1, m;
 
-	while ((m = atomic_load(&c->max_concurrent)) < now && !atomic_compare_exchange_weak(&c->max_concurrent, &m, now))
+	while ((m = std::atomic_load(&c->max_concurrent)) < now && !std::atomic_compare_exchange_weak(&c->max_concurrent, &m, now))
 		;
-	atomic_fetch_add(&c->seen[i], 1);
-	atomic_fetch_add(&c->threads_seen[port::task_worker_index() + 1], 1);
+	std::atomic_fetch_add(&c->seen[i], 1);
+	std::atomic_fetch_add(&c->threads_seen[port::task_worker_index() + 1], 1);
 	spin(c->spin);
-	atomic_fetch_sub(&c->concurrent, 1);
+	std::atomic_fetch_sub(&c->concurrent, 1);
 }
 
 static counts *counts_new(size_t n, unsigned spin_k)
@@ -67,7 +67,7 @@ static counts *counts_new(size_t n, unsigned spin_k)
 	counts *c = (counts *)calloc(1, sizeof(*c));
 
 	c->n = n;
-	c->seen = (_Atomic int *)calloc(n ? n : 1, sizeof(*c->seen));
+	c->seen = (std::atomic<int> *)calloc(n ? n : 1, sizeof(*c->seen));
 	c->spin = spin_k;
 	return c;
 }
@@ -75,8 +75,8 @@ static counts *counts_new(size_t n, unsigned spin_k)
 static void counts_check_once(counts *c)
 {
 	for (size_t i = 0; i < c->n; i++)
-		if (atomic_load(&c->seen[i]) != 1) {
-			fprintf(stderr, "task-test: index %zu of %zu run %d times\n", i, c->n, atomic_load(&c->seen[i]));
+		if (std::atomic_load(&c->seen[i]) != 1) {
+			fprintf(stderr, "task-test: index %zu of %zu run %d times\n", i, c->n, std::atomic_load(&c->seen[i]));
 			failures++;
 			return;
 		}
@@ -100,7 +100,7 @@ static void test_once(void)
 				port::task_parallel_for(c->n, width, count_item, c, flags);
 				counts_check_once(c);
 				if (width >= 1)
-					CHECK(atomic_load(&c->max_concurrent) <= width);
+					CHECK(std::atomic_load(&c->max_concurrent) <= width);
 				counts_free(c);
 			}
 }
@@ -115,21 +115,21 @@ static void test_limits(void)
 	c = counts_new(2000, 20000);
 	port::task_parallel_for(c->n, 8, count_item, c, 0);
 	counts_check_once(c);
-	CHECK(atomic_load(&c->max_concurrent) <= 3);
+	CHECK(std::atomic_load(&c->max_concurrent) <= 3);
 	counts_free(c);
 
 	port::task_budget_set(1);
 	c = counts_new(500, 2000);
 	port::task_parallel_for(c->n, 8, count_item, c, 0);
 	counts_check_once(c);
-	CHECK(atomic_load(&c->max_concurrent) == 1);
-	CHECK(atomic_load(&c->threads_seen[0]) == 500);	/* all on the caller */
+	CHECK(std::atomic_load(&c->max_concurrent) == 1);
+	CHECK(std::atomic_load(&c->threads_seen[0]) == 500);	/* all on the caller */
 	counts_free(c);
 
 	port::task_budget_set(4);
 	c = counts_new(500, 2000);
 	port::task_parallel_for(c->n, 1, count_item, c, 0);
-	CHECK(atomic_load(&c->max_concurrent) == 1);
+	CHECK(std::atomic_load(&c->max_concurrent) == 1);
 	counts_free(c);
 
 	/* scale up: more helpers once the budget allows */
@@ -137,8 +137,8 @@ static void test_limits(void)
 	c = counts_new(3000, 20000);
 	port::task_parallel_for(c->n, 0, count_item, c, 0);
 	counts_check_once(c);
-	CHECK(atomic_load(&c->max_concurrent) <= 6);
-	CHECK(atomic_load(&c->max_concurrent) >= 2);
+	CHECK(std::atomic_load(&c->max_concurrent) <= 6);
+	CHECK(std::atomic_load(&c->max_concurrent) >= 2);
 	counts_free(c);
 	CHECK(port::task_stats_get().running == 0);
 }
@@ -180,7 +180,7 @@ static void test_small_items(void)
 		CHECK(dw <= 3);
 		if (el < 30000) {
 			fast++;
-			CHECK(atomic_load(&c->threads_seen[0]) == 64);
+			CHECK(std::atomic_load(&c->threads_seen[0]) == 64);
 			CHECK(dw == 0);
 		}
 		counts_free(c);
@@ -194,7 +194,7 @@ static void test_small_items(void)
 /* ---- nesting: a loop inside an item, outer x inner indices once ---- */
 
 typedef struct nested {
-	_Atomic int seen[64][64];
+	std::atomic<int> seen[64][64];
 	int width;
 } nested;
 
@@ -207,7 +207,7 @@ static void inner_item(void *arg, size_t j)
 {
 	inner_arg *a = (inner_arg *)arg;
 
-	atomic_fetch_add(&a->n->seen[a->outer][j], 1);
+	std::atomic_fetch_add(&a->n->seen[a->outer][j], 1);
 	spin(2000);
 }
 
@@ -229,9 +229,9 @@ static void test_nested(void)
 		port::task_parallel_for(64, 0, outer_item, n, 0);
 		for (int i = 0; i < 64; i++)
 			for (int j = 0; j < 64; j++)
-				if (atomic_load(&n->seen[i][j]) != 1) {
+				if (std::atomic_load(&n->seen[i][j]) != 1) {
 					fprintf(stderr, "task-test: nested (%d,%d) at budget %d: %d\n", i, j, b,
-						atomic_load(&n->seen[i][j]));
+						std::atomic_load(&n->seen[i][j]));
 					failures++;
 					i = j = 64;
 				}
@@ -269,15 +269,15 @@ static void test_outside_threads(void)
 
 /* ---- jobs: FIFO start, budget, wait_idle, nested loops in jobs ---- */
 
-static _Atomic int job_order[400], job_next, job_concurrent, job_max;
+static std::atomic<int> job_order[400], job_next, job_concurrent, job_max;
 
 static void job_fn(void *arg)
 {
-	int k = (int)(intptr_t)arg, now = atomic_fetch_add(&job_concurrent, 1) + 1, m;
+	int k = (int)(intptr_t)arg, now = std::atomic_fetch_add(&job_concurrent, 1) + 1, m;
 
-	while ((m = atomic_load(&job_max)) < now && !atomic_compare_exchange_weak(&job_max, &m, now))
+	while ((m = std::atomic_load(&job_max)) < now && !std::atomic_compare_exchange_weak(&job_max, &m, now))
 		;
-	atomic_store(&job_order[atomic_fetch_add(&job_next, 1)], k);
+	std::atomic_store(&job_order[std::atomic_fetch_add(&job_next, 1)], k);
 	if (k % 5 == 0) {
 		counts *c = counts_new(300, 1000);
 
@@ -287,7 +287,7 @@ static void job_fn(void *arg)
 	} else {
 		spin(20000);
 	}
-	atomic_fetch_sub(&job_concurrent, 1);
+	std::atomic_fetch_sub(&job_concurrent, 1);
 }
 
 static void test_jobs(void)
@@ -296,8 +296,8 @@ static void test_jobs(void)
 	for (int k = 0; k < 400; k++)
 		port::task_spawn(job_fn, (void *)(intptr_t)k);
 	port::task_wait_idle();
-	CHECK(atomic_load(&job_next) == 400);
-	CHECK(atomic_load(&job_max) <= 3);
+	CHECK(std::atomic_load(&job_next) == 400);
+	CHECK(std::atomic_load(&job_max) <= 3);
 	CHECK(port::task_stats_get().running == 0);
 
 	/*
@@ -306,13 +306,13 @@ static void test_jobs(void)
 	 * can record arbitrarily late).
 	 */
 	port::task_budget_set(1);
-	atomic_store(&job_next, 0);
+	std::atomic_store(&job_next, 0);
 	for (int k = 1; k < 200; k += 5)	/* no nested loops: k % 5 != 0 */
 		port::task_spawn(job_fn, (void *)(intptr_t)k);
 	port::task_wait_idle();
-	CHECK(atomic_load(&job_next) == 40);
+	CHECK(std::atomic_load(&job_next) == 40);
 	for (int i = 0; i < 40; i++)
-		CHECK(atomic_load(&job_order[i]) == 1 + 5 * i);
+		CHECK(std::atomic_load(&job_order[i]) == 1 + 5 * i);
 	CHECK(port::task_stats_get().running == 0);
 }
 
@@ -321,7 +321,7 @@ static void test_jobs(void)
 static pthread_mutex_t gate_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t gate_cv = PTHREAD_COND_INITIALIZER;
 static int gate_open;
-static _Atomic int second_ran;
+static std::atomic<int> second_ran;
 
 static void blocked_job(void *arg)
 {
@@ -337,7 +337,7 @@ static void blocked_job(void *arg)
 static void second_job(void *arg)
 {
 	(void)arg;
-	atomic_store(&second_ran, 1);
+	std::atomic_store(&second_ran, 1);
 	/* the first job waits for this one: it may open the gate */
 	pthread_mutex_lock(&gate_mu);
 	gate_open = 1;
@@ -351,7 +351,7 @@ static void test_blocking(void)
 	port::task_spawn(blocked_job, NULL);
 	port::task_spawn(second_job, NULL);	/* with budget 1: only runs because the first blocks */
 	port::task_wait_idle();
-	CHECK(atomic_load(&second_ran));
+	CHECK(std::atomic_load(&second_ran));
 	CHECK(port::task_stats_get().running == 0);
 	CHECK(port::task_stats_get().blocked == 0);
 	/* nested regions and regions on threads the budget does not count */

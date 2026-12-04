@@ -34,7 +34,7 @@
 #include "common/cmdlib.h"
 #include <fcntl.h>
 #include <pthread.h>
-#include <stdatomic.h>
+#include <atomic>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

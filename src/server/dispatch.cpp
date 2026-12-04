@@ -61,9 +61,10 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
         } else {
             *kind = "sh";
         }
-        atomic_fetch_add(st == SHELL_DECLINE ? &vccd::recipe_declined_count
-                                             : &vccd::recipe_count,
-                         1);
+        if (st == SHELL_DECLINE)
+            vccd::recipe_declined_count++;
+        else
+            vccd::recipe_count++;
         if (st == SHELL_DECLINE) {
             return VCCD_STATUS_DECLINE;
         } else {
@@ -80,7 +81,7 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
         !strcmp(r->tool, "llvm-ar")) {
         /* the archiver: thin archives written here (ar.c), never llvm-ar */
         *kind = "ar";
-        atomic_fetch_add(&vccd::archive_count, 1);
+        std::atomic_fetch_add(&vccd::archive_count, 1);
         return utils::run(r->cwd, r->argc, r->argv, r->fds[1], r->fds[2]);
     }
     if (!strcmp(r->tool, "vcc-nm") || !strcmp(r->tool, "vcc-objcopy")) {
@@ -90,19 +91,19 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
         } else {
             *kind = "objcopy";
         }
-        atomic_fetch_add(&vccd::objcopy_count, 1);
+        std::atomic_fetch_add(&vccd::objcopy_count, 1);
         return vccd::objcopy_run(r, r->tool[4] == 'n');
     }
     if (!strcmp(r->tool, "vld") || !strcmp(r->tool, "ld")) {
         if (vccd::probe_ld_is_query(r)) {
             *kind = "ld-probe";
-            atomic_fetch_add(&vccd::probe_count, 1);
+            std::atomic_fetch_add(&vccd::probe_count, 1);
             return vccd::probe_ld_answer(r);
         }
         if (r->argc == 2 &&
             (!strcmp(r->argv[1], "-v") || !strcmp(r->argv[1], "--version"))) {
             *kind = "ld-version";
-            atomic_fetch_add(&vccd::probe_count, 1);
+            std::atomic_fetch_add(&vccd::probe_count, 1);
             if (vccd::fd_write_full(
                     r->fds[1], vccd::capabilities_ld_version_text,
                     strlen(vccd::capabilities_ld_version_text))) {
@@ -115,25 +116,25 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
             if (vccd::capabilities_ld_option_is_rejected(
                     r->argv[i], i + 1 < r->argc ? r->argv[i + 1] : nullptr)) {
                 *kind = "ld-reject";
-                atomic_fetch_add(&vccd::probe_count, 1);
+                std::atomic_fetch_add(&vccd::probe_count, 1);
                 vccd::request_message_write(
                     r, "%s: error: unsupported option '%s'\n",
                     strcmp(r->argv[i], "-z") ? r->argv[i] : r->argv[i + 1]);
                 return 1;
             }
         if (vccd::linker_backend) { /* --ld PROG */
-            atomic_fetch_add(&vccd::spawn_count, 1);
+            std::atomic_fetch_add(&vccd::spawn_count, 1);
             *kind = "ld-spawn";
             return vccd::program_spawn(r, vccd::linker_backend);
         }
         /* links: vld (ld/ld.cpp) in this thread */
         *kind = "ld";
-        atomic_fetch_add(&vccd::link_count, 1);
+        std::atomic_fetch_add(&vccd::link_count, 1);
         return vccd::linker_run(r);
     }
     if (r->argc == 2 && !strcmp(r->argv[1], "--version")) {
         *kind = "cc-version";
-        atomic_fetch_add(&vccd::probe_count, 1);
+        std::atomic_fetch_add(&vccd::probe_count, 1);
         if (vccd::fd_write_full(r->fds[1], vccd::capabilities_cc_version_text,
                                 strlen(vccd::capabilities_cc_version_text))) {
             return 0;
@@ -150,7 +151,7 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
         int n;
 
         *kind = "cc-print";
-        atomic_fetch_add(&vccd::probe_count, 1);
+        std::atomic_fetch_add(&vccd::probe_count, 1);
         if (d2 && !strchr(d2 + 1, '-') && !strncmp(d1 + 1, "linux", 5))
             n = snprintf(line, sizeof line, "%.*s-unknown%s\n",
                          static_cast<int>(d1 - t), t, d1);
@@ -169,7 +170,7 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
         int n;
 
         *kind = "cc-print";
-        atomic_fetch_add(&vccd::probe_count, 1);
+        std::atomic_fetch_add(&vccd::probe_count, 1);
         const char *selected_2;
         if (strcmp(name, "include")) {
             selected_2 = name;
@@ -200,13 +201,13 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
             } else {
                 *kind = "cc-fix";
             }
-            atomic_fetch_add(&vccd::compile_count, 1);
+            std::atomic_fetch_add(&vccd::compile_count, 1);
             return driver::job_run(r->argc, r->argv, &e);
         }
     if (r->argc == 2 && !strncmp(r->argv[1], "--vccd-diagnostics", 18) &&
         (!r->argv[1][18] || r->argv[1][18] == '=')) {
         *kind = "cc-diags";
-        atomic_fetch_add(&vccd::probe_count, 1);
+        std::atomic_fetch_add(&vccd::probe_count, 1);
         char *what_2;
         if (r->argv[1][18]) {
             what_2 = r->argv[1] + 19;
@@ -221,7 +222,7 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
                                             "src-probe", "link-probe"};
 
         *kind = names[probe];
-        atomic_fetch_add(&vccd::probe_count, 1);
+        std::atomic_fetch_add(&vccd::probe_count, 1);
         return vccd::probe_cc_answer(r, probe);
     }
     bool banner = vccd::request_is_version_banner(
@@ -238,8 +239,8 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
         } else {
             *kind = "cc-E";
         }
-        atomic_fetch_add(banner ? &vccd::probe_count : &vccd::preprocess_count,
-                         1);
+        std::atomic_fetch_add(
+            banner ? &vccd::probe_count : &vccd::preprocess_count, 1);
         return driver::job_run(r->argc, r->argv, &e);
     }
     if (driver::mingw_link_wanted(r->argc, r->argv)) {
@@ -254,7 +255,10 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
             const_cast<void *>(static_cast<const void *>(r)));
 
         *kind = "cc-link";
-        atomic_fetch_add(status ? &vccd::failure_count : &vccd::link_count, 1);
+        if (status)
+            vccd::failure_count++;
+        else
+            vccd::link_count++;
         return status;
     }
     if (vccd::request_is_compile(r)) {
@@ -262,15 +266,18 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
         int status = vccd::compile_in_process(r, nullptr, 0, true);
 
         *kind = "cc-own";
-        atomic_fetch_add(status ? &vccd::failure_count : &vccd::compile_count,
-                         1);
+        std::atomic_fetch_add(
+            status ? &vccd::failure_count : &vccd::compile_count, 1);
         return status;
     }
     /* the rest: host programs (no Linux target), compiled for macOS by vcc, linked by vld */
     int status = vccd::host_program_compile(r);
 
     *kind = "cc-host";
-    atomic_fetch_add(status ? &vccd::failure_count : &vccd::host_count, 1);
+    if (status)
+        vccd::failure_count++;
+    else
+        vccd::host_count++;
     return status;
 }
 

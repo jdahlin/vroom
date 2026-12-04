@@ -10,7 +10,7 @@ namespace pp
 /* ---------------- shared (process-wide) allocation ---------------- */
 
 static char *shared_region_base;
-_Atomic size_t shared_region_used;
+std::atomic<size_t> shared_region_used;
 #define PP_SHARED_REGION_SIZE                                                  \
     (1ull                                                                      \
      << 34) /* address space; the header cache stops storing at pp_header_cache_memory_limit (8 GB) */
@@ -32,7 +32,8 @@ VPRIV void *shared_allocate(size_t n)
             munmap(b, PP_SHARED_REGION_SIZE),
                 b0 = z; /* the winner's; never re-read the base plainly */
     }
-    off = atomic_fetch_add(&pp::shared_region_used, (n + 15) & ~(size_t)15);
+    off =
+        std::atomic_fetch_add(&pp::shared_region_used, (n + 15) & ~(size_t)15);
     if (off + n > PP_SHARED_REGION_SIZE)
         common::job_fail_table_full(
             "preprocessor memory full (16 GB shared region)");
@@ -189,12 +190,12 @@ static pp::Skeleton *skeleton_build(const lex::File *f)
     free(stk);
     free(positions);
     fi->directives = d;
-    fi->macros = static_cast<_Atomic(const pp::Macro *) *>(
+    fi->macros = static_cast<std::atomic<const pp::Macro *> *>(
         pp::shared_allocate((static_cast<size_t>(count) + 1) *
                             sizeof(*fi->macros))); /* fresh: zero */
-    fi->include_answers =
-        static_cast<_Atomic(const pp::IncludeAnswer *) *>(pp::shared_allocate(
-            (static_cast<size_t>(count) + 1) * sizeof(*fi->include_answers)));
+    fi->include_answers = static_cast<std::atomic<const pp::IncludeAnswer *> *>(
+        pp::shared_allocate((static_cast<size_t>(count) + 1) *
+                            sizeof(*fi->include_answers)));
     fi->directive_count = count;
     /*
 	 * Include guard: the file is one #ifndef X / #if !defined(X) group

@@ -10,7 +10,7 @@
 #include <setjmp.h>
 #include <poll.h>
 #include <sys/socket.h>
-#include <stdatomic.h>
+#include <atomic>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

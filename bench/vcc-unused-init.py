@@ -41,7 +41,8 @@ static void reset(void)
     for(unsigned s=1;s<5;s++) symbols[s]=(sym){.kind=AST_SYMBOL_VARIABLE,.sc=AST_STORAGE_AUTO,.depth=1,.ty=AST_QUALIFIED_TYPE(AST_TYPE_INT,0),.attrs=s};
     options=(Options){.opt=1};
     context=(Context){.ty=types,.syms=symbols,.nodes=nodes,.attr=attributes,.o=&options};
-    emit=(codegen_unit){.options=&options,.symbol_flags=flags};
+    /* codegen_unit holds std::atomic counters: cleared, not assigned */
+    memset(static_cast<void *>(&emit),0,sizeof emit); emit.options=&options; emit.symbol_flags=flags;
     state=(codegen_context){.compile_context=&context,.unit=&emit};
 }
 static unsigned make(unsigned op, unsigned aux, unsigned a, unsigned b, unsigned c, ast_qualified_type type)

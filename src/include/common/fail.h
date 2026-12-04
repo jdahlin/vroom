@@ -24,7 +24,7 @@
 #define VCC_COMMON_FAIL_H
 
 #include <setjmp.h>
-#include <stdatomic.h>
+#include <atomic>
 
 namespace common
 {
@@ -32,7 +32,7 @@ namespace common
 extern _Thread_local jmp_buf *job_jb; /* the job's exit, NULL outside a job */
 extern _Thread_local int
     job_fail_fd; /* where vjob_fail reports: the job's diagnostics (2) */
-extern _Atomic int
+extern std::atomic<int>
     tables_full; /* set once a server-wide table was found full (vccd restarts) */
 
 __attribute__((noreturn, cold)) void job_fail(const char *message);

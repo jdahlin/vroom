@@ -65,7 +65,7 @@
  */
 #include <pthread.h>
 #include <stdarg.h>
-#include <stdatomic.h>
+#include <atomic>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -306,15 +306,15 @@ struct codegen_debug_frame {
 struct codegen_unit {
     cc::Context *compile_context;
     const cc::Options *options;
-    _Atomic uint8_t *claimed;      /* per sym: queued for emission */
-    _Atomic uint8_t *strings_done; /* per string: emitted */
-    _Atomic uint8_t *
+    std::atomic<uint8_t> *claimed;      /* per sym: queued for emission */
+    std::atomic<uint8_t> *strings_done; /* per string: emitted */
+    std::atomic<uint8_t> *
         symbol_referenced; /* per sym: referenced (.weak/.hidden of undefined syms) */
-    _Atomic uint8_t *
+    std::atomic<uint8_t> *
         refptr; /* WIN64, per sym: reached through .refptr.NAME (the stub in the tail) */
-    _Atomic uint8_t
+    std::atomic<uint8_t>
         stack_guard_refptr; /* WIN64: -fstack-protector read .refptr.__stack_chk_guard */
-    _Atomic uint8_t *walked;
+    std::atomic<uint8_t> *walked;
     uint16_t *function_node_counts; /* per function: AST nodes (prepass) */
     uint8_t *
         inline_parameter_reads; /* parameter references outside a direct (void)param discard */
@@ -328,7 +328,7 @@ struct codegen_unit {
     uint32_t call_edge_count, *call_edge_offsets, *call_edge_counts,
         *recursion_groups;
     uint16_t *inline_sizes;
-    _Atomic uint8_t *
+    std::atomic<uint8_t> *
         inline_sized; /* per function: inline_sizes and recursion_groups are final */
     pthread_mutex_t call_edge_mutex, inline_size_mutex;
     codegen_inline_search_state inline_search; /* under inline_size_mutex */
@@ -365,34 +365,35 @@ struct codegen_unit {
     pthread_mutex_t chunk_mutex;
     codegen_chunk *chunks;
     uint32_t chunk_count;
-    _Atomic int errors;
-    _Atomic uint64_t record_total, function_total, object_total, inline_total;
-    _Atomic uint64_t print_nanoseconds, walk_nanoseconds, walk_total;
+    std::atomic<int> errors;
+    std::atomic<uint64_t> record_total, function_total, object_total,
+        inline_total;
+    std::atomic<uint64_t> print_nanoseconds, walk_nanoseconds, walk_total;
     uint8_t *
         inline_everywhere; /* per sym: static function to inline everywhere (kept across rounds) */
-    _Atomic uint32_t newly_marked_count; /* marked this round */
-    _Atomic uint32_t nerrcall;
+    std::atomic<uint32_t> newly_marked_count; /* marked this round */
+    std::atomic<uint32_t> nerrcall;
     /* error() calls dropped (not folded) */ /* VCC_EMIT_STATS: time in a64_function_finish */
     const codegen_keep
         *previous_keep; /* the previous round's functions, or NULL */
     bool stats;
     /* -fvir-stats: functions through VIR and the reasons it gave up on one (codegen/vir/build-attempt.cpp) */
     bool vir_statistics;
-    _Atomic uint64_t vir_attempted, vir_lowered;
+    std::atomic<uint64_t> vir_attempted, vir_lowered;
     /* -fvir-stats: instructions spent per outcome (port/performance-counters.h): the build and
 	   the lowering of lowered functions, the build of those that failed in it, and the build
 	   plus lowering of those the lowering refused */
-    _Atomic uint64_t vir_cost_build_ok, vir_cost_lower_ok,
+    std::atomic<uint64_t> vir_cost_build_ok, vir_cost_lower_ok,
         vir_cost_build_failed, vir_cost_lower_failed;
     virbuild_pass_switch vir_pass_switch; /* -fvir-passes */
     struct {
-        _Atomic uint32_t count;
+        std::atomic<uint32_t> count;
         uint32_t sym;    /* the first function that failed so (under emu) */
         char detail[96]; /* ... and what the reason leaves out */
     } vir_failures[VIRBUILD_FAILURE_COUNT];
     /* VCC_REC_STATS: what each record clean-up pass did, [0 direct, 1 VIR][pass][runs, changed, removed, added] (func.c) */
     bool record_statistics;
-    _Atomic uint64_t record_pass_counts[CODEGEN_RECORD_PASS_MAX][4];
+    std::atomic<uint64_t> record_pass_counts[CODEGEN_RECORD_PASS_MAX][4];
     bool
         object_text; /* VCC_OBJ_TEXT: objects through the printer and as_run (checks the object backend) */
     pthread_mutex_t debug_mutex; /* -g: the file table */
@@ -1690,7 +1691,7 @@ VPRIV void virbuild_walk_context_free(codegen_context *e);
 #ifdef VCC_WASM
 VPRIV void wasm_data_ref(codegen_context *e, uint32_t ref);
 VPRIV void wasm_header(cc *c, tbuf *hdr, codegen_context *ctx, int nthr);
-VPRIV void wasm_tail(cc *c, tbuf *t, _Atomic uint8_t *claimed);
+VPRIV void wasm_tail(cc *c, tbuf *t, std::atomic<uint8_t> *claimed);
 #else
 static inline void wasm_data_ref(codegen_context *e, uint32_t ref)
 {
@@ -1700,7 +1701,7 @@ static inline void wasm_header(cc::Context *c, common::tbuf *hdr,
 {
 }
 static inline void wasm_tail(cc::Context *c, common::tbuf *t,
-                             _Atomic uint8_t *claimed)
+                             std::atomic<uint8_t> *claimed)
 {
 }
 #endif

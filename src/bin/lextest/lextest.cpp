@@ -19,7 +19,7 @@
 #else
 #define pthread_set_qos_class_self_np(c, p) ((void)0)
 #endif
-#include <stdatomic.h>
+#include <atomic>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -102,11 +102,11 @@ static int lextest_dump(const char *arg)
 static char **lextest_paths;
 static size_t *lextest_path_lengths;
 static size_t lextest_path_count;
-static _Atomic size_t lextest_next_file;
+static std::atomic<size_t> lextest_next_file;
 static size_t lextest_repetitions =
     1;                       /* bench -r: uncached, every file reps times */
 static int lextest_prefetch; /* bench -p: lex_file_prefetch() all files first */
-static _Atomic uint64_t lextest_total_bytes, lextest_total_tokens;
+static std::atomic<uint64_t> lextest_total_bytes, lextest_total_tokens;
 static double lextest_cpu_time[256];
 
 static void lextest_list_read(const char *list)
@@ -152,7 +152,7 @@ static void *lextest_worker(void *arg)
     uint64_t b = 0, t = 0;
     size_t i;
 
-    while ((i = atomic_fetch_add(&lextest_next_file, 1)) <
+    while ((i = std::atomic_fetch_add(&lextest_next_file, 1)) <
            lextest_path_count * lextest_repetitions) {
         lex::File u;
         const lex::File *f;
@@ -173,8 +173,8 @@ static void *lextest_worker(void *arg)
         }
     }
     lextest_cpu_time[id] = lextest_clock_seconds(CLOCK_THREAD_CPUTIME_ID) - c0;
-    atomic_fetch_add(&lextest_total_bytes, b);
-    atomic_fetch_add(&lextest_total_tokens, t);
+    std::atomic_fetch_add(&lextest_total_bytes, b);
+    std::atomic_fetch_add(&lextest_total_tokens, t);
     return nullptr;
 }
 

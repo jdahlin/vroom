@@ -15,7 +15,7 @@ namespace common
 
 _Thread_local jmp_buf *job_jb;
 _Thread_local int job_fail_fd = 2;
-_Atomic int tables_full;
+std::atomic<int> tables_full;
 
 void job_fail(const char *message)
 {
@@ -37,7 +37,7 @@ void job_fail_errno(const char *what)
 
 void job_fail_table_full(const char *message)
 {
-    atomic_store(&common::tables_full, 1);
+    std::atomic_store(&common::tables_full, 1);
     common::job_fail(message);
 }
 
