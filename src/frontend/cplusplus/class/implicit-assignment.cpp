@@ -637,11 +637,13 @@ bool semantic_analysis::subobject_moved_by_template(entity_index c)
 /* an implicitly-declared copy assignment operator X& operator=(const X&)
    or move assignment operator X& operator=(X&&) of class c, public and
    inline, deleted or to be defined at the class's end */
-void semantic_analysis::declare_implicit_assignment(entity_index c, bool move,
+void semantic_analysis::declare_implicit_assignment(entity_index c,
+                                                    ImplicitMember kind,
                                                     bool deleted,
                                                     bool non_throwing,
                                                     bool nonconst)
 {
+    bool move = kind == ImplicitMember::move_assignment;
     qualified_type self =
         qualified_type::make(entity_table[c].type.unqualified(), cv_none);
     qualified_type result =
@@ -776,7 +778,8 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
        operator and no copy one, the implicit copy one is deleted and no move
        one is declared, whatever the subobjects are */
     if (user_move && !user_copy && !defaulted_copy && !defaulted_move) {
-        declare_implicit_assignment(c, false, true, false);
+        declare_implicit_assignment(c, ImplicitMember::copy_assignment, true,
+                                    false);
         return analysis_result::well_formed;
     }
     /* the subobjects' assignments */
@@ -820,7 +823,8 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
                would be chosen; a body that cannot be formed leaves it
                undefined, implicit_assignment_definitions) */
             if (user_copy && !user_move && moving != assignment_use::deleted)
-                declare_implicit_assignment(c, true, false, false);
+                declare_implicit_assignment(c, ImplicitMember::move_assignment,
+                                            false, false);
             return analysis_result::well_formed;
         }
         if (copying == assignment_use::deleted)
@@ -841,11 +845,13 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
         /* (only the defaulted move assignment operator: /7 deletes it as
            an implicit one would be, and overload resolution ignores it) */
         if (!user_move && !move_deleted)
-            declare_implicit_assignment(c, true, false, move_non_throwing);
+            declare_implicit_assignment(c, ImplicitMember::move_assignment,
+                                        false, move_non_throwing);
         return analysis_result::well_formed;
     }
     if (!copy_unknown || copy_deleted)
-        declare_implicit_assignment(c, false, copy_deleted, copy_non_throwing,
+        declare_implicit_assignment(c, ImplicitMember::copy_assignment,
+                                    copy_deleted, copy_non_throwing,
                                     nonconst_form);
     /* /3: the move assignment operator; /7: "A defaulted move assignment
        operator that is defined as deleted is ignored by overload
@@ -855,7 +861,8 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
                             defaulted_copy || user_destructor))
         declare_move = false;
     if (declare_move)
-        declare_implicit_assignment(c, true, false, move_non_throwing);
+        declare_implicit_assignment(c, ImplicitMember::move_assignment, false,
+                                    move_non_throwing);
     return analysis_result::well_formed;
 }
 

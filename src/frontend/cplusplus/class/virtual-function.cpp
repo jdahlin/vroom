@@ -589,7 +589,7 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
                 virtual_destructor = true;
         }
         if (virtual_destructor) {
-            declare_implicit(c, special_member::destructor, false);
+            declare_implicit(c, ImplicitMember::destructor);
             entity_index e = entity_table[c].details().destructor;
             entity_table[e].virtual_ = true;
             declared_virtual v;
