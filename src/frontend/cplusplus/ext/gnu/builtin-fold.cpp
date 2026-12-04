@@ -92,7 +92,7 @@ constness semantic_analysis::evaluate_integer_builtin(
         result = x[0].integer;
         break;
     default:
-        /* clang: "std::countl_zero(static_cast<unsigned>(0))" is not a constant (undefined) */
+        /* clang: "__builtin_clz(0)" is not a constant (undefined) */
         if (!vfold_integer(operation, x[0].integer, width, &result))
             return constness::not_constant;
         break;

@@ -14,7 +14,6 @@
  * cc_lowering_once), so a call on constants folds as the body's expression does.  The type name
  * `__T` in a body is the type the binding fixes (the builtin's result type, or the type of the first
  * argument), so one body serves the typed variants (addc, addcl, addcll ...) and the generic ones. */
-#include <bit>
 #include "cc-internal.h"
 #include "common/span.h"
 
@@ -564,38 +563,29 @@ uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
             w = snprintf(lane, sizeof lane, " * (%s)__a[%u]", u, i);
         else if (!strcmp(op, "elementwise_popcount"))
             w = snprintf(lane, sizeof lane,
-                         "std::popcount(static_cast<uint64_t>((%s)__a[%u])),",
-                         u, i);
+                         "__builtin_popcountll((%s)__a[%u]),", u, i);
         else if (!strcmp(op, "elementwise_bitreverse"))
             w = snprintf(lane, sizeof lane,
                          "__builtin_bitreverse%u((%s)__a[%u]),", bits, u, i);
         else if (!strcmp(op, "elementwise_clzg") && n == 1)
-            w = snprintf(
-                lane, sizeof lane,
-                "(%s)__a[%u] ? "
-                "std::countl_zero(static_cast<uint64_t>((%s)__a[%u])) - %u : "
-                "%u,",
-                u, i, u, i, 64 - bits, bits);
+            w = snprintf(lane, sizeof lane,
+                         "(%s)__a[%u] ? __builtin_clzll((%s)__a[%u]) - %u : "
+                         "%u,",
+                         u, i, u, i, 64 - bits, bits);
         else if (!strcmp(op, "elementwise_clzg"))
-            w = snprintf(
-                lane, sizeof lane,
-                "(%s)__a[%u] ? "
-                "std::countl_zero(static_cast<uint64_t>((%s)__a[%u])) - %u : "
-                "__b[%u],",
-                u, i, u, i, 64 - bits, i);
+            w = snprintf(lane, sizeof lane,
+                         "(%s)__a[%u] ? __builtin_clzll((%s)__a[%u]) - %u : "
+                         "__b[%u],",
+                         u, i, u, i, 64 - bits, i);
         else if (!strcmp(op, "elementwise_ctzg") && n == 1)
-            w = snprintf(
-                lane, sizeof lane,
-                "(%s)__a[%u] ? "
-                "std::countr_zero(static_cast<uint64_t>((%s)__a[%u])) : %u,",
-                u, i, u, i, bits);
+            w = snprintf(lane, sizeof lane,
+                         "(%s)__a[%u] ? __builtin_ctzll((%s)__a[%u]) : %u,", u,
+                         i, u, i, bits);
         else if (!strcmp(op, "elementwise_ctzg"))
-            w = snprintf(
-                lane, sizeof lane,
-                "(%s)__a[%u] ? "
-                "std::countr_zero(static_cast<uint64_t>((%s)__a[%u])) : "
-                "__b[%u],",
-                u, i, u, i, i);
+            w = snprintf(lane, sizeof lane,
+                         "(%s)__a[%u] ? __builtin_ctzll((%s)__a[%u]) : "
+                         "__b[%u],",
+                         u, i, u, i, i);
         else if (!strcmp(op, "elementwise_fshl") && n == 3)
             w = snprintf(lane, sizeof lane,
                          "(%s)__c[%u] %% %u ? (%s)((%s)__a[%u] << (%s)__c[%u] "
