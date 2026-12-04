@@ -765,6 +765,18 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         }
     }
     bool reserved = reserved_placement(function) && !array;
+    /* [abi:array-cookies]: "No cookie is required if the new operator being
+       used is ::operator new[](size_t, void*)": the size requested is the
+       elements' alone (clang's DeclaratorChunk::getFunction places its
+       parameters in the Declarator's InlineParams) */
+    if (array && cookie && reserved_placement(function)) {
+        if (semantics[requested.node].kind == semantic_kind::array_size)
+            semantics[requested.node].d = 0;
+        else
+            semantics[requested.node].value -= cookie;
+        arguments[0].value -= cookie;
+        cookie = 0;
+    }
     /* [expr.new]/28: the deallocation function is matched against the
        allocation function selected, not the arguments written: one whose
        later parameters all have default arguments is a placement form too
