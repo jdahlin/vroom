@@ -1903,6 +1903,16 @@ bool semantic_analysis::accessible(entity_index member,
 bool semantic_analysis::accessible_here(entity_index member,
                                         entity_index object_class) const
 {
+    /* [namespace.udecl]/19: "A using-declarator that names a constructor
+       does not create a synonym; instead, the additional constructors are
+       accessible if they would be accessible when used to construct an
+       object of the corresponding base class, and the accessibility of
+       the using-declaration itself is ignored" (clang's EnumType, whose
+       TagType constructor is protected for its friend ASTContext) */
+    entity_index inherited =
+        entity_table[member].details().inherited_constructor;
+    if (inherited && inherited != member)
+        return accessible_here(inherited, object_class);
     const entity &x = entity_table[member];
     Access access = x.access;
     entity_index naming_class = x.enclosing;

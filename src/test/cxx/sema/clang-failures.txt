@@ -564,7 +564,6 @@ verdict SemaCXX/cxx0x-defaulted-functions.cpp -std=c++11 -Wno-deprecated-builtin
 verdict SemaCXX/cxx0x-initializer-aggregates.cpp -std=c++0x: ill-formed for us, accepted by clang: line 123 (1 declarations)
 verdict SemaCXX/cxx11-ast-print.cpp -std=c++11: ill-formed for us, accepted by clang: line 42 (1 declarations)
 verdict SemaCXX/cxx11-compat.cpp -std=c++98 -Wc++11-compat-pedantic: ill-formed for us, accepted by clang: line 13 (2 declarations)
-verdict SemaCXX/cxx11-inheriting-ctors.cpp -std=c++11: ill-formed for us, accepted by clang: line 153 (1 declarations)
 verdict SemaCXX/cxx14-compat.cpp -std=c++17 -Wc++14-compat-pedantic: ill-formed for us, accepted by clang: line 19 (1 declarations)
 verdict SemaCXX/cxx1y-generic-lambdas-capturing.cpp -std=c++1y: ill-formed for us, accepted by clang: line 1479 (1 declarations)
 verdict SemaCXX/cxx1y-generic-lambdas-capturing.cpp -std=c++2a -Wno-deprecated-this-capture: ill-formed for us, accepted by clang: line 1479 (1 declarations)
