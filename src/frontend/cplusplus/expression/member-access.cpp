@@ -228,11 +228,17 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
     /* a copy: a node's types are completed ([temp.inst]/2), and what that
        instantiates moves the entities */
     const entity x = entity_table[e];
+    /* [class.conv.fct]/1: a conversion function is named by its target type
+       (conversion_function_for found the one of the type): the function
+       itself, not the set of the class's conversion functions */
+    entity_index next_overload = x.details().next_overload;
+    if (x.conversion_function)
+        next_overload = entity_index();
     /* [namespace.udecl]/1: a set whose functions using-declarations
        brought from different bases is called on the object as it is: the
        call converts it to the class of the function chosen (call_with) */
     bool from_several_classes = false;
-    if (x.kind == entity_kind::function && x.details().next_overload &&
+    if (x.kind == entity_kind::function && next_overload &&
         at == overloaded_callee) {
         owned_array<entity_index> set;
         overload_set(e, set);
@@ -296,7 +302,7 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
     bool mixed_set = false;
     if (x.kind == entity_kind::function && !x.nonstatic_member &&
         at == overloaded_callee)
-        for (entity_index o = x.details().next_overload; o;
+        for (entity_index o = next_overload; o;
              o = entity_table[o].details().next_overload)
             if (entity_table[o].nonstatic_member ||
                 entity_table[o].explicit_object)
@@ -307,8 +313,8 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
     bool explicit_object = x.kind == entity_kind::function && x.explicit_object;
     /* [over.call.func]: a set of static member functions alone, called
        through an object, is resolved like a mixed one */
-    bool static_set = x.kind == entity_kind::function &&
-                      x.details().next_overload && at == overloaded_callee;
+    bool static_set = x.kind == entity_kind::function && next_overload &&
+                      at == overloaded_callee;
     if (x.kind == entity_kind::function &&
         (x.nonstatic_member || mixed_set || explicit_object || static_set)) {
         /* [expr.ref]/6.3.2: "Otherwise, if E1.E2 refers to a non-static
@@ -330,16 +336,15 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
         /* [over.over]/1 (named_entity); with more than one function the
            cv-qualifiers are the implicit object parameter's, of
            overload resolution ([over.match.funcs]/4) */
-        if (x.details().next_overload && at != overloaded_callee)
+        if (next_overload && at != overloaded_callee)
             return not_supported_because(
                 current_declaration, "over.over",
                 "an overloaded member function named without a call");
-        if (!x.details().next_overload) {
+        if (!next_overload) {
             /* [dcl.fct.def.delete]/2 */
             VTRY(r, deleted_use(at, e));
         }
-        if ((m.type.cv() & ~x.member_cv) && !x.details().next_overload &&
-            !explicit_object)
+        if ((m.type.cv() & ~x.member_cv) && !next_overload && !explicit_object)
             return ill_formed_at_token(at,
                                        "a member function can be called on "
                                        "an object expression only if its "
@@ -354,7 +359,7 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
         address.node =
             expression_node(semantic_kind::address, address, at, m.node);
         /* (an overload set's: the call deduces the function it chooses) */
-        for (entity_index fn = e; fn && !x.details().next_overload;
+        for (entity_index fn = e; fn && !next_overload;
              fn = entity_table[fn].details().next_overload)
             if (contains_placeholder(
                     type_table[entity_table[fn].type.unqualified()].operand))

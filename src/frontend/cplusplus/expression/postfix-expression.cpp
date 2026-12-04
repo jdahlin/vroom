@@ -2451,7 +2451,11 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
         f.entity && entity_table[f.entity].kind == entity_kind::function)
         named = f.entity;
     owned_array<entity_index> set;
-    if (named)
+    /* [class.conv.fct]/1: a conversion-function-id names the one
+       conversion function to its type (member_access) */
+    if (named && entity_table[named].conversion_function)
+        set.append(named);
+    else if (named)
         overload_set(named, set);
     for (entity_index e : found_by_adl)
         overload_set(e, set);

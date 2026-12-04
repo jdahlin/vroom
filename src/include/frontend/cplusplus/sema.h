@@ -10118,6 +10118,8 @@ class semantic_analysis
        type tells them apart), and the conversion-type-id's type */
     uint32_t conversion_function_name() const;
     analysis_result conversion_type(SyntaxRef id, qualified_type &type);
+    analysis_result implicit_conversion_function(SyntaxElement e,
+                                                 expression_meaning &m);
     /* [class.conv.fct]: a member-declaration whose declarator-id is a
        conversion-function-id, in class c */
     analysis_result conversion_function_member(entity_index c, SyntaxRef n,
