@@ -441,6 +441,29 @@ analysis_result semantic_analysis::pack_capture(SyntaxRef n, lambda_context &l,
  * (bind_init_captures).  The member is initialized as the variable would
  * be; a name of the variable designates the member (named_entity).
  */
+/*
+ * [expr.prim.lambda.capture]/6: an init-capture's initializer is in the
+ * context of the lambda-expression, so a local it names is captured by
+ * the enclosing lambda (captured_entity, while lambda l is not on the
+ * stack yet).  Those captures were appended after l's own, from
+ * own_end: they go before l's, which start after them.
+ */
+void semantic_analysis::enclosing_captures_before(lambda_context &l,
+                                                  size_t own_end)
+{
+    size_t moved = lambda_captures.size() - own_end;
+    if (!moved)
+        return;
+    owned_array<capture_record> enclosing;
+    for (size_t k = own_end; k < lambda_captures.size(); k++)
+        enclosing.append(lambda_captures[k]);
+    for (size_t k = own_end; k-- > l.first_capture;)
+        lambda_captures[k + moved] = lambda_captures[k];
+    for (size_t k = 0; k < moved; k++)
+        lambda_captures[l.first_capture + k] = enclosing[k];
+    l.first_capture += static_cast<uint32_t>(moved);
+}
+
 analysis_result semantic_analysis::init_capture(InitCapture n,
                                                 lambda_context &l,
                                                 capture_record &record)
@@ -494,6 +517,7 @@ analysis_result semantic_analysis::init_capture(InitCapture n,
         deducing_variable = v;
         initialized_value value;
         analysis_result r = analysis_result::well_formed;
+        size_t own_end = lambda_captures.size();
         {
             expansion_scope scope(*this, pack, k);
             /* ([dcl.fct.default]/7: the initializer is in the default
@@ -503,6 +527,7 @@ analysis_result semantic_analysis::init_capture(InitCapture n,
                 static_cast<bool>(default_argument_function));
             r = deduced_initializer(n[i + 1], v, type, value);
         }
+        enclosing_captures_before(l, own_end);
         declaration_deduced = outer_deduced;
         deducing_variable = outer_variable;
         if (r != analysis_result::well_formed)

@@ -4805,6 +4805,7 @@ class semantic_analysis
                                        owned_array<SyntaxElement> &out);
     analysis_result init_capture(InitCapture n, lambda_context &l,
                                  capture_record &c);
+    void enclosing_captures_before(lambda_context &l, size_t own_end);
     /* the current lambda's init-captures' variables, bound in its
        function parameter scope */
     analysis_result bind_init_captures(entity_index scope);
