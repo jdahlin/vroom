@@ -127,15 +127,26 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
                                      "bits) or of unknown alignment");
     uint64_t width = static_cast<uint64_t>(width_value);
     uint32_t name = 0;
+    entity_index hides;
     if (id) {
         name = tokens.identifier(id);
-        if (entity_table.find(c, name))
+        entity_index prior = entity_table.find(c, name);
+        /* [basic.lookup]/4: a data member hides a class or enumeration
+           of its name declared in the class (clang's
+           Decl::IdentifierNamespace) */
+        if (prior && entity_table[prior].enclosing == c &&
+            (entity_table[prior].kind == entity_kind::class_type ||
+             entity_table[prior].kind == entity_kind::enumeration))
+            hides = prior;
+        else if (prior)
             return not_supported_because(
                 declaration, "class.mem",
                 "a bit-field with the name of an earlier member");
     }
     entity_index e = make_data_member(c, name, type);
     entity_table[e].bit_field = true;
+    if (hides)
+        entity_table[e].set(&entity_details::hidden_type, hides);
     entity_table[e].mutable_member = s.mutable_;
     entity_table[e].set(&entity_details::bit_width,
                         static_cast<uint16_t>(width));

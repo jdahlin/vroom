@@ -246,7 +246,6 @@ CXX/dcl.dcl/dcl.attr/dcl.align/p6.cpp:10 -std=c++11
 CXX/dcl.dcl/dcl.attr/dcl.align/p6.cpp:18 -std=c++11
 CXX/dcl.dcl/dcl.attr/dcl.align/p6.cpp:25 -std=c++11
 CXX/dcl.dcl/dcl.attr/dcl.align/p6.cpp:27 -std=c++11
-CXX/dcl.dcl/dcl.attr/dcl.align/p6.cpp:33 -std=c++11
 CXX/dcl.dcl/dcl.attr/dcl.align/p6.cpp:4 -std=c++11
 CXX/dcl.dcl/dcl.attr/dcl.align/p6.cpp:43 -std=c++11
 CXX/dcl.dcl/dcl.attr/dcl.align/p6.cpp:59 -std=c++11

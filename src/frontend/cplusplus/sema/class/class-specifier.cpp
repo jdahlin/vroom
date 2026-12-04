@@ -863,6 +863,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         result = base_clause(c, head_children[next], key);
         require_complete_class--;
     }
+    uint32_t declared_alignment = entity_table[c].details().forward_alignment;
     entity_table[c].set(&entity_details::requested_alignment,
                         trailing_class_alignment);
     entity_table[c].set(&entity_details::max_field_alignment, packing);
@@ -880,6 +881,17 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             entity_table[c].set(&entity_details::requested_alignment,
                                 static_cast<uint32_t>(alignment));
     }
+    /* [dcl.align]/6: "if any declaration of an entity has an
+       alignment-specifier, every defining declaration of that entity shall
+       specify an equivalent alignment" */
+    if (result == analysis_result::well_formed && declared_alignment &&
+        entity_table[c].details().requested_alignment != declared_alignment)
+        result = ill_formed(n,
+                            "if any declaration of an entity has an "
+                            "alignment-specifier, every defining declaration "
+                            "of that entity shall specify an equivalent "
+                            "alignment",
+                            "dcl.align");
     if (result != analysis_result::well_formed) {
         resume_outer();
         entity_table[c].kind = entity_kind::none;
@@ -1334,7 +1346,31 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
     auto e = n;
     uint32_t at = 1;
     GnuFlags visibility;
+    uint64_t forward_alignment = 0;
     if (e.size() > 2 && class_head_attributes_without_effect(e[1])) {
+        at = 2;
+    } else if (e.size() > 2 && (alignment_attribute_seq(e[1]) ||
+                                e[1].is(syntax_kind::alignment_specifier))) {
+        /* [dcl.align]/6: "if any declaration of an entity has an
+           alignment-specifier, every defining declaration of that entity
+           shall specify an equivalent alignment": the definition's sets
+           the class's (clang's NamespaceAndPrefixStorage); this one's is
+           kept for the definition to check (class_definition) */
+        auto specifier = [&](SyntaxRef a) -> analysis_result {
+            uint64_t alignment = 0;
+            VTRY(r, alignment_specifier(a, alignment));
+            if (alignment > forward_alignment)
+                forward_alignment = alignment;
+            return analysis_result::well_formed;
+        };
+        if (e[1].is(syntax_kind::alignment_specifier)) {
+            VTRY(r, specifier(e[1]));
+        } else {
+            for (auto a : e[1].elements())
+                if (a.is(syntax_kind::alignment_specifier)) {
+                    VTRY(r, specifier(a));
+                }
+        }
         at = 2;
     } else if (e.size() > 2 && e[1].is(syntax_kind::gnu_attribute_specifier)) {
         /* [ext:gnu_attributes] visibility("hidden") (libc++'s
@@ -1361,13 +1397,25 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
         }
     }
     bool trivial_abi = e.size() > 2 && names_trivial_abi(e[1]);
-    auto declared = [&](entity_index k) {
+    auto declared = [&](entity_index k) -> analysis_result {
+        if (forward_alignment) {
+            /* [dcl.align]/6: after the definition, only the alignment it
+               specified */
+            if (entity_table[k].defined || entity_table[k].details().size)
+                return not_supported_because(
+                    n, "dcl.align",
+                    "an alignment-specifier on a declaration of a class "
+                    "already defined");
+            entity_table[k].set(&entity_details::forward_alignment,
+                                static_cast<uint32_t>(forward_alignment));
+        }
         if (trivial_abi)
             entity_table[k].trivial_abi_attribute = true;
         if (visibility) {
             entity_table[k].gnu_flags -= gnu_visibility_flags;
             entity_table[k].gnu_flags |= visibility;
         }
+        return analysis_result::well_formed;
     };
     size_t count = e.size() - (at - 1);
     standard_keyword key = leading_keyword(n);
@@ -1528,9 +1576,8 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
             entity_table[c].access = declaration_access;
             entity_table[c].linkage_of_name =
                 entity_table[defining_class].linkage_of_name;
-            declared(c);
             type = entity_table[c].type.unqualified();
-            return analysis_result::well_formed;
+            return declared(c);
         }
         if (entity_table[e4].kind != entity_kind::class_type ||
             entity_table[e4].enclosing != defining_class)
@@ -1568,9 +1615,8 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                 "non-variable, non-function entity");
         } else {
             c = declare_class(target, name, is_union);
-            declared(c);
             type = entity_table[c].type.unqualified();
-            return analysis_result::well_formed;
+            return declared(c);
         }
     } else {
         /* [basic.lookup.elab]/2: "If the elaborated-type-specifier has no
@@ -1632,9 +1678,8 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                     "an undeclared elaborated class name bound by using or by "
                     "a declaration that was not analysed");
             c = declare_class(target, name, is_union);
-            declared(c);
             type = entity_table[c].type.unqualified();
-            return analysis_result::well_formed;
+            return declared(c);
         }
         /* a class-name a member typedef of its own name redefines
            (typedef struct A { } A;) is still the class's for struct A */
@@ -1665,9 +1710,8 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
             n, "dcl.type.elab",
             "an elaborated type whose class-key disagrees about union");
     used(id, c);
-    declared(c);
     type = entity_table[c].type.unqualified();
-    return analysis_result::well_formed;
+    return declared(c);
 }
 
 /*

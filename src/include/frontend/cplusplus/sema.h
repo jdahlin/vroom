@@ -875,6 +875,10 @@ struct entity_details {
     /* a class: the alignment its alignment-specifiers ask for, 0 if none
        ([dcl.align]) */
     uint32_t requested_alignment = 0;
+    /* a class: the alignment an alignment-specifier of a declaration that
+       is no definition asked for, which the definition must repeat
+       ([dcl.align]/6); 0 if none */
+    uint32_t forward_alignment = 0;
     /* a class or enumeration: [ext:gnu_attributes] the aligned of a
        typedef-name of its own name ([dcl.typedef]/3: typedef struct s
        { } s;), which the name has and an elaborated-type-specifier does
