@@ -1693,6 +1693,13 @@ analysis_result semantic_analysis::construct(
         arguments.size() == 1 &&
         type_table[arguments[0].type.unqualified()].kind == type_kind::none &&
         !is_aggregate(c);
+    /* [over.ics.rank]/3.2.3: an rvalue binds a constructor template's
+       forwarding reference better than the deleted X(const X&), which then
+       loses (clang's OMPDeclarativeDirective<Decl> moved as a base) */
+    if (arguments.size() == 1 &&
+        arguments[0].category != value_category::lvalue &&
+        has_user_constructor_template(c))
+        moved = true;
     if (!arguments.empty() && x.implicit_copy_deleted && !moved && !listed &&
         !x.defaulted_move_constructor &&
         copy_argument_candidate(c, arguments)) {
@@ -3601,6 +3608,33 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
         if (m.kind == entity_kind::variable && m.nonstatic_member &&
             type_table[m.type.unqualified()].kind ==
                 type_kind::rvalue_reference)
+            copy_deleted = true;
+    }
+    /* [class.copy.ctor]/10.2: "a potentially constructed subobject type
+       M ... that cannot be copied/moved because overload resolution ...
+       results in ... a function that is deleted": a subobject whose
+       implicit copy constructor is deleted, or whose only copy constructor
+       is a deleted X(const X&) (clang's OMPDeclarativeDirective<Decl>,
+       whose forwarding constructor template loses to it) */
+    for (entity_index k : classes) {
+        bool deleted_copy = entity_table[k].implicit_copy_deleted;
+        bool live_copy = false;
+        for (entity_index f = entity_table[k].details().first_constructor; f;
+             f = entity_table[f].details().next_constructor) {
+            if (!copy_or_move_constructor(k, f))
+                continue;
+            const struct type &p = type_table
+                [type_table.parameters(entity_table[f].type.unqualified())[0]
+                     .unqualified()];
+            if (p.kind != type_kind::lvalue_reference)
+                continue;
+            if (entity_table[f].deleted)
+                deleted_copy = true;
+            else
+                live_copy = true;
+        }
+        if (deleted_copy && !live_copy && !user_copy && !declares_copy &&
+            !entity_table[c].defaulted_copy_constructor)
             copy_deleted = true;
     }
     /* [class.copy.ctor]/7: "If the class definition declares a move
