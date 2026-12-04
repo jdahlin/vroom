@@ -1,6 +1,7 @@
 /* Reporting: the queue, de-duplication, counting, fatal errors and the end of a run. */
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
+#include "port/cpu.h"
 #include <ctype.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -18,7 +19,7 @@ __attribute__((format(printf, 4, 5))) VPRIV void
 diag_report(pp::Context *p, uint32_t loc, const char *what, const char *fmt,
             ...)
 {
-    pp::diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = port::return_address();
     va_list ap;
 
     va_start(ap, fmt);
@@ -29,7 +30,7 @@ diag_report(pp::Context *p, uint32_t loc, const char *what, const char *fmt,
 void diag_report_extended(pp::Context *p, const pp::diag_info *d,
                           const char *fmt, ...)
 {
-    pp::diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = port::return_address();
     va_list ap;
 
     va_start(ap, fmt);

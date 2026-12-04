@@ -33,6 +33,12 @@ template <class T> static inline T vbytes_big_(T v)
     return v;
 }
 
+/* v with its 64 bits in the opposite order (bit 0 becomes bit 63) */
+static inline uint64_t vbits_reverse_u64(uint64_t v)
+{
+    return __builtin_bitreverse64(v);
+}
+
 #define VBYTES_ACCESS_(bits)                                                   \
     static inline uint##bits##_t vbytes_load_u##bits(const void *p)            \
     {                                                                          \

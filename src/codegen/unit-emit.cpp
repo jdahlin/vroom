@@ -24,6 +24,7 @@
 #include "port/task.h"
 #include "port/reserve.h"
 #include "common/span.h"
+#include "port/cpu.h"
 
 VPRIV void *codegen_memory_reserve(size_t n)
 {
@@ -45,7 +46,7 @@ __attribute__((format(printf, 3, 4))) VPRIV void
 codegen_diagnostic_report(codegen_context *e, uint32_t loc, const char *fmt,
                           ...)
 {
-    pp::diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = port::return_address();
     va_list ap;
 
     VLOCK(e->unit->diagnostic_mutex);
@@ -57,7 +58,7 @@ codegen_diagnostic_report(codegen_context *e, uint32_t loc, const char *fmt,
 __attribute__((format(printf, 3, 4))) VPRIV void
 codegen_error_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
 {
-    pp::diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = port::return_address();
     va_list ap;
 
     /* (the walk goes on, as clang's, to report the function's other errors;
@@ -74,7 +75,7 @@ codegen_error_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
 __attribute__((format(printf, 3, 4), noreturn)) VPRIV void
 codegen_fatal_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
 {
-    pp::diag_report_site_pc = __builtin_return_address(0);
+    pp::diag_report_site_pc = port::return_address();
     va_list ap;
 
     if (e->vir_try &&

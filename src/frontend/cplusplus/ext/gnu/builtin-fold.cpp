@@ -13,6 +13,7 @@
 #include "frontend/cplusplus/c-builtin-fold.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
+#include <math.h>
 
 namespace cplusplus
 {
@@ -115,16 +116,16 @@ enum fp_class { fp_nan, fp_infinite, fp_normal, fp_subnormal, fp_zero };
 
 static fp_class classify_floating_value(double d, bool single)
 {
-    if (__builtin_isnan(d))
+    if (isnan(d))
         return fp_nan;
-    if (__builtin_isinf(d))
+    if (isinf(d))
         return fp_infinite;
     if (d == 0)
         return fp_zero;
     double least = 2.2250738585072014e-308;
     if (single)
         least = 1.17549435082228750797e-38;
-    if (__builtin_fabs(d) < least)
+    if (fabs(d) < least)
         return fp_subnormal;
     return fp_normal;
 }
@@ -163,7 +164,7 @@ constness semantic_analysis::evaluate_floating_classification(
     }
     double a = x[0].floating, c2 = x[1].floating;
     fp_class k = classify_floating_value(a, single);
-    bool unordered = __builtin_isnan(a) || __builtin_isnan(c2);
+    bool unordered = isnan(a) || isnan(c2);
     long result = 0;
     switch (static_cast<builtin_float_op>(b.which)) {
     case builtin_float_op::isnan:
@@ -179,12 +180,12 @@ constness semantic_analysis::evaluate_floating_classification(
         result = k == fp_normal;
         break;
     case builtin_float_op::signbit:
-        result = __builtin_signbit(a) != 0;
+        result = signbit(a) != 0;
         break;
     case builtin_float_op::isinf_sign:
         if (k == fp_infinite)
             result = 1;
-        if (k == fp_infinite && __builtin_signbit(a))
+        if (k == fp_infinite && signbit(a))
             result = -1;
         break;
     case builtin_float_op::fpclassify: {
@@ -261,12 +262,12 @@ constness semantic_analysis::evaluate_floating_classification(
     case builtin_float_op::fabs:
         v = constant_value();
         v.kind = constant_value_kind::floating;
-        v.floating = __builtin_fabs(a);
+        v.floating = fabs(a);
         return constness::constant;
     case builtin_float_op::copysign:
         v = constant_value();
         v.kind = constant_value_kind::floating;
-        v.floating = __builtin_copysign(a, c2);
+        v.floating = copysign(a, c2);
         return constness::constant;
     }
     v = constant_value();

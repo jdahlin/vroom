@@ -98,8 +98,7 @@ VPRIV int name_parse(as::Context *a, const char **pp, const char *e,
     }
     const char *s = p;
     while (p < e && (as::char_is_identifier(static_cast<unsigned char>(*p)) ||
-                     *p == '-' ||
-                     (__builtin_expect(*p == '@', 0) && as::names_have_at(a))))
+                     *p == '-' || ((*p == '@') && as::names_have_at(a))))
         p++;
     if (p == s)
         return as::error_report(a, "expected identifier");

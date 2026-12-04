@@ -2,6 +2,7 @@
 
 #include "common/attributes.h"
 #include "lowering-internal.h"
+#include "port/cpu.h"
 
 namespace
 {
@@ -39,8 +40,7 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
 
     if (ng + 1 > L->operand_count)
         a64_vir_fail(L, VIRBUILD_FAILURE(call_operands));
-    a = static_cast<a64_vir_argument *>(
-        __builtin_alloca(sizeof(a64_vir_argument) * (ng + 1)));
+    a = VALLOCA(a64_vir_argument, ng + 1);
     uint8_t gm = 0; /* the x registers the arguments are in */
     bool reads_all =
         false; /* x8 (a result in memory) or another register: the call reads x0-x8 */
@@ -187,8 +187,7 @@ VPRIV void a64_vir_parameter_lower(a64_vir_context *L, const vir::Insn *in,
 
     if (ng > A64_VIR_OPERAND_MAX || word >= ng)
         a64_vir_fail(L, VIRBUILD_FAILURE(lowering_parameter));
-    a = static_cast<a64_vir_argument *>(
-        __builtin_alloca(sizeof(a64_vir_argument) * ng));
+    a = VALLOCA(a64_vir_argument, ng);
     a64_vir_arguments_assign(CODEGEN_IS_DARWIN(e->compile_context),
                              &f->extra[f->signature], common::vspan(a, ng),
                              &stk);

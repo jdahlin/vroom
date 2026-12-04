@@ -3,6 +3,7 @@
 #include "common/literal.h"
 #include "lowering-internal.h"
 #include "common/span.h"
+#include "port/cpu.h"
 
 namespace
 {
@@ -296,10 +297,9 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::VIR_OP_PARAM: {
         uint32_t nw = a64::vir_signature_word_count(&f->extra[f->signature]),
                  word = a64::vir_parameter_word(f, in);
-        a64_vir_argument *a = static_cast<a64_vir_argument *>(
-            nw <= A64_VIR_OPERAND_MAX
-                ? __builtin_alloca(sizeof(a64_vir_argument) * nw)
-                : nullptr);
+        a64_vir_argument *a = nullptr;
+        if (nw <= A64_VIR_OPERAND_MAX)
+            a = VALLOCA(a64_vir_argument, nw);
 
         if (!a || word >= nw)
             return;

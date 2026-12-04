@@ -1040,8 +1040,7 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
         return as::macro_invoke(a, m, w.text + w.length, e);
     if (w.text[0] == '.')
         return as::directive_dispatch(a, w, w.text + w.length, e);
-    int generated =
-        __builtin_expect(a->gen_dwarf, 0) && as::gen_dwarf_instruction(a);
+    int generated = (a->gen_dwarf) && as::gen_dwarf_instruction(a);
     if (a->dwarf_row_is_pending)
         as::dwarf_row_emit(a);
     if (a->object->machine == obj::EM_X86_64) {

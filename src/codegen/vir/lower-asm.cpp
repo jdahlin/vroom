@@ -8,6 +8,7 @@
 #include "../../arch/x64/codegen/x64-internal.h"
 #include "preir.h"
 #include "common/softfloat.h"
+#include "port/cpu.h"
 
 namespace codegen
 {
@@ -665,16 +666,14 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         return false;
     if (nops + a->nlabel > 255) /* (a descriptor's index is a byte) */
         asm_fail(e, "more than 255 operands and labels");
-    const char **cons = static_cast<const char **>(
-        __builtin_alloca((nops + 1) * sizeof(const char *)));
+    const char **cons = VALLOCA(const char *, nops + 1);
     for (uint32_t i = 0; i < nops; i++)
         cons[i] = c->strs[a->ops[i].constraint - 1].s;
     if (x64) {
         size_t room = 0;
         for (uint32_t i = 0; i < nops; i++)
             room += strlen(cons[i]) + 2;
-        asm_alternative_choose(e, a, cons,
-                               static_cast<char *>(__builtin_alloca(room + 1)));
+        asm_alternative_choose(e, a, cons, VALLOCA(char, room + 1));
         /* (the x87 stack, rdx:rax: the direct emitter's) */
         for (uint32_t i = 0; i < nops; i++)
             if (strpbrk(cons[i], "Yy") ||
@@ -727,8 +726,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             virbuild_walk_parameter_constant_get(e, N(a->ops[i].expr)->a,
                                                  &bound[i]))
             bound_mask |= 1ull << i;
-    AsmPlan *plan =
-        static_cast<AsmPlan *>(__builtin_alloca((nops + 1) * sizeof(AsmPlan)));
+    AsmPlan *plan = VALLOCA(AsmPlan, nops + 1);
     memset(plan, 0, (nops + 1) * sizeof(AsmPlan));
     /* the register variables' and fixed letters' registers first, so no
        other operand takes one */
@@ -1202,10 +1200,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
     }
     if (nin > VIR_REGISTER_CONSTRAINT_MAX)
         asm_fail(e, "more input operands than the allocator's constraint has");
-    uint32_t *words = static_cast<uint32_t *>(
-        __builtin_alloca((4 + nreg + nin) * sizeof(uint32_t)));
-    uint32_t *values = static_cast<uint32_t *>(
-        __builtin_alloca((3 + nin + a->nlabel) * sizeof(uint32_t)));
+    uint32_t *words = VALLOCA(uint32_t, 4 + nreg + nin);
+    uint32_t *values = VALLOCA(uint32_t, 3 + nin + a->nlabel);
     uint32_t nw = 0, nv = 0;
     words[nw++] = nreg;
     words[nw++] = nin;
@@ -1262,8 +1258,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
     virbuild_store_table_clear(e, true);
     /* the results (the projs right after the asm), then into their outputs */
     uint32_t k = 0;
-    uint32_t *results = static_cast<uint32_t *>(
-        __builtin_alloca((nreg + 1) * sizeof(uint32_t)));
+    uint32_t *results = VALLOCA(uint32_t, nreg + 1);
     for (uint32_t i = 0; i < a->nout; i++) {
         if (!asm_is_result(&plan[i]))
             continue;

@@ -17,6 +17,7 @@
 #include "codegen-internal.h"
 #include "common/scoped-cleanup.h"
 #include "common/span.h"
+#include <math.h>
 
 /* Object alignment can exceed the C type alignment. The x86-64 SysV ABI
  * gives arrays of at least 16 bytes 16-byte alignment, unless the declaration
@@ -289,7 +290,7 @@ static void codegen_prepass_float_write_note(codegen_prepass_state *P,
                 k = 0;
             }
         } else {
-            if (v == 0 && !__builtin_signbit(v)) {
+            if (v == 0 && !signbit(v)) {
                 k = static_cast<uint8_t>(CODEGEN_FLOAT_FACT_NONNEGATIVE |
                                          CODEGEN_FLOAT_FACT_ZERO);
             } else if (v >= 0) {

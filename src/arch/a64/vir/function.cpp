@@ -24,6 +24,7 @@
 #include "lowering-internal.h"
 #include "../../../codegen/walk/walk.h"
 #include "common/span.h"
+#include "port/cpu.h"
 
 _Thread_local a64_vir_thread_state a64_vir_thread_state_instance;
 
@@ -112,7 +113,7 @@ static void vl_target_block_end(void *ctx, uint32_t b)
         uint32_t n = L->edge_branch_count;
         struct {
             uint32_t l, e, to;
-        } *tr = static_cast<__typeof__(tr)>(__builtin_alloca(n * sizeof *tr));
+        } *tr = VALLOCA(__typeof__(*tr), n);
 
         memcpy(tr, L->edge_branches, n * sizeof *tr);
         L->edge_branch_count = 0;

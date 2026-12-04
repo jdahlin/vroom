@@ -12,6 +12,9 @@
 #include "as-internal.h"
 #include "port/reserve.h"
 #include <ctype.h>
+#include "port/cpu.h"
+#include <limits>
+#include <math.h>
 
 namespace as
 {
@@ -490,16 +493,16 @@ VPRIV int directive_float(as::Context *a, const char *p, const char *e,
             neg = *s++ == '-';
         double d;
         if (!strcasecmp(s, "inf") || !strcasecmp(s, "infinity"))
-            d = __builtin_inf();
+            d = std::numeric_limits<double>::infinity();
         else if (!strcasecmp(s, "nan"))
-            d = __builtin_nan("");
+            d = std::numeric_limits<double>::quiet_NaN();
         else {
             d = strtod(s, &end);
             if (end == s || *end)
                 return as::error_report(a, "invalid floating point literal");
         }
         uint64_t bits;
-        if (__builtin_isnan(d)) /* llvm-mc: every mantissa bit set */
+        if (isnan(d)) /* llvm-mc: every mantissa bit set */
         {
             if (size == 4) {
                 bits = 0x7fffffffu | static_cast<uint64_t>(neg) << 31;
@@ -508,7 +511,7 @@ VPRIV int directive_float(as::Context *a, const char *p, const char *e,
             }
         } else if (size == 4) { /* rounded once, from the text */
             float f;
-            if (__builtin_isinf(d) || __builtin_isnan(d)) {
+            if (isinf(d) || isnan(d)) {
                 f = static_cast<float>(d);
             } else {
                 f = strtof(s, nullptr);

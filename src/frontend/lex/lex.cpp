@@ -202,6 +202,8 @@ static void structure_tables_init(void)
 
 } // namespace lex
 #include "masks.h"
+#include "port/cpu.h"
+#include "common/bytes.h"
 namespace lex
 {
 
@@ -1152,8 +1154,8 @@ static size_t blocks_classify(const char *s, size_t n, size_t nblk, size_t from,
 #ifdef VLEX_STATS
 unsigned long vlex_stat[512];
 #define STAT(i) (vlex_stat[i]++)
-#define STAT_T0() uint64_t t0_ = __builtin_readcyclecounter()
-#define STAT_T1(i) (vlex_stat[i] += __builtin_readcyclecounter() - t0_)
+#define STAT_T0() uint64_t t0_ = port::cycle_counter()
+#define STAT_T1(i) (vlex_stat[i] += port::cycle_counter() - t0_)
 __attribute__((destructor)) static void lex_statistics_dump(void)
 {
     fprintf(stderr,
@@ -1411,8 +1413,8 @@ fast:
 #if defined(__x86_64__)
         uint64_t rs = S, re = B & ~((W << 1) | 1);
 #else
-        uint64_t rs = __builtin_bitreverse64(S);
-        uint64_t re = __builtin_bitreverse64(B & ~((W << 1) | 1));
+        uint64_t rs = vbits_reverse_u64(S);
+        uint64_t re = vbits_reverse_u64(B & ~((W << 1) | 1));
 #endif
         unsigned pend = fl;
         lex::Token *const t0 = t;
@@ -1431,7 +1433,7 @@ fast:
             }
             const unsigned e = selected_2;
 #else
-            const unsigned e = (unsigned)__builtin_clzg(re, 64);
+            const unsigned e = (unsigned)std::countl_zero(re);
 #endif
 
             if (e >= lim)

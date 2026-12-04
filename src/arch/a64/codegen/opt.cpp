@@ -868,7 +868,10 @@ static inline unsigned zbits(uint64_t v)
 }
 static inline unsigned sbits(int64_t v)
 {
-    return 64 - static_cast<unsigned>(__builtin_clrsbll(v));
+    /* the bits that are not copies of the sign bit, the sign bit included:
+       64 less the redundant sign bits (__builtin_clrsbll) */
+    return 65 - static_cast<unsigned>(
+                    std::countl_zero(static_cast<uint64_t>(v ^ (v >> 63))));
 }
 
 /* the record's result: its z and s, or false if nothing is known of it */
