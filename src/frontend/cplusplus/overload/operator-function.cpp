@@ -585,15 +585,16 @@ bool semantic_analysis::assigned_bitwise(entity_index c)
     if (found.unknown && !(found.unknown_entity &&
                            member_function_template_of(found.unknown_entity)))
         return false;
-    for (entity_index o : overloads_of(found.entity)) {
-        if (entity_table[o].kind != entity_kind::function)
+    for (entity_index overload : overloads_of(found.entity)) {
+        if (entity_table[overload].kind != entity_kind::function)
             return false;
         /* (a base's: its own class's, weighed for the subobject below) */
-        if (entity_table[o].enclosing != c)
+        if (entity_table[overload].enclosing != c)
             continue;
-        if (!entity_table[o].constraint_unsatisfied &&
-            !entity_table[o].trivial_assignment &&
-            (copy_assignment_operator(o, c) || move_assignment_operator(o, c)))
+        if (!entity_table[overload].constraint_unsatisfied &&
+            !entity_table[overload].trivial_assignment &&
+            (copy_assignment_operator(overload, c) ||
+             move_assignment_operator(overload, c)))
             return false;
     }
     owned_array<entity_index> classes;

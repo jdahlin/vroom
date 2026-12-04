@@ -296,9 +296,9 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
     bool mixed_set = false;
     if (x.kind == entity_kind::function && !x.nonstatic_member &&
         at == overloaded_callee)
-        for (entity_index o : overloads_of(x.details().next_overload))
-            if (entity_table[o].nonstatic_member ||
-                entity_table[o].explicit_object)
+        for (entity_index overload : overloads_of(x.details().next_overload))
+            if (entity_table[overload].nonstatic_member ||
+                entity_table[overload].explicit_object)
                 mixed_set = true;
     /* [over.match.funcs]/4 (C++23): the object expression of an explicit
        object member function is its first argument: bound as one's

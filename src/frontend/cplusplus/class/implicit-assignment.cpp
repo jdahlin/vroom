@@ -292,8 +292,8 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
     /* /7: X& operator=(X&) makes the implicit one nonconst only where no
        const X& (or by-value, or defaulted) form copies a const source */
     bool saw_nonconst = false, const_copy = false;
-    for (entity_index f : overloads_of(found.entity)) {
-        const entity &x = entity_table[f];
+    for (entity_index overload : overloads_of(found.entity)) {
+        const entity &x = entity_table[overload];
         if (x.enclosing != k && entity_table[found.entity].enclosing == k &&
             x.kind == entity_kind::function) {
             /* [namespace.udecl]/15: a base's, brought in beside the
@@ -321,7 +321,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
             if (!copies_bytes(k) &&
                 !value_parameter_constructible(k, move, non_throwing))
                 return assignment_use::unknown;
-            copy = f;
+            copy = overload;
             copies++;
             const_copy = true;
         } else if (r.kind == type_kind::lvalue_reference && of_k) {
@@ -333,14 +333,14 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
                 if (r.operand.cv() & cv_volatile)
                     return assignment_use::unknown;
                 saw_nonconst = true;
-                nonconst_copy = f;
+                nonconst_copy = overload;
             } else {
                 const_copy = true;
             }
-            copy = f;
+            copy = overload;
             copies++;
         } else if (r.kind == type_kind::rvalue_reference && of_k) {
-            moving = f;
+            moving = overload;
             movings++;
             if (x.access)
                 nonpublic_move = true;
@@ -585,9 +585,9 @@ bool semantic_analysis::subobject_moved_by_template(entity_index c)
         if (!forwarding)
             continue;
         bool declares_move = false;
-        for (entity_index o : overloads_of(found.entity))
-            if (entity_table[o].kind == entity_kind::function &&
-                move_assignment_operator(o, k))
+        for (entity_index overload : overloads_of(found.entity))
+            if (entity_table[overload].kind == entity_kind::function &&
+                move_assignment_operator(overload, k))
                 declares_move = true;
         if (!declares_move)
             return true;

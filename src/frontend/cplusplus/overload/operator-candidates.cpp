@@ -124,16 +124,16 @@ bool semantic_analysis::converts_to_non_class(entity_index c,
                 type_table[entity_table[base_index].type.unqualified()].entity,
                 explicit_counts))
             return true;
-    for (entity_index f : overloads_of(own_conversion_functions(c))) {
-        if (!entity_table[f].conversion_function) {
-            if (explicit_counts || !member_function_template_of(f) ||
-                implicit_conversion_template(f))
+    for (entity_index overload : overloads_of(own_conversion_functions(c))) {
+        if (!entity_table[overload].conversion_function) {
+            if (explicit_counts || !member_function_template_of(overload) ||
+                implicit_conversion_template(overload))
                 return true;
             continue;
         }
-        if (entity_table[f].explicit_ && !explicit_counts)
+        if (entity_table[overload].explicit_ && !explicit_counts)
             continue;
-        qualified_type to = conversion_function_result(f).type;
+        qualified_type to = conversion_function_result(overload).type;
         if (type_table[to.unqualified()].kind != type_kind::class_type)
             return true;
     }
@@ -225,21 +225,21 @@ bool semantic_analysis::converts_to_callable(entity_index c) const
         if (converts_to_callable(
                 type_table[entity_table[base].type.unqualified()].entity))
             return true;
-    for (entity_index f : overloads_of(own_conversion_functions(c))) {
-        if (!entity_table[f].conversion_function) {
+    for (entity_index overload : overloads_of(own_conversion_functions(c))) {
+        if (!entity_table[overload].conversion_function) {
             /* [impl.clang] a conversion function template makes no
                surrogate call function ([over.call.object]/2 lists the
                conversion functions of the form operator
                conversion-type-id (), clang takes no template: gmock's
                DoDefaultAction, whose operator Action<F>() is one, is not
                callable in std::function's constraint) */
-            if (member_function_template_of(f))
+            if (member_function_template_of(overload))
                 continue;
             return true;
         }
-        if (entity_table[f].explicit_)
+        if (entity_table[overload].explicit_)
             continue;
-        expression_meaning value = conversion_function_result(f);
+        expression_meaning value = conversion_function_result(overload);
         const struct type &to = type_table[value.type.unqualified()];
         if (to.kind == type_kind::function &&
             value.category != value_category::prvalue)
@@ -366,9 +366,9 @@ bool semantic_analysis::call_surrogates_lose(
                 type_table[entity_table[base_index].type.unqualified()].entity,
                 calls))
             return false;
-    for (entity_index f : overloads_of(own_conversion_functions(c))) {
-        if (!entity_table[f].conversion_function || !x.details().lambda ||
-            !x.details().call_operator ||
+    for (entity_index overload : overloads_of(own_conversion_functions(c))) {
+        if (!entity_table[overload].conversion_function ||
+            !x.details().lambda || !x.details().call_operator ||
             entity_table[x.details().call_operator].member_cv != cv_const)
             return false;
         bool visible = false;
@@ -741,8 +741,8 @@ analysis_result semantic_analysis::overloaded_operator(
                         implicit_members = true;
                 }
             }
-            for (entity_index o : overloads_of(found.entity)) {
-                if (entity_table[o].explicit_object)
+            for (entity_index overload : overloads_of(found.entity)) {
+                if (entity_table[overload].explicit_object)
                     explicit_members = true;
                 else
                     implicit_members = true;
