@@ -269,7 +269,7 @@ class syntax_tree
     /* how many nodes of a kind the tree has */
     size_t count(syntax_kind kind) const
     {
-        return kind_counts[static_cast<size_t>(kind)];
+        return kind_counts[kind];
     }
     /* a tentative parse that failed takes back what it built: the tree as
        it was with node_count nodes */
@@ -299,7 +299,7 @@ class syntax_tree
   private:
     owned_array<syntax_node> nodes;
     owned_array<syntax_child> child_lists;
-    size_t kind_counts[static_cast<size_t>(syntax_kind::count)];
+    EnumArray<syntax_kind, size_t> kind_counts;
 };
 
 /* ---- the names the grammar depends on ----------------------------------- */

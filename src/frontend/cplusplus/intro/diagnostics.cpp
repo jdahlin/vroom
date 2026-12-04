@@ -41,14 +41,14 @@ struct diagnostic_description {
     const char *format;
 };
 
-constexpr diagnostic_description descriptions[] = {
+constexpr EnumArray<diagnostic_id, diagnostic_description> descriptions = {{
 #define DIAGNOSTIC(name, class, mapping, group, format)                        \
     {#name, diagnostic_class::class, default_mapping::mapping, group, format},
 #include "diagnostic-messages.inc"
 #include "../parse/diagnostic-messages.inc"
 #include "../sema/diagnostic-messages.inc"
 #undef DIAGNOSTIC
-};
+}};
 
 struct diagnostic_group_description {
     const char *name;
@@ -98,7 +98,7 @@ bool group_reaches(const char *setting, size_t length, const char *group,
 
 const char *diagnostic_name(diagnostic_id id)
 {
-    return descriptions[static_cast<int>(id)].name;
+    return descriptions[id].name;
 }
 bool diagnostic_group_exists(const char *name)
 {
@@ -107,12 +107,12 @@ bool diagnostic_group_exists(const char *name)
 
 const char *diagnostic_group(diagnostic_id id)
 {
-    return descriptions[static_cast<int>(id)].group;
+    return descriptions[id].group;
 }
 
 bool diagnostic_options::parse(const char *argument)
 {
-    memset(group_outcome, 0, sizeof group_outcome);
+    group_outcome = {};
     if (!strcmp(argument, "-pedantic") || !strcmp(argument, "-Wpedantic"))
         pedantic = true;
     else if (!strcmp(argument, "-pedantic-errors"))
@@ -137,7 +137,7 @@ bool diagnostic_options::parse(const char *argument)
 
 diagnostic_severity diagnostic_options::severity(diagnostic_id id) const
 {
-    const diagnostic_description &d = descriptions[static_cast<int>(id)];
+    const diagnostic_description &d = descriptions[id];
     diagnostic_severity s;
 
     switch (d.mapping) {
@@ -162,7 +162,7 @@ diagnostic_severity diagnostic_options::severity(diagnostic_id id) const
         return s;
     bool explicit_setting = false;
     int error = 0;
-    uint8_t &outcome = group_outcome[static_cast<int>(id)];
+    uint8_t &outcome = group_outcome[id];
     if (outcome) {
         s = static_cast<diagnostic_severity>((outcome >> 1) & 7);
         explicit_setting = (outcome >> 4) & 1;
@@ -277,12 +277,11 @@ diagnostic_message &diagnostic_consumer::issue(diagnostic_id id,
 
 diagnostic_severity diagnostic_consumer::severity_now(diagnostic_id id) const
 {
-    size_t slot = static_cast<size_t>(id);
-    if (severity_found_at[slot] == mappings_version)
-        return severity_found[slot];
+    if (severity_found_at[id] == mappings_version)
+        return severity_found[id];
     diagnostic_severity severity = options.severity(id);
     /* the latest #pragma diagnostic that reaches the diagnostic's group */
-    const diagnostic_description &d = descriptions[static_cast<int>(id)];
+    const diagnostic_description &d = descriptions[id];
     if (*d.group && severity != diagnostic_severity::note)
         for (size_t i = mappings.size(); i-- > 0;)
             if (group_reaches(mappings[i].group, strlen(mappings[i].group),
@@ -293,8 +292,8 @@ diagnostic_severity diagnostic_consumer::severity_now(diagnostic_id id) const
                     severity = diagnostic_severity::ignored;
                 break;
             }
-    severity_found_at[slot] = mappings_version;
-    severity_found[slot] = severity;
+    severity_found_at[id] = mappings_version;
+    severity_found[id] = severity;
     return severity;
 }
 
@@ -448,7 +447,7 @@ static void format_into(const diagnostic_message &message, const char *f,
 
 void diagnostic_text(const diagnostic_message &message, common::Buffer *out)
 {
-    const char *f = descriptions[static_cast<int>(message.id)].format;
+    const char *f = descriptions[message.id].format;
     format_into(message, f, f + strlen(f), out);
 }
 

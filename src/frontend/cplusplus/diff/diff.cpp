@@ -18,31 +18,31 @@ struct language_feature_description {
     const char *reference;
 };
 
-constexpr language_feature_description language_features[] = {
+constexpr EnumArray<language_feature, language_feature_description>
+    language_features = {{
 #define LANGUAGE_FEATURE(name, since, until, reference)                        \
     {#name, standard_edition::since, standard_edition::until, reference},
 #include "language-features.inc"
 #undef LANGUAGE_FEATURE
-};
+    }};
 
 } // namespace
 
 /* whether the edition in effect has the feature */
 bool implementation_defined_behavior::has(language_feature feature) const
 {
-    const language_feature_description &f =
-        language_features[static_cast<int>(feature)];
+    const language_feature_description &f = language_features[feature];
     return edition >= f.since && edition < f.until;
 }
 
 const char *language_feature_name(language_feature feature)
 {
-    return language_features[static_cast<int>(feature)].name;
+    return language_features[feature].name;
 }
 
 const char *language_feature_reference(language_feature feature)
 {
-    return language_features[static_cast<int>(feature)].reference;
+    return language_features[feature].reference;
 }
 
 } // namespace cplusplus
@@ -59,19 +59,18 @@ struct extension_description {
     const char *reference;
 };
 
-constexpr extension_description extensions[] = {
+constexpr EnumArray<extension, extension_description> extensions = {{
 #define EXTENSION(name, vendor, reference)                                     \
     {#name, extension_vendor::vendor, reference},
 #include "../ext/extensions.inc"
 #undef EXTENSION
-};
+}};
 
 } // namespace
 
 bool implementation_defined_behavior::has(extension e) const
 {
-    unsigned vendor =
-        static_cast<unsigned>(extensions[static_cast<int>(e)].vendor);
+    unsigned vendor = static_cast<unsigned>(extensions[e].vendor);
     if (vendor == static_cast<unsigned>(extension_vendor::microsoft))
         return microsoft_extensions;
     return extension_vendors >> vendor & 1;
@@ -79,17 +78,17 @@ bool implementation_defined_behavior::has(extension e) const
 
 const char *extension_name(extension e)
 {
-    return extensions[static_cast<int>(e)].name;
+    return extensions[e].name;
 }
 
 extension_vendor extension_vendor_of(extension e)
 {
-    return extensions[static_cast<int>(e)].vendor;
+    return extensions[e].vendor;
 }
 
 const char *extension_reference(extension e)
 {
-    return extensions[static_cast<int>(e)].reference;
+    return extensions[e].reference;
 }
 
 } // namespace cplusplus
