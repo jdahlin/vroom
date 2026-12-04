@@ -1,5 +1,6 @@
 #pragma once
 
+#include <concepts>
 #include <type_traits>
 #include <utility>
 
@@ -24,7 +25,11 @@ template <typename E> class Flags
 
   public:
     constexpr Flags() = default;
-    constexpr Flags(E e) : bits(std::to_underlying(e))
+    /* e, or {a, b, ...}: the set of those flags */
+    template <std::same_as<E>... Rest>
+    constexpr Flags(E e, Rest... rest)
+        : bits(static_cast<Bits>(
+              (std::to_underlying(e) | ... | std::to_underlying(rest))))
     {
     }
 
@@ -37,6 +42,14 @@ template <typename E> class Flags
     static constexpr Flags from_raw(Bits b)
     {
         return Flags(b);
+    }
+
+    /* the set with e added when on: a set from computed conditions, without
+       a branch per flag */
+    constexpr Flags with(E e, bool on) const
+    {
+        return Flags(static_cast<Bits>(bits | std::to_underlying(e) *
+                                                  static_cast<Bits>(on)));
     }
 
     /* whether e is in the set */

@@ -268,17 +268,13 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
     }
     entity_index function = 0;
     bool sized = false;
-    DeallocationLookup how;
-    if (global || incomplete)
-        how |= Deallocation::global;
-    if (array)
-        how |= Deallocation::array;
-    if (cookie)
-        how |= Deallocation::cookie;
-    if (over_aligned)
-        how |= Deallocation::over_aligned;
-    if (incomplete)
-        how |= Deallocation::unsized_only;
+    DeallocationLookup how =
+        DeallocationLookup()
+            .with(Deallocation::global, global || incomplete)
+            .with(Deallocation::array, array)
+            .with(Deallocation::cookie, cookie != 0)
+            .with(Deallocation::over_aligned, over_aligned)
+            .with(Deallocation::unsized_only, incomplete);
     VTRY_SET(r, usual_deallocation(n, c, how, function, sized));
     owned_array<expression_meaning> arguments;
     arguments.append(deleted);
