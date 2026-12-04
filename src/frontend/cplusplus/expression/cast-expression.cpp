@@ -321,9 +321,7 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
            no core constant expression ([expr.const]/5); the evaluator's
            conversion has the same rule for an operand known only there */
         fundamental_type from = fundamental_of(m.type);
-        if (!properties(enumeration.value()).fixed_underlying &&
-            entity_table[enumeration.value().index()].defined &&
-            m.evaluation == constness::constant &&
+        if (m.evaluation == constness::constant &&
             fundamental_type_is_integral(from)) {
             __int128 n = integer_value(tokens.files.behavior, from, m.value);
             if (!enumerations.holds(enumeration.value(), n))

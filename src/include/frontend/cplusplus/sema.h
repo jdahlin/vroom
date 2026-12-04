@@ -2504,9 +2504,10 @@ class Enumeration
        ([dcl.enum]/2), complete or not */
     bool scoped(qualified_type t) const;
     bool unscoped(qualified_type t) const;
-    /* [dcl.enum]/8: whether n is a value of the enumeration e, defined and
-       its underlying type not fixed: in the smallest bit-field that holds
-       every enumerator value ([expr.static.cast]/10) */
+    /* [dcl.enum]/8: whether n is a value of the enumeration e: in the
+       smallest bit-field that holds every enumerator value
+       ([expr.static.cast]/10); every value of one whose underlying type is
+       fixed or that is not defined */
     bool holds(EnumIndex enumeration, __int128 n) const;
 
   private:

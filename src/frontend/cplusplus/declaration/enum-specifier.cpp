@@ -496,9 +496,7 @@ analysis_result semantic_analysis::enumeration_previously_declared(
             nested_name_specifier, "dcl.enum",
             "a qualified enum-head-name whose lookup is not concluded");
     entity_index enumeration = found.entity;
-    bool refers_to_enumeration =
-        enumeration &&
-        entity_table[enumeration].kind == entity_kind::enumeration;
+    bool refers_to_enumeration = static_cast<bool>(as_enumeration(enumeration));
 
     /* "previously declared directly in the class or namespace ..., or in
        an element of the inline namespace set of that namespace": bound
@@ -733,7 +731,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                 return analysis_result::well_formed;
             e = prior;
         } else if (prior) {
-            if (entity_table[prior].kind == entity_kind::enumeration)
+            if (prior_enumeration)
                 /* [basic.def.odr]/1: "No translation unit shall contain
                    more than one definition of any variable, function, class
                    type, enumeration type, template, default argument for a
@@ -1171,7 +1169,7 @@ semantic_analysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
             return analysis_result::well_formed;
         }
     }
-    if (!e || entity_table[e].kind != entity_kind::enumeration)
+    if (!as_enumeration(e))
         return not_supported_because(
             n, "basic.lookup.elab",
             "an elaborated enum name that finds no enumeration");

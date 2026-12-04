@@ -4706,16 +4706,15 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         if (k == conversion_kind::integral &&
             v.kind == constant_value_kind::integer &&
             type_table[x.type.unqualified()].kind == type_kind::enumeration) {
-            optional<EnumIndex> e = enumeration_of(x.type);
+            optional<EnumIndex> enumeration = enumeration_of(x.type);
             fundamental_type from = evaluated_type(semantics[x.a].type);
             const semantic_node &operand = semantics[x.a];
             bool from_floating = operand.kind == semantic_kind::conversion &&
                                  static_cast<conversion_kind>(operand.op) ==
                                      conversion_kind::floating_integral;
-            if (e && !properties(e.value()).fixed_underlying &&
-                entity_table[e.value().index()].defined && !from_floating &&
+            if (enumeration && !from_floating &&
                 fundamental_type_is_integral(from) &&
-                !enumerations.holds(e.value(),
+                !enumerations.holds(enumeration.value(),
                                     integer_value(tokens.files.behavior, from,
                                                   kept_of(from, v))))
                 return CONST_NOT_CONSTANT;

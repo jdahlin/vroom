@@ -124,6 +124,9 @@ bool Enumeration::complete(EnumIndex enumeration, unsigned positive_bits,
 bool Enumeration::holds(EnumIndex enumeration, __int128 n) const
 {
     const EnumProperties &known = properties(enumeration);
+    if (known.fixed_underlying ||
+        !analysis.entity_table[enumeration.index()].defined)
+        return true;
     unsigned neg = known.negative_bits;
     unsigned width = known.positive_bits;
     __int128 low = 0;
