@@ -82,7 +82,7 @@ def main():
             if ops.count('crc32q') != 2 or any(op.startswith(('call', 'jmp')) for op in ops):
                 raise RuntimeError('expected both CRC updates inline in crc_pair_hw:\n'+pair)
         subprocess.run([hostenv.llvm('clang++'), '-O2', '-march=x86-64', '-D_GNU_SOURCE',
-                        '-I'+str(ROOT/'src/include'), '-x', 'c++', '-std=gnu++20', str(d/'crc.c'),
+                        '-I'+str(ROOT/'src/include'), '-x', 'c++', '-std=gnu++23', str(d/'crc.c'),
                         str(ROOT/'src/common/intern.cpp'), str(ROOT/'src/common/fail.cpp'),
                         str(ROOT/'src/port/job-regions.cpp'), str(ROOT/'src/port/reserve.cpp'), '-x', 'none' if crc_input.suffix == '.o' else 'c++', str(crc_input), '-pthread', *link_flags, '-o', str(d/'crc')], check=True)
         src = d/'input.c'

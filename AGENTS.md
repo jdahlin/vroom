@@ -347,7 +347,7 @@ relative to it); `TODO.md` stays at the top.
 
 ## Build and test
 ```
-bench/vccbuild.py -j 6 vcc            # all vcc tools, hosted in GNU C++20 (src/CMakeLists.txt, CMake + Ninja; tree build/linux/cmake/src)
+bench/vccbuild.py -j 6 vcc            # all vcc tools, hosted in GNU C++23 (src/CMakeLists.txt, CMake + Ninja; tree build/linux/cmake/src)
 bench/vccbuild.py -j 6 --no-unity --out build/linux/src-parts vcc   # file by file: each file compiles alone
 bench/vccbuild.py -k -j 6 cplusplus-check   # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
 bench/vccbuild.py -D VCC_LTO=-flto=thin vcc   # any cache option of src/CMakeLists.txt (VCC_WASM, VCC_PGO, VCC_HOST_CPU, VCC_WERROR, ...); nothing is read from the environment

@@ -29,7 +29,7 @@ FRONT = os.path.join(ROOT, "src", "frontend", "cplusplus")
 QUERY = os.path.join(FRONT, "lambda-escape.query")
 CASES = os.path.join(ROOT, "src", "test", "cxx", "lambda-escape", "cases.cpp")
 
-FLAGS = ["-x", "c++", "-std=gnu++20", "-fno-exceptions", "-fno-rtti",
+FLAGS = ["-x", "c++", "-std=gnu++23", "-fno-exceptions", "-fno-rtti",
          "-D_GLIBCXX_NO_ASSERTIONS", "-D_GNU_SOURCE", "-I" + os.path.join(ROOT, "src", "include"),
          '-DVCC_INCDIR="/x"', "-w"]
 
@@ -62,7 +62,7 @@ def selftest(tool):
             m = re.search(r"// escapes: (\w+)$", line)
             if m:
                 want.add((os.path.realpath(CASES), number, m.group(1)))
-    found, error = query(tool, CASES, ["-x", "c++", "-std=gnu++20", "-nostdinc++", "-w"])
+    found, error = query(tool, CASES, ["-x", "c++", "-std=gnu++23", "-nostdinc++", "-w"])
     if error:
         print(error)
         return 1

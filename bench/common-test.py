@@ -32,7 +32,7 @@ def run_one(name, flags):
     # a test that says so runs without the sanitizers (port/reserve.h: their shadow memory is where it maps)
     if 'common-test: no-sanitize' in open(f'{T}/{name}.c').read():
         flags = []
-    cmd = [CC, '-x', 'c++', '-std=gnu++20', '-fno-exceptions', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-pthread',
+    cmd = [CC, '-x', 'c++', '-std=gnu++23', '-fno-exceptions', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-pthread',
            # the tests initialize aggregates C's way
            '-Wno-missing-field-initializers', '-Wno-missing-designated-field-initializers', '-Wno-c99-designator',
            '-Wno-deprecated-volatile', f'-I{R}/src/include', f'-I{T}',

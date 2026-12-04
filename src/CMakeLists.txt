@@ -102,7 +102,7 @@ else()
 endif()
 
 # ---- flags (the Makefile's VCC_CFLAGS, VCC_FAST, VCC_LDFLAGS) ----
-set(cxx_dialect -std=gnu++20 -fno-exceptions)
+set(cxx_dialect -std=gnu++23 -fno-exceptions)
 # The sources are C that also compiles as C++; keep C++ from warning on its idioms
 set(dialect_warn -Wno-missing-field-initializers -Wno-missing-braces
   -Wno-c99-designator -Wno-vla-cxx-extension -Wno-writable-strings
@@ -304,7 +304,7 @@ endif()
 # ---- generated builtin tables (tools/gen-builtin-registrations.py) ----
 set(reader_SRC tools/clang-builtins/main.cpp tools/clang-builtins/reader.cpp tools/clang-builtins/arm.cpp)
 add_executable(clang-builtin-reader ${reader_SRC})
-target_compile_options(clang-builtin-reader PRIVATE -std=c++20 -O2 -Wall -Wextra -Werror)
+target_compile_options(clang-builtin-reader PRIVATE -std=c++23 -O2 -Wall -Wextra -Werror)
 file(GLOB builtin_td CONFIGURE_DEPENDS "${SRC}/../contrib/clang-builtins/clang/include/clang/Basic/*.td")
 set(BUILTIN_GENERATED
   ${GEN}/frontend/integer-builtins.inc ${GEN}/frontend/stdc-builtins.inc
@@ -442,7 +442,7 @@ foreach(lib lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ})
   target_sources(vbuild PRIVATE $<TARGET_OBJECTS:${lib}>)
 endforeach()
 target_include_directories(vbuild PRIVATE "${SRC}/include")
-target_compile_options(vbuild PRIVATE -std=c++20 -O2 -g -Wall -Wextra -Werror -pthread)
+target_compile_options(vbuild PRIVATE -std=c++23 -O2 -g -Wall -Wextra -Werror -pthread)
 target_link_options(vbuild PRIVATE ${vcc_ldflags} -pthread)
 target_link_libraries(vbuild PRIVATE ${host_libs})
 
@@ -549,7 +549,7 @@ function(vcc_fuzzer name)
   add_executable(${name} EXCLUDE_FROM_ALL ${ARGN} ${fuzz_driver} ${LEX_ASM} ${LEX_SRC} ${LIB_SRC})
   set_source_files_properties(test/fuzz/driver.c PROPERTIES LANGUAGE CXX)
   target_include_directories(${name} PRIVATE ${vcc_includes})
-  # (-std=gnu11 first, as the Makefile: the later -std=gnu++20 wins)
+  # (-std=gnu11 first, as the Makefile: the later -std=gnu++23 wins)
   target_compile_options(${name} PRIVATE ${fuzz_flags} ${fuzz_engine}
     $<$<COMPILE_LANGUAGE:CXX>:${cxx_dialect}>)
   target_link_options(${name} PRIVATE -fsanitize=address,undefined ${fuzz_engine} -pthread)
