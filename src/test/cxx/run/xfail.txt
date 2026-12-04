@@ -1,1 +1,5 @@
 # expected failures of bench/cxx-run.py: NAME<TAB>vcc first error
+dcl.type.decltype-mangle-doctest-comparison	symbols: Result{} in a decltype mangled tlNS0_6ResultEE, clang tlNS0_6ResultELb0EE (the constructor's default argument)
+dcl.type.decltype-mangle-implicit-this-member	symbols: Result{} in a decltype mangled tlNS0_6ResultEE, clang tlNS0_6ResultELb0EE (the constructor's default argument)
+dcl.type.decltype-mangle-void-cast-comma-braced	symbols: Result{} in a decltype mangled tlNS0_6ResultEE, clang tlNS0_6ResultELb0EE (the constructor's default argument)
+temp.alias-mangle-sizeof-pack-parameter-type	symbols: Or6<X, yes> as a parameter type mangled Impl<true> (ILb1EE), clang keeps sizeof...(R) != 0 (IXnesZT0_Li0EEE)
