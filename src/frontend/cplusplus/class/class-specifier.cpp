@@ -1754,9 +1754,9 @@ bool semantic_analysis::is_aggregate(entity_index c) const
     if (x.details().constructor_template || x.details().constructor_templates ||
         x.inherits_constructors)
         return false;
-    for (entity_index k : constructors_of(x))
-        if (!entity_table[k].implicit &&
-            (!entity_table[k].deleted ||
+    for (entity_index constructor : constructors_of(x))
+        if (!entity_table[constructor].implicit &&
+            (!entity_table[constructor].deleted ||
              b.has(language_feature::
                        aggregates_without_user_declared_constructors)))
             return false;

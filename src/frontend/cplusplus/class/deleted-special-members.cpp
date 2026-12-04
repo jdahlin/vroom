@@ -331,10 +331,11 @@ bool semantic_analysis::declares_move_assignment(entity_index c,
                 return true;
         return false;
     }
-    for (entity_index o : overloads_of(found.entity)) {
-        if (entity_table[o].kind != entity_kind::function)
+    for (entity_index overload : overloads_of(found.entity)) {
+        if (entity_table[overload].kind != entity_kind::function)
             return true;
-        if (!entity_table[o].implicit && move_assignment_operator(o, c))
+        if (!entity_table[overload].implicit &&
+            move_assignment_operator(overload, c))
             return true;
     }
     return false;

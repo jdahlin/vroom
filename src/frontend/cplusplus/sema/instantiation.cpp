@@ -1776,9 +1776,10 @@ bool semantic_analysis::member_definition_wanted(const postponed_body &b)
                 (entity_table[d].virtual_ && !vtable_elsewhere) ||
                 explicitly_instantiated(d) == instantiation_kind::definition)
                 return true;
-        for (entity_index k : constructors_of(scope))
-            if (entity_table[k].member_definition_needed ||
-                explicitly_instantiated(k) == instantiation_kind::definition)
+        for (entity_index constructor : constructors_of(scope))
+            if (entity_table[constructor].member_definition_needed ||
+                explicitly_instantiated(constructor) ==
+                    instantiation_kind::definition)
                 return true;
         return false;
     }
@@ -1791,17 +1792,18 @@ bool semantic_analysis::member_definition_wanted(const postponed_body &b)
     /* (the overloads it may define: those with as many parameters, a
        definition declaring one function, [dcl.meaning]/1) */
     int written = definition_parameter_count(o.definition);
-    for (entity_index e : overloads_of(first)) {
-        if (written >= 0 && entity_table[e].kind == entity_kind::function &&
-            type_table[entity_table[e].type.unqualified()].kind ==
+    for (entity_index overload : overloads_of(first)) {
+        if (written >= 0 &&
+            entity_table[overload].kind == entity_kind::function &&
+            type_table[entity_table[overload].type.unqualified()].kind ==
                 type_kind::function &&
-            !type_table[entity_table[e].type.unqualified()].variadic &&
-            type_table[entity_table[e].type.unqualified()].parameter_count !=
-                static_cast<uint32_t>(written))
+            !type_table[entity_table[overload].type.unqualified()].variadic &&
+            type_table[entity_table[overload].type.unqualified()]
+                    .parameter_count != static_cast<uint32_t>(written))
             continue;
-        if (entity_table[e].member_definition_needed ||
-            (entity_table[e].virtual_ && !vtable_elsewhere) ||
-            explicitly_instantiated(e) == instantiation_kind::definition)
+        if (entity_table[overload].member_definition_needed ||
+            (entity_table[overload].virtual_ && !vtable_elsewhere) ||
+            explicitly_instantiated(overload) == instantiation_kind::definition)
             return true;
     }
     return false;

@@ -225,9 +225,10 @@ bool semantic_analysis::other_function_of_placeholder(entity_index prior,
 {
     const entity &first = entity_table[prior];
     if (first.kind == entity_kind::function) {
-        for (entity_index o : overloads_of(prior))
-            if (entity_table[o].kind != entity_kind::function ||
-                same_parameters(type_table, entity_table[o].type.unqualified(),
+        for (entity_index overload : overloads_of(prior))
+            if (entity_table[overload].kind != entity_kind::function ||
+                same_parameters(type_table,
+                                entity_table[overload].type.unqualified(),
                                 type.unqualified()))
                 return false;
         return true;

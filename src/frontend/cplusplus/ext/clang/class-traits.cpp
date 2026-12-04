@@ -173,13 +173,13 @@ bool semantic_analysis::clang_trivial_special_members(entity_index c)
         c, operator_name(preprocessing_op_or_punc::EQUAL), lookup_filter::any);
     if (found.unknown || found.ambiguous)
         return false;
-    for (entity_index o : overloads_of(found.entity))
-        if (entity_table[o].kind == entity_kind::function &&
-            (copy_assignment_operator(o, c) ||
-             move_assignment_operator(o, c)) &&
-            !entity_table[o].constraint_unsatisfied &&
-            !entity_table[o].trivial_assignment && !declared_deleted(o) &&
-            !declared_defaulted(o))
+    for (entity_index overload : overloads_of(found.entity))
+        if (entity_table[overload].kind == entity_kind::function &&
+            (copy_assignment_operator(overload, c) ||
+             move_assignment_operator(overload, c)) &&
+            !entity_table[overload].constraint_unsatisfied &&
+            !entity_table[overload].trivial_assignment &&
+            !declared_deleted(overload) && !declared_defaulted(overload))
             return false;
     for (entity_index member_index : members_of(x))
         if (entity_table[member_index].details().default_initializer)
@@ -497,14 +497,14 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
     if (x.defaulted_default_constructor || x.defaulted_copy_constructor ||
         x.defaulted_nonconst_copy_constructor || x.defaulted_move_constructor)
         any_constructor = true;
-    for (entity_index f : overloads_of(entity_table.find(
+    for (entity_index overload : overloads_of(entity_table.find(
              c, operator_name(preprocessing_op_or_punc::EQUAL)))) {
-        if (entity_table[f].kind != entity_kind::function)
+        if (entity_table[overload].kind != entity_kind::function)
             return false;
-        if (entity_table[f].implicit)
+        if (entity_table[overload].implicit)
             continue;
         auto parameters =
-            type_table.parameters(entity_table[f].type.unqualified());
+            type_table.parameters(entity_table[overload].type.unqualified());
         if (parameters.size() != 1)
             continue;
         qualified_type p = parameters[0];
@@ -517,9 +517,9 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
         if (of.unqualified() != x.type.unqualified())
             continue;
         if (pk.kind == type_kind::rvalue_reference)
-            note(f, GnuMember::move_assignment);
+            note(overload, GnuMember::move_assignment);
         else
-            note(f, GnuMember::copy_assignment);
+            note(overload, GnuMember::copy_assignment);
     }
     bool destructor_declared = x.details().destructor &&
                                !entity_table[x.details().destructor].implicit;
@@ -983,13 +983,13 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
             entity_index space =
                 entity_table[type_table[t.unqualified()].entity].enclosing;
             answer = true;
-            for (entity_index o : overloads_of(entity_table.find(
+            for (entity_index overload : overloads_of(entity_table.find(
                      space,
                      operator_name(preprocessing_op_or_punc::EQUAL_EQUAL)))) {
-                if (entity_table[o].kind != entity_kind::function)
+                if (entity_table[overload].kind != entity_kind::function)
                     return false;
                 for (qualified_type parameter : type_table.parameters(
-                         entity_table[o].type.unqualified())) {
+                         entity_table[overload].type.unqualified())) {
                     qualified_type p = referenced_type(parameter);
                     if (p.unqualified() == t.unqualified())
                         answer = false;

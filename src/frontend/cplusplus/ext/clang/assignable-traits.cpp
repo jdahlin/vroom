@@ -261,10 +261,12 @@ semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                not */
             qualified_type target_referred =
                 type_table[t.unqualified()].operand;
-            for (entity_index f : overloads_of(own_conversion_functions(uc))) {
-                if (which != 2 && entity_table[f].explicit_) {
+            for (entity_index overload :
+                 overloads_of(own_conversion_functions(uc))) {
+                if (which != 2 && entity_table[overload].explicit_) {
                     qualified_type ret =
-                        type_table[entity_table[f].type.unqualified()].operand;
+                        type_table[entity_table[overload].type.unqualified()]
+                            .operand;
                     const struct type &rr = type_table[ret.unqualified()];
                     if (rr.kind == type_kind::lvalue_reference ||
                         rr.kind == type_kind::rvalue_reference)

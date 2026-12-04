@@ -3474,8 +3474,8 @@ analysis_result semantic_analysis::template_call(
        found */
     if (!template_id)
         for (entity_index d : directed)
-            for (entity_index o : overloads_of(d))
-                others.append(o);
+            for (entity_index overload : overloads_of(d))
+                others.append(overload);
     /* ([namespace.udir]/6: where lookup found the template first, those
        of a using-directive's namespace, an unnamed one's, are overloads
        with it) */

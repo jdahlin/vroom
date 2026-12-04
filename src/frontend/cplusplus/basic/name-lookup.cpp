@@ -598,14 +598,14 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
        of instantiation, [temp.dep.candidate], is not told apart) */
     if (lookup_horizon && r.entity && is_namespace(r.found_in)) {
         bool late = false, early = false, functions = true;
-        for (entity_index o : overloads_of(r.entity)) {
-            uint32_t d = entity_table[o].first_declaration;
+        for (entity_index overload : overloads_of(r.entity)) {
+            uint32_t d = entity_table[overload].first_declaration;
             if (d &&
                 entity_table.declaration(d).node.first_token() > lookup_horizon)
                 late = true;
             else
                 early = true;
-            if (entity_table[o].kind != entity_kind::function) {
+            if (entity_table[overload].kind != entity_kind::function) {
                 functions = false;
                 break;
             }
