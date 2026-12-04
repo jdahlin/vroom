@@ -7555,6 +7555,9 @@ class semantic_analysis
         entity_index initialized_member;
         bool skip_unneeded_member_body = false;
         uint32_t dependent_errors = 0, independent_errors = 0;
+        /* the linkage-specification around the point of instantiation */
+        bool c_language = false, linkage_without_braces = false,
+             linkage_direct_specifiers = false;
     };
     void enter_instantiation(instantiation_context &c, entity_index scope,
                              SyntaxRef declaration);

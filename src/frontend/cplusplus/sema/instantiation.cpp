@@ -2515,6 +2515,17 @@ void semantic_analysis::enter_instantiation(instantiation_context &c,
     require_complete_class = 0;
     c.dependent_errors = dependent_errors;
     c.independent_errors = independent_errors;
+    /* [temp.pre]/6: "A template ... shall not have C language linkage":
+       what an instantiation declares has the linkage of the template's
+       definition, not of the linkage-specification the use is in (libc++'s
+       __wrap_iter friend operator templates instantiated in the body of
+       an extern "C" function, LLVM's optMain) */
+    c.c_language = c_language;
+    c.linkage_without_braces = linkage_without_braces;
+    c.linkage_direct_specifiers = linkage_direct_specifiers;
+    c_language = false;
+    linkage_without_braces = false;
+    linkage_direct_specifiers = false;
     argument_named = false;
     current_scope = scope;
     current_declaration = declaration;
@@ -2543,6 +2554,9 @@ void semantic_analysis::leave_instantiation(instantiation_context &c)
         independent_errors = c.independent_errors;
     }
     argument_named = c.argument_named;
+    c_language = c.c_language;
+    linkage_without_braces = c.linkage_without_braces;
+    linkage_direct_specifiers = c.linkage_direct_specifiers;
     explicit_instantiating = c.explicit_instantiating;
     require_complete_class = c.require_complete;
     initialized_member = c.initialized_member;
