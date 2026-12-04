@@ -4010,6 +4010,13 @@ analysis_result semantic_analysis::ellipsis_argument(SyntaxRef n,
         bool builtin_call =
             called && (entity_table[called].gnu_flags &
                        (gnu_compiler_builtin | gnu_library_function));
+        /* [expr.call]/12 restricts a "potentially-evaluated argument of
+           class type": one in an operand of decltype, sizeof or typeid is
+           not passed (googlemock's decltype(StrictnessModifierProbe(
+           std::declval<const T &>())) with a mock class) */
+        if (unevaluated_operator && !builtin_call &&
+            argument_type.kind == type_kind::class_type)
+            return analysis_result::well_formed;
         /* [impl.defects] the result of a defaulted comparison of a class
            template's specialization: whether that comparison is deleted
            is known when its definition is analysed, after the use */
