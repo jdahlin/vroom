@@ -756,7 +756,7 @@ lib/thread.once.callonce.1.cpp:0	pass
 lib/time.cal.operators.1.cpp:46	pass
 lib/time.cal.operators.1.cpp:47	pass
 lib/time.duration.literals.1.cpp:0	pass
-lib/time.format.1.cpp:0	refused
+lib/time.format.1.cpp:0	pass
 lib/time.format.2.cpp:0	pass
 lib/tuple.creation.2.cpp:0	pass
 lib/util.smartptr.atomic.1.cpp:0	pass
