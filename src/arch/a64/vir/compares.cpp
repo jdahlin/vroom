@@ -296,7 +296,7 @@ VPRIV bool a64_vir_test_branch_fold(a64_vir_context *L, uint32_t b, uint32_t i)
         a64_vir_register_is_kept(L, L->operand_registers[0], j)) {
         L->zero_test_register =
             a64_vir_general_register(L->operand_registers[0]);
-        L->test_bit = std::countr_zero(static_cast<uint64_t>(m));
+        L->test_bit = std::countr_zero(m);
         return true;
     }
     a64_record_emit_immediate(L->context, A64_OP_ANDSI, x, ZR,

@@ -11,6 +11,7 @@
  *     clang-bit-cast-expression:
  *         __builtin_bit_cast ( type-id , assignment-expression )
  */
+#include <bit>
 #include <math.h>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -114,9 +115,7 @@ bool bit_cast_kept(const implementation_defined_behavior &behavior,
                      static_cast<uint64_t>(fraction) << 29;
             return true;
         }
-        float f;
-        memcpy(&f, &b32, sizeof f);
-        result = floating_kept(f);
+        result = floating_kept(std::bit_cast<float>(b32));
         return true;
     }
     if (to == fundamental_type::double_) {

@@ -1,4 +1,5 @@
 /* vcc front end: record layout (clang's ItaniumRecordLayoutBuilder, AArch64) */
+#include <bit>
 #include "cc-internal.h"
 
 namespace cc
@@ -179,7 +180,7 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
             !(AST_TYPE(c, b)->flags & cc::AST_TYPE_FLAG_ATOMIC)) {
             uint64_t sz = cc::type_size(c, b) * 8u;
 
-            if (sz > falign && !(sz & (sz - 1)))
+            if (sz > falign && std::has_single_bit(sz))
                 falign = sz;
         }
     }

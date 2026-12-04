@@ -250,9 +250,7 @@ static void vaddress_init(void)
     /* the top of user address space: the stack is just below it */
     int local = 0;
     uintptr_t s = reinterpret_cast<uintptr_t>(&local);
-    uintptr_t top = static_cast<uintptr_t>(1)
-                    << (64 - std::countl_zero(static_cast<uint64_t>(
-                                 static_cast<unsigned long long>(s))));
+    uintptr_t top = static_cast<uintptr_t>(1) << std::bit_width(s);
     vaddress_zone_low = top / 32;
     vaddress_zone_high = top / 32 * 12;
     uintptr_t program = reinterpret_cast<uintptr_t>(&vaddress_init);

@@ -153,8 +153,8 @@ static inline int a64_vir_constant_log2(
         v = static_cast<uint64_t>(a64_vir_constant_bits(k));
     }
 
-    if (v && !(v & (v - 1))) {
-        return std::countr_zero(static_cast<uint64_t>(v));
+    if (std::has_single_bit(v)) {
+        return std::countr_zero(v);
     } else {
         return -1;
     }
@@ -179,11 +179,10 @@ static inline bool a64_vir_constant_is_multiplier(const vir::Insn *k)
 
     if (!c || c == m)
         return c != 0;
-    sh = std::countr_zero(static_cast<uint64_t>(c));
+    sh = std::countr_zero(c);
     c >>= sh;
     return (c > 1 && !((c - 1) & (c - 2)) && sh < w) ||
-           (!sh && c > 3 && !(c & (c + 1)) &&
-            64 - std::countl_zero(static_cast<uint64_t>(c)) < w);
+           (!sh && c > 3 && !(c & (c + 1)) && std::bit_width(c) < w);
 }
 
 static inline bool a64_vir_value_is_integer_constant(const vir::Function *f,

@@ -632,8 +632,7 @@ VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
             n = 1;
         if (n & (n - 1))
             return as::error_report(a, "alignment must be a power of 2");
-        l2 = static_cast<unsigned>(
-            std::countr_zero(static_cast<uint64_t>(static_cast<uint64_t>(n))));
+        l2 = static_cast<unsigned>(std::countr_zero(static_cast<uint64_t>(n)));
     }
     if (fsz == 1) {
         if (obj::elf_frag(a->object, a->fragment_current)->split &&
@@ -751,8 +750,8 @@ VPRIV int directive_comm(as::Context *a, const char *p, const char *e,
     if (coff && al > 1)
         obj::coff_align_common(
             a->object, y,
-            static_cast<unsigned>(std::countr_zero(static_cast<uint64_t>(
-                static_cast<uint64_t>(al))))); /* -aligncomm (MinGW) */
+            static_cast<unsigned>(std::countr_zero(
+                static_cast<uint64_t>(al)))); /* -aligncomm (MinGW) */
     return 0;
 }
 

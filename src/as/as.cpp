@@ -308,7 +308,7 @@ static int label_define(as::Context *a, const char *s, size_t n)
         nl->current = y;
         obj::elf_define(a->object, y, a->fragment_current,
                         obj::elf_frag(a->object, a->fragment_current)->size);
-        if (__builtin_expect(a->gen_dwarf, 0))
+        if (a->gen_dwarf) [[unlikely]]
             as::gen_dwarf_label(a, s, n); /* (no DW_TAG_label: a temporary) */
         return 0;
     }
@@ -318,7 +318,7 @@ static int label_define(as::Context *a, const char *s, size_t n)
         return as::error_report(a, "invalid symbol redefinition");
     obj::elf_define(a->object, y, a->fragment_current,
                     obj::elf_frag(a->object, a->fragment_current)->size);
-    if (__builtin_expect(a->gen_dwarf, 0))
+    if (a->gen_dwarf) [[unlikely]]
         as::gen_dwarf_label(a, s, n);
     return 0;
 }
@@ -445,7 +445,7 @@ directive_dispatch(as::Context *a, as::Text w, const char *p, const char *e)
     const char *d = w.text + 1;
     size_t n = w.length - 1;
 #define AS_DIRECTIVE_IS(x) (n == sizeof(x) - 1 && !memcmp(d, x, sizeof(x) - 1))
-    if (__builtin_expect(a->is_coff, 0)) {
+    if (a->is_coff) [[unlikely]] {
         int rc;
         if (as::directive_coff(a, w, p, e, &rc))
             return rc;
@@ -936,7 +936,7 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
     if (p >= e)
         return 0;
     as::Text w = as::text_first_word(p, e);
-    if (__builtin_expect(a->is_coff, 0)) /* @feat.00 = 0 */
+    if (a->is_coff) [[unlikely]] /* @feat.00 = 0 */
         while (w.text + w.length < e &&
                (w.text[w.length] == '@' ||
                 as::char_is_identifier(

@@ -678,8 +678,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
             selected_2 = 1;
         }
         common::vtext_unsigned_append(
-            b, static_cast<uint64_t>(
-                   std::countr_zero(static_cast<unsigned>(selected_2))));
+            b, static_cast<uint64_t>(std::countr_zero(selected_2)));
         common::vtext_string_append(b, "\n\t.type\t");
         codegen_symbol_name_append(c, b, s);
         common::vtext_string_append(b, ",@object\n");
@@ -836,8 +835,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
             selected_8 = 1;
         }
         common::vtext_unsigned_append(
-            b, static_cast<uint64_t>(
-                   std::countr_zero(static_cast<unsigned>(selected_8))));
+            b, static_cast<uint64_t>(std::countr_zero(selected_8)));
         common::vtext_char_append(b, '\n');
         codegen_symbol_name_append(c, b, s);
         common::vtext_string_append(b, "$tlv$init:\n");
@@ -905,8 +903,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
             selected_12 = 1;
         }
         common::vtext_unsigned_append(
-            b, static_cast<uint64_t>(
-                   std::countr_zero(static_cast<unsigned>(selected_12))));
+            b, static_cast<uint64_t>(std::countr_zero(selected_12)));
         common::vtext_char_append(b, '\n');
         codegen_symbol_name_append(c, b, s);
         common::vtext_string_append(b, "$tlv$init:\n");

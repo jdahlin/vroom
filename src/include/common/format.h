@@ -36,9 +36,7 @@ static inline size_t format_hex(char *buf, uint64_t v)
 {
     size_t n;
     if (v) {
-        n = static_cast<size_t>(67 -
-                                std::countl_zero(static_cast<uint64_t>(v))) >>
-            2;
+        n = static_cast<size_t>(67 - std::countl_zero(v)) >> 2;
     } else {
         n = 1;
     }

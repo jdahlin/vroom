@@ -1395,8 +1395,7 @@ fast:
         const uint64_t SP = W << 1, SOL = NLF << 1;
         unsigned int selected;
         if (X) {
-            selected = static_cast<unsigned>(
-                std::countr_zero(static_cast<uint64_t>(X)));
+            selected = static_cast<unsigned>(std::countr_zero(X));
         } else {
             selected = 64;
         }
@@ -1429,8 +1428,7 @@ fast:
 #if defined(__x86_64__)
             unsigned int selected_2;
             if (re) {
-                selected_2 = static_cast<unsigned>(
-                    std::countr_zero(static_cast<uint64_t>(re)));
+                selected_2 = static_cast<unsigned>(std::countr_zero(re));
             } else {
                 selected_2 = 64;
             }
@@ -1443,8 +1441,7 @@ fast:
                 break; /* reaches X or past the window */
 
 #if defined(__x86_64__)
-            const unsigned o = static_cast<unsigned>(
-                std::countr_zero(static_cast<uint64_t>(rs)));
+            const unsigned o = static_cast<unsigned>(std::countr_zero(rs));
 #else
             const unsigned o =
                 (unsigned)std::countl_zero(static_cast<uint64_t>(rs));
@@ -1502,11 +1499,9 @@ fast:
             p = gap = p + last;
             goto fast;
         }
-        if (S && static_cast<unsigned>(
-                     std::countr_zero(static_cast<uint64_t>(S))) < lim) {
+        if (S && static_cast<unsigned>(std::countr_zero(S)) < lim) {
             /* the first token needs a handler (or is longer than the window) */
-            const unsigned o = static_cast<unsigned>(
-                std::countr_zero(static_cast<uint64_t>(S)));
+            const unsigned o = static_cast<unsigned>(std::countr_zero(S));
 
             fl |= ((SP >> o) & 1) * lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
                   ((SOL >> o) & 1) * lex::LEX_TOKEN_FLAG_LINE_START;
@@ -1517,8 +1512,7 @@ fast:
         {
             unsigned int selected_3;
             if (~W) {
-                selected_3 = static_cast<unsigned>(
-                    std::countr_zero(static_cast<uint64_t>(~W)));
+                selected_3 = static_cast<unsigned>(std::countr_zero(~W));
             } else {
                 selected_3 = 64;
             }

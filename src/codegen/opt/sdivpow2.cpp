@@ -28,10 +28,10 @@ VPRIV bool em_sdivpow2(cc::Context *c, cc::ast_qualified_type ty, int op,
     mag = static_cast<uint64_t>(selected);
     if (!mag || (mag & (mag - 1)))
         return false;
-    *r = VCC_LITERAL(
-        em_sdivpow2_recipe,
-        .bits = (uint8_t)(codegen_type_size(c, ty) <= 4 ? 32 : 64),
-        .shift = (uint8_t)(std::countr_zero(static_cast<uint64_t>(mag))),
-        .negative = d < 0, .remainder = op == lex::LEX_TOKEN_PERCENT);
+    *r = VCC_LITERAL(em_sdivpow2_recipe,
+                     .bits = (uint8_t)(codegen_type_size(c, ty) <= 4 ? 32 : 64),
+                     .shift = (uint8_t)(std::countr_zero(mag)),
+                     .negative = d < 0,
+                     .remainder = op == lex::LEX_TOKEN_PERCENT);
     return true;
 }

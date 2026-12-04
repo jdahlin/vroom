@@ -283,12 +283,11 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::ptok *t,
                              "invalid suffix on bit-precise integer constant");
         unsigned bits;
         if (v >> 64) {
-            bits = 128 -
-                   static_cast<unsigned>(std::countl_zero(
-                       static_cast<uint64_t>(static_cast<uint64_t>(v >> 64))));
+            bits = static_cast<unsigned>(
+                64 + std::bit_width(static_cast<uint64_t>(v >> 64)));
         } else if (v) {
-            bits = 64 - static_cast<unsigned>(std::countl_zero(
-                            static_cast<uint64_t>(static_cast<uint64_t>(v))));
+            bits =
+                static_cast<unsigned>(std::bit_width(static_cast<uint64_t>(v)));
         } else {
             bits = 1;
         }

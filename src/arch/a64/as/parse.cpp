@@ -919,8 +919,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
         if (!ops[1].hassym) {
             uint64_t imm = static_cast<uint64_t>(ops[1].imm);
             unsigned sh = 0, maxsh = x ? 48 : 16;
-            while (imm > 0xffff &&
-                   std::countr_zero(static_cast<uint64_t>(imm)) >= 16) {
+            while (imm > 0xffff && std::countr_zero(imm) >= 16) {
                 sh += 16;
                 imm >>= 16;
             }

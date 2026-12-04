@@ -189,7 +189,7 @@ static inline VNONNULL(1) bool buffer_reserve(common::Buffer *b, size_t extra)
 {
     if (b->failed)
         return false;
-    if (__builtin_expect(b->n + extra + 1 <= b->cap, 1))
+    if (b->n + extra + 1 <= b->cap) [[likely]]
         return true;
     return common::buffer_make_room(b, extra);
 }

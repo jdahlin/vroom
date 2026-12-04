@@ -320,8 +320,7 @@ bool wide_integer(fundamental_type t)
 bool long_double_encode(uint8_t fraction_bits, double d,
                         unsigned __int128 &bits, uint32_t &value_bytes)
 {
-    uint64_t b = 0;
-    memcpy(&b, &d, sizeof b);
+    uint64_t b = std::bit_cast<uint64_t>(d);
     if (fraction_bits == 52) {
         bits = b;
         value_bytes = 8;
@@ -342,7 +341,7 @@ bool long_double_encode(uint8_t fraction_bits, double d,
         f = static_cast<unsigned __int128>(fraction) << (fraction_bits - 52);
     } else if (fraction) {
         /* a subnormal double is a normal number in the wider format */
-        int top = 63 - std::countl_zero(static_cast<uint64_t>(fraction));
+        int top = 63 - std::countl_zero(fraction);
         e = static_cast<uint64_t>(top - 1074 + 16383);
         f = (static_cast<unsigned __int128>(fraction)
              << (fraction_bits - top)) &
@@ -369,8 +368,7 @@ bool long_double_decode(uint8_t fraction_bits, unsigned __int128 bits,
                         double &d)
 {
     if (fraction_bits == 52) {
-        uint64_t b = static_cast<uint64_t>(bits);
-        memcpy(&d, &b, sizeof d);
+        d = std::bit_cast<double>(static_cast<uint64_t>(bits));
         return true;
     }
     if (fraction_bits != 63 && fraction_bits != 112)
@@ -383,8 +381,7 @@ bool long_double_decode(uint8_t fraction_bits, unsigned __int128 bits,
     double candidate = 0;
     if (e == 0x7fff) {
         uint64_t top = static_cast<uint64_t>(f >> (fraction_bits - 52));
-        uint64_t b = UINT64_C(0x7ff0000000000000) | top;
-        memcpy(&candidate, &b, sizeof candidate);
+        candidate = std::bit_cast<double>(UINT64_C(0x7ff0000000000000) | top);
     } else {
         /* the significand, the implicit bit of binary128's normal numbers
            added, as two doubles' worth of bits */

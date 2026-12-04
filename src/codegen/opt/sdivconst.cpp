@@ -22,12 +22,11 @@ VPRIV bool em_sdivconst32(int32_t divisor, bool remainder,
     }
     uint32_t d = static_cast<uint32_t>(selected);
 
-    if (!d || !(d & (d - 1)))
+    if (!d || std::has_single_bit(d))
         return false;
     *r = VCC_LITERAL(em_sdivconst_recipe, .divisor = d, .bits = 32,
                      .negative = divisor < 0, .remainder = remainder);
-    unsigned log =
-        31 - static_cast<unsigned>(std::countl_zero(static_cast<unsigned>(d)));
+    unsigned log = 31 - static_cast<unsigned>(std::countl_zero(d));
     uint64_t numerator = UINT64_C(1) << (31 + log);
     uint64_t magic = numerator / d;
     uint32_t rem = static_cast<uint32_t>(numerator - magic * d);
@@ -51,12 +50,11 @@ VPRIV bool em_sdivconst64(int64_t divisor, bool remainder,
     }
     uint64_t d = static_cast<uint64_t>(selected);
 
-    if (!d || !(d & (d - 1)))
+    if (!d || std::has_single_bit(d))
         return false;
     *r = VCC_LITERAL(em_sdivconst_recipe, .divisor = d, .bits = 64,
                      .negative = divisor < 0, .remainder = remainder);
-    unsigned log =
-        63 - static_cast<unsigned>(std::countl_zero(static_cast<uint64_t>(d)));
+    unsigned log = 63 - static_cast<unsigned>(std::countl_zero(d));
     u128 numerator = static_cast<u128>(1) << (63 + log);
     u128 magic = numerator / d;
     uint64_t rem = static_cast<uint64_t>(numerator - magic * d);

@@ -13,8 +13,7 @@ static uint64_t integer_log2_ceil(uint64_t x)
 {
     if (x <= 1)
         return 0;
-    return static_cast<uint64_t>(
-        64 - std::countl_zero(static_cast<uint64_t>(x - 1)));
+    return static_cast<uint64_t>(std::bit_width(x - 1));
 }
 static uint64_t alignment_check(ld::Context *ctx, uint64_t a)
 {

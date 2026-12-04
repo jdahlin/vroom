@@ -622,8 +622,7 @@ F128_UNUSED static int softfloat_big_bit_count(const common::qbig *b)
     while (n && !b->w[n - 1])
         n--;
     if (n) {
-        return (n - 1) * 32 + 32 -
-               std::countl_zero(static_cast<unsigned>(b->w[n - 1]));
+        return (n - 1) * 32 + 32 - std::countl_zero(b->w[n - 1]);
     } else {
         return 0;
     }

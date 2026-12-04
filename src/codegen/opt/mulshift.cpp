@@ -27,6 +27,6 @@ VPRIV bool em_mulshift(cc::Context *c, cc::ast_qualified_type ty, int *op,
     if (factor < 2 || (factor & (factor - 1)))
         return false;
     *op = lex::LEX_TOKEN_LESS_LESS;
-    *rhs = std::countr_zero(static_cast<uint64_t>(factor));
+    *rhs = std::countr_zero(factor);
     return true;
 }

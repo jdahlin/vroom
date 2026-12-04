@@ -12,6 +12,7 @@
  * behavior" makes an expression no core constant expression: each
  * operator checks its own (signed overflow, division by zero, shifts).
  */
+#include <bit>
 #include <math.h>
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -128,9 +129,7 @@ constness combined_constness(constness a, constness b)
 
 double floating_value(uint64_t kept)
 {
-    double v;
-    memcpy(&v, &kept, sizeof v);
-    return v;
+    return std::bit_cast<double>(kept);
 }
 
 bool floating_is_signaling_nan(uint64_t kept)
@@ -151,9 +150,7 @@ uint32_t float_storage_bits(uint64_t kept)
                UINT32_C(0x7f800000) |
                static_cast<uint32_t>((kept & fraction) >> 29);
     float f = static_cast<float>(floating_value(kept));
-    uint32_t bits;
-    memcpy(&bits, &f, sizeof bits);
-    return bits;
+    return std::bit_cast<uint32_t>(f);
 }
 
 /* [ext:clang_float16] binary16: 11 significand bits, the smallest quantum
@@ -178,9 +175,7 @@ double half_rounded(double v)
 
 uint64_t floating_kept(double v)
 {
-    uint64_t kept;
-    memcpy(&kept, &v, sizeof kept);
-    return kept;
+    return std::bit_cast<uint64_t>(v);
 }
 
 /*

@@ -3,6 +3,7 @@
  * plain C, no dependency; the linker and the header cache key must reproduce
  * it bit for bit.
  */
+#include <bit>
 #include "common/digest.h"
 #include <string.h>
 
@@ -20,10 +21,6 @@ static inline uint32_t rd32(const uint8_t *p)
     uint32_t v;
     memcpy(&v, p, 4);
     return v;
-}
-static inline uint64_t rotl64(uint64_t x, int r)
-{
-    return (x << r) | (x >> (64 - r));
 }
 
 /* ---- XXH3-64 ------------------------------------------------------------ */
@@ -79,7 +76,7 @@ static inline uint64_t x64avalanche(uint64_t h)
 }
 static inline uint64_t rrmxmx(uint64_t h, uint64_t len)
 {
-    h ^= rotl64(h, 49) ^ rotl64(h, 24);
+    h ^= std::rotl(h, 49) ^ std::rotl(h, 24);
     h *= PMX2;
     h ^= (h >> 35) + len;
     h *= PMX2;

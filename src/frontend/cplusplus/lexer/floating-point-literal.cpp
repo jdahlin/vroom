@@ -6,6 +6,7 @@
  *         decimal-floating-point-literal
  *         hexadecimal-floating-point-literal
  */
+#include <bit>
 #include "frontend/cplusplus/c-headers.h"
 
 #include "../cplusplus-internal.h"
@@ -178,8 +179,7 @@ void lexer::convert_floating_point_literal(const pp_number_analysis &a,
         uint64_t narrow = static_cast<uint64_t>(
             round_to_format(significand_and_exponent, n,
                             format_of(behavior, fundamental_type::double_)));
-        double d;
-        memcpy(&d, &narrow, sizeof d);
+        double d = std::bit_cast<double>(narrow);
         if (common::softfloat_of_double(d) ==
             common::softfloat_parse_with_precision(
                 significand_and_exponent, n,

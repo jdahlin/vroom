@@ -351,7 +351,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
     const char *field_uses = driver::environment_get(
         env, "VCC_FIELD_USES"); /* test aid: frontend/c/field-uses.cpp */
 
-    if (__builtin_expect(field_uses != nullptr, 0)) {
+    if (field_uses != nullptr) [[unlikely]] {
         if (!job->syntax_only || job->emit_assembly || job->layout_checks) {
             dprintf(job->errfd,
                     "vcc: error: VCC_FIELD_USES needs -fsyntax-only\n");

@@ -43,7 +43,7 @@ static inline void vtext_region_init(common::tbuf *b, port::JobRegion *r,
 
 static inline VNONNULL(1) void vtext_need(common::tbuf *b, size_t n)
 {
-    if (__builtin_expect(b->n + n > b->cap, 0))
+    if (b->n + n > b->cap) [[unlikely]]
         common::job_fail("emitter text buffer full");
 }
 
@@ -79,7 +79,7 @@ static inline void vtext_unsigned_append_slow(common::tbuf *b, uint64_t v)
 
 static inline void vtext_unsigned_append(common::tbuf *b, uint64_t v)
 {
-    if (__builtin_expect(v < 10, 1)) {
+    if (v < 10) [[likely]] {
         common::vtext_char_append(b, static_cast<char>('0' + v));
     } else if (v < 100) {
         common::vtext_need(b, 2);
@@ -107,7 +107,7 @@ static inline void vtext_hex_digits_append(common::tbuf *b, uint32_t v)
 {
     int n;
     if (v) {
-        n = (35 - std::countl_zero(static_cast<unsigned>(v))) >> 2;
+        n = (35 - std::countl_zero(v)) >> 2;
     } else {
         n = 1;
     }
@@ -144,8 +144,7 @@ static inline void vtext_name_append(common::tbuf *b, const char s[8])
     memcpy(b->p + b->n, &w, 8);
     z = (w - 0x0101010101010101ull) & ~w & 0x8080808080808080ull;
     if (z) {
-        b->n += static_cast<size_t>(
-            std::countr_zero(static_cast<uint64_t>(z)) >> 3);
+        b->n += static_cast<size_t>(std::countr_zero(z) >> 3);
     } else {
         b->n += 8;
     }

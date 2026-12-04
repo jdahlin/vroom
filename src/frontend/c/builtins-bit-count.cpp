@@ -80,16 +80,13 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
                 w &= UINT32_MAX >> (32 - (bits & 31));
             nonzero |= w != 0;
             if (id == cc::CC_BUILTIN_POPCOUNTG)
-                count += static_cast<unsigned>(
-                    std::popcount(static_cast<unsigned>(w)));
+                count += static_cast<unsigned>(std::popcount(w));
             else if (w) {
                 unsigned int selected;
                 if (id == cc::CC_BUILTIN_CLZG) {
-                    selected = static_cast<unsigned int>(
-                        std::countl_zero(static_cast<unsigned>(w)));
+                    selected = static_cast<unsigned int>(std::countl_zero(w));
                 } else {
-                    selected = static_cast<unsigned int>(
-                        std::countr_zero(static_cast<unsigned>(w)));
+                    selected = static_cast<unsigned int>(std::countr_zero(w));
                 }
                 count += static_cast<unsigned>(selected);
                 break;

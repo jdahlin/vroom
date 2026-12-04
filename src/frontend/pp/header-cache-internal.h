@@ -105,7 +105,7 @@ static inline void header_cache_token_load(pp::ptok *t,
                                            const pp::ptok *xtk,
                                            const char *sbase, uint32_t base)
 {
-    if (__builtin_expect(h->flags & PP_HEADER_CACHE_TOKEN_ESCAPE, 0)) {
+    if (h->flags & PP_HEADER_CACHE_TOKEN_ESCAPE) [[unlikely]] {
         *t = xtk[h->spelling];
     } else {
         t->kind = h->kind;

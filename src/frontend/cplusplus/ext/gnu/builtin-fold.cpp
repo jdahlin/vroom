@@ -225,8 +225,7 @@ constness semantic_analysis::evaluate_floating_classification(
         /* LLVM's FPClassTest bits: signalling and quiet NaN, then negative
            infinity, normal, subnormal, zero and the positive ones; a NaN
            is signalling when the quiet bit of its double is clear */
-        uint64_t bits;
-        memcpy(&bits, &a, sizeof bits);
+        uint64_t bits = std::bit_cast<uint64_t>(a);
         bool negative = (bits >> 63) != 0;
         unsigned selected = 0;
         switch (k) {

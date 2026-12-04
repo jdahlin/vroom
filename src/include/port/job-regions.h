@@ -90,7 +90,7 @@ static inline int job_region_debug(void)
         &port::job_region_debug_mode,
         __ATOMIC_RELAXED); /* (threads race to set it: same value) */
 
-    if (__builtin_expect(m < 0, 0))
+    if (m < 0) [[unlikely]]
         m = port::job_region_debug_init();
     return m;
 }
@@ -102,7 +102,7 @@ static inline VUSE VNONNULL(1) void *job_region_acquire(port::JobRegion *r,
                                                         size_t n,
                                                         const char *name)
 {
-    if (__builtin_expect(r->cap < n || r->busy, 0)) {
+    if (r->cap < n || r->busy) [[unlikely]] {
         if (r->p) {
             VASAN_UNPOISON(r->p, r->cap);
             munmap(r->p, r->cap);
@@ -124,7 +124,7 @@ static inline VUSE VNONNULL(1) void *job_region_acquire(port::JobRegion *r,
 static inline void job_region_release(port::JobRegion *r, size_t used)
 {
     r->busy = 0;
-    if (__builtin_expect(port::job_region_debug(), 0))
+    if (port::job_region_debug()) [[unlikely]]
         port::job_region_debug_release(r, used);
     if (used == VJOB_REGION_SCRATCH)
         return;

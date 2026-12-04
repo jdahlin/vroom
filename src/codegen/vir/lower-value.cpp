@@ -180,7 +180,7 @@ VPRIV int virbuild_treg(codegen_context *e)
 
     for (int w = 0; w < 3; w++)
         if (~V->live_names[w]) {
-            int k = std::countr_zero(static_cast<uint64_t>(~V->live_names[w]));
+            int k = std::countr_zero(~V->live_names[w]);
 
             V->live_names[w] |= 1ull << k;
             return w * 64 + k;
@@ -224,9 +224,8 @@ VPRIV int virbuild_nfree(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
 
-    return 192 - std::popcount(static_cast<uint64_t>(V->live_names[0])) -
-           std::popcount(static_cast<uint64_t>(V->live_names[1])) -
-           std::popcount(static_cast<uint64_t>(V->live_names[2]));
+    return 192 - std::popcount(V->live_names[0]) -
+           std::popcount(V->live_names[1]) - std::popcount(V->live_names[2]);
 }
 
 VPRIV int virbuild_nffree(codegen_context *e)

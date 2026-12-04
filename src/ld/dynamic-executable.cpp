@@ -540,7 +540,7 @@ VPRIV void dyn_localize(ld::Context *ctx)
             uint64_t v = y->st_value;
             uint32_t a;
             if (v) {
-                a = 1u << std::countr_zero(static_cast<uint64_t>(v));
+                a = 1u << std::countr_zero(v);
             } else {
                 a = 16;
             }

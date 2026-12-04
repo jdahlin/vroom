@@ -12,6 +12,7 @@
  *         fold-expression
  *         requires-expression
  */
+#include <bit>
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -190,10 +191,8 @@ analysis_result semantic_analysis::literal(token_index t, expression_meaning &m)
         }
         m.evaluation = constness::constant;
         if (k.type == fundamental_type::float_) {
-            uint32_t bits = static_cast<uint32_t>(v.floating_bits_low);
-            float f;
-            memcpy(&f, &bits, sizeof f);
-            m.value = floating_kept(f);
+            m.value = floating_kept(std::bit_cast<float>(
+                static_cast<uint32_t>(v.floating_bits_low)));
         } else if (k.type == fundamental_type::float16) {
             /* the literal's value is its binary16 bits */
             m.value = half_kept(static_cast<uint32_t>(v.floating_bits_low));

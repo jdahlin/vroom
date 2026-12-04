@@ -364,8 +364,7 @@ static uint64_t x64w_saves(codegen_context *e)
 /* the save area's size: the XMM registers first (16-aligned), then the GPRs */
 static int64_t x64w_area(uint64_t saves)
 {
-    int nx = std::popcount(static_cast<uint64_t>(saves >> XMM0)),
-        ng = std::popcount(static_cast<uint64_t>(saves & 0xffff));
+    int nx = std::popcount(saves >> XMM0), ng = std::popcount(saves & 0xffff);
 
     return (16 * nx + 8 * ng + 15) & ~static_cast<int64_t>(15);
 }

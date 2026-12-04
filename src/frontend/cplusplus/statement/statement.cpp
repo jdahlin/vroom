@@ -24,6 +24,7 @@
  * the attributes and the alternative; without, the alternative passes
  * through.  try-block is try-block.cpp's.
  */
+#include <bit>
 #include "frontend/cplusplus/sema.h"
 #include "ambiguity-resolution.h"
 
@@ -620,7 +621,7 @@ bool semantic_analysis::code_align_argument(token_index at) const
         if (value > 4096)
             return false;
     }
-    return digits.size() && value && !(value & (value - 1));
+    return digits.size() && std::has_single_bit(value);
 }
 
 /* the attribute-argument-clause of c that starts at token at, if any */

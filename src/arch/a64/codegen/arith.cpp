@@ -162,9 +162,9 @@ VPRIV codegen_value arith(codegen_context *e, int op, cc::ast_qualified_type ty,
         case lex::LEX_TOKEN_STAR:
             if (a64_mulconst(e, ty, ra, b.integer))
                 return a;
-            if (m && !(m & (m - 1))) {
+            if (std::has_single_bit(m)) {
                 shift_imm(e, lex::LEX_TOKEN_LESS_LESS, x, ra, ra,
-                          std::countr_zero(static_cast<uint64_t>(m)));
+                          std::countr_zero(m));
                 return a;
             }
             break;

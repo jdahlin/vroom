@@ -8,7 +8,7 @@
 
 VPRIV bool em_udivconst32(uint32_t d, bool remainder, em_udivconst_recipe *r)
 {
-    if (!d || !(d & (d - 1)))
+    if (!d || std::has_single_bit(d))
         return false; /* Zero and powers of two keep their existing paths. */
     *r = VCC_LITERAL(em_udivconst_recipe, .divisor = d, .bits = 32,
                      .remainder = remainder);
@@ -16,8 +16,7 @@ VPRIV bool em_udivconst32(uint32_t d, bool remainder, em_udivconst_recipe *r)
         r->compare = true; /* The quotient is at most one. */
         return true;
     }
-    unsigned shift =
-        31 - static_cast<unsigned>(std::countl_zero(static_cast<unsigned>(d)));
+    unsigned shift = 31 - static_cast<unsigned>(std::countl_zero(d));
     uint64_t numerator = UINT64_C(1) << (32 + shift);
     uint64_t multiplier = numerator / d;
     uint32_t residue = static_cast<uint32_t>(numerator - multiplier * d);
@@ -37,7 +36,7 @@ VPRIV bool em_udivconst32(uint32_t d, bool remainder, em_udivconst_recipe *r)
  * division. With d<2^63, numerator<=2^126 and the doubled multiplier fits. */
 VPRIV bool em_udivconst64(uint64_t d, bool remainder, em_udivconst_recipe *r)
 {
-    if (!d || !(d & (d - 1)))
+    if (!d || std::has_single_bit(d))
         return false;
     *r = VCC_LITERAL(em_udivconst_recipe, .divisor = d, .bits = 64,
                      .remainder = remainder);
@@ -45,8 +44,7 @@ VPRIV bool em_udivconst64(uint64_t d, bool remainder, em_udivconst_recipe *r)
         r->compare = true;
         return true;
     }
-    unsigned shift =
-        63 - static_cast<unsigned>(std::countl_zero(static_cast<uint64_t>(d)));
+    unsigned shift = 63 - static_cast<unsigned>(std::countl_zero(d));
     u128 numerator = static_cast<u128>(1) << (64 + shift);
     u128 multiplier = numerator / d;
     uint64_t residue = static_cast<uint64_t>(numerator - multiplier * d);

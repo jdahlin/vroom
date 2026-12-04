@@ -24,7 +24,7 @@ VPRIV bool em_divpow2(cc::Context *c, cc::ast_qualified_type ty, int *op,
         return false;
     if (*op == lex::LEX_TOKEN_SLASH) {
         *op = lex::LEX_TOKEN_GREATER_GREATER;
-        *rhs = std::countr_zero(static_cast<uint64_t>(d));
+        *rhs = std::countr_zero(d);
     } else {
         *op = lex::LEX_TOKEN_AMPERSAND;
         *rhs = d - 1;

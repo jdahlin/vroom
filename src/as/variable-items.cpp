@@ -347,8 +347,7 @@ VPRIV void variable_items_finish(as::Context *a)
                 if (v->kind == as::AS_VARIABLE_ITEM_PREFALIGN) {
                     obj::ElfSec *s =
                         obj::elf_sec(o, obj::elf_frag(o, v->fragment)->sec);
-                    unsigned lg = static_cast<unsigned>(
-                        std::countr_zero(static_cast<uint64_t>(al)));
+                    unsigned lg = static_cast<unsigned>(std::countr_zero(al));
                     if (lg > s->align)
                         s->align = lg;
                 }

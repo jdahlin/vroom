@@ -177,7 +177,7 @@ static void uninitialized_pending_add(cc::UninitializedWalk *w, uint32_t n,
         return;
     m = (b4->u & ~b4->i) & (a->i & ~a->u) & (b->u & ~b->i);
     for (; m; m &= m - 1) {
-        int v = std::countr_zero(static_cast<uint64_t>(m));
+        int v = std::countr_zero(m);
 
         w->spend |= 1ull << v, w->sif[v] = n, w->sfalse[v] = f,
                                w->sdep[v] = w->dep,
@@ -192,7 +192,7 @@ static void uninitialized_switch_arm(cc::UninitializedWalk *w,
     if (!w->nswlab || !st->live)
         return;
     for (uint64_t m = w->swmask & st->u & ~st->i; m; m &= m - 1) {
-        int v = std::countr_zero(static_cast<uint64_t>(m));
+        int v = std::countr_zero(m);
 
         if (!(w->swcand & (1ull << v)))
             w->nswc[v] = 0;
@@ -238,7 +238,7 @@ static pp::diag_span uninitialized_case_range(cc::Context *c, uint32_t n)
 static inline void uninitialized_pending_drop(cc::UninitializedWalk *w)
 {
     for (uint64_t m = w->spend; m; m &= m - 1) {
-        int v = std::countr_zero(static_cast<uint64_t>(m));
+        int v = std::countr_zero(m);
 
         if (w->sdep[v] > w->dep)
             w->spend &= ~(1ull << v);
@@ -779,7 +779,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
                                   (((a->u & ~a->i) & (o->u | o->i)) |
                                    ((a->i & ~a->u) & o->u));
                      m; m &= m - 1) {
-                    int v = std::countr_zero(static_cast<uint64_t>(m));
+                    int v = std::countr_zero(m);
 
                     if (!(w->dcm >> v & 1))
                         w->dcn[v] = 0;
@@ -805,7 +805,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
                      eu = e.u & ~e.i;
 
             for (uint64_t m = du & ((ti & eu) | (tu & ei)); m; m &= m - 1) {
-                int v = std::countr_zero(static_cast<uint64_t>(m));
+                int v = std::countr_zero(m);
 
                 w->spend |= 1ull << v, w->sif[v] = n,
                                        w->sfalse[v] = (ti >> v) & 1,
@@ -828,7 +828,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
             w->brk = sb, w->cont = sc, w->dobrk = sd;
             /* clang: the if's edge to the break reaches the use uninitialized, the fall-through initialized */
             for (uint64_t m = w->dcm; st->live && m; m &= m - 1) {
-                int v = std::countr_zero(static_cast<uint64_t>(m));
+                int v = std::countr_zero(m);
                 bool binit = w->dcf[v] & 2,
                      inel =
                          w->dcf[v] &
@@ -930,7 +930,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         if (in.live && st->live && !w->sw_const)
             for (uint64_t m = w->swcand & (in.u & ~in.i) & st->u & st->i; m;
                  m &= m - 1) {
-                int v = std::countr_zero(static_cast<uint64_t>(m));
+                int v = std::countr_zero(m);
                 w->spend |= 1ull << v, w->sif[v] = n, w->sdep[v] = w->dep,
                                        w->skind[v] = 4;
             }
@@ -972,7 +972,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
                     for (uint64_t m =
                              (w->swin->u & ~w->swin->i) & st->i & ~st->u;
                          m; m &= m - 1) {
-                        int v = std::countr_zero(static_cast<uint64_t>(m));
+                        int v = std::countr_zero(m);
 
                         w->spend |= 1ull << v,
                             w->sif[v] = n, w->sfalse[v] = false,

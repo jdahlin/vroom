@@ -1072,7 +1072,7 @@ static uint64_t alloc_next_use_distance(vir::Allocator *a, uint32_t v,
 static int alloc_mask_lowest_bit(uint64_t m)
 {
     if (m) {
-        return std::countr_zero(static_cast<uint64_t>(m));
+        return std::countr_zero(m);
     } else {
         return -1;
     }
@@ -1793,9 +1793,8 @@ static void alloc_loop_values_preload(vir::Allocator *a, uint32_t b, uint32_t l,
         c = vir::alloc_value_class(f, v);
         set = a->registers->alloc[c] &
               (ax.lcall[l] ? a->registers->callee[c] : ~0ull);
-        nr = static_cast<uint32_t>(std::popcount(static_cast<uint64_t>(set)));
-        used = static_cast<uint32_t>(
-            std::popcount(static_cast<uint64_t>(set & ~ax.fr[c])));
+        nr = static_cast<uint32_t>(std::popcount(set));
+        used = static_cast<uint32_t>(std::popcount(set & ~ax.fr[c]));
         extra = ax.maxp[2 * l + c] > live[c] ? ax.maxp[2 * l + c] - live[c] : 0;
         if (used + extra + 1 >= nr ||
             (r = vir::alloc_register_choose(a, v, c, ~set)) <
@@ -1837,7 +1836,7 @@ static bool alloc_late_parameter_keeps_callee_saved(const vir::Allocator *a,
 
     if (!(callee >> VIR_REGISTER_NUMBER(r) & 1))
         return false;
-    if (std::popcount(static_cast<uint64_t>(callee & a->registers->alloc[c])) <
+    if (std::popcount(callee & a->registers->alloc[c]) <
         vir::VIR_ALLOC_MANY_CALLEE_SAVED)
         return true;
     return std::popcount(static_cast<uint64_t>(
@@ -3094,8 +3093,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     out->save_point = a->save_point;
     out->statistics.slots = a->spill_count;
     out->statistics.callee = static_cast<uint32_t>(
-        std::popcount(static_cast<uint64_t>(a->used_callee[0])) +
-        std::popcount(static_cast<uint64_t>(a->used_callee[1])));
+        std::popcount(a->used_callee[0]) + std::popcount(a->used_callee[1]));
     return !a->failed; /* (conform: a move a landing pad's unwind edge cannot carry) */
 }
 

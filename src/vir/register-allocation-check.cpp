@@ -361,8 +361,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
             uint64_t m = fx.clobbered[cl] | fx.edge_clobbered[cl];
 
             while (m) {
-                uint32_t r = VIR_REGISTER_MAKE(
-                    cl, std::countr_zero(static_cast<uint64_t>(m)));
+                uint32_t r = VIR_REGISTER_MAKE(cl, std::countr_zero(m));
 
                 m &= m - 1;
                 st[r] = 0;
@@ -551,7 +550,7 @@ uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
         if (m)
             vir::alloc_check_failure_add(
                 &c, 0, 0, "callee-saved %s%d written but not in the used set",
-                cl ? "f" : "r", std::countr_zero(static_cast<uint64_t>(m)));
+                cl ? "f" : "r", std::countr_zero(m));
     }
     if (c.error_count > 10)
         common::buffer_format_append(

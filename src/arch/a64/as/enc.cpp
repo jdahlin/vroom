@@ -171,20 +171,15 @@ int a64_logimm(uint64_t imm, int is64)
     unsigned cto, i;
     imm &= mask;
     if (shifted_mask(imm)) {
-        i = static_cast<unsigned>(std::countr_zero(static_cast<uint64_t>(imm)));
-        cto = static_cast<unsigned>(
-            std::countr_zero(static_cast<uint64_t>(~(imm >> i))));
+        i = static_cast<unsigned>(std::countr_zero(imm));
+        cto = static_cast<unsigned>(std::countr_zero(~(imm >> i)));
     } else {
         imm |= ~mask;
         if (!shifted_mask(~imm))
             return -1;
-        unsigned clo = static_cast<unsigned>(
-            std::countl_zero(static_cast<uint64_t>(~imm)));
+        unsigned clo = static_cast<unsigned>(std::countl_zero(~imm));
         i = 64 - clo;
-        cto = clo +
-              static_cast<unsigned>(
-                  std::countr_zero(static_cast<uint64_t>(~imm))) -
-              (64 - size);
+        cto = clo + static_cast<unsigned>(std::countr_zero(~imm)) - (64 - size);
     }
     unsigned immr = (size - i) & (size - 1);
     uint64_t nimms = ~static_cast<uint64_t>(size - 1) << 1;

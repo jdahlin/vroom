@@ -18,7 +18,7 @@ static inline int stack_guard_low(void)
 {
     char here;
 
-    if (__builtin_expect(!port::stack_guard_limit, 0))
+    if (!port::stack_guard_limit) [[unlikely]]
         port::stack_guard_init();
     return reinterpret_cast<uintptr_t>(&here) < port::stack_guard_limit;
 }
