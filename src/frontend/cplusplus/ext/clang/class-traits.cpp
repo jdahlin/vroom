@@ -307,7 +307,9 @@ bool semantic_analysis::derives_from(entity_index d, entity_index b) const
    "Base is a base class of Derived, or both are the same non-union class
    type" (cv-qualification ignored); a type that is no class is none.  A
    Derived that is an incomplete class other than Base is ill-formed
-   ([meta.rel]/5: "complete type"), left unsupported. */
+   ([meta.rel]/5: "complete type"); [impl.clang] a union on either side is
+   false before that is asked, and __builtin_is_virtual_base_of asks it of
+   Base and Derived the same class too. */
 analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
                                                        bool virtual_base,
                                                        expression_meaning &m,
@@ -336,6 +338,32 @@ analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
                     entity_table[e].holder;
                 return refused;
             }
+        /* an incomplete Derived (not one whose definition was refused):
+           [meta.rel]/5 "Derived shall be a complete type" */
+        auto incomplete = [&](entity_index e) {
+            complete_for_trait(e);
+            return !entity_table[e].defined && !entity_table[e].details().size;
+        };
+        bool either_union =
+            entity_table[bk.entity].union_ || entity_table[dk.entity].union_;
+        if (!interconvertible && either_union) {
+            m = integer_constant(fundamental_type::bool_, false,
+                                 n.first_token());
+            return analysis_result::well_formed;
+        }
+        /* (in a substitution clang's error is a hard one, LWG 3929, which
+           substitution here would take as a failure: not followed) */
+        if ((virtual_base || bk.entity != dk.entity) && incomplete(dk.entity) &&
+            substituting)
+            return not_supported_because(
+                n, "meta.rel",
+                "a base-of trait of an incomplete class in a substitution");
+        if ((virtual_base || bk.entity != dk.entity) && incomplete(dk.entity))
+            return ill_formed(n,
+                              "if Base and Derived are class types and are "
+                              "different types, Derived shall be a complete "
+                              "type",
+                              "meta.rel");
         if (virtual_base) {
             /* __builtin_is_virtual_base_of(B, D): B is one of D's virtual
                bases, direct or indirect ([class.mi]/4); a class is none of
@@ -1331,6 +1359,63 @@ bool semantic_analysis::standard_layout_class(entity_index c, bool &answer)
  * filled by what follows it).  Not followed: a class that is not
  * trivially copyable and passes the first.
  */
+/* [impl.clang] HasNonDeletedDefaultedEqualityComparison: the operator==
+   that declval<const C&>() == declval<const C&>() selects, as an
+   unevaluated operand; known false: ill-formed, or none chosen */
+bool semantic_analysis::selected_equality(entity_index c, entity_index &f)
+{
+    f = entity_index();
+    qualified_type self = qualified_type::make(
+        type_table.lvalue_reference_to(
+            qualified_type::make(entity_table[c].type.unqualified(), cv_const)),
+        cv_none);
+    expression_meaning left = declval_meaning(self);
+    expression_meaning right = declval_meaning(self);
+    token_index at = entity_table.declaration(entity_table[c].first_declaration)
+                         .node.first_token();
+    left.node = expression_node(semantic_kind::constant, left, at);
+    right.node = expression_node(semantic_kind::constant, right, at);
+    expression_meaning result;
+    bool handled = false;
+    substitution_mark mark = mark_substitution();
+    size_t unsupported_before = unsupported.size();
+    /* (as clang: operator== looked up from the translation unit, the
+       class's own namespaces through argument-dependent lookup) */
+    entity_index outer_scope = current_scope;
+    current_scope = entity_index();
+    substituting++;
+    unevaluated++;
+    analysis_result r = binary_operator_function(
+        entity_table.declaration(entity_table[c].first_declaration).node, at,
+        preprocessing_op_or_punc::EQUAL_EQUAL, SyntaxElement{}, left,
+        SyntaxElement{}, right, handled, result);
+    unevaluated--;
+    substituting--;
+    current_scope = outer_scope;
+    if (r == analysis_result::ill_formed)
+        return undo_substitution(mark);
+    if (r != analysis_result::well_formed || !handled) {
+        unsupported.resize(unsupported_before);
+        return r == analysis_result::well_formed;
+    }
+    uint32_t k = result.node;
+    for (int depth = 0; k && depth < 8; depth++) {
+        const semantic_node s = semantics[k];
+        if (s.kind == semantic_kind::entity) {
+            f = s.entity_a();
+            return true;
+        }
+        if (s.kind == semantic_kind::call ||
+            s.kind == semantic_kind::conversion ||
+            s.kind == semantic_kind::address ||
+            s.kind == semantic_kind::indirection)
+            k = s.a;
+        else
+            break;
+    }
+    return false;
+}
+
 bool semantic_analysis::trivially_equality_comparable_class(entity_index c,
                                                             bool &answer)
 {
@@ -1340,16 +1425,17 @@ bool semantic_analysis::trivially_equality_comparable_class(entity_index c,
         return false;
     if (!compares)
         return true;
-    bool known = true;
-    if (!class_trivially_copyable(c, known) || !known)
-        return false;
-    return unique_representation(entity_table[c].type, answer);
+    /* [impl.clang] then hasUniqueObjectRepresentations, without asking
+       for a trivially copyable class (CheckIfTriviallyCopyable false) */
+    return unique_representation(entity_table[c].type, answer, false);
 }
 
-/* no union; an operator== defaulted, taking references, or values of a
-   trivially copyable class; no base or member that is a reference, an
-   enumeration with its own operator==, or a class that fails this.  A
-   lambda is not followed */
+/* [impl.clang] HasNonDeletedDefaultedEqualityComparison: no union; a
+   lambda without captures; the operator== that const C& == const C&
+   selects is defaulted, takes C (by value only if C is trivially
+   copyable); each base passes, and each member (array element) is no
+   reference, an enumeration that is trivially equality comparable, or a
+   class that passes.  false: not analysed */
 bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
                                                       bool &answer)
 {
@@ -1358,71 +1444,39 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
     const entity &x = entity_table[c];
     if (!x.details().size)
         return false;
-    /* [impl.clang] no defaulted operator==: not trivially equality
-       comparable, whatever else compares it (a closure type has none; an
-       operator== at namespace scope that is not defaulted: LLVM's
-       iterators beside libc++'s std::equal); a defaulted friend sets
-       defaulted_equality_* too */
-    /* [impl.clang] a captureless closure counts as compared, as a
-       subobject (the closure alone is not: its byte is padding) */
-    if (x.details().lambda) {
-        if (!empty_class(c))
-            return false;
-        answer = true;
-        return true;
-    }
-    /* a namespace-scope operator== that takes the class: one defaulted
-       there ([class.compare.default]/1: a friend of it) counts as the
-       class's; any other (one overload resolution would prefer) is not
-       followed */
-    bool by_reference = x.defaulted_equality_by_reference;
-    bool by_value = x.defaulted_equality_by_value;
-    bool other = false;
-    for (entity_index o = entity_table.find(
-             enclosing_namespace(c),
-             operator_name(preprocessing_op_or_punc::EQUAL_EQUAL));
-         o; o = entity_table[o].details().next_overload) {
-        if (entity_table[o].kind != entity_kind::function)
-            continue;
-        auto parameters =
-            type_table.parameters(entity_table[o].type.unqualified());
-        bool takes = false, reference = false;
-        for (qualified_type parameter : parameters)
-            if (referenced_type(parameter).unqualified() ==
-                entity_table[c].type.unqualified()) {
-                takes = true;
-                if (type_table[parameter.unqualified()].kind ==
-                    type_kind::lvalue_reference)
-                    reference = true;
-            }
-        if (!takes)
-            continue;
-        /* (defaulted on any declaration: a friend's, defaulted at
-           namespace scope) */
-        bool defaulted = false;
-        for (uint32_t d = entity_table[o].first_declaration; d;
-             d = entity_table.declaration(d).next) {
-            auto definition =
-                entity_table.declaration(d).node.function_definition();
-            if (definition && definition.function_body().defaulted())
-                defaulted = true;
-        }
-        if (!defaulted || declared_deleted(o) || parameters.size() != 2) {
-            other = true;
-            continue;
-        }
-        if (reference)
-            by_reference = true;
-        else
-            by_value = true;
-    }
-    if (!by_reference && !by_value)
-        return true;
-    if (other)
-        return false;
     if (x.union_)
         return true;
-    if (!by_reference) {
+    if (x.details().lambda) {
+        answer = empty_class(c);
+        return true;
+    }
+    entity_index chosen;
+    if (!selected_equality(c, chosen))
+        return false;
+    if (!chosen || entity_table[chosen].kind != entity_kind::function ||
+        declared_deleted(chosen))
+        return true;
+    bool defaulted = false;
+    for (uint32_t d = entity_table[chosen].first_declaration; d;
+         d = entity_table.declaration(d).next) {
+        auto definition =
+            entity_table.declaration(d).node.function_definition();
+        if (definition && definition.function_body().defaulted())
+            defaulted = true;
+    }
+    if (!defaulted)
+        return true;
+    auto parameters =
+        type_table.parameters(entity_table[chosen].type.unqualified());
+    if (parameters.empty())
+        return false;
+    qualified_type p = parameters[parameters.size() - 1];
+    const struct type &pk = type_table[p.unqualified()];
+    bool reference = pk.kind == type_kind::lvalue_reference ||
+                     pk.kind == type_kind::rvalue_reference;
+    if (referenced_type(p).unqualified() != x.type.unqualified())
+        return true;
+    if (!reference) {
         bool known = true;
         bool copyable = class_trivially_copyable(c, known);
         if (!known)
@@ -1447,8 +1501,6 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
         if (record.kind == type_kind::lvalue_reference ||
             record.kind == type_kind::rvalue_reference)
             return true;
-        /* an enumeration as the trait of it alone (one with its own
-           operator== makes the class not) */
         if (record.kind == type_kind::enumeration) {
             bool enumeration = false;
             if (!class_property_trait(
@@ -1471,7 +1523,8 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
     return true;
 }
 
-bool semantic_analysis::unique_representation(qualified_type t, bool &answer)
+bool semantic_analysis::unique_representation(qualified_type t, bool &answer,
+                                              bool check_copyable)
 {
     t = qualified_type::make(t.unqualified(), cv_none);
     while (type_table[t.unqualified()].kind == type_kind::array) {
@@ -1531,7 +1584,7 @@ bool semantic_analysis::unique_representation(qualified_type t, bool &answer)
     }
     bool unique = false;
     uint64_t extent = 0;
-    if (!unique_class_extent(record.entity, unique, extent))
+    if (!unique_class_extent(record.entity, unique, extent, check_copyable))
         return false;
     answer = unique && extent == 8 * entity_table[record.entity].details().size;
     return true;
@@ -1545,7 +1598,8 @@ bool semantic_analysis::unique_representation(qualified_type t, bool &answer)
  * the caller compares the whole).  false: not analysed.
  */
 bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
-                                            uint64_t &extent)
+                                            uint64_t &extent,
+                                            bool check_copyable)
 {
     unique = false;
     extent = 0;
@@ -1553,10 +1607,15 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
     const entity &x = entity_table[c];
     if (!x.details().size)
         return false;
-    bool known = true;
-    bool copyable = class_trivially_copyable(c, known);
-    if (!known)
-        return false;
+    /* (check_copyable false: as clang's __is_trivially_equality_comparable
+       asks, CheckIfTriviallyCopyable) */
+    bool copyable = true;
+    if (check_copyable) {
+        bool known = true;
+        copyable = class_trivially_copyable(c, known);
+        if (!known)
+            return false;
+    }
     if (!copyable || x.details().dynamic || x.details().virtual_base_count)
         return true;
     struct piece {
@@ -1572,7 +1631,7 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
             continue;
         bool sub = false;
         uint64_t covered = 0;
-        if (!unique_class_extent(bc, sub, covered))
+        if (!unique_class_extent(bc, sub, covered, check_copyable))
             return false;
         /* clang: a base without unique representations has the class
            without */
@@ -1600,9 +1659,9 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
             type_table[m.type.unqualified()].kind == type_kind::class_type;
         if (overlapping) {
             if (!unique_class_extent(type_table[m.type.unqualified()].entity,
-                                     sub, covered))
+                                     sub, covered, check_copyable))
                 return false;
-        } else if (!unique_representation(m.type, sub))
+        } else if (!unique_representation(m.type, sub, check_copyable))
             return false;
         if (!sub)
             return true;

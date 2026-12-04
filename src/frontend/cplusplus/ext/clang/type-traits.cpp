@@ -1074,13 +1074,57 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
             return not_supported_because(
                 n, "over.best.ics",
                 "a convertibility trait whose conversion could not be decided");
-        /* a class's conversion functions and constructors may throw: not
-           followed */
+        /* [meta.rel] is_nothrow_convertible: the copy-initialization
+           To to = declval<From>() is "known not to throw any exceptions":
+           the constructor or conversion function it calls, and what that
+           calls, are analysed for it ([except.spec]) */
         if (nothrow_convertible && answer &&
-            (class_or_referenced_class(t) || class_or_referenced_class(u)))
-            return not_supported_because(
-                n, "over.best.ics",
-                "a nothrow-convertibility trait involving a class type");
+            (class_or_referenced_class(t) || class_or_referenced_class(u))) {
+            expression_meaning value = declval_meaning(t);
+            value.node = expression_node(semantic_kind::constant, value,
+                                         n.first_token());
+            initialized_value made;
+            bool ok = false;
+            VTRY_SET(r, try_initialization(n, value, u, false, made, ok));
+            if (!ok)
+                return not_supported_because(
+                    n, "over.best.ics",
+                    "a nothrow-convertibility trait whose initialization "
+                    "analysis does not form");
+            bool throwing = false;
+            VTRY_SET(r, potentially_throwing(n, made.node, throwing));
+            const struct type &to = type_table[u.unqualified()];
+            if (!throwing && to.kind == type_kind::class_type) {
+                /* [impl.clang] the converted object is destroyed in the
+                   expression clang asks about: a destructor that may throw
+                   makes it false */
+                bool throws = false;
+                if (class_destructible(to.entity, throws) && throws)
+                    throwing = true;
+                /* [dcl.init]/17.6.3 before C++17: a source of another
+                   class is converted to a temporary of To, which To's
+                   copy or move constructor then initializes the object
+                   from (P0135R1 made it the result object) */
+                const struct type &from =
+                    type_table[referenced_type(t).unqualified()];
+                bool same_class = from.kind == type_kind::class_type &&
+                                  same_or_derived_class(value, to.entity);
+                if (!throwing && !same_class &&
+                    !tokens.files.behavior.has(
+                        language_feature::guaranteed_copy_elision)) {
+                    qualified_type moved = qualified_type::make(
+                        type_table.rvalue_reference_to(
+                            qualified_type::make(u.unqualified(), cv_none)),
+                        cv_none);
+                    bool nothrow_move = false;
+                    VTRY_SET(r, constructible_types(n, u, {&moved, 1}, true,
+                                                    nothrow_move));
+                    if (!nothrow_move)
+                        throwing = true;
+                }
+            }
+            answer = !throwing;
+        }
     }
     m = integer_constant(fundamental_type::bool_, answer, n.first_token());
     return analysis_result::well_formed;

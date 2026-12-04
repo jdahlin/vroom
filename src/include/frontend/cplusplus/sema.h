@@ -5008,6 +5008,7 @@ class semantic_analysis
                             GnuMemberFacts &facts, bool selected_only = false);
     bool gnu_member_trait(int which, entity_index c, bool &answer);
     bool incomplete_class_trait(int which, qualified_type t);
+    bool selected_equality(entity_index c, entity_index &f);
     bool incomplete_class_answer(int which, qualified_type t, int64_t &value);
     bool standard_layout_class(entity_index c, bool &answer);
     bool relocatable_type(qualified_type t, bool cpp26, bool &known);
@@ -5015,9 +5016,11 @@ class semantic_analysis
     bool names_trivial_abi(SyntaxElement attributes) const;
     void require_parameter_destructors(const uint32_t *parameters,
                                        size_t count);
-    bool unique_representation(qualified_type t, bool &answer);
+    bool unique_representation(qualified_type t, bool &answer,
+                               bool check_copyable = true);
     bool class_or_referenced_class(qualified_type t) const;
-    bool unique_class_extent(entity_index c, bool &unique, uint64_t &extent);
+    bool unique_class_extent(entity_index c, bool &unique, uint64_t &extent,
+                             bool check_copyable = true);
     bool layout_compatible(qualified_type a, qualified_type b, bool &known);
     analysis_result clang_layout_compatible_trait(SyntaxRef n,
                                                   expression_meaning &m);
