@@ -634,12 +634,20 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
            type in the parameter-type-list of A"; a pack not at the end is
            a non-deduced context ([temp.deduct.type]/5.7), and a pattern
            other than the pack's own name is not analysed */
-        if (exact && pr.parameter_count == ar.parameter_count &&
-            pr.parameter_count > 0 &&
-            type_table[pp[pr.parameter_count - 1].unqualified()].kind ==
-                type_kind::pack_expansion &&
-            type_table[ap[ar.parameter_count - 1].unqualified()].kind ==
-                type_kind::pack_expansion) {
+        /* (matching a declaration, [temp.over.link]: position by position,
+           a pack expansion against one wherever it is: emitOp(Opcode,
+           const Tys &..., SourceInfo) defined outside its class) */
+        bool packs_alike = exact && pr.parameter_count == ar.parameter_count;
+        bool any_pack = false;
+        for (uint32_t i = 0; packs_alike && i < pr.parameter_count; i++) {
+            bool pp_pack = type_table[pp[i].unqualified()].kind ==
+                           type_kind::pack_expansion;
+            bool ap_pack = type_table[ap[i].unqualified()].kind ==
+                           type_kind::pack_expansion;
+            packs_alike = pp_pack == ap_pack;
+            any_pack = any_pack || pp_pack;
+        }
+        if (packs_alike && any_pack) {
             if (!deduce_type(pr.operand, ar.operand, deduced, set, true))
                 return false;
             for (uint32_t i = 0; i < pr.parameter_count; i++)
@@ -1288,6 +1296,49 @@ int semantic_analysis::deduce_from_braced_list(
     return 1;
 }
 
+/*
+ * The parameters a function parameter pack of pattern T, const T &, T & or
+ * T && expands to when T is the last template parameter, a pack that the
+ * explicit template arguments give from its position on: one parameter of
+ * each element's type.  False for any other pattern or pack.
+ */
+bool semantic_analysis::explicit_pack_parameters(
+    const function_template &ft, qualified_type expansion,
+    const owned_array<template_argument> &explicit_arguments,
+    owned_array<qualified_type> &parameters)
+{
+    qualified_type pattern = type_table[expansion.unqualified()].operand;
+    const struct type &outer = type_table[pattern.unqualified()];
+    bool lvalue = outer.kind == type_kind::lvalue_reference;
+    bool rvalue = outer.kind == type_kind::rvalue_reference;
+    qualified_type named = pattern;
+    if (lvalue || rvalue)
+        named = outer.operand;
+    const struct type &t = type_table[named.unqualified()];
+    if (t.kind != type_kind::template_parameter || !t.entity ||
+        !ft.parameter_count)
+        return false;
+    uint32_t pack = ft.parameter_count - 1;
+    if (entity_table[t.entity].value != pack ||
+        !template_parameter_is_pack(ft.first_parameter + pack) ||
+        explicit_arguments.size() <= pack)
+        return false;
+    for (size_t j = pack; j < explicit_arguments.size(); j++) {
+        const template_argument &a = explicit_arguments[j];
+        if (a.kind != template_argument::kind_t::type)
+            return false;
+        qualified_type element = add_cv(a.type, named.cv());
+        if (lvalue)
+            element = qualified_type::make(
+                type_table.lvalue_reference_to(element), cv_none);
+        else if (rvalue)
+            element = qualified_type::make(
+                type_table.rvalue_reference_to(element), cv_none);
+        parameters.append(element);
+    }
+    return true;
+}
+
 analysis_result semantic_analysis::deduce_from_call(
     SyntaxRef at, template_ref function_template,
     checked_span<const expression_meaning> arguments,
@@ -1313,6 +1364,16 @@ analysis_result semantic_analysis::deduce_from_call(
             if (i + 1 < f.parameter_count &&
                 type_table[declared[i].unqualified()].kind ==
                     type_kind::pack_expansion) {
+                /* [temp.arg.explicit]/9 with /4: explicit arguments
+                   that give the last template parameter's pack whole
+                   make the parameters it expands to, of types that
+                   deduce nothing (emitOp<uint32_t>(Op, A0, L) of
+                   emitOp(Opcode, const Tys &..., SourceInfo): clang's
+                   Opcodes.inc) */
+                if (!f.variadic && !deduced.empty() &&
+                    explicit_pack_parameters(ft, declared[i], deduced,
+                                             parameters))
+                    continue;
                 if (!deduced.empty() || f.variadic)
                     return not_supported_because(
                         at, "temp.deduct.call",

@@ -8798,6 +8798,10 @@ class semantic_analysis
                                 owned_array<template_argument> &deduced,
                                 owned_array<bool> &set,
                                 uint32_t first_deducible, bool &unknown);
+    bool explicit_pack_parameters(
+        const function_template &ft, qualified_type expansion,
+        const owned_array<template_argument> &explicit_arguments,
+        owned_array<qualified_type> &parameters);
     analysis_result
     deduce_from_call(SyntaxRef at, template_ref function_template,
                      checked_span<const expression_meaning> arguments,

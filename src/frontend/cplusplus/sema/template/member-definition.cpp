@@ -1809,6 +1809,9 @@ analysis_result semantic_analysis::define_member_template_of(
     Qualifiers cv = function_cv;
     RefQualifier ref = function_ref;
     bool exceptions_specified = m.exceptions.written;
+    bool adds_default_argument = false;
+    for (const parameter_meaning &p : function_parameters)
+        adds_default_argument = adds_default_argument || p.default_argument;
     leave_instantiation(context);
     bool constructor = (lead < definition.size() &&
                         declares_special_member(c, definition[lead])) ||
@@ -1860,6 +1863,13 @@ analysis_result semantic_analysis::define_member_template_of(
     if (!matched && alike_count == 1 && !function_templates[alike].definition)
         matched = alike;
     if (matched) {
+        /* [dcl.fct.default]/4: "Default arguments shall not be added in
+           later declarations of a function template" */
+        if (adds_default_argument)
+            return ill_formed(declaration,
+                              "default arguments shall not be added in later "
+                              "declarations of a function template",
+                              "dcl.fct.default");
         template_ref g = matched;
         const function_template f = function_templates[g];
         const entity old = entity_table[f.entity];
