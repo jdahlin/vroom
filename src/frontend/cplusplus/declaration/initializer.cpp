@@ -2478,19 +2478,22 @@ analysis_result semantic_analysis::constructor_list_initialization(
             if (best)
                 pick = i;
         }
-        if (viable.empty())
-            return not_supported_because(
-                list, "over.match.list",
-                "several initializer_list constructors none of which takes "
-                "the elements");
-        if (pick == ilist_ctors.size())
+        /* none viable: [over.match.list]/1.2's second phase, all the
+           constructors with the elements as arguments (llvm::EnumSet
+           T{*this}: the copy constructor) */
+        if (viable.empty()) {
+            ilist_ctors.resize(0);
+            ilist_types.resize(0);
+        } else if (pick == ilist_ctors.size()) {
             return not_supported_because(list, "over.match.list",
                                          "several initializer_list "
                                          "constructors, none better");
-        ilist_ctors[0] = ilist_ctors[pick];
-        ilist_types[0] = ilist_types[pick];
-        ilist_ctors.resize(1);
-        ilist_types.resize(1);
+        } else {
+            ilist_ctors[0] = ilist_ctors[pick];
+            ilist_types[0] = ilist_types[pick];
+            ilist_ctors.resize(1);
+            ilist_types.resize(1);
+        }
     }
     /* (not viable when an element converts to no E: std::string{""}) */
     if (ilist_ctors.size() == 1 &&
