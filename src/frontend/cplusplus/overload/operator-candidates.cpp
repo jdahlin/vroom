@@ -1851,6 +1851,16 @@ analysis_result semantic_analysis::overloaded_operator(
                 operands[1].category != value_category::lvalue &&
                 !(operands[1].type.cv() & cv_const))
                 implicit_viable = false;
+            /* (a right operand of no class type converts to X by a
+               constructor, [over.best.ics]/6, the same one for the declared
+               X&& and the implicit const X&: the temporary it makes is an
+               rvalue, which X&& binds better, [over.ics.rank]/3.3, /3.2.3;
+               the implicit one, deleted by the declared move, /2, is no
+               competitor) */
+            if (implicit_viable && declares_move && operands.size() == 2 &&
+                (!type_table[operands[1].type.unqualified()].entity ||
+                 enumeration_right))
+                implicit_viable = false;
             /* (the same for a braced right operand that list-initializes X,
                `optional = {}`: it makes a temporary X, an rvalue) */
             if (implicit_viable && declares_move &&
