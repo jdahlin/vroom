@@ -227,6 +227,10 @@ uint32_t c_lowering::zero_in_place(const semantic_node &x,
                                    qualified_type object_type, uint32_t object,
                                    cc::ast_qualified_type t)
 {
+    /* [intro.object]/8: an empty class's byte may be another object's (a
+       DenseSetPair's key behind its empty base); zeroing it stores nothing */
+    if (empty_object(object_type))
+        return cast(object, void_type, cc::AST_CAST_VOID);
     cc::ast_qualified_type v = pointer_to(void_type);
     cc::ast_qualified_type size_type =
         cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_LONG);
