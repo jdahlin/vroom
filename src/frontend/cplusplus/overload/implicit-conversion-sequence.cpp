@@ -398,8 +398,7 @@ bool semantic_analysis::conversion_functions_yield_class(
     if (entity_table[s].kind != entity_kind::class_type ||
         base_has_conversion_functions(s))
         return true;
-    for (entity_index f = own_conversion_functions(s); f;
-         f = entity_table[f].details().next_overload) {
+    for (entity_index f : overloads_of(own_conversion_functions(s))) {
         if (!entity_table[f].conversion_function)
             return true;
         if (entity_table[f].explicit_ && !explicit_counts)
@@ -424,8 +423,7 @@ bool semantic_analysis::has_implicit_conversion_functions(entity_index c) const
     if (entity_table[c].kind != entity_kind::class_type ||
         base_has_conversion_functions(c))
         return true;
-    for (entity_index f = own_conversion_functions(c); f;
-         f = entity_table[f].details().next_overload)
+    for (entity_index f : overloads_of(own_conversion_functions(c)))
         if (!entity_table[f].conversion_function || !entity_table[f].explicit_)
             return true;
     return false;

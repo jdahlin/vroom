@@ -173,8 +173,7 @@ bool semantic_analysis::clang_trivial_special_members(entity_index c)
         c, operator_name(preprocessing_op_or_punc::EQUAL), lookup_filter::any);
     if (found.unknown || found.ambiguous)
         return false;
-    for (entity_index o = found.entity; o;
-         o = entity_table[o].details().next_overload)
+    for (entity_index o : overloads_of(found.entity))
         if (entity_table[o].kind == entity_kind::function &&
             (copy_assignment_operator(o, c) ||
              move_assignment_operator(o, c)) &&
@@ -231,8 +230,7 @@ bool semantic_analysis::class_trivially_copyable(entity_index c, bool &known)
         known = false;
         return false;
     } else {
-        for (entity_index o = found.entity; o;
-             o = entity_table[o].details().next_overload)
+        for (entity_index o : overloads_of(found.entity))
             assignments.append(o);
     }
     for (entity_index o : assignments)
@@ -499,9 +497,8 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
     if (x.defaulted_default_constructor || x.defaulted_copy_constructor ||
         x.defaulted_nonconst_copy_constructor || x.defaulted_move_constructor)
         any_constructor = true;
-    for (entity_index f = entity_table.find(
-             c, operator_name(preprocessing_op_or_punc::EQUAL));
-         f; f = entity_table[f].details().next_overload) {
+    for (entity_index f : overloads_of(entity_table.find(
+             c, operator_name(preprocessing_op_or_punc::EQUAL)))) {
         if (entity_table[f].kind != entity_kind::function)
             return false;
         if (entity_table[f].implicit)
@@ -986,10 +983,9 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
             entity_index space =
                 entity_table[type_table[t.unqualified()].entity].enclosing;
             answer = true;
-            for (entity_index o = entity_table.find(
+            for (entity_index o : overloads_of(entity_table.find(
                      space,
-                     operator_name(preprocessing_op_or_punc::EQUAL_EQUAL));
-                 o; o = entity_table[o].details().next_overload) {
+                     operator_name(preprocessing_op_or_punc::EQUAL_EQUAL)))) {
                 if (entity_table[o].kind != entity_kind::function)
                     return false;
                 for (qualified_type parameter : type_table.parameters(

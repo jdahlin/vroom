@@ -3273,8 +3273,7 @@ analysis_result semantic_analysis::member_declarator(
            member function declaration."  The cv-qualifier-seq of a member
            function is part of its type ([dcl.fct]/1), so one that differs
            in it is another function */
-        for (entity_index o = prior; o;
-             o = entity_table[o].details().next_overload) {
+        for (entity_index o : overloads_of(prior)) {
             const entity &x = entity_table[o];
             /* the base's functions after the class's own are no conflict */
             if (x.enclosing != c)
@@ -3985,8 +3984,8 @@ semantic_analysis::member_function_definition(entity_index c,
     /* the function of the name this definition declared (one of an
        overload set) */
     last_declared = 0;
-    for (entity_index o = entity_table.find(c, tokens.identifier(m.id)); o;
-         o = entity_table[o].details().next_overload)
+    for (entity_index o :
+         overloads_of(entity_table.find(c, tokens.identifier(m.id))))
         if (declared_by(o, definition))
             last_declared = o;
     if (!last_declared)

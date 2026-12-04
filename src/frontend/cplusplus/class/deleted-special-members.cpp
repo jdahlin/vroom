@@ -331,8 +331,7 @@ bool semantic_analysis::declares_move_assignment(entity_index c,
                 return true;
         return false;
     }
-    for (entity_index o = found.entity; o;
-         o = entity_table[o].details().next_overload) {
+    for (entity_index o : overloads_of(found.entity)) {
         if (entity_table[o].kind != entity_kind::function)
             return true;
         if (!entity_table[o].implicit && move_assignment_operator(o, c))

@@ -269,8 +269,7 @@ entity_index
 semantic_analysis::conversion_function_declared_by(entity_index c,
                                                    SyntaxRef definition)
 {
-    for (entity_index f = own_conversion_functions(c); f;
-         f = entity_table[f].details().next_overload)
+    for (entity_index f : overloads_of(own_conversion_functions(c)))
         if (declared_by(f, definition))
             return f;
     return 0;
@@ -287,8 +286,7 @@ bool semantic_analysis::conversion_ignores_value_category(entity_index c) const
 {
     if (base_has_conversion_functions(c))
         return false;
-    for (entity_index f = own_conversion_functions(c); f;
-         f = entity_table[f].details().next_overload)
+    for (entity_index f : overloads_of(own_conversion_functions(c)))
         if (entity_table[f].member_cv & (cv_ref_lvalue | cv_ref_rvalue))
             return false;
     return true;
@@ -414,8 +412,7 @@ bool semantic_analysis::visible_conversion_functions(
     size_t templates_first = 0;
     if (templates)
         templates_first = templates.value().size();
-    for (entity_index f = own_conversion_functions(c); f;
-         f = entity_table[f].details().next_overload) {
+    for (entity_index f : overloads_of(own_conversion_functions(c))) {
         /* [temp.mem]/1: a conversion function template, held under the
            name, needs [temp.deduct.conv] */
         if (!entity_table[f].conversion_function) {

@@ -298,7 +298,7 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
     /* the class's own functions, which come first in the chain, and the
        copies at its end if it has any */
     owned_array<entity_index> chain;
-    for (entity_index o = head; o; o = entity_table[o].details().next_overload)
+    for (entity_index o : overloads_of(head))
         chain.append(o);
     size_t own_count = 0;
     while (own_count < chain.size() &&
@@ -857,8 +857,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
         if (kind == entity_kind::none)
             return not_supported_because(n, "namespace.udecl",
                                          "a using of a held name");
-        for (entity_index o = e; o;
-             o = entity_table[o].details().next_overload) {
+        for (entity_index o : overloads_of(e)) {
             if (!accessible(o, c))
                 return ill_formed_at_token(
                     t, "a using-declaration shall name an accessible member",

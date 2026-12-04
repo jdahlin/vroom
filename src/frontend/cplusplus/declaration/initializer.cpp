@@ -631,8 +631,8 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
         if (!const_lvalue) {
             /* (an explicit one is a candidate of neither here) */
             uint32_t implicit_ones = 0;
-            for (entity_index f = own_conversion_functions(y.entity); f;
-                 f = entity_table[f].details().next_overload)
+            for (entity_index f :
+                 overloads_of(own_conversion_functions(y.entity)))
                 if (!entity_table[f].explicit_)
                     implicit_ones++;
             /* [over.match.ref]/1.1: for a non-const lvalue reference the
@@ -644,8 +644,8 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
                (LLVM's MachineInstrBuilder: operator MachineInstr*() beside
                operator Register() for a MachineInstr *&&) */
             uint32_t chosen_ones = 0;
-            for (entity_index f = own_conversion_functions(y.entity); f;
-                 f = entity_table[f].details().next_overload) {
+            for (entity_index f :
+                 overloads_of(own_conversion_functions(y.entity))) {
                 if (entity_table[f].explicit_)
                     continue;
                 expression_meaning result = conversion_function_result(f);

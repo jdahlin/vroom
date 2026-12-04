@@ -292,8 +292,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
     /* /7: X& operator=(X&) makes the implicit one nonconst only where no
        const X& (or by-value, or defaulted) form copies a const source */
     bool saw_nonconst = false, const_copy = false;
-    for (entity_index f = found.entity; f;
-         f = entity_table[f].details().next_overload) {
+    for (entity_index f : overloads_of(found.entity)) {
         const entity &x = entity_table[f];
         if (x.enclosing != k && entity_table[found.entity].enclosing == k &&
             x.kind == entity_kind::function) {
@@ -625,8 +624,7 @@ bool semantic_analysis::subobject_moved_by_template(entity_index c)
         if (!template_moves_assignment(k, held))
             continue;
         bool declares_move = false;
-        for (entity_index o = found.entity; o;
-             o = entity_table[o].details().next_overload)
+        for (entity_index o : overloads_of(found.entity))
             if (entity_table[o].kind == entity_kind::function &&
                 move_assignment_operator(o, k))
                 declares_move = true;

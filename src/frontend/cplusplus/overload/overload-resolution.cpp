@@ -460,8 +460,7 @@ void semantic_analysis::overload_set(entity_index e,
                                      owned_array<entity_index> &out) const
 {
     size_t first = out.size();
-    for (entity_index link = e; link;
-         link = entity_table[link].details().next_overload) {
+    for (entity_index link : overloads_of(e)) {
         /* a class's copy of a base's function stands for it, and a copy of
            a copy (a class template's specialization of its pattern's) too:
            the function at the end of the chain, which is the one defined
