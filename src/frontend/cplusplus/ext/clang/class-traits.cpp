@@ -500,10 +500,11 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
             return false;
         /* a declared move constructor or assignment deletes the implicit
            copy, which clang still answers for as it does not the
-           standard: not followed */
+           standard: not followed (the implicit move constructor deletes
+           nothing, [class.copy.ctor]/6) */
         if (static_cast<unary_trait_kind>(which) !=
                 unary_trait_kind::has_trivial_constructor &&
-            (declares_move_constructor(c) || declares_move_assignment(c)))
+            (user_declares_move_constructor(c) || declares_move_assignment(c)))
             return false;
         switch (static_cast<unary_trait_kind>(which)) {
         case unary_trait_kind::has_trivial_constructor: {

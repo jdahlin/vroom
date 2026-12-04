@@ -3630,6 +3630,20 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
         declare_implicit(c, special_member::constructor, true, false,
                          nonconst_copy);
     }
+    /* [class.copy.ctor]/8: beside a constructor template the implicit
+       X(X&&) is a constructor of its own even where each subobject moves
+       by its copy: a template whose specialization takes X&& would
+       otherwise beat the copy X(const X&) for an xvalue ([over.ics.rank]/
+       3.2.3), where X(X&&) wins as a non-template ([over.match.best]/2.4;
+       LLVM's MachOBuilderLoadCommandImplBase, a variadic forwarding
+       constructor beside a base with a virtual destructor).  A class that
+       copies its bytes has it as trivial_implicit_move_declared's
+       candidate */
+    if (move_implicitly_declared && !move_declared && !move_deleted &&
+        !written_move && !entity_table[c].union_ &&
+        (not_by_bytes || entity_table[c].details().dynamic) &&
+        (x.details().constructor_templates || x.details().constructor_template))
+        move_declared = true;
     entity_table[c].implicit_move_deleted =
         move_implicitly_declared && move_declared && move_deleted;
     /* C++03 has no move constructors ([class.copy.ctor]/3 is C++11's) */
