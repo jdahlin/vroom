@@ -967,10 +967,14 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
                         false, several, cannot_tell);
                     /* ([temp.deduct.conv]/6's deductions of a pointer are
                        not all made here) */
+                    /* (a template yielding only class specializations
+                       gives no pointer: ExternalASTMerger's Source<T>, with
+                       operator Source<U>()) */
                     bool maybe_template =
                         (x.kind == type_kind::pointer ||
                          x.kind == type_kind::pointer_to_member) &&
-                        has_implicit_conversion_function_templates(c2);
+                        has_implicit_conversion_function_templates(c2) &&
+                        !conversion_templates_yield_classes(c2);
                     if (found && !several && !cannot_tell && !maybe_template) {
                         expression_meaning value =
                             conversion_function_result(found);

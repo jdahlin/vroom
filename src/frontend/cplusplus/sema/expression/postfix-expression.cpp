@@ -3077,6 +3077,14 @@ analysis_result semantic_analysis::template_call(
     owned_array<qualified_type> types;
     /* (arguments analysed already: a pack expansion's, call) */
     bool given = !early.empty();
+    /* (a braced-init-list argument-dependent lookup passed over: its
+       elements, for a parameter std::initializer_list<T>, as below) */
+    if (given && early.size() == arguments.size())
+        for (size_t i = 0; i < arguments.size(); i++)
+            if (arguments[i].is(syntax_kind::braced_init_list) &&
+                !early[i].braced_known && !early[i].node) {
+                VTRY(r, braced_deduction_elements(arguments[i], early[i]));
+            }
     for (const expression_meaning &e : early) {
         if (e.overload_name)
             return not_supported_because(n, "temp.deduct.call",
@@ -3338,7 +3346,13 @@ analysis_result semantic_analysis::template_call(
                 "a call where deduction left no candidate template");
         }
         optional<const owned_array<SyntaxElement> &> call_written;
-        if (!given && arguments.size() == early.size())
+        /* (given by argument-dependent lookup, one for each written
+           argument, no pack expansion: as written too) */
+        bool one_each = arguments.size() == early.size();
+        for (SyntaxElement a : arguments)
+            if (a.is(preprocessing_op_or_punc::ELLIPSIS))
+                one_each = false;
+        if (one_each)
             call_written = arguments;
         size_t chosen = 0;
         VTRY(r, best_viable_function(n, candidates, none_value, early, chosen,
