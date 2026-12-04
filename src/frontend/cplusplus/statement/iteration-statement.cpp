@@ -662,11 +662,13 @@ analysis_result semantic_analysis::for_range_declaration(
                        syntax_kind::attribute_specifier) &&
            attributes_without_effect(at[lead]))
         lead++;
-    /* the second form: a structured binding ([dcl.struct.bind]) */
-    bool binding = !lead && at.size() > 2 &&
-                   (at[1].is(preprocessing_op_or_punc::LEFT_BRACKET,
-                             preprocessing_op_or_punc::AMPERSAND,
-                             preprocessing_op_or_punc::AMPERSAND_AMPERSAND));
+    /* the second form: a structured binding ([dcl.struct.bind]), after
+       its attribute-specifier-seq too ([[maybe_unused]] auto [k, v]) */
+    bool binding =
+        at.size() > lead + 2 &&
+        (at[lead + 1].is(preprocessing_op_or_punc::LEFT_BRACKET,
+                         preprocessing_op_or_punc::AMPERSAND,
+                         preprocessing_op_or_punc::AMPERSAND_AMPERSAND));
     if ((at.size() != lead + 2 && !binding) ||
         !at[lead].is(syntax_kind::decl_specifier_seq))
         /* an attribute-specifier-seq */
@@ -703,7 +705,7 @@ analysis_result semantic_analysis::for_range_declaration(
     size_t first = block_variables.size();
     r = with_value(declarations_claimable, false, [&] {
         if (binding)
-            return structured_binding_declaration(at, 1, s, element);
+            return structured_binding_declaration(at, lead + 1, s, element);
         return declare_with_initializer(at, at[lead + 1], SyntaxElement(), true,
                                         s, false, element);
     });
