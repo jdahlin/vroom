@@ -1292,8 +1292,10 @@ analysis_result semantic_analysis::conditional_operands(
     /* [expr.cond]/6: "Otherwise, the result is a prvalue."  /7:
        "Lvalue-to-rvalue, array-to-pointer, and function-to-pointer standard
        conversions are performed on the second and third operands." */
-    bool glvalues = e2.category != value_category::prvalue &&
-                    e3.category != value_category::prvalue;
+    /* (an array operand becomes a prvalue pointer: no lvalue result) */
+    bool pointer_glvalues = e2.category != value_category::prvalue &&
+                            e3.category != value_category::prvalue &&
+                            is_pointer(e2.type) && is_pointer(e3.type);
     r = operand_value(n, e2);
     if (r == analysis_result::well_formed)
         VTRY_SET(r, operand_value(n, e3));
@@ -1337,7 +1339,7 @@ analysis_result semantic_analysis::conditional_operands(
            qualification of pointees below the first level give an lvalue
            of the more qualified type (a speculative defect resolution,
            clang's cwg2321): not analysed */
-        if (glvalues && is_pointer(e2.type) && is_pointer(e3.type) &&
+        if (pointer_glvalues && is_pointer(e2.type) && is_pointer(e3.type) &&
             e2.type.unqualified() != e3.type.unqualified() &&
             is_pointer(type_table[e2.type.unqualified()].operand) &&
             is_pointer(type_table[e3.type.unqualified()].operand))
