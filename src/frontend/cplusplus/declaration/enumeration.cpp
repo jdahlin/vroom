@@ -443,7 +443,7 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n,
         return not_supported_because(
             n, "enum.udecl",
             "a using enum without an elaborated-enum-specifier");
-    type_index type = 0;
+    type_index type;
     VTRY(r, elaborated_enum_specifier(ElaboratedEnumSpecifier(n[1]), type));
     const struct type &t = type_table[type];
     if (t.kind != type_kind::enumeration || !t.entity)
