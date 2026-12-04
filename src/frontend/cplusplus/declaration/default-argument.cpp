@@ -426,6 +426,8 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
             }
             if (r != analysis_result::well_formed) {
                 unsupported.resize(unsupported_before);
+                if (r == analysis_result::ill_formed)
+                    entity_table[p.function].defaults_ill_formed = true;
                 r = analysis_result::well_formed;
                 uint32_t written_from = 0;
                 while (written_from < p.count &&

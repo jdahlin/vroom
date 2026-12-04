@@ -1283,6 +1283,10 @@ struct entity {
        Declarations that appear in different scopes have completely distinct
        sets of default arguments.") */
     bool unknown_defaults : 1 = false;
+    /* ... a member of an implicit instantiation whose default arguments
+       were ill-formed for the class's arguments ([temp.inst]/3): a use of
+       them is an error, not a construct without rules */
+    bool defaults_ill_formed : 1 = false;
     /* a function: [over.oper]/1 an operator function, and the operator
        it implements (its name is operator_name's) */
     bool operator_function : 1 = false;
@@ -10022,6 +10026,7 @@ class semantic_analysis
     analysis_result class_initialization(SyntaxRef at, expression_meaning &m,
                                          qualified_type type, bool direct,
                                          initialized_value &result);
+    analysis_result elided_copy_default_arguments(SyntaxRef at, entity_index c);
     analysis_result scalar_initialization(SyntaxRef at, expression_meaning &m,
                                           qualified_type type, bool direct,
                                           bool list, initialized_value &result);

@@ -1203,6 +1203,63 @@ semantic_analysis::reference_initialization(SyntaxRef at, expression_meaning &m,
  * constructor ([class.copy.ctor]/6) is the one, which is trivial for those
  * classes ([class.copy.ctor]/11): it copies the object representation.
  */
+/*
+ * Before C++17, the copy or move constructor that copies a prvalue of class
+ * c into the object ([class.copy.elision]/1: elided or not).  A
+ * constructor X(cv X&, ...) or X(cv X&&, ...) of an implicit instantiation
+ * whose later parameters all have default arguments that failed for the
+ * class's arguments ([temp.inst]/5: instantiated when "the function is
+ * called in a context that requires the value of the default argument") is
+ * an error when chosen (SemaCXX/default-arg-closures.cpp: throw
+ * DependentDefaultCopyArg<int>()), or not analysed when the failure was
+ * not.  A move constructor with known defaults is chosen over it for the
+ * rvalue ([over.ics.rank]/3.2.3); constructor templates are not followed.
+ */
+analysis_result semantic_analysis::elided_copy_default_arguments(SyntaxRef at,
+                                                                 entity_index c)
+{
+    const entity &x = entity_table[c];
+    if (x.details().constructor_template || x.details().constructor_templates)
+        return analysis_result::well_formed;
+    entity_index failed;
+    bool known_move = false;
+    for (entity_index k = x.details().first_constructor; k;
+         k = entity_table[k].details().next_constructor) {
+        const struct type &f = type_table[entity_table[k].type.unqualified()];
+        if (!f.parameter_count)
+            continue;
+        const struct type &p =
+            type_table[type_table
+                           .parameters(entity_table[k].type.unqualified())[0]
+                           .unqualified()];
+        if ((p.kind != type_kind::lvalue_reference &&
+             p.kind != type_kind::rvalue_reference) ||
+            p.operand.unqualified() != x.type.unqualified())
+            continue;
+        if (entity_table[k].unknown_defaults && f.parameter_count > 1 &&
+            entity_table[k].details().unknown_defaults_from == 1 &&
+            !entity_table[k].details().unknown_defaults_through) {
+            failed = k;
+            continue;
+        }
+        if (p.kind == type_kind::rvalue_reference &&
+            copy_or_move_constructor(c, k))
+            known_move = true;
+    }
+    if (!failed || known_move)
+        return analysis_result::well_formed;
+    if (entity_table[failed].defaults_ill_formed)
+        return ill_formed(at,
+                          "a default argument of the copy constructor that "
+                          "copies the prvalue is ill-formed for the class's "
+                          "template arguments",
+                          "temp.inst");
+    return not_supported_because(
+        at, "dcl.fct.default",
+        "a copy of a prvalue whose copy constructor needs default arguments "
+        "that were not analysed");
+}
+
 analysis_result
 semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
                                         qualified_type type, bool direct,
@@ -1292,6 +1349,15 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
             if (converted && m.type.unqualified() == type.unqualified())
                 same = true;
         }
+    }
+    /* before C++17 a prvalue of the class initializes the object by its
+       copy or move constructor, which may be elided ([class.copy.elision]/1)
+       but is called all the same: the default arguments it needs are
+       instantiated ([temp.inst]/5, /13; clang's "in instantiation of
+       default function argument expression") */
+    if (same && m.category == value_category::prvalue &&
+        tokens.files.behavior.edition < standard_edition::cplusplus_17) {
+        VTRY_SET(r, elided_copy_default_arguments(at, target.entity));
     }
     if (!(same && m.category == value_category::prvalue) &&
         (entity_table[target.entity].details().first_constructor ||
