@@ -1,0 +1,69 @@
+#pragma once
+
+#include <type_traits>
+#include <utility>
+
+namespace cplusplus
+{
+
+/* An enumeration whose enumerators are single bits says so by
+   specialising this (LLVM_MARK_AS_BITMASK_ENUM). */
+template <typename E> inline constexpr bool is_flag_enum = false;
+
+/* A set of the bits of flag enumeration E: a set of one kind of flag
+   cannot be passed where another kind or a plain integer is expected. */
+template <typename E> class Flags
+{
+    static_assert(std::is_enum_v<E>);
+    using Bits = std::underlying_type_t<E>;
+    Bits bits = 0;
+
+    constexpr explicit Flags(Bits b) : bits(b)
+    {
+    }
+
+  public:
+    constexpr Flags() = default;
+    constexpr Flags(E e) : bits(std::to_underlying(e))
+    {
+    }
+
+    /* whether e is in the set */
+    constexpr bool has(E e) const
+    {
+        return (bits & std::to_underlying(e)) != 0;
+    }
+    /* whether any of f is in the set */
+    constexpr bool any(Flags f) const
+    {
+        return (bits & f.bits) != 0;
+    }
+    constexpr explicit operator bool() const
+    {
+        return bits != 0;
+    }
+
+    friend constexpr Flags operator|(Flags a, Flags b)
+    {
+        return Flags(static_cast<Bits>(a.bits | b.bits));
+    }
+    friend constexpr Flags operator&(Flags a, Flags b)
+    {
+        return Flags(static_cast<Bits>(a.bits & b.bits));
+    }
+    constexpr Flags &operator|=(Flags f)
+    {
+        bits = static_cast<Bits>(bits | f.bits);
+        return *this;
+    }
+    friend constexpr bool operator==(Flags, Flags) = default;
+};
+
+template <typename E>
+    requires is_flag_enum<E>
+constexpr Flags<E> operator|(E a, E b)
+{
+    return Flags<E>(a) | b;
+}
+
+} // namespace cplusplus
