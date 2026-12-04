@@ -166,38 +166,138 @@ semantic_analysis::out_of_class_nested(SyntaxRef definition,
     return nested.index();
 }
 
-void semantic_analysis::enum_head_text(token_index name,
-                                       owned_buffer &out) const
+namespace
+{
+
+/* [dcl.type.simple]: the fundamental type the simple-type-specifier
+   keywords from first to end name; none if another token is among them or
+   they name none */
+fundamental_type keyword_fundamental(const parser &p, token_stream &tokens,
+                                     token_index first, token_index end)
+{
+    unsigned signed_ = 0, unsigned_ = 0, short_ = 0, long_ = 0, char_ = 0,
+             int_ = 0, alone = 0;
+    fundamental_type single = fundamental_type::none;
+    for (token_index t = first; t < end; t++) {
+        switch (p.keyword_of(tokens[t])) {
+        case standard_keyword::signed_:
+            signed_++;
+            break;
+        case standard_keyword::unsigned_:
+            unsigned_++;
+            break;
+        case standard_keyword::short_:
+            short_++;
+            break;
+        case standard_keyword::long_:
+            long_++;
+            break;
+        case standard_keyword::char_:
+            char_++;
+            break;
+        case standard_keyword::int_:
+            int_++;
+            break;
+        case standard_keyword::bool_:
+            alone++;
+            single = fundamental_type::bool_;
+            break;
+        case standard_keyword::wchar_t_:
+            alone++;
+            single = fundamental_type::wchar_t_;
+            break;
+        case standard_keyword::char8_t_:
+            alone++;
+            single = fundamental_type::char8_t_;
+            break;
+        case standard_keyword::char16_t_:
+            alone++;
+            single = fundamental_type::char16_t_;
+            break;
+        case standard_keyword::char32_t_:
+            alone++;
+            single = fundamental_type::char32_t_;
+            break;
+        default:
+            return fundamental_type::none;
+        }
+    }
+    unsigned sign = signed_ + unsigned_;
+    if (alone) {
+        if (alone + sign + short_ + long_ + char_ + int_ != 1)
+            return fundamental_type::none;
+        return single;
+    }
+    if (sign > 1 || int_ > 1 || char_ > 1 || (short_ && long_) ||
+        (char_ && (short_ || long_ || int_)) || long_ > 2)
+        return fundamental_type::none;
+    if (char_) {
+        if (signed_)
+            return fundamental_type::signed_char;
+        if (unsigned_)
+            return fundamental_type::unsigned_char;
+        return fundamental_type::char_;
+    }
+    if (!sign && !short_ && !long_ && !int_)
+        return fundamental_type::none;
+    if (short_) {
+        if (unsigned_)
+            return fundamental_type::unsigned_short_int;
+        return fundamental_type::short_int;
+    }
+    if (long_ == 1) {
+        if (unsigned_)
+            return fundamental_type::unsigned_long_int;
+        return fundamental_type::long_int;
+    }
+    if (long_ == 2) {
+        if (unsigned_)
+            return fundamental_type::unsigned_long_long_int;
+        return fundamental_type::long_long_int;
+    }
+    if (unsigned_)
+        return fundamental_type::unsigned_int;
+    return fundamental_type::int_;
+}
+
+} // namespace
+
+void semantic_analysis::written_enum_head(token_index name,
+                                          WrittenEnumHead &out) const
 {
     token_index key = name;
     while (key.index() &&
            syntax_parser.keyword_of(tokens[key]) != standard_keyword::enum_)
         key = token_index{key.index() - 1};
     standard_keyword scope = syntax_parser.keyword_of(tokens[key + 1]);
-    if (scope == standard_keyword::class_ || scope == standard_keyword::struct_)
-        common::buffer_string_append(out.get(), "scoped");
-    for (token_index t = name + 1;; t++) {
-        if (tokens[t].kind == token_kind::end_of_file)
+    out.scoped =
+        scope == standard_keyword::class_ || scope == standard_keyword::struct_;
+    token_index first = name + 1;
+    if (is_operator(tokens[first], preprocessing_op_or_punc::COLON))
+        first++;
+    token_index end = first;
+    for (;; end++) {
+        if (tokens[end].kind == token_kind::end_of_file)
             break;
-        if (tokens[t].kind == token_kind::operator_or_punctuator) {
-            preprocessing_op_or_punc op =
-                preprocessing_op_or_punc_primary(tokens[t].op_or_punc);
-            if (op == preprocessing_op_or_punc::LEFT_BRACE ||
-                op == preprocessing_op_or_punc::SEMICOLON)
-                break;
-        }
-        common::buffer_string_append(out.get(), " ");
-        tokens.spelling(t, out.get());
+        if (is_operator(tokens[end], preprocessing_op_or_punc::LEFT_BRACE) ||
+            is_operator(tokens[end], preprocessing_op_or_punc::SEMICOLON))
+            break;
+        common::buffer_string_append(out.base.get(), " ");
+        tokens.spelling(end, out.base.get());
     }
+    if (first < end)
+        out.keyword_base =
+            keyword_fundamental(syntax_parser, tokens, first, end);
+    else if (out.scoped)
+        out.keyword_base = fundamental_type::int_;
 }
 
-/* [dcl.enum]/3, [temp.mem.enum]/1: a definition's enum-key and enum-base
-   are its declaration's (here: written the same) */
-bool semantic_analysis::declares_member_enum(SyntaxRef class_definition,
-                                             token_index name) const
+semantic_analysis::EnumHeadMatch
+semantic_analysis::member_enum_head_match(SyntaxRef class_definition,
+                                          token_index name) const
 {
-    owned_buffer defined;
-    enum_head_text(name, defined);
+    WrittenEnumHead defined;
+    written_enum_head(name, defined);
     for (token_index t = class_definition.first_token();
          t < class_definition.end_token(); t++) {
         if (tokens[t].kind != token_kind::identifier ||
@@ -209,12 +309,25 @@ bool semantic_analysis::declares_member_enum(SyntaxRef class_definition,
             before = syntax_parser.keyword_of(tokens[t - 2]);
         if (before != standard_keyword::enum_)
             continue;
-        owned_buffer declared;
-        enum_head_text(t, declared);
-        return declared.size() == defined.size() &&
-               !memcmp(declared.data(), defined.data(), declared.size());
+        WrittenEnumHead declared;
+        written_enum_head(t, declared);
+        bool declared_fixed = declared.scoped || declared.base.size(),
+             defined_fixed = defined.scoped || defined.base.size();
+        if (declared.scoped != defined.scoped ||
+            declared_fixed != defined_fixed)
+            return EnumHeadMatch::different;
+        if (declared.base.size() == defined.base.size() &&
+            !memcmp(declared.base.data(), defined.base.data(),
+                    declared.base.size()))
+            return EnumHeadMatch::same;
+        if (declared.keyword_base == fundamental_type::none ||
+            defined.keyword_base == fundamental_type::none)
+            return EnumHeadMatch::unknown;
+        if (declared.keyword_base == defined.keyword_base)
+            return EnumHeadMatch::same;
+        return EnumHeadMatch::different;
     }
-    return false;
+    return EnumHeadMatch::unknown;
 }
 
 /* a function-definition of a member of a member class of a class template
@@ -549,11 +662,24 @@ analysis_result semantic_analysis::member_definition_of_template(
         return not_supported_because(
             n, "basic.lookup.qual",
             "renamed class template parameters used in a member definition");
-    if (enum_nested && !declares_member_enum(of.definition, enum_name))
-        return not_supported_because(
-            n, "dcl.enum",
-            "a member enumeration defined with another enum-key or "
-            "enum-base than declared");
+    if (enum_nested) {
+        switch (member_enum_head_match(of.definition, enum_name)) {
+        case EnumHeadMatch::same:
+            break;
+        case EnumHeadMatch::different:
+            /* [dcl.enum]/3: "the enum-key and the underlying type shall be
+               the same" */
+            return ill_formed(n,
+                              "each redeclaration of an enumeration shall "
+                              "have the same enum-key and underlying type",
+                              "dcl.enum");
+        case EnumHeadMatch::unknown:
+            return not_supported_because(
+                n, "dcl.enum",
+                "a member enumeration defined with an enum-base spelled "
+                "otherwise than declared");
+        }
+    }
     if (!variable && !inner && of.definition.is(syntax_kind::class_specifier)) {
         /* [temp.mem]/1: "A member template of a class template that is
            defined outside of its class template definition shall be
@@ -842,7 +968,7 @@ entity_index semantic_analysis::plain_class_nominated(SyntaxRef nested)
            definition has the member's access (Outer::Private::member) */
         scoped_value<entity_index> access(
             access_class, qualifier_class(NestedNameSpecifier(nested)));
-        r = nested_name_specifier(nested, scope, false);
+        r = nested_name_specifier(nested, false).into(scope);
     }
     unsupported.resize(u);
     if (r != analysis_result::well_formed || scope.dependent || scope.global)

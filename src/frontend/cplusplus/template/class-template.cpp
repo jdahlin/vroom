@@ -79,9 +79,8 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
             return not_supported_because(n, "temp.class",
                                          "a qualified class template head with "
                                          "no qualifier or identifier");
-        nominated_scope ns;
-        VTRY_SET(r, nested_name_specifier(
-                        qualified.nested_name_specifier().index(), ns));
+        VTRY_VALUE(ns, nested_name_specifier(
+                           qualified.nested_name_specifier().index()));
         if (!is_class_entity(ns.entity) && !is_namespace(ns.entity))
             return not_supported_because(n, "temp.class",
                                          "a qualified class template in a "

@@ -199,8 +199,7 @@ analysis_result semantic_analysis::pointer_operator(SyntaxRef op,
                of the identifier of D is "derived-declarator-type-list
                cv-qualifier-seq pointer to member of class
                nested-name-specifier of type T"." */
-            nominated_scope scope;
-            VTRY(r, nested_name_specifier(c, scope, true, true));
+            VTRY_VALUE(scope, nested_name_specifier(c, true, true));
             if (!scope.global && !scope.dependent &&
                 (is_namespace(scope.entity) ||
                  entity_table[scope.entity].kind == entity_kind::enumeration))
@@ -271,11 +270,14 @@ analysis_result semantic_analysis::pointer_operator(SyntaxRef op,
             VTRY(r, misplaced_function_qualifiers(op, type, false));
             VTRY_SET(r, reference(op, false, type, m));
         } else if (c.is(punct::AMPERSAND_AMPERSAND)) {
-            if (!tokens.files.behavior.has(language_feature::rvalue_references))
-                /* [ext.clang] an rvalue reference before C++11, an
-                   extension (an error with -pedantic-errors) */
-                return not_supported_because(
-                    op, "ext.clang", "an rvalue reference before C++11");
+            /* [ext.clang] before C++11 an rvalue reference is an
+               extension clang accepts with a warning, an error with
+               -pedantic-errors: the same reference as in C++11 */
+            if (!tokens.files.behavior.has(
+                    language_feature::rvalue_references) &&
+                tokens.files.behavior.pedantic_errors)
+                return ill_formed(op, "an rvalue reference before C++11",
+                                  "ext.clang");
             VTRY(r, misplaced_function_qualifiers(op, type, false));
             VTRY_SET(r, reference(op, true, type, m));
         } else if (c.cv_qualifier_seq()) {
@@ -890,8 +892,8 @@ void semantic_analysis::hold_enum_name(SyntaxRef declaration)
                 } else if (entity_table[found].kind ==
                                entity_kind::enumeration &&
                            !entity_table[found].defined) {
-                    entity_table[found].set(&entity_details::underlying,
-                                            fundamental_type::none);
+                    entity &x = entity_table[found];
+                    x.publish(x.enum_properties().incomplete());
                 }
             }
         }
@@ -1444,8 +1446,7 @@ bool semantic_analysis::declared_by(entity_index e, SyntaxRef node) const
 analysis_result semantic_analysis::declarator_qualifier(SyntaxRef nested,
                                                         declarator_meaning &m)
 {
-    nominated_scope scope;
-    VTRY(r, nested_name_specifier(nested, scope));
+    VTRY_VALUE(scope, nested_name_specifier(nested));
     /* ([temp.fct]/1: a function template's parameters make a scope of
        their own at namespace scope, which a namespace-qualified
        declarator-id there is in: template<class T> void N::f(T) {})

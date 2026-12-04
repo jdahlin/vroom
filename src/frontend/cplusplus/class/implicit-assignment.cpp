@@ -290,6 +290,9 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
     bool defaulted_usable = false;
     bool nonpublic_move = false;
     bool from_base = false;
+    /* /7: X& operator=(X&) makes the implicit one nonconst only where no
+       const X& (or by-value, or defaulted) form copies a const source */
+    bool saw_nonconst = false, const_copy = false;
     for (entity_index f = found.entity; f;
          f = entity_table[f].details().next_overload) {
         const entity &x = entity_table[f];
@@ -322,6 +325,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
                 return assignment_use::unknown;
             copy = f;
             copies++;
+            const_copy = true;
         } else if (r.kind == type_kind::lvalue_reference && of_k) {
             if (!(r.operand.cv() & cv_const)) {
                 /* [class.copy.assign]/7: the X& form: not viable for a
@@ -330,8 +334,10 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
                    to it no more than to a const X& (below) */
                 if (r.operand.cv() & cv_volatile)
                     return assignment_use::unknown;
-                nonconst_form = true;
+                saw_nonconst = true;
                 nonconst_copy = f;
+            } else {
+                const_copy = true;
             }
             copy = f;
             copies++;
@@ -349,6 +355,17 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
             other_class_op = true;
         }
         /* operator=(int) and the like: no candidate for this source */
+    }
+    if (saw_nonconst && !const_copy &&
+        !entity_table[k].defaulted_copy_assignment)
+        nonconst_form = true;
+    /* beside X& operator=(const X&) = default, the X& form binds neither
+       a const lvalue nor an xvalue: not one of the source's candidates */
+    if (saw_nonconst && entity_table[k].defaulted_copy_assignment) {
+        copies--;
+        if (copy == nonconst_copy)
+            copy = entity_index();
+        nonconst_copy = entity_index();
     }
     /* X& operator=(const X&) = default and X& operator=(X&&) = default
        are no entities (defaulted_copy_assignment): usable as a trivial
@@ -519,8 +536,66 @@ bool semantic_analysis::assignment_not_trivial(entity_index c)
     subobject_classes(c, classes);
     for (entity_index k : classes)
         if (entity_table[k].kind == entity_kind::class_type &&
-            !assigned_bitwise(k))
+            !assigned_bitwise(k) && !subobject_assigned_by_defaults(k))
             return true;
+    return false;
+}
+
+/* [over.match.best]/2.4, [over.ics.rank]/3.2.3: whether a subobject of
+   class c is move-assigned by an operator= member template: an xvalue of
+   its class binds a template's U&& better than a const K&, unless the
+   class declares a move assignment operator (an exact non-template) */
+bool semantic_analysis::subobject_moved_by_template(entity_index c)
+{
+    owned_array<entity_index> classes;
+    subobject_classes(c, classes);
+    uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
+    for (entity_index k : classes) {
+        if (entity_table[k].kind != entity_kind::class_type)
+            continue;
+        if (subobject_moved_by_template(k))
+            return true;
+        lookup_result found = lookup_qualified(k, name, lookup_filter::any);
+        entity_index held;
+        if (found.unknown && found.unknown_entity &&
+            member_function_template_of(found.unknown_entity))
+            held = found.unknown_entity;
+        else if (found.entity)
+            held = member_templates_of(found.entity);
+        if (!held || entity_table[k].defaulted_move_assignment)
+            continue;
+        /* only template<class U> operator=(U&&): viable for any xvalue
+           (one taking U& binds none; more parameters may be SFINAE) */
+        owned_array<template_ref> group;
+        function_template_overloads(held, group);
+        bool forwarding = false;
+        for (template_ref g : group) {
+            const function_template &t = function_templates[g];
+            if (t.parameter_count != 1)
+                continue;
+            const struct type &ft =
+                type_table[entity_table[t.entity].type.unqualified()];
+            if (ft.kind != type_kind::function || ft.parameter_count != 1)
+                continue;
+            qualified_type p = type_table.parameters(
+                entity_table[t.entity].type.unqualified())[0];
+            const struct type &r = type_table[p.unqualified()];
+            if (r.kind == type_kind::rvalue_reference && !r.operand.cv() &&
+                type_table[r.operand.unqualified()].kind ==
+                    type_kind::template_parameter)
+                forwarding = true;
+        }
+        if (!forwarding)
+            continue;
+        bool declares_move = false;
+        for (entity_index o = found.entity; o;
+             o = entity_table[o].details().next_overload)
+            if (entity_table[o].kind == entity_kind::function &&
+                move_assignment_operator(o, k))
+                declares_move = true;
+        if (!declares_move)
+            return true;
+    }
     return false;
 }
 
@@ -562,7 +637,8 @@ void semantic_analysis::declare_implicit_assignment(entity_index c, bool move,
     f.defined = true;
     f.implicit = true;
     f.deleted = deleted;
-    f.trivial_assignment = !assignment_not_trivial(c);
+    f.trivial_assignment =
+        !assignment_not_trivial(c) && !(move && subobject_moved_by_template(c));
     /* [dcl.fct.def.default]/2: one explicitly defaulted has the access
        of its declaration */
     if (move)
@@ -907,7 +983,7 @@ analysis_result semantic_analysis::implicit_assignment_body(
         r = this_object(at, object);
         initialized_value value;
         if (r == analysis_result::well_formed)
-            r = initialize_with(n, object, returns, false, false, value);
+            r = initialize_with(n, object, returns, false, false).into(value);
         if (r == analysis_result::well_formed)
             statements.append(statement_node(semantic_kind::return_statement,
                                              at, value.node));

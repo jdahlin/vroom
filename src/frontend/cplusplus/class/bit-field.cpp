@@ -133,11 +133,7 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
                 declaration, "class.mem",
                 "a bit-field with the name of an earlier member");
     }
-    entity_index e = entity_table.make(entity_kind::variable, name, c);
-    entity_table[e].type = type;
-    entity_table[e].nonstatic_member = true;
-    entity_table[e].defined = true;
-    entity_table[e].field = entity_table[c].member_count;
+    entity_index e = make_data_member(c, name, type);
     entity_table[e].bit_field = true;
     entity_table[e].mutable_member = s.mutable_;
     entity_table[e].set(&entity_details::bit_width,
@@ -146,10 +142,6 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
         entity_table[e].set(&entity_details::default_initializer, default_init);
     entity_table[e].linkage_of_name = entity_table[c].linkage_of_name;
     entity_table[e].access = access;
-    /* (a class analysed since added its members after c's) */
-    make_members_contiguous(c);
-    class_members.append(e);
-    entity_table[c].member_count++;
     entity_table.add_declaration(e, declaration);
     if (name)
         entity_table.bind(c, name, e);

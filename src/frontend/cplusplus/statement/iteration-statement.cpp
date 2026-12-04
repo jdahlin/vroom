@@ -248,9 +248,8 @@ analysis_result semantic_analysis::exposition_variable(
     SyntaxRef n, token_index at, expression_meaning &m, qualified_type type,
     bool named, uint32_t &declaration, expression_meaning &variable)
 {
-    entity_index v = entity_table.make(entity_kind::variable, 0, current_scope);
-    entity_table[v].defined = true;
-    entity_table[v].automatic = true;
+    entity_index v =
+        make_automatic_variable(current_scope, 0, qualified_type());
     initialized_value value;
     scoped_value<qualified_type> deduced(declaration_deduced, qualified_type());
     VTRY(r, deduced_initialization(n, m, named, false, false, v, type, value));

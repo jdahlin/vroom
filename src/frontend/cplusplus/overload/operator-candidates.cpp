@@ -150,8 +150,7 @@ bool semantic_analysis::converts_to_non_class(entity_index c,
 qualified_type semantic_analysis::scoped_enumeration_among(
     const owned_array<entity_index> &fns, qualified_type other)
 {
-    const struct type &o = type_table[other.unqualified()];
-    if (o.kind != type_kind::enumeration || !entity_table[o.entity].scoped)
+    if (!scoped_enumeration(other))
         return qualified_type();
     const qualified_type wanted =
         qualified_type::make(other.unqualified(), cv_none);
@@ -735,7 +734,8 @@ analysis_result semantic_analysis::overloaded_operator(
                found */
             if (op == preprocessing_op_or_punc::EQUAL && found.found_in &&
                 found.found_in != c && !entity_table.find(c, name) &&
-                !declares_assignment_of_itself(found.entity))
+                (!declares_assignment_of_itself(found.entity) ||
+                 assigned_bitwise(c)))
                 found = lookup_result{};
             entity_index templates = 0;
             if (found.unknown && !found.ambiguous && !found.entity &&
@@ -1044,10 +1044,7 @@ analysis_result semantic_analysis::overloaded_operator(
                     /* a built-in candidate of an unscoped enumeration
                        would be the other viable one: not told apart */
                     for (size_t k = 0; k < count && !any_class; k++) {
-                        const type &t =
-                            type_table[operand(k).type.unqualified()];
-                        if (t.kind == type_kind::enumeration &&
-                            !entity_table[t.entity].scoped)
+                        if (unscoped_enumeration(operand(k).type))
                             return not_supported_because(
                                 n, "temp.dep.candidate",
                                 "an operator declared after the template in "
@@ -1288,8 +1285,8 @@ analysis_result semantic_analysis::overloaded_operator(
                         compared_pointer_type(type_table, other->type);
                     bool converted = false;
                     if (to.unqualified()) {
-                        VTRY(tr, conversion_function_call(n, op_val, to, false,
-                                                          converted));
+                        VTRY(tr, conversion_function_call(n, op_val, to, false)
+                                     .into(converted));
                     }
                     if (converted)
                         return analysis_result::well_formed;
@@ -1412,9 +1409,8 @@ analysis_result semantic_analysis::overloaded_operator(
                         n, "over.built",
                         "a built-in operator on a class with no non-class "
                         "conversion target");
-                bool converted = false;
-                VTRY(cr, conversion_function_call(n, op_val, target, false,
-                                                  converted));
+                VTRY_VALUE(converted,
+                           conversion_function_call(n, op_val, target, false));
                 if (!converted)
                     return not_supported_because(
                         n, "over.built",
@@ -1525,6 +1521,7 @@ analysis_result semantic_analysis::overloaded_operator(
         if (copy && operands.size() == 2 &&
             operands[1].category != value_category::lvalue &&
             operands[1].type.unqualified() == operands[0].type.unqualified() &&
+            !(operands[1].type.cv() & (cv_const | cv_volatile)) &&
             !restricted_trivial_assignment(c) && moved_bitwise(c))
             return analysis_result::well_formed;
         if (!copy) {
@@ -1545,6 +1542,13 @@ analysis_result semantic_analysis::overloaded_operator(
                left operand ([over.match.funcs]/4): std::ignore = x */
             bool implicit_viable =
                 !(operands[0].type.cv() & (cv_const | cv_volatile));
+            /* their parameters, const X& and X&&, bind no volatile X
+               ([dcl.init.ref]/5) */
+            if (operands.size() == 2 &&
+                operands[1].type.unqualified() ==
+                    operands[0].type.unqualified() &&
+                (operands[1].type.cv() & cv_volatile))
+                implicit_viable = false;
             /* [over.ics.rank]/3.1: "List-initialization sequence L1 is a
                better conversion sequence than list-initialization sequence
                L2 if L1 converts to std::initializer_list<X> for some X and
@@ -2041,9 +2045,8 @@ analysis_result semantic_analysis::overloaded_operator(
             if (seq.kind == conversion_sequence::form::standard &&
                 seq.rank != 0 && !class_operand) {
                 fundamental_type promoted = integral_promotion(arguments[ai]);
-                if (entity_index en = enumeration_of(arguments[ai].type))
-                    promoted =
-                        promotion_of(entity_table[en].details().underlying);
+                if (enumeration_of(arguments[ai].type))
+                    promoted = enum_properties(arguments[ai].type).promoted;
                 if (promoted != fundamental_type::none) {
                     conversion_sequence builtin = implicit_conversion_sequence(
                         arguments[ai],
@@ -2100,10 +2103,8 @@ analysis_result semantic_analysis::overloaded_operator(
            when its index converts no worse than to std::ptrdiff_t */
         bool index = false;
         if (arguments.size() == 2) {
-            const struct type &t = type_table[arguments[1].type.unqualified()];
             index = is_integral(arguments[1].type) ||
-                    (t.kind == type_kind::enumeration &&
-                     !entity_table[t.entity].scoped);
+                    unscoped_enumeration(arguments[1].type);
         }
         if (!beats_builtin && op == preprocessing_op_or_punc::LEFT_BRACKET &&
             win.member && ft.parameter_count == 1 && index) {
@@ -2234,9 +2235,7 @@ analysis_result semantic_analysis::overloaded_operator(
         type_table[operands[0].type.unqualified()].kind ==
             type_kind::enumeration;
     for (const expression_meaning &operand : operands) {
-        const struct type &t = type_table[operand.type.unqualified()];
-        if (!is_comparison(op) && t.kind == type_kind::enumeration &&
-            entity_table[t.entity].scoped)
+        if (!is_comparison(op) && scoped_enumeration(operand.type))
             no_builtin = true;
     }
     if (!any_class && !no_builtin) {
@@ -2268,6 +2267,10 @@ analysis_result semantic_analysis::overloaded_operator(
     bool from_three_way =
         c.rewritten &&
         x.details().implemented == preprocessing_op_or_punc::SPACESHIP;
+    /* (the outermost operator's: the rewritten (x <=> y) @ 0 resolves an
+       operator of its own) */
+    if (overloaded_operator_depth == 1)
+        operator_from_three_way = from_three_way;
     if (from_three_way && !any_class)
         /* an enumeration's built-in candidates against a rewritten one */
         return not_supported_because(
@@ -2286,7 +2289,8 @@ analysis_result semantic_analysis::overloaded_operator(
         bool accepted_extension =
             !substituting &&
             (is_integral(result) ||
-             (result_enum && !entity_table[result_enum].scoped));
+             (result_enum &&
+              !entity_table[result_enum].enum_properties().scoped));
         if (fundamental_of(result) != fundamental_type::bool_ &&
             !accepted_extension)
             return ill_formed(n,

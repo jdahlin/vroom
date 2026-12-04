@@ -365,6 +365,8 @@ VPRIV bool only_gnu_attributes(const syntax_tree &tree, node_index n)
 struct gnu_attribute_rule {
     const char *name;
     uint64_t flag;
+    /* what it may appertain to (any: not checked yet) */
+    AttributeSubjects subjects = AttributeSubjects::any();
 };
 
 static const gnu_attribute_rule gnu_attribute_rules[] = {
@@ -405,12 +407,19 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
     /* "section ("section-name"): Normally, the compiler places the code it
        generates in the text section.  Sometimes, however, you need
        additional sections" (its argument is taken below) */
-    {"section", gnu_section},
+    {"section", gnu_section,
+     AttributeSubject::function | AttributeSubject::variable},
     /* "packed: The packed attribute specifies that a structure member
        should have the smallest possible alignment—one bit for a bit-field
        and one byte otherwise, unless a larger value is specified with the
        aligned attribute." (ignored elsewhere, clang's warning) */
-    {"packed", gnu_packed},
+    {"packed", gnu_packed,
+     AttributeSubject::class_ | AttributeSubject::enumeration |
+         AttributeSubject::data_member},
+    /* clang: "enum_extensibility: ... whether an enum is open or closed",
+       flag_enum: "the enumerators are flags": read for diagnostics only */
+    {"enum_extensibility", 0, AttributeSubject::enumeration},
+    {"flag_enum", 0, AttributeSubject::enumeration},
     /* "visibility (visibility_type)": "default" only, the visibility
        vcc's symbols have; clang's type_visibility the same for a type's
        vague linkage (libc++'s namespace std) */
@@ -624,6 +633,24 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
     {"param_typestate", 0},
     {"test_typestate", 0},
     {"reentrant_capability", 0},
+    /* clang's hints and diagnostics-only attributes: accepted with no
+       effect on what vcc analyses or generates (subject and arguments
+       unchecked).  Those that change a type, linkage, layout or the
+       calling convention (address_space, matrix_type, uuid, trivial_abi,
+       stdcall, ...) stay refused: ignoring them would give wrong code */
+    {"consumable_auto_cast_state", 0},
+    {"set_typestate", 0},
+    {"callback", 0},
+    {"speculative_load_hardening", 0},
+    {"no_speculative_load_hardening", 0},
+    {"no_split_stack", 0},
+    {"cfi_canonical_jump_table", 0},
+    {"malloc_span", 0},
+    {"noderef", 0},
+    {"reinitializes", 0},
+    {"modular_format", 0},
+    {"cf_returns_retained", 0},
+    {"cf_consumed", 0},
     /* clang's require_constant_initialization: "This attribute specifies
        that the variable to which it is attached is intended to have a
        constant initializer" (constinit's rule, as the declarator's) */
@@ -659,6 +686,17 @@ static const gnu_attribute_rule *gnu_attribute_rule_of(const char *name,
             !memcmp(r.name, name, length))
             return &r;
     return nullptr;
+}
+
+VPRIV AttributeRule gnu_attribute_rule_named(const char *name, size_t length)
+{
+    AttributeRule r;
+    if (const gnu_attribute_rule *rule = gnu_attribute_rule_of(name, length)) {
+        r.known = true;
+        r.subjects = rule->subjects;
+        r.flag = rule->flag;
+    }
+    return r;
 }
 
 /* whether the token ahead is the attribute-namespace gnu or __gnu__ */
@@ -1546,8 +1584,7 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
             term.type = qualified_type::make(m.type.unqualified(), cv_none);
             fundamental_type held = record.fundamental;
             if (enumeration)
-                held =
-                    entity_table[enumeration_of(m.type)].details().underlying;
+                held = enum_properties(m.type).underlying;
             __int128 value =
                 integer_value(tokens.files.behavior, held, m.value);
             if (size_or_alignment && boolean) {

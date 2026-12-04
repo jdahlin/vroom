@@ -261,9 +261,8 @@ analysis_result semantic_analysis::assignment_of(
         qualified_type::make(assigned_type.unqualified(), cv_none);
     if (op == preprocessing_op_or_punc::EQUAL &&
         type_table[right.type.unqualified()].kind == type_kind::class_type) {
-        bool converted = false;
-        VTRY_SET(r,
-                 conversion_function_call(n, right, target, false, converted));
+        VTRY(conversion,
+             conversion_function_call(n, right, target, false).result());
     }
     VTRY_SET(r, operand_value(n, right));
     /* E1 op= E2: the type E1 op E2 is computed in */
@@ -445,15 +444,32 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
                                          "an assignment from another type to a "
                                          "class not assigned bytewise");
         }
-        initialized_value converted;
-        VTRY(r, initialize_with(
-                    n, right,
-                    qualified_type::make(left.type.unqualified(), cv_none),
-                    false, false, converted));
+        VTRY_VALUE(converted,
+                   initialize_with(
+                       n, right,
+                       qualified_type::make(left.type.unqualified(), cv_none),
+                       false, false));
         right.type = qualified_type::make(left.type.unqualified(), cv_none);
         right.category = value_category::prvalue;
         right.node = converted.node;
     }
+    /* [class.copy.assign]/2: the implicit operators take const X& and
+       X&&, which bind no volatile X ([dcl.init.ref]/5) */
+    if (right.type.cv() & cv_volatile)
+        return ill_formed(n,
+                          "overload resolution fails when there is no viable "
+                          "function, and the invocation is ill-formed",
+                          "over.match");
+    /* [class.copy.assign]/12, [over.ics.rank]/3.2.3: the implicit move
+       assignment moves each subobject from an xvalue, which a subobject
+       class's operator= template taking U&& binds better than its
+       defaulted copy: an operator function, not followed */
+    if (right.category != value_category::lvalue &&
+        !(right.type.cv() & cv_const) && subobject_moved_by_template(c))
+        return not_supported_because(
+            n, "class.copy.assign",
+            "an implicit move assignment whose subobject is moved by an "
+            "operator= template");
     /* [class.copy.assign]/7.2: a const non-static data member of a class
        (or of a subobject's class) defines the implicit operator deleted */
     /* [over.ics.rank]/3.2.3: an rvalue is assigned by a defaulted move

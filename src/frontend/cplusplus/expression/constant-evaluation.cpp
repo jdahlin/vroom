@@ -420,10 +420,9 @@ fundamental_type semantic_analysis::evaluated_type(qualified_type t) const
 {
     fundamental_type f = fundamental_of(t);
     if (f == fundamental_type::none) {
-        entity_index e = enumeration_of(t);
-        if (!e)
+        if (!enumeration_of(t))
             return fundamental_type::none;
-        f = entity_table[e].details().underlying;
+        f = enum_properties(t).underlying;
     }
     if (f == fundamental_type::float_ || f == fundamental_type::double_ ||
         f == fundamental_type::long_double || f == fundamental_type::float16 ||
@@ -4660,7 +4659,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             bool from_floating = operand.kind == semantic_kind::conversion &&
                                  static_cast<conversion_kind>(operand.op) ==
                                      conversion_kind::floating_integral;
-            if (e && !entity_table[e].fixed_underlying &&
+            if (e && !entity_table[e].enum_properties().fixed_underlying &&
                 entity_table[e].defined && !from_floating &&
                 fundamental_type_is_integral(from) &&
                 !enumeration_holds(entity_table[e],

@@ -1155,8 +1155,7 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
     if (n.size() != 2 || !n.nested_name_specifier())
         return not_supported_because(n, "expr.prim.id.qual",
                                      "a qualified-id of an unhandled form");
-    nominated_scope scope;
-    VTRY(r, nested_name_specifier(n.nested_name_specifier(), scope));
+    VTRY_VALUE(scope, nested_name_specifier(n.nested_name_specifier()));
     token_index t = 0;
     uint32_t name = 0;
     if (n.identifier()) {
@@ -1179,7 +1178,7 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
            in its enclosing scope (enum_specifier) */
         entity_index e = entity_table.find(c, name);
         if (!e || entity_table[e].kind != entity_kind::enumerator) {
-            if (entity_table[c].details().underlying == fundamental_type::none)
+            if (!entity_table[c].enum_properties().complete())
                 return not_supported_because(
                     n, "dcl.enum",
                     "an enumerator not found in an enum without a fixed "
@@ -1335,8 +1334,7 @@ analysis_result semantic_analysis::qualified_template_id(SyntaxRef n,
         return not_supported_because(
             n, "temp.names",
             "a qualified template-id without an identifier and arguments");
-    nominated_scope scope;
-    VTRY(r, nested_name_specifier(n[0], scope));
+    VTRY_VALUE(scope, nested_name_specifier(n[0]));
     token_index t = id[0].token();
     if (is_namespace(scope.entity)) {
         lookup_result x = lookup_qualified(scope.entity, tokens.identifier(t),
@@ -1397,7 +1395,7 @@ analysis_result semantic_analysis::qualified_template_id(SyntaxRef n,
                           "its nested-name-specifier nominates",
                           "class.qual");
     entity_index e = 0;
-    VTRY_SET(r, member_template_specialization(n, id, t, group, e));
+    VTRY(specialized, member_template_specialization(n, id, t, group, e));
     return class_member_value(n, t, e, m);
 }
 
@@ -1546,7 +1544,8 @@ entity_index semantic_analysis::qualified_naming_class(SyntaxRef n)
         return naming;
     size_t uses_before = name_uses.size();
     nominated_scope q;
-    if (nested_name_specifier(n[0], q, false) == analysis_result::well_formed &&
+    if (nested_name_specifier(n[0], false).into(q) ==
+            analysis_result::well_formed &&
         !q.dependent && q.entity &&
         entity_table[q.entity].kind == entity_kind::class_type)
         naming = q.entity;

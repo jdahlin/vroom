@@ -237,7 +237,7 @@ semantic_analysis::try_initialization(SyntaxRef n, expression_meaning &a,
     substitution_mark mark = mark_substitution();
     substituting++;
     unevaluated++;
-    analysis_result r = initialize_with(n, a, type, direct, false, made);
+    analysis_result r = initialize_with(n, a, type, direct, false).into(made);
     unevaluated--;
     substituting--;
     if (r == analysis_result::ill_formed && undo_substitution(mark))

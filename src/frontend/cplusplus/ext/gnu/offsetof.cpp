@@ -92,8 +92,7 @@ bool semantic_analysis::offsetof_member(entity_index c, uint32_t name,
 analysis_result semantic_analysis::gnu_offsetof(SyntaxRef n,
                                                 expression_meaning &m)
 {
-    qualified_type t;
-    VTRY(r, type_id(n[2], t));
+    VTRY_VALUE(t, type_id(n[2]));
     if (depends_on_template_parameter(t))
         return not_supported_because(n, "temp.dep.constexpr",
                                      "offsetof in a dependent type");
@@ -112,7 +111,7 @@ analysis_result semantic_analysis::gnu_offsetof(SyntaxRef n,
                                   "shall designate an array element",
                                   "ext.gnu");
             expression_meaning e;
-            r = expression(n[++i], e);
+            analysis_result r = expression(n[++i], e);
             if (r == analysis_result::well_formed)
                 r = operand_value(n, e);
             bool constant = false;

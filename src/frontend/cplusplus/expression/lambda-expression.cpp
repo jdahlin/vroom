@@ -926,7 +926,7 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, lambda_context &l,
                        name decltype(auto) sees: not analysed) */
                     placeholder_allowed = tokens.files.behavior.edition <
                                           standard_edition::cplusplus_23;
-                    r = type_id(part[1], returns);
+                    r = type_id(part[1]).into(returns);
                 }
                 current_scope = outer;
                 /* (a claim of what a name's type is there is clang's from

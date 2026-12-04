@@ -812,17 +812,18 @@ semantic_analysis::static_assert_declaration(StaticAssertDeclaration n)
  * neither defines nor declares a class or enumeration here, and the
  * alias-declaration has no attributes.
  */
-analysis_result semantic_analysis::alias_type(SyntaxRef n, qualified_type &type,
-                                              uint32_t &alignment,
-                                              bool may_define)
+Analysed<semantic_analysis::TypedefMeaning>
+semantic_analysis::alias_type(AliasDeclaration n, bool may_define)
 {
+    TypedefMeaning alias;
+    alias.name = n.identifier().token();
+    qualified_type &type = alias.type;
     /* using identifier attribute-specifier-seq_opt = defining-type-id ;
        the attributes only those that change nothing vcc generates and
        [ext:gnu_attributes] aligned, mode, vector_size and clang's
        ext_vector_type */
     uint32_t type_at = 3;
     gnu_attributes g;
-    alignment = 0;
     if (n.size() == 6 && (attributes_without_effect(n[2]) ||
                           gnu_attributes_without_effect(n[2]))) {
         /* (GNU's too: libc++'s _LIBCPP_DEPRECATED_IN_CXX17, a diagnostic) */
@@ -907,10 +908,45 @@ analysis_result semantic_analysis::alias_type(SyntaxRef n, qualified_type &type,
     if (g.ext_vector.given()) {
         VTRY_SET(r, clang_ext_vector_type(n, g, type));
     }
-    return typedef_name_alignment(
-        n, type, g.aligned,
-        typedef_alignment_of(s.type.unqualified(), type, s.typedef_aligned),
-        alignment);
+    VTRY_SET(r, typedef_name_alignment(n, type, g.aligned,
+                                       typedef_alignment_of(s, type),
+                                       alias.alignment));
+    return alias;
+}
+
+void semantic_analysis::set_typedef_alignment(entity_index declared,
+                                              uint32_t alignment)
+{
+    if (!alignment)
+        return;
+    entity &named = entity_table[declared];
+    if (named.kind == entity_kind::typedef_name)
+        named.set(&entity_details::alignment, alignment);
+    else if (named.kind == entity_kind::class_type ||
+             named.kind == entity_kind::enumeration)
+        named.set(&entity_details::self_typedef_alignment, alignment);
+}
+
+entity_index semantic_analysis::make_typedef_name(entity_index scope,
+                                                  uint32_t name,
+                                                  qualified_type type)
+{
+    entity_index e = entity_table.make(entity_kind::typedef_name, name, scope);
+    entity_table[e].type = type;
+    entity_table[e].defined = true;
+    entity_table.bind(scope, name, e);
+    return e;
+}
+
+Analysed<semantic_analysis::TypedefMeaning>
+semantic_analysis::typedef_declarator(SyntaxRef declaration, token_index id,
+                                      qualified_type type, const specified &s,
+                                      uint64_t aligned)
+{
+    TypedefMeaning t{id, type, 0};
+    VTRY(r, typedef_name_alignment(declaration, type, aligned,
+                                   typedef_alignment_of(s, type), t.alignment));
+    return t;
 }
 
 /*
@@ -974,18 +1010,13 @@ analysis_result semantic_analysis::alias_declaration(AliasDeclaration n)
     if (defining_class && !function_state.active)
         return not_supported_because(n, "class.mem",
                                      "an alias-declaration in a class here");
-    qualified_type type;
-    uint32_t alignment = 0;
-    VTRY(r, alias_type(n, type, alignment, true));
-    specified s;
-    s.typedef_ = true;
-    s.type = type;
-    s.has_type = true;
+    VTRY_VALUE(alias, alias_type(n, true));
     entity_index declared = 0;
-    r = declare(n, n.first_token() + 1, entity_kind::typedef_name, type, s,
-                exception_specification{}, false, false, declared);
-    if (r == analysis_result::well_formed && alignment)
-        entity_table[declared].set(&entity_details::alignment, alignment);
+    analysis_result r = declare(
+        n, alias.name, entity_kind::typedef_name, alias.type,
+        alias.specifiers(), exception_specification{}, false, false, declared);
+    if (r == analysis_result::well_formed)
+        set_typedef_alignment(declared, alias.alignment);
     last_declared = declared;
     return r;
 }
@@ -1396,7 +1427,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
                    specifiers[0][0].is(syntax_kind::nested_name_specifier) &&
                    specifiers[0][1].is_identifier()) {
             nominated_scope ns;
-            if (nested_name_specifier(specifiers[0][0].index(), ns) ==
+            if (nested_name_specifier(specifiers[0][0].index()).into(ns) ==
                 analysis_result::well_formed) {
                 uint32_t nm = tokens.identifier(specifiers[0][1].token());
                 entity_index held = 0;
@@ -2065,24 +2096,18 @@ analysis_result semantic_analysis::declare_with_initializer(
     if (s.typedef_ && !is_function_type) {
         if (s.declares_class && aligned)
             lower_unnamed_class_alignment(type, aligned);
-        VTRY(checked, typedef_name_alignment(
-                          declaration, type, aligned,
-                          typedef_alignment_of(s.type.unqualified(), type,
-                                               s.typedef_aligned),
-                          typedef_alignment));
+        VTRY_VALUE(t, typedef_declarator(declaration, m.id, type, s, aligned));
+        typedef_alignment = t.alignment;
         aligned = 0;
     }
     /* [ext:gnu_attributes] an object of a typedef-name's type declared
        with aligned */
     uint32_t object_alignment = 0;
     if (!s.typedef_ && !is_function_type)
-        object_alignment =
-            typedef_alignment_of(s.type.unqualified(), type, s.typedef_aligned);
+        object_alignment = typedef_alignment_of(s, type);
     if (!is_function_type) {
-        VTRY(checked, array_element_alignment(
-                          declaration, type,
-                          typedef_alignment_of(s.type.unqualified(), type,
-                                               s.typedef_aligned)));
+        VTRY(checked, array_element_alignment(declaration, type,
+                                              typedef_alignment_of(s, type)));
     }
     /* (a member defined outside its class may repeat the declaration's
        abi_tag and visibility: checked against the member below; and
@@ -2474,18 +2499,8 @@ analysis_result semantic_analysis::declare_with_initializer(
     if (r == analysis_result::well_formed && placeholder &&
         kind == entity_kind::function)
         entity_table[declared_entity].placeholder_return = true;
-    if (r == analysis_result::well_formed && typedef_alignment) {
-        /* [dcl.typedef]/3: a typedef-name redeclaring a class's or
-           enumeration's own name declares no entity of its own: its
-           aligned is kept beside the type's */
-        entity &named = entity_table[declared_entity];
-        if (named.kind == entity_kind::typedef_name)
-            named.set(&entity_details::alignment, typedef_alignment);
-        else if (named.kind == entity_kind::class_type ||
-                 named.kind == entity_kind::enumeration)
-            named.set(&entity_details::self_typedef_alignment,
-                      typedef_alignment);
-    }
+    if (r == analysis_result::well_formed)
+        set_typedef_alignment(declared_entity, typedef_alignment);
     if (r == analysis_result::well_formed && gnu_priority && !s.typedef_ &&
         !(gnu_flags & (gnu_constructor | gnu_destructor))) {
         /* [ext:gnu_attributes] init_priority(N): "the order of dynamic
@@ -2793,7 +2808,8 @@ analysis_result semantic_analysis::declare_with_initializer(
             r = deduced_initialization(declaration, given, false, false, false,
                                        declared_entity, type, value);
         else
-            r = initialize_with(declaration, given, type, false, false, value);
+            r = initialize_with(declaration, given, type, false, false)
+                    .into(value);
     } else if (placeholder) {
         scoped_value<entity_index> deducing(deducing_variable, declared_entity);
         r = deduced_initializer(init, declared_entity, type, value);

@@ -108,8 +108,8 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
             }
         bool converted = false;
         if (pointers == 1)
-            VTRY_SET(
-                r, conversion_function_call(n, operand, to, false, converted));
+            VTRY_SET(r, conversion_function_call(n, operand, to, false)
+                            .into(converted));
         if (!converted)
             return not_supported_because(
                 n, "expr.delete",

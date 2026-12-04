@@ -1182,7 +1182,7 @@ analysis_result semantic_analysis::conditional_conversion(
         possible = ok;
         return analysis_result::well_formed;
     }
-    VTRY(r, initialize_with(n, operand, wanted, false, false, made));
+    VTRY(r, initialize_with(n, operand, wanted, false, false).into(made));
     possible = true;
     converted = operand;
     converted.node = made.node;
@@ -1286,8 +1286,8 @@ analysis_result semantic_analysis::conditional_class_operands(
                 expression_meaning candidate = e2;
                 if (class_third)
                     candidate = e3;
-                VTRY(cf, conversion_function_call(n, candidate, to, false,
-                                                  converted_class));
+                VTRY(cf, conversion_function_call(n, candidate, to, false)
+                             .into(converted_class));
                 if (converted_class) {
                     if (class_third)
                         e3 = candidate;
@@ -1311,12 +1311,14 @@ analysis_result semantic_analysis::conditional_class_operands(
             if (one2 && one3) {
                 bool converted = true;
                 if (t2.kind == type_kind::class_type) {
-                    VTRY(cf, conversion_function_call(n, e2, to2, false,
-                                                      converted));
+                    VTRY_VALUE(made_e2,
+                               conversion_function_call(n, e2, to2, false));
+                    converted = made_e2;
                 }
                 if (converted && t3.kind == type_kind::class_type) {
-                    VTRY(cf, conversion_function_call(n, e3, to3, false,
-                                                      converted));
+                    VTRY_VALUE(made_e3,
+                               conversion_function_call(n, e3, to3, false));
+                    converted = made_e3;
                 }
                 if (converted)
                     return analysis_result::well_formed;
@@ -1450,9 +1452,8 @@ analysis_result semantic_analysis::conditional_operands(
         for (expression_meaning *operand : operands) {
             if (operand->category == value_category::prvalue)
                 continue;
-            initialized_value copy;
-            VTRY_SET(r,
-                     initialize_with(n, *operand, common, false, false, copy));
+            VTRY_VALUE(copy,
+                       initialize_with(n, *operand, common, false, false));
             operand->node = copy.node;
             operand->type = common;
             operand->category = value_category::prvalue;

@@ -59,6 +59,97 @@ constness semantic_analysis::literal_type(qualified_type t) const
     }
 }
 
+/*
+ * [class.default.ctor]/4: the implicit default constructor of c is
+ * constexpr when the user-written X() {} would satisfy
+ * [dcl.constexpr]/3's requirements: no virtual base ([dcl.constexpr]/3.2
+ * before C++23); each base and each member of class type (and array of
+ * one) without a default member initializer default-constructed by a
+ * constexpr constructor; before C++20 ([dcl.constexpr]/4.3 of C++17) every
+ * other non-static data member initialized by its default member
+ * initializer (a union, one of them).  Clang's
+ * defaultedDefaultConstructorIsConstexpr.  unknown where the constructor
+ * a subobject's default construction chooses is not plain
+ */
+constness semantic_analysis::implicit_default_constexpr(entity_index c) const
+{
+    require_complete(c);
+    const entity &x = entity_table[c];
+    if (!x.defined)
+        return constness::unknown;
+    if (x.details().virtual_base_count)
+        return constness::not_constant;
+    bool uninitialized_allowed =
+        tokens.files.behavior.has(language_feature::constexpr_destructors);
+    constness result = constness::constant;
+    auto subobject_class = [&](entity_index k) {
+        if (is_aggregate(k)) {
+            /* an aggregate's default initialization: as its implicit
+               constructor would do */
+            return implicit_default_constexpr(k);
+        }
+        const entity &y = entity_table[k];
+        if (y.details().constructor_templates)
+            return constness::unknown;
+        bool declared = false;
+        for (entity_index f = y.details().first_constructor; f;
+             f = entity_table[f].details().next_constructor) {
+            if (entity_table[f].implicit)
+                continue;
+            declared = true;
+            if (!type_table[entity_table[f].type.unqualified()]
+                     .parameter_count) {
+                if (entity_table[f].constexpr_)
+                    return constness::constant;
+                return constness::not_constant;
+            }
+        }
+        if (declared)
+            /* none without parameters (one with default arguments is not
+               followed) */
+            return constness::unknown;
+        return implicit_default_constexpr(k);
+    };
+    for (uint32_t i = 0; i < x.details().base_count; i++) {
+        qualified_type b =
+            entity_table[class_bases[x.details().first_base + i]].type;
+        const struct type &bk = type_table[b.unqualified()];
+        if (bk.kind != type_kind::class_type)
+            return constness::unknown;
+        result = both(result, subobject_class(bk.entity));
+    }
+    bool union_initialized = false;
+    for (uint32_t i = 0; i < x.member_count; i++) {
+        const entity &m = entity_table[class_members[x.first_member + i]];
+        if (m.kind != entity_kind::variable || !m.nonstatic_member ||
+            m.base_subobject)
+            continue;
+        if (m.details().default_initializer) {
+            union_initialized = true;
+            continue;
+        }
+        qualified_type t = m.type;
+        while (type_table[t.unqualified()].kind == type_kind::array)
+            t = type_table[t.unqualified()].operand;
+        const struct type &mk = type_table[t.unqualified()];
+        if (mk.kind == type_kind::class_type) {
+            constness k = subobject_class(mk.entity);
+            if (x.union_) {
+                if (k == constness::constant)
+                    union_initialized = true;
+                continue;
+            }
+            result = both(result, k);
+        } else if (!x.union_ && !uninitialized_allowed) {
+            result = constness::not_constant;
+        }
+    }
+    if (x.union_ && x.member_count && !union_initialized &&
+        !uninitialized_allowed)
+        result = constness::not_constant;
+    return result;
+}
+
 constness semantic_analysis::literal_class(entity_index c) const
 {
     require_complete(c);
@@ -95,13 +186,33 @@ constness semantic_analysis::literal_class(entity_index c) const
              k = entity_table[k].details().next_constructor)
             if (entity_table[k].constexpr_ && !copy_or_move_constructor(c, k))
                 constructor = constness::constant;
+        /* no constructor declared: the implicit default constructor,
+           constexpr when it would satisfy a constexpr constructor's
+           requirements ([class.default.ctor]/4) */
+        bool declared =
+            x.details().constructor_templates || x.inherits_constructors;
+        for (entity_index k = x.details().first_constructor; k;
+             k = entity_table[k].details().next_constructor)
+            if (!entity_table[k].implicit)
+                declared = true;
+        if (!declared && constructor != constness::constant) {
+            /* [impl.clang] a trivial default constructor makes the class
+               literal too (clang's isLiteral: hasTrivialDefaultConstructor,
+               whose X() leaves members uninitialized before C++20) */
+            bool known = true;
+            if (trivial_default_constructor(c, known) && known)
+                constructor = constness::constant;
+            else if (known)
+                constructor = implicit_default_constexpr(c);
+        }
         /* an implicit constructor that is no copy or move one (the
            defaulted default constructor beside user-provided ones) is
            constexpr when it would satisfy [dcl.constexpr]'s rules, which
            analysis does not check: not decided */
         for (entity_index k = x.details().first_constructor; k;
              k = entity_table[k].details().next_constructor)
-            if (entity_table[k].implicit && !copy_or_move_constructor(c, k) &&
+            if (declared && entity_table[k].implicit &&
+                !copy_or_move_constructor(c, k) &&
                 constructor == constness::not_constant)
                 constructor = constness::unknown;
         /* "or constructor template", never a copy or move one: one not

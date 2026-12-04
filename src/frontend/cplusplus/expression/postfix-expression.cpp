@@ -276,8 +276,7 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
     standard_keyword keyword = cast.keyword().keyword();
     uint8_t kinds = cast_static;
     if (keyword == standard_keyword::dynamic_cast_) {
-        qualified_type to;
-        VTRY(r, type_id(cast.type_id(), to));
+        VTRY_VALUE(to, type_id(cast.type_id()));
         VTRY(er, target_expression(cast.operand(), to, m));
         type_kind written = type_table[to.unqualified()].kind;
         if (written == type_kind::lvalue_reference ||
@@ -346,11 +345,9 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
     else if (keyword != standard_keyword::static_cast_)
         return not_supported_because(n, "expr.dynamic.cast",
                                      "a named cast keyword that has no rules");
-    qualified_type to;
-    analysis_result r = type_id(cast.type_id(), to);
+    VTRY_VALUE(to, type_id(cast.type_id()));
     /* [over.over]/1: "an explicit type conversion" */
-    if (r == analysis_result::well_formed)
-        VTRY_SET(r, target_expression(cast.operand(), to, m));
+    VTRY(r, target_expression(cast.operand(), to, m));
     return explicit_conversion(n, to, m, kinds);
 }
 
@@ -439,7 +436,7 @@ semantic_analysis::type_identification(PostfixOperationTypeidOperation syntax,
     SyntaxElement written = syntax.operand();
     qualified_type operand;
     if (written.is(syntax_kind::type_id)) {
-        VTRY(r, type_id(written, operand));
+        VTRY(r, type_id(written).into(operand));
     } else {
         expression_meaning e;
         unevaluated++;
@@ -552,7 +549,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         n[0][0].is(syntax_kind::nested_name_specifier) && n[0][1].is_token() &&
         tokens[n[0][1].token()].kind == token_kind::identifier) {
         nominated_scope qscope;
-        if (nested_name_specifier(n[0][0], qscope, false) ==
+        if (nested_name_specifier(n[0][0], false).into(qscope) ==
                 analysis_result::well_formed &&
             !qscope.dependent) {
             entity_index scope = qscope.entity;
@@ -604,7 +601,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         n[0][0].is(syntax_kind::nested_name_specifier) && n[0][1].is_token() &&
         tokens[n[0][1].token()].kind == token_kind::identifier) {
         nominated_scope qscope;
-        if (nested_name_specifier(n[0][0], qscope, false) ==
+        if (nested_name_specifier(n[0][0], false).into(qscope) ==
                 analysis_result::well_formed &&
             !qscope.dependent) {
             entity_index scope = qscope.entity;
@@ -2397,11 +2394,8 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
             sole_surrogate_target(type_table[f.type.unqualified()].entity);
         if (surrogate.unqualified() &&
             arguments.size() + 1 == operands.size()) {
-            bool converted = false;
-            VTRY_SET(
-                r, conversion_function_call(n, f, surrogate, false, converted));
-            if (r != analysis_result::well_formed)
-                return r;
+            VTRY_VALUE(converted,
+                       conversion_function_call(n, f, surrogate, false));
             surrogate_converted = converted;
         }
         /* [over.call.object]/2: if the class has no viable operator() and no
@@ -2707,7 +2701,7 @@ analysis_result semantic_analysis::member_callee(
        again by its analysis) */
     size_t uses_before = name_uses.size();
     if (qualified) {
-        VTRY(r, nested_name_specifier(callee[0], scope));
+        VTRY(r, nested_name_specifier(callee[0]).into(scope));
         if (is_namespace(scope.entity) ||
             entity_table[scope.entity].kind != entity_kind::class_type) {
             name_uses.resize(uses_before);
@@ -2806,7 +2800,7 @@ analysis_result semantic_analysis::template_callee_parts(
             !callee[0].is(syntax_kind::nested_name_specifier))
             return analysis_result::well_formed;
         id = callee[callee.size() - 1];
-        VTRY(r, nested_name_specifier(callee[0], scope));
+        VTRY(r, nested_name_specifier(callee[0]).into(scope));
         qualified = true;
     }
     owned_array<SyntaxElement> written;
@@ -3858,7 +3852,8 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
                 if (a.is_node())
                     at = a.index();
                 if (r == analysis_result::well_formed)
-                    r = initialize_with(at, e, parameter, false, false, value);
+                    r = initialize_with(at, e, parameter, false, false)
+                            .into(value);
             }
             if (r != analysis_result::well_formed)
                 return r;

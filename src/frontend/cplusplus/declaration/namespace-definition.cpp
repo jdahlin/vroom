@@ -494,8 +494,7 @@ analysis_result semantic_analysis::named_namespace(SyntaxRef at,
 {
     lookup_result found;
     if (qualifier) {
-        nominated_scope scope;
-        VTRY(r, nested_name_specifier(qualifier, scope));
+        VTRY_VALUE(scope, nested_name_specifier(qualifier));
         if (!is_namespace(scope.entity))
             return not_supported_because(
                 at, "basic.lookup.udir",

@@ -243,8 +243,7 @@ analysis_result semantic_analysis::qualified_conversion_type(
     SyntaxElement q = DeclaratorParts::of_declaration(declaration).qualifier();
     if (r == analysis_result::well_formed || !q)
         return r;
-    nominated_scope ns;
-    VTRY(nr, nested_name_specifier(q.index(), ns));
+    VTRY_VALUE(ns, nested_name_specifier(q.index()));
     if (!is_class_entity(ns.entity))
         return r;
     unsupported.resize(unsupported_before);
@@ -872,15 +871,13 @@ bool semantic_analysis::result_destructible(qualified_type t) const
  * applicable conversion functions are enumerated ([over.match.conv]), and
  * the best one is chosen through overload resolution.  The user-defined
  * conversion so selected is called to convert the initializer expression
- * into the object being initialized."  converted is false when the class
+ * into the object being initialized."  False when the class
  * has none that does; m is then unchanged.
  */
-analysis_result
+Analysed<bool>
 semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
-                                            qualified_type to, bool direct,
-                                            bool &converted)
+                                            qualified_type to, bool direct)
 {
-    converted = false;
     bool ambiguous = false, unknown = false;
     entity_index f = conversion_function_for(m, to, direct, ambiguous, unknown);
     if (unknown)
@@ -897,7 +894,7 @@ semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
             "a conversion with ambiguous conversion functions (their second "
             "standard conversion sequences are not compared)");
     if (!f)
-        return analysis_result::well_formed;
+        return false;
     entity_index c = type_table[m.type.unqualified()].entity;
     if (!accessible(f, c))
         /* [class.access]/4 */
@@ -1016,8 +1013,7 @@ semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
     VTRY_SET(r, call_with(at, callee, x.type, address.node, f, syntax,
                           arguments, result, true));
     m = result;
-    converted = true;
-    return analysis_result::well_formed;
+    return true;
 }
 
 } // namespace cplusplus

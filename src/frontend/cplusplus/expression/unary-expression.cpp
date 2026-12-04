@@ -299,7 +299,8 @@ uint64_t semantic_analysis::size_of_type(qualified_type t) const
         return entity_table[record.entity].object_size();
     case type_kind::enumeration: {
         /* [dcl.enum]/8 and [abi:layout]: the underlying type's */
-        fundamental_type u = entity_table[record.entity].details().underlying;
+        fundamental_type u =
+            entity_table[record.entity].enum_properties().underlying;
         if (u == fundamental_type::none)
             return 0;
         /* (bool's width is its one value bit, its size one byte) */
@@ -428,7 +429,7 @@ analysis_result semantic_analysis::size_of(SyntaxRef n, bool alignment,
     uint32_t typedef_alignment = 0;
     bool packed_member = false;
     if (n.size() == 4 && n[2].is(syntax_kind::type_id)) {
-        VTRY(r, type_id(n[2], operand, typedef_alignment));
+        VTRY(r, type_id(n[2], typedef_alignment).into(operand));
     } else if (n.size() == 2) {
         /* [expr.sizeof]/3: "The lvalue-to-rvalue, array-to-pointer, and
            function-to-pointer standard conversions are not applied to the
@@ -653,8 +654,7 @@ analysis_result semantic_analysis::sized_operand(SyntaxRef n, bool alignment,
     case type_kind::enumeration:
         /* [dcl.enum]/6: an enumeration is incomplete until its underlying
            type is fixed or its enumerators are defined */
-        if (entity_table[record.entity].details().underlying ==
-            fundamental_type::none)
+        if (!entity_table[record.entity].enum_properties().complete())
             return ill_formed(n, incomplete, subclause);
         return analysis_result::well_formed;
     case type_kind::template_parameter:

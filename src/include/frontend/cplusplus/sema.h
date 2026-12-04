@@ -695,6 +695,52 @@ struct enable_if_condition {
    evaluator cannot tell */
 enum class condition_answer : uint8_t { holds, fails, unknown };
 
+/* an attribute of an attribute-specifier-seq, alignment-specifier or GNU
+   attribute specifier, and analysis's rule for it */
+struct AttributeUse {
+    SyntaxRef at;
+    AttributeRule rule;
+};
+
+/*
+ * [dcl.enum]: what an enumeration's declarations determine.  Its
+ * enum-specifier (enum-specifier.cpp) works a record out and publishes it
+ * whole (entity::publish) at two points: the enum-head (enum-key, enum-base)
+ * and the closing brace; nothing else writes one, and a published record is
+ * never changed (a copy of the entity, an instantiation's, keeps it).
+ */
+struct EnumProperties {
+    /* whether it is scoped ([dcl.enum]/2) and whether its underlying type
+       is fixed ([dcl.enum]/5) */
+    bool scoped = false, fixed_underlying = false;
+    /* its underlying type once it is complete (none before: [dcl.enum]/6, a
+       fixed one is complete after its enum-base) */
+    fundamental_type underlying = fundamental_type::none;
+    /* the type it promotes to ([conv.prom]/4: a fixed underlying type's
+       promotion, else the first of int, unsigned int, ... holding its
+       values), none while it is incomplete */
+    fundamental_type promoted = fundamental_type::none;
+    /* its underlying type not fixed: the bits of its values' range
+       ([dcl.enum]/8): of the largest enumerator value and of the most
+       negative one (0: none negative) */
+    uint8_t positive_bits = 0, negative_bits = 0;
+
+    /* [dcl.enum]/6: complete once its underlying type is known */
+    bool complete() const
+    {
+        return underlying != fundamental_type::none;
+    }
+    /* these properties with no underlying type: a definition analysis gave
+       up in leaves its enumeration incomplete */
+    EnumProperties incomplete() const
+    {
+        EnumProperties p = *this;
+        p.underlying = fundamental_type::none;
+        p.promoted = fundamental_type::none;
+        return p;
+    }
+};
+
 /*
  * The members of an entity that few entities set (under 2% of a large
  * translation unit's records set any one of them): made on the entity's first
@@ -940,17 +986,9 @@ struct entity_details {
     /* ... or one of the allocation and deallocation functions
        ([basic.stc.dynamic]/1) */
     allocation_function allocation = allocation_function::none;
-    /* an enumeration ([dcl.enum]): its underlying type once it is
-       complete (none before), whether it is scoped ([dcl.enum]/2) and
-       whether its underlying type is fixed ([dcl.enum]/5) */
-    fundamental_type underlying = fundamental_type::none;
-    /* ... and, its underlying type not fixed, the bits of its values'
-       range ([dcl.enum]/8): of the largest enumerator value and of the
-       most negative one (0: none negative) */
-    uint8_t positive_bits = 0, negative_bits = 0;
-    /* ... and, its underlying type not fixed, the type it promotes to
-       ([conv.prom]/4) */
-    fundamental_type promoted = fundamental_type::none;
+    /* an enumeration: its EnumProperties (enum_properties_table) plus one,
+       0 before its first is published */
+    uint32_t properties = 0;
     /* a function template's specialization, a member function of a class
        template's specialization or such a class: the subject of an
        explicit instantiation ([temp.explicit]/2) declaration (extern) or
@@ -963,6 +1001,13 @@ inline constexpr entity_details no_entity_details{};
 
 /* where the thread's translation unit makes details (entities) */
 inline thread_local stable_array<entity_details> *entity_details_table =
+    nullptr;
+
+/* what an entity with no EnumProperties published reads */
+inline constexpr EnumProperties no_enum_properties{};
+
+/* where the thread's translation unit keeps EnumProperties (entities) */
+inline thread_local stable_array<EnumProperties> *enum_properties_table =
     nullptr;
 
 /* T, as a parameter's type that does not take part in deducing T */
@@ -1095,6 +1140,23 @@ struct entity {
     entity_details &edit()
     {
         return rest.write();
+    }
+    /* an enumeration's properties (no_enum_properties before any are
+       published) */
+    const EnumProperties &enum_properties() const
+    {
+        uint32_t i = details().properties;
+        if (i == 0)
+            return no_enum_properties;
+        return (*enum_properties_table)[i - 1];
+    }
+    /* an enumeration: p replaces its properties (a new record: one
+       published is never changed) */
+    void publish(const EnumProperties &p)
+    {
+        uint32_t i = static_cast<uint32_t>(enum_properties_table->size());
+        enum_properties_table->append(p);
+        set(&entity_details::properties, i + 1);
     }
     /* edit().member = value, which makes no details (and no copy of shared
        ones) where the member already has the value, a default for most */
@@ -1334,9 +1396,6 @@ struct entity {
        bases ([namespace.udecl]/3), whose constructors it inherits at its
        closing }; no aggregate ([dcl.init.aggr]/1.1) */
     bool inherits_constructors : 1 = false;
-    /* an enumeration: whether it is scoped ([dcl.enum]/2) and whether its
-       underlying type is fixed ([dcl.enum]/5) */
-    bool scoped : 1 = false, fixed_underlying : 1 = false;
     /* a non-static member function: [class.virtual]/2 a virtual function
        (declared virtual, or overriding one), pure ([class.abstract]/2),
        and its slot in the virtual table of its class (the index of its
@@ -1476,6 +1535,8 @@ class entities
     /* made before records, which refer into it */
     stable_array<entity_details> detail_records;
     stable_array<entity_details> *outer_details = nullptr;
+    stable_array<EnumProperties> enum_records;
+    stable_array<EnumProperties> *outer_enum_records = nullptr;
     stable_array<entity, entity_index> records;
     stable_array<entity_declaration> declarations;
     /* the names bound in scopes: open addressing over (scope, name); an
@@ -1529,6 +1590,61 @@ const char *analysis_result_name(analysis_result result);
     name = (__VA_ARGS__);                                                      \
     if (name != analysis_result::well_formed)                                  \
     return name
+
+/*
+ * Analysed<T>: what an analysis concludes, a T where it is well formed,
+ * else its analysis_result, so that a result is returned rather than
+ * written through an out-parameter, and the T of an analysis that failed
+ * cannot be read: value() of one is a bug the ASan build checks (VBUG), as
+ * optional's.  A function returning one returns its T, or an
+ * analysis_result that is not well_formed (VTRY's early return converts).
+ *
+ *     VTRY_VALUE(t, type_id(n));       T t = the value, or return the result
+ *     r = type_id(n).into(t);          the result; t = the value if well formed
+ */
+template <typename T> class Analysed
+{
+  public:
+    Analysed(T v) : stored(v)
+    {
+    }
+    Analysed(analysis_result r) : conclusion(r)
+    {
+#if VCC_ASAN
+        if (r == analysis_result::well_formed)
+            VBUG("Analysed<T> well formed without a value");
+#endif
+    }
+    analysis_result result() const
+    {
+        return conclusion;
+    }
+    const T &value() const
+    {
+#if VCC_ASAN
+        if (conclusion != analysis_result::well_formed)
+            VBUG("value() of an analysis that is not well formed");
+#endif
+        return stored;
+    }
+    /* the result, and out = the T where it is well formed (else out is
+       left as it was) */
+    analysis_result into(T &out) const
+    {
+        if (conclusion == analysis_result::well_formed)
+            out = stored;
+        return conclusion;
+    }
+
+  private:
+    T stored{};
+    analysis_result conclusion = analysis_result::well_formed;
+};
+#define VTRY_VALUE(name, ...)                                                  \
+    auto name##_analysed = (__VA_ARGS__);                                      \
+    if (name##_analysed.result() != analysis_result::well_formed)              \
+        return name##_analysed.result();                                       \
+    auto name = name##_analysed.value()
 
 /* the conclusion about a construct of two parts: ill-formed if either is,
    else unsupported if either is */
@@ -2681,6 +2797,7 @@ class semantic_analysis
     /* [basic.types]/10: whether t is a literal type (unknown:
        analysis cannot tell; basic/literal-types.cpp) */
     constness literal_type(qualified_type t) const;
+    constness implicit_default_constexpr(entity_index c) const;
     constness literal_class(entity_index c) const;
     /* [special]: which special member functions are trivial
        (class/triviality.cpp) */
@@ -2943,11 +3060,16 @@ class semantic_analysis
     /* [dcl.typedef]/2: an alias-declaration's typedef-name */
     analysis_result alias_declaration(AliasDeclaration n);
     void lower_unnamed_class_alignment(qualified_type type, uint64_t asked);
-    /* ... the type its defining-type-id denotes; may_define: not the
+    /* ... what it declares (TypedefMeaning); may_define: not the
        declaration of a template, so it may define a class
        ([dcl.typedef]/2) */
-    analysis_result alias_type(SyntaxRef n, qualified_type &type,
-                               uint32_t &alignment, bool may_define = false);
+    struct TypedefMeaning;
+    Analysed<TypedefMeaning> alias_type(AliasDeclaration n,
+                                        bool may_define = false);
+    /* ... its alignment on the entity it declared: the typedef-name's, or
+       the class's or enumeration's whose own name it redeclares
+       ([dcl.typedef]/3) */
+    void set_typedef_alignment(entity_index declared, uint32_t alignment);
     analysis_result typedef_name_alignment(SyntaxRef at, qualified_type type,
                                            uint64_t asked, uint32_t inherited,
                                            uint32_t &alignment);
@@ -3132,11 +3254,42 @@ class semantic_analysis
            is aligned so (the type table has no type for the name) */
         uint32_t typedef_aligned = 0;
     };
-    /* the alignment of typedef_aligned that applies to declared, the type
-       a declarator made of specified (arrays keep it, a pointer,
+    /* [dcl.typedef]: what a typedef-name's declaration declares, analysed
+       once: its identifier, its type and the alignment its attributes ask
+       for.  A typedef specifier's declarator (typedef_declarator), an
+       alias-declaration (alias_type, [dcl.typedef]/2) or a using typename
+       in a class ([namespace.udecl]/10) */
+    struct TypedefMeaning {
+        token_index name{};
+        qualified_type type;
+        /* 0: the type's own */
+        uint32_t alignment = 0;
+        /* as a typedef's decl-specifier-seq would give them */
+        specified specifiers() const
+        {
+            specified s;
+            s.typedef_ = true;
+            s.type = type;
+            s.has_type = true;
+            return s;
+        }
+    };
+    /* [dcl.typedef]/1: the TypedefMeaning of a typedef specifier's
+       declarator, the specifiers and declarator already joined */
+    Analysed<TypedefMeaning> typedef_declarator(SyntaxRef declaration,
+                                                token_index id,
+                                                qualified_type type,
+                                                const specified &s,
+                                                uint64_t aligned);
+    /* the alignment of s.typedef_aligned that applies to declared, the
+       type a declarator made of s.type (arrays keep it, a pointer,
        reference or function does not) */
-    uint32_t typedef_alignment_of(type_index specified, qualified_type declared,
-                                  uint32_t typedef_aligned) const;
+    uint32_t typedef_alignment_of(const specified &s,
+                                  qualified_type declared) const;
+    /* [dcl.typedef]: a typedef-name name of scope for type, declared and
+       bound there */
+    entity_index make_typedef_name(entity_index scope, uint32_t name,
+                                   qualified_type type);
     analysis_result decl_specifier_seq(SyntaxRef seq, specified &s,
                                        bool parameter);
     /* [temp.explicit], [temp.expl.spec]: the function template's
@@ -3862,11 +4015,10 @@ class semantic_analysis
            type (only when the caller allows one; entity is then 0) */
         type_index dependent = 0;
     };
-    analysis_result nested_name_specifier(NestedNameSpecifier n,
-                                          nominated_scope &scope,
-                                          bool dependent_allowed = false,
-                                          bool member_pointer = false,
-                                          entity_index object_class = {});
+    Analysed<nominated_scope>
+    nested_name_specifier(NestedNameSpecifier n, bool dependent_allowed = false,
+                          bool member_pointer = false,
+                          entity_index object_class = {});
     /* whether class c's scope, for unqualified lookup of name, is to be
        passed over: found only in a dependent base ([temp.dep]/3); unknown
        when a dependent base and another one both may have it */
@@ -4124,6 +4276,18 @@ class semantic_analysis
     bool gnu_attributes_without_effect(SyntaxElement n) const;
     bool attribute_arguments_are_messages(SyntaxElement c) const;
     bool class_head_attributes_without_effect(SyntaxElement c) const;
+    /* the attributes of an attribute-specifier-seq, alignment-specifier
+       or GNU attribute specifier c, each with its rule */
+    void attribute_uses(SyntaxElement c, owned_array<AttributeUse> &out) const;
+    /* [dcl.attr.grammar]/5: each attribute of c may appertain to subject
+       (ill-formed if not, under the rule's subclause) and analysis knows
+       it (unsupported if not); the GNU flags they record go into flags */
+    analysis_result attributes_appertain(SyntaxElement c,
+                                         AttributeSubject subject,
+                                         uint64_t &flags);
+    /* [dcl.enum]/1: the attributes c of an enum-head, which nothing
+       generated depends on (a layout or symbol attribute is refused) */
+    analysis_result enum_head_attributes(SyntaxElement c);
     /* whether a visibility attribute (not type_visibility) is among c's
        tokens: a class's, which -fvisibility= gives way to */
     bool has_visibility_attribute(SyntaxElement c) const;
@@ -4827,8 +4991,14 @@ class semantic_analysis
     /* class c's members one range of class_members again
        (class-specifier.cpp) */
     void make_members_contiguous(entity_index c);
-    /* the closure's non-static data member of type type for a capture */
-    entity_index capture_member_of(entity_index closure, qualified_type type);
+    /* [class.mem]: class c's next non-static data member, name (0: unnamed,
+       as a capture's, [expr.prim.lambda.capture]/10) of type type */
+    entity_index make_data_member(entity_index c, uint32_t name,
+                                  qualified_type type);
+    /* [basic.stc.auto]: a variable of scope with automatic storage duration
+       (a parameter, a local the analysis makes), name 0 if unnamed */
+    entity_index make_automatic_variable(entity_index scope, uint32_t name,
+                                         qualified_type type);
     /* the entity e of an enclosing function named at t in the body: its
        capture's member ([expr.prim.lambda.capture]/11) */
     bool captured_by_name(entity_index e);
@@ -5040,15 +5210,39 @@ class semantic_analysis
     bool unary_trait(int which, qualified_type t, int64_t &value);
     /* ext/clang/class-traits.cpp: the traits that ask about a class */
     bool class_property_trait(int which, qualified_type t, bool &answer);
+    analysis_result
+    clang_synthesizes_from_spaceship(SyntaxRef n, preprocessing_op_or_punc op,
+                                     expression_meaning &m);
+    void member_declaring_fields(entity_index c,
+                                 owned_array<entity_index> &out) const;
+    enum class GnuMember {
+        default_constructor,
+        copy_constructor,
+        move_constructor,
+        copy_assignment,
+        move_assignment
+    };
+    struct GnuMemberFacts {
+        bool exists = false, trivial = false, nothrow = false;
+        bool deleted = false;
+    };
+    bool gnu_special_member(entity_index c, GnuMember kind,
+                            GnuMemberFacts &facts, bool selected_only = false);
+    bool gnu_member_trait(int which, entity_index c, bool &answer);
+    bool incomplete_class_trait(int which, qualified_type t);
+    bool selected_equality(entity_index c, entity_index &f);
+    bool incomplete_class_answer(int which, qualified_type t, int64_t &value);
     bool standard_layout_class(entity_index c, bool &answer);
     bool relocatable_type(qualified_type t, bool cpp26, bool &known);
     bool class_head_has_trivial_abi(SyntaxRef head) const;
     bool names_trivial_abi(SyntaxElement attributes) const;
     void require_parameter_destructors(const uint32_t *parameters,
                                        size_t count);
-    bool unique_representation(qualified_type t, bool &answer);
+    bool unique_representation(qualified_type t, bool &answer,
+                               bool check_copyable = true);
     bool class_or_referenced_class(qualified_type t) const;
-    bool unique_class_extent(entity_index c, bool &unique, uint64_t &extent);
+    bool unique_class_extent(entity_index c, bool &unique, uint64_t &extent,
+                             bool check_copyable = true);
     bool layout_compatible(qualified_type a, qualified_type b, bool &known);
     analysis_result clang_layout_compatible_trait(SyntaxRef n,
                                                   expression_meaning &m);
@@ -5305,8 +5499,8 @@ class semantic_analysis
     /* [expr.comma] */
     analysis_result comma(SyntaxRef n, expression_meaning &m);
     /* a type-id ([dcl.name]) */
-    analysis_result type_id(TypeId n, qualified_type &type,
-                            optional<uint32_t &> typedef_alignment = {});
+    Analysed<qualified_type>
+    type_id(TypeId n, optional<uint32_t &> typedef_alignment = {});
     analysis_result alignment_specifier(AlignmentSpecifier n,
                                         uint64_t &alignment);
     SyntaxElement class_head_name(SyntaxRef head) const;
@@ -5369,6 +5563,13 @@ class semantic_analysis
     fundamental_type promotion_of(fundamental_type t) const;
     /* the enumeration t, 0 if t is no complete enumeration */
     entity_index enumeration_of(qualified_type t) const;
+    /* the properties of t's enumeration, complete or not;
+       no_enum_properties if t is no enumeration type */
+    const EnumProperties &enum_properties(qualified_type t) const;
+    /* whether t is a scoped, or an unscoped, enumeration type
+       ([dcl.enum]/2), complete or not */
+    bool scoped_enumeration(qualified_type t) const;
+    bool unscoped_enumeration(qualified_type t) const;
     /* a prvalue of enumeration type as its underlying type
        ([dcl.enum]/8: "the values of the enumeration are the values of the
        underlying type"): false if it has no enumeration type */
@@ -6843,9 +7044,7 @@ class semantic_analysis
     uint8_t declaration_access = 0;
     /* [dcl.typedef] in a class: a member typedef-name */
     analysis_result member_typedef(entity_index c, SyntaxRef declaration,
-                                   token_index id, qualified_type type,
-                                   const specified &s,
-                                   const declarator_meaning &m, uint8_t access);
+                                   const TypedefMeaning &t, uint8_t access);
     analysis_result member_bit_field(entity_index c, SyntaxRef declaration,
                                      SyntaxElement d, const specified &s,
                                      uint8_t access);
@@ -7324,6 +7523,10 @@ class semantic_analysis
        (a default template argument whose expression uses the operator:
        [temp.deduct]/7, [implimits] bounds it) */
     unsigned overloaded_operator_depth = 0;
+    /* the last overloaded operator chose a candidate rewritten from an
+       operator<=> ([over.match.oper]/8): clang's
+       __builtin_*_synthesizes_from_spaceship */
+    bool operator_from_three_way = false;
     /* the state enter_instantiation saves and leave_instantiation puts
        back */
     struct instantiation_context {
@@ -7578,7 +7781,8 @@ class semantic_analysis
     bool template_id_name(SyntaxRef id, lookup_result &x, entity_index &named,
                           entity_index qualifier = 0) const;
     /* [temp.alias]/1: an alias template defined at namespace scope */
-    analysis_result alias_template_definition(SyntaxRef n, SyntaxRef alias);
+    analysis_result alias_template_definition(SyntaxRef n,
+                                              AliasDeclaration alias);
     /* [temp.alias]/2: the type a simple-template-id naming the alias
        template at denotes */
     /* [ext:clang_builtin_templates] __builtin_common_type<Template,
@@ -8154,12 +8358,24 @@ class semantic_analysis
     };
     owned_array<template_member_definition> template_member_definitions;
     /* the enum-key and enum-base of the enum-head whose name is the token
-       name, as text */
-    void enum_head_text(token_index name, owned_buffer &out) const;
-    /* whether class_definition declares an enumeration of the enum-key and
-       enum-base the definition naming it at the token name writes */
-    bool declares_member_enum(SyntaxRef class_definition,
-                              token_index name) const;
+       name, as written */
+    struct WrittenEnumHead {
+        bool scoped = false;
+        /* the enum-base's tokens as text, empty without one */
+        owned_buffer base;
+        /* ... the type they name when they are simple-type-specifier
+           keywords alone ([dcl.type.simple]): int for a scoped
+           enumeration without an enum-base ([dcl.enum]/5) */
+        fundamental_type keyword_base = fundamental_type::none;
+    };
+    void written_enum_head(token_index name, WrittenEnumHead &out) const;
+    /* [dcl.enum]/3, [temp.mem.enum]/1: how the enum-head of the definition
+       naming a member enumeration at the token name compares with the one
+       class_definition declares (unknown: no declaration found, or
+       enum-bases spelled differently that name a dependent type) */
+    enum class EnumHeadMatch : uint8_t { same, different, unknown };
+    EnumHeadMatch member_enum_head_match(SyntaxRef class_definition,
+                                         token_index name) const;
     SyntaxRef out_of_class_member_class_function(SyntaxRef definition) const;
     bool member_class_function_unjudged(const SyntaxTail &parts) const;
     void record_renamed_parameters(const template_member_definition &o,
@@ -9890,10 +10106,8 @@ class semantic_analysis
                                                owned_array<SyntaxRef> &bodies);
     /* [over.match.conv]: the conversion function of m's class that converts
        it to to (0 when none does); the call in m */
-    analysis_result conversion_function_call(SyntaxRef at,
-                                             expression_meaning &m,
-                                             qualified_type to, bool direct,
-                                             bool &converted);
+    Analysed<bool> conversion_function_call(SyntaxRef at, expression_meaning &m,
+                                            qualified_type to, bool direct);
     /* the operator-function-id node id as a declarator-id */
     analysis_result operator_function_id(OperatorFunctionId id,
                                          declarator_meaning &m);
@@ -9989,6 +10203,8 @@ class semantic_analysis
        assigned bitwise: an rvalue is assigned by the bytes too */
     bool moved_bitwise(entity_index c);
     bool assigned_bitwise(entity_index c);
+    bool subobject_assigned_by_defaults(entity_index c);
+    bool subobject_moved_by_template(entity_index c);
     bool copied_bitwise(entity_index c);
     bool restricted_trivial_assignment(entity_index c);
     /* ---- [over.literal] literal operators (literal-operator.cpp) ---- */
@@ -10031,9 +10247,10 @@ class semantic_analysis
         SyntaxElement right_syntax, expression_meaning &right, bool &handled,
         expression_meaning &m);
     /* the initialization of type from the analysed expression m */
-    analysis_result initialize_with(SyntaxRef at, expression_meaning &m,
-                                    qualified_type type, bool direct, bool list,
-                                    initialized_value &result);
+    Analysed<initialized_value> initialize_with(SyntaxRef at,
+                                                expression_meaning &m,
+                                                qualified_type type,
+                                                bool direct, bool list);
     analysis_result same_type_copy(SyntaxRef at, expression_meaning &m,
                                    qualified_type type, constness evaluation,
                                    initialized_value &result);

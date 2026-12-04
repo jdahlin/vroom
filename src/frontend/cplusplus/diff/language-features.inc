@@ -148,6 +148,8 @@ LANGUAGE_FEATURE(template_auto_parameters, cplusplus_17, never,
 LANGUAGE_FEATURE(typename_template_template_parameters, cplusplus_17, never,
                  "N4051: typename in a template template parameter")
 LANGUAGE_FEATURE(deduction_guides, cplusplus_17, never, "P0091R3: deduction-guide")
+LANGUAGE_FEATURE(guaranteed_copy_elision, cplusplus_17, never,
+                 "P0135R1: a prvalue initializes its result object directly")
 LANGUAGE_FEATURE(concepts, cplusplus_20, never,
                  "P0734R0: concept-definition, requires-clause, requires-expression")
 LANGUAGE_FEATURE(abbreviated_function_templates, cplusplus_20, never,

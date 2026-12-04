@@ -236,8 +236,8 @@ condition_answer semantic_analysis::enable_if_answer(
                 initialized_value value;
                 followed =
                     argument.node &&
-                    initialize_with(at, argument, parameter, false, false,
-                                    value) == analysis_result::well_formed &&
+                    initialize_with(at, argument, parameter, false, false)
+                            .into(value) == analysis_result::well_formed &&
                     value.node;
                 converted.append(value.node);
             }

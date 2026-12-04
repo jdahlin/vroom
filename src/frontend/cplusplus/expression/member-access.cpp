@@ -733,7 +733,8 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
            looked up in the object's class as well as in the context of the
            whole expression (E1.A::m with A a member of E1's class) */
         nominated_scope qscope;
-        VTRY(qr, nested_name_specifier(qualifier, qscope, false, false, c));
+        VTRY(qr,
+             nested_name_specifier(qualifier, false, false, c).into(qscope));
         if (!qscope.global && !qscope.dependent && qscope.entity &&
             entity_table[qscope.entity].kind == entity_kind::enumeration) {
             /* [expr.ref]/6.2, [dcl.enum]/10: E1.Enum::e names the

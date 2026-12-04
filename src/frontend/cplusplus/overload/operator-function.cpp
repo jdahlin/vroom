@@ -589,6 +589,9 @@ bool semantic_analysis::assigned_bitwise(entity_index c)
          o = entity_table[o].details().next_overload) {
         if (entity_table[o].kind != entity_kind::function)
             return false;
+        /* (a base's: its own class's, weighed for the subobject below) */
+        if (entity_table[o].enclosing != c)
+            continue;
         if (!entity_table[o].constraint_unsatisfied &&
             !entity_table[o].trivial_assignment &&
             (copy_assignment_operator(o, c) || move_assignment_operator(o, c)))
@@ -598,7 +601,27 @@ bool semantic_analysis::assigned_bitwise(entity_index c)
     subobject_classes(c, classes);
     for (entity_index k : classes)
         if (entity_table[k].kind == entity_kind::class_type &&
-            !assigned_bitwise(k))
+            !assigned_bitwise(k) && !subobject_assigned_by_defaults(k))
+            return false;
+    return true;
+}
+
+/* [class.copy.assign]/9.2: a subobject's class whose copy and move
+   assignment operators are both defaulted (and trivial) is assigned by
+   them in its owner's implicit operators, whatever other operator= it
+   declares (an operator=(X&) is not chosen for const X& or X&&) */
+bool semantic_analysis::subobject_assigned_by_defaults(entity_index c)
+{
+    const entity &x = entity_table[c];
+    if (x.kind != entity_kind::class_type || x.details().dynamic ||
+        x.details().virtual_base_count || !x.defaulted_copy_assignment ||
+        !x.defaulted_move_assignment)
+        return false;
+    owned_array<entity_index> classes;
+    subobject_classes(c, classes);
+    for (entity_index k : classes)
+        if (entity_table[k].kind == entity_kind::class_type &&
+            !assigned_bitwise(k) && !subobject_assigned_by_defaults(k))
             return false;
     return true;
 }

@@ -524,7 +524,7 @@ entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)
         written[3].is(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
         size_t unsupported_before = unsupported.size();
         qualified_type t;
-        analysis_result r = type_id(written[2], t);
+        analysis_result r = type_id(written[2]).into(t);
         unsupported.resize(unsupported_before);
         if (r != analysis_result::well_formed)
             return e;
@@ -887,7 +887,7 @@ bool semantic_analysis::written_type_arguments(
             return false;
         size_t unsupported_before = unsupported.size();
         qualified_type t;
-        analysis_result r = type_id(a, t);
+        analysis_result r = type_id(a).into(t);
         unsupported.resize(unsupported_before);
         if (r != analysis_result::well_formed) {
             /* [temp.arg.template]/1: a class or alias template's name
@@ -1223,7 +1223,7 @@ analysis_result semantic_analysis::template_argument_for(
             return ill_formed(at,
                               "a type template argument that is not a type-id",
                               "temp.arg");
-        return type_id(written, out.type);
+        return type_id(written).into(out.type);
     }
     if (written.is(syntax_kind::type_id))
         return not_supported_because(
@@ -1383,9 +1383,7 @@ analysis_result semantic_analysis::template_argument_for(
                ([expr.const]/10): such a parameter (TagT N with TagT an
                enumeration, LLVM's PointerSumType) is as an integral one */
             bool integral_from = is_integral(from);
-            if (type_table[from.unqualified()].kind == type_kind::enumeration &&
-                !entity_table[type_table[from.unqualified()].entity].scoped &&
-                is_integral(to) &&
+            if (unscoped_enumeration(from) && is_integral(to) &&
                 fundamental_of(to) != fundamental_type::bool_)
                 integral_from = true;
             /* (not in a function parameter's type or a specialization's
@@ -1674,10 +1672,10 @@ analysis_result semantic_analysis::template_argument_for(
     if (r == analysis_result::well_formed &&
         type_table[m.type.unqualified()].kind == type_kind::class_type &&
         (to_kind == type_kind::enumeration || is_integral(to))) {
-        bool converted = false;
-        VTRY_SET(r, conversion_function_call(
-                        at, m, qualified_type::make(to.unqualified(), cv_none),
-                        false, converted));
+        VTRY(conversion,
+             conversion_function_call(
+                 at, m, qualified_type::make(to.unqualified(), cv_none), false)
+                 .result());
     }
     if (r == analysis_result::well_formed)
         VTRY_SET(r, operand_value(at, m));
@@ -1747,13 +1745,10 @@ analysis_result semantic_analysis::template_argument_for(
        allows the integral promotions: an unscoped enumerator is its value
        as the promoted underlying type (fmt's conditional_t<long_short,
        ...>, long_short an enumerator) */
-    if (type_table[m.type.unqualified()].kind == type_kind::enumeration) {
-        const entity &en =
-            entity_table[type_table[m.type.unqualified()].entity];
-        if (!en.scoped && en.details().underlying != fundamental_type::none) {
-            fundamental_type promoted = en.details().promoted;
-            if (en.fixed_underlying)
-                promoted = promotion_of(en.details().underlying);
+    if (unscoped_enumeration(m.type)) {
+        const EnumProperties &en = enum_properties(m.type);
+        if (en.complete()) {
+            fundamental_type promoted = en.promoted;
             if (promoted != fundamental_type::none)
                 m.type = qualified_type::make(type_table.fundamental(promoted),
                                               cv_none);
@@ -1763,8 +1758,7 @@ analysis_result semantic_analysis::template_argument_for(
        allows no conversion from a scoped enumeration ([conv.integral]/1
        converts only an unscoped one): LLVM's read<uint16_t, E> against
        read<value_type, size_t alignment> is a substitution failure */
-    if (type_table[m.type.unqualified()].kind == type_kind::enumeration &&
-        entity_table[type_table[m.type.unqualified()].entity].scoped)
+    if (scoped_enumeration(m.type))
         return ill_formed(at,
                           "a scoped enumeration value is no converted "
                           "constant expression of an integral type",
@@ -2237,8 +2231,7 @@ analysis_result semantic_analysis::template_template_argument(
             "a template template argument that does not end in an identifier");
     lookup_result x;
     if (qualifier) {
-        nominated_scope scope;
-        VTRY(r, nested_name_specifier(qualifier, scope));
+        VTRY_VALUE(scope, nested_name_specifier(qualifier));
         if (scope.entity && !is_namespace(scope.entity) &&
             entity_table[scope.entity].kind != entity_kind::class_type)
             return not_supported_because(

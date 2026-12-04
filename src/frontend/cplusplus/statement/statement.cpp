@@ -1171,9 +1171,9 @@ analysis_result semantic_analysis::switch_class_condition(SyntaxRef at,
                           "over.match.conv");
     bool converted = false;
     if (followed && types == 1) {
-        VTRY(r,
-             conversion_function_call(at, m, qualified_type::make(to, cv_none),
-                                      false, converted));
+        VTRY(r, conversion_function_call(
+                    at, m, qualified_type::make(to, cv_none), false)
+                    .into(converted));
     }
     if (!converted)
         return not_supported_because(
@@ -1193,8 +1193,7 @@ analysis_result semantic_analysis::switch_condition(SyntaxRef at,
     }
     VTRY(r, operand_value(at, m));
     switched_enumeration = qualified_type();
-    entity_index switched = enumeration_of(m.type);
-    if (switched && entity_table[switched].scoped)
+    if (enumeration_of(m.type) && scoped_enumeration(m.type))
         switched_enumeration =
             qualified_type::make(m.type.unqualified(), cv_none);
     /* [stmt.switch]/2: "The condition shall be of integral type,
