@@ -1,0 +1,484 @@
+/*
+ * class-template.cpp: [temp.class] Class templates: a class template's
+ * definition and declaration.
+ * Split from declared-templates.cpp, which has [temp.pre]'s declarations of
+ * templates and what the kinds share.
+ */
+#include "../../cplusplus-internal.h"
+#include "frontend/cplusplus/sema.h"
+#include "../../template/declared-templates.h"
+
+namespace cplusplus
+{
+
+/*
+ * [temp.class]/1: "A class template defines the layout and operations for
+ * an unbounded set of related types."  One defined at namespace scope
+ * (template<class T> struct S { ... };): its class-specifier is analysed
+ * per specialization (instantiate_class), the template's name bound to a
+ * held entity that a simple-template-id finds (template_type).
+ */
+namespace
+{
+/* the first token of a dynamic-exception-specification in n, UINT32_MAX if
+   none */
+token_index first_dynamic_specification(SyntaxElement n)
+{
+    if (n.is_token())
+        return token_index{UINT32_MAX};
+    if (n.dynamic_exception_specification())
+        return n.first_token();
+    for (auto c : n.elements()) {
+        token_index found = first_dynamic_specification(c);
+        if (found != token_index{UINT32_MAX})
+            return found;
+    }
+    return token_index{UINT32_MAX};
+}
+
+} // namespace
+
+analysis_result
+semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
+{
+    entity_index outer = current_scope;
+    owned_array<SyntaxRef> parameters;
+    /* class-head: class-key identifier base-clause_opt */
+    if (!specifier.size() || !specifier[0].is(syntax_kind::class_head))
+        return not_supported_because(n, "temp.class",
+                                     "a class template with no class-head");
+    auto head = specifier[0];
+    SyntaxElement head_name = class_head_name(head);
+    bool specialization =
+        head_name && head_name.is(syntax_kind::simple_template_id);
+    /* class-head-name: nested-name-specifier_opt class-name, the class-name
+       a simple-template-id: a partial specialization of a member of a
+       namespace or class ([temp.class.spec]/1) */
+    if (head_name && head_name.qualified_class_head_name() &&
+        head_name.size() == 2 &&
+        head_name[1].is(syntax_kind::simple_template_id))
+        specialization = true;
+    uint32_t called = 0;
+    if (!specialization && head_name && head_name.is_token() &&
+        tokens[head_name.token()].kind == token_kind::identifier)
+        called = tokens.identifier(head_name.token());
+    /* [class.friend]/2: while its template-head and parameters are
+       analysed, a friend class template of its name is the befriended
+       entity (restored after: a head may hold another) */
+    scoped_value<class_head_context> head_context(friend_head, {outer, called});
+    VTRY(r, template_head_parameters(n, parameters, true, true, specialization,
+                                     true));
+    /* a partial specialization's requires-clause is checked where it is
+       matched (matching_specialization); the primary's where a
+       specialization is named (template_type) */
+    if (specialization) {
+        return class_specialization_definition(n, specifier, parameters);
+    }
+    if (auto qualified = head_name.qualified_class_head_name()) {
+        if (!qualified.nested_name_specifier() || !qualified.identifier())
+            return not_supported_because(n, "temp.class",
+                                         "a qualified class template head with "
+                                         "no qualifier or identifier");
+        VTRY_VALUE(ns, nested_name_specifier(
+                           qualified.nested_name_specifier().index()));
+        if (!is_class_entity(ns.entity) && !is_namespace(ns.entity))
+            return not_supported_because(n, "temp.class",
+                                         "a qualified class template in a "
+                                         "scope not a class or namespace");
+        outer = ns.entity;
+        head_name = qualified.identifier();
+    }
+    if (!head_name.is_token() ||
+        tokens[head_name.token()].kind != token_kind::identifier)
+        return not_supported_because(
+            n, "temp.class",
+            "a class template head whose name is not an identifier");
+    uint32_t name = tokens.identifier(head_name.token());
+    /* [temp.mem]/3: "A member function template shall not be virtual.":
+       diagnosed in the definition, which is analysed only per
+       specialization (member_function_template's check) */
+    if (specifier.is(syntax_kind::class_specifier))
+        for (auto member :
+             specifier.class_specifier().member_specification().elements()) {
+            if (!member.is(syntax_kind::template_declaration) ||
+                member.size() != 2 ||
+                !member[1].is(syntax_kind::member_declaration,
+                              syntax_kind::function_definition))
+                continue;
+            SyntaxRef inner = member[1];
+            uint32_t lead = leading_gnu_attributes(inner);
+            if (lead >= inner.size() ||
+                !inner[lead].is(syntax_kind::decl_specifier_seq))
+                continue;
+            for (auto x : inner[lead].elements())
+                if (x.is(standard_keyword::virtual_))
+                    return ill_formed_at_token(
+                        x.token(),
+                        "a member function template shall not be virtual",
+                        "temp.mem");
+        }
+    /* [diff.cpp14.except]/1: a dynamic-exception-specification of a member
+       is an error of the template's definition (clang diagnoses it
+       there), whatever the arguments; the members are analysed per
+       specialization */
+    if (!tokens.files.behavior.has(
+            language_feature::dynamic_exception_specifications)) {
+        token_index dynamic = first_dynamic_specification(specifier);
+        if (dynamic != token_index{UINT32_MAX}) {
+            VTRY(dr, recoverable_extension_used(
+                         diagnostic_id::sema_dynamic_exception_specification,
+                         dynamic));
+        }
+    }
+    uint32_t index = 0, first = 0;
+    entity_index scope = 0;
+    VTRY_SET(r, template_parameter_scope(n, parameters, outer, name, index,
+                                         scope, first));
+    /* [temp.res]/6: the members' constructs that depend on no template
+       parameter, checked here */
+    class_template_definition_checks(n, specifier, name, outer, first,
+                                     static_cast<uint32_t>(parameters.size()));
+    /* the definition of a class template declared before
+       (class_template_declaration): its record, defined now */
+    /* [enum.udecl]/1: "The elaborated-enum-specifier shall not name a
+       dependent type": an error of the template's definition, whatever
+       its arguments ([temp.res]/8), so diagnosed here; the members are
+       analysed per specialization.  A nested-name-specifier that begins
+       with one of the template's parameters names a dependent type
+       ([temp.dep.type]/9). */
+    if (specifier.is(syntax_kind::class_specifier))
+        for (auto member :
+             specifier.class_specifier().member_specification().elements()) {
+            if (!member.is(syntax_kind::using_enum_declaration) ||
+                member.size() != 3 ||
+                !member[1].is(syntax_kind::elaborated_enum_specifier))
+                continue;
+            SyntaxElement elaborated_enum_specifier = member[1];
+            SyntaxElement nested_name_specifier = elaborated_enum_specifier[1];
+            if (!nested_name_specifier.is(syntax_kind::nested_name_specifier))
+                continue;
+            token_index leading = nested_name_specifier.first_token();
+            if (tokens[leading].kind != token_kind::identifier)
+                continue;
+            uint32_t leading_name = tokens.identifier(leading);
+            for (uint32_t i = 0; i < parameters.size(); i++)
+                if (entity_table[template_parameter_entities[first + i]].name ==
+                    leading_name)
+                    return ill_formed_at_token(
+                        leading,
+                        "the elaborated-enum-specifier of a "
+                        "using-enum-declaration shall not name a dependent "
+                        "type",
+                        "enum.udecl");
+        }
+    entity_index prior = entity_table.find(outer, name);
+    template_ref declared = class_template_of(prior);
+    if (prior && declared && function_templates[declared].name == prior &&
+        !function_templates[declared].definition &&
+        !function_templates[declared].primary) {
+        const function_template d = function_templates[declared];
+        /* [temp.over.link]/6: the same template-head, its requires-clause
+           equivalent (/7) */
+        if (entity_table[d.entity].enclosing != outer ||
+            d.parameter_count != parameters.size() ||
+            !same_template_parameters(first, d.first_parameter,
+                                      d.parameter_count) ||
+            !same_constraints(d.declaration, n))
+            return not_supported_because(n, "temp.class",
+                                         "a class template definition that "
+                                         "differs from its declaration");
+        /* [dcl.align]/5: the alignment of the declaration applies to the
+           class; a definition that names none is not analysed */
+        if (d.alignas_declared) {
+            bool named = false;
+            for (token_index t = head.first_token(); t < head.end_token(); t++)
+                if (SyntaxElement::from_token(t).is(standard_keyword::alignas_))
+                    named = true;
+            if (!named)
+                return not_supported_because(
+                    n, "temp.class",
+                    "a class template definition without its declaration's "
+                    "alignas");
+        }
+        VTRY(merged, merge_template_defaults(n, d.first_parameter, first,
+                                             d.parameter_count, true));
+        for (uint32_t i = 0; i < d.parameter_count; i++)
+            if (entity_table[template_parameter_entities[first + i]].kind !=
+                entity_kind::template_entity)
+                entity_table[template_parameter_entities[first + i]]
+                    .template_record = declared;
+        function_template &record = function_templates[declared];
+        record.declaration = n;
+        record.definition = specifier;
+        record.first_parameter = first;
+        entity_table[d.entity].defined = true;
+        entity_table.add_declaration(d.entity, n);
+        declared_at(head_name.token(), d.entity);
+        return analysis_result::well_formed;
+    }
+    /* [temp.param]/14: "If a template-parameter of a class template ...
+       has a default template-argument, each subsequent template-parameter
+       shall either have a default template-argument supplied or be a
+       template parameter pack" */
+    for (size_t i = 1; i < parameters.size(); i++)
+        if (template_parameter_has_default(parameters[i - 1]) &&
+            !template_parameter_has_default(parameters[i]) &&
+            !template_parameter_is_pack(first + static_cast<uint32_t>(i)))
+            return ill_formed(parameters[i],
+                              "each template-parameter after one with a "
+                              "default template-argument shall have one",
+                              "temp.param");
+    /* [temp.inst]/15's specifications are instantiated by nothing yet: a
+       definition whose own needs itself without end is refused rather
+       than accepted (its body is not analysed here) */
+    if (noexcept_needs_itself(n.first_token(), n.end_token(), name))
+        return not_supported_because(
+            n, "temp.inst",
+            "an exception specification that needs itself through its own "
+            "template");
+    function_template record = new_template(
+        name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
+    entity_index t = record.entity;
+    entity_table[t].defined = true;
+    record.definition = specifier;
+    record.is_class = true;
+    /* the name, held: one bound already declares something else too (a
+       class, another template's forward declaration) */
+    entity_index held = entity_table.find(outer, name);
+    if (held) {
+        record.unusable = true;
+        entity_table[held].kind = entity_kind::none;
+        note_held(held);
+        entity_table[held].held_by_template = true;
+        for (function_template &other : function_templates)
+            if (other.name == held)
+                other.unusable = true;
+    } else {
+        held = make_held_name(name, outer);
+        entity_table.bind(outer, name, held);
+    }
+    record.name = held;
+    function_templates.append(record);
+    declared_at(head_name.token(), t);
+    return analysis_result::well_formed;
+}
+
+/*
+ * [temp.param]/10: "The set of default template-arguments available for use
+ * with a template ... is obtained by merging the default arguments from all
+ * prior declarations of the template", those of a redeclaration (its
+ * parameters from first) joining the record d's.  /12: "A template-parameter
+ * shall not be given default template-arguments by two different
+ * declarations."  /14 on the merged set.
+ */
+analysis_result semantic_analysis::redeclared_template_defaults(
+    SyntaxRef n, const function_template &d, uint32_t first, bool defined,
+    bool trailing)
+{
+    bool any = false;
+    for (uint32_t i = 0; i < d.parameter_count; i++) {
+        if (!template_parameter_has_default(
+                template_parameter_nodes[first + i]))
+            continue;
+        if (template_parameter_has_default(
+                template_parameter_nodes[d.first_parameter + i]))
+            return ill_formed(
+                n,
+                "a template-parameter shall not be given default "
+                "template-arguments by two different declarations",
+                "temp.param");
+        any = true;
+    }
+    if (!any)
+        return analysis_result::well_formed;
+    if (defined)
+        return not_supported_because(n, "temp.param",
+                                     "a default template argument in a "
+                                     "redeclaration after the definition");
+    for (uint32_t i = 0; i < d.parameter_count; i++) {
+        if (!template_parameter_has_default(
+                template_parameter_nodes[first + i]))
+            continue;
+        template_parameter_nodes[d.first_parameter + i] =
+            template_parameter_nodes[first + i];
+        template_parameter_default_names[d.first_parameter + i] = first;
+    }
+    /* [temp.param]/14: of a class, variable or alias template */
+    for (uint32_t i = 1; trailing && i < d.parameter_count; i++)
+        if (template_parameter_has_default(
+                template_parameter_nodes[d.first_parameter + i - 1]) &&
+            !template_parameter_has_default(
+                template_parameter_nodes[d.first_parameter + i]) &&
+            !template_parameter_is_pack(d.first_parameter + i))
+            return not_supported_because(n, "temp.param",
+                                         "merged defaults with a parameter "
+                                         "lacking one after a defaulted one");
+    return analysis_result::well_formed;
+}
+
+/*
+ * [temp.class]/1 with [dcl.type.elab]/2: template<class T> struct S; (a
+ * class-key and an identifier).  The first declares the template, whose
+ * definition comes later (class_template_definition completes its
+ * record); a specialization named before then is an incomplete class
+ * (instantiate_class).  Another declaration of the same template-head
+ * declares it again ([temp.over.link]/6's equivalent heads), its default
+ * template-arguments merged with the earlier ones ([temp.param]/10).
+ */
+analysis_result
+semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
+{
+    entity_index outer = current_scope;
+    /* [impl.clang] preferred_name in the attributes after the class-key of
+       a redeclaration (libc++'s basic_string): its tokens */
+    bool preferred_names_valid = false;
+    if (elaborated.size() >= 2 && elaborated[0].is_token() &&
+        elaborated[elaborated.size() - 1].is_identifier()) {
+        token_index name_at = elaborated[elaborated.size() - 1].token();
+        if (name_at > elaborated[0].token() + 1)
+            if (entity_index held =
+                    entity_table.find(outer, tokens.identifier(name_at)))
+                if (template_ref ct = class_template_of(held))
+                    preferred_names_valid = note_preferred_names(
+                        function_templates[ct].entity,
+                        elaborated[0].token() + 1, name_at);
+    }
+    if (elaborated.size() == 2 && elaborated[0].is_token() &&
+        elaborated[1].is(syntax_kind::simple_template_id)) {
+        /* [temp.class.spec]/1: template<class A> class S<bool, A>; a
+           partial specialization declared, its definition later */
+        standard_keyword k = elaborated[0].keyword();
+        if (k != standard_keyword::class_ && k != standard_keyword::struct_)
+            return not_supported_because(
+                n, "temp.class.spec",
+                "a partial specialization declaration of a union or enum");
+        owned_array<SyntaxRef> list;
+        VTRY(r, template_head_parameters(n, list, true, true, true, true));
+        return class_specialization_definition(n, elaborated, list);
+    }
+    /* the attribute-specifier-seq after the class-key, left out when none
+       changes what vcc generates ([dcl.type.elab]/1), its arguments
+       messages (clang checks preferred_name's against the template) */
+    uint32_t at = 1;
+    bool alignment_declared = false;
+    if (elaborated.is(syntax_kind::elaborated_type_specifier)) {
+        SyntaxElement seq =
+            ElaboratedClassSpecifier(elaborated).attribute_specifier_seq();
+        bool only_alignment =
+            seq && seq.is(syntax_kind::attribute_specifier_seq,
+                          syntax_kind::alignment_specifier);
+        if (seq && seq.is(syntax_kind::attribute_specifier_seq))
+            for (auto k : seq.elements())
+                only_alignment =
+                    only_alignment && k.is(syntax_kind::alignment_specifier);
+        if (only_alignment) {
+            /* [dcl.align]/1: alignas on a class template's declaration;
+               the definition names it again (declared_alignment) */
+            alignment_declared = true;
+            at = 2;
+        } else if (seq && class_head_attributes_without_effect(seq) &&
+                   (attribute_arguments_are_messages(seq) ||
+                    preferred_names_valid)) {
+            /* (preferred_name's argument is a typedef-name, recorded by
+               note_preferred_names above) */
+            at = 2;
+        } else if (seq && !seq.is_token()) {
+            /* [ext:gnu_attributes] visibility("hidden") (libc++'s
+               _LIBCPP_HIDDEN; _LIBCPP_HIDE_FROM_ABI also has
+               exclude_from_explicit_instantiation and abi_tag) on the declaration of a class template: it
+               names no member yet, and the partial specializations and the
+               definition carry their own attributes ([temp.class.spec]/1),
+               which class_specifier reads; nothing is generated here */
+            gnu_attributes gnu;
+            bool only_gnu = true;
+            if (seq.is(syntax_kind::gnu_attribute_specifier)) {
+                VTRY(g, gnu_attribute_specifier(seq, gnu));
+            } else if (seq.is(syntax_kind::attribute_specifier_seq)) {
+                for (auto each : seq.elements())
+                    only_gnu = only_gnu &&
+                               each.is(syntax_kind::gnu_attribute_specifier);
+                for (auto each : seq.elements()) {
+                    if (only_gnu) {
+                        VTRY(g, gnu_attribute_specifier(each, gnu));
+                    }
+                }
+            } else {
+                only_gnu = false;
+            }
+            if (only_gnu && !gnu.aligned && !gnu.section && !gnu.priority &&
+                !gnu.cleanup && gnu.flags &&
+                !gnu.flags.without(gnu_class_template_declaration_flags))
+                at = 2;
+        }
+    }
+    if (elaborated.size() != at + 1 || !elaborated[0].is_token() ||
+        !elaborated[at].is_identifier())
+        return not_supported_because(
+            n, "temp.class",
+            "a class template declaration of an unhandled form");
+    standard_keyword key = elaborated[0].keyword();
+    if (key != standard_keyword::class_ && key != standard_keyword::struct_ &&
+        key != standard_keyword::union_)
+        return not_supported_because(
+            n, "temp.class",
+            "a class template declaration with an unhandled class-key");
+    owned_array<SyntaxRef> parameters;
+    /* [temp.pre]/9: a requires-clause in its template-head */
+    uint32_t name = tokens.identifier(elaborated[at].token());
+    scoped_value<class_head_context> head_context(friend_head, {outer, name});
+    VTRY(r, template_head_parameters(n, parameters, true, true, false, true));
+    uint32_t index = 0, first = 0;
+    entity_index scope = 0;
+    VTRY_SET(r, template_parameter_scope(n, parameters, outer, name, index,
+                                         scope, first));
+    entity_index held = entity_table.find(outer, name);
+    if (held) {
+        /* a redeclaration of the template */
+        template_ref ct = class_template_of(held);
+        /* a name a declaration not analysed holds (a class template whose
+           definition was refused): nothing is known to differ */
+        if (!ct && entity_table[held].kind == entity_kind::none) {
+            analysis_result refused = not_supported_because(
+                n, "temp.class",
+                "a class template declaration of a name a declaration not "
+                "analysed holds");
+            last_unsupported_held_by(held);
+            return refused;
+        }
+        if (!ct || function_templates[ct].name != held ||
+            function_templates[ct].primary)
+            return ill_formed(n,
+                              "a class template declaration of a "
+                              "name declared as something else",
+                              "temp.class");
+        const function_template d = function_templates[ct];
+        if (entity_table[d.entity].enclosing != outer ||
+            d.parameter_count != parameters.size() ||
+            !same_template_parameters(first, d.first_parameter,
+                                      d.parameter_count) ||
+            !same_constraints(d.declaration, n))
+            return ill_formed(
+                n, "a class template redeclaration that differs from the first",
+                "temp.class");
+        VTRY(added, redeclared_template_defaults(
+                        n, d, first, static_cast<bool>(d.definition)));
+        if (alignment_declared)
+            function_templates[ct].alignas_declared = true;
+        entity_table.add_declaration(d.entity, n);
+        return analysis_result::well_formed;
+    }
+    /* [temp.param]/14 (a later declaration may not supply the defaults
+       before) */
+    if (default_missing_after_one(parameters))
+        return not_supported_because(
+            n, "temp.param",
+            "a class template parameter with no default after a defaulted one");
+    function_template record = new_template(
+        name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
+    record.is_class = true;
+    record.alignas_declared = alignment_declared;
+    hold_template_name(record, name, outer);
+    return analysis_result::well_formed;
+}
+
+} // namespace cplusplus

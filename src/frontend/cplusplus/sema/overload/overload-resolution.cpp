@@ -1,0 +1,1268 @@
+/*
+ * overload-resolution.cpp: [over.match] Overload resolution, with
+ * [over.match.viable] Viable functions and [over.match.best] Best viable
+ * function.
+ *
+ * [over.match]/2: "Overload resolution selects the function to call in seven
+ * distinct contexts within the language"; /3: "First, a subset of the
+ * candidate functions (those that have the proper number of arguments and
+ * meet certain other conditions) is selected to form a set of viable
+ * functions ([over.match.viable]).  Then the best viable function is
+ * selected based on the implicit conversion sequences ([over.best.ics])
+ * needed to match each argument to the corresponding parameter of each
+ * viable function.  If a best viable function exists and is unique,
+ * overload resolution succeeds and produces it as the result.  Otherwise
+ * overload resolution fails and the invocation is ill-formed."
+ *
+ * The contexts analysed: a call of a named function ([over.call.func], in
+ * postfix-expression.cpp's call) and the initialization of an object of class
+ * type by constructor ([over.match.ctor], constructor.cpp's construct), and
+ * the specializations of a name's function templates ([temp.over],
+ * postfix-expression.cpp's template_call), which [over.match.best]/2.4 and 2.5
+ * order; 2.6 and 2.7 never decide.
+ *
+ * A candidate whose conversion sequence analysis cannot tell (form::unknown)
+ * is taken at its best, an Exact Match: when the best viable function of the
+ * others is not better than that, what is chosen is not known.
+ */
+#include "../../cplusplus-internal.h"
+#include "frontend/cplusplus/sema.h"
+
+namespace cplusplus
+{
+
+/* whether syntax tree n has a decltype-specifier anywhere */
+static bool uses_decltype(SyntaxRef n)
+{
+    if (n.is(syntax_kind::decltype_specifier))
+        return true;
+    for (size_t i = 0; i < n.size(); i++) {
+        SyntaxElement e = n[static_cast<uint32_t>(i)];
+        if (!e.is_token() && uses_decltype(e))
+            return true;
+    }
+    return false;
+}
+
+bool semantic_analysis::list_initializer_list(qualified_type t) const
+{
+    const struct type &x = type_table[t.unqualified()];
+    return x.kind == type_kind::class_type &&
+           named(x.entity, "initializer_list") &&
+           std_namespace(entity_table[x.entity].enclosing);
+}
+
+/* the X of the class t that is a std::initializer_list<X>; false when t is
+   none */
+bool semantic_analysis::initializer_list_element(qualified_type t,
+                                                 qualified_type &element) const
+{
+    if (!list_initializer_list(t))
+        return false;
+    entity_index c = type_table[t.unqualified()].entity;
+    if (!entity_table[c].instantiation)
+        return false;
+    const instantiation_record &inst =
+        instantiations[entity_table[c].instantiation];
+    if (inst.argument_count < 1 ||
+        template_arguments[inst.first_argument].kind !=
+            template_argument::kind_t::type)
+        return false;
+    element = template_arguments[inst.first_argument].type;
+    return true;
+}
+
+/*
+ * [over.ics.list]/5: "if the parameter type is std::initializer_list<X> and
+ * all the elements of the initializer list can be implicitly converted to
+ * X, the implicit conversion sequence is the worst conversion necessary to
+ * convert an element of the list to X"; /8: for "array of N X" the same
+ * for X.  An element that is not a braced-init-list or string-literal
+ * never converts to an array X: brace elision belongs to the
+ * initialization ([dcl.init.aggr]/15), not to the conversion sequence.
+ */
+bool semantic_analysis::list_sequence_possible(SyntaxRef list,
+                                               qualified_type target)
+{
+    const struct type &t = type_table[target.unqualified()];
+    qualified_type element = target;
+    if (t.kind == type_kind::class_type) {
+        if (!initializer_list_element(target, element))
+            return true;
+    } else if (t.kind == type_kind::array) {
+        element = t.operand;
+    } else {
+        return true;
+    }
+    /* /5: each element of an initializer_list of a class converts to it
+       by itself, where the initialization of the backing array could elide
+       braces (set::insert({point, upper}) of a set of aggregates) */
+    if (t.kind == type_kind::class_type &&
+        type_table[element.unqualified()].kind == type_kind::class_type)
+        return list_elements_convert(list, element);
+    /* /5: nor does a string-literal convert to an arithmetic element of
+       an initializer_list ({""} is not the backing array's initializer:
+       std::string{""} calls the const char* constructor) */
+    if (t.kind == type_kind::class_type &&
+        type_table[element.unqualified()].kind == type_kind::fundamental) {
+        owned_array<SyntaxElement> elements;
+        owned_array<uint32_t> expansions;
+        if (list_clauses(list, elements, expansions) !=
+            analysis_result::well_formed)
+            return true;
+        for (size_t i = 0; i < elements.size(); i++)
+            if (elements[i].is_token() &&
+                tokens[elements[i].token()].kind == token_kind::literal &&
+                tokens[elements[i].token()].literal ==
+                    literal_kind::string_literal)
+                return false;
+        return true;
+    }
+    if (type_table[element.unqualified()].kind != type_kind::array)
+        return true;
+    owned_array<SyntaxElement> clauses;
+    owned_array<uint32_t> packs;
+    if (list_clauses(list, clauses, packs) != analysis_result::well_formed)
+        return true;
+    for (size_t i = 0; i < clauses.size(); i++) {
+        if (clauses[i].is(syntax_kind::braced_init_list)) {
+            if (!list_sequence_possible(clauses[i], element))
+                return false;
+            continue;
+        }
+        bool string =
+            clauses[i].is_token() &&
+            tokens[clauses[i].token()].kind == token_kind::literal &&
+            tokens[clauses[i].token()].literal == literal_kind::string_literal;
+        if (!string)
+            return false;
+    }
+    return true;
+}
+
+/* whether no element of list that is an expression has no implicit
+   conversion to the class target ([over.ics.list]/5) */
+/* a clause of a list, or the pattern of a pack expansion for its element
+   pack ([temp.variadic]/7; no_expansion when it is none) */
+analysis_result semantic_analysis::expansion_expression(SyntaxElement clause,
+                                                        uint32_t pack,
+                                                        expression_meaning &e)
+{
+    bool expanded = pack != no_expansion;
+    uint32_t element = 0;
+    if (expanded)
+        element = pack;
+    expansion_scope scope(*this, expanded, element);
+    return expression(clause, e);
+}
+
+bool semantic_analysis::list_elements_convert(SyntaxRef list,
+                                              qualified_type target)
+{
+    owned_array<SyntaxElement> clauses;
+    owned_array<uint32_t> packs;
+    if (list_clauses(list, clauses, packs) != analysis_result::well_formed)
+        return true;
+    for (size_t i = 0; i < clauses.size(); i++) {
+        if (clauses[i].is(syntax_kind::braced_init_list) ||
+            clauses[i].is(syntax_kind::designated_initializer_clause))
+            continue;
+        substitution_mark mark = mark_substitution();
+        expression_meaning e;
+        substituting++;
+        analysis_result r = expansion_expression(clauses[i], packs[i], e);
+        conversion_sequence s;
+        s.kind = conversion_sequence::form::unknown;
+        if (r == analysis_result::well_formed && e.node)
+            s = implicit_conversion_sequence(
+                e, qualified_type::make(target.unqualified(), cv_none), true);
+        substituting--;
+        undo_substitution(mark);
+        if (s.kind == conversion_sequence::form::bad)
+            return false;
+    }
+    return true;
+}
+
+/* whether the braced-init-list list is a designated-initializer-list
+   ([dcl.init.list]/1) */
+static bool designated_list(SyntaxElement list)
+{
+    for (uint32_t i = 0; i < list.size(); i++)
+        if (list[i].is(syntax_kind::designated_initializer_list) ||
+            list[i].is(syntax_kind::designated_initializer_clause))
+            return true;
+    return false;
+}
+
+/*
+ * [over.ics.list]/2: "If the parameter type is a class X and the
+ * initializer list has a single element of type cv U, where U is X or a
+ * class derived from X, the implicit conversion sequence is the one
+ * required to initialize the parameter from that element"; every other
+ * list converts to X by a user-defined conversion sequence
+ */
+bool semantic_analysis::list_is_identity(SyntaxElement list, entity_index x)
+{
+    owned_array<SyntaxElement> clauses;
+    owned_array<uint32_t> packs;
+    if (designated_list(list) ||
+        list_clauses(list, clauses, packs) != analysis_result::well_formed ||
+        clauses.size() != 1 || clauses[0].is(syntax_kind::braced_init_list))
+        return false;
+    substitution_mark mark = mark_substitution();
+    expression_meaning e;
+    substituting++;
+    analysis_result r = expansion_expression(clauses[0], packs[0], e);
+    substituting--;
+    undo_substitution(mark);
+    if (r != analysis_result::well_formed || !e.node)
+        return false;
+    const struct type &t = type_table[e.type.unqualified()];
+    if (t.kind != type_kind::class_type)
+        return false;
+    bool ambiguous = false;
+    return t.entity == x || base_step(t.entity, x, ambiguous);
+}
+
+/*
+ * [over.ics.list]/10: "if the parameter type is not a class: if the
+ * initializer list has one element that is not itself an initializer
+ * list, the implicit conversion sequence is the one required to convert
+ * the element to the parameter type ... if the initializer list has no
+ * elements, the implicit conversion sequence is the identity conversion";
+ * unknown for a reference, and bad else
+ */
+semantic_analysis::conversion_sequence
+semantic_analysis::list_scalar_sequence(SyntaxElement list, qualified_type to)
+{
+    conversion_sequence s;
+    type_kind kind = type_table[to.unqualified()].kind;
+    owned_array<SyntaxElement> clauses;
+    owned_array<uint32_t> packs;
+    s.kind = conversion_sequence::form::unknown;
+    if (kind == type_kind::lvalue_reference ||
+        kind == type_kind::rvalue_reference)
+        return s;
+    if (designated_list(list)) {
+        s.kind = conversion_sequence::form::bad;
+        return s;
+    }
+    if (list_clauses(list, clauses, packs) != analysis_result::well_formed)
+        return s;
+    if (clauses.empty()) {
+        s.kind = conversion_sequence::form::standard;
+        s.from_list = true;
+        return s;
+    }
+    if (clauses.size() != 1 || clauses[0].is(syntax_kind::braced_init_list)) {
+        s.kind = conversion_sequence::form::bad;
+        return s;
+    }
+    return list_element_sequence(clauses[0], packs[0], to);
+}
+
+/* [dcl.init.list]/3.9: "if T is a reference type ... and the initializer
+   list has a single element of a type reference-related to T, the reference
+   is initialized from that element" directly: an rvalue reference binds no
+   lvalue ([dcl.init.ref]/5.4.4) */
+bool semantic_analysis::list_element_is_lvalue_of(SyntaxElement list,
+                                                  qualified_type to)
+{
+    owned_array<SyntaxElement> clauses;
+    owned_array<uint32_t> packs;
+    if (list_clauses(list, clauses, packs) != analysis_result::well_formed ||
+        clauses.size() != 1 || clauses[0].is(syntax_kind::braced_init_list))
+        return false;
+    substitution_mark mark = mark_substitution();
+    expression_meaning e;
+    substituting++;
+    analysis_result r = expansion_expression(clauses[0], packs[0], e);
+    substituting--;
+    undo_substitution(mark);
+    return r == analysis_result::well_formed && e.node &&
+           e.category == value_category::lvalue &&
+           e.type.unqualified() == to.unqualified();
+}
+
+/* the sequence of a list's single element, clause, to the type to */
+semantic_analysis::conversion_sequence
+semantic_analysis::list_element_sequence(SyntaxElement clause, uint32_t pack,
+                                         qualified_type to)
+{
+    conversion_sequence s;
+    s.kind = conversion_sequence::form::unknown;
+    substitution_mark mark = mark_substitution();
+    expression_meaning e;
+    substituting++;
+    analysis_result r = expansion_expression(clause, pack, e);
+    if (r == analysis_result::well_formed && e.node)
+        s = implicit_conversion_sequence(e, to, false);
+    substituting--;
+    undo_substitution(mark);
+    s.from_list = true;
+    return s;
+}
+
+/*
+ * [over.ics.list]/5 and /6: the worst conversion necessary to convert an
+ * element of clauses to element, the identity when there is none; bad when
+ * one has no conversion, unknown when analysis cannot tell.  An element
+ * that is itself a braced-init-list is followed only to a class.
+ */
+semantic_analysis::conversion_sequence
+semantic_analysis::list_elements_sequence(
+    const owned_array<SyntaxElement> &clauses,
+    const owned_array<uint32_t> &packs, qualified_type element,
+    bool user_defined, optional<const expression_meaning &> known)
+{
+    /* (the elements as template argument deduction analysed them: a copy,
+       the analyses below add to braced_elements) */
+    owned_array<expression_meaning> analysed;
+    if (known && known.value().braced_known)
+        for (uint32_t i = 0; i < known.value().braced_count; i++)
+            analysed.append(braced_elements[known.value().braced_first + i]);
+    conversion_sequence unknown;
+    unknown.kind = conversion_sequence::form::unknown;
+    conversion_sequence bad;
+    type_kind of = type_table[element.unqualified()].kind;
+    bool of_class = of == type_kind::class_type;
+    bool scalar = of_class || of == type_kind::pointer ||
+                  of == type_kind::enumeration ||
+                  (of == type_kind::fundamental &&
+                   fundamental_of(element) != fundamental_type::void_);
+    if (!scalar)
+        return unknown;
+    conversion_sequence worst;
+    worst.kind = conversion_sequence::form::standard;
+    for (size_t at = 0; at < clauses.size(); at++) {
+        SyntaxElement clause = clauses[at];
+        if (clause.is(syntax_kind::designated_initializer_clause))
+            return unknown;
+        if (analysed.size() == clauses.size() && analysed[at].node &&
+            !clause.is(syntax_kind::braced_init_list)) {
+            /* analysed once, outside any substitution (a lambda there
+               makes its closure type once) */
+            conversion_sequence s = implicit_conversion_sequence(
+                analysed[at], element, user_defined);
+            if (s.kind == conversion_sequence::form::unknown)
+                return unknown;
+            if (s.kind == conversion_sequence::form::bad)
+                return bad;
+            if (compare_conversions(s, worst) > 0)
+                worst = s;
+            continue;
+        }
+        substitution_mark mark = mark_substitution();
+        if (clause.is(syntax_kind::braced_init_list)) {
+            if (!of_class || packs[at] != no_expansion)
+                return unknown;
+            /* [over.ics.list]: probe the element's list-initialization */
+            initialized_value value;
+            qualified_type to =
+                qualified_type::make(element.unqualified(), cv_none);
+            substituting++;
+            analysis_result r = list_initialization(clause, to, false, value);
+            substituting--;
+            bool rolled_back = undo_substitution(mark);
+            if (r == analysis_result::ill_formed && rolled_back)
+                return bad;
+            if (r != analysis_result::well_formed)
+                return unknown;
+            if (!list_sequence_possible(clause, element))
+                return bad;
+            conversion_sequence s;
+            s.kind = conversion_sequence::form::user_defined;
+            s.target = element;
+            if (compare_conversions(s, worst) > 0)
+                worst = s;
+            continue;
+        }
+        expression_meaning e;
+        substituting++;
+        analysis_result r = expansion_expression(clause, packs[at], e);
+        conversion_sequence s;
+        if (r == analysis_result::well_formed && e.node)
+            s = implicit_conversion_sequence(e, element, user_defined);
+        substituting--;
+        undo_substitution(mark);
+        if (r != analysis_result::well_formed || !e.node ||
+            s.kind == conversion_sequence::form::unknown)
+            return unknown;
+        if (s.kind == conversion_sequence::form::bad)
+            return bad;
+        if (compare_conversions(s, worst) > 0)
+            worst = s;
+    }
+    return worst;
+}
+
+/*
+ * [over.ics.list]/6: "if the parameter type is 'array of N X' or 'array of
+ * unknown bound of X', if there exists an implicit conversion sequence
+ * from each element of the initializer list (and from {} in the former
+ * case if N exceeds the number of elements in the initializer list) to X,
+ * the implicit conversion sequence is the worst such implicit conversion
+ * sequence"; none when the list has more than N elements
+ * ([dcl.init.aggr]/9).  An element that is itself a braced-init-list, or
+ * {} to a class X, is not followed (unknown).
+ */
+semantic_analysis::conversion_sequence semantic_analysis::list_array_sequence(
+    SyntaxElement list, qualified_type array, bool user_defined,
+    optional<const expression_meaning &> known)
+{
+    conversion_sequence unknown;
+    unknown.kind = conversion_sequence::form::unknown;
+    const struct type t = type_table[array.unqualified()];
+    if (t.variable_bound)
+        return unknown;
+    owned_array<SyntaxElement> clauses;
+    owned_array<uint32_t> packs;
+    if (list_clauses(list, clauses, packs) != analysis_result::well_formed)
+        return unknown;
+    conversion_sequence bad;
+    if (t.bound_known && clauses.size() > t.bound)
+        return bad;
+    /* [dcl.init.list]/3.10 (C++20, P0388): a reference to an array of
+       unknown bound binds a temporary U x[] H, which an empty list cannot
+       declare ([dcl.array]/1); before C++20 there is no such temporary
+       ([impl.clang] "cannot convert initializer") */
+    if (!t.bound_known &&
+        (clauses.empty() ||
+         tokens.files.behavior.edition < standard_edition::cplusplus_20))
+        return bad;
+    /* ([dcl.init.aggr]/9: a class element is not followed for {} past the
+       list's elements, when N exceeds their number) */
+    if (type_table[t.operand.unqualified()].kind == type_kind::class_type &&
+        t.bound_known && clauses.size() < t.bound)
+        return unknown;
+    conversion_sequence worst =
+        list_elements_sequence(clauses, packs, t.operand, user_defined, known);
+    if (worst.kind == conversion_sequence::form::unknown ||
+        worst.kind == conversion_sequence::form::bad)
+        return worst;
+    worst.from_list = true;
+    worst.to_array = true;
+    worst.list_array = array;
+    worst.list_elements = static_cast<uint32_t>(clauses.size());
+    return worst;
+}
+
+bool semantic_analysis::declared_past_horizon(entity_index e,
+                                              entity_index space) const
+{
+    uint32_t d = entity_table[e].first_declaration;
+    return entity_table[e].enclosing == space && d &&
+           entity_table.declaration(d).node.first_token() > lookup_horizon;
+}
+
+void semantic_analysis::overload_set(entity_index e,
+                                     owned_array<entity_index> &out) const
+{
+    size_t first = out.size();
+    for (entity_index overload : overloads_of(e)) {
+        /* a class's copy of a base's function stands for it, and a copy of
+           a copy (a class template's specialization of its pattern's) too:
+           the function at the end of the chain, which is the one defined
+           (V8's TracedReference<T>::Reset() chose a copy: a symbol nothing
+           defined, called at address 0) */
+        e = overload;
+        while (entity_table[e].details().using_shadow_of)
+            e = entity_table[e].details().using_shadow_of;
+        bool seen = false;
+        for (entity_index other : out)
+            if (other == e)
+                seen = true;
+        /* [namespace.udecl]/15 (C++20 /14): "When a using-declarator brings
+           declarations from a base class into a derived class, member
+           functions ... in the derived class override and/or hide member
+           functions ... with the same name, parameter-type-list,
+           cv-qualification, and ref-qualifier (if any) in a base class
+           (rather than conflicting)": the chain of a derived class's name
+           ends with the base's functions its using-declaration introduced,
+           after the class's own, and one of them with the signature of a
+           function before it in the chain is hidden */
+        const entity &x = entity_table[e];
+        if (x.kind == entity_kind::function &&
+            entity_table[x.enclosing].kind == entity_kind::class_type)
+            for (size_t i = first; i < out.size() && !seen; i++) {
+                const entity &y = entity_table[out[i]];
+                if (y.enclosing != x.enclosing &&
+                    y.kind == entity_kind::function && y.same_qualifiers(x) &&
+                    y.conversion_function == x.conversion_function &&
+                    same_parameters(type_table, y.type.unqualified(),
+                                    x.type.unqualified()))
+                    seen = true;
+            }
+        if (!seen)
+            out.append(e);
+    }
+}
+
+namespace
+{
+
+using sequence = semantic_analysis::conversion_sequence;
+
+/* a candidate's state: [over.match.viable] */
+enum class viability : uint8_t { not_viable, viable, unknown };
+
+} // namespace
+
+analysis_result semantic_analysis::best_viable_function(
+    SyntaxRef at, const owned_array<overload_candidate> &candidates,
+    optional<const expression_meaning &> object,
+    const owned_array<expression_meaning> &arguments, size_t &chosen,
+    optional<bool &> none_viable, bool user_defined,
+    optional<const owned_array<SyntaxElement> &> written_arguments,
+    entity_index list_class)
+{
+    size_t n = arguments.size();
+    /* each candidate's conversion sequences: the implicit object
+       parameter's (any object when there is none), then the arguments' */
+    size_t width = n + 1;
+    owned_array<sequence> ics;
+    owned_array<viability> state;
+    owned_array<bool> relies_on_unknown;
+    for (const overload_candidate &c : candidates) {
+        const struct type f = type_table[c.type.unqualified()];
+        size_t count = f.parameter_count;
+        /* a member candidate's first argument is for its implicit object
+           parameter ([over.match.oper]/3): its parameters are for the
+           arguments after it */
+        size_t first = 0;
+        if (c.member)
+            first = 1;
+        size_t defaults = 0;
+        if (c.function)
+            defaults = entity_table[c.function].details().default_arguments;
+        /* default arguments that are not known: the candidate is taken to
+           have them until an argument given rules it out */
+        bool assumed =
+            c.function && entity_table[c.function].unknown_defaults &&
+            n < count + first &&
+            !(entity_table[c.function].details().unknown_defaults_through &&
+              n >= first + entity_table[c.function]
+                               .details()
+                               .unknown_defaults_through);
+        /* (the parameters before the first declared with one have none) */
+        if (assumed)
+            defaults = count -
+                       entity_table[c.function].details().unknown_defaults_from;
+        viability v = viability::viable;
+        /* [over.match.viable]/2: "If there are m arguments in the list, all
+           candidate functions having exactly m parameters are viable.  A
+           candidate function having fewer than m parameters is viable only
+           if it has an ellipsis in its parameter list.  ...  A candidate
+           function having more than m parameters is viable only if all
+           parameters following the mth have default arguments." */
+        if (n < first || n - first + defaults < count ||
+            (n - first > count && !f.variadic) ||
+            (c.function && entity_table[c.function].constraint_unsatisfied))
+            v = viability::not_viable;
+        sequence s;
+        s.kind = sequence::form::standard;
+        s.any_object = true;
+        if (object && c.function && v == viability::viable)
+            s = object_sequence(object.value(), c.function);
+        ics.append(s);
+        size_t base = ics.size();
+        ics.extend(n);
+        for (size_t i = 0; i < n; i++) {
+            /* [over.match.oper]/3.4: a synthesized candidate with the order
+               of its two parameters reversed takes the arguments the other
+               way round; the sequences are kept by argument */
+            size_t k = i;
+            if (c.reversed)
+                k = n - 1 - i;
+            const expression_meaning &argument = arguments[k];
+            sequence a;
+            if (v == viability::not_viable) {
+                a.kind = sequence::form::bad;
+            } else if (i < first) {
+                /* [over.match.funcs]/5: the implied object argument */
+                a = object_sequence(argument, c.function);
+            } else if (i - first < count) {
+                /* [over.match.viable]/3: "for F to be a viable function,
+                   there shall exist for each argument an implicit
+                   conversion sequence ([over.best.ics]) that converts that
+                   argument to the corresponding parameter of F." */
+                qualified_type target =
+                    type_table.parameters(c.type.unqualified())[i - first];
+                if (written_arguments && written_arguments.value()[k].is(
+                                             syntax_kind::braced_init_list)) {
+                    qualified_type list_target = target;
+                    const struct type tr = type_table[target.unqualified()];
+                    /* (an array's cv-qualifiers are its elements',
+                       [basic.type.qualifier]/3) */
+                    qualified_type referred = tr.operand;
+                    if (type_table[referred.unqualified()].kind ==
+                        type_kind::array)
+                        referred = type_table[referred.unqualified()].operand;
+                    if (tr.kind == type_kind::rvalue_reference ||
+                        (tr.kind == type_kind::lvalue_reference &&
+                         referred.cv().has(cv_const)))
+                        list_target = qualified_type::make(
+                            tr.operand.unqualified(), cv_none);
+                    if (designated_list(written_arguments.value()[k]) &&
+                        type_table[list_target.unqualified()].kind ==
+                            type_kind::class_type &&
+                        entity_table[type_table[list_target.unqualified()]
+                                         .entity]
+                            .details()
+                            .size &&
+                        !is_aggregate(
+                            type_table[list_target.unqualified()].entity)) {
+                        /* [over.ics.list]/2 (C++20): "If the initializer
+                           list is a designated-initializer-list, a
+                           conversion is only possible if the parameter has
+                           an aggregate type" */
+                        a.kind = sequence::form::bad;
+                    } else if (list_class && i == first &&
+                               type_table[list_target.unqualified()].kind ==
+                                   type_kind::class_type &&
+                               type_table[list_target.unqualified()].entity ==
+                                   list_class &&
+                               !list_is_identity(written_arguments.value()[k],
+                                                 list_class)) {
+                        /* [over.best.ics]/4: "user-defined conversion
+                           sequences are not considered" for this
+                           parameter, of a copy or move constructor */
+                        a.kind = sequence::form::bad;
+                    } else if (type_table[list_target.unqualified()].kind ==
+                               type_kind::class_type) {
+                        /* [over.ics.list]: probe class list initialization.
+                           The selected parameter is copy-list-initialized
+                           in call_with or construct. */
+                        /* /5: to an initializer_list<X>, the worst
+                           conversion of an element to X, "user-defined ...
+                           even in the context of a call to an
+                           initializer-list constructor".  Asked first: an
+                           element with none (std::true_type to
+                           std::false_type) makes no list_initialization */
+                        sequence elements;
+                        elements.kind = sequence::form::unknown;
+                        qualified_type element;
+                        owned_array<SyntaxElement> clauses;
+                        owned_array<uint32_t> packs;
+                        if (initializer_list_element(list_target, element) &&
+                            list_clauses(written_arguments.value()[k], clauses,
+                                         packs) ==
+                                analysis_result::well_formed &&
+                            !list_is_identity(
+                                written_arguments.value()[k],
+                                type_table[list_target.unqualified()].entity))
+                            elements = list_elements_sequence(
+                                clauses, packs, element, true, argument);
+                        substitution_mark mark = mark_substitution();
+                        initialized_value value;
+                        analysis_result r = analysis_result::ill_formed;
+                        bool rolled_back = true;
+                        if (elements.kind != sequence::form::bad) {
+                            /* [over.best.ics]/1, [basic.def.odr]/4: forming
+                               the sequence odr-uses no constructor (the
+                               one a candidate not chosen would call is not
+                               instantiated: its body may be ill-formed) */
+                            substituting++;
+                            unevaluated++;
+                            r = list_initialization(
+                                written_arguments.value()[k], list_target,
+                                false, value);
+                            unevaluated--;
+                            substituting--;
+                            rolled_back = undo_substitution(mark);
+                        }
+                        if (r == analysis_result::well_formed &&
+                            !list_sequence_possible(
+                                written_arguments.value()[k], list_target)) {
+                            a.kind = sequence::form::bad;
+                        } else if (r == analysis_result::well_formed) {
+                            bool to_reference =
+                                tr.kind == type_kind::lvalue_reference ||
+                                tr.kind == type_kind::rvalue_reference;
+                            bool bound_to_element = false;
+                            entity_index to_class =
+                                type_table[list_target.unqualified()].entity;
+                            if (list_is_identity(written_arguments.value()[k],
+                                                 to_class)) {
+                                /* [over.ics.list]/2: "the one required to
+                                   initialize the parameter from that
+                                   element" */
+                                a = list_scalar_sequence(
+                                    written_arguments.value()[k], list_target);
+                                /* [dcl.init.list]/3: a reference to a type
+                                   reference-related to the element's binds
+                                   to the element itself, an rvalue reference
+                                   to no lvalue ([over.ics.ref]/3) */
+                                owned_array<SyntaxElement> sole;
+                                owned_array<uint32_t> sole_pack;
+                                if (to_reference &&
+                                    list_clauses(written_arguments.value()[k],
+                                                 sole, sole_pack) ==
+                                        analysis_result::well_formed) {
+                                    a = list_element_sequence(
+                                        sole[0], sole_pack[0], target);
+                                    bound_to_element = true;
+                                }
+                            } else {
+                                /* where the elements are not followed, and
+                                   to another class (/7, /8), a user-defined
+                                   one */
+                                a = elements;
+                                if (a.kind == sequence::form::unknown) {
+                                    a.kind = sequence::form::user_defined;
+                                    a.target = list_target;
+                                    if (semantics[value.node].kind ==
+                                        semantic_kind::construct)
+                                        a.function =
+                                            semantics[value.node].entity_b();
+                                }
+                                a.from_list = true;
+                                a.to_initializer_list =
+                                    list_initializer_list(list_target);
+                            }
+                            if (to_reference && !bound_to_element) {
+                                a.reference = true;
+                                a.binds_rvalue = true;
+                                a.rvalue_reference =
+                                    tr.kind == type_kind::rvalue_reference;
+                            }
+                        } else if (r != analysis_result::ill_formed ||
+                                   !rolled_back) {
+                            a.kind = sequence::form::unknown;
+                            a.user_defined_if_viable = true;
+                        }
+                    } else if (type_table[list_target.unqualified()].kind ==
+                               type_kind::array) {
+                        a = list_array_sequence(written_arguments.value()[k],
+                                                list_target, user_defined,
+                                                argument);
+                    } else if (argument.node) {
+                        a = implicit_conversion_sequence(argument, target,
+                                                         user_defined);
+                    } else if (list_class ||
+                               scalar_type(list_target.unqualified())) {
+                        /* a scalar parameter's list: {} for an enumeration,
+                           T{{0}} to T(int) */
+                        a = list_scalar_sequence(written_arguments.value()[k],
+                                                 list_target);
+                        bool to_reference =
+                            tr.kind == type_kind::lvalue_reference ||
+                            tr.kind == type_kind::rvalue_reference;
+                        bool element_lvalue = list_element_is_lvalue_of(
+                            written_arguments.value()[k], list_target);
+                        if (tr.kind == type_kind::rvalue_reference &&
+                            a.kind != sequence::form::bad && element_lvalue)
+                            a.kind = sequence::form::bad;
+                        /* [over.ics.rank]/3.2.3: a reference binding an
+                           rvalue is better as an rvalue reference */
+                        if (to_reference && a.kind != sequence::form::bad &&
+                            a.kind != sequence::form::unknown &&
+                            !element_lvalue) {
+                            a.reference = true;
+                            a.binds_rvalue = true;
+                            a.rvalue_reference =
+                                tr.kind == type_kind::rvalue_reference;
+                        }
+                    }
+                } else if (argument.overload_name) {
+                    a = overload_set_sequence(argument, target);
+                } else {
+                    a = implicit_conversion_sequence(argument, target,
+                                                     user_defined);
+                }
+            } else {
+                /* [over.ics.ellipsis]/1: "An ellipsis conversion sequence
+                   occurs when an argument in a function call is matched
+                   with the ellipsis parameter specification of the function
+                   called" */
+                a.kind = sequence::form::ellipsis;
+            }
+            /* [over.ics.rank]/3.1: any conversion of a braced-init-list
+               argument is a list-initialization sequence ([over.ics.list]) */
+            if (written_arguments && k < written_arguments.value().size() &&
+                written_arguments.value()[k].is(syntax_kind::braced_init_list))
+                a.from_list = true;
+            ics[base + k] = a;
+        }
+        for (size_t i = 0; i <= n && v != viability::not_viable; i++) {
+            const sequence &a = ics[ics.size() - width + i];
+            if (a.kind == sequence::form::bad)
+                v = viability::not_viable;
+            else if (a.kind == sequence::form::unknown)
+                v = viability::unknown;
+        }
+        if (v == viability::viable && c.function && !c.template_index &&
+            entity_table[c.function].gnu_flags.has(GnuFlag::enable_if)) {
+            condition_answer answer =
+                enable_if_answer(at, c.function, c.type, arguments);
+            if (answer == condition_answer::fails)
+                v = viability::not_viable;
+            else if (answer == condition_answer::unknown)
+                v = viability::unknown;
+        }
+        if (v == viability::viable && c.template_index &&
+            function_templates[c.template_index].unanalysed_enable_if)
+            v = viability::unknown;
+        relies_on_unknown.append(assumed && v != viability::not_viable);
+        state.append(v);
+    }
+    /* an unknown sequence at its best */
+    sequence best_case;
+    best_case.kind = sequence::form::standard;
+    /* the best a user-defined one can be ([over.ics.rank]/2: worse than any
+       standard conversion sequence) */
+    sequence best_user_defined;
+    best_user_defined.kind = sequence::form::user_defined;
+    auto at_best = [&](size_t candidate, size_t i) -> const sequence & {
+        const sequence &s = ics[candidate * width + i];
+        if (s.kind == sequence::form::unknown) {
+            if (s.user_defined_if_viable)
+                return best_user_defined;
+            return best_case;
+        }
+        return s;
+    };
+    /* [over.match.best]/2: "a viable function F1 is defined to be a better
+       function than another viable function F2 if for all arguments i,
+       ICSi(F1) is not a worse conversion sequence than ICSi(F2), and then
+       (2.1) for some argument j, ICSj(F1) is a better conversion sequence
+       than ICSj(F2)"; /1: "ICS1(F) is defined such that it is not a worse
+       or better conversion sequence than ICS1(G) when F is a static member
+       function" (compare_conversions) */
+    bool order_unknown = false;
+    /* [temp.func.order]/3: x alone is "originally a non-static member",
+       so partial ordering inserts its object parameter */
+    auto object_inserted = [&](const overload_candidate &x,
+                               const overload_candidate &y) {
+        return x.member && !y.member && x.function &&
+               entity_table[x.function].nonstatic_member;
+    };
+    auto better = [&](size_t f1, size_t f2) {
+        /* [impl.clang] a string literal converted to char* ([diff.lex]/3)
+           makes a function worse than any that needs no such conversion */
+        bool writing1 = false, writing2 = false;
+        for (size_t i = 0; i < width; i++) {
+            writing1 |= ics[f1 * width + i].string_literal_to_char_pointer;
+            writing2 |= ics[f2 * width + i].string_literal_to_char_pointer;
+        }
+        if (writing1 != writing2)
+            return writing2;
+        bool some = false;
+        for (size_t i = 0; i < width; i++) {
+            int c = compare_conversions(at_best(f1, i), at_best(f2, i));
+            if (c > 0)
+                return false;
+            if (c < 0)
+                some = true;
+        }
+        if (some)
+            return true;
+        const overload_candidate &x = candidates[f1], &y = candidates[f2];
+        /* (2.4) "F1 is not a function template specialization and F2 is a
+           function template specialization"; (2.5) "F1 and F2 are
+           function template specializations, and the function template
+           for F1 is more specialized than the template for F2 according
+           to the partial ordering rules described in [temp.func.order]" */
+        if (!x.template_index && y.template_index)
+            return true;
+        /* [temp.func.order]/3 (CWG2445): with a synthesized candidate of
+           reversed parameters, "the order of the function parameters in
+           its template is reversed" for the ordering */
+        /* two member templates, one reversed: the implicit object
+           parameter of each stands against the other's parameter, which,
+           depending on a template parameter, gives a unique type no class
+           matches: neither is at least as specialized */
+        auto takes_dependent = [&](const overload_candidate &c) {
+            qualified_type t =
+                entity_table[function_templates[c.template_index].entity].type;
+            return type_table[t.unqualified()].parameter_count == 1 &&
+                   depends_on_template_parameter(
+                       type_table.parameters(t.unqualified())[0]);
+        };
+        /* (2.4) "F1 is not a function template specialization and F2 is":
+           a deduction-guide declared with no template-head
+           (Foo(int) -> Foo<X>, no template parameter) is a non-template
+           function, an implicit guide or a guide template is a template
+           ([over.match.class.deduct]/1) */
+        if (x.template_index && y.template_index) {
+            const function_template &gx = function_templates[x.template_index];
+            const function_template &gy = function_templates[y.template_index];
+            if (gx.guide_of && gy.guide_of && !gx.implicit_guide &&
+                gx.parameter_count == 0 && gy.parameter_count != 0)
+                return true;
+        }
+        bool crossed = x.template_index && y.template_index && x.member &&
+                       y.member && x.reversed != y.reversed &&
+                       takes_dependent(x) && takes_dependent(y);
+        if (x.template_index && y.template_index &&
+            x.template_index != y.template_index && !crossed) {
+            /* (an order analysis cannot tell is neither: the final check
+               below makes the call unsupported) */
+            bool unknown = false;
+            /* (two member candidates' first argument is the object's,
+               the same class's implicit object parameter, [temp.func.order]/3) */
+            int order = function_template_order(
+                x.template_index, y.template_index, n - (x.member && y.member),
+                unknown, x.reversed, y.reversed, ordering_context::call,
+                object_inserted(x, y), object_inserted(y, x));
+            if (x.reversed != y.reversed && unknown) {
+                order_unknown = true;
+                return false;
+            }
+            if (!unknown && order != 0)
+                return order > 0;
+        }
+        /* (2.10) "F1 is generated from a deduction-guide ([over.match.class.
+           deduct]) and F2 is not": a deduction-guide a program declares is
+           better than an implicit one of a constructor */
+        if (x.template_index && y.template_index) {
+            const function_template &fx = function_templates[x.template_index];
+            const function_template &fy = function_templates[y.template_index];
+            if (fx.guide_of && !fx.implicit_guide && fy.guide_of &&
+                fy.implicit_guide)
+                return true;
+            /* (2.11) "F1 is generated from a non-template constructor and
+               F2 is generated from a constructor template" */
+            if (fx.implicit_guide && fy.implicit_guide &&
+                !fx.guide_of_template && fy.guide_of_template)
+                return true;
+        }
+        /* [ext:gnu_attributes] [impl.clang] a function with clang's
+           enable_if (a true condition: libc++'s _LIBCPP_PREFERRED_OVERLOAD)
+           is better than one without, where (2.4)-(2.11) have not ordered
+           them: not a template's specialization than a non-template */
+        bool template_against_non_template =
+            x.template_index && !y.template_index;
+        if (x.function && y.function && !template_against_non_template &&
+            entity_table[x.function].gnu_flags.has(GnuFlag::enable_if) &&
+            !entity_table[y.function].gnu_flags.has(GnuFlag::enable_if))
+            return true;
+        /* [ext:gnu_attributes] [impl.clang] glibc's _FORTIFY_SOURCE wrappers
+           (open(const char *, int) overloadable beside the variadic open):
+           clang takes the wrapper for its pass_object_size parameter; the
+           wrapper only checks, and vcc calls the library function */
+        if (x.function && y.function &&
+            !entity_table[x.function].gnu_flags.has(GnuFlag::overloadable) &&
+            entity_table[y.function].gnu_flags.has(GnuFlag::overloadable) &&
+            type_table[entity_table[x.function].type.unqualified()].variadic)
+            return true;
+        /* [impl.clang] (CWG2327) direct-initialization of a class C from
+           another class with a conversion function returning C: clang
+           calls it (the copy or move constructor of its result), over a
+           constructor reached by a conversion to something else */
+        auto takes_result = [&](size_t f) {
+            const struct type &t = type_table[candidates[f].type.unqualified()];
+            if (width != 2 || t.parameter_count != 1)
+                return false;
+            const conversion_sequence &q = ics[f * width + 1];
+            if (q.kind != conversion_sequence::form::user_defined ||
+                !q.function)
+                return false;
+            const struct type &p =
+                type_table[type_table
+                               .parameters(candidates[f].type.unqualified())[0]
+                               .unqualified()];
+            if (p.kind != type_kind::lvalue_reference &&
+                p.kind != type_kind::rvalue_reference)
+                return false;
+            const struct type &returned = type_table
+                [type_table[entity_table[q.function].type.unqualified()]
+                     .operand.unqualified()];
+            const struct type &referred = type_table[p.operand.unqualified()];
+            return returned.kind == type_kind::class_type &&
+                   referred.kind == type_kind::class_type &&
+                   returned.entity == referred.entity;
+        };
+        if (takes_result(f1) && !takes_result(f2))
+            return true;
+        /* (2.6) "F1 is a constructor for a class D, F2 is a constructor
+           for a base class B of D, and for all arguments the corresponding
+           parameters of F1 and F2 have the same type": F2 is one D
+           inherits ([namespace.udecl]/16) */
+        if (x.function && y.function && !x.template_index &&
+            !y.template_index &&
+            entity_table[x.function].special == special_member::constructor &&
+            !entity_table[x.function].details().inherited_constructor &&
+            entity_table[y.function].details().inherited_constructor &&
+            entity_table[x.function].enclosing ==
+                entity_table[y.function].enclosing) {
+            checked_span<const qualified_type> p1 = type_table.parameters(
+                entity_table[x.function].type.unqualified());
+            checked_span<const qualified_type> p2 = type_table.parameters(
+                entity_table[y.function].type.unqualified());
+            size_t count1 =
+                type_table[entity_table[x.function].type.unqualified()]
+                    .parameter_count;
+            size_t count2 =
+                type_table[entity_table[y.function].type.unqualified()]
+                    .parameter_count;
+            bool same = true;
+            for (size_t i = 0; i < n && same; i++)
+                if (i >= count1 || i >= count2 ||
+                    p1[i].unqualified() != p2[i].unqualified())
+                    same = false;
+            if (same)
+                return true;
+        }
+        /* (2.7, n4861 /2.5) "F1 and F2 are non-template functions with the
+           same parameter-type-lists ([over.match.funcs]/4), and F1 is more
+           constrained than F2": a function with a trailing requires-clause
+           against one with none, or one whose clause subsumes the other's
+           ([temp.constr.order]) */
+        if (x.function && y.function && !x.template_index &&
+            !y.template_index && entity_table[x.function].trailing_requires &&
+            (!entity_table[y.function].trailing_requires ||
+             member_constraint_order(x.function, y.function) > 0) &&
+            entity_table[x.function].nonstatic_member ==
+                entity_table[y.function].nonstatic_member &&
+            entity_table[x.function].same_qualifiers(
+                entity_table[y.function])) {
+            type_index t1 = entity_table[x.function].type.unqualified();
+            type_index t2 = entity_table[y.function].type.unqualified();
+            checked_span<const qualified_type> p1 = type_table.parameters(t1);
+            checked_span<const qualified_type> p2 = type_table.parameters(t2);
+            bool same = type_table[t1].parameter_count ==
+                        type_table[t2].parameter_count;
+            for (uint32_t i = 0; same && i < type_table[t1].parameter_count;
+                 i++)
+                if (p1[i] != p2[i])
+                    same = false;
+            if (same)
+                return true;
+        }
+        /* (2.8) "F2 is a rewritten candidate ([over.match.oper]) and F1 is
+           not"; (2.9) "F1 and F2 are rewritten candidates, and F2 is a
+           synthesized candidate with reversed order of parameters and F1
+           is not" */
+        const overload_candidate &a = candidates[f1], &b = candidates[f2];
+        if (b.rewritten && !a.rewritten)
+            return true;
+        return a.rewritten && b.rewritten && b.reversed && !a.reversed;
+    };
+    size_t w = candidates.size();
+    bool unknown = false;
+    for (size_t i = 0; i < candidates.size(); i++) {
+        if (state[i] == viability::unknown)
+            unknown = true;
+        if (state[i] != viability::viable)
+            continue;
+        if (w == candidates.size() || better(i, w))
+            w = i;
+    }
+    if (w == candidates.size()) {
+        if (unknown)
+            return not_supported_because(
+                at, "over.best.ics",
+                "no viable function while a candidate's viability is unknown");
+        if (none_viable) {
+            none_viable.value() = true;
+            return analysis_result::well_formed;
+        }
+        return ill_formed(at,
+                          "overload resolution fails when there is no viable "
+                          "function, and the invocation is ill-formed",
+                          "over.match");
+    }
+    /* default arguments that are not known matter only where such a
+       candidate is chosen, or is not worse than the one chosen */
+    for (size_t i = 0; i < candidates.size(); i++)
+        if (relies_on_unknown[i] && (i == w || !better(w, i)))
+            return not_supported_because(
+                at, "dcl.fct.default",
+                "a call relying on default arguments that are not known");
+    if (candidates[w].late)
+        for (size_t i = 0; i < candidates.size(); i++)
+            if (state[i] != viability::not_viable && !candidates[i].late &&
+                candidates[i].function != candidates[w].function)
+                return not_supported_because(
+                    at, "temp.dep.candidate",
+                    "a function declared after the template that is better "
+                    "than one declared before it");
+    /* [temp.func.order]/6: two specializations of unconstrained function
+       templates that partial ordering finds equally specialized
+       ([temp.deduct.partial]/10) are indistinguishable, so
+       [over.match.best]/2's "otherwise the call is ill-formed" applies (a
+       tie an analysis cannot tell, or one that constraints may break, is
+       not this) */
+    auto unconstrained_tie = [&](size_t f1, size_t f2) {
+        const overload_candidate &x = candidates[f1], &y = candidates[f2];
+        if (!x.template_index || !y.template_index ||
+            x.template_index == y.template_index)
+            return false;
+        bool order_unknown2 = false;
+        int order = function_template_order(
+            x.template_index, y.template_index, n - (x.member && y.member),
+            order_unknown2, false, false, ordering_context::call,
+            object_inserted(x, y), object_inserted(y, x));
+        if (order_unknown2 || order != 0 || !x.function || !y.function)
+            return false;
+        /* the specializations take the same parameter types, so every
+           argument's conversion sequence is the same: nothing else in
+           [over.match.best]/2 can separate them */
+        const type &tx =
+            type_table[entity_table[x.function].type.unqualified()];
+        const type &ty =
+            type_table[entity_table[y.function].type.unqualified()];
+        /* ([temp.func.order]/3.1: a parameter the call has no argument for
+           takes no part, its default argument or pack element aside) */
+        size_t given = n - (x.member && y.member);
+        if (tx.parameter_count != ty.parameter_count &&
+            (tx.parameter_count < given || ty.parameter_count < given ||
+             tx.variadic || ty.variadic))
+            return false;
+        uint32_t compared = tx.parameter_count;
+        if (ty.parameter_count < compared)
+            compared = ty.parameter_count;
+        if (compared > given)
+            compared = static_cast<uint32_t>(given);
+        checked_span<const qualified_type> px =
+            type_table.parameters(entity_table[x.function].type.unqualified());
+        checked_span<const qualified_type> py =
+            type_table.parameters(entity_table[y.function].type.unqualified());
+        if (!substituting || order_unknown) {
+            for (uint32_t k = 0; k < compared; k++)
+                if (px[k] != py[k])
+                    return false;
+        }
+        /* a function's own return type or parameter written with decltype
+           may fail substitution ([temp.deduct]/8), which the candidate
+           set here does not always see: the tie is then not claimed.
+           Likewise a constructor a derived class inherits
+           ([over.match.best]/2.6). */
+        if (entity_table[x.function].special == special_member::constructor &&
+            entity_table[x.function].enclosing !=
+                entity_table[y.function].enclosing)
+            return false;
+        const template_ref both[2] = {x.template_index, y.template_index};
+        for (template_ref t : both) {
+            SyntaxRef d = function_templates[t].declaration;
+            if (template_head_constrained(d) || trailing_constraint(d) ||
+                uses_decltype(d))
+                return false;
+        }
+        return true;
+    };
+    /* [over.match.best]/2: "If there is exactly one viable function that is
+       a better function than all other viable functions, then it is the
+       one selected by overload resolution; otherwise the call is
+       ill-formed." */
+    for (size_t i = 0; i < candidates.size(); i++) {
+        if (i == w || state[i] != viability::viable)
+            continue;
+        if (candidates[i].function &&
+            candidates[i].function == candidates[w].function &&
+            candidates[i].rewritten == candidates[w].rewritten &&
+            candidates[i].reversed == candidates[w].reversed)
+            continue;
+        /* a member that is no template against a non-member candidate:
+           [over.match.best]/2 prefers neither unless its conversions are
+           no worse, so crosswise ones are an ambiguity (clang's error too,
+           reversed or not, as in libc++'s optional == against a class
+           derived from optional with a member operator==, where it makes a
+           constraint unsatisfied) */
+        bool member_against_free = false;
+        if (candidates[w].function && candidates[i].function) {
+            auto member = [&](size_t k) {
+                entity_index in =
+                    entity_table[candidates[k].function].enclosing;
+                return entity_table[in].kind == entity_kind::class_type;
+            };
+            member_against_free =
+                member(w) != member(i) &&
+                ((member(w) && !candidates[w].template_index) ||
+                 (member(i) && !candidates[i].template_index));
+        }
+        if (!better(w, i) && !member_against_free &&
+            (candidates[w].rewritten || candidates[i].rewritten)) {
+            /* [impl.clang] an ambiguity a reversed candidate makes is
+               resolved for the non-reversed one (-Wambiguous-reversed-operator) */
+            if (!substituting &&
+                candidates[w].reversed != candidates[i].reversed) {
+                if (candidates[w].reversed)
+                    w = i;
+                continue;
+            }
+            return not_supported_because(
+                at, "over.match.oper",
+                "an ambiguity involving a rewritten operator candidate");
+        }
+        /* [over.match.best]/2: each better on some argument and worse on
+           another is neither better than the other, whatever partial
+           ordering says (2.5 only orders functions /2.1 leaves equal) */
+        bool crosswise = false;
+        {
+            bool some_better = false, some_worse = false;
+            for (size_t k = 0; k < width; k++) {
+                int c = compare_conversions(at_best(w, k), at_best(i, k));
+                if (c < 0)
+                    some_better = true;
+                if (c > 0)
+                    some_worse = true;
+            }
+            crosswise = some_better && some_worse;
+        }
+        if (!better(w, i) && !member_against_free && !crosswise &&
+            (candidates[w].template_index || candidates[i].template_index) &&
+            !unconstrained_tie(w, i))
+            /* two specializations neither more specialized (or partial
+               ordering analysis cannot tell): clang's ambiguity, not
+               claimed */
+            return not_supported_because(at, "temp.func.order",
+                                         "template specializations that "
+                                         "partial ordering does not separate");
+        bool user_defined2 = false;
+        for (size_t k = 0; k < width; k++)
+            if (ics[w * width + k].kind ==
+                    conversion_sequence::form::user_defined &&
+                ics[i * width + k].kind ==
+                    conversion_sequence::form::user_defined &&
+                ics[w * width + k].function != ics[i * width + k].function)
+                user_defined2 = true;
+        if (!better(w, i) && user_defined2)
+            /* /3.3: two user-defined conversion sequences of different
+               functions are indistinguishable; clang's ambiguity is not
+               claimed */
+            return not_supported_because(at, "over.ics.rank",
+                                         "an ambiguity between different "
+                                         "user-defined conversion sequences");
+        if (!better(w, i))
+            return ill_formed(at,
+                              "overload resolution fails when no viable "
+                              "function is better than all other viable "
+                              "functions, and the invocation is ill-formed",
+                              "over.match.best");
+    }
+    for (size_t i = 0; i < candidates.size(); i++)
+        if (state[i] == viability::unknown && !better(w, i))
+            return not_supported_because(at, "over.best.ics",
+                                         "a candidate of unknown viability "
+                                         "that the best one does not beat");
+    if (order_unknown)
+        return not_supported_because(
+            at, "temp.func.order",
+            "a best function that depends on an unknown partial ordering");
+    /* [conv.ptr]/3: a base class that is
+       ambiguous makes the selected function's call ill-formed, though the
+       conversion ranked as any other ([over.best.ics]/6) */
+    for (size_t i = 0; i < width; i++)
+        if (ics[w * width + i].ambiguous_base)
+            return ill_formed(at,
+                              "a function that converts to an ambiguous base "
+                              "class is selected as the best viable function",
+                              "conv.ptr");
+    /* [over.best.ics]/10: "If a function that uses the ambiguous conversion
+       sequence is selected as the best viable function, the call will be
+       ill-formed" */
+    for (size_t i = 0; i < width; i++)
+        if (ics[w * width + i].ambiguous)
+            return ill_formed(at,
+                              "a function that uses an ambiguous conversion "
+                              "sequence is selected as the best viable "
+                              "function, and the call is ill-formed",
+                              "over.best.ics");
+    chosen = w;
+    return analysis_result::well_formed;
+}
+
+} // namespace cplusplus

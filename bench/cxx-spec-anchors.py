@@ -48,6 +48,10 @@ def sources():
         if not os.path.isdir(top):
             continue
         for dirpath, _, names in os.walk(top):
+            # sema/CLAUSE holds the analysis half of CLAUSE: only DIRS'
+            parts = os.path.relpath(dirpath, SRC).split(os.sep)
+            if parts[0] == 'sema' and len(parts) > 1 and parts[1] not in DIRS:
+                continue
             for n in sorted(names):
                 if n.endswith('.cpp'):
                     yield os.path.join(dirpath, n)

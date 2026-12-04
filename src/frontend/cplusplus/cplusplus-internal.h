@@ -237,6 +237,8 @@ VPRIV AttributeRule gnu_attribute_rule_named(const char *name, size_t length);
 /* a GNU attribute name the standard syntax's rules take as having no
    effect (declaration/attribute-specifier.cpp) */
 VPRIV bool gnu_attribute_without_effect(const char *name);
+VPRIV bool gnu_attribute_has_rule(const char *name, size_t length);
+VPRIV bool gnu_attribute_rule_has_effect(const char *name, size_t length);
 VPRIV bool only_gnu_attributes(const syntax_tree &tree, node_index n);
 /* ... has one of GCC's */
 VPRIV bool has_gnu_attribute(const syntax_tree &tree, node_index n);

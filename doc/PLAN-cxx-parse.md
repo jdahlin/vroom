@@ -65,6 +65,7 @@ src/frontend/cplusplus/
   declaration/simple-declaration.cpp, decl-specifier.cpp, simple-type-specifier.cpp, declarator.cpp, ...
   expression/primary-expression.cpp, postfix-expression.cpp, ...
   statement/, class/, overload/, exception/, template/, module/
+  sema/CLAUSE/NAME.cpp   the analysis of CLAUSE/NAME.cpp's constructs, its own TU
 src/bin/cxxparse/cxxparse.cpp
 work/spec/parse-examples, src/test/cxx/parse/gram/   (the old front end's ok-*/bad-*.cpp
                         cases stay beside them: its harness reads parse/*.cpp)
@@ -75,6 +76,9 @@ named after the syntax node it parses (`[expr.new]` is
 `expression/new-expression.cpp`; doc/PLAN-cxx-spec.md, Decisions); a
 subclause with rules but no productions (`[dcl.ambig.res]`, `[stmt.ambig]`)
 gets a file for its disambiguation (`ambiguity-resolution.cpp`).
+Semantic analysis of the same subclause is a separate file and TU under
+`sema/` at the same relative path (`sema/expression/new-expression.cpp`);
+the parser files never include `sema.h` (`bench/cxx-layering.py`).
 
 ### Implementation language
 
