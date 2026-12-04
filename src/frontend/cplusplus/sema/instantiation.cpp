@@ -2541,7 +2541,7 @@ void semantic_analysis::enter_instantiation(instantiation_context &c,
 void semantic_analysis::leave_instantiation(instantiation_context &c)
 {
     instantiation_depth--;
-    /* (an error of an instantiation the enclosing construct asked for with
+    /* [temp.inst]/1 (an error of an instantiation the enclosing construct asked for with
        a template argument of its own is that construct's dependent one) */
     if (c.argument_named) {
         dependent_errors += independent_errors - c.independent_errors;

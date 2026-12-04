@@ -94,10 +94,9 @@ bool semantic_analysis::function_set_at(token_index at, function_set &out) const
     }
     out.at = at;
     owned_array<entity_index> declared;
-    collected_names = &declared;
-    lookup_result found =
-        lookup_unqualified(tokens.identifier(at), lookup_filter::any);
-    collected_names = nullptr;
+    lookup_result found = with_value(collected_names, &declared, [&] {
+        return lookup_unqualified(tokens.identifier(at), lookup_filter::any);
+    });
     if (found.ambiguous)
         return false;
     /* [namespace.udir]/6: functions of several namespaces (nominated by

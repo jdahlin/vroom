@@ -3512,8 +3512,8 @@ analysis_result semantic_analysis::aggregate_element_clause(
                               "initializer clause",
                               "dcl.init.aggr");
         }
-        /* (written in a program, the class may have lost a member to an
-           error clang reports alone: not claimed) */
+        /* [impl.clang] (written in a program, the class may have lost a member
+           to an error clang reports alone: not claimed) */
         return not_supported_because(list, "dcl.init.aggr",
                                      "a subaggregate with no elements");
     }

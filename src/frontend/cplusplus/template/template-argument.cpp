@@ -399,7 +399,7 @@ entity_index semantic_analysis::dependent_value_entity(SyntaxElement written)
         return e;
     /* (... and one naming a type parameter alone, C::is_const: two
        spellings of ref<C, C::is_const> are one type, as clang's canonical
-       types are, which mangling substitutes and deduction takes as one;
+       types are ([impl.clang]), which mangling substitutes and deduction takes as one;
        not marked as an expression of a non-type parameter, which a
        partial specialization cannot deduce) */
     bool of_value = value_parameter_in(written) != entity_index();

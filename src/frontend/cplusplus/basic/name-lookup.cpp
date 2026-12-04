@@ -253,7 +253,7 @@ bool semantic_analysis::declared_around(entity_index space, uint32_t name) const
     return false;
 }
 
-/* [basic.scope.pdecl]/7.2, [dcl.type.elab]/4: an elaborated-type-specifier
+/* [basic.scope.pdecl]/7.2, [basic.lookup.elab]/2: an elaborated-type-specifier
    "class-key identifier" used in a declaration (class IO &) declares the
    class in the smallest enclosing namespace.  One written in a template's
    member before end, which the analysis has not analysed yet (YAMLTraits.h's

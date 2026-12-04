@@ -907,7 +907,7 @@ semantic_analysis::qualified_variable_specialization_id(SyntaxRef d,
     if (declarator_qualifier(q.nested_name_specifier(), m) !=
         analysis_result::well_formed)
         return 0;
-    /* [temp.spec.partial.member]/1, [temp.expl.spec]/2: the member template
+    /* [temp.class.spec.mfunc]/1, [temp.expl.spec]/2: the member template
        of a class that is no template's, specialized in the namespace scope
        enclosing the class (the namespace scope of its definition) */
     entity_index home = {};

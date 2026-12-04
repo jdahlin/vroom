@@ -569,7 +569,7 @@ analysis_result semantic_analysis::class_specialization_definition(
             n, rule, "the name is a class template's injected-class-name");
     /* ... or in the namespace its inline namespaces are members of
        ([namespace.memdef]/3, [temp.expl.spec]/2), or in a namespace
-       enclosing it ([temp.spec.partial]/1: any scope in which the primary
+       enclosing it ([temp.class.spec]/5: any scope in which the primary
        may be defined; found through a using-directive) */
     if (!declared_in_scope_of(function_templates[ct].entity, outer) &&
         !(is_namespace(outer) &&
