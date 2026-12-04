@@ -797,14 +797,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
        ([basic.scope.pdecl]) to immediately after its enum-base (if any),
        at which point it becomes a complete type." */
     EnumIndex enumeration = as_enumeration(e).value();
-    EnumProperties declared;
-    declared.scoped = scoped;
-    declared.fixed_underlying = is_fixed;
-    declared.underlying = fixed;
-    if (is_fixed)
-        /* [conv.prom]/4: as its underlying type promotes */
-        declared.promoted = promotion_of(fixed);
-    enumerations.publish(enumeration, declared);
+    enumerations.declare(enumeration, scoped, is_fixed, fixed);
     if (opaque)
         return analysis_result::well_formed;
 
@@ -1082,65 +1075,15 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
     }
     if (!any)
         positive_bits = 1;
-    fundamental_type underlying = fixed;
-    fundamental_type promoted = declared.promoted;
-    if (!is_fixed) {
-        unsigned int_width = fundamental_type_width(b, fundamental_type::int_);
-        unsigned long_width =
-            fundamental_type_width(b, fundamental_type::long_int);
-        unsigned long_long_width =
-            fundamental_type_width(b, fundamental_type::long_long_int);
-        if (negative_bits) {
-            if (negative_bits <= int_width && positive_bits < int_width)
-                underlying = fundamental_type::int_;
-            else if (negative_bits <= long_width && positive_bits < long_width)
-                underlying = fundamental_type::long_int;
-            else if (negative_bits <= long_long_width &&
-                     positive_bits < long_long_width)
-                underlying = fundamental_type::long_long_int;
-            promoted = underlying;
-        } else if (positive_bits <= int_width) {
-            underlying = fundamental_type::unsigned_int;
-            promoted = fundamental_type::int_;
-            if (positive_bits == int_width)
-                promoted = underlying;
-        } else if (positive_bits <= long_width) {
-            underlying = fundamental_type::unsigned_long_int;
-            promoted = fundamental_type::long_int;
-            if (positive_bits == long_width)
-                promoted = underlying;
-        } else if (positive_bits <= long_long_width) {
-            underlying = fundamental_type::unsigned_long_long_int;
-            promoted = fundamental_type::long_long_int;
-            if (positive_bits == long_long_width)
-                promoted = underlying;
-        }
-        if (underlying == fundamental_type::none)
-            /* [dcl.enum]/7: "If no integral type can represent all the
-               enumerator values, the enumeration is ill-formed." (clang's
-               extension: __int128) */
-            return not_supported_because(
-                n, "dcl.enum", "enumerator values no underlying type holds");
-    }
     /* [dcl.enum]/5: "Following the closing brace of an enum-specifier,
        each enumerator has the type of its enumeration." */
-    entity &z = entity_table[e];
-    EnumProperties complete = declared;
-    complete.underlying = underlying;
-    complete.promoted = promoted;
-    if (!is_fixed) {
-        complete.positive_bits = static_cast<uint8_t>(positive_bits);
-        complete.negative_bits = static_cast<uint8_t>(negative_bits);
-    }
-    enumerations.publish(enumeration, complete);
-    z.defined = true;
-    for (entity_index en : enumerators_declared) {
-        entity &y = entity_table[en];
-        __int128 v = integer_value(b, fundamental_of(y.type), y.value);
-        y.value =
-            integer_wrap(b, underlying, static_cast<unsigned __int128>(v));
-        y.type = z.type;
-    }
+    if (!enumerations.complete(enumeration, positive_bits, negative_bits,
+                               enumerators_declared))
+        /* [dcl.enum]/7: "If no integral type can represent all the
+           enumerator values, the enumeration is ill-formed." (clang's
+           extension: __int128) */
+        return not_supported_because(
+            n, "dcl.enum", "enumerator values no underlying type holds");
     return analysis_result::well_formed;
 }
 

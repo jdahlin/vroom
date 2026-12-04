@@ -2481,12 +2481,22 @@ class Enumeration
     }
     /* what e's declarations determine so far */
     const EnumProperties &properties(EnumIndex enumeration) const;
-    /* properties replace e's: a new record, as one published is never
-       changed */
-    void publish(EnumIndex enumeration, const EnumProperties &properties);
+    /* the enum-head (enum-key, enum-base): [dcl.enum]/6, a fixed underlying
+       type makes the enumeration complete (fixed is none for another) */
+    void declare(EnumIndex enumeration, bool scoped, bool is_fixed,
+                 fundamental_type fixed);
     /* e without an underlying type: a definition analysis gave up in
        leaves its enumeration incomplete */
     void abandon(EnumIndex enumeration);
+    /* [dcl.enum]/5, /7: the closing brace: the enumeration is defined, its
+       underlying type chosen where it is not fixed (clang's: the first that
+       holds the bits of the largest and the most negative enumerator value,
+       false if none does) and each of the enumerators (declared with the
+       enumeration's type or the fixed underlying one) takes its value in
+       it and the enumeration's type */
+    bool complete(EnumIndex enumeration, unsigned positive_bits,
+                  unsigned negative_bits,
+                  const owned_array<entity_index> &enumerators);
     /* t's enumeration's underlying type: none if t is no enumeration type
        or the enumeration is not complete */
     fundamental_type underlying(qualified_type t) const;
@@ -2500,6 +2510,9 @@ class Enumeration
     bool holds(EnumIndex enumeration, __int128 n) const;
 
   private:
+    /* properties replace e's: a new record, as one published is never
+       changed */
+    void publish(EnumIndex enumeration, const EnumProperties &properties);
     semantic_analysis &analysis;
     stable_array<EnumProperties> records;
 };
@@ -2516,6 +2529,9 @@ class semantic_analysis
                       const parser &p, diagnostic_consumer &diagnostics);
     semantic_analysis(const semantic_analysis &) = delete;
     semantic_analysis &operator=(const semantic_analysis &) = delete;
+    /* the per-subclause analyses read the rest of the analysis (as clang's
+       SemaBase classes read Sema) */
+    friend class sema::Enumeration;
 
     /* [basic.link]: every declaration of the translation unit, in order */
     void translation_unit();
