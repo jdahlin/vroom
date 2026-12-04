@@ -3905,7 +3905,10 @@ class semantic_analysis
         entity_index placeholder = 0;
     };
     owned_array<written_binding> written_bindings;
-    entity_index placeholder_template_named(SyntaxElement x);
+    /* the class template (an alias template too, with alias) that x, a
+       name or N::name, names alone; 0 for any other */
+    entity_index placeholder_template_named(SyntaxElement x,
+                                            bool alias = false);
     owned_array<enable_if_term> enable_if_terms;
     owned_array<enable_if_condition> enable_if_chains;
     /* (also: bindings of the caller's, which tell the type apart too) */

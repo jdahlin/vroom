@@ -400,6 +400,25 @@ bool itanium_mangler::template_args_of_written(SyntaxElement id,
                 return false;
             if (expanded)
                 continue;
+            /* a template named alone, N::A ([temp.arg.template]): its
+               <template-template-arg> */
+            qualified_type named_type;
+            fundamental_type keyword_type = fundamental_type::none;
+            if (!type_of_written_operand(a, named_type, keyword_type)) {
+                SyntaxRef ar = a;
+                entity_index named_template{};
+                for (uint32_t i = 0; i < written_count; i++) {
+                    const auto &b =
+                        analysis.written_bindings[written_first + i];
+                    if (b.placeholder && b.cast == ar.index().index())
+                        named_template = b.placeholder;
+                }
+                if (named_template) {
+                    if (!template_template_arg(named_template, 0))
+                        return false;
+                    continue;
+                }
+            }
             if (!type_operand_of_written(a))
                 return false;
             continue;

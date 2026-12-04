@@ -459,7 +459,8 @@ bool semantic_analysis::collect_written_expansion(
    not analyse is left out (the mangler then has no encoding) */
 /* the class template a simple-type-specifier with no template arguments
    names, C or N::C; none for another form */
-entity_index semantic_analysis::placeholder_template_named(SyntaxElement x)
+entity_index semantic_analysis::placeholder_template_named(SyntaxElement x,
+                                                           bool alias)
 {
     lookup_result named;
     if (x.is_token()) {
@@ -485,7 +486,9 @@ entity_index semantic_analysis::placeholder_template_named(SyntaxElement x)
     if (!e)
         e = named.entity;
     template_ref ct = class_template_of(e);
-    if (named.ambiguous || !ct || function_templates[ct].is_alias)
+    if (!ct && alias)
+        ct = alias_template_of(e);
+    if (named.ambiguous || !ct || (!alias && function_templates[ct].is_alias))
         return 0;
     /* (the template's name, not a specialization's) */
     const entity &k = entity_table[e];
@@ -671,6 +674,20 @@ void semantic_analysis::collect_written_casts(
             SyntaxRef ar = x[0];
             b.cast = ar.index().index();
             b.type = qualified_type::make(named, named_cv);
+            found.append(b);
+        }
+    }
+    /* N::A and C<args>::A as a template-argument, A a class or alias
+       template ([temp.arg.template]): the template, for the mangler's
+       <template-template-arg> (cast the type-id's node) */
+    if (x.is(syntax_kind::type_id) && x.size() == 1 &&
+        x[0].is(syntax_kind::type_specifier_seq) && x[0].size() == 1 &&
+        x[0][0].is(syntax_kind::simple_type_specifier)) {
+        if (entity_index ct = placeholder_template_named(x[0][0], true)) {
+            written_binding b;
+            SyntaxRef ar = x;
+            b.cast = ar.index().index();
+            b.placeholder = ct;
             found.append(b);
         }
     }
