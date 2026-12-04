@@ -35,9 +35,7 @@ VPRIV int codegen_symbol_visibility(cc::Context *c, uint32_t s)
     /* (an alias is defined here) */
     if (a && a->alias)
         return c->o->default_visibility;
-    if (!(y->flags &
-          (cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_TENTATIVE)) ||
-        (y->kind == cc::AST_SYMBOL_FUNCTION && !y->body))
+    if (!codegen::symbol_defined_here(y))
         return obj::STV_DEFAULT;
     return c->o->default_visibility;
 }
@@ -58,10 +56,8 @@ VPRIV bool codegen_symbol_needs_got(cc::Context *c, uint32_t ref)
             y->sc != cc::AST_STORAGE_STATIC &&
             (y->kind == cc::AST_SYMBOL_FUNCTION ||
              y->kind == cc::AST_SYMBOL_VARIABLE) &&
-            (!(y->flags &
-               (cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_TENTATIVE)) ||
-             (y->flags & cc::AST_SYMBOL_FLAG_WEAK) ||
-             (y->kind == cc::AST_SYMBOL_FUNCTION && !y->body)))
+            (!codegen::symbol_defined_here(y) ||
+             (y->flags & cc::AST_SYMBOL_FLAG_WEAK)))
             return true; /* may live in a dylib: ld64 relaxes the GOT load when it does not */
         if (!CODEGEN_IS_DARWIN(c) && c->o->pic && y->name &&
             y->sc != cc::AST_STORAGE_STATIC &&
@@ -79,9 +75,7 @@ VPRIV bool codegen_symbol_needs_got(cc::Context *c, uint32_t ref)
                 return true;
             if (a && a->alias)
                 return false; /* an alias or ifunc is defined here */
-            if (!(y->flags & (cc::AST_SYMBOL_FLAG_DEFINED |
-                              cc::AST_SYMBOL_FLAG_TENTATIVE)) ||
-                (y->kind == cc::AST_SYMBOL_FUNCTION && !y->body))
+            if (!codegen::symbol_defined_here(y))
                 return true;
         }
         return (y->flags & cc::AST_SYMBOL_FLAG_WEAK) &&

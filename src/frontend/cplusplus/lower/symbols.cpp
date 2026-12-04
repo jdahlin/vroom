@@ -626,8 +626,11 @@ void c_lowering::symbol_visibility(entity_index e, uint32_t s)
                     .details()
                     .explicitly_instantiated != instantiation_kind::none &&
             attributed_visibility(x.enclosing, true) >= 0;
+        /* [impl.clang]: not an inline gnu_inline function (glibc's
+           <ctype.h> at -O): its symbol is the external definition's */
+        bool gnu_inline = x.gnu_flags & gnu_inline_definition;
         if (inlines_hidden && x.kind == entity_kind::function && x.inline_ &&
-            !x.inline_for_linkage && !explicit_class) {
+            !x.inline_for_linkage && !explicit_class && !gnu_inline) {
             if (!member)
                 v = attributed_visibility(x.enclosing, false);
             if (v < 0)
