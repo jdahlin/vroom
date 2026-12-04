@@ -839,8 +839,7 @@ static void dump_layout_claims(const semantic_analysis &analysis,
            ones (clang's dump sorts them: a primary base declared after
            another base comes first) */
         owned_array<entity_index> bases;
-        for (uint32_t i = 0; i < x.details().base_count; i++) {
-            entity_index e = analysis.class_bases[x.details().first_base + i];
+        for (entity_index e : analysis.bases_of(x)) {
             if (analysis.entity_table[e].virtual_base)
                 continue;
             size_t at_slot = bases.size();

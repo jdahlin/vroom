@@ -2945,9 +2945,9 @@ void semantic_analysis::construction_order(
        most derived class, virtual base classes are initialized" */
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
         order.append(class_virtual_bases[x.details().first_virtual_base + i]);
-    for (uint32_t i = 0; i < x.details().base_count; i++)
-        if (!entity_table[class_bases[x.details().first_base + i]].virtual_base)
-            order.append(class_bases[x.details().first_base + i]);
+    for (entity_index base_index : bases_of(x))
+        if (!entity_table[base_index].virtual_base)
+            order.append(base_index);
     for (entity_index member_index : members_of(x))
         if (!entity_table[member_index].base_subobject)
             order.append(member_index);
@@ -3052,12 +3052,10 @@ void semantic_analysis::subobject_classes(entity_index c,
                                         [x.details().first_virtual_base + i]]
                            .type.unqualified()]
                 .entity);
-    for (uint32_t i = 0; i < x.details().base_count; i++)
-        if (!entity_table[class_bases[x.details().first_base + i]].virtual_base)
+    for (entity_index base : bases_of(x))
+        if (!entity_table[base].virtual_base)
             out.append(
-                type_table[entity_table[class_bases[x.details().first_base + i]]
-                               .type.unqualified()]
-                    .entity);
+                type_table[entity_table[base].type.unqualified()].entity);
     for (entity_index member : members_of(x)) {
         const entity &m = entity_table[member];
         if (m.base_subobject)
@@ -3717,8 +3715,7 @@ analysis_result semantic_analysis::inheriting_using(UsingDeclarator n,
 {
     entity_index c = defining_class;
     entity_index b = 0;
-    for (uint32_t i = 0; i < entity_table[c].details().base_count; i++) {
-        entity_index k = class_bases[entity_table[c].details().first_base + i];
+    for (entity_index k : bases_of(c)) {
         if (entity_table[k].type.unqualified() ==
             entity_table[base].type.unqualified())
             b = k;

@@ -818,13 +818,10 @@ semantic_analysis::lookup_qualified(entity_index scope, uint32_t name,
                     break;
                 }
                 const entity &cx = entity_table[c];
-                for (uint32_t i = 0; i < cx.details().base_count; i++)
+                for (entity_index base : bases_of(cx))
                     work.append(
-                        type_table
-                            [entity_table[class_bases[cx.details().first_base +
-                                                      i]]
-                                 .type.unqualified()]
-                                .entity);
+                        type_table[entity_table[base].type.unqualified()]
+                            .entity);
             }
             if (e) {
                 found_also(r, e, entity_table[e].enclosing);
@@ -965,12 +962,10 @@ bool semantic_analysis::associated_with(qualified_type t,
                 classes.append(x);
             add_namespace(entity_table[x].enclosing);
             const entity &cx = entity_table[x];
-            for (uint32_t i = 0; i < cx.details().base_count; i++)
+            for (entity_index base_index : bases_of(cx))
                 work.append(
-                    type_table
-                        [entity_table[class_bases[cx.details().first_base + i]]
-                             .type.unqualified()]
-                            .entity);
+                    type_table[entity_table[base_index].type.unqualified()]
+                        .entity);
         }
         /* "the class of which it is a member, if any" */
         entity_index outer = entity_table[c].enclosing;

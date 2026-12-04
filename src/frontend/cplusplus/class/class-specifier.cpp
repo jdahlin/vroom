@@ -1766,9 +1766,8 @@ bool semantic_analysis::is_aggregate(entity_index c) const
     if (x.details().base_count &&
         !b.has(language_feature::aggregates_with_bases))
         return false;
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        const entity &b2 =
-            entity_table[class_bases[x.details().first_base + i]];
+    for (entity_index base_index : bases_of(x)) {
+        const entity &b2 = entity_table[base_index];
         if (b2.virtual_base || b2.access)
             return false;
     }
@@ -1867,9 +1866,8 @@ bool semantic_analysis::accessible(entity_index member,
         const entity &c = entity_table[k];
         if (c.kind != entity_kind::class_type)
             break;
-        for (uint32_t i = 0; i < c.details().base_count; i++)
-            if (entity_table[class_bases[c.details().first_base + i]]
-                    .dependent_base)
+        for (entity_index base_index : bases_of(c))
+            if (entity_table[base_index].dependent_base)
                 argument_named = true;
     }
     return false;
@@ -2051,8 +2049,8 @@ bool semantic_analysis::accessible_named_in(entity_index naming,
     if (naming == declared)
         return false;
     const entity &n = entity_table[naming];
-    for (uint32_t i = 0; i < n.details().base_count; i++) {
-        const entity &b = entity_table[class_bases[n.details().first_base + i]];
+    for (entity_index base_index : bases_of(n)) {
+        const entity &b = entity_table[base_index];
         entity_index of = type_table[b.type.unqualified()].entity;
         bool ambiguous = false;
         if (of != declared && !base_step(of, declared, ambiguous))
@@ -2076,8 +2074,8 @@ uint8_t semantic_analysis::access_as_member_of(entity_index naming,
         return access;
     uint8_t best = 3;
     const entity &n = entity_table[naming];
-    for (uint32_t i = 0; i < n.details().base_count; i++) {
-        const entity &b = entity_table[class_bases[n.details().first_base + i]];
+    for (entity_index base_index : bases_of(n)) {
+        const entity &b = entity_table[base_index];
         entity_index of = type_table[b.type.unqualified()].entity;
         bool ambiguous = false;
         if (of != declared && !base_step(of, declared, ambiguous))

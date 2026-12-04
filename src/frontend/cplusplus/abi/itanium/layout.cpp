@@ -220,9 +220,8 @@ class class_layout
         if (empty_class(analysis, of))
             return true;
         const entity &x = table[of];
-        for (uint32_t i = 0; i < x.details().base_count; i++) {
-            const entity &b =
-                table[analysis.class_bases[x.details().first_base + i]];
+        for (entity_index base : analysis.bases_of(x)) {
+            const entity &b = table[base];
             if (b.virtual_base)
                 continue;
             if (has_empty_subobject(class_of_component(analysis, b), false))
@@ -295,9 +294,8 @@ bool class_layout::each_subobject(entity_index of, uint64_t at, bool complete,
     if (!f(of, at))
         return false;
     const entity &x = table[of];
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        const entity &b =
-            table[analysis.class_bases[x.details().first_base + i]];
+    for (entity_index base_index : analysis.bases_of(x)) {
+        const entity &b = table[base_index];
         /* a virtual base is placed by the most derived class (III) */
         if (b.virtual_base)
             continue;
@@ -410,9 +408,8 @@ static uint64_t nonvirtual_size(semantic_analysis &analysis, entity_index of)
     uint64_t end = d.details().data_size;
     if (d.details().virtual_base_count)
         end = d.details().nv_size;
-    for (uint32_t i = 0; i < d.details().base_count; i++) {
-        const entity &b =
-            table[analysis.class_bases[d.details().first_base + i]];
+    for (entity_index base_index : analysis.bases_of(d)) {
+        const entity &b = table[base_index];
         if (b.virtual_base)
             continue;
         entity_index bc = class_of_component(analysis, b);
@@ -659,9 +656,7 @@ const char *class_layout::allocation_of_members()
         if (rule)
             return rule;
     }
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        entity_index specifier =
-            analysis.class_bases[x.details().first_base + i];
+    for (entity_index specifier : analysis.bases_of(x)) {
         entity &b = table[specifier];
         if (b.virtual_base || (dyn && dyn->primary_base == specifier))
             continue;
@@ -726,9 +721,8 @@ void class_layout::indirect_primary_bases(
             claims.append(PrimaryClaim{p, anchor, offset});
     }
     const entity &x = table[of];
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        const entity &b =
-            table[analysis.class_bases[x.details().first_base + i]];
+    for (entity_index base_index : analysis.bases_of(x)) {
+        const entity &b = table[base_index];
         entity_index k = class_of_component(analysis, b);
         if (!b.virtual_base) {
             indirect_primary_bases(k, anchor, offset + b.details().offset,

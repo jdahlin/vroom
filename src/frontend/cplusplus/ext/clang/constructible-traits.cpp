@@ -263,8 +263,8 @@ analysis_result semantic_analysis::aggregate_paren_initialization(
         return analysis_result::well_formed;
     owned_array<entity_index> elements;
     /* [dcl.init.aggr]/2: the direct base classes first, in order */
-    for (uint32_t i = 0; i < x.details().base_count; i++)
-        elements.append(class_bases[x.details().first_base + i]);
+    for (entity_index base_index : bases_of(x))
+        elements.append(base_index);
     for (entity_index e : members_of(x)) {
         const entity &m = entity_table[e];
         if (m.kind != entity_kind::variable || !m.nonstatic_member ||

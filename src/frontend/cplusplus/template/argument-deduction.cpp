@@ -1049,11 +1049,9 @@ int semantic_analysis::deduce_from_base(qualified_type p, qualified_type a,
     int found = 0;
     owned_array<template_argument> result;
     owned_array<bool> result_set;
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        qualified_type b = qualified_type::make(
-            entity_table[class_bases[x.details().first_base + i]]
-                .type.unqualified(),
-            a.cv());
+    for (entity_index base : bases_of(x)) {
+        qualified_type b =
+            qualified_type::make(entity_table[base].type.unqualified(), a.cv());
         /* each attempt, direct or through b's bases, starts from the
            values before it: a failed match may have set some */
         owned_array<template_argument> values;

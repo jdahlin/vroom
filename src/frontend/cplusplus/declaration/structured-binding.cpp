@@ -501,11 +501,9 @@ uint32_t semantic_analysis::binding_member_count(entity_index c) const
         if (binding_data_member(m))
             count++;
     }
-    for (uint32_t i = 0; i < x.details().base_count; i++)
+    for (entity_index base : bases_of(x))
         count += binding_member_count(
-            type_table[entity_table[class_bases[x.details().first_base + i]]
-                           .type.unqualified()]
-                .entity);
+            type_table[entity_table[base].type.unqualified()].entity);
     return count;
 }
 
@@ -537,11 +535,9 @@ analysis_result semantic_analysis::binding_members_class(SyntaxRef n,
         own++;
     }
     entity_index with_members = 0;
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
+    for (entity_index base_index : bases_of(x)) {
         entity_index b =
-            type_table[entity_table[class_bases[x.details().first_base + i]]
-                           .type.unqualified()]
-                .entity;
+            type_table[entity_table[base_index].type.unqualified()].entity;
         if (!binding_member_count(b))
             continue;
         if (own || with_members)

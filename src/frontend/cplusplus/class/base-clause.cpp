@@ -541,10 +541,9 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
                                        "a class marked final shall not be "
                                        "specified as a direct base class",
                                        "class.derived");
-        for (uint32_t k = 0; k < entity_table[c].details().base_count; k++)
-            if (entity_table[class_bases[entity_table[c].details().first_base +
-                                         k]]
-                    .type.unqualified() == bx.type.unqualified())
+        for (entity_index base_index : bases_of(c))
+            if (entity_table[base_index].type.unqualified() ==
+                bx.type.unqualified())
                 return ill_formed_at_token(id,
                                            "a class shall not be specified as "
                                            "a direct base class of a derived "
@@ -585,8 +584,7 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
     owned_array<entity_index> order;
     owned_array<entity_index> direct;
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        entity_index b = class_bases[x.details().first_base + i];
+    for (entity_index b : bases_of(x)) {
         entity_index of = type_table[entity_table[b].type.unqualified()].entity;
         const entity &bx = entity_table[of];
         for (uint32_t k = 0; k < bx.details().virtual_base_count; k++) {
@@ -655,8 +653,7 @@ void semantic_analysis::virtual_bases_in_graph_order(
     entity_index c, owned_array<entity_index> &out) const
 {
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        entity_index b = class_bases[x.details().first_base + i];
+    for (entity_index b : bases_of(x)) {
         entity_index of = type_table[entity_table[b].type.unqualified()].entity;
         if (entity_table[b].virtual_base) {
             bool seen = false;
@@ -675,8 +672,7 @@ uint32_t semantic_analysis::nonvirtual_subobjects(entity_index c,
 {
     const entity &x = entity_table[c];
     uint32_t count = 0;
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        entity_index b = class_bases[x.details().first_base + i];
+    for (entity_index b : bases_of(x)) {
         if (entity_table[b].virtual_base)
             continue;
         entity_index of = type_table[entity_table[b].type.unqualified()].entity;
@@ -751,15 +747,14 @@ bool semantic_analysis::in_dependent_base_only(entity_index c, uint32_t name,
     unknown = false;
     const entity x = entity_table[c];
     bool dependent = false;
-    for (uint32_t k = 0; k < x.details().base_count; k++)
-        if (entity_table[class_bases[x.details().first_base + k]]
-                .dependent_base)
+    for (entity_index base_index : bases_of(x))
+        if (entity_table[base_index].dependent_base)
             dependent = true;
     if (!dependent || entity_table.find(c, name))
         return false;
     bool in_dependent = false, in_other = false;
-    for (uint32_t k = 0; k < x.details().base_count; k++) {
-        const entity &b = entity_table[class_bases[x.details().first_base + k]];
+    for (entity_index base : bases_of(x)) {
+        const entity &b = entity_table[base];
         entity_index of = type_table[b.type.unqualified()].entity;
         bool ambiguous = false;
         entity_index e = class_member_lookup(of, name, ambiguous);
@@ -1028,14 +1023,11 @@ entity_index semantic_analysis::base_member_merge(entity_index c, uint32_t name,
     entity_index found = 0;
     bool found_public = false;
     entity_index found_of = 0;
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
+    for (entity_index base_index : bases_of(x)) {
         entity_index of =
-            type_table[entity_table[class_bases[x.details().first_base + i]]
-                           .type.unqualified()]
-                .entity;
+            type_table[entity_table[base_index].type.unqualified()].entity;
         entity_index one = class_member_lookup(of, name, ambiguous, filter);
-        bool public_base =
-            !entity_table[class_bases[x.details().first_base + i]].access;
+        bool public_base = !entity_table[base_index].access;
         /* [class.pre]/2: a base's injected-class-name is a member of it
            (not of a specialization's here: before '<' it is the
            template's, [temp.local]/1) */
@@ -1344,8 +1336,7 @@ semantic_analysis::direct_base_by_microsoft_extension(entity_index from,
     if (!tokens.files.behavior.microsoft_compatibility)
         return {};
     const entity &x = entity_table[from];
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        entity_index b = class_bases[x.details().first_base + i];
+    for (entity_index b : bases_of(x)) {
         if (type_table[entity_table[b].type.unqualified()].entity != to)
             continue;
         /* (only the ambiguity is overlooked: a public base) */
@@ -1529,8 +1520,7 @@ entity_index semantic_analysis::nonvirtual_step(entity_index c,
                                                 entity_index base) const
 {
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        entity_index b = class_bases[x.details().first_base + i];
+    for (entity_index b : bases_of(x)) {
         if (entity_table[b].virtual_base)
             continue;
         entity_index of = type_table[entity_table[b].type.unqualified()].entity;
@@ -1566,8 +1556,7 @@ bool semantic_analysis::virtual_base_accessible(entity_index c,
 {
     bool inside = current_class() == c || in_friend_of(c);
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        entity_index b = class_bases[x.details().first_base + i];
+    for (entity_index b : bases_of(x)) {
         if (entity_table[b].access && !inside)
             continue;
         entity_index of = type_table[entity_table[b].type.unqualified()].entity;
@@ -1583,8 +1572,7 @@ bool semantic_analysis::virtual_base_accessible(entity_index c,
 bool semantic_analysis::public_path_to(entity_index c, entity_index v) const
 {
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        entity_index b = class_bases[x.details().first_base + i];
+    for (entity_index b : bases_of(x)) {
         if (entity_table[b].access)
             continue;
         entity_index of = type_table[entity_table[b].type.unqualified()].entity;

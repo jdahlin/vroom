@@ -73,8 +73,8 @@ bool semantic_analysis::offsetof_member(entity_index c, uint32_t name,
         return true;
     }
     const entity &x = entity_table[c];
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        const entity &b = entity_table[class_bases[x.details().first_base + i]];
+    for (entity_index base_index : bases_of(x)) {
+        const entity &b = entity_table[base_index];
         const struct type &t = type_table[b.type.unqualified()];
         if (b.virtual_base || t.kind != type_kind::class_type ||
             !offsetof_member(t.entity, name, at + b.details().offset, found,

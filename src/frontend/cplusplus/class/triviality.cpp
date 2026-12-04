@@ -324,8 +324,8 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
         if (!trivial_copy_selected(k, sub_rvalue, sub_const, known))
             return false;
     }
-    for (uint32_t i = 0; i < x.details().base_count; i++) {
-        const entity &b = entity_table[class_bases[x.details().first_base + i]];
+    for (entity_index base_index : bases_of(x)) {
+        const entity &b = entity_table[base_index];
         if (b.virtual_base)
             continue;
         entity_index k = type_table[b.type.unqualified()].entity;

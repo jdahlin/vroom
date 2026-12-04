@@ -6730,8 +6730,7 @@ uint32_t semantic_analysis::empty_base_pointer_tree(qualified_type t,
         if (paths > 1)
             return;
         const entity &k = entity_table[c];
-        for (uint32_t i = 0; i < k.details().base_count; i++) {
-            entity_index b = class_bases[k.details().first_base + i];
+        for (entity_index b : bases_of(k)) {
             entity_index bc =
                 type_table[entity_table[b].type.unqualified()].entity;
             path.append(b);

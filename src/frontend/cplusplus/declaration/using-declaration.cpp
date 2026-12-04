@@ -834,10 +834,8 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                                        "namespace.udecl");
         bool ambiguous = false;
         bool dependent_bases = false;
-        for (uint32_t k = 0; k < entity_table[c].details().base_count; k++)
-            if (entity_table[class_bases[entity_table[c].details().first_base +
-                                         k]]
-                    .dependent_base)
+        for (entity_index base_index : bases_of(c))
+            if (entity_table[base_index].dependent_base)
                 dependent_bases = true;
         if (!base_step(c, q.entity, ambiguous) && !dependent_bases &&
             entity_table[q.entity].kind == entity_kind::class_type &&

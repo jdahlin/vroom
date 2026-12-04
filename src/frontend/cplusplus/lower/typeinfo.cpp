@@ -48,9 +48,8 @@ uint32_t vmi_flags(const semantic_analysis &analysis, entity_index base,
         }
     }
     const entity &x = analysis.entity_table[of];
-    for (uint32_t i = 0; i < x.details().base_count; i++)
-        flags |= vmi_flags(
-            analysis, analysis.class_bases[x.details().first_base + i], seen);
+    for (entity_index base_index : analysis.bases_of(x))
+        flags |= vmi_flags(analysis, base_index, seen);
     return flags;
 }
 } // namespace
@@ -335,10 +334,8 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         } else if (x.details().base_count) {
             seen_bases seen;
             uint32_t vmi = 0;
-            for (uint32_t i = 0; i < x.details().base_count; i++)
-                vmi |= vmi_flags(
-                    analysis, analysis.class_bases[x.details().first_base + i],
-                    seen);
+            for (entity_index base : analysis.bases_of(x))
+                vmi |= vmi_flags(analysis, base, seen);
             integer(
                 2, vmi | (static_cast<uint64_t>(x.details().base_count) << 32));
             for (uint32_t i = 0; i < x.details().base_count; i++) {
