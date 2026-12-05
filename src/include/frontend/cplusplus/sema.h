@@ -3951,6 +3951,18 @@ class semantic_analysis
     owned_array<using_directive_record> using_directives;
     /* ... by their scope */
     mutable record_chains using_directives_by_scope;
+    /* lookup_unqualified's namespaces made visible by the directives of a
+       scope and those they nominate (nominated, appears_in pairs in
+       directive_closure_pool), when that scope is the first with
+       directives: by scope, lookup horizon and number of directives */
+    struct DirectiveClosure {
+        entity_index scope;
+        token_index horizon;
+        uint32_t directives = 0;
+        uint32_t first = 0, count = 0;
+    };
+    mutable DirectiveClosure directive_closures[64];
+    mutable owned_array<entity_index> directive_closure_pool;
     /* [basic.scope.namespace]/1, [namespace.def] */
     analysis_result namespace_definition(SyntaxRef n);
     /* [namespace.udir], [namespace.alias], [namespace.udecl] */
@@ -8050,6 +8062,17 @@ class semantic_analysis
     };
     bool template_parameter_form(SyntaxRef parameter,
                                  template_parameter_parts &out) const;
+    bool template_parameter_form_of(SyntaxRef parameter,
+                                    template_parameter_parts &out) const;
+    /* template_parameter_form's answers by node (the syntax tree does not
+       change under a node): open addressing, node index plus one, 0 empty */
+    struct TemplateParameterForm {
+        uint32_t node = 0;
+        bool well_formed = false;
+        template_parameter_parts parts;
+    };
+    mutable owned_array<TemplateParameterForm> template_parameter_forms;
+    mutable uint32_t template_parameter_forms_used = 0;
     uint32_t parameter_position_named(token_index at, uint32_t first,
                                       uint32_t count) const;
     bool same_dependent_parameter_type(SyntaxRef a, SyntaxRef b, uint32_t first,
