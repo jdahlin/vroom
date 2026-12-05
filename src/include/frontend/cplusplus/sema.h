@@ -8115,6 +8115,13 @@ class semantic_analysis
         }
     };
     dependent_value_range dependent_values_like(uint64_t value, uint32_t name);
+    /* the same with the type too: Q<args>::member's thousands of Qs share
+       one value and name.  An entity's type changes after it is among
+       dependent_values only while its value is 0 (dependent_value_entity),
+       so this is for values other than 0 */
+    record_chains dependent_values_by_type;
+    dependent_value_range dependent_values_typed(uint64_t value, uint32_t name,
+                                                 qualified_type type);
     bool same_dependent_structure(entity_index e, entity_index f) const;
     bool structured_dependent_value(entity_index e);
     bool

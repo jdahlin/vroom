@@ -380,6 +380,28 @@ semantic_analysis::dependent_values_like(uint64_t value, uint32_t name)
             dependent_values_by_key.first(dependent_value_bucket(value, name))};
 }
 
+static size_t dependent_value_typed_bucket(uint64_t value, uint32_t name,
+                                           qualified_type type)
+{
+    uint64_t h = (value ^ (static_cast<uint64_t>(name) << 40) ^ name ^
+                  (static_cast<uint64_t>(type.bits) << 20)) *
+                 0x9E3779B97F4A7C15u;
+    return h >> 48;
+}
+
+semantic_analysis::dependent_value_range
+semantic_analysis::dependent_values_typed(uint64_t value, uint32_t name,
+                                          qualified_type type)
+{
+    dependent_values_by_type.update(dependent_values, [&](entity_index e) {
+        return dependent_value_typed_bucket(
+            entity_table[e].value, entity_table[e].name, entity_table[e].type);
+    });
+    return {dependent_values_by_type, dependent_values,
+            dependent_values_by_type.first(
+                dependent_value_typed_bucket(value, name, type))};
+}
+
 /* what [abi:mangle.template-arg] spells of a value-dependent argument
    (entity_kind::dependent_value): [!] Q<args>::name, Q unqualified as
    written (clang mangles the qualifier as written) */
@@ -801,7 +823,7 @@ entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)
         if (ns_depth > 1)
             value |= static_cast<uint64_t>(ns_depth) << 8;
         value |= static_cast<uint64_t>(alias) << 32;
-        for (entity_index d : dependent_values_like(value, name))
+        for (entity_index d : dependent_values_typed(value, name, type))
             if (entity_table[d].type == type && entity_table[d].name == name &&
                 entity_table[d].value == value &&
                 entity_table[d].enclosing == ns_scope)
@@ -853,7 +875,7 @@ entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)
             written_count++;
         }
     }
-    for (entity_index d : dependent_values_like(value, name))
+    for (entity_index d : dependent_values_typed(value, name, type))
         if (entity_table[d].type == type && entity_table[d].name == name &&
             entity_table[d].value == value &&
             entity_table[d].enclosing == ns_scope &&
