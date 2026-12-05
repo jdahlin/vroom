@@ -20,14 +20,16 @@ static bool is_label(semantic_kind k)
            k == semantic_kind::case_label || k == semantic_kind::default_label;
 }
 
-/* labels, one or more, of a declaration-statement */
+/* labels, one or more, of a declaration-statement (of one declarator or
+   several: `case 1: T a, b;` declares both in the block, [stmt.label]/1) */
 bool c_lowering::labels_declaration(uint32_t item) const
 {
     if (!is_label(node(item).kind))
         return false;
     while (is_label(node(item).kind))
         item = node(item).a;
-    return node(item).kind == semantic_kind::declaration_statement;
+    return node(item).kind == semantic_kind::declaration_statement ||
+           node(item).kind == semantic_kind::declarations;
 }
 
 /* label item on an empty statement */
