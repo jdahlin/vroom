@@ -132,7 +132,7 @@ relative to it); `TODO.md` stays at the top.
   its analysis `sema/CLAUSE/NAME.cpp`; a parser file never includes
   `sema.h` (`bench/cxx-layering.py`, in CI) and asks analysis through a VPRIV
   function in `cplusplus-internal.h`.  The driver compiles
-  C++ through it (`lower/compile.cpp`, `include/frontend/cplusplus/compile.h`;
+  C++ through it (`driver/compile.cpp`: parse, analyse, lower, write; `include/frontend/cplusplus/compile.h`;
   the lowering to C's AST is `lower/`, files by topic sharing `lower-internal.h`):
   what the analysis or lowering does not handle yet
   is an error with the reason.  There are no separate C++ tools: the front
@@ -440,7 +440,7 @@ bench/cxx-spec-conformance.py [-v] [--check|--bless] [PAT]   # vcc against the s
 src/tools/gen-spec-examples.py [--draft D] [--check|--render]   # work/spec/cxx-spec's examples: manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
 bench/cxx-spec-anchors.py --check   # no new analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.]; today's in bench/cxx-spec-anchors.baseline (--bless) (<1 s)
 bench/cxx-layering.py                # no C++ parser file (parser/, lexer/, preprocessor/, intro/) includes sema.h or sema/*.h (<1 s)
-bench/cxx-nullptr.py [--check|--bless]   # nullptr in the C++ front end per file (lower/, containers and the nullptr type excepted) against bench/cxx-nullptr.baseline: none may be added; absence is optional, an empty run checked_span (<1 s)
+bench/cxx-nullptr.py [--check|--bless]   # nullptr in the C++ front end per file (lower/, driver/, containers and the nullptr type excepted) against bench/cxx-nullptr.baseline: none may be added; absence is optional, an empty run checked_span (<1 s)
 bench/cxx-syntax-conformance.py -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (src/tools/gen-syntax-views.py --check: syntax-views.inc current); --suites adds clang's C++ tests (<2 s, ~10 s)
 bench/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/
 bench/vcc-diag.py -j 6             # test/diag: vcc's .stderr snapshots, clang's locations/levels/flags (~2 s)

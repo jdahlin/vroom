@@ -7710,7 +7710,7 @@ class semantic_analysis
     semantic_analysis &lazy() const
     {
         /* const_cast: safe, no semantic_analysis is defined const
-           (lower/compile.cpp makes the only one), so what a const query
+           (driver/compile.cpp makes the only one), so what a const query
            writes through this was never a const object */
         return const_cast<semantic_analysis &>(*this);
     }

@@ -787,7 +787,7 @@ def check_symbols(test, opts, clang, vpp):
     return counts, refuted
 
 
-# the driver's message when lowering has no rule (lower/compile.cpp)
+# the driver's message when lowering has no rule (driver/compile.cpp)
 NOT_LOWERED = re.compile(r'^[^\n]*:\d+:\d+: error: (?:the rules of (\[[^\]]*\]) are not implemented yet|'
                          r'C\+\+ code generation does not handle (.*?) yet)(?:: .*)?$', re.M)
 
