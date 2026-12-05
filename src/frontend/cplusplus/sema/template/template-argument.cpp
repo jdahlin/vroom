@@ -115,10 +115,16 @@ bool semantic_analysis::bound_pack_is_dependent(entity_index e) const
 entity_index
 semantic_analysis::template_name_of_argument(const template_argument &a) const
 {
-    for (const function_template &t : function_templates)
-        if (t.entity == entity_index_in(a.value) &&
-            (t.is_class || t.is_alias) && !t.primary)
+    entity_index e = entity_index_in(a.value);
+    if (!e)
+        return {};
+    for (uint32_t r = template_record(e).number(); r;
+         r = templates_by_entity.after(r)) {
+        const function_template &t =
+            function_templates[template_ref::from_number(r)];
+        if (t.entity == e && (t.is_class || t.is_alias) && !t.primary)
             return t.name;
+    }
     return 0;
 }
 

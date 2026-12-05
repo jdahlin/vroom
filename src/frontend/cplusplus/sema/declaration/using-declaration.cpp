@@ -339,9 +339,13 @@ bool semantic_analysis::no_own_member_templates(entity_index c,
     entity_index held = entity_table[head].details().member_templates;
     if (!held)
         return true;
-    for (const function_template &t : function_templates)
+    const record_chains &chains = held_templates();
+    for (uint32_t i = chains.first(held); i; i = chains.after(i)) {
+        const function_template &t =
+            function_templates[template_ref::from_number(i)];
         if (t.name == held && entity_table[t.entity].enclosing == c)
             return false;
+    }
     return true;
 }
 
