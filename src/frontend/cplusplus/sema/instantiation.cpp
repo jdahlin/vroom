@@ -2062,6 +2062,27 @@ void semantic_analysis::instantiate_pending(bool at_end)
                 progress = true;
                 continue;
             }
+            if (b.c && b.free_function) {
+                if (!entity_table[b.function].member_definition_needed)
+                    continue;
+                postponed_bodies[i].c = {};
+                entity_table[b.function].member_body_deferred = false;
+                instantiation_context context;
+                enter_instantiation(context, b.scope, b.declaration);
+                for (uint32_t k = 0; k < b.parameter_count; k++)
+                    function_parameters.append(
+                        postponed_parameters[b.first_parameter + k]);
+                last_declared = b.function;
+                entity_table[b.function].defined = true;
+                size_t unsupported_before = unsupported.size();
+                analysis_result r = analyse_any_function_body(
+                    b.body, b.body.function_definition().function_body());
+                (void)defer_unsupported_body(b.body, b.function,
+                                             unsupported_before, r);
+                leave_instantiation(context);
+                progress = true;
+                continue;
+            }
             if (b.c && b.member_definition) {
                 if (b.function) {
                     if (!entity_table[b.function].member_definition_needed &&

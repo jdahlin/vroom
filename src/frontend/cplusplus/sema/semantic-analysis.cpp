@@ -506,6 +506,9 @@ analysis_result semantic_analysis::declaration_by_kind(SyntaxRef n)
             /* [dcl.fct]/18: an abbreviated function template */
             if (abbreviated_function(f) && !out_of_class_member(f))
                 return function_template_definition(f, f);
+            /* (a declaration of the translation unit's own, not a
+               template's specialization or member) */
+            function_definition_postponable = true;
             return function_definition(f);
         },
         [&](TemplateDeclaration t) { return template_declaration(t); },

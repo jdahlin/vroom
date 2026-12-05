@@ -3019,6 +3019,10 @@ class semantic_analysis
     bool in_system_header(token_index at) const;
     /* whether the token is in the main source file (not a header) */
     bool in_main_file(token_index at) const;
+    bool postpone_inline_definition(SyntaxRef n, entity_index f);
+    /* the next function_definition is a declaration of the translation
+       unit's own (declaration_by_kind) */
+    bool function_definition_postponable = false;
     analysis_result recoverable_extension_used(diagnostic_id id,
                                                token_index at);
     /* [intro.compliance]: a violation clang diagnoses and recovers from,
@@ -8933,7 +8937,13 @@ class semantic_analysis
         uint32_t member_definition = 0;
         uint32_t instantiation = 0;
         bool implicit = false;
+        /* an inline function of namespace scope, defined (its whole
+           function-definition analysed again) once used */
+        bool free_function = false;
+        /* its parameters (postponed_parameters), from its declarator */
+        uint32_t first_parameter = 0, parameter_count = 0;
     };
+    owned_array<parameter_meaning> postponed_parameters;
     owned_array<postponed_body> postponed_bodies;
     /* postponed_bodies by the entity a use finds them by
        (postponed_body_key): analyse_postponed_body's candidates for a
