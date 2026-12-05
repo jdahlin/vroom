@@ -22,13 +22,13 @@ struct PrintState {
     const uint32_t *names; /* value index -> N of vN (VIR_BLOCK_NONE: none) */
 };
 
-static const char *const target_names[vir::VIR_TARGET_COUNT] = {
+static const char *const target_names[vir::target_count] = {
     "none", "x86_64-linux", "arm64-linux", "arm64-darwin"};
 
-const char *target_name(uint32_t t)
+const char *target_name(vir::Target t)
 {
-    if (t < vir::VIR_TARGET_COUNT) {
-        return vir::target_names[t];
+    if (std::to_underlying(t) < vir::target_count) {
+        return vir::target_names[std::to_underlying(t)];
     } else {
         return "none";
     }

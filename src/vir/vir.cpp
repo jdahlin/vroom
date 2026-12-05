@@ -146,7 +146,7 @@ VPRIV void constant_table_rebuild(vir::Function *f)
 
 /* ---------------- construction ---------------- */
 
-void function_begin(vir::Function *f, uint32_t target, uint32_t sym,
+void function_begin(vir::Function *f, vir::Target target, uint32_t sym,
                     uint32_t fl)
 {
     vir::Context *c = vir::context_get();

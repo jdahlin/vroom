@@ -2774,22 +2774,22 @@ bool parse(vir::Unit *u, const char *src, size_t n, vir::ParseError *err)
     vir::parse_keyword_expect(&p, "target");
     {
         vir::ParseToken *a = vir::parse_token_current(&p), *b = a;
-        uint32_t tg = 0;
+        vir::Target tg = vir::Target::None;
 
         while (b->kind != vir::VIR_PARSE_TOKEN_NL &&
                b->kind != vir::VIR_PARSE_TOKEN_EOF)
             b++;
         if (b == a)
             VIR_PARSE_ERROR(&p, a, "expected a target");
-        for (uint32_t i = 1; i < vir::VIR_TARGET_COUNT; i++) {
-            const char *nm_ = vir::target_name(i);
+        for (uint32_t i = 1; i < vir::target_count; i++) {
+            const char *nm_ = vir::target_name(static_cast<vir::Target>(i));
             size_t l =
                 static_cast<size_t>((b - 1)->string + (b - 1)->len - a->string);
 
             if (strlen(nm_) == l && !memcmp(nm_, a->string, l))
-                tg = i;
+                tg = static_cast<vir::Target>(i);
         }
-        if (!tg)
+        if (tg == vir::Target::None)
             VIR_PARSE_ERROR(
                 &p, a,
                 "unknown target (x86_64-linux, arm64-linux, arm64-darwin)");

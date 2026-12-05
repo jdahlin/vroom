@@ -31,6 +31,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <utility>
 
 #include "common/buffer.h"
 #include "common/span.h"
@@ -337,13 +338,8 @@ enum {
     VIR_FUNCTION_FLAG_EH =
         128 /* has a personality routine (personality): may invoke, have landing pads, resume (8.8) */
 };
-enum {
-    VIR_TARGET_NONE,
-    VIR_TARGET_X86_64_LINUX,
-    VIR_TARGET_A64_LINUX,
-    VIR_TARGET_A64_DARWIN,
-    VIR_TARGET_COUNT
-};
+enum class Target : uint32_t { None, X86_64Linux, A64Linux, A64Darwin };
+inline constexpr uint32_t target_count = 4;
 
 #define VIR_BLOCK_NONE 0xffffffffu
 
@@ -397,8 +393,7 @@ struct Location {
 
 struct Function {
     uint32_t version; /* 1 */
-    uint32_t
-        target; /* VIR_TARGET_X86_64_LINUX, VIR_TARGET_A64_LINUX, VIR_TARGET_A64_DARWIN */
+    vir::Target target;
     uint32_t symbol;    /* the function's symbol (emitter ref) */
     uint32_t signature; /* extra offset of its signature (section 9) */
     uint32_t flags;     /* VF_* */
@@ -685,7 +680,7 @@ bool is_failed(
     void); /* a limit (section 18) was exceeded; cleared by vir_function_begin */
 
 /* ---- construction ---- */
-void function_begin(vir::Function *f, uint32_t target, uint32_t sym,
+void function_begin(vir::Function *f, vir::Target target, uint32_t sym,
                     uint32_t fl);
 uint32_t constant_add(vir::Function *f, uint32_t op, uint32_t ty, uint32_t a,
                       uint32_t b, uint32_t c); /* hash-consed; 0 on failure */
@@ -799,7 +794,8 @@ struct UnitAsm {
     const char **outputs, **inputs, **clobbers;
 };
 struct Unit {
-    uint32_t version, target;
+    uint32_t version;
+    vir::Target target;
     vir::UnitSymbol *symbols;
     uint32_t symbol_count, symbol_capacity;
     vir::UnitSignature *signatures;
@@ -853,7 +849,7 @@ void print_unit(
     common::Buffer *b,
     const vir::Unit
         *u); /* the functions through vir_function_load, one at a time */
-const char *target_name(uint32_t t);
+const char *target_name(vir::Target t);
 void print_signature(
     common::Buffer *b,
     const uint32_t *w); /* `(int, f64, ...) -> int` for the signature words w */

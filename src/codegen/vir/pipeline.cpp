@@ -56,10 +56,12 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
     } else {
         selected = 0;
     }
-    vir::function_begin(f,
-                        CODEGEN_IS_X64(c)      ? vir::VIR_TARGET_X86_64_LINUX
-                        : CODEGEN_IS_DARWIN(c) ? vir::VIR_TARGET_A64_DARWIN
-                                               : vir::VIR_TARGET_A64_LINUX,
+    vir::Target target = vir::Target::A64Linux;
+    if (CODEGEN_IS_X64(c))
+        target = vir::Target::X86_64Linux;
+    else if (CODEGEN_IS_DARWIN(c))
+        target = vir::Target::A64Darwin;
+    vir::function_begin(f, target,
                         CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
                                                e->walk_state->function_symbol),
                         selected);
