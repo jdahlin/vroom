@@ -33,6 +33,26 @@ const declared_names::declaration *
 declared_names::find(scope_index in, uint32_t name, unsigned depth,
                      optional<bool &> concrete) const
 {
+    if (depth == 0)
+        missed_lookup++;
+    uint32_t at = in.index();
+    while (missed.size() <= at)
+        missed.append({});
+    if (missed[at].lookup == missed_lookup && missed[at].depth <= depth)
+        return nullptr;
+    const declaration *d = find_uncached(in, name, depth, concrete);
+    if (!d) {
+        MissedRegion &m = missed[at];
+        if (m.lookup != missed_lookup || depth < m.depth)
+            m = {missed_lookup, depth};
+    }
+    return d;
+}
+
+const declared_names::declaration *
+declared_names::find_uncached(scope_index in, uint32_t name, unsigned depth,
+                              optional<bool &> concrete) const
+{
     const scope &s = scopes[in];
     /* the latest declaration first: a later one of another kind is the one
        in effect ([basic.scope.hiding] is not modelled further) */
