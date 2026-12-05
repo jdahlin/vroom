@@ -287,6 +287,18 @@ analysis_result semantic_analysis::analyse_function_body_of(
             "analysed");
     qualified_type returns =
         type_table[entity_table[f].type.unqualified()].operand;
+    /* [dcl.fct.def.general]/2: "The type of a parameter or the return
+       type for a function definition shall not be a (possibly
+       cv-qualified) class type that is incomplete": a specialization
+       passed or returned by value is instantiated here, even when the body
+       never uses it, since the calling convention needs its layout */
+    auto complete_by_value = [&](qualified_type t) {
+        if (type_table[t.unqualified()].kind == type_kind::class_type)
+            require_complete(t);
+    };
+    complete_by_value(returns);
+    for (const parameter_meaning &parameter : function_parameters)
+        complete_by_value(parameter.type);
     function_state.active = true;
     function_state.returns = returns;
     function_state.returns_argument_dependent = argument_named;
