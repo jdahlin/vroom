@@ -67,6 +67,7 @@ compile_behavior(const cplusplus_compile_options *o, const cc::Options *co)
     }
     if (co->target == pp::PP_WIN64 || PP_IS_WASM(co->target))
         b.claims_preserve_most = false;
+    b.inline_under_explicit_declaration = co->opt > 0;
     return b;
 }
 

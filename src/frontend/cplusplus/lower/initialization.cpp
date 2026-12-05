@@ -227,6 +227,10 @@ uint32_t c_lowering::zero_in_place(const semantic_node &x,
                                    qualified_type object_type, uint32_t object,
                                    cc::ast_qualified_type t)
 {
+    /* [intro.object]/8: an empty class's byte may be another object's (a
+       DenseSetPair's key behind its empty base); zeroing it stores nothing */
+    if (empty_object(object_type))
+        return cast(object, void_type, cc::AST_CAST_VOID);
     cc::ast_qualified_type v = pointer_to(void_type);
     cc::ast_qualified_type size_type =
         cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_LONG);
@@ -664,9 +668,36 @@ bool c_lowering::take_extended(const semantic_node &n)
 const semantic_node *c_lowering::bound_temporary(uint32_t reference) const
 {
     const semantic_node *root = &node(node(reference).a);
-    while (root->kind == semantic_kind::member && !is_glvalue(node(root->a)))
-        root = &node(root->a);
-    return root;
+    bool through_base = false;
+    for (;;) {
+        /* a member of a class prvalue, or of such a member (an xvalue,
+           [expr.ref]/6.2): a subobject of the temporary */
+        if (root->kind == semantic_kind::member &&
+            (!is_glvalue(node(root->a)) ||
+             node(root->a).kind == semantic_kind::member)) {
+            root = &node(root->a);
+            continue;
+        }
+        if (root->kind != semantic_kind::indirection)
+            return root;
+        const semantic_node &operand = node(root->a);
+        /* [dcl.init.ref]/5.3: a base class subobject of the temporary,
+           *(Base *)&temporary, through each base on the way: the temporary
+           is what lives on */
+        if (operand.kind == semantic_kind::conversion &&
+            static_cast<conversion_kind>(operand.op) ==
+                conversion_kind::derived_to_base &&
+            node(operand.a).kind == semantic_kind::address) {
+            root = &node(node(operand.a).a);
+            through_base = true;
+            continue;
+        }
+        /* the temporary a class prvalue is materialized into */
+        if (through_base && !is_glvalue(operand) &&
+            record(operand.type).kind == type_kind::class_type)
+            return &operand;
+        return root;
+    }
 }
 
 /* [class.temporary]/6: a temporary bound to a reference member in an

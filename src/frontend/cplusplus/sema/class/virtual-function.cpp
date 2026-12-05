@@ -866,7 +866,9 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
             n, "class.mi",
             "a virtual override in a secondary virtual table that is ambiguous "
             "or adjusted across a virtual base");
-    if (destructor && entity_table[destructor].virtual_) {
+    /* (a deleted destructor is never defined: no deleting destructor) */
+    if (destructor && entity_table[destructor].virtual_ &&
+        !entity_table[destructor].deleted) {
         /* [class.dtor]/12: "At the point of definition of a virtual
            destructor (including an implicit definition), the non-array
            deallocation function is determined as if for the expression

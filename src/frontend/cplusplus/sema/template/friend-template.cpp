@@ -211,10 +211,10 @@ analysis_result semantic_analysis::qualified_friend_class_template(
                 n, "temp.friend",
                 "a friend template with a decltype nested-name-specifier");
     VTRY_VALUE(ns, nested_name_specifier(elaborated[1].index()));
+    /* (entity 0 is the global namespace: friend struct ::C) */
     entity_index scope = ns.entity;
-    if (!scope || ns.dependent ||
-        (!is_namespace(scope) &&
-         entity_table[scope].kind != entity_kind::class_type))
+    if (ns.dependent || (!is_namespace(scope) &&
+                         entity_table[scope].kind != entity_kind::class_type))
         return not_supported_because(n, "temp.friend",
                                      "a qualified friend class template in a "
                                      "dependent or unknown scope");

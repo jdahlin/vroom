@@ -2049,6 +2049,31 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
     }
     case vir::VIR_OP_VICMP: {
         int cc = i->flags & 15;
+        if (cc >= 6) {
+            /* ult ule ugt uge: slt sle sgt sge of the operands with their
+               sign bits flipped (SSE2 has no unsigned compare) */
+            int signed_cc = cc - 4;
+            bool swapped = signed_cc == 2 || signed_cc == 5;
+            bool inverted = signed_cc == 3 || signed_cc == 5;
+            char text[400];
+            snprintf(text, sizeof text,
+                     "\tpcmpeqd %%xmm15, %%xmm15\n\tpslld $31, %%xmm15\n"
+                     "\tmovaps %%xmm%d, %%xmm14\n\tpxor %%xmm15, %%xmm14\n"
+                     "\tpxor %%xmm%d, %%xmm15\n",
+                     a - XMM0, c - XMM0);
+            x64_vir_text_append(L, text);
+            /* xmm14: a', xmm15: c' */
+            if (swapped)
+                x64_vir_text_append(L, "\tpcmpgtd %xmm14, %xmm15\n"
+                                       "\tmovaps %xmm15, %xmm14\n");
+            else
+                x64_vir_text_append(L, "\tpcmpgtd %xmm15, %xmm14\n");
+            if (inverted)
+                x64_vir_text_append(
+                    L, "\tpcmpeqd %xmm15, %xmm15\n\tpxor %xmm15, %xmm14\n");
+            x64_mov(e, d, XMM0 + 14);
+            return;
+        }
         bool swap = cc == 2 || cc == 5, invert = cc == 1 || cc == 3 || cc == 5;
         char text[260];
         const char *selected_16;

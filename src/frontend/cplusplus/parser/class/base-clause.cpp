@@ -117,12 +117,35 @@ void parser::add_argument_bases(scope_index derived, token_index first,
        searched as an unqualified one is */
     scope_index qualifier = {};
     bool qualified = false;
+    /* only the base's own arguments: a class named inside one of them
+       (Decl in Checker<check::ASTDecl<Decl>>) is no base of the
+       specialization, whose bases are its arguments at most (a pack
+       expansion of its parameters: class Checker : CHECKs...) */
+    int depth = 0;
+    /* the deepest argument list searched: an argument that is itself a
+       specialization of a template with a base the parser cannot resolve
+       (StateWrapper<BooleanState, AbstractAttribute>, whose bases are its
+       parameters, as IRAttribute<K, StateWrapper<...>, AANoUnwind>'s base)
+       has its own arguments searched as well */
+    int searched = 1;
     for (position = first; position < end; position++) {
         if (at(preprocessing_op_or_punc::LESS)) {
             arguments = true;
             qualified = false;
+            depth++;
+            continue;
         }
-        if (!arguments)
+        if (at(preprocessing_op_or_punc::GREATER) ||
+            at(preprocessing_op_or_punc::GREATER_GREATER)) {
+            if (at(preprocessing_op_or_punc::GREATER))
+                depth--;
+            else
+                depth -= 2;
+            if (searched > depth && depth >= 1)
+                searched = depth;
+            continue;
+        }
+        if (!arguments || depth < 1 || depth > searched)
             continue;
         if (at(preprocessing_op_or_punc::COLON_COLON) && !qualified)
             qualifier = {};
@@ -150,8 +173,13 @@ void parser::add_argument_bases(scope_index derived, token_index first,
         qualified = false;
         if ((kind == name_kind::type_name ||
              kind == name_kind::template_name) &&
-            found && names.kind_of(found) == scope_kind::class_)
+            found && names.kind_of(found) == scope_kind::class_) {
             names.add_base(derived, found, concrete);
+            if (kind == name_kind::template_name && depth == searched &&
+                at(preprocessing_op_or_punc::LESS, 1) &&
+                names.has_unresolved_base(found))
+                searched = depth + 1;
+        }
     }
     position = end;
 }

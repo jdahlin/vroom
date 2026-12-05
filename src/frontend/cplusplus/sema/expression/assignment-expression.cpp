@@ -150,6 +150,11 @@ analysis_result semantic_analysis::assignment_of(
     bool handled = false;
     r = binary_operator_function(n, at, op, left_syntax, left, right_syntax,
                                  right, handled, m);
+    if (r == analysis_result::well_formed && handled &&
+        semantics[m.node].kind == semantic_kind::call)
+        /* [over.match.oper]/2: the operands sequenced as the built-in
+           operator's, the right one first ([expr.ass]/1) */
+        semantics[m.node].d = 1;
     if (r != analysis_result::well_formed || handled)
         return r;
     /* [ext:clang_atomic] an atomic object is assigned a value of its value

@@ -323,6 +323,12 @@ bool semantic_analysis::aggregate_value_stored(entity_index c,
                                                uint32_t value) const
 {
     const semantic_node &n = semantics[value];
+    /* [class.base.init]/9.1: a constructor call initializes the member
+       itself, never a copy of it, also when the copy is trivial (LLVM's
+       CommandLineCommonOptions: OptionCategory's constructor registers
+       `this`, which a temporary left on the stack) */
+    if (n.kind == semantic_kind::construct)
+        return false;
     if (n.kind != semantic_kind::initializer_list &&
         n.kind != semantic_kind::zero) {
         /* [dcl.init]/17.6.1: a prvalue of the class itself (a call's
@@ -1389,7 +1395,13 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
             n, "dcl.fct.def.default",
             "a defaulted operator that is no copy or move assignment "
             "(a comparison operator, [class.compare.default])");
-    if (!m.has_id || m.qualifier || function_qualified() || m.aligned ||
+    /* [dcl.fct.def.default]/2: "T1 and T2 may have differing
+       ref-qualifiers" (X& operator=(const X&) & = default, clang's
+       APSIntPtr); the class keeps the implicit one's unqualified type, so
+       an assignment to an rvalue is not diagnosed, and one beside another
+       user-declared assignment is refused (class_definition) */
+    if (!m.has_id || m.qualifier || function_cv ||
+        function_ref == RefQualifier::rvalue || m.aligned ||
         !m.operator_function ||
         m.implemented != preprocessing_op_or_punc::EQUAL)
         return not_supported_because(
@@ -1457,6 +1469,8 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
             n, "class.mem",
             "a defaulted assignment beside another declaration of that "
             "assignment, or with unknown lookup");
+    if (function_ref == RefQualifier::lvalue)
+        entity_table[c].defaulted_assignment_ref_qualified = true;
     if (move) {
         entity_table[c].defaulted_move_assignment = true;
         entity_table[c].set(&entity_details::defaulted_move_access, access);
@@ -1693,6 +1707,13 @@ analysis_result semantic_analysis::construct(
         arguments.size() == 1 &&
         type_table[arguments[0].type.unqualified()].kind == type_kind::none &&
         !is_aggregate(c);
+    /* [over.ics.rank]/3.2.3: an rvalue binds a constructor template's
+       forwarding reference better than the deleted X(const X&), which then
+       loses (clang's OMPDeclarativeDirective<Decl> moved as a base) */
+    if (arguments.size() == 1 &&
+        arguments[0].category != value_category::lvalue &&
+        has_user_constructor_template(c))
+        moved = true;
     if (!arguments.empty() && x.implicit_copy_deleted && !moved && !listed &&
         !x.defaulted_move_constructor &&
         copy_argument_candidate(c, arguments)) {
@@ -2431,15 +2452,15 @@ analysis_result semantic_analysis::ctor_initializer(
                 if (!braced && written.list &&
                     written.list.is(syntax_kind::braced_init_list)) {
                     bool use_list = is_aggregate(record.entity);
-                    if (!use_list) {
+                    /* (a constructor template may take the list too) */
+                    if (!use_list && !entity_table[record.entity]
+                                          .details()
+                                          .constructor_templates) {
                         /* m({a, b}) where the class has no 1-parameter
                            non-copy/move constructor initializes via its
                            implicit copy/move constructor from {a, b} */
                         use_list = true;
-                        for (entity_index cf :
-                             overloads_of(entity_table[record.entity]
-                                              .details()
-                                              .first_constructor)) {
+                        for (entity_index cf : constructors_of(record.entity)) {
                             if (entity_table[cf].implicit)
                                 continue;
                             uint32_t np =
@@ -2689,6 +2710,20 @@ analysis_result semantic_analysis::ctor_initializer(
                    analysed */
                     expression_meaning source;
                     VTRY(read, expression(init, source));
+                    /* (of a class derived from the base: its base class
+                       subobject, [over.match.ctor] picking the implicit
+                       copy constructor, [conv.ptr]/3 (CodeGenFunction's
+                       CodeGenTypeCache(cgm), cgm a CodeGenModule)) */
+                    if (record.kind == type_kind::class_type &&
+                        source.category != value_category::prvalue &&
+                        source.type.unqualified() != type.unqualified() &&
+                        type_table[source.type.unqualified()].kind ==
+                            type_kind::class_type &&
+                        derived_from(
+                            type_table[source.type.unqualified()].entity,
+                            record.entity))
+                        VTRY_SET(read, to_base(first_token(init), record.entity,
+                                               source));
                     const entity &base = entity_table[record.entity];
                     if (record.kind != type_kind::class_type ||
                         source.type.unqualified() != type.unqualified() ||
@@ -3026,6 +3061,21 @@ semantic_analysis::array_element_at_index(token_index at, uint32_t array,
     result.node = expression_node(semantic_kind::subscript, result, at,
                                   pointer.node, index.node);
     return result;
+}
+
+bool semantic_analysis::flattened_array(qualified_type type, uint64_t &count,
+                                        qualified_type &element) const
+{
+    count = 1;
+    element = type;
+    while (type_table[element.unqualified()].kind == type_kind::array) {
+        const struct type &r = type_table[element.unqualified()];
+        if (!r.bound_known || !r.bound)
+            return false;
+        count *= r.bound;
+        element = r.operand;
+    }
+    return element != type;
 }
 
 uint32_t semantic_analysis::array_loop_statement(token_index at, uint64_t count,
@@ -3603,6 +3653,33 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                 type_kind::rvalue_reference)
             copy_deleted = true;
     }
+    /* [class.copy.ctor]/10.2: "a potentially constructed subobject type
+       M ... that cannot be copied/moved because overload resolution ...
+       results in ... a function that is deleted": a subobject whose
+       implicit copy constructor is deleted, or whose only copy constructor
+       is a deleted X(const X&) (clang's OMPDeclarativeDirective<Decl>,
+       whose forwarding constructor template loses to it) */
+    for (entity_index k : classes) {
+        bool deleted_copy = entity_table[k].implicit_copy_deleted;
+        bool live_copy = false;
+        for (entity_index f = entity_table[k].details().first_constructor; f;
+             f = entity_table[f].details().next_constructor) {
+            if (!copy_or_move_constructor(k, f))
+                continue;
+            const struct type &p = type_table
+                [type_table.parameters(entity_table[f].type.unqualified())[0]
+                     .unqualified()];
+            if (p.kind != type_kind::lvalue_reference)
+                continue;
+            if (entity_table[f].deleted)
+                deleted_copy = true;
+            else
+                live_copy = true;
+        }
+        if (deleted_copy && !live_copy && !user_copy && !declares_copy &&
+            !entity_table[c].defaulted_copy_constructor)
+            copy_deleted = true;
+    }
     /* [class.copy.ctor]/7: "If the class definition declares a move
        constructor or move assignment operator, the implicitly declared copy
        constructor is defined as deleted": a written move assignment too */
@@ -3882,6 +3959,14 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
                   entity_table[k].details().first_default);
             f.set(&entity_details::default_arguments,
                   entity_table[k].details().default_arguments);
+            /* (a nested class's base may be a member class whose
+               defaults wait for the enclosing class's end) */
+            if (!is_namespace(entity_table[c].enclosing)) {
+                InheritedDefaults later;
+                later.inherited = e;
+                later.base = k;
+                inherited_defaults.append(later);
+            }
             entity_index last = entity_table[c].details().first_constructor;
             if (!last) {
                 entity_table[c].set(&entity_details::first_constructor, e);
@@ -4353,15 +4438,11 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
         VTRY_SET(r, subobject(at, e, object));
         qualified_type type = entity_table[e].type;
         const struct type &record = type_table[type.unqualified()];
-        if (record.kind == type_kind::array && record.bound_known &&
-            record.bound > 0 &&
-            type_table[record.operand.unqualified()].kind ==
-                type_kind::class_type &&
-            !copies_bytes(type_table[record.operand.unqualified()].entity)) {
-            /* (read before the pointer types add types, which may move
-               record) */
-            uint64_t bound = record.bound;
-            qualified_type et = record.operand;
+        uint64_t elements = 0;
+        qualified_type et;
+        if (flattened_array(type, elements, et) &&
+            type_table[et.unqualified()].kind == type_kind::class_type &&
+            !copies_bytes(type_table[et.unqualified()].entity)) {
             qualified_type from_et = qualified_type::make(
                 et.unqualified(), et.cv() | from.type.cv());
             /* [class.copy.ctor]/14: "if the member is an array, each
@@ -4390,7 +4471,8 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
             else
                 element = statement_node(semantic_kind::expression_statement,
                                          at, element);
-            statements.append(array_loop_statement(at, bound, false, element));
+            statements.append(
+                array_loop_statement(at, elements, false, element));
             continue;
         }
         if (record.kind == type_kind::class_type &&

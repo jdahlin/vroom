@@ -1265,6 +1265,14 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
                StringLiteral x = Name;) */
             if (lone_argument)
                 made = true;
+            /* (a prvalue of a complete specialization in a specialization's
+               body, a call's result: ArrayRef x = f(); in a member of a
+               class template's specialization) */
+            if (!made && function_state.active && instantiation_depth &&
+                arguments[0].category == value_category::prvalue &&
+                entity_table[argument.entity].defined &&
+                !depends_on_template_parameter(arguments[0].type))
+                made = true;
             /* (an object of a specialization, in a function that is no
                template's: the class is the argument's whatever names it, a
                variable, a member, a call's result) */
@@ -3069,6 +3077,14 @@ analysis_result semantic_analysis::template_call(
     owned_array<qualified_type> types;
     /* (arguments analysed already: a pack expansion's, call) */
     bool given = !early.empty();
+    /* (a braced-init-list argument-dependent lookup passed over: its
+       elements, for a parameter std::initializer_list<T>, as below) */
+    if (given && early.size() == arguments.size())
+        for (size_t i = 0; i < arguments.size(); i++)
+            if (arguments[i].is(syntax_kind::braced_init_list) &&
+                !early[i].braced_known && !early[i].node) {
+                VTRY(r, braced_deduction_elements(arguments[i], early[i]));
+            }
     for (const expression_meaning &e : early) {
         if (e.overload_name)
             return not_supported_because(n, "temp.deduct.call",
@@ -3106,8 +3122,13 @@ analysis_result semantic_analysis::template_call(
         size_t uses_before = name_uses.size();
         VTRY(r, passed_expression(a, e));
         /* (a function's name whose other declarations analysis did not
-           follow may be such a set too) */
-        if (e.entity && entity_table[e.entity].kind == entity_kind::function &&
+           follow may be such a set too; a cast has chosen one already:
+           static_cast<F &>(f), clang's SPECIFIC_MATCHER_OVERLOAD) */
+        bool names = a.is_token() || a.is(syntax_kind::qualified_id,
+                                          syntax_kind::unqualified_id,
+                                          syntax_kind::unary_expression);
+        if (names && e.entity &&
+            entity_table[e.entity].kind == entity_kind::function &&
             entity_table[e.entity].details().next_overload) {
             name_uses.resize(uses_before);
             return not_supported_because(
@@ -3330,7 +3351,13 @@ analysis_result semantic_analysis::template_call(
                 "a call where deduction left no candidate template");
         }
         optional<const owned_array<SyntaxElement> &> call_written;
-        if (!given && arguments.size() == early.size())
+        /* (given by argument-dependent lookup, one for each written
+           argument, no pack expansion: as written too) */
+        bool one_each = arguments.size() == early.size();
+        for (SyntaxElement a : arguments)
+            if (a.is(preprocessing_op_or_punc::ELLIPSIS))
+                one_each = false;
+        if (one_each)
             call_written = arguments;
         size_t chosen = 0;
         VTRY(r, best_viable_function(n, candidates, none_value, early, chosen,

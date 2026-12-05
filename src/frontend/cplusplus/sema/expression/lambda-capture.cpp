@@ -140,6 +140,23 @@ qualified_type semantic_analysis::enclosing_capture_type(entity_index e,
            function nested in that body, a member function of a local
            class, whose block scope is no enclosing scope of this lambda's
            ([basic.scope.block]) */
+        /* [expr.prim.lambda.capture]/6: an init-capture of this lambda
+           names its member, const in a lambda that is not mutable (an
+           inner [&] lambda's reference to it is to that const member) */
+        size_t own_last = end;
+        if (k + 1 < count)
+            own_last = lambdas[k + 1].first_capture;
+        bool init_captured = false;
+        for (size_t i = l.first_capture; i < own_last; i++)
+            if (lambda_captures[i].variable == e &&
+                lambda_captures[i].init_capture &&
+                !lambda_captures[i].by_reference)
+                init_captured = true;
+        if (init_captured) {
+            if (!l.mutable_)
+                return qualified_type::make(t.unqualified(), t.cv() | cv_const);
+            break;
+        }
         bool declared_inside = false;
         for (entity_index s = owner; s; s = entity_table[s].enclosing)
             if (s == l.closure)
@@ -981,6 +998,36 @@ analysis_result semantic_analysis::implicit_captures(
                 member_template =
                     mt && entity_table[function_templates[mt].entity]
                               .nonstatic_member;
+            }
+            /* [temp.variadic]/5: a function parameter pack of the
+               enclosing specialization (m(in...)): each element is
+               captured, as a capture in... would ([expr.prim.lambda.capture]/17) */
+            if (!member_template && !e && !found.ambiguous) {
+                entity_index pack = find_pack(name);
+                if (pack && !entity_table[pack].nonstatic_member) {
+                    uint32_t pack_first =
+                        static_cast<uint32_t>(entity_table[pack].value);
+                    for (uint32_t i = 0; i < entity_table[pack].member_count;
+                         i++) {
+                        entity_index element = pack_elements[pack_first + i];
+                        const entity &y = entity_table[element];
+                        if (y.kind != entity_kind::variable || !y.automatic)
+                            continue;
+                        bool held = false;
+                        for (size_t k = l.first_capture;
+                             k < lambda_captures.size(); k++)
+                            held = held ||
+                                   (lambda_captures[k].variable == element &&
+                                    !lambda_captures[k].init_capture);
+                        if (held)
+                            continue;
+                        VTRY(r,
+                             variable_capture(n, l, element, t,
+                                              l.default_capture ==
+                                                  capture_default::reference));
+                    }
+                    continue;
+                }
             }
             if (!member_template && (found.ambiguous || found.unknown || !e))
                 continue;

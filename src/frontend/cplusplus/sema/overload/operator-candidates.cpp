@@ -325,6 +325,31 @@ bool semantic_analysis::converts_to_vectors_only(qualified_type object)
     return vector;
 }
 
+/* whether no non-explicit conversion function of object's class (and no
+   template) yields an arithmetic or enumeration type */
+bool semantic_analysis::converts_to_no_arithmetic(qualified_type object)
+{
+    const struct type &o = type_table[object.unqualified()];
+    if (o.kind != type_kind::class_type || !o.entity ||
+        entity_table[o.entity].kind != entity_kind::class_type ||
+        !entity_table[o.entity].details().size)
+        return false;
+    owned_array<entity_index> functions, templates;
+    if (!visible_conversion_functions(o.entity, functions, templates) ||
+        !templates.empty())
+        return false;
+    for (entity_index f : functions) {
+        if (entity_table[f].explicit_)
+            continue;
+        type_kind k =
+            type_table[conversion_function_result(f).type.unqualified()].kind;
+        if (k != type_kind::pointer && k != type_kind::pointer_to_member &&
+            k != type_kind::class_type)
+            return false;
+    }
+    return true;
+}
+
 bool semantic_analysis::subscript_has_no_builtin(qualified_type object,
                                                  qualified_type index)
 {
@@ -2132,6 +2157,23 @@ analysis_result semantic_analysis::overloaded_operator(
             !arguments.empty() &&
             type_table[arguments[0].type.unqualified()].kind ==
                 type_kind::class_type)
+            beats_builtin = true;
+        /* [over.built]/13, /17, /18: the built-in *, /, %, <<, >>, &, ^
+           and | take arithmetic or integral operands; an operand of a
+           class whose conversion functions yield only pointers or classes
+           matches none (clang's StreamingDiagnostic << CanonicalDeclPtr,
+           operator bool beside operator FunctionDecl *) */
+        if (!beats_builtin && arguments.size() == 2 && !unary_prefix &&
+            (op == preprocessing_op_or_punc::STAR ||
+             op == preprocessing_op_or_punc::SLASH ||
+             op == preprocessing_op_or_punc::PERCENT ||
+             op == preprocessing_op_or_punc::LESS_LESS ||
+             op == preprocessing_op_or_punc::GREATER_GREATER ||
+             op == preprocessing_op_or_punc::AMPERSAND ||
+             op == preprocessing_op_or_punc::CARET ||
+             op == preprocessing_op_or_punc::BAR) &&
+            (converts_to_no_arithmetic(referenced_type(arguments[0].type)) ||
+             converts_to_no_arithmetic(referenced_type(arguments[1].type))))
             beats_builtin = true;
         if (!beats_builtin)
             return not_supported_because(n, "over.built",

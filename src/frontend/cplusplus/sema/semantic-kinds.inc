@@ -58,7 +58,9 @@ SEMANTIC_KIND(comma)
    for a non-static member function, the object's address, its
    implicit object argument ([over.match.funcs]/4: `this`), else 0;
    c: 1 for a virtual call ([class.virtual]/16: the final overrider in
-   the object's dynamic type, through its virtual table) */
+   the object's dynamic type, through its virtual table); d: 1 for an
+   assignment operator's call in operator notation, whose right operand
+   is evaluated before the left ([expr.ass]/1, [over.match.oper]/2) */
 SEMANTIC_KIND(call)
 /* a: the pointer prvalue, b: the integer prvalue (E1[E2] with the
    operands in that order) */

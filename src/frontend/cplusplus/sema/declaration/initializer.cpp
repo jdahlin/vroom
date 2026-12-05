@@ -1095,6 +1095,17 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
                     "a conversion function in this copy-initialization");
             VTRY_VALUE(converted,
                        conversion_function_call(at, m, unqualified, direct));
+            /* [over.match.copy]/1.2: a conversion function yielding
+               "cv2 T or a class derived from T" (a reference to one): its
+               result's T subobject initializes the object (APSIntPtr's
+               operator const APSInt & for an APInt) */
+            const struct type &yielded = type_table[m.type.unqualified()];
+            if (converted && m.type.unqualified() != type.unqualified() &&
+                m.category != value_category::prvalue &&
+                yielded.kind == type_kind::class_type &&
+                derived_from(yielded.entity, target.entity)) {
+                VTRY(b, to_base(first_token(at), target.entity, m));
+            }
             if (!converted || m.type.unqualified() != type.unqualified())
                 return not_supported_because(
                     at, "over.match.copy",
@@ -2370,7 +2381,12 @@ analysis_result semantic_analysis::constructor_list_initialization(
     owned_array<expression_meaning> arguments;
     for (size_t i = 0; i < clauses.size(); i++) {
         expression_meaning e;
-        if (!clauses[i].is(syntax_kind::braced_init_list)) {
+        /* [over.over]/1: an overload set's name stays the set, which each
+           constructor's parameter resolves (construct, as for C(...)) */
+        bool expands = clause_packs && i < clause_packs->size() &&
+                       (*clause_packs)[i] != no_expansion;
+        if (!clauses[i].is(syntax_kind::braced_init_list) &&
+            (expands || !overload_set_operand(clauses[i], e))) {
             VTRY(r, clause_expression(clauses, i, e));
         }
         arguments.append(e);
@@ -3064,9 +3080,14 @@ analysis_result semantic_analysis::omitted_element_value(
              destroys(member.entity)) &&
             !aggregate_value_stored(member.entity, made) &&
             !aggregate_built_in_place(made) &&
-            (!made || semantics[made].kind != semantic_kind::construct))
+            (!made || semantics[made].kind != semantic_kind::construct) &&
+            !(made && semantics[made].kind == semantic_kind::call &&
+              semantics[made].category == value_category::prvalue &&
+              semantics[made].type.unqualified() ==
+                  entity_table[member.entity].type.unqualified()))
             /* a class with constructors initialized in place by something
-               other than a constructor call: not analysed */
+               other than a constructor call or ([dcl.init]/17.6.1) a call
+               whose prvalue result is the member: not analysed */
             return not_supported_because(
                 list, "dcl.init.aggr",
                 "a class member default that needs construction in place");

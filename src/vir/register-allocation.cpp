@@ -2809,6 +2809,20 @@ static void alloc_spill_slots_share(vir::Allocator *a)
                 continue;
             d &= ~VIR_LOCATION_SLOT;
             vir::alloc_slot_meet_live(a, &x, d);
+            /* and the arguments the edge passes, read where they are (an
+             * argument already in its parameter's slot is moved by no
+             * edge move), and the successor's parameters */
+            const vir::Block *from = &f->blocks[ed->from];
+            if (from->insn_count)
+                vir::alloc_slot_uses(a, &x, from->first + from->insn_count - 1,
+                                     nullptr, d);
+            if (ed->to < nb) {
+                const vir::Block *t = &f->blocks[ed->to];
+                for (uint32_t r = t->first; r < t->first + t->parameter_count;
+                     r++)
+                    if (x.key[r] != VIR_BLOCK_NONE)
+                        vir::alloc_slot_meet(&x, d, ax.slot[r]);
+            }
             for (uint32_t o = ed->first; o < ed->first + ed->count; o++) {
                 if (o == m)
                     continue;

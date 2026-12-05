@@ -208,6 +208,9 @@ static const gnu_attribute_rule gnu_attribute_rules[] = {
        shown as by a debugger" (LLVM's bit-fields of enum or bool): debug
        information only, nothing for analysis */
     {"preferred_type", {}},
+    /* [ext.clang] "uninitialized": a local variable left out of
+       -ftrivial-auto-var-init, which vcc does not do: nothing to leave */
+    {"uninitialized", {}},
     {"min_vector_width", {}},
     {"target", {}},
     {"may_alias", {}},

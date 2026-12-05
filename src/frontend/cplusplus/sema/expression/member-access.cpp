@@ -695,6 +695,10 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
             declarator_meaning function_name;
             VTRY(r, operator_function_id(function, function_name));
             name = function_name.id;
+        } else if (rhs.is(syntax_kind::conversion_function_id)) {
+            /* [class.conv.fct]/1: E1.B::operator T */
+            VTRY(r, conversion_type(rhs, conversion_target));
+            conversion_id = true;
         } else {
             return not_supported_because(
                 n, "expr.ref",
@@ -832,6 +836,12 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
                           "class",
                           "expr.ref");
     if (conversion_id) {
+        entity_index written_class;
+        if (qual_class && qual_class != c) {
+            VTRY(br, to_base(n[2].first_token(), qual_class, m, true, true));
+        }
+        if (qual_class)
+            written_class = c;
         bool ambiguous = false, unknown = false;
         entity_index f = conversion_function_for(m, conversion_target, true,
                                                  ambiguous, unknown);
@@ -842,7 +852,7 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
                                          "a conversion function name with no "
                                          "single exactly matching function");
         VTRY_SET(r, need_specialization_definition(n, f));
-        return member_access(n[2].first_token(), f, m);
+        return member_access(n[2].first_token(), f, m, written_class);
     }
     entity_index lookup_class = c;
     if (qual_class) {

@@ -41,7 +41,18 @@ node_index parser::labeled_statement()
         if (!tokens.files.behavior.has(language_feature::labels_anywhere))
             return beyond_this_step();
     } else {
+        /* [implimits]: a run of case labels (case A: case B: ... s;, a
+           thousand in clang's generated arm_sme_streaming_attrs.inc) nests
+           in the grammar only: the next label's statement takes no level of
+           its own */
+        bool label_follows =
+            (at(standard_keyword::case_) || at(standard_keyword::default_)) &&
+            nesting;
+        if (label_follows)
+            nesting--;
         statement();
+        if (label_follows)
+            nesting++;
         if (failed())
             return 0;
     }

@@ -249,6 +249,10 @@ uint32_t semantic_analysis::expression_node(semantic_kind kind,
             qualified_type object = m.type;
             while (type_table[object.unqualified()].kind == type_kind::array)
                 object = type_table[object.unqualified()].operand;
+            /* [expr.call]/7: a prvalue's type is complete (its class
+               instantiated, its destructor declared) */
+            if (type_table[object.unqualified()].kind == type_kind::class_type)
+                require_complete(object);
             const struct type &record = type_table[object.unqualified()];
             if (record.kind == type_kind::class_type &&
                 entity_table[record.entity].details().destructor)

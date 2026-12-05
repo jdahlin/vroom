@@ -237,12 +237,20 @@ semantic_analysis::conversion_function_declared_by(entity_index c,
  * rvalue; a conversion to a type that is no class does not see that unless
  * a conversion function is ref-qualified ([class.conv.fct]/1,
  * [over.match.funcs]/5), and then the function chosen is the lvalue's.
- * True when none of the class's, nor a base's, is.
+ * True when none of the class's, nor a base's (std::atomic<bool>'s is
+ * __atomic_base's), is.
  */
 bool semantic_analysis::conversion_ignores_value_category(entity_index c) const
 {
-    if (base_has_conversion_functions(c))
+    if (entity_table[c].kind != entity_kind::class_type)
         return false;
+    const entity &x = entity_table[c];
+    for (uint32_t i = 0; i < x.details().base_count; i++)
+        if (!conversion_ignores_value_category(
+                type_table[entity_table[class_bases[x.details().first_base + i]]
+                               .type.unqualified()]
+                    .entity))
+            return false;
     return std::ranges::none_of(
         overloads_of(own_conversion_functions(c)), [&](entity_index f) {
             return entity_table[f].member_ref != RefQualifier::none;

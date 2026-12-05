@@ -370,6 +370,17 @@ scope_index declared_names::snapshot(scope_index region)
     for (const declaration &d : s.declarations)
         copy.declarations.append(d);
     scope_index result = scope_index{static_cast<uint32_t>(scopes.size() - 1)};
+    /* a member enumeration's enumerators ([basic.scope.enum]): the first
+       pass's rollback empties its region too, so the copy names a copy
+       (C::SK::Builtin in a member function of C, clang's CGCallee) */
+    for (size_t i = 0; i < scopes[result].declarations.size(); i++) {
+        scope_index e = scopes[result].declarations[i].scope;
+        if (e && scopes[e].kind == scope_kind::enumeration &&
+            scopes[e].enclosing == region) {
+            scope_index enumerators = snapshot(e);
+            scopes[result].declarations[i].scope = enumerators;
+        }
+    }
     /* the recursion grows scopes: no reference is kept across it */
     for (size_t i = 0; i < scopes[region].searched_with.size(); i++) {
         scope::searched other = scopes[region].searched_with[i];

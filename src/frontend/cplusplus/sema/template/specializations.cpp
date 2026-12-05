@@ -383,6 +383,13 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                     entity_table[match].set(
                         &entity_details::explicitly_instantiated,
                         instantiation_kind::specialization);
+                    /* the template's body, analysed with the class (a
+                       virtual one) and ill-formed for these arguments, is
+                       not this function's: its failure goes too
+                       (ASTMatchers' ValueEqualsMatcher<FloatingLiteral,
+                       double>::matchesNode) */
+                    entity_table[match].set(&entity_details::unsupported_body,
+                                            0u);
                     /* [ext:gnu_attributes] [impl.clang]: its visibility
                        attribute (libc++'s _LIBCPP_EXPORTED_FROM_ABI on
                        template<> R C<T>::f()) is the symbol's */
@@ -1229,10 +1236,18 @@ analysis_result semantic_analysis::declared_template_matches(
     const bool existed =
         find_instantiation(c.entity, values.data(),
                            static_cast<uint32_t>(values.size())) != 0;
+    /* [temp.deduct]/8: a substitution failure (an enable_if_t that is
+       false for these arguments) only says this template is not the one:
+       nothing is reported */
+    uint32_t independent = independent_errors;
+    uint32_t dependent = dependent_errors;
     unevaluated++;
     substituting++;
-    r = instantiate(at, c.entity, values.data(),
-                    static_cast<uint32_t>(values.size()), e);
+    {
+        diagnostics_suppressed hush(diagnostics);
+        r = instantiate(at, c.entity, values.data(),
+                        static_cast<uint32_t>(values.size()), e);
+    }
     substituting--;
     unevaluated--;
     if (!existed && r == analysis_result::well_formed && e)
@@ -1240,6 +1255,8 @@ analysis_result semantic_analysis::declared_template_matches(
             true;
     if (r == analysis_result::ill_formed ||
         (r == analysis_result::well_formed && !e)) {
+        independent_errors = independent;
+        dependent_errors = dependent;
         matches = false;
         return analysis_result::well_formed;
     }
@@ -1968,6 +1985,18 @@ semantic_analysis::explicitly_instantiate_class(SyntaxRef n, entity_index c,
     /* [temp.explicit]/10: an explicit instantiation defines the class */
     require_complete(c);
     const entity &k = entity_table[c];
+    /* a definition that failed when the explicit instantiation completed
+       it ([temp.inst]/2: a lazy one is defined here first) */
+    if (k.instantiation && !member_class) {
+        const instantiation_record &done = instantiations[k.instantiation];
+        /* (an ill-formed one was reported where the instantiation
+           failed) */
+        if (done.has_failure && !done.class_ill_formed)
+            return not_supported_caused_by(
+                n, "temp.explicit",
+                "an explicit instantiation of a class whose definition failed",
+                done.failure);
+    }
     if (!k.defined)
         return ill_formed(n, "an explicit instantiation of an undefined class",
                           "temp.explicit");
@@ -2380,6 +2409,17 @@ semantic_analysis::explicitly_instantiated(entity_index f) const
         return instantiation_kind::none;
     if (x.details().explicitly_instantiated != instantiation_kind::none)
         return x.details().explicitly_instantiated;
+    instantiation_kind of_class = class_explicitly_instantiated(x);
+    /* /12: an inline function is still implicitly instantiated */
+    if (of_class == instantiation_kind::declaration && x.inline_ &&
+        tokens.files.behavior.inline_under_explicit_declaration)
+        return instantiation_kind::none;
+    return of_class;
+}
+
+instantiation_kind
+semantic_analysis::class_explicitly_instantiated(const entity &x) const
+{
     /* /10: a class's member functions, the special members it declares
        among them (an implicitly-declared one is defined where used,
        [class.default.ctor]/4) */
@@ -2392,6 +2432,13 @@ semantic_analysis::explicitly_instantiated(entity_index f) const
     for (entity_index c = x.enclosing;
          c && entity_table[c].kind == entity_kind::class_type;
          c = entity_table[c].enclosing) {
+        /* /10 names the members instantiated from the template: an
+           explicitly specialized member class (LLVM's
+           InnerAnalysisManagerProxy<...>::Result) is not one, its inline
+           members are emitted where they are used */
+        if (entity_table[c].details().explicitly_instantiated ==
+            instantiation_kind::specialization)
+            return instantiation_kind::none;
         if (entity_table[c].details().explicitly_instantiated !=
             instantiation_kind::none)
             return entity_table[c].details().explicitly_instantiated;

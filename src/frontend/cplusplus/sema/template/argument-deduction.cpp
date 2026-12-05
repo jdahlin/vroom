@@ -634,12 +634,20 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
            type in the parameter-type-list of A"; a pack not at the end is
            a non-deduced context ([temp.deduct.type]/5.7), and a pattern
            other than the pack's own name is not analysed */
-        if (exact && pr.parameter_count == ar.parameter_count &&
-            pr.parameter_count > 0 &&
-            type_table[pp[pr.parameter_count - 1].unqualified()].kind ==
-                type_kind::pack_expansion &&
-            type_table[ap[ar.parameter_count - 1].unqualified()].kind ==
-                type_kind::pack_expansion) {
+        /* (matching a declaration, [temp.over.link]: position by position,
+           a pack expansion against one wherever it is: emitOp(Opcode,
+           const Tys &..., SourceInfo) defined outside its class) */
+        bool packs_alike = exact && pr.parameter_count == ar.parameter_count;
+        bool any_pack = false;
+        for (uint32_t i = 0; packs_alike && i < pr.parameter_count; i++) {
+            bool pp_pack = type_table[pp[i].unqualified()].kind ==
+                           type_kind::pack_expansion;
+            bool ap_pack = type_table[ap[i].unqualified()].kind ==
+                           type_kind::pack_expansion;
+            packs_alike = pp_pack == ap_pack;
+            any_pack = any_pack || pp_pack;
+        }
+        if (packs_alike && any_pack) {
             if (!deduce_type(pr.operand, ar.operand, deduced, set, true))
                 return false;
             for (uint32_t i = 0; i < pr.parameter_count; i++)
@@ -881,6 +889,21 @@ static bool deduction_may_succeed(const types &table, qualified_type p,
             type_kind pointee = table[pr.operand.unqualified()].kind;
             if (pointee == type_kind::dependent ||
                 (pointee == type_kind::template_parameter && pr.operand.cv()))
+                return false;
+        }
+        /* (a pointer to a function of another parameter count, neither
+           variadic nor with a pack: R (*)() against Ad (*)(const M &),
+           clang's makeMatcherAutoMarshall overloads) */
+        if (k == type_kind::function && pr.kind == type_kind::pointer &&
+            table[pr.operand.unqualified()].kind == type_kind::function) {
+            const struct type &pf = table[pr.operand.unqualified()];
+            const struct type &af = table[ar.operand.unqualified()];
+            bool pack = false;
+            for (qualified_type x : table.parameters(pr.operand.unqualified()))
+                pack |=
+                    table[x.unqualified()].kind == type_kind::pack_expansion;
+            if (!pack && !pf.variadic && !af.variadic &&
+                pf.parameter_count != af.parameter_count)
                 return false;
         }
         /* (a T** never matches a pointer to a class or function: no
@@ -1273,6 +1296,49 @@ int semantic_analysis::deduce_from_braced_list(
     return 1;
 }
 
+/*
+ * The parameters a function parameter pack of pattern T, const T &, T & or
+ * T && expands to when T is the last template parameter, a pack that the
+ * explicit template arguments give from its position on: one parameter of
+ * each element's type.  False for any other pattern or pack.
+ */
+bool semantic_analysis::explicit_pack_parameters(
+    const function_template &ft, qualified_type expansion,
+    const owned_array<template_argument> &explicit_arguments,
+    owned_array<qualified_type> &parameters)
+{
+    qualified_type pattern = type_table[expansion.unqualified()].operand;
+    const struct type &outer = type_table[pattern.unqualified()];
+    bool lvalue = outer.kind == type_kind::lvalue_reference;
+    bool rvalue = outer.kind == type_kind::rvalue_reference;
+    qualified_type named = pattern;
+    if (lvalue || rvalue)
+        named = outer.operand;
+    const struct type &t = type_table[named.unqualified()];
+    if (t.kind != type_kind::template_parameter || !t.entity ||
+        !ft.parameter_count)
+        return false;
+    uint32_t pack = ft.parameter_count - 1;
+    if (entity_table[t.entity].value != pack ||
+        !template_parameter_is_pack(ft.first_parameter + pack) ||
+        explicit_arguments.size() <= pack)
+        return false;
+    for (size_t j = pack; j < explicit_arguments.size(); j++) {
+        const template_argument &a = explicit_arguments[j];
+        if (a.kind != template_argument::kind_t::type)
+            return false;
+        qualified_type element = add_cv(a.type, named.cv());
+        if (lvalue)
+            element = qualified_type::make(
+                type_table.lvalue_reference_to(element), cv_none);
+        else if (rvalue)
+            element = qualified_type::make(
+                type_table.rvalue_reference_to(element), cv_none);
+        parameters.append(element);
+    }
+    return true;
+}
+
 analysis_result semantic_analysis::deduce_from_call(
     SyntaxRef at, template_ref function_template,
     checked_span<const expression_meaning> arguments,
@@ -1298,6 +1364,16 @@ analysis_result semantic_analysis::deduce_from_call(
             if (i + 1 < f.parameter_count &&
                 type_table[declared[i].unqualified()].kind ==
                     type_kind::pack_expansion) {
+                /* [temp.arg.explicit]/9 with /4: explicit arguments
+                   that give the last template parameter's pack whole
+                   make the parameters it expands to, of types that
+                   deduce nothing (emitOp<uint32_t>(Op, A0, L) of
+                   emitOp(Opcode, const Tys &..., SourceInfo): clang's
+                   Opcodes.inc) */
+                if (!f.variadic && !deduced.empty() &&
+                    explicit_pack_parameters(ft, declared[i], deduced,
+                                             parameters))
+                    continue;
                 if (!deduced.empty() || f.variadic)
                     return not_supported_because(
                         at, "temp.deduct.call",
@@ -1984,6 +2060,14 @@ analysis_result semantic_analysis::deduce_from_overload_set(
     if (pr.kind == type_kind::lvalue_reference ||
         pr.kind == type_kind::rvalue_reference)
         referred = pr.operand;
+    /* [temp.deduct.call]/6 applies to a P of function, function pointer or
+       pointer-to-member-function type; an overload set for a P that is a
+       template parameter alone deduces nothing (a non-deduced context, as
+       clang: its default argument may give it, ExprMutationAnalyzer's
+       tryEachMatch<T, F = ...>) */
+    if (type_table[referred.unqualified()].kind ==
+        type_kind::template_parameter)
+        return analysis_result::well_formed;
     if (!function_target(referred, ft, member_class)) {
         if (!failed)
             return not_supported_because(
@@ -1999,9 +2083,15 @@ analysis_result semantic_analysis::deduce_from_overload_set(
             "an overload set argument whose functions cannot be listed");
     if (!members.templates.empty())
         return analysis_result::well_formed;
+    /* a pointer to member of a class that depends on a template
+       parameter (T::*) has no class entity yet */
+    bool member = member_class || type_table[referred.unqualified()].kind ==
+                                      type_kind::pointer_to_member;
     /* [expr.unary.op]/4: only a qualified name forms a pointer to member */
-    if (!is_scope_operator_before(argument.overload_name))
+    if (!is_scope_operator_before(argument.overload_name)) {
         member_class = 0;
+        member = false;
+    }
     owned_array<template_argument> success;
     owned_array<bool> success_set;
     uint32_t count = 0;
@@ -2010,7 +2100,7 @@ analysis_result semantic_analysis::deduce_from_overload_set(
        without the one it has */
     qualified_type compared = ft;
     Qualifiers wanted_cv = cv_none;
-    if (member_class) {
+    if (member) {
         const struct type &tf = type_table[ft.unqualified()];
         if (tf.function_ref != RefQualifier::none)
             return not_supported_because(
@@ -2024,16 +2114,40 @@ analysis_result semantic_analysis::deduce_from_overload_set(
             ft.cv());
     }
     for (entity_index f : members.functions) {
-        if (entity_table[f].nonstatic_member != (member_class != 0))
+        if (entity_table[f].nonstatic_member != member)
             continue;
-        if (member_class &&
+        if (member &&
             (entity_table[f].member_cv & (cv_const | cv_volatile)) != wanted_cv)
             continue;
         owned_array<template_argument> trial;
         owned_array<bool> trial_set;
         copy_deduction(values, set, trial, trial_set);
         uint32_t unknowns = deduction_unknowns;
-        if (!deduce_type(compared, entity_table[f].type, trial, trial_set)) {
+        /* a pointer to member deduces its class too (children_t T::* from
+           &While::children: T is While, [expr.unary.op]/3) */
+        qualified_type parameter_type = compared;
+        qualified_type argument_type = entity_table[f].type;
+        if (member &&
+            type_table[referred.unqualified()].kind ==
+                type_kind::pointer_to_member &&
+            entity_table[entity_table[f].enclosing].kind ==
+                entity_kind::class_type) {
+            parameter_type =
+                qualified_type::make(referred.unqualified(), cv_none);
+            qualified_type pointee = entity_table[f].type;
+            if (entity_table[f].member_cv ||
+                entity_table[f].member_ref != RefQualifier::none)
+                pointee = qualified_type::make(
+                    type_table.function_qualified(pointee.unqualified(),
+                                                  entity_table[f].member_cv,
+                                                  entity_table[f].member_ref),
+                    cv_none);
+            argument_type =
+                qualified_type::make(type_table.pointer_to_member(
+                                         entity_table[f].enclosing, pointee),
+                                     cv_none);
+        }
+        if (!deduce_type(parameter_type, argument_type, trial, trial_set)) {
             if (deduction_unknowns != unknowns)
                 return not_supported_because(
                     at, "temp.deduct.type",

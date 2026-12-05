@@ -875,6 +875,10 @@ struct entity_details {
     /* a class: the alignment its alignment-specifiers ask for, 0 if none
        ([dcl.align]) */
     uint32_t requested_alignment = 0;
+    /* a class: the alignment an alignment-specifier of a declaration that
+       is no definition asked for, which the definition must repeat
+       ([dcl.align]/6); 0 if none */
+    uint32_t forward_alignment = 0;
     /* a class or enumeration: [ext:gnu_attributes] the aligned of a
        typedef-name of its own name ([dcl.typedef]/3: typedef struct s
        { } s;), which the name has and an elaborated-type-specifier does
@@ -1318,6 +1322,9 @@ struct entity {
     bool explicit_default_constructor : 1 = false;
     /* X& operator=(const X&) = default (defaulted_copy_assignment) */
     bool defaulted_copy_assignment : 1 = false;
+    /* ... declared with the ref-qualifier & (or a move assignment's),
+       which the defaulted member's type does not keep */
+    bool defaulted_assignment_ref_qualified : 1 = false;
     /* X(X&&) = default and X& operator=(X&&) = default, trivial
        ([class.copy.ctor]/11, [class.copy.assign]/9): no entity; the move
        constructor copies the bytes (construct) */
@@ -2750,6 +2757,8 @@ class semantic_analysis
     /* the explicit instantiation a function is the subject of, its own or
        its class's ([temp.explicit]/10) */
     instantiation_kind explicitly_instantiated(entity_index f) const;
+    /* the explicit instantiation of the class a member function is of */
+    instantiation_kind class_explicitly_instantiated(const entity &x) const;
     /* [temp.expl.spec]: the class is an explicit specialization */
     bool is_explicit_specialization(entity_index c) const
     {
@@ -4352,6 +4361,14 @@ class semantic_analysis
         bool unknown = false;
     };
     owned_array<BlockDefaultSave> block_default_saves;
+    /* [namespace.udecl]/16: constructors inherited before their base
+       constructor's default arguments were analysed (a member of a class
+       still being defined): each copies the defaults once they are */
+    struct InheritedDefaults {
+        entity_index inherited{};
+        entity_index base{};
+    };
+    owned_array<InheritedDefaults> inherited_defaults;
     void block_defaults_open(entity_index f);
     void block_defaults_restore(entity_index scope);
     /* ... of the member function f declared by declaration: kept for then */
@@ -4726,6 +4743,11 @@ class semantic_analysis
     };
     owned_array<UsingAssignment> using_assignments;
     entity_index using_naming_class(token_index t) const;
+    /* C::operator T: the conversion function of C to T */
+    analysis_result qualified_conversion_function(QualifiedId n,
+                                                  SyntaxElement conversion,
+                                                  entity_index c,
+                                                  expression_meaning &m);
     analysis_result class_member_value(SyntaxRef n, token_index t,
                                        entity_index e, expression_meaning &m);
     /* [expr.prim.id]: the expression that names the entity e, found by
@@ -6767,6 +6789,11 @@ class semantic_analysis
     /* the element array[array_index] of the array glvalue array (of
        elements of type element), an lvalue or (category) an xvalue, in
        the body of an array_loop */
+    /* an array of arrays' elements as one sequence ([dcl.array]/6): the
+       count of the innermost elements and their type; false for no array
+       or one of unknown or zero bound */
+    bool flattened_array(qualified_type type, uint64_t &count,
+                         qualified_type &element) const;
     expression_meaning array_element_at_index(token_index at, uint32_t array,
                                               qualified_type element,
                                               value_category category);
@@ -7660,9 +7687,6 @@ class semantic_analysis
     void complete_member_class(entity_index c);
     /* require_complete for a type trait's operand */
     void complete_for_trait(entity_index c);
-    /* whether a type argument of instantiation `index` is a class that is
-       declared and not defined */
-    bool declared_class_argument(uint32_t index) const;
     /* [temp.class.spec.match]: the pattern of instantiation index chosen
        again, for a specialization declared since the class was named */
     analysis_result rematch_class_pattern(SyntaxRef at, uint32_t index);
@@ -8136,6 +8160,7 @@ class semantic_analysis
                                      template_argument &out);
     /* [temp.arg.template]: the argument for template template-parameter
        parameter */
+    analysis_result not_a_template_name(SyntaxRef at);
     analysis_result template_template_argument(SyntaxRef at,
                                                entity_index parameter,
                                                SyntaxElement written,
@@ -8780,6 +8805,10 @@ class semantic_analysis
                                 owned_array<template_argument> &deduced,
                                 owned_array<bool> &set,
                                 uint32_t first_deducible, bool &unknown);
+    bool explicit_pack_parameters(
+        const function_template &ft, qualified_type expansion,
+        const owned_array<template_argument> &explicit_arguments,
+        owned_array<qualified_type> &parameters);
     analysis_result
     deduce_from_call(SyntaxRef at, template_ref function_template,
                      checked_span<const expression_meaning> arguments,
@@ -9765,6 +9794,7 @@ class semantic_analysis
     preferred_pointer_conversion(const owned_array<entity_index> &functions,
                                  Qualifiers object);
     bool converts_to_vectors_only(qualified_type object);
+    bool converts_to_no_arithmetic(qualified_type object);
     bool subscript_has_no_builtin(qualified_type object, qualified_type index);
     /* whether the class s has a non-explicit conversion function that may
        yield the class t or one derived from it ([over.match.copy]/1.2) */

@@ -1088,17 +1088,14 @@ semantic_analysis::implicit_assignment(entity_index c, SyntaxRef n,
                 semantic_kind::expression_statement, at, result.node));
             continue;
         }
-        if (record.kind == type_kind::array && record.bound_known &&
-            record.bound > 0 &&
-            type_table[record.operand.unqualified()].kind ==
-                type_kind::class_type &&
+        uint64_t bound = 0;
+        qualified_type et;
+        if (flattened_array(type, bound, et) &&
+            type_table[et.unqualified()].kind == type_kind::class_type &&
             !assigned_bitwise(k)) {
             /* [class.copy.assign]/13.2: "if the subobject is an array, each
                element is assigned, in the manner appropriate to the element
-               type" (read before the pointer types add types, which may
-               move record) */
-            uint64_t bound = record.bound;
-            qualified_type et = record.operand;
+               type"; an array of arrays' elements as one sequence */
             qualified_type from_et = qualified_type::make(
                 et.unqualified(), et.cv() | from.type.cv());
             value_category source_category = value_category::lvalue;

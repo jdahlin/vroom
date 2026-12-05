@@ -863,6 +863,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         result = base_clause(c, head_children[next], key);
         require_complete_class--;
     }
+    uint32_t declared_alignment = entity_table[c].details().forward_alignment;
     entity_table[c].set(&entity_details::requested_alignment,
                         trailing_class_alignment);
     entity_table[c].set(&entity_details::max_field_alignment, packing);
@@ -880,6 +881,17 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             entity_table[c].set(&entity_details::requested_alignment,
                                 static_cast<uint32_t>(alignment));
     }
+    /* [dcl.align]/6: "if any declaration of an entity has an
+       alignment-specifier, every defining declaration of that entity shall
+       specify an equivalent alignment" */
+    if (result == analysis_result::well_formed && declared_alignment &&
+        entity_table[c].details().requested_alignment != declared_alignment)
+        result = ill_formed(n,
+                            "if any declaration of an entity has an "
+                            "alignment-specifier, every defining declaration "
+                            "of that entity shall specify an equivalent "
+                            "alignment",
+                            "dcl.align");
     if (result != analysis_result::well_formed) {
         resume_outer();
         entity_table[c].kind = entity_kind::none;
@@ -980,6 +992,17 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
     if (layout_rule && result == analysis_result::well_formed)
         result = not_supported_because(n, layout_rule,
                                        "a class whose layout is not computed");
+    /* [over.match.funcs]/4: a ref-qualified defaulted assignment is told
+       apart from a user-declared one of the other ref-qualifier by its
+       implicit object parameter, which the defaulted member's type does
+       not keep */
+    if (result == analysis_result::well_formed &&
+        entity_table[c].defaulted_assignment_ref_qualified &&
+        entity_table[c].details().user_copy_assignments)
+        result = not_supported_because(
+            n, "dcl.fct.def.default",
+            "a ref-qualified defaulted assignment beside a user-declared "
+            "one");
     if (result == analysis_result::well_formed)
         result = implicit_special_members(c, n);
     if (result == analysis_result::well_formed && awaiting.size()) {
@@ -1032,29 +1055,13 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         for (const deferred_class_instantiation &d : ready) {
             if (!entity_table[d.specialization].defined &&
                 !instantiations.at_index(d.index).defining) {
-                /* (not one whose argument is a class still only declared,
-                   as a member class defined later is: the use that needs
-                   it complete defines it, in complete_instantiation) */
-                if (declared_class_argument(d.index)) {
-                    instantiations.at_index(d.index).lazy = true;
-                    instantiations.at_index(d.index).lazy_at = d.at;
-                    continue;
-                }
-                entity_index done = d.specialization;
-                size_t mark = unsupported.size();
-                analysis_result defined =
-                    define_class_outside(d.at, d.index, done);
                 /* [temp.inst]/2: named where no complete type was needed
-                   (a pointer to it): what the analysis cannot define yet
-                   is no refusal of this class; the use that needs the
-                   specialization complete defines it again */
-                if (defined == analysis_result::unsupported) {
-                    unsupported.resize(mark);
-                    instantiations.at_index(d.index).lazy = true;
-                    instantiations.at_index(d.index).has_failure = false;
-                    continue;
-                }
-                result = worse(result, defined);
+                   (a pointer to it): the use that needs it complete
+                   defines it, in complete_instantiation (LLVM's
+                   DenseMapInfo<AffineExpr>, named by a member function's
+                   parameter before its explicit specialization) */
+                instantiations.at_index(d.index).lazy = true;
+                instantiations.at_index(d.index).lazy_at = d.at;
             }
         }
     }
@@ -1350,7 +1357,31 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
     auto e = n;
     uint32_t at = 1;
     GnuFlags visibility;
+    uint64_t forward_alignment = 0;
     if (e.size() > 2 && class_head_attributes_without_effect(e[1])) {
+        at = 2;
+    } else if (e.size() > 2 && (alignment_attribute_seq(e[1]) ||
+                                e[1].is(syntax_kind::alignment_specifier))) {
+        /* [dcl.align]/6: "if any declaration of an entity has an
+           alignment-specifier, every defining declaration of that entity
+           shall specify an equivalent alignment": the definition's sets
+           the class's (clang's NamespaceAndPrefixStorage); this one's is
+           kept for the definition to check (class_definition) */
+        auto specifier = [&](SyntaxRef a) -> analysis_result {
+            uint64_t alignment = 0;
+            VTRY(r, alignment_specifier(a, alignment));
+            if (alignment > forward_alignment)
+                forward_alignment = alignment;
+            return analysis_result::well_formed;
+        };
+        if (e[1].is(syntax_kind::alignment_specifier)) {
+            VTRY(r, specifier(e[1]));
+        } else {
+            for (auto a : e[1].elements())
+                if (a.is(syntax_kind::alignment_specifier)) {
+                    VTRY(r, specifier(a));
+                }
+        }
         at = 2;
     } else if (e.size() > 2 && e[1].is(syntax_kind::gnu_attribute_specifier)) {
         /* [ext:gnu_attributes] visibility("hidden") (libc++'s
@@ -1377,13 +1408,25 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
         }
     }
     bool trivial_abi = e.size() > 2 && names_trivial_abi(e[1]);
-    auto declared = [&](entity_index k) {
+    auto declared = [&](entity_index k) -> analysis_result {
+        if (forward_alignment) {
+            /* [dcl.align]/6: after the definition, only the alignment it
+               specified */
+            if (entity_table[k].defined || entity_table[k].details().size)
+                return not_supported_because(
+                    n, "dcl.align",
+                    "an alignment-specifier on a declaration of a class "
+                    "already defined");
+            entity_table[k].set(&entity_details::forward_alignment,
+                                static_cast<uint32_t>(forward_alignment));
+        }
         if (trivial_abi)
             entity_table[k].trivial_abi_attribute = true;
         if (visibility) {
             entity_table[k].gnu_flags -= gnu_visibility_flags;
             entity_table[k].gnu_flags |= visibility;
         }
+        return analysis_result::well_formed;
     };
     size_t count = e.size() - (at - 1);
     standard_keyword key = leading_keyword(n);
@@ -1544,9 +1587,8 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
             entity_table[c].access = declaration_access;
             entity_table[c].linkage_of_name =
                 entity_table[defining_class].linkage_of_name;
-            declared(c);
             type = entity_table[c].type.unqualified();
-            return analysis_result::well_formed;
+            return declared(c);
         }
         if (entity_table[e4].kind != entity_kind::class_type ||
             entity_table[e4].enclosing != defining_class)
@@ -1584,9 +1626,8 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                 "non-variable, non-function entity");
         } else {
             c = declare_class(target, name, is_union);
-            declared(c);
             type = entity_table[c].type.unqualified();
-            return analysis_result::well_formed;
+            return declared(c);
         }
     } else {
         /* [basic.lookup.elab]/2: "If the elaborated-type-specifier has no
@@ -1648,9 +1689,8 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                     "an undeclared elaborated class name bound by using or by "
                     "a declaration that was not analysed");
             c = declare_class(target, name, is_union);
-            declared(c);
             type = entity_table[c].type.unqualified();
-            return analysis_result::well_formed;
+            return declared(c);
         }
         /* a class-name a member typedef of its own name redefines
            (typedef struct A { } A;) is still the class's for struct A */
@@ -1681,9 +1721,8 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
             n, "dcl.type.elab",
             "an elaborated type whose class-key disagrees about union");
     used(id, c);
-    declared(c);
     type = entity_table[c].type.unqualified();
-    return analysis_result::well_formed;
+    return declared(c);
 }
 
 /*
@@ -1875,6 +1914,16 @@ bool semantic_analysis::accessible(entity_index member,
 bool semantic_analysis::accessible_here(entity_index member,
                                         entity_index object_class) const
 {
+    /* [namespace.udecl]/19: "A using-declarator that names a constructor
+       does not create a synonym; instead, the additional constructors are
+       accessible if they would be accessible when used to construct an
+       object of the corresponding base class, and the accessibility of
+       the using-declaration itself is ignored" (clang's EnumType, whose
+       TagType constructor is protected for its friend ASTContext) */
+    entity_index inherited =
+        entity_table[member].details().inherited_constructor;
+    if (inherited && inherited != member)
+        return accessible_here(inherited, object_class);
     const entity &x = entity_table[member];
     Access access = x.access;
     entity_index naming_class = x.enclosing;

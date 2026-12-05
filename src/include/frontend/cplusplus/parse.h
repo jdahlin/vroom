@@ -1610,6 +1610,8 @@ class parser
     };
     owned_array<specialization_region> specialization_regions;
     bool same_template_id(token_index a, token_index b, uint32_t length);
+    bool same_unqualified_template_id(token_index a, uint32_t length_a,
+                                      token_index b, uint32_t length_b);
     /* a name in a class template, else in one of its explicit or partial
        specializations: what C<args>::name may name before the parser knows
        which of them the arguments select; nested: before a ::, only

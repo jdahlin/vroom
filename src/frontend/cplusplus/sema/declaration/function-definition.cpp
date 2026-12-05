@@ -483,6 +483,24 @@ analysis_result semantic_analysis::analyse_function_body_of(
     entity_table[f].definition = body;
     require_parameter_destructors(parameter_entities.data(),
                                   parameter_entities.size());
+    /* [dcl.fct.def.general]/2: "The type of a parameter or the return
+       type for a function definition shall not be a (possibly
+       cv-qualified) class type that is incomplete": a specialization
+       passed or returned by value is instantiated, even when the body
+       never uses it, since the calling convention needs its layout (after
+       the body: an instantiation replaces the analysis's state of this
+       definition) */
+    {
+        type_index ft = entity_table[f].type.unqualified();
+        owned_array<qualified_type> by_value;
+        by_value.append(returns);
+        checked_span<const qualified_type> declared = type_table.parameters(ft);
+        for (uint32_t i = 0; i < type_table[ft].parameter_count; i++)
+            by_value.append(declared[i]);
+        for (qualified_type t : by_value)
+            if (type_table[t.unqualified()].kind == type_kind::class_type)
+                require_complete(t);
+    }
     /* a body analysed in part has a tree the evaluator cannot run */
     if (result != analysis_result::well_formed)
         semantics[body].evaluation = constness::not_constant;
