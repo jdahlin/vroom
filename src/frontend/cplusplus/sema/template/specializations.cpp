@@ -839,7 +839,8 @@ semantic_analysis::record_instantiation(const function_template &ft,
     if (ft.declarator_first_parameter) {
         for (uint32_t i = 0; i < count; i++) {
             entity_index old_p =
-                template_parameter_entities[ft.declarator_first_parameter + i];
+                template_parameter_entities[ft.declarator_first_parameter - 1 +
+                                            i];
             entity_index new_p =
                 template_parameter_entities[ft.first_parameter + i];
             if (entity_table[old_p].name != entity_table[new_p].name)

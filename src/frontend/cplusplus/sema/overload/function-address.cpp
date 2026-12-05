@@ -802,6 +802,15 @@ analysis_result semantic_analysis::target_expression(SyntaxElement e,
                                 deduced.data(),
                                 static_cast<uint32_t>(deduced.size()), chosen));
     }
+    /* [basic.def.odr]/4: the function chosen is odr-used (its node, an
+       overload set's name, is no use of its own: semantic_node) */
+    if (!unevaluated && entity_table[chosen].kind == entity_kind::function) {
+        if (!instantiation_depth &&
+            !entity_table[chosen].details().member_needed_by)
+            entity_table[chosen].set(&entity_details::member_needed_by,
+                                     current_declaration);
+        mark_needed(chosen);
+    }
     /* the name is analysed as the function chosen (id_expression) */
     overload_target_token = set.at;
     overload_target_choice = chosen;

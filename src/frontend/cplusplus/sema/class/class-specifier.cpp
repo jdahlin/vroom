@@ -1112,9 +1112,25 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
        is instantiated when it is used, not with the class (every one of
        libc++'s valarray expression templates, otherwise) */
     auto queue_body_until_used = [&](entity_index owner, SyntaxRef body) {
-        if (!(incomplete_argument || specialization || templated_class(c)) ||
-            body.function_definition().function_body().deleted())
+        bool templated =
+            incomplete_argument || specialization || templated_class(c);
+        if (body.function_definition().function_body().deleted())
             return false;
+        /* OPTIMIZATION: an inline member function of an ordinary class in
+           a header is analysed when it is odr-used, as a template's member
+           ([temp.inst]/4); most never are, and their analysis was a quarter
+           of the semantic tree of LLVM's TUs.  An error in an unused one is
+           not diagnosed; the main file's are analysed with their class. */
+        bool ordinary = false;
+        if (!templated) {
+            if (body.function_definition().function_body().defaulted() ||
+                in_main_file(body.first_token()))
+                return false;
+            for (entity_index e = c; e; e = entity_table[e].enclosing)
+                if (entity_table[e].kind == entity_kind::function)
+                    return false;
+            ordinary = true;
+        }
         for (entity_index f = first_member_entity;
              f.index() < entity_table.size(); f++) {
             entity &member = entity_table[f];
@@ -1125,6 +1141,11 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                 member.enclosing != owner || member.virtual_ ||
                 !declared_by(f, body))
                 continue;
+            if (ordinary &&
+                (member.constexpr_ || member.placeholder_return ||
+                 (member.gnu_flags & (GnuFlag::used | GnuFlag::constructor |
+                                      GnuFlag::destructor))))
+                return false;
             /* [class.compare.default]/5: a defaulted operator<=> declares
                a defaulted operator== with the class, not with its use;
                member_function_body declares it, so it is not kept until

@@ -680,6 +680,8 @@ class source_files
         /* found in a system directory, or #pragma GCC system_header: clang
            issues no warnings there */
         bool system_header = false;
+        /* the translation unit's main source file ([lex.phases]/1) */
+        bool main = false;
     };
 
     source_files(const implementation_defined_behavior &behavior,
