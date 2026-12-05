@@ -405,7 +405,7 @@ class itanium_mangler
             return true;
         return x.kind == entity_kind::none && x.type.unqualified() &&
                analysis.type_table[x.type.unqualified()].kind ==
-                   type_kind::class_type;
+                   type::Kind::class_type;
     }
     bool is_enum_entity(entity_index e) const
     {
@@ -414,7 +414,7 @@ class itanium_mangler
             return true;
         return x.kind == entity_kind::none && x.type.unqualified() &&
                analysis.type_table[x.type.unqualified()].kind ==
-                   type_kind::enumeration;
+                   type::Kind::enumeration;
     }
     /* an entity's name: token_stream::identifier's number, the
        preprocessor's plus one (0 is no identifier) */
@@ -469,7 +469,7 @@ class itanium_mangler
     /* ---- types.cpp: [abi:mangling-type] ---- */
     bool type(qualified_type t, entity_index member_class = 0);
     bool type_alternative(qualified_type t, entity_index member_class);
-    static const char *type_kind_description(type_kind kind);
+    static const char *type_kind_description(type::Kind kind);
     bool builtin_type(fundamental_type t);
     bool va_list_type(qualified_type t);
     bool placeholder_type(const struct type &r);

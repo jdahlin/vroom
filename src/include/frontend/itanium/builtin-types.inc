@@ -35,7 +35,7 @@
  * __int128, float, double, long double, __float128, char32_t, char16_t,
  * char8_t, std::nullptr_t; _Float16 is DF16_ (the DF <number> _ form) and
  * __bf16 DF16b ([impl.clang] on x86-64; arm64's is AAPCS64's vendor type,
- * builtin_type).  _BitInt(N) is type_kind::bit_int's (DB, DU: type()).
+ * builtin_type).  _BitInt(N) is type::Kind::bit_int's (DB, DU: type()).
  *
  * ITANIUM_BUILTIN_TYPE(fundamental_type, code)
  */

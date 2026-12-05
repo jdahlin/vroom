@@ -193,7 +193,7 @@ semantic_analysis::select_copy_constructor(entity_index c, bool rvalue,
             type_table[type_table
                            .parameters(entity_table[k].type.unqualified())[0]
                            .unqualified()];
-        bool is_rvalue = p.kind == type_kind::rvalue_reference;
+        bool is_rvalue = p.kind == type::Kind::rvalue_reference;
         Qualifiers cv = p.operand.cv() & (cv_const | cv_volatile);
         /* [dcl.init.ref]/5: the reference is at least as cv-qualified */
         if (source_const && !cv.has(cv_const))
@@ -371,7 +371,7 @@ bool semantic_analysis::copy_copies_bytes(entity_index c) const
             type_table[type_table
                            .parameters(entity_table[k].type.unqualified())[0]
                            .unqualified()]
-                .kind == type_kind::rvalue_reference;
+                .kind == type::Kind::rvalue_reference;
         if (!move || !x.defaulted_copy_constructor)
             return false;
     }

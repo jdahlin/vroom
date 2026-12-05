@@ -437,10 +437,10 @@ bool c_lowering::address_constant(uint32_t n) const
         }
     case semantic_kind::binary: {
         /* E1 + E2, E1 - E2 of a pointer and a constant integer */
-        if (record(x.type).kind != type_kind::pointer)
+        if (record(x.type).kind != type::Kind::pointer)
             return false;
         const semantic_node &a = node(x.a);
-        if (record(a.type).kind == type_kind::pointer)
+        if (record(a.type).kind == type::Kind::pointer)
             return address_constant(x.a) && constant_offset(x.b);
         return address_constant(x.b) && constant_offset(x.a);
     }
@@ -568,7 +568,7 @@ bool c_lowering::wide_constant_arithmetic(uint32_t n) const
     if (x.kind == semantic_kind::constant)
         return true;
     const struct type &t = record(x.type);
-    if (t.kind != type_kind::fundamental ||
+    if (t.kind != type::Kind::fundamental ||
         (t.fundamental != fundamental_type::int128 &&
          t.fundamental != fundamental_type::unsigned_int128) ||
         x.evaluation == constness::not_constant)
@@ -615,18 +615,18 @@ bool c_lowering::constant_initializer(uint32_t n) const
            reinterpret_cast<T*>(1)) or pointer-to-integer cast of an address
            constant (e.g. reinterpret_cast<uintptr_t>(&fn)) is emitted as
            constant data */
-        if (record(x.type).kind == type_kind::pointer && x.a &&
+        if (record(x.type).kind == type::Kind::pointer && x.a &&
             node(x.a).evaluation == constness::constant &&
-            record(node(x.a).type).kind == type_kind::fundamental)
+            record(node(x.a).type).kind == type::Kind::fundamental)
             return true;
-        if (record(x.type).kind == type_kind::fundamental && x.a &&
+        if (record(x.type).kind == type::Kind::fundamental && x.a &&
             address_constant(x.a))
             return true;
         /* a pointer converted to another pointer type ([conv.qual]) is
            constant data when what it converts is (a constant integer
            cast to a pointer, then to const) */
-        if (record(x.type).kind == type_kind::pointer && x.a &&
-            record(node(x.a).type).kind == type_kind::pointer &&
+        if (record(x.type).kind == type::Kind::pointer && x.a &&
+            record(node(x.a).type).kind == type::Kind::pointer &&
             (static_cast<conversion_kind>(x.op) == conversion_kind::pointer ||
              static_cast<conversion_kind>(x.op) ==
                  conversion_kind::qualification_cast ||
@@ -659,7 +659,7 @@ uint32_t c_lowering::declaration(const semantic_node &n)
         return 0;
     uint32_t init = 0;
     if (!x.automatic && !n.b && holds_data_member_pointer(x.type)) {
-        if (record(x.type).kind != type_kind::pointer_to_member)
+        if (record(x.type).kind != type::Kind::pointer_to_member)
             return fail("a pointer to data member zero-initialized as part "
                         "of an object",
                         n.at);
@@ -889,9 +889,10 @@ uint32_t c_lowering::asm_statement(const semantic_node &n)
         /* ([ext:gnu_asm_statements] a class or vector operand, as C's: in a register
            when its size is one, memory otherwise, the code generator's
            rules; hwy::float16_t in PreventElision's "+r") */
-        if (t.kind != type_kind::fundamental && t.kind != type_kind::pointer &&
-            t.kind != type_kind::enumeration &&
-            t.kind != type_kind::class_type && !is_vector_kind(t.kind))
+        if (t.kind != type::Kind::fundamental &&
+            t.kind != type::Kind::pointer &&
+            t.kind != type::Kind::enumeration &&
+            t.kind != type::Kind::class_type && !is_vector_kind(t.kind))
             return fail("an asm operand that is not of a scalar, class or "
                         "vector type",
                         o.at);

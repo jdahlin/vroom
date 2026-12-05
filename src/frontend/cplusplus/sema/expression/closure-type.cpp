@@ -185,19 +185,19 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
         a.type = t;
         a.category = value_category::lvalue;
         a.entity = p;
-        if (record.kind == type_kind::lvalue_reference ||
-            record.kind == type_kind::rvalue_reference) {
+        if (record.kind == type::Kind::lvalue_reference ||
+            record.kind == type::Kind::rvalue_reference) {
             a.type = record.operand;
             a.entity = 0;
         }
-        if ((record.kind == type_kind::rvalue_reference &&
+        if ((record.kind == type::Kind::rvalue_reference &&
              type_table[record.operand.unqualified()].kind !=
-                 type_kind::function) ||
-            record.kind == type_kind::class_type)
+                 type::Kind::function) ||
+            record.kind == type::Kind::class_type)
             a.category = value_category::xvalue;
         a.evaluation = constness::not_constant;
         a.node = expression_node(semantic_kind::entity, a, at, p.index());
-        if (record.kind == type_kind::class_type &&
+        if (record.kind == type::Kind::class_type &&
             !passes_in_registers(record.entity)) {
             /* [impl.clang] a class passed by address ([abi:calls]) is
                handed on as the call operator's parameter object itself,
@@ -289,12 +289,12 @@ analysis_result semantic_analysis::generic_closure_conversion(
             at, "expr.prim.lambda.closure",
             "a function pointer conversion of a generic lambda with captures");
     const struct type to_ptr = type_table[to.unqualified()];
-    if (to_ptr.kind != type_kind::pointer)
+    if (to_ptr.kind != type::Kind::pointer)
         return not_supported_because(
             at, "expr.prim.lambda.closure",
             "a generic lambda converted to a type that is not a pointer");
     const struct type to_fn = type_table[to_ptr.operand.unqualified()];
-    if (to_fn.kind != type_kind::function || to_fn.variadic)
+    if (to_fn.kind != type::Kind::function || to_fn.variadic)
         return not_supported_because(
             at, "expr.prim.lambda.closure",
             "a generic lambda converted to no non-variadic function pointer");
@@ -307,7 +307,7 @@ analysis_result semantic_analysis::generic_closure_conversion(
     const function_template f = function_templates[ft];
     const struct type pat_fn =
         type_table[entity_table[f.entity].type.unqualified()];
-    if (pat_fn.kind != type_kind::function || pat_fn.variadic ||
+    if (pat_fn.kind != type::Kind::function || pat_fn.variadic ||
         pat_fn.parameter_count != to_fn.parameter_count)
         return not_supported_because(at, "expr.prim.lambda.closure",
                                      "a generic lambda's call operator not "
@@ -337,7 +337,7 @@ analysis_result semantic_analysis::generic_closure_conversion(
             "a generic lambda conversion that instantiated no call operator");
     const struct type inst_fn =
         type_table[entity_table[call].type.unqualified()];
-    if (inst_fn.kind != type_kind::function ||
+    if (inst_fn.kind != type::Kind::function ||
         !(inst_fn.operand == to_fn.operand) ||
         inst_fn.parameter_count != to_fn.parameter_count)
         return ill_formed(at,

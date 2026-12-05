@@ -66,7 +66,7 @@ analysis_result semantic_analysis::enum_specifier(SyntaxRef n, type_index &type)
        so a use of it is unsupported too ([expr.prim.id.qual]'s "shall be
        followed by the name of an enumerator" would be a false error) */
     if (r != analysis_result::well_formed && type &&
-        type_table[type].kind == type_kind::enumeration) {
+        type_table[type].kind == type::Kind::enumeration) {
         auto enumeration = as_enumeration(type_table[type].entity).value();
         if (!enumeration.defined())
             enumeration.abandon();
@@ -201,7 +201,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                                          "an enum-base that names no type");
         if (!is_integral(s.type)) {
             if (fundamental_of(s.type) == fundamental_type::none &&
-                type_table[s.type.unqualified()].kind != type_kind::pointer)
+                type_table[s.type.unqualified()].kind != type::Kind::pointer)
                 return not_supported_because(
                     n, "dcl.enum",
                     "an enum-base of a non-integral class or other type");

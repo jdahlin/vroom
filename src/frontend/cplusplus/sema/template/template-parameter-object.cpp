@@ -47,9 +47,9 @@ bool semantic_analysis::structural_class(entity_index c) const
 
 bool semantic_analysis::structural_member_type(qualified_type t) const
 {
-    while (type_table[t.unqualified()].kind == type_kind::array)
+    while (type_table[t.unqualified()].kind == type::Kind::array)
         t = type_table[t.unqualified()].operand;
-    if (type_table[t.unqualified()].kind == type_kind::class_type)
+    if (type_table[t.unqualified()].kind == type::Kind::class_type)
         return structural_class(type_table[t.unqualified()].entity);
     /* (a scalar type is structural: a floating member too, though a
        floating parameter has no rules yet) */
@@ -121,11 +121,11 @@ uint32_t semantic_analysis::parameter_object_node(
     expression_meaning m;
     m.type = qualified_type::make(type.unqualified(), cv_none);
     m.evaluation = constness::constant;
-    if (record.kind == type_kind::class_type ||
-        record.kind == type_kind::array) {
+    if (record.kind == type::Kind::class_type ||
+        record.kind == type::Kind::array) {
         owned_array<uint32_t> items;
         entity_index active = 0;
-        if (record.kind == type_kind::array) {
+        if (record.kind == type::Kind::array) {
             if (v.kind != constant_value_kind::array)
                 return 0;
             for (uint32_t i = 0; i < v.count; i++) {
@@ -166,7 +166,7 @@ uint32_t semantic_analysis::parameter_object_node(
         semantics.set_list(node, {items.data(), items.size()});
         return node;
     }
-    if (record.kind == type_kind::pointer_to_member) {
+    if (record.kind == type::Kind::pointer_to_member) {
         if (v.kind != constant_value_kind::member_pointer)
             return 0;
         if (v.designator)
@@ -174,7 +174,7 @@ uint32_t semantic_analysis::parameter_object_node(
                                    v.designator.index());
         return expression_node(semantic_kind::constant, m, at);
     }
-    if (record.kind == type_kind::pointer) {
+    if (record.kind == type::Kind::pointer) {
         if (v.kind != constant_value_kind::pointer || v.extent || v.literal)
             return 0;
         entity_index target = v.designator;
@@ -309,7 +309,7 @@ bool semantic_analysis::specialization_parameter_object(entity_index e,
     object = 0;
     if (a.kind != template_argument::kind_t::value || a.template_entity ||
         !a.value ||
-        type_table[a.type.unqualified()].kind != type_kind::class_type)
+        type_table[a.type.unqualified()].kind != type::Kind::class_type)
         return false;
     object = entity_index_in(a.value);
     return true;

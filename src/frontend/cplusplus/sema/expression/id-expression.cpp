@@ -99,7 +99,7 @@ analysis_result semantic_analysis::id_expression(token_index t,
         const entity &ue = entity_table[found.unknown_entity];
         if (ue.kind == entity_kind::none && ue.argument_bound &&
             type_table[ue.type.unqualified()].kind ==
-                type_kind::pointer_to_member) {
+                type::Kind::pointer_to_member) {
             m.type = ue.type;
             m.category = value_category::prvalue;
             if (ue.value)
@@ -223,7 +223,7 @@ analysis_result semantic_analysis::address_parameter(token_index t,
 {
     qualified_type to = entity_table[parameter].type;
     const struct type record = type_table[to.unqualified()];
-    bool reference = record.kind == type_kind::lvalue_reference;
+    bool reference = record.kind == type::Kind::lvalue_reference;
     entity_index e = entity_index_in(entity_table[parameter].value);
     if (!e) {
         m.type = to;
@@ -250,7 +250,8 @@ analysis_result semantic_analysis::address_parameter(token_index t,
     }
     /* (an array argument's pointer is to its first element, unless the
        parameter points to the array) */
-    if (declared.kind == type_kind::array && !similar(record.operand, object)) {
+    if (declared.kind == type::Kind::array &&
+        !similar(record.operand, object)) {
         VTRY(r, operand_value(current_declaration, m));
     } else {
         address_of_glvalue(t, m);
@@ -367,8 +368,8 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
     if (x.automatic && default_argument_function &&
         default_argument_unevaluated && evaluated_in_default &&
         e < default_argument_entities_from && !x.type.cv() &&
-        type_table[x.type.unqualified()].kind != type_kind::lvalue_reference &&
-        type_table[x.type.unqualified()].kind != type_kind::rvalue_reference)
+        type_table[x.type.unqualified()].kind != type::Kind::lvalue_reference &&
+        type_table[x.type.unqualified()].kind != type::Kind::rvalue_reference)
         return ill_formed_at_token(t,
                                    "a local variable shall not appear as a "
                                    "potentially-evaluated expression in a "
@@ -391,11 +392,11 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
                 /* a non-const object of a non-reference type, named in an
                    evaluated operand, is odr-used ([basic.def.odr]/5: no
                    constant read, no unevaluated operand) */
-                const type_kind kind = type_table[x.type.unqualified()].kind;
+                const type::Kind kind = type_table[x.type.unqualified()].kind;
                 if (!unevaluated && !x.type.cv() &&
-                    kind != type_kind::lvalue_reference &&
-                    kind != type_kind::rvalue_reference &&
-                    kind != type_kind::dependent)
+                    kind != type::Kind::lvalue_reference &&
+                    kind != type::Kind::rvalue_reference &&
+                    kind != type::Kind::dependent)
                     return ill_formed_at_token(
                         t,
                         "if a local entity is odr-used in a declarative "
@@ -407,8 +408,8 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
                    value is read is not odr-used: decided when the body
                    is analysed (resolve_not_odr_usable_uses) */
                 const bool known_constant = x.usable == constness::constant &&
-                                            (kind == type_kind::fundamental ||
-                                             kind == type_kind::enumeration);
+                                            (kind == type::Kind::fundamental ||
+                                             kind == type::Kind::enumeration);
                 if (!unevaluated && !forced_odr_use && known_constant) {
                     deferred_use = true;
                     not_odr_usable_in = function_state.function;
@@ -447,8 +448,8 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
                     qualified_type seen = enclosing_capture_type(
                         e, lambdas.size(), lambda_captures.size());
                     const struct type declared = type_table[seen.unqualified()];
-                    if (declared.kind == type_kind::lvalue_reference ||
-                        declared.kind == type_kind::rvalue_reference)
+                    if (declared.kind == type::Kind::lvalue_reference ||
+                        declared.kind == type::Kind::rvalue_reference)
                         seen = declared.operand;
                     captured_view = seen;
                 }
@@ -466,16 +467,16 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
                 e, lambdas.size(), lambda_captures.size());
             lambdas.resize(lambdas.size() - 1);
             const struct type declared = type_table[seen.unqualified()];
-            if (declared.kind == type_kind::lvalue_reference ||
-                declared.kind == type_kind::rvalue_reference)
+            if (declared.kind == type::Kind::lvalue_reference ||
+                declared.kind == type::Kind::rvalue_reference)
                 seen = declared.operand;
             captured_view = seen;
             declared_view_used = true;
         }
     }
     const struct type record = type_table[x.type.unqualified()];
-    if (record.kind == type_kind::lvalue_reference ||
-        record.kind == type_kind::rvalue_reference) {
+    if (record.kind == type::Kind::lvalue_reference ||
+        record.kind == type::Kind::rvalue_reference) {
         /* [expr.type]/1: "If an expression initially has the type
            "reference to T", the type is adjusted to T prior to any further
            analysis." */
@@ -1008,8 +1009,8 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
     m.entity = e;
     m.evaluation = constness::constant;
     const struct type record = type_table[x.type.unqualified()];
-    if (record.kind == type_kind::lvalue_reference ||
-        record.kind == type_kind::rvalue_reference) {
+    if (record.kind == type::Kind::lvalue_reference ||
+        record.kind == type::Kind::rvalue_reference) {
         /* [expr.type]/1: "If an expression initially has the type
            "reference to T", the type is adjusted to T prior to any further
            analysis." */

@@ -109,13 +109,13 @@ void c_lowering::symbol_linkage(entity_index e, int &storage,
 bool c_lowering::typeinfo_in_runtime(type_index t) const
 {
     const struct type &r = analysis.type_table[t];
-    if (r.kind == type_kind::fundamental)
+    if (r.kind == type::Kind::fundamental)
         return true;
     /* [impl.clang]: the pointer's pointee one level down only (int *, not
        int **) */
-    return r.kind == type_kind::pointer &&
+    return r.kind == type::Kind::pointer &&
            analysis.type_table[r.operand.unqualified()].kind ==
-               type_kind::fundamental;
+               type::Kind::fundamental;
 }
 
 /* the scopes of entity e, outermost first, and its name, as a reader writes
@@ -195,7 +195,7 @@ cc::ast_qualified_type c_lowering::writable_type(qualified_type t,
                                                  token_index at)
 {
     const struct type &r = record(t);
-    if (r.kind != type_kind::array)
+    if (r.kind != type::Kind::array)
         return type(qualified_type::make(t.unqualified(), cv_none), at);
     cc::ast_qualified_type element = writable_type(r.operand, at);
     return cc::ast_builder_type_array(c, element, r.bound, true);
@@ -290,7 +290,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
     qualified_type element;
     /* (an array's const is its elements') */
     qualified_type object = x.type;
-    while (record(object).kind == type_kind::array)
+    while (record(object).kind == type::Kind::array)
         object = record(object).operand;
     if (x.kind == entity_kind::variable && !x.automatic && x.definition &&
         object.cv().has(cv_const) &&
@@ -519,13 +519,13 @@ int c_lowering::type_visibility(qualified_type t, uint32_t depth) const
         return stv_default;
     const struct type &y = analysis.type_table[t.unqualified()];
     switch (y.kind) {
-    case type_kind::array:
-    case type_kind::pointer:
-    case type_kind::lvalue_reference:
-    case type_kind::rvalue_reference:
-    case type_kind::atomic:
+    case type::Kind::array:
+    case type::Kind::pointer:
+    case type::Kind::lvalue_reference:
+    case type::Kind::rvalue_reference:
+    case type::Kind::atomic:
         return type_visibility(y.operand, depth + 1);
-    case type_kind::pointer_to_member: {
+    case type::Kind::pointer_to_member: {
         int v = type_visibility(y.operand, depth + 1);
         if (y.entity)
             v = more_restrictive(
@@ -533,8 +533,8 @@ int c_lowering::type_visibility(qualified_type t, uint32_t depth) const
                                    depth + 1));
         return v;
     }
-    case type_kind::class_type:
-    case type_kind::enumeration: {
+    case type::Kind::class_type:
+    case type::Kind::enumeration: {
         if (!y.entity)
             return stv_default;
         int v = attributed_visibility(y.entity, true);
@@ -664,7 +664,7 @@ void c_lowering::class_symbol_visibility(type_index t, uint32_t s)
 {
     int v = type_visibility(qualified_type::make(t, cv_none), 0);
     if (v == default_visibility &&
-        !(analysis.type_table[t].kind == type_kind::class_type &&
+        !(analysis.type_table[t].kind == type::Kind::class_type &&
           analysis.type_table[t].entity &&
           (attributed_visibility(analysis.type_table[t].entity, true) >= 0 ||
            (analysis.entity_table[analysis.type_table[t].entity].gnu_flags &

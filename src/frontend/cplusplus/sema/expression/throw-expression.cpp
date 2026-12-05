@@ -36,18 +36,19 @@ analysis_result semantic_analysis::throw_expression(ThrowExpression n,
         VTRY(r, expression(n[1], operand));
         object = decayed(operand.type);
         const struct type &k = type_table[object.unqualified()];
-        if (k.kind == type_kind::fundamental &&
+        if (k.kind == type::Kind::fundamental &&
             k.fundamental == fundamental_type::void_)
             return ill_formed(n, "cannot throw an object of type void",
                               "expr.throw");
-        if (k.kind == type_kind::pointer &&
-            type_table[k.operand.unqualified()].kind == type_kind::class_type &&
+        if (k.kind == type::Kind::pointer &&
+            type_table[k.operand.unqualified()].kind ==
+                type::Kind::class_type &&
             !require_complete(k.operand))
             return ill_formed(n,
                               "cannot throw a pointer to an object of "
                               "incomplete type",
                               "except.throw");
-        if (k.kind == type_kind::class_type) {
+        if (k.kind == type::Kind::class_type) {
             if (!require_complete(object))
                 return ill_formed(n,
                                   "cannot throw an object of incomplete type",
@@ -83,7 +84,7 @@ analysis_result semantic_analysis::throw_expression(ThrowExpression n,
             semantic_node &v = semantics[value.node];
             if (v.kind == semantic_kind::construct)
                 v.a = place.node;
-            else if (k.kind == type_kind::class_type &&
+            else if (k.kind == type::Kind::class_type &&
                      v.kind != semantic_kind::initializer_list &&
                      v.kind != semantic_kind::call &&
                      !(v.kind == semantic_kind::conversion &&

@@ -55,7 +55,7 @@ semantic_analysis::gnu_conditional_omitted(SyntaxRef n, expression_meaning &m)
             promote(e2);
     }
     const struct type &first = type_table[e2.type.unqualified()];
-    if (first.kind != type_kind::enumeration && !is_arithmetic(e2.type) &&
+    if (first.kind != type::Kind::enumeration && !is_arithmetic(e2.type) &&
         !is_pointer(e2.type)) {
         r = not_supported(n, "ext.gnu");
         name_unsupported_detail(n[1].token(),

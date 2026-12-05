@@ -73,17 +73,17 @@ bool c_lowering::typeinfo_internal(type_index t) const
 {
     const struct type &r = analysis.type_table[t];
     switch (r.kind) {
-    case type_kind::class_type:
+    case type::Kind::class_type:
         return class_internal(r.entity);
-    case type_kind::enumeration: {
+    case type::Kind::enumeration: {
         const entity &x = analysis.entity_table[r.entity];
         return x.linkage_of_name == linkage::internal ||
                x.linkage_of_name == linkage::none;
     }
-    case type_kind::pointer:
-    case type_kind::array:
+    case type::Kind::pointer:
+    case type::Kind::array:
         return typeinfo_internal(r.operand.unqualified());
-    case type_kind::pointer_to_member:
+    case type::Kind::pointer_to_member:
         return typeinfo_internal(r.operand.unqualified()) ||
                (r.entity && class_internal(r.entity));
     default:
@@ -154,10 +154,10 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
     entity_index k = 0;
     const dynamic_class *d = nullptr;
     switch (r.kind) {
-    case type_kind::fundamental:
+    case type::Kind::fundamental:
         library = "__fundamental_type_info";
         break;
-    case type_kind::class_type: {
+    case type::Kind::class_type: {
         k = r.entity;
         if (!analysis.entity_table[k].details().size)
             return fail("the std::type_info object of an incomplete class", at);
@@ -187,20 +187,20 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         }
         break;
     }
-    case type_kind::enumeration:
+    case type::Kind::enumeration:
         library = "__enum_type_info";
         break;
-    case type_kind::function:
+    case type::Kind::function:
         library = "__function_type_info";
         break;
-    case type_kind::array:
+    case type::Kind::array:
         library = "__array_type_info";
         break;
-    case type_kind::pointer:
+    case type::Kind::pointer:
         library = "__pointer_type_info";
         length = 4;
         break;
-    case type_kind::pointer_to_member:
+    case type::Kind::pointer_to_member:
         library = "__pointer_to_member_type_info";
         length = 5;
         break;
@@ -302,11 +302,11 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         return true;
     };
     switch (r.kind) {
-    case type_kind::pointer:
-    case type_kind::pointer_to_member: {
+    case type::Kind::pointer:
+    case type::Kind::pointer_to_member: {
         qualified_type to = r.operand;
         const struct type &pr = analysis.type_table[to.unqualified()];
-        if (pr.kind == type_kind::function && pr.non_throwing)
+        if (pr.kind == type::Kind::function && pr.non_throwing)
             return fail("the std::type_info object of a pointer to a "
                         "noexcept function",
                         at);
@@ -318,12 +318,12 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         integer(2, qualifiers);
         if (!pointee(3, to.unqualified()))
             return 0;
-        if (r.kind == type_kind::pointer_to_member &&
+        if (r.kind == type::Kind::pointer_to_member &&
             !pointee(4, analysis.entity_table[r.entity].type.unqualified()))
             return 0;
         break;
     }
-    case type_kind::class_type: {
+    case type::Kind::class_type: {
         const entity &x = analysis.entity_table[k];
         if (length == 3 && x.details().base_count) {
             const entity &b =

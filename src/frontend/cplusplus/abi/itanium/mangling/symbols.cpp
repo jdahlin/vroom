@@ -24,7 +24,7 @@ bool itanium_mangler::anonymous_union_variable(entity_index e) const
     if (x.kind != entity_kind::variable || x.name == 0)
         return false;
     const struct type &t = analysis.type_table[x.type.unqualified()];
-    return t.kind == type_kind::class_type &&
+    return t.kind == type::Kind::class_type &&
            analysis.entity_table[t.entity].details().anonymous_object == e;
 }
 

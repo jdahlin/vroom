@@ -169,7 +169,7 @@ analysis_result semantic_analysis::case_value(SyntaxRef n, SyntaxElement value,
     const char *rule = "the constant-expression shall be a converted "
                        "constant expression of the adjusted type of the "
                        "switch condition";
-    if (type_table[m.type.unqualified()].kind == type_kind::class_type) {
+    if (type_table[m.type.unqualified()].kind == type::Kind::class_type) {
         /* [expr.const]/10: the conversion sequence may be user-defined, a
            conversion function to the condition's type */
         qualified_type to = function_state.switches[innermost].enumeration;

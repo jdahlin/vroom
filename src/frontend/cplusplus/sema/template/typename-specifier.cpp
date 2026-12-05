@@ -60,7 +60,7 @@ analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
         if (scope.dependent) {
             if (n.is(syntax_kind::type_requirement)) {
                 const struct type &qr = type_table[scope.dependent];
-                if (qr.kind == type_kind::class_type) {
+                if (qr.kind == type::Kind::class_type) {
                     scope.entity = qr.entity;
                     scope.dependent = 0;
                 }
@@ -170,7 +170,7 @@ type_index semantic_analysis::dependent_type(owned_array<entity_index> &list,
     entity_index e = entity_table.make(kind, name, 0);
     entity_table[e].value = value;
     entity_table[e].type = qualified_type::make(
-        type_table.of_entity(type_kind::dependent, e), cv_none);
+        type_table.of_entity(type::Kind::dependent, e), cv_none);
     list.append(e);
     return entity_table[e].type.unqualified();
 }

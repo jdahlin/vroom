@@ -374,7 +374,7 @@ bool semantic_analysis::musttail_similar(qualified_type a,
         return true;
     const struct type &x = type_table[a.unqualified()];
     const struct type &y = type_table[b.unqualified()];
-    return x.kind == type_kind::pointer && y.kind == type_kind::pointer &&
+    return x.kind == type::Kind::pointer && y.kind == type::Kind::pointer &&
            musttail_similar(x.operand, y.operand);
 }
 
@@ -402,11 +402,11 @@ analysis_result semantic_analysis::musttail_return(Statement n, uint32_t built)
                           "stmt.return");
     const semantic_node &call = semantics[value];
     qualified_type callee = semantics[call.a].type;
-    if (type_table[callee.unqualified()].kind == type_kind::pointer)
+    if (type_table[callee.unqualified()].kind == type::Kind::pointer)
         callee = type_table[callee.unqualified()].operand;
     const struct type &x = type_table[caller.unqualified()];
     const struct type &y = type_table[callee.unqualified()];
-    if (x.kind != type_kind::function || y.kind != type_kind::function ||
+    if (x.kind != type::Kind::function || y.kind != type::Kind::function ||
         depends_on_template_parameter(callee))
         return not_supported_because(n, "stmt.return",
                                      "a musttail call of this callee");
@@ -463,7 +463,7 @@ analysis_result semantic_analysis::musttail_return(Statement n, uint32_t built)
         type_table.parameters(callee.unqualified());
     auto destroyed_class = [&](qualified_type t) {
         const struct type &k = type_table[t.unqualified()];
-        return k.kind == type_kind::class_type && destroys(k.entity);
+        return k.kind == type::Kind::class_type && destroys(k.entity);
     };
     for (uint32_t i = 0; i < x.parameter_count; i++) {
         if (!musttail_similar(mine[i], theirs[i]))
@@ -651,8 +651,8 @@ analysis_result semantic_analysis::condition(SyntaxElement c, bool for_switch,
         m.entity = variable;
         m.evaluation = constness::unknown;
         const struct type record = type_table[e.type.unqualified()];
-        if (record.kind == type_kind::lvalue_reference ||
-            record.kind == type_kind::rvalue_reference) {
+        if (record.kind == type::Kind::lvalue_reference ||
+            record.kind == type::Kind::rvalue_reference) {
             m.type = record.operand;
             m.entity = 0;
         }
@@ -692,11 +692,11 @@ analysis_result semantic_analysis::switch_class_condition(SyntaxRef at,
             continue;
         qualified_type result = conversion_function_result(f).type;
         const struct type &r = type_table[result.unqualified()];
-        if (r.kind == type_kind::lvalue_reference ||
-            r.kind == type_kind::rvalue_reference)
+        if (r.kind == type::Kind::lvalue_reference ||
+            r.kind == type::Kind::rvalue_reference)
             result = r.operand;
         if (!is_integral(result) &&
-            type_table[result.unqualified()].kind != type_kind::enumeration)
+            type_table[result.unqualified()].kind != type::Kind::enumeration)
             continue;
         if (!types || result.unqualified() != to)
             types++;
@@ -737,7 +737,7 @@ analysis_result semantic_analysis::switch_class_condition(SyntaxRef at,
 analysis_result semantic_analysis::switch_condition(SyntaxRef at,
                                                     expression_meaning &m)
 {
-    if (type_table[m.type.unqualified()].kind == type_kind::class_type) {
+    if (type_table[m.type.unqualified()].kind == type::Kind::class_type) {
         VTRY(c, switch_class_condition(at, m));
     }
     VTRY(r, operand_value(at, m));

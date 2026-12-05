@@ -37,7 +37,7 @@ uint32_t semantic_analysis::typedef_alignment_of(const specified &s,
     if (!s.typedef_aligned)
         return 0;
     type_index t = declared.unqualified();
-    while (type_table[t].kind == type_kind::array)
+    while (type_table[t].kind == type::Kind::array)
         t = type_table[t].operand.unqualified();
     if (t != s.type.unqualified())
         return 0;
@@ -53,10 +53,11 @@ uint32_t semantic_analysis::typedef_alignment_of(const specified &s,
 analysis_result semantic_analysis::array_element_alignment(
     SyntaxRef at, qualified_type declared, uint32_t through)
 {
-    if (!through || type_table[declared.unqualified()].kind != type_kind::array)
+    if (!through ||
+        type_table[declared.unqualified()].kind != type::Kind::array)
         return analysis_result::well_formed;
     qualified_type element = declared;
-    while (type_table[element.unqualified()].kind == type_kind::array)
+    while (type_table[element.unqualified()].kind == type::Kind::array)
         element = type_table[element.unqualified()].operand;
     uint64_t size = size_of_type(element);
     if (size && size % through)

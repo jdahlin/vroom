@@ -109,7 +109,7 @@ type_index types::intern(const type &t,
 type_index types::fundamental(fundamental_type which)
 {
     type t;
-    t.kind = type_kind::fundamental;
+    t.kind = type::Kind::fundamental;
     t.fundamental = which;
     return intern(t, {});
 }
@@ -118,7 +118,7 @@ type_index types::fundamental(fundamental_type which)
 type_index types::pointer_to(qualified_type pointee)
 {
     type t;
-    t.kind = type_kind::pointer;
+    t.kind = type::Kind::pointer;
     t.operand = pointee;
     return intern(t, {});
 }
@@ -127,7 +127,7 @@ type_index types::pointer_to(qualified_type pointee)
 type_index types::lvalue_reference_to(qualified_type referred)
 {
     type t;
-    t.kind = type_kind::lvalue_reference;
+    t.kind = type::Kind::lvalue_reference;
     t.operand = referred;
     return intern(t, {});
 }
@@ -136,7 +136,7 @@ type_index types::lvalue_reference_to(qualified_type referred)
 type_index types::rvalue_reference_to(qualified_type referred)
 {
     type t;
-    t.kind = type_kind::rvalue_reference;
+    t.kind = type::Kind::rvalue_reference;
     t.operand = referred;
     return intern(t, {});
 }
@@ -145,7 +145,7 @@ type_index types::rvalue_reference_to(qualified_type referred)
 type_index types::array_of(qualified_type element, uint64_t bound)
 {
     type t;
-    t.kind = type_kind::array;
+    t.kind = type::Kind::array;
     t.operand = element;
     t.bound_known = true;
     t.bound = bound;
@@ -159,7 +159,7 @@ type_index types::array_of_parameter_bound(qualified_type element,
                                            uint64_t expression)
 {
     type t;
-    t.kind = type_kind::array;
+    t.kind = type::Kind::array;
     t.operand = element;
     t.bound_known = true;
     t.entity = entity_index{parameter};
@@ -172,7 +172,7 @@ type_index types::array_of_parameter_bound(qualified_type element,
 type_index types::array_of_variable_bound(qualified_type element, uint32_t node)
 {
     type t;
-    t.kind = type_kind::array;
+    t.kind = type::Kind::array;
     t.operand = element;
     t.bound_known = true;
     t.bound = ~static_cast<uint64_t>(0);
@@ -184,7 +184,7 @@ type_index types::array_of_variable_bound(qualified_type element, uint32_t node)
 type_index types::array_of_unknown_bound_of(qualified_type element)
 {
     type t;
-    t.kind = type_kind::array;
+    t.kind = type::Kind::array;
     t.operand = element;
     return intern(t, {});
 }
@@ -196,7 +196,7 @@ type_index types::function(qualified_type result,
                            Qualifiers function_cv, RefQualifier function_ref)
 {
     type t;
-    t.kind = type_kind::function;
+    t.kind = type::Kind::function;
     t.operand = result;
     t.variadic = variadic;
     t.non_throwing = non_throwing;
@@ -217,7 +217,7 @@ type_index types::function_qualified(type_index f, Qualifiers function_cv,
 
 /* a class ([class.name]/1: "A class definition introduces a new type") or
    an enumeration ([dcl.enum]/1: "a distinct type"): one type per entity */
-type_index types::of_entity(type_kind kind, entity_index entity)
+type_index types::of_entity(type::Kind kind, entity_index entity)
 {
     type t;
     t.kind = kind;
@@ -230,7 +230,7 @@ type_index types::pointer_to_member(entity_index class_entity,
                                     qualified_type member)
 {
     type t;
-    t.kind = type_kind::pointer_to_member;
+    t.kind = type::Kind::pointer_to_member;
     t.entity = class_entity;
     t.operand = member;
     return intern(t, {});
@@ -243,7 +243,7 @@ type_index types::dependent_pointer_to_member(type_index class_type,
                                               qualified_type member)
 {
     type t;
-    t.kind = type_kind::pointer_to_member;
+    t.kind = type::Kind::pointer_to_member;
     t.bound = class_type.index();
     t.operand = member;
     return intern(t, {});
@@ -254,7 +254,7 @@ type_index types::dependent_pointer_to_member(type_index class_type,
 type_index types::pack_expansion_of(qualified_type pattern)
 {
     type t;
-    t.kind = type_kind::pack_expansion;
+    t.kind = type::Kind::pack_expansion;
     t.operand = pattern;
     return intern(t, {});
 }
@@ -263,7 +263,7 @@ type_index types::pack_expansion_of(qualified_type pattern)
 type_index types::bit_int(uint64_t width, uint32_t parameter, bool is_unsigned)
 {
     type t;
-    t.kind = type_kind::bit_int;
+    t.kind = type::Kind::bit_int;
     /* (fundamental_type::unsigned_int marks unsigned _BitInt) */
     if (is_unsigned)
         t.fundamental = fundamental_type::unsigned_int;
@@ -278,7 +278,7 @@ type_index types::ext_vector_of(qualified_type element, uint64_t count,
                                 uint32_t parameter)
 {
     type t;
-    t.kind = type_kind::ext_vector;
+    t.kind = type::Kind::ext_vector;
     t.operand = element;
     t.bound = count;
     t.entity = entity_index{parameter};
@@ -289,7 +289,7 @@ type_index types::ext_vector_of(qualified_type element, uint64_t count,
 type_index types::vector_of(qualified_type element, uint64_t count)
 {
     type t;
-    t.kind = type_kind::vector;
+    t.kind = type::Kind::vector;
     t.operand = element;
     t.bound = count;
     return intern(t, {});
@@ -299,7 +299,7 @@ type_index types::vector_of(qualified_type element, uint64_t count)
 type_index types::block_pointer_to(qualified_type function)
 {
     type t;
-    t.kind = type_kind::block_pointer;
+    t.kind = type::Kind::block_pointer;
     t.operand = function;
     return intern(t, {});
 }
@@ -308,7 +308,7 @@ type_index types::block_pointer_to(qualified_type function)
 type_index types::atomic_of(qualified_type value)
 {
     type t;
-    t.kind = type_kind::atomic;
+    t.kind = type::Kind::atomic;
     t.operand = value;
     return intern(t, {});
 }
@@ -317,7 +317,7 @@ type_index types::atomic_of(qualified_type value)
 type_index types::complex_of(qualified_type value)
 {
     type t;
-    t.kind = type_kind::complex;
+    t.kind = type::Kind::complex;
     t.operand = value;
     return intern(t, {});
 }

@@ -49,9 +49,10 @@ analysis_result semantic_analysis::assignment(SyntaxRef n,
            too (Example 1: z += {1, 2} is z.operator+=({1, 2});
            [impl.clang] a non-member operator+= takes it as well) */
         if (op != preprocessing_op_or_punc::EQUAL &&
-            type_table[left.type.unqualified()].kind == type_kind::class_type)
+            type_table[left.type.unqualified()].kind == type::Kind::class_type)
             return braced_assignment(n, op, left, m);
-        if (type_table[left.type.unqualified()].kind == type_kind::class_type) {
+        if (type_table[left.type.unqualified()].kind ==
+            type::Kind::class_type) {
             /* [expr.ass]/8: x = {...} means x.operator=({...}) of a class:
                its operator= functions take the list, the left operand's
                own type only when they are its copy or move assignment
@@ -163,14 +164,14 @@ analysis_result semantic_analysis::assignment_of(
     if (type_index value = atomic_value_type(left.type))
         assigned_type = qualified_type::make(value, left.type.cv());
     const struct type record = type_table[assigned_type.unqualified()];
-    if (record.kind == type_kind::class_type)
+    if (record.kind == type::Kind::class_type)
         return class_assignment(n, op, left, right, m);
-    if (record.kind != type_kind::fundamental &&
-        record.kind != type_kind::pointer &&
-        !(record.kind == type_kind::pointer_to_member &&
+    if (record.kind != type::Kind::fundamental &&
+        record.kind != type::Kind::pointer &&
+        !(record.kind == type::Kind::pointer_to_member &&
           op == preprocessing_op_or_punc::EQUAL) &&
         !is_vector_kind(record.kind) &&
-        !(record.kind == type_kind::enumeration &&
+        !(record.kind == type::Kind::enumeration &&
           enumeration_of(assigned_type)))
         return not_supported_because(
             n, "expr.ass",
@@ -185,7 +186,7 @@ analysis_result semantic_analysis::assignment_of(
     qualified_type target =
         qualified_type::make(assigned_type.unqualified(), cv_none);
     if (op == preprocessing_op_or_punc::EQUAL &&
-        type_table[right.type.unqualified()].kind == type_kind::class_type) {
+        type_table[right.type.unqualified()].kind == type::Kind::class_type) {
         VTRY(conversion,
              conversion_function_call(n, right, target, false).result());
     }
@@ -212,7 +213,7 @@ analysis_result semantic_analysis::assignment_of(
                         arithmetic_op == preprocessing_op_or_punc::MINUS;
         /* [expr.ass]/6: "E1 shall have arithmetic type": an enumeration
            has none */
-        if (record.kind == type_kind::enumeration)
+        if (record.kind == type::Kind::enumeration)
             return ill_formed(n,
                               "in all cases other than += and -=, E1 shall "
                               "have arithmetic type",

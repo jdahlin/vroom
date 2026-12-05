@@ -138,9 +138,9 @@ analysis_result semantic_analysis::clang_assignable_trait(SyntaxRef n,
     /* [expr.ass]/1: the left operand is a modifiable lvalue: no function
        and no array is ("nonmodifiable" [basic.lval]/10, [dcl.array]) */
     bool unassignable =
-        lk.kind == type_kind::function || lk.kind == type_kind::array;
+        lk.kind == type::Kind::function || lk.kind == type::Kind::array;
     if (!void_operand && !unassignable) {
-        if (lk.kind == type_kind::class_type) {
+        if (lk.kind == type::Kind::class_type) {
             require_complete(lk.entity);
             if (!entity_table[lk.entity].details().size)
                 return not_supported_because(n, "expr.ass",
@@ -176,13 +176,13 @@ analysis_result semantic_analysis::clang_assignable_trait(SyntaxRef n,
                         "a trivial-assignment trait whose assignment's "
                         "triviality is unknown");
                 value = k == triviality::trivial &&
-                        !(lk.kind == type_kind::class_type &&
+                        !(lk.kind == type::Kind::class_type &&
                           left.type.unqualified() == right.type.unqualified() &&
                           type_table[u.unqualified()].kind ==
-                              type_kind::lvalue_reference &&
+                              type::Kind::lvalue_reference &&
                           mutable_member_assigns_by_template(lk.entity));
             }
-        } else if (which == 2 && lk.kind == type_kind::class_type &&
+        } else if (which == 2 && lk.kind == type::Kind::class_type &&
                    left.type.unqualified() == right.type.unqualified() &&
                    ((!assigned_bitwise(lk.entity) &&
                      !(right.category != value_category::lvalue &&
@@ -223,23 +223,24 @@ semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
     bool value = false;
     const struct type tk = type_table[t.unqualified()];
     const struct type uk = type_table[u.unqualified()];
-    bool reference = tk.kind == type_kind::lvalue_reference ||
-                     tk.kind == type_kind::rvalue_reference;
-    bool u_reference = uk.kind == type_kind::lvalue_reference ||
-                       uk.kind == type_kind::rvalue_reference;
+    bool reference = tk.kind == type::Kind::lvalue_reference ||
+                     tk.kind == type::Kind::rvalue_reference;
+    bool u_reference = uk.kind == type::Kind::lvalue_reference ||
+                       uk.kind == type::Kind::rvalue_reference;
     if (reference && fundamental_of(u) != fundamental_type::void_ &&
-        uk.kind != type_kind::function && uk.kind != type_kind::array) {
+        uk.kind != type::Kind::function && uk.kind != type::Kind::array) {
         expression_meaning from = declval_meaning(u);
         if (!u_reference) {
             from.category = value_category::prvalue;
             /* [expr.type]/2: a non-class prvalue has no cv-qualifiers */
             if (type_table[from.type.unqualified()].kind !=
-                type_kind::class_type)
+                type::Kind::class_type)
                 from.type =
                     qualified_type::make(from.type.unqualified(), cv_none);
         }
         if (from.type.unqualified() &&
-            type_table[from.type.unqualified()].kind == type_kind::class_type) {
+            type_table[from.type.unqualified()].kind ==
+                type::Kind::class_type) {
             require_complete(type_table[from.type.unqualified()].entity);
             entity_index uc = type_table[from.type.unqualified()].entity;
             if (!entity_table[uc].details().size)
@@ -268,8 +269,8 @@ semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                         type_table[entity_table[overload].type.unqualified()]
                             .operand;
                     const struct type &rr = type_table[ret.unqualified()];
-                    if (rr.kind == type_kind::lvalue_reference ||
-                        rr.kind == type_kind::rvalue_reference)
+                    if (rr.kind == type::Kind::lvalue_reference ||
+                        rr.kind == type::Kind::rvalue_reference)
                         ret = rr.operand;
                     if (ret.unqualified() == target_referred.unqualified())
                         return not_supported_because(
@@ -300,7 +301,7 @@ semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                     semantics[target].kind == semantic_kind::member) &&
                    semantics[target].category != value_category::prvalue &&
                    type_table[semantics[target].type.unqualified()].kind ==
-                       type_kind::class_type)
+                       type::Kind::class_type)
                 target = semantics[target].a;
             value =
                 target && semantics[target].category == value_category::prvalue;

@@ -61,7 +61,7 @@ semantic_analysis::clang_source_location_object(SyntaxRef n,
                           "before '__builtin_source_location' is called",
                           "ext.clang");
     qualified_type object = qualified_type::make(
-        type_table.of_entity(type_kind::class_type, impl), cv_const);
+        type_table.of_entity(type::Kind::class_type, impl), cv_const);
     m = expression_meaning();
     m.type = qualified_type::make(type_table.pointer_to(object), cv_none);
     m.category = value_category::prvalue;

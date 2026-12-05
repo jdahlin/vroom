@@ -72,10 +72,10 @@ bool dump_analysis_selftest(common::Buffer *out)
             "a function type's parameters");
         ok &= analysis_check(
             out,
-            t.of_entity(type_kind::class_type, entity_index{1}) !=
-                    t.of_entity(type_kind::class_type, entity_index{2}) &&
-                t.of_entity(type_kind::class_type, entity_index{1}) !=
-                    t.of_entity(type_kind::enumeration, entity_index{1}),
+            t.of_entity(type::Kind::class_type, entity_index{1}) !=
+                    t.of_entity(type::Kind::class_type, entity_index{2}) &&
+                t.of_entity(type::Kind::class_type, entity_index{1}) !=
+                    t.of_entity(type::Kind::enumeration, entity_index{1}),
             "one type per class and enumeration");
         ok &= analysis_check(out,
                              t.pointer_to_member(entity_index{1}, plain) !=
@@ -134,7 +134,7 @@ bool dump_analysis_selftest(common::Buffer *out)
         qualified_type g =
             qualified_type::make(t.function(i, {}, true), cv_none);
         qualified_type s = qualified_type::make(
-            t.of_entity(type_kind::class_type, entity_index{1}), cv_none);
+            t.of_entity(type::Kind::class_type, entity_index{1}), cv_none);
         owned_buffer encoded;
         auto claim = [&](qualified_type type, value_category category,
                          const char *expected) {
@@ -223,7 +223,7 @@ static void dump_declaration_claims(const semantic_analysis &analysis,
             common::buffer_string_append(out, "function");
         else
             common::buffer_string_append(out, "object");
-        if (record.kind == type_kind::array && !record.bound_known)
+        if (record.kind == type::Kind::array && !record.bound_known)
             common::buffer_string_append(out, "[]");
         common::buffer_string_append(out, "\t");
         tokens.spelling(d.id, out);
@@ -246,7 +246,7 @@ static bool dump_value_claim(const semantic_analysis &analysis,
     const type &record = analysis.type_table[m.type.unqualified()];
     if (m.category != value_category::prvalue ||
         m.evaluation != constness::constant ||
-        record.kind != type_kind::fundamental)
+        record.kind != type::Kind::fundamental)
         return false;
     fundamental_type t = record.fundamental;
     if (fundamental_type_is_integral(t)) {

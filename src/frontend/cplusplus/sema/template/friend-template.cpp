@@ -553,7 +553,7 @@ entity_index semantic_analysis::redeclared_member_function(SyntaxElement inner,
     analysis_result r = declarator(inner, inner[lead + 1], type, m);
     friend_declarator = false;
     if (r != analysis_result::well_formed || m.qualifier != s || !m.has_id ||
-        type_table[type.unqualified()].kind != type_kind::function)
+        type_table[type.unqualified()].kind != type::Kind::function)
         return 0;
     Qualifiers cv = function_cv;
     RefQualifier ref = function_ref;

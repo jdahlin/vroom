@@ -183,7 +183,7 @@ bool itanium_mangler::type_of_written_operand(
             }
         if (pe && analysis.entity_table[pe].kind == entity_kind::typedef_name &&
             record(analysis.entity_table[pe].type).kind ==
-                type_kind::template_parameter) {
+                type::Kind::template_parameter) {
             t = analysis.entity_table[pe].type;
             return true;
         }
@@ -259,8 +259,8 @@ bool itanium_mangler::type_operand_of_written(SyntaxElement a)
 bool itanium_mangler::type_of_cast(qualified_type t)
 {
     const struct type &r = record(t);
-    if (r.kind == type_kind::lvalue_reference ||
-        r.kind == type_kind::rvalue_reference)
+    if (r.kind == type::Kind::lvalue_reference ||
+        r.kind == type::Kind::rvalue_reference)
         return type(r.operand);
     return type(t);
 }
@@ -471,10 +471,10 @@ itanium_mangler::unresolved_qualifier_form(SyntaxElement q,
     const struct type &r = record(t);
     /* (an alias template's template-id naming a parameter is mangled as
        written, below, as clang does) */
-    if (r.kind == type_kind::template_parameter && !t.cv() &&
+    if (r.kind == type::Kind::template_parameter && !t.cv() &&
         !q.is(syntax_kind::simple_template_id))
         return qualifier_level::template_param;
-    if (r.kind == type_kind::dependent && !t.cv() &&
+    if (r.kind == type::Kind::dependent && !t.cv() &&
         analysis.entity_table[r.entity].kind ==
             entity_kind::template_specialization &&
         analysis.entity_table[r.entity].instantiation)
@@ -936,7 +936,7 @@ itanium_mangler::form itanium_mangler::cast_of_written(SyntaxElement expression)
 bool itanium_mangler::default_constructor_arguments(qualified_type t)
 {
     const struct type r = record(t);
-    if (r.kind != type_kind::class_type || !r.entity)
+    if (r.kind != type::Kind::class_type || !r.entity)
         return true;
     const entity &c = analysis.entity_table[r.entity];
     if (c.kind != entity_kind::class_type)
@@ -944,7 +944,7 @@ bool itanium_mangler::default_constructor_arguments(qualified_type t)
     for (entity_index k : analysis.constructors_of(c)) {
         const entity &f = analysis.entity_table[k];
         const struct type &ft = analysis.type_table[f.type.unqualified()];
-        if (ft.kind != type_kind::function || !ft.parameter_count ||
+        if (ft.kind != type::Kind::function || !ft.parameter_count ||
             ft.variadic || f.details().default_arguments != ft.parameter_count)
             continue;
         for (uint32_t i = 0; i < ft.parameter_count; i++) {
@@ -1122,7 +1122,7 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
                 analysis.entity_table[pe].kind == entity_kind::typedef_name &&
                 analysis.type_table[analysis.entity_table[pe]
                                         .type.unqualified()]
-                        .kind == type_kind::template_parameter) {
+                        .kind == type::Kind::template_parameter) {
                 enc.write(terminal::sr_unresolved_scope);
                 return written_form(
                     type(analysis.entity_table[pe].type) &&
@@ -1145,7 +1145,7 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
                 analysis.entity_table[pe].kind == entity_kind::typedef_name &&
                 analysis.type_table[analysis.entity_table[pe]
                                         .type.unqualified()]
-                        .kind == type_kind::template_parameter) {
+                        .kind == type::Kind::template_parameter) {
                 enc.write(terminal::sr_unresolved_scope);
                 enc.write(terminal::N_nested_name);
                 if (!type(analysis.entity_table[pe].type))
@@ -1480,7 +1480,7 @@ itanium_mangler::primary_of_written(SyntaxElement expression)
     /* an instantiation's pointer or reference parameter: the argument,
        [abi:expressions] [ad] L _Z <encoding> E */
     if (const auto *b = written_object_binding(expression)) {
-        if (record(b->type).kind != type_kind::lvalue_reference)
+        if (record(b->type).kind != type::Kind::lvalue_reference)
             enc.write(itanium_operator::ad_address_of);
         if (!expr_primary_external(b->specialization))
             return written_form(false);

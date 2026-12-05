@@ -250,11 +250,11 @@ analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
         for (uint32_t i = 0; i < function.parameter_count; i++) {
             qualified_type t = parameters[i];
             const struct type &r = type_table[t.unqualified()];
-            if (r.kind == type_kind::lvalue_reference ||
-                r.kind == type_kind::rvalue_reference)
+            if (r.kind == type::Kind::lvalue_reference ||
+                r.kind == type::Kind::rvalue_reference)
                 t = r.operand;
-            type_kind k = type_table[t.unqualified()].kind;
-            if (k == type_kind::class_type || k == type_kind::enumeration)
+            type::Kind k = type_table[t.unqualified()].kind;
+            if (k == type::Kind::class_type || k == type::Kind::enumeration)
                 of_class = true;
         }
         if (!of_class)
@@ -374,10 +374,10 @@ bool semantic_analysis::copy_assignment_operator(entity_index f,
     qualified_type p =
         type_table.parameters(x.type.unqualified())[object_parameters];
     const struct type &r = type_table[p.unqualified()];
-    if (r.kind == type_kind::lvalue_reference)
+    if (r.kind == type::Kind::lvalue_reference)
         p = r.operand;
     const struct type &t = type_table[p.unqualified()];
-    return t.kind == type_kind::class_type && t.entity == c;
+    return t.kind == type::Kind::class_type && t.entity == c;
 }
 
 bool semantic_analysis::moved_bitwise(entity_index c)

@@ -479,10 +479,10 @@ bool semantic_analysis::guide_parameter_names_no_member(
                 arguments[i].kind != template_argument::kind_t::type)
                 continue;
             const struct type &a = type_table[arguments[i].type.unqualified()];
-            if (a.kind == type_kind::fundamental ||
-                a.kind == type_kind::pointer)
+            if (a.kind == type::Kind::fundamental ||
+                a.kind == type::Kind::pointer)
                 return true;
-            if (a.kind != type_kind::class_type ||
+            if (a.kind != type::Kind::class_type ||
                 !entity_table[a.entity].defined)
                 continue;
             lookup_result found = lookup_qualified(

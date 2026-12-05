@@ -81,15 +81,16 @@ cc::ast_qualified_type c_lowering::fundamental(fundamental_type f,
 
 int c_lowering::reference_debug_kind(qualified_type t) const
 {
-    if (record(t).kind == type_kind::rvalue_reference)
+    if (record(t).kind == type::Kind::rvalue_reference)
         return cc::AST_DEBUG_RVALUE_REFERENCE;
     return cc::AST_DEBUG_REFERENCE;
 }
 
 bool c_lowering::is_reference(qualified_type t) const
 {
-    type_kind k = record(t).kind;
-    return k == type_kind::lvalue_reference || k == type_kind::rvalue_reference;
+    type::Kind k = record(t).kind;
+    return k == type::Kind::lvalue_reference ||
+           k == type::Kind::rvalue_reference;
 }
 
 /* whether t is made from a class with no linkage (an unnamed class no
@@ -99,7 +100,7 @@ bool c_lowering::without_linkage(qualified_type t) const
     for (;;) {
         const struct type &r = record(t);
         switch (r.kind) {
-        case type_kind::class_type: {
+        case type::Kind::class_type: {
             const entity &x = analysis.entity_table[r.entity];
             /* (an unnamed member class of a class with linkage has its
                class's, class_specifier) */
@@ -107,13 +108,13 @@ bool c_lowering::without_linkage(qualified_type t) const
                    x.linkage_of_name != linkage::external &&
                    !visible_local_class(analysis.entity_table, r.entity);
         }
-        case type_kind::pointer:
-        case type_kind::lvalue_reference:
-        case type_kind::rvalue_reference:
-        case type_kind::array:
+        case type::Kind::pointer:
+        case type::Kind::lvalue_reference:
+        case type::Kind::rvalue_reference:
+        case type::Kind::array:
             t = r.operand;
             continue;
-        case type_kind::function: {
+        case type::Kind::function: {
             checked_span<const qualified_type> p =
                 analysis.type_table.parameters(t.unqualified());
             for (uint32_t i = 0; i < r.parameter_count; i++)
@@ -135,10 +136,10 @@ cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
     const struct type &r = record(t);
     cc::ast_qualified_type made = 0;
     switch (r.kind) {
-    case type_kind::fundamental:
+    case type::Kind::fundamental:
         made = fundamental(r.fundamental, at);
         break;
-    case type_kind::bit_int: {
+    case type::Kind::bit_int: {
         bool is_unsigned = r.fundamental == fundamental_type::unsigned_int;
         if (r.bound <= 8) {
             if (is_unsigned)
@@ -167,13 +168,13 @@ cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
         }
         break;
     }
-    case type_kind::pointer:
-    case type_kind::lvalue_reference:
-    case type_kind::rvalue_reference:
-    case type_kind::block_pointer: /* the block's address, as C's ^ */
+    case type::Kind::pointer:
+    case type::Kind::lvalue_reference:
+    case type::Kind::rvalue_reference:
+    case type::Kind::block_pointer: /* the block's address, as C's ^ */
         made = pointer_to(pointee_type(r.operand, at));
         break;
-    case type_kind::array:
+    case type::Kind::array:
         if (r.variable_bound) {
             /* [ext:clang_vla] the bound is evaluated where the array is
                declared: its first mention */
@@ -191,19 +192,19 @@ cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
         made = cc::ast_builder_type_array(c, type(r.operand, at), r.bound,
                                           r.bound_known);
         break;
-    case type_kind::atomic:
+    case type::Kind::atomic:
         made = cc::ast_builder_type_atomic(c, type(r.operand, at));
         break;
-    case type_kind::complex:
+    case type::Kind::complex:
         made = cc::ast_builder_type_complex(c, type(r.operand, at));
         break;
-    case type_kind::vector:
+    case type::Kind::vector:
         made = cc::ast_builder_type_vector(c, type(r.operand, at), r.bound);
         break;
-    case type_kind::ext_vector:
+    case type::Kind::ext_vector:
         made = cc::ast_builder_type_ext_vector(c, type(r.operand, at), r.bound);
         break;
-    case type_kind::function: {
+    case type::Kind::function: {
         owned_array<cc::ast_qualified_type> parameters;
         checked_span<const qualified_type> p =
             analysis.type_table.parameters(t.unqualified());
@@ -224,10 +225,10 @@ cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
                                              r.parameter_count, r.variadic);
         break;
     }
-    case type_kind::class_type:
+    case type::Kind::class_type:
         made = class_type(r.entity, at);
         break;
-    case type_kind::enumeration: {
+    case type::Kind::enumeration: {
         /* [dcl.enum]/8: an enumeration is its underlying type's values,
            and has its representation ([basic.fundamental]/10) */
         fundamental_type u = analysis.as_enumeration(t)->underlying();
@@ -238,15 +239,15 @@ cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
         made = fundamental(u, at);
         break;
     }
-    case type_kind::pointer_to_member:
+    case type::Kind::pointer_to_member:
         /* [abi:data-member-pointers]: "The basic ABI properties of data
            member pointer types are those of ptrdiff_t." */
-        if (record(r.operand).kind == type_kind::function)
+        if (record(r.operand).kind == type::Kind::function)
             made = member_function_pointer_type();
         else
             made = cc::ast_builder_type_ptrdiff(c);
         break;
-    case type_kind::placeholder:
+    case type::Kind::placeholder:
         /* [dcl.spec.auto]/11: a name of an entity whose type has an
            undeduced placeholder is in no expression, so the analysis
            leaves none for code */
@@ -595,7 +596,7 @@ cc::ast_qualified_type c_lowering::pointee_type(qualified_type t,
                                                 token_index at)
 {
     const struct type &r = record(t);
-    if (!classes_in_progress || r.kind != type_kind::class_type ||
+    if (!classes_in_progress || r.kind != type::Kind::class_type ||
         records[r.entity] ||
         analysis.entity_table[r.entity].kind != entity_kind::class_type ||
         !analysis.entity_table[r.entity].details().size)
@@ -616,7 +617,7 @@ cc::ast_qualified_type c_lowering::pointee_type(qualified_type t,
 bool c_lowering::passed_indirectly(qualified_type t) const
 {
     const struct type &r = record(t);
-    return r.kind == type_kind::class_type &&
+    return r.kind == type::Kind::class_type &&
            analysis.entity_table[r.entity].kind == entity_kind::class_type &&
            !analysis.passes_in_registers(r.entity);
 }
@@ -630,7 +631,7 @@ bool c_lowering::nontrivial_object(qualified_type t) const
     if (passed_indirectly(t))
         return true;
     const struct type &r = record(t);
-    return r.kind == type_kind::class_type &&
+    return r.kind == type::Kind::class_type &&
            analysis.entity_table[r.entity].kind == entity_kind::class_type &&
            !analysis.trivial_class(r.entity);
 }
@@ -643,7 +644,7 @@ bool c_lowering::result_in_memory(qualified_type t) const
     if (passed_indirectly(t))
         return true;
     const struct type &r = record(t);
-    return r.kind == type_kind::class_type &&
+    return r.kind == type::Kind::class_type &&
            analysis.entity_table[r.entity].kind == entity_kind::class_type &&
            analysis.entity_table[r.entity].details().size > 16 &&
            holds_address(r.entity);
@@ -662,14 +663,14 @@ bool c_lowering::holds_address(entity_index c_) const
     for (entity_index member : analysis.members_of(x)) {
         const entity &m = analysis.entity_table[member];
         qualified_type t = m.type;
-        while (record(t).kind == type_kind::array)
+        while (record(t).kind == type::Kind::array)
             t = record(t).operand;
         const struct type &r = record(t);
-        if (r.kind == type_kind::pointer ||
-            r.kind == type_kind::lvalue_reference ||
-            r.kind == type_kind::rvalue_reference)
+        if (r.kind == type::Kind::pointer ||
+            r.kind == type::Kind::lvalue_reference ||
+            r.kind == type::Kind::rvalue_reference)
             return true;
-        if (r.kind == type_kind::class_type &&
+        if (r.kind == type::Kind::class_type &&
             analysis.entity_table[r.entity].kind == entity_kind::class_type &&
             holds_address(r.entity))
             return true;
@@ -682,7 +683,7 @@ bool c_lowering::holds_address(entity_index c_) const
 void c_lowering::refuse_dropped_trivial_abi(qualified_type t, token_index at)
 {
     const struct type &r = record(t);
-    if (r.kind == type_kind::class_type &&
+    if (r.kind == type::Kind::class_type &&
         analysis.entity_table[r.entity].kind == entity_kind::class_type &&
         analysis.passes_by_dropped_trivial_abi(r.entity))
         fail("passing or returning a specialization that trivial_abi is "

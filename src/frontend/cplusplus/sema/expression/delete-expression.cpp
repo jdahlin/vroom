@@ -46,7 +46,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
     bool array = count - i == 3;
     expression_meaning operand;
     VTRY(r, expression(n[count - 1], operand));
-    if (type_table[operand.type.unqualified()].kind == type_kind::class_type) {
+    if (type_table[operand.type.unqualified()].kind == type::Kind::class_type) {
         /* /1: "the class type shall have a single non-explicit conversion
            function to a pointer to object type"; /2: "the operand is
            converted to a pointer type by calling the above-mentioned
@@ -70,7 +70,8 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
                 if (entity_table[f].explicit_)
                     continue;
                 qualified_type result = conversion_function_result(f).type;
-                if (type_table[result.unqualified()].kind != type_kind::pointer)
+                if (type_table[result.unqualified()].kind !=
+                    type::Kind::pointer)
                     continue;
                 qualified_type target =
                     qualified_type::make(result.unqualified(), cv_none);
@@ -93,19 +94,19 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
     }
     VTRY_SET(r, operand_value(n, operand));
     const struct type &pointer = type_table[operand.type.unqualified()];
-    if (pointer.kind != type_kind::pointer)
+    if (pointer.kind != type::Kind::pointer)
         return ill_formed(n,
                           "the operand shall be of pointer to object type or "
                           "of class type",
                           "expr.delete");
     qualified_type object_type = pointer.operand;
     const struct type &object = type_table[object_type.unqualified()];
-    if (object.kind == type_kind::function)
+    if (object.kind == type::Kind::function)
         return ill_formed(n,
                           "the operand shall be of pointer to object type or "
                           "of class type",
                           "expr.delete");
-    if (object.kind == type_kind::fundamental &&
+    if (object.kind == type::Kind::fundamental &&
         object.fundamental == fundamental_type::void_)
         /* clang: a warning, "cannot delete expression with pointer-to-'void'
            type" */
@@ -113,7 +114,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
                                      "a delete of a pointer to void");
     entity_index c = 0;
     bool incomplete = false;
-    if (object.kind == type_kind::class_type) {
+    if (object.kind == type::Kind::class_type) {
         c = object.entity;
         require_complete(c);
         if (entity_table[c].kind != entity_kind::class_type ||
@@ -415,11 +416,11 @@ analysis_result semantic_analysis::usual_deallocation(SyntaxRef n,
         bool void_pointer = false;
         if (ft.parameter_count && parameters[0].unqualified() &&
             type_table[parameters[0].unqualified()].kind ==
-                type_kind::pointer) {
+                type::Kind::pointer) {
             const struct type &pointee =
                 type_table[type_table[parameters[0].unqualified()]
                                .operand.unqualified()];
-            void_pointer = pointee.kind == type_kind::fundamental &&
+            void_pointer = pointee.kind == type::Kind::fundamental &&
                            pointee.fundamental == fundamental_type::void_;
         }
         if (!void_pointer)

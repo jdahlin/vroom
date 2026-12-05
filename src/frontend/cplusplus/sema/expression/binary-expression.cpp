@@ -93,7 +93,7 @@ analysis_result semantic_analysis::arithmetic(SyntaxRef n,
             return fundamental_of(x.type) != fundamental_type::none ||
                    is_pointer(x.type) || class_operand(x) ||
                    type_table[x.type.unqualified()].kind ==
-                       type_kind::enumeration;
+                       type::Kind::enumeration;
         };
         if (!known(left) || !known(right))
             return not_supported_because(
@@ -198,7 +198,7 @@ bool semantic_analysis::composite_multilevel(qualified_type x, qualified_type y,
         py = type_table[py.unqualified()].operand;
     }
     if (px.unqualified() != py.unqualified() ||
-        type_table[px.unqualified()].kind == type_kind::array)
+        type_table[px.unqualified()].kind == type::Kind::array)
         return false;
     for (size_t k = 0; k < depth; k++)
         cu[k] = cx[k] | cy[k];
@@ -255,13 +255,13 @@ analysis_result semantic_analysis::composite_pointer_type(SyntaxRef at,
            of cv1 and cv2 */
         const struct type x = type_table[a.type.unqualified()];
         const struct type y = type_table[b.type.unqualified()];
-        type_kind u = type_table[x.operand.unqualified()].kind;
+        type::Kind u = type_table[x.operand.unqualified()].kind;
         if (a.type.unqualified() == b.type.unqualified())
             composite = a.type;
         /* (a function type U too [impl.clang]: the example's pb == pl,
            [expr.eq]/4 Example 2; a function type has no cv) */
         else if (x.operand.unqualified() != y.operand.unqualified() ||
-                 u == type_kind::array)
+                 u == type::Kind::array)
             return not_supported_because(
                 at, "expr.type",
                 "member pointers to different or array member types");
@@ -295,7 +295,7 @@ analysis_result semantic_analysis::composite_pointer_type(SyntaxRef at,
                 x.cv() | y.cv());
             composite = qualified_type::make(type_table.pointer_to(v), cv_none);
         } else if (x.unqualified() == y.unqualified() &&
-                   type_table[x.unqualified()].kind != type_kind::array) {
+                   type_table[x.unqualified()].kind != type::Kind::array) {
             qualified_type c =
                 qualified_type::make(x.unqualified(), x.cv() | y.cv());
             composite = qualified_type::make(type_table.pointer_to(c), cv_none);
@@ -307,8 +307,8 @@ analysis_result semantic_analysis::composite_pointer_type(SyntaxRef at,
                 "pointer type");
         } else if (is_pointer(x) && is_pointer(y)) {
             /* (the cv-combined type, composite_multilevel) */
-        } else if (type_table[x.unqualified()].kind == type_kind::class_type &&
-                   type_table[y.unqualified()].kind == type_kind::class_type) {
+        } else if (type_table[x.unqualified()].kind == type::Kind::class_type &&
+                   type_table[y.unqualified()].kind == type::Kind::class_type) {
             /* "if T1 is "pointer to cv1 C1" and T2 is "pointer to cv2 C2",
                where C1 is reference-related to C2 or C2 is
                reference-related to C1, the cv-combined type of T2 and T1 or
@@ -372,15 +372,15 @@ analysis_result semantic_analysis::composite_pointer_type(SyntaxRef at,
    enumeration */
 bool semantic_analysis::arithmetic_or_enumeration(qualified_type t) const
 {
-    if (type_table[t.unqualified()].kind == type_kind::fundamental)
+    if (type_table[t.unqualified()].kind == type::Kind::fundamental)
         return fundamental_of(t) != fundamental_type::void_;
-    return type_table[t.unqualified()].kind == type_kind::enumeration;
+    return type_table[t.unqualified()].kind == type::Kind::enumeration;
 }
 
 /* whether operand m has class type */
 bool semantic_analysis::class_operand(const expression_meaning &m) const
 {
-    return type_table[m.type.unqualified()].kind == type_kind::class_type;
+    return type_table[m.type.unqualified()].kind == type::Kind::class_type;
 }
 
 /*
@@ -501,8 +501,8 @@ semantic_analysis::three_way_comparison(SyntaxRef n, expression_meaning &left,
         /* ([basic.compound]/3: an object pointer type includes cv void *) */
         qualified_type x = type_table[left.type.unqualified()].operand;
         qualified_type y = type_table[right.type.unqualified()].operand;
-        if (type_table[x.unqualified()].kind == type_kind::function ||
-            type_table[y.unqualified()].kind == type_kind::function)
+        if (type_table[x.unqualified()].kind == type::Kind::function ||
+            type_table[y.unqualified()].kind == type::Kind::function)
             return not_supported_because(
                 n, "expr.spaceship",
                 "a three-way comparison of function pointers");
@@ -587,7 +587,7 @@ analysis_result semantic_analysis::binary(SyntaxRef n, expression_meaning &m)
     token_index at = n[1].token();
     expression_meaning left, right;
     VTRY(r, expression(n[0], left));
-    if (type_table[left.type.unqualified()].kind == type_kind::class_type &&
+    if (type_table[left.type.unqualified()].kind == type::Kind::class_type &&
         overload_set_operand(n[2], right)) {
         /* [over.over]/1: the name of an overload set as the right operand
            of an operator function (a manipulator: os << endl) is resolved
@@ -724,12 +724,12 @@ analysis_result semantic_analysis::builtin_binary(SyntaxRef n, token_index at,
             return false;
         qualified_type pointee = type_table[x.type.unqualified()].operand;
         qualified_type element = pointee;
-        while (type_table[element.unqualified()].kind == type_kind::array)
+        while (type_table[element.unqualified()].kind == type::Kind::array)
             element = type_table[element.unqualified()].operand;
         const struct type &last = type_table[element.unqualified()];
         /* [temp.inst]/2: a specialization is completed where its size is
            needed */
-        if (last.kind == type_kind::class_type)
+        if (last.kind == type::Kind::class_type)
             require_complete(last.entity);
         return size_of_type(pointee) != 0;
     };
@@ -738,7 +738,7 @@ analysis_result semantic_analysis::builtin_binary(SyntaxRef n, token_index at,
             return false;
         const struct type &p =
             type_table[type_table[x.type.unqualified()].operand.unqualified()];
-        return p.kind == type_kind::class_type &&
+        return p.kind == type::Kind::class_type &&
                entity_table[p.entity].kind == entity_kind::class_type &&
                !entity_table[p.entity].details().size;
     };
@@ -930,8 +930,8 @@ analysis_result semantic_analysis::conditional_conversion(
     /* (copies: analysis below can move the type table) */
     const struct type source = type_table[from.type.unqualified()];
     const struct type target = type_table[to.type.unqualified()];
-    bool source_class = source.kind == type_kind::class_type;
-    bool target_class = target.kind == type_kind::class_type;
+    bool source_class = source.kind == type::Kind::class_type;
+    bool target_class = target.kind == type::Kind::class_type;
     bool ambiguous = false;
     bool to_is_base = source_class && target_class &&
                       base_step(source.entity, target.entity, ambiguous) != 0;
@@ -984,8 +984,8 @@ analysis_result semantic_analysis::conditional_conversion(
            function type: it does not apply /4.3.3's array-to-pointer and
            function-to-pointer conversions to the target (conditional-expr.cpp:
            String and "" convert only one way) */
-        if (target.kind == type_kind::array ||
-            target.kind == type_kind::function)
+        if (target.kind == type::Kind::array ||
+            target.kind == type::Kind::function)
             return analysis_result::well_formed;
         expression_meaning decayed = to;
         VTRY(r, operand_value(n, decayed));
@@ -1032,7 +1032,7 @@ bool semantic_analysis::arithmetic_conversion_of(const expression_meaning &e,
                                                  qualified_type &to)
 {
     const struct type &t = type_table[e.type.unqualified()];
-    if (t.kind != type_kind::class_type) {
+    if (t.kind != type::Kind::class_type) {
         to = e.type;
         return arithmetic_or_enumeration(e.type);
     }
@@ -1082,9 +1082,9 @@ analysis_result semantic_analysis::conditional_class_operands(
         bool conversions = false;
         const struct type t2 = type_table[e2.type.unqualified()];
         const struct type t3 = type_table[e3.type.unqualified()];
-        if (t2.kind == type_kind::class_type)
+        if (t2.kind == type::Kind::class_type)
             conversions = has_conversion_functions(t2.entity);
-        if (t3.kind == type_kind::class_type)
+        if (t3.kind == type::Kind::class_type)
             conversions = conversions || has_conversion_functions(t3.entity);
         /* [expr.cond]/5, [over.match.oper]/3.3: the built-in candidate
            T operator?:(bool, T, T) for a pointer type T, where one operand
@@ -1092,19 +1092,19 @@ analysis_result semantic_analysis::conditional_class_operands(
            is a pointer (or an array, which decays) of type T: that
            candidate is the one viable (a flag's operator const char *() and
            "gc") */
-        bool class_second = t2.kind == type_kind::class_type &&
-                            t3.kind != type_kind::class_type;
-        bool class_third = t3.kind == type_kind::class_type &&
-                           t2.kind != type_kind::class_type;
+        bool class_second = t2.kind == type::Kind::class_type &&
+                            t3.kind != type::Kind::class_type;
+        bool class_third = t3.kind == type::Kind::class_type &&
+                           t2.kind != type::Kind::class_type;
         if (conversions && (class_second || class_third)) {
             qualified_type other_type = e3.type;
             if (class_third)
                 other_type = e2.type;
             const struct type pt = type_table[other_type.unqualified()];
             qualified_type to;
-            if (pt.kind == type_kind::pointer)
+            if (pt.kind == type::Kind::pointer)
                 to = qualified_type::make(other_type.unqualified(), cv_none);
-            else if (pt.kind == type_kind::array)
+            else if (pt.kind == type::Kind::array)
                 to = qualified_type::make(type_table.pointer_to(pt.operand),
                                           cv_none);
             if (to.unqualified()) {
@@ -1136,12 +1136,12 @@ analysis_result semantic_analysis::conditional_class_operands(
             bool one3 = arithmetic_conversion_of(e3, to3);
             if (one2 && one3) {
                 bool converted = true;
-                if (t2.kind == type_kind::class_type) {
+                if (t2.kind == type::Kind::class_type) {
                     VTRY_VALUE(made_e2,
                                conversion_function_call(n, e2, to2, false));
                     converted = made_e2;
                 }
-                if (converted && t3.kind == type_kind::class_type) {
+                if (converted && t3.kind == type::Kind::class_type) {
                     VTRY_VALUE(made_e3,
                                conversion_function_call(n, e3, to3, false));
                     converted = made_e3;
@@ -1439,7 +1439,7 @@ analysis_result semantic_analysis::comma(SyntaxRef n, expression_meaning &m)
             constness left = m.evaluation;
             if (m.category == value_category::prvalue && m.node &&
                 type_table[m.type.unqualified()].kind ==
-                    type_kind::class_type &&
+                    type::Kind::class_type &&
                 left == constness::not_constant)
                 left = constness::unknown;
             so_far = combined_constness(so_far, left);

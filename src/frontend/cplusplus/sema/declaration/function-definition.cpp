@@ -498,7 +498,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
         for (uint32_t i = 0; i < type_table[ft].parameter_count; i++)
             by_value.append(declared[i]);
         for (qualified_type t : by_value)
-            if (type_table[t.unqualified()].kind == type_kind::class_type)
+            if (type_table[t.unqualified()].kind == type::Kind::class_type)
                 require_complete(t);
     }
     /* a body analysed in part has a tree the evaluator cannot run */

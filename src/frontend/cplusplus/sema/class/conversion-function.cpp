@@ -291,7 +291,7 @@ bool semantic_analysis::conversion_may_yield_lvalue(entity_index c,
         expression_meaning result = conversion_function_result(f);
         if (result.category == value_category::lvalue &&
             (type_table[result.type.unqualified()].kind ==
-                 type_kind::class_type ||
+                 type::Kind::class_type ||
              reference_compatible(to, result.type)))
             return true;
     }
@@ -324,8 +324,8 @@ bool semantic_analysis::conversion_may_yield_rvalue(entity_index c,
         const struct type &r = type_table[result.type.unqualified()];
         const struct type &t = type_table[to.unqualified()];
         bool ambiguous = false;
-        if (r.kind == type_kind::class_type &&
-            t.kind == type_kind::class_type &&
+        if (r.kind == type::Kind::class_type &&
+            t.kind == type::Kind::class_type &&
             base_step(r.entity, t.entity, ambiguous))
             return true;
     }
@@ -348,13 +348,13 @@ semantic_analysis::conversion_function_result(entity_index f) const
     value.type = result;
     value.category = value_category::prvalue;
     const struct type &r = type_table[result.unqualified()];
-    if (r.kind == type_kind::lvalue_reference) {
+    if (r.kind == type::Kind::lvalue_reference) {
         value.type = r.operand;
         value.category = value_category::lvalue;
-    } else if (r.kind == type_kind::rvalue_reference) {
+    } else if (r.kind == type::Kind::rvalue_reference) {
         value.type = r.operand;
         value.category = value_category::xvalue;
-        if (type_table[r.operand.unqualified()].kind == type_kind::function)
+        if (type_table[r.operand.unqualified()].kind == type::Kind::function)
             value.category = value_category::lvalue;
     }
     return value;
@@ -481,8 +481,8 @@ bool semantic_analysis::deduce_conversion_templates(
        reference type, the type referred to by A is used for type
        deduction." */
     bool a_reference =
-        type_table[to.unqualified()].kind == type_kind::lvalue_reference ||
-        type_table[to.unqualified()].kind == type_kind::rvalue_reference;
+        type_table[to.unqualified()].kind == type::Kind::lvalue_reference ||
+        type_table[to.unqualified()].kind == type::Kind::rvalue_reference;
     qualified_type dest = qualified_type::make(to.unqualified(), cv_none);
     if (a_reference)
         dest = type_table[to.unqualified()].operand;
@@ -504,8 +504,8 @@ bool semantic_analysis::deduce_conversion_templates(
                P's type are ignored for type deduction" (an array or a
                function, its other bullets, is no return type) */
             const struct type &rk = type_table[ret.unqualified()];
-            if (rk.kind == type_kind::lvalue_reference ||
-                rk.kind == type_kind::rvalue_reference)
+            if (rk.kind == type::Kind::lvalue_reference ||
+                rk.kind == type::Kind::rvalue_reference)
                 ret = rk.operand;
             if (!a_reference)
                 ret = qualified_type::make(ret.unqualified(), cv_none);
@@ -639,7 +639,7 @@ bool semantic_analysis::conversion_functions_yield_classes(entity_index c)
     (void)visible_conversion_functions(c, functions, templates);
     for (entity_index f : functions) {
         qualified_type t = conversion_function_result(f).type;
-        if (type_table[t.unqualified()].kind != type_kind::class_type)
+        if (type_table[t.unqualified()].kind != type::Kind::class_type)
             return false;
     }
     return conversion_templates_yield_classes(c);
@@ -661,13 +661,13 @@ bool semantic_analysis::conversion_templates_yield_classes(entity_index c)
                                .type.unqualified()]
                     .operand;
             const struct type &rk = type_table[ret.unqualified()];
-            if (rk.kind == type_kind::lvalue_reference ||
-                rk.kind == type_kind::rvalue_reference)
+            if (rk.kind == type::Kind::lvalue_reference ||
+                rk.kind == type::Kind::rvalue_reference)
                 ret = rk.operand;
             const struct type &r = type_table[ret.unqualified()];
-            if (r.kind == type_kind::class_type)
+            if (r.kind == type::Kind::class_type)
                 continue;
-            if (r.kind != type_kind::dependent || !r.entity ||
+            if (r.kind != type::Kind::dependent || !r.entity ||
                 entity_table[r.entity].kind !=
                     entity_kind::template_specialization ||
                 !entity_table[r.entity].instantiation)
@@ -762,7 +762,7 @@ semantic_analysis::conversion_function_for(const expression_meaning &m,
         if (object.kind != sequence::form::standard)
             continue;
         sequence second;
-        if (type_table[to.unqualified()].kind == type_kind::function) {
+        if (type_table[to.unqualified()].kind == type::Kind::function) {
             /* [dcl.init.ref]/5.1.2: a function reference binds to the
                function lvalue a conversion function yields, of its type
                (no function prvalue converts to one) */
@@ -823,7 +823,7 @@ semantic_analysis::conversion_function_for(const expression_meaning &m,
 bool semantic_analysis::result_destructible(qualified_type t) const
 {
     const struct type &x = type_table[t.unqualified()];
-    if (x.kind != type_kind::class_type)
+    if (x.kind != type::Kind::class_type)
         return true;
     entity_index d = entity_table[x.entity].details().destructor;
     return !d || (accessible(d, x.entity) && !entity_table[d].deleted);

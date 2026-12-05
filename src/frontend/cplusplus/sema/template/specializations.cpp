@@ -327,7 +327,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 !m.literal_operator && !defaults &&
                 entity_table[m.qualifier].kind == entity_kind::class_type &&
                 !explicitly_specialized_class(m.qualifier) &&
-                type_table[type.unqualified()].kind == type_kind::function &&
+                type_table[type.unqualified()].kind == type::Kind::function &&
                 !ms.typedef_ && !ms.static_ && !ms.extern_ && !ms.aligned &&
                 !m.aligned && !ms.section && !m.section && !m.asm_label) {
                 entity_index match = 0;
@@ -503,7 +503,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                        one the template's definition gave it */
                     const struct type &now =
                         type_table[entity_table[v].type.unqualified()];
-                    if (now.kind == type_kind::array &&
+                    if (now.kind == type::Kind::array &&
                         declared_unknown_bound(v, member_name))
                         entity_table[v].type = qualified_type::make(
                             type_table.array_of_unknown_bound_of(now.operand),
@@ -1494,7 +1494,7 @@ analysis_result semantic_analysis::named_specialization(
     if (!m.has_id || (m.qualified_namespace && friend_of) ||
         m.literal_operator ||
         (!m.qualifier && (cv || ref != RefQualifier::none)) || defaults ||
-        type_table[type.unqualified()].kind != type_kind::function)
+        type_table[type.unqualified()].kind != type::Kind::function)
         return not_supported_because(
             n, rule, "not a function with a named declarator-id");
     if (m.qualifier &&
@@ -1885,7 +1885,7 @@ analysis_result semantic_analysis::class_explicit_instantiation(
             "a class instantiation whose template-id forms no type",
             refusals_before);
     const struct type &ty = type_table[type];
-    if (ty.kind != type_kind::class_type)
+    if (ty.kind != type::Kind::class_type)
         return not_supported_because(
             n, "temp.explicit",
             "a class instantiation whose template-id names no class type");
@@ -2124,7 +2124,7 @@ analysis_result semantic_analysis::member_explicit_instantiation(
             n, "temp.explicit",
             "a member instantiation with unhandled specifiers or declarator");
     /* a static data member (const B<char>::size_type B<char>::npos) */
-    bool variable = type_table[type.unqualified()].kind != type_kind::function;
+    bool variable = type_table[type.unqualified()].kind != type::Kind::function;
     if (variable && !has_specifiers)
         return not_supported_because(
             n, "temp.explicit",
@@ -2297,8 +2297,8 @@ semantic_analysis::overload_of_type(entity_index first, qualified_type type,
         const struct type &have =
             type_table[entity_table[o].type.unqualified()];
         if (ignore_exception_specification &&
-            have.kind == type_kind::function &&
-            wanted.kind == type_kind::function &&
+            have.kind == type::Kind::function &&
+            wanted.kind == type::Kind::function &&
             have.operand == wanted.operand &&
             same_parameters(type_table, entity_table[o].type.unqualified(),
                             type.unqualified()))

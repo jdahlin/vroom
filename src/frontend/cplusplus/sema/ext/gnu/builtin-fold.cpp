@@ -434,7 +434,7 @@ semantic_analysis::evaluate_classify_type_builtin(const semantic_node &call,
     const struct type &r = type_table[t.unqualified()];
     int number = -1;
     switch (r.kind) {
-    case type_kind::fundamental: {
+    case type::Kind::fundamental: {
         fundamental_type f = fundamental_of(t);
         if (f == fundamental_type::void_)
             number = 0;
@@ -446,15 +446,15 @@ semantic_analysis::evaluate_classify_type_builtin(const semantic_node &call,
             number = 1;
         break;
     }
-    case type_kind::enumeration:
+    case type::Kind::enumeration:
         number = 3;
         break;
-    case type_kind::pointer:
-    case type_kind::array:
-    case type_kind::function:
+    case type::Kind::pointer:
+    case type::Kind::array:
+    case type::Kind::function:
         number = 5;
         break;
-    case type_kind::class_type:
+    case type::Kind::class_type:
         number = 12;
         if (entity_table[r.entity].union_)
             number = 13;

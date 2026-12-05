@@ -37,10 +37,10 @@ SyntaxElement semantic_analysis::destructor_id(SyntaxElement id) const
 bool semantic_analysis::scalar_type(type_index t) const
 {
     const struct type &x = type_table[t];
-    if (x.kind == type_kind::fundamental)
+    if (x.kind == type::Kind::fundamental)
         return x.fundamental != fundamental_type::void_;
-    return x.kind == type_kind::pointer || x.kind == type_kind::enumeration ||
-           x.kind == type_kind::pointer_to_member;
+    return x.kind == type::Kind::pointer || x.kind == type::Kind::enumeration ||
+           x.kind == type::Kind::pointer_to_member;
 }
 
 /*
@@ -152,10 +152,10 @@ analysis_result semantic_analysis::destructor_call(SyntaxRef n,
     const struct type object = type_table[m.type.unqualified()];
     type_index object_type = m.type.unqualified();
     bool scalar = scalar_type(object_type);
-    if (object.kind != type_kind::class_type && !scalar) {
+    if (object.kind != type::Kind::class_type && !scalar) {
         /* (void: a Microsoft extension, a pseudo-destructor on type void) */
         if ((fundamental_of(m.type) == fundamental_type::none &&
-             object.kind != type_kind::pointer) ||
+             object.kind != type::Kind::pointer) ||
             fundamental_of(m.type) == fundamental_type::void_)
             return not_supported_because(
                 n, "expr.ref",
@@ -252,7 +252,7 @@ analysis_result semantic_analysis::destructor_call(SyntaxRef n,
                 if (entity_table[next].kind == entity_kind::typedef_name) {
                     const struct type &synonym =
                         type_table[entity_table[next].type.unqualified()];
-                    if (synonym.kind != type_kind::class_type)
+                    if (synonym.kind != type::Kind::class_type)
                         return not_supported_because(
                             n, "basic.lookup.qual",
                             "a typedef before :: ~ that does not name a class");
@@ -295,7 +295,7 @@ analysis_result semantic_analysis::destructor_call(SyntaxRef n,
                base class subobject, not virtually ([class.virtual]/16) */
             const struct type &base = type_table[qualifier];
             bool ambiguous = false;
-            if (base.kind != type_kind::class_type || !c ||
+            if (base.kind != type::Kind::class_type || !c ||
                 !base_step(c, base.entity, ambiguous))
                 return not_supported_because(
                     n, "expr.ref",

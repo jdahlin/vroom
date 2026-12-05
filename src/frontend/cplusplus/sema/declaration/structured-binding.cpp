@@ -383,7 +383,7 @@ analysis_result semantic_analysis::binding_get_call(SyntaxRef n, token_index at,
     expression_meaning object;
     VTRY(r, named_entity(at, e, object, false));
     if (type_table[entity_table[e].type.unqualified()].kind !=
-        type_kind::lvalue_reference) {
+        type::Kind::lvalue_reference) {
         object.category = value_category::xvalue;
         object.node =
             expression_node(semantic_kind::entity, object, at, e.index());
@@ -551,7 +551,7 @@ analysis_result semantic_analysis::structured_binding_declaration(
                                      "a constexpr structured binding");
     if (s.typedef_ || s.extern_ || s.inline_ || s.virtual_ || s.friend_ ||
         s.explicit_ || s.declares_class ||
-        type_table[s.type.unqualified()].kind != type_kind::placeholder ||
+        type_table[s.type.unqualified()].kind != type::Kind::placeholder ||
         s.type.unqualified() == placeholder_type(true).unqualified())
         return ill_formed(declaration,
                           "the decl-specifier-seq of a structured binding "
@@ -646,21 +646,21 @@ analysis_result semantic_analysis::structured_binding_declaration(
     /* "where the assignment-expression is of array or non-union class
        type" */
     const struct type source = type_table[m.type.unqualified()];
-    bool array = source.kind == type_kind::array;
+    bool array = source.kind == type::Kind::array;
     if (!array) {
-        if (source.kind != type_kind::class_type &&
-            source.kind != type_kind::fundamental &&
-            source.kind != type_kind::pointer &&
-            source.kind != type_kind::enumeration)
+        if (source.kind != type::Kind::class_type &&
+            source.kind != type::Kind::fundamental &&
+            source.kind != type::Kind::pointer &&
+            source.kind != type::Kind::enumeration)
             return give_up(not_supported_because(
                 declaration, "dcl.struct.bind",
                 "a structured binding of this kind of type"));
-        if (source.kind == type_kind::class_type &&
+        if (source.kind == type::Kind::class_type &&
             entity_table[source.entity].kind != entity_kind::class_type)
             return give_up(not_supported_because(
                 declaration, "class.pre",
                 "a structured binding of a class that was not analysed"));
-        if (source.kind != type_kind::class_type ||
+        if (source.kind != type::Kind::class_type ||
             entity_table[source.entity].union_)
             return give_up(ill_formed(declaration,
                                       "the initializer of a structured "
@@ -701,15 +701,15 @@ analysis_result semantic_analysis::structured_binding_declaration(
     /* "The type of the id-expression e is called E." */
     qualified_type type = entity_table[e].type;
     const struct type &declared = type_table[type.unqualified()];
-    if (declared.kind == type_kind::lvalue_reference ||
-        declared.kind == type_kind::rvalue_reference)
+    if (declared.kind == type::Kind::lvalue_reference ||
+        declared.kind == type::Kind::rvalue_reference)
         type = declared.operand;
     const struct type object = type_table[type.unqualified()];
     for (uint32_t k = 0; k < count; k++) {
         entity_table[first_binding + k].set(&entity_details::binding_object, e);
         entity_table[first_binding + k].field = k;
     }
-    if (object.kind == type_kind::array) {
+    if (object.kind == type::Kind::array) {
         /* /3: "If E is an array type with element type T, the number of
            elements in the identifier-list shall be equal to the number of
            elements of E.  Each vi is the name of an lvalue that refers to
@@ -821,10 +821,10 @@ analysis_result semantic_analysis::structured_binding_declaration(
         entity_index member = entity_table[b].details().binding_target;
         entity_table[b].type = use.type;
         if (member) {
-            type_kind kind =
+            type::Kind kind =
                 type_table[entity_table[member].type.unqualified()].kind;
-            if (kind == type_kind::lvalue_reference ||
-                kind == type_kind::rvalue_reference)
+            if (kind == type::Kind::lvalue_reference ||
+                kind == type::Kind::rvalue_reference)
                 entity_table[b].type = entity_table[member].type;
         }
     }

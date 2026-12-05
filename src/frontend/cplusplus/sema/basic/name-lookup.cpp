@@ -884,7 +884,7 @@ bool semantic_analysis::associated_with(qualified_type t,
     };
     const struct type &record = type_table[t.unqualified()];
     switch (record.kind) {
-    case type_kind::class_type: {
+    case type::Kind::class_type: {
         entity_index c = record.entity;
         if (entity_table[c].kind != entity_kind::class_type)
             return false;
@@ -979,7 +979,7 @@ bool semantic_analysis::associated_with(qualified_type t,
         }
         return true;
     }
-    case type_kind::enumeration: {
+    case type::Kind::enumeration: {
         entity_index e = record.entity;
         if (entity_table[e].kind != entity_kind::enumeration)
             return false;
@@ -997,13 +997,13 @@ bool semantic_analysis::associated_with(qualified_type t,
         }
         return true;
     }
-    case type_kind::pointer:
-    case type_kind::array:
-    case type_kind::lvalue_reference:
-    case type_kind::rvalue_reference:
-    case type_kind::block_pointer:
+    case type::Kind::pointer:
+    case type::Kind::array:
+    case type::Kind::lvalue_reference:
+    case type::Kind::rvalue_reference:
+    case type::Kind::block_pointer:
         return associated_with(record.operand, classes, namespaces, complete);
-    case type_kind::function: {
+    case type::Kind::function: {
         checked_span<const qualified_type> parameters =
             type_table.parameters(t.unqualified());
         for (uint32_t i = 0; i < record.parameter_count; i++)
@@ -1012,7 +1012,7 @@ bool semantic_analysis::associated_with(qualified_type t,
                 return false;
         return associated_with(record.operand, classes, namespaces, complete);
     }
-    case type_kind::pointer_to_member:
+    case type::Kind::pointer_to_member:
         if (!associated_with(entity_table[record.entity].type, classes,
                              namespaces, complete))
             return false;
@@ -1281,7 +1281,7 @@ semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
             }
             /* a copy: require_complete below can grow type_table */
             const struct type st = type_table[named];
-            if (st.kind == type_kind::dependent && dependent_allowed) {
+            if (st.kind == type::Kind::dependent && dependent_allowed) {
                 scope.entity = 0;
                 scope.global = false;
                 scope.dependent = named;
@@ -1290,15 +1290,15 @@ semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
             }
             /* [class.qual], [expr.prim.id.qual]/1: an enumeration's
                scope, its enumerators' names */
-            if (st.kind == type_kind::enumeration) {
+            if (st.kind == type::Kind::enumeration) {
                 define_member_enumeration(st.entity);
                 scope.entity = st.entity;
                 scope.global = false;
                 qualified = true;
                 continue;
             }
-            if (st.kind != type_kind::class_type) {
-                if (st.kind != type_kind::dependent)
+            if (st.kind != type::Kind::class_type) {
+                if (st.kind != type::Kind::dependent)
                     return ill_formed(n,
                                       "a nested-name-specifier shall name a "
                                       "class, enumeration, or namespace",
@@ -1388,8 +1388,8 @@ semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
                 type_table[entity_table[e].type.unqualified()];
             /* a template-parameter: a dependent type ([temp.dep.type]/9),
                whose members are looked up per specialization */
-            if (named.kind == type_kind::template_parameter ||
-                named.kind == type_kind::dependent) {
+            if (named.kind == type::Kind::template_parameter ||
+                named.kind == type::Kind::dependent) {
                 if (!dependent_allowed)
                     return not_supported_because(
                         n, "temp.res",
@@ -1401,8 +1401,8 @@ semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
                 qualified = true;
                 continue;
             }
-            if (named.kind != type_kind::class_type &&
-                named.kind != type_kind::enumeration)
+            if (named.kind != type::Kind::class_type &&
+                named.kind != type::Kind::enumeration)
                 return ill_formed_at_token(
                     t,
                     "the name found before :: shall designate a namespace "

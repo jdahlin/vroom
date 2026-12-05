@@ -63,10 +63,10 @@ bool semantic_analysis::move_assignment_operator(entity_index f,
     qualified_type p =
         type_table.parameters(x.type.unqualified())[object_parameters];
     const struct type &r = type_table[p.unqualified()];
-    if (r.kind != type_kind::rvalue_reference)
+    if (r.kind != type::Kind::rvalue_reference)
         return false;
     const struct type &t = type_table[r.operand.unqualified()];
-    return t.kind == type_kind::class_type && t.entity == c;
+    return t.kind == type::Kind::class_type && t.entity == c;
 }
 
 /* whether member function f is deleted: by its flag, which a member
@@ -146,7 +146,7 @@ bool semantic_analysis::move_assigned_by_template(entity_index k,
         const struct type &parameter =
             type_table[type_table.parameters(f.type.unqualified())[0]
                            .unqualified()];
-        if (f.deleted || parameter.kind != type_kind::rvalue_reference ||
+        if (f.deleted || parameter.kind != type::Kind::rvalue_reference ||
             parameter.operand.unqualified() !=
                 entity_table[k].type.unqualified())
             continue;
@@ -185,7 +185,7 @@ bool semantic_analysis::value_parameter_constructible(entity_index k, bool move,
             type_table[type_table
                            .parameters(entity_table[f].type.unqualified())[0]
                            .unqualified()];
-        if (p.kind == type_kind::rvalue_reference) {
+        if (p.kind == type::Kind::rvalue_reference) {
             moving = f;
             movings++;
         } else if (p.operand.cv().has(cv_const)) {
@@ -315,8 +315,8 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
         const struct type &r = type_table[p.unqualified()];
         const struct type &referred = type_table[r.operand.unqualified()];
         bool of_k =
-            referred.kind == type_kind::class_type && referred.entity == k;
-        if (r.kind == type_kind::class_type && r.entity == k) {
+            referred.kind == type::Kind::class_type && referred.entity == k;
+        if (r.kind == type::Kind::class_type && r.entity == k) {
             /* by value: initialized from the source by a copy or move
                constructor */
             if (!copies_bytes(k) &&
@@ -325,7 +325,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
             copy = overload;
             copies++;
             const_copy = true;
-        } else if (r.kind == type_kind::lvalue_reference && of_k) {
+        } else if (r.kind == type::Kind::lvalue_reference && of_k) {
             if (!r.operand.cv().has(cv_const)) {
                 /* [class.copy.assign]/7: the X& form: not viable for a
                    const source, so the class's implicit one is X&
@@ -340,14 +340,14 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
             }
             copy = overload;
             copies++;
-        } else if (r.kind == type_kind::rvalue_reference && of_k) {
+        } else if (r.kind == type::Kind::rvalue_reference && of_k) {
             moving = overload;
             movings++;
             if (x.access != Access::public_)
                 nonpublic_move = true;
-        } else if (r.kind == type_kind::class_type ||
-                   (r.kind == type_kind::lvalue_reference &&
-                    referred.kind == type_kind::class_type)) {
+        } else if (r.kind == type::Kind::class_type ||
+                   (r.kind == type::Kind::lvalue_reference &&
+                    referred.kind == type::Kind::class_type)) {
             /* another class: viable through a conversion not analysed,
                but strictly worse than an exact-match copy/move operator=
                ([over.ics.rank]/3.2) */
@@ -567,7 +567,7 @@ bool semantic_analysis::template_moves_assignment(entity_index k,
         qualified_type p = type_table.parameters(
             entity_table[candidate.function].type.unqualified())[0];
         const struct type &parameter = type_table[p.unqualified()];
-        if (parameter.kind == type_kind::rvalue_reference &&
+        if (parameter.kind == type::Kind::rvalue_reference &&
             parameter.operand.unqualified() ==
                 entity_table[k].type.unqualified())
             return true;
@@ -609,14 +609,14 @@ bool semantic_analysis::subobject_moved_by_template(entity_index c)
                 continue;
             const struct type &ft =
                 type_table[entity_table[t.entity].type.unqualified()];
-            if (ft.kind != type_kind::function || ft.parameter_count != 1)
+            if (ft.kind != type::Kind::function || ft.parameter_count != 1)
                 continue;
             qualified_type p = type_table.parameters(
                 entity_table[t.entity].type.unqualified())[0];
             const struct type &r = type_table[p.unqualified()];
-            if (r.kind == type_kind::rvalue_reference && !r.operand.cv() &&
+            if (r.kind == type::Kind::rvalue_reference && !r.operand.cv() &&
                 type_table[r.operand.unqualified()].kind ==
-                    type_kind::template_parameter)
+                    type::Kind::template_parameter)
                 forwarding = true;
         }
         if (!forwarding)
@@ -796,8 +796,8 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
     for (entity_index e : order) {
         qualified_type t = entity_table[e].type;
         const struct type &r = type_table[t.unqualified()];
-        if (r.kind == type_kind::lvalue_reference ||
-            r.kind == type_kind::rvalue_reference ||
+        if (r.kind == type::Kind::lvalue_reference ||
+            r.kind == type::Kind::rvalue_reference ||
             cv_of(type_table, t).has(cv_const)) {
             /* /7: a member of reference type or of const type */
             copy_deleted = true;
@@ -807,8 +807,8 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
         entity_index k = element_class(t);
         if (!k)
             continue;
-        if (r.kind == type_kind::array && !assigned_bitwise(k) &&
-            type_table[r.operand.unqualified()].kind != type_kind::class_type)
+        if (r.kind == type::Kind::array && !assigned_bitwise(k) &&
+            type_table[r.operand.unqualified()].kind != type::Kind::class_type)
             /* an array of arrays, element by element: not analysed */
             return analysis_result::well_formed;
         assignment_use copying =
@@ -1017,8 +1017,8 @@ analysis_result semantic_analysis::implicit_assignment_body(
     qualified_type parameter =
         type_table.parameters(entity_table[f].type.unqualified())[0];
     entity_index source = synthesized_variable(sf, parameter, true);
-    bool move =
-        type_table[parameter.unqualified()].kind == type_kind::rvalue_reference;
+    bool move = type_table[parameter.unqualified()].kind ==
+                type::Kind::rvalue_reference;
     owned_array<uint32_t> statements;
     analysis_result r = implicit_assignment(c, n, source, move, statements);
     if (r == analysis_result::well_formed) {
@@ -1065,7 +1065,7 @@ semantic_analysis::implicit_assignment(entity_index c, SyntaxRef n,
         qualified_type type = entity_table[e].type;
         const struct type &record = type_table[type.unqualified()];
         entity_index k = element_class(type);
-        if (record.kind == type_kind::class_type) {
+        if (record.kind == type::Kind::class_type) {
             /* /13.1: as if by a call to operator= */
             if (assigned_bitwise(k) && empty_class(k))
                 /* no bytes */
@@ -1091,7 +1091,7 @@ semantic_analysis::implicit_assignment(entity_index c, SyntaxRef n,
         uint64_t bound = 0;
         qualified_type et;
         if (flattened_array(type, bound, et) &&
-            type_table[et.unqualified()].kind == type_kind::class_type &&
+            type_table[et.unqualified()].kind == type::Kind::class_type &&
             !assigned_bitwise(k)) {
             /* [class.copy.assign]/13.2: "if the subobject is an array, each
                element is assigned, in the manner appropriate to the element

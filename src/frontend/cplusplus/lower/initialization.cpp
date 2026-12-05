@@ -7,7 +7,7 @@ namespace cplusplus::lowering
 bool c_lowering::empty_object(qualified_type t) const
 {
     const struct type &r = record(t);
-    return r.kind == type_kind::class_type && analysis.empty_class(r.entity);
+    return r.kind == type::Kind::class_type && analysis.empty_class(r.entity);
 }
 
 uint32_t c_lowering::result_node(cc::ast_qualified_type t)
@@ -107,11 +107,11 @@ uint32_t c_lowering::construct_at(const semantic_node &n, uint32_t object,
         /* [class.copy.ctor]/11: a copy constructor's triviality is its own:
            X(const X&) = default beside a user-provided X(X&&) is trivial */
         bool bytes_copied = analysis.trivial_copy_constructor(klass);
-        if (p0.kind == type_kind::lvalue_reference)
+        if (p0.kind == type::Kind::lvalue_reference)
             bytes_copied = analysis.copy_copies_bytes(klass);
-        if ((p0.kind == type_kind::lvalue_reference ||
-             p0.kind == type_kind::rvalue_reference) &&
-            record(p0.operand).kind == type_kind::class_type &&
+        if ((p0.kind == type::Kind::lvalue_reference ||
+             p0.kind == type::Kind::rvalue_reference) &&
+            record(p0.operand).kind == type::Kind::class_type &&
             record(p0.operand).entity == klass && bytes_copied) {
             cc::ast_qualified_type t = ast_unqualified_type(type_of(object));
             /* [intro.object]/8: an empty class's byte may be another
@@ -216,8 +216,8 @@ bool c_lowering::zeroed_in_place(const semantic_node &x,
                                  qualified_type object_type)
 {
     return x.kind == semantic_kind::zero &&
-           (record(object_type).kind == type_kind::class_type ||
-            record(object_type).kind == type_kind::array) &&
+           (record(object_type).kind == type::Kind::class_type ||
+            record(object_type).kind == type::Kind::array) &&
            !holds_data_member_pointer(object_type);
 }
 
@@ -237,7 +237,7 @@ uint32_t c_lowering::zero_in_place(const semantic_node &x,
     cc::ast_qualified_type parameters[3] = {
         v, cc::ast_builder_type_basic(cc::AST_TYPE_INT), size_type};
     uint64_t size = 0;
-    if (record(object_type).kind == type_kind::class_type)
+    if (record(object_type).kind == type::Kind::class_type)
         size = analysis.entity_table[record(object_type).entity].details().size;
     else
         size = cc::ast_builder_type_size(c, type(object_type, x.at));
@@ -351,7 +351,7 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
         checked_span<const uint32_t> items = analysis.semantics.items(x.first);
         owned_array<uint32_t> stmts;
         owned_array<uint32_t> aggregate_guards;
-        if (record(object_type).kind == type_kind::class_type) {
+        if (record(object_type).kind == type::Kind::class_type) {
             entity_index ce = record(object_type).entity;
             const entity &k = analysis.entity_table[ce];
             class_type(ce, x.at);
@@ -398,7 +398,7 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
                 stmts.append(c_statement(c, guard_clear(g)));
             return statement_expression(void_type, block(stmts));
         }
-        if (record(object_type).kind == type_kind::array) {
+        if (record(object_type).kind == type::Kind::array) {
             qualified_type et = record(object_type).operand;
             cc::ast_qualified_type elem_t = type(et, x.at);
             cc::ast_qualified_type ptr_t = pointer_to(elem_t);
@@ -430,7 +430,7 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
     else if (zeroed_in_place(x, object_type))
         return zero_in_place(x, object_type, object, ast_unqualified_type(t));
     else if (x.kind == semantic_kind::zero &&
-             record(x.type).kind != type_kind::class_type)
+             record(x.type).kind != type::Kind::class_type)
         value = scalar_zero(x.type, t, x.at);
     else
         value = initializer(n);
@@ -448,11 +448,11 @@ uint32_t c_lowering::scalar_zero(qualified_type object,
     const struct type &r = record(object);
     uint32_t zero = cc::ast_builder_integer(
         c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 0);
-    if (r.kind == type_kind::pointer)
+    if (r.kind == type::Kind::pointer)
         return cast(zero, u, cc::AST_CAST_NULL_POINTER);
-    if (r.kind == type_kind::pointer_to_member)
+    if (r.kind == type::Kind::pointer_to_member)
         return null_member_pointer(object, at);
-    if (r.kind == type_kind::fundamental &&
+    if (r.kind == type::Kind::fundamental &&
         fundamental_type_is_floating(r.fundamental))
         return cast(zero, u, cc::AST_CAST_INTEGER_TO_FLOAT);
     return cast(zero, u, cc::AST_CAST_INTEGER);
@@ -493,7 +493,7 @@ const semantic_node *c_lowering::backing_array(uint32_t init) const
 {
     const semantic_node &x = node(init);
     if (x.kind != semantic_kind::initializer_list || x.count != 2 ||
-        record(x.type).kind != type_kind::class_type)
+        record(x.type).kind != type::Kind::class_type)
         return nullptr;
     /* (the initializer_list's pointer: its conversion is marked as a read
        of the array's compound literal) */
@@ -631,9 +631,9 @@ entity_index c_lowering::element_destructor(qualified_type type,
 bool c_lowering::has_mutable_subobject(qualified_type type) const
 {
     qualified_type object = type;
-    while (record(object).kind == type_kind::array)
+    while (record(object).kind == type::Kind::array)
         object = record(object).operand;
-    if (record(object).kind != type_kind::class_type)
+    if (record(object).kind != type::Kind::class_type)
         return false;
     const entity &k = analysis.entity_table[record(object).entity];
     for (entity_index member : analysis.members_of(k)) {
@@ -694,7 +694,7 @@ const semantic_node *c_lowering::bound_temporary(uint32_t reference) const
         }
         /* the temporary a class prvalue is materialized into */
         if (through_base && !is_glvalue(operand) &&
-            record(operand.type).kind == type_kind::class_type)
+            record(operand.type).kind == type::Kind::class_type)
             return &operand;
         return root;
     }
@@ -974,7 +974,7 @@ uint32_t c_lowering::bind_reference(const semantic_node &n)
     if (static_owner && extends_to_static_owner(static_root, n))
         return static_temporary(n, pointer);
     entity_index cls = record(bound.type).entity;
-    if (record(bound.type).kind == type_kind::class_type &&
+    if (record(bound.type).kind == type::Kind::class_type &&
         (analysis.entity_table[cls].details().destructor ||
          (built_in_place(bound.type) && bound.kind == semantic_kind::call))) {
         /* [class.temporary]/4 and /6: a temporary with a destructor,
@@ -994,7 +994,7 @@ uint32_t c_lowering::bind_reference(const semantic_node &n)
         return address_of(held, pointer);
     }
     qualified_type element;
-    if (record(bound.type).kind == type_kind::array &&
+    if (record(bound.type).kind == type::Kind::array &&
         element_destructor(bound.type, element)) {
         /* [class.temporary]/4: an array whose elements have destructors,
            destroyed as one object */
@@ -1022,7 +1022,7 @@ uint32_t c_lowering::static_temporary(const semantic_node &n,
 {
     const semantic_node &bound = node(n.a);
     qualified_type element;
-    if (record(bound.type).kind == type_kind::array &&
+    if (record(bound.type).kind == type::Kind::array &&
         element_destructor(bound.type, element))
         return fail("a static reference to an array temporary with "
                     "destructors",
@@ -1035,7 +1035,7 @@ uint32_t c_lowering::static_temporary(const semantic_node &n,
     if (!made)
         return 0;
     uint32_t address = address_of(c_variable(c, s, t), pointer);
-    if (record(bound.type).kind == type_kind::class_type) {
+    if (record(bound.type).kind == type::Kind::class_type) {
         entity_index destructor =
             analysis.entity_table[record(bound.type).entity]
                 .details()
@@ -1091,7 +1091,7 @@ uint32_t c_lowering::compound_literal_of(uint32_t value,
 /* [dcl.init.aggr]: an array's elements in order, the rest zero */
 uint32_t c_lowering::initializer_list(const semantic_node &n)
 {
-    if (record(n.type).kind == type_kind::class_type) {
+    if (record(n.type).kind == type::Kind::class_type) {
         /* a struct's initializer: a value per field, in order; none (0)
            for an unnamed bit-field, which is no element ([class.bit]/2) */
         owned_array<uint32_t> values;

@@ -146,7 +146,7 @@ void c_lowering::psabi_constructor_call(token_index at, uint32_t call)
 void c_lowering::psabi_call(const semantic_node &n, uint32_t call)
 {
     if (!psabi_call_wanted(call) ||
-        record(node(n.a).type).kind == type_kind::pointer ||
+        record(node(n.a).type).kind == type::Kind::pointer ||
         analysis.token_in_system_header(n.at))
         return;
     uint32_t named = n.a;

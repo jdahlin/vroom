@@ -40,7 +40,7 @@ analysis_result semantic_analysis::member_pointer_operator(
     entity_index t = pointer.entity;
     qualified_type member = pointer.operand;
     bool function =
-        type_table[member.unqualified()].kind == type_kind::function;
+        type_table[member.unqualified()].kind == type::Kind::function;
     expression_meaning object = left;
     value_category category = value_category::lvalue;
     if (arrow) {
@@ -48,7 +48,7 @@ analysis_result semantic_analysis::member_pointer_operator(
         if (!is_pointer(object.type) ||
             type_table[type_table[object.type.unqualified()]
                            .operand.unqualified()]
-                    .kind != type_kind::class_type) {
+                    .kind != type::Kind::class_type) {
             if (fundamental_of(object.type) == fundamental_type::none &&
                 !is_pointer(object.type))
                 return not_supported_because(
@@ -63,7 +63,7 @@ analysis_result semantic_analysis::member_pointer_operator(
         }
     } else {
         if (type_table[object.type.unqualified()].kind !=
-            type_kind::class_type) {
+            type::Kind::class_type) {
             if (fundamental_of(object.type) == fundamental_type::none &&
                 !is_pointer(object.type))
                 return not_supported_because(

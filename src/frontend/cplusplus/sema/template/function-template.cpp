@@ -225,7 +225,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     if (!m.has_id || m.qualifier ||
         (m.allocation != allocation_function::none && outer) ||
         function_qualified() ||
-        type_table[type.unqualified()].kind != type_kind::function)
+        type_table[type.unqualified()].kind != type::Kind::function)
         return not_supported_because(
             n, "temp.fct",
             "a function template declarator of an unhandled form");
@@ -243,9 +243,9 @@ semantic_analysis::function_template_definition(SyntaxRef n,
             tp && !template_parameter_is_pack(first) &&
             entity_table[tp].kind == entity_kind::none &&
             (type_table[entity_table[tp].type.unqualified()].kind ==
-                 type_kind::class_type ||
+                 type::Kind::class_type ||
              type_table[entity_table[tp].type.unqualified()].kind ==
-                 type_kind::placeholder);
+                 type::Kind::placeholder);
         if (parameters.size() != 1 || (!char_pack && !class_nttp) ||
             type_table[type.unqualified()].parameter_count != 0)
             return ill_formed(n,
@@ -272,7 +272,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     for (const parameter_meaning &p : function_parameters) {
         /* [temp.arg.explicit]/4: a function parameter pack takes no
            argument; it does not end the defaults before it */
-        if (type_table[p.type.unqualified()].kind == type_kind::pack_expansion)
+        if (type_table[p.type.unqualified()].kind == type::Kind::pack_expansion)
             continue;
         if (!p.default_argument)
             defaults = 0;
@@ -305,7 +305,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
         if (packs > 1) {
             for (uint32_t i = 0; i < ft.parameter_count; i++) {
                 const struct type pt = type_table[list[i].unqualified()];
-                if (pt.kind != type_kind::pack_expansion)
+                if (pt.kind != type::Kind::pack_expansion)
                     continue;
                 /* a function parameter pack among them (index_sequence<I...>,
                    const Args &...): its pattern made of one of the packs */
@@ -350,7 +350,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
                 "a pack in the return type not only used in pack expansions");
         for (uint32_t i = 0; i < ft.parameter_count; i++) {
             const struct type pt = type_table[list[i].unqualified()];
-            if (pt.kind != type_kind::pack_expansion) {
+            if (pt.kind != type::Kind::pack_expansion) {
                 if (pack &&
                     made_of_template_parameter(type_table, list[i],
                                                entity_table, last) &&

@@ -540,21 +540,21 @@ bool c_lowering::explicit_instantiations_complete()
 bool c_lowering::names_unanalysed_class(qualified_type t) const
 {
     const struct type &f = analysis.type_table[t.unqualified()];
-    if (f.kind != type_kind::function)
+    if (f.kind != type::Kind::function)
         return false;
     for (uint32_t i = 0; i <= f.parameter_count; i++) {
         qualified_type p = f.operand;
         if (i < f.parameter_count)
             p = analysis.type_table.parameters(t.unqualified())[i];
         while (analysis.type_table[p.unqualified()].kind ==
-                   type_kind::pointer ||
+                   type::Kind::pointer ||
                analysis.type_table[p.unqualified()].kind ==
-                   type_kind::lvalue_reference ||
+                   type::Kind::lvalue_reference ||
                analysis.type_table[p.unqualified()].kind ==
-                   type_kind::rvalue_reference)
+                   type::Kind::rvalue_reference)
             p = analysis.type_table[p.unqualified()].operand;
         const struct type &r = analysis.type_table[p.unqualified()];
-        if (r.kind == type_kind::class_type &&
+        if (r.kind == type::Kind::class_type &&
             analysis.entity_table[r.entity].kind != entity_kind::class_type)
             return true;
     }
@@ -605,11 +605,11 @@ bool c_lowering::translation_unit()
                 analysis.type_table[x.type.unqualified()].operand;
             while (!undeduced && rt.unqualified()) {
                 const struct type &r = analysis.type_table[rt.unqualified()];
-                if (r.kind == type_kind::placeholder)
+                if (r.kind == type::Kind::placeholder)
                     undeduced = true;
-                else if (r.kind == type_kind::pointer ||
-                         r.kind == type_kind::lvalue_reference ||
-                         r.kind == type_kind::rvalue_reference)
+                else if (r.kind == type::Kind::pointer ||
+                         r.kind == type::Kind::lvalue_reference ||
+                         r.kind == type::Kind::rvalue_reference)
                     rt = r.operand;
                 else
                     break;

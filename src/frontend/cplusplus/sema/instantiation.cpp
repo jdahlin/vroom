@@ -773,7 +773,7 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
             if (argument.kind != template_argument::kind_t::type)
                 continue;
             const struct type &arg = type_table[argument.type.unqualified()];
-            if (arg.kind != type_kind::class_type ||
+            if (arg.kind != type::Kind::class_type ||
                 entity_table[arg.entity].kind != entity_kind::class_type ||
                 entity_table[arg.entity].details().size)
                 continue;
@@ -916,7 +916,7 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
         entity_table[c].linkage_of_name =
             entity_table[ft.entity].linkage_of_name;
         entity_table[c].type = qualified_type::make(
-            type_table.of_entity(type_kind::class_type, c), cv_none);
+            type_table.of_entity(type::Kind::class_type, c), cv_none);
         entity_table[c].instantiation = instantiation_ref::at(index);
         set_instantiation_specialization(index, c);
         instantiations.at_index(index).named_before_definition = !defined_by;
@@ -1022,7 +1022,7 @@ void semantic_analysis::complete_instantiation(entity_index c)
                so: the argument's definition ends first) */
             if (a.kind == template_argument::kind_t::type) {
                 const struct type &arg = type_table[a.type.unqualified()];
-                if (arg.kind == type_kind::class_type &&
+                if (arg.kind == type::Kind::class_type &&
                     entity_table[arg.entity].kind == entity_kind::class_type &&
                     (!entity_table[arg.entity].details().size ||
                      !entity_table[arg.entity].defined))
@@ -1064,7 +1064,7 @@ bool semantic_analysis::argument_being_defined(
         if (a.kind != template_argument::kind_t::type)
             continue;
         const struct type &t = type_table[a.type.unqualified()];
-        if (t.kind == type_kind::class_type &&
+        if (t.kind == type::Kind::class_type &&
             entity_table[t.entity].kind == entity_kind::class_type &&
             entity_table[t.entity].defined &&
             !entity_table[t.entity].details().size)
@@ -1486,7 +1486,7 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
              (cv_of(type_table, entity_table[v].type).has(cv_const) &&
               (is_integral(entity_table[v].type) ||
                type_table[entity_table[v].type.unqualified()].kind ==
-                   type_kind::enumeration))))
+                   type::Kind::enumeration))))
             now = true;
     }
     if (now) {
@@ -1557,7 +1557,7 @@ void semantic_analysis::complete_static_member_array(entity_index e)
         entity_table[e].nonstatic_member)
         return;
     const struct type &array = type_table[entity_table[e].type.unqualified()];
-    if (array.kind != type_kind::array || array.bound_known)
+    if (array.kind != type::Kind::array || array.bound_known)
         return;
     entity_index c = entity_table[e].enclosing;
     if (!c || entity_table[c].kind != entity_kind::class_type ||
@@ -1782,7 +1782,7 @@ bool semantic_analysis::member_definition_wanted(const postponed_body &b)
         if (written >= 0 &&
             entity_table[overload].kind == entity_kind::function &&
             type_table[entity_table[overload].type.unqualified()].kind ==
-                type_kind::function &&
+                type::Kind::function &&
             !type_table[entity_table[overload].type.unqualified()].variadic &&
             type_table[entity_table[overload].type.unqualified()]
                     .parameter_count != static_cast<uint32_t>(written))
@@ -1867,10 +1867,10 @@ bool semantic_analysis::explicit_instantiation_takes_verdict(
    member).  Whether its destructor became needed */
 bool semantic_analysis::static_member_destructor_needed(qualified_type type)
 {
-    while (type_table[type.unqualified()].kind == type_kind::array)
+    while (type_table[type.unqualified()].kind == type::Kind::array)
         type = type_table[type.unqualified()].operand;
     const auto &object = type_table[type.unqualified()];
-    if (object.kind != type_kind::class_type)
+    if (object.kind != type::Kind::class_type)
         return false;
     entity_index destructor = entity_table[object.entity].details().destructor;
     if (!destructor || entity_table[destructor].member_definition_needed)
@@ -2309,7 +2309,7 @@ bool semantic_analysis::enumerator_value(entity_index e,
     magnitude = x.value;
     fundamental_type underlying = fundamental_of(x.type);
     const struct type &record = type_table[x.type.unqualified()];
-    if (record.kind == type_kind::enumeration)
+    if (record.kind == type::Kind::enumeration)
         underlying = as_enumeration(x.type)->underlying();
     if (!fundamental_type_is_signed(tokens.files.behavior, underlying) ||
         static_cast<int64_t>(x.value) >= 0)
@@ -2373,7 +2373,7 @@ bool semantic_analysis::dependent_parameter_type(entity_index t, uint32_t i,
            (template <auto V>) is mangled as one of a dependent type,
            "Tn" "Da" ([dcl.type.auto.deduct]/2) */
         bool placeholder =
-            type_table[p.type.unqualified()].kind == type_kind::placeholder;
+            type_table[p.type.unqualified()].kind == type::Kind::placeholder;
         if (p.kind != entity_kind::none ||
             !(placeholder || depends_on_template_parameter(p.type)))
             return false;
@@ -2434,7 +2434,7 @@ bool semantic_analysis::specialization_address(entity_index e, uint32_t i,
         return false;
     object = entity_index_in(a.value);
     reference =
-        type_table[a.type.unqualified()].kind == type_kind::lvalue_reference;
+        type_table[a.type.unqualified()].kind == type::Kind::lvalue_reference;
     return true;
 }
 

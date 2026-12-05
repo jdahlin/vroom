@@ -355,10 +355,10 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
                 return r;
             qualified_type t = item.type;
             const struct type &tr = type_table[t.unqualified()];
-            if (tr.kind == type_kind::array)
+            if (tr.kind == type::Kind::array)
                 t = qualified_type::make(type_table.pointer_to(tr.operand),
                                          cv_none);
-            else if (tr.kind == type_kind::function)
+            else if (tr.kind == type::Kind::function)
                 t = qualified_type::make(type_table.pointer_to(t), cv_none);
             else
                 t = qualified_type::make(t.unqualified(), cv_none);
@@ -426,7 +426,7 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
     /* begin-expr and end-expr */
     expression_meaning first = range, last = range;
     const struct type record = type_table[range.type.unqualified()];
-    if (record.kind == type_kind::array) {
+    if (record.kind == type::Kind::array) {
         /* "if the for-range-initializer is an expression of array type R,
            begin-expr and end-expr are range and range + N, respectively,
            where N is the array bound.  If R is an array of unknown bound
@@ -446,7 +446,7 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
         uint32_t begin_name = tokens.pp.identifier("begin", 5) + 1;
         uint32_t end_name = tokens.pp.identifier("end", 3) + 1;
         bool member = false;
-        if (record.kind == type_kind::class_type) {
+        if (record.kind == type::Kind::class_type) {
             /* /1.2: "if the for-range-initializer is an expression of class
                type C, the unqualified-ids begin and end are looked up in
                the scope of C as if by class member access lookup

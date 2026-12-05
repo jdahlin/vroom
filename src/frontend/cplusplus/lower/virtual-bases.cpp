@@ -424,7 +424,7 @@ bool c_lowering::thunk_body(const thunk_record &r, token_index at)
                                               value, 0, 0, 0, 0);
         cc::ast_builder_symbol_flags_add(c, r.symbol,
                                          cc::AST_SYMBOL_FLAG_NOINLINE);
-    } else if (record(ft.operand).kind == type_kind::fundamental &&
+    } else if (record(ft.operand).kind == type::Kind::fundamental &&
                ast_unqualified_type(result) == void_type)
         statement_node = c_statement(c, call);
     else

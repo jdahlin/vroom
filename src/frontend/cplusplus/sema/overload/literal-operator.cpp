@@ -139,7 +139,7 @@ analysis_result semantic_analysis::literal_operator_declaration(SyntaxRef n,
     };
     auto const_character_pointer = [&](qualified_type t) -> fundamental_type {
         const struct type &p = type_table[t.unqualified()];
-        if (p.kind != type_kind::pointer || p.operand.cv() != cv_const)
+        if (p.kind != type::Kind::pointer || p.operand.cv() != cv_const)
             return fundamental_type::none;
         fundamental_type c = fundamental_of(p.operand);
         if (!character(c))
@@ -321,7 +321,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
             const qualified_type p0 =
                 type_table.parameters(entity_table[f].type.unqualified())[0];
             const struct type &pr = type_table[p0.unqualified()];
-            if (pr.kind == type_kind::pointer && pr.operand.cv() == cv_const &&
+            if (pr.kind == type::Kind::pointer && pr.operand.cv() == cv_const &&
                 fundamental_of(pr.operand) == fundamental_type::char_)
                 raw = f;
         }

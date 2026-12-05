@@ -26,7 +26,7 @@ bool semantic_analysis::defaulted_equality_declared(entity_index c,
     if ((name != operator_name(preprocessing_op_or_punc::EQUAL_EQUAL) &&
          name != operator_name(preprocessing_op_or_punc::EXCLAMATION_EQUAL) &&
          !three_way) ||
-        f.kind != type_kind::function || f.variadic || f.parameter_count != 2)
+        f.kind != type::Kind::function || f.variadic || f.parameter_count != 2)
         return false;
     if (three_way && !comparison_category(f.operand) &&
         !(f.operand == placeholder_type(false)))
@@ -54,8 +54,8 @@ void semantic_analysis::note_defaulted_equality(entity_index c, entity_index f)
     if (!parameters.size() || (entity_table[f].nonstatic_member &&
                                entity_table[f].access != Access::public_))
         return;
-    type_kind kind = type_table[parameters[0].unqualified()].kind;
-    if (kind == type_kind::lvalue_reference)
+    type::Kind kind = type_table[parameters[0].unqualified()].kind;
+    if (kind == type::Kind::lvalue_reference)
         entity_table[c].defaulted_equality_by_reference = true;
     else
         entity_table[c].defaulted_equality_by_value = true;
@@ -75,7 +75,7 @@ analysis_result semantic_analysis::compare_subobjects(
 {
     /* a copy: array_element interns types, which moves the table */
     const struct type t = type_table[type.unqualified()];
-    if (t.kind == type_kind::array) {
+    if (t.kind == type::Kind::array) {
         if (!t.bound_known || t.variable_bound || t.bound > 64)
             return not_supported_because(
                 current_declaration, "class.compare.default",
@@ -343,7 +343,7 @@ bool semantic_analysis::calls_non_constexpr(uint32_t node) const
 int semantic_analysis::comparison_category(qualified_type t)
 {
     const struct type &k = type_table[t.unqualified()];
-    if (k.kind != type_kind::class_type)
+    if (k.kind != type::Kind::class_type)
         return 0;
     entity_index c = k.entity;
     entity_index scope = entity_table[c].enclosing;
@@ -385,10 +385,10 @@ bool semantic_analysis::cannot_throw_comparison(entity_index c)
         return false;
     for (entity_index member : members_of(x)) {
         qualified_type t = entity_table[member].type;
-        while (type_table[t.unqualified()].kind == type_kind::array)
+        while (type_table[t.unqualified()].kind == type::Kind::array)
             t = type_table[t.unqualified()].operand;
-        type_kind k = type_table[t.unqualified()].kind;
-        if (k != type_kind::fundamental && k != type_kind::pointer)
+        type::Kind k = type_table[t.unqualified()].kind;
+        if (k != type::Kind::fundamental && k != type::Kind::pointer)
             return false;
     }
     return true;
@@ -609,8 +609,8 @@ bool semantic_analysis::defaulted_member_equality(entity_index c,
         if (parameter.default_argument)
             return false;
     const struct type &f = type_table[type.unqualified()];
-    if (f.kind != type_kind::function || f.variadic || f.parameter_count != 1 ||
-        f.operand.cv())
+    if (f.kind != type::Kind::function || f.variadic ||
+        f.parameter_count != 1 || f.operand.cv())
         return false;
     bool three_way = m.implemented == preprocessing_op_or_punc::SPACESHIP;
     if (three_way && !comparison_category(f.operand) &&
@@ -620,7 +620,7 @@ bool semantic_analysis::defaulted_member_equality(entity_index c,
         return false;
     const struct type &first =
         type_table[type_table.parameters(type.unqualified())[0].unqualified()];
-    return first.kind == type_kind::lvalue_reference &&
+    return first.kind == type::Kind::lvalue_reference &&
            first.operand == qualified_type::make(
                                 entity_table[c].type.unqualified(), cv_const);
 }

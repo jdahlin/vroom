@@ -48,7 +48,7 @@ bool semantic_analysis::this_outside_local_class() const
     const struct type &pointee =
         type_table[type_table[entity_table[e].type.unqualified()]
                        .operand.unqualified()];
-    if (pointee.kind != type_kind::class_type ||
+    if (pointee.kind != type::Kind::class_type ||
         pointee.entity == defining_class)
         return false;
     for (entity_index s = entity_table[defining_class].enclosing; s;
@@ -151,7 +151,7 @@ bool semantic_analysis::trivial_zero_initialized(entity_index c)
         if (m.kind != entity_kind::variable || !m.nonstatic_member)
             continue;
         const struct type &t = type_table[m.type.unqualified()];
-        if (t.kind == type_kind::class_type &&
+        if (t.kind == type::Kind::class_type &&
             !trivial_zero_initialized(t.entity))
             return false;
     }
@@ -271,14 +271,14 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
         expression_meaning result;
         result.type = qualified_type::make(x.type.unqualified(), cv);
         /* an array's cv-qualifiers are its elements' ([basic.type.qualifier]/3) */
-        if (type_table[x.type.unqualified()].kind == type_kind::array)
+        if (type_table[x.type.unqualified()].kind == type::Kind::array)
             result.type = add_cv(x.type, object_cv);
         result.category = value_category::xvalue;
         if (m.category == value_category::lvalue)
             result.category = value_category::lvalue;
         const struct type &declared = type_table[x.type.unqualified()];
-        if (declared.kind == type_kind::lvalue_reference ||
-            declared.kind == type_kind::rvalue_reference) {
+        if (declared.kind == type::Kind::lvalue_reference ||
+            declared.kind == type::Kind::rvalue_reference) {
             /* [expr.ref]/6.1: "If E2 is declared to have type "reference
                to T", then E1.E2 is an lvalue of type T." */
             result.type = declared.operand;
@@ -609,7 +609,7 @@ analysis_result semantic_analysis::member_object(SyntaxRef n, bool arrow,
        exists and if the operator is selected as the best match function by
        the overload resolution mechanism", again while the result is one */
     for (unsigned depth = 0; arrow; depth++) {
-        if (type_table[m.type.unqualified()].kind != type_kind::class_type)
+        if (type_table[m.type.unqualified()].kind != type::Kind::class_type)
             break;
         if (depth == 16)
             /* a chain of operator-> this long, or a cycle */
@@ -625,23 +625,23 @@ analysis_result semantic_analysis::member_object(SyntaxRef n, bool arrow,
     if (arrow) {
         VTRY_SET(r, operand_value(n, m));
         const struct type pointer = type_table[m.type.unqualified()];
-        if (pointer.kind != type_kind::pointer ||
+        if (pointer.kind != type::Kind::pointer ||
             (!scalar_allowed &&
              type_table[pointer.operand.unqualified()].kind !=
-                 type_kind::class_type)) {
+                 type::Kind::class_type)) {
             if (fundamental_of(m.type) == fundamental_type::none &&
-                pointer.kind != type_kind::pointer)
+                pointer.kind != type::Kind::pointer)
                 return ill_formed(n,
                                   "-> on an operand that is no pointer or "
                                   "class with operator->",
                                   "expr.ref");
             /* [ext:clang_ext_vector_type]: v->xy, an element access of a
                vector, is not analysed */
-            if (pointer.kind == type_kind::pointer &&
+            if (pointer.kind == type::Kind::pointer &&
                 (type_table[pointer.operand.unqualified()].kind ==
-                     type_kind::ext_vector ||
+                     type::Kind::ext_vector ||
                  type_table[pointer.operand.unqualified()].kind ==
-                     type_kind::vector))
+                     type::Kind::vector))
                 return not_supported_because(
                     n, "ext.clang",
                     "member access through a pointer to a vector type");
@@ -741,12 +741,12 @@ analysis_result semantic_analysis::member_reference(SyntaxRef n,
     token_index callee = overloaded_callee;
     VTRY(r, member_object(n, arrow, false, m));
     const struct type object = type_table[m.type.unqualified()];
-    if (object.kind != type_kind::class_type) {
+    if (object.kind != type::Kind::class_type) {
         if (fundamental_of(m.type) == fundamental_type::none &&
-            object.kind != type_kind::pointer &&
-            object.kind != type_kind::array &&
-            object.kind != type_kind::function &&
-            object.kind != type_kind::enumeration)
+            object.kind != type::Kind::pointer &&
+            object.kind != type::Kind::array &&
+            object.kind != type::Kind::function &&
+            object.kind != type::Kind::enumeration)
             return not_supported_because(
                 n, "expr.ref",
                 "member access on an operand of an unhandled type");

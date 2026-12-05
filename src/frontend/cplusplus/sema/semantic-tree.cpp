@@ -53,10 +53,10 @@ uint32_t semantic_tree::list(checked_span<const uint32_t> items)
 
 void semantic_analysis::require_destructor_definition(qualified_type type)
 {
-    while (type_table[type.unqualified()].kind == type_kind::array)
+    while (type_table[type.unqualified()].kind == type::Kind::array)
         type = type_table[type.unqualified()].operand;
     const auto &object = type_table[type.unqualified()];
-    if (object.kind != type_kind::class_type)
+    if (object.kind != type::Kind::class_type)
         return;
     entity_index destructor = entity_table[object.entity].details().destructor;
     if (destructor) {
@@ -247,14 +247,14 @@ uint32_t semantic_analysis::expression_node(semantic_kind kind,
             default_argument_needed.append(function);
         if (m.category == value_category::prvalue) {
             qualified_type object = m.type;
-            while (type_table[object.unqualified()].kind == type_kind::array)
+            while (type_table[object.unqualified()].kind == type::Kind::array)
                 object = type_table[object.unqualified()].operand;
             /* [expr.call]/7: a prvalue's type is complete (its class
                instantiated, its destructor declared) */
-            if (type_table[object.unqualified()].kind == type_kind::class_type)
+            if (type_table[object.unqualified()].kind == type::Kind::class_type)
                 require_complete(object);
             const struct type &record = type_table[object.unqualified()];
-            if (record.kind == type_kind::class_type &&
+            if (record.kind == type::Kind::class_type &&
                 entity_table[record.entity].details().destructor)
                 default_argument_needed.append(
                     entity_table[record.entity].details().destructor);

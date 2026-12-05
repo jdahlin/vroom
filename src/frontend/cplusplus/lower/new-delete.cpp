@@ -15,7 +15,7 @@ uint32_t c_lowering::held_value(uint32_t value, cc::ast_qualified_type t,
     uint32_t lowered = expression(value);
     if (!lowered)
         return 0;
-    if (record(node(value).type).kind == type_kind::pointer)
+    if (record(node(value).type).kind == type::Kind::pointer)
         lowered = cast(lowered, t, cc::AST_CAST_POINTER_TO_POINTER);
     uint32_t symbol = c_local(c, t);
     items.append(c_declare(c, symbol));

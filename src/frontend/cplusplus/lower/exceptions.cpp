@@ -81,7 +81,7 @@ uint32_t c_lowering::exception_object(const semantic_node &n)
     cc::ast_qualified_type vp = pointer_to(void_type), t = type(n.type, n.at);
     uint32_t held = c_variable(c, exception_symbol, vp);
     uint32_t pointer = held;
-    if (record(n.type).kind == type_kind::pointer)
+    if (record(n.type).kind == type::Kind::pointer)
         pointer = address_of(held, pointer_to(vp));
     return dereference(
         cast(pointer, pointer_to(t), cc::AST_CAST_POINTER_TO_POINTER), t);
@@ -214,8 +214,8 @@ uint32_t c_lowering::unexpected_filter(uint32_t block_node,
             qualified_type::make(analysis.exception_type(allowed, i), cv_none);
         /* ([except.handle]/3: a type T& matches as one of T) */
         const struct type &r = record(t);
-        if (r.kind == type_kind::lvalue_reference ||
-            r.kind == type_kind::rvalue_reference)
+        if (r.kind == type::Kind::lvalue_reference ||
+            r.kind == type::Kind::rvalue_reference)
             t = r.operand;
         uint32_t info = typeinfo(t.unqualified(), at);
         if (!info)
@@ -758,7 +758,7 @@ uint32_t c_lowering::destroyed_array(uint32_t s) const
         if (node(decayed).kind != semantic_kind::conversion || !node(decayed).a)
             return 0;
         uint32_t array = node(decayed).a;
-        if (record(node(array).type).kind != type_kind::array)
+        if (record(node(array).type).kind != type::Kind::array)
             return 0;
         return array;
     }
@@ -766,7 +766,7 @@ uint32_t c_lowering::destroyed_array(uint32_t s) const
         node(d.a).kind != semantic_kind::destroy || !node(d.a).a)
         return 0;
     uint32_t array = node(d.a).a;
-    if (record(node(array).type).kind != type_kind::array)
+    if (record(node(array).type).kind != type::Kind::array)
         return 0;
     return array;
 }

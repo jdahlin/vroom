@@ -20,7 +20,7 @@ bool c_lowering::static_zero_initialization(const entity &x, uint32_t s,
         return true;
     if (x.definition && constant_initializer(x.definition))
         return true;
-    if (!x.definition && record(x.type).kind == type_kind::pointer_to_member) {
+    if (!x.definition && record(x.type).kind == type::Kind::pointer_to_member) {
         cc::ast_builder_symbol_body(c, s, null_member_pointer(x.type, at));
         return true;
     }
@@ -75,7 +75,7 @@ uint32_t c_lowering::initialization(entity_index e, uint32_t init,
        initialized in order in the zeroed object ([basic.start.static]/2):
        an array is not assigned */
     if (node(init).kind == semantic_kind::initializer_list &&
-        record(t).kind == type_kind::array)
+        record(t).kind == type::Kind::array)
         return initialize_list_into(c_variable(c, s, u), t,
                                     ast_unqualified_type(u), init);
     return initialize_into(s, t, u, init);

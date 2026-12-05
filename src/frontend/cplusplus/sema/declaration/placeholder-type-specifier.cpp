@@ -32,7 +32,7 @@ qualified_type semantic_analysis::placeholder_type(bool decltype_auto,
     if (decltype_auto)
         which = named_concept.index() << 2 | 2;
     return qualified_type::make(
-        type_table.of_entity(type_kind::placeholder, entity_index{which}),
+        type_table.of_entity(type::Kind::placeholder, entity_index{which}),
         cv_none);
 }
 
@@ -42,7 +42,7 @@ semantic_analysis::class_placeholder_type(entity_index named_template)
 {
     uint32_t which = named_template.index() << 2 | 3;
     return qualified_type::make(
-        type_table.of_entity(type_kind::placeholder, entity_index{which}),
+        type_table.of_entity(type::Kind::placeholder, entity_index{which}),
         cv_none);
 }
 
@@ -50,7 +50,7 @@ entity_index
 semantic_analysis::placeholder_class_template(qualified_type t) const
 {
     const struct type &r = type_table[t.unqualified()];
-    if (r.kind != type_kind::placeholder || (r.entity.index() & 3) != 3)
+    if (r.kind != type::Kind::placeholder || (r.entity.index() & 3) != 3)
         return 0;
     return entity_index{r.entity.index() >> 2};
 }
@@ -59,7 +59,7 @@ bool semantic_analysis::specializes_placeholder_template(
     entity_index named_template, qualified_type deduced)
 {
     const struct type &r = type_table[deduced.unqualified()];
-    if (r.kind != type_kind::class_type ||
+    if (r.kind != type::Kind::class_type ||
         !entity_table[r.entity].instantiation)
         return false;
     template_ref named = class_template_for_deduction(named_template);
@@ -72,7 +72,7 @@ bool semantic_analysis::contains_placeholder(
 {
     const struct type &r = type_table[t.unqualified()];
     switch (r.kind) {
-    case type_kind::placeholder:
+    case type::Kind::placeholder:
         if (decltype_auto)
             decltype_auto.value() = (r.entity.index() & 3) == 2;
         if (named_concept) {
@@ -81,12 +81,12 @@ bool semantic_analysis::contains_placeholder(
                 named_concept.value() = 0;
         }
         return true;
-    case type_kind::pointer:
-    case type_kind::lvalue_reference:
-    case type_kind::rvalue_reference:
-    case type_kind::array:
-    case type_kind::function:
-    case type_kind::pointer_to_member:
+    case type::Kind::pointer:
+    case type::Kind::lvalue_reference:
+    case type::Kind::rvalue_reference:
+    case type::Kind::array:
+    case type::Kind::function:
+    case type::Kind::pointer_to_member:
         return contains_placeholder(r.operand, decltype_auto, named_concept);
     default:
         return false;
@@ -102,21 +102,21 @@ qualified_type semantic_analysis::replace_placeholder(qualified_type t,
 {
     const struct type r = type_table[t.unqualified()];
     switch (r.kind) {
-    case type_kind::placeholder:
+    case type::Kind::placeholder:
         return add_cv(by, t.cv());
-    case type_kind::pointer:
+    case type::Kind::pointer:
         return qualified_type::make(
             type_table.pointer_to(replace_placeholder(r.operand, by)), t.cv());
-    case type_kind::lvalue_reference:
-    case type_kind::rvalue_reference:
+    case type::Kind::lvalue_reference:
+    case type::Kind::rvalue_reference:
         return reference_to(replace_placeholder(r.operand, by),
-                            r.kind == type_kind::rvalue_reference);
-    case type_kind::array:
+                            r.kind == type::Kind::rvalue_reference);
+    case type::Kind::array:
         return qualified_type::make(
             array_with_element(r, replace_placeholder(r.operand, by)), t.cv());
-    case type_kind::function:
+    case type::Kind::function:
         return function_returning(t, replace_placeholder(r.operand, by));
-    case type_kind::pointer_to_member: {
+    case type::Kind::pointer_to_member: {
         /* [dcl.mptr]/1: auto (C::*)(U), its class kept (a dependent
            one's type in bound) */
         qualified_type member = replace_placeholder(r.operand, by);
@@ -141,28 +141,28 @@ qualified_type semantic_analysis::placeholder_part_of(qualified_type p,
                                                       qualified_type a)
 {
     const struct type rp = type_table[p.unqualified()];
-    if (rp.kind == type_kind::placeholder)
+    if (rp.kind == type::Kind::placeholder)
         return p;
     const struct type ra = type_table[a.unqualified()];
     if (rp.kind != ra.kind || !contains_placeholder(p))
         return a;
     switch (ra.kind) {
-    case type_kind::pointer:
+    case type::Kind::pointer:
         return qualified_type::make(
             type_table.pointer_to(placeholder_part_of(rp.operand, ra.operand)),
             a.cv());
-    case type_kind::lvalue_reference:
-    case type_kind::rvalue_reference:
+    case type::Kind::lvalue_reference:
+    case type::Kind::rvalue_reference:
         return reference_to(placeholder_part_of(rp.operand, ra.operand),
-                            ra.kind == type_kind::rvalue_reference);
-    case type_kind::array:
+                            ra.kind == type::Kind::rvalue_reference);
+    case type::Kind::array:
         return qualified_type::make(
             array_with_element(ra, placeholder_part_of(rp.operand, ra.operand)),
             a.cv());
-    case type_kind::function:
+    case type::Kind::function:
         return function_returning(a,
                                   placeholder_part_of(rp.operand, ra.operand));
-    case type_kind::pointer_to_member: {
+    case type::Kind::pointer_to_member: {
         qualified_type member = placeholder_part_of(rp.operand, ra.operand);
         if (ra.entity)
             return qualified_type::make(
@@ -200,8 +200,9 @@ analysis_result semantic_analysis::deduced_type_supported(SyntaxRef at,
                                                           qualified_type t)
 {
     const struct type record = type_table[t.unqualified()];
-    if (record.kind == type_kind::array || record.kind == type_kind::function ||
-        (record.kind == type_kind::fundamental &&
+    if (record.kind == type::Kind::array ||
+        record.kind == type::Kind::function ||
+        (record.kind == type::Kind::fundamental &&
          record.fundamental == fundamental_type::void_))
         return ill_formed(
             at, "a placeholder deduced as an array, function or void type",
@@ -287,7 +288,7 @@ analysis_result semantic_analysis::placeholder_declaration(
         qualified_type t = type;
         if (kind == entity_kind::function)
             t = type_table[type.unqualified()].operand;
-        if (type_table[t.unqualified()].kind != type_kind::placeholder ||
+        if (type_table[t.unqualified()].kind != type::Kind::placeholder ||
             t.cv())
             return ill_formed_at_token(m.id,
                                        "if the placeholder-type-specifier is "
@@ -465,9 +466,9 @@ analysis_result semantic_analysis::deduce_placeholder(
     entity_index named_concept = 0;
     contains_placeholder(declared, decltype_auto, named_concept);
     const struct type argument = type_table[e.type.unqualified()];
-    if (argument.kind == type_kind::none ||
-        argument.kind == type_kind::placeholder ||
-        argument.kind == type_kind::dependent)
+    if (argument.kind == type::Kind::none ||
+        argument.kind == type::Kind::placeholder ||
+        argument.kind == type::Kind::dependent)
         return not_supported_because(at, "dcl.type.auto.deduct",
                                      "an initializer with no type to deduce "
                                      "from");
@@ -483,7 +484,7 @@ analysis_result semantic_analysis::deduce_placeholder(
     if (!invented_parameter) {
         invented_parameter = entity_table.make(entity_kind::typedef_name, 0, 0);
         entity_table[invented_parameter].type = qualified_type::make(
-            type_table.of_entity(type_kind::template_parameter,
+            type_table.of_entity(type::Kind::template_parameter,
                                  invented_parameter),
             cv_none);
         entity_table[invented_parameter].value = 0;
@@ -594,14 +595,14 @@ analysis_result semantic_analysis::deduced_initializer(SyntaxElement init,
     /* [dcl.type.class.deduct]/1: "the declared type of the variable shall
        be cv T, where T is the placeholder": a pointer, reference or array
        of it has declarator operators */
-    if (type_table[type.unqualified()].kind != type_kind::placeholder) {
+    if (type_table[type.unqualified()].kind != type::Kind::placeholder) {
         qualified_type inner = type;
         for (;;) {
             const struct type &r = type_table[inner.unqualified()];
-            if (r.kind != type_kind::pointer &&
-                r.kind != type_kind::lvalue_reference &&
-                r.kind != type_kind::rvalue_reference &&
-                r.kind != type_kind::array)
+            if (r.kind != type::Kind::pointer &&
+                r.kind != type::Kind::lvalue_reference &&
+                r.kind != type::Kind::rvalue_reference &&
+                r.kind != type::Kind::array)
                 break;
             inner = r.operand;
         }
@@ -626,7 +627,7 @@ analysis_result semantic_analysis::deduced_initializer(SyntaxElement init,
         }
         if (done)
             return analysis_result::well_formed;
-        if (type_table[type.unqualified()].kind == type_kind::placeholder &&
+        if (type_table[type.unqualified()].kind == type::Kind::placeholder &&
             !placeholder_class_template(type)) {
             /* [dcl.type.auto.deduct]/2: "if the initialization is
                direct-list-initialization, the initializer shall be a
@@ -700,7 +701,7 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
         return not_supported_because(
             braced, "dcl.type.class.deduct",
             "class template argument deduction in this context");
-    if (type_table[type.unqualified()].kind != type_kind::placeholder)
+    if (type_table[type.unqualified()].kind != type::Kind::placeholder)
         return analysis_result::well_formed;
     for (token_index t = current_declaration.first_token();
          t < braced.first_token(); t++)
@@ -742,16 +743,16 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
         qualified_type decayed =
             qualified_type::make(m.type.unqualified(), cv_none);
         /* [temp.deduct.call]/2: an array or function argument's pointer */
-        if (of.kind == type_kind::array)
+        if (of.kind == type::Kind::array)
             decayed = qualified_type::make(type_table.pointer_to(of.operand),
                                            cv_none);
-        else if (of.kind == type_kind::function)
+        else if (of.kind == type::Kind::function)
             decayed =
                 qualified_type::make(type_table.pointer_to(decayed), cv_none);
-        else if (of.kind != type_kind::fundamental &&
-                 of.kind != type_kind::enumeration &&
-                 of.kind != type_kind::pointer &&
-                 of.kind != type_kind::class_type)
+        else if (of.kind != type::Kind::fundamental &&
+                 of.kind != type::Kind::enumeration &&
+                 of.kind != type::Kind::pointer &&
+                 of.kind != type::Kind::class_type)
             return analysis_result::well_formed;
         if (element.unqualified() && !(element == decayed))
             return ill_formed(
@@ -828,7 +829,7 @@ analysis_result semantic_analysis::deduced_initialization(
     /* [basic.link]/8: the linkage a variable's type implies (declare's
        rules) was not known when its name was declared */
     entity_index closure = 0;
-    if (type_table[type.unqualified()].kind == type_kind::class_type &&
+    if (type_table[type.unqualified()].kind == type::Kind::class_type &&
         entity_table[type_table[type.unqualified()].entity].details().lambda)
         closure = type_table[type.unqualified()].entity;
     if (closure && entity_table[closure].details().closure_variable == e) {
@@ -874,7 +875,7 @@ analysis_result semantic_analysis::deduce_return(
         !e || (e.value().category == value_category::prvalue &&
                fundamental_of(e.value().type) == fundamental_type::void_);
     if (void_operand) {
-        if (type_table[declared.unqualified()].kind != type_kind::placeholder)
+        if (type_table[declared.unqualified()].kind != type::Kind::placeholder)
             return ill_formed(at,
                               "in the case of a return statement with no "
                               "operand or with an operand of type void, T "
@@ -1174,7 +1175,7 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
                                      "an abstract trailing-return-type "
                                      "declarator without a placeholder");
     if (!abstract &&
-        (f.kind != type_kind::function || !(f.operand == auto_type)))
+        (f.kind != type::Kind::function || !(f.operand == auto_type)))
         return not_supported_because(n, "dcl.fct",
                                      "a trailing-return-type on a declarator "
                                      "that is no function returning auto");
@@ -1251,8 +1252,8 @@ analysis_result semantic_analysis::trailing_return(SyntaxRef declaration,
         return r;
     /* [dcl.fct]/11: "Functions shall not have a return type of type array
        or function" */
-    type_kind k = type_table[returned.unqualified()].kind;
-    if (k == type_kind::array || k == type_kind::function)
+    type::Kind k = type_table[returned.unqualified()].kind;
+    if (k == type::Kind::array || k == type::Kind::function)
         return ill_formed(n,
                           "functions shall not have a return type of type "
                           "array or function",

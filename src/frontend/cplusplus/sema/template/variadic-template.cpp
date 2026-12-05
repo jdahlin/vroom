@@ -215,12 +215,12 @@ bool semantic_analysis::template_argument_declaration(
 bool semantic_analysis::names_template_parameter_pack(qualified_type t) const
 {
     const struct type &r = type_table[t.unqualified()];
-    if (r.kind == type_kind::lvalue_reference ||
-        r.kind == type_kind::rvalue_reference || r.kind == type_kind::pointer ||
-        r.kind == type_kind::array)
+    if (r.kind == type::Kind::lvalue_reference ||
+        r.kind == type::Kind::rvalue_reference ||
+        r.kind == type::Kind::pointer || r.kind == type::Kind::array)
         return names_template_parameter_pack(r.operand);
     /* ([temp.variadic]/5: node<T>'s T, not expanded within it) */
-    if (r.kind == type_kind::dependent && r.entity &&
+    if (r.kind == type::Kind::dependent && r.entity &&
         entity_table[r.entity].kind == entity_kind::template_specialization &&
         entity_table[r.entity].instantiation) {
         const instantiation_record &x =
@@ -234,7 +234,7 @@ bool semantic_analysis::names_template_parameter_pack(qualified_type t) const
         }
         return false;
     }
-    if (r.kind != type_kind::template_parameter)
+    if (r.kind != type::Kind::template_parameter)
         return false;
     /* the first slot holding it */
     uint32_t found = 0;
@@ -697,10 +697,10 @@ analysis_result semantic_analysis::fold(SyntaxRef n, expression_meaning &m)
         op != preprocessing_op_or_punc::LESS_EQUAL &&
         op != preprocessing_op_or_punc::GREATER_EQUAL;
     auto followed = [&](const expression_meaning &x) {
-        type_kind k = type_table[x.type.unqualified()].kind;
-        if (k == type_kind::class_type || k == type_kind::enumeration)
+        type::Kind k = type_table[x.type.unqualified()].kind;
+        if (k == type::Kind::class_type || k == type::Kind::enumeration)
             return as_binary || comma;
-        return k != type_kind::none;
+        return k != type::Kind::none;
     };
     for (const expression_meaning &x : operands)
         if (!followed(x))

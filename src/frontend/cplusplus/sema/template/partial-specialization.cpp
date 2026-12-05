@@ -921,12 +921,12 @@ bool semantic_analysis::pack_expansion_not_last(qualified_type t,
     if (depth > 8)
         return false;
     const struct type &r = type_table[t.unqualified()];
-    if (r.kind == type_kind::function) {
+    if (r.kind == type::Kind::function) {
         checked_span<const qualified_type> list =
             type_table.parameters(t.unqualified());
         for (uint32_t i = 0; i < r.parameter_count; i++) {
             if (type_table[list[i].unqualified()].kind ==
-                    type_kind::pack_expansion &&
+                    type::Kind::pack_expansion &&
                 i + 1 != r.parameter_count)
                 return true;
             if (pack_expansion_not_last(list[i], depth + 1))
@@ -934,9 +934,9 @@ bool semantic_analysis::pack_expansion_not_last(qualified_type t,
         }
         return pack_expansion_not_last(r.operand, depth + 1);
     }
-    if (r.kind == type_kind::pack_expansion)
+    if (r.kind == type::Kind::pack_expansion)
         return pack_expansion_not_last(r.operand, depth + 1);
-    if (r.kind == type_kind::dependent &&
+    if (r.kind == type::Kind::dependent &&
         entity_table[r.entity].instantiation) {
         uint32_t count = specialization_argument_count(r.entity);
         for (uint32_t i = 0; i < count; i++) {
@@ -1005,7 +1005,7 @@ bool semantic_analysis::placeholder_type_deduces(qualified_type x,
         return true;
     auto depth = [&](qualified_type t) {
         uint32_t levels = 0;
-        while (type_table[t.unqualified()].kind == type_kind::pointer) {
+        while (type_table[t.unqualified()].kind == type::Kind::pointer) {
             t = type_table[t.unqualified()].operand;
             levels++;
         }

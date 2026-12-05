@@ -51,7 +51,7 @@ analysis_result semantic_analysis::allocation_template_form(
     bool fine = false;
     if (allocation) {
         fine =
-            result.kind == type_kind::pointer && !fn.operand.cv() &&
+            result.kind == type::Kind::pointer && !fn.operand.cv() &&
             !result.operand.cv() &&
             fundamental_of(result.operand) == fundamental_type::void_ &&
             ps[0] ==
@@ -59,9 +59,9 @@ analysis_result semantic_analysis::allocation_template_form(
                     type_table.fundamental(fundamental_type::unsigned_long_int),
                     cv_none);
     } else {
-        fine = result.kind == type_kind::fundamental &&
+        fine = result.kind == type::Kind::fundamental &&
                result.fundamental == fundamental_type::void_ &&
-               !fn.operand.cv() && first2.kind == type_kind::pointer &&
+               !fn.operand.cv() && first2.kind == type::Kind::pointer &&
                !ps[0].cv() && !first2.operand.cv() &&
                fundamental_of(first2.operand) == fundamental_type::void_;
     }
@@ -191,7 +191,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
             n, "temp.mem",
             "explicit on a member that is no constructor or "
             "conversion function");
-    if (type_table[type.unqualified()].kind != type_kind::function)
+    if (type_table[type.unqualified()].kind != type::Kind::function)
         return not_supported_because(n, "temp.mem",
                                      "a declarator that is "
                                      "no function");
@@ -500,12 +500,12 @@ analysis_result semantic_analysis::constructor_template_candidates(
                                        .parameters(
                                            candidates[i].type.unqualified())[0]
                                        .unqualified()];
-                    if (p.kind == type_kind::lvalue_reference ||
-                        p.kind == type_kind::rvalue_reference) {
+                    if (p.kind == type::Kind::lvalue_reference ||
+                        p.kind == type::Kind::rvalue_reference) {
                         const struct type &o =
                             type_table[p.operand.unqualified()];
                         bool ambiguous = false;
-                        if (o.kind == type_kind::class_type &&
+                        if (o.kind == type::Kind::class_type &&
                             (o.entity == inherited_from ||
                              base_step(o.entity, inherited_from, ambiguous)) &&
                             (o.entity == c ||
