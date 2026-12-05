@@ -5293,6 +5293,9 @@ class semantic_analysis
     bool builtin_addressof_call(SyntaxRef n);
     bool builtin_shufflevector_call(SyntaxRef n);
     int vector_builtin_kind(uint32_t name);
+    int vector_builtin_kind_of(uint32_t name);
+    /* vector_builtin_kind's answers by name, plus one (0: not yet asked) */
+    owned_array<int8_t> vector_builtin_kinds;
 
   public:
     static const char *x86_generic_builtin(uint8_t kind);
@@ -10192,6 +10195,8 @@ class semantic_analysis
     /* the name of the operator function of op, as an identifier number
        (operator+ for both forms of +, [over.unary]/2) */
     uint32_t operator_name(preprocessing_op_or_punc op);
+    /* operator_name's identifiers by operator (0: not yet made) */
+    owned_array<uint32_t> operator_names;
     void name_operator_declarator(SyntaxElement d);
     void name_operator_function(OperatorFunctionId f);
     /* operator followed by the spelling rest, as an identifier number (no
@@ -10200,6 +10205,7 @@ class semantic_analysis
     /* [class.conv.fct]: the name every conversion function has here (its
        type tells them apart), and the conversion-type-id's type */
     uint32_t conversion_function_name() const;
+    mutable uint32_t conversion_function_identifier = 0;
     analysis_result conversion_type(SyntaxRef id, qualified_type &type);
     analysis_result implicit_conversion_function(SyntaxElement e,
                                                  expression_meaning &m);
