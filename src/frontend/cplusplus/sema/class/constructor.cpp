@@ -627,7 +627,7 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
         semantics[value.node].kind == semantic_node::Kind::zero &&
         semantics[value.node].type.unqualified() == type.unqualified()) {
         entity_table[e].set(&entity_details::initializer_throws,
-                            initializer_exception::cannot_throw);
+                            entity_details::InitializerException::cannot_throw);
         statement = subobject_store(object, type, at, value.node, true);
         return analysis_result::well_formed;
     }
@@ -659,10 +659,11 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
     if (potentially_throwing(init, value.node, throwing) ==
         analysis_result::well_formed) {
         entity_table[e].set(&entity_details::initializer_throws,
-                            initializer_exception::cannot_throw);
+                            entity_details::InitializerException::cannot_throw);
         if (throwing)
-            entity_table[e].set(&entity_details::initializer_throws,
-                                initializer_exception::may_throw);
+            entity_table[e].set(
+                &entity_details::initializer_throws,
+                entity_details::InitializerException::may_throw);
     }
     unsupported.resize(unsupported_before);
     if (constructed && !aggregate_value_stored(record.entity, value.node)) {

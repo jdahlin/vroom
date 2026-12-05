@@ -409,9 +409,6 @@ enum class constness : uint8_t { constant, not_constant, unknown };
 /* [class.access]/1: a member's access; inaccessible: none, as a member of a
    class it reaches through a private base ([class.access.base]/1) */
 enum class Access : uint8_t { public_, protected_, private_, inaccessible };
-/* [except.spec]/7: what is known of a default member initializer's
-   exceptions */
-enum class initializer_exception : uint8_t { unknown, cannot_throw, may_throw };
 /* [temp.explicit]/2: "An explicit instantiation definition is an explicit
    instantiation that does not begin with the extern keyword" */
 /* [basic.stc.dynamic]/1: operator new, operator new[], operator delete
@@ -650,6 +647,14 @@ struct AttributeUse {
  * make a new record, so a reference to details() is not held across one.
  */
 struct entity_details {
+    /* [except.spec]/7: what is known of a default member initializer's
+       exceptions */
+    enum class InitializerException : uint8_t {
+        unknown,
+        cannot_throw,
+        may_throw
+    };
+
     /* specialization: a member explicitly specialized ([temp.expl.spec]/1.3); a
        later explicit instantiation of it has no effect ([temp.explicit]/10) */
     enum class InstantiationKind : uint8_t {
@@ -884,7 +889,7 @@ struct entity_details {
     /* whether the default member initializer can throw
        ([except.spec]/7), once a constructor
        using it is defined (semantic_analysis::default_member_initializer) */
-    initializer_exception initializer_throws = initializer_exception::unknown;
+    InitializerException initializer_throws = InitializerException::unknown;
     /* the access of a defaulted copy or move assignment declared protected
        or private (defaulted_copy_assignment), which the
        entity declared at the class's end takes */

@@ -66,10 +66,10 @@ bool semantic_analysis::class_destructible(entity_index c, bool &throws,
 bool semantic_analysis::default_initializer_throws(entity_index e, bool &throws)
 {
     switch (entity_table[e].details().initializer_throws) {
-    case initializer_exception::cannot_throw:
+    case entity_details::InitializerException::cannot_throw:
         throws = false;
         return true;
-    case initializer_exception::may_throw:
+    case entity_details::InitializerException::may_throw:
         throws = true;
         return true;
     default:
