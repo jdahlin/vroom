@@ -55,9 +55,9 @@ static void unqualified_function_name(semantic_analysis &a, entity_index f,
                                       owned_buffer &out)
 {
     const entity &x = a.entity_table[f];
-    if (x.special == special_member::destructor)
+    if (x.special == entity::SpecialMember::destructor)
         common::buffer_string_append(out.get(), "~");
-    if (x.special != special_member::none) {
+    if (x.special != entity::SpecialMember::none) {
         const entity &c = a.entity_table[x.enclosing];
         if (c.name)
             append_identifier(a, c.name, out);
@@ -83,7 +83,7 @@ static void unqualified_function_name(semantic_analysis &a, entity_index f,
         common::buffer_string_append(out.get(), "operator ");
         const type &r = a.type_table[a.type_table[x.type.unqualified()]
                                          .operand.unqualified()];
-        if (r.kind == type_kind::fundamental)
+        if (r.kind == type::Kind::fundamental)
             common::buffer_string_append(out.get(),
                                          fundamental_type_name(r.fundamental));
         return;
@@ -172,7 +172,7 @@ static void spell_argument(semantic_analysis &a, entity_index spec, uint32_t i,
     }
     qualified_type t = a.specialization_argument(spec, i, element);
     const type &r = a.type_table[t.unqualified()];
-    if (r.kind == type_kind::fundamental &&
+    if (r.kind == type::Kind::fundamental &&
         r.fundamental == fundamental_type::bool_) {
         if (v)
             append(out, "true");
@@ -183,7 +183,7 @@ static void spell_argument(semantic_analysis &a, entity_index spec, uint32_t i,
     if (negative)
         append(out, "-");
     append_number(out, v);
-    if (r.kind == type_kind::fundamental) {
+    if (r.kind == type::Kind::fundamental) {
         switch (r.fundamental) {
         case fundamental_type::unsigned_int:
             append(out, "U");
@@ -216,12 +216,12 @@ static void type_scope_prefix(semantic_analysis &a, entity_index e,
 {
     for (; e; e = a.entity_table[e].enclosing) {
         const entity &x = a.entity_table[e];
-        if (x.kind != entity_kind::namespace_entity &&
-            x.kind != entity_kind::class_type)
+        if (x.kind != entity::Kind::namespace_entity &&
+            x.kind != entity::Kind::class_type)
             continue;
         /* (an inline namespace is redundant where its enclosing namespace
            finds the next name to the same entity, or to none other) */
-        if (x.inline_ && x.kind == entity_kind::namespace_entity) {
+        if (x.inline_ && x.kind == entity::Kind::namespace_entity) {
             entity_index found = 0;
             if (child && a.entity_table[child].name)
                 found = a.entity_table.find(x.enclosing,
@@ -234,11 +234,11 @@ static void type_scope_prefix(semantic_analysis &a, entity_index e,
             append_identifier(a, x.name, out);
         else if (x.details().lambda)
             common::buffer_string_append(out.get(), "(lambda)");
-        else if (x.kind == entity_kind::class_type)
+        else if (x.kind == entity::Kind::class_type)
             common::buffer_string_append(out.get(), "(unnamed struct)");
         else
             common::buffer_string_append(out.get(), "(anonymous namespace)");
-        if (x.kind == entity_kind::class_type && x.instantiation &&
+        if (x.kind == entity::Kind::class_type && x.instantiation &&
             a.specialized_template(e)) {
             common::buffer_string_append(out.get(), "<");
             spell_arguments(a, e, out);
@@ -255,14 +255,15 @@ static void spell_class(semantic_analysis &a, entity_index e, owned_buffer &out)
     /* a preferred name of its template that denotes it, once the
        specialization is instantiated (clang's specialization takes the
        attribute from its pattern then; one only named keeps its own) */
-    if (x.instantiation && x.kind == entity_kind::class_type &&
+    if (x.instantiation && x.kind == entity::Kind::class_type &&
         x.details().size && a.specialized_template(e))
         for (const semantic_analysis::preferred_name &p : a.preferred_names) {
             if (p.template_entity != a.specialized_template(e))
                 continue;
             const entity &n = a.entity_table[p.name];
             const type &r = a.type_table[n.type.unqualified()];
-            if (n.type.cv() || r.kind != type_kind::class_type || r.entity != e)
+            if (n.type.cv() || r.kind != type::Kind::class_type ||
+                r.entity != e)
                 continue;
             type_scope_prefix(a, n.enclosing, p.name, out);
             append_identifier(a, n.name, out);
@@ -309,17 +310,17 @@ static void spell_type(semantic_analysis &a, qualified_type t,
         }
     };
     switch (r.kind) {
-    case type_kind::pointer:
-    case type_kind::lvalue_reference:
-    case type_kind::rvalue_reference: {
+    case type::Kind::pointer:
+    case type::Kind::lvalue_reference:
+    case type::Kind::rvalue_reference: {
         const char *mark = "*";
-        if (r.kind == type_kind::lvalue_reference)
+        if (r.kind == type::Kind::lvalue_reference)
             mark = "&";
-        if (r.kind == type_kind::rvalue_reference)
+        if (r.kind == type::Kind::rvalue_reference)
             mark = "&&";
         const type &to = a.type_table[r.operand.unqualified()];
         bool wrap =
-            to.kind == type_kind::array || to.kind == type_kind::function;
+            to.kind == type::Kind::array || to.kind == type::Kind::function;
         if (wrap)
             append(next, "(");
         append(next, mark);
@@ -332,7 +333,7 @@ static void spell_type(semantic_analysis &a, qualified_type t,
         spell_type(a, r.operand, next, out);
         return;
     }
-    case type_kind::pointer_to_member: {
+    case type::Kind::pointer_to_member: {
         spell_class(a, r.entity, next);
         append(next, "::*");
         if (decl.size())
@@ -340,7 +341,7 @@ static void spell_type(semantic_analysis &a, qualified_type t,
         spell_type(a, r.operand, next, out);
         return;
     }
-    case type_kind::array:
+    case type::Kind::array:
         common::buffer_append(next.get(), decl.data(), decl.size());
         append(next, "[");
         if (r.bound_known)
@@ -348,7 +349,7 @@ static void spell_type(semantic_analysis &a, qualified_type t,
         append(next, "]");
         spell_type(a, r.operand, next, out);
         return;
-    case type_kind::function: {
+    case type::Kind::function: {
         common::buffer_append(next.get(), decl.data(), decl.size());
         append(next, "(");
         checked_span<const qualified_type> p =
@@ -376,25 +377,25 @@ static void spell_type(semantic_analysis &a, qualified_type t,
     if (t.cv().has(cv_volatile))
         append(base, "volatile ");
     switch (r.kind) {
-    case type_kind::fundamental:
+    case type::Kind::fundamental:
         /* [impl.clang] std::nullptr_t, as clang prints decltype(nullptr) */
         if (r.fundamental == fundamental_type::std_nullptr_t)
             append(base, "std::nullptr_t");
         else
             append(base, fundamental_type_name(r.fundamental));
         break;
-    case type_kind::class_type:
-    case type_kind::enumeration:
+    case type::Kind::class_type:
+    case type::Kind::enumeration:
         spell_class(a, r.entity, base);
         break;
-    case type_kind::template_parameter:
+    case type::Kind::template_parameter:
         append_identifier(a, a.entity_table[r.entity].name, base);
         break;
-    case type_kind::pack_expansion:
+    case type::Kind::pack_expansion:
         spell_type(a, r.operand, next, base);
         append(base, "...");
         break;
-    case type_kind::placeholder:
+    case type::Kind::placeholder:
         append(base, "auto");
         break;
     default:
@@ -502,7 +503,7 @@ static entity_index enclosing_specialization(semantic_analysis &a,
 {
     for (entity_index e = a.entity_table[f].enclosing; e;
          e = a.entity_table[e].enclosing)
-        if (a.entity_table[e].kind == entity_kind::class_type &&
+        if (a.entity_table[e].kind == entity::Kind::class_type &&
             a.entity_table[e].instantiation && a.specialized_template(e))
             return e;
     return 0;
@@ -787,7 +788,7 @@ static bool written_signature(semantic_analysis &a, entity_index f,
     trailing = false;
     const entity &x = a.entity_table[f];
     entity_index closure = x.enclosing;
-    if (closure && a.entity_table[closure].kind == entity_kind::class_type &&
+    if (closure && a.entity_table[closure].kind == entity::Kind::class_type &&
         a.entity_table[closure].details().lambda &&
         a.entity_table[closure].details().call_operator == f) {
         SyntaxRef l = a.entity_table[closure].details().lambda;
@@ -888,7 +889,7 @@ static bool function_prefix(semantic_analysis &a, entity_index e,
 {
     for (; e; e = a.entity_table[e].enclosing) {
         const entity &x = a.entity_table[e];
-        if (x.kind == entity_kind::function) {
+        if (x.kind == entity::Kind::function) {
             if (!function_prefix(a, x.enclosing, out))
                 return false;
             unqualified_function_name(a, e, out);
@@ -905,8 +906,8 @@ static bool function_prefix(semantic_analysis &a, entity_index e,
             append(out, ")::");
             return true;
         }
-        if (x.kind != entity_kind::namespace_entity &&
-            x.kind != entity_kind::class_type)
+        if (x.kind != entity::Kind::namespace_entity &&
+            x.kind != entity::Kind::class_type)
             continue;
         if (x.inline_)
             continue;
@@ -916,14 +917,14 @@ static bool function_prefix(semantic_analysis &a, entity_index e,
             append_identifier(a, x.name, out);
         else if (x.details().lambda)
             append(out, "(lambda)");
-        else if (x.kind == entity_kind::class_type) {
+        else if (x.kind == entity::Kind::class_type) {
             if (x.union_)
                 append(out, "(unnamed union)");
             else
                 append(out, "(unnamed struct)");
         } else
             append(out, "(anonymous namespace)");
-        if (x.kind == entity_kind::class_type && x.instantiation &&
+        if (x.kind == entity::Kind::class_type && x.instantiation &&
             a.specialized_template(e)) {
             append(out, "<");
             spell_arguments(a, e, out);
@@ -941,8 +942,9 @@ static bool pretty_function(semantic_analysis &a, entity_index f,
     /* (a copy: the types analysed below may add entities, and move the
        table) */
     const entity x = a.entity_table[f];
-    if (!x.nonstatic_member && x.kind == entity_kind::function && x.enclosing &&
-        a.entity_table[x.enclosing].kind == entity_kind::class_type)
+    if (!x.nonstatic_member && x.kind == entity::Kind::function &&
+        x.enclosing &&
+        a.entity_table[x.enclosing].kind == entity::Kind::class_type)
         append(out, "static ");
     if (x.virtual_)
         append(out, "virtual ");
@@ -957,8 +959,8 @@ static bool pretty_function(semantic_analysis &a, entity_index f,
     bool templated = false;
     for (entity_index e = f; e; e = a.entity_table[e].enclosing)
         if (a.entity_table[e].instantiation &&
-            (a.entity_table[e].kind == entity_kind::class_type ||
-             a.entity_table[e].kind == entity_kind::function))
+            (a.entity_table[e].kind == entity::Kind::class_type ||
+             a.entity_table[e].kind == entity::Kind::function))
             templated = true;
     if (trailing && templated)
         return false;
@@ -982,7 +984,7 @@ static bool pretty_function(semantic_analysis &a, entity_index f,
         append(name, " &&");
     /* the return type: none for a constructor or destructor; a conversion
        function's is its target; a lambda's call operator's is auto */
-    if (x.special == special_member::none) {
+    if (x.special == entity::SpecialMember::none) {
         owned_buffer result;
         if (x.conversion_function || trailing) {
             owned_buffer none;
@@ -1009,8 +1011,8 @@ static bool pretty_function(semantic_analysis &a, entity_index f,
     for (entity_index e = f; e; e = a.entity_table[e].enclosing) {
         const entity &y = a.entity_table[e];
         if (y.instantiation &&
-            (y.kind == entity_kind::class_type ||
-             y.kind == entity_kind::function) &&
+            (y.kind == entity::Kind::class_type ||
+             y.kind == entity::Kind::function) &&
             a.specialized_template(e))
             chain.append(e);
     }
@@ -1058,11 +1060,11 @@ bool semantic_analysis::note_preferred_names(entity_index t, token_index first,
             return false;
         /* clang: "argument ... is not a typedef for a specialization of"
            the template (cv-qualified, another type) */
-        if (!found || entity_table[found].kind != entity_kind::typedef_name)
+        if (!found || entity_table[found].kind != entity::Kind::typedef_name)
             return false;
         qualified_type named = entity_table[found].type;
         const type &r = type_table[named.unqualified()];
-        if (named.cv() || r.kind != type_kind::class_type ||
+        if (named.cv() || r.kind != type::Kind::class_type ||
             !entity_table[r.entity].instantiation ||
             specialized_template(r.entity) != t)
             return false;
@@ -1145,7 +1147,7 @@ uint32_t semantic_analysis::shown_template_arguments(entity_index c)
     entity_index t = specialized_template(c);
     /* (a template entity's record: function_templates' index plus one) */
     template_ref ct = entity_table[t].template_record;
-    if (!ct || entity_table[c].kind != entity_kind::class_type ||
+    if (!ct || entity_table[c].kind != entity::Kind::class_type ||
         !function_templates[ct].is_class ||
         function_templates[ct].parameter_count != count)
         return count;
@@ -1208,8 +1210,8 @@ analysis_result semantic_analysis::predefined_name(token_index t,
         cv_none);
     m.category = value_category::lvalue;
     m.evaluation = constness::unknown;
-    m.node = expression_node(semantic_kind::predefined_name, m, t, 0, f.index(),
-                             static_cast<uint8_t>(form));
+    m.node = expression_node(semantic_node::Kind::predefined_name, m, t, 0,
+                             f.index(), static_cast<uint8_t>(form));
     return analysis_result::well_formed;
 }
 

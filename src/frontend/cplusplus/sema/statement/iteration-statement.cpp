@@ -66,7 +66,8 @@ analysis_result semantic_analysis::iteration_statement(IterationStatement n,
         analysis_result r = expression(n.do_expression(), m);
         if (r == analysis_result::well_formed)
             r = contextual_bool(n, m);
-        built = statement_node(semantic_kind::do_statement, at, body, m.node);
+        built =
+            statement_node(semantic_node::Kind::do_statement, at, body, m.node);
         return worse(result, r);
     }
     if (k == standard_keyword::while_) {
@@ -115,11 +116,11 @@ analysis_result semantic_analysis::iteration_statement(IterationStatement n,
     function_state.breakable--;
     current_scope = outer;
     if (k == standard_keyword::while_)
-        built =
-            statement_node(semantic_kind::while_statement, at, m.node, body);
+        built = statement_node(semantic_node::Kind::while_statement, at, m.node,
+                               body);
     else
-        built = statement_node(semantic_kind::for_statement, at, init, m.node,
-                               step_node, body);
+        built = statement_node(semantic_node::Kind::for_statement, at, init,
+                               m.node, step_node, body);
     return result;
 }
 
@@ -137,7 +138,7 @@ analysis_result semantic_analysis::exposition_variable(
     VTRY(r,
          deduced_initialization(n, m, named, InitForm::copy, v, type, value));
     entity_table[v].definition = value.node;
-    declaration = statement_node(semantic_kind::declaration_statement, at,
+    declaration = statement_node(semantic_node::Kind::declaration_statement, at,
                                  v.index(), value.node);
     variable = expression_meaning();
     return named_entity(at, v, variable, false);
@@ -162,7 +163,7 @@ analysis_result semantic_analysis::range_call(SyntaxRef n, token_index at,
         bool ambiguous = false;
         entity_index c = type_table[range.type.unqualified()].entity;
         entity_index e = class_member_lookup(c, name, ambiguous);
-        if (ambiguous || entity_table[e].kind != entity_kind::function)
+        if (ambiguous || entity_table[e].kind != entity::Kind::function)
             /* a member template, a data member, a type */
             return not_supported_because(
                 n, "stmt.ranged",
@@ -177,8 +178,8 @@ analysis_result semantic_analysis::range_call(SyntaxRef n, token_index at,
         overloaded_callee = 0;
         if (r != analysis_result::well_formed)
             return r;
-        if (!f.node ||
-            semantics[f.node].kind != semantic_kind::bound_member_function)
+        if (!f.node || semantics[f.node].kind !=
+                           semantic_node::Kind::bound_member_function)
             return not_supported_because(
                 n, "stmt.ranged",
                 "a begin or end member that gives no bound call");
@@ -355,10 +356,10 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
                 return r;
             qualified_type t = item.type;
             const struct type &tr = type_table[t.unqualified()];
-            if (tr.kind == type_kind::array)
+            if (tr.kind == type::Kind::array)
                 t = qualified_type::make(type_table.pointer_to(tr.operand),
                                          cv_none);
-            else if (tr.kind == type_kind::function)
+            else if (tr.kind == type::Kind::function)
                 t = qualified_type::make(type_table.pointer_to(t), cv_none);
             else
                 t = qualified_type::make(t.unqualified(), cv_none);
@@ -426,7 +427,7 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
     /* begin-expr and end-expr */
     expression_meaning first = range, last = range;
     const struct type record = type_table[range.type.unqualified()];
-    if (record.kind == type_kind::array) {
+    if (record.kind == type::Kind::array) {
         /* "if the for-range-initializer is an expression of array type R,
            begin-expr and end-expr are range and range + N, respectively,
            where N is the array bound.  If R is an array of unknown bound
@@ -446,7 +447,7 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
         uint32_t begin_name = tokens.pp.identifier("begin", 5) + 1;
         uint32_t end_name = tokens.pp.identifier("end", 3) + 1;
         bool member = false;
-        if (record.kind == type_kind::class_type) {
+        if (record.kind == type::Kind::class_type) {
             /* /1.2: "if the for-range-initializer is an expression of class
                type C, the unqualified-ids begin and end are looked up in
                the scope of C as if by class member access lookup
@@ -455,7 +456,7 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
                range.end(), respectively;" */
             entity_index c = record.entity;
             require_complete(c);
-            if (entity_table[c].kind != entity_kind::class_type ||
+            if (entity_table[c].kind != entity::Kind::class_type ||
                 !entity_table[c].details().size)
                 return not_supported_because(
                     n, "stmt.ranged",
@@ -519,11 +520,11 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
     function_state.loops--;
     function_state.breakable--;
     uint32_t pair[2] = {variable, body};
-    uint32_t loop_body = statement_node(semantic_kind::block, at);
+    uint32_t loop_body = statement_node(semantic_node::Kind::block, at);
     semantics.set_list(loop_body, {pair, 2});
-    items.append(statement_node(semantic_kind::for_statement, at, 0,
+    items.append(statement_node(semantic_node::Kind::for_statement, at, 0,
                                 condition.node, step.node, loop_body));
-    built = statement_node(semantic_kind::block, first_token(n[0]));
+    built = statement_node(semantic_node::Kind::block, first_token(n[0]));
     semantics.set_list(built, {items.data(), items.size()});
     return result;
 }

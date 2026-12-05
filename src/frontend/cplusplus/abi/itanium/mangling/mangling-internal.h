@@ -247,7 +247,7 @@ class itanium_mangler
        first temporary without a seq-id, the next ones 0, 1, ... */
     bool reference_temporary_name(entity_index e, uint32_t index)
     {
-        if (analysis.entity_table[e].kind != entity_kind::variable)
+        if (analysis.entity_table[e].kind != entity::Kind::variable)
             return false;
         enc.write(terminal::underscore_Z_mangled_name);
         enc.write(terminal::GR_reference_temporary);
@@ -293,7 +293,7 @@ class itanium_mangler
     bool guard_variable_name(entity_index e)
     {
         const entity &x = analysis.entity_table[e];
-        if (x.kind != entity_kind::variable)
+        if (x.kind != entity::Kind::variable)
             return refuse("a guard variable of an entity that is no variable");
         enc.write(terminal::underscore_Z_mangled_name);
         enc.write(terminal::GV_guard_variable);
@@ -401,20 +401,20 @@ class itanium_mangler
     bool is_class_entity(entity_index e) const
     {
         const entity &x = analysis.entity_table[e];
-        if (x.kind == entity_kind::class_type)
+        if (x.kind == entity::Kind::class_type)
             return true;
-        return x.kind == entity_kind::none && x.type.unqualified() &&
+        return x.kind == entity::Kind::none && x.type.unqualified() &&
                analysis.type_table[x.type.unqualified()].kind ==
-                   type_kind::class_type;
+                   type::Kind::class_type;
     }
     bool is_enum_entity(entity_index e) const
     {
         const entity &x = analysis.entity_table[e];
-        if (x.kind == entity_kind::enumeration)
+        if (x.kind == entity::Kind::enumeration)
             return true;
-        return x.kind == entity_kind::none && x.type.unqualified() &&
+        return x.kind == entity::Kind::none && x.type.unqualified() &&
                analysis.type_table[x.type.unqualified()].kind ==
-                   type_kind::enumeration;
+                   type::Kind::enumeration;
     }
     /* an entity's name: token_stream::identifier's number, the
        preprocessor's plus one (0 is no identifier) */
@@ -445,7 +445,8 @@ class itanium_mangler
     void abi_tags(entity_index e);
     bool source_name(uint32_t identifier);
     bool operator_name(const entity &x);
-    bool ctor_dtor_name(special_member which, entity_index inherited = 0);
+    bool ctor_dtor_name(entity::SpecialMember which,
+                        entity_index inherited = 0);
     bool is_std(entity_index scope) const;
     bool in_inline_namespace(entity_index e) const;
     bool in_unnamed_namespace(entity_index e) const;
@@ -469,7 +470,7 @@ class itanium_mangler
     /* ---- types.cpp: [abi:mangling-type] ---- */
     bool type(qualified_type t, entity_index member_class = 0);
     bool type_alternative(qualified_type t, entity_index member_class);
-    static const char *type_kind_description(type_kind kind);
+    static const char *type_kind_description(type::Kind kind);
     bool builtin_type(fundamental_type t);
     bool va_list_type(qualified_type t);
     bool placeholder_type(const struct type &r);

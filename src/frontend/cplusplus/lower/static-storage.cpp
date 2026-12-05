@@ -20,7 +20,7 @@ bool c_lowering::static_zero_initialization(const entity &x, uint32_t s,
         return true;
     if (x.definition && constant_initializer(x.definition))
         return true;
-    if (!x.definition && record(x.type).kind == type_kind::pointer_to_member) {
+    if (!x.definition && record(x.type).kind == type::Kind::pointer_to_member) {
         cc::ast_builder_symbol_body(c, s, null_member_pointer(x.type, at));
         return true;
     }
@@ -74,8 +74,8 @@ uint32_t c_lowering::initialization(entity_index e, uint32_t init,
     /* [dcl.init.aggr]/4: an array's elements, some not constant, are each
        initialized in order in the zeroed object ([basic.start.static]/2):
        an array is not assigned */
-    if (node(init).kind == semantic_kind::initializer_list &&
-        record(t).kind == type_kind::array)
+    if (node(init).kind == semantic_node::Kind::initializer_list &&
+        record(t).kind == type::Kind::array)
         return initialize_list_into(c_variable(c, s, u), t,
                                     ast_unqualified_type(u), init);
     return initialize_into(s, t, u, init);
@@ -91,20 +91,20 @@ void c_lowering::static_initialization(entity_index e, uint32_t init,
     collection k = collect(in_function);
     owned_array<uint32_t> after;
     uint32_t list = init;
-    if (list && node(list).kind == semantic_kind::bind_reference)
+    if (list && node(list).kind == semantic_node::Kind::bind_reference)
         list = node(list).a;
     static_backing = nullptr;
     if (list)
         static_backing = backing_array(list);
     /* [class.temporary]/6: a local static reference's temporary has static
        storage as a namespace-scope one's does */
-    bool local =
-        !static_owner && init &&
-        (node(init).kind == semantic_kind::bind_reference || static_backing);
+    bool local = !static_owner && init &&
+                 (node(init).kind == semantic_node::Kind::bind_reference ||
+                  static_backing);
     if (local) {
         static_owner = e;
         static_temporaries = 0;
-        if (node(init).kind == semantic_kind::bind_reference)
+        if (node(init).kind == semantic_node::Kind::bind_reference)
             static_root = init;
     }
     uint32_t done = initialization(e, init, at);
@@ -255,10 +255,10 @@ void c_lowering::guarded_initialization(const semantic_node &n,
         fail("a guarded local static outside a function", n.at);
         return;
     }
-    bool weak_guard =
-        analysis.entity_table[function].inline_ &&
-        analysis.entity_table[function].linkage_of_name != linkage::internal &&
-        !analysis.unit_local(function);
+    bool weak_guard = analysis.entity_table[function].inline_ &&
+                      analysis.entity_table[function].linkage_of_name !=
+                          entity::Linkage::internal &&
+                      !analysis.unit_local(function);
     bool constant = !n.b || constant_initializer(n.b);
     uint32_t s = symbol(e, n.at);
     if (!s)
@@ -422,7 +422,7 @@ bool c_lowering::global_initializer(entity_index e, bool only_destroy)
     in_function = false;
     if (failure.what || statements.empty())
         return false;
-    if (x.inline_ && x.linkage_of_name != linkage::internal &&
+    if (x.inline_ && x.linkage_of_name != entity::Linkage::internal &&
         !analysis.unit_local(e)) {
         /* [basic.start.dynamic]/1, [abi:guards]: guard an inline variable's
            dynamic initialization with a weak guard variable */
@@ -493,8 +493,8 @@ bool c_lowering::global_initializer(entity_index e, bool only_destroy)
 bool c_lowering::needs_thread_wrapper(entity_index e) const
 {
     const entity &x = analysis.entity_table[e];
-    if (x.kind != entity_kind::variable || !x.cxx_thread_local || x.automatic ||
-        enclosing_function(e))
+    if (x.kind != entity::Kind::variable || !x.cxx_thread_local ||
+        x.automatic || enclosing_function(e))
         return false;
     qualified_type object;
     bool destroyed = element_destructor(x.type, object) != 0;

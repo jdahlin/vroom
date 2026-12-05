@@ -43,29 +43,29 @@ static triviality assignment_triviality(const semantic_analysis &a,
             continue;
         const semantic_node s = a.semantics[k];
         switch (s.kind) {
-        case semantic_kind::constant:
-        case semantic_kind::entity:
-        case semantic_kind::zero:
+        case semantic_node::Kind::constant:
+        case semantic_node::Kind::entity:
+        case semantic_node::Kind::zero:
             break;
-        case semantic_kind::conversion:
-        case semantic_kind::unary:
-        case semantic_kind::address:
-        case semantic_kind::indirection:
-        case semantic_kind::bind_reference:
-        case semantic_kind::member:
+        case semantic_node::Kind::conversion:
+        case semantic_node::Kind::unary:
+        case semantic_node::Kind::address:
+        case semantic_node::Kind::indirection:
+        case semantic_node::Kind::bind_reference:
+        case semantic_node::Kind::member:
             work.append(s.a);
             break;
-        case semantic_kind::assignment:
+        case semantic_node::Kind::assignment:
             work.append(s.a);
             work.append(s.b);
             break;
-        case semantic_kind::call:
+        case semantic_node::Kind::call:
             /* [class.copy.assign]/12: a trivial implicit assignment is
-               represented as semantic_kind::assignment, not a call; any
+               represented as semantic_node::Kind::assignment, not a call; any
                call (including a memberwise implicit assignment) is
                non-trivial */
             return triviality::not_trivial;
-        case semantic_kind::construct: {
+        case semantic_node::Kind::construct: {
             /* the object an assignment converts its right operand to
                (T = U through a converting constructor): the constructor is
                an operation the assignment calls, trivial only where it is
@@ -130,17 +130,18 @@ analysis_result semantic_analysis::clang_assignable_trait(SyntaxRef n,
     const struct type lk = type_table[left.type.unqualified()];
     /* the operands have no syntax to analyse again (the overload rules
        would): each a node of its own, as an operand analysed once */
-    left.node = expression_node(semantic_kind::constant, left, n.first_token());
+    left.node =
+        expression_node(semantic_node::Kind::constant, left, n.first_token());
     right.node =
-        expression_node(semantic_kind::constant, right, n.first_token());
+        expression_node(semantic_node::Kind::constant, right, n.first_token());
     bool void_operand = fundamental_of(left.type) == fundamental_type::void_ ||
                         fundamental_of(right.type) == fundamental_type::void_;
     /* [expr.ass]/1: the left operand is a modifiable lvalue: no function
        and no array is ("nonmodifiable" [basic.lval]/10, [dcl.array]) */
     bool unassignable =
-        lk.kind == type_kind::function || lk.kind == type_kind::array;
+        lk.kind == type::Kind::function || lk.kind == type::Kind::array;
     if (!void_operand && !unassignable) {
-        if (lk.kind == type_kind::class_type) {
+        if (lk.kind == type::Kind::class_type) {
             require_complete(lk.entity);
             if (!entity_table[lk.entity].details().size)
                 return not_supported_because(n, "expr.ass",
@@ -176,13 +177,13 @@ analysis_result semantic_analysis::clang_assignable_trait(SyntaxRef n,
                         "a trivial-assignment trait whose assignment's "
                         "triviality is unknown");
                 value = k == triviality::trivial &&
-                        !(lk.kind == type_kind::class_type &&
+                        !(lk.kind == type::Kind::class_type &&
                           left.type.unqualified() == right.type.unqualified() &&
                           type_table[u.unqualified()].kind ==
-                              type_kind::lvalue_reference &&
+                              type::Kind::lvalue_reference &&
                           mutable_member_assigns_by_template(lk.entity));
             }
-        } else if (which == 2 && lk.kind == type_kind::class_type &&
+        } else if (which == 2 && lk.kind == type::Kind::class_type &&
                    left.type.unqualified() == right.type.unqualified() &&
                    ((!assigned_bitwise(lk.entity) &&
                      !(right.category != value_category::lvalue &&
@@ -223,23 +224,24 @@ semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
     bool value = false;
     const struct type tk = type_table[t.unqualified()];
     const struct type uk = type_table[u.unqualified()];
-    bool reference = tk.kind == type_kind::lvalue_reference ||
-                     tk.kind == type_kind::rvalue_reference;
-    bool u_reference = uk.kind == type_kind::lvalue_reference ||
-                       uk.kind == type_kind::rvalue_reference;
+    bool reference = tk.kind == type::Kind::lvalue_reference ||
+                     tk.kind == type::Kind::rvalue_reference;
+    bool u_reference = uk.kind == type::Kind::lvalue_reference ||
+                       uk.kind == type::Kind::rvalue_reference;
     if (reference && fundamental_of(u) != fundamental_type::void_ &&
-        uk.kind != type_kind::function && uk.kind != type_kind::array) {
+        uk.kind != type::Kind::function && uk.kind != type::Kind::array) {
         expression_meaning from = declval_meaning(u);
         if (!u_reference) {
             from.category = value_category::prvalue;
             /* [expr.type]/2: a non-class prvalue has no cv-qualifiers */
             if (type_table[from.type.unqualified()].kind !=
-                type_kind::class_type)
+                type::Kind::class_type)
                 from.type =
                     qualified_type::make(from.type.unqualified(), cv_none);
         }
         if (from.type.unqualified() &&
-            type_table[from.type.unqualified()].kind == type_kind::class_type) {
+            type_table[from.type.unqualified()].kind ==
+                type::Kind::class_type) {
             require_complete(type_table[from.type.unqualified()].entity);
             entity_index uc = type_table[from.type.unqualified()].entity;
             if (!entity_table[uc].details().size)
@@ -268,8 +270,8 @@ semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                         type_table[entity_table[overload].type.unqualified()]
                             .operand;
                     const struct type &rr = type_table[ret.unqualified()];
-                    if (rr.kind == type_kind::lvalue_reference ||
-                        rr.kind == type_kind::rvalue_reference)
+                    if (rr.kind == type::Kind::lvalue_reference ||
+                        rr.kind == type::Kind::rvalue_reference)
                         ret = rr.operand;
                     if (ret.unqualified() == target_referred.unqualified())
                         return not_supported_because(
@@ -279,16 +281,16 @@ semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                 }
             }
         }
-        from.node =
-            expression_node(semantic_kind::constant, from, n.first_token());
+        from.node = expression_node(semantic_node::Kind::constant, from,
+                                    n.first_token());
         initialized_value made;
         bool ok = false;
         VTRY(r, try_initialization(n, from, t,
                                    initialization_form(which != 2, false), made,
                                    ok));
         if (ok) {
-            if (!made.node ||
-                semantics[made.node].kind != semantic_kind::bind_reference)
+            if (!made.node || semantics[made.node].kind !=
+                                  semantic_node::Kind::bind_reference)
                 return not_supported_because(
                     n, "dcl.init.ref",
                     "a reference-temporary trait whose initialization is not a "
@@ -296,11 +298,11 @@ semantic_analysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             uint32_t target = semantics[made.node].a;
             /* a derived-to-base conversion of a temporary binds to it */
             while (target &&
-                   (semantics[target].kind == semantic_kind::conversion ||
-                    semantics[target].kind == semantic_kind::member) &&
+                   (semantics[target].kind == semantic_node::Kind::conversion ||
+                    semantics[target].kind == semantic_node::Kind::member) &&
                    semantics[target].category != value_category::prvalue &&
                    type_table[semantics[target].type.unqualified()].kind ==
-                       type_kind::class_type)
+                       type::Kind::class_type)
                 target = semantics[target].a;
             value =
                 target && semantics[target].category == value_category::prvalue;

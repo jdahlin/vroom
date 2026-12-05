@@ -314,7 +314,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
             /* [temp.expl.spec]/5: the members of an explicitly specialized
                class are defined as a normal class's, without template<> */
             if (mr == analysis_result::well_formed && m.has_id && m.qualifier &&
-                entity_table[m.qualifier].kind == entity_kind::class_type &&
+                entity_table[m.qualifier].kind == entity::Kind::class_type &&
                 explicitly_specialized_class(m.qualifier) && !m.template_id)
                 return ill_formed(n,
                                   "extraneous 'template<>' in the "
@@ -325,9 +325,9 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 (m.has_id || m.conversion_function) && m.qualifier &&
                 !m.template_id && m.allocation == allocation_function::none &&
                 !m.literal_operator && !defaults &&
-                entity_table[m.qualifier].kind == entity_kind::class_type &&
+                entity_table[m.qualifier].kind == entity::Kind::class_type &&
                 !explicitly_specialized_class(m.qualifier) &&
-                type_table[type.unqualified()].kind == type_kind::function &&
+                type_table[type.unqualified()].kind == type::Kind::function &&
                 !ms.typedef_ && !ms.static_ && !ms.extern_ && !ms.aligned &&
                 !m.aligned && !ms.section && !m.section && !m.asm_label) {
                 entity_index match = 0;
@@ -351,7 +351,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                         lookup_id = operator_id;
                     }
                     entity_index e = entity_table.find(m.qualifier, lookup_id);
-                    if (e && entity_table[e].kind == entity_kind::function &&
+                    if (e && entity_table[e].kind == entity::Kind::function &&
                         !entity_table[e].details().next_overload)
                         define_waiting_members(m.qualifier, m.id, false,
                                                operator_id);
@@ -372,7 +372,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                         o = entity_table[m.qualifier].details().destructor;
                     for (; o && !match;
                          o = entity_table[o].details().next_constructor)
-                        if (entity_table[o].kind == entity_kind::function &&
+                        if (entity_table[o].kind == entity::Kind::function &&
                             same_parameters(type_table,
                                             entity_table[o].type.unqualified(),
                                             type.unqualified()))
@@ -382,7 +382,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                     entity_table[match].member_body_deferred = false;
                     entity_table[match].set(
                         &entity_details::explicitly_instantiated,
-                        instantiation_kind::specialization);
+                        entity_details::InstantiationKind::specialization);
                     /* the template's body, analysed with the class (a
                        virtual one) and ill-formed for these arguments, is
                        not this function's: its failure goes too
@@ -472,7 +472,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                class are defined without template<> (clang: "extraneous
                'template<>'") */
             if (v && is_explicit_specialization(ns.entity) &&
-                entity_table[v].kind == entity_kind::variable)
+                entity_table[v].kind == entity::Kind::variable)
                 return ill_formed(
                     n,
                     "extraneous 'template<>' in the definition of a member "
@@ -481,7 +481,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
             if (record &&
                 instantiations[instantiation_ref::from_number(record)]
                         .specialization == ns.entity &&
-                entity_table[v].kind == entity_kind::variable && !lead &&
+                entity_table[v].kind == entity::Kind::variable && !lead &&
                 /* [dcl.init.general]: a const or constexpr member may
                    have its initializer in the class ([class.static.data]
                    /3: "static data member 'a' already has an initializer");
@@ -495,7 +495,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                    specialization's own definition so a second one is
                    caught as a redefinition ([basic.def.odr]/1) */
                 if (entity_table[v].details().explicitly_instantiated !=
-                    instantiation_kind::specialization) {
+                    entity_details::InstantiationKind::specialization) {
                     entity_table[v].defined = false;
                     entity_table[v].definition = 0;
                     /* [temp.static]/2: a member the class declares an array of
@@ -503,7 +503,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                        one the template's definition gave it */
                     const struct type &now =
                         type_table[entity_table[v].type.unqualified()];
-                    if (now.kind == type_kind::array &&
+                    if (now.kind == type::Kind::array &&
                         declared_unknown_bound(v, member_name))
                         entity_table[v].type = qualified_type::make(
                             type_table.array_of_unknown_bound_of(now.operand),
@@ -512,7 +512,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                     entity_table[v].inline_ = false;
                     entity_table[v].set(
                         &entity_details::explicitly_instantiated,
-                        instantiation_kind::specialization);
+                        entity_details::InstantiationKind::specialization);
                 }
                 if (declares_only) {
                     /* a declaration: no definition, so no initialization
@@ -668,7 +668,7 @@ semantic_analysis::explicit_instantiation(ExplicitInstantiation n)
             VTRY_VALUE(scope, nested_name_specifier(ec[id]));
             if (!scope.entity ||
                 (!is_namespace(scope.entity) &&
-                 entity_table[scope.entity].kind != entity_kind::class_type))
+                 entity_table[scope.entity].kind != entity::Kind::class_type))
                 return not_supported_because(n, "temp.explicit",
                                              "an instantiation qualified by no "
                                              "known namespace or class");
@@ -824,7 +824,7 @@ semantic_analysis::record_instantiation(const function_template &ft,
     entity_index scope = entity_table[ft.entity].enclosing;
     if (ft.friend_class)
         scope = ft.friend_class;
-    record.scope = entity_table.make(entity_kind::block_scope, 0, scope);
+    record.scope = entity_table.make(entity::Kind::block_scope, 0, scope);
     for (uint32_t i = 0; i < count; i++)
         bind_template_argument(
             record.scope, template_parameter_entities[ft.first_parameter + i],
@@ -938,7 +938,7 @@ semantic_analysis::qualified_variable_specialization_id(SyntaxRef d,
         if (x.ambiguous)
             named = {};
     } else if (m.qualifier &&
-               entity_table[m.qualifier].kind == entity_kind::class_type) {
+               entity_table[m.qualifier].kind == entity::Kind::class_type) {
         qualifier = m.qualifier;
         home = entity_table[qualifier].enclosing;
         named =
@@ -1089,7 +1089,7 @@ analysis_result semantic_analysis::variable_explicit_instantiation(
                 internal = true;
     if (!(entity_table[e].type == s.type) || internal ||
         entity_table[e].details().explicitly_instantiated !=
-            instantiation_kind::none ||
+            entity_details::InstantiationKind::none ||
         !namespace_encloses(current_scope,
                             entity_table[primary.entity].enclosing))
         return ill_formed(n,
@@ -1471,7 +1471,7 @@ analysis_result semantic_analysis::named_specialization(
         if (r == analysis_result::well_formed)
             r = misplaced_function_qualifiers(
                 declaration, type,
-                entity_table[current_scope].kind == entity_kind::class_type ||
+                entity_table[current_scope].kind == entity::Kind::class_type ||
                     m.qualifier != 0);
     }
     bool defaults = false;
@@ -1494,11 +1494,11 @@ analysis_result semantic_analysis::named_specialization(
     if (!m.has_id || (m.qualified_namespace && friend_of) ||
         m.literal_operator ||
         (!m.qualifier && (cv || ref != RefQualifier::none)) || defaults ||
-        type_table[type.unqualified()].kind != type_kind::function)
+        type_table[type.unqualified()].kind != type::Kind::function)
         return not_supported_because(
             n, rule, "not a function with a named declarator-id");
     if (m.qualifier &&
-        entity_table[m.qualifier].kind != entity_kind::class_type)
+        entity_table[m.qualifier].kind != entity::Kind::class_type)
         return not_supported_because(n, rule,
                                      "a qualifier that is not a class");
     /* [ext:gnu_attributes] a specialization's own symbol may carry
@@ -1700,7 +1700,7 @@ analysis_result semantic_analysis::named_specialization(
             if (!x.explicit_specialization &&
                 (x.wanted_by || x.requested_by || x.defined || x.pending ||
                  entity_table[e].details().explicitly_instantiated !=
-                     instantiation_kind::none))
+                     entity_details::InstantiationKind::none))
                 return ill_formed(
                     n,
                     "an explicit specialization shall be declared before the "
@@ -1721,7 +1721,7 @@ analysis_result semantic_analysis::named_specialization(
            second definition, or a declaration after the definition */
         if (x.explicit_specialization ||
             entity_table[e].details().explicitly_instantiated ==
-                instantiation_kind::definition ||
+                entity_details::InstantiationKind::definition ||
             (extern_ && x.defined))
             return ill_formed(
                 n,
@@ -1732,7 +1732,7 @@ analysis_result semantic_analysis::named_specialization(
             instantiations[instantiation_ref::from_number(prior)].pending =
                 false;
             entity_table[e].set(&entity_details::explicitly_instantiated,
-                                instantiation_kind::declaration);
+                                entity_details::InstantiationKind::declaration);
             entity_table.add_declaration(e, declaration);
             index = prior - 1;
             return analysis_result::well_formed;
@@ -1885,7 +1885,7 @@ analysis_result semantic_analysis::class_explicit_instantiation(
             "a class instantiation whose template-id forms no type",
             refusals_before);
     const struct type &ty = type_table[type];
-    if (ty.kind != type_kind::class_type)
+    if (ty.kind != type::Kind::class_type)
         return not_supported_because(
             n, "temp.explicit",
             "a class instantiation whose template-id names no class type");
@@ -1924,7 +1924,7 @@ void semantic_analysis::explicitly_instantiated_data_members(SyntaxRef n,
 {
     for (entity_index e{1}; e.index() < entity_table.size(); e++) {
         if (entity_table[e].enclosing != c ||
-            entity_table[e].kind != entity_kind::variable ||
+            entity_table[e].kind != entity::Kind::variable ||
             entity_table[e].nonstatic_member || !entity_table[e].name)
             continue;
         mark_explicit_instantiation(e, false);
@@ -1932,7 +1932,7 @@ void semantic_analysis::explicitly_instantiated_data_members(SyntaxRef n,
         x.declaration = n;
         x.outermost = n;
         x.entity = e;
-        x.kind = entity_kind::variable;
+        x.kind = entity::Kind::variable;
         x.type = entity_table[e].type;
         x.claimable = false;
         declared_names.append(x);
@@ -1952,7 +1952,7 @@ semantic_analysis::explicitly_instantiate_class(SyntaxRef n, entity_index c,
                                                 bool extern_, uint32_t prior,
                                                 GnuFlags visibility)
 {
-    if (!c || entity_table[c].kind != entity_kind::class_type)
+    if (!c || entity_table[c].kind != entity::Kind::class_type)
         return not_supported_because(
             n, "temp.explicit",
             "an explicit instantiation of something that is not a class");
@@ -1960,7 +1960,7 @@ semantic_analysis::explicitly_instantiate_class(SyntaxRef n, entity_index c,
     bool member_class = !entity_table[c].instantiation;
     if (member_class) {
         /* (a member class of a class template's specialization) */
-        if (!outer || entity_table[outer].kind != entity_kind::class_type ||
+        if (!outer || entity_table[outer].kind != entity::Kind::class_type ||
             !entity_table[outer].instantiation)
             return not_supported_because(n, "temp.explicit",
                                          "a member class instantiation not "
@@ -1977,7 +1977,7 @@ semantic_analysis::explicitly_instantiate_class(SyntaxRef n, entity_index c,
         require_complete(outer);
         if (!entity_table[outer].defined || entity_table[outer].union_ ||
             entity_table[outer].details().explicitly_instantiated !=
-                instantiation_kind::none)
+                entity_details::InstantiationKind::none)
             return not_supported_because(n, "temp.explicit",
                                          "an instantiation of a member class "
                                          "of an unsuitable specialization");
@@ -2034,8 +2034,9 @@ semantic_analysis::explicitly_instantiate_class(SyntaxRef n, entity_index c,
                 }
         }
     }
-    instantiation_kind was = entity_table[c].details().explicitly_instantiated;
-    if (was == instantiation_kind::definition)
+    entity_details::InstantiationKind was =
+        entity_table[c].details().explicitly_instantiated;
+    if (was == entity_details::InstantiationKind::definition)
         return ill_formed(
             n, "a repeated explicit instantiation definition of a class",
             "temp.explicit");
@@ -2095,7 +2096,7 @@ analysis_result semantic_analysis::member_explicit_instantiation(
         if (r == analysis_result::well_formed)
             r = misplaced_function_qualifiers(
                 declaration, type,
-                entity_table[current_scope].kind == entity_kind::class_type);
+                entity_table[current_scope].kind == entity::Kind::class_type);
     }
     bool defaults = false;
     for (const parameter_meaning &p : function_parameters)
@@ -2124,7 +2125,7 @@ analysis_result semantic_analysis::member_explicit_instantiation(
             n, "temp.explicit",
             "a member instantiation with unhandled specifiers or declarator");
     /* a static data member (const B<char>::size_type B<char>::npos) */
-    bool variable = type_table[type.unqualified()].kind != type_kind::function;
+    bool variable = type_table[type.unqualified()].kind != type::Kind::function;
     if (variable && !has_specifiers)
         return not_supported_because(
             n, "temp.explicit",
@@ -2141,7 +2142,7 @@ analysis_result semantic_analysis::member_explicit_instantiation(
     const entity c = entity_table[m.qualifier];
     /* [temp.deduct.decl]: no member function of the declared type, but
        member templates of the name: one of their specializations */
-    if (!variable && c.kind == entity_kind::class_type) {
+    if (!variable && c.kind == entity::Kind::class_type) {
         entity_index member = explicit_instantiation_target(
             c, m, type, cv, ref, has_specifiers, false);
         entity_index held = 0;
@@ -2168,8 +2169,8 @@ analysis_result semantic_analysis::member_explicit_instantiation(
         if (!in)
             break;
     }
-    if (c.kind != entity_kind::class_type || !c.instantiation ||
-        entity_table[c.enclosing].kind == entity_kind::class_type || !enclosed)
+    if (c.kind != entity::Kind::class_type || !c.instantiation ||
+        entity_table[c.enclosing].kind == entity::Kind::class_type || !enclosed)
         return not_supported_because(
             n, "temp.explicit",
             "a member instantiation not of a specialization in an enclosed "
@@ -2203,7 +2204,7 @@ analysis_result semantic_analysis::member_explicit_instantiation(
            where the definition is instantiated, which a use asks for */
         if (extern_) {
             if (entity_table[f].details().explicitly_instantiated ==
-                instantiation_kind::definition)
+                entity_details::InstantiationKind::definition)
                 return not_supported_because(
                     n, "temp.explicit",
                     "a member instantiation declaration after the definition");
@@ -2226,7 +2227,7 @@ analysis_result semantic_analysis::member_explicit_instantiation(
         x.declaration = declaration;
         x.outermost = n;
         x.entity = f;
-        x.kind = entity_kind::variable;
+        x.kind = entity::Kind::variable;
         x.type = entity_table[f].type;
         x.claimable = false;
         declared_names.append(x);
@@ -2241,8 +2242,8 @@ analysis_result semantic_analysis::member_explicit_instantiation(
             "an explicit instantiation of an undefined member");
     /* (a declaration: whether a use before it was emitted is left to
        clang) */
-    instantiation_kind was = explicitly_instantiated(f);
-    if (was == instantiation_kind::definition)
+    entity_details::InstantiationKind was = explicitly_instantiated(f);
+    if (was == entity_details::InstantiationKind::definition)
         return not_supported_because(
             n, "temp.explicit",
             "a repeated explicit instantiation definition of a member");
@@ -2268,14 +2269,14 @@ void semantic_analysis::mark_explicit_instantiation(entity_index e,
     /* [temp.explicit]/10: a member explicitly specialized before is not
        explicitly instantiated; its definition is the specialization's */
     if (entity_table[e].details().explicitly_instantiated ==
-        instantiation_kind::specialization)
+        entity_details::InstantiationKind::specialization)
         return;
     if (extern_)
         entity_table[e].set(&entity_details::explicitly_instantiated,
-                            instantiation_kind::declaration);
+                            entity_details::InstantiationKind::declaration);
     else
         entity_table[e].set(&entity_details::explicitly_instantiated,
-                            instantiation_kind::definition);
+                            entity_details::InstantiationKind::definition);
 }
 
 entity_index
@@ -2285,7 +2286,7 @@ semantic_analysis::overload_of_type(entity_index first, qualified_type type,
 {
     const struct type &wanted = type_table[type.unqualified()];
     for (entity_index o = first;
-         o && entity_table[o].kind == entity_kind::function;
+         o && entity_table[o].kind == entity::Kind::function;
          o = entity_table[o].details().next_overload) {
         if (!entity_table[o].has_qualifiers(cv, ref))
             continue;
@@ -2297,8 +2298,8 @@ semantic_analysis::overload_of_type(entity_index first, qualified_type type,
         const struct type &have =
             type_table[entity_table[o].type.unqualified()];
         if (ignore_exception_specification &&
-            have.kind == type_kind::function &&
-            wanted.kind == type_kind::function &&
+            have.kind == type::Kind::function &&
+            wanted.kind == type::Kind::function &&
             have.operand == wanted.operand &&
             same_parameters(type_table, entity_table[o].type.unqualified(),
                             type.unqualified()))
@@ -2321,7 +2322,7 @@ entity_index semantic_analysis::most_constrained_of_type(entity_index first,
 {
     entity_index best{};
     for (entity_index o = first;
-         o && entity_table[o].kind == entity_kind::function;
+         o && entity_table[o].kind == entity::Kind::function;
          o = entity_table[o].details().next_overload) {
         if (!entity_table[o].has_qualifiers(cv, ref) ||
             entity_table[o].type != type ||
@@ -2384,71 +2385,73 @@ entity_index semantic_analysis::explicit_instantiation_target(
         name = operator_name(m.implemented);
     f = entity_table.find(m.qualifier, name);
     if (variable) {
-        if (f && entity_table[f].kind == entity_kind::variable &&
+        if (f && entity_table[f].kind == entity::Kind::variable &&
             entity_table[f].type == type)
             return f;
         return 0;
     }
     f = overload_of_type(f, type, cv, ref, true);
-    if (f && entity_table[f].special != special_member::none)
+    if (f && entity_table[f].special != entity::SpecialMember::none)
         return 0;
     return f;
 }
 
-instantiation_kind
+entity_details::InstantiationKind
 semantic_analysis::explicitly_instantiated(entity_index f) const
 {
     const entity &x = entity_table[f];
-    if (x.kind == entity_kind::variable)
+    if (x.kind == entity::Kind::variable)
         return x.details().explicitly_instantiated;
-    if (x.kind != entity_kind::function)
-        return instantiation_kind::none;
+    if (x.kind != entity::Kind::function)
+        return entity_details::InstantiationKind::none;
     /* [ext:gnu_attributes] exclude_from_explicit_instantiation: a member
        an explicit instantiation of its class leaves implicit */
     if (x.gnu_flags.has(GnuFlag::exclude_from_explicit_instantiation))
-        return instantiation_kind::none;
-    if (x.details().explicitly_instantiated != instantiation_kind::none)
+        return entity_details::InstantiationKind::none;
+    if (x.details().explicitly_instantiated !=
+        entity_details::InstantiationKind::none)
         return x.details().explicitly_instantiated;
-    instantiation_kind of_class = class_explicitly_instantiated(x);
+    entity_details::InstantiationKind of_class =
+        class_explicitly_instantiated(x);
     /* /12: an inline function is still implicitly instantiated */
-    if (of_class == instantiation_kind::declaration && x.inline_ &&
-        tokens.files.behavior.inline_under_explicit_declaration)
-        return instantiation_kind::none;
+    if (of_class == entity_details::InstantiationKind::declaration &&
+        x.inline_ && tokens.files.behavior.inline_under_explicit_declaration)
+        return entity_details::InstantiationKind::none;
     return of_class;
 }
 
-instantiation_kind
+entity_details::InstantiationKind
 semantic_analysis::class_explicitly_instantiated(const entity &x) const
 {
     /* /10: a class's member functions, the special members it declares
        among them (an implicitly-declared one is defined where used,
        [class.default.ctor]/4) */
     if (x.implicit)
-        return instantiation_kind::none;
+        return entity_details::InstantiationKind::none;
     /* /10: a member template is not instantiated with its class, so its
        specializations are implicit ones */
     if (x.instantiation)
-        return instantiation_kind::none;
+        return entity_details::InstantiationKind::none;
     for (entity_index c = x.enclosing;
-         c && entity_table[c].kind == entity_kind::class_type;
+         c && entity_table[c].kind == entity::Kind::class_type;
          c = entity_table[c].enclosing) {
         /* /10 names the members instantiated from the template: an
            explicitly specialized member class (LLVM's
            InnerAnalysisManagerProxy<...>::Result) is not one, its inline
            members are emitted where they are used */
         if (entity_table[c].details().explicitly_instantiated ==
-            instantiation_kind::specialization)
-            return instantiation_kind::none;
+            entity_details::InstantiationKind::specialization)
+            return entity_details::InstantiationKind::none;
         if (entity_table[c].details().explicitly_instantiated !=
-            instantiation_kind::none)
+            entity_details::InstantiationKind::none)
             return entity_table[c].details().explicitly_instantiated;
         /* /10: nor a member class template, so a member of its
            specialization (R<G>::Add<V>'s constructor under extern
            template struct R<G>) is implicitly instantiated */
         if (entity_table[c].instantiation)
-            return instantiation_kind::none;
+            return entity_details::InstantiationKind::none;
     }
-    return instantiation_kind::none;
+    return entity_details::InstantiationKind::none;
 }
 
 } // namespace cplusplus

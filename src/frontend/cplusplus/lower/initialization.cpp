@@ -7,7 +7,7 @@ namespace cplusplus::lowering
 bool c_lowering::empty_object(qualified_type t) const
 {
     const struct type &r = record(t);
-    return r.kind == type_kind::class_type && analysis.empty_class(r.entity);
+    return r.kind == type::Kind::class_type && analysis.empty_class(r.entity);
 }
 
 uint32_t c_lowering::result_node(cc::ast_qualified_type t)
@@ -85,7 +85,7 @@ uint32_t c_lowering::construct_at(const semantic_node &n, uint32_t object,
     for (uint32_t i = 0; i < n.count; i++) {
         uint32_t a = 0;
         const semantic_node &item = node(items[i]);
-        if (item.kind == semantic_kind::entity && item.op) {
+        if (item.kind == semantic_node::Kind::entity && item.op) {
             a = handed_on_argument(item, parameters[i], at);
         } else if (i < ft.parameter_count && collecting &&
                    nontrivial_object(parameters[i]))
@@ -107,11 +107,11 @@ uint32_t c_lowering::construct_at(const semantic_node &n, uint32_t object,
         /* [class.copy.ctor]/11: a copy constructor's triviality is its own:
            X(const X&) = default beside a user-provided X(X&&) is trivial */
         bool bytes_copied = analysis.trivial_copy_constructor(klass);
-        if (p0.kind == type_kind::lvalue_reference)
+        if (p0.kind == type::Kind::lvalue_reference)
             bytes_copied = analysis.copy_copies_bytes(klass);
-        if ((p0.kind == type_kind::lvalue_reference ||
-             p0.kind == type_kind::rvalue_reference) &&
-            record(p0.operand).kind == type_kind::class_type &&
+        if ((p0.kind == type::Kind::lvalue_reference ||
+             p0.kind == type::Kind::rvalue_reference) &&
+            record(p0.operand).kind == type::Kind::class_type &&
             record(p0.operand).entity == klass && bytes_copied) {
             cc::ast_qualified_type t = ast_unqualified_type(type_of(object));
             /* [intro.object]/8: an empty class's byte may be another
@@ -159,11 +159,11 @@ uint32_t c_lowering::initialize_into(uint32_t s, qualified_type object_type,
         object = dereference(c_variable(c, s, pointer_to(t)), t);
     t = ast_unqualified_type(t);
     /* a constructor's call on an object the tree names (new's) */
-    if (x.kind == semantic_kind::construct && x.a)
+    if (x.kind == semantic_node::Kind::construct && x.a)
         return expression(n);
     qualified_type element;
     element_destructor(object_type, element);
-    if (x.kind == semantic_kind::construct && !x.a) {
+    if (x.kind == semantic_node::Kind::construct && !x.a) {
         uint64_t count = element_count(object_type, element);
         if (!count)
             return construct_at(x, object, 0, x.at);
@@ -175,7 +175,7 @@ uint32_t c_lowering::initialize_into(uint32_t s, qualified_type object_type,
         return statement_expression(void_type, block(&loop, 1));
     }
     /* [expr.comma]/1: the right operand initializes the object */
-    if (x.kind == semantic_kind::comma && !is_glvalue(x) &&
+    if (x.kind == semantic_node::Kind::comma && !is_glvalue(x) &&
         built_in_place(object_type)) {
         uint32_t a = discard_written(x.a);
         uint32_t b = initialize_into(s, object_type, t, x.b, through);
@@ -183,7 +183,7 @@ uint32_t c_lowering::initialize_into(uint32_t s, qualified_type object_type,
             return 0;
         return comma(void_type, a, cast(b, void_type, cc::AST_CAST_VOID));
     }
-    if (x.kind == semantic_kind::conditional && x.b && !is_glvalue(x)) {
+    if (x.kind == semantic_node::Kind::conditional && x.b && !is_glvalue(x)) {
         uint32_t cond = truth(expression(x.a));
         conditional_depth++;
         uint32_t b = initialize_into(s, object_type, t, x.b, through);
@@ -195,15 +195,16 @@ uint32_t c_lowering::initialize_into(uint32_t s, qualified_type object_type,
                     cast(b, void_type, cc::AST_CAST_VOID),
                     cast(c_, void_type, cc::AST_CAST_VOID), 0, 0);
     }
-    if (x.kind == semantic_kind::initializer_list && piecewise_initializer(n))
+    if (x.kind == semantic_node::Kind::initializer_list &&
+        piecewise_initializer(n))
         return initialize_list_into(object, object_type, t, n);
     uint32_t value = 0;
-    if (x.kind == semantic_kind::initializer_list)
+    if (x.kind == semantic_node::Kind::initializer_list)
         /* a braced-init-list's object, its value stored */
         value = compound_literal(n);
     else if (zeroed_in_place(x, object_type))
         return zero_in_place(x, object_type, object, t);
-    else if (x.kind == semantic_kind::zero)
+    else if (x.kind == semantic_node::Kind::zero)
         value = scalar_zero(x.type, t, x.at);
     else
         value = initializer(n);
@@ -215,9 +216,9 @@ uint32_t c_lowering::initialize_into(uint32_t s, qualified_type object_type,
 bool c_lowering::zeroed_in_place(const semantic_node &x,
                                  qualified_type object_type)
 {
-    return x.kind == semantic_kind::zero &&
-           (record(object_type).kind == type_kind::class_type ||
-            record(object_type).kind == type_kind::array) &&
+    return x.kind == semantic_node::Kind::zero &&
+           (record(object_type).kind == type::Kind::class_type ||
+            record(object_type).kind == type::Kind::array) &&
            !holds_data_member_pointer(object_type);
 }
 
@@ -237,7 +238,7 @@ uint32_t c_lowering::zero_in_place(const semantic_node &x,
     cc::ast_qualified_type parameters[3] = {
         v, cc::ast_builder_type_basic(cc::AST_TYPE_INT), size_type};
     uint64_t size = 0;
-    if (record(object_type).kind == type_kind::class_type)
+    if (record(object_type).kind == type::Kind::class_type)
         size = analysis.entity_table[record(object_type).entity].details().size;
     else
         size = cc::ast_builder_type_size(c, type(object_type, x.at));
@@ -280,23 +281,23 @@ void c_lowering::guard_element(uint32_t lvalue, qualified_type element,
 bool c_lowering::piecewise_initializer(uint32_t n) const
 {
     const semantic_node &x = node(n);
-    if (x.kind == semantic_kind::construct ||
-        x.kind == semantic_kind::default_member_initializer)
+    if (x.kind == semantic_node::Kind::construct ||
+        x.kind == semantic_node::Kind::default_member_initializer)
         return true;
     /* [dcl.init]/17.6.1, [class.copy.elision]/1: a call's (or a
        conditional's) prvalue of a class that must be built where it is
        initializes the element itself */
-    if (x.kind != semantic_kind::initializer_list &&
-        x.kind != semantic_kind::zero && !is_glvalue(x) &&
+    if (x.kind != semantic_node::Kind::initializer_list &&
+        x.kind != semantic_node::Kind::zero && !is_glvalue(x) &&
         built_in_place(x.type))
         return true;
     /* [intro.object]/8: an empty class element's byte may be another
        member's ([[no_unique_address]]); a compound literal would store a
        byte over it, store() copies nothing */
-    if (x.kind != semantic_kind::initializer_list &&
-        x.kind != semantic_kind::zero && empty_object(x.type))
+    if (x.kind != semantic_node::Kind::initializer_list &&
+        x.kind != semantic_node::Kind::zero && empty_object(x.type))
         return true;
-    if (x.kind == semantic_kind::initializer_list) {
+    if (x.kind == semantic_node::Kind::initializer_list) {
         checked_span<const uint32_t> items = analysis.semantics.items(x.first);
         for (uint32_t i = 0; i < x.count; i++)
             if (piecewise_initializer(items[i]))
@@ -310,11 +311,11 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
                                           cc::ast_qualified_type t, uint32_t n)
 {
     const semantic_node &x = node(n);
-    if (x.kind == semantic_kind::construct && !x.a)
+    if (x.kind == semantic_node::Kind::construct && !x.a)
         return construct_at(x, object, 0, x.at);
     /* [dcl.init.aggr]/5.1: an element from its default member initializer
        is initialized by it as by an initializer of its own: in place */
-    if (x.kind == semantic_kind::default_member_initializer &&
+    if (x.kind == semantic_node::Kind::default_member_initializer &&
         piecewise_initializer(x.a)) {
         uint32_t bound = aggregate_this(x);
         if (!bound)
@@ -325,7 +326,7 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
         return comma(void_type, bound,
                      cast(inner, void_type, cc::AST_CAST_VOID));
     }
-    if (x.kind == semantic_kind::comma && !is_glvalue(x) &&
+    if (x.kind == semantic_node::Kind::comma && !is_glvalue(x) &&
         built_in_place(object_type)) {
         uint32_t a = discard_written(x.a);
         uint32_t b = initialize_list_into(object, object_type, t, x.b);
@@ -334,7 +335,7 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
         return comma(void_type, a, cast(b, void_type, cc::AST_CAST_VOID));
     }
     /* [expr.cond]/7: the operand chosen initializes the element */
-    if (x.kind == semantic_kind::conditional && x.b && !is_glvalue(x) &&
+    if (x.kind == semantic_node::Kind::conditional && x.b && !is_glvalue(x) &&
         built_in_place(object_type)) {
         uint32_t cond = truth(expression(x.a));
         conditional_depth++;
@@ -347,11 +348,11 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
                     cast(b, void_type, cc::AST_CAST_VOID),
                     cast(c_, void_type, cc::AST_CAST_VOID), 0, 0);
     }
-    if (x.kind == semantic_kind::initializer_list) {
+    if (x.kind == semantic_node::Kind::initializer_list) {
         checked_span<const uint32_t> items = analysis.semantics.items(x.first);
         owned_array<uint32_t> stmts;
         owned_array<uint32_t> aggregate_guards;
-        if (record(object_type).kind == type_kind::class_type) {
+        if (record(object_type).kind == type::Kind::class_type) {
             entity_index ce = record(object_type).entity;
             const entity &k = analysis.entity_table[ce];
             class_type(ce, x.at);
@@ -398,7 +399,7 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
                 stmts.append(c_statement(c, guard_clear(g)));
             return statement_expression(void_type, block(stmts));
         }
-        if (record(object_type).kind == type_kind::array) {
+        if (record(object_type).kind == type::Kind::array) {
             qualified_type et = record(object_type).operand;
             cc::ast_qualified_type elem_t = type(et, x.at);
             cc::ast_qualified_type ptr_t = pointer_to(elem_t);
@@ -425,12 +426,12 @@ uint32_t c_lowering::initialize_list_into(uint32_t object,
         }
     }
     uint32_t value = 0;
-    if (x.kind == semantic_kind::initializer_list)
+    if (x.kind == semantic_node::Kind::initializer_list)
         value = compound_literal(n);
     else if (zeroed_in_place(x, object_type))
         return zero_in_place(x, object_type, object, ast_unqualified_type(t));
-    else if (x.kind == semantic_kind::zero &&
-             record(x.type).kind != type_kind::class_type)
+    else if (x.kind == semantic_node::Kind::zero &&
+             record(x.type).kind != type::Kind::class_type)
         value = scalar_zero(x.type, t, x.at);
     else
         value = initializer(n);
@@ -448,11 +449,11 @@ uint32_t c_lowering::scalar_zero(qualified_type object,
     const struct type &r = record(object);
     uint32_t zero = cc::ast_builder_integer(
         c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 0);
-    if (r.kind == type_kind::pointer)
+    if (r.kind == type::Kind::pointer)
         return cast(zero, u, cc::AST_CAST_NULL_POINTER);
-    if (r.kind == type_kind::pointer_to_member)
+    if (r.kind == type::Kind::pointer_to_member)
         return null_member_pointer(object, at);
-    if (r.kind == type_kind::fundamental &&
+    if (r.kind == type::Kind::fundamental &&
         fundamental_type_is_floating(r.fundamental))
         return cast(zero, u, cc::AST_CAST_INTEGER_TO_FLOAT);
     return cast(zero, u, cc::AST_CAST_INTEGER);
@@ -492,16 +493,16 @@ uint32_t c_lowering::temporary_object(uint32_t n)
 const semantic_node *c_lowering::backing_array(uint32_t init) const
 {
     const semantic_node &x = node(init);
-    if (x.kind != semantic_kind::initializer_list || x.count != 2 ||
-        record(x.type).kind != type_kind::class_type)
+    if (x.kind != semantic_node::Kind::initializer_list || x.count != 2 ||
+        record(x.type).kind != type::Kind::class_type)
         return nullptr;
     /* (the initializer_list's pointer: its conversion is marked as a read
        of the array's compound literal) */
     const semantic_node &first = node(analysis.semantics.items(x.first)[0]);
-    if (first.kind != semantic_kind::conversion ||
+    if (first.kind != semantic_node::Kind::conversion ||
         static_cast<conversion_kind>(first.op) !=
             conversion_kind::lvalue_to_rvalue ||
-        node(first.a).kind != semantic_kind::compound_literal)
+        node(first.a).kind != semantic_node::Kind::compound_literal)
         return nullptr;
     return &node(node(first.a).a);
 }
@@ -631,9 +632,9 @@ entity_index c_lowering::element_destructor(qualified_type type,
 bool c_lowering::has_mutable_subobject(qualified_type type) const
 {
     qualified_type object = type;
-    while (record(object).kind == type_kind::array)
+    while (record(object).kind == type::Kind::array)
         object = record(object).operand;
-    if (record(object).kind != type_kind::class_type)
+    if (record(object).kind != type::Kind::class_type)
         return false;
     const entity &k = analysis.entity_table[record(object).entity];
     for (entity_index member : analysis.members_of(k)) {
@@ -672,29 +673,29 @@ const semantic_node *c_lowering::bound_temporary(uint32_t reference) const
     for (;;) {
         /* a member of a class prvalue, or of such a member (an xvalue,
            [expr.ref]/6.2): a subobject of the temporary */
-        if (root->kind == semantic_kind::member &&
+        if (root->kind == semantic_node::Kind::member &&
             (!is_glvalue(node(root->a)) ||
-             node(root->a).kind == semantic_kind::member)) {
+             node(root->a).kind == semantic_node::Kind::member)) {
             root = &node(root->a);
             continue;
         }
-        if (root->kind != semantic_kind::indirection)
+        if (root->kind != semantic_node::Kind::indirection)
             return root;
         const semantic_node &operand = node(root->a);
         /* [dcl.init.ref]/5.3: a base class subobject of the temporary,
            *(Base *)&temporary, through each base on the way: the temporary
            is what lives on */
-        if (operand.kind == semantic_kind::conversion &&
+        if (operand.kind == semantic_node::Kind::conversion &&
             static_cast<conversion_kind>(operand.op) ==
                 conversion_kind::derived_to_base &&
-            node(operand.a).kind == semantic_kind::address) {
+            node(operand.a).kind == semantic_node::Kind::address) {
             root = &node(node(operand.a).a);
             through_base = true;
             continue;
         }
         /* the temporary a class prvalue is materialized into */
         if (through_base && !is_glvalue(operand) &&
-            record(operand.type).kind == type_kind::class_type)
+            record(operand.type).kind == type::Kind::class_type)
             return &operand;
         return root;
     }
@@ -706,11 +707,11 @@ void c_lowering::extend_members(uint32_t list)
 {
     const semantic_node &x = node(list);
     /* (op 1: from parentheses, which extend nothing) */
-    if (x.kind != semantic_kind::initializer_list || x.op)
+    if (x.kind != semantic_node::Kind::initializer_list || x.op)
         return;
     checked_span<const uint32_t> items = analysis.semantics.items(x.first);
     for (uint32_t i = 0; i < x.count; i++) {
-        if (node(items[i]).kind == semantic_kind::bind_reference)
+        if (node(items[i]).kind == semantic_node::Kind::bind_reference)
             extended_members.append(bound_temporary(items[i]));
         else
             extend_members(items[i]);
@@ -753,23 +754,23 @@ entity_index c_lowering::returned_variable(uint32_t operand) const
         return 0;
     const semantic_node &n = node(operand);
     uint32_t argument = 0;
-    if (n.kind == semantic_kind::conversion &&
+    if (n.kind == semantic_node::Kind::conversion &&
         static_cast<conversion_kind>(n.op) == conversion_kind::lvalue_to_rvalue)
         /* a class trivially copyable but non-trivial for the purposes of
            calls (a non-trivial destructor): its copy is the bytes, still
            elided as clang does */
         argument = n.a;
-    else if (n.kind != semantic_kind::construct || n.a || n.count != 1)
+    else if (n.kind != semantic_node::Kind::construct || n.a || n.count != 1)
         return 0;
     else
         argument = analysis.semantics.items(n.first)[0];
-    if (node(argument).kind == semantic_kind::bind_reference)
+    if (node(argument).kind == semantic_node::Kind::bind_reference)
         argument = node(argument).a;
     const semantic_node &named = node(argument);
-    if (named.kind != semantic_kind::entity)
+    if (named.kind != semantic_node::Kind::entity)
         return 0;
     const entity &x = analysis.entity_table[named.entity_a()];
-    if (x.kind != entity_kind::variable || !x.automatic ||
+    if (x.kind != entity::Kind::variable || !x.automatic ||
         x.type.unqualified() != n.type.unqualified() || x.type.cv() ||
         analysis.entity_table[x.enclosing].parameter_scope)
         return 0;
@@ -784,26 +785,27 @@ void c_lowering::find_named_return(uint32_t statement, entity_index &found,
     if (!statement || statement >= analysis.semantics.size())
         return;
     const semantic_node &n = node(statement);
-    if (n.kind < semantic_kind::block || n.kind > semantic_kind::null_statement)
+    if (n.kind < semantic_node::Kind::block ||
+        n.kind > semantic_node::Kind::null_statement)
         return;
-    if (n.kind == semantic_kind::return_statement) {
+    if (n.kind == semantic_node::Kind::return_statement) {
         entity_index e = returned_variable(n.a);
         if (!e || (found && found != e))
             mixed = true;
         found = e;
         return;
     }
-    if (n.kind == semantic_kind::block ||
-        n.kind == semantic_kind::declarations) {
+    if (n.kind == semantic_node::Kind::block ||
+        n.kind == semantic_node::Kind::declarations) {
         checked_span<const uint32_t> items = analysis.semantics.items(n.first);
         for (uint32_t i = 0; i < n.count; i++)
             find_named_return(items[i], found, mixed);
         return;
     }
-    if (n.kind == semantic_kind::declaration_statement)
+    if (n.kind == semantic_node::Kind::declaration_statement)
         return;
     /* [except.pre]: the handlers are the list, the try block is a */
-    if (n.kind == semantic_kind::try_statement) {
+    if (n.kind == semantic_node::Kind::try_statement) {
         checked_span<const uint32_t> handlers =
             analysis.semantics.items(n.first);
         for (uint32_t i = 0; i < n.count; i++)
@@ -945,7 +947,7 @@ bool c_lowering::extends_to_static_owner(uint32_t root,
     const semantic_node &x = node(root);
     if (&x == &n)
         return true;
-    if (x.kind != semantic_kind::initializer_list || x.op)
+    if (x.kind != semantic_node::Kind::initializer_list || x.op)
         return false;
     checked_span<const uint32_t> items = analysis.semantics.items(x.first);
     for (uint32_t i = 0; i < x.count; i++)
@@ -974,9 +976,10 @@ uint32_t c_lowering::bind_reference(const semantic_node &n)
     if (static_owner && extends_to_static_owner(static_root, n))
         return static_temporary(n, pointer);
     entity_index cls = record(bound.type).entity;
-    if (record(bound.type).kind == type_kind::class_type &&
+    if (record(bound.type).kind == type::Kind::class_type &&
         (analysis.entity_table[cls].details().destructor ||
-         (built_in_place(bound.type) && bound.kind == semantic_kind::call))) {
+         (built_in_place(bound.type) &&
+          bound.kind == semantic_node::Kind::call))) {
         /* [class.temporary]/4 and /6: a temporary with a destructor,
            destroyed by the full-expression or as the reference dies: the
            object construct() or call() made */
@@ -985,8 +988,8 @@ uint32_t c_lowering::bind_reference(const semantic_node &n)
             return 0;
         return address_of(held, pointer);
     }
-    if (built_in_place(bound.type) && bound.kind == semantic_kind::construct &&
-        collecting) {
+    if (built_in_place(bound.type) &&
+        bound.kind == semantic_node::Kind::construct && collecting) {
         /* constructed in its temporary, never copied there */
         uint32_t held = temporary_object(n.a);
         if (!held)
@@ -994,7 +997,7 @@ uint32_t c_lowering::bind_reference(const semantic_node &n)
         return address_of(held, pointer);
     }
     qualified_type element;
-    if (record(bound.type).kind == type_kind::array &&
+    if (record(bound.type).kind == type::Kind::array &&
         element_destructor(bound.type, element)) {
         /* [class.temporary]/4: an array whose elements have destructors,
            destroyed as one object */
@@ -1022,7 +1025,7 @@ uint32_t c_lowering::static_temporary(const semantic_node &n,
 {
     const semantic_node &bound = node(n.a);
     qualified_type element;
-    if (record(bound.type).kind == type_kind::array &&
+    if (record(bound.type).kind == type::Kind::array &&
         element_destructor(bound.type, element))
         return fail("a static reference to an array temporary with "
                     "destructors",
@@ -1035,7 +1038,7 @@ uint32_t c_lowering::static_temporary(const semantic_node &n,
     if (!made)
         return 0;
     uint32_t address = address_of(c_variable(c, s, t), pointer);
-    if (record(bound.type).kind == type_kind::class_type) {
+    if (record(bound.type).kind == type::Kind::class_type) {
         entity_index destructor =
             analysis.entity_table[record(bound.type).entity]
                 .details()
@@ -1059,7 +1062,7 @@ uint32_t c_lowering::compound_literal(uint32_t n)
     const semantic_node &held = node(n);
     if (!in_function)
         return fail("a temporary of static storage", held.at);
-    if (held.kind == semantic_kind::initializer_list &&
+    if (held.kind == semantic_node::Kind::initializer_list &&
         piecewise_initializer(n)) {
         cc::ast_qualified_type t = type(held.type, held.at);
         uint32_t temp = full_expression_temporary(t);
@@ -1091,7 +1094,7 @@ uint32_t c_lowering::compound_literal_of(uint32_t value,
 /* [dcl.init.aggr]: an array's elements in order, the rest zero */
 uint32_t c_lowering::initializer_list(const semantic_node &n)
 {
-    if (record(n.type).kind == type_kind::class_type) {
+    if (record(n.type).kind == type::Kind::class_type) {
         /* a struct's initializer: a value per field, in order; none (0)
            for an unnamed bit-field, which is no element ([class.bit]/2) */
         owned_array<uint32_t> values;
@@ -1144,7 +1147,8 @@ uint32_t c_lowering::initializer_list(const semantic_node &n)
                 if (analysis.entity_table[data_of]
                         .details()
                         .virtual_base_count ||
-                    node(items[item]).kind != semantic_kind::initializer_list)
+                    node(items[item]).kind !=
+                        semantic_node::Kind::initializer_list)
                     return fail("an initializer of a base whose tail padding "
                                 "is reused",
                                 n.at);

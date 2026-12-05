@@ -47,7 +47,8 @@ analysis_result semantic_analysis::gnu_label_address(SyntaxRef n,
     m.type = qualified_type::make(type_table.pointer_to(pointee), cv_none);
     m.category = value_category::prvalue;
     m.evaluation = constness::not_constant;
-    m.node = expression_node(semantic_kind::label_address, m, n[0].token());
+    m.node =
+        expression_node(semantic_node::Kind::label_address, m, n[0].token());
     semantics[m.node].value = g.name;
     return analysis_result::well_formed;
 }
@@ -75,8 +76,8 @@ analysis_result semantic_analysis::gnu_computed_goto(SyntaxRef n,
     g.point.at = n[0].token();
     g.node = n;
     function_state.indirect_gotos.append(g);
-    built = statement_node(semantic_kind::indirect_goto_statement, n[0].token(),
-                           m.node);
+    built = statement_node(semantic_node::Kind::indirect_goto_statement,
+                           n[0].token(), m.node);
     return r;
 }
 

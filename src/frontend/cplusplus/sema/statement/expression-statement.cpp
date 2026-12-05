@@ -19,7 +19,8 @@ analysis_result semantic_analysis::expression_statement(ExpressionStatement n,
                                                         uint32_t &built)
 {
     if (n.size() == 1) {
-        built = statement_node(semantic_kind::null_statement, n.first_token());
+        built = statement_node(semantic_node::Kind::null_statement,
+                               n.first_token());
         return analysis_result::well_formed;
     }
     if (n.size() != 2)
@@ -36,7 +37,7 @@ analysis_result semantic_analysis::expression_statement(ExpressionStatement n,
         operand = operand[1];
     if (r == analysis_result::well_formed &&
         operand.is(syntax_kind::pm_expression) &&
-        type_table[m.type.unqualified()].kind == type_kind::function)
+        type_table[m.type.unqualified()].kind == type::Kind::function)
         return ill_formed(n,
                           "a bound member function can be used only as the "
                           "operand of a call",
@@ -47,8 +48,8 @@ analysis_result semantic_analysis::expression_statement(ExpressionStatement n,
             n, "class.temporary",
             "a discarded temporary that needs destruction in a constexpr "
             "function");
-    built = statement_node(semantic_kind::expression_statement, n.first_token(),
-                           m.node);
+    built = statement_node(semantic_node::Kind::expression_statement,
+                           n.first_token(), m.node);
     /* as written: its value is discarded (the lowering materializes a
        class prvalue), unlike a statement that initializes a subobject */
     if (built)

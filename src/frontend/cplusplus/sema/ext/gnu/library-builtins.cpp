@@ -177,11 +177,11 @@ entity_index semantic_analysis::declare_builtin(
     checked_span<const qualified_type> parameters, bool variadic,
     GnuFlags flags, bool non_throwing)
 {
-    entity_index e = entity_table.make(entity_kind::function, symbol, 0);
+    entity_index e = entity_table.make(entity::Kind::function, symbol, 0);
     entity_table[e].type = qualified_type::make(
         type_table.function(result, parameters, variadic, non_throwing),
         cv_none);
-    entity_table[e].linkage_of_name = linkage::external;
+    entity_table[e].linkage_of_name = entity::Linkage::external;
     entity_table.give_c_linkage(e);
     entity_table[e].gnu_flags = flags;
     entity_table.bind(0, name, e);
@@ -630,7 +630,7 @@ semantic_analysis::va_list_builtin_result(SyntaxRef n, entity_index called,
     if ((which == 1 || which == 2) && function_state.active &&
         function_state.function &&
         type_table[entity_table[function_state.function].type.unqualified()]
-                .kind == type_kind::function &&
+                .kind == type::Kind::function &&
         !type_table[entity_table[function_state.function].type.unqualified()]
              .variadic)
         return ill_formed(n, "'va_start' used in function with fixed args",
@@ -642,7 +642,7 @@ semantic_analysis::va_list_builtin_result(SyntaxRef n, entity_index called,
         /* (the object the lvalue-to-rvalue conversion of the argument
            reads: its cv-qualification is the argument's) */
         uint32_t object = nodes[i];
-        while (semantics[object].kind == semantic_kind::conversion &&
+        while (semantics[object].kind == semantic_node::Kind::conversion &&
                (static_cast<conversion_kind>(semantics[object].op) ==
                     conversion_kind::lvalue_to_rvalue ||
                 static_cast<conversion_kind>(semantics[object].op) ==
@@ -843,7 +843,7 @@ semantic_analysis::atomic_builtin_result(SyntaxRef n, entity_index called,
            macros of clang's and vcc's <stdatomic.h> pass &a) and operates
            on its value type; the GNU forms take no atomic object */
         bool atomic_object =
-            type_table[pointee.unqualified()].kind == type_kind::atomic;
+            type_table[pointee.unqualified()].kind == type::Kind::atomic;
         bool c11 = spelled_with(spelling, length, "__c11_");
         if (c11 && !atomic_object)
             return ill_formed(n,
@@ -889,7 +889,7 @@ semantic_analysis::atomic_builtin_result(SyntaxRef n, entity_index called,
                             !spelled_with(spelling, length, "__c11_") &&
                             !spelled_with(spelling, length, "__sync_");
         bool class_object =
-            type_table[pointee.unqualified()].kind == type_kind::class_type;
+            type_table[pointee.unqualified()].kind == type::Kind::class_type;
         qualified_type moved_class = pointee;
         if (class_object && c11)
             f = fundamental_type::unsigned_long_int;
@@ -1055,7 +1055,7 @@ semantic_analysis::launder_result(SyntaxRef n, entity_index called,
                           "pointer to an object type",
                           "ext.clang");
     qualified_type pointee = type_table[t.unqualified()].operand;
-    if (type_table[pointee.unqualified()].kind == type_kind::function ||
+    if (type_table[pointee.unqualified()].kind == type::Kind::function ||
         fundamental_of(pointee) == fundamental_type::void_)
         return ill_formed(n,
                           "the argument of __builtin_launder shall be a "
@@ -1086,7 +1086,7 @@ semantic_analysis::clear_padding_result(SyntaxRef n, entity_index called,
                           "pointer to an object type",
                           "ext.clang");
     qualified_type pointee = type_table[t.unqualified()].operand;
-    if (type_table[pointee.unqualified()].kind == type_kind::function ||
+    if (type_table[pointee.unqualified()].kind == type::Kind::function ||
         fundamental_of(pointee) == fundamental_type::void_)
         return ill_formed(n,
                           "the argument of __builtin_clear_padding shall be a "
@@ -1161,10 +1161,10 @@ semantic_analysis::align_result(SyntaxRef n, entity_index called,
                    fundamental_type_is_integral(f) &&
                    f != fundamental_type::bool_;
     const struct type &tk = type_table[t.unqualified()];
-    bool pointer = tk.kind == type_kind::pointer;
+    bool pointer = tk.kind == type::Kind::pointer;
     if (pointer) {
-        type_kind ok = type_table[tk.operand.unqualified()].kind;
-        if (ok == type_kind::function)
+        type::Kind ok = type_table[tk.operand.unqualified()].kind;
+        if (ok == type::Kind::function)
             pointer = false;
     }
     if (!integer && !pointer)
@@ -1177,7 +1177,7 @@ semantic_analysis::align_result(SyntaxRef n, entity_index called,
                                      "of an alignment that is no integer");
     constant_value v;
     if (evaluate_value(nodes[1], v) == constness::constant) {
-        if (v.kind != constant_value_kind::integer || !v.integer ||
+        if (v.kind != constant_value::Kind::integer || !v.integer ||
             (v.integer & (v.integer - 1)))
             return not_supported_builtin(n, "ext.clang", called,
                                          "of a constant alignment that is no "
@@ -1214,14 +1214,14 @@ semantic_analysis::vtable_pointer_result(SyntaxRef n, entity_index called,
             "__builtin_get_vtable_pointer of a dependent argument");
     const struct type &tk = type_table[t.unqualified()];
     qualified_type pointee;
-    if (tk.kind == type_kind::pointer || tk.kind == type_kind::array)
+    if (tk.kind == type::Kind::pointer || tk.kind == type::Kind::array)
         pointee = tk.operand;
     else
         return ill_formed(n,
                           "__builtin_get_vtable_pointer requires an argument "
                           "of class pointer type",
                           "ext.clang");
-    if (type_table[pointee.unqualified()].kind != type_kind::class_type)
+    if (type_table[pointee.unqualified()].kind != type::Kind::class_type)
         return ill_formed(n,
                           "__builtin_get_vtable_pointer requires an argument "
                           "of class pointer type",
@@ -1334,7 +1334,7 @@ constness semantic_analysis::evaluate_stdc_bits(constant_evaluation &state,
         constness c = evaluate_node(state, items[i], x[i]);
         if (c != constness::constant)
             return c;
-        if (x[i].kind != constant_value_kind::integer)
+        if (x[i].kind != constant_value::Kind::integer)
             return constness::unknown;
     }
     fundamental_type f = fundamental_of(semantics[items[0]].type);
@@ -1358,7 +1358,7 @@ constness semantic_analysis::evaluate_stdc_bits(constant_evaluation &state,
                               r))
         return constness::unknown;
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     v.integer =
         integer_wrap(tokens.files.behavior, fundamental_of(call.type), r);
     return constness::constant;
@@ -1387,7 +1387,7 @@ constness semantic_analysis::evaluate_align(constant_evaluation &state,
         constness c = evaluate_node(state, items[i], x[i]);
         if (c != constness::constant)
             return c;
-        if (x[i].kind != constant_value_kind::integer)
+        if (x[i].kind != constant_value::Kind::integer)
             return constness::unknown;
     }
     unsigned width = fundamental_type_width(tokens.files.behavior, f);
@@ -1410,7 +1410,7 @@ constness semantic_analysis::evaluate_align(constant_evaluation &state,
                               r))
         return constness::unknown;
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     v.integer =
         integer_wrap(tokens.files.behavior, fundamental_of(call.type), r);
     return constness::constant;
@@ -1487,7 +1487,7 @@ analysis_result semantic_analysis::query_builtin_result(
     constant_value v;
     bool constant = false;
     VTRY(r, evaluate_constant(n, nodes[0], v, constant));
-    if (constant && v.kind == constant_value_kind::integer) {
+    if (constant && v.kind == constant_value::Kind::integer) {
         bool free = false;
         if (!lock_free_decided(v.integer, free))
             return not_supported_builtin(
@@ -1518,11 +1518,11 @@ constness semantic_analysis::evaluate_floating_builtin(
             evaluate_node(state, semantics.items(call.first)[0], argument);
         if (r != constness::constant)
             return r;
-        if (argument.kind != constant_value_kind::floating)
+        if (argument.kind != constant_value::Kind::floating)
             return constness::unknown;
         uint64_t bits = floating_kept(argument.floating);
         v = constant_value();
-        v.kind = constant_value_kind::integer;
+        v.kind = constant_value::Kind::integer;
         if (kind == floating_builtin::is_signaling)
             v.integer = floating_is_signaling_nan(bits);
         else if (bits == UINT64_C(0x7ff0000000000000))
@@ -1535,12 +1535,12 @@ constness semantic_analysis::evaluate_floating_builtin(
     if (call.count) {
         const semantic_node &argument =
             semantics[semantics.items(call.first)[0]];
-        if (argument.kind != semantic_kind::conversion ||
+        if (argument.kind != semantic_node::Kind::conversion ||
             static_cast<conversion_kind>(argument.op) !=
                 conversion_kind::array_to_pointer)
             return constness::unknown;
         const semantic_node &literal = semantics[argument.a];
-        if (literal.kind != semantic_kind::string_literal)
+        if (literal.kind != semantic_node::Kind::string_literal)
             return constness::unknown;
         owned_buffer payload;
         gnu_asm_string_value(tokens, literal.at, payload);
@@ -1557,7 +1557,7 @@ constness semantic_analysis::evaluate_floating_builtin(
         number = floating_value(common::softfloat_nan_storage(bits, 52, 11));
     }
     v = constant_value();
-    v.kind = constant_value_kind::floating;
+    v.kind = constant_value::Kind::floating;
     v.floating = number;
     return constness::constant;
 }
@@ -1584,23 +1584,23 @@ constness semantic_analysis::evaluate_query_builtin(constant_evaluation &state,
     if (which == 1 && c == constness::not_constant && !state.potential &&
         evaluation_read_inactive_member()) {
         v = constant_value();
-        v.kind = constant_value_kind::integer;
+        v.kind = constant_value::Kind::integer;
         v.integer = 0;
         return constness::constant;
     }
     if (c != constness::constant)
         return constness::unknown;
     if (which == 1) {
-        if (x.kind != constant_value_kind::integer &&
-            x.kind != constant_value_kind::floating)
+        if (x.kind != constant_value::Kind::integer &&
+            x.kind != constant_value::Kind::floating)
             return constness::unknown;
         v = constant_value();
-        v.kind = constant_value_kind::integer;
+        v.kind = constant_value::Kind::integer;
         v.integer = 1;
         return constness::constant;
     }
     bool free = false;
-    if (x.kind != constant_value_kind::integer ||
+    if (x.kind != constant_value::Kind::integer ||
         !lock_free_decided(x.integer, free))
         return constness::unknown;
     /* clang folds __c11_atomic_is_lock_free of the sizes that are */
@@ -1611,22 +1611,22 @@ constness semantic_analysis::evaluate_query_builtin(constant_evaluation &state,
         /* nullptr: a constant of type std::nullptr_t, no value of its own
            (evaluate_node does not model it) */
         const semantic_node &pointer = semantics[items[1]];
-        if (pointer.kind == semantic_kind::constant &&
+        if (pointer.kind == semantic_node::Kind::constant &&
             fundamental_of(pointer.type) == fundamental_type::std_nullptr_t) {
-            p.kind = constant_value_kind::pointer;
+            p.kind = constant_value::Kind::pointer;
             c = constness::constant;
         } else {
             c = evaluate_node(state, items[1], p);
         }
         bool null =
-            (p.kind == constant_value_kind::integer && p.integer == 0) ||
-            (p.kind == constant_value_kind::pointer && !p.designator &&
+            (p.kind == constant_value::Kind::integer && p.integer == 0) ||
+            (p.kind == constant_value::Kind::pointer && !p.designator &&
              p.offset == 0);
         if (c != constness::constant || !null)
             return constness::unknown;
     }
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     v.integer = free;
     return constness::constant;
 }
@@ -1661,7 +1661,7 @@ semantic_analysis::bit_count_arguments(SyntaxRef n, entity_index called,
                           "ext.gnu");
     qualified_type first = semantics[nodes[0]].type;
     const struct type &fr = type_table[first.unqualified()];
-    if (fr.kind == type_kind::bit_int) {
+    if (fr.kind == type::Kind::bit_int) {
         if (fr.fundamental != fundamental_type::unsigned_int)
             return ill_formed(n,
                               "1st argument must be a scalar unsigned integer "
@@ -1707,7 +1707,7 @@ constness semantic_analysis::evaluate_bit_count(constant_evaluation &state,
     checked_span<const uint32_t> items = semantics.items(call.first);
     constant_value x;
     constness c = evaluate_node(state, items[0], x);
-    if (c == constness::constant && x.kind != constant_value_kind::integer)
+    if (c == constness::constant && x.kind != constant_value::Kind::integer)
         return constness::unknown;
     if (c != constness::constant)
         return c;
@@ -1718,7 +1718,7 @@ constness semantic_analysis::evaluate_bit_count(constant_evaluation &state,
        fallback */
     if (bits == 0 && which == 5) {
         v = constant_value();
-        v.kind = constant_value_kind::integer;
+        v.kind = constant_value::Kind::integer;
         v.integer = width;
         return constness::constant;
     }
@@ -1736,7 +1736,7 @@ constness semantic_analysis::evaluate_bit_count(constant_evaluation &state,
     if (!vfold_integer(operation, bits, width, &count))
         return constness::not_constant;
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     v.integer = count;
     return constness::constant;
 }
@@ -1751,7 +1751,7 @@ constness semantic_analysis::evaluate_bswap(constant_evaluation &state,
     constness c = evaluate_node(state, semantics.items(call.first)[0], x);
     if (c != constness::constant)
         return c;
-    if (x.kind != constant_value_kind::integer)
+    if (x.kind != constant_value::Kind::integer)
         return constness::unknown;
     fundamental_type f = fundamental_of(call.type);
     unsigned width = fundamental_type_width(tokens.files.behavior, f);
@@ -1763,7 +1763,7 @@ constness semantic_analysis::evaluate_bswap(constant_evaluation &state,
         bits >>= 8;
     }
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     v.integer = integer_wrap(tokens.files.behavior, f, swapped);
     return constness::constant;
 }
@@ -1813,7 +1813,7 @@ analysis_result semantic_analysis::builtin_addressof(SyntaxRef n,
        with a dependent type) */
     if (named.is(syntax_kind::simple_template_id) && !instantiating &&
         !instantiation_depth && !depends_on_template_parameter(m.type) &&
-        type_table[m.type.unqualified()].kind == type_kind::function)
+        type_table[m.type.unqualified()].kind == type::Kind::function)
         return ill_formed(n,
                           "reference to overloaded function could not be "
                           "resolved",
@@ -1872,8 +1872,8 @@ semantic_analysis::x86_generic_call(SyntaxRef n,
     m.category = value_category::prvalue;
     m.evaluation = constness::not_constant;
     m.beyond_integral_constant = true;
-    m.node = expression_node(semantic_kind::vector_shuffle, m, n.first_token(),
-                             operands[0], operands[0], kind);
+    m.node = expression_node(semantic_node::Kind::vector_shuffle, m,
+                             n.first_token(), operands[0], operands[0], kind);
     semantics.set_list(m.node, {operands.data(), operands.size()});
     return analysis_result::well_formed;
 }
@@ -2035,9 +2035,9 @@ analysis_result semantic_analysis::builtin_shufflevector(SyntaxRef n,
         m.category = value_category::prvalue;
         m.evaluation = constness::not_constant;
         m.beyond_integral_constant = true;
-        m.node =
-            expression_node(semantic_kind::vector_shuffle, m, n.first_token(),
-                            a.node, a.node, static_cast<uint8_t>(kind));
+        m.node = expression_node(semantic_node::Kind::vector_shuffle, m,
+                                 n.first_token(), a.node, a.node,
+                                 static_cast<uint8_t>(kind));
         return analysis_result::well_formed;
     }
     if (kind == 8) {
@@ -2065,9 +2065,9 @@ analysis_result semantic_analysis::builtin_shufflevector(SyntaxRef n,
         m.category = value_category::prvalue;
         m.evaluation = constness::not_constant;
         m.beyond_integral_constant = true;
-        m.node =
-            expression_node(semantic_kind::vector_shuffle, m, n.first_token(),
-                            a.node, a.node, static_cast<uint8_t>(kind));
+        m.node = expression_node(semantic_node::Kind::vector_shuffle, m,
+                                 n.first_token(), a.node, a.node,
+                                 static_cast<uint8_t>(kind));
         return analysis_result::well_formed;
     }
     if (kind >= 6)
@@ -2097,9 +2097,9 @@ analysis_result semantic_analysis::builtin_shufflevector(SyntaxRef n,
         m.category = value_category::prvalue;
         m.evaluation = constness::not_constant;
         m.beyond_integral_constant = true;
-        m.node =
-            expression_node(semantic_kind::vector_shuffle, m, n.first_token(),
-                            a.node, b.node, static_cast<uint8_t>(kind));
+        m.node = expression_node(semantic_node::Kind::vector_shuffle, m,
+                                 n.first_token(), a.node, b.node,
+                                 static_cast<uint8_t>(kind));
         return analysis_result::well_formed;
     }
     if (!is_vector_kind(vector.kind) ||
@@ -2125,9 +2125,9 @@ analysis_result semantic_analysis::builtin_shufflevector(SyntaxRef n,
         m.category = value_category::prvalue;
         m.evaluation = constness::not_constant;
         m.beyond_integral_constant = true;
-        m.node =
-            expression_node(semantic_kind::vector_shuffle, m, n.first_token(),
-                            a.node, b.node, static_cast<uint8_t>(kind));
+        m.node = expression_node(semantic_node::Kind::vector_shuffle, m,
+                                 n.first_token(), a.node, b.node,
+                                 static_cast<uint8_t>(kind));
         return analysis_result::well_formed;
     }
     for (size_t i = 2; i < clauses.size(); i++) {
@@ -2167,8 +2167,8 @@ analysis_result semantic_analysis::builtin_shufflevector(SyntaxRef n,
     m.category = value_category::prvalue;
     m.evaluation = constness::not_constant;
     m.beyond_integral_constant = true;
-    m.node = expression_node(semantic_kind::vector_shuffle, m, n.first_token(),
-                             a.node, b.node);
+    m.node = expression_node(semantic_node::Kind::vector_shuffle, m,
+                             n.first_token(), a.node, b.node);
     semantics.set_list(m.node, {indices.data(), indices.size()});
     return analysis_result::well_formed;
 }
@@ -2244,7 +2244,7 @@ analysis_result semantic_analysis::builtin_complex(SyntaxRef n,
             im.evaluation == constness::not_constant)
             m.evaluation = constness::not_constant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(semantic_kind::complex_value, m,
+        m.node = expression_node(semantic_node::Kind::complex_value, m,
                                  n.first_token(), re.node, im.node);
         return analysis_result::well_formed;
     }
@@ -2255,7 +2255,7 @@ analysis_result semantic_analysis::builtin_complex(SyntaxRef n,
     VTRY(r1, expression(clauses[0], arg));
     VTRY(r2, operand_value(n, arg));
     const struct type at = type_table[arg.type.unqualified()];
-    if (at.kind != type_kind::complex)
+    if (at.kind != type::Kind::complex)
         return not_supported_because(
             n, "ext.gnu",
             "a complex part builtin on an operand that is not complex");
@@ -2267,8 +2267,9 @@ analysis_result semantic_analysis::builtin_complex(SyntaxRef n,
     m.category = value_category::prvalue;
     m.evaluation = arg.evaluation;
     m.beyond_integral_constant = true;
-    m.node = expression_node(semantic_kind::complex_part, m, n.first_token(),
-                             arg.node, 0, static_cast<uint8_t>(kind - 2));
+    m.node =
+        expression_node(semantic_node::Kind::complex_part, m, n.first_token(),
+                        arg.node, 0, static_cast<uint8_t>(kind - 2));
     return analysis_result::well_formed;
 }
 
@@ -2282,7 +2283,7 @@ analysis_result semantic_analysis::builtin_complex(SyntaxRef n,
 bool semantic_analysis::cxx_library_builtin(entity_index f) const
 {
     const entity &x = entity_table[f];
-    if (x.kind != entity_kind::function || !x.instantiation)
+    if (x.kind != entity::Kind::function || !x.instantiation)
         return false;
     entity_index t = specialized_template(f);
     /* (std itself or an inline namespace of it, libc++'s std::__1) */
@@ -2292,16 +2293,16 @@ bool semantic_analysis::cxx_library_builtin(entity_index f) const
     if (!std_namespace(around))
         return false;
     const struct type &shape = type_table[x.type.unqualified()];
-    if (shape.kind != type_kind::function || shape.parameter_count != 1)
+    if (shape.kind != type::Kind::function || shape.parameter_count != 1)
         return false;
     /* std::forward<T &>(an rvalue), the overload of an rvalue reference
        parameter for an lvalue reference: clang calls the function (whose
        definition [forward]/3 has diagnose it) */
     if (named(t, "forward") &&
         type_table[shape.operand.unqualified()].kind ==
-            type_kind::lvalue_reference &&
+            type::Kind::lvalue_reference &&
         type_table[type_table.parameters(x.type.unqualified())[0].unqualified()]
-                .kind == type_kind::rvalue_reference)
+                .kind == type::Kind::rvalue_reference)
         return false;
     static const char *const names[] = {
         "move",     "move_if_noexcept", "forward",    "forward_like",

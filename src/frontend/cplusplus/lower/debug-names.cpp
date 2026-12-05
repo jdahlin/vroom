@@ -12,7 +12,7 @@ void c_lowering::debug_scope(entity_index e, common::Buffer *out) const
 {
     entity_index around = analysis.entity_table[e].enclosing;
     while (around &&
-           analysis.entity_table[around].kind != entity_kind::namespace_entity)
+           analysis.entity_table[around].kind != entity::Kind::namespace_entity)
         around = analysis.entity_table[around].enclosing;
     if (!around)
         return;
@@ -35,7 +35,7 @@ void c_lowering::debug_class_name(entity_index e, common::Buffer *out)
 {
     const entity x = analysis.entity_table[e];
     if (x.enclosing &&
-        analysis.entity_table[x.enclosing].kind == entity_kind::class_type) {
+        analysis.entity_table[x.enclosing].kind == entity::Kind::class_type) {
         debug_class_name(x.enclosing, out);
         common::buffer_string_append(out, "::");
     }
@@ -82,7 +82,7 @@ void c_lowering::debug_value_name(qualified_type t, uint64_t value,
 {
     char text[24];
     const struct type &r = record(t);
-    if (r.kind == type_kind::fundamental &&
+    if (r.kind == type::Kind::fundamental &&
         r.fundamental == fundamental_type::bool_) {
         const char *word = "false";
         if (value)
@@ -104,11 +104,11 @@ void c_lowering::debug_type_name(qualified_type t, common::Buffer *out)
     if (t.cv().has(cv_volatile))
         common::buffer_string_append(out, "volatile ");
     switch (r.kind) {
-    case type_kind::fundamental:
+    case type::Kind::fundamental:
         common::buffer_string_append(out, fundamental_type_name(r.fundamental));
         break;
-    case type_kind::class_type:
-    case type_kind::enumeration: {
+    case type::Kind::class_type:
+    case type::Kind::enumeration: {
         owned_buffer scope;
         debug_scope(r.entity, scope.get());
         if (scope.size()) {
@@ -118,15 +118,15 @@ void c_lowering::debug_type_name(qualified_type t, common::Buffer *out)
         debug_class_name(r.entity, out);
         break;
     }
-    case type_kind::pointer:
+    case type::Kind::pointer:
         debug_type_name(r.operand, out);
         common::buffer_string_append(out, " *");
         break;
-    case type_kind::lvalue_reference:
+    case type::Kind::lvalue_reference:
         debug_type_name(r.operand, out);
         common::buffer_string_append(out, " &");
         break;
-    case type_kind::rvalue_reference:
+    case type::Kind::rvalue_reference:
         debug_type_name(r.operand, out);
         common::buffer_string_append(out, " &&");
         break;
@@ -147,8 +147,8 @@ void c_lowering::gather_enumerators()
     for (uint32_t i = static_cast<uint32_t>(analysis.entity_table.size());
          i-- > 1;) {
         const entity &y = analysis.entity_table[entity_index(i)];
-        if (y.kind != entity_kind::enumerator ||
-            record(y.type).kind != type_kind::enumeration)
+        if (y.kind != entity::Kind::enumerator ||
+            record(y.type).kind != type::Kind::enumeration)
             continue;
         entity_index of = record(y.type).entity;
         next_enumerator[entity_index(i)] = first_enumerator[of];
@@ -194,21 +194,21 @@ cc::ast_qualified_type c_lowering::debug_type(qualified_type t, token_index at)
     const struct type r = record(t);
     cc::ast_qualified_type made = 0;
     switch (r.kind) {
-    case type_kind::enumeration: {
+    case type::Kind::enumeration: {
         auto enumeration = analysis.enumeration_of(t);
         if (!enumeration)
             return 0;
         made = debug_enum_type(enumeration.value(), at);
         break;
     }
-    case type_kind::pointer:
-    case type_kind::lvalue_reference:
-    case type_kind::rvalue_reference:
+    case type::Kind::pointer:
+    case type::Kind::lvalue_reference:
+    case type::Kind::rvalue_reference:
         made = debug_type(r.operand, at);
         if (made)
             made = cc::ast_builder_type_pointer(c, made);
         break;
-    case type_kind::array:
+    case type::Kind::array:
         made = debug_type(r.operand, at);
         if (made)
             made = cc::ast_builder_type_array(c, made, r.bound, r.bound_known);

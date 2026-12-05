@@ -23,13 +23,14 @@ semantic_tree::semantic_tree()
     list_rest.append(0);
 }
 
-const char *semantic_kind_name(semantic_kind kind)
+const char *semantic_kind_name(semantic_node::Kind kind)
 {
-    static constexpr auto names = enum_table<semantic_kind, const char *>({
+    static constexpr auto names =
+        enum_table<semantic_node::Kind, const char *>({
 #define SEMANTIC_KIND(name) #name,
 #include "semantic-kinds.inc"
 #undef SEMANTIC_KIND
-    });
+        });
     return names[kind];
 }
 
@@ -53,10 +54,10 @@ uint32_t semantic_tree::list(checked_span<const uint32_t> items)
 
 void semantic_analysis::require_destructor_definition(qualified_type type)
 {
-    while (type_table[type.unqualified()].kind == type_kind::array)
+    while (type_table[type.unqualified()].kind == type::Kind::array)
         type = type_table[type.unqualified()].operand;
     const auto &object = type_table[type.unqualified()];
-    if (object.kind != type_kind::class_type)
+    if (object.kind != type::Kind::class_type)
         return;
     entity_index destructor = entity_table[object.entity].details().destructor;
     if (destructor) {
@@ -118,7 +119,8 @@ void semantic_analysis::default_argument_used(uint32_t node)
                    template specialization's definition.  Constructors'
                    only: the list also has functions named in operands not
                    evaluated (std::declval, whose definition is ill-formed) */
-                if (entity_table[f].special == special_member::constructor &&
+                if (entity_table[f].special ==
+                        entity::SpecialMember::constructor &&
                     need_specialization_definition(current_declaration, f) !=
                         analysis_result::well_formed)
                     return;
@@ -127,7 +129,8 @@ void semantic_analysis::default_argument_used(uint32_t node)
                    its definition wanted at the end of the translation unit,
                    as a needed member's; without it the call named a weak
                    undefined symbol, 0 at run time */
-                if (entity_table[f].special != special_member::constructor &&
+                if (entity_table[f].special !=
+                        entity::SpecialMember::constructor &&
                     entity_table[f].instantiation) {
                     uint32_t idx = entity_table[f].instantiation.index();
                     instantiation_record &rec = instantiations.at_index(idx);
@@ -149,7 +152,7 @@ bool semantic_analysis::virtual_table_needed(entity_index c) const
     /* [temp.explicit]/10 [impl.clang]: an explicit instantiation definition
        of the class emits the table whatever its constructors do */
     if (entity_table[c].details().explicitly_instantiated ==
-        instantiation_kind::definition)
+        entity_details::InstantiationKind::definition)
         return true;
     for (entity_index k : constructors_of(c)) {
         const entity &x = entity_table[k];
@@ -183,7 +186,7 @@ bool semantic_analysis::pass_deferred_needs()
     return passed;
 }
 
-uint32_t semantic_analysis::expression_node(semantic_kind kind,
+uint32_t semantic_analysis::expression_node(semantic_node::Kind kind,
                                             const expression_meaning &m,
                                             token_index at, uint32_t a,
                                             uint32_t b, uint8_t op)
@@ -196,25 +199,26 @@ uint32_t semantic_analysis::expression_node(semantic_kind kind,
            is (an implicit member's call of a member is no such call).  A default constructor deleted
            for these arguments in an overload no call chose: LLVM's
            df_iterator<..., true>::end(const GraphT &)) */
-        if ((kind == semantic_kind::entity ||
-             kind == semantic_kind::member_pointer) &&
+        if ((kind == semantic_node::Kind::entity ||
+             kind == semantic_node::Kind::member_pointer) &&
             a &&
-            entity_table[entity_index_in(a)].kind == entity_kind::function &&
-            !(kind == semantic_kind::entity &&
+            entity_table[entity_index_in(a)].kind == entity::Kind::function &&
+            !(kind == semantic_node::Kind::entity &&
               !entity_table[entity_index_in(a)].nonstatic_member &&
               entity_table[entity_index_in(a)].details().next_overload))
             function = entity_index_in(a);
-        else if (kind == semantic_kind::construct ||
-                 kind == semantic_kind::destroy)
+        else if (kind == semantic_node::Kind::construct ||
+                 kind == semantic_node::Kind::destroy)
             function = entity_index_in(b);
         /* ([basic.def.odr]/4: an overload set named before overload
            resolution is no use of its first function; the call's node
            of the one chosen is) */
-        else if (kind == semantic_kind::bound_member_function && b &&
+        else if (kind == semantic_node::Kind::bound_member_function && b &&
                  !entity_table[entity_index_in(b)].details().next_overload)
             function = entity_index_in(b);
-        else if ((kind == semantic_kind::entity) && a &&
-                 entity_table[entity_index_in(a)].kind == entity_kind::variable)
+        else if ((kind == semantic_node::Kind::entity) && a &&
+                 entity_table[entity_index_in(a)].kind ==
+                     entity::Kind::variable)
             function = entity_index_in(a);
         if (function) {
             if (!instantiation_depth &&
@@ -228,33 +232,35 @@ uint32_t semantic_analysis::expression_node(semantic_kind kind,
            new-expression makes is not destroyed by it: no use of its
            destructor */
         if (m.category == value_category::prvalue &&
-            !(kind == semantic_kind::construct && a && a == new_object_made))
+            !(kind == semantic_node::Kind::construct && a &&
+              a == new_object_made))
             require_destructor_definition(m.type);
     } else if (default_argument_unevaluated &&
                unevaluated == default_argument_unevaluated &&
                substituting == default_argument_substituting) {
         /* (a default argument's: needed by the call that uses it) */
         entity_index function = 0;
-        if ((kind == semantic_kind::entity ||
-             kind == semantic_kind::member_pointer) &&
-            a && entity_table[entity_index_in(a)].kind == entity_kind::function)
+        if ((kind == semantic_node::Kind::entity ||
+             kind == semantic_node::Kind::member_pointer) &&
+            a &&
+            entity_table[entity_index_in(a)].kind == entity::Kind::function)
             function = entity_index_in(a);
-        else if (kind == semantic_kind::construct ||
-                 kind == semantic_kind::destroy ||
-                 kind == semantic_kind::bound_member_function)
+        else if (kind == semantic_node::Kind::construct ||
+                 kind == semantic_node::Kind::destroy ||
+                 kind == semantic_node::Kind::bound_member_function)
             function = entity_index_in(b);
         if (function)
             default_argument_needed.append(function);
         if (m.category == value_category::prvalue) {
             qualified_type object = m.type;
-            while (type_table[object.unqualified()].kind == type_kind::array)
+            while (type_table[object.unqualified()].kind == type::Kind::array)
                 object = type_table[object.unqualified()].operand;
             /* [expr.call]/7: a prvalue's type is complete (its class
                instantiated, its destructor declared) */
-            if (type_table[object.unqualified()].kind == type_kind::class_type)
+            if (type_table[object.unqualified()].kind == type::Kind::class_type)
                 require_complete(object);
             const struct type &record = type_table[object.unqualified()];
-            if (record.kind == type_kind::class_type &&
+            if (record.kind == type::Kind::class_type &&
                 entity_table[record.entity].details().destructor)
                 default_argument_needed.append(
                     entity_table[record.entity].details().destructor);
@@ -280,15 +286,16 @@ void semantic_analysis::converted(expression_meaning &m, conversion_kind kind)
         m.bit_field_width = 0;
     if (!m.node)
         return;
-    m.node = expression_node(semantic_kind::conversion, m, semantics[m.node].at,
-                             m.node, 0, static_cast<uint8_t>(kind));
+    m.node = expression_node(semantic_node::Kind::conversion, m,
+                             semantics[m.node].at, m.node, 0,
+                             static_cast<uint8_t>(kind));
 }
 
-uint32_t semantic_analysis::statement_node(semantic_kind kind, token_index at,
-                                           uint32_t a, uint32_t b, uint32_t c,
-                                           uint32_t d)
+uint32_t semantic_analysis::statement_node(semantic_node::Kind kind,
+                                           token_index at, uint32_t a,
+                                           uint32_t b, uint32_t c, uint32_t d)
 {
-    if (kind == semantic_kind::declaration_statement)
+    if (kind == semantic_node::Kind::declaration_statement)
         require_destructor_definition(entity_table[entity_index_in(a)].type);
     semantic_node n;
     n.kind = kind;

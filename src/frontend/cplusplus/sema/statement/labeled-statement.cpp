@@ -79,8 +79,8 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
             }
         uint32_t labelled = 0;
         analysis_result r = statement(last, labelled);
-        built =
-            statement_node(semantic_kind::identifier_label, first, labelled);
+        built = statement_node(semantic_node::Kind::identifier_label, first,
+                               labelled);
         semantics[built].value = tokens.identifier(first);
         return r;
     }
@@ -103,7 +103,7 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
         return worse(result, statement(last, ignored));
     }
     size_t innermost = function_state.switches.size() - 1;
-    semantic_kind kind = semantic_kind::default_label;
+    semantic_node::Kind kind = semantic_node::Kind::default_label;
     uint64_t lo = 0, hi = 0;
     bool is_range = false;
     if (k == standard_keyword::default_) {
@@ -130,7 +130,7 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
                                          "a case label of unexpected shape");
         }
         result = case_label(n, m[1], high, innermost, lo, hi);
-        kind = semantic_kind::case_label;
+        kind = semantic_node::Kind::case_label;
     }
     if (result != analysis_result::ill_formed &&
         jump_bypasses(function_state.switches[innermost].point, here))
@@ -169,7 +169,7 @@ analysis_result semantic_analysis::case_value(SyntaxRef n, SyntaxElement value,
     const char *rule = "the constant-expression shall be a converted "
                        "constant expression of the adjusted type of the "
                        "switch condition";
-    if (type_table[m.type.unqualified()].kind == type_kind::class_type) {
+    if (type_table[m.type.unqualified()].kind == type::Kind::class_type) {
         /* [expr.const]/10: the conversion sequence may be user-defined, a
            conversion function to the condition's type */
         qualified_type to = function_state.switches[innermost].enumeration;

@@ -29,16 +29,16 @@ bool semantic_analysis::passes_binary128(SyntaxElement e,
     if (!m.node || m.category != value_category::lvalue)
         return false;
     const semantic_node &n = semantics[m.node];
-    return (n.kind == semantic_kind::entity && n.a) ||
-           (n.kind == semantic_kind::member && n.b);
+    return (n.kind == semantic_node::Kind::entity && n.a) ||
+           (n.kind == semantic_node::Kind::member && n.b);
 }
 
 /* [ext:gnu_float128], [ext:gnu_complex] */
 bool semantic_analysis::binary128_or_complex(qualified_type t) const
 {
     const struct type record = type_table[t.unqualified()];
-    return record.kind == type_kind::complex ||
-           (record.kind == type_kind::fundamental &&
+    return record.kind == type::Kind::complex ||
+           (record.kind == type::Kind::fundamental &&
             record.fundamental == fundamental_type::float128);
 }
 
@@ -52,7 +52,7 @@ bool semantic_analysis::binary128_conversion(qualified_type from,
     if (from.unqualified() == to.unqualified())
         return false;
     auto complex = [&](qualified_type t) {
-        return type_table[t.unqualified()].kind == type_kind::complex;
+        return type_table[t.unqualified()].kind == type::Kind::complex;
     };
     if (complex(from) || complex(to))
         return true;
@@ -66,8 +66,8 @@ bool semantic_analysis::binary128_conversion(qualified_type from,
     /* (an arithmetic type, an enumeration or bool: the standard
        conversions; a class, a pointer: not analysed) */
     if (float128 && (!is_arithmetic(from) || !is_arithmetic(to)))
-        return type_table[from.unqualified()].kind != type_kind::enumeration &&
-               type_table[to.unqualified()].kind != type_kind::enumeration;
+        return type_table[from.unqualified()].kind != type::Kind::enumeration &&
+               type_table[to.unqualified()].kind != type::Kind::enumeration;
     return false;
 }
 
@@ -112,21 +112,21 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
     atomic_object_operand = false;
     /* [ext:clang_atomic], [ext:clang_bit_int] the operations on an atomic
        object or a _BitInt are not analysed yet */
-    type_kind k = type_table[m.type.unqualified()].kind;
+    type::Kind k = type_table[m.type.unqualified()].kind;
     (void)passes;
     /* [ext:gnu_float128] binary128 arithmetic is analysed, its values are
        not kept (a double does not hold them): no __float128 constant */
-    if (k == type_kind::fundamental &&
+    if (k == type::Kind::fundamental &&
         type_table[m.type.unqualified()].fundamental ==
             fundamental_type::float128 &&
         m.evaluation == constness::constant)
         m.evaluation = constness::unknown;
-    if ((k == type_kind::atomic &&
+    if ((k == type::Kind::atomic &&
          (m.category == value_category::prvalue ||
           (!atomic_value_type(m.type) && !atomic_class_value_type(m.type)))) ||
-        (k == type_kind::bit_int &&
+        (k == type::Kind::bit_int &&
          type_table[m.type.unqualified()].bound > 64) ||
-        (k == type_kind::ext_vector &&
+        (k == type::Kind::ext_vector &&
          (type_table[m.type.unqualified()].bound &
           (type_table[m.type.unqualified()].bound - 1)))) {
         if (e.is_token())
@@ -142,7 +142,8 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
        expression is adjusted to T prior to any further analysis." */
     const struct type record = type_table[m.type.unqualified()];
     if (m.category == value_category::prvalue &&
-        record.kind != type_kind::class_type && record.kind != type_kind::array)
+        record.kind != type::Kind::class_type &&
+        record.kind != type::Kind::array)
         m.type = qualified_type::make(m.type.unqualified(), cv_none);
     if (m.node)
         semantics[m.node].type = m.type;
@@ -164,7 +165,7 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
        so after the declaration the name may have another type */
     if (e.is_identifier()) {
         const struct type &named = type_table[m.type.unqualified()];
-        if (named.kind == type_kind::array && !named.bound_known)
+        if (named.kind == type::Kind::array && !named.bound_known)
             x.placeable = false;
     }
     note_expression_of(x.meaning.node);
@@ -176,9 +177,9 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
        version), with one atomic load; the lvalue an assignment or a prefix
        ++ or -- results in ([expr.ass]/1) is read only where its value is
        used (operand_value), not where it is discarded */
-    if (k == type_kind::atomic && !atomic_object && m.node &&
-        semantics[m.node].kind != semantic_kind::assignment &&
-        semantics[m.node].kind != semantic_kind::increment) {
+    if (k == type::Kind::atomic && !atomic_object && m.node &&
+        semantics[m.node].kind != semantic_node::Kind::assignment &&
+        semantics[m.node].kind != semantic_node::Kind::increment) {
         SyntaxRef at = current_declaration;
         if (!e.is_token())
             at = e.index();
@@ -205,9 +206,9 @@ analysis_result semantic_analysis::expression_kind(SyntaxElement e,
             /* the value of a literal analysis does not evaluate (a long
                double's) is the token's */
             analysis_result r = literal(e.token(), m);
-            semantic_kind kind = semantic_kind::constant;
+            semantic_node::Kind kind = semantic_node::Kind::constant;
             if (t.literal == literal_kind::string_literal)
-                kind = semantic_kind::string_literal;
+                kind = semantic_node::Kind::string_literal;
             if (r == analysis_result::well_formed)
                 m.node = expression_node(kind, m, e.token());
             return r;
@@ -324,7 +325,7 @@ semantic_analysis::implicit_conversion_function(SyntaxElement e,
     qualified_type target;
     VTRY(r, conversion_type(e.index(), target));
     VTRY(t, this_object(e.first_token(), m));
-    if (type_table[m.type.unqualified()].kind != type_kind::class_type)
+    if (type_table[m.type.unqualified()].kind != type::Kind::class_type)
         return not_supported_because(
             e, "class.conv.fct",
             "a conversion function named on an object of no class type");

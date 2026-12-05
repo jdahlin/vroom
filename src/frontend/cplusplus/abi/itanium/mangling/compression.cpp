@@ -15,7 +15,7 @@ bool itanium_mangler::is_std_class_of_char(qualified_type t, const char *name,
                                            size_t n) const
 {
     const struct type &r = record(t);
-    if (t.cv() || r.kind != type_kind::class_type)
+    if (t.cv() || r.kind != type::Kind::class_type)
         return false;
     entity_index c = r.entity;
     const entity &x = analysis.entity_table[c];
@@ -30,7 +30,7 @@ bool itanium_mangler::is_std_class_of_char(qualified_type t, const char *name,
         return false;
     qualified_type a = analysis.specialization_argument(c, 0);
     const struct type &ar = record(a);
-    return !a.cv() && ar.kind == type_kind::fundamental &&
+    return !a.cv() && ar.kind == type::Kind::fundamental &&
            ar.fundamental == fundamental_type::char_;
 }
 
@@ -64,7 +64,7 @@ terminal itanium_mangler::std_substitution(entity_index c) const
                 return terminal::E_end;
         qualified_type first = analysis.specialization_argument(c, 0);
         const struct type &fr = record(first);
-        if (first.cv() || fr.kind != type_kind::fundamental ||
+        if (first.cv() || fr.kind != type::Kind::fundamental ||
             fr.fundamental != fundamental_type::char_ ||
             !is_std_class_of_char(analysis.specialization_argument(c, 1),
                                   "char_traits", 11) ||
@@ -96,7 +96,7 @@ bool itanium_mangler::substitution(qualified_type t, entity_index member_class)
             ((!enc.candidate_at(i).expansion &&
               same_candidate(enc.candidate_at(i).type, t)) ||
              (enc.candidate_at(i).expansion && !t.cv() &&
-              record(t).kind == type_kind::pack_expansion &&
+              record(t).kind == type::Kind::pack_expansion &&
               same_candidate(enc.candidate_at(i).type, record(t).operand)))) {
             enc.substitution(i);
             return true;
@@ -119,7 +119,7 @@ bool itanium_mangler::same_candidate(qualified_type a, qualified_type b) const
         if (a.cv() != b.cv() || x.kind != y.kind)
             return false;
         switch (x.kind) {
-        case type_kind::template_parameter:
+        case type::Kind::template_parameter:
             /* (the stand-in for a substituted pack is at no position) */
             if (a.unqualified() == analysis.substituted_pack_type ||
                 b.unqualified() == analysis.substituted_pack_type)
@@ -131,10 +131,10 @@ bool itanium_mangler::same_candidate(qualified_type a, qualified_type b) const
                        analysis.entity_table[y.entity].value &&
                    analysis.template_parameter_pack(x.entity) ==
                        analysis.template_parameter_pack(y.entity);
-        case type_kind::pointer:
-        case type_kind::lvalue_reference:
-        case type_kind::rvalue_reference:
-        case type_kind::pack_expansion:
+        case type::Kind::pointer:
+        case type::Kind::lvalue_reference:
+        case type::Kind::rvalue_reference:
+        case type::Kind::pack_expansion:
             a = x.operand;
             b = y.operand;
             continue;

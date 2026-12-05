@@ -341,13 +341,13 @@ bool semantic_analysis::member_class_specialization(SyntaxRef n,
         return true;
     }
     entity_index member = entity_table.find(ns.entity, tokens.identifier(id));
-    if (!member || entity_table[member].kind != entity_kind::class_type ||
+    if (!member || entity_table[member].kind != entity::Kind::class_type ||
         entity_table[member].defined || entity_table[member].instantiation)
         return false;
     /* [temp.explicit]/10: not a member an explicit instantiation of the
        enclosing specialization instantiates */
     entity_table[member].set(&entity_details::explicitly_instantiated,
-                             instantiation_kind::specialization);
+                             entity_details::InstantiationKind::specialization);
     if (!defines) {
         result = analysis_result::well_formed;
         return true;
@@ -419,7 +419,7 @@ bool semantic_analysis::member_enumeration_specialization(
         return true;
     }
     entity_index member = entity_table.find(ns.entity, tokens.identifier(id));
-    if (!member || entity_table[member].kind != entity_kind::enumeration)
+    if (!member || entity_table[member].kind != entity::Kind::enumeration)
         return false;
     if (entity_table[member].defined) {
         result = ill_formed_at_token(
@@ -474,7 +474,7 @@ analysis_result semantic_analysis::class_specialization_definition(
        template is declared in the member's class (member_template_declaration
        leaves defining_class clear); [temp.expl.spec]'s are not analysed
        there ([temp.expl.spec]/2) */
-    bool member = entity_table[outer].kind == entity_kind::class_type;
+    bool member = entity_table[outer].kind == entity::Kind::class_type;
     if ((!is_namespace(outer) && !(member && !parameters.empty())) ||
         defining_class)
         return not_supported_because(
@@ -648,8 +648,8 @@ analysis_result semantic_analysis::class_specialization_definition(
                 entity_table[template_parameter_entities[first + i]];
             const entity &theirs = entity_table
                 [template_parameter_entities[primary.first_parameter + i]];
-            if (mine.kind == entity_kind::none &&
-                theirs.kind == entity_kind::none &&
+            if (mine.kind == entity::Kind::none &&
+                theirs.kind == entity::Kind::none &&
                 contains_placeholder(mine.type) &&
                 contains_placeholder(theirs.type) &&
                 !(mine.type == theirs.type)) {
@@ -691,7 +691,7 @@ analysis_result semantic_analysis::class_specialization_definition(
         if (const instantiation_record &r2 =
                 instantiations[instantiation_ref::from_number(i2)];
             r2.template_entity == primary.entity && r2.specialization &&
-            entity_table[r2.specialization].kind == entity_kind::class_type &&
+            entity_table[r2.specialization].kind == entity::Kind::class_type &&
             (entity_table[r2.specialization].defined || r2.defining) &&
             !(r2.pattern &&
               !function_templates[template_ref::from_number(r2.pattern)]
@@ -884,7 +884,7 @@ analysis_result semantic_analysis::substitute_specialization(
             written[1].is(syntax_kind::simple_template_id))
             id = written[1].index();
     }
-    entity_index scope = entity_table.make(entity_kind::block_scope, 0,
+    entity_index scope = entity_table.make(entity::Kind::block_scope, 0,
                                            entity_table[s.entity].enclosing);
     for (uint32_t i = 0; i < s.parameter_count; i++)
         bind_template_argument(
@@ -921,12 +921,12 @@ bool semantic_analysis::pack_expansion_not_last(qualified_type t,
     if (depth > 8)
         return false;
     const struct type &r = type_table[t.unqualified()];
-    if (r.kind == type_kind::function) {
+    if (r.kind == type::Kind::function) {
         checked_span<const qualified_type> list =
             type_table.parameters(t.unqualified());
         for (uint32_t i = 0; i < r.parameter_count; i++) {
             if (type_table[list[i].unqualified()].kind ==
-                    type_kind::pack_expansion &&
+                    type::Kind::pack_expansion &&
                 i + 1 != r.parameter_count)
                 return true;
             if (pack_expansion_not_last(list[i], depth + 1))
@@ -934,9 +934,9 @@ bool semantic_analysis::pack_expansion_not_last(qualified_type t,
         }
         return pack_expansion_not_last(r.operand, depth + 1);
     }
-    if (r.kind == type_kind::pack_expansion)
+    if (r.kind == type::Kind::pack_expansion)
         return pack_expansion_not_last(r.operand, depth + 1);
-    if (r.kind == type_kind::dependent &&
+    if (r.kind == type::Kind::dependent &&
         entity_table[r.entity].instantiation) {
         uint32_t count = specialization_argument_count(r.entity);
         for (uint32_t i = 0; i < count; i++) {
@@ -976,7 +976,7 @@ bool semantic_analysis::deduce_argument(const template_argument &x,
        parameter's name (is_integral<T>::value) is a non-deduced context:
        the match is the one of the substituted arguments
        (substitute_specialization) */
-    if (entity_table[x.template_entity].kind == entity_kind::dependent_value)
+    if (entity_table[x.template_entity].kind == entity::Kind::dependent_value)
         return true;
     /* [temp.deduct.type]/13 (the type of a non-type parameter declared
        with a dependent type, R (*F)(A...)): the parameters of that type
@@ -1005,7 +1005,7 @@ bool semantic_analysis::placeholder_type_deduces(qualified_type x,
         return true;
     auto depth = [&](qualified_type t) {
         uint32_t levels = 0;
-        while (type_table[t.unqualified()].kind == type_kind::pointer) {
+        while (type_table[t.unqualified()].kind == type::Kind::pointer) {
             t = type_table[t.unqualified()].operand;
             levels++;
         }

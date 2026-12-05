@@ -27,12 +27,12 @@ bool c_lowering::tables_elsewhere(entity_index k) const
     if (class_internal(k))
         return false;
     for (entity_index e = k;
-         e && analysis.entity_table[e].kind == entity_kind::class_type;
+         e && analysis.entity_table[e].kind == entity::Kind::class_type;
          e = analysis.entity_table[e].enclosing) {
-        instantiation_kind kind =
+        entity_details::InstantiationKind kind =
             analysis.entity_table[e].details().explicitly_instantiated;
-        if (kind != instantiation_kind::none)
-            return kind == instantiation_kind::declaration;
+        if (kind != entity_details::InstantiationKind::none)
+            return kind == entity_details::InstantiationKind::declaration;
     }
     return false;
 }
@@ -651,8 +651,8 @@ bool c_lowering::table_definition(const table_spec &t, uint32_t s,
                entries, the complete object destructor (the variant its
                calls use: D2 for an inline one, as clang) and the deleting
                one; [abi:pure-virtual]: a pure virtual function's slot */
-            bool destructor =
-                analysis.entity_table[f].special == special_member::destructor;
+            bool destructor = analysis.entity_table[f].special ==
+                              entity::SpecialMember::destructor;
             bool deleting =
                 destructor && i && analysis.vtable_slots[slot - 1] == f;
             cc::ast_qualified_type ft = entity_type(f, at);

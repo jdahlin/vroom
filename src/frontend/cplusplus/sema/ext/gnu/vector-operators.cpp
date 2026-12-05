@@ -150,7 +150,7 @@ analysis_result semantic_analysis::vector_against_zero(
         type_table.fundamental(fundamental_type::int_), cv_none);
     zero.category = value_category::prvalue;
     zero.evaluation = constness::constant;
-    zero.node = expression_node(semantic_kind::constant, zero, at);
+    zero.node = expression_node(semantic_node::Kind::constant, zero, at);
     return vector_binary(n, at, op, v, zero, m);
 }
 
@@ -230,7 +230,7 @@ analysis_result semantic_analysis::vector_binary(SyntaxRef n, token_index at,
             return not_supported_because(
                 n, "ext.gnu",
                 "a binary operator on vectors of different types");
-        if (type_table[right.type.unqualified()].kind == type_kind::ext_vector)
+        if (type_table[right.type.unqualified()].kind == type::Kind::ext_vector)
             vector = qualified_type::make(right.type.unqualified(), cv_none);
     }
     const struct type record = type_table[vector.unqualified()];
@@ -251,7 +251,7 @@ analysis_result semantic_analysis::vector_binary(SyntaxRef n, token_index at,
         bool fits = true;
         /* [ext:clang_ext_vector_type] clang converts any integer that is
            no constant to an extended vector's integer element, truncated */
-        bool truncated = record.kind == type_kind::ext_vector &&
+        bool truncated = record.kind == type::Kind::ext_vector &&
                          scalar->evaluation == constness::not_constant &&
                          is_integral(element) && is_integral(scalar->type);
         if (!shift && !truncated && !vector_scalar_fits(*scalar, element, fits))
@@ -271,7 +271,7 @@ analysis_result semantic_analysis::vector_binary(SyntaxRef n, token_index at,
     m.type = vector;
     /* ([impl.clang] a comparison of vectors of bool is a vector of bool) */
     const struct type &lane = type_table[element.unqualified()];
-    bool bits = lane.kind == type_kind::fundamental &&
+    bool bits = lane.kind == type::Kind::fundamental &&
                 lane.fundamental == fundamental_type::bool_;
     if (compare && !bits)
         m.type = qualified_type::make(

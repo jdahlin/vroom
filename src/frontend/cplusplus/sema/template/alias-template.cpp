@@ -70,7 +70,7 @@ semantic_analysis::alias_template_definition(SyntaxRef n,
         index = static_cast<uint32_t>(function_templates.size());
         for (size_t i = 0; i < parameters.size(); i++) {
             entity_index e = template_parameter_entities[first + i];
-            if (entity_table[e].kind != entity_kind::template_entity)
+            if (entity_table[e].kind != entity::Kind::template_entity)
                 entity_table[e].template_record = template_ref::at(index);
         }
     }
@@ -359,22 +359,23 @@ analysis_result semantic_analysis::alias_template_specialization(
                 entity_index parameter =
                     template_parameter_entities[ft.first_parameter + i];
                 bool same_non_type =
-                    entity_table[x.template_entity].kind == entity_kind::none &&
-                    entity_table[parameter].kind == entity_kind::none &&
+                    entity_table[x.template_entity].kind ==
+                        entity::Kind::none &&
+                    entity_table[parameter].kind == entity::Kind::none &&
                     (entity_table[x.template_entity].type ==
                          entity_table[parameter].type ||
                      contains_placeholder(entity_table[parameter].type));
                 bool pattern = entity_table[x.template_entity].kind ==
-                               entity_kind::dependent_written;
+                               entity::Kind::dependent_written;
                 if (pattern && a.count == 1 &&
                     template_parameter_is_pack(ft.first_parameter + i))
                     opaque = true;
                 else if (a.count != 1 ||
                          !template_parameter_is_pack(ft.first_parameter + i) ||
                          (entity_table[x.template_entity].kind !=
-                              entity_kind::typedef_name &&
+                              entity::Kind::typedef_name &&
                           entity_table[x.template_entity].kind !=
-                              entity_kind::template_entity &&
+                              entity::Kind::template_entity &&
                           !same_non_type)) {
                     type = dependent_specialization(ft.entity, arguments);
                     return analysis_result::well_formed;
@@ -470,11 +471,11 @@ analysis_result semantic_analysis::alias_template_specialization(
        alias only names (an argument, as __decay_t<_Poll>) keeps its
        scope */
     if (r == analysis_result::well_formed &&
-        type_table[t.unqualified()].kind == type_kind::class_type) {
+        type_table[t.unqualified()].kind == type::Kind::class_type) {
         entity_index c = type_table[t.unqualified()].entity;
         if (entity_table[c].details().lambda && c.index() >= entities_before) {
             entity_index fn = saved_scope;
-            while (fn && entity_table[fn].kind != entity_kind::function)
+            while (fn && entity_table[fn].kind != entity::Kind::function)
                 fn = entity_table[fn].enclosing;
             if (fn)
                 entity_table[c].enclosing = saved_scope;

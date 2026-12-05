@@ -97,7 +97,7 @@ analysis_result semantic_analysis::literal_operator_declaration(SyntaxRef n,
     /* [over.literal]/2: "A declaration whose declarator-id is a
        literal-operator-id shall be a declaration of a namespace-scope
        function or function template" */
-    if (x.kind != entity_kind::function || !is_namespace(x.enclosing))
+    if (x.kind != entity::Kind::function || !is_namespace(x.enclosing))
         return ill_formed(n,
                           "a declaration whose declarator-id is a "
                           "literal-operator-id shall be a declaration of a "
@@ -139,7 +139,7 @@ analysis_result semantic_analysis::literal_operator_declaration(SyntaxRef n,
     };
     auto const_character_pointer = [&](qualified_type t) -> fundamental_type {
         const struct type &p = type_table[t.unqualified()];
-        if (p.kind != type_kind::pointer || p.operand.cv() != cv_const)
+        if (p.kind != type::Kind::pointer || p.operand.cv() != cv_const)
             return fundamental_type::none;
         fundamental_type c = fundamental_of(p.operand);
         if (!character(c))
@@ -259,7 +259,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
                                    "literal operator shall not be empty",
                                    "lex.ext");
     if (found.entity && !several) {
-        if (entity_table[found.entity].kind != entity_kind::function ||
+        if (entity_table[found.entity].kind != entity::Kind::function ||
             !is_namespace(entity_table[found.entity].enclosing))
             return not_supported_because(
                 current_declaration, "lex.ext",
@@ -321,7 +321,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
             const qualified_type p0 =
                 type_table.parameters(entity_table[f].type.unqualified())[0];
             const struct type &pr = type_table[p0.unqualified()];
-            if (pr.kind == type_kind::pointer && pr.operand.cv() == cv_const &&
+            if (pr.kind == type::Kind::pointer && pr.operand.cv() == cv_const &&
                 fundamental_of(pr.operand) == fundamental_type::char_)
                 raw = f;
         }
@@ -335,7 +335,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
             str.category = value_category::lvalue;
             str.evaluation = constness::constant;
             str.node = expression_node(
-                semantic_kind::predefined_name, str, t, 0, 0,
+                semantic_node::Kind::predefined_name, str, t, 0, 0,
                 static_cast<uint8_t>(PredefinedNameForm::raw_literal));
             arguments.append(str);
             analysis_result rr =
@@ -436,7 +436,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
             return not_supported_because(
                 current_declaration, "lex.ext",
                 "a user-defined string literal whose value is not available");
-        str.node = expression_node(semantic_kind::string_literal, str, t);
+        str.node = expression_node(semantic_node::Kind::string_literal, str, t);
         arguments.append(str);
         arguments.append(
             integer_constant(fundamental_type::unsigned_long_int,
@@ -488,7 +488,7 @@ analysis_result semantic_analysis::floating_literal_call(token_index t,
     argument.evaluation = constness::constant;
     argument.beyond_integral_constant = true;
     memcpy(&argument.value, &d, sizeof d);
-    argument.node = expression_node(semantic_kind::constant, argument, t);
+    argument.node = expression_node(semantic_node::Kind::constant, argument, t);
     owned_array<expression_meaning> arguments;
     arguments.append(argument);
     /* the call's node is the literal's own: its first token */

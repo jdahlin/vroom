@@ -172,8 +172,8 @@ constness trace_unknown(int line)
    elements of the evaluation */
 bool is_object_value(const constant_value &v)
 {
-    return v.kind == constant_value_kind::class_object ||
-           v.kind == constant_value_kind::union_object;
+    return v.kind == constant_value::Kind::class_object ||
+           v.kind == constant_value::Kind::union_object;
 }
 
 /* [expr.const]/5.8: whether a read of the object is refused because it began
@@ -203,8 +203,8 @@ constness opaque_access(const State &state, const Object &o)
 
 bool is_value(const constant_value &v)
 {
-    return v.kind == constant_value_kind::integer ||
-           v.kind == constant_value_kind::floating;
+    return v.kind == constant_value::Kind::integer ||
+           v.kind == constant_value::Kind::floating;
 }
 
 /* the end of a scope ([basic.stc.auto]/1): its objects and their elements
@@ -260,7 +260,7 @@ size_t kept_elements(const state_type &state, size_t saved, bool returned,
                      const constant_value &result)
 {
     if (returned &&
-        (is_object_value(result) || result.kind == constant_value_kind::array))
+        (is_object_value(result) || result.kind == constant_value::Kind::array))
         return state.elements.size();
     return saved;
 }
@@ -276,9 +276,9 @@ size_t referenced_elements(const state_type &state, size_t objects, size_t cut)
     if (cut >= size)
         return cut;
     auto holds = [&](const constant_value &v) {
-        if (v.kind != constant_value_kind::array &&
-            v.kind != constant_value_kind::class_object &&
-            v.kind != constant_value_kind::union_object)
+        if (v.kind != constant_value::Kind::array &&
+            v.kind != constant_value::Kind::class_object &&
+            v.kind != constant_value::Kind::union_object)
             return;
         size_t end = static_cast<size_t>(v.first) + v.count;
         if (v.first < size && end <= size && end > cut)
@@ -439,7 +439,7 @@ fundamental_type semantic_analysis::evaluated_type(qualified_type t) const
 uint64_t semantic_analysis::kept_of(fundamental_type t,
                                     const constant_value &v) const
 {
-    if (v.kind == constant_value_kind::floating)
+    if (v.kind == constant_value::Kind::floating)
         return floating_kept(v.floating);
     return integer_wrap(tokens.files.behavior, t, v.integer);
 }
@@ -450,11 +450,11 @@ constant_value semantic_analysis::value_of(fundamental_type t,
     constant_value r;
     /* (__bf16, which no arithmetic takes, is kept as a floating value too) */
     if (fundamental_type_is_floating(t) || t == fundamental_type::bfloat16) {
-        r.kind = constant_value_kind::floating;
+        r.kind = constant_value::Kind::floating;
         r.floating = floating_value(kept);
         return r;
     }
-    r.kind = constant_value_kind::integer;
+    r.kind = constant_value::Kind::integer;
     r.integer = static_cast<unsigned __int128>(
         integer_value(tokens.files.behavior, t, kept));
     return r;
@@ -480,8 +480,8 @@ bool semantic_analysis::bit_cast_store(const constant_evaluation &state,
 {
     const struct type &x = type_table[t.unqualified()];
     uint64_t size = size_of_type(t);
-    if (x.kind == type_kind::array) {
-        if (!x.bound_known || v.kind != constant_value_kind::array ||
+    if (x.kind == type::Kind::array) {
+        if (!x.bound_known || v.kind != constant_value::Kind::array ||
             v.count != x.bound)
             return false;
         uint64_t element = size_of_type(x.operand);
@@ -491,11 +491,11 @@ bool semantic_analysis::bit_cast_store(const constant_evaluation &state,
                 return false;
         return true;
     }
-    if (x.kind == type_kind::class_type) {
+    if (x.kind == type::Kind::class_type) {
         const entity &c = entity_table[x.entity];
-        if (c.kind != entity_kind::class_type || c.union_ ||
+        if (c.kind != entity::Kind::class_type || c.union_ ||
             c.details().virtual_base_count ||
-            v.kind != constant_value_kind::class_object ||
+            v.kind != constant_value::Kind::class_object ||
             v.count != c.member_count)
             return false;
         for (uint32_t i = 0; i < c.member_count; i++) {
@@ -519,13 +519,13 @@ bool semantic_analysis::bit_cast_store(const constant_evaluation &state,
     if (f == fundamental_type::none)
         return false;
     /* an indeterminate value ([basic.indet]) gives no bytes */
-    if (v.kind == constant_value_kind::none)
+    if (v.kind == constant_value::Kind::none)
         return true;
     unsigned __int128 bits = 0;
     if (f == fundamental_type::long_double) {
         /* (x87's padding bytes, past its 10, give no value) */
         uint32_t value_bytes = 0;
-        if (v.kind != constant_value_kind::floating ||
+        if (v.kind != constant_value::Kind::floating ||
             !long_double_encode(fraction_bits, v.floating, bits, value_bytes) ||
             value_bytes > size)
             return false;
@@ -536,7 +536,7 @@ bool semantic_analysis::bit_cast_store(const constant_evaluation &state,
         return true;
     }
     if (wide_integer(f)) {
-        if (v.kind != constant_value_kind::integer)
+        if (v.kind != constant_value::Kind::integer)
             return false;
         bits = v.integer;
     } else {
@@ -560,15 +560,15 @@ bool semantic_analysis::bit_cast_load(constant_evaluation &state,
 {
     const struct type &x = type_table[t.unqualified()];
     uint64_t size = size_of_type(t);
-    if (x.kind == type_kind::array || x.kind == type_kind::class_type) {
+    if (x.kind == type::Kind::array || x.kind == type::Kind::class_type) {
         uint32_t count = 0;
-        if (x.kind == type_kind::array) {
+        if (x.kind == type::Kind::array) {
             if (!x.bound_known || x.bound > constant_full_expression_limit)
                 return false;
             count = static_cast<uint32_t>(x.bound);
         } else {
             const entity &c = entity_table[x.entity];
-            if (c.kind != entity_kind::class_type || c.union_ ||
+            if (c.kind != entity::Kind::class_type || c.union_ ||
                 c.details().virtual_base_count)
                 return false;
             count = c.member_count;
@@ -581,7 +581,7 @@ bool semantic_analysis::bit_cast_load(constant_evaluation &state,
         for (uint32_t i = 0; i < count; i++) {
             qualified_type et = x.operand;
             uint64_t at = 0;
-            if (x.kind == type_kind::array) {
+            if (x.kind == type::Kind::array) {
                 at = i * size_of_type(x.operand);
             } else {
                 const entity &m = entity_table
@@ -598,9 +598,9 @@ bool semantic_analysis::bit_cast_load(constant_evaluation &state,
             state.elements[first + i] = element;
         }
         out = constant_value();
-        out.kind = constant_value_kind::array;
-        if (x.kind == type_kind::class_type) {
-            out.kind = constant_value_kind::class_object;
+        out.kind = constant_value::Kind::array;
+        if (x.kind == type::Kind::class_type) {
+            out.kind = constant_value::Kind::class_object;
             out.designator = x.entity;
         }
         out.first = first;
@@ -629,7 +629,7 @@ bool semantic_analysis::bit_cast_load(constant_evaluation &state,
         if (!long_double_decode(fraction_bits, bits, d))
             return false;
         out = constant_value();
-        out.kind = constant_value_kind::floating;
+        out.kind = constant_value::Kind::floating;
         out.floating = d;
         return true;
     }
@@ -642,7 +642,7 @@ bool semantic_analysis::bit_cast_load(constant_evaluation &state,
     }
     if (wide_integer(f)) {
         out = constant_value();
-        out.kind = constant_value_kind::integer;
+        out.kind = constant_value::Kind::integer;
         out.integer = bits;
         return true;
     }
@@ -669,7 +669,7 @@ bool semantic_analysis::value_kept_exactly(qualified_type t,
     fundamental_type f = evaluated_type(t);
     if (!wide_integer(f))
         return true;
-    return v.kind == constant_value_kind::integer &&
+    return v.kind == constant_value::Kind::integer &&
            integer_kept_exactly(tokens.files.behavior, f, v.integer);
 }
 
@@ -686,7 +686,7 @@ constness semantic_analysis::evaluate_conversion(constant_value &v,
            floating operand is not evaluated) */
         if (fundamental_type_is_floating(from) ||
             fundamental_type_is_floating(to) ||
-            v.kind != constant_value_kind::integer)
+            v.kind != constant_value::Kind::integer)
             return CONST_UNKNOWN;
         if (!wide_integer(to))
             v = value_of(to,
@@ -757,8 +757,8 @@ constness semantic_analysis::evaluate_wide_binary(
     fundamental_type result, const constant_value &x, const constant_value &y,
     constant_value &out)
 {
-    if (x.kind != constant_value_kind::integer ||
-        y.kind != constant_value_kind::integer)
+    if (x.kind != constant_value::Kind::integer ||
+        y.kind != constant_value::Kind::integer)
         return CONST_UNKNOWN;
     preprocessing_op_or_punc o = static_cast<preprocessing_op_or_punc>(op);
     bool is_signed = t == fundamental_type::int128;
@@ -877,7 +877,7 @@ constness semantic_analysis::evaluate_wide_binary(
         return CONST_UNKNOWN;
     }
     out = constant_value();
-    out.kind = constant_value_kind::integer;
+    out.kind = constant_value::Kind::integer;
     out.integer = r;
     return constness::constant;
 }
@@ -971,7 +971,7 @@ constness semantic_analysis::unusable_variable_read(const entity &e,
     /* [expr.const]/4: only a const or constexpr object may be usable;
        another variable (a reference, a const one) may be one analysis could
        not classify */
-    if (e.kind == entity_kind::variable && !e.automatic && !e.constexpr_ &&
+    if (e.kind == entity::Kind::variable && !e.automatic && !e.constexpr_ &&
         !e.type.cv().has(cv_const) &&
         evaluated_type(e.type) != fundamental_type::none) {
         if (potential)
@@ -1015,8 +1015,8 @@ bool semantic_analysis::splat_call_value(SyntaxRef at, uint32_t node,
                                          initialized_value &m)
 {
     const struct type to = type_table[type.unqualified()];
-    if (to.kind != type_kind::ext_vector || !node ||
-        semantics[node].kind != semantic_kind::call)
+    if (to.kind != type::Kind::ext_vector || !node ||
+        semantics[node].kind != semantic_node::Kind::call)
         return false;
     constant_evaluation state;
     state.splats = true;
@@ -1035,11 +1035,11 @@ bool semantic_analysis::splat_call_value(SyntaxRef at, uint32_t node,
 bool semantic_analysis::immediate_function_address(
     const constant_evaluation &state, const constant_value &v) const
 {
-    if (v.kind != constant_value_kind::pointer || !v.count ||
+    if (v.kind != constant_value::Kind::pointer || !v.count ||
         (v.first & element_place) || v.first >= state.objects.size())
         return false;
     entity_index e = state.objects[v.first].entity;
-    return e && entity_table[e].kind == entity_kind::function &&
+    return e && entity_table[e].kind == entity::Kind::function &&
            entity_table[e].immediate;
 }
 
@@ -1104,7 +1104,7 @@ bool semantic_analysis::keep_wide_value(entity_index e, uint32_t node)
     reset_evaluation_trace();
     constant_value v;
     if (evaluate_node(state, node, v) != constness::constant ||
-        state.heap_live || v.kind != constant_value_kind::integer ||
+        state.heap_live || v.kind != constant_value::Kind::integer ||
         value_kept_exactly(entity_table[e].type, v))
         return false;
     wide_variable w;
@@ -1118,14 +1118,15 @@ bool semantic_analysis::keep_wide_value(entity_index e, uint32_t node)
 
 constness semantic_analysis::evaluate_reference_binding(uint32_t node)
 {
-    if (semantics[node].kind != semantic_kind::bind_reference)
+    if (semantics[node].kind != semantic_node::Kind::bind_reference)
         return constness::unknown;
     uint32_t root = semantics[node].a;
     if (!root)
         return constness::unknown;
     /* the entity itself, of static storage duration (a variable, a
        function): [expr.const]/4 */
-    if (semantics[root].kind == semantic_kind::entity && semantics[root].a &&
+    if (semantics[root].kind == semantic_node::Kind::entity &&
+        semantics[root].a &&
         !entity_table[semantics[root].entity_a()].automatic)
         return constness::constant;
     /* the object the reference is bound to: a variable, a subobject of one
@@ -1135,28 +1136,28 @@ constness semantic_analysis::evaluate_reference_binding(uint32_t node)
     bool through_pointer = false;
     for (;;) {
         const semantic_node &r = semantics[root];
-        if (r.kind == semantic_kind::member ||
-            (r.kind == semantic_kind::conversion &&
+        if (r.kind == semantic_node::Kind::member ||
+            (r.kind == semantic_node::Kind::conversion &&
              (static_cast<conversion_kind>(r.op) ==
                   conversion_kind::derived_to_base ||
               static_cast<conversion_kind>(r.op) ==
                   conversion_kind::array_to_pointer)))
             root = r.a;
-        else if (r.kind == semantic_kind::subscript) {
+        else if (r.kind == semantic_node::Kind::subscript) {
             /* an element of an array object: the operand of array type;
                through a pointer the object is whatever it points to, which
                the evaluation decides */
             if (type_table[semantics[r.a].type.unqualified()].kind ==
-                type_kind::array)
+                type::Kind::array)
                 root = r.a;
             else if (type_table[semantics[r.b].type.unqualified()].kind ==
-                     type_kind::array)
+                     type::Kind::array)
                 root = r.b;
             else {
                 through_pointer = true;
                 break;
             }
-        } else if (r.kind == semantic_kind::call &&
+        } else if (r.kind == semantic_node::Kind::call &&
                    r.category != value_category::prvalue) {
             /* [expr.call]/14: a call of a function that returns a
                reference is a glvalue designating the object the
@@ -1172,12 +1173,12 @@ constness semantic_analysis::evaluate_reference_binding(uint32_t node)
     }
     const semantic_node &r = semantics[root];
     if (!through_pointer &&
-        (r.kind != semantic_kind::entity || !r.a ||
-         entity_table[r.entity_a()].kind != entity_kind::variable ||
+        (r.kind != semantic_node::Kind::entity || !r.a ||
+         entity_table[r.entity_a()].kind != entity::Kind::variable ||
          type_table[entity_table[r.entity_a()].type.unqualified()].kind ==
-             type_kind::lvalue_reference ||
+             type::Kind::lvalue_reference ||
          type_table[entity_table[r.entity_a()].type.unqualified()].kind ==
-             type_kind::rvalue_reference))
+             type::Kind::rvalue_reference))
         return constness::unknown;
     /* [expr.const]/13.1 (/11 before C++23): a constant expression's result
        does not refer to an object of automatic storage duration (a local
@@ -1192,7 +1193,7 @@ constness semantic_analysis::evaluate_reference_binding(uint32_t node)
     constness c = evaluate_node(state, node, v);
     if (c != constness::constant)
         return c;
-    if (v.kind != constant_value_kind::pointer || !v.count)
+    if (v.kind != constant_value::Kind::pointer || !v.count)
         return constness::unknown;
     return constness::constant;
 }
@@ -1234,9 +1235,9 @@ analysis_result semantic_analysis::evaluate_constant(SyntaxRef at,
 bool semantic_analysis::has_mutable_subobject(qualified_type type) const
 {
     qualified_type object = type;
-    while (type_table[object.unqualified()].kind == type_kind::array)
+    while (type_table[object.unqualified()].kind == type::Kind::array)
         object = type_table[object.unqualified()].operand;
-    if (type_table[object.unqualified()].kind != type_kind::class_type)
+    if (type_table[object.unqualified()].kind != type::Kind::class_type)
         return false;
     const entity &k = entity_table[type_table[object.unqualified()].entity];
     for (entity_index member_index : members_of(k)) {
@@ -1258,9 +1259,9 @@ bool semantic_analysis::has_default_member_initializer(entity_index c) const
         if (m.details().default_initializer)
             return true;
         const struct type *t = &type_table[m.type.unqualified()];
-        while (t->kind == type_kind::array)
+        while (t->kind == type::Kind::array)
             t = &type_table[t->operand.unqualified()];
-        if (t->kind == type_kind::class_type && t->entity != c &&
+        if (t->kind == type::Kind::class_type && t->entity != c &&
             has_default_member_initializer(t->entity))
             return true;
     }
@@ -1279,9 +1280,9 @@ bool semantic_analysis::default_initializers_name_nothing(entity_index c) const
             !initializer_names_nothing(m.details().default_initializer))
             return false;
         const struct type *t = &type_table[m.type.unqualified()];
-        while (t->kind == type_kind::array)
+        while (t->kind == type::Kind::array)
             t = &type_table[t->operand.unqualified()];
-        if (t->kind == type_kind::class_type && t->entity != c &&
+        if (t->kind == type::Kind::class_type && t->entity != c &&
             !default_initializers_name_nothing(t->entity))
             return false;
     }
@@ -1300,9 +1301,9 @@ entity_index semantic_analysis::element_destructor(qualified_type type,
                                                    qualified_type &object) const
 {
     object = type;
-    while (type_table[object.unqualified()].kind == type_kind::array)
+    while (type_table[object.unqualified()].kind == type::Kind::array)
         object = type_table[object.unqualified()].operand;
-    if (type_table[object.unqualified()].kind != type_kind::class_type)
+    if (type_table[object.unqualified()].kind != type::Kind::class_type)
         return 0;
     return entity_table[type_table[object.unqualified()].entity]
         .details()
@@ -1333,9 +1334,9 @@ constness semantic_analysis::destroy_object(constant_evaluation &state,
     if (!destructor)
         return constness::constant;
     const struct type record = type_table[type.unqualified()];
-    if (record.kind == type_kind::array) {
+    if (record.kind == type::Kind::array) {
         const constant_value array = place_value(state, place);
-        if (array.kind != constant_value_kind::array)
+        if (array.kind != constant_value::Kind::array)
             return CONST_UNKNOWN;
         for (uint32_t i = array.count; i-- > 0;) {
             constness c = destroy_object(
@@ -1346,7 +1347,7 @@ constness semantic_analysis::destroy_object(constant_evaluation &state,
         return constness::constant;
     }
     constant_value self;
-    self.kind = constant_value_kind::pointer;
+    self.kind = constant_value::Kind::pointer;
     self.first = place;
     self.count = 1;
     if (!(place & element_place))
@@ -1469,17 +1470,17 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
                                                      uint32_t place)
 {
     bool zero = init == zero_initializer || init == zero_fill ||
-                (init && semantics[init].kind == semantic_kind::zero);
+                (init && semantics[init].kind == semantic_node::Kind::zero);
     const struct type record = type_table[t.unqualified()];
     place = empty_base_target(state, t, place);
     /* [ext:clang_atomic] _Atomic(T) (std::atomic's member) is initialized
        as T is; no constant expression reads it (its loads are not
        constexpr) */
-    if (record.kind == type_kind::atomic)
+    if (record.kind == type::Kind::atomic)
         return evaluate_initialization(state, record.operand, init, read_only,
                                        place);
-    if (record.kind == type_kind::lvalue_reference ||
-        record.kind == type_kind::rvalue_reference) {
+    if (record.kind == type::Kind::lvalue_reference ||
+        record.kind == type::Kind::rvalue_reference) {
         /* [dcl.init.ref]: the reference is the pointer to the object it
            is bound to */
         /* (a member the constructor's mem-initializer binds later: no
@@ -1494,21 +1495,21 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
         constness c = evaluate_node(state, init, v);
         if (c != constness::constant)
             return c;
-        if (v.kind != constant_value_kind::pointer || !v.count)
+        if (v.kind != constant_value::Kind::pointer || !v.count)
             return CONST_UNKNOWN;
         place_value(state, place) = v;
         return c;
     }
-    if (record.kind == type_kind::complex) {
+    if (record.kind == type::Kind::complex) {
         constant_value v;
         if (zero) {
             fundamental_type f = evaluated_type(record.operand);
             if (f == fundamental_type::none)
                 return CONST_UNKNOWN;
             constant_value z;
-            z.kind = constant_value_kind::floating;
+            z.kind = constant_value::Kind::floating;
             z.floating = 0.0;
-            v.kind = constant_value_kind::array;
+            v.kind = constant_value::Kind::array;
             v.first = static_cast<uint32_t>(state.elements.size());
             v.count = 2;
             state.elements.append(z);
@@ -1519,27 +1520,27 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
             constness c = evaluate_node(state, init, v);
             if (c != constness::constant)
                 return c;
-            if (v.kind != constant_value_kind::array || v.count != 2)
+            if (v.kind != constant_value::Kind::array || v.count != 2)
                 return CONST_UNKNOWN;
         }
         place_value(state, place) = v;
         return constness::constant;
     }
     bool lanes = is_vector_kind(record.kind);
-    if (record.kind != type_kind::array &&
-        record.kind != type_kind::class_type && !lanes) {
+    if (record.kind != type::Kind::array &&
+        record.kind != type::Kind::class_type && !lanes) {
         constant_value v;
         constness c = constness::constant;
-        bool pointer = record.kind == type_kind::pointer;
-        bool to_member = record.kind == type_kind::pointer_to_member;
+        bool pointer = record.kind == type::Kind::pointer;
+        bool to_member = record.kind == type::Kind::pointer_to_member;
         fundamental_type f = evaluated_type(t);
         if (f == fundamental_type::none && !pointer && !to_member)
             return CONST_UNKNOWN;
         /* a null pointer's zero ([conv.ptr]/1) */
         if (zero && pointer)
-            v.kind = constant_value_kind::pointer;
+            v.kind = constant_value::Kind::pointer;
         else if (zero && to_member)
-            v.kind = constant_value_kind::member_pointer;
+            v.kind = constant_value::Kind::member_pointer;
         else if (zero)
             v = value_of(f, 0);
         else if (init)
@@ -1557,7 +1558,7 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
         if (record.bound > constant_full_expression_limit)
             return CONST_UNKNOWN;
         count = static_cast<uint32_t>(record.bound);
-    } else if (record.kind == type_kind::array) {
+    } else if (record.kind == type::Kind::array) {
         if (!record.bound_known ||
             record.bound > constant_full_expression_limit)
             return CONST_UNKNOWN;
@@ -1582,8 +1583,9 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
             return CONST_UNKNOWN;
     }
     if (init && !zero) {
-        semantic_kind k = semantics[init].kind;
-        if (k == semantic_kind::construct && c_entity && !semantics[init].a) {
+        semantic_node::Kind k = semantics[init].kind;
+        if (k == semantic_node::Kind::construct && c_entity &&
+            !semantics[init].a) {
             /* the object is made first, its members indeterminate (zero
                when the construct says so, [dcl.init]/8.2), then the
                constructor runs on it */
@@ -1596,7 +1598,7 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
                 return c;
             return evaluate_construct(state, init, place);
         }
-        if (k == semantic_kind::string_literal && !c_entity) {
+        if (k == semantic_node::Kind::string_literal && !c_entity) {
             /* [dcl.init.string]/1: "An array of ordinary character type
                ... may be initialized by an ordinary string-literal":
                "successive characters of the string-literal initialize the
@@ -1610,7 +1612,7 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
             if (c != constness::constant)
                 return c;
             const constant_value literal = state.objects[object].value;
-            if (literal.kind != constant_value_kind::array ||
+            if (literal.kind != constant_value::Kind::array ||
                 literal.first + literal.count > state.elements.size())
                 return CONST_UNKNOWN;
             uint32_t first = static_cast<uint32_t>(state.elements.size());
@@ -1622,24 +1624,24 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
                 state.element_read_only.append(read_only);
             }
             constant_value whole;
-            whole.kind = constant_value_kind::array;
+            whole.kind = constant_value::Kind::array;
             whole.first = first;
             whole.count = count;
             place_value(state, place) = whole;
             return constness::constant;
         }
-        if (k != semantic_kind::initializer_list && lanes) {
+        if (k != semantic_node::Kind::initializer_list && lanes) {
             /* a vector computed: its lanes' own copy */
             constant_value v;
             constness c = evaluate_node(state, init, v);
             if (c != constness::constant)
                 return c;
-            if (v.kind != constant_value_kind::array || v.count != count)
+            if (v.kind != constant_value::Kind::array || v.count != count)
                 return CONST_UNKNOWN;
             place_value(state, place) = copy_value(state, v, read_only);
             return constness::constant;
         }
-        if (k != semantic_kind::initializer_list) {
+        if (k != semantic_node::Kind::initializer_list) {
             /* a copy of a class object ([class.copy.ctor]/14) or a value
                a call returned */
             if (!c_entity)
@@ -1681,9 +1683,9 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
        ([basic.stc.auto]/1) while the object holds them */
     const constant_value held = place_value(state, place);
     uint32_t first = static_cast<uint32_t>(state.elements.size());
-    constant_value_kind shape = constant_value_kind::array;
+    constant_value::Kind shape = constant_value::Kind::array;
     if (c_entity)
-        shape = constant_value_kind::class_object;
+        shape = constant_value::Kind::class_object;
     if (held.kind == shape && held.count == count &&
         (!c_entity || held.designator == c_entity) &&
         held.first + count <= state.elements.size()) {
@@ -1694,7 +1696,7 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
            lifetime the evaluation does not follow through this) */
         for (uint32_t i = 0; i < count; i++) {
             const constant_value kept = state.elements[first + i];
-            if (init || kept.kind != constant_value_kind::class_object ||
+            if (init || kept.kind != constant_value::Kind::class_object ||
                 !kept.designator || destroys(kept.designator))
                 state.elements[first + i] = constant_value();
             state.element_read_only[first + i] = read_only;
@@ -1706,9 +1708,9 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
         }
     }
     constant_value v;
-    v.kind = constant_value_kind::array;
+    v.kind = constant_value::Kind::array;
     if (c_entity) {
-        v.kind = constant_value_kind::class_object;
+        v.kind = constant_value::Kind::class_object;
         v.designator = c_entity;
     }
     v.first = first;
@@ -1739,7 +1741,7 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
         constness c;
         if (c_entity && element != zero_initializer && element != zero_fill &&
             semantics[element].kind ==
-                semantic_kind::default_member_initializer) {
+                semantic_node::Kind::default_member_initializer) {
             /* [dcl.init.aggr]/5.1, [class.mem]/6: the default member
                initializer's `this` is the aggregate, whose earlier elements
                are stored; evaluated in a frame of its own */
@@ -1747,7 +1749,7 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
             constant_evaluation::object self;
             self.entity = static_cast<entity_index>(wrapper.b);
             self.frame = state.frames + 1;
-            self.value.kind = constant_value_kind::pointer;
+            self.value.kind = constant_value::Kind::pointer;
             self.value.first = place;
             self.value.count = 1;
             if (!(place & element_place))
@@ -1799,7 +1801,7 @@ constness semantic_analysis::evaluate_union_initialization(
     const entity &u = entity_table[c_entity];
     const constant_value held = place_value(state, place);
     uint32_t first = static_cast<uint32_t>(state.elements.size());
-    if (held.kind == constant_value_kind::union_object &&
+    if (held.kind == constant_value::Kind::union_object &&
         held.designator == c_entity && held.first < state.elements.size()) {
         first = held.first;
         state.elements[first] = constant_value();
@@ -1809,7 +1811,7 @@ constness semantic_analysis::evaluate_union_initialization(
         state.element_read_only.append(read_only);
     }
     constant_value v;
-    v.kind = constant_value_kind::union_object;
+    v.kind = constant_value::Kind::union_object;
     v.designator = c_entity;
     v.first = first;
     v.count = 1;
@@ -1819,7 +1821,7 @@ constness semantic_analysis::evaluate_union_initialization(
     entity_index member = 0;
     uint32_t value = zero_initializer;
     if (!zero) {
-        if (semantics[init].kind != semantic_kind::initializer_list ||
+        if (semantics[init].kind != semantic_node::Kind::initializer_list ||
             given > 1)
             return CONST_UNKNOWN;
         member = static_cast<entity_index>(semantics[init].a);
@@ -1841,7 +1843,7 @@ constness semantic_analysis::evaluate_union_initialization(
 entity_index semantic_analysis::evaluated_class(qualified_type t) const
 {
     const struct type &record = type_table[t.unqualified()];
-    if (record.kind != type_kind::class_type)
+    if (record.kind != type::Kind::class_type)
         return 0;
     const entity &x = entity_table[record.entity];
     if (!x.defined || x.details().virtual_base_count)
@@ -1857,8 +1859,8 @@ void semantic_analysis::assign_value(constant_evaluation &state, uint32_t place,
                                      const constant_value &v)
 {
     const constant_value held = place_value(state, place);
-    if (v.kind == constant_value_kind::union_object &&
-        held.kind == constant_value_kind::union_object &&
+    if (v.kind == constant_value::Kind::union_object &&
+        held.kind == constant_value::Kind::union_object &&
         held.designator == v.designator && held.first != v.first &&
         held.count == v.count) {
         /* [class.copy.assign]/10: a union is copied as its object
@@ -1867,14 +1869,14 @@ void semantic_analysis::assign_value(constant_evaluation &state, uint32_t place,
         place_value(state, place).member = v.member;
         const constant_value e = state.elements[v.first];
         state.elements[held.first] = constant_value();
-        if (is_object_value(e) || e.kind == constant_value_kind::array)
+        if (is_object_value(e) || e.kind == constant_value::Kind::array)
             state.elements[held.first] = copy_value(state, e, false);
         else
             state.elements[held.first] = e;
         return;
     }
-    if ((v.kind != constant_value_kind::array &&
-         v.kind != constant_value_kind::class_object) ||
+    if ((v.kind != constant_value::Kind::array &&
+         v.kind != constant_value::Kind::class_object) ||
         held.kind != v.kind || held.count != v.count ||
         held.designator != v.designator || held.first == v.first) {
         place_value(state, place) = v;
@@ -1890,9 +1892,9 @@ constant_value semantic_analysis::copy_value(constant_evaluation &state,
                                              const constant_value &v,
                                              bool read_only)
 {
-    if (v.kind != constant_value_kind::array &&
-        v.kind != constant_value_kind::class_object &&
-        v.kind != constant_value_kind::union_object)
+    if (v.kind != constant_value::Kind::array &&
+        v.kind != constant_value::Kind::class_object &&
+        v.kind != constant_value::Kind::union_object)
         return v;
     constant_value r = v;
     r.first = static_cast<uint32_t>(state.elements.size());
@@ -1911,8 +1913,8 @@ constant_value semantic_analysis::copy_value(constant_evaluation &state,
 bool semantic_analysis::function_pointer_type(qualified_type t) const
 {
     const struct type &p = type_table[t.unqualified()];
-    return p.kind == type_kind::pointer &&
-           type_table[p.operand.unqualified()].kind == type_kind::function;
+    return p.kind == type::Kind::pointer &&
+           type_table[p.operand.unqualified()].kind == type::Kind::function;
 }
 
 /*
@@ -1936,15 +1938,15 @@ constness semantic_analysis::accessed_member(constant_evaluation &state,
     state.reading = outer_reading;
     if (c != constness::constant)
         return c;
-    if (p.kind != constant_value_kind::member_pointer)
+    if (p.kind != constant_value::Kind::member_pointer)
         return CONST_UNKNOWN;
     if (!p.designator)
         return CONST_NOT_CONSTANT;
     const struct type &pointer = type_table[semantics[x.a].type.unqualified()];
-    if (pointer.kind != type_kind::pointer)
+    if (pointer.kind != type::Kind::pointer)
         return CONST_UNKNOWN;
     const struct type &object = type_table[pointer.operand.unqualified()];
-    if (object.kind != type_kind::class_type ||
+    if (object.kind != type::Kind::class_type ||
         entity_table[p.designator].enclosing != object.entity ||
         entity_table[p.designator].virtual_)
         return CONST_UNKNOWN;
@@ -1961,12 +1963,12 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
     switch (x.kind) {
     /* [expr.mptr.oper]/2: E1.*E2 to a data member is (*E1).m, m the
        member E2 points to */
-    case semantic_kind::member_pointer_access: {
+    case semantic_node::Kind::member_pointer_access: {
         entity_index member;
         c = accessed_member(state, node, member);
         if (c != constness::constant)
             return c;
-        if (entity_table[member].kind == entity_kind::function)
+        if (entity_table[member].kind == entity::Kind::function)
             return CONST_UNKNOWN;
         const struct type &pointer =
             type_table[semantics[x.a].type.unqualified()];
@@ -1975,26 +1977,26 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         whole.category = value_category::lvalue;
         whole.evaluation = constness::unknown;
         uint32_t whole_tree =
-            expression_node(semantic_kind::indirection, whole, x.at, x.a);
+            expression_node(semantic_node::Kind::indirection, whole, x.at, x.a);
         expression_meaning part;
         part.type = x.type;
         part.category = x.category;
         part.evaluation = constness::unknown;
-        uint32_t part_tree = expression_node(semantic_kind::member, part, x.at,
-                                             whole_tree, member.index());
+        uint32_t part_tree = expression_node(semantic_node::Kind::member, part,
+                                             x.at, whole_tree, member.index());
         return evaluate_object(state, part_tree, object);
     }
     /* [dcl.init.list]/5: the array of a std::initializer_list's backing
        ([ext:clang_initializer_list], analysis makes it a compound literal of
        the array type): a temporary of the evaluation */
-    case semantic_kind::compound_literal: {
+    case semantic_node::Kind::compound_literal: {
         constant_evaluation::object o;
         o.frame = state.frame;
         object = static_cast<uint32_t>(state.objects.size());
         append_object(state, o);
         return evaluate_initialization(state, x.type, x.a, false, object);
     }
-    case semantic_kind::complex_part: {
+    case semantic_node::Kind::complex_part: {
         if (x.op != 0 && x.op != 1)
             return CONST_UNKNOWN;
         uint32_t base = 0;
@@ -2002,23 +2004,23 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         if (c != constness::constant)
             return c;
         const constant_value &cv = place_value(state, base);
-        if (cv.kind != constant_value_kind::array || cv.count != 2)
+        if (cv.kind != constant_value::Kind::array || cv.count != 2)
             return CONST_UNKNOWN;
         object = (cv.first + x.op) | element_place;
         return constness::constant;
     }
-    case semantic_kind::entity: {
+    case semantic_node::Kind::entity: {
         object = frame_object(state, x.entity_a());
         if (object != no_frame_object) {
-            type_kind rk =
+            type::Kind rk =
                 type_table[entity_table[x.entity_a()].type.unqualified()].kind;
-            if (rk != type_kind::lvalue_reference &&
-                rk != type_kind::rvalue_reference)
+            if (rk != type::Kind::lvalue_reference &&
+                rk != type::Kind::rvalue_reference)
                 return constness::constant;
             /* [expr.type]/1: a reference designates the object
                it is bound to */
             const constant_evaluation::object &r = state.objects[object];
-            if (r.opaque || r.value.kind != constant_value_kind::pointer ||
+            if (r.opaque || r.value.kind != constant_value::Kind::pointer ||
                 !r.value.count)
                 return CONST_UNKNOWN;
             if (opaque_element_place(state, node, r.value, object))
@@ -2026,9 +2028,9 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             return pointed_place(state, r.value, object);
         }
         const entity &e = entity_table[x.entity_a()];
-        type_kind tk = type_table[e.type.unqualified()].kind;
-        bool scalar_variable = tk == type_kind::pointer ||
-                               tk == type_kind::pointer_to_member ||
+        type::Kind tk = type_table[e.type.unqualified()].kind;
+        bool scalar_variable = tk == type::Kind::pointer ||
+                               tk == type::Kind::pointer_to_member ||
                                evaluated_type(e.type) != fundamental_type::none;
         /* a variable of static storage duration of scalar type: its address
            is a permitted result ([expr.const]/11), its value is read only
@@ -2038,7 +2040,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            result, one object per function whose value is not known: equal
            for the same function, unequal for different ones (a weak
            function's address may be null) */
-        if (x.a && e.kind == entity_kind::function && e.name &&
+        if (x.a && e.kind == entity::Kind::function && e.name &&
             !e.gnu_flags.has(GnuFlag::weak)) {
             /* [impl.clang] a specialization's linkage is the weakest of its
                arguments': the address of one made with a member of an
@@ -2053,12 +2055,12 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                     if (a.kind != template_argument::kind_t::type)
                         continue;
                     const struct type &t = type_table[a.type.unqualified()];
-                    if (t.kind != type_kind::class_type &&
-                        t.kind != type_kind::enumeration)
+                    if (t.kind != type::Kind::class_type &&
+                        t.kind != type::Kind::enumeration)
                         continue;
                     for (entity_index c2 = entity_table[t.entity].enclosing; c2;
                          c2 = entity_table[c2].enclosing)
-                        if (entity_table[c2].kind == entity_kind::class_type &&
+                        if (entity_table[c2].kind == entity::Kind::class_type &&
                             !entity_table[c2].name &&
                             !entity_table[c2].details().lambda &&
                             !entity_table[c2].defined)
@@ -2081,9 +2083,9 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         }
         /* a weak variable's address may be null (a thread-local one's is
            compared like another's, but is no result: permitted_result) */
-        if (e.kind == entity_kind::variable && e.gnu_flags.has(GnuFlag::weak))
+        if (e.kind == entity::Kind::variable && e.gnu_flags.has(GnuFlag::weak))
             return CONST_UNKNOWN;
-        if (x.a && e.kind == entity_kind::variable && e.name && !e.automatic &&
+        if (x.a && e.kind == entity::Kind::variable && e.name && !e.automatic &&
             scalar_variable && !(e.constexpr_ && e.definition)) {
             for (size_t i = 0; i < state.objects.size(); i++)
                 if (state.objects[i].entity == x.entity_a() &&
@@ -2100,7 +2102,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             if (e.usable == constness::unknown)
                 o.opaque = true;
             else if (e.usable == constness::constant &&
-                     tk != type_kind::pointer && !e.type.cv().has(cv_volatile))
+                     tk != type::Kind::pointer && !e.type.cv().has(cv_volatile))
                 o.value = value_of(evaluated_type(e.type), e.value);
             else
                 o.unusable = true;
@@ -2113,10 +2115,10 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            duration or a local one read outside its function's
            evaluation) is usable in constant expressions: it designates
            the glvalue its initializer bound it to ([expr.type]/1) */
-        if (x.a && e.kind == entity_kind::variable && e.constexpr_ &&
+        if (x.a && e.kind == entity::Kind::variable && e.constexpr_ &&
             e.definition &&
-            (tk == type_kind::lvalue_reference ||
-             tk == type_kind::rvalue_reference)) {
+            (tk == type::Kind::lvalue_reference ||
+             tk == type::Kind::rvalue_reference)) {
             uint32_t reference = no_frame_object;
             for (size_t i = 0; i < state.objects.size(); i++)
                 if (state.objects[i].entity == x.entity_a() &&
@@ -2140,17 +2142,17 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 pin_objects(state);
             }
             const constant_evaluation::object &r = state.objects[reference];
-            if (r.opaque || r.value.kind != constant_value_kind::pointer ||
+            if (r.opaque || r.value.kind != constant_value::Kind::pointer ||
                 !r.value.count)
                 return CONST_UNKNOWN;
             if (opaque_element_place(state, node, r.value, object))
                 return constness::constant;
             return pointed_place(state, r.value, object);
         }
-        if (x.a && e.kind == entity_kind::variable &&
+        if (x.a && e.kind == entity::Kind::variable &&
             (!e.automatic || e.constexpr_) &&
-            (tk == type_kind::array || tk == type_kind::class_type ||
-             tk == type_kind::complex || scalar_variable ||
+            (tk == type::Kind::array || tk == type::Kind::class_type ||
+             tk == type::Kind::complex || scalar_variable ||
              is_vector_kind(tk))) {
             /* [expr.const]/4: a constexpr array (a local one too, read
                outside its function's evaluation) is usable in constant
@@ -2181,7 +2183,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                    [class.copy.ctor]/14) */
                 o.static_unusable =
                     !e.constexpr_ && e.usable == constness::not_constant &&
-                    (tk == type_kind::array ||
+                    (tk == type::Kind::array ||
                      !copy_reads_nothing(
                          type_table[e.type.unqualified()].entity));
                 o.outside = o.static_unusable;
@@ -2225,10 +2227,10 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            caller's) */
         if (!tokens.files.behavior.has(
                 language_feature::unknown_references_in_constant_expressions) &&
-            e.kind == entity_kind::variable && e.automatic &&
+            e.kind == entity::Kind::variable && e.automatic &&
             entity_table[e.enclosing].parameter_scope &&
-            (tk == type_kind::lvalue_reference ||
-             tk == type_kind::rvalue_reference))
+            (tk == type::Kind::lvalue_reference ||
+             tk == type::Kind::rvalue_reference))
             return CONST_NOT_CONSTANT;
         /* an automatic variable whose lifetime did not begin within the
            evaluation: [expr.const]/5.8 forbids an lvalue-to-rvalue
@@ -2237,9 +2239,9 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            evaluation has no object for; a variable of static storage
            duration may not be modified (/5.16): the object of a class or
            array type is designated, opaque and outside */
-        if (x.a && e.kind == entity_kind::variable && e.automatic &&
+        if (x.a && e.kind == entity::Kind::variable && e.automatic &&
             !e.constexpr_ &&
-            (tk == type_kind::array || tk == type_kind::class_type)) {
+            (tk == type::Kind::array || tk == type::Kind::class_type)) {
             /* (an empty class's too: bound to a reference parameter or
                copied, which reads no value ([class.copy.ctor]/14), a
                lambda passed to a constexpr function template) */
@@ -2256,7 +2258,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            parameter of the enclosing function named in a constexpr
            variable's initializer): designated, and a read or a write of it
            ([expr.const]/5.16) is not constant */
-        if (x.a && e.kind == entity_kind::variable && e.automatic &&
+        if (x.a && e.kind == entity::Kind::variable && e.automatic &&
             !e.constexpr_ && scalar_variable &&
             e.usable == constness::not_constant) {
             constant_evaluation::object o;
@@ -2271,7 +2273,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
     }
     /* [expr.unary.op]/1: "the result is an lvalue referring to the object
        ... to which the expression points" */
-    case semantic_kind::indirection: {
+    case semantic_node::Kind::indirection: {
         constant_value p;
         c = evaluate_node(state, x.a, p);
         if (c != constness::constant)
@@ -2279,9 +2281,9 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         /* [basic.lval]/7, [class.temporary]/2: a class prvalue bound to a
            reference (an empty base of a temporary, to_base's *&object):
            the temporary materialized, its object designated */
-        if (p.kind == constant_value_kind::class_object &&
+        if (p.kind == constant_value::Kind::class_object &&
             type_table[semantics[x.a].type.unqualified()].kind !=
-                type_kind::pointer) {
+                type::Kind::pointer) {
             constant_evaluation::object o;
             o.frame = state.frame;
             o.value = p;
@@ -2289,7 +2291,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             append_object(state, o);
             return constness::constant;
         }
-        if (p.kind != constant_value_kind::pointer)
+        if (p.kind != constant_value::Kind::pointer)
             return CONST_UNKNOWN;
         if (opaque_element_place(state, node, p, object))
             return constness::constant;
@@ -2297,7 +2299,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
     }
     /* [expr.call]/14: a call of a function that returns a reference is a
        glvalue, the object its result refers to ([dcl.ref]/5) */
-    case semantic_kind::bind_reference: {
+    case semantic_node::Kind::bind_reference: {
         /* a glvalue reached through a reference binding: its object */
         constant_value bound;
         constness held = evaluate_binding(state, node, bound);
@@ -2306,7 +2308,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         object = bound.first;
         return constness::constant;
     }
-    case semantic_kind::call: {
+    case semantic_node::Kind::call: {
         if (x.category == value_category::prvalue)
             break;
         /* clang's builtins std::move, std::move_if_noexcept,
@@ -2318,7 +2320,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         c = evaluate_call(state, node, p);
         if (c != constness::constant)
             return c;
-        if (p.kind != constant_value_kind::pointer || !p.count)
+        if (p.kind != constant_value::Kind::pointer || !p.count)
             return CONST_UNKNOWN;
         c = pointed_place(state, p, object);
         /* [class.temporary]/6.9: a temporary an argument materialized
@@ -2334,7 +2336,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
     /* [expr.cond]/5: a glvalue conditional designates the object of the
        operand it selects ([ext:gnu_conditional_omitted]: d, the first
        operand, when b is none) */
-    case semantic_kind::conditional: {
+    case semantic_node::Kind::conditional: {
         constant_value condition;
         c = evaluate_node(state, x.a, condition);
         if (c != constness::constant)
@@ -2348,7 +2350,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
     }
     /* [expr.ref]/6.2: "If E2 is a non-static data member ... E1.E2
        designates the corresponding member subobject" */
-    case semantic_kind::member: {
+    case semantic_node::Kind::member: {
         uint32_t whole = 0;
         /* (a static member reads nothing of the object expression) */
         uint32_t outer_reading = state.reading;
@@ -2387,8 +2389,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 qualified_type::make(type_table.pointer_to(x.type), cv_none);
             address.category = value_category::prvalue;
             address.evaluation = constness::unknown;
-            uint32_t address_tree =
-                expression_node(semantic_kind::address, address, x.at, node);
+            uint32_t address_tree = expression_node(
+                semantic_node::Kind::address, address, x.at, node);
             if (designate_static_part(state, whole, object, address_tree,
                                       x.entity_b()))
                 return constness::constant;
@@ -2399,13 +2401,13 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             return CONST_UNKNOWN;
         }
         constant_value o = place_value(state, whole);
-        if (o.kind == constant_value_kind::union_object) {
+        if (o.kind == constant_value::Kind::union_object) {
             /* [class.union]/2: only the active member holds a value; an
                assignment to another one makes it active ([class.union]/6) */
             const entity &m = entity_table[x.entity_b()];
-            type_kind mk = type_table[m.type.unqualified()].kind;
-            if (m.mutable_member || mk == type_kind::lvalue_reference ||
-                mk == type_kind::rvalue_reference)
+            type::Kind mk = type_table[m.type.unqualified()].kind;
+            if (m.mutable_member || mk == type::Kind::lvalue_reference ||
+                mk == type::Kind::rvalue_reference)
                 return CONST_UNKNOWN;
             if (o.member != x.entity_b()) {
                 if (!state.writing) {
@@ -2420,7 +2422,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 }
                 place_value(state, whole).member = x.entity_b();
                 state.elements[o.first] = constant_value();
-                if (mk == type_kind::class_type || mk == type_kind::array) {
+                if (mk == type::Kind::class_type || mk == type::Kind::array) {
                     qualified_type member_type = m.type;
                     c = evaluate_initialization(state, member_type, 0, false,
                                                 element_place | o.first);
@@ -2449,7 +2451,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             append_object(state, scratch);
             return constness::constant;
         }
-        if (o.kind != constant_value_kind::class_object)
+        if (o.kind != constant_value::Kind::class_object)
             return CONST_UNKNOWN;
         const entity &k = entity_table[o.designator];
         /* [expr.const]/5.9: reading a mutable subobject of an object that
@@ -2471,19 +2473,19 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         for (uint32_t i = 0; i < k.member_count; i++)
             if (class_members[k.first_member + i] == x.entity_b()) {
                 object = element_place | (o.first + i);
-                type_kind mk =
+                type::Kind mk =
                     type_table[entity_table[x.entity_b()].type.unqualified()]
                         .kind;
-                if (mk != type_kind::lvalue_reference &&
-                    mk != type_kind::rvalue_reference)
+                if (mk != type::Kind::lvalue_reference &&
+                    mk != type::Kind::rvalue_reference)
                     return constness::constant;
                 /* [expr.type]/1: a member of reference type designates
                    the object it is bound to */
                 const constant_value r = place_value(state, object);
                 /* (not bound yet: the mem-initializer binds it) */
-                if (r.kind == constant_value_kind::none && state.writing)
+                if (r.kind == constant_value::Kind::none && state.writing)
                     return constness::constant;
-                if (r.kind != constant_value_kind::pointer || !r.count)
+                if (r.kind != constant_value::Kind::pointer || !r.count)
                     return CONST_UNKNOWN;
                 return pointed_place(state, r, object);
             }
@@ -2492,10 +2494,10 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            indirect base in one step) */
         {
             uint32_t inherited = 0;
-            type_kind mk =
+            type::Kind mk =
                 type_table[entity_table[x.entity_b()].type.unqualified()].kind;
-            if (mk != type_kind::lvalue_reference &&
-                mk != type_kind::rvalue_reference &&
+            if (mk != type::Kind::lvalue_reference &&
+                mk != type::Kind::rvalue_reference &&
                 find_base_subobject(state, whole, x.entity_b(), inherited)) {
                 object = inherited;
                 return constness::constant;
@@ -2505,7 +2507,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
     }
     /* [conv.ptr]/3's and [expr.static.cast]/2's glvalue forms: the base
        class subobject of the object, or the object it is the base of */
-    case semantic_kind::conversion: {
+    case semantic_node::Kind::conversion: {
         conversion_kind k = static_cast<conversion_kind>(x.op);
         if (k != conversion_kind::derived_to_base &&
             k != conversion_kind::base_to_derived)
@@ -2521,7 +2523,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 x.at);
         return derived_object_place(state, from, x.entity_b(), object);
     }
-    case semantic_kind::construct: {
+    case semantic_node::Kind::construct: {
         if (!x.a)
             break;
         state.writing++;
@@ -2541,7 +2543,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
     /* [expr.sub]/1: "The expression E1[E2] is identical (by definition) to
        *((E1)+(E2))": the pointer operand (an array converted) moved by
        the index */
-    case semantic_kind::subscript: {
+    case semantic_node::Kind::subscript: {
         /* [ext:gnu_vector_size] a lane: an element of the vector object */
         if (is_vector_kind(
                 type_table[semantics[x.a].type.unqualified()].kind)) {
@@ -2567,9 +2569,9 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 return c;
             const constant_value &lanes = place_value(state, whole);
             fundamental_type f = evaluated_type(semantics[x.b].type);
-            if (lanes.kind != constant_value_kind::array ||
+            if (lanes.kind != constant_value::Kind::array ||
                 f == fundamental_type::none ||
-                index.kind != constant_value_kind::integer ||
+                index.kind != constant_value::Kind::integer ||
                 index.integer >= lanes.count)
                 return CONST_UNKNOWN;
             object = (lanes.first + static_cast<uint32_t>(index.integer)) |
@@ -2584,7 +2586,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             return constness::constant;
         return pointed_place(state, moved, object);
     }
-    case semantic_kind::assignment: {
+    case semantic_node::Kind::assignment: {
         /* [class.union]/6: `u.m = v` makes m active */
         if (static_cast<preprocessing_op_or_punc>(x.op) ==
             preprocessing_op_or_punc::EQUAL)
@@ -2630,14 +2632,14 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             return c;
         /* [dcl.init.ref]: a mem-initializer binds a reference member that has
            no binding yet (it is the pointer to the object) */
-        if (x.a && semantics[x.a].kind == semantic_kind::member &&
-            y.kind == constant_value_kind::pointer && y.count &&
-            place_value(state, target).kind == constant_value_kind::none) {
-            type_kind mk = type_table[entity_table[semantics[x.a].entity_b()]
-                                          .type.unqualified()]
-                               .kind;
-            if (mk == type_kind::lvalue_reference ||
-                mk == type_kind::rvalue_reference) {
+        if (x.a && semantics[x.a].kind == semantic_node::Kind::member &&
+            y.kind == constant_value::Kind::pointer && y.count &&
+            place_value(state, target).kind == constant_value::Kind::none) {
+            type::Kind mk = type_table[entity_table[semantics[x.a].entity_b()]
+                                           .type.unqualified()]
+                                .kind;
+            if (mk == type::Kind::lvalue_reference ||
+                mk == type::Kind::rvalue_reference) {
                 place_value(state, target) = y;
                 object = target;
                 return constness::constant;
@@ -2646,7 +2648,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         /* [ext:clang_atomic] an _Atomic(T) member is assigned as T is (a
            mem-initializer of std::atomic's storage) */
         qualified_type assigned = semantics[x.a].type;
-        if (type_table[assigned.unqualified()].kind == type_kind::atomic)
+        if (type_table[assigned.unqualified()].kind == type::Kind::atomic)
             assigned = type_table[assigned.unqualified()].operand;
         fundamental_type t = evaluated_type(assigned);
         if (is_vector_kind(type_table[assigned.unqualified()].kind)) {
@@ -2655,25 +2657,25 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             return c;
         }
         if (t == fundamental_type::none &&
-            type_table[assigned.unqualified()].kind == type_kind::pointer) {
+            type_table[assigned.unqualified()].kind == type::Kind::pointer) {
             /* [expr.ass]/2 on a pointer: the pointer assigned; [expr.add]/4
                for `p += n` and `p -= n` ("E1 = E1 op E2") */
             preprocessing_op_or_punc op =
                 static_cast<preprocessing_op_or_punc>(x.op);
-            if (y.kind == constant_value_kind::pointer &&
+            if (y.kind == constant_value::Kind::pointer &&
                 op == preprocessing_op_or_punc::EQUAL) {
                 place_value(state, target) = y;
                 object = target;
                 return constness::constant;
             }
-            if (y.kind != constant_value_kind::integer ||
+            if (y.kind != constant_value::Kind::integer ||
                 (op != preprocessing_op_or_punc::PLUS_EQUAL &&
                  op != preprocessing_op_or_punc::MINUS_EQUAL))
                 return CONST_UNKNOWN;
             if (!(target & element_place) && state.objects[target].opaque)
                 return CONST_UNKNOWN;
             const constant_value old = place_value(state, target);
-            if (old.kind != constant_value_kind::pointer)
+            if (old.kind != constant_value::Kind::pointer)
                 return undefined_value(state);
             __int128 n;
             if (!pointer_offset_count(semantics[x.b].type, y, n))
@@ -2692,11 +2694,11 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             /* [class.copy.assign]/10: the implicit copy and move
                assignment of a class assigns its members, an array's
                elements, one by one */
-            type_kind tk = type_table[assigned.unqualified()].kind;
+            type::Kind tk = type_table[assigned.unqualified()].kind;
             if (static_cast<preprocessing_op_or_punc>(x.op) ==
                     preprocessing_op_or_punc::EQUAL &&
-                tk == type_kind::pointer_to_member &&
-                y.kind == constant_value_kind::member_pointer) {
+                tk == type::Kind::pointer_to_member &&
+                y.kind == constant_value::Kind::member_pointer) {
                 if (!(target & element_place) && state.objects[target].opaque)
                     return CONST_UNKNOWN;
                 assign_value(state, target, y);
@@ -2705,8 +2707,8 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             }
             if (static_cast<preprocessing_op_or_punc>(x.op) !=
                     preprocessing_op_or_punc::EQUAL ||
-                (tk != type_kind::class_type && tk != type_kind::array) ||
-                (!is_object_value(y) && y.kind != constant_value_kind::array))
+                (tk != type::Kind::class_type && tk != type::Kind::array) ||
+                (!is_object_value(y) && y.kind != constant_value::Kind::array))
                 return CONST_UNKNOWN;
             if (!(target & element_place) && state.objects[target].opaque)
                 return CONST_UNKNOWN;
@@ -2730,7 +2732,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             if (!(target & element_place) && state.objects[target].opaque)
                 return opaque_access(state, state.objects[target]);
             constant_value old = place_value(state, target);
-            if (old.kind == constant_value_kind::none)
+            if (old.kind == constant_value::Kind::none)
                 return undefined_value(state);
             c = evaluate_conversion(old, t, computation);
             if (c != constness::constant)
@@ -2757,7 +2759,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         object = target;
         return constness::constant;
     }
-    case semantic_kind::increment: {
+    case semantic_node::Kind::increment: {
         increment_kind k = static_cast<increment_kind>(x.op);
         if (k != increment_kind::pre_increment &&
             k != increment_kind::pre_decrement)
@@ -2771,13 +2773,13 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         object = state.incremented;
         return constness::constant;
     }
-    case semantic_kind::comma: {
+    case semantic_node::Kind::comma: {
         /* [expr.ref]/6.1: the object expression of a static data member's
            name is evaluated, not read ([expr.context]/2: a discarded-value
            expression applies no lvalue-to-rvalue conversion to a glvalue),
            so a member of an inactive union member breaks no rule
            ([class.union]/2, [expr.const]/5.9) */
-        if (semantics[x.a].kind == semantic_kind::member) {
+        if (semantics[x.a].kind == semantic_node::Kind::member) {
             uint32_t outer_reading = state.reading;
             uint32_t discarded_object = 0;
             state.reading = 0;
@@ -2787,7 +2789,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             state.reading = outer_reading;
         } else if (semantics[x.a].category != value_category::prvalue &&
                    type_table[semantics[x.a].type.unqualified()].kind ==
-                       type_kind::class_type) {
+                       type::Kind::class_type) {
             /* (a variable of class type, an empty parameter's static
                member func.kBench8: designated as a member call's object
                is, nothing of it read) */
@@ -2816,7 +2818,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
        given characters", the code units and the terminating zero; "it is
        unspecified whether distinct string-literals are distinct objects"
        (each evaluation makes one) */
-    case semantic_kind::predefined_name: {
+    case semantic_node::Kind::predefined_name: {
         /* [dcl.fct.def.general]/8: __func__ is a function-local static
            array of char (and clang's __FUNCTION__ and __PRETTY_FUNCTION__
            like it), the text the lowering emits: read-only elements, so
@@ -2830,7 +2832,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             return CONST_UNKNOWN;
         uint32_t count = static_cast<uint32_t>(text.size()) + 1;
         constant_value a;
-        a.kind = constant_value_kind::array;
+        a.kind = constant_value::Kind::array;
         a.first = static_cast<uint32_t>(state.elements.size());
         a.count = count;
         for (uint32_t i = 0; i < count; i++) {
@@ -2849,7 +2851,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         pin_objects(state);
         return constness::constant;
     }
-    case semantic_kind::string_literal: {
+    case semantic_node::Kind::string_literal: {
         /* the same literal evaluated again is the same object */
         for (size_t i = 0; i < state.literals.size(); i++)
             if (state.literals[i].at == x.at) {
@@ -2858,7 +2860,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             }
         const struct type &array = type_table[x.type.unqualified()];
         fundamental_type f = evaluated_type(array.operand);
-        if (array.kind != type_kind::array || !array.bound_known ||
+        if (array.kind != type::Kind::array || !array.bound_known ||
             array.bound > constant_full_expression_limit ||
             f == fundamental_type::none)
             return CONST_UNKNOWN;
@@ -2866,7 +2868,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         const literal_value &lit = tokens.files.value_of(tokens[x.at]);
         uint32_t count = static_cast<uint32_t>(array.bound);
         constant_value a;
-        a.kind = constant_value_kind::array;
+        a.kind = constant_value::Kind::array;
         a.first = static_cast<uint32_t>(state.elements.size());
         a.count = count;
         for (uint32_t i = 0; i < count; i++) {
@@ -2910,7 +2912,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
     }
     /* [class.temporary]: an array's list temporary */
     if (x.category == value_category::prvalue &&
-        type_table[x.type.unqualified()].kind == type_kind::array) {
+        type_table[x.type.unqualified()].kind == type::Kind::array) {
         constant_evaluation::object o;
         o.frame = state.frame;
         object = static_cast<uint32_t>(state.objects.size());
@@ -2955,7 +2957,7 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
        pointer constant": the object is not accessed (volatile or not) */
     if (fundamental_of(x.type) == fundamental_type::std_nullptr_t) {
         v = constant_value();
-        v.kind = constant_value_kind::pointer;
+        v.kind = constant_value::Kind::pointer;
         return constness::constant;
     }
     if (x.type.cv().has(cv_volatile))
@@ -2969,62 +2971,65 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
        e's) */
     for (;;) {
         const semantic_node &c = semantics[chain];
-        if (c.kind != semantic_kind::indirection || !c.a ||
-            semantics[c.a].kind != semantic_kind::conversion ||
+        if (c.kind != semantic_node::Kind::indirection || !c.a ||
+            semantics[c.a].kind != semantic_node::Kind::conversion ||
             static_cast<conversion_kind>(semantics[c.a].op) !=
                 conversion_kind::qualification_cast)
             break;
         uint32_t inner = semantics[c.a].a;
-        if (!inner || semantics[inner].kind != semantic_kind::address)
+        if (!inner || semantics[inner].kind != semantic_node::Kind::address)
             break;
         chain = semantics[inner].a;
     }
-    for (uint32_t m = chain; semantics[m].kind == semantic_kind::member;) {
+    for (uint32_t m = chain;
+         semantics[m].kind == semantic_node::Kind::member;) {
         m = semantics[m].a;
         /* [expr.const]/5.8: a member of a volatile object variable */
-        if (semantics[m].kind == semantic_kind::entity && semantics[m].a &&
+        if (semantics[m].kind == semantic_node::Kind::entity &&
+            semantics[m].a &&
             entity_table[semantics[m].entity_a()].kind ==
-                entity_kind::variable &&
+                entity::Kind::variable &&
             entity_table[semantics[m].entity_a()].type.cv().has(cv_volatile) &&
             !state.potential)
             return CONST_NOT_CONSTANT_NOTE(rule_note::read_volatile_object);
         if (semantics[m].type.cv().has(cv_volatile))
             return undefined_value(state);
-        if (semantics[m].kind == semantic_kind::entity && semantics[m].a) {
+        if (semantics[m].kind == semantic_node::Kind::entity &&
+            semantics[m].a) {
             const struct type &rt =
                 type_table[entity_table[semantics[m].entity_a()]
                                .type.unqualified()];
-            if ((rt.kind == type_kind::lvalue_reference ||
-                 rt.kind == type_kind::rvalue_reference) &&
+            if ((rt.kind == type::Kind::lvalue_reference ||
+                 rt.kind == type::Kind::rvalue_reference) &&
                 rt.operand.cv().has(cv_volatile))
                 return undefined_value(state);
         }
     }
-    type_kind tk = type_table[x.type.unqualified()].kind;
+    type::Kind tk = type_table[x.type.unqualified()].kind;
     bool scalar = evaluated_type(x.type) != fundamental_type::none;
-    if (!scalar && tk != type_kind::pointer && tk != type_kind::class_type &&
-        tk != type_kind::pointer_to_member)
+    if (!scalar && tk != type::Kind::pointer && tk != type::Kind::class_type &&
+        tk != type::Kind::pointer_to_member)
         return CONST_UNKNOWN;
-    bool lazy_pointer = tk == type_kind::pointer &&
-                        x.kind == semantic_kind::entity && x.a &&
+    bool lazy_pointer = tk == type::Kind::pointer &&
+                        x.kind == semantic_node::Kind::entity && x.a &&
                         entity_table[x.entity_a()].constexpr_ &&
                         entity_table[x.entity_a()].definition &&
                         frame_object(state, x.entity_a()) == no_frame_object;
     /* a constexpr reference designates the object it is bound to: the read
        is of that object ([expr.const]/4) */
     bool bound_reference = false;
-    if (x.kind == semantic_kind::entity && x.a) {
-        type_kind rk =
+    if (x.kind == semantic_node::Kind::entity && x.a) {
+        type::Kind rk =
             type_table[entity_table[x.entity_a()].type.unqualified()].kind;
         bound_reference =
-            entity_table[x.entity_a()].kind == entity_kind::variable &&
+            entity_table[x.entity_a()].kind == entity::Kind::variable &&
             entity_table[x.entity_a()].constexpr_ &&
             entity_table[x.entity_a()].definition &&
-            (rk == type_kind::lvalue_reference ||
-             rk == type_kind::rvalue_reference);
+            (rk == type::Kind::lvalue_reference ||
+             rk == type::Kind::rvalue_reference);
     }
-    if ((scalar || tk == type_kind::pointer) && !lazy_pointer &&
-        !bound_reference && x.kind == semantic_kind::entity &&
+    if ((scalar || tk == type::Kind::pointer) && !lazy_pointer &&
+        !bound_reference && x.kind == semantic_node::Kind::entity &&
         frame_object(state, x.entity_a()) == no_frame_object) {
         /* [expr.const]/5.8.1: "a non-volatile glvalue that refers to an
            object that is usable in constant expressions" (a pointer
@@ -3034,11 +3039,11 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
         const entity &e = entity_table[x.entity_a()];
         /* ([expr.prim.this]'s `this` is the one variable of no name: its
            rules are not these) */
-        if (e.kind != entity_kind::variable || !e.name)
+        if (e.kind != entity::Kind::variable || !e.name)
             return CONST_UNKNOWN;
         if (e.wide_value) {
             v = constant_value();
-            v.kind = constant_value_kind::integer;
+            v.kind = constant_value::Kind::integer;
             v.integer = wide_variable_value(x.entity_a());
             return constness::constant;
         }
@@ -3062,17 +3067,17 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
        whose lifetime did not begin within the evaluation (the enclosing
        function's local or parameter): only a subobject of a constexpr
        object is usable in constant expressions */
-    if (scalar && x.kind == semantic_kind::member) {
+    if (scalar && x.kind == semantic_node::Kind::member) {
         uint32_t root = x.a;
-        while (semantics[root].kind == semantic_kind::member)
+        while (semantics[root].kind == semantic_node::Kind::member)
             root = semantics[root].a;
-        if (semantics[root].kind == semantic_kind::entity &&
+        if (semantics[root].kind == semantic_node::Kind::entity &&
             frame_object(state, semantics[root].entity_a()) ==
                 no_frame_object) {
             const entity &e = entity_table[semantics[root].entity_a()];
-            if (e.kind == entity_kind::variable && e.automatic &&
+            if (e.kind == entity::Kind::variable && e.automatic &&
                 !e.constexpr_ &&
-                type_table[e.type.unqualified()].kind == type_kind::class_type)
+                type_table[e.type.unqualified()].kind == type::Kind::class_type)
                 return CONST_NOT_CONSTANT;
         }
     }
@@ -3083,16 +3088,16 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
        C++17, where a lambda's call operator may be constexpr
        ([expr.prim.lambda.closure]/4), one of static storage duration a
        closure's too ([impl.clang] as clang) */
-    if (tk == type_kind::class_type && x.kind == semantic_kind::entity && x.a &&
-        frame_object(state, x.entity_a()) == no_frame_object) {
+    if (tk == type::Kind::class_type && x.kind == semantic_node::Kind::entity &&
+        x.a && frame_object(state, x.entity_a()) == no_frame_object) {
         const entity &e = entity_table[x.entity_a()];
         entity_index c = type_table[x.type.unqualified()].entity;
-        if (e.kind == entity_kind::variable && empty_class(c) &&
+        if (e.kind == entity::Kind::variable && empty_class(c) &&
             copy_reads_nothing(c) &&
             (!e.automatic || !entity_table[c].details().lambda ||
              tokens.files.behavior.edition >= standard_edition::cplusplus_17)) {
             v = constant_value();
-            v.kind = constant_value_kind::class_object;
+            v.kind = constant_value::Kind::class_object;
             return constness::constant;
         }
     }
@@ -3127,7 +3132,7 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
     v = place_value(state, object);
     /* [expr.const]/5.8: the object's value must be one it was given; an
        indeterminate value is undefined behavior ([basic.indet]/2) */
-    if (v.kind == constant_value_kind::none)
+    if (v.kind == constant_value::Kind::none)
         return undefined_value(state);
     /* [class.copy.ctor]/14: the implicit copy of a class object, member
        by member */
@@ -3193,7 +3198,7 @@ bool semantic_analysis::opaque_element_place(constant_evaluation &state,
                                              const constant_value &p,
                                              uint32_t &object)
 {
-    if (p.kind != constant_value_kind::pointer || !p.count ||
+    if (p.kind != constant_value::Kind::pointer || !p.count ||
         p.base < opaque_array_base || p.base >= unknown_bound_base ||
         !p.extent || p.offset >= p.extent)
         return false;
@@ -3221,7 +3226,7 @@ bool semantic_analysis::initialized_static_object(
         !state.initialized_variable)
         return false;
     const entity &variable = entity_table[state.initialized_variable];
-    return variable.kind == entity_kind::variable && !variable.automatic &&
+    return variable.kind == entity::Kind::variable && !variable.automatic &&
            !variable.nonstatic_member &&
            !variable.gnu_flags.has(GnuFlag::weak) && !variable.c11_thread_local;
 }
@@ -3237,12 +3242,12 @@ uint32_t semantic_analysis::empty_base_target(constant_evaluation &state,
     if (!initialized_static_object(state, place))
         return place;
     const struct type &r = type_table[t.unqualified()];
-    if (r.kind != type_kind::class_type || !is_class_entity(r.entity) ||
+    if (r.kind != type::Kind::class_type || !is_class_entity(r.entity) ||
         !empty_class(r.entity))
         return place;
     const struct type &whole =
         type_table[entity_table[state.initialized_variable].type.unqualified()];
-    if (whole.kind != type_kind::class_type || whole.entity == r.entity)
+    if (whole.kind != type::Kind::class_type || whole.entity == r.entity)
         return place;
     constant_evaluation::object scratch;
     place = static_cast<uint32_t>(state.objects.size());
@@ -3260,7 +3265,7 @@ bool semantic_analysis::empty_base_of_initialized_variable(
         return false;
     const entity &b = entity_table[base];
     const struct type &bt = type_table[b.type.unqualified()];
-    return !b.virtual_base && bt.kind == type_kind::class_type &&
+    return !b.virtual_base && bt.kind == type::Kind::class_type &&
            is_class_entity(bt.entity) && empty_class(bt.entity);
 }
 
@@ -3294,7 +3299,7 @@ constness semantic_analysis::base_subobject_place(
        its __tuple_leaf, derived from E, through it */
     {
         const constant_value &whole = place_value(state, place);
-        if (whole.kind == constant_value_kind::class_object &&
+        if (whole.kind == constant_value::Kind::class_object &&
             whole.designator && empty_class(whole.designator) &&
             empty_class(
                 type_table[entity_table[base].type.unqualified()].entity)) {
@@ -3312,21 +3317,21 @@ constness semantic_analysis::base_subobject_place(
         place < state.objects.size() && state.objects[place].entity &&
         !state.objects[place].frame && state.objects[place].opaque) {
         const entity &variable = entity_table[state.objects[place].entity];
-        if (variable.kind == entity_kind::variable && !variable.automatic &&
+        if (variable.kind == entity::Kind::variable && !variable.automatic &&
             !variable.nonstatic_member) {
             expression_meaning named;
             named.type = variable.type;
             named.category = value_category::lvalue;
             named.entity = state.objects[place].entity;
-            uint32_t node = expression_node(semantic_kind::entity, named, at,
-                                            named.entity.index());
+            uint32_t node = expression_node(semantic_node::Kind::entity, named,
+                                            at, named.entity.index());
             expression_meaning address;
             address.type = qualified_type::make(
                 type_table.pointer_to(variable.type), cv_none);
             address.category = value_category::prvalue;
             address.evaluation = constness::unknown;
-            source_tree =
-                expression_node(semantic_kind::address, address, at, node);
+            source_tree = expression_node(semantic_node::Kind::address, address,
+                                          at, node);
         }
     }
     if (source_tree) {
@@ -3335,8 +3340,8 @@ constness semantic_analysis::base_subobject_place(
         converted_pointer.category = value_category::prvalue;
         converted_pointer.evaluation = constness::unknown;
         converted_tree = expression_node(
-            semantic_kind::conversion, converted_pointer, at, source_tree, 0,
-            static_cast<uint8_t>(conversion_kind::derived_to_base));
+            semantic_node::Kind::conversion, converted_pointer, at, source_tree,
+            0, static_cast<uint8_t>(conversion_kind::derived_to_base));
         semantics[converted_tree].set_entity_b(base);
     }
     if (designate_static_part(state, place, out, converted_tree, base))
@@ -3365,7 +3370,7 @@ bool semantic_analysis::find_base_subobject(constant_evaluation &state,
                                             uint32_t &out)
 {
     const constant_value o = place_value(state, place);
-    if (o.kind != constant_value_kind::class_object || !o.designator)
+    if (o.kind != constant_value::Kind::class_object || !o.designator)
         return false;
     const entity &k = entity_table[o.designator];
     for (uint32_t i = 0; i < k.member_count; i++)
@@ -3401,7 +3406,7 @@ semantic_analysis::derived_object_place(const constant_evaluation &state,
             return CONST_UNKNOWN;
         const constant_evaluation::object &whole = state.objects[place];
         if (whole.opaque || whole.heap ||
-            whole.value.kind != constant_value_kind::class_object ||
+            whole.value.kind != constant_value::Kind::class_object ||
             !whole.value.designator)
             return CONST_UNKNOWN;
         const entity &held = entity_table[whole.value.designator];
@@ -3421,7 +3426,7 @@ semantic_analysis::derived_object_place(const constant_evaluation &state,
                 v = &state.elements[i];
             else
                 v = &state.objects[i].value;
-            if (v->kind != constant_value_kind::class_object ||
+            if (v->kind != constant_value::Kind::class_object ||
                 !v->designator || index < v->first ||
                 index >= v->first + v->count)
                 continue;
@@ -3444,7 +3449,7 @@ constness semantic_analysis::convert_base_pointer(
     const constant_value &p, constant_value &v, qualified_type pointer_type,
     token_index at)
 {
-    if (p.kind != constant_value_kind::pointer)
+    if (p.kind != constant_value::Kind::pointer)
         return CONST_UNKNOWN;
     v = p;
     if (!p.count)
@@ -3461,7 +3466,7 @@ constness semantic_analysis::convert_base_pointer(
     if (c != constness::constant)
         return c;
     v = constant_value();
-    v.kind = constant_value_kind::pointer;
+    v.kind = constant_value::Kind::pointer;
     v.count = 1;
     v.first = moved;
     if (!(moved & element_place))
@@ -3490,7 +3495,7 @@ uint32_t semantic_analysis::most_derived_place(const constant_evaluation &state,
                 else
                     candidate = state.objects[i].value;
                 const constant_value &o = candidate.value();
-                if (o.kind != constant_value_kind::class_object ||
+                if (o.kind != constant_value::Kind::class_object ||
                     !o.designator || index < o.first ||
                     index >= o.first + o.count)
                     continue;
@@ -3519,7 +3524,7 @@ bool semantic_analysis::subobject_of_class(const constant_evaluation &state,
                                            uint32_t &out) const
 {
     const constant_value &o = place_value(state, place);
-    if (o.kind != constant_value_kind::class_object)
+    if (o.kind != constant_value::Kind::class_object)
         return false;
     if (o.designator == target) {
         out = place;
@@ -3550,7 +3555,7 @@ constness semantic_analysis::virtual_target(const constant_evaluation &state,
         return c;
     uint32_t top = most_derived_place(state, place);
     const constant_value &o = place_value(state, top);
-    if (o.kind != constant_value_kind::class_object || !o.designator)
+    if (o.kind != constant_value::Kind::class_object || !o.designator)
         return CONST_UNKNOWN;
     const dynamic_class *d = dynamic_of(o.designator);
     if (!d || !d->group_count)
@@ -3568,13 +3573,13 @@ constness semantic_analysis::virtual_target(const constant_evaluation &state,
         }
     }
     if (!found || entity_table[found].pure ||
-        entity_table[found].kind != entity_kind::function)
+        entity_table[found].kind != entity::Kind::function)
         return CONST_UNKNOWN;
     uint32_t sub = 0;
     if (!subobject_of_class(state, top, entity_table[found].enclosing, sub))
         return CONST_UNKNOWN;
     adjusted = constant_value();
-    adjusted.kind = constant_value_kind::pointer;
+    adjusted.kind = constant_value::Kind::pointer;
     adjusted.count = 1;
     adjusted.first = sub;
     if (!(sub & element_place))
@@ -3591,7 +3596,7 @@ constness semantic_analysis::evaluate_subscript_pointer(
     const semantic_node x = semantics[node];
     uint32_t pointer_node = x.a, index_node = x.b;
     if (type_table[semantics[pointer_node].type.unqualified()].kind !=
-        type_kind::pointer) {
+        type::Kind::pointer) {
         uint32_t held = pointer_node;
         pointer_node = index_node;
         index_node = held;
@@ -3603,8 +3608,8 @@ constness semantic_analysis::evaluate_subscript_pointer(
     c = evaluate_node(state, index_node, index);
     if (c != constness::constant)
         return c;
-    if (p.kind != constant_value_kind::pointer ||
-        index.kind != constant_value_kind::integer)
+    if (p.kind != constant_value::Kind::pointer ||
+        index.kind != constant_value::Kind::integer)
         return CONST_UNKNOWN;
     __int128 n;
     if (!pointer_offset_count(semantics[index_node].type, index, n))
@@ -3637,7 +3642,7 @@ void semantic_analysis::array_element_pointer(const constant_evaluation &state,
             else
                 held = state.objects[i].value;
             const constant_value &a = held.value();
-            if (a.kind != constant_value_kind::array || index < a.first ||
+            if (a.kind != constant_value::Kind::array || index < a.first ||
                 index >= a.first + a.count)
                 continue;
             p.base = a.first;
@@ -3657,7 +3662,7 @@ constness semantic_analysis::pointed_place(const constant_evaluation &state,
                                            const constant_value &p,
                                            uint32_t &place) const
 {
-    if (p.kind != constant_value_kind::pointer)
+    if (p.kind != constant_value::Kind::pointer)
         return CONST_UNKNOWN;
     /* [expr.unary.op]/1, [expr.const]/5.7: the operand of the indirection
        is null: undefined behavior (past the end: not decided, a member
@@ -3694,7 +3699,7 @@ constness semantic_analysis::pointed_place(const constant_evaluation &state,
 constant_value semantic_analysis::bit_field_stored(uint32_t target,
                                                    constant_value v) const
 {
-    if (semantics[target].kind != semantic_kind::member)
+    if (semantics[target].kind != semantic_node::Kind::member)
         return v;
     return bit_field_member_stored(semantics[target].entity_b(), v);
 }
@@ -3705,7 +3710,7 @@ semantic_analysis::bit_field_member_stored(entity_index member,
 {
     const entity &m = entity_table[member];
     if (!m.bit_field || !m.details().bit_width || m.details().bit_width >= 64 ||
-        v.kind != constant_value_kind::integer)
+        v.kind != constant_value::Kind::integer)
         return v;
     fundamental_type t = evaluated_type(m.type);
     if (t == fundamental_type::none || fundamental_type_is_floating(t))
@@ -3745,7 +3750,7 @@ bool semantic_analysis::pointer_offset_count(qualified_type type,
 constness semantic_analysis::offset_pointer(const constant_value &p, __int128 n,
                                             constant_value &moved) const
 {
-    if (p.kind != constant_value_kind::pointer)
+    if (p.kind != constant_value::Kind::pointer)
         return CONST_UNKNOWN;
     moved = p;
     if (n == 0)
@@ -3806,15 +3811,15 @@ constness semantic_analysis::evaluate_array_pointer(constant_evaluation &state,
         bool static_member = state.objects[array].static_part &&
                              semantics[node].type.unqualified();
         if (static_member ||
-            (owner && entity_table[owner].kind == entity_kind::variable &&
+            (owner && entity_table[owner].kind == entity::Kind::variable &&
              !entity_table[owner].automatic)) {
             qualified_type array_type = semantics[node].type;
             if (!static_member)
                 array_type = entity_table[owner].type;
             const struct type &t = type_table[array_type.unqualified()];
-            if (t.kind == type_kind::array && !t.bound_known) {
+            if (t.kind == type::Kind::array && !t.bound_known) {
                 v = constant_value();
-                v.kind = constant_value_kind::pointer;
+                v.kind = constant_value::Kind::pointer;
                 v.count = 1;
                 v.base = unknown_bound_base;
                 v.first = array;
@@ -3825,10 +3830,10 @@ constness semantic_analysis::evaluate_array_pointer(constant_evaluation &state,
                hold (not constexpr, or declared only): the pointer has its
                extent, so [expr.add]/4's bounds apply; its elements are never
                read (the place is no element of the evaluation) */
-            if (t.kind == type_kind::array && t.bound_known && t.bound &&
+            if (t.kind == type::Kind::array && t.bound_known && t.bound &&
                 t.bound < opaque_array_limit) {
                 v = constant_value();
-                v.kind = constant_value_kind::pointer;
+                v.kind = constant_value::Kind::pointer;
                 v.count = 1;
                 v.base = opaque_array_base + array;
                 v.extent = static_cast<uint32_t>(t.bound);
@@ -3840,10 +3845,10 @@ constness semantic_analysis::evaluate_array_pointer(constant_evaluation &state,
         return CONST_UNKNOWN;
     }
     const constant_value a = place_value(state, array);
-    if (a.kind != constant_value_kind::array || !a.count)
+    if (a.kind != constant_value::Kind::array || !a.count)
         return CONST_UNKNOWN;
     v = constant_value();
-    v.kind = constant_value_kind::pointer;
+    v.kind = constant_value::Kind::pointer;
     v.count = 1;
     v.base = a.first;
     v.extent = a.count;
@@ -3873,11 +3878,11 @@ constness semantic_analysis::evaluate_binding(constant_evaluation &state,
     if (semantics[bound].category == value_category::prvalue &&
         !evaluated_class(semantics[bound].type) &&
         type_table[semantics[bound].type.unqualified()].kind !=
-            type_kind::array) {
+            type::Kind::array) {
         /* a scalar prvalue: the temporary holds its value */
-        type_kind bk = type_table[semantics[bound].type.unqualified()].kind;
+        type::Kind bk = type_table[semantics[bound].type.unqualified()].kind;
         /* (a pointer to member too: llvm::invoke(&C::m, ...)'s FnT &&) */
-        if (bk != type_kind::pointer && bk != type_kind::pointer_to_member &&
+        if (bk != type::Kind::pointer && bk != type::Kind::pointer_to_member &&
             evaluated_type(semantics[bound].type) == fundamental_type::none)
             return CONST_UNKNOWN;
         constant_value u;
@@ -3896,7 +3901,7 @@ constness semantic_analysis::evaluate_binding(constant_evaluation &state,
     if (c != constness::constant)
         return c;
     v = constant_value();
-    v.kind = constant_value_kind::pointer;
+    v.kind = constant_value::Kind::pointer;
     v.count = 1;
     v.first = object;
     if (!(object & element_place))
@@ -3918,9 +3923,9 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
     const semantic_node x = semantics[node];
     preprocessing_op_or_punc op = static_cast<preprocessing_op_or_punc>(x.op);
     bool left_pointer = type_table[semantics[x.a].type.unqualified()].kind ==
-                        type_kind::pointer;
+                        type::Kind::pointer;
     bool right_pointer = type_table[semantics[x.b].type.unqualified()].kind ==
-                         type_kind::pointer;
+                         type::Kind::pointer;
     constant_value p, q;
     constness c = evaluate_node(state, x.a, p);
     if (c != constness::constant)
@@ -3933,8 +3938,8 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
         op == preprocessing_op_or_punc::MINUS) {
         if (left_pointer && right_pointer) {
             if (op != preprocessing_op_or_punc::MINUS ||
-                p.kind != constant_value_kind::pointer ||
-                q.kind != constant_value_kind::pointer ||
+                p.kind != constant_value::Kind::pointer ||
+                q.kind != constant_value::Kind::pointer ||
                 result == fundamental_type::none)
                 return CONST_UNKNOWN;
             if (!p.count && !q.count) {
@@ -3960,7 +3965,7 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
             __int128 d = static_cast<__int128>(p.offset) -
                          static_cast<__int128>(q.offset);
             v = constant_value();
-            v.kind = constant_value_kind::integer;
+            v.kind = constant_value::Kind::integer;
             v.integer = static_cast<unsigned __int128>(d);
             return constness::constant;
         }
@@ -3971,7 +3976,7 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
         }
         const constant_value &pointer = *pointer_operand;
         const constant_value &integer = *integer_operand;
-        if (integer.kind != constant_value_kind::integer ||
+        if (integer.kind != constant_value::Kind::integer ||
             (!left_pointer && op == preprocessing_op_or_punc::MINUS))
             return CONST_UNKNOWN;
         uint32_t integer_node = x.a;
@@ -3991,8 +3996,8 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
                       op == preprocessing_op_or_punc::LESS_EQUAL ||
                       op == preprocessing_op_or_punc::GREATER_EQUAL;
     if ((!equality && !relational) || !left_pointer || !right_pointer ||
-        p.kind != constant_value_kind::pointer ||
-        q.kind != constant_value_kind::pointer ||
+        p.kind != constant_value::Kind::pointer ||
+        q.kind != constant_value::Kind::pointer ||
         result == fundamental_type::none)
         return CONST_UNKNOWN;
     int order = 0;
@@ -4131,7 +4136,7 @@ semantic_analysis::vector_value(constant_evaluation &state,
                                 const owned_array<constant_value> &values)
 {
     constant_value v;
-    v.kind = constant_value_kind::array;
+    v.kind = constant_value::Kind::array;
     v.first = static_cast<uint32_t>(state.elements.size());
     v.count = static_cast<uint32_t>(values.size());
     for (const constant_value &lane : values) {
@@ -4199,13 +4204,13 @@ constness semantic_analysis::evaluate_vector_unary(constant_evaluation &state,
     constness c = evaluate_node(state, x.a, operand);
     if (c != constness::constant)
         return c;
-    if (operand.kind != constant_value_kind::array ||
+    if (operand.kind != constant_value::Kind::array ||
         operand.count != result.bound)
         return CONST_UNKNOWN;
     owned_array<constant_value> values;
     for (uint32_t i = 0; i < operand.count; i++) {
         constant_value lane = state.elements[operand.first + i];
-        if (lane.kind != constant_value_kind::integer)
+        if (lane.kind != constant_value::Kind::integer)
             return CONST_UNKNOWN;
         unsigned __int128 bits = ~lane.integer;
         if (op == preprocessing_op_or_punc::MINUS)
@@ -4240,18 +4245,18 @@ constness semantic_analysis::evaluate_vector_assignment(
                                     evaluated_type(right)};
         if (binary == preprocessing_op_or_punc::count ||
             lane[0] == fundamental_type::none || lane[1] != lane[0] ||
-            whole[0].kind != constant_value_kind::array ||
+            whole[0].kind != constant_value::Kind::array ||
             whole[0].count != count ||
             (vector[1] &&
-             (y.kind != constant_value_kind::array || y.count != count)))
+             (y.kind != constant_value::Kind::array || y.count != count)))
             return CONST_UNKNOWN;
         constness c = evaluate_vector_lanes(state, binary, whole, vector, lane,
                                             count, lane[0], result);
         if (c != constness::constant)
             return c;
     }
-    if (result.kind != constant_value_kind::array || result.count != count ||
-        place_value(state, target).kind != constant_value_kind::array)
+    if (result.kind != constant_value::Kind::array || result.count != count ||
+        place_value(state, target).kind != constant_value::Kind::array)
         return CONST_UNKNOWN;
     assign_value(state, target, result);
     return constness::constant;
@@ -4286,7 +4291,7 @@ constness semantic_analysis::evaluate_vector_binary(constant_evaluation &state,
         constness c = evaluate_node(state, operand[k], whole[k]);
         if (c != constness::constant)
             return c;
-        if (vector[k] && (whole[k].kind != constant_value_kind::array ||
+        if (vector[k] && (whole[k].kind != constant_value::Kind::array ||
                           whole[k].count != count))
             return CONST_UNKNOWN;
     }
@@ -4347,7 +4352,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
     /* a copy: evaluating can analyse more code, which appends to the tree */
     const semantic_node x = semantics[node];
     constness c;
-    if (x.kind == semantic_kind::bind_reference)
+    if (x.kind == semantic_node::Kind::bind_reference)
         return evaluate_binding(state, node, v);
     if (x.evaluation == constness::constant &&
         x.category == value_category::prvalue) {
@@ -4363,37 +4368,37 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
            argument, is the null pointer value */
         if (fundamental_of(x.type) == fundamental_type::std_nullptr_t) {
             v = constant_value();
-            v.kind = constant_value_kind::pointer;
+            v.kind = constant_value::Kind::pointer;
             return constness::constant;
         }
         /* (a null pointer or void conversion is made by the conversion below;
            an array a mem-initializer's `a{}` or `a()` initializes, by the
            initialization's cases) */
-        type_kind k = type_table[x.type.unqualified()].kind;
-        if (k != type_kind::class_type && k != type_kind::pointer &&
-            k != type_kind::complex && k != type_kind::array &&
-            k != type_kind::pointer_to_member && !is_vector_kind(k) &&
+        type::Kind k = type_table[x.type.unqualified()].kind;
+        if (k != type::Kind::class_type && k != type::Kind::pointer &&
+            k != type::Kind::complex && k != type::Kind::array &&
+            k != type::Kind::pointer_to_member && !is_vector_kind(k) &&
             fundamental_of(x.type) != fundamental_type::void_) {
             /* [basic.fundamental]/10: nullptr, the null pointer value */
             if (fundamental_of(x.type) == fundamental_type::std_nullptr_t) {
                 v = constant_value();
-                v.kind = constant_value_kind::pointer;
+                v.kind = constant_value::Kind::pointer;
                 return constness::constant;
             }
             return CONST_UNKNOWN;
         }
     }
     if (x.category != value_category::prvalue &&
-        x.kind != semantic_kind::increment) {
+        x.kind != semantic_node::Kind::increment) {
         /* a glvalue whose value is discarded: its evaluation */
         uint32_t object = 0;
         c = evaluate_object(state, node, object);
         v = constant_value();
-        v.kind = constant_value_kind::lvalue;
+        v.kind = constant_value::Kind::lvalue;
         return c;
     }
     /* [ext:gnu_vector_size] a lane read as a value */
-    if (x.kind == semantic_kind::subscript &&
+    if (x.kind == semantic_node::Kind::subscript &&
         is_vector_kind(type_table[semantics[x.a].type.unqualified()].kind)) {
         uint32_t object = 0;
         c = evaluate_object(state, node, object);
@@ -4402,15 +4407,15 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         return c;
     }
     switch (x.kind) {
-    case semantic_kind::call:
+    case semantic_node::Kind::call:
         return evaluate_call(state, node, v);
     /* [expr.unary.op]/3.1: &C::m designates the member m */
-    case semantic_kind::member_pointer:
+    case semantic_node::Kind::member_pointer:
         v = constant_value();
-        v.kind = constant_value_kind::member_pointer;
+        v.kind = constant_value::Kind::member_pointer;
         v.designator = x.entity_a();
         return constness::constant;
-    case semantic_kind::conversion: {
+    case semantic_node::Kind::conversion: {
         conversion_kind k = static_cast<conversion_kind>(x.op);
         /* [ext:clang_ext_vector_type] the scalar in every lane */
         if (k == conversion_kind::vector_splat && state.splats) {
@@ -4427,7 +4432,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         /* (the pointer of a std::initializer_list's backing array: its
            conversion is marked as a read, which an array has none) */
         if (k == conversion_kind::lvalue_to_rvalue &&
-            semantics[x.a].kind == semantic_kind::compound_literal) {
+            semantics[x.a].kind == semantic_node::Kind::compound_literal) {
             if (!is_vector_kind(type_table[x.type.unqualified()].kind))
                 return evaluate_array_pointer(state, x.a, v);
             uint32_t object = 0;
@@ -4446,7 +4451,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             if (!(object & element_place) && state.objects[object].opaque)
                 return CONST_UNKNOWN;
             const constant_value held = place_value(state, object);
-            if (held.kind != constant_value_kind::array)
+            if (held.kind != constant_value::Kind::array)
                 return CONST_UNKNOWN;
             /* the value's own lanes: the object may be assigned after */
             v = copy_value(state, held, false);
@@ -4466,7 +4471,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
            class's ([conv.mem]/2) is not followed */
         if (k == conversion_kind::null_member_pointer) {
             v = constant_value();
-            v.kind = constant_value_kind::member_pointer;
+            v.kind = constant_value::Kind::member_pointer;
             return constness::constant;
         }
         /* [conv.mem]/2, [expr.static.cast]/12: a pointer to a member
@@ -4478,27 +4483,27 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             c = evaluate_node(state, x.a, v);
             if (c != constness::constant)
                 return c;
-            if (v.kind != constant_value_kind::member_pointer ||
+            if (v.kind != constant_value::Kind::member_pointer ||
                 (v.designator &&
-                 entity_table[v.designator].kind != entity_kind::function))
+                 entity_table[v.designator].kind != entity::Kind::function))
                 return CONST_UNKNOWN;
             return constness::constant;
         }
         if (k == conversion_kind::member_pointer_qualification) {
             c = evaluate_node(state, x.a, v);
             if (c == constness::constant &&
-                v.kind != constant_value_kind::member_pointer)
+                v.kind != constant_value::Kind::member_pointer)
                 return CONST_UNKNOWN;
             return c;
         }
         /* [conv.bool]/1 of a pointer to member */
         if (k == conversion_kind::boolean &&
             type_table[semantics[x.a].type.unqualified()].kind ==
-                type_kind::pointer_to_member) {
+                type::Kind::pointer_to_member) {
             c = evaluate_node(state, x.a, v);
             if (c != constness::constant)
                 return c;
-            if (v.kind != constant_value_kind::member_pointer ||
+            if (v.kind != constant_value::Kind::member_pointer ||
                 fundamental_of(x.type) != fundamental_type::bool_)
                 return CONST_UNKNOWN;
             v = value_of(fundamental_type::bool_, v.designator != 0);
@@ -4512,7 +4517,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             if (c != constness::constant)
                 return c;
             v = constant_value();
-            v.kind = constant_value_kind::pointer;
+            v.kind = constant_value::Kind::pointer;
             v.first = function;
             v.count = 1;
             if (!(function & element_place))
@@ -4531,7 +4536,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                 if (c != constness::constant)
                     return c;
                 v = constant_value();
-                v.kind = constant_value_kind::pointer;
+                v.kind = constant_value::Kind::pointer;
                 return constness::constant;
             }
             /* (a null pointer constant has no side effects, and it is a
@@ -4540,7 +4545,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                 semantics[x.a].category != value_category::prvalue)
                 return CONST_UNKNOWN;
             v = constant_value();
-            v.kind = constant_value_kind::pointer;
+            v.kind = constant_value::Kind::pointer;
             return constness::constant;
         }
         /* [expr.const]/5.15 (before C++26): "a conversion from type
@@ -4553,11 +4558,11 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             const struct type from =
                 type_table[semantics[x.a].type.unqualified()];
             const struct type to = type_table[x.type.unqualified()];
-            if (from.kind == type_kind::pointer &&
-                to.kind == type_kind::pointer &&
+            if (from.kind == type::Kind::pointer &&
+                to.kind == type::Kind::pointer &&
                 fundamental_of(from.operand) == fundamental_type::void_ &&
                 type_table[to.operand.unqualified()].kind !=
-                    type_kind::function &&
+                    type::Kind::function &&
                 fundamental_of(to.operand) != fundamental_type::void_) {
                 /* (the operand is evaluated first: an allocation function's
                    result, which the evaluator has no rules for, is the
@@ -4579,18 +4584,18 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                here reads through; [conv.fctptr]/1: dropping noexcept from a
                function pointer preserves the pointer value) */
             bool fn_ptr = type_table[from.operand.unqualified()].kind ==
-                              type_kind::function &&
+                              type::Kind::function &&
                           type_table[to.operand.unqualified()].kind ==
-                              type_kind::function;
-            if (from.kind != type_kind::pointer ||
-                to.kind != type_kind::pointer ||
+                              type::Kind::function;
+            if (from.kind != type::Kind::pointer ||
+                to.kind != type::Kind::pointer ||
                 (!fn_ptr &&
                  from.operand.unqualified() != to.operand.unqualified() &&
                  fundamental_of(to.operand) != fundamental_type::void_))
                 return CONST_UNKNOWN;
             c = evaluate_node(state, x.a, v);
             if (c == constness::constant &&
-                v.kind != constant_value_kind::pointer)
+                v.kind != constant_value::Kind::pointer)
                 return CONST_UNKNOWN;
             return c;
         }
@@ -4599,11 +4604,11 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
            of type bool": a pointer is false when null */
         if (k == conversion_kind::boolean &&
             type_table[semantics[x.a].type.unqualified()].kind ==
-                type_kind::pointer) {
+                type::Kind::pointer) {
             c = evaluate_node(state, x.a, v);
             if (c != constness::constant)
                 return c;
-            if (v.kind != constant_value_kind::pointer ||
+            if (v.kind != constant_value::Kind::pointer ||
                 fundamental_of(x.type) != fundamental_type::bool_)
                 return CONST_UNKNOWN;
             bool truth = v.count != 0;
@@ -4617,8 +4622,8 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             bool bytewise = false;
             for (qualified_type side : sides) {
                 const struct type &st = type_table[side.unqualified()];
-                if (st.kind == type_kind::class_type ||
-                    st.kind == type_kind::array ||
+                if (st.kind == type::Kind::class_type ||
+                    st.kind == type::Kind::array ||
                     wide_integer(evaluated_type(side)) ||
                     evaluated_type(side) == fundamental_type::long_double ||
                     fundamental_of(side) == fundamental_type::float128)
@@ -4631,9 +4636,9 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                     return CONST_UNKNOWN;
                 constant_value from;
                 if (type_table[semantics[x.a].type.unqualified()].kind ==
-                        type_kind::class_type ||
+                        type::Kind::class_type ||
                     type_table[semantics[x.a].type.unqualified()].kind ==
-                        type_kind::array) {
+                        type::Kind::array) {
                     uint32_t object = 0;
                     c = evaluate_object(state, x.a, object);
                     if (c != constness::constant)
@@ -4699,7 +4704,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
            [conv.fpint]/1 "cannot be represented in the destination type"
            unless it is 0 or 1 */
         if (k == conversion_kind::integral && to == fundamental_type::bool_ &&
-            v.kind == constant_value_kind::integer && v.integer > 1)
+            v.kind == constant_value::Kind::integer && v.integer > 1)
             return CONST_NOT_CONSTANT;
         /* [expr.static.cast]/10: a cast's integral value outside the
            range of an enumeration without a fixed underlying type
@@ -4707,14 +4712,15 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
            expression ([expr.const]/5); a floating operand converted to the
            underlying type first is not checked (cast-expression.cpp) */
         if (k == conversion_kind::integral &&
-            v.kind == constant_value_kind::integer &&
-            type_table[x.type.unqualified()].kind == type_kind::enumeration) {
+            v.kind == constant_value::Kind::integer &&
+            type_table[x.type.unqualified()].kind == type::Kind::enumeration) {
             auto enumeration = enumeration_of(x.type);
             fundamental_type from = evaluated_type(semantics[x.a].type);
             const semantic_node &operand = semantics[x.a];
-            bool from_floating = operand.kind == semantic_kind::conversion &&
-                                 static_cast<conversion_kind>(operand.op) ==
-                                     conversion_kind::floating_integral;
+            bool from_floating =
+                operand.kind == semantic_node::Kind::conversion &&
+                static_cast<conversion_kind>(operand.op) ==
+                    conversion_kind::floating_integral;
             if (enumeration && !from_floating &&
                 fundamental_type_is_integral(from) &&
                 !enumeration->holds(integer_value(tokens.files.behavior, from,
@@ -4723,13 +4729,13 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         }
         return evaluate_conversion(v, evaluated_type(semantics[x.a].type), to);
     }
-    case semantic_kind::unary: {
+    case semantic_node::Kind::unary: {
         if (is_vector_kind(type_table[x.type.unqualified()].kind))
             return evaluate_vector_unary(state, x, v);
         /* [expr.unary.op]/7: unary + on a pointer returns its value. */
         if (static_cast<preprocessing_op_or_punc>(x.op) ==
                 preprocessing_op_or_punc::PLUS &&
-            type_table[x.type.unqualified()].kind == type_kind::pointer)
+            type_table[x.type.unqualified()].kind == type::Kind::pointer)
             return evaluate_node(state, x.a, v);
         fundamental_type t = evaluated_type(x.type);
         if (t == fundamental_type::none)
@@ -4741,7 +4747,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         fundamental_type operand = evaluated_type(semantics[x.a].type);
         if (wide_integer(operand)) {
             auto op = static_cast<preprocessing_op_or_punc>(x.op);
-            if (v.kind != constant_value_kind::integer)
+            if (v.kind != constant_value::Kind::integer)
                 return CONST_UNKNOWN;
             if (op == preprocessing_op_or_punc::EXCLAMATION) {
                 v = value_of(t, v.integer == 0);
@@ -4772,9 +4778,9 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             return CONST_UNKNOWN;
         return c;
     }
-    case semantic_kind::binary: {
+    case semantic_node::Kind::binary: {
         if (x.op == static_cast<uint8_t>(preprocessing_op_or_punc::SPACESHIP) &&
-            type_table[x.type.unqualified()].kind == type_kind::class_type) {
+            type_table[x.type.unqualified()].kind == type::Kind::class_type) {
             fundamental_type operands = evaluated_type(semantics[x.a].type);
             if (operands == fundamental_type::none ||
                 evaluated_type(semantics[x.b].type) != operands)
@@ -4789,9 +4795,9 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             return evaluate_spaceship(state, x, operands, p, q, v);
         }
         if (type_table[semantics[x.a].type.unqualified()].kind ==
-                type_kind::pointer ||
+                type::Kind::pointer ||
             type_table[semantics[x.b].type.unqualified()].kind ==
-                type_kind::pointer)
+                type::Kind::pointer)
             return evaluate_pointer_binary(state, node, v);
         /* [expr.eq]/5: "Two operands of type std::nullptr_t or one operand
            of type std::nullptr_t and the other a null pointer constant
@@ -4828,8 +4834,8 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             c = evaluate_node(state, x.b, q);
             if (c != constness::constant)
                 return c;
-            if (p.kind != constant_value_kind::member_pointer ||
-                q.kind != constant_value_kind::member_pointer)
+            if (p.kind != constant_value::Kind::member_pointer ||
+                q.kind != constant_value::Kind::member_pointer)
                 return CONST_UNKNOWN;
             if ((p.designator && entity_table[p.designator].virtual_) ||
                 (q.designator && entity_table[q.designator].virtual_))
@@ -4864,19 +4870,19 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
     /* [expr.log.and]/1: "the second operand is not evaluated if the first
        operand is false"; [expr.log.or]/1: "if the first operand evaluates
        to true" */
-    case semantic_kind::logical_and:
-    case semantic_kind::logical_or: {
+    case semantic_node::Kind::logical_and:
+    case semantic_node::Kind::logical_or: {
         c = evaluate_node(state, x.a, v);
         if (c != constness::constant)
             return c;
         bool first = v.integer != 0;
-        if (first == (x.kind == semantic_kind::logical_or))
+        if (first == (x.kind == semantic_node::Kind::logical_or))
             return constness::constant;
         return evaluate_node(state, x.b, v);
     }
     /* [expr.cond]/1: "only one of the second and third expressions is
        evaluated" */
-    case semantic_kind::conditional: {
+    case semantic_node::Kind::conditional: {
         /* [ext:gnu_conditional_omitted] a ? : c has no b: the first
            operand's value (d) is the result when a is true */
         uint32_t second = x.b;
@@ -4907,13 +4913,13 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             return CONST_UNKNOWN;
         return c;
     }
-    case semantic_kind::comma: {
+    case semantic_node::Kind::comma: {
         c = evaluate_node(state, x.a, v);
         if (c != constness::constant)
             return c;
         return evaluate_node(state, x.b, v);
     }
-    case semantic_kind::complex_value: {
+    case semantic_node::Kind::complex_value: {
         constant_value re, im;
         c = evaluate_node(state, x.a, re);
         if (c != constness::constant)
@@ -4922,7 +4928,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         if (c != constness::constant)
             return c;
         v = constant_value();
-        v.kind = constant_value_kind::array;
+        v.kind = constant_value::Kind::array;
         v.first = static_cast<uint32_t>(state.elements.size());
         v.count = 2;
         state.elements.append(re);
@@ -4931,7 +4937,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         state.element_read_only.append(0);
         return constness::constant;
     }
-    case semantic_kind::complex_part: {
+    case semantic_node::Kind::complex_part: {
         constant_value cv;
         if (semantics[x.a].category != value_category::prvalue) {
             uint32_t obj = 0;
@@ -4944,7 +4950,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             if (c != constness::constant)
                 return c;
         }
-        if (cv.kind != constant_value_kind::array || cv.count != 2)
+        if (cv.kind != constant_value::Kind::array || cv.count != 2)
             return CONST_UNKNOWN;
         if (x.op == 0) {
             v = state.elements[cv.first];
@@ -4960,11 +4966,11 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
        ... by adding 1 to it"; a postfix one's value is the old one
        ([expr.pre.incr] the same for the prefix ones).  The prefix ones are
        lvalues, read as evaluate_object's */
-    case semantic_kind::increment: {
+    case semantic_node::Kind::increment: {
         const semantic_node operand = semantics[x.a];
         fundamental_type t = evaluated_type(operand.type);
         bool pointer =
-            type_table[operand.type.unqualified()].kind == type_kind::pointer;
+            type_table[operand.type.unqualified()].kind == type::Kind::pointer;
         if ((t == fundamental_type::none && !pointer) ||
             t == fundamental_type::bool_)
             return CONST_UNKNOWN;
@@ -4977,14 +4983,14 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         if (!(object & element_place) && state.objects[object].opaque)
             return opaque_access(state, state.objects[object]);
         constant_value old = place_value(state, object);
-        if (old.kind == constant_value_kind::none)
+        if (old.kind == constant_value::Kind::none)
             return undefined_value(state);
         state.incremented = object;
         increment_kind k = static_cast<increment_kind>(x.op);
         if (pointer) {
             /* [expr.pre.incr]/1: the pointer moved by one element
                ([expr.add]/4) */
-            if (old.kind != constant_value_kind::pointer)
+            if (old.kind != constant_value::Kind::pointer)
                 return CONST_UNKNOWN;
             constant_value moved;
             __int128 step = 1;
@@ -5031,7 +5037,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             v = updated;
         return constness::constant;
     }
-    case semantic_kind::zero: {
+    case semantic_node::Kind::zero: {
         /* [dcl.init]/6: to zero-initialize a scalar, "the object is
            initialized to the value obtained by converting the integer
            literal 0 (zero) to T" (0 kept is 0 in every type) */
@@ -5046,13 +5052,13 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
     /* [class.temporary]/2: a prvalue of class type initializes a
        temporary object (or the object a's for a constructor called on
        one) */
-    case semantic_kind::initializer_list:
-    case semantic_kind::construct: {
+    case semantic_node::Kind::initializer_list:
+    case semantic_node::Kind::construct: {
         uint32_t object = 0;
-        if (x.kind == semantic_kind::construct && x.a) {
+        if (x.kind == semantic_node::Kind::construct && x.a) {
             c = evaluate_object(state, node, object);
             v = constant_value();
-            v.kind = constant_value_kind::lvalue;
+            v.kind = constant_value::Kind::lvalue;
             return c;
         }
         constant_evaluation::object o;
@@ -5066,10 +5072,10 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
     }
     /* [expr.unary.op]/3: "The result of the unary & operator is a pointer
        to its operand" */
-    case semantic_kind::address: {
+    case semantic_node::Kind::address: {
         uint32_t object = 0;
         /* the address of an array element is a pointer into its array */
-        if (semantics[x.a].kind == semantic_kind::subscript) {
+        if (semantics[x.a].kind == semantic_node::Kind::subscript) {
             c = evaluate_subscript_pointer(state, x.a, v);
             if (c != constness::constant)
                 return c;
@@ -5087,12 +5093,12 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         /* [impl.clang] clang does not diagnose `&*(p + n)` of a pointer one
            past the end of an array it holds no values of (CWG2823): not
            decided here */
-        if (semantics[x.a].kind == semantic_kind::indirection) {
+        if (semantics[x.a].kind == semantic_node::Kind::indirection) {
             constant_value operand;
             c = evaluate_node(state, semantics[x.a].a, operand);
             if (c != constness::constant)
                 return c;
-            if (operand.kind == constant_value_kind::pointer &&
+            if (operand.kind == constant_value::Kind::pointer &&
                 operand.extent && operand.offset >= operand.extent &&
                 operand.base >= opaque_array_base &&
                 operand.base < unknown_bound_base)
@@ -5102,7 +5108,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         if (c != constness::constant)
             return c;
         v = constant_value();
-        v.kind = constant_value_kind::pointer;
+        v.kind = constant_value::Kind::pointer;
         v.first = object;
         v.count = 1;
         if (!(object & element_place))
@@ -5112,25 +5118,25 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         return constness::constant;
     }
     /* pointers and objects: [expr.const]/11's permitted results */
-    case semantic_kind::entity:
-    case semantic_kind::indirection:
-    case semantic_kind::subscript:
-    case semantic_kind::member:
-    case semantic_kind::string_literal:
-    case semantic_kind::bound_member_function:
-    case semantic_kind::assignment:
+    case semantic_node::Kind::entity:
+    case semantic_node::Kind::indirection:
+    case semantic_node::Kind::subscript:
+    case semantic_node::Kind::member:
+    case semantic_node::Kind::string_literal:
+    case semantic_node::Kind::bound_member_function:
+    case semantic_node::Kind::assignment:
     /* [expr.new]/10, [expr.const]/5.18 (C++20): a new-expression is
        constant when its storage is deallocated within the evaluation: the
        allocation function is not called, the object is a heap one that
        stays until a delete frees it (the allocated nodes of the
        initialization are its place) */
-    case semantic_kind::new_object: {
+    case semantic_node::Kind::new_object: {
         const struct type pointer = type_table[x.type.unqualified()];
-        if (pointer.kind != type_kind::pointer || x.d)
+        if (pointer.kind != type::Kind::pointer || x.d)
             return CONST_UNKNOWN;
         /* [expr.new]/10: the placement arguments are evaluated (the
            size, the first argument, is the allocation function's own) */
-        if (x.a && semantics[x.a].kind == semantic_kind::call) {
+        if (x.a && semantics[x.a].kind == semantic_node::Kind::call) {
             const semantic_node call = semantics[x.a];
             checked_span<const uint32_t> arguments =
                 semantics.items(call.first);
@@ -5145,13 +5151,13 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
            call, the pointer is the allocation and the object constructed
            is the one it designates: it begins the lifetime of an element
            of an allocation's array (std::construct_at) */
-        if (x.a && semantics[x.a].kind != semantic_kind::call) {
+        if (x.a && semantics[x.a].kind != semantic_node::Kind::call) {
             constant_value where;
             c = evaluate_node(state, x.a, where);
             if (c != constness::constant)
                 return c;
             uint32_t place = 0;
-            if (where.kind != constant_value_kind::pointer ||
+            if (where.kind != constant_value::Kind::pointer ||
                 allocation_owner(state, where) == ~0u ||
                 !(where.first & element_place))
                 return CONST_UNKNOWN;
@@ -5164,7 +5170,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                 return c;
             if (x.b) {
                 state.allocations.append(place);
-                if (semantics[x.b].kind == semantic_kind::construct) {
+                if (semantics[x.b].kind == semantic_node::Kind::construct) {
                     constant_value stored;
                     c = evaluate_node(state, x.b, stored);
                 } else {
@@ -5189,7 +5195,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             return c;
         if (x.b) {
             state.allocations.append(place);
-            if (semantics[x.b].kind == semantic_kind::construct) {
+            if (semantics[x.b].kind == semantic_node::Kind::construct) {
                 /* the constructor, called on the object */
                 constant_value stored;
                 c = evaluate_node(state, x.b, stored);
@@ -5203,24 +5209,24 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                 return c;
         }
         v = constant_value();
-        v.kind = constant_value_kind::pointer;
+        v.kind = constant_value::Kind::pointer;
         v.count = 1;
         v.first = place;
         v.stamp = state.objects[place].serial;
         return constness::constant;
     }
-    case semantic_kind::array_index:
+    case semantic_node::Kind::array_index:
         if (state.array_indexes.empty())
             return CONST_UNKNOWN;
         v = value_of(fundamental_type::long_int,
                      state.array_indexes[state.array_indexes.size() - 1]);
         return constness::constant;
-    case semantic_kind::allocated: {
+    case semantic_node::Kind::allocated: {
         if (state.allocations.empty())
             return CONST_UNKNOWN;
         uint32_t place = state.allocations[state.allocations.size() - 1];
         v = constant_value();
-        v.kind = constant_value_kind::pointer;
+        v.kind = constant_value::Kind::pointer;
         v.count = 1;
         v.first = place;
         if (!(place & element_place))
@@ -5229,13 +5235,13 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
     }
     /* [expr.delete]/9: the destructor, then the storage is gone; the
        operand shall point to an object a new-expression made */
-    case semantic_kind::delete_object: {
+    case semantic_node::Kind::delete_object: {
         constant_value p;
         c = evaluate_node(state, x.a, p);
         if (c != constness::constant)
             return c;
         v = constant_value();
-        if (p.kind != constant_value_kind::pointer)
+        if (p.kind != constant_value::Kind::pointer)
             return CONST_UNKNOWN;
         if (!p.count)
             return constness::constant;
@@ -5263,12 +5269,12 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
     /* [class.cdtor]/4: the virtual table pointer a constructor stores is
        the object's dynamic type, which the evaluator finds from the class
        of the object itself */
-    case semantic_kind::vtable_pointer_store:
+    case semantic_node::Kind::vtable_pointer_store:
         v = constant_value();
         return constness::constant;
     /* [class.dtor]/13: the destructor called on the object (a
        subobject's, after the body of a destructor; an explicit call) */
-    case semantic_kind::destroy: {
+    case semantic_node::Kind::destroy: {
         uint32_t place = 0;
         c = evaluate_object(state, x.a, place);
         if (c != constness::constant)
@@ -5283,18 +5289,18 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             place_value(state, place) = constant_value();
         return c;
     }
-    case semantic_kind::constant:
+    case semantic_node::Kind::constant:
         /* A null pointer constant of pointer type (e.g. a function pointer
            non-type template parameter defaulted to a null pointer). */
-        if (type_table[x.type.unqualified()].kind == type_kind::pointer &&
+        if (type_table[x.type.unqualified()].kind == type::Kind::pointer &&
             x.value == 0) {
             v = constant_value();
-            v.kind = constant_value_kind::pointer;
+            v.kind = constant_value::Kind::pointer;
             return constness::constant;
         }
         return CONST_UNKNOWN;
     /* initialization: [dcl.init], [class.dtor] */
-    case semantic_kind::bind_reference:
+    case semantic_node::Kind::bind_reference:
     default:
         return CONST_UNKNOWN;
     }
@@ -5303,16 +5309,16 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
 /* a call of __builtin_constant_p (converted to bool or not) */
 bool semantic_analysis::constant_p_call(uint32_t node) const
 {
-    while (node && semantics[node].kind == semantic_kind::conversion)
+    while (node && semantics[node].kind == semantic_node::Kind::conversion)
         node = semantics[node].a;
-    if (!node || semantics[node].kind != semantic_kind::call)
+    if (!node || semantics[node].kind != semantic_node::Kind::call)
         return false;
     uint32_t callee = semantics[node].a;
-    if (semantics[callee].kind == semantic_kind::conversion &&
+    if (semantics[callee].kind == semantic_node::Kind::conversion &&
         static_cast<conversion_kind>(semantics[callee].op) ==
             conversion_kind::function_to_pointer)
         callee = semantics[callee].a;
-    if (semantics[callee].kind != semantic_kind::entity)
+    if (semantics[callee].kind != semantic_node::Kind::entity)
         return false;
     uint16_t row =
         entity_table[semantics[callee].entity_a()].details().gnu_builtin_row;
@@ -5329,16 +5335,16 @@ uint32_t semantic_analysis::std_identity_argument(uint32_t node) const
     if (x.count != 1 || x.b)
         return 0;
     uint32_t callee = x.a;
-    if (semantics[callee].kind == semantic_kind::conversion &&
+    if (semantics[callee].kind == semantic_node::Kind::conversion &&
         static_cast<conversion_kind>(semantics[callee].op) ==
             conversion_kind::function_to_pointer)
         callee = semantics[callee].a;
-    if (semantics[callee].kind != semantic_kind::entity)
+    if (semantics[callee].kind != semantic_node::Kind::entity)
         return 0;
     entity_index f = semantics[callee].entity_a();
     /* (a declaration that is not constexpr stays a call of a function
        that is not constexpr, [expr.const]/5.3; [impl.clang] as clang has it) */
-    if (entity_table[f].kind != entity_kind::function ||
+    if (entity_table[f].kind != entity::Kind::function ||
         !entity_table[f].instantiation || !entity_table[f].constexpr_)
         return 0;
     static const char *const names[] = {"move", "move_if_noexcept", "forward",
@@ -5350,7 +5356,8 @@ uint32_t semantic_analysis::std_identity_argument(uint32_t node) const
     if (!found)
         return 0;
     entity_index scope = entity_table[f].enclosing;
-    while (scope && entity_table[scope].kind == entity_kind::namespace_entity &&
+    while (scope &&
+           entity_table[scope].kind == entity::Kind::namespace_entity &&
            entity_table[scope].inline_)
         scope = entity_table[scope].enclosing;
     if (!std_namespace(scope))
@@ -5373,7 +5380,7 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
 {
     const semantic_node x = semantics[node];
     uint32_t callee = x.a;
-    if (semantics[callee].kind == semantic_kind::conversion &&
+    if (semantics[callee].kind == semantic_node::Kind::conversion &&
         static_cast<conversion_kind>(semantics[callee].op) ==
             conversion_kind::function_to_pointer)
         callee = semantics[callee].a;
@@ -5381,10 +5388,10 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
        expression, `e.f`: the comma of e and f; "the postfix expression
        before the dot or arrow is evaluated" (a glvalue designates its
        object, nothing is read) */
-    if (semantics[callee].kind == semantic_kind::comma &&
-        semantics[semantics[callee].b].kind == semantic_kind::entity &&
+    if (semantics[callee].kind == semantic_node::Kind::comma &&
+        semantics[semantics[callee].b].kind == semantic_node::Kind::entity &&
         entity_table[semantics[semantics[callee].b].entity_a()].kind ==
-            entity_kind::function) {
+            entity::Kind::function) {
         uint32_t object_expression = semantics[callee].a;
         constness c;
         if (semantics[object_expression].category == value_category::prvalue) {
@@ -5403,15 +5410,16 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
         /* (an unqualified static member's call in a member function names
            *this, whose value is not known there: nothing of it is read) */
         uint32_t of = object_expression;
-        while (semantics[of].kind == semantic_kind::indirection ||
-               semantics[of].kind == semantic_kind::conversion)
+        while (semantics[of].kind == semantic_node::Kind::indirection ||
+               semantics[of].kind == semantic_node::Kind::conversion)
             of = semantics[of].a;
-        bool implicit_this = of != object_expression &&
-                             semantics[of].kind == semantic_kind::entity &&
-                             semantics[of].a &&
-                             entity_table[semantics[of].entity_a()].kind ==
-                                 entity_kind::variable &&
-                             !entity_table[semantics[of].entity_a()].name;
+        bool implicit_this =
+            of != object_expression &&
+            semantics[of].kind == semantic_node::Kind::entity &&
+            semantics[of].a &&
+            entity_table[semantics[of].entity_a()].kind ==
+                entity::Kind::variable &&
+            !entity_table[semantics[of].entity_a()].name;
         if (c != constness::constant &&
             !(c == constness::unknown && implicit_this))
             return c;
@@ -5421,9 +5429,10 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
     /* [class.this]/1: the object's address (the call's object expression
        or a .* operand's) */
     uint32_t self_node = x.b;
-    if (semantics[callee].kind == semantic_kind::entity) {
+    if (semantics[callee].kind == semantic_node::Kind::entity) {
         called = semantics[callee].entity_a();
-    } else if (semantics[callee].kind == semantic_kind::member_pointer_access) {
+    } else if (semantics[callee].kind ==
+               semantic_node::Kind::member_pointer_access) {
         /* [expr.mptr.oper]/6: (E1.*E2)(args) calls the member function E2
            points to on E1's object */
         constness mc = accessed_member(state, callee, called);
@@ -5432,7 +5441,7 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
         /* (an immediate function's: [expr.prim.id]/3 on the &C::f it
            came from is not analysed, which clang rejects there
            [impl.clang]) */
-        if (entity_table[called].kind != entity_kind::function ||
+        if (entity_table[called].kind != entity::Kind::function ||
             entity_table[called].immediate)
             return CONST_UNKNOWN;
         self_node = semantics[callee].a;
@@ -5442,10 +5451,10 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
            undefined operation ([expr.const]/5.8; clang's "evaluates to a
            null function pointer") */
         uint32_t pointer = 0;
-        if (semantics[callee].kind == semantic_kind::indirection)
+        if (semantics[callee].kind == semantic_node::Kind::indirection)
             pointer = semantics[callee].a;
         else if (type_table[semantics[x.a].type.unqualified()].kind ==
-                 type_kind::pointer)
+                 type::Kind::pointer)
             pointer = x.a;
         if (!pointer)
             return CONST_UNKNOWN;
@@ -5453,7 +5462,7 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
         constness pc = evaluate_node(state, pointer, p);
         if (pc != constness::constant)
             return pc;
-        if (p.kind != constant_value_kind::pointer || p.offset)
+        if (p.kind != constant_value::Kind::pointer || p.offset)
             return CONST_UNKNOWN;
         if (!p.designator && !p.count && !p.literal)
             return CONST_NOT_CONSTANT_RULE;
@@ -5462,7 +5471,7 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
             p.first >= state.objects.size())
             return CONST_UNKNOWN;
         called = state.objects[p.first].entity;
-        if (!called || entity_table[called].kind != entity_kind::function)
+        if (!called || entity_table[called].kind != entity::Kind::function)
             return CONST_UNKNOWN;
     }
     /* [meta.const.eval]/1: true within a manifestly constant-evaluated
@@ -5472,7 +5481,7 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
         if (state.potential || state.any_expression)
             return CONST_UNKNOWN;
         v = constant_value();
-        v.kind = constant_value_kind::integer;
+        v.kind = constant_value::Kind::integer;
         v.integer = 1;
         if (state.not_manifest)
             v.integer = 0;
@@ -5548,7 +5557,7 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
         if (c != constness::constant)
             return c;
         v = constant_value();
-        v.kind = constant_value_kind::pointer;
+        v.kind = constant_value::Kind::pointer;
         v.first = object;
         v.count = 1;
         if (!(object & element_place))
@@ -5572,7 +5581,7 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
         state.member_call_object = outer_call_object;
         if (c != constness::constant)
             return c;
-        if (self.kind != constant_value_kind::pointer)
+        if (self.kind != constant_value::Kind::pointer)
             return CONST_UNKNOWN;
         /* [expr.ref]/2: the object expression is `*(this)`: a null pointer
            or one past the end designates no object */
@@ -5599,9 +5608,9 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
     if (c != constness::constant)
         return c;
     /* [basic.life]/1: an explicit destructor call ends the lifetime, as
-       semantic_kind::destroy does */
-    if (entity_table[function].special == special_member::destructor &&
-        self.kind == constant_value_kind::pointer && self.count == 1)
+       semantic_node::Kind::destroy does */
+    if (entity_table[function].special == entity::SpecialMember::destructor &&
+        self.kind == constant_value::Kind::pointer && self.count == 1)
         place_value(state, self.first) = constant_value();
     if (fundamental_of(x.type) == fundamental_type::void_) {
         v = result;
@@ -5614,8 +5623,8 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
     /* a pointer to what the call made is gone with it: its stamp tells */
     /* (an array is what a function returning a vector returns) */
     if (!is_value(result) && !is_object_value(result) &&
-        result.kind != constant_value_kind::pointer &&
-        result.kind != constant_value_kind::array)
+        result.kind != constant_value::Kind::pointer &&
+        result.kind != constant_value::Kind::array)
         return CONST_UNKNOWN;
     v = result;
     return constness::constant;
@@ -5669,7 +5678,7 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
        (Highway's using LargerD = CappedTag<LargerT, MaxUnitLanes()>) */
     entity_index of = entity_table[f].enclosing;
     bool on_demand = !entity_table[f].nonstatic_member &&
-                     entity_table[of].kind == entity_kind::class_type &&
+                     entity_table[of].kind == entity::Kind::class_type &&
                      entity_table[of].instantiation;
     for (entity_index d = defining_class; d && !on_demand;
          d = entity_table[d].enclosing)
@@ -5795,7 +5804,7 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
 uint32_t semantic_analysis::allocation_owner(const constant_evaluation &state,
                                              const constant_value &p) const
 {
-    if (p.kind != constant_value_kind::pointer || !p.count)
+    if (p.kind != constant_value::Kind::pointer || !p.count)
         return ~0u;
     if (!(p.first & element_place)) {
         if (p.first < state.objects.size() && state.objects[p.first].raw)
@@ -5804,7 +5813,7 @@ uint32_t semantic_analysis::allocation_owner(const constant_evaluation &state,
     }
     for (size_t i = 0; i < state.objects.size(); i++) {
         const auto &o = state.objects[i];
-        if (o.raw && o.value.kind == constant_value_kind::array &&
+        if (o.raw && o.value.kind == constant_value::Kind::array &&
             o.value.first == p.base && p.extent)
             return static_cast<uint32_t>(i);
     }
@@ -5826,7 +5835,7 @@ constness semantic_analysis::evaluate_allocation_call(
 {
     handled = false;
     const entity &e = entity_table[called];
-    if (e.kind != entity_kind::function || e.enclosing || !e.operator_function)
+    if (e.kind != entity::Kind::function || e.enclosing || !e.operator_function)
         return constness::unknown;
     const allocation_function kind = e.details().allocation;
     if ((kind != allocation_function::new_ &&
@@ -5853,7 +5862,7 @@ constness semantic_analysis::evaluate_allocation_call(
     if (c != constness::constant)
         return c;
     if (kind == allocation_function::new_) {
-        if (argument.kind != constant_value_kind::integer ||
+        if (argument.kind != constant_value::Kind::integer ||
             argument.integer > (1u << 24))
             return CONST_UNKNOWN;
         constant_evaluation::object o;
@@ -5865,7 +5874,7 @@ constness semantic_analysis::evaluate_allocation_call(
         pin_objects(state);
         state.heap_live++;
         v = constant_value();
-        v.kind = constant_value_kind::pointer;
+        v.kind = constant_value::Kind::pointer;
         v.count = 1;
         v.first = place;
         v.stamp = state.objects[place].serial;
@@ -5873,7 +5882,7 @@ constness semantic_analysis::evaluate_allocation_call(
     }
     /* delete: the null pointer is no operation ([expr.delete]/7) */
     v = constant_value();
-    if (argument.kind != constant_value_kind::pointer)
+    if (argument.kind != constant_value::Kind::pointer)
         return CONST_UNKNOWN;
     /* [allocator.members]/6: clang's "used to delete a null pointer" */
     if (!argument.count)
@@ -5892,21 +5901,22 @@ constness semantic_analysis::cast_allocation(constant_evaluation &state,
                                              qualified_type to,
                                              constant_value &v)
 {
-    if (v.kind != constant_value_kind::pointer || !v.count)
+    if (v.kind != constant_value::Kind::pointer || !v.count)
         return CONST_NOT_CONSTANT_RULE;
     uint32_t owner = allocation_owner(state, v);
     if (owner == ~0u)
         return CONST_NOT_CONSTANT_RULE;
     constant_evaluation::object &o = state.objects[owner];
     /* (the pointer to an element, cast back from void*: the same one) */
-    if (o.value.kind == constant_value_kind::array || (v.first & element_place))
+    if (o.value.kind == constant_value::Kind::array ||
+        (v.first & element_place))
         return constness::constant;
     const uint64_t size = size_of_type(to);
     if (!size || o.raw_bytes % size)
         return CONST_NOT_CONSTANT_RULE;
     const uint32_t n = static_cast<uint32_t>(o.raw_bytes / size);
     constant_value array;
-    array.kind = constant_value_kind::array;
+    array.kind = constant_value::Kind::array;
     array.first = static_cast<uint32_t>(state.elements.size());
     array.count = n;
     for (uint32_t i = 0; i < n; i++) {
@@ -5916,7 +5926,7 @@ constness semantic_analysis::cast_allocation(constant_evaluation &state,
     pin_objects(state);
     state.objects[owner].value = array;
     v = constant_value();
-    v.kind = constant_value_kind::pointer;
+    v.kind = constant_value::Kind::pointer;
     v.count = 1;
     v.base = array.first;
     v.extent = n;
@@ -5941,9 +5951,9 @@ constness semantic_analysis::evaluate_memory_copy(constant_evaluation &state,
     /* the argument types before their conversion to void * */
     uint32_t operand[2] = {items[0], items[1]};
     for (uint32_t &n : operand)
-        while (semantics[n].kind == semantic_kind::conversion &&
+        while (semantics[n].kind == semantic_node::Kind::conversion &&
                type_table[semantics[n].type.unqualified()].kind ==
-                   type_kind::pointer &&
+                   type::Kind::pointer &&
                fundamental_of(
                    type_table[semantics[n].type.unqualified()].operand) ==
                    fundamental_type::void_)
@@ -5951,7 +5961,7 @@ constness semantic_analysis::evaluate_memory_copy(constant_evaluation &state,
     const struct type to = type_table[semantics[operand[0]].type.unqualified()];
     const struct type from =
         type_table[semantics[operand[1]].type.unqualified()];
-    if (to.kind != type_kind::pointer || from.kind != type_kind::pointer ||
+    if (to.kind != type::Kind::pointer || from.kind != type::Kind::pointer ||
         to.operand.unqualified() != from.operand.unqualified() ||
         evaluated_type(to.operand) == fundamental_type::none)
         return CONST_UNKNOWN;
@@ -5966,9 +5976,9 @@ constness semantic_analysis::evaluate_memory_copy(constant_evaluation &state,
     c = evaluate_node(state, items[2], bytes);
     if (c != constness::constant)
         return c;
-    if (!size || d.kind != constant_value_kind::pointer ||
-        s.kind != constant_value_kind::pointer ||
-        bytes.kind != constant_value_kind::integer ||
+    if (!size || d.kind != constant_value::Kind::pointer ||
+        s.kind != constant_value::Kind::pointer ||
+        bytes.kind != constant_value::Kind::integer ||
         bytes.integer % size != 0 || bytes.integer / size > 1u << 20)
         return CONST_UNKNOWN;
     const uint32_t n = static_cast<uint32_t>(bytes.integer / size);
@@ -5983,10 +5993,10 @@ constness semantic_analysis::evaluate_memory_copy(constant_evaluation &state,
         if (c != constness::constant)
             return c;
         const constant_value &e = place_value(state, place);
-        if (e.kind == constant_value_kind::none ||
-            e.kind == constant_value_kind::array ||
-            e.kind == constant_value_kind::class_object ||
-            e.kind == constant_value_kind::union_object)
+        if (e.kind == constant_value::Kind::none ||
+            e.kind == constant_value::Kind::array ||
+            e.kind == constant_value::Kind::class_object ||
+            e.kind == constant_value::Kind::union_object)
             return CONST_UNKNOWN;
         held.append(e);
     }
@@ -6013,7 +6023,7 @@ constness semantic_analysis::evaluate_invocation(
     if (state.depth >= constexpr_invocation_limit)
         return CONST_UNKNOWN;
     const entity &e = entity_table[f];
-    if (e.kind != entity_kind::function)
+    if (e.kind != entity::Kind::function)
         return CONST_UNKNOWN;
     /* [expr.prim.lambda.closure]/4: a closure's function call operator
        (a generic lambda's specialization of it too) is a constexpr
@@ -6126,16 +6136,16 @@ constness semantic_analysis::evaluate_invocation(
     analyse_postponed_body(f);
     uint32_t body = entity_table[f].definition;
     uint32_t with_this = 0;
-    if (self.kind == constant_value_kind::pointer)
+    if (self.kind == constant_value::Kind::pointer)
         with_this = 1;
     /* [expr.call]/12: the arguments of an ellipsis are evaluated and bind no
        parameter */
     const struct type &called = type_table[entity_table[f].type.unqualified()];
     uint32_t bound = count;
-    if (called.kind == type_kind::function && called.variadic &&
+    if (called.kind == type::Kind::function && called.variadic &&
         count > called.parameter_count)
         bound = called.parameter_count;
-    if (!body || semantics[body].kind != semantic_kind::function_body ||
+    if (!body || semantics[body].kind != semantic_node::Kind::function_body ||
         semantics[body].evaluation == constness::not_constant ||
         semantics[body].count != bound + with_this ||
         (state.defined_before && semantics[body].at > state.defined_before)) {
@@ -6198,7 +6208,7 @@ constness semantic_analysis::evaluate_invocation(
         /* clang: "null passed to a callee that requires a non-null
            argument" is not a constant expression; which argument the
            attribute names is not modelled */
-        else if (nonnull && value.kind == constant_value_kind::pointer &&
+        else if (nonnull && value.kind == constant_value::Kind::pointer &&
                  !value.count) {
             restore(state, before_arguments,
                     kept_elements(state, before_argument_elements, returned,
@@ -6271,7 +6281,7 @@ constness semantic_analysis::evaluate_invocation(
     state.writing = caller_writing;
     state.reading = caller_reading;
     /* a class object or a vector returned keeps its elements */
-    if (is_object_value(result) || result.kind == constant_value_kind::array)
+    if (is_object_value(result) || result.kind == constant_value::Kind::array)
         saved_elements = state.elements.size();
     return leave_scope(state, saved, saved_elements, returned, result, c);
 }
@@ -6348,7 +6358,7 @@ constness semantic_analysis::evaluate_construct(constant_evaluation &state,
                 !copy_or_move_constructor(c_entity, x.entity_b()))
                 return CONST_UNKNOWN;
             uint32_t argument = semantics.items(x.first)[0];
-            if (semantics[argument].kind != semantic_kind::bind_reference)
+            if (semantics[argument].kind != semantic_node::Kind::bind_reference)
                 return CONST_UNKNOWN;
             uint32_t from = 0;
             constness c = evaluate_object(state, semantics[argument].a, from);
@@ -6366,7 +6376,7 @@ constness semantic_analysis::evaluate_construct(constant_evaluation &state,
         }
     }
     constant_value self;
-    self.kind = constant_value_kind::pointer;
+    self.kind = constant_value::Kind::pointer;
     self.first = place;
     self.count = 1;
     bool returned = false;
@@ -6430,7 +6440,7 @@ bool semantic_analysis::ordering_values_evaluated(entity_index category,
         if (!found.entity || found.ambiguous)
             return false;
         const entity &e = entity_table[found.entity];
-        if (e.kind != entity_kind::variable || !e.constexpr_ || !e.definition)
+        if (e.kind != entity::Kind::variable || !e.constexpr_ || !e.definition)
             return false;
         constant_evaluation state;
         constant_evaluation::object o;
@@ -6439,8 +6449,8 @@ bool semantic_analysis::ordering_values_evaluated(entity_index category,
             evaluate_initialization(state, e.type, e.definition, false, 0);
         const constant_value &v = state.objects[0].value;
         if (k != constness::constant ||
-            v.kind != constant_value_kind::class_object || v.count != 1 ||
-            state.elements[v.first].kind != constant_value_kind::integer)
+            v.kind != constant_value::Kind::class_object || v.count != 1 ||
+            state.elements[v.first].kind != constant_value::Kind::integer)
             return false;
         __int128 value = static_cast<__int128>(state.elements[v.first].integer);
         if (value < -128 || value > 127)
@@ -6460,7 +6470,7 @@ constness semantic_analysis::evaluate_spaceship(
     constant_evaluation &state, const semantic_node &x, fundamental_type t,
     const constant_value &p, const constant_value &q, constant_value &v)
 {
-    if (type_table[x.type.unqualified()].kind != type_kind::class_type)
+    if (type_table[x.type.unqualified()].kind != type::Kind::class_type)
         return CONST_UNKNOWN;
     entity_index category = type_table[x.type.unqualified()].entity;
     const ordering_category &known = ordering_values(category);
@@ -6486,7 +6496,7 @@ constness semantic_analysis::evaluate_spaceship(
     fundamental_type member =
         evaluated_type(entity_table[class_members[k.first_member]].type);
     v = constant_value();
-    v.kind = constant_value_kind::class_object;
+    v.kind = constant_value::Kind::class_object;
     v.designator = category;
     v.first = static_cast<uint32_t>(state.elements.size());
     v.count = 1;
@@ -6509,10 +6519,10 @@ constness semantic_analysis::evaluate_variable(qualified_type t, uint32_t init,
         c = constness::not_constant;
     /* (a reference variable's own binding to a temporary extends the
        temporary's lifetime to the static variable's) */
-    type_kind variable_kind = type_table[t.unqualified()].kind;
+    type::Kind variable_kind = type_table[t.unqualified()].kind;
     if (c == constness::constant &&
-        variable_kind != type_kind::lvalue_reference &&
-        variable_kind != type_kind::rvalue_reference)
+        variable_kind != type::Kind::lvalue_reference &&
+        variable_kind != type::Kind::rvalue_reference)
         c = permitted_result(state, state.objects[0].value);
     /* [expr.const]/11.2 (n4861 /11): a constant expression's value has no
        indeterminate part: a scalar member a constructor left uninitialized
@@ -6521,9 +6531,9 @@ constness semantic_analysis::evaluate_variable(qualified_type t, uint32_t init,
         has_indeterminate_member(state, state.objects[0].value))
         c = constness::not_constant;
     if (c == constness::constant &&
-        (variable_kind == type_kind::lvalue_reference ||
-         variable_kind == type_kind::rvalue_reference) &&
-        state.objects[0].value.kind == constant_value_kind::pointer &&
+        (variable_kind == type::Kind::lvalue_reference ||
+         variable_kind == type::Kind::rvalue_reference) &&
+        state.objects[0].value.kind == constant_value::Kind::pointer &&
         state.objects[0].value.count) {
         /* [expr.const]/13: a reference bound to an object of static storage
            duration: the binding to the object its address names */
@@ -6536,13 +6546,13 @@ constness semantic_analysis::evaluate_variable(qualified_type t, uint32_t init,
             expression_meaning lm;
             lm.type = referent;
             lm.category = value_category::lvalue;
-            uint32_t object =
-                expression_node(semantic_kind::indirection, lm, at, address);
+            uint32_t object = expression_node(semantic_node::Kind::indirection,
+                                              lm, at, address);
             expression_meaning bm;
             bm.type = referent;
             bm.category = value_category::lvalue;
-            value =
-                expression_node(semantic_kind::bind_reference, bm, at, object);
+            value = expression_node(semantic_node::Kind::bind_reference, bm, at,
+                                    object);
             semantics[value].type = t;
         }
     } else if (c == constness::constant)
@@ -6561,7 +6571,7 @@ constness semantic_analysis::evaluate_variable(qualified_type t, uint32_t init,
 bool semantic_analysis::has_indeterminate_member(
     const constant_evaluation &state, const constant_value &v) const
 {
-    if (v.kind != constant_value_kind::class_object || !v.designator ||
+    if (v.kind != constant_value::Kind::class_object || !v.designator ||
         !is_class_entity(v.designator))
         return false;
     const entity &k = entity_table[v.designator];
@@ -6570,7 +6580,7 @@ bool semantic_analysis::has_indeterminate_member(
             return false;
         const constant_value &e = state.elements[v.first + i];
         const entity &m = entity_table[class_members[k.first_member + i]];
-        if (e.kind == constant_value_kind::class_object) {
+        if (e.kind == constant_value::Kind::class_object) {
             if (has_indeterminate_member(state, e))
                 return true;
             continue;
@@ -6580,17 +6590,17 @@ bool semantic_analysis::has_indeterminate_member(
            inherited constructor that does not leaves no constant (clang:
            a derived class's member not initialized).  C++14 (P0136R1's
            inheriting constructors) has no such rule for it */
-        if (e.kind == constant_value_kind::union_object && !e.member &&
+        if (e.kind == constant_value::Kind::union_object && !e.member &&
             e.designator && is_class_entity(e.designator) &&
             entity_table[e.designator].member_count &&
             !tokens.files.behavior.has(language_feature::relaxed_constexpr))
             return true;
-        if (e.kind != constant_value_kind::none || !m.name ||
+        if (e.kind != constant_value::Kind::none || !m.name ||
             m.base_subobject || m.bit_field)
             continue;
-        type_kind mk = type_table[m.type.unqualified()].kind;
-        if (mk == type_kind::fundamental || mk == type_kind::pointer ||
-            mk == type_kind::enumeration)
+        type::Kind mk = type_table[m.type.unqualified()].kind;
+        if (mk == type::Kind::fundamental || mk == type::Kind::pointer ||
+            mk == type::Kind::enumeration)
             return true;
     }
     return false;
@@ -6605,23 +6615,23 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
                                               const constant_value &v,
                                               bool reference) const
 {
-    if (v.kind == constant_value_kind::array || is_object_value(v)) {
+    if (v.kind == constant_value::Kind::array || is_object_value(v)) {
         for (uint32_t i = 0; i < v.count; i++) {
             bool member_reference = false, extended = false;
             /* (a class with a constructor: a reference member of an
                aggregate bound to a temporary extends its lifetime to the
                object's, static for a variable, [class.temporary]/6) */
-            if (v.kind == constant_value_kind::class_object && v.designator &&
+            if (v.kind == constant_value::Kind::class_object && v.designator &&
                 i < entity_table[v.designator].member_count) {
-                type_kind mk =
+                type::Kind mk =
                     type_table
                         [entity_table[class_members[entity_table[v.designator]
                                                         .first_member +
                                                     i]]
                              .type.unqualified()]
                             .kind;
-                member_reference = mk == type_kind::lvalue_reference ||
-                                   mk == type_kind::rvalue_reference;
+                member_reference = mk == type::Kind::lvalue_reference ||
+                                   mk == type::Kind::rvalue_reference;
                 extended = member_reference && is_aggregate(v.designator);
             }
             if (extended)
@@ -6633,7 +6643,7 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
         }
         return constness::constant;
     }
-    if (v.kind != constant_value_kind::pointer || !v.count)
+    if (v.kind != constant_value::Kind::pointer || !v.count)
         return constness::constant;
     uint32_t place = v.first;
     if (place & element_place) {
@@ -6663,7 +6673,7 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
         for (size_t i = 0; i < state.objects.size(); i++) {
             const constant_evaluation::object &o = state.objects[i];
             if (o.entity && entity_table[o.entity].automatic &&
-                o.value.kind == constant_value_kind::array &&
+                o.value.kind == constant_value::Kind::array &&
                 index >= o.value.first && index < o.value.first + o.value.count)
                 return CONST_NOT_CONSTANT;
         }
@@ -6719,8 +6729,8 @@ uint32_t semantic_analysis::empty_base_pointer_tree(qualified_type t,
     const struct type &pointer = type_table[t.unqualified()];
     const struct type &target = type_table[pointer.operand.unqualified()];
     const struct type &whole = type_table[x.type.unqualified()];
-    if (target.kind != type_kind::class_type ||
-        whole.kind != type_kind::class_type || !empty_class(target.entity))
+    if (target.kind != type::Kind::class_type ||
+        whole.kind != type::Kind::class_type || !empty_class(target.entity))
         return 0;
     /* the base entities from the variable's class down to the target,
        found depth first; a second path makes it ambiguous */
@@ -6758,7 +6768,7 @@ uint32_t semantic_analysis::empty_base_pointer_tree(qualified_type t,
     am.category = value_category::prvalue;
     am.evaluation = constness::unknown;
     uint32_t node =
-        expression_node(semantic_kind::address, am, at, variable_node);
+        expression_node(semantic_node::Kind::address, am, at, variable_node);
     for (size_t i = 0; i < found.size(); i++) {
         if (i + 1 == found.size())
             am.type = t;
@@ -6769,7 +6779,7 @@ uint32_t semantic_analysis::empty_base_pointer_tree(qualified_type t,
                     pointer.operand.cv())),
                 cv_none);
         node = expression_node(
-            semantic_kind::conversion, am, at, node, 0,
+            semantic_node::Kind::conversion, am, at, node, 0,
             static_cast<uint8_t>(conversion_kind::derived_to_base));
         semantics[node].set_entity_b(found[i]);
     }
@@ -6793,19 +6803,19 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
     m.category = value_category::prvalue;
     m.evaluation = constness::unknown;
     const struct type pointer = type_table[t.unqualified()];
-    if (pointer.kind != type_kind::pointer)
+    if (pointer.kind != type::Kind::pointer)
         return 0;
     if (!v.count)
-        return expression_node(semantic_kind::zero, m, at);
+        return expression_node(semantic_node::Kind::zero, m, at);
     if (v.extent && v.base == UINT32_MAX)
         return 0;
     qualified_type pointee = pointer.operand;
     const struct type pointee_record = type_table[pointee.unqualified()];
-    bool void_pointer = pointee_record.kind == type_kind::fundamental &&
+    bool void_pointer = pointee_record.kind == type::Kind::fundamental &&
                         pointee_record.fundamental == fundamental_type::void_;
     auto entity_object = [&](entity_index e, qualified_type &type) -> uint32_t {
         const entity &x = entity_table[e];
-        if (x.kind != entity_kind::variable || x.automatic ||
+        if (x.kind != entity::Kind::variable || x.automatic ||
             x.nonstatic_member || x.gnu_flags.has(GnuFlag::weak) ||
             x.c11_thread_local)
             return 0;
@@ -6814,7 +6824,7 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
         em.type = x.type;
         em.category = value_category::lvalue;
         em.entity = e;
-        return expression_node(semantic_kind::entity, em, at, e.index());
+        return expression_node(semantic_node::Kind::entity, em, at, e.index());
     };
     uint32_t base_node = 0;
     qualified_type base_type;
@@ -6836,15 +6846,15 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
             {
                 const struct type &held =
                     type_table[semantics[o.tree].type.unqualified()];
-                if (held.kind == type_kind::pointer &&
+                if (held.kind == type::Kind::pointer &&
                     held.operand.unqualified() == pointee.unqualified())
                     return expression_node(
-                        semantic_kind::conversion, m, at, o.tree, 0,
+                        semantic_node::Kind::conversion, m, at, o.tree, 0,
                         static_cast<uint8_t>(conversion_kind::pointer));
             }
             if (void_pointer)
                 return expression_node(
-                    semantic_kind::conversion, m, at, o.tree, 0,
+                    semantic_node::Kind::conversion, m, at, o.tree, 0,
                     static_cast<uint8_t>(conversion_kind::pointer));
         }
         /* the variable under initialization: `this` in its constructor */
@@ -6855,14 +6865,15 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
             if (base_type.unqualified() != pointee.unqualified())
                 return empty_base_pointer_tree(t, state.initialized_variable,
                                                base_node, at);
-            return expression_node(semantic_kind::address, m, at, base_node);
+            return expression_node(semantic_node::Kind::address, m, at,
+                                   base_node);
         }
         if (!o.entity || o.frame)
             return 0;
         /* [conv.func]/1: a function's address (a lambda's __invoke, which
            no expression of the initializer names) */
         const entity &named = entity_table[o.entity];
-        if (named.kind == entity_kind::function) {
+        if (named.kind == entity::Kind::function) {
             if (named.nonstatic_member ||
                 named.type.unqualified() != pointee.unqualified())
                 return 0;
@@ -6870,10 +6881,10 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
             fm.type = named.type;
             fm.category = value_category::lvalue;
             fm.entity = o.entity;
-            uint32_t function = expression_node(semantic_kind::entity, fm, at,
-                                                o.entity.index());
+            uint32_t function = expression_node(semantic_node::Kind::entity, fm,
+                                                at, o.entity.index());
             return expression_node(
-                semantic_kind::conversion, m, at, function, 0,
+                semantic_node::Kind::conversion, m, at, function, 0,
                 static_cast<uint8_t>(conversion_kind::function_to_pointer));
         }
         base_node = entity_object(o.entity, base_type);
@@ -6881,17 +6892,18 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
             return 0;
         if (base_type.unqualified() == pointee.unqualified()) {
             expression_meaning am = m;
-            return expression_node(semantic_kind::address, am, at, base_node);
+            return expression_node(semantic_node::Kind::address, am, at,
+                                   base_node);
         }
         /* [conv.ptr]/2: a pointer to an object type converted to cv void* */
         if (void_pointer) {
             expression_meaning am = m;
             am.type =
                 qualified_type::make(type_table.pointer_to(base_type), cv_none);
-            uint32_t addr =
-                expression_node(semantic_kind::address, am, at, base_node);
+            uint32_t addr = expression_node(semantic_node::Kind::address, am,
+                                            at, base_node);
             return expression_node(
-                semantic_kind::conversion, m, at, addr, 0,
+                semantic_node::Kind::conversion, m, at, addr, 0,
                 static_cast<uint8_t>(conversion_kind::pointer));
         }
         return 0;
@@ -6907,13 +6919,14 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
             return 0;
         expression_meaning am = m;
         am.type = qualified_type::make(type_table.pointer_to(found), cv_none);
-        uint32_t addr = expression_node(semantic_kind::address, am, at, lvalue);
+        uint32_t addr =
+            expression_node(semantic_node::Kind::address, am, at, lvalue);
         if (found.unqualified() == pointee.unqualified())
             return addr;
         /* [conv.ptr]/2: converted to cv void* */
         if (void_pointer)
             return expression_node(
-                semantic_kind::conversion, m, at, addr, 0,
+                semantic_node::Kind::conversion, m, at, addr, 0,
                 static_cast<uint8_t>(conversion_kind::pointer));
         return 0;
     }
@@ -6931,19 +6944,19 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
         if (o.static_part && o.tree) {
             const struct type &held =
                 type_table[semantics[o.tree].type.unqualified()];
-            if (held.kind != type_kind::pointer)
+            if (held.kind != type::Kind::pointer)
                 return 0;
             array_type = held.operand;
             expression_meaning lm;
             lm.type = array_type;
             lm.category = value_category::lvalue;
-            base_node =
-                expression_node(semantic_kind::indirection, lm, at, o.tree);
+            base_node = expression_node(semantic_node::Kind::indirection, lm,
+                                        at, o.tree);
         } else if (o.entity) {
             base_node = entity_object(o.entity, array_type);
         }
         if (!base_node ||
-            type_table[array_type.unqualified()].kind != type_kind::array ||
+            type_table[array_type.unqualified()].kind != type::Kind::array ||
             type_table[array_type.unqualified()].operand.unqualified() !=
                 pointee.unqualified())
             return 0;
@@ -6951,7 +6964,7 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
     }
     for (size_t i = 0; i < state.objects.size(); i++) {
         const constant_evaluation::object &o = state.objects[i];
-        if (o.frame || o.value.kind != constant_value_kind::array ||
+        if (o.frame || o.value.kind != constant_value::Kind::array ||
             o.value.first != v.base || o.value.count != v.extent)
             continue;
         qualified_type array_type;
@@ -6967,12 +6980,13 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
             expression_meaning lm;
             lm.type = array_type;
             lm.category = value_category::lvalue;
-            base_node =
-                expression_node(semantic_kind::string_literal, lm, literal_at);
+            base_node = expression_node(semantic_node::Kind::string_literal, lm,
+                                        literal_at);
         } else if (o.entity) {
             base_node = entity_object(o.entity, array_type);
             if (!base_node ||
-                type_table[array_type.unqualified()].kind != type_kind::array ||
+                type_table[array_type.unqualified()].kind !=
+                    type::Kind::array ||
                 type_table[array_type.unqualified()].operand.unqualified() !=
                     pointee.unqualified())
                 return 0;
@@ -6986,7 +7000,7 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
     base_node = static_subobject_tree(state, UINT32_MAX, v.base, v.extent,
                                       array_type, at);
     if (!base_node ||
-        type_table[array_type.unqualified()].kind != type_kind::array ||
+        type_table[array_type.unqualified()].kind != type::Kind::array ||
         type_table[array_type.unqualified()].operand.unqualified() !=
             pointee.unqualified())
         return 0;
@@ -7002,7 +7016,7 @@ uint32_t semantic_analysis::array_element_pointer(const expression_meaning &m,
 {
     expression_meaning dm = m;
     uint32_t decayed = expression_node(
-        semantic_kind::conversion, dm, at, array, 0,
+        semantic_node::Kind::conversion, dm, at, array, 0,
         static_cast<uint8_t>(conversion_kind::array_to_pointer));
     if (!index)
         return decayed;
@@ -7012,9 +7026,9 @@ uint32_t semantic_analysis::array_element_pointer(const expression_meaning &m,
     cm.category = value_category::prvalue;
     cm.evaluation = constness::constant;
     cm.value = index;
-    uint32_t offset = expression_node(semantic_kind::constant, cm, at);
+    uint32_t offset = expression_node(semantic_node::Kind::constant, cm, at);
     return expression_node(
-        semantic_kind::binary, m, at, decayed, offset,
+        semantic_node::Kind::binary, m, at, decayed, offset,
         static_cast<uint8_t>(preprocessing_op_or_punc::PLUS));
 }
 
@@ -7030,10 +7044,10 @@ uint32_t semantic_analysis::static_subobject_tree(
     for (size_t i = 0; i < state.objects.size(); i++) {
         const constant_evaluation::object &o = state.objects[i];
         if (o.frame || !o.entity ||
-            o.value.kind != constant_value_kind::class_object)
+            o.value.kind != constant_value::Kind::class_object)
             continue;
         const entity &x = entity_table[o.entity];
-        if (x.kind != entity_kind::variable || x.automatic ||
+        if (x.kind != entity::Kind::variable || x.automatic ||
             x.nonstatic_member || x.gnu_flags.has(GnuFlag::weak) ||
             x.c11_thread_local)
             continue;
@@ -7041,8 +7055,8 @@ uint32_t semantic_analysis::static_subobject_tree(
         em.type = x.type;
         em.category = value_category::lvalue;
         em.entity = o.entity;
-        uint32_t variable =
-            expression_node(semantic_kind::entity, em, at, o.entity.index());
+        uint32_t variable = expression_node(semantic_node::Kind::entity, em, at,
+                                            o.entity.index());
         uint32_t found =
             subobject_tree(state, o.value, x.type, variable, element,
                            array_first, array_count, type, at, 0);
@@ -7059,35 +7073,36 @@ uint32_t semantic_analysis::subobject_tree(
     qualified_type t, uint32_t object, uint32_t element, uint32_t array_first,
     uint64_t array_count, qualified_type &type, token_index at, uint32_t depth)
 {
-    if (depth > 64 || whole.kind != constant_value_kind::class_object)
+    if (depth > 64 || whole.kind != constant_value::Kind::class_object)
         return 0;
     const entity &k = entity_table[whole.designator];
     for (uint32_t i = 0; i < k.member_count && i < whole.count; i++) {
         entity_index member = class_members[k.first_member + i];
         const entity &me = entity_table[member];
-        type_kind mk = type_table[me.type.unqualified()].kind;
+        type::Kind mk = type_table[me.type.unqualified()].kind;
         /* (a reference designates another object; an empty base has no
            member to name) */
-        if (mk == type_kind::lvalue_reference ||
-            mk == type_kind::rvalue_reference || me.field == UINT32_MAX)
+        if (mk == type::Kind::lvalue_reference ||
+            mk == type::Kind::rvalue_reference || me.field == UINT32_MAX)
             continue;
         uint32_t place = whole.first + i;
         if (place >= state.elements.size())
             return 0;
         const constant_value &value = state.elements[place];
         bool here = place == element;
-        bool array_here =
-            element == UINT32_MAX && value.kind == constant_value_kind::array &&
-            value.first == array_first && value.count == array_count;
-        bool inside = value.kind == constant_value_kind::class_object;
+        bool array_here = element == UINT32_MAX &&
+                          value.kind == constant_value::Kind::array &&
+                          value.first == array_first &&
+                          value.count == array_count;
+        bool inside = value.kind == constant_value::Kind::class_object;
         if (!here && !array_here && !inside)
             continue;
         expression_meaning mm;
         mm.type = add_cv(me.type, t.cv());
         mm.category = value_category::lvalue;
         mm.evaluation = constness::unknown;
-        uint32_t member_tree = expression_node(semantic_kind::member, mm, at,
-                                               object, member.index());
+        uint32_t member_tree = expression_node(semantic_node::Kind::member, mm,
+                                               at, object, member.index());
         if (here || array_here) {
             type = mm.type;
             return member_tree;
@@ -7108,7 +7123,7 @@ uint32_t semantic_analysis::repeated_value(qualified_type t, uint32_t element,
 {
     constexpr uint64_t longest = 4096;
     const struct type array = type_table[t.unqualified()];
-    if (array.kind != type_kind::array)
+    if (array.kind != type::Kind::array)
         return element;
     if (array.bound > longest)
         return 0;
@@ -7122,7 +7137,8 @@ uint32_t semantic_analysis::repeated_value(qualified_type t, uint32_t element,
     m.type = qualified_type::make(t.unqualified(), cv_none);
     m.category = value_category::prvalue;
     m.evaluation = constness::constant;
-    uint32_t node = expression_node(semantic_kind::initializer_list, m, at);
+    uint32_t node =
+        expression_node(semantic_node::Kind::initializer_list, m, at);
     semantics.set_list(node, {elements.data(), elements.size()});
     return node;
 }
@@ -7132,14 +7148,14 @@ uint32_t semantic_analysis::value_tree(const constant_evaluation &state,
                                        const constant_value &v, token_index at)
 {
     /* [ext:clang_atomic] _Atomic(T) holds a T's value */
-    if (type_table[t.unqualified()].kind == type_kind::atomic)
+    if (type_table[t.unqualified()].kind == type::Kind::atomic)
         return value_tree(state, type_table[t.unqualified()].operand, v, at);
     expression_meaning m;
     m.type = qualified_type::make(t.unqualified(), cv_none);
     m.category = value_category::prvalue;
     m.evaluation = constness::constant;
     /* [ext:clang_atomic] an _Atomic(T) object holds its T value as data */
-    if (type_table[t.unqualified()].kind == type_kind::atomic)
+    if (type_table[t.unqualified()].kind == type::Kind::atomic)
         return value_tree(state, type_table[t.unqualified()].operand, v, at);
     if (is_value(v)) {
         fundamental_type f = evaluated_type(t);
@@ -7149,7 +7165,7 @@ uint32_t semantic_analysis::value_tree(const constant_evaluation &state,
            not hold, built as ((unsigned __int128)high << 64) | low so
            constant_initializer and C fold it as data */
         if (!value_kept_exactly(t, v)) {
-            if (v.kind != constant_value_kind::integer || !wide_integer(f))
+            if (v.kind != constant_value::Kind::integer || !wide_integer(f))
                 return 0;
             qualified_type u128 = qualified_type::make(
                 type_table.fundamental(fundamental_type::unsigned_int128),
@@ -7164,21 +7180,21 @@ uint32_t semantic_analysis::value_tree(const constant_evaluation &state,
                 expression_meaning nm = m;
                 nm.type = nt;
                 nm.value = bits;
-                return expression_node(semantic_kind::constant, nm, at);
+                return expression_node(semantic_node::Kind::constant, nm, at);
             };
             auto cast_node = [&](qualified_type nt, uint32_t operand) {
                 expression_meaning nm = m;
                 nm.type = nt;
                 return expression_node(
-                    semantic_kind::conversion, nm, at, operand, 0,
+                    semantic_node::Kind::conversion, nm, at, operand, 0,
                     static_cast<uint8_t>(conversion_kind::integral));
             };
             auto bin_node = [&](uint32_t lhs, uint32_t rhs,
                                 preprocessing_op_or_punc op) {
                 expression_meaning nm = m;
                 nm.type = u128;
-                return expression_node(semantic_kind::binary, nm, at, lhs, rhs,
-                                       static_cast<uint8_t>(op));
+                return expression_node(semantic_node::Kind::binary, nm, at, lhs,
+                                       rhs, static_cast<uint8_t>(op));
             };
             uint32_t high = cast_node(
                 u128, int_node(ull, static_cast<uint64_t>(v.integer >> 64)));
@@ -7193,40 +7209,40 @@ uint32_t semantic_analysis::value_tree(const constant_evaluation &state,
             return cast_node(m.type, combined);
         }
         m.value = kept_of(f, v);
-        return expression_node(semantic_kind::constant, m, at);
+        return expression_node(semantic_node::Kind::constant, m, at);
     }
-    if (v.kind == constant_value_kind::pointer)
+    if (v.kind == constant_value::Kind::pointer)
         return pointer_tree(state, t, v, at);
     /* &C::m as written (the null member pointer value has no such tree:
        the initializer as written is lowered) */
-    if (v.kind == constant_value_kind::member_pointer) {
+    if (v.kind == constant_value::Kind::member_pointer) {
         if (!v.designator)
             return 0;
-        return expression_node(semantic_kind::member_pointer, m, at,
+        return expression_node(semantic_node::Kind::member_pointer, m, at,
                                v.designator.index());
     }
     /* [class.union]/2: the active member's value, in a list that names the
        member; none active: zero ([basic.start.static]/2) */
-    if (v.kind == constant_value_kind::union_object) {
+    if (v.kind == constant_value::Kind::union_object) {
         if (!v.member)
-            return expression_node(semantic_kind::zero, m, at);
+            return expression_node(semantic_node::Kind::zero, m, at);
         uint32_t held = value_tree(state, entity_table[v.member].type,
                                    state.elements[v.first], at);
         if (!held)
             return 0;
-        uint32_t list = expression_node(semantic_kind::initializer_list, m, at,
-                                        v.member.index());
+        uint32_t list = expression_node(semantic_node::Kind::initializer_list,
+                                        m, at, v.member.index());
         semantics.set_list(list, {&held, 1});
         return list;
     }
-    if (v.kind != constant_value_kind::array &&
-        v.kind != constant_value_kind::class_object)
+    if (v.kind != constant_value::Kind::array &&
+        v.kind != constant_value::Kind::class_object)
         return 0;
     const struct type record = type_table[t.unqualified()];
     owned_array<uint32_t> elements;
     for (uint32_t i = 0; i < v.count; i++) {
         qualified_type et = record.operand;
-        if (v.kind == constant_value_kind::class_object) {
+        if (v.kind == constant_value::Kind::class_object) {
             const entity &x = entity_table[v.designator];
             et = entity_table[class_members[x.first_member + i]].type;
         }
@@ -7235,10 +7251,11 @@ uint32_t semantic_analysis::value_tree(const constant_evaluation &state,
             return 0;
         elements.append(e);
     }
-    if (record.kind == type_kind::complex && elements.size() == 2)
-        return expression_node(semantic_kind::complex_value, m, at, elements[0],
-                               elements[1]);
-    uint32_t node = expression_node(semantic_kind::initializer_list, m, at);
+    if (record.kind == type::Kind::complex && elements.size() == 2)
+        return expression_node(semantic_node::Kind::complex_value, m, at,
+                               elements[0], elements[1]);
+    uint32_t node =
+        expression_node(semantic_node::Kind::initializer_list, m, at);
     semantics.set_list(node, {elements.data(), elements.size()});
     return node;
 }
@@ -7250,7 +7267,7 @@ constness semantic_analysis::evaluate_condition(constant_evaluation &state,
                                                 constant_value &v)
 {
     constness c;
-    if (semantics[node].kind == semantic_kind::condition_declaration) {
+    if (semantics[node].kind == semantic_node::Kind::condition_declaration) {
         bool returned = false;
         c = evaluate_statement(state, semantics[node].a, returned, v);
         if (c != constness::constant)
@@ -7260,7 +7277,7 @@ constness semantic_analysis::evaluate_condition(constant_evaluation &state,
     c = evaluate_node(state, node, v);
     if (c != constness::constant)
         return c;
-    if (v.kind != constant_value_kind::integer)
+    if (v.kind != constant_value::Kind::integer)
         return CONST_UNKNOWN;
     return constness::constant;
 }
@@ -7274,8 +7291,8 @@ uint32_t semantic_analysis::switch_target(uint32_t node, uint64_t value,
     const semantic_node x = semantics[node];
     uint32_t target = 0, other = 0;
     switch (x.kind) {
-    case semantic_kind::block:
-    case semantic_kind::declarations: {
+    case semantic_node::Kind::block:
+    case semantic_node::Kind::declarations: {
         checked_span<const uint32_t> items = semantics.items(x.first);
         for (uint32_t i = 0; i < x.count && !found; i++) {
             other = switch_target(items[i], value, found);
@@ -7284,25 +7301,25 @@ uint32_t semantic_analysis::switch_target(uint32_t node, uint64_t value,
         }
         return target;
     }
-    case semantic_kind::case_label:
+    case semantic_node::Kind::case_label:
         if (x.value == value) {
             found = true;
             return node;
         }
         return switch_target(x.a, value, found);
-    case semantic_kind::default_label:
+    case semantic_node::Kind::default_label:
         target = switch_target(x.a, value, found);
         if (found)
             return target;
         return node;
-    case semantic_kind::identifier_label:
-    case semantic_kind::do_statement:
+    case semantic_node::Kind::identifier_label:
+    case semantic_node::Kind::do_statement:
         return switch_target(x.a, value, found);
-    case semantic_kind::while_statement:
+    case semantic_node::Kind::while_statement:
         return switch_target(x.b, value, found);
-    case semantic_kind::for_statement:
+    case semantic_node::Kind::for_statement:
         return switch_target(x.d, value, found);
-    case semantic_kind::if_statement:
+    case semantic_node::Kind::if_statement:
         target = switch_target(x.b, value, found);
         if (found)
             return target;
@@ -7340,13 +7357,13 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
        initialization) */
     if (state.seek) {
         switch (x.kind) {
-        case semantic_kind::block:
-        case semantic_kind::declarations:
-        case semantic_kind::declaration_statement:
+        case semantic_node::Kind::block:
+        case semantic_node::Kind::declarations:
+        case semantic_node::Kind::declaration_statement:
             break;
-        case semantic_kind::case_label:
-        case semantic_kind::default_label:
-        case semantic_kind::identifier_label:
+        case semantic_node::Kind::case_label:
+        case semantic_node::Kind::default_label:
+        case semantic_node::Kind::identifier_label:
             if (node == state.seek)
                 state.seek = 0;
             return evaluate_statement(state, x.a, returned, result);
@@ -7357,9 +7374,9 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
         }
     }
     switch (x.kind) {
-    case semantic_kind::null_statement:
+    case semantic_node::Kind::null_statement:
         return c;
-    case semantic_kind::assume_statement: {
+    case semantic_node::Kind::assume_statement: {
         /* [ext:clang_later_edition_features] (C++23's dcl.attr.assume/2): "If the converted expression would evaluate
            to false at the point where the assume-attribute appears, the
            behavior is undefined": not a constant expression
@@ -7375,8 +7392,8 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
             return CONST_NOT_CONSTANT_NOTE(rule_note::assumption_false);
         return constness::constant;
     }
-    case semantic_kind::block:
-    case semantic_kind::declarations: {
+    case semantic_node::Kind::block:
+    case semantic_node::Kind::declarations: {
         checked_span<const uint32_t> items = semantics.items(x.first);
         for (uint32_t i = 0; i < x.count; i++) {
             c = evaluate_statement(state, items[i], returned, result);
@@ -7384,18 +7401,18 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
                 break;
         }
         /* a declarations node's variables are in the enclosing block */
-        if (x.kind == semantic_kind::block)
+        if (x.kind == semantic_node::Kind::block)
             return leave_scope(state, saved, saved_elements, returned, result,
                                c);
         return c;
     }
-    case semantic_kind::expression_statement: {
+    case semantic_node::Kind::expression_statement: {
         constant_value discarded;
         /* [class.temporary]/4: a discarded prvalue of a class type with a
            destructor is a temporary destroyed at once: not run yet */
         qualified_type destroyed;
-        bool in_place =
-            semantics[x.a].kind == semantic_kind::construct && semantics[x.a].a;
+        bool in_place = semantics[x.a].kind == semantic_node::Kind::construct &&
+                        semantics[x.a].a;
         size_t mark = state.destructions.size();
         state.temporaries_ok++;
         if (!in_place && semantics[x.a].category == value_category::prvalue &&
@@ -7417,7 +7434,7 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
         state.temporaries_ok--;
         return end_full_expression(state, mark, c, result);
     }
-    case semantic_kind::declaration_statement: {
+    case semantic_node::Kind::declaration_statement: {
         const entity &e = entity_table[x.entity_a()];
         /* [dcl.constexpr]/3.5.3: "a definition of a variable of non-literal
            type or of static or thread storage duration" may not be in the
@@ -7458,7 +7475,7 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
             add_destroyed(state, e.type, index);
         return c;
     }
-    case semantic_kind::if_statement: {
+    case semantic_node::Kind::if_statement: {
         if (x.d) {
             c = evaluate_statement(state, x.d, returned, result);
             if (c != constness::constant)
@@ -7470,7 +7487,7 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
             if (state.potential || state.any_expression)
                 return CONST_UNKNOWN;
             c = constness::constant;
-            value.kind = constant_value_kind::integer;
+            value.kind = constant_value::Kind::integer;
             value.integer = 1;
             if (state.not_manifest)
                 value.integer = 0;
@@ -7485,18 +7502,18 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
         }
         return leave_scope(state, saved, saved_elements, returned, result, c);
     }
-    case semantic_kind::while_statement:
-    case semantic_kind::do_statement:
-    case semantic_kind::for_statement: {
+    case semantic_node::Kind::while_statement:
+    case semantic_node::Kind::do_statement:
+    case semantic_node::Kind::for_statement: {
         uint32_t condition = x.a, body = x.b, expression = 0;
         /* [stmt.do]/2: "The test takes place after each execution of the
            statement." */
         bool skip_test = false;
-        if (x.kind == semantic_kind::do_statement) {
+        if (x.kind == semantic_node::Kind::do_statement) {
             condition = x.b;
             body = x.a;
             skip_test = true;
-        } else if (x.kind == semantic_kind::for_statement) {
+        } else if (x.kind == semantic_node::Kind::for_statement) {
             condition = x.b;
             body = x.d;
             expression = x.c;
@@ -7538,7 +7555,7 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
         }
         return leave_scope(state, saved, saved_elements, returned, result, c);
     }
-    case semantic_kind::array_loop:
+    case semantic_node::Kind::array_loop:
         for (uint64_t i = 0; i < x.value; i++) {
             uint64_t index = i;
             if (x.b)
@@ -7554,13 +7571,13 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
             }
         }
         return c;
-    case semantic_kind::break_statement:
+    case semantic_node::Kind::break_statement:
         state.jump = jump_break;
         return c;
-    case semantic_kind::continue_statement:
+    case semantic_node::Kind::continue_statement:
         state.jump = jump_continue;
         return c;
-    case semantic_kind::return_statement:
+    case semantic_node::Kind::return_statement:
         result = constant_value();
         if (x.a) {
             size_t mark = state.destructions.size();
@@ -7571,11 +7588,11 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
         }
         returned = true;
         return c;
-    case semantic_kind::identifier_label:
-    case semantic_kind::case_label:
-    case semantic_kind::default_label:
+    case semantic_node::Kind::identifier_label:
+    case semantic_node::Kind::case_label:
+    case semantic_node::Kind::default_label:
         return evaluate_statement(state, x.a, returned, result);
-    case semantic_kind::switch_statement: {
+    case semantic_node::Kind::switch_statement: {
         if (x.d) {
             c = evaluate_statement(state, x.d, returned, result);
             if (c != constness::constant)
@@ -7584,7 +7601,8 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
         constant_value value;
         c = evaluate_condition(state, x.a, value);
         uint32_t condition = x.a;
-        if (semantics[condition].kind == semantic_kind::condition_declaration)
+        if (semantics[condition].kind ==
+            semantic_node::Kind::condition_declaration)
             condition = semantics[condition].b;
         fundamental_type t = evaluated_type(semantics[condition].type);
         if (c == constness::constant &&
@@ -7615,7 +7633,7 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
     /* [stmt.goto]: clang's evaluator has no goto: "subexpression not valid
        in a constant expression", whatever the language version; the check
        of a body for a potential constant expression does not count it */
-    case semantic_kind::goto_statement:
+    case semantic_node::Kind::goto_statement:
         if (state.potential)
             return CONST_UNKNOWN;
         return CONST_NOT_CONSTANT;
@@ -7627,7 +7645,7 @@ constness semantic_analysis::evaluate_statement(constant_evaluation &state,
 constness semantic_analysis::potential_constant(uint32_t body)
 {
     const semantic_node b = semantics[body];
-    if (b.kind != semantic_kind::function_body || b.b || b.c)
+    if (b.kind != semantic_node::Kind::function_body || b.b || b.c)
         return CONST_UNKNOWN;
     constant_evaluation state;
     state.potential = true;
@@ -7655,7 +7673,7 @@ constness semantic_analysis::potential_constant(uint32_t body)
  * not decided) is not "true", as clang's rule is ("a diagnose_if condition
  * that is not a constant expression is not diagnosed").
  */
-condition_answer semantic_analysis::condition_with_arguments(
+semantic_analysis::ConditionAnswer semantic_analysis::condition_with_arguments(
     uint32_t condition, const entity_index *parameters, size_t parameter_count,
     const uint32_t *arguments)
 {
@@ -7704,11 +7722,11 @@ condition_answer semantic_analysis::condition_with_arguments(
     for (uint8_t n : not_constant)
         runtime_argument = runtime_argument || n != 0;
     if (c == constness::unknown && !runtime_argument)
-        return condition_answer::unknown;
-    if (c == constness::constant && v.kind == constant_value_kind::integer &&
+        return ConditionAnswer::unknown;
+    if (c == constness::constant && v.kind == constant_value::Kind::integer &&
         v.integer != 0)
-        return condition_answer::holds;
-    return condition_answer::fails;
+        return ConditionAnswer::holds;
+    return ConditionAnswer::fails;
 }
 
 } // namespace cplusplus

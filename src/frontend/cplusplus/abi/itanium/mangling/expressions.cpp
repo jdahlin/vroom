@@ -47,10 +47,10 @@ bool itanium_mangler::expr_primary_of_variable(entity_index t,
         if (!s)
             break;
     }
-    if (!target || analysis.entity_table[target].kind != entity_kind::variable)
+    if (!target || analysis.entity_table[target].kind != entity::Kind::variable)
         return false;
     entity_index of = analysis.entity_table[target].enclosing;
-    if (of && analysis.entity_table[of].kind == entity_kind::class_type &&
+    if (of && analysis.entity_table[of].kind == entity::Kind::class_type &&
         analysis.entity_table[of].instantiation)
         return expr_primary_of_pattern_member(target);
     return expr_primary_external(target);
@@ -99,7 +99,7 @@ bool itanium_mangler::expr_primary_of_pattern_member(entity_index member)
     entity_index of = table[member].enclosing;
     entity_index written = analysis.specialized_template(of);
     entity_index space = table[of].enclosing;
-    if (space && table[space].kind != entity_kind::namespace_entity)
+    if (space && table[space].kind != entity::Kind::namespace_entity)
         return refuse("a member of a member class template in a "
                       "requires-clause");
     enc.write(terminal::L_Z_external_name);

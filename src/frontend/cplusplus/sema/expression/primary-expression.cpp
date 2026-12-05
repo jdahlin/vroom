@@ -192,7 +192,7 @@ analysis_result semantic_analysis::parenthesized(SyntaxRef n,
             if (result == analysis_result::well_formed) {
                 if (fundamental_of(val.type) != fundamental_type::void_ &&
                     type_table[val.type.unqualified()].kind !=
-                        type_kind::class_type) {
+                        type::Kind::class_type) {
                     VTRY_SET(result, operand_value(n, val));
                 }
                 m = val;
@@ -209,7 +209,7 @@ analysis_result semantic_analysis::parenthesized(SyntaxRef n,
         }
         if (result != analysis_result::well_formed)
             return result;
-        m.node = expression_node(semantic_kind::statement_expression, m,
+        m.node = expression_node(semantic_node::Kind::statement_expression, m,
                                  n.first_token(), block, val_node);
         return analysis_result::well_formed;
     }
@@ -249,7 +249,7 @@ expression_meaning semantic_analysis::integer_constant(fundamental_type type,
     c.category = value_category::prvalue;
     c.evaluation = constness::constant;
     c.value = value;
-    c.node = expression_node(semantic_kind::constant, c, at);
+    c.node = expression_node(semantic_node::Kind::constant, c, at);
     return c;
 }
 

@@ -72,10 +72,10 @@ bool dump_analysis_selftest(common::Buffer *out)
             "a function type's parameters");
         ok &= analysis_check(
             out,
-            t.of_entity(type_kind::class_type, entity_index{1}) !=
-                    t.of_entity(type_kind::class_type, entity_index{2}) &&
-                t.of_entity(type_kind::class_type, entity_index{1}) !=
-                    t.of_entity(type_kind::enumeration, entity_index{1}),
+            t.of_entity(type::Kind::class_type, entity_index{1}) !=
+                    t.of_entity(type::Kind::class_type, entity_index{2}) &&
+                t.of_entity(type::Kind::class_type, entity_index{1}) !=
+                    t.of_entity(type::Kind::enumeration, entity_index{1}),
             "one type per class and enumeration");
         ok &= analysis_check(out,
                              t.pointer_to_member(entity_index{1}, plain) !=
@@ -96,8 +96,8 @@ bool dump_analysis_selftest(common::Buffer *out)
     }
     {
         entities e;
-        entity_index n = e.make(entity_kind::namespace_entity, 7, 0);
-        entity_index x = e.make(entity_kind::variable, 8, n);
+        entity_index n = e.make(entity::Kind::namespace_entity, 7, 0);
+        entity_index x = e.make(entity::Kind::variable, 8, n);
         ok &=
             analysis_check(out, n && x && e[x].enclosing == n && e[x].name == 8,
                            "an entity and its enclosing entity");
@@ -134,7 +134,7 @@ bool dump_analysis_selftest(common::Buffer *out)
         qualified_type g =
             qualified_type::make(t.function(i, {}, true), cv_none);
         qualified_type s = qualified_type::make(
-            t.of_entity(type_kind::class_type, entity_index{1}), cv_none);
+            t.of_entity(type::Kind::class_type, entity_index{1}), cv_none);
         owned_buffer encoded;
         auto claim = [&](qualified_type type, value_category category,
                          const char *expected) {
@@ -217,13 +217,13 @@ static void dump_declaration_claims(const semantic_analysis &analysis,
                                      tokens.position(last).line, end.line,
                                      end.column + extent);
         const type &record = analysis.type_table[d.type.unqualified()];
-        if (d.kind == entity_kind::typedef_name)
+        if (d.kind == entity::Kind::typedef_name)
             common::buffer_string_append(out, "type");
-        else if (d.kind == entity_kind::function)
+        else if (d.kind == entity::Kind::function)
             common::buffer_string_append(out, "function");
         else
             common::buffer_string_append(out, "object");
-        if (record.kind == type_kind::array && !record.bound_known)
+        if (record.kind == type::Kind::array && !record.bound_known)
             common::buffer_string_append(out, "[]");
         common::buffer_string_append(out, "\t");
         tokens.spelling(d.id, out);
@@ -246,7 +246,7 @@ static bool dump_value_claim(const semantic_analysis &analysis,
     const type &record = analysis.type_table[m.type.unqualified()];
     if (m.category != value_category::prvalue ||
         m.evaluation != constness::constant ||
-        record.kind != type_kind::fundamental)
+        record.kind != type::Kind::fundamental)
         return false;
     fundamental_type t = record.fundamental;
     if (fundamental_type_is_integral(t)) {
@@ -380,9 +380,10 @@ static void dump_symbols(const semantic_analysis &analysis,
         if (!d.entity)
             continue;
         const entity &e = analysis.entity_table[d.entity];
-        if (e.kind != entity_kind::function && e.kind != entity_kind::variable)
+        if (e.kind != entity::Kind::function &&
+            e.kind != entity::Kind::variable)
             continue;
-        if (e.kind == entity_kind::variable && e.automatic)
+        if (e.kind == entity::Kind::variable && e.automatic)
             continue;
         bool well_formed = false;
         for (const analysed_declaration &a : analysis.declarations)
@@ -409,9 +410,9 @@ static void dump_symbols(const semantic_analysis &analysis,
         }
         common::buffer_append(out, symbol.data(), symbol.size());
         const char *linkage = "none";
-        if (e.linkage_of_name == linkage::external)
+        if (e.linkage_of_name == entity::Linkage::external)
             linkage = "external";
-        else if (e.linkage_of_name == linkage::internal)
+        else if (e.linkage_of_name == entity::Linkage::internal)
             linkage = "internal";
         const char *defined = "declared";
         if (e.defined)
@@ -420,11 +421,12 @@ static void dump_symbols(const semantic_analysis &analysis,
         if (e.defined && e.inline_)
             defined = "inline";
         /* [temp.explicit]/10 and /11: emitted, or not here */
-        instantiation_kind explicit_ =
+        entity_details::InstantiationKind explicit_ =
             analysis.explicitly_instantiated(d.entity);
-        if (e.defined && explicit_ == instantiation_kind::definition)
+        if (e.defined &&
+            explicit_ == entity_details::InstantiationKind::definition)
             defined = "defined";
-        if (explicit_ == instantiation_kind::declaration)
+        if (explicit_ == entity_details::InstantiationKind::declaration)
             defined = "declared";
         /* [dcl.fct.def.delete]: no code, so no symbol of its own */
         if (e.deleted)
@@ -476,22 +478,22 @@ static void dump_lookup_claims(const semantic_analysis &analysis,
             continue;
         const char *kind = "other";
         switch (analysis.entity_table[u.entity].kind) {
-        case entity_kind::variable:
+        case entity::Kind::variable:
             kind = "variable";
             break;
-        case entity_kind::function:
+        case entity::Kind::function:
             kind = "function";
             break;
-        case entity_kind::enumerator:
+        case entity::Kind::enumerator:
             kind = "enumerator";
             break;
-        case entity_kind::class_type:
+        case entity::Kind::class_type:
             kind = "class";
             break;
-        case entity_kind::enumeration:
+        case entity::Kind::enumeration:
             kind = "enumeration";
             break;
-        case entity_kind::typedef_name:
+        case entity::Kind::typedef_name:
             kind = "typedef";
             break;
         default:
@@ -526,26 +528,26 @@ static void dump_lookup_claims(const semantic_analysis &analysis,
  * `expanded`: vref refuses to edit there.  An entity without a declared
  * name (a namespace, a built-in function) has KEY `-`.
  */
-static const char *binding_kind(entity_kind k)
+static const char *binding_kind(entity::Kind k)
 {
     switch (k) {
-    case entity_kind::variable:
+    case entity::Kind::variable:
         return "variable";
-    case entity_kind::structured_binding:
+    case entity::Kind::structured_binding:
         return "binding";
-    case entity_kind::function:
+    case entity::Kind::function:
         return "function";
-    case entity_kind::enumerator:
+    case entity::Kind::enumerator:
         return "enumerator";
-    case entity_kind::class_type:
+    case entity::Kind::class_type:
         return "class";
-    case entity_kind::enumeration:
+    case entity::Kind::enumeration:
         return "enumeration";
-    case entity_kind::typedef_name:
+    case entity::Kind::typedef_name:
         return "typedef";
-    case entity_kind::template_entity:
+    case entity::Kind::template_entity:
         return "template";
-    case entity_kind::namespace_entity:
+    case entity::Kind::namespace_entity:
         return "namespace";
     default:
         return "other";
@@ -740,16 +742,16 @@ static bool layout_class_name(const semantic_analysis &analysis,
     const entity &x = analysis.entity_table[c];
     /* a class template's specialization: clang writes its arguments
        (A<int>), not written here */
-    if (x.kind == entity_kind::class_type && x.instantiation)
+    if (x.kind == entity::Kind::class_type && x.instantiation)
         return false;
     entity_index scope = x.enclosing;
     if (scope) {
         const entity &s = analysis.entity_table[scope];
-        if (s.kind == entity_kind::block_scope ||
-            s.kind == entity_kind::function) {
+        if (s.kind == entity::Kind::block_scope ||
+            s.kind == entity::Kind::function) {
             if (nested)
                 return false;
-        } else if (s.kind == entity_kind::namespace_entity) {
+        } else if (s.kind == entity::Kind::namespace_entity) {
             if (!layout_class_name(analysis, tokens, scope, true, false, out))
                 return false;
         } else if (!layout_class_name(analysis, tokens, scope, true, false,
@@ -757,7 +759,7 @@ static bool layout_class_name(const semantic_analysis &analysis,
             return false;
         }
     }
-    if (x.kind == entity_kind::namespace_entity) {
+    if (x.kind == entity::Kind::namespace_entity) {
         if (x.inline_ && x.name)
             return true;
         if (!x.name) {
@@ -768,14 +770,14 @@ static bool layout_class_name(const semantic_analysis &analysis,
     /* a class a typedef names for linkage purposes: clang writes that
        name for it as a base and as a scope, not as the record's own */
     uint32_t spelled_name = x.name;
-    if (!spelled_name && (nested || base) && x.kind == entity_kind::class_type)
+    if (!spelled_name && (nested || base) && x.kind == entity::Kind::class_type)
         spelled_name = x.details().linkage_name;
     if (spelled_name) {
         size_t length = 0;
         const char *spelled =
             tokens.pp.identifier_spelling(spelled_name - 1, &length);
         common::buffer_append(out, spelled, length);
-    } else if (x.kind == entity_kind::class_type && x.defined) {
+    } else if (x.kind == entity::Kind::class_type && x.defined) {
         source_position at = tokens.position(x.details().class_key);
         common::buffer_format_append(out, "(unnamed at %u:%u)", at.line,
                                      at.column);
@@ -813,7 +815,7 @@ static void dump_layout_claims(const semantic_analysis &analysis,
     owned_buffer name, lines;
     for (entity_index c{1}; c.index() < analysis.entity_table.size(); c++) {
         const entity &x = analysis.entity_table[c];
-        if (x.kind != entity_kind::class_type || !x.defined ||
+        if (x.kind != entity::Kind::class_type || !x.defined ||
             !x.details().size ||
             tokens[x.details().class_key].preprocessing.expansion)
             continue;

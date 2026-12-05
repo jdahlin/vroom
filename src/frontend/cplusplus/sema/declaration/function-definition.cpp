@@ -52,29 +52,29 @@ void walk_constexpr_body(const semantic_tree &tree, uint32_t n,
         return;
     const semantic_node &x = tree[n];
     switch (x.kind) {
-    case semantic_kind::block:
-    case semantic_kind::declarations: {
+    case semantic_node::Kind::block:
+    case semantic_node::Kind::declarations: {
         checked_span<const uint32_t> items = tree.items(x.first);
         for (uint32_t i = 0; i < x.count; i++)
             walk_constexpr_body(tree, items[i], found);
         return;
     }
-    case semantic_kind::return_statement:
+    case semantic_node::Kind::return_statement:
         found.returns = true;
         return;
-    case semantic_kind::declaration_statement:
+    case semantic_node::Kind::declaration_statement:
         found.variables.append(n);
         return;
-    case semantic_kind::indirect_goto_statement:
+    case semantic_node::Kind::indirect_goto_statement:
         if (!found.computed_goto)
             found.computed_goto = x.at;
         return;
     /* (clang allows the other statements as extensions, expression
        statements too; an evaluation that modifies an object is what C++11
        cannot run, its "never produces a constant expression") */
-    case semantic_kind::while_statement:
-    case semantic_kind::do_statement:
-    case semantic_kind::for_statement:
+    case semantic_node::Kind::while_statement:
+    case semantic_node::Kind::do_statement:
+    case semantic_node::Kind::for_statement:
         if (!found.not_in_cplusplus_11)
             found.not_in_cplusplus_11 = x.at;
         break;
@@ -82,21 +82,21 @@ void walk_constexpr_body(const semantic_tree &tree, uint32_t n,
         break;
     }
     switch (x.kind) {
-    case semantic_kind::if_statement:
+    case semantic_node::Kind::if_statement:
         walk_constexpr_body(tree, x.b, found);
         walk_constexpr_body(tree, x.c, found);
         return;
-    case semantic_kind::while_statement:
-    case semantic_kind::switch_statement:
+    case semantic_node::Kind::while_statement:
+    case semantic_node::Kind::switch_statement:
         walk_constexpr_body(tree, x.b, found);
         return;
-    case semantic_kind::do_statement:
-    case semantic_kind::case_label:
-    case semantic_kind::default_label:
-    case semantic_kind::identifier_label:
+    case semantic_node::Kind::do_statement:
+    case semantic_node::Kind::case_label:
+    case semantic_node::Kind::default_label:
+    case semantic_node::Kind::identifier_label:
         walk_constexpr_body(tree, x.a, found);
         return;
-    case semantic_kind::for_statement:
+    case semantic_node::Kind::for_statement:
         walk_constexpr_body(tree, x.d, found);
         return;
     default:
@@ -244,7 +244,8 @@ analysis_result semantic_analysis::analyse_function_body(
         skip_unneeded_member_body = false;
         if (f && !entity_table[f].member_definition_needed &&
             !entity_table[f].virtual_ &&
-            explicitly_instantiated(f) != instantiation_kind::definition) {
+            explicitly_instantiated(f) !=
+                entity_details::InstantiationKind::definition) {
             entity_table[f].defined = false;
             skipped_member_body = f;
             return analysis_result::well_formed;
@@ -280,7 +281,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
        reported as ill-formed uses (a mem-initializer-id, a private member)
        for what is only the class not analysed */
     if (entity_table[f].nonstatic_member &&
-        entity_table[entity_table[f].enclosing].kind == entity_kind::none)
+        entity_table[entity_table[f].enclosing].kind == entity::Kind::none)
         return not_supported_because(
             definition, "class.mem",
             "the body of a member of a class whose definition was not "
@@ -338,7 +339,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
             parameters, 0,
             qualified_type::make(type_table.pointer_to(object), cv_none));
         entity_table[t].argument_bound =
-            entity_table[c].kind == entity_kind::class_type &&
+            entity_table[c].kind == entity::Kind::class_type &&
             entity_table[c].instantiation;
         parameter_entities.append(t.index());
         function_state.this_entity = t;
@@ -400,9 +401,10 @@ analysis_result semantic_analysis::analyse_function_body_of(
     uint32_t members = 0;
     /* [class.base.init]/9: a constructor without a ctor-initializer
        default-initializes its bases and members as well */
-    if (ctor_init || entity_table[f].special == special_member::constructor)
+    if (ctor_init ||
+        entity_table[f].special == entity::SpecialMember::constructor)
         result = worse(result, ctor_initializer(ctor_init, members));
-    else if (entity_table[f].special == special_member::destructor &&
+    else if (entity_table[f].special == entity::SpecialMember::destructor &&
              !(compound.is(syntax_kind::compound_statement) &&
                compound.size() == 2 &&
                destructor_vtable_store_unneeded(entity_table[f].enclosing)))
@@ -434,7 +436,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
         current_scope = parameters;
         scoped_value<bool> in_handler(function_state.constructor_handler,
                                       entity_table[f].special ==
-                                          special_member::constructor);
+                                          entity::SpecialMember::constructor);
         result = worse(result, function_handlers(handlers, handled));
         /* C++11's [dcl.constexpr]/3 and /4 (until C++20): the function-body of a constexpr function or
            constructor shall not be a function-try-block; clang's extension */
@@ -447,7 +449,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
     }
     result = finish_return_deduction(definition, result, returns);
     uint32_t destructions = 0;
-    if (entity_table[f].special == special_member::destructor) {
+    if (entity_table[f].special == entity::SpecialMember::destructor) {
         /* [class.dtor]/16: "A destructor ... is potentially invoked" for
            each potentially constructed subobject ([class.dtor]/13): an
            inaccessible or deleted destructor makes the definition
@@ -458,7 +460,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
         if (!entity_table[owner].union_)
             subobject_classes(owner, subobjects);
         for (entity_index sub : subobjects)
-            if (entity_table[sub].kind == entity_kind::class_type &&
+            if (entity_table[sub].kind == entity::Kind::class_type &&
                 (destructor_deleted(sub) ||
                  subobject_destructor_inaccessible(owner, sub))) {
                 result = worse(
@@ -473,9 +475,9 @@ analysis_result semantic_analysis::analyse_function_body_of(
         destructions = subobject_destructions(owner, first_token(compound));
     }
     /* the function's semantic tree: its outermost block and parameters */
-    uint32_t body =
-        statement_node(semantic_kind::function_body, first_token(compound),
-                       block, members, destructions, handled);
+    uint32_t body = statement_node(semantic_node::Kind::function_body,
+                                   first_token(compound), block, members,
+                                   destructions, handled);
     if (!parameter_entities.empty()) {
         semantics.set_list(body,
                            {&parameter_entities[0], parameter_entities.size()});
@@ -498,7 +500,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
         for (uint32_t i = 0; i < type_table[ft].parameter_count; i++)
             by_value.append(declared[i]);
         for (qualified_type t : by_value)
-            if (type_table[t.unqualified()].kind == type_kind::class_type)
+            if (type_table[t.unqualified()].kind == type::Kind::class_type)
                 require_complete(t);
     }
     /* a body analysed in part has a tree the evaluator cannot run */
@@ -517,7 +519,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
        "no argument values" on it either */
     bool instantiated_member = false;
     for (entity_index c = entity_table[f].enclosing;
-         c && entity_table[c].kind == entity_kind::class_type;
+         c && entity_table[c].kind == entity::Kind::class_type;
          c = entity_table[c].enclosing)
         if (entity_table[c].instantiation)
             instantiated_member = true;
@@ -541,7 +543,8 @@ analysis_result semantic_analysis::analyse_function_body_of(
             semantics[body].evaluation = constness::not_constant;
     }
     if (result == analysis_result::well_formed && entity_table[f].constexpr_ &&
-        !specialization && entity_table[f].special == special_member::none) {
+        !specialization &&
+        entity_table[f].special == entity::SpecialMember::none) {
         const implementation_defined_behavior &b = tokens.files.behavior;
         constexpr_body found;
         walk_constexpr_body(semantics, block, found);
@@ -748,7 +751,7 @@ entity_index semantic_analysis::make_automatic_variable(entity_index scope,
                                                         uint32_t name,
                                                         qualified_type type)
 {
-    entity_index v = entity_table.make(entity_kind::variable, name, scope);
+    entity_index v = entity_table.make(entity::Kind::variable, name, scope);
     entity_table[v].type = type;
     entity_table[v].defined = true;
     entity_table[v].automatic = true;
@@ -771,8 +774,8 @@ void semantic_analysis::finish_synthesized(synthesized_function &s,
                                            uint32_t members,
                                            uint32_t destructions)
 {
-    uint32_t body = statement_node(semantic_kind::function_body, at, block,
-                                   members, destructions);
+    uint32_t body = statement_node(semantic_node::Kind::function_body, at,
+                                   block, members, destructions);
     semantics.set_list(body, {s.parameters.data(), s.parameters.size()});
     entity_table[s.function].definition = body;
     require_parameter_destructors(s.parameters.data(), s.parameters.size());

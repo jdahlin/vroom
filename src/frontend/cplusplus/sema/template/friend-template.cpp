@@ -103,7 +103,7 @@ analysis_result semantic_analysis::friend_class_template(entity_index c,
     /* [namespace.memdef]/3: the lookup for an earlier declaration considers
        the enclosing classes, up to the innermost enclosing namespace: a
        member class template of c or of a class around it is the friend */
-    for (entity_index k = c; entity_table[k].kind == entity_kind::class_type;
+    for (entity_index k = c; entity_table[k].kind == entity::Kind::class_type;
          k = entity_table[k].enclosing)
         if (entity_index member = entity_table.find(k, name))
             if (class_template_of(member)) {
@@ -161,7 +161,7 @@ semantic_analysis::friend_member_template(entity_index c, TemplateDeclaration n,
     entity_index prior = 0;
     if (ns.entity && !ns.dependent && elaborated.size() == 3 &&
         elaborated[2].is_identifier() &&
-        entity_table[ns.entity].kind == entity_kind::class_type)
+        entity_table[ns.entity].kind == entity::Kind::class_type)
         prior = entity_table.find(ns.entity,
                                   tokens.identifier(elaborated[2].token()));
     if (!prior || !class_template_of(prior))
@@ -214,7 +214,7 @@ analysis_result semantic_analysis::qualified_friend_class_template(
     /* (entity 0 is the global namespace: friend struct ::C) */
     entity_index scope = ns.entity;
     if (ns.dependent || (!is_namespace(scope) &&
-                         entity_table[scope].kind != entity_kind::class_type))
+                         entity_table[scope].kind != entity::Kind::class_type))
         return not_supported_because(n, "temp.friend",
                                      "a qualified friend class template in a "
                                      "dependent or unknown scope");
@@ -396,7 +396,7 @@ analysis_result semantic_analysis::dependent_member_friend(
     for (uint32_t i = 0; i < instantiations.size(); i++) {
         entity_index s = instantiations.at_index(i).specialization;
         if (instantiations.at_index(i).template_entity == f.template_entity &&
-            s && entity_table[s].kind == entity_kind::class_type &&
+            s && entity_table[s].kind == entity::Kind::class_type &&
             entity_table[s].defined)
             befriend_member(added, s);
     }
@@ -473,7 +473,7 @@ void semantic_analysis::befriend_member(uint32_t k, entity_index s)
     entity_index outer = enclosing_namespace(f.granting);
     if (!f.member.is(syntax_kind::elaborated_type_specifier))
         outer = s;
-    entity_index scope = entity_table.make(entity_kind::block_scope, 0, outer);
+    entity_index scope = entity_table.make(entity::Kind::block_scope, 0, outer);
     for (uint32_t i = 0; i < f.parameter_count; i++)
         bind_template_argument(
             scope, template_parameter_entities[f.first_parameter + i],
@@ -553,7 +553,7 @@ entity_index semantic_analysis::redeclared_member_function(SyntaxElement inner,
     analysis_result r = declarator(inner, inner[lead + 1], type, m);
     friend_declarator = false;
     if (r != analysis_result::well_formed || m.qualifier != s || !m.has_id ||
-        type_table[type.unqualified()].kind != type_kind::function)
+        type_table[type.unqualified()].kind != type::Kind::function)
         return 0;
     Qualifiers cv = function_cv;
     RefQualifier ref = function_ref;
@@ -571,7 +571,7 @@ entity_index semantic_analysis::redeclared_member_function(SyntaxElement inner,
         return member;
     }
     for (entity_index o = entity_table.find(s, tokens.identifier(m.id));
-         o && entity_table[o].kind == entity_kind::function;
+         o && entity_table[o].kind == entity::Kind::function;
          o = entity_table[o].details().next_overload)
         if (same_parameters(type_table, entity_table[o].type.unqualified(),
                             type.unqualified()) &&
@@ -594,7 +594,7 @@ bool semantic_analysis::constraint_names_enclosing_parameter(
     owned_array<uint32_t> names;
     for (entity_index k = c; !is_namespace(k); k = entity_table[k].enclosing) {
         uint32_t i = entity_table[k].instantiation.number();
-        if (!i || entity_table[k].kind != entity_kind::class_type)
+        if (!i || entity_table[k].kind != entity::Kind::class_type)
             continue;
         /* the primary template's record: its parameters' names */
         entity_index te =
@@ -628,7 +628,7 @@ bool semantic_analysis::constraint_names_enclosing_parameter(
                dependent on the enclosing parameters */
             for (entity_index k = c; !is_namespace(k);
                  k = entity_table[k].enclosing)
-                if (entity_table[k].kind == entity_kind::class_type &&
+                if (entity_table[k].kind == entity::Kind::class_type &&
                     entity_table.find(k, id))
                     return true;
         }

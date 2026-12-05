@@ -43,7 +43,7 @@ analysis_result semantic_analysis::jump_statement(JumpStatement n,
                               "the break statement shall occur only in an "
                               "iteration-statement or a switch statement",
                               "stmt.break");
-        built = statement_node(semantic_kind::break_statement, at);
+        built = statement_node(semantic_node::Kind::break_statement, at);
         return analysis_result::well_formed;
     case standard_keyword::continue_:
         /* [stmt.cont]/1: "The continue statement shall occur only in an
@@ -53,7 +53,7 @@ analysis_result semantic_analysis::jump_statement(JumpStatement n,
                               "the continue statement shall occur only in an "
                               "iteration-statement",
                               "stmt.cont");
-        built = statement_node(semantic_kind::continue_statement, at);
+        built = statement_node(semantic_node::Kind::continue_statement, at);
         return analysis_result::well_formed;
     case standard_keyword::goto_: {
         if (n.size() != 3 || !n[1].is_identifier())
@@ -67,14 +67,15 @@ analysis_result semantic_analysis::jump_statement(JumpStatement n,
         g.point.region = jump_region;
         g.node = n;
         function_state.gotos.append(g);
-        built = statement_node(semantic_kind::goto_statement, at);
+        built = statement_node(semantic_node::Kind::goto_statement, at);
         semantics[built].value = g.name;
         return analysis_result::well_formed;
     }
     case standard_keyword::return_: {
         uint32_t operand = 0;
         analysis_result r = return_statement(n, operand);
-        built = statement_node(semantic_kind::return_statement, at, operand);
+        built =
+            statement_node(semantic_node::Kind::return_statement, at, operand);
         return r;
     }
     default:
@@ -193,10 +194,10 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
                               "protected",
                               "stmt.return");
     }
-    type_kind result_kind = type_table[returns.unqualified()].kind;
+    type::Kind result_kind = type_table[returns.unqualified()].kind;
     entity_index movable = implicitly_movable(operand);
-    bool reference_result = result_kind == type_kind::lvalue_reference ||
-                            result_kind == type_kind::rvalue_reference;
+    bool reference_result = result_kind == type::Kind::lvalue_reference ||
+                            result_kind == type::Kind::rvalue_reference;
     /* a dependent reference type is bound when instantiated, and clang
        accepts an instantiation of a forwarding function (std::move) in the
        old modes that a plain function is refused in: not analysed */
@@ -216,7 +217,7 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
        clang's rvalue treatment of a returned name follows neither C++03
        nor C++11 exactly: not analysed where a class involved takes an
        rvalue (a move constructor, or a constructor template) */
-    if (movable && object.kind == type_kind::class_type &&
+    if (movable && object.kind == type::Kind::class_type &&
         !tokens.files.behavior.has(language_feature::rvalue_references)) {
         auto takes_rvalue = [&](entity_index c) {
             owned_array<entity_index> classes;
@@ -232,14 +233,14 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
                     auto p = type_table.parameters(
                         entity_table[f].type.unqualified());
                     if (p.size() && type_table[p[0].unqualified()].kind ==
-                                        type_kind::rvalue_reference)
+                                        type::Kind::rvalue_reference)
                         return true;
                 }
             }
             return false;
         };
         if (takes_rvalue(object.entity) ||
-            (result_kind == type_kind::class_type &&
+            (result_kind == type::Kind::class_type &&
              takes_rvalue(type_table[returns.unqualified()].entity)))
             return not_supported_because(
                 n, "ext.clang",
@@ -258,13 +259,13 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
             m.category == value_category::lvalue)
             m.category = value_category::xvalue;
     } else if (movable && m.category == value_category::lvalue &&
-               object.kind == type_kind::class_type &&
-               result_kind == type_kind::class_type &&
+               object.kind == type::Kind::class_type &&
+               result_kind == type::Kind::class_type &&
                tokens.files.behavior.has(language_feature::rvalue_references) &&
                m.type.unqualified() != returns.unqualified()) {
         VTRY_SET(r, move_to_other_class(n, m, returns));
     } else if (movable && m.category == value_category::lvalue &&
-               object.kind == type_kind::class_type &&
+               object.kind == type::Kind::class_type &&
                (declares_move_constructor(object.entity) ||
                 /* (X(X&&) = default: no entity when trivial) */
                 entity_table[object.entity].defaulted_move_constructor ||
@@ -285,7 +286,7 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
                 n, "class.copy.elision",
                 "an implicit move that converts to another type");
     } else if (movable && m.category == value_category::lvalue &&
-               object.kind == type_kind::class_type &&
+               object.kind == type::Kind::class_type &&
                tokens.files.behavior.has(language_feature::rvalue_references) &&
                !copies_bytes(object.entity) &&
                !declares_copy_constructor(object.entity) &&
@@ -391,15 +392,15 @@ entity_index semantic_analysis::implicitly_movable(SyntaxElement operand)
        innermost function or lambda. A captured local belongs to the
        enclosing function. */
     entity_index owner = entity_table[e].enclosing;
-    while (owner && entity_table[owner].kind != entity_kind::function)
+    while (owner && entity_table[owner].kind != entity::Kind::function)
         owner = entity_table[owner].enclosing;
     if (owner != function_state.function)
         return 0;
     qualified_type t = entity_table[e].type;
     const struct type &k = type_table[t.unqualified()];
-    if (k.kind == type_kind::lvalue_reference)
+    if (k.kind == type::Kind::lvalue_reference)
         return 0;
-    if (k.kind == type_kind::rvalue_reference)
+    if (k.kind == type::Kind::rvalue_reference)
         t = k.operand;
     if (t.cv().has(cv_volatile))
         return 0;

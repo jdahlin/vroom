@@ -51,17 +51,17 @@ semantic_analysis::clang_source_location_object(SyntaxRef n,
                                 tokens.pp.identifier("source_location", 15) + 1,
                                 lookup_filter::types)
                 .entity;
-        if (named && entity_table[named].kind == entity_kind::class_type)
+        if (named && entity_table[named].kind == entity::Kind::class_type)
             impl = declared_in(named, tokens.pp.identifier("__impl", 6) + 1,
                                lookup_filter::types);
     }
-    if (!impl || entity_table[impl].kind != entity_kind::class_type)
+    if (!impl || entity_table[impl].kind != entity::Kind::class_type)
         return ill_formed(n,
                           "'std::source_location::__impl' must be defined "
                           "before '__builtin_source_location' is called",
                           "ext.clang");
     qualified_type object = qualified_type::make(
-        type_table.of_entity(type_kind::class_type, impl), cv_const);
+        type_table.of_entity(type::Kind::class_type, impl), cv_const);
     m = expression_meaning();
     m.type = qualified_type::make(type_table.pointer_to(object), cv_none);
     m.category = value_category::prvalue;
@@ -73,7 +73,7 @@ semantic_analysis::clang_source_location_object(SyntaxRef n,
     if (call_site_depth)
         call_site_nodes++;
     m.node =
-        expression_node(semantic_kind::source_location, m, at, 0,
+        expression_node(semantic_node::Kind::source_location, m, at, 0,
                         function_state.function.index(),
                         static_cast<uint8_t>(source_location_builtin::object));
     return analysis_result::well_formed;
@@ -152,7 +152,7 @@ analysis_result semantic_analysis::clang_source_location(SyntaxRef n,
         m.value = p.line;
         if (which == source_location_builtin::column)
             m.value = p.column;
-        m.node = expression_node(semantic_kind::constant, m, first);
+        m.node = expression_node(semantic_node::Kind::constant, m, first);
         return analysis_result::well_formed;
     }
     token_index at = first;
@@ -160,7 +160,7 @@ analysis_result semantic_analysis::clang_source_location(SyntaxRef n,
         at = source_location_at;
     if (call_site_depth)
         call_site_nodes++;
-    m.node = expression_node(semantic_kind::source_location, m, at, 0,
+    m.node = expression_node(semantic_node::Kind::source_location, m, at, 0,
                              function_state.function.index(),
                              static_cast<uint8_t>(which));
     return analysis_result::well_formed;
@@ -174,7 +174,7 @@ uint32_t semantic_analysis::wrap_call_site(uint32_t node, token_index at,
     if (call_site_nodes == nodes_before)
         return node;
     semantic_node wrapper = semantics[node];
-    wrapper.kind = semantic_kind::default_argument;
+    wrapper.kind = semantic_node::Kind::default_argument;
     wrapper.evaluation = constness::unknown;
     wrapper.at = at;
     wrapper.a = node;
@@ -190,7 +190,7 @@ uint32_t semantic_analysis::wrap_call_site(uint32_t node, token_index at,
    function the call is in, and where) */
 uint32_t semantic_analysis::bind_call_site(uint32_t node, token_index call)
 {
-    if (semantics[node].kind != semantic_kind::default_argument)
+    if (semantics[node].kind != semantic_node::Kind::default_argument)
         return node;
     if (call_site_depth)
         call_site_nodes++;

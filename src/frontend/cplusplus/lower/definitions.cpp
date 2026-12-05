@@ -162,10 +162,10 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
            [except.ctor]/3: the subobjects constructed are destroyed while unwinding, before the handler
            is entered (their guards are inside the try) */
         live.resize(parameter_objects);
-        block_node =
-            guarded_by_handlers(block_node, node(body.d),
-                                x.special == special_member::constructor ||
-                                    x.special == special_member::destructor);
+        block_node = guarded_by_handlers(
+            block_node, node(body.d),
+            x.special == entity::SpecialMember::constructor ||
+                x.special == entity::SpecialMember::destructor);
         if (!block_node)
             return false;
         block_node = block(&block_node, 1);
@@ -190,7 +190,7 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
         throw_record_callees.append(callee);
     if (!failure.what && (body_may_throw || !throwing_callees.empty()) &&
         cc::ast_builder_exceptions_enabled(c) &&
-        (x.exceptions.allows == exception_allowance::types ||
+        (x.exceptions.allows == exception_specification::Allowance::types ||
          x.exceptions.unexpected_on_violation)) {
         block_node = unexpected_filter(block_node, x.exceptions, body.at);
         if (!block_node)
@@ -234,11 +234,11 @@ bool c_lowering::function_definition_or_drop(entity_index e)
        lowered though used, nor are the immediate calls in its body, which
        are none of them immediate invocations.  (A virtual one's table entry
        would name it.) */
-    if (x.kind == entity_kind::function && x.immediate && !x.virtual_)
+    if (x.kind == entity::Kind::function && x.immediate && !x.virtual_)
         return true;
     bool instantiated_member =
         x.enclosing &&
-        analysis.entity_table[x.enclosing].kind == entity_kind::class_type &&
+        analysis.entity_table[x.enclosing].kind == entity::Kind::class_type &&
         analysis.entity_table[x.enclosing].instantiation;
     /* ([abi:vague-inline]: an inline function is emitted where used, so
        one that nothing uses has no code, as clang makes none; an
@@ -248,14 +248,14 @@ bool c_lowering::function_definition_or_drop(entity_index e)
        emitted whether used or not: never dropped) */
     /* [ext:gnu_attributes] used, constructor and destructor: emitted
        though nothing refers to it */
-    bool droppable =
-        x.kind == entity_kind::function && x.definition &&
-        !(x.gnu_flags &
-          (GnuFlag::used | GnuFlag::constructor | GnuFlag::destructor)) &&
-        analysis.explicitly_instantiated(e) != instantiation_kind::definition &&
-        (x.inline_ || x.implicit || instantiated_member ||
-         (x.linkage_of_name == linkage::internal &&
-          analysis.token_in_system_header(node(x.definition).at)));
+    bool droppable = x.kind == entity::Kind::function && x.definition &&
+                     !(x.gnu_flags & (GnuFlag::used | GnuFlag::constructor |
+                                      GnuFlag::destructor)) &&
+                     analysis.explicitly_instantiated(e) !=
+                         entity_details::InstantiationKind::definition &&
+                     (x.inline_ || x.implicit || instantiated_member ||
+                      (x.linkage_of_name == entity::Linkage::internal &&
+                       analysis.token_in_system_header(node(x.definition).at)));
     if (!droppable)
         return function_definition(e);
     /* (a use lowered before this definition: its symbol is called) */
@@ -316,14 +316,14 @@ bool c_lowering::function_definition(entity_index e)
         if (!definition_body(e, base, 2))
             return false;
         for (entity_index i : before)
-            if (analysis.entity_table[i].kind == entity_kind::variable &&
+            if (analysis.entity_table[i].kind == entity::Kind::variable &&
                 analysis.entity_table[i].automatic)
                 symbols[i] = 0;
         /* ([temp.explicit]/10: an explicit instantiation definition's
            is emitted whether used or not) */
         if (x.inline_ && !complete_symbols[e] &&
             analysis.explicitly_instantiated(e) !=
-                instantiation_kind::definition) {
+                entity_details::InstantiationKind::definition) {
             /* [abi:vague-inline]: made where called (complete_variants) */
             inline_structors.append(e);
         } else if (!complete_variant(e)) {
@@ -331,7 +331,7 @@ bool c_lowering::function_definition(entity_index e)
         }
         if (x.virtual_ && !thunk_definitions(e, body.at))
             return false;
-        return !(x.virtual_ && x.special == special_member::destructor &&
+        return !(x.virtual_ && x.special == entity::SpecialMember::destructor &&
                  !deleting_destructor(e, body.at, true));
     }
     uint32_t s = symbol(e, body.at);
@@ -342,14 +342,14 @@ bool c_lowering::function_definition(entity_index e)
         analysis.type_table.parameters(x.type.unqualified());
     if (x.virtual_ && !thunk_definitions(e, body.at))
         return false;
-    if (x.virtual_ && x.special == special_member::destructor &&
+    if (x.virtual_ && x.special == entity::SpecialMember::destructor &&
         !deleting_destructor(e, body.at, true))
         return false;
     /* (an explicit instantiation's is called from other units, as one not
        inline) */
-    if (x.special == special_member::none ||
-        (x.inline_ &&
-         analysis.explicitly_instantiated(e) != instantiation_kind::definition))
+    if (x.special == entity::SpecialMember::none ||
+        (x.inline_ && analysis.explicitly_instantiated(e) !=
+                          entity_details::InstantiationKind::definition))
         return true;
     /* [abi:mangling-special-ctor-dtor]: the complete object variant, which
        for a class without virtual bases does what the base object one does
@@ -375,7 +375,7 @@ bool c_lowering::function_definition(entity_index e)
             cc::ast_builder_symbol_alias(c, complete, base_name.data(),
                                          base_name.size());
             if (analysis.explicitly_instantiated(e) ==
-                instantiation_kind::definition)
+                entity_details::InstantiationKind::definition)
                 cc::ast_builder_symbol_comdat(c, s, group_name.data(),
                                               group_name.size());
             cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_USED);
@@ -523,10 +523,10 @@ bool c_lowering::explicit_instantiations_complete()
 {
     for (entity_index f{1}; f.index() < analysis.entity_table.size(); f++) {
         const entity &x = analysis.entity_table[f];
-        if (x.kind != entity_kind::function || !x.details().unsupported_body ||
+        if (x.kind != entity::Kind::function || !x.details().unsupported_body ||
             x.deleted ||
             analysis.explicitly_instantiated(f) !=
-                instantiation_kind::definition)
+                entity_details::InstantiationKind::definition)
             continue;
         /* (the refusal a use of it would report) */
         if (!symbol(f, token_index{}))
@@ -540,22 +540,22 @@ bool c_lowering::explicit_instantiations_complete()
 bool c_lowering::names_unanalysed_class(qualified_type t) const
 {
     const struct type &f = analysis.type_table[t.unqualified()];
-    if (f.kind != type_kind::function)
+    if (f.kind != type::Kind::function)
         return false;
     for (uint32_t i = 0; i <= f.parameter_count; i++) {
         qualified_type p = f.operand;
         if (i < f.parameter_count)
             p = analysis.type_table.parameters(t.unqualified())[i];
         while (analysis.type_table[p.unqualified()].kind ==
-                   type_kind::pointer ||
+                   type::Kind::pointer ||
                analysis.type_table[p.unqualified()].kind ==
-                   type_kind::lvalue_reference ||
+                   type::Kind::lvalue_reference ||
                analysis.type_table[p.unqualified()].kind ==
-                   type_kind::rvalue_reference)
+                   type::Kind::rvalue_reference)
             p = analysis.type_table[p.unqualified()].operand;
         const struct type &r = analysis.type_table[p.unqualified()];
-        if (r.kind == type_kind::class_type &&
-            analysis.entity_table[r.entity].kind != entity_kind::class_type)
+        if (r.kind == type::Kind::class_type &&
+            analysis.entity_table[r.entity].kind != entity::Kind::class_type)
             return true;
     }
     return false;
@@ -581,7 +581,8 @@ bool c_lowering::translation_unit()
         if (!d.entity)
             continue;
         const entity &x = analysis.entity_table[d.entity];
-        if (x.kind != entity_kind::function && x.kind != entity_kind::variable)
+        if (x.kind != entity::Kind::function &&
+            x.kind != entity::Kind::variable)
             continue;
         if (x.automatic || enclosing_function(d.entity))
             continue;
@@ -591,25 +592,25 @@ bool c_lowering::translation_unit()
         if (d.entity.index() < analysis.prefix_entities && analysis.prefix_lazy)
             continue;
         if (x.enclosing &&
-            analysis.entity_table[x.enclosing].kind == entity_kind::none)
+            analysis.entity_table[x.enclosing].kind == entity::Kind::none)
             continue;
         /* a function with a placeholder return type never defined: its
            name is in no expression ([dcl.spec.auto]/11), so it needs no
            symbol (clang emits none).  Likewise one whose body is not
            analysed and left the placeholder undeduced: a use of it
            reports why (symbol) */
-        if (x.kind == entity_kind::function &&
+        if (x.kind == entity::Kind::function &&
             (!x.defined || x.details().unsupported_body)) {
             bool undeduced = !x.defined && x.placeholder_return;
             qualified_type rt =
                 analysis.type_table[x.type.unqualified()].operand;
             while (!undeduced && rt.unqualified()) {
                 const struct type &r = analysis.type_table[rt.unqualified()];
-                if (r.kind == type_kind::placeholder)
+                if (r.kind == type::Kind::placeholder)
                     undeduced = true;
-                else if (r.kind == type_kind::pointer ||
-                         r.kind == type_kind::lvalue_reference ||
-                         r.kind == type_kind::rvalue_reference)
+                else if (r.kind == type::Kind::pointer ||
+                         r.kind == type::Kind::lvalue_reference ||
+                         r.kind == type::Kind::rvalue_reference)
                     rt = r.operand;
                 else
                     break;
@@ -618,7 +619,7 @@ bool c_lowering::translation_unit()
                 continue;
         }
         /* a deleted function: no symbol ([dcl.fct.def.delete]) */
-        if (x.kind == entity_kind::function && x.deleted)
+        if (x.kind == entity::Kind::function && x.deleted)
             continue;
         /* a function declared, not defined, whose symbol is not mangled
            yet (a specialization of a template whose signature names a
@@ -639,7 +640,7 @@ bool c_lowering::translation_unit()
            must be complete: a function template's specialization that only
            names one in its signature (its use is where it is reported) is
            declared at that use */
-        if (x.kind == entity_kind::function && x.instantiation &&
+        if (x.kind == entity::Kind::function && x.instantiation &&
             names_unanalysed_class(x.type))
             continue;
         declaring_symbols = true;
@@ -656,7 +657,7 @@ bool c_lowering::translation_unit()
     owned_array<uint32_t, entity_index> defining_name;
     for (uint32_t i = 0; i < analysis.declared_names.size(); i++) {
         const declared_name &d = analysis.declared_names[i];
-        if (!d.entity || d.kind != entity_kind::variable)
+        if (!d.entity || d.kind != entity::Kind::variable)
             continue;
         const entity &x = analysis.entity_table[d.entity];
         /* (an instantiated or inline one's initialization is unordered
@@ -685,23 +686,23 @@ bool c_lowering::translation_unit()
             x.deleted)
             continue;
         if (x.enclosing &&
-            analysis.entity_table[x.enclosing].kind == entity_kind::none)
+            analysis.entity_table[x.enclosing].kind == entity::Kind::none)
             continue;
         /* [temp.explicit]/11: an explicit instantiation declaration's
            specialization is defined in another translation unit (clang
            emits none, not even an inline one) */
         if (analysis.explicitly_instantiated(d.entity) ==
-            instantiation_kind::declaration)
+            entity_details::InstantiationKind::declaration)
             continue;
         while (done.size() <= d.entity.index())
             done.append(0);
         if (done[d.entity])
             continue;
         done[d.entity] = 1;
-        if (x.kind == entity_kind::function) {
+        if (x.kind == entity::Kind::function) {
             if (!function_definition_or_drop(d.entity))
                 return false;
-        } else if (x.kind == entity_kind::variable) {
+        } else if (x.kind == entity::Kind::variable) {
             if (!variable_definition(d.entity))
                 return false;
         }
@@ -725,7 +726,7 @@ bool c_lowering::translation_unit()
            none of the members it defines (all excluded from explicit
            instantiation, libc++'s _LIBCPP_HIDE_FROM_ABI ones) uses it */
         if (d && analysis.entity_table[k].details().explicitly_instantiated ==
-                     instantiation_kind::definition) {
+                     entity_details::InstantiationKind::definition) {
             uint32_t table = vtable(k, 0);
             if (!table)
                 return false;
@@ -751,13 +752,13 @@ bool c_lowering::translation_unit()
         bool friend_ = analysis.defined_by_friend(d.entity);
         if (!x.defined && !friend_)
             continue;
-        if (x.kind != entity_kind::function ||
+        if (x.kind != entity::Kind::function ||
             (!friend_ &&
              (!x.enclosing || analysis.entity_table[x.enclosing].kind !=
-                                  entity_kind::class_type)))
+                                  entity::Kind::class_type)))
             continue;
         if (analysis.explicitly_instantiated(d.entity) ==
-            instantiation_kind::declaration)
+            entity_details::InstantiationKind::declaration)
             continue;
         if (!function_definition_or_drop(d.entity))
             return false;
@@ -782,7 +783,7 @@ void c_lowering::note_call_may_throw(entity_index callee,
 {
     if (record(function_type).non_throwing)
         return;
-    if (callee && analysis.entity_table[callee].kind == entity_kind::function)
+    if (callee && analysis.entity_table[callee].kind == entity::Kind::function)
         throwing_callees.append(callee);
     else
         body_may_throw = true;

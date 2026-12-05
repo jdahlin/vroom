@@ -193,7 +193,7 @@ semantic_analysis::select_copy_constructor(entity_index c, bool rvalue,
             type_table[type_table
                            .parameters(entity_table[k].type.unqualified())[0]
                            .unqualified()];
-        bool is_rvalue = p.kind == type_kind::rvalue_reference;
+        bool is_rvalue = p.kind == type::Kind::rvalue_reference;
         Qualifiers cv = p.operand.cv() & (cv_const | cv_volatile);
         /* [dcl.init.ref]/5: the reference is at least as cv-qualified */
         if (source_const && !cv.has(cv_const))
@@ -283,7 +283,7 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
        rvalue selects it; /14: it moves each subobject from an xvalue */
     bool user_move_assignment = x.defaulted_move_assignment;
     for (entity_index member : members_of(x)) {
-        if (entity_table[member].kind == entity_kind::function &&
+        if (entity_table[member].kind == entity::Kind::function &&
             !entity_table[member].implicit &&
             move_assignment_operator(member, c))
             user_move_assignment = true;
@@ -371,7 +371,7 @@ bool semantic_analysis::copy_copies_bytes(entity_index c) const
             type_table[type_table
                            .parameters(entity_table[k].type.unqualified())[0]
                            .unqualified()]
-                .kind == type_kind::rvalue_reference;
+                .kind == type::Kind::rvalue_reference;
         if (!move || !x.defaulted_copy_constructor)
             return false;
     }

@@ -81,7 +81,7 @@ uint32_t c_lowering::exception_object(const semantic_node &n)
     cc::ast_qualified_type vp = pointer_to(void_type), t = type(n.type, n.at);
     uint32_t held = c_variable(c, exception_symbol, vp);
     uint32_t pointer = held;
-    if (record(n.type).kind == type_kind::pointer)
+    if (record(n.type).kind == type::Kind::pointer)
         pointer = address_of(held, pointer_to(vp));
     return dereference(
         cast(pointer, pointer_to(t), cc::AST_CAST_POINTER_TO_POINTER), t);
@@ -214,8 +214,8 @@ uint32_t c_lowering::unexpected_filter(uint32_t block_node,
             qualified_type::make(analysis.exception_type(allowed, i), cv_none);
         /* ([except.handle]/3: a type T& matches as one of T) */
         const struct type &r = record(t);
-        if (r.kind == type_kind::lvalue_reference ||
-            r.kind == type_kind::rvalue_reference)
+        if (r.kind == type::Kind::lvalue_reference ||
+            r.kind == type::Kind::rvalue_reference)
             t = r.operand;
         uint32_t info = typeinfo(t.unqualified(), at);
         if (!info)
@@ -554,18 +554,19 @@ uint32_t c_lowering::member_initializations(uint32_t initializations,
     uint32_t count = 1;
     uint32_t single[1] = {initializations};
     checked_span<const uint32_t> items(single, 1);
-    if (group.kind == semantic_kind::block ||
-        group.kind == semantic_kind::declarations) {
+    if (group.kind == semantic_node::Kind::block ||
+        group.kind == semantic_node::Kind::declarations) {
         items = analysis.semantics.items(group.first);
         count = group.count;
     }
     for (uint32_t i = 0; i < count; i++) {
         const semantic_node &s = node(items[i]);
         partial_array elements;
-        if (s.kind == semantic_kind::array_loop && !s.b) {
+        if (s.kind == semantic_node::Kind::array_loop && !s.b) {
             const semantic_node &each = node(s.a);
-            if (each.kind == semantic_kind::expression_statement && each.a &&
-                node(each.a).kind == semantic_kind::construct && node(each.a).a)
+            if (each.kind == semantic_node::Kind::expression_statement &&
+                each.a && node(each.a).kind == semantic_node::Kind::construct &&
+                node(each.a).a)
                 elements = partial_array_cleanup(node(each.a).type,
                                                  node(each.a).at, out);
         }
@@ -593,7 +594,7 @@ uint32_t c_lowering::member_initializations(uint32_t initializations,
             guarded++;
             continue;
         }
-        if (s.kind != semantic_kind::expression_statement || !s.a ||
+        if (s.kind != semantic_node::Kind::expression_statement || !s.a ||
             (s.d == semantic_analysis::complete_object_only &&
              structor_variant == 2) ||
             (s.d != semantic_analysis::complete_object_only &&
@@ -602,8 +603,8 @@ uint32_t c_lowering::member_initializations(uint32_t initializations,
         const semantic_node &x = node(s.a);
         /* a constructor's call on the subobject, or a member's store of
            its initialization (subobject_store) */
-        if (!(x.kind == semantic_kind::construct && x.a) &&
-            !(x.kind == semantic_kind::assignment && x.d))
+        if (!(x.kind == semantic_node::Kind::construct && x.a) &&
+            !(x.kind == semantic_node::Kind::assignment && x.d))
             continue;
         qualified_type object;
         entity_index destructor = element_destructor(x.type, object);
@@ -641,8 +642,8 @@ static checked_span<const uint32_t>
 statements_of(const semantic_analysis &analysis, const uint32_t &single)
 {
     const semantic_node &group = analysis.semantics[single];
-    if (group.kind == semantic_kind::block ||
-        group.kind == semantic_kind::declarations)
+    if (group.kind == semantic_node::Kind::block ||
+        group.kind == semantic_node::Kind::declarations)
         return checked_span<const uint32_t>(
             analysis.semantics.items(group.first).data(), group.count);
     return checked_span<const uint32_t>(&single, 1);
@@ -664,7 +665,7 @@ void c_lowering::guard_subobjects(uint32_t subobjects,
         destruction_guards.append(0);
     for (size_t i = items.size(); i-- > 0;) {
         const semantic_node &s = node(items[i]);
-        if (s.kind == semantic_kind::array_loop) {
+        if (s.kind == semantic_node::Kind::array_loop) {
             /* a member array's elements (no virtual base) */
             uint32_t array = destroyed_array(items[i]);
             if (!array)
@@ -680,14 +681,14 @@ void c_lowering::guard_subobjects(uint32_t subobjects,
                                                     node(array).at, out);
             continue;
         }
-        if (s.kind != semantic_kind::expression_statement || !s.a ||
+        if (s.kind != semantic_node::Kind::expression_statement || !s.a ||
             (s.d == semantic_analysis::complete_object_only &&
              structor_variant == 2) ||
             (s.d != semantic_analysis::complete_object_only &&
              structor_variant == 3))
             continue;
         const semantic_node &x = node(s.a);
-        if (x.kind != semantic_kind::destroy || !x.a)
+        if (x.kind != semantic_node::Kind::destroy || !x.a)
             continue;
         qualified_type object = node(x.a).type, element;
         entity_index destructor = element_destructor(object, element);
@@ -745,28 +746,30 @@ uint32_t c_lowering::subobject_destructions(uint32_t subobjects)
 uint32_t c_lowering::destroyed_array(uint32_t s) const
 {
     const semantic_node &d = node(s);
-    if (d.kind == semantic_kind::array_loop && d.a) {
+    if (d.kind == semantic_node::Kind::array_loop && d.a) {
         /* an array_loop of the elements' destructions: destroy (a[i]) */
         const semantic_node &each = node(d.a);
-        if (each.kind != semantic_kind::expression_statement || !each.a ||
-            node(each.a).kind != semantic_kind::destroy || !node(each.a).a)
+        if (each.kind != semantic_node::Kind::expression_statement || !each.a ||
+            node(each.a).kind != semantic_node::Kind::destroy ||
+            !node(each.a).a)
             return 0;
         const semantic_node &element = node(node(each.a).a);
-        if (element.kind != semantic_kind::subscript || !element.a)
+        if (element.kind != semantic_node::Kind::subscript || !element.a)
             return 0;
         uint32_t decayed = element.a;
-        if (node(decayed).kind != semantic_kind::conversion || !node(decayed).a)
+        if (node(decayed).kind != semantic_node::Kind::conversion ||
+            !node(decayed).a)
             return 0;
         uint32_t array = node(decayed).a;
-        if (record(node(array).type).kind != type_kind::array)
+        if (record(node(array).type).kind != type::Kind::array)
             return 0;
         return array;
     }
-    if (d.kind != semantic_kind::expression_statement || !d.a ||
-        node(d.a).kind != semantic_kind::destroy || !node(d.a).a)
+    if (d.kind != semantic_node::Kind::expression_statement || !d.a ||
+        node(d.a).kind != semantic_node::Kind::destroy || !node(d.a).a)
         return 0;
     uint32_t array = node(d.a).a;
-    if (record(node(array).type).kind != type_kind::array)
+    if (record(node(array).type).kind != type::Kind::array)
         return 0;
     return array;
 }
@@ -888,7 +891,8 @@ bool c_lowering::placement_arguments_save(const semantic_node &n,
     saved_types.clear();
     saved_addresses.clear();
     if (!cc::ast_builder_exceptions_enabled(c) || !in_function || !n.first ||
-        !n.b || !temporaries_in_block || node(n.a).kind != semantic_kind::call)
+        !n.b || !temporaries_in_block ||
+        node(n.a).kind != semantic_node::Kind::call)
         return true;
     checked_span<const uint32_t> passed =
         analysis.semantics.items(node(n.a).first);

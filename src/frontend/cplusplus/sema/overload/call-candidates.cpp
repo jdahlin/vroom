@@ -182,10 +182,10 @@ semantic_analysis::resolve_call(SyntaxRef n,
                 continue;
             qualified_type parameter =
                 type_table.parameters(entity_table[e].type.unqualified())[i];
-            type_kind k = type_table[parameter.unqualified()].kind;
+            type::Kind k = type_table[parameter.unqualified()].kind;
             has_scalar_parameter |=
-                k == type_kind::pointer || k == type_kind::enumeration ||
-                (k == type_kind::fundamental &&
+                k == type::Kind::pointer || k == type::Kind::enumeration ||
+                (k == type::Kind::fundamental &&
                  fundamental_of(parameter) != fundamental_type::void_);
         }
         if (!has_scalar_parameter)
@@ -205,7 +205,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
        function whose set has a non-static member of its class or a base
        (a static one found first): the implied object argument is (*this) */
     uint32_t implicit_this = 0;
-    if (!object && semantics[f.node].kind == semantic_kind::entity &&
+    if (!object && semantics[f.node].kind == semantic_node::Kind::entity &&
         has_this_object()) {
         entity_index from = current_class();
         for (entity_index e : set) {
@@ -229,7 +229,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
            ([over.match.funcs]/4-5) */
         implied.type = type_table[semantics[object].type.unqualified()].operand;
         implied.category = value_category::lvalue;
-        if (semantics[object].kind == semantic_kind::address)
+        if (semantics[object].kind == semantic_node::Kind::address)
             implied.category = semantics[semantics[object].a].category;
     }
     owned_array<overload_candidate> candidates;
@@ -250,7 +250,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
     entity_index c = set[chosen];
     /* [dcl.spec.auto]/12: the return type of the function chosen is
        deduced from its body: the candidates' were not */
-    if (entity_table[c].kind == entity_kind::function &&
+    if (entity_table[c].kind == entity::Kind::function &&
         contains_placeholder(
             type_table[entity_table[c].type.unqualified()].operand))
         deduce_member_body_now(c);
@@ -274,9 +274,9 @@ semantic_analysis::resolve_call(SyntaxRef n,
        class; the implicit object argument converts to that base class, which
        is ill-formed when it is an ambiguous base. */
     if (object && x.nonstatic_member && x.enclosing &&
-        entity_table[x.enclosing].kind == entity_kind::class_type &&
+        entity_table[x.enclosing].kind == entity::Kind::class_type &&
         object_class && object_class != x.enclosing &&
-        entity_table[object_class].kind == entity_kind::class_type) {
+        entity_table[object_class].kind == entity::Kind::class_type) {
         bool ambiguous = false;
         if (entity_table[object_class].details().size &&
             base_step(object_class, x.enclosing, ambiguous) && ambiguous)
@@ -289,14 +289,14 @@ semantic_analysis::resolve_call(SyntaxRef n,
     /* [class.protected]/1: the object expression's class, as written (the
        implied object argument may be its base subobject) */
     if (object &&
-        semantics[f.node].kind == semantic_kind::bound_member_function &&
+        semantics[f.node].kind == semantic_node::Kind::bound_member_function &&
         semantics[f.node].c)
         object_class = entity_index_in(semantics[f.node].c);
     entity_index access_class_of = object_class;
     if (!access_class_of)
         access_class_of = using_naming_class(callee_at);
     if (x.enclosing &&
-        entity_table[x.enclosing].kind == entity_kind::class_type &&
+        entity_table[x.enclosing].kind == entity::Kind::class_type &&
         !accessible(c, access_class_of))
         /* [class.access]/4: "access control is applied to the function
            selected by overload resolution" */
@@ -314,7 +314,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
     /* the expression the name is, as analysed: its type and entity are
        the function's chosen */
     semantic_node &selected = callee();
-    bool bound = selected.kind == semantic_kind::bound_member_function;
+    bool bound = selected.kind == semantic_node::Kind::bound_member_function;
     if (size_t i = latest_expression(f.node); i < expressions.size()) {
         expression_meaning &meaning = expressions[i].meaning;
         meaning.type = x.type;
@@ -323,12 +323,12 @@ semantic_analysis::resolve_call(SyntaxRef n,
     }
     selected.type = x.type;
     if (implicit_this && !static_with_object) {
-        selected.kind = semantic_kind::bound_member_function;
+        selected.kind = semantic_node::Kind::bound_member_function;
         selected.a = implicit_this;
         selected.set_entity_b(c);
         selected.c = 0;
     } else if (static_with_object) {
-        selected.kind = semantic_kind::entity;
+        selected.kind = semantic_node::Kind::entity;
         selected.set_entity_a(c);
         selected.b = 0;
         selected.c = 0;

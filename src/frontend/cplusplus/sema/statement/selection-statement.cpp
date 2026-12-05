@@ -76,8 +76,8 @@ analysis_result semantic_analysis::consteval_if_statement(SelectionStatement n,
         else
             run = made;
     }
-    built =
-        statement_node(semantic_kind::if_statement, at, 0, evaluated, run, 0);
+    built = statement_node(semantic_node::Kind::if_statement, at, 0, evaluated,
+                           run, 0);
     semantics[built].op = 2;
     return result;
 }
@@ -178,8 +178,8 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
            condition is not analysed (or not constant yet): neither is */
         if (result == analysis_result::unsupported && function_state.deducing) {
             current_scope = outer;
-            built = statement_node(semantic_kind::if_statement, at, m.node, 0,
-                                   0, init);
+            built = statement_node(semantic_node::Kind::if_statement, at,
+                                   m.node, 0, 0, init);
             return worse(result, analysis_result::unsupported);
         }
         bool taken = constant && value.value != 0;
@@ -188,7 +188,7 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
         if (constant && result == analysis_result::well_formed &&
             parts.condition.is(syntax_kind::condition)) {
             const uint32_t folded = expression_node(
-                semantic_kind::constant, value, semantics[m.node].at);
+                semantic_node::Kind::constant, value, semantics[m.node].at);
             semantics[folded].value = value.value;
             semantics[folded].evaluation = constness::constant;
             semantics[m.node].b = folded;
@@ -205,8 +205,8 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
                 return substatement(s, statement_scope, node);
             /* (a statement of the tree that does nothing, not an absent
                one) */
-            node =
-                statement_node(semantic_kind::null_statement, s.first_token());
+            node = statement_node(semantic_node::Kind::null_statement,
+                                  s.first_token());
             if (templated)
                 return analysis_result::well_formed;
             scoped_value<unsigned> unused(unevaluated, unevaluated + 1);
@@ -222,8 +222,8 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
            if constexpr (HasCachedHash<NodeTy>::value) N->recalculateHash()) */
         if (!known && templated && result == analysis_result::unsupported) {
             current_scope = outer;
-            built = statement_node(semantic_kind::if_statement, at, m.node, 0,
-                                   0, init);
+            built = statement_node(semantic_node::Kind::if_statement, at,
+                                   m.node, 0, 0, init);
             return result;
         }
         result =
@@ -232,8 +232,8 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
             result = worse(result, substatement_of(parts.otherwise,
                                                    known && taken, otherwise));
         current_scope = outer;
-        built = statement_node(semantic_kind::if_statement, at, m.node, body,
-                               otherwise, init);
+        built = statement_node(semantic_node::Kind::if_statement, at, m.node,
+                               body, otherwise, init);
         return result;
     }
     if (!is_switch) {
@@ -242,8 +242,8 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
             result = worse(result, substatement(parts.otherwise,
                                                 statement_scope, otherwise));
         current_scope = outer;
-        built = statement_node(semantic_kind::if_statement, at, m.node, body,
-                               otherwise, init);
+        built = statement_node(semantic_node::Kind::if_statement, at, m.node,
+                               body, otherwise, init);
         /* [impl.clang]: CodeGen folds a condition that evaluates to a
            constant (CodeGenFunction::EmitIfStmt's
            ConstantFoldsToSimpleInteger) and emits only the substatement
@@ -254,7 +254,7 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
             result == analysis_result::well_formed &&
             !parts.condition.is(syntax_kind::condition) &&
             evaluate_value(m.node, v, false) == constness::constant &&
-            v.kind == constant_value_kind::integer) {
+            v.kind == constant_value::Kind::integer) {
             semantics[built].op = 1;
             semantics[built].value = v.integer != 0;
         }
@@ -275,8 +275,8 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
     function_state.case_values.resize(sw.first_value);
     function_state.switches.resize(function_state.switches.size() - 1);
     current_scope = outer;
-    built = statement_node(semantic_kind::switch_statement, at, m.node, body, 0,
-                           init);
+    built = statement_node(semantic_node::Kind::switch_statement, at, m.node,
+                           body, 0, init);
     /* [impl.clang]: CodeGen folds a switch's condition as an if's
        (CodeGenFunction::EmitSwitchStmt): the converted value of a condition
        that declares too, its declaration kept.  The condition stays in the
@@ -289,13 +289,13 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
             condition_value = semantics[m.node].b;
         constant_value v;
         if (evaluate_value(condition_value, v, false) == constness::constant &&
-            v.kind == constant_value_kind::integer) {
+            v.kind == constant_value::Kind::integer) {
             expression_meaning value = m;
             value.node = condition_value;
             value.entity = 0;
             value.value = static_cast<uint64_t>(v.integer);
             const uint32_t folded = expression_node(
-                semantic_kind::constant, value, semantics[m.node].at);
+                semantic_node::Kind::constant, value, semantics[m.node].at);
             semantics[folded].value = value.value;
             semantics[folded].evaluation = constness::constant;
             semantics[built].c = folded;

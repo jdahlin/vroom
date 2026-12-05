@@ -36,11 +36,11 @@ cc::ast_qualified_type c_lowering::member_function_pointer_type()
 bool c_lowering::holds_data_member_pointer(qualified_type t) const
 {
     const struct type &r = record(t);
-    if (r.kind == type_kind::array)
+    if (r.kind == type::Kind::array)
         return holds_data_member_pointer(r.operand);
-    if (r.kind == type_kind::pointer_to_member)
-        return record(r.operand).kind != type_kind::function;
-    if (r.kind != type_kind::class_type)
+    if (r.kind == type::Kind::pointer_to_member)
+        return record(r.operand).kind != type::Kind::function;
+    if (r.kind != type::Kind::class_type)
         return false;
     const entity &x = analysis.entity_table[r.entity];
     for (entity_index member_index : analysis.members_of(x))
@@ -62,11 +62,11 @@ bool c_lowering::member_pointer_value(uint32_t n, entity_index &member,
     adjustment = 0;
     for (;;) {
         const semantic_node &x = node(n);
-        if (x.kind == semantic_kind::member_pointer) {
+        if (x.kind == semantic_node::Kind::member_pointer) {
             member = x.entity_a();
             return true;
         }
-        if (x.kind != semantic_kind::conversion)
+        if (x.kind != semantic_node::Kind::conversion)
             return false;
         switch (static_cast<conversion_kind>(x.op)) {
         case conversion_kind::null_member_pointer:
@@ -74,7 +74,7 @@ bool c_lowering::member_pointer_value(uint32_t n, entity_index &member,
             return true;
         case conversion_kind::lvalue_to_rvalue:
             /* a variable's value, for rereadable_member_pointer */
-            if (variable && node(x.a).kind == semantic_kind::entity)
+            if (variable && node(x.a).kind == semantic_node::Kind::entity)
                 return *variable = true;
             return false;
         case conversion_kind::member_pointer_to_derived:
@@ -137,7 +137,7 @@ uint32_t c_lowering::member_pointer_constant(qualified_type t,
         return null_member_pointer(t, at);
     cc::ast_qualified_type d = cc::ast_builder_type_ptrdiff(c);
     const entity &f = analysis.entity_table[member];
-    if (record(record(t).operand).kind != type_kind::function)
+    if (record(record(t).operand).kind != type::Kind::function)
         return cc::ast_builder_integer(
             c, d, static_cast<int64_t>(f.details().offset) + adjustment);
     cc::ast_qualified_type vp = pointer_to(void_type);
@@ -166,7 +166,7 @@ uint32_t c_lowering::member_pointer_constant(qualified_type t,
 
 uint32_t c_lowering::null_member_pointer(qualified_type t, token_index at)
 {
-    if (record(record(t).operand).kind != type_kind::function)
+    if (record(record(t).operand).kind != type::Kind::function)
         return cc::ast_builder_integer(c, cc::ast_builder_type_ptrdiff(c), -1);
     uint32_t zero = cc::ast_builder_integer(
         c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 0);
@@ -235,7 +235,7 @@ uint32_t c_lowering::member_pointer_conversion(const semantic_node &n)
         return member_pointer_constant(n.type, member, adjustment + offset,
                                        n.at);
     cc::ast_qualified_type d = cc::ast_builder_type_ptrdiff(c);
-    if (record(record(n.type).operand).kind == type_kind::function) {
+    if (record(record(n.type).operand).kind == type::Kind::function) {
         /* {p.ptr, p.adj + 2 * offset}, p read twice */
         if (!offset)
             return expression(n.a);
@@ -287,7 +287,7 @@ uint32_t c_lowering::member_pointer_conversion(const semantic_node &n)
  */
 uint32_t c_lowering::member_pointer_object(const semantic_node &n)
 {
-    if (record(n.type).kind == type_kind::function)
+    if (record(n.type).kind == type::Kind::function)
         return fail("a member function through a pointer to member outside "
                     "a call",
                     n.at);
@@ -332,7 +332,7 @@ uint32_t c_lowering::member_pointer_test(uint32_t n, token_index at)
 {
     cc::ast_qualified_type i = cc::ast_builder_type_basic(cc::AST_TYPE_INT);
     cc::ast_qualified_type d = cc::ast_builder_type_ptrdiff(c);
-    if (record(record(node(n).type).operand).kind != type_kind::function) {
+    if (record(record(node(n).type).operand).kind != type::Kind::function) {
         uint32_t p = expression(n);
         if (!p)
             return 0;
@@ -370,7 +370,7 @@ uint32_t c_lowering::member_pointer_equality(const semantic_node &n, int op)
 {
     cc::ast_qualified_type i = cc::ast_builder_type_basic(cc::AST_TYPE_INT);
     cc::ast_qualified_type d = cc::ast_builder_type_ptrdiff(c);
-    if (record(record(node(n.a).type).operand).kind != type_kind::function) {
+    if (record(record(node(n.a).type).operand).kind != type::Kind::function) {
         uint32_t a = expression(n.a), b = expression(n.b);
         if (!a || !b)
             return 0;
@@ -446,7 +446,7 @@ uint32_t c_lowering::member_function_call(const semantic_node &n,
         uint32_t lowered = expression(value);
         if (!lowered)
             return 0;
-        if (record(node(value).type).kind == type_kind::pointer)
+        if (record(node(value).type).kind == type::Kind::pointer)
             lowered = cast(lowered, to, cc::AST_CAST_POINTER_TO_POINTER);
         uint32_t symbol = full_expression_temporary(to);
         items.append(assign(to, c_variable(c, symbol, to), lowered));

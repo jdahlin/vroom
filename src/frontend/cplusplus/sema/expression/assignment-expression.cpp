@@ -49,9 +49,10 @@ analysis_result semantic_analysis::assignment(SyntaxRef n,
            too (Example 1: z += {1, 2} is z.operator+=({1, 2});
            [impl.clang] a non-member operator+= takes it as well) */
         if (op != preprocessing_op_or_punc::EQUAL &&
-            type_table[left.type.unqualified()].kind == type_kind::class_type)
+            type_table[left.type.unqualified()].kind == type::Kind::class_type)
             return braced_assignment(n, op, left, m);
-        if (type_table[left.type.unqualified()].kind == type_kind::class_type) {
+        if (type_table[left.type.unqualified()].kind ==
+            type::Kind::class_type) {
             /* [expr.ass]/8: x = {...} means x.operator=({...}) of a class:
                its operator= functions take the list, the left operand's
                own type only when they are its copy or move assignment
@@ -151,7 +152,7 @@ analysis_result semantic_analysis::assignment_of(
     r = binary_operator_function(n, at, op, left_syntax, left, right_syntax,
                                  right, handled, m);
     if (r == analysis_result::well_formed && handled &&
-        semantics[m.node].kind == semantic_kind::call)
+        semantics[m.node].kind == semantic_node::Kind::call)
         /* [over.match.oper]/2: the operands sequenced as the built-in
            operator's, the right one first ([expr.ass]/1) */
         semantics[m.node].d = 1;
@@ -163,14 +164,14 @@ analysis_result semantic_analysis::assignment_of(
     if (type_index value = atomic_value_type(left.type))
         assigned_type = qualified_type::make(value, left.type.cv());
     const struct type record = type_table[assigned_type.unqualified()];
-    if (record.kind == type_kind::class_type)
+    if (record.kind == type::Kind::class_type)
         return class_assignment(n, op, left, right, m);
-    if (record.kind != type_kind::fundamental &&
-        record.kind != type_kind::pointer &&
-        !(record.kind == type_kind::pointer_to_member &&
+    if (record.kind != type::Kind::fundamental &&
+        record.kind != type::Kind::pointer &&
+        !(record.kind == type::Kind::pointer_to_member &&
           op == preprocessing_op_or_punc::EQUAL) &&
         !is_vector_kind(record.kind) &&
-        !(record.kind == type_kind::enumeration &&
+        !(record.kind == type::Kind::enumeration &&
           enumeration_of(assigned_type)))
         return not_supported_because(
             n, "expr.ass",
@@ -185,7 +186,7 @@ analysis_result semantic_analysis::assignment_of(
     qualified_type target =
         qualified_type::make(assigned_type.unqualified(), cv_none);
     if (op == preprocessing_op_or_punc::EQUAL &&
-        type_table[right.type.unqualified()].kind == type_kind::class_type) {
+        type_table[right.type.unqualified()].kind == type::Kind::class_type) {
         VTRY(conversion,
              conversion_function_call(n, right, target, false).result());
     }
@@ -212,7 +213,7 @@ analysis_result semantic_analysis::assignment_of(
                         arithmetic_op == preprocessing_op_or_punc::MINUS;
         /* [expr.ass]/6: "E1 shall have arithmetic type": an enumeration
            has none */
-        if (record.kind == type_kind::enumeration)
+        if (record.kind == type::Kind::enumeration)
             return ill_formed(n,
                               "in all cases other than += and -=, E1 shall "
                               "have arithmetic type",
@@ -265,7 +266,7 @@ analysis_result semantic_analysis::assignment_of(
     m.evaluation = constness::not_constant;
     m.entity = 0;
     m.beyond_integral_constant = true;
-    m.node = expression_node(semantic_kind::assignment, m, at, assigned,
+    m.node = expression_node(semantic_node::Kind::assignment, m, at, assigned,
                              right.node, static_cast<uint8_t>(op));
     semantics[m.node].computation = computation;
     return analysis_result::well_formed;
@@ -297,7 +298,7 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
                           "a class",
                           "over.match.oper");
     entity_index c = type_table[left.type.unqualified()].entity;
-    if (entity_table[c].kind != entity_kind::class_type)
+    if (entity_table[c].kind != entity::Kind::class_type)
         return not_supported_because(
             n, "class.pre",
             "an assignment to a class type whose entity is not a class");
@@ -428,7 +429,7 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
         bool user_declared = false;
         if (!declared.unknown && !declared.ambiguous)
             for (entity_index o : overloads_of(declared.entity))
-                if (entity_table[o].kind == entity_kind::function &&
+                if (entity_table[o].kind == entity::Kind::function &&
                     !entity_table[o].constraint_unsatisfied &&
                     !entity_table[o].trivial_assignment &&
                     !entity_table[o].deleted && copy_assignment_operator(o, c))
@@ -472,11 +473,11 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
             qualified_type::make(type_table.pointer_to(left.type), cv_none);
         address.category = value_category::prvalue;
         address.evaluation = constness::not_constant;
-        address.node = expression_node(semantic_kind::address, address,
+        address.node = expression_node(semantic_node::Kind::address, address,
                                        n.first_token(), left.node);
         left.category = value_category::lvalue;
         left.evaluation = constness::not_constant;
-        left.node = expression_node(semantic_kind::indirection, left,
+        left.node = expression_node(semantic_node::Kind::indirection, left,
                                     n.first_token(), address.node);
     }
     if (left.category == value_category::xvalue)
@@ -491,8 +492,9 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
     m.evaluation = constness::not_constant;
     m.entity = 0;
     m.beyond_integral_constant = true;
-    m.node = expression_node(semantic_kind::assignment, m, n.first_token(),
-                             assigned, right.node, static_cast<uint8_t>(op));
+    m.node =
+        expression_node(semantic_node::Kind::assignment, m, n.first_token(),
+                        assigned, right.node, static_cast<uint8_t>(op));
     semantics[m.node].computation = left.type;
     return analysis_result::well_formed;
 }

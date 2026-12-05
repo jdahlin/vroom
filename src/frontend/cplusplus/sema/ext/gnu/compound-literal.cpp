@@ -44,7 +44,7 @@ analysis_result semantic_analysis::gnu_compound_literal(SyntaxRef n,
     m.category = value_category::lvalue;
     m.evaluation = constness::not_constant;
     m.beyond_integral_constant = true;
-    m.node = expression_node(semantic_kind::compound_literal, m,
+    m.node = expression_node(semantic_node::Kind::compound_literal, m,
                              n.first_token(), result.node);
     return analysis_result::well_formed;
 }

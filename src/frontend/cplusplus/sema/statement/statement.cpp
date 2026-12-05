@@ -51,7 +51,8 @@ analysis_result semantic_analysis::statement(SyntaxElement s, uint32_t &built)
     /* [stmt.dcl]/1: a block-declaration that declares no object: no code */
     auto declares_nothing = [&](SyntaxRef d) {
         analysis_result r = declaration_by_kind(d);
-        built = statement_node(semantic_kind::null_statement, d.first_token());
+        built = statement_node(semantic_node::Kind::null_statement,
+                               d.first_token());
         if (r != analysis_result::well_formed)
             hold_names(d);
         return r;
@@ -126,7 +127,7 @@ bool semantic_analysis::fallthrough_statement(SyntaxElement s) const
     for (token_index t = s.first_token(); t < inner.first_token(); t++) {
         if (tokens[t].kind == token_kind::operator_or_punctuator)
             continue;
-        if (statement_attribute_at(t) == statement_attribute::fallthrough)
+        if (statement_attribute_at(t) == StatementAttribute::fallthrough)
             return true;
     }
     return false;
@@ -274,7 +275,7 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
         for (token_index t = c.first_token(); t < c.end_token(); t++) {
             if (tokens[t].kind == token_kind::operator_or_punctuator)
                 continue;
-            statement_attribute a = statement_attribute_at(t);
+            StatementAttribute a = statement_attribute_at(t);
             /* [dcl.attr.fallthrough]/1: "The attribute-token fallthrough
                may be applied to a null statement; such a statement is a
                fallthrough statement.  ... A fallthrough statement may only
@@ -304,7 +305,7 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
                an integer power of two between 1 and 4096": a hint for the
                position of code, which vcc does not give (the tokens after
                it are its argument) */
-            if (a == statement_attribute::code_align) {
+            if (a == StatementAttribute::code_align) {
                 if (!inner.is(syntax_kind::iteration_statement) ||
                     !code_align_argument(t + 1))
                     return not_supported_because(n, "dcl.attr",
@@ -312,7 +313,7 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
                                                  "on a loop with an argument");
                 /* (past the argument's three tokens) */
                 t += 3;
-            } else if (a == statement_attribute::musttail) {
+            } else if (a == StatementAttribute::musttail) {
                 if (!inner.is(syntax_kind::jump_statement) ||
                     !inner[0].is_token() ||
                     inner[0].keyword() != standard_keyword::return_)
@@ -321,7 +322,7 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
                                       "return statements",
                                       "stmt.return");
                 musttail = true;
-            } else if (a == statement_attribute::assume && !wrapper) {
+            } else if (a == StatementAttribute::assume && !wrapper) {
                 /* [ext:clang_later_edition_features] (C++23's dcl.attr.assume/1): "The
                    expression is contextually converted to bool ... is not
                    evaluated"; /2: "the attribute may be ignored" for code
@@ -334,16 +335,16 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
                 analysis_result r = assume_argument(n, c, t, assumed);
                 if (r != analysis_result::well_formed)
                     return r;
-            } else if (a == statement_attribute::fallthrough) {
+            } else if (a == StatementAttribute::fallthrough) {
                 if (!inner.is(syntax_kind::expression_statement) ||
                     inner.size() != 1 || function_state.switches.empty())
                     return not_supported_because(
                         n, "dcl.attr.fallthrough",
                         "a fallthrough attribute not on an empty statement in "
                         "a switch");
-            } else if (a != statement_attribute::likely &&
-                       a != statement_attribute::unlikely &&
-                       a != statement_attribute::inlining && !wrapper) {
+            } else if (a != StatementAttribute::likely &&
+                       a != StatementAttribute::unlikely &&
+                       a != StatementAttribute::inlining && !wrapper) {
                 return not_supported_because(
                     n, "dcl.attr", "an attribute that changes the program");
             }
@@ -353,12 +354,13 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
     if (assumed) {
         /* [ext:clang_later_edition_features] (C++23's dcl.attr.assume/1): "The attribute-token assume may be applied
            to a null statement" */
-        if (!built || semantics[built].kind != semantic_kind::null_statement)
+        if (!built ||
+            semantics[built].kind != semantic_node::Kind::null_statement)
             return not_supported_because(n, "dcl.attr.assume",
                                          "an assume attribute on a statement "
                                          "that is not a null statement");
-        built = statement_node(semantic_kind::assume_statement, n.first_token(),
-                               assumed);
+        built = statement_node(semantic_node::Kind::assume_statement,
+                               n.first_token(), assumed);
     }
     if (musttail && r == analysis_result::well_formed)
         return musttail_return(n, built);
@@ -374,7 +376,7 @@ bool semantic_analysis::musttail_similar(qualified_type a,
         return true;
     const struct type &x = type_table[a.unqualified()];
     const struct type &y = type_table[b.unqualified()];
-    return x.kind == type_kind::pointer && y.kind == type_kind::pointer &&
+    return x.kind == type::Kind::pointer && y.kind == type::Kind::pointer &&
            musttail_similar(x.operand, y.operand);
 }
 
@@ -384,29 +386,31 @@ bool semantic_analysis::musttail_similar(qualified_type a,
    there */
 analysis_result semantic_analysis::musttail_return(Statement n, uint32_t built)
 {
-    if (!built || semantics[built].kind != semantic_kind::return_statement)
+    if (!built ||
+        semantics[built].kind != semantic_node::Kind::return_statement)
         return not_supported_because(n, "stmt.return",
                                      "a musttail return of this shape");
     semantics[built].op = 1;
     uint32_t value = semantics[built].a;
-    while (value && (semantics[value].kind == semantic_kind::conversion ||
-                     semantics[value].kind == semantic_kind::bind_reference))
+    while (value &&
+           (semantics[value].kind == semantic_node::Kind::conversion ||
+            semantics[value].kind == semantic_node::Kind::bind_reference))
         value = semantics[value].a;
     qualified_type caller = entity_table[function_state.function].type;
     if (depends_on_template_parameter(caller))
         return analysis_result::well_formed;
-    if (!value || semantics[value].kind != semantic_kind::call)
+    if (!value || semantics[value].kind != semantic_node::Kind::call)
         return ill_formed(n,
                           "'musttail' attribute requires that the return value "
                           "is the result of a function call",
                           "stmt.return");
     const semantic_node &call = semantics[value];
     qualified_type callee = semantics[call.a].type;
-    if (type_table[callee.unqualified()].kind == type_kind::pointer)
+    if (type_table[callee.unqualified()].kind == type::Kind::pointer)
         callee = type_table[callee.unqualified()].operand;
     const struct type &x = type_table[caller.unqualified()];
     const struct type &y = type_table[callee.unqualified()];
-    if (x.kind != type_kind::function || y.kind != type_kind::function ||
+    if (x.kind != type::Kind::function || y.kind != type::Kind::function ||
         depends_on_template_parameter(callee))
         return not_supported_because(n, "stmt.return",
                                      "a musttail call of this callee");
@@ -417,7 +421,7 @@ analysis_result semantic_analysis::musttail_return(Statement n, uint32_t built)
                           "stmt.return");
     bool member = entity_table[function_state.function].nonstatic_member;
     bool member_call = call.b || semantics[call.a].kind ==
-                                     semantic_kind::member_pointer_access;
+                                     semantic_node::Kind::member_pointer_access;
     if (member && !member_call)
         return ill_formed(n,
                           "non-static member function cannot perform a tail "
@@ -429,9 +433,9 @@ analysis_result semantic_analysis::musttail_return(Statement n, uint32_t built)
                           "a tail call to non-static member function",
                           "stmt.return");
     uint32_t named = call.a;
-    while (semantics[named].kind == semantic_kind::conversion)
+    while (semantics[named].kind == semantic_node::Kind::conversion)
         named = semantics[named].a;
-    if (member && semantics[named].kind == semantic_kind::entity &&
+    if (member && semantics[named].kind == semantic_node::Kind::entity &&
         entity_table[semantics[named].entity_a()].enclosing !=
             entity_table[function_state.function].enclosing)
         return ill_formed(n,
@@ -440,7 +444,7 @@ analysis_result semantic_analysis::musttail_return(Statement n, uint32_t built)
                           "stmt.return");
     /* clang refuses a [[noreturn]] callee, not a GNU noreturn one; the
        entity keeps one flag for both */
-    if (semantics[named].kind == semantic_kind::entity &&
+    if (semantics[named].kind == semantic_node::Kind::entity &&
         entity_table[semantics[named].entity_a()].gnu_flags.has(
             GnuFlag::noreturn))
         return not_supported_because(n, "dcl.attr",
@@ -463,7 +467,7 @@ analysis_result semantic_analysis::musttail_return(Statement n, uint32_t built)
         type_table.parameters(callee.unqualified());
     auto destroyed_class = [&](qualified_type t) {
         const struct type &k = type_table[t.unqualified()];
-        return k.kind == type_kind::class_type && destroys(k.entity);
+        return k.kind == type::Kind::class_type && destroys(k.entity);
     };
     for (uint32_t i = 0; i < x.parameter_count; i++) {
         if (!musttail_similar(mine[i], theirs[i]))
@@ -534,7 +538,7 @@ analysis_result semantic_analysis::substatement(SyntaxElement s,
         r = statement(s, declaration);
     }
     /* the compound-statement it is as if it were rewritten to */
-    built = statement_node(semantic_kind::block, first_token(s));
+    built = statement_node(semantic_node::Kind::block, first_token(s));
     semantics.set_list(built, {&declaration, 1});
     return r;
 }
@@ -550,15 +554,15 @@ uint32_t semantic_analysis::declaration_statements(size_t first, token_index at)
     owned_array<uint32_t> each;
     for (size_t i = first; i < block_variables.size(); i++)
         each.append(
-            statement_node(semantic_kind::declaration_statement, at,
+            statement_node(semantic_node::Kind::declaration_statement, at,
                            block_variables[i].index(),
                            entity_table[block_variables[i]].definition));
     block_variables.resize(first);
     if (each.empty())
-        return statement_node(semantic_kind::null_statement, at);
+        return statement_node(semantic_node::Kind::null_statement, at);
     if (each.size() == 1)
         return each[0];
-    uint32_t built = statement_node(semantic_kind::declarations, at);
+    uint32_t built = statement_node(semantic_node::Kind::declarations, at);
     semantics.set_list(built, {&each[0], each.size()});
     return built;
 }
@@ -651,12 +655,12 @@ analysis_result semantic_analysis::condition(SyntaxElement c, bool for_switch,
         m.entity = variable;
         m.evaluation = constness::unknown;
         const struct type record = type_table[e.type.unqualified()];
-        if (record.kind == type_kind::lvalue_reference ||
-            record.kind == type_kind::rvalue_reference) {
+        if (record.kind == type::Kind::lvalue_reference ||
+            record.kind == type::Kind::rvalue_reference) {
             m.type = record.operand;
             m.entity = 0;
         }
-        m.node = expression_node(semantic_kind::entity, m,
+        m.node = expression_node(semantic_node::Kind::entity, m,
                                  first_token(at[lead + 1]), variable.index());
     } else {
         VTRY_SET(r, expression(c, m));
@@ -666,7 +670,7 @@ analysis_result semantic_analysis::condition(SyntaxElement c, bool for_switch,
     else
         r = switch_condition(at, m);
     if (r == analysis_result::well_formed && declaration)
-        m.node = expression_node(semantic_kind::condition_declaration, m,
+        m.node = expression_node(semantic_node::Kind::condition_declaration, m,
                                  first_token(c), declaration, m.node);
     return r;
 }
@@ -692,11 +696,11 @@ analysis_result semantic_analysis::switch_class_condition(SyntaxRef at,
             continue;
         qualified_type result = conversion_function_result(f).type;
         const struct type &r = type_table[result.unqualified()];
-        if (r.kind == type_kind::lvalue_reference ||
-            r.kind == type_kind::rvalue_reference)
+        if (r.kind == type::Kind::lvalue_reference ||
+            r.kind == type::Kind::rvalue_reference)
             result = r.operand;
         if (!is_integral(result) &&
-            type_table[result.unqualified()].kind != type_kind::enumeration)
+            type_table[result.unqualified()].kind != type::Kind::enumeration)
             continue;
         if (!types || result.unqualified() != to)
             types++;
@@ -737,7 +741,7 @@ analysis_result semantic_analysis::switch_class_condition(SyntaxRef at,
 analysis_result semantic_analysis::switch_condition(SyntaxRef at,
                                                     expression_meaning &m)
 {
-    if (type_table[m.type.unqualified()].kind == type_kind::class_type) {
+    if (type_table[m.type.unqualified()].kind == type::Kind::class_type) {
         VTRY(c, switch_class_condition(at, m));
     }
     VTRY(r, operand_value(at, m));

@@ -47,9 +47,9 @@ bool semantic_analysis::structural_class(entity_index c) const
 
 bool semantic_analysis::structural_member_type(qualified_type t) const
 {
-    while (type_table[t.unqualified()].kind == type_kind::array)
+    while (type_table[t.unqualified()].kind == type::Kind::array)
         t = type_table[t.unqualified()].operand;
-    if (type_table[t.unqualified()].kind == type_kind::class_type)
+    if (type_table[t.unqualified()].kind == type::Kind::class_type)
         return structural_class(type_table[t.unqualified()].entity);
     /* (a scalar type is structural: a floating member too, though a
        floating parameter has no rules yet) */
@@ -121,12 +121,12 @@ uint32_t semantic_analysis::parameter_object_node(
     expression_meaning m;
     m.type = qualified_type::make(type.unqualified(), cv_none);
     m.evaluation = constness::constant;
-    if (record.kind == type_kind::class_type ||
-        record.kind == type_kind::array) {
+    if (record.kind == type::Kind::class_type ||
+        record.kind == type::Kind::array) {
         owned_array<uint32_t> items;
         entity_index active = 0;
-        if (record.kind == type_kind::array) {
-            if (v.kind != constant_value_kind::array)
+        if (record.kind == type::Kind::array) {
+            if (v.kind != constant_value::Kind::array)
                 return 0;
             for (uint32_t i = 0; i < v.count; i++) {
                 uint32_t item = parameter_object_node(
@@ -135,7 +135,7 @@ uint32_t semantic_analysis::parameter_object_node(
                     return 0;
                 items.append(item);
             }
-        } else if (v.kind == constant_value_kind::union_object) {
+        } else if (v.kind == constant_value::Kind::union_object) {
             active = v.member;
             if (active) {
                 uint32_t item =
@@ -145,7 +145,7 @@ uint32_t semantic_analysis::parameter_object_node(
                     return 0;
                 items.append(item);
             }
-        } else if (v.kind == constant_value_kind::class_object) {
+        } else if (v.kind == constant_value::Kind::class_object) {
             entity_index c = record.entity;
             for (uint32_t i = 0; i < v.count; i++) {
                 entity_index member =
@@ -161,21 +161,21 @@ uint32_t semantic_analysis::parameter_object_node(
             }
         } else
             return 0;
-        uint32_t node = expression_node(semantic_kind::initializer_list, m, at,
-                                        active.index());
+        uint32_t node = expression_node(semantic_node::Kind::initializer_list,
+                                        m, at, active.index());
         semantics.set_list(node, {items.data(), items.size()});
         return node;
     }
-    if (record.kind == type_kind::pointer_to_member) {
-        if (v.kind != constant_value_kind::member_pointer)
+    if (record.kind == type::Kind::pointer_to_member) {
+        if (v.kind != constant_value::Kind::member_pointer)
             return 0;
         if (v.designator)
-            return expression_node(semantic_kind::member_pointer, m, at,
+            return expression_node(semantic_node::Kind::member_pointer, m, at,
                                    v.designator.index());
-        return expression_node(semantic_kind::constant, m, at);
+        return expression_node(semantic_node::Kind::constant, m, at);
     }
-    if (record.kind == type_kind::pointer) {
-        if (v.kind != constant_value_kind::pointer || v.extent || v.literal)
+    if (record.kind == type::Kind::pointer) {
+        if (v.kind != constant_value::Kind::pointer || v.extent || v.literal)
             return 0;
         entity_index target = v.designator;
         if (v.count) {
@@ -186,7 +186,7 @@ uint32_t semantic_analysis::parameter_object_node(
                 return 0;
         }
         if (!target)
-            return expression_node(semantic_kind::constant, m, at);
+            return expression_node(semantic_node::Kind::constant, m, at);
         /* /3: not "the result of a typeid expression" */
         if (v.offset || entity_table[target].automatic ||
             entity_table[target].details().typeinfo_of ||
@@ -197,19 +197,19 @@ uint32_t semantic_analysis::parameter_object_node(
         object.type = entity_table[target].type;
         object.category = value_category::lvalue;
         object.evaluation = constness::constant;
-        object.node =
-            expression_node(semantic_kind::entity, object, at, target.index());
+        object.node = expression_node(semantic_node::Kind::entity, object, at,
+                                      target.index());
         address_of_glvalue(at, object);
         return object.node;
     }
     fundamental_type f = evaluated_type(type);
     if (f == fundamental_type::none ||
-        (v.kind != constant_value_kind::integer &&
-         v.kind != constant_value_kind::floating) ||
+        (v.kind != constant_value::Kind::integer &&
+         v.kind != constant_value::Kind::floating) ||
         !value_kept_exactly(type, v))
         return 0;
     m.value = kept_of(f, v);
-    return expression_node(semantic_kind::constant, m, at);
+    return expression_node(semantic_node::Kind::constant, m, at);
 }
 
 /* [temp.type]/2: whether two canonical initializers of one type give
@@ -221,7 +221,7 @@ bool semantic_analysis::equivalent_object_values(uint32_t a, uint32_t b) const
     if (x.kind != y.kind)
         return false;
     switch (x.kind) {
-    case semantic_kind::initializer_list: {
+    case semantic_node::Kind::initializer_list: {
         if (x.a != y.a || x.count != y.count)
             return false;
         checked_span<const uint32_t> left = semantics.items(x.first);
@@ -231,10 +231,10 @@ bool semantic_analysis::equivalent_object_values(uint32_t a, uint32_t b) const
                 return false;
         return true;
     }
-    case semantic_kind::address:
+    case semantic_node::Kind::address:
         return equivalent_object_values(x.a, y.a);
-    case semantic_kind::entity:
-    case semantic_kind::member_pointer:
+    case semantic_node::Kind::entity:
+    case semantic_node::Kind::member_pointer:
         return x.a == y.a;
     default:
         return x.value == y.value;
@@ -252,16 +252,16 @@ entity_index semantic_analysis::template_parameter_object(qualified_type type,
         if (entity_table[e].type == constant &&
             equivalent_object_values(entity_table[e].definition, node))
             return e;
-    entity_index e = entity_table.make(entity_kind::variable, 0, 0);
+    entity_index e = entity_table.make(entity::Kind::variable, 0, 0);
     entity &x = entity_table[e];
     x.type = constant;
     x.constexpr_ = true;
     x.defined = true;
     x.definition = node;
-    x.linkage_of_name = linkage::external;
+    x.linkage_of_name = entity::Linkage::external;
     if (type_without_external_linkage(type, true, true) ||
         names_internal_object(node))
-        x.linkage_of_name = linkage::internal;
+        x.linkage_of_name = entity::Linkage::internal;
     x.edit().template_parameter_object = true;
     parameter_objects.append(e);
     return e;
@@ -272,20 +272,20 @@ entity_index semantic_analysis::template_parameter_object(qualified_type type,
 bool semantic_analysis::names_internal_object(uint32_t node) const
 {
     const semantic_node &x = semantics[node];
-    if (x.kind == semantic_kind::initializer_list) {
+    if (x.kind == semantic_node::Kind::initializer_list) {
         checked_span<const uint32_t> items = semantics.items(x.first);
         for (uint32_t i = 0; i < x.count; i++)
             if (names_internal_object(items[i]))
                 return true;
         return false;
     }
-    if (x.kind == semantic_kind::address)
+    if (x.kind == semantic_node::Kind::address)
         return names_internal_object(x.a);
-    if (x.kind != semantic_kind::entity &&
-        x.kind != semantic_kind::member_pointer)
+    if (x.kind != semantic_node::Kind::entity &&
+        x.kind != semantic_node::Kind::member_pointer)
         return false;
     entity_index named = entity_index_in(x.a);
-    return entity_table[named].linkage_of_name == linkage::internal ||
+    return entity_table[named].linkage_of_name == entity::Linkage::internal ||
            unit_local(named);
 }
 
@@ -309,7 +309,7 @@ bool semantic_analysis::specialization_parameter_object(entity_index e,
     object = 0;
     if (a.kind != template_argument::kind_t::value || a.template_entity ||
         !a.value ||
-        type_table[a.type.unqualified()].kind != type_kind::class_type)
+        type_table[a.type.unqualified()].kind != type::Kind::class_type)
         return false;
     object = entity_index_in(a.value);
     return true;

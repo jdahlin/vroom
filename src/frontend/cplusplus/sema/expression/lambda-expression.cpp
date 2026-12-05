@@ -115,7 +115,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     bool in_default =
         !function_state.active && default_argument_function &&
         entity_table[entity_table[default_argument_function].enclosing].kind ==
-            entity_kind::class_type;
+            entity::Kind::class_type;
     /* (an aggregate's default member initializer: the class's scope,
        member_default_in_aggregate) */
     bool in_member_default =
@@ -224,10 +224,10 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     if (!in_default && function_state.active && default_argument_function &&
         !current_lambda() &&
         entity_table[entity_table[default_argument_function].enclosing].kind ==
-            entity_kind::class_type) {
+            entity::Kind::class_type) {
         entity_index outermost = current_scope;
         while (outermost &&
-               entity_table[outermost].kind == entity_kind::block_scope)
+               entity_table[outermost].kind == entity::Kind::block_scope)
             outermost = entity_table[outermost].enclosing;
         in_default_call =
             outermost &&
@@ -259,7 +259,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
                     again.append(member_closure_captures[k.first_capture + i]);
                 return closure_object(l, again, m);
             }
-    entity_index c = entity_table.make(entity_kind::class_type, 0, scope);
+    entity_index c = entity_table.make(entity::Kind::class_type, 0, scope);
     entity_table[c].set(&entity_details::closure_variable, member);
     entity_table[c].set(&entity_details::default_argument_parameter,
                         default_parameter);
@@ -267,7 +267,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
         entity_table[c].set(&entity_details::default_argument_definition,
                             default_argument_closure_context(scope));
     entity_table[c].type = qualified_type::make(
-        type_table.of_entity(type_kind::class_type, c), cv_none);
+        type_table.of_entity(type::Kind::class_type, c), cv_none);
     entity_table[c].set(&entity_details::lambda, n);
     closure_entities.append(c);
     if (!function_state.active && deducing_variable &&
@@ -284,7 +284,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     analysis_result r = lambda_introducer(n.lambda_introducer(), l);
     if (r != analysis_result::well_formed) {
         lambda_captures.resize(l.first_capture);
-        entity_table[c].kind = entity_kind::none;
+        entity_table[c].kind = entity::Kind::none;
         note_held(c);
         return r;
     }
@@ -325,7 +325,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     if (r != analysis_result::well_formed) {
         if (lambda_captures.size() > l.first_capture)
             lambda_captures.resize(l.first_capture);
-        entity_table[c].kind = entity_kind::none;
+        entity_table[c].kind = entity::Kind::none;
         note_held(c);
         return r;
     }
@@ -342,7 +342,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
        parameter-declaration-clause is not followed by mutable." */
     uint32_t call_name =
         operator_name(preprocessing_op_or_punc::LEFT_PARENTHESIS);
-    entity_index f = entity_table.make(entity_kind::function, call_name, c);
+    entity_index f = entity_table.make(entity::Kind::function, call_name, c);
     entity_table[f].type = type;
     entity_table[f].nonstatic_member = !l.static_;
     entity_table[f].member_cv = cv_const;
@@ -363,7 +363,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     l.call = f;
     r = lambda_default_arguments(n, f, parameters);
     if (r != analysis_result::well_formed) {
-        entity_table[c].kind = entity_kind::none;
+        entity_table[c].kind = entity::Kind::none;
         note_held(c);
         lambda_captures.resize(l.first_capture);
         return r;
@@ -374,7 +374,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     if (r == analysis_result::well_formed)
         r = closure_class(c, n, has_capture);
     if (r != analysis_result::well_formed) {
-        entity_table[c].kind = entity_kind::none;
+        entity_table[c].kind = entity::Kind::none;
         note_held(c);
         entity_table[c].set(&entity_details::size, 0);
         return r;
@@ -440,10 +440,10 @@ analysis_result semantic_analysis::lambda_default_arguments(
                 return not_supported_because(n, "dcl.fct.default",
                                              "a lambda's default argument "
                                              "naming an immediate function");
-            if ((x.kind == entity_kind::variable ||
-                 x.kind == entity_kind::structured_binding) &&
+            if ((x.kind == entity::Kind::variable ||
+                 x.kind == entity::Kind::structured_binding) &&
                 !is_namespace(x.enclosing) &&
-                entity_table[x.enclosing].kind != entity_kind::class_type)
+                entity_table[x.enclosing].kind != entity::Kind::class_type)
                 return not_supported_because(n, "dcl.fct.default",
                                              "a lambda's default argument "
                                              "naming a local variable");
@@ -456,7 +456,7 @@ analysis_result semantic_analysis::lambda_default_arguments(
     function_parameters.clear();
     for (const parameter_meaning &p : list)
         function_parameters.append(p);
-    analysis_result r = default_arguments(n, f, entity_kind::function, true);
+    analysis_result r = default_arguments(n, f, entity::Kind::function, true);
     function_parameters = static_cast<owned_array<parameter_meaning> &&>(saved);
     return r;
 }
@@ -969,7 +969,7 @@ analysis_result semantic_analysis::lambda_specialization(
     lambda_context l;
     l.at = n;
     l.closure = entity_table[current_scope].enclosing;
-    while (entity_table[l.closure].kind != entity_kind::class_type)
+    while (entity_table[l.closure].kind != entity::Kind::class_type)
         l.closure = entity_table[l.closure].enclosing;
     l.call = specialization;
     l.first_capture = static_cast<uint32_t>(lambda_captures.size());

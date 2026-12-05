@@ -969,10 +969,10 @@ analysis_result semantic_analysis::gnu_cleanup_function(SyntaxRef at,
     lookup_result found =
         lookup_unqualified(tokens.identifier(a[2].token()), lookup_filter::any);
     if (!found.entity || found.unknown || found.ambiguous ||
-        entity_table[found.entity].kind != entity_kind::function ||
+        entity_table[found.entity].kind != entity::Kind::function ||
         (entity_table[found.entity].enclosing &&
          entity_table[entity_table[found.entity].enclosing].kind ==
-             entity_kind::class_type))
+             entity::Kind::class_type))
         /* (a member function needs an object: not GCC's cleanup) */
         return not_supported_because(
             at, "ext.gnu",
@@ -993,10 +993,10 @@ analysis_result semantic_analysis::gnu_cleanup_function(SyntaxRef at,
 bool semantic_analysis::gnu_cleanup_takes_pointer(entity_index function) const
 {
     type_index f = entity_table[function].type.unqualified();
-    return type_table[f].kind == type_kind::function &&
+    return type_table[f].kind == type::Kind::function &&
            type_table[f].parameter_count == 1 &&
            type_table[type_table.parameters(f)[0].unqualified()].kind ==
-               type_kind::pointer;
+               type::Kind::pointer;
 }
 
 /*
@@ -1040,7 +1040,7 @@ analysis_result semantic_analysis::gnu_mode_type(SyntaxRef at, token_index mode,
     }
     name = spelled;
     fundamental_type integer = fundamental_of(type);
-    if (type_table[type.unqualified()].kind == type_kind::fundamental &&
+    if (type_table[type.unqualified()].kind == type::Kind::fundamental &&
         fundamental_type_is_integral(integer) &&
         integer != fundamental_type::bool_ && name[1] == 'I') {
         const implementation_defined_behavior &b = tokens.files.behavior;
@@ -1087,9 +1087,9 @@ analysis_result semantic_analysis::gnu_mode_type(SyntaxRef at, token_index mode,
         type = qualified_type::make(type_table.fundamental(t), type.cv());
         return analysis_result::well_formed;
     }
-    const type_kind kind = type_table[type.unqualified()].kind;
+    const type::Kind kind = type_table[type.unqualified()].kind;
     qualified_type base = type;
-    if (kind == type_kind::complex)
+    if (kind == type::Kind::complex)
         base = type_table[type.unqualified()].operand;
     if (!fundamental_type_is_floating(fundamental_of(base)) &&
         fundamental_of(base) != fundamental_type::float128)
@@ -1102,7 +1102,7 @@ analysis_result semantic_analysis::gnu_mode_type(SyntaxRef at, token_index mode,
         return not_supported_because(
             at, "ext.gnu",
             "a mode attribute whose mode is neither float nor complex float");
-    if (complex != (kind == type_kind::complex))
+    if (complex != (kind == type::Kind::complex))
         return not_supported_because(
             at, "ext.gnu",
             "a mode attribute that changes between real and complex");
@@ -1168,11 +1168,11 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
     } else if (e.is(syntax_kind::unary_expression) && e.size() == 2) {
         if (e[0].is(preprocessing_op_or_punc::EXCLAMATION))
             boolean_operands = 1;
-        term.kind = enable_if_term_kind::prefix_operator;
+        term.kind = enable_if_term::Kind::prefix_operator;
         term.op = e[0];
         operands[count++] = e[1];
     } else if (e.is(syntax_kind::conditional_expression) && e.size() == 5) {
-        term.kind = enable_if_term_kind::conditional;
+        term.kind = enable_if_term::Kind::conditional;
         boolean_operands = 1;
         operands[count++] = e[0];
         operands[count++] = e[2];
@@ -1188,7 +1188,7 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
                      syntax_kind::inclusive_or_expression,
                      syntax_kind::logical_and_expression,
                      syntax_kind::logical_or_expression))) {
-        term.kind = enable_if_term_kind::binary_operator;
+        term.kind = enable_if_term::Kind::binary_operator;
         term.op = e[1];
         if (e.is(syntax_kind::logical_and_expression,
                  syntax_kind::logical_or_expression))
@@ -1207,26 +1207,26 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
         if (r != analysis_result::well_formed)
             return r;
         const struct type record = type_table[m.type.unqualified()];
-        bool integral = record.kind == type_kind::fundamental &&
+        bool integral = record.kind == type::Kind::fundamental &&
                         fundamental_type_is_integral(record.fundamental);
-        bool enumeration = record.kind == type_kind::enumeration;
+        bool enumeration = record.kind == type::Kind::enumeration;
         uint32_t position = 0;
         for (uint32_t i = 0; i < condition_parameter_count && m.entity; i++)
             if (diagnose_if_parameters[condition_first_parameter + i] ==
                 m.entity)
                 position = i + 1;
         if (position) {
-            term.kind = enable_if_term_kind::parameter;
+            term.kind = enable_if_term::Kind::parameter;
             term.value = position;
         } else if (m.entity &&
-                   (entity_table[m.entity].kind == entity_kind::variable ||
-                    entity_table[m.entity].kind == entity_kind::function)) {
-            term.kind = enable_if_term_kind::external;
+                   (entity_table[m.entity].kind == entity::Kind::variable ||
+                    entity_table[m.entity].kind == entity::Kind::function)) {
+            term.kind = enable_if_term::Kind::external;
             term.entity = m.entity;
         } else if (m.category == value_category::prvalue &&
                    m.evaluation == constness::constant &&
                    (integral || enumeration)) {
-            term.kind = enable_if_term_kind::literal;
+            term.kind = enable_if_term::Kind::literal;
             term.type = qualified_type::make(m.type.unqualified(), cv_none);
             fundamental_type held = record.fundamental;
             if (enumeration)
@@ -1263,19 +1263,19 @@ analysis_result semantic_analysis::enable_if_call_terms(SyntaxElement e)
     if (r != analysis_result::well_formed)
         return r;
     enable_if_term term, callee;
-    if (m.node && semantics[m.node].kind == semantic_kind::call) {
+    if (m.node && semantics[m.node].kind == semantic_node::Kind::call) {
         uint32_t named = semantics[m.node].a;
-        if (named && semantics[named].kind == semantic_kind::entity &&
+        if (named && semantics[named].kind == semantic_node::Kind::entity &&
             entity_table[semantics[named].entity_a()].kind ==
-                entity_kind::function &&
+                entity::Kind::function &&
             !entity_table[semantics[named].entity_a()].nonstatic_member) {
-            term.kind = enable_if_term_kind::call;
-            callee.kind = enable_if_term_kind::external;
+            term.kind = enable_if_term::Kind::call;
+            callee.kind = enable_if_term::Kind::external;
             callee.entity = semantics[named].entity_a();
         }
     }
     enable_if_terms.append(term);
-    if (term.kind != enable_if_term_kind::call)
+    if (term.kind != enable_if_term::Kind::call)
         return analysis_result::well_formed;
     enable_if_terms.append(callee);
     if (!e[2].is(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
@@ -1289,7 +1289,7 @@ analysis_result semantic_analysis::enable_if_call_terms(SyntaxElement e)
         }
     }
     enable_if_term end;
-    end.kind = enable_if_term_kind::argument_end;
+    end.kind = enable_if_term::Kind::argument_end;
     enable_if_terms.append(end);
     return analysis_result::well_formed;
 }

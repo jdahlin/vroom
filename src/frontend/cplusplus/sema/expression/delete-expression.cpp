@@ -46,7 +46,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
     bool array = count - i == 3;
     expression_meaning operand;
     VTRY(r, expression(n[count - 1], operand));
-    if (type_table[operand.type.unqualified()].kind == type_kind::class_type) {
+    if (type_table[operand.type.unqualified()].kind == type::Kind::class_type) {
         /* /1: "the class type shall have a single non-explicit conversion
            function to a pointer to object type"; /2: "the operand is
            converted to a pointer type by calling the above-mentioned
@@ -70,7 +70,8 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
                 if (entity_table[f].explicit_)
                     continue;
                 qualified_type result = conversion_function_result(f).type;
-                if (type_table[result.unqualified()].kind != type_kind::pointer)
+                if (type_table[result.unqualified()].kind !=
+                    type::Kind::pointer)
                     continue;
                 qualified_type target =
                     qualified_type::make(result.unqualified(), cv_none);
@@ -93,19 +94,19 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
     }
     VTRY_SET(r, operand_value(n, operand));
     const struct type &pointer = type_table[operand.type.unqualified()];
-    if (pointer.kind != type_kind::pointer)
+    if (pointer.kind != type::Kind::pointer)
         return ill_formed(n,
                           "the operand shall be of pointer to object type or "
                           "of class type",
                           "expr.delete");
     qualified_type object_type = pointer.operand;
     const struct type &object = type_table[object_type.unqualified()];
-    if (object.kind == type_kind::function)
+    if (object.kind == type::Kind::function)
         return ill_formed(n,
                           "the operand shall be of pointer to object type or "
                           "of class type",
                           "expr.delete");
-    if (object.kind == type_kind::fundamental &&
+    if (object.kind == type::Kind::fundamental &&
         object.fundamental == fundamental_type::void_)
         /* clang: a warning, "cannot delete expression with pointer-to-'void'
            type" */
@@ -113,10 +114,10 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
                                      "a delete of a pointer to void");
     entity_index c = 0;
     bool incomplete = false;
-    if (object.kind == type_kind::class_type) {
+    if (object.kind == type::Kind::class_type) {
         c = object.entity;
         require_complete(c);
-        if (entity_table[c].kind != entity_kind::class_type ||
+        if (entity_table[c].kind != entity::Kind::class_type ||
             !entity_table[c].details().size) {
             /* /5: "If the object being deleted has incomplete class type at
                the point of deletion and the complete class has a
@@ -157,7 +158,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
         qualified_type::make(type_table.pointer_to(unqualified), cv_none);
     deleted.category = value_category::prvalue;
     deleted.evaluation = constness::not_constant;
-    deleted.node = expression_node(semantic_kind::allocated, deleted, at);
+    deleted.node = expression_node(semantic_node::Kind::allocated, deleted, at);
     uint32_t destroyed = 0;
     /* [abi:array-cookies]: an array of a class with a non-trivial
        destructor has its count before its elements */
@@ -202,7 +203,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
             entity_table[destroying].type.unqualified())[1];
         tag.category = value_category::prvalue;
         tag.evaluation = constness::not_constant;
-        tag.node = expression_node(semantic_kind::zero, tag, at);
+        tag.node = expression_node(semantic_node::Kind::zero, tag, at);
         owned_array<expression_meaning> arguments;
         arguments.append(deleted);
         arguments.append(tag);
@@ -213,7 +214,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
             type_table.fundamental(fundamental_type::void_), cv_none);
         m.category = value_category::prvalue;
         m.evaluation = constness::not_constant;
-        m.node = expression_node(semantic_kind::delete_object, m, at,
+        m.node = expression_node(semantic_node::Kind::delete_object, m, at,
                                  operand.node, 0);
         semantics[m.node].c = call.node;
         semantics[m.node].computation = deleted.type;
@@ -231,14 +232,14 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
         target.type = unqualified;
         target.category = value_category::lvalue;
         target.evaluation = constness::not_constant;
-        target.node = expression_node(semantic_kind::indirection, target, at,
-                                      deleted.node);
+        target.node = expression_node(semantic_node::Kind::indirection, target,
+                                      at, deleted.node);
         expression_meaning call;
         call.type = qualified_type::make(
             type_table.fundamental(fundamental_type::void_), cv_none);
         call.category = value_category::prvalue;
         call.evaluation = constness::not_constant;
-        destroyed = expression_node(semantic_kind::destroy, call, at,
+        destroyed = expression_node(semantic_node::Kind::destroy, call, at,
                                     target.node, destructor.index());
     }
     entity_index function = 0;
@@ -270,8 +271,8 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
             held.evaluation = constness::not_constant;
             expression_meaning bytes = held;
             bytes.node = expression_node(
-                semantic_kind::array_size, bytes, at,
-                expression_node(semantic_kind::array_count, held, at));
+                semantic_node::Kind::array_size, bytes, at,
+                expression_node(semantic_node::Kind::array_count, held, at));
             semantics[bytes.node].value = size;
             semantics[bytes.node].d = static_cast<uint32_t>(cookie);
             arguments.append(bytes);
@@ -292,7 +293,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
             a.category = value_category::prvalue;
             a.evaluation = constness::constant;
             a.value = alignment_of_type(object_type);
-            a.node = expression_node(semantic_kind::constant, a, at);
+            a.node = expression_node(semantic_node::Kind::constant, a, at);
             arguments.append(a);
         }
     }
@@ -303,8 +304,8 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
         type_table.fundamental(fundamental_type::void_), cv_none);
     m.category = value_category::prvalue;
     m.evaluation = constness::not_constant;
-    m.node = expression_node(semantic_kind::delete_object, m, at, operand.node,
-                             destroyed);
+    m.node = expression_node(semantic_node::Kind::delete_object, m, at,
+                             operand.node, destroyed);
     semantics[m.node].c = call.node;
     semantics[m.node].computation = deleted.type;
     /* /3: "if the static type of the object to be deleted is different
@@ -415,11 +416,11 @@ analysis_result semantic_analysis::usual_deallocation(SyntaxRef n,
         bool void_pointer = false;
         if (ft.parameter_count && parameters[0].unqualified() &&
             type_table[parameters[0].unqualified()].kind ==
-                type_kind::pointer) {
+                type::Kind::pointer) {
             const struct type &pointee =
                 type_table[type_table[parameters[0].unqualified()]
                                .operand.unqualified()];
-            void_pointer = pointee.kind == type_kind::fundamental &&
+            void_pointer = pointee.kind == type::Kind::fundamental &&
                            pointee.fundamental == fundamental_type::void_;
         }
         if (!void_pointer)

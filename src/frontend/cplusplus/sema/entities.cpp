@@ -52,7 +52,7 @@ entity_index entities::find(entity_index scope, uint32_t name) const
 }
 
 /* [dcl.link]/7: the first namespace-scope declaration of this C name. */
-entity_index entities::find_c_linkage(uint32_t name, entity_kind kind) const
+entity_index entities::find_c_linkage(uint32_t name, entity::Kind kind) const
 {
     const stable_array<entity, entity_index> &entries = records;
     size_t count = records.size();
@@ -66,7 +66,7 @@ entity_index entities::find_c_linkage(uint32_t name, entity_kind kind) const
         const entity &e = entries[at];
         if (at.index() < count && e.kind == kind &&
             (!e.enclosing ||
-             entries[e.enclosing].kind == entity_kind::namespace_entity) &&
+             entries[e.enclosing].kind == entity::Kind::namespace_entity) &&
             (!found || at < found))
             found = at;
     }
@@ -149,7 +149,7 @@ void entities::bind(entity_index scope, uint32_t name, entity_index e,
         grow();
 }
 
-entity_index entities::make(entity_kind kind, uint32_t name,
+entity_index entities::make(entity::Kind kind, uint32_t name,
                             entity_index enclosing)
 {
     entity e;

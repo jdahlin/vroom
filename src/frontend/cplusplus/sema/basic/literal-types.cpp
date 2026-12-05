@@ -47,9 +47,9 @@ constness semantic_analysis::literal_type(qualified_type t) const
 {
     const struct type &record = type_table[t.unqualified()];
     switch (record.kind) {
-    case type_kind::array:
+    case type::Kind::array:
         return literal_type(record.operand);
-    case type_kind::class_type:
+    case type::Kind::class_type:
         return literal_class(record.entity);
     default:
         /* void, the scalar types ([basic.types]/9: arithmetic,
@@ -112,14 +112,14 @@ constness semantic_analysis::implicit_default_constexpr(entity_index c) const
     for (entity_index base : bases_of(x)) {
         qualified_type b = entity_table[base].type;
         const struct type &bk = type_table[b.unqualified()];
-        if (bk.kind != type_kind::class_type)
+        if (bk.kind != type::Kind::class_type)
             return constness::unknown;
         result = both(result, subobject_class(bk.entity));
     }
     bool union_initialized = false;
     for (entity_index member : members_of(x)) {
         const entity &m = entity_table[member];
-        if (m.kind != entity_kind::variable || !m.nonstatic_member ||
+        if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
         if (m.details().default_initializer) {
@@ -127,10 +127,10 @@ constness semantic_analysis::implicit_default_constexpr(entity_index c) const
             continue;
         }
         qualified_type t = m.type;
-        while (type_table[t.unqualified()].kind == type_kind::array)
+        while (type_table[t.unqualified()].kind == type::Kind::array)
             t = type_table[t.unqualified()].operand;
         const struct type &mk = type_table[t.unqualified()];
-        if (mk.kind == type_kind::class_type) {
+        if (mk.kind == type::Kind::class_type) {
             constness k = subobject_class(mk.entity);
             if (x.union_) {
                 if (k == constness::constant)
@@ -162,7 +162,7 @@ constness semantic_analysis::literal_class(entity_index c) const
         !entity_table[x.details().destructor].implicit) {
         const entity &d = entity_table[x.details().destructor];
         bool provided = d.definition && semantics[d.definition].kind ==
-                                            semantic_kind::function_body;
+                                            semantic_node::Kind::function_body;
         if (provided && !d.constexpr_)
             return constness::not_constant;
         if (!provided ||
@@ -240,10 +240,10 @@ constness semantic_analysis::literal_class(entity_index c) const
         !tokens.files.behavior.has(language_feature::constexpr_destructors)) {
         for (entity_index member_index : members_of(x)) {
             qualified_type m = entity_table[member_index].type;
-            while (type_table[m.unqualified()].kind == type_kind::array)
+            while (type_table[m.unqualified()].kind == type::Kind::array)
                 m = type_table[m.unqualified()].operand;
             const struct type &mk = type_table[m.unqualified()];
-            if (mk.kind == type_kind::class_type && destroys(mk.entity))
+            if (mk.kind == type::Kind::class_type && destroys(mk.entity))
                 return constness::not_constant;
         }
     }

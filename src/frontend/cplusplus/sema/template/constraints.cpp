@@ -92,7 +92,7 @@ analysis_result semantic_analysis::concept_id(SyntaxRef n, template_ref ct,
     if (any) {
         const function_template c = function_templates[ct];
         entity_index scope = entity_table.make(
-            entity_kind::block_scope, 0, entity_table[c.entity].enclosing);
+            entity::Kind::block_scope, 0, entity_table[c.entity].enclosing);
         size_t mark = invalid_parameters.size();
         for (uint32_t i = 0; i < c.parameter_count; i++) {
             entity_index p = template_parameter_entities[c.first_parameter + i];
@@ -379,7 +379,7 @@ analysis_result semantic_analysis::concept_satisfied(
                                      arguments.begin(),
                                      static_cast<uint32_t>(arguments.size()));
     const function_template c = function_templates[ct];
-    entity_index scope = entity_table.make(entity_kind::block_scope, 0,
+    entity_index scope = entity_table.make(entity::Kind::block_scope, 0,
                                            entity_table[c.entity].enclosing);
     for (uint32_t i = 0; i < c.parameter_count; i++)
         bind_template_argument(
@@ -513,7 +513,7 @@ analysis_result semantic_analysis::constraint_satisfied(SyntaxElement e,
     bool boolean = false;
     if (r == analysis_result::well_formed) {
         const struct type &t = type_table[value.type.unqualified()];
-        boolean = t.kind == type_kind::fundamental &&
+        boolean = t.kind == type::Kind::fundamental &&
                   t.fundamental == fundamental_type::bool_;
     }
     /* [temp.constr.atomic]/3: "E shall be a constant expression of type
@@ -708,7 +708,7 @@ entity_index semantic_analysis::constraint_plain_typedef(entity_index t,
                                                          token_index i) const
 {
     entity_index e = constraint_name(entity_table[t].enclosing, i);
-    if (!e || entity_table[e].kind != entity_kind::typedef_name ||
+    if (!e || entity_table[e].kind != entity::Kind::typedef_name ||
         !entity_table[e].first_declaration)
         return 0;
     SyntaxRef declaration =
@@ -723,7 +723,7 @@ entity_index semantic_analysis::constraint_plain_typedef(entity_index t,
         if (!named || named == e)
             continue;
         entity_index scope = entity_table[named].enclosing;
-        if (scope && entity_table[scope].kind != entity_kind::namespace_entity)
+        if (scope && entity_table[scope].kind != entity::Kind::namespace_entity)
             return 0;
     }
     return e;
@@ -743,7 +743,7 @@ semantic_analysis::constraint_alias_parameter(entity_index t, token_index i,
         e = entity_table.find(members, tokens.identifier(i));
     if (!e)
         e = constraint_name(entity_table[t].enclosing, i);
-    if (!e || entity_table[e].kind != entity_kind::typedef_name ||
+    if (!e || entity_table[e].kind != entity::Kind::typedef_name ||
         !entity_table[e].first_declaration)
         return 0;
     SyntaxRef declaration =
@@ -771,7 +771,7 @@ semantic_analysis::constraint_own_type_parameter(entity_index t,
     for (uint32_t k = 0; k < f.parameter_count; k++) {
         entity_index pe = template_parameter_entities[f.first_parameter + k];
         if (type_table[entity_table[pe].type.unqualified()].kind ==
-                type_kind::template_parameter &&
+                type::Kind::template_parameter &&
             entity_table[pe].value == position)
             return pe;
     }
@@ -789,7 +789,7 @@ semantic_analysis::constraint_own_value_parameter(entity_index t,
     const struct function_template &f = function_templates[ft];
     for (uint32_t k = 0; k < f.parameter_count; k++) {
         entity_index pe = template_parameter_entities[f.first_parameter + k];
-        if (entity_table[pe].kind == entity_kind::none &&
+        if (entity_table[pe].kind == entity::Kind::none &&
             entity_table[pe].value == position)
             return pe;
     }
@@ -803,7 +803,7 @@ semantic_analysis::constraint_member_alias_type_id(entity_index members,
     if (!members)
         return SyntaxElement();
     entity_index e = entity_table.find(members, tokens.identifier(i));
-    if (!e || entity_table[e].kind != entity_kind::typedef_name ||
+    if (!e || entity_table[e].kind != entity::Kind::typedef_name ||
         !entity_table[e].first_declaration)
         return SyntaxElement();
     SyntaxRef declaration =
@@ -874,11 +874,11 @@ void semantic_analysis::constraint_rebind(entity_index t, SyntaxElement written,
         entity_index pe = constraint_parameter(t, k);
         if (pe && (constraint_parameter_is_own(t, pe) ||
                    type_table[entity_table[pe].type.unqualified()].kind !=
-                       type_kind::template_parameter))
+                       type::Kind::template_parameter))
             continue;
         entity_index bound =
             lookup_unqualified(tokens.identifier(k), lookup_filter::any).entity;
-        if (!bound || entity_table[bound].kind != entity_kind::typedef_name)
+        if (!bound || entity_table[bound].kind != entity::Kind::typedef_name)
             continue;
         bool done = false;
         for (entity_index already : rebound)
@@ -894,17 +894,17 @@ void semantic_analysis::constraint_rebind(entity_index t, SyntaxElement written,
             if (!stand.parameter) {
                 stand.parameter = pe;
                 stand.stand_in =
-                    entity_table.make(entity_kind::typedef_name, 0, 0);
+                    entity_table.make(entity::Kind::typedef_name, 0, 0);
                 entity_table[stand.stand_in].value = entity_table[pe].value;
-                stand.type = type_table.of_entity(type_kind::template_parameter,
-                                                  stand.stand_in);
+                stand.type = type_table.of_entity(
+                    type::Kind::template_parameter, stand.stand_in);
                 outer_parameters.append(stand);
             }
             type = qualified_type::make(stand.type, cv_none);
         } else {
             const entity &x = entity_table[bound];
             if (depth > 8 || !x.first_declaration || !x.enclosing ||
-                entity_table[x.enclosing].kind != entity_kind::class_type ||
+                entity_table[x.enclosing].kind != entity::Kind::class_type ||
                 !entity_table[x.enclosing].instantiation)
                 continue;
             SyntaxRef declaration =
@@ -1037,7 +1037,7 @@ bool semantic_analysis::constraint_partial_member_alias(
     const auto &made = instantiations[entity_table[member_class].instantiation];
     entity_index alias = entity_table.find(member_class, name);
     if (!made.pattern || !alias ||
-        entity_table[alias].kind != entity_kind::typedef_name ||
+        entity_table[alias].kind != entity::Kind::typedef_name ||
         !entity_table[alias].first_declaration)
         return false;
     const function_template &partial =
@@ -1138,7 +1138,7 @@ entity_index semantic_analysis::constraint_parameter(entity_index t,
         /* the class template whose member t is (its specialization is
            the enclosing entity of the pattern) */
         for (s = entity_table[s].enclosing; s; s = entity_table[s].enclosing)
-            if (entity_table[s].kind == entity_kind::class_type &&
+            if (entity_table[s].kind == entity::Kind::class_type &&
                 entity_table[s].instantiation)
                 break;
         if (!s)
@@ -1222,7 +1222,7 @@ entity_index semantic_analysis::constraint_qualifier(entity_index scope,
 {
     for (entity_index s = scope;; s = entity_table[s].enclosing) {
         entity_index e{};
-        if (!s || entity_table[s].kind == entity_kind::namespace_entity)
+        if (!s || entity_table[s].kind == entity::Kind::namespace_entity)
             e = lookup_in_namespace(s, name, lookup_filter::scopes).entity;
         else
             e = entity_table.find(s, name);
@@ -1236,7 +1236,7 @@ entity_index semantic_analysis::constraint_concept(entity_index scope,
 {
     entity_index e = constraint_name(scope, i);
     if (!e && scope &&
-        entity_table[scope].kind == entity_kind::namespace_entity)
+        entity_table[scope].kind == entity::Kind::namespace_entity)
         e = constraint_member(scope, i);
     if (e && concept_of(e))
         return e;
@@ -1248,7 +1248,7 @@ entity_index semantic_analysis::constraint_template(entity_index scope,
 {
     entity_index e = constraint_name(scope, i);
     if (!e && scope &&
-        entity_table[scope].kind == entity_kind::namespace_entity)
+        entity_table[scope].kind == entity::Kind::namespace_entity)
         e = constraint_member(scope, i);
     if (e && (concept_of(e) || variable_template_of(e)))
         return e;
@@ -1305,14 +1305,15 @@ entity_index semantic_analysis::constraint_class_template(entity_index scope,
 {
     entity_index e = constraint_name(scope, i);
     if (!e && scope &&
-        entity_table[scope].kind == entity_kind::namespace_entity)
+        entity_table[scope].kind == entity::Kind::namespace_entity)
         e = constraint_member(scope, i);
     if (e && class_template_of(e))
         return e;
     /* a member alias template of the class: an <unresolved-qualifier-level>
        the same way (sr 1AIT_E ...) */
     if (e && alias_template_of(e) &&
-        entity_table[entity_table[e].enclosing].kind == entity_kind::class_type)
+        entity_table[entity_table[e].enclosing].kind ==
+            entity::Kind::class_type)
         return e;
     return 0;
 }
@@ -1322,9 +1323,9 @@ entity_index semantic_analysis::constraint_class(entity_index scope,
 {
     entity_index e = constraint_name(scope, i);
     if (!e && scope &&
-        entity_table[scope].kind == entity_kind::namespace_entity)
+        entity_table[scope].kind == entity::Kind::namespace_entity)
         e = constraint_member(scope, i);
-    if (e && entity_table[e].kind == entity_kind::class_type)
+    if (e && entity_table[e].kind == entity::Kind::class_type)
         return e;
     return 0;
 }
@@ -1567,7 +1568,7 @@ analysis_result semantic_analysis::template_template_constraints_satisfied(
 {
     satisfied = true;
     const struct function_template ft = function_templates[function_template];
-    entity_index scope = entity_table.make(entity_kind::block_scope, 0,
+    entity_index scope = entity_table.make(entity::Kind::block_scope, 0,
                                            entity_table[ft.entity].enclosing);
     for (uint32_t i = 0; i < ft.parameter_count; i++)
         bind_template_argument(
@@ -1575,17 +1576,17 @@ analysis_result semantic_analysis::template_template_constraints_satisfied(
             values[i]);
     const struct type function =
         type_table[entity_table[ft.entity].type.unqualified()];
-    if (function.kind != type_kind::function)
+    if (function.kind != type::Kind::function)
         return analysis_result::well_formed;
     for (uint32_t i = 0; i < function.parameter_count && satisfied; i++) {
         qualified_type p = type_table.parameters(
             entity_table[ft.entity].type.unqualified())[i];
-        type_kind kind = type_table[p.unqualified()].kind;
-        if (kind == type_kind::lvalue_reference ||
-            kind == type_kind::rvalue_reference)
+        type::Kind kind = type_table[p.unqualified()].kind;
+        if (kind == type::Kind::lvalue_reference ||
+            kind == type::Kind::rvalue_reference)
             p = type_table[p.unqualified()].operand;
         const struct type &r = type_table[p.unqualified()];
-        if (r.kind != type_kind::dependent ||
+        if (r.kind != type::Kind::dependent ||
             !entity_table[r.entity].instantiation)
             continue;
         entity_index tt = specialized_template(r.entity);
@@ -1606,7 +1607,7 @@ analysis_result semantic_analysis::template_template_constraints_satisfied(
             if (written.kind != template_argument::kind_t::type)
                 continue;
             const struct type &w = type_table[written.type.unqualified()];
-            if (w.kind != type_kind::template_parameter)
+            if (w.kind != type::Kind::template_parameter)
                 continue;
             uint64_t k = entity_table[w.entity].value;
             if (k >= specified ||

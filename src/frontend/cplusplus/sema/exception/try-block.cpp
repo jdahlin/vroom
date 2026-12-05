@@ -134,7 +134,7 @@ semantic_analysis::handlers(SyntaxElement n,
         result = worse(result, handler(Handler(items[i]), one, conflicts));
         handled.append(one);
     }
-    built = statement_node(semantic_kind::try_statement, first_token(n));
+    built = statement_node(semantic_node::Kind::try_statement, first_token(n));
     semantics.set_list(built, {handled.data(), handled.size()});
     return result;
 }
@@ -191,8 +191,8 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
                 m.type = qualified_type::make(caught.unqualified(), cv_none);
                 m.category = value_category::lvalue;
                 m.evaluation = constness::not_constant;
-                m.node = expression_node(semantic_kind::exception_object, m,
-                                         n.first_token());
+                m.node = expression_node(semantic_node::Kind::exception_object,
+                                         m, n.first_token());
                 result = declare_with_initializer(
                     declaration, declaration[name - 1], declaration[name - 1],
                     true, s, false, m);
@@ -211,7 +211,7 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
         /* [except.handle]/10: "if the exception-declaration does not specify a name, a temporary is
            copy-initialized from the exception object": a class type by value is not analysed */
         if (result == analysis_result::well_formed && !variable &&
-            type_table[caught.unqualified()].kind == type_kind::class_type)
+            type_table[caught.unqualified()].kind == type::Kind::class_type)
             return not_supported_because(
                 n, "except.handle",
                 "an unnamed handler catching a class by value");
@@ -223,7 +223,7 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
                                 "except.handle");
         if (result == analysis_result::well_formed &&
             type_table[caught.unqualified()].kind ==
-                type_kind::rvalue_reference)
+                type::Kind::rvalue_reference)
             result = ill_formed(declaration,
                                 "the exception-declaration shall not denote "
                                 "an rvalue reference type",
@@ -239,8 +239,8 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
                                                   handler_scope, body));
     }
     (void)variable;
-    built = statement_node(semantic_kind::handler, n.first_token(), declared, 0,
-                           body);
+    built = statement_node(semantic_node::Kind::handler, n.first_token(),
+                           declared, 0, body);
     semantics[built].computation = caught;
     return result;
 }

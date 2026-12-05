@@ -70,16 +70,16 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
     /* [class.bit]/1: "A bit-field shall have integral or enumeration
        type"; an enumeration whose underlying type is not fixed yet (an
        incomplete one) has no size */
-    bool enumeration = record.kind == type_kind::enumeration;
+    bool enumeration = record.kind == type::Kind::enumeration;
     if (enumeration && !size_of_type(type))
         return not_supported_because(
             declaration, "class.bit",
             "a bit-field of an enumeration type with no known size");
     /* [ext:clang_bit_int] a _BitInt bit-field: its layout is not written */
-    if (record.kind == type_kind::bit_int)
+    if (record.kind == type::Kind::bit_int)
         return not_supported_because(declaration, "ext.clang",
                                      "a bit-field of _BitInt type");
-    if (!enumeration && (record.kind != type_kind::fundamental ||
+    if (!enumeration && (record.kind != type::Kind::fundamental ||
                          !fundamental_type_is_integral(record.fundamental)))
         return ill_formed(declaration,
                           "a bit-field shall have integral or enumeration "
@@ -88,7 +88,7 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
     expression_meaning w;
     VTRY(r, expression(width_expression, w));
     /* [expr.const]/10: a class object is implicitly converted */
-    if (type_table[w.type.unqualified()].kind == type_kind::class_type) {
+    if (type_table[w.type.unqualified()].kind == type::Kind::class_type) {
         VTRY_SET(r, switch_class_condition(declaration, w));
     }
     VTRY_SET(r, operand_value(declaration, w));
@@ -135,8 +135,8 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
            of its name declared in the class (clang's
            Decl::IdentifierNamespace) */
         if (prior && entity_table[prior].enclosing == c &&
-            (entity_table[prior].kind == entity_kind::class_type ||
-             entity_table[prior].kind == entity_kind::enumeration))
+            (entity_table[prior].kind == entity::Kind::class_type ||
+             entity_table[prior].kind == entity::Kind::enumeration))
             hides = prior;
         else if (prior)
             return not_supported_because(

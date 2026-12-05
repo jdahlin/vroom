@@ -51,7 +51,7 @@ analysis_result semantic_analysis::allocation_template_form(
     bool fine = false;
     if (allocation) {
         fine =
-            result.kind == type_kind::pointer && !fn.operand.cv() &&
+            result.kind == type::Kind::pointer && !fn.operand.cv() &&
             !result.operand.cv() &&
             fundamental_of(result.operand) == fundamental_type::void_ &&
             ps[0] ==
@@ -59,9 +59,9 @@ analysis_result semantic_analysis::allocation_template_form(
                     type_table.fundamental(fundamental_type::unsigned_long_int),
                     cv_none);
     } else {
-        fine = result.kind == type_kind::fundamental &&
+        fine = result.kind == type::Kind::fundamental &&
                result.fundamental == fundamental_type::void_ &&
-               !fn.operand.cv() && first2.kind == type_kind::pointer &&
+               !fn.operand.cv() && first2.kind == type::Kind::pointer &&
                !ps[0].cv() && !first2.operand.cv() &&
                fundamental_of(first2.operand) == fundamental_type::void_;
     }
@@ -167,7 +167,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
         index = static_cast<uint32_t>(function_templates.size());
         for (size_t i = 0; i < parameters.size(); i++) {
             entity_index e = template_parameter_entities[first + i];
-            if (entity_table[e].kind != entity_kind::template_entity)
+            if (entity_table[e].kind != entity::Kind::template_entity)
                 entity_table[e].template_record = template_ref::at(index);
         }
     }
@@ -191,7 +191,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
             n, "temp.mem",
             "explicit on a member that is no constructor or "
             "conversion function");
-    if (type_table[type.unqualified()].kind != type_kind::function)
+    if (type_table[type.unqualified()].kind != type::Kind::function)
         return not_supported_because(n, "temp.mem",
                                      "a declarator that is "
                                      "no function");
@@ -244,8 +244,8 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
     if (!constructor)
         prior = entity_table.find(c, name);
     if (prior && entity_table[prior].enclosing == c &&
-        entity_table[prior].kind == entity_kind::function &&
-        entity_table[prior].special == special_member::none) {
+        entity_table[prior].kind == entity::Kind::function &&
+        entity_table[prior].special == entity::SpecialMember::none) {
         entity_index head2 = prior;
         prior = entity_table[head2].details().member_templates;
         if (!prior) {
@@ -257,13 +257,13 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
            brought from a base class into c; shadow it in c so c's own
            member function templates join the overload set without mutating
            the base's bindings */
-        if (entity_table[prior].kind == entity_kind::function &&
-            entity_table[prior].special == special_member::none) {
+        if (entity_table[prior].kind == entity::Kind::function &&
+            entity_table[prior].special == entity::SpecialMember::none) {
             entity copy = entity_table[prior];
             copy.set(&entity_details::next_overload, 0);
             copy.set(&entity_details::using_shadow_of, prior);
             entity_index shadow =
-                entity_table.make(entity_kind::function, name, copy.enclosing);
+                entity_table.make(entity::Kind::function, name, copy.enclosing);
             entity_index held = make_held_name(name, c);
             entity_table[held].set(&entity_details::using_shadow_of,
                                    copy.details().member_templates);
@@ -277,7 +277,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
                 entity other = entity_table[introduced];
                 other.set(&entity_details::next_overload, 0);
                 other.set(&entity_details::using_shadow_of, introduced);
-                entity_index copied = entity_table.make(entity_kind::function,
+                entity_index copied = entity_table.make(entity::Kind::function,
                                                         name, other.enclosing);
                 entity_table[copied] = other;
                 entity_table[last].set(&entity_details::next_overload, copied);
@@ -385,7 +385,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
     if (constructor) {
         /* [class.ctor]/2: a constructor has no name to find; the class
            keeps its templates' (construct, class_sequence) */
-        entity_table[t].special = special_member::constructor;
+        entity_table[t].special = entity::SpecialMember::constructor;
         entity_table[t].explicit_ = s.explicit_;
         entity_table[t].explicit_dependent = s.explicit_dependent;
         prior = entity_table[c].details().constructor_templates;
@@ -500,12 +500,12 @@ analysis_result semantic_analysis::constructor_template_candidates(
                                        .parameters(
                                            candidates[i].type.unqualified())[0]
                                        .unqualified()];
-                    if (p.kind == type_kind::lvalue_reference ||
-                        p.kind == type_kind::rvalue_reference) {
+                    if (p.kind == type::Kind::lvalue_reference ||
+                        p.kind == type::Kind::rvalue_reference) {
                         const struct type &o =
                             type_table[p.operand.unqualified()];
                         bool ambiguous = false;
-                        if (o.kind == type_kind::class_type &&
+                        if (o.kind == type::Kind::class_type &&
                             (o.entity == inherited_from ||
                              base_step(o.entity, inherited_from, ambiguous)) &&
                             (o.entity == c ||
@@ -565,7 +565,8 @@ void semantic_analysis::introduce_member_templates(entity_index c,
 {
     entity_index held = entity_table[head].details().member_templates;
     if (!held) {
-        held = entity_table.make(entity_kind::none, entity_table[head].name, c);
+        held =
+            entity_table.make(entity::Kind::none, entity_table[head].name, c);
         entity_table[held].held_by_template = true;
         entity_table[head].set(&entity_details::member_templates, held);
     }
@@ -639,7 +640,7 @@ uint32_t semantic_analysis::explicit_object_members(entity_index held)
         else
             implicit_object = true;
     }
-    if (entity_table[held].kind == entity_kind::function) {
+    if (entity_table[held].kind == entity::Kind::function) {
         owned_array<entity_index> functions;
         overload_set(held, functions);
         for (entity_index fn : functions) {
@@ -709,7 +710,7 @@ analysis_result semantic_analysis::member_template_call(
             early.append(e);
         }
     for (const expression_meaning &e : early)
-        if (e.entity && entity_table[e.entity].kind == entity_kind::function &&
+        if (e.entity && entity_table[e.entity].kind == entity::Kind::function &&
             entity_table[e.entity].details().next_overload)
             return not_supported_because(n, "temp.deduct.call",
                                          "an overloaded function as an "
@@ -737,7 +738,7 @@ analysis_result semantic_analysis::member_template_call(
        with the templates' specializations; [temp.arg.explicit]: only a
        template takes template arguments */
     entity_index templates = member_templates_of(held);
-    if (!written && entity_table[held].kind == entity_kind::function) {
+    if (!written && entity_table[held].kind == entity::Kind::function) {
         owned_array<entity_index> functions;
         overload_set(held, functions);
         /* [dcl.spec.auto]/12: the return type of the function chosen is
@@ -804,7 +805,7 @@ analysis_result semantic_analysis::member_template_call(
                                 ft.parameter_count, f));
     }
     /* [dcl.spec.auto]/12: its return type is needed by the call */
-    if (entity_table[f].kind == entity_kind::function &&
+    if (entity_table[f].kind == entity::Kind::function &&
         contains_placeholder(
             type_table[entity_table[f].type.unqualified()].operand))
         deduce_member_body_now(f);
@@ -875,9 +876,10 @@ analysis_result semantic_analysis::static_member_call(
     callee.category = value_category::lvalue;
     callee.evaluation = constness::constant;
     callee.entity = f;
-    callee.node = expression_node(semantic_kind::entity, callee, at, f.index());
+    callee.node =
+        expression_node(semantic_node::Kind::entity, callee, at, f.index());
     if (object)
-        callee.node = expression_node(semantic_kind::comma, callee, at,
+        callee.node = expression_node(semantic_node::Kind::comma, callee, at,
                                       object.value().node, callee.node);
     return call_with(n, callee, entity_table[f].type, 0, 0, arguments, early,
                      m);
@@ -971,7 +973,8 @@ analysis_result semantic_analysis::bound_member_call(
     address.type = qualified_type::make(type_table.pointer_to(e.type), cv_none);
     address.category = value_category::prvalue;
     address.evaluation = constness::not_constant;
-    address.node = expression_node(semantic_kind::address, address, at, e.node);
+    address.node =
+        expression_node(semantic_node::Kind::address, address, at, e.node);
     return call_with(n, callee, x.type, address.node, f, arguments, early, m);
 }
 

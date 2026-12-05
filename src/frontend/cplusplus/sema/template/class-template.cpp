@@ -204,7 +204,7 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
                                              d.parameter_count, true));
         for (uint32_t i = 0; i < d.parameter_count; i++)
             if (entity_table[template_parameter_entities[first + i]].kind !=
-                entity_kind::template_entity)
+                entity::Kind::template_entity)
                 entity_table[template_parameter_entities[first + i]]
                     .template_record = declared;
         function_template &record = function_templates[declared];
@@ -247,7 +247,7 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
     entity_index held = entity_table.find(outer, name);
     if (held) {
         record.unusable = true;
-        entity_table[held].kind = entity_kind::none;
+        entity_table[held].kind = entity::Kind::none;
         note_held(held);
         entity_table[held].held_by_template = true;
         for (function_template &other : function_templates)
@@ -437,7 +437,7 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
         template_ref ct = class_template_of(held);
         /* a name a declaration not analysed holds (a class template whose
            definition was refused): nothing is known to differ */
-        if (!ct && entity_table[held].kind == entity_kind::none) {
+        if (!ct && entity_table[held].kind == entity::Kind::none) {
             analysis_result refused = not_supported_because(
                 n, "temp.class",
                 "a class template declaration of a name a declaration not "

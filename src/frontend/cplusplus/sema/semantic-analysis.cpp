@@ -83,7 +83,8 @@ analysis_result semantic_analysis::not_supported(SyntaxRef n,
 void semantic_analysis::name_lookup_detail(token_index t,
                                            const lookup_result &found)
 {
-    if (found.unknown && found.unknown_by != held_cause::refused) {
+    if (found.unknown &&
+        found.unknown_by != entity_details::HeldCause::refused) {
         name_held_detail(t, found.unknown_by);
         last_unsupported_held_by(found.unknown_entity);
     } else if (found.unknown_entity &&
@@ -109,12 +110,13 @@ void semantic_analysis::name_lookup_detail(token_index t,
 
 /* the last refusal's name was held by a declaration that was not
    analysed for another reason than a missing rule */
-void semantic_analysis::name_held_detail(token_index t, held_cause by)
+void semantic_analysis::name_held_detail(token_index t,
+                                         entity_details::HeldCause by)
 {
-    if (by == held_cause::ill_formed)
+    if (by == entity_details::HeldCause::ill_formed)
         name_unsupported_detail(
             t, "is declared by a declaration that is ill-formed");
-    else if (by == held_cause::not_parsed)
+    else if (by == entity_details::HeldCause::not_parsed)
         name_unsupported_detail(
             t, "is declared by a declaration that is not parsed");
 }
@@ -126,25 +128,25 @@ namespace
 const char *template_name_names(const entity &e)
 {
     switch (e.kind) {
-    case entity_kind::template_entity:
+    case entity::Kind::template_entity:
         return "names a template of another kind than the use needs";
-    case entity_kind::template_specialization:
+    case entity::Kind::template_specialization:
         return "names a template specialization";
-    case entity_kind::class_type:
+    case entity::Kind::class_type:
         return "names a class that is not a template";
-    case entity_kind::function:
+    case entity::Kind::function:
         return "names a function";
-    case entity_kind::variable:
+    case entity::Kind::variable:
         return "names a variable";
-    case entity_kind::typedef_name:
+    case entity::Kind::typedef_name:
         return "names a typedef-name";
-    case entity_kind::enumeration:
+    case entity::Kind::enumeration:
         return "names an enumeration";
-    case entity_kind::enumerator:
+    case entity::Kind::enumerator:
         return "names an enumerator";
-    case entity_kind::namespace_entity:
+    case entity::Kind::namespace_entity:
         return "names a namespace";
-    case entity_kind::pack:
+    case entity::Kind::pack:
         return "names a pack";
     default:
         break;
@@ -282,14 +284,14 @@ analysis_result semantic_analysis::ill_formed_at_token(token_index at,
 bool semantic_analysis::argument_bound_type(qualified_type t) const
 {
     const struct type *x = &type_table[t.unqualified()];
-    if (x->kind == type_kind::lvalue_reference ||
-        x->kind == type_kind::rvalue_reference)
+    if (x->kind == type::Kind::lvalue_reference ||
+        x->kind == type::Kind::rvalue_reference)
         x = &type_table[x->operand.unqualified()];
     switch (x->kind) {
-    case type_kind::pointer:
-    case type_kind::array:
-    case type_kind::function:
-    case type_kind::pointer_to_member:
+    case type::Kind::pointer:
+    case type::Kind::array:
+    case type::Kind::function:
+    case type::Kind::pointer_to_member:
         return false;
     default:
         return true;
@@ -455,11 +457,11 @@ analysis_result semantic_analysis::declaration(SyntaxRef n)
         hold_ill_formed = false;
     }
     /* the names a template-declaration held while it was refused say why */
-    held_cause cause = held_cause::refused;
+    entity_details::HeldCause cause = entity_details::HeldCause::refused;
     if (!d.has_unsupported && d.result == analysis_result::ill_formed)
-        cause = held_cause::ill_formed;
+        cause = entity_details::HeldCause::ill_formed;
     else if (!d.has_unsupported && d.result == analysis_result::not_parsed)
-        cause = held_cause::not_parsed;
+        cause = entity_details::HeldCause::not_parsed;
     for (size_t i = held_before; i < held_pending.size(); i++) {
         entity &held = entity_table[held_pending[i]];
         if (d.has_unsupported && !held.details().held_because)
