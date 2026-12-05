@@ -62,19 +62,20 @@ static const char cast_rule[] =
 /* the rule a conversion none of the casts in kinds performs breaks: a
    named cast's "No other conversion" sentence ([expr.static.cast]/5,
    [expr.const.cast]/1, [expr.reinterpret.cast]/1) */
-static const char *cast_rule_of(CastKinds kinds, const char *&label)
+static const char *cast_rule_of(semantic_analysis::CastKinds kinds,
+                                const char *&label)
 {
-    if (kinds == CastKind::static_) {
+    if (kinds == semantic_analysis::CastKind::static_) {
         label = "expr.static.cast";
         return "no other conversion shall be performed explicitly using a "
                "static_cast";
     }
-    if (kinds == CastKind::const_) {
+    if (kinds == semantic_analysis::CastKind::const_) {
         label = "expr.const.cast";
         return "no other conversion shall be performed explicitly using "
                "const_cast";
     }
-    if (kinds == CastKind::reinterpret) {
+    if (kinds == semantic_analysis::CastKind::reinterpret) {
         label = "expr.reinterpret.cast";
         return "no other conversion can be performed explicitly using "
                "reinterpret_cast";

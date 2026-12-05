@@ -489,41 +489,12 @@ enum class linkage : uint8_t {
 /* whether an evaluation is a constant expression ([expr.const]/11) with a
    value analysis knows, is not one, or analysis cannot tell */
 enum class constness : uint8_t { constant, not_constant, unknown };
-/* [dcl.init.general]/15-16: the form of an initialization (clang's
-   InitializationKind) */
-enum class InitForm : uint8_t { copy, direct, copy_list, direct_list };
-inline bool is_direct(InitForm f)
-{
-    return f == InitForm::direct || f == InitForm::direct_list;
-}
-inline bool is_list(InitForm f)
-{
-    return f == InitForm::copy_list || f == InitForm::direct_list;
-}
-inline InitForm initialization_form(bool direct, bool list)
-{
-    static const InitForm forms[2][2] = {
-        {InitForm::copy, InitForm::copy_list},
-        {InitForm::direct, InitForm::direct_list}};
-    return forms[direct][list];
-}
 
 /* [special]: a member function a class's objects are made and ended by */
 enum class special_member : uint8_t { none, constructor, destructor };
 /* [class.access]/1: a member's access; inaccessible: none, as a member of a
    class it reaches through a private base ([class.access.base]/1) */
 enum class Access : uint8_t { public_, protected_, private_, inaccessible };
-/* the special members a class can declare implicitly (clang's
-   CXXSpecialMemberKind) */
-enum class ImplicitMember : uint8_t {
-    default_constructor,
-    copy_constructor,
-    move_constructor,
-    destructor,
-    copy_assignment,
-    move_assignment,
-};
-
 /* [except.spec]/7: what is known of a default member initializer's
    exceptions */
 enum class initializer_exception : uint8_t { unknown, cannot_throw, may_throw };
@@ -672,20 +643,6 @@ constexpr GnuFlags gnu_inline_flags =
 /* [ext:clang_ext_vector_type] ext_vector_type(N) taken where a declaration
    allows it (an alias-declaration, a typedef): N, or the entity of the
    non-type template-parameter N names */
-/* the attributes of a statement that have rules there ([stmt.pre]/1):
-   statement_attribute_at's answer for an attribute-token */
-enum class statement_attribute : uint8_t {
-    other,
-    likely,
-    unlikely,
-    fallthrough,
-    code_align,
-    assume,
-    musttail,
-    /* clang's always_inline and noinline of the statement's calls */
-    inlining
-};
-
 struct ext_vector_attribute {
     bool allowed = false;
     uint64_t count = 0;
@@ -770,10 +727,6 @@ struct enable_if_condition {
     uint32_t previous = 0;
     uint32_t first = 0, count = 0;
 };
-
-/* what a condition on a call's arguments evaluates to: unknown where the
-   evaluator cannot tell */
-enum class condition_answer : uint8_t { holds, fails, unknown };
 
 /* an attribute of an attribute-specifier-seq, alignment-specifier or GNU
    attribute specifier, and analysis's rule for it */
@@ -2184,19 +2137,6 @@ enum class conversion_kind : uint8_t {
     vector_splat,
 };
 
-/* [expr.cast]/4: the casts that may perform an explicit conversion */
-enum class CastKind : uint8_t {
-    const_ = 1,      /* [expr.const.cast] */
-    static_ = 2,     /* [expr.static.cast] */
-    reinterpret = 4, /* [expr.reinterpret.cast] */
-};
-template <> inline constexpr bool is_flag_enum<CastKind> = true;
-using CastKinds = Flags<CastKind>;
-/* the cast notation: each, and static_cast or reinterpret_cast followed
-   by a const_cast */
-constexpr CastKinds any_cast =
-    CastKind::const_ | CastKind::static_ | CastKind::reinterpret;
-
 enum class increment_kind : uint8_t {
     pre_increment,
     pre_decrement,
@@ -2332,15 +2272,6 @@ struct analysed_expression {
     bool placeable = true;
 };
 
-/* the traits of one type-id: [meta.unary.cat], [meta.unary.comp],
-   [meta.unary.prop]'s cv and sign questions, [meta.unary.prop.query]'s
-   rank; clang's spellings */
-enum class unary_trait_kind {
-#define UNARY_TRAIT(kind, spelling) kind,
-#include "../../../frontend/cplusplus/parser/ext/clang/unary-traits.inc"
-#undef UNARY_TRAIT
-};
-
 /* [class.inhctor.init]/1: the initialization of a constructor inherited
    from class `base`'s constructor `constructor`: the base subobject by it,
    from the parameters `parameters` of the inheriting constructor */
@@ -2383,22 +2314,88 @@ struct designation_set {
 void gnu_asm_string_value(token_stream &tokens, token_index t,
                           owned_buffer &out);
 
-/* the special members clang's GNU type traits ask about
-   (ext/clang/class-traits.cpp) */
-enum class GnuMember {
-    default_constructor,
-    copy_constructor,
-    move_constructor,
-    copy_assignment,
-    move_assignment
-};
-template <>
-inline constexpr size_t enum_count<GnuMember> =
-    std::to_underlying(GnuMember::move_assignment) + 1;
-
 class semantic_analysis
 {
   public:
+    /* [dcl.init.general]/15-16: the form of an initialization (clang's
+       InitializationKind) */
+    enum class InitForm : uint8_t { copy, direct, copy_list, direct_list };
+    static bool is_direct(InitForm f)
+    {
+        return f == InitForm::direct || f == InitForm::direct_list;
+    }
+    static bool is_list(InitForm f)
+    {
+        return f == InitForm::copy_list || f == InitForm::direct_list;
+    }
+    static InitForm initialization_form(bool direct, bool list)
+    {
+        static const InitForm forms[2][2] = {
+            {InitForm::copy, InitForm::copy_list},
+            {InitForm::direct, InitForm::direct_list}};
+        return forms[direct][list];
+    }
+
+    /* the special members a class can declare implicitly (clang's
+       CXXSpecialMemberKind) */
+    enum class ImplicitMember : uint8_t {
+        default_constructor,
+        copy_constructor,
+        move_constructor,
+        destructor,
+        copy_assignment,
+        move_assignment,
+    };
+
+    /* the attributes of a statement that have rules there ([stmt.pre]/1):
+       statement_attribute_at's answer for an attribute-token */
+    enum class StatementAttribute : uint8_t {
+        other,
+        likely,
+        unlikely,
+        fallthrough,
+        code_align,
+        assume,
+        musttail,
+        /* clang's always_inline and noinline of the statement's calls */
+        inlining
+    };
+
+    /* what a condition on a call's arguments evaluates to: unknown where the
+       evaluator cannot tell */
+    enum class ConditionAnswer : uint8_t { holds, fails, unknown };
+
+    /* [expr.cast]/4: the casts that may perform an explicit conversion */
+    enum class CastKind : uint8_t {
+        const_ = 1,      /* [expr.const.cast] */
+        static_ = 2,     /* [expr.static.cast] */
+        reinterpret = 4, /* [expr.reinterpret.cast] */
+    };
+    using CastKinds = Flags<CastKind>;
+    /* the cast notation: each, and static_cast or reinterpret_cast followed
+       by a const_cast */
+    static constexpr CastKinds any_cast{CastKind::const_, CastKind::static_,
+                                        CastKind::reinterpret};
+
+    /* the traits of one type-id: [meta.unary.cat], [meta.unary.comp],
+       [meta.unary.prop]'s cv and sign questions, [meta.unary.prop.query]'s
+       rank; clang's spellings */
+    enum class UnaryTraitKind {
+#define UNARY_TRAIT(kind, spelling) kind,
+#include "../../../frontend/cplusplus/parser/ext/clang/unary-traits.inc"
+#undef UNARY_TRAIT
+    };
+
+    /* the special members clang's GNU type traits ask about
+       (ext/clang/class-traits.cpp) */
+    enum class GnuMember {
+        default_constructor,
+        copy_constructor,
+        move_constructor,
+        copy_assignment,
+        move_assignment
+    };
+
     /* an expression_statement's d: run only by the complete object
        constructor or destructor */
     static constexpr uint32_t complete_object_only = 1;
@@ -4234,7 +4231,7 @@ class semantic_analysis
     bool code_align_argument(token_index at) const;
     analysis_result assume_argument(Statement n, SyntaxElement c,
                                     token_index &t, uint32_t &condition);
-    statement_attribute statement_attribute_at(token_index t) const;
+    StatementAttribute statement_attribute_at(token_index t) const;
     bool fallthrough_statement(SyntaxElement s) const;
     bool case_or_default_label(SyntaxElement s) const;
     analysis_result gnu_attribute_specifier(SyntaxRef n, declarator_meaning &m);
@@ -6089,10 +6086,10 @@ class semantic_analysis
     /* [impl.clang] diagnose_if: whether the condition is a constant
        expression with the value true when the parameters have the values of
        the arguments (diagnose_if_call) */
-    condition_answer condition_with_arguments(uint32_t condition,
-                                              const entity_index *parameters,
-                                              size_t parameter_count,
-                                              const uint32_t *arguments);
+    ConditionAnswer condition_with_arguments(uint32_t condition,
+                                             const entity_index *parameters,
+                                             size_t parameter_count,
+                                             const uint32_t *arguments);
     bool function_pointer_type(qualified_type t) const;
     constness accessed_member(constant_evaluation &state, uint32_t node,
                               entity_index &member);
@@ -10066,7 +10063,7 @@ class semantic_analysis
     bool constant_true_condition(SyntaxRef at, SyntaxElement condition);
     /* whether the conditions of the constructor f hold for the arguments,
        converted to the parameter types of function */
-    condition_answer
+    ConditionAnswer
     enable_if_answer(SyntaxRef at, entity_index f, qualified_type function,
                      const owned_array<expression_meaning> &arguments);
     bool plain_string_token(token_index t, owned_buffer &text) const;
@@ -10450,6 +10447,12 @@ class semantic_analysis
     SyntaxContext syntax_cx;
     SyntaxScope syntax_scope{syntax_cx};
 };
+
+template <>
+inline constexpr bool is_flag_enum<semantic_analysis::CastKind> = true;
+template <>
+inline constexpr size_t enum_count<semantic_analysis::GnuMember> =
+    std::to_underlying(semantic_analysis::GnuMember::move_assignment) + 1;
 
 /* ---- the Itanium C++ ABI (abi/itanium/) ---- */
 

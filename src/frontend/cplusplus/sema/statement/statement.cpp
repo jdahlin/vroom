@@ -128,7 +128,7 @@ bool semantic_analysis::fallthrough_statement(SyntaxElement s) const
     for (token_index t = s.first_token(); t < inner.first_token(); t++) {
         if (tokens[t].kind == token_kind::operator_or_punctuator)
             continue;
-        if (statement_attribute_at(t) == statement_attribute::fallthrough)
+        if (statement_attribute_at(t) == StatementAttribute::fallthrough)
             return true;
     }
     return false;
@@ -276,7 +276,7 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
         for (token_index t = c.first_token(); t < c.end_token(); t++) {
             if (tokens[t].kind == token_kind::operator_or_punctuator)
                 continue;
-            statement_attribute a = statement_attribute_at(t);
+            StatementAttribute a = statement_attribute_at(t);
             /* [dcl.attr.fallthrough]/1: "The attribute-token fallthrough
                may be applied to a null statement; such a statement is a
                fallthrough statement.  ... A fallthrough statement may only
@@ -306,7 +306,7 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
                an integer power of two between 1 and 4096": a hint for the
                position of code, which vcc does not give (the tokens after
                it are its argument) */
-            if (a == statement_attribute::code_align) {
+            if (a == StatementAttribute::code_align) {
                 if (!inner.is(syntax_kind::iteration_statement) ||
                     !code_align_argument(t + 1))
                     return not_supported_because(n, "dcl.attr",
@@ -314,7 +314,7 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
                                                  "on a loop with an argument");
                 /* (past the argument's three tokens) */
                 t += 3;
-            } else if (a == statement_attribute::musttail) {
+            } else if (a == StatementAttribute::musttail) {
                 if (!inner.is(syntax_kind::jump_statement) ||
                     !inner[0].is_token() ||
                     inner[0].keyword() != standard_keyword::return_)
@@ -323,7 +323,7 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
                                       "return statements",
                                       "stmt.return");
                 musttail = true;
-            } else if (a == statement_attribute::assume && !wrapper) {
+            } else if (a == StatementAttribute::assume && !wrapper) {
                 /* [ext:clang_later_edition_features] (C++23's dcl.attr.assume/1): "The
                    expression is contextually converted to bool ... is not
                    evaluated"; /2: "the attribute may be ignored" for code
@@ -336,16 +336,16 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
                 analysis_result r = assume_argument(n, c, t, assumed);
                 if (r != analysis_result::well_formed)
                     return r;
-            } else if (a == statement_attribute::fallthrough) {
+            } else if (a == StatementAttribute::fallthrough) {
                 if (!inner.is(syntax_kind::expression_statement) ||
                     inner.size() != 1 || function_state.switches.empty())
                     return not_supported_because(
                         n, "dcl.attr.fallthrough",
                         "a fallthrough attribute not on an empty statement in "
                         "a switch");
-            } else if (a != statement_attribute::likely &&
-                       a != statement_attribute::unlikely &&
-                       a != statement_attribute::inlining && !wrapper) {
+            } else if (a != StatementAttribute::likely &&
+                       a != StatementAttribute::unlikely &&
+                       a != StatementAttribute::inlining && !wrapper) {
                 return not_supported_because(
                     n, "dcl.attr", "an attribute that changes the program");
             }

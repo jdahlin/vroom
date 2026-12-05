@@ -1,5 +1,5 @@
 /* UNARY_TRAIT(kind, spelling): ext/clang/type_traits.cpp's traits of one
-   type-id, answered from the type's category (unary_trait_kind) */
+   type-id, answered from the type's category (UnaryTraitKind) */
 UNARY_TRAIT(is_void, "__is_void")
 UNARY_TRAIT(is_integral, "__is_integral")
 UNARY_TRAIT(is_floating_point, "__is_floating_point")

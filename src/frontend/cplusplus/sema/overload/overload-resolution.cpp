@@ -794,11 +794,11 @@ analysis_result semantic_analysis::best_viable_function(
         }
         if (v == viability::viable && c.function && !c.template_index &&
             entity_table[c.function].gnu_flags.has(GnuFlag::enable_if)) {
-            condition_answer answer =
+            ConditionAnswer answer =
                 enable_if_answer(at, c.function, c.type, arguments);
-            if (answer == condition_answer::fails)
+            if (answer == ConditionAnswer::fails)
                 v = viability::not_viable;
-            else if (answer == condition_answer::unknown)
+            else if (answer == ConditionAnswer::unknown)
                 v = viability::unknown;
         }
         if (v == viability::viable && c.template_index &&

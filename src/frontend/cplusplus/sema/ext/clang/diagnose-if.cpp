@@ -138,7 +138,7 @@ analysis_result semantic_analysis::diagnose_if_call(token_index at,
         if (d.function != f || d.parameter_count > count ||
             condition_with_arguments(
                 d.condition, diagnose_if_parameters.data() + d.first_parameter,
-                d.parameter_count, arguments) != condition_answer::holds)
+                d.parameter_count, arguments) != ConditionAnswer::holds)
             continue;
         owned_buffer text;
         tokens.spelling(d.message, text.get());
@@ -209,18 +209,18 @@ void semantic_analysis::enable_if_declared(SyntaxRef declaration,
  * evaluated removes it too.  The parameters are bound to the arguments
  * converted to their types ([expr.call]/8).
  */
-condition_answer semantic_analysis::enable_if_answer(
+semantic_analysis::ConditionAnswer semantic_analysis::enable_if_answer(
     SyntaxRef at, entity_index f, qualified_type function,
     const owned_array<expression_meaning> &arguments)
 {
-    condition_answer answer = condition_answer::holds;
+    ConditionAnswer answer = ConditionAnswer::holds;
     /* by index: evaluating a condition may append to enable_ifs_by_call */
     for (size_t i = 0; i < enable_ifs_by_call.size(); i++) {
         const diagnose_if_condition d = enable_ifs_by_call[i];
         if (d.function != f)
             continue;
         if (!d.condition || d.parameter_count > arguments.size())
-            return condition_answer::unknown;
+            return ConditionAnswer::unknown;
         uint32_t independent = independent_errors;
         uint32_t dependent = dependent_errors;
         size_t unsupported_before = unsupported.size();
@@ -245,13 +245,13 @@ condition_answer semantic_analysis::enable_if_answer(
         dependent_errors = dependent;
         unsupported.resize(unsupported_before);
         if (!followed)
-            return condition_answer::unknown;
-        condition_answer one = condition_with_arguments(
+            return ConditionAnswer::unknown;
+        ConditionAnswer one = condition_with_arguments(
             d.condition, diagnose_if_parameters.data() + d.first_parameter,
             d.parameter_count, converted.data());
-        if (one == condition_answer::fails)
+        if (one == ConditionAnswer::fails)
             return one;
-        if (one == condition_answer::unknown)
+        if (one == ConditionAnswer::unknown)
             answer = one;
     }
     return answer;
