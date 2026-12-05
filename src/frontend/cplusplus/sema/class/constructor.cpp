@@ -323,6 +323,12 @@ bool semantic_analysis::aggregate_value_stored(entity_index c,
                                                uint32_t value) const
 {
     const semantic_node &n = semantics[value];
+    /* [class.base.init]/9.1: a constructor call initializes the member
+       itself, never a copy of it, also when the copy is trivial (LLVM's
+       CommandLineCommonOptions: OptionCategory's constructor registers
+       `this`, which a temporary left on the stack) */
+    if (n.kind == semantic_kind::construct)
+        return false;
     if (n.kind != semantic_kind::initializer_list &&
         n.kind != semantic_kind::zero) {
         /* [dcl.init]/17.6.1: a prvalue of the class itself (a call's
