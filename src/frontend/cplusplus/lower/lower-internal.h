@@ -115,9 +115,17 @@ class c_lowering
         size_t from = a.size();
         if (from >= n)
             return;
-        a.resize(n);
-        for (size_t i = from; i < n; i++)
-            a[I{static_cast<uint32_t>(i)}] = T{};
+        a.resize_zeroed(n);
+        /* (a type whose unset value is not all zero bytes) */
+        const T unset{};
+        const unsigned char *bytes = static_cast<const unsigned char *>(
+            static_cast<const void *>(&unset));
+        for (size_t k = 0; k < sizeof(T); k++)
+            if (bytes[k]) {
+                for (size_t i = from; i < n; i++)
+                    a[I{static_cast<uint32_t>(i)}] = unset;
+                return;
+            }
     }
     void cover_tables()
     {
