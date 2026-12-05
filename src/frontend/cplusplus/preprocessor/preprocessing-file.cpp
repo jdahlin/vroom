@@ -229,9 +229,22 @@ preprocessing_token preprocessor::read_file_token(bool header_name_permitted)
             in.has_lookahead = false;
         } else {
             t = files.next(*in.file, header_name_permitted);
-            /* (its number, once: preprocessing_token::identifier) */
-            if (t.kind == preprocessing_token_kind::identifier)
-                t.identifier = identifier(t) + 1;
+            /* (its number, once: preprocessing_token::identifier; read
+               where it is in the file when phases 1 and 2 left it as
+               written and it has no universal-character-name) */
+            if (t.kind == preprocessing_token_kind::identifier) {
+                const source_files::entry &e = *in.file;
+                if (!t.spelling_differs && !e.scratch) {
+                    /* (the file's bytes, unsigned char, read as char) */
+                    const char *s = static_cast<const char *>(
+                        static_cast<const void *>(e.file.physical_characters +
+                                                  (t.location - e.base)));
+                    if (!memchr(s, '\\', t.extent))
+                        t.identifier = identifier(s, t.extent) + 1;
+                }
+                if (!t.identifier)
+                    t.identifier = identifier(t) + 1;
+            }
         }
         last_file_token = t;
         if (at_directive(t)) {

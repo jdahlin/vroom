@@ -25,6 +25,7 @@
 #include <stdio.h>
 
 #include "../cplusplus-internal.h"
+#include "common/hash.h"
 #include "common/span.h"
 
 namespace cplusplus
@@ -34,10 +35,8 @@ namespace cplusplus
 
 uint32_t hash_spelling(const char *s, size_t n)
 {
-    uint32_t h = 2166136261u; /* FNV-1a */
-    for (auto entry : common::vspan(s, n))
-        h = (h ^ static_cast<unsigned char>(entry)) * 16777619u;
-    return h;
+    /* (eight bytes at a time: most identifiers are a load or two) */
+    return common::hash_bytes(s, n);
 }
 
 uint32_t preprocessor::identifier(const char *s, size_t n)
