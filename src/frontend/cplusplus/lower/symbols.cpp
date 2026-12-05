@@ -135,7 +135,7 @@ void c_lowering::qualified_entity_name(entity_index e,
         text = analysis.identifier_text(x.name, &length);
     if (!x.name && x.kind == entity::Kind::namespace_entity)
         common::buffer_string_append(out, "(anonymous namespace)");
-    else if (!x.name && x.special != special_member::none)
+    else if (!x.name && x.special != entity::SpecialMember::none)
         common::buffer_string_append(out, "(special member)");
     else if (!x.name)
         common::buffer_string_append(out, "(unnamed)");
@@ -157,9 +157,9 @@ void c_lowering::describe_entity(entity_index e, const char *lead,
     const char *kind = "variable";
     if (x.kind == entity::Kind::function) {
         kind = "function";
-        if (x.special == special_member::destructor)
+        if (x.special == entity::SpecialMember::destructor)
             kind = "destructor";
-        else if (x.special != special_member::none)
+        else if (x.special != entity::SpecialMember::none)
             kind = "constructor";
         else if (x.conversion_function)
             kind = "conversion function";
@@ -253,8 +253,8 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
        base is not an alias but the base object one itself (clang replaces
        a discardable symbol's uses, ItaniumCXXABI's RAUW): there is no C1
        or D1 symbol (function_definition) */
-    if (variant == 1 && x.special != special_member::none && !x.inline_ &&
-        target_id != pp::PP_DARWIN && target_id != pp::PP_WIN64 &&
+    if (variant == 1 && x.special != entity::SpecialMember::none &&
+        !x.inline_ && target_id != pp::PP_DARWIN && target_id != pp::PP_WIN64 &&
         !PP_IS_WASM(target_id) && !with_virtual_bases(e)) {
         int storage = cc::AST_STORAGE_NONE;
         uint32_t linkage_flags = 0;
@@ -266,9 +266,9 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
        write: what runs below (the type, the mangling) may have the
        analysis add entities, which grows the tables (cover_tables) */
     owned_array<uint32_t, entity_index> *table = &symbols;
-    if (x.special != special_member::none && variant == 1)
+    if (x.special != entity::SpecialMember::none && variant == 1)
         table = &complete_symbols;
-    if (x.special == special_member::destructor && variant == 0)
+    if (x.special == entity::SpecialMember::destructor && variant == 0)
         table = &deleting_symbols;
     if ((*table)[e])
         return (*table)[e];
@@ -412,7 +412,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
             c, s, type(analysis.entity_table[x.enclosing].type, at));
     if (x.name) {
         owned_buffer identifier;
-        if (x.special == special_member::destructor)
+        if (x.special == entity::SpecialMember::destructor)
             common::buffer_string_append(identifier.get(), "~");
         spelling(e, identifier);
         cc::ast_builder_symbol_debug_name(c, s, identifier.data(),
@@ -765,7 +765,7 @@ uint32_t c_lowering::special_callee(entity_index e, token_index at)
     /* (an abstract class is constructed and destroyed as a base subobject
        alone, and clang makes no complete object variant of it) */
     bool abstract =
-        x.special != special_member::none &&
+        x.special != entity::SpecialMember::none &&
         analysis.abstract_class(analysis.entity_table[x.enclosing].type);
     if ((x.inline_ || abstract) && !with_virtual_bases(e))
         variant = 2;
@@ -781,7 +781,7 @@ uint32_t c_lowering::special_callee(entity_index e, token_index at)
 bool c_lowering::trivial_default_constructor_entity(entity_index e) const
 {
     const entity &x = analysis.entity_table[e];
-    if (x.special != special_member::constructor || !x.implicit ||
+    if (x.special != entity::SpecialMember::constructor || !x.implicit ||
         analysis.type_table[x.type.unqualified()].parameter_count)
         return false;
     bool known = true;

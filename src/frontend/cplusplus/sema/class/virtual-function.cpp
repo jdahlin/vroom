@@ -32,7 +32,7 @@ semantic_analysis::overrides_but_for_object(entity_index e,
     const struct type &gt = type_table[gx.type.unqualified()];
     const struct type &et = type_table[entity_table[e].type.unqualified()];
     bool same = gx.name == entity_table[e].name &&
-                gx.special == special_member::none &&
+                gx.special == entity::SpecialMember::none &&
                 gt.parameter_count + 1 == et.parameter_count &&
                 gt.variadic == et.variadic;
     for (uint32_t p = 0; same && p < gt.parameter_count; p++)
@@ -49,8 +49,8 @@ bool semantic_analysis::overrides_function(entity_index e, entity_index g) const
     /* [class.virtual]/7: "Even though destructors are not inherited, a
        destructor in a derived class overrides a base class destructor
        declared virtual" */
-    if (gx.special == special_member::destructor ||
-        entity_table[e].special == special_member::destructor)
+    if (gx.special == entity::SpecialMember::destructor ||
+        entity_table[e].special == entity::SpecialMember::destructor)
         return gx.special == entity_table[e].special;
     /* [class.conv.fct]/1: conversion functions to different types are
        different functions, though vcc gives them one name */
@@ -698,7 +698,7 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
            the deleting destructor, calls delete() after destroying the
            object." */
         uint32_t entries = 1;
-        if (entity_table[v.f].special == special_member::destructor)
+        if (entity_table[v.f].special == entity::SpecialMember::destructor)
             entries = 2;
         for (uint32_t k = 0; k < entries; k++) {
             vtable_slots.append(v.f);

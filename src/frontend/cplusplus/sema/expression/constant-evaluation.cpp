@@ -5609,7 +5609,7 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
         return c;
     /* [basic.life]/1: an explicit destructor call ends the lifetime, as
        semantic_node::Kind::destroy does */
-    if (entity_table[function].special == special_member::destructor &&
+    if (entity_table[function].special == entity::SpecialMember::destructor &&
         self.kind == constant_value::Kind::pointer && self.count == 1)
         place_value(state, self.first) = constant_value();
     if (fundamental_of(x.type) == fundamental_type::void_) {

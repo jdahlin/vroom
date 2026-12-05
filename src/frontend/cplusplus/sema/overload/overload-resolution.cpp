@@ -982,7 +982,8 @@ analysis_result semantic_analysis::best_viable_function(
            inherits ([namespace.udecl]/16) */
         if (x.function && y.function && !x.template_index &&
             !y.template_index &&
-            entity_table[x.function].special == special_member::constructor &&
+            entity_table[x.function].special ==
+                entity::SpecialMember::constructor &&
             !entity_table[x.function].details().inherited_constructor &&
             entity_table[y.function].details().inherited_constructor &&
             entity_table[x.function].enclosing ==
@@ -1130,7 +1131,8 @@ analysis_result semantic_analysis::best_viable_function(
            set here does not always see: the tie is then not claimed.
            Likewise a constructor a derived class inherits
            ([over.match.best]/2.6). */
-        if (entity_table[x.function].special == special_member::constructor &&
+        if (entity_table[x.function].special ==
+                entity::SpecialMember::constructor &&
             entity_table[x.function].enclosing !=
                 entity_table[y.function].enclosing)
             return false;

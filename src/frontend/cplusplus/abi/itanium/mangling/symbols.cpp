@@ -46,7 +46,7 @@ bool itanium_mangler::mangled_name(entity_index e)
        names, unqualified_name_without_tags) */
     bool binding =
         x.kind == entity::Kind::variable && x.details().binding_count;
-    if (!x.name && x.special == special_member::none && !binding)
+    if (!x.name && x.special == entity::SpecialMember::none && !binding)
         return false;
     size_t length = 0;
     const char *identifier = "";
@@ -260,7 +260,7 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
        operators) */
     {
         scoped_value<bool> in_signature(in_specialization_signature, true);
-        if (table[e].special == special_member::none &&
+        if (table[e].special == entity::SpecialMember::none &&
             !table[e].conversion_function) {
             scoped_value<const char *> in_return(mangling_part,
                                                  "the return type");

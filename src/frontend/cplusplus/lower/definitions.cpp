@@ -162,10 +162,10 @@ bool c_lowering::definition_body(entity_index e, uint32_t s, int variant)
            [except.ctor]/3: the subobjects constructed are destroyed while unwinding, before the handler
            is entered (their guards are inside the try) */
         live.resize(parameter_objects);
-        block_node =
-            guarded_by_handlers(block_node, node(body.d),
-                                x.special == special_member::constructor ||
-                                    x.special == special_member::destructor);
+        block_node = guarded_by_handlers(
+            block_node, node(body.d),
+            x.special == entity::SpecialMember::constructor ||
+                x.special == entity::SpecialMember::destructor);
         if (!block_node)
             return false;
         block_node = block(&block_node, 1);
@@ -331,7 +331,7 @@ bool c_lowering::function_definition(entity_index e)
         }
         if (x.virtual_ && !thunk_definitions(e, body.at))
             return false;
-        return !(x.virtual_ && x.special == special_member::destructor &&
+        return !(x.virtual_ && x.special == entity::SpecialMember::destructor &&
                  !deleting_destructor(e, body.at, true));
     }
     uint32_t s = symbol(e, body.at);
@@ -342,12 +342,12 @@ bool c_lowering::function_definition(entity_index e)
         analysis.type_table.parameters(x.type.unqualified());
     if (x.virtual_ && !thunk_definitions(e, body.at))
         return false;
-    if (x.virtual_ && x.special == special_member::destructor &&
+    if (x.virtual_ && x.special == entity::SpecialMember::destructor &&
         !deleting_destructor(e, body.at, true))
         return false;
     /* (an explicit instantiation's is called from other units, as one not
        inline) */
-    if (x.special == special_member::none ||
+    if (x.special == entity::SpecialMember::none ||
         (x.inline_ &&
          analysis.explicitly_instantiated(e) != instantiation_kind::definition))
         return true;

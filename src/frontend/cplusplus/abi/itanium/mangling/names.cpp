@@ -373,7 +373,7 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
         !in_unnamed_namespace(e) && !x.unnamed_type_linkage &&
         !x.operator_function && !anonymous_union_variable(e))
         enc.write(terminal::L_internal_linkage);
-    if (x.special != special_member::none) {
+    if (x.special != entity::SpecialMember::none) {
         /* [impl.clang] an inherited default constructor is named as
            the class's own */
         entity_index inherited = x.details().inherited_constructor;
@@ -474,7 +474,7 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
  * does ([abi:mangling-special-ctor-dtor]); there are no allocating
  * constructors yet.
  */
-bool itanium_mangler::ctor_dtor_name(special_member which,
+bool itanium_mangler::ctor_dtor_name(entity::SpecialMember which,
                                      entity_index inherited)
 {
     /* [abi:mangling-special-ctor-dtor]: "<ctor-dtor-name> ::= CI1 <type>
@@ -482,7 +482,7 @@ bool itanium_mangler::ctor_dtor_name(special_member which,
        constructor it was inherited from */
     bool complete = ctor_dtor_variant == 1;
     bool group = ctor_dtor_variant == 5;
-    if (which != special_member::constructor) {
+    if (which != entity::SpecialMember::constructor) {
         if (group)
             enc.write(terminal::D5_comdat_destructor);
         else if (complete)

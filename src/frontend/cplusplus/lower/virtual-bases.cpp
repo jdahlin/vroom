@@ -325,7 +325,7 @@ bool c_lowering::thunk_definitions(entity_index f, token_index at)
             if (analysis.vtable_slots[slot] != f || (!adjustment && !vcall))
                 continue;
             int variant = 2;
-            if (x.special == special_member::destructor) {
+            if (x.special == entity::SpecialMember::destructor) {
                 variant = 1;
                 if (i && analysis.vtable_slots[slot - 1] == f)
                     variant = 0;
@@ -390,7 +390,7 @@ bool c_lowering::thunk_body(const thunk_record &r, token_index at)
         arguments.append(value);
     }
     uint32_t target = 0;
-    if (x.special == special_member::destructor && r.variant == 1)
+    if (x.special == entity::SpecialMember::destructor && r.variant == 1)
         /* the complete object destructor its calls use: D2 where no D1
            is made (special_callee) */
         target = special_callee(f, at);
@@ -560,7 +560,7 @@ bool c_lowering::complete_variant(entity_index e)
     uint32_t complete = symbol(e, body.at, 1);
     if (!complete)
         return false;
-    if (x.special != special_member::destructor)
+    if (x.special != entity::SpecialMember::destructor)
         return definition_body(e, complete, 1);
     checked_span<const uint32_t> items = analysis.semantics.items(body.first);
     uint32_t self = symbol(entity_index_in(items[0]), body.at);
@@ -624,7 +624,7 @@ bool c_lowering::complete_variants()
 bool c_lowering::with_virtual_bases(entity_index e) const
 {
     const entity &x = analysis.entity_table[e];
-    return x.special != special_member::none &&
+    return x.special != entity::SpecialMember::none &&
            analysis.entity_table[x.enclosing].details().virtual_base_count;
 }
 
