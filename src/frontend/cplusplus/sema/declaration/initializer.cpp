@@ -262,8 +262,8 @@ bool semantic_analysis::reference_related(qualified_type t1, qualified_type t2,
     const struct type &y = type_table[t2.unqualified()];
     return x.kind == type::Kind::class_type &&
            y.kind == type::Kind::class_type &&
-           entity_table[x.entity].kind == entity_kind::class_type &&
-           entity_table[y.entity].kind == entity_kind::class_type &&
+           entity_table[x.entity].kind == entity::Kind::class_type &&
+           entity_table[y.entity].kind == entity::Kind::class_type &&
            base_step(y.entity, x.entity, ambiguous) != 0;
 }
 
@@ -367,8 +367,8 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
         /* ([dcl.init.ref]/5.1: the same class binds directly) */
         if (c1 != c2)
             require_complete(c2);
-        if (entity_table[c1].kind == entity_kind::class_type &&
-            entity_table[c2].kind == entity_kind::class_type &&
+        if (entity_table[c1].kind == entity::Kind::class_type &&
+            entity_table[c2].kind == entity::Kind::class_type &&
             entity_table[c2].details().size && c1 != c2 &&
             !base_step(c2, c1, ambiguous))
             return converted_temporary_binding(at, m, reference);
@@ -648,8 +648,8 @@ semantic_analysis::class_reference_binding(SyntaxRef at, expression_meaning &m,
     qualified_type t1 = r.operand, t2 = m.type;
     entity_index c1 = type_table[t1.unqualified()].entity;
     entity_index c2 = type_table[t2.unqualified()].entity;
-    if (entity_table[c1].kind != entity_kind::class_type ||
-        entity_table[c2].kind != entity_kind::class_type)
+    if (entity_table[c1].kind != entity::Kind::class_type ||
+        entity_table[c2].kind != entity::Kind::class_type)
         return not_supported_because(
             at, "dcl.init.ref",
             "a base reference binding of non-analysed classes");
@@ -1048,7 +1048,7 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
     require_complete(m.type);
     const struct type target = type_table[type.unqualified()];
     analysis_result r = analysis_result::well_formed;
-    if (entity_table[target.entity].kind != entity_kind::class_type)
+    if (entity_table[target.entity].kind != entity::Kind::class_type)
         return not_supported_because(
             at, "dcl.init", "initialization of a class that was not analysed");
     bool same = m.type.unqualified() == type.unqualified();
@@ -1857,7 +1857,7 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
             type_table[type.unqualified()].kind == type::Kind::class_type) {
             entity_index c = type_table[type.unqualified()].entity;
             require_complete(c);
-            if (entity_table[c].kind == entity_kind::class_type &&
+            if (entity_table[c].kind == entity::Kind::class_type &&
                 entity_table[c].details().first_constructor &&
                 !is_aggregate(c)) {
                 owned_array<expression_meaning> arguments;
@@ -1889,7 +1889,7 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
                    constructors' deleted-destructor rules are not
                    followed) */
                 if (entity_table[target.entity].kind ==
-                        entity_kind::class_type &&
+                        entity::Kind::class_type &&
                     !entity_table[target.entity].details().first_constructor &&
                     !entity_table[target.entity]
                          .details()
@@ -1903,7 +1903,7 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
                         init, type, arguments, result);
                 }
                 if (entity_table[target.entity].kind !=
-                        entity_kind::class_type ||
+                        entity::Kind::class_type ||
                     (!entity_table[target.entity].details().first_constructor &&
                      entity_table[target.entity].union_) ||
                     (!entity_table[target.entity].details().first_constructor &&
@@ -2025,7 +2025,7 @@ analysis_result semantic_analysis::class_list_initialization(
     /* [temp.inst]/2: a specialization named where no complete type was
        needed is defined by the initialization of an object of it */
     require_complete(c);
-    if (entity_table[c].kind != entity_kind::class_type)
+    if (entity_table[c].kind != entity::Kind::class_type)
         return not_supported_because(
             list, "class.pre",
             "list-initialization of a class that was not analysed");
@@ -2049,7 +2049,7 @@ analysis_result semantic_analysis::class_list_initialization(
         qualified_type elem = template_arguments[inst.first_argument].type;
         owned_array<entity_index> fields;
         for (entity_index m : members_of(c)) {
-            if (entity_table[m].kind == entity_kind::variable &&
+            if (entity_table[m].kind == entity::Kind::variable &&
                 entity_table[m].nonstatic_member)
                 fields.append(m);
         }
@@ -2694,7 +2694,7 @@ analysis_result semantic_analysis::aggregate_elements(
                    !(type_table[element.unqualified()].kind ==
                          type::Kind::class_type &&
                      entity_table[type_table[element.unqualified()].entity]
-                             .kind == entity_kind::class_type &&
+                             .kind == entity::Kind::class_type &&
                      (entity_table[type_table[element.unqualified()].entity]
                           .details()
                           .first_constructor ||
@@ -2721,7 +2721,7 @@ analysis_result semantic_analysis::aggregate_elements(
         if (type_table[destroyed.unqualified()].kind ==
             type::Kind::class_type) {
             entity_index sub = type_table[destroyed.unqualified()].entity;
-            if (entity_table[sub].kind == entity_kind::class_type &&
+            if (entity_table[sub].kind == entity::Kind::class_type &&
                 (destructor_deleted(sub) ||
                  (entity_table[sub].details().destructor &&
                   !accessible(entity_table[sub].details().destructor))))
@@ -2795,7 +2795,7 @@ analysis_result semantic_analysis::parenthesized_aggregate_initialization(
         if (type_table[destroyed.unqualified()].kind ==
             type::Kind::class_type) {
             entity_index sub = type_table[destroyed.unqualified()].entity;
-            if (entity_table[sub].kind == entity_kind::class_type &&
+            if (entity_table[sub].kind == entity::Kind::class_type &&
                 (destructor_deleted(sub) ||
                  (entity_table[sub].details().destructor &&
                   !accessible(entity_table[sub].details().destructor))))
@@ -2927,7 +2927,7 @@ analysis_result semantic_analysis::member_default_in_aggregate(
     SyntaxRef list, entity_index owner, SyntaxRef default_initializer,
     qualified_type member_type, initialized_value &one)
 {
-    if (!owner || entity_table[owner].kind != entity_kind::class_type)
+    if (!owner || entity_table[owner].kind != entity::Kind::class_type)
         return not_supported_because(
             list, "dcl.init.aggr", "a default member initializer of no class");
     /* (an initializer whose value needs its own: clang's "default member
@@ -2960,7 +2960,7 @@ analysis_result semantic_analysis::member_default_in_aggregate(
     entity_index outer_scope = current_scope;
     function_state = function_context();
     entity_index this_object_entity =
-        entity_table.make(entity_kind::variable, 0, owner);
+        entity_table.make(entity::Kind::variable, 0, owner);
     entity_table[this_object_entity].type = qualified_type::make(
         type_table.pointer_to(qualified_type::make(
             entity_table[owner].type.unqualified(), cv_none)),
@@ -3028,7 +3028,7 @@ bool semantic_analysis::empty_list_runs_code(qualified_type type) const
         type = type_table[type.unqualified()].operand;
     const struct type &t = type_table[type.unqualified()];
     if (t.kind != type::Kind::class_type ||
-        entity_table[t.entity].kind != entity_kind::class_type)
+        entity_table[t.entity].kind != entity::Kind::class_type)
         return false;
     const entity &x = entity_table[t.entity];
     if (x.details().dynamic || x.details().destructor)
@@ -3063,7 +3063,7 @@ analysis_result semantic_analysis::omitted_element_value(
         /* [abi:closure-types] a lambda in it is the data member's, one
            closure type with the constructors' */
         entity_index initialized = 0;
-        if (owner && entity_table[owner].kind == entity_kind::class_type)
+        if (owner && entity_table[owner].kind == entity::Kind::class_type)
             for (entity_index k : members_of(owner)) {
                 if (entity_table[k].details().default_initializer ==
                     default_initializer)
@@ -3083,7 +3083,7 @@ analysis_result semantic_analysis::omitted_element_value(
             semantics[made].kind == semantic_kind::default_member_initializer)
             made = semantics[made].a;
         if (member.kind == type::Kind::class_type &&
-            entity_table[member.entity].kind == entity_kind::class_type &&
+            entity_table[member.entity].kind == entity::Kind::class_type &&
             (entity_table[member.entity].details().first_constructor ||
              destroys(member.entity)) &&
             !aggregate_value_stored(member.entity, made) &&
@@ -3117,7 +3117,7 @@ analysis_result semantic_analysis::omitted_element_value(
         return class_list_initialization(list, no_clauses, element, false, one);
     }
     if (of_element.kind == type::Kind::class_type &&
-        entity_table[of_element.entity].kind == entity_kind::class_type &&
+        entity_table[of_element.entity].kind == entity::Kind::class_type &&
         entity_table[of_element.entity].details().first_constructor) {
         /* [dcl.init.list]/3.6: an initializer_list without a default
            constructor (not the library's) has a backing array of no
@@ -3222,7 +3222,7 @@ analysis_result semantic_analysis::aggregate_element_clause(
     bool subaggregate =
         record.kind == type::Kind::array || is_vector_kind(record.kind) ||
         (record.kind == type::Kind::class_type &&
-         entity_table[record.entity].kind == entity_kind::class_type &&
+         entity_table[record.entity].kind == entity::Kind::class_type &&
          is_aggregate(record.entity));
     if (braced || (record.kind == type::Kind::array &&
                    is_unparenthesized_string_literal(tokens, clause) &&
@@ -3405,7 +3405,7 @@ analysis_result semantic_analysis::designated_elements(
         bound = target.bound;
         bound_known = target.bound_known;
     } else if (target.kind == type::Kind::class_type &&
-               entity_table[target.entity].kind == entity_kind::class_type) {
+               entity_table[target.entity].kind == entity::Kind::class_type) {
         require_complete(target.entity);
         if (!entity_table[target.entity].details().size)
             return not_supported_because(

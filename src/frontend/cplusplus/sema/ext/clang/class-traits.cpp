@@ -25,7 +25,7 @@ bool semantic_analysis::empty_class(entity_index c) const
         return false;
     for (entity_index member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
-        if (m.base_subobject || m.kind != entity_kind::variable ||
+        if (m.base_subobject || m.kind != entity::Kind::variable ||
             !m.nonstatic_member)
             continue;
         /* [impl.clang] a [[no_unique_address]] member of an empty class
@@ -54,7 +54,7 @@ bool semantic_analysis::copy_reads_nothing(entity_index c) const
         return false;
     for (entity_index member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
-        if (m.base_subobject || m.kind != entity_kind::variable ||
+        if (m.base_subobject || m.kind != entity::Kind::variable ||
             !m.nonstatic_member)
             continue;
         const struct type &t = type_table[m.type.unqualified()];
@@ -172,7 +172,7 @@ bool semantic_analysis::clang_trivial_special_members(entity_index c)
     if (found.unknown || found.ambiguous)
         return false;
     for (entity_index overload : overloads_of(found.entity))
-        if (entity_table[overload].kind == entity_kind::function &&
+        if (entity_table[overload].kind == entity::Kind::function &&
             (copy_assignment_operator(overload, c) ||
              move_assignment_operator(overload, c)) &&
             !entity_table[overload].constraint_unsatisfied &&
@@ -232,7 +232,7 @@ bool semantic_analysis::class_trivially_copyable(entity_index c, bool &known)
             assignments.append(o);
     }
     for (entity_index o : assignments)
-        if (entity_table[o].kind == entity_kind::function &&
+        if (entity_table[o].kind == entity::Kind::function &&
             (copy_assignment_operator(o, c) ||
              move_assignment_operator(o, c)) &&
             !entity_table[o].constraint_unsatisfied &&
@@ -242,7 +242,7 @@ bool semantic_analysis::class_trivially_copyable(entity_index c, bool &known)
     owned_array<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes) {
-        if (entity_table[k].kind != entity_kind::class_type) {
+        if (entity_table[k].kind != entity::Kind::class_type) {
             known = false;
             return false;
         }
@@ -309,7 +309,7 @@ analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
         dk.kind == type::Kind::class_type) {
         const entity_index both[] = {bk.entity, dk.entity};
         for (entity_index e : both)
-            if (entity_table[e].kind != entity_kind::class_type) {
+            if (entity_table[e].kind != entity::Kind::class_type) {
                 /* a class whose definition was refused: for that reason,
                    and held by its declaration */
                 analysis_result refused = not_supported_because(
@@ -498,7 +498,7 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
         any_constructor = true;
     for (entity_index overload : overloads_of(entity_table.find(
              c, operator_name(preprocessing_op_or_punc::EQUAL)))) {
-        if (entity_table[overload].kind != entity_kind::function)
+        if (entity_table[overload].kind != entity::Kind::function)
             return false;
         if (entity_table[overload].implicit)
             continue;
@@ -579,7 +579,7 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
             return false;
     for (entity_index member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
-        if (m.kind != entity_kind::variable || !m.nonstatic_member ||
+        if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
         if (kind == GnuMember::default_constructor &&
@@ -985,7 +985,7 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
             for (entity_index overload : overloads_of(entity_table.find(
                      space,
                      operator_name(preprocessing_op_or_punc::EQUAL_EQUAL)))) {
-                if (entity_table[overload].kind != entity_kind::function)
+                if (entity_table[overload].kind != entity::Kind::function)
                     return false;
                 for (qualified_type parameter : type_table.parameters(
                          entity_table[overload].type.unqualified())) {
@@ -1165,7 +1165,7 @@ bool semantic_analysis::first_data_class(entity_index c,
         bool has = false;
         for (entity_index member_index : members_of(x)) {
             const entity &m = entity_table[member_index];
-            if (m.kind == entity_kind::variable && m.nonstatic_member &&
+            if (m.kind == entity::Kind::variable && m.nonstatic_member &&
                 !m.base_subobject)
                 has = true;
         }
@@ -1199,7 +1199,7 @@ void semantic_analysis::layout_member_types(entity_index c,
     if (x.union_) {
         for (entity_index member_index : members_of(x)) {
             const entity &m = entity_table[member_index];
-            if (m.kind == entity_kind::variable && m.nonstatic_member &&
+            if (m.kind == entity::Kind::variable && m.nonstatic_member &&
                 !m.base_subobject)
                 add(add, m.type);
         }
@@ -1217,7 +1217,7 @@ void semantic_analysis::layout_member_types(entity_index c,
     bool first = true;
     for (entity_index member_index : members_of(o)) {
         const entity &m = entity_table[member_index];
-        if (m.kind != entity_kind::variable || !m.nonstatic_member ||
+        if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
             m.base_subobject || (m.bit_field && !m.name))
             continue;
         const type &mt = type_table[m.type.unqualified()];
@@ -1245,7 +1245,7 @@ bool semantic_analysis::standard_layout_class(entity_index c, bool &answer)
     optional<Access> first_access;
     for (entity_index member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
-        if (m.kind != entity_kind::variable || !m.nonstatic_member ||
+        if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
         type::Kind mk = type_table[m.type.unqualified()].kind;
@@ -1300,7 +1300,7 @@ bool semantic_analysis::standard_layout_class(entity_index c, bool &answer)
             const entity &kx = entity_table[k];
             for (entity_index member : members_of(kx)) {
                 const entity &m = entity_table[member];
-                if (m.kind != entity_kind::variable || !m.nonstatic_member ||
+                if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
                     m.base_subobject)
                     continue;
                 if (!first_access)
@@ -1425,7 +1425,7 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
     entity_index chosen;
     if (!selected_equality(c, chosen))
         return false;
-    if (!chosen || entity_table[chosen].kind != entity_kind::function ||
+    if (!chosen || entity_table[chosen].kind != entity::Kind::function ||
         declared_deleted(chosen))
         return true;
     bool defaulted = false;
@@ -1461,7 +1461,7 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
         subobjects.append(entity_table[base].type);
     for (entity_index member : members_of(x)) {
         const entity &m = entity_table[member];
-        if (m.kind == entity_kind::variable && m.nonstatic_member &&
+        if (m.kind == entity::Kind::variable && m.nonstatic_member &&
             !m.base_subobject)
             subobjects.append(m.type);
     }
@@ -1490,7 +1490,7 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
             bool captures = false;
             for (entity_index member_index : members_of(closure)) {
                 const entity &m = entity_table[member_index];
-                if (m.kind == entity_kind::variable && m.nonstatic_member)
+                if (m.kind == entity::Kind::variable && m.nonstatic_member)
                     captures = true;
             }
             if (!captures)
@@ -1626,7 +1626,7 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
     }
     for (entity_index member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
-        if (m.kind != entity_kind::variable || !m.nonstatic_member ||
+        if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
         /* an unnamed bit-field is padding */
@@ -1713,7 +1713,7 @@ void semantic_analysis::member_declaring_fields(
     const entity &x = entity_table[c];
     for (entity_index member : members_of(x)) {
         const entity &m = entity_table[member];
-        if (m.kind == entity_kind::variable && m.nonstatic_member &&
+        if (m.kind == entity::Kind::variable && m.nonstatic_member &&
             !m.base_subobject)
             out.append(member);
     }
@@ -2071,7 +2071,7 @@ bool semantic_analysis::destroyed_by_callee(qualified_type t) const
 {
     const struct type &r = type_table[t.unqualified()];
     return r.kind == type::Kind::class_type &&
-           entity_table[r.entity].kind == entity_kind::class_type &&
+           entity_table[r.entity].kind == entity::Kind::class_type &&
            destroys(r.entity) && passes_in_registers(r.entity);
 }
 
@@ -2194,7 +2194,7 @@ bool semantic_analysis::relocatable_type(qualified_type t, bool cpp26,
     }
     for (entity_index member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
-        if (m.kind != entity_kind::variable || !m.nonstatic_member ||
+        if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
         qualified_type f = m.type;

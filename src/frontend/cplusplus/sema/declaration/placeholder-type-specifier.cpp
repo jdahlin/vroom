@@ -225,16 +225,16 @@ bool semantic_analysis::other_function_of_placeholder(entity_index prior,
                                                       qualified_type type) const
 {
     const entity &first = entity_table[prior];
-    if (first.kind == entity_kind::function) {
+    if (first.kind == entity::Kind::function) {
         for (entity_index overload : overloads_of(prior))
-            if (entity_table[overload].kind != entity_kind::function ||
+            if (entity_table[overload].kind != entity::Kind::function ||
                 same_parameters(type_table,
                                 entity_table[overload].type.unqualified(),
                                 type.unqualified()))
                 return false;
         return true;
     }
-    if (first.kind == entity_kind::none && first.held_by_template &&
+    if (first.kind == entity::Kind::none && first.held_by_template &&
         first.enclosing == scope) {
         for (const template_name_function &x : template_name_functions)
             if (x.name == prior &&
@@ -267,13 +267,13 @@ bool semantic_analysis::other_function_of_placeholder(entity_index prior,
  */
 analysis_result semantic_analysis::placeholder_declaration(
     SyntaxRef declaration, const declarator_meaning &m, qualified_type type,
-    entity_kind kind, bool placeholder, bool initialized)
+    entity::Kind kind, bool placeholder, bool initialized)
 {
     /* [dcl.spec.auto]/7: "If the init-declarator-list contains more than
        one init-declarator, they shall all form declarations of
        variables."  (CWG1265: a declarator with a trailing-return-type, a
        function's, in such a list is so ill-formed) */
-    if (placeholder_group && kind == entity_kind::function)
+    if (placeholder_group && kind == entity::Kind::function)
         return ill_formed_at_token(m.id,
                                    "if the init-declarator-list contains more "
                                    "than one init-declarator, they shall all "
@@ -286,7 +286,7 @@ analysis_result semantic_analysis::placeholder_declaration(
     if (placeholder && contains_placeholder(type, decltype_auto) &&
         decltype_auto) {
         qualified_type t = type;
-        if (kind == entity_kind::function)
+        if (kind == entity::Kind::function)
             t = type_table[type.unqualified()].operand;
         if (type_table[t.unqualified()].kind != type::Kind::placeholder ||
             t.cv())
@@ -297,12 +297,12 @@ analysis_result semantic_analysis::placeholder_declaration(
                                        "dcl.type.auto.deduct");
     }
     /* N3638 (C++14): a function's deduced return type */
-    if (placeholder && kind == entity_kind::function &&
+    if (placeholder && kind == entity::Kind::function &&
         !tokens.files.behavior.has(language_feature::return_type_deduction))
         return not_supported_because(declaration, "dcl.spec.auto",
                                      "a deduced return type before C++14");
     if (placeholder &&
-        (kind == entity_kind::typedef_name || m.qualifier ||
+        (kind == entity::Kind::typedef_name || m.qualifier ||
          m.qualified_namespace ||
          /* (a member function template's: its name is the
                            template's, held by the class,
@@ -320,7 +320,7 @@ analysis_result semantic_analysis::placeholder_declaration(
         return analysis_result::well_formed;
     /* [temp.expl.spec], [temp.spec.partial]: a variable template's
        specialization declares its template-id, not the name again */
-    if (m.template_id && kind == entity_kind::variable)
+    if (m.template_id && kind == entity::Kind::variable)
         return analysis_result::well_formed;
     entity_index scope = current_scope;
     if (m.qualifier)
@@ -330,7 +330,7 @@ analysis_result semantic_analysis::placeholder_declaration(
     entity_index prior = entity_table.find(scope, tokens.identifier(m.id));
     if (!placeholder) {
         for (entity_index f : overloads_of(prior)) {
-            if (entity_table[f].kind != entity_kind::function ||
+            if (entity_table[f].kind != entity::Kind::function ||
                 !entity_table[f].placeholder_return)
                 continue;
             /* /13: "Redeclarations ... of a function ... with a declared
@@ -340,13 +340,13 @@ analysis_result semantic_analysis::placeholder_declaration(
             /* (another parameter-type-list: an overload, not a
                redeclaration: LLVM's m_Value(Value *&) beside auto
                m_Value()) */
-            if (kind == entity_kind::function &&
+            if (kind == entity::Kind::function &&
                 !same_parameters(type_table, entity_table[f].type.unqualified(),
                                  type.unqualified()) &&
                 !depends_on_template_parameter(type) &&
                 !depends_on_template_parameter(entity_table[f].type))
                 continue;
-            if (kind == entity_kind::function &&
+            if (kind == entity::Kind::function &&
                 same_parameters(type_table, entity_table[f].type.unqualified(),
                                 type.unqualified()))
                 return ill_formed_at_token(
@@ -364,11 +364,11 @@ analysis_result semantic_analysis::placeholder_declaration(
     }
     /* /13: a redeclaration of a function whose declared return type uses
        a placeholder "shall also use that placeholder" */
-    if (prior && kind == entity_kind::function &&
-        entity_table[prior].kind == entity_kind::function) {
+    if (prior && kind == entity::Kind::function &&
+        entity_table[prior].kind == entity::Kind::function) {
         for (entity_index f : overloads_of(prior)) {
             const entity &x = entity_table[f];
-            if (x.kind != entity_kind::function || !x.placeholder_return ||
+            if (x.kind != entity::Kind::function || !x.placeholder_return ||
                 !same_parameters(type_table, x.type.unqualified(),
                                  type.unqualified()))
                 continue;
@@ -385,12 +385,12 @@ analysis_result semantic_analysis::placeholder_declaration(
             return analysis_result::well_formed;
         }
     }
-    if (prior && (kind != entity_kind::function ||
+    if (prior && (kind != entity::Kind::function ||
                   !other_function_of_placeholder(prior, scope, type)))
         return not_supported_because(
             declaration, "dcl.spec.auto",
             "a placeholder redeclaration of an earlier name");
-    if (kind == entity_kind::variable && !initialized)
+    if (kind == entity::Kind::variable && !initialized)
         return ill_formed_at_token(m.id,
                                    "the decl-specifier-seq shall be followed "
                                    "by one or more declarators, each of which "
@@ -420,7 +420,7 @@ analysis_result semantic_analysis::redeclared_placeholder_variable(
     if (!m.qualifier && !m.qualified_namespace) {
         entity_index prior =
             entity_table.find(current_scope, tokens.identifier(m.id));
-        if (!prior || entity_table[prior].kind != entity_kind::variable)
+        if (!prior || entity_table[prior].kind != entity::Kind::variable)
             return analysis_result::well_formed;
     }
     SyntaxElement clause;
@@ -482,7 +482,8 @@ analysis_result semantic_analysis::deduce_placeholder(
         return placeholder_constraint(at, named_concept, replacement);
     }
     if (!invented_parameter) {
-        invented_parameter = entity_table.make(entity_kind::typedef_name, 0, 0);
+        invented_parameter =
+            entity_table.make(entity::Kind::typedef_name, 0, 0);
         entity_table[invented_parameter].type = qualified_type::make(
             type_table.of_entity(type::Kind::template_parameter,
                                  invented_parameter),
@@ -786,7 +787,7 @@ semantic_analysis::deduce_initializer_list(SyntaxElement braced, entity_index e,
     VTRY(made, instantiate_class(current_declaration, list_template, &argument,
                                  1, c));
     require_complete(c);
-    if (entity_table[c].kind != entity_kind::class_type ||
+    if (entity_table[c].kind != entity::Kind::class_type ||
         !entity_table[c].details().size)
         return analysis_result::well_formed;
     qualified_type replacement =
@@ -924,7 +925,7 @@ analysis_result semantic_analysis::deduce_return(
 bool semantic_analysis::deduce_member_body_now(entity_index e)
 {
     const entity &x = entity_table[e];
-    if (x.kind != entity_kind::function)
+    if (x.kind != entity::Kind::function)
         return false;
     /* the name that needs the type may be one a call is choosing: the
        body's own calls do not replace that */
@@ -1026,7 +1027,7 @@ bool semantic_analysis::deduce_member_body_now(entity_index e)
 analysis_result semantic_analysis::undeduced_use(token_index t, entity_index e)
 {
     const entity &x = entity_table[e];
-    if (x.kind == entity_kind::function &&
+    if (x.kind == entity::Kind::function &&
         !(function_state.active && function_state.function == e)) {
         if (deduce_member_body_now(e))
             return analysis_result::well_formed;
@@ -1052,14 +1053,14 @@ analysis_result semantic_analysis::undeduced_use(token_index t, entity_index e)
     }
     const entity &x2 = entity_table[e];
     bool undeduced = false;
-    if (x2.kind == entity_kind::variable)
+    if (x2.kind == entity::Kind::variable)
         undeduced = e == deducing_variable;
-    else if (x2.kind == entity_kind::function)
+    else if (x2.kind == entity::Kind::function)
         undeduced = !x2.defined ||
                     (function_state.active && function_state.function == e);
     /* a body whose analysis did not finish may well have deduced it: the
        refusal is its own, not [dcl.spec.auto]/11's */
-    if (undeduced && x2.kind == entity_kind::function &&
+    if (undeduced && x2.kind == entity::Kind::function &&
         x2.details().unsupported_body &&
         !(function_state.active && function_state.function == e))
         return not_supported_caused_by(
@@ -1069,12 +1070,12 @@ analysis_result semantic_analysis::undeduced_use(token_index t, entity_index e)
             body_failures[x2.details().unsupported_body - 1]);
     if (!undeduced) {
         const entity &after = entity_table[e];
-        if (after.kind == entity_kind::variable)
+        if (after.kind == entity::Kind::variable)
             return not_supported_because(
                 current_declaration, "dcl.spec.auto",
                 "a variable whose placeholder type is not deduced "
                 "(its initializer was not analysed)");
-        if (after.kind == entity_kind::function && after.instantiation) {
+        if (after.kind == entity::Kind::function && after.instantiation) {
             if (after.details().unsupported_body)
                 return not_supported_caused_by(
                     current_declaration, "dcl.spec.auto",
@@ -1086,7 +1087,7 @@ analysis_result semantic_analysis::undeduced_use(token_index t, entity_index e)
                 "a function template's specialization whose placeholder "
                 "type is not deduced");
         }
-        if (after.kind == entity_kind::function)
+        if (after.kind == entity::Kind::function)
             return not_supported_because(
                 current_declaration, "dcl.spec.auto",
                 "a defined function whose placeholder type is not deduced "
@@ -1121,10 +1122,10 @@ semantic_analysis::declarator_member_class(SyntaxRef declaration,
     entity_index c = qualifier;
     if (!c)
         c = current_scope;
-    while (c && entity_table[c].kind != entity_kind::class_type &&
+    while (c && entity_table[c].kind != entity::Kind::class_type &&
            !is_namespace(c))
         c = entity_table[c].enclosing;
-    if (!c || entity_table[c].kind != entity_kind::class_type)
+    if (!c || entity_table[c].kind != entity::Kind::class_type)
         return 0;
     /* [expr.prim.this]/2: not of a static member function */
     if (declares_with(declaration, standard_keyword::static_) ||

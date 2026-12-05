@@ -1,6 +1,6 @@
 /*
  * mangling/expressions-dependent-value.cpp: [abi:expressions] of a value-dependent template argument the analysis
- * kept by its form (entity_kind::dependent_value, dependent_value_form) (doc/PLAN-mangling.md).
+ * kept by its form (entity::Kind::dependent_value, dependent_value_form) (doc/PLAN-mangling.md).
  */
 #include "mangling-internal.h"
 

@@ -203,7 +203,7 @@ analysis_result semantic_analysis::pointer_operator(SyntaxRef op,
             VTRY_VALUE(scope, nested_name_specifier(c, true, true));
             if (!scope.global && !scope.dependent &&
                 (is_namespace(scope.entity) ||
-                 entity_table[scope.entity].kind == entity_kind::enumeration))
+                 entity_table[scope.entity].kind == entity::Kind::enumeration))
                 return ill_formed(op,
                                   "the nested-name-specifier of a pointer to "
                                   "member declarator shall denote a class",
@@ -215,7 +215,7 @@ analysis_result semantic_analysis::pointer_operator(SyntaxRef op,
                 continue;
             }
             if (scope.global ||
-                entity_table[scope.entity].kind != entity_kind::class_type)
+                entity_table[scope.entity].kind != entity::Kind::class_type)
                 return not_supported_because(op, "dcl.mptr",
                                              "a pointer to member of the "
                                              "global namespace or a non-class");
@@ -311,7 +311,7 @@ entity_index semantic_analysis::value_parameter_named(SyntaxElement e)
     entity_index named = x.entity;
     if (!named)
         named = x.unknown_entity;
-    if (named && entity_table[named].kind == entity_kind::none &&
+    if (named && entity_table[named].kind == entity::Kind::none &&
         entity_table[named].template_record &&
         !entity_table[named].held_by_template)
         return named;
@@ -886,7 +886,7 @@ void semantic_analysis::hold_enum_name(SyntaxRef declaration)
                 uint32_t name = tokens.identifier(c.token());
                 entity_index found = entity_table.find(current_scope, name);
                 if (!found) {
-                    entity_index e = entity_table.make(entity_kind::none, name,
+                    entity_index e = entity_table.make(entity::Kind::none, name,
                                                        current_scope);
                     entity_table.bind(current_scope, name, e);
                     note_held(e);
@@ -1357,7 +1357,7 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
                            syntax_kind::unnamed_namespace_definition,
                            syntax_kind::nested_namespace_definition);
         if (found && defines_namespace &&
-            entity_table[found].kind == entity_kind::namespace_entity &&
+            entity_table[found].kind == entity::Kind::namespace_entity &&
             entity_table[found].name == name &&
             entity_table[found].enclosing == current_scope) {
             /* a namespace-definition that was not analysed: the
@@ -1368,17 +1368,17 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
         }
         if (found &&
             (entity_table.bound_by_using(current_scope, name) ||
-             entity_table[found].kind == entity_kind::namespace_entity)) {
+             entity_table[found].kind == entity::Kind::namespace_entity)) {
             /* the name of another scope's entity, brought here by a
                using-declaration: here it is not known from now on */
             entity_index e =
-                entity_table.make(entity_kind::none, name, current_scope);
+                entity_table.make(entity::Kind::none, name, current_scope);
             entity_table.bind(current_scope, name, e);
             continue;
         }
         if (found &&
-            (entity_table[found].kind == entity_kind::class_type ||
-             entity_table[found].kind == entity_kind::enumeration) &&
+            (entity_table[found].kind == entity::Kind::class_type ||
+             entity_table[found].kind == entity::Kind::enumeration) &&
             declared_by(found, declaration)) {
             /* a declarator-id never names the class or enumeration its
                declaration's specifier defines (typedef struct S {...} S
@@ -1387,7 +1387,7 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
                elaborated-type-specifier would find, behind it
                ([basic.scope.hiding]/2) */
             entity_index e =
-                entity_table.make(entity_kind::none, name, current_scope);
+                entity_table.make(entity::Kind::none, name, current_scope);
             entity_table[e].held_by_template = by_template;
             note_held(e);
             entity_table[e].set(&entity_details::hidden_type, found);
@@ -1400,8 +1400,8 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
                what the name denotes is not known from here on */
             if (!declared_by(found, declaration) &&
                 !(hold_ill_formed &&
-                  entity_table[found].kind == entity_kind::function)) {
-                entity_table[found].kind = entity_kind::none;
+                  entity_table[found].kind == entity::Kind::function)) {
+                entity_table[found].kind = entity::Kind::none;
                 if (by_template)
                     entity_table[found].held_by_template = true;
                 note_held(found);
@@ -1415,7 +1415,7 @@ void semantic_analysis::hold_names(SyntaxRef declaration)
             continue;
         }
         entity_index e =
-            entity_table.make(entity_kind::none, name, current_scope);
+            entity_table.make(entity::Kind::none, name, current_scope);
         entity_table[e].held_by_template = by_template;
         note_held(e);
         entity_table.bind(current_scope, name, e);
@@ -1482,7 +1482,7 @@ analysis_result semantic_analysis::declarator_qualifier(SyntaxRef nested,
     }
     require_complete(scope.entity);
     const entity &c = entity_table[scope.entity];
-    if (c.kind != entity_kind::class_type || !c.details().size)
+    if (c.kind != entity::Kind::class_type || !c.details().size)
         return not_supported_because(
             nested, "basic.lookup.qual",
             "a declarator qualified by an incomplete or non-class type");
@@ -1787,7 +1787,7 @@ analysis_result semantic_analysis::declarator(SyntaxRef declaration,
             current_scope = scope_before;
         else if (m.qualifier)
             current_scope = m.qualifier;
-        else if (entity_table[scope_before].kind == entity_kind::block_scope &&
+        else if (entity_table[scope_before].kind == entity::Kind::block_scope &&
                  entity_table[scope_before].enclosing == m.namespace_qualifier)
             /* (a friend template's: its template-parameters' scope) */
             current_scope = scope_before;

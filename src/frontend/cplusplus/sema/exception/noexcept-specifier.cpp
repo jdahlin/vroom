@@ -133,7 +133,7 @@ analysis_result semantic_analysis::member_noexcept_specifiers(entity_index c)
     analysis_result result = analysis_result::well_formed;
     owned_array<pending_noexcept> kept;
     if (defining_class && defining_class != c &&
-        entity_table[defining_class].kind == entity_kind::class_type &&
+        entity_table[defining_class].kind == entity::Kind::class_type &&
         entity_table[c].enclosing == defining_class)
         return result;
     for (const pending_noexcept &p : pending_noexcepts) {
@@ -349,11 +349,11 @@ bool semantic_analysis::noexcept_names_later_member(SyntaxRef n)
         uint32_t d = entity_table[found.entity].first_declaration;
         /* a type alias declared before: no later member of the name
            can overload it ([class.mem]/6 sees the same alias) */
-        entity_kind kind = entity_table[found.entity].kind;
+        entity::Kind kind = entity_table[found.entity].kind;
         /* ... nor can a data member declared before */
         if (d &&
-            (kind == entity_kind::typedef_name ||
-             kind == entity_kind::variable) &&
+            (kind == entity::Kind::typedef_name ||
+             kind == entity::Kind::variable) &&
             entity_table.declaration(d).node.first_token() < first)
             continue;
         if (d &&
@@ -436,7 +436,7 @@ void semantic_analysis::open_parameter_scope(
             name = tokens.identifier(parameter.id);
         if (!name)
             continue;
-        entity_index e = entity_table.make(entity_kind::variable, name, scope);
+        entity_index e = entity_table.make(entity::Kind::variable, name, scope);
         entity_table[e].type = parameter.type;
         entity_table[e].automatic = true;
         if (parameter.pack_name) {

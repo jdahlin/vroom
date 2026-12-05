@@ -316,7 +316,7 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
     if (!data_only && records[e] && !deferred_class[e])
         return records[e];
     const entity &x = analysis.entity_table[e];
-    if (x.kind != entity_kind::class_type) {
+    if (x.kind != entity::Kind::class_type) {
         fail("a class whose definition was not analysed", at);
         return cc::ast_builder_type_basic(cc::AST_TYPE_INT);
     }
@@ -598,7 +598,7 @@ cc::ast_qualified_type c_lowering::pointee_type(qualified_type t,
     const struct type &r = record(t);
     if (!classes_in_progress || r.kind != type::Kind::class_type ||
         records[r.entity] ||
-        analysis.entity_table[r.entity].kind != entity_kind::class_type ||
+        analysis.entity_table[r.entity].kind != entity::Kind::class_type ||
         !analysis.entity_table[r.entity].details().size)
         return type(t, at);
     cc::ast_qualified_type made = class_tag(r.entity);
@@ -618,7 +618,7 @@ bool c_lowering::passed_indirectly(qualified_type t) const
 {
     const struct type &r = record(t);
     return r.kind == type::Kind::class_type &&
-           analysis.entity_table[r.entity].kind == entity_kind::class_type &&
+           analysis.entity_table[r.entity].kind == entity::Kind::class_type &&
            !analysis.passes_in_registers(r.entity);
 }
 
@@ -632,7 +632,7 @@ bool c_lowering::nontrivial_object(qualified_type t) const
         return true;
     const struct type &r = record(t);
     return r.kind == type::Kind::class_type &&
-           analysis.entity_table[r.entity].kind == entity_kind::class_type &&
+           analysis.entity_table[r.entity].kind == entity::Kind::class_type &&
            !analysis.trivial_class(r.entity);
 }
 
@@ -645,7 +645,7 @@ bool c_lowering::result_in_memory(qualified_type t) const
         return true;
     const struct type &r = record(t);
     return r.kind == type::Kind::class_type &&
-           analysis.entity_table[r.entity].kind == entity_kind::class_type &&
+           analysis.entity_table[r.entity].kind == entity::Kind::class_type &&
            analysis.entity_table[r.entity].details().size > 16 &&
            holds_address(r.entity);
 }
@@ -671,7 +671,7 @@ bool c_lowering::holds_address(entity_index c_) const
             r.kind == type::Kind::rvalue_reference)
             return true;
         if (r.kind == type::Kind::class_type &&
-            analysis.entity_table[r.entity].kind == entity_kind::class_type &&
+            analysis.entity_table[r.entity].kind == entity::Kind::class_type &&
             holds_address(r.entity))
             return true;
     }
@@ -684,7 +684,7 @@ void c_lowering::refuse_dropped_trivial_abi(qualified_type t, token_index at)
 {
     const struct type &r = record(t);
     if (r.kind == type::Kind::class_type &&
-        analysis.entity_table[r.entity].kind == entity_kind::class_type &&
+        analysis.entity_table[r.entity].kind == entity::Kind::class_type &&
         analysis.passes_by_dropped_trivial_abi(r.entity))
         fail("passing or returning a specialization that trivial_abi is "
              "dropped from for a base or member passed by address",
@@ -706,9 +706,9 @@ cc::ast_qualified_type c_lowering::parameter_type(qualified_type t,
 bool c_lowering::indirect_parameter(entity_index e) const
 {
     const entity &x = analysis.entity_table[e];
-    return x.kind == entity_kind::variable && x.enclosing &&
+    return x.kind == entity::Kind::variable && x.enclosing &&
            analysis.entity_table[x.enclosing].kind ==
-               entity_kind::block_scope &&
+               entity::Kind::block_scope &&
            analysis.entity_table[x.enclosing].parameter_scope &&
            passed_indirectly(x.type);
 }
@@ -718,7 +718,7 @@ cc::ast_qualified_type c_lowering::entity_type(entity_index e, token_index at)
     const entity &x = analysis.entity_table[e];
     if (indirect_parameter(e))
         return parameter_type(x.type, at);
-    if (x.kind != entity_kind::function || !x.nonstatic_member)
+    if (x.kind != entity::Kind::function || !x.nonstatic_member)
         return type(x.type, at);
     qualified_type object = qualified_type::make(
         analysis.entity_table[x.enclosing].type.unqualified(),

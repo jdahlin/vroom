@@ -119,7 +119,7 @@ constness semantic_analysis::implicit_default_constexpr(entity_index c) const
     bool union_initialized = false;
     for (entity_index member : members_of(x)) {
         const entity &m = entity_table[member];
-        if (m.kind != entity_kind::variable || !m.nonstatic_member ||
+        if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
         if (m.details().default_initializer) {

@@ -535,7 +535,7 @@ semantic_analysis::three_way_comparison(SyntaxRef n, expression_meaning &left,
         category = found.entity;
     }
     require_complete(category);
-    if (!category || entity_table[category].kind != entity_kind::class_type ||
+    if (!category || entity_table[category].kind != entity::Kind::class_type ||
         !entity_table[category].details().size)
         return ill_formed(n,
                           "the header <compare> shall be included before a "
@@ -739,7 +739,7 @@ analysis_result semantic_analysis::builtin_binary(SyntaxRef n, token_index at,
         const struct type &p =
             type_table[type_table[x.type.unqualified()].operand.unqualified()];
         return p.kind == type::Kind::class_type &&
-               entity_table[p.entity].kind == entity_kind::class_type &&
+               entity_table[p.entity].kind == entity::Kind::class_type &&
                !entity_table[p.entity].details().size;
     };
     const char *rule = "one operand shall be a pointer to a "

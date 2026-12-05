@@ -306,54 +306,6 @@ class types
    missing for it: an error in it, or the parser kept it as tokens */
 enum class held_cause : uint8_t { refused, ill_formed, not_parsed };
 
-enum class entity_kind : uint8_t {
-    none,
-    variable, /* an object or a reference: [basic.pre]/6 */
-    structured_binding,
-    function,
-    enumerator,
-    class_type,
-    enumeration,
-    typedef_name, /* [dcl.typedef]: no entity of its own in the standard's
-                     list, but a declared name with a type */
-    template_entity,
-    template_specialization,
-    namespace_entity,
-    pack,
-    /* not an entity: [temp.res]/3's typename-specifier with a dependent
-       nested-name-specifier, typename Q::name, a member of a type not
-       known until instantiation; its type is a type::Kind::dependent of
-       it, value the qualifier Q (a type_index), name the identifier */
-    dependent_member,
-    /* not an entity: [ext:clang_type_traits] a clang-type-transformation
-       of a dependent type, __remove_cv(T); its type is a
-       type::Kind::dependent of it, value the operand (cv << 32 | its
-       type_index), name the keyword's identifier */
-    type_transformation,
-    /* not an entity: [temp.dep.constexpr] a value-dependent template
-       argument other than a parameter's name (is_integral<T>::value), in
-       a template's own declaration; the template_argument's
-       template_entity, its value no parameter's position (UINT32_MAX).
-       An instantiation analyses the argument again with its arguments.
-       What mangling knows of it is its value, a dependent_value_form and
-       what goes with it (below); value 0: an entity of its own, of no
-       form.  An operator's operands are entities of this kind too
-       (template-argument.cpp, dependent_value_entity). */
-    dependent_value,
-    /* not an entity: a dependent type in a template's own declaration
-       known only by how it is written: [temp.dep.type]/10.3
-       decltype(expression) of a type-dependent expression, a builtin
-       template's dependent template-id; its type is a type::Kind::dependent
-       of it, value the syntax node, one for nodes of the same tokens
-       ([temp.over.link]/5: equivalent expressions).  An instantiation
-       analyses it again */
-    dependent_written,
-    /* not an entity: a block scope or a function parameter scope
-       ([basic.scope.block], [basic.scope.param]), the scope the names
-       declared in it are bound in */
-    block_scope,
-};
-
 class semantic_analysis;
 namespace sema
 {
@@ -362,37 +314,8 @@ struct PriorDeclaration;
 } // namespace sema
 
 /*
- * An entity_index known to be an entity of kind K: the index of an
- * enumeration is an EnumIndex, which a function that needs an enumeration
- * takes.  Only semantic_analysis::as_enumeration (a check of the entity's
- * kind) makes one, so a function taking an EnumIndex checks nothing.
- */
-template <entity_kind K> class EntityIndexOf
-{
-  public:
-    EntityIndexOf() = default;
-    entity_index index() const
-    {
-        return value;
-    }
-    explicit operator bool() const
-    {
-        return static_cast<bool>(value);
-    }
-    friend bool operator==(EntityIndexOf, EntityIndexOf) = default;
-
-  private:
-    friend class semantic_analysis;
-    friend class sema::Enum;
-    explicit EntityIndexOf(entity_index checked) : value(checked)
-    {
-    }
-    entity_index value{};
-};
-
-/*
  * What [abi:mangle.template-arg] spells of a value-dependent argument
- * (entity_kind::dependent_value), in the entity's value: the form in the
+ * (entity::Kind::dependent_value), in the entity's value: the form in the
  * low byte (dependent_value_negated set in it for one written with !), the
  * number of namespaces written before a qualifier in bits 8-15
  * (dependent_value_namespaces), dependent_value_alias, and an identifier plus
@@ -1051,6 +974,54 @@ class entity_details_pointer
 };
 
 struct entity {
+    enum class Kind : uint8_t {
+        none,
+        variable, /* an object or a reference: [basic.pre]/6 */
+        structured_binding,
+        function,
+        enumerator,
+        class_type,
+        enumeration,
+        typedef_name, /* [dcl.typedef]: no entity of its own in the standard's
+                         list, but a declared name with a type */
+        template_entity,
+        template_specialization,
+        namespace_entity,
+        pack,
+        /* not an entity: [temp.res]/3's typename-specifier with a dependent
+           nested-name-specifier, typename Q::name, a member of a type not
+           known until instantiation; its type is a type::Kind::dependent of
+           it, value the qualifier Q (a type_index), name the identifier */
+        dependent_member,
+        /* not an entity: [ext:clang_type_traits] a clang-type-transformation
+           of a dependent type, __remove_cv(T); its type is a
+           type::Kind::dependent of it, value the operand (cv << 32 | its
+           type_index), name the keyword's identifier */
+        type_transformation,
+        /* not an entity: [temp.dep.constexpr] a value-dependent template
+           argument other than a parameter's name (is_integral<T>::value), in
+           a template's own declaration; the template_argument's
+           template_entity, its value no parameter's position (UINT32_MAX).
+           An instantiation analyses the argument again with its arguments.
+           What mangling knows of it is its value, a dependent_value_form and
+           what goes with it (below); value 0: an entity of its own, of no
+           form.  An operator's operands are entities of this kind too
+           (template-argument.cpp, dependent_value_entity). */
+        dependent_value,
+        /* not an entity: a dependent type in a template's own declaration
+           known only by how it is written: [temp.dep.type]/10.3
+           decltype(expression) of a type-dependent expression, a builtin
+           template's dependent template-id; its type is a type::Kind::dependent
+           of it, value the syntax node, one for nodes of the same tokens
+           ([temp.over.link]/5: equivalent expressions).  An instantiation
+           analyses it again */
+        dependent_written,
+        /* not an entity: a block scope or a function parameter scope
+           ([basic.scope.block], [basic.scope.param]), the scope the names
+           declared in it are bound in */
+        block_scope,
+    };
+
     uint64_t value = 0;
     /* [except.spec]/1: the function's exception specification, compared
        by redeclarations ([except.spec]/4) */
@@ -1115,7 +1086,7 @@ struct entity {
        function_template record (semantic_analysis::function_templates)
        plus one */
     template_ref template_record;
-    entity_kind kind = entity_kind::none;
+    Kind kind = Kind::none;
     linkage linkage_of_name = linkage::none;
     /* [expr.const]/4: a variable usable in constant expressions: whether
        it is (constant, with its value as expression_meaning keeps one),
@@ -1401,6 +1372,35 @@ struct entity {
     bool placeholder_return : 1 = false;
 };
 
+/*
+ * An entity_index known to be an entity of kind K: the index of an
+ * enumeration is an EnumIndex, which a function that needs an enumeration
+ * takes.  Only semantic_analysis::as_enumeration (a check of the entity's
+ * kind) makes one, so a function taking an EnumIndex checks nothing.
+ */
+template <entity::Kind K> class EntityIndexOf
+{
+  public:
+    EntityIndexOf() = default;
+    entity_index index() const
+    {
+        return value;
+    }
+    explicit operator bool() const
+    {
+        return static_cast<bool>(value);
+    }
+    friend bool operator==(EntityIndexOf, EntityIndexOf) = default;
+
+  private:
+    friend class semantic_analysis;
+    friend class sema::Enum;
+    explicit EntityIndexOf(entity_index checked) : value(checked)
+    {
+    }
+    entity_index value{};
+};
+
 /* its copies share their details (entity_details_pointer); its bytes move */
 template <> inline constexpr bool relocatable_record<entity> = true;
 
@@ -1474,7 +1474,7 @@ class entities
     entities(const entities &) = delete;
     entities &operator=(const entities &) = delete;
 
-    entity_index make(entity_kind kind, uint32_t name, entity_index enclosing);
+    entity_index make(entity::Kind kind, uint32_t name, entity_index enclosing);
     /* the entity a name bound in a scope refers to, 0 if none: what a
        declaration in the scope finds of an earlier one
        ([basic.scope.declarative]/4).  A name is bound where its entity is
@@ -1485,7 +1485,7 @@ class entities
        ([basic.link]/7), an unscoped enumerator in its enumeration
        ([dcl.enum]/11) */
     entity_index find(entity_index scope, uint32_t name) const;
-    entity_index find_c_linkage(uint32_t name, entity_kind kind) const;
+    entity_index find_c_linkage(uint32_t name, entity::Kind kind) const;
     /* e has C language linkage: the one way to say so, as find_c_linkage
        looks only among those */
     void give_c_linkage(entity_index e);
@@ -1849,7 +1849,7 @@ struct declared_name {
     SyntaxRef outermost = 0;
     entity_index entity = 0;
     token_index id = 0;
-    entity_kind kind = entity_kind::none;
+    entity::Kind kind = entity::Kind::none;
     qualified_type type;
     /* whether a claim can be placed just after the declaration: not for a
        declaration in a condition or init-statement */
@@ -2706,7 +2706,7 @@ class semantic_analysis
     }
     bool is_class_entity(entity_index k) const
     {
-        return k && entity_table[k].kind == entity_kind::class_type;
+        return k && entity_table[k].kind == entity::Kind::class_type;
     }
     /* whether t, cv-qualified or not, is a class type or a union */
     bool is_class_type(qualified_type t) const
@@ -3419,7 +3419,7 @@ class semantic_analysis
     entity_index make_held_name(uint32_t name, entity_index scope);
     bool declared_by(entity_index e, SyntaxRef node) const;
     analysis_result declare_local(SyntaxRef declaration, token_index id,
-                                  entity_kind kind, qualified_type type,
+                                  entity::Kind kind, qualified_type type,
                                   const specified &s,
                                   entity_index &declared_entity);
     /* [basic.lookup.unqual]/1: the entity an unqualified name finds from
@@ -3666,7 +3666,7 @@ class semantic_analysis
        namespace it declares */
     analysis_result
     declare_in_block_with_linkage(SyntaxRef declaration, token_index id,
-                                  entity_kind kind, qualified_type type,
+                                  entity::Kind kind, qualified_type type,
                                   const specified &s, bool initialized,
                                   entity_index &declared_entity);
     /* [basic.link]/7: the functions and variables declared only in
@@ -3891,7 +3891,7 @@ class semantic_analysis
                         test(friends[r - 1].granting))
                         return true;
         const entity &x = entity_table[e];
-        if (x.kind == entity_kind::class_type)
+        if (x.kind == entity::Kind::class_type)
             for (uint32_t r = friends_by_name.first(x.name); r;
                  r = friends_by_name.after(r))
                 if (friend_names(friends[r - 1], e) &&
@@ -4040,7 +4040,7 @@ class semantic_analysis
     analysis_result missing_member(token_index t, entity_index scope);
     /* a dependent type of kind, one per name and value in list */
     type_index dependent_type(owned_array<entity_index> &list,
-                              record_chains &by_operand, entity_kind kind,
+                              record_chains &by_operand, entity::Kind kind,
                               uint32_t name, uint64_t value);
     /* the type typename Q::name for a dependent Q, one per Q and name */
     type_index dependent_member_type(type_index qualifier, uint32_t name);
@@ -4350,7 +4350,7 @@ class semantic_analysis
        which the declaration n of the function f gives it (specialization:
        f a function template's specialization, its template's) */
     analysis_result default_arguments(SyntaxRef n, entity_index f,
-                                      entity_kind kind,
+                                      entity::Kind kind,
                                       bool specialization = false);
     /* the member functions of the classes being defined whose default
        arguments wait for the class to be complete ([class.mem]/6): their
@@ -4515,7 +4515,7 @@ class semantic_analysis
     analysis_result placeholder_declaration(SyntaxRef declaration,
                                             const declarator_meaning &m,
                                             qualified_type type,
-                                            entity_kind kind, bool placeholder,
+                                            entity::Kind kind, bool placeholder,
                                             bool initialized);
     /* [dcl.spec.auto]/13: a variable declared with a placeholder that
        redeclares an earlier variable (or defines one by a qualified name):
@@ -4709,7 +4709,7 @@ class semantic_analysis
     /* [basic.link], [basic.scope.declarative]: the name of a declarator
        declared at global namespace scope, or redeclared; the entity */
     analysis_result declare(SyntaxRef declaration, token_index id,
-                            entity_kind kind, qualified_type type,
+                            entity::Kind kind, qualified_type type,
                             const specified &s,
                             exception_specification exceptions, bool definition,
                             bool initialized, entity_index &declared_entity);
@@ -7518,7 +7518,7 @@ class semantic_analysis
     entity_index using_hidden_type_of(entity_index scope, uint32_t name) const;
     analysis_result using_function_conflict(token_index id, entity_index prior,
                                             entity_index scope,
-                                            entity_kind kind,
+                                            entity::Kind kind,
                                             qualified_type type);
     /* [basic.lookup.argdep]/3.2: the blocks (scope) that declare a function
        of a name (name, hidden unused) by a block-scope function declaration:
@@ -8222,7 +8222,7 @@ class semantic_analysis
     uint32_t own_type_parameter_position(qualified_type t, entity_index scope,
                                          uint32_t first) const;
     bool address_parameter_type(qualified_type t) const;
-    entity_kind value_argument_entity_kind(qualified_type t) const;
+    entity::Kind value_argument_entity_kind(qualified_type t) const;
     analysis_result member_pointer_argument(SyntaxRef at, qualified_type to,
                                             SyntaxElement written,
                                             template_argument &out);
@@ -8781,7 +8781,7 @@ class semantic_analysis
        looked up yet */
     mutable owned_array<uint32_t> template_parameter_position;
     bool names_template_parameter_pack(qualified_type t) const;
-    /* [temp.variadic]/1: an instantiation's packs (entity_kind::pack, the
+    /* [temp.variadic]/1: an instantiation's packs (entity::Kind::pack, the
        elements pack_elements[value .. + member_count)), and the element
        their names denote while a pack expansion's pattern is analysed
        for it (expanding) */
@@ -9245,7 +9245,7 @@ class semantic_analysis
         for (const using_directive_record &u : using_directives)
             if (u.scope == ns && u.nominated != ns &&
                 entity_table[u.nominated].kind ==
-                    entity_kind::namespace_entity &&
+                    entity::Kind::namespace_entity &&
                 (!entity_table[u.nominated].name ||
                  entity_table[u.nominated].inline_))
                 if (entity_index e = namespace_member(u.nominated, name))
@@ -9515,7 +9515,7 @@ class semantic_analysis
                               bool &negative, uint32_t &parameter,
                               uint32_t element = 0) const;
     /* whether the argument is a value-dependent expression
-       (entity_kind::dependent_value), which is not mangled yet */
+       (entity::Kind::dependent_value), which is not mangled yet */
     bool signed_literal(qualified_type t) const;
     /* function f's parameter i's default argument as written, when it is a
        literal (= 0, = false, the pointer literal) or a negated one (= -1): its
@@ -9534,7 +9534,7 @@ class semantic_analysis
                                          uint32_t element = 0) const;
     bool specialization_dependent_value(entity_index e, uint32_t i,
                                         uint32_t element = 0) const;
-    /* that argument's entity (an entity_kind::dependent_value) */
+    /* that argument's entity (an entity::Kind::dependent_value) */
     entity_index specialization_entity(entity_index e, uint32_t i,
                                        uint32_t element = 0) const
     {

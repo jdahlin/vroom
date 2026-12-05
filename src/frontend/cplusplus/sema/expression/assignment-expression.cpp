@@ -298,7 +298,7 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
                           "a class",
                           "over.match.oper");
     entity_index c = type_table[left.type.unqualified()].entity;
-    if (entity_table[c].kind != entity_kind::class_type)
+    if (entity_table[c].kind != entity::Kind::class_type)
         return not_supported_because(
             n, "class.pre",
             "an assignment to a class type whose entity is not a class");
@@ -429,7 +429,7 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
         bool user_declared = false;
         if (!declared.unknown && !declared.ambiguous)
             for (entity_index o : overloads_of(declared.entity))
-                if (entity_table[o].kind == entity_kind::function &&
+                if (entity_table[o].kind == entity::Kind::function &&
                     !entity_table[o].constraint_unsatisfied &&
                     !entity_table[o].trivial_assignment &&
                     !entity_table[o].deleted && copy_assignment_operator(o, c))

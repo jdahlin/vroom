@@ -100,7 +100,7 @@ analysis_result semantic_analysis::member_template_declaration(
     /* [temp.mem]/2: a local class shall not have member templates; a nested
        class of a namespace-scope class may */
     entity_index top = entity_table[c].enclosing;
-    while (top && entity_table[top].kind == entity_kind::class_type)
+    while (top && entity_table[top].kind == entity::Kind::class_type)
         top = entity_table[top].enclosing;
     /* [temp.alias]/1: a member alias template, of a class of namespace
        scope: an alias template declared in the class's scope */
@@ -474,7 +474,7 @@ analysis_result semantic_analysis::anonymous_member_initializers(
                 variant_designated = true;
     for (uint32_t i = 0; i < count; i++) {
         entity_index m = class_members[first + i];
-        if (entity_table[m].kind != entity_kind::variable ||
+        if (entity_table[m].kind != entity::Kind::variable ||
             !entity_table[m].nonstatic_member)
             continue;
         const struct type record =
@@ -1088,7 +1088,7 @@ analysis_result semantic_analysis::special_member_declarator(
                                      "a constexpr constructor or destructor of "
                                      "a class with virtual bases");
     entity_index e =
-        entity_table.make(entity_kind::function, entity_table[c].name, c);
+        entity_table.make(entity::Kind::function, entity_table[c].name, c);
     entity &x = entity_table[e];
     x.type = type;
     x.trailing_requires = trailing_requires;
@@ -1673,7 +1673,7 @@ analysis_result semantic_analysis::construct(
     entity_index c = type_table[type.unqualified()].entity;
     /* (a copy: instantiating a constructor template can move the table) */
     const entity x = entity_table[c];
-    if (x.kind != entity_kind::class_type)
+    if (x.kind != entity::Kind::class_type)
         return not_supported_because(
             at, "class.pre",
             "a construction of a type that is not known to be a class");
@@ -2288,7 +2288,7 @@ analysis_result semantic_analysis::ctor_initializer(
                 e = declared_in(c, name, lookup_filter::any);
             }
             entity_index found_name = e;
-            if (e && entity_table[e].kind == entity_kind::typedef_name)
+            if (e && entity_table[e].kind == entity::Kind::typedef_name)
                 e = 0;
             if (!e) {
                 /* [class.base.init]/3: "A mem-initializer-list can initialize
@@ -2305,14 +2305,14 @@ analysis_result semantic_analysis::ctor_initializer(
                         entity_index own = 0;
                         if (!found_name)
                             own = lookup(name);
-                        if (own &&
-                            entity_table[own].kind == entity_kind::typedef_name)
+                        if (own && entity_table[own].kind ==
+                                       entity::Kind::typedef_name)
                             found_name = own;
                     }
                     base = found_name;
                 }
                 if (base &&
-                    entity_table[base].kind == entity_kind::typedef_name) {
+                    entity_table[base].kind == entity::Kind::typedef_name) {
                     const struct type &alias =
                         type_table[entity_table[base].type.unqualified()];
                     base = 0;
@@ -2342,10 +2342,10 @@ analysis_result semantic_analysis::ctor_initializer(
                         "class.base.init");
                 /* [class.base.init]/2: "a direct or virtual base" */
                 if (!e && base &&
-                    entity_table[base].kind == entity_kind::class_type)
+                    entity_table[base].kind == entity::Kind::class_type)
                     e = virtual_base_of(c, base);
                 if (!e && base &&
-                    entity_table[base].kind == entity_kind::class_type) {
+                    entity_table[base].kind == entity::Kind::class_type) {
                     bool ambiguous = false;
                     if (base_step(c, base, ambiguous))
                         return ill_formed_at_token(
@@ -2355,9 +2355,9 @@ analysis_result semantic_analysis::ctor_initializer(
                             "class.base.init");
                 }
             }
-            if (!e || entity_table[e].kind != entity_kind::variable ||
+            if (!e || entity_table[e].kind != entity::Kind::variable ||
                 !entity_table[e].nonstatic_member) {
-                if (e && entity_table[e].kind == entity_kind::none)
+                if (e && entity_table[e].kind == entity::Kind::none)
                     return not_supported_because(
                         item, "over",
                         "a mem-initializer naming a member whose declaration "
@@ -2437,7 +2437,7 @@ analysis_result semantic_analysis::ctor_initializer(
                deleted function") */
             if (entity_table[c].union_) {
                 entity_index k = element_class(type);
-                if (k && entity_table[k].kind == entity_kind::class_type &&
+                if (k && entity_table[k].kind == entity::Kind::class_type &&
                     destructor_deleted(k))
                     return ill_formed_at_token(
                         id,
@@ -2857,7 +2857,7 @@ analysis_result semantic_analysis::ctor_initializer(
         bool user_provided =
             own && !entity_table[own].implicit && !declared_defaulted(own);
         if (record.kind == type::Kind::class_type &&
-            entity_table[record.entity].kind == entity_kind::class_type &&
+            entity_table[record.entity].kind == entity::Kind::class_type &&
             !(user_provided &&
               entity_table[record.entity].details().anonymous_object ==
                   subobjects[i]) &&
@@ -3650,7 +3650,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
        reference type makes the defaulted copy constructor deleted */
     for (entity_index member_index : members_of(c)) {
         const entity &m = entity_table[member_index];
-        if (m.kind == entity_kind::variable && m.nonstatic_member &&
+        if (m.kind == entity::Kind::variable && m.nonstatic_member &&
             type_table[m.type.unqualified()].kind ==
                 type::Kind::rvalue_reference)
             copy_deleted = true;
@@ -3939,7 +3939,7 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
                     v, {parameters.data(), base_type.parameter_count}, false,
                     base_type.non_throwing),
                 cv_none);
-            entity_index e = entity_table.make(entity_kind::function,
+            entity_index e = entity_table.make(entity::Kind::function,
                                                entity_table[c].name, c);
             entity &f = entity_table[e];
             f.type = type;
@@ -4042,7 +4042,7 @@ analysis_result semantic_analysis::inherit_specialization(SyntaxRef at,
             return analysis_result::well_formed;
         }
     entity_index e =
-        entity_table.make(entity_kind::function, entity_table[c].name, c);
+        entity_table.make(entity::Kind::function, entity_table[c].name, c);
     const entity from = entity_table[inner];
     entity &f = entity_table[e];
     f.type = from.type;
@@ -4212,7 +4212,7 @@ void semantic_analysis::declare_implicit(entity_index c, ImplicitMember kind,
         type_table.function(v, {&parameter, count}, false, non_throwing),
         cv_none);
     entity_index e =
-        entity_table.make(entity_kind::function, entity_table[c].name, c);
+        entity_table.make(entity::Kind::function, entity_table[c].name, c);
     entity &f = entity_table[e];
     f.type = type;
     f.nonstatic_member = true;
@@ -4277,7 +4277,7 @@ analysis_result semantic_analysis::define_defaulted_special_member(
         owned_array<entity_index> subobjects;
         subobject_classes(c, subobjects);
         for (entity_index sub : subobjects)
-            if (entity_table[sub].kind == entity_kind::class_type &&
+            if (entity_table[sub].kind == entity::Kind::class_type &&
                 (destructor_deleted(sub) ||
                  subobject_destructor_inaccessible(c, sub)))
                 return ill_formed(n,
@@ -4756,7 +4756,7 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
         owned_array<entity_index> subobjects;
         subobject_classes(g.enclosing, subobjects);
         for (entity_index sub : subobjects)
-            if (entity_table[sub].kind == entity_kind::class_type &&
+            if (entity_table[sub].kind == entity::Kind::class_type &&
                 (destructor_deleted(sub) ||
                  subobject_destructor_inaccessible(g.enclosing, sub)))
                 return worse(result,
@@ -4775,7 +4775,7 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
             pending.append(sub);
         for (size_t i = 0; i < pending.size(); i++) {
             entity_index sub = pending[i];
-            if (entity_table[sub].kind != entity_kind::class_type)
+            if (entity_table[sub].kind != entity::Kind::class_type)
                 continue;
             if (entity_table[sub].details().anonymous_object)
                 subobject_classes(sub, pending);
@@ -4947,7 +4947,7 @@ analysis_result semantic_analysis::added_special_defaults(SyntaxRef n,
         scoped_value keep_declared(last_declared, k);
         scoped_value<entity_index> in_class(current_scope, c);
         scoped_value<bool> as_member(analysing_member_defaults, true);
-        r = default_arguments(n, k, entity_kind::function);
+        r = default_arguments(n, k, entity::Kind::function);
     }
     if (r != analysis_result::well_formed) {
         entity_table[k].unknown_defaults = true;

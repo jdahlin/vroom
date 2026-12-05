@@ -58,7 +58,7 @@ entity_index semantic_analysis::named_overload_set(SyntaxElement e,
     if (!found.entity || found.unknown || found.ambiguous)
         return 0;
     const entity &first = entity_table[found.entity];
-    if (first.kind != entity_kind::function || !first.details().next_overload)
+    if (first.kind != entity::Kind::function || !first.details().next_overload)
         return 0;
     return found.entity;
 }
@@ -128,7 +128,7 @@ bool semantic_analysis::function_set_at(token_index at, function_set &out) const
     if (!found.entity)
         return false;
     const entity &first = entity_table[found.entity];
-    if (first.kind != entity_kind::function || !first.details().next_overload)
+    if (first.kind != entity::Kind::function || !first.details().next_overload)
         return false;
     overload_set(found.entity, out.functions);
     return true;
@@ -231,7 +231,7 @@ bool semantic_analysis::qualifier_chain_function_set(const token_index *names,
    static_cast<Sig>(&T::Process)) denotes */
 entity_index semantic_analysis::named_scope(entity_index e) const
 {
-    if (!e || entity_table[e].kind != entity_kind::typedef_name)
+    if (!e || entity_table[e].kind != entity::Kind::typedef_name)
         return e;
     const struct type &t = type_table[entity_table[e].type.unqualified()];
     if (t.kind == type::Kind::class_type && is_class_entity(t.entity))
@@ -273,7 +273,7 @@ bool semantic_analysis::scoped_function_set(entity_index c, token_index at,
     if (!found.entity)
         return false;
     const entity &first = entity_table[found.entity];
-    if (first.kind != entity_kind::function)
+    if (first.kind != entity::Kind::function)
         return false;
     if (!first.details().next_overload && !first.details().member_templates)
         return false;
@@ -713,8 +713,8 @@ semantic_analysis::overload_set_sequence(const expression_meaning &a,
     if (function && member_class && entity_table[function].nonstatic_member) {
         entity_index declaring = entity_table[function].enclosing;
         if (declaring != member_class &&
-            entity_table[declaring].kind == entity_kind::class_type &&
-            entity_table[member_class].kind == entity_kind::class_type &&
+            entity_table[declaring].kind == entity::Kind::class_type &&
+            entity_table[member_class].kind == entity::Kind::class_type &&
             !derived_from(member_class, declaring))
             return s;
     }

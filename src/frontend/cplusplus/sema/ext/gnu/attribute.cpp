@@ -969,10 +969,10 @@ analysis_result semantic_analysis::gnu_cleanup_function(SyntaxRef at,
     lookup_result found =
         lookup_unqualified(tokens.identifier(a[2].token()), lookup_filter::any);
     if (!found.entity || found.unknown || found.ambiguous ||
-        entity_table[found.entity].kind != entity_kind::function ||
+        entity_table[found.entity].kind != entity::Kind::function ||
         (entity_table[found.entity].enclosing &&
          entity_table[entity_table[found.entity].enclosing].kind ==
-             entity_kind::class_type))
+             entity::Kind::class_type))
         /* (a member function needs an object: not GCC's cleanup) */
         return not_supported_because(
             at, "ext.gnu",
@@ -1219,8 +1219,8 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
             term.kind = enable_if_term_kind::parameter;
             term.value = position;
         } else if (m.entity &&
-                   (entity_table[m.entity].kind == entity_kind::variable ||
-                    entity_table[m.entity].kind == entity_kind::function)) {
+                   (entity_table[m.entity].kind == entity::Kind::variable ||
+                    entity_table[m.entity].kind == entity::Kind::function)) {
             term.kind = enable_if_term_kind::external;
             term.entity = m.entity;
         } else if (m.category == value_category::prvalue &&
@@ -1267,7 +1267,7 @@ analysis_result semantic_analysis::enable_if_call_terms(SyntaxElement e)
         uint32_t named = semantics[m.node].a;
         if (named && semantics[named].kind == semantic_kind::entity &&
             entity_table[semantics[named].entity_a()].kind ==
-                entity_kind::function &&
+                entity::Kind::function &&
             !entity_table[semantics[named].entity_a()].nonstatic_member) {
             term.kind = enable_if_term_kind::call;
             callee.kind = enable_if_term_kind::external;

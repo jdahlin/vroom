@@ -42,18 +42,18 @@ bool itanium_mangler::prefix_of_dependent_member(type_index q)
     const entity &prefix = analysis.entity_table[r.entity];
     /* typename __remove_cvref(T)::name: the transformation's own <type>,
        as clang writes it */
-    if (prefix.kind == entity_kind::type_transformation)
+    if (prefix.kind == entity::Kind::type_transformation)
         return type(t);
     /* typename decltype(e)::name: the <decltype>, [abi:mangle.name] */
-    if (prefix.kind == entity_kind::dependent_written)
+    if (prefix.kind == entity::Kind::dependent_written)
         return type(t);
-    if (prefix.kind != entity_kind::template_specialization &&
-        prefix.kind != entity_kind::dependent_member)
+    if (prefix.kind != entity::Kind::template_specialization &&
+        prefix.kind != entity::Kind::dependent_member)
         return false;
     if (substitution(t))
         return true;
 
-    if (prefix.kind == entity_kind::template_specialization) {
+    if (prefix.kind == entity::Kind::template_specialization) {
         entity_index c = record(t).entity;
         /* (a template template-parameter's specialization, TT<args>::name:
            [abi:mangle.template-param], written as the type is) */
@@ -64,9 +64,9 @@ bool itanium_mangler::prefix_of_dependent_member(type_index q)
             if (!class_enum_type(t))
                 return false;
         } else if (analysis.entity_table[prefix.enclosing].kind !=
-                       entity_kind::namespace_entity &&
+                       entity::Kind::namespace_entity &&
                    analysis.entity_table[prefix.enclosing].kind !=
-                       entity_kind::class_type) {
+                       entity::Kind::class_type) {
             /* (a member class template of a class: the class's <prefix>
                the same way, typename sp<int>::get<Y>::type) */
             return false;
@@ -109,7 +109,7 @@ bool itanium_mangler::class_enum_type(qualified_type t)
     const entities &table = analysis.entity_table;
     const entity &x = table[c];
     if (!is_class_entity(c) && !is_enum_entity(c) &&
-        x.kind != entity_kind::template_specialization)
+        x.kind != entity::Kind::template_specialization)
         return false;
     entity_index local_class = 0;
     entity_index local = local_function(c, local_class);
@@ -227,7 +227,7 @@ bool itanium_mangler::class_enum_type(qualified_type t)
             return true;
         }
     } else if (!is_class_entity(x.enclosing) &&
-               table[x.enclosing].kind != entity_kind::namespace_entity)
+               table[x.enclosing].kind != entity::Kind::namespace_entity)
         return false;
     /* <nested-name>: the prefix and the name; the type as a whole is the
        candidate type() adds */
@@ -387,7 +387,7 @@ bool itanium_mangler::type(qualified_type t, entity_index member_class)
         return true;
     bool qualified = t.cv() && r.kind != type::Kind::array;
     if (!qualified && r.kind == type::Kind::dependent &&
-        analysis.entity_table[r.entity].kind == entity_kind::dependent_written)
+        analysis.entity_table[r.entity].kind == entity::Kind::dependent_written)
         return type_of_written(t, member_class);
     if (!type_alternative(t, member_class))
         return refuse(type_kind_description(r.kind));
@@ -478,10 +478,10 @@ bool itanium_mangler::type_alternative(qualified_type t,
         return class_enum_type(t);
     case type::Kind::dependent:
         if (analysis.entity_table[r.entity].kind ==
-            entity_kind::dependent_member)
+            entity::Kind::dependent_member)
             return nested_name_of_dependent_member(r.entity);
         if (analysis.entity_table[r.entity].kind ==
-            entity_kind::type_transformation)
+            entity::Kind::type_transformation)
             return type_transformation(r);
         return class_enum_type(t);
     case type::Kind::template_parameter:
@@ -647,7 +647,7 @@ bool itanium_mangler::type_transformation(const struct type &r)
 }
 
 /*
- * A dependent type known by how it is written (entity_kind::
+ * A dependent type known by how it is written (entity::Kind::
  * dependent_written): typename Q::template X<args>, __make_integer_seq's
  * specialization, or a decltype, [abi:mangle.decltype]:
  *

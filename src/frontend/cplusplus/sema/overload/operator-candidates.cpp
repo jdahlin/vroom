@@ -114,7 +114,7 @@ bool semantic_analysis::builtin_comparison_beats_all(
 bool semantic_analysis::converts_to_non_class(entity_index c,
                                               bool explicit_counts)
 {
-    if (entity_table[c].kind != entity_kind::class_type)
+    if (entity_table[c].kind != entity::Kind::class_type)
         return true;
     /* [class.conv.fct]/1, [class.member.lookup]: the conversion functions of
        a base class are the derived class's; each base's are looked at the
@@ -220,7 +220,7 @@ qualified_type semantic_analysis::sole_surrogate_target(entity_index c)
 bool semantic_analysis::converts_to_callable(entity_index c) const
 {
     const entity &x = entity_table[c];
-    if (x.kind != entity_kind::class_type)
+    if (x.kind != entity::Kind::class_type)
         return true;
     for (entity_index base : bases_of(x))
         if (converts_to_callable(
@@ -331,7 +331,7 @@ bool semantic_analysis::converts_to_no_arithmetic(qualified_type object)
 {
     const struct type &o = type_table[object.unqualified()];
     if (o.kind != type::Kind::class_type || !o.entity ||
-        entity_table[o.entity].kind != entity_kind::class_type ||
+        entity_table[o.entity].kind != entity::Kind::class_type ||
         !entity_table[o.entity].details().size)
         return false;
     owned_array<entity_index> functions, templates;
@@ -385,7 +385,7 @@ bool semantic_analysis::call_surrogates_lose(
     entity_index c, const owned_array<entity_index> &calls) const
 {
     const entity &x = entity_table[c];
-    if (x.kind != entity_kind::class_type)
+    if (x.kind != entity::Kind::class_type)
         return false;
     for (entity_index base_index : bases_of(x))
         if (!call_surrogates_lose(
@@ -409,7 +409,7 @@ bool semantic_analysis::call_surrogates_lose(
 
 bool semantic_analysis::converts_to_lvalue_reference(entity_index c) const
 {
-    if (entity_table[c].kind != entity_kind::class_type)
+    if (entity_table[c].kind != entity::Kind::class_type)
         return true;
     for (entity_index base : bases_of(c))
         if (converts_to_lvalue_reference(
@@ -432,7 +432,7 @@ bool semantic_analysis::declares_assignment_of_itself(entity_index head) const
 {
     for (entity_index f : overloads_of(head)) {
         entity_index c = entity_table[f].enclosing;
-        if (entity_table[f].kind == entity_kind::function &&
+        if (entity_table[f].kind == entity::Kind::function &&
             (copy_assignment_operator(f, c) || move_assignment_operator(f, c)))
             return true;
     }
@@ -449,7 +449,7 @@ bool semantic_analysis::functions_of_several_namespaces(
         return false;
     bool apart = false;
     for (entity_index d : declared) {
-        if (entity_table[d].kind != entity_kind::function ||
+        if (entity_table[d].kind != entity::Kind::function ||
             !is_namespace(entity_table[d].enclosing))
             return false;
         apart = apart || entity_table[d].enclosing !=
@@ -536,7 +536,7 @@ analysis_result semantic_analysis::overloaded_operator(
             /* (a static function call operator, P1169R4, has no object) */
             converts = false;
         } else if (t.kind == type::Kind::class_type &&
-                   entity_table[t.entity].kind == entity_kind::class_type) {
+                   entity_table[t.entity].kind == entity::Kind::class_type) {
             /* a class derived from closure types (the "overloaded"
                visitor): the same for each, when the class's function call
                operators include theirs */
@@ -723,13 +723,13 @@ analysis_result semantic_analysis::overloaded_operator(
             entity_index c = t1.entity;
             require_complete(c);
             /* (incomplete and not being defined: no member candidates) */
-            if (entity_table[c].kind == entity_kind::class_type &&
+            if (entity_table[c].kind == entity::Kind::class_type &&
                 !entity_table[c].defined && !entity_table[c].details().size)
                 members_looked_up = false;
         }
         if (members_looked_up) {
             entity_index c = t1.entity;
-            if (entity_table[c].kind != entity_kind::class_type ||
+            if (entity_table[c].kind != entity::Kind::class_type ||
                 !entity_table[c].details().size)
                 return not_supported_because(
                     n, "over.match.oper",
@@ -815,7 +815,7 @@ analysis_result semantic_analysis::overloaded_operator(
                         members.append(x.function);
             }
             if (found.entity) {
-                if (entity_table[found.entity].kind != entity_kind::function ||
+                if (entity_table[found.entity].kind != entity::Kind::function ||
                     (!entity_table[found.entity].nonstatic_member &&
                      !entity_table[found.entity].explicit_object &&
                      op != preprocessing_op_or_punc::LEFT_PARENTHESIS &&
@@ -901,9 +901,10 @@ analysis_result semantic_analysis::overloaded_operator(
                using ::operator<<) */
             bool block_using =
                 !is_namespace(found.found_in) &&
-                entity_table[found.found_in].kind != entity_kind::class_type &&
+                entity_table[found.found_in].kind != entity::Kind::class_type &&
                 entity_table.bound_by_using(found.found_in, name);
-            if (x.kind != entity_kind::function || !is_namespace(x.enclosing) ||
+            if (x.kind != entity::Kind::function ||
+                !is_namespace(x.enclosing) ||
                 (!is_namespace(found.found_in) && !block_using))
                 return not_supported_because(
                     n, "over.match.oper",
@@ -917,7 +918,7 @@ analysis_result semantic_analysis::overloaded_operator(
            the functions it collected are candidates too */
         if (!held_names.empty()) {
             for (entity_index d : declared) {
-                if (entity_table[d].kind != entity_kind::function ||
+                if (entity_table[d].kind != entity::Kind::function ||
                     !is_namespace(entity_table[d].enclosing))
                     continue;
                 bool present = false;
@@ -933,7 +934,7 @@ analysis_result semantic_analysis::overloaded_operator(
                template-id: the function templates' parameter types are
                not looked at, only the template-arguments' */
             if (e.entity &&
-                entity_table[e.entity].kind == entity_kind::function &&
+                entity_table[e.entity].kind == entity::Kind::function &&
                 entity_table[e.entity].instantiation) {
                 const instantiation_record &q =
                     instantiations[entity_table[e.entity].instantiation];
@@ -1622,7 +1623,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 right_record.kind == type::Kind::class_type &&
                 right_record.entity != c &&
                 entity_table[right_record.entity].kind ==
-                    entity_kind::class_type &&
+                    entity::Kind::class_type &&
                 entity_table[right_record.entity].details().size &&
                 !base_step(right_record.entity, c, ambiguous_base) &&
                 !ambiguous_base;
@@ -1639,7 +1640,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 right_record.kind == type::Kind::class_type &&
                 right_record.entity != c &&
                 entity_table[right_record.entity].kind ==
-                    entity_kind::class_type &&
+                    entity::Kind::class_type &&
                 entity_table[right_record.entity].details().size &&
                 base_step(right_record.entity, c, ambiguous_derived) &&
                 !ambiguous_derived;
@@ -2610,7 +2611,7 @@ bool semantic_analysis::rewrite_target(const overload_candidate &c,
         return true;
     }
     owned_array<entity_index> functions;
-    if (entity_table[g].kind == entity_kind::function)
+    if (entity_table[g].kind == entity::Kind::function)
         overload_set(g, functions);
     for (const template_name_function &named : template_name_functions)
         if (named.name == g)
@@ -2618,7 +2619,7 @@ bool semantic_analysis::rewrite_target(const overload_candidate &c,
     for (entity_index other : functions) {
         const struct type &gp =
             type_table[entity_table[other].type.unqualified()];
-        if (entity_table[other].kind == entity_kind::function &&
+        if (entity_table[other].kind == entity::Kind::function &&
             same_parameters(type_table, entity_table[f].type.unqualified(),
                             entity_table[other].type.unqualified()) &&
             fp.function_cv == gp.function_cv &&

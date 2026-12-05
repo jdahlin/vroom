@@ -344,7 +344,7 @@ uint32_t c_lowering::loop(uint32_t cond_node, uint32_t step_node,
 uint32_t c_lowering::constant_reference_referent(entity_index e) const
 {
     const entity &x = analysis.entity_table[e];
-    if (x.kind != entity_kind::variable || !is_reference(x.type) ||
+    if (x.kind != entity::Kind::variable || !is_reference(x.type) ||
         !x.definition)
         return 0;
     /* [basic.start.static]/3: a reference of static storage duration, bound
@@ -372,8 +372,8 @@ bool c_lowering::static_lvalue(uint32_t n) const
         if (is_reference(e.type))
             return constant_reference_referent(x.entity_a()) != 0;
         /* (a thread's object has no address the linker resolves) */
-        return e.kind == entity_kind::function ||
-               (e.kind == entity_kind::variable && !e.automatic &&
+        return e.kind == entity::Kind::function ||
+               (e.kind == entity::Kind::variable && !e.automatic &&
                 !e.nonstatic_member && !e.c11_thread_local);
     }
     case semantic_kind::member:
@@ -419,7 +419,7 @@ bool c_lowering::address_constant(uint32_t n) const
         case conversion_kind::lvalue_to_rvalue:
             if (node(x.a).kind == semantic_kind::entity) {
                 const entity &e = analysis.entity_table[node(x.a).entity_a()];
-                if (e.kind == entity_kind::variable && e.constexpr_ &&
+                if (e.kind == entity::Kind::variable && e.constexpr_ &&
                     e.definition && address_constant(e.definition))
                     return true;
             }
@@ -481,8 +481,8 @@ bool c_lowering::nonnull_address(uint32_t n) const
     const entity &e = analysis.entity_table[o.entity_a()];
     if (is_reference(e.type) || e.gnu_flags.has(GnuFlag::weak))
         return false;
-    return e.kind == entity_kind::function ||
-           (e.kind == entity_kind::variable && !e.automatic &&
+    return e.kind == entity::Kind::function ||
+           (e.kind == entity::Kind::variable && !e.automatic &&
             !e.nonstatic_member);
 }
 

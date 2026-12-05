@@ -124,7 +124,7 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
         type = qualified_type::make(
             dependent_type(type_transformations,
                            type_transformations_by_operand,
-                           entity_kind::type_transformation, name, operand),
+                           entity::Kind::type_transformation, name, operand),
             cv_none);
         return analysis_result::well_formed;
     }
@@ -775,7 +775,7 @@ bool semantic_analysis::incomplete_class_answer(int which, qualified_type t,
         e = type_table[e.unqualified()].operand;
     const struct type &ek = type_table[e.unqualified()];
     if (ek.kind != type::Kind::class_type ||
-        entity_table[ek.entity].kind != entity_kind::class_type)
+        entity_table[ek.entity].kind != entity::Kind::class_type)
         return false;
     bool destructible = kind == UnaryTraitKind::is_destructible ||
                         kind == UnaryTraitKind::is_nothrow_destructible ||
@@ -1541,7 +1541,7 @@ analysis_result semantic_analysis::builtin_make_integer_seq(SyntaxRef id,
         owned_array<written_binding> parts;
         if (!function_templates[t].is_parameter &&
             !depends_on_template_parameter(element) && length &&
-            entity_table[length].kind == entity_kind::none) {
+            entity_table[length].kind == entity::Kind::none) {
             written_binding part;
             SyntaxRef whole = id;
             part.cast = whole.index().index();
@@ -1819,7 +1819,7 @@ semantic_analysis::template_with_types(SyntaxRef id, entity_index named,
     owned_array<template_argument> arguments;
     for (uint32_t i = 0; i < fixed; i++) {
         if (entity_table[template_parameter_entities[ft.first_parameter + i]]
-                .kind != entity_kind::typedef_name)
+                .kind != entity::Kind::typedef_name)
             return not_supported_because(id, "ext.clang",
                                          "a builtin template result for a "
                                          "template with a non-type parameter");
@@ -1830,7 +1830,7 @@ semantic_analysis::template_with_types(SyntaxRef id, entity_index named,
     if (pack) {
         if (entity_table[template_parameter_entities[ft.first_parameter +
                                                      fixed]]
-                .kind != entity_kind::typedef_name)
+                .kind != entity::Kind::typedef_name)
             return not_supported_because(
                 id, "ext.clang",
                 "a builtin template result for a template with a non-type "

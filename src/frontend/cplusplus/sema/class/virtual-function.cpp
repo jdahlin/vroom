@@ -927,7 +927,7 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
             if (m.enclosing != c)
                 continue;
             const struct type &t = type_table[m.type.unqualified()];
-            if (m.kind == entity_kind::variable && !m.nonstatic_member) {
+            if (m.kind == entity::Kind::variable && !m.nonstatic_member) {
                 qualified_type u = m.type;
                 while (type_table[u.unqualified()].kind == type::Kind::array)
                     u = type_table[u.unqualified()].operand;
@@ -938,7 +938,7 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
                         "abstract class");
                 continue;
             }
-            if (m.kind != entity_kind::function ||
+            if (m.kind != entity::Kind::function ||
                 t.kind != type::Kind::function)
                 continue;
             if (t.operand.unqualified() == self)
@@ -1041,7 +1041,8 @@ bool semantic_analysis::destructor_vtable_store_unneeded(entity_index c)
         if (m.base_subobject)
             continue;
         entity_index k = element_class(m.type);
-        if (k && entity_table[k].kind == entity_kind::class_type && destroys(k))
+        if (k && entity_table[k].kind == entity::Kind::class_type &&
+            destroys(k))
             return false;
     }
     return true;

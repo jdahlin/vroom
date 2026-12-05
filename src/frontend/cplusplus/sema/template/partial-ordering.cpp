@@ -61,7 +61,7 @@ bool semantic_analysis::member_of_unknown_specialization(qualified_type t) const
         t = type_table[t.unqualified()].operand;
     const struct type &r = type_table[t.unqualified()];
     return r.kind == type::Kind::dependent &&
-           entity_table[r.entity].kind == entity_kind::dependent_member;
+           entity_table[r.entity].kind == entity::Kind::dependent_member;
 }
 
 /* [temp.deduct.type]/5.1 and /5.2: Q::name and decltype(expression),
@@ -72,9 +72,9 @@ bool semantic_analysis::non_deduced(qualified_type t) const
     if (r.kind != type::Kind::dependent)
         return false;
     const entity &x = entity_table[r.entity];
-    if (x.kind == entity_kind::dependent_member)
+    if (x.kind == entity::Kind::dependent_member)
         return true;
-    return x.kind == entity_kind::dependent_written &&
+    return x.kind == entity::Kind::dependent_written &&
            SyntaxRef(node_index(static_cast<uint32_t>(x.value)))
                .is(syntax_kind::decltype_specifier);
 }
@@ -109,7 +109,7 @@ bool semantic_analysis::may_name_template(qualified_type t,
     default:
         return true;
     }
-    if (entity_table[r.entity].kind == entity_kind::dependent_member ||
+    if (entity_table[r.entity].kind == entity::Kind::dependent_member ||
         !entity_table[r.entity].instantiation ||
         specialized_template(r.entity) == tt)
         return true;
@@ -135,7 +135,7 @@ bool semantic_analysis::orderable(qualified_type t, bool packs,
            in the template's own parameters, which deduce_type compares
            argument by argument against the other's (type arguments only: a
            non-type or pack argument is not compared by deduce_type here) */
-        if (entity_table[r.entity].kind == entity_kind::dependent_member)
+        if (entity_table[r.entity].kind == entity::Kind::dependent_member)
             return false;
         if (!entity_table[r.entity].instantiation)
             return false;
@@ -159,7 +159,7 @@ bool semantic_analysis::orderable(qualified_type t, bool packs,
                    is a non-deduced context, which deduce_type skips
                    (libc++'s swap(__bit_reference<_Cp>, ...) of
                    __bit_reference<_Cp, _Cp::__is_const>) */
-                if (parameter.kind == entity_kind::dependent_value)
+                if (parameter.kind == entity::Kind::dependent_value)
                     return true;
                 /* (a parameter of placeholder type is ordered by that type
                    too ([temp.deduct.partial]): nothing separates two plain
@@ -587,7 +587,7 @@ bool semantic_analysis::template_specialization_parameter(template_ref t,
     if (q.kind != type::Kind::dependent)
         return false;
     const entity &e = entity_table[q.entity];
-    return e.kind != entity_kind::dependent_member &&
+    return e.kind != entity::Kind::dependent_member &&
            static_cast<bool>(e.instantiation);
 }
 
@@ -1269,7 +1269,7 @@ bool semantic_analysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
                     if (e.kind == template_argument::kind_t::value) {
                         if (e.template_entity &&
                             entity_table[e.template_entity].kind ==
-                                entity_kind::dependent_value)
+                                entity::Kind::dependent_value)
                             unknown = true;
                         continue;
                     }
@@ -1357,7 +1357,7 @@ bool semantic_analysis::dependent_member_type(qualified_type t) const
 {
     const struct type &r = type_table[t.unqualified()];
     return r.kind == type::Kind::dependent &&
-           entity_table[r.entity].kind == entity_kind::dependent_member;
+           entity_table[r.entity].kind == entity::Kind::dependent_member;
 }
 
 } // namespace cplusplus

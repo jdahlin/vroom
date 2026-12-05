@@ -762,7 +762,7 @@ semantic_analysis::dynamic_exception_types(SyntaxRef n, bool member,
             t->kind == type::Kind::dependent)
             continue;
         if (t->kind == type::Kind::class_type &&
-            entity_table[t->entity].kind == entity_kind::class_type &&
+            entity_table[t->entity].kind == entity::Kind::class_type &&
             (member || size_of_type(base)))
             continue;
         return not_supported_because(
@@ -925,7 +925,7 @@ bool semantic_analysis::invented_parameter_type(SyntaxRef seq,
                                                 qualified_type &type) const
 {
     entity_index e = lookup(invented_parameter_name(seq));
-    if (!e || entity_table[e].kind != entity_kind::typedef_name)
+    if (!e || entity_table[e].kind != entity::Kind::typedef_name)
         return false;
     type = entity_table[e].type;
     return true;

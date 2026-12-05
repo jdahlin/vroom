@@ -97,7 +97,7 @@ analysis_result semantic_analysis::literal_operator_declaration(SyntaxRef n,
     /* [over.literal]/2: "A declaration whose declarator-id is a
        literal-operator-id shall be a declaration of a namespace-scope
        function or function template" */
-    if (x.kind != entity_kind::function || !is_namespace(x.enclosing))
+    if (x.kind != entity::Kind::function || !is_namespace(x.enclosing))
         return ill_formed(n,
                           "a declaration whose declarator-id is a "
                           "literal-operator-id shall be a declaration of a "
@@ -259,7 +259,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
                                    "literal operator shall not be empty",
                                    "lex.ext");
     if (found.entity && !several) {
-        if (entity_table[found.entity].kind != entity_kind::function ||
+        if (entity_table[found.entity].kind != entity::Kind::function ||
             !is_namespace(entity_table[found.entity].enclosing))
             return not_supported_because(
                 current_declaration, "lex.ext",

@@ -61,7 +61,7 @@ entity_index semantic_analysis::make_data_member(entity_index c, uint32_t name,
 {
     /* (a class analysed since added its members after c's) */
     make_members_contiguous(c);
-    entity_index e = entity_table.make(entity_kind::variable, name, c);
+    entity_index e = entity_table.make(entity::Kind::variable, name, c);
     entity_table[e].type = type;
     entity_table[e].nonstatic_member = true;
     entity_table[e].defined = true;
@@ -335,7 +335,7 @@ analysis_result semantic_analysis::lambda_introducer(LambdaIntroducer n,
             lookup_unqualified(tokens.identifier(name), lookup_filter::any);
         entity_index e = found.entity;
         if (found.ambiguous || found.unknown || !e ||
-            entity_table[e].kind == entity_kind::none)
+            entity_table[e].kind == entity::Kind::none)
             return not_supported_because(
                 n, "basic.lookup.unqual",
                 "a capture of a name that lookup cannot resolve");
@@ -369,10 +369,10 @@ analysis_result semantic_analysis::variable_capture(SyntaxRef n,
     const entity x = entity_table[e];
     /* a structured binding is a local entity too (C++20,
        [basic.pre]/7) */
-    bool binding = x.kind == entity_kind::structured_binding &&
+    bool binding = x.kind == entity::Kind::structured_binding &&
                    x.details().binding_object &&
                    entity_table[x.details().binding_object].automatic;
-    if (!binding && (x.kind != entity_kind::variable || !x.automatic))
+    if (!binding && (x.kind != entity::Kind::variable || !x.automatic))
         return ill_formed_at_token(name,
                                    "the identifier in a simple-capture "
                                    "shall find a local entity",
@@ -721,7 +721,7 @@ bool semantic_analysis::local_reachable(entity_index owner) const
             if (lambdas[k].enclosing_function == owner)
                 return true;
         entity_index c = entity_table[f].enclosing;
-        while (c && entity_table[c].kind != entity_kind::class_type)
+        while (c && entity_table[c].kind != entity::Kind::class_type)
             c = entity_table[c].enclosing;
         entity_index outer = 0;
         for (const generic_closure &g : generic_closures)
@@ -1011,7 +1011,7 @@ analysis_result semantic_analysis::implicit_captures(
                          i++) {
                         entity_index element = pack_elements[pack_first + i];
                         const entity &y = entity_table[element];
-                        if (y.kind != entity_kind::variable || !y.automatic)
+                        if (y.kind != entity::Kind::variable || !y.automatic)
                             continue;
                         bool held = false;
                         for (size_t k = l.first_capture;
@@ -1038,11 +1038,11 @@ analysis_result semantic_analysis::implicit_captures(
             } else {
                 const entity &x = entity_table[e];
                 bool binding =
-                    x.kind == entity_kind::structured_binding &&
+                    x.kind == entity::Kind::structured_binding &&
                     x.details().binding_object &&
                     entity_table[x.details().binding_object].automatic;
                 if (!binding &&
-                    (x.kind != entity_kind::variable || !x.automatic))
+                    (x.kind != entity::Kind::variable || !x.automatic))
                     continue;
                 /* a variable whose type is not deduced yet is the one
                    this lambda initializes ([dcl.spec.auto]/10 makes any use

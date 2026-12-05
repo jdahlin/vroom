@@ -280,7 +280,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
        reported as ill-formed uses (a mem-initializer-id, a private member)
        for what is only the class not analysed */
     if (entity_table[f].nonstatic_member &&
-        entity_table[entity_table[f].enclosing].kind == entity_kind::none)
+        entity_table[entity_table[f].enclosing].kind == entity::Kind::none)
         return not_supported_because(
             definition, "class.mem",
             "the body of a member of a class whose definition was not "
@@ -338,7 +338,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
             parameters, 0,
             qualified_type::make(type_table.pointer_to(object), cv_none));
         entity_table[t].argument_bound =
-            entity_table[c].kind == entity_kind::class_type &&
+            entity_table[c].kind == entity::Kind::class_type &&
             entity_table[c].instantiation;
         parameter_entities.append(t.index());
         function_state.this_entity = t;
@@ -458,7 +458,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
         if (!entity_table[owner].union_)
             subobject_classes(owner, subobjects);
         for (entity_index sub : subobjects)
-            if (entity_table[sub].kind == entity_kind::class_type &&
+            if (entity_table[sub].kind == entity::Kind::class_type &&
                 (destructor_deleted(sub) ||
                  subobject_destructor_inaccessible(owner, sub))) {
                 result = worse(
@@ -517,7 +517,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
        "no argument values" on it either */
     bool instantiated_member = false;
     for (entity_index c = entity_table[f].enclosing;
-         c && entity_table[c].kind == entity_kind::class_type;
+         c && entity_table[c].kind == entity::Kind::class_type;
          c = entity_table[c].enclosing)
         if (entity_table[c].instantiation)
             instantiated_member = true;
@@ -748,7 +748,7 @@ entity_index semantic_analysis::make_automatic_variable(entity_index scope,
                                                         uint32_t name,
                                                         qualified_type type)
 {
-    entity_index v = entity_table.make(entity_kind::variable, name, scope);
+    entity_index v = entity_table.make(entity::Kind::variable, name, scope);
     entity_table[v].type = type;
     entity_table[v].defined = true;
     entity_table[v].automatic = true;

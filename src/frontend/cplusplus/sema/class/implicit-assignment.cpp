@@ -99,7 +99,7 @@ bool semantic_analysis::variant_member_prevents_assignment(entity_index u,
     owned_array<entity_index> classes;
     subobject_classes(u, classes);
     for (entity_index m : classes) {
-        if (entity_table[m].kind != entity_kind::class_type)
+        if (entity_table[m].kind != entity::Kind::class_type)
             continue;
         uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
         for (entity_index f = entity_table.find(m, name);
@@ -231,7 +231,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
                                         bool move, bool &non_throwing,
                                         bool &nonconst_form)
 {
-    if (entity_table[k].kind != entity_kind::class_type)
+    if (entity_table[k].kind != entity::Kind::class_type)
         return assignment_use::unknown;
     lookup_result found = lookup_qualified(
         k, operator_name(preprocessing_op_or_punc::EQUAL), lookup_filter::any);
@@ -296,14 +296,14 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
     for (entity_index overload : overloads_of(found.entity)) {
         const entity &x = entity_table[overload];
         if (x.enclosing != k && entity_table[found.entity].enclosing == k &&
-            x.kind == entity_kind::function) {
+            x.kind == entity::Kind::function) {
             /* [namespace.udecl]/15: a base's, brought in beside the
                class's own, takes a worse conversion than an own exact
                match */
             from_base = true;
             continue;
         }
-        if (x.enclosing != k || x.kind != entity_kind::function ||
+        if (x.enclosing != k || x.kind != entity::Kind::function ||
             !x.nonstatic_member || !x.operator_function ||
             x.details().implemented != preprocessing_op_or_punc::EQUAL)
             return assignment_use::unknown;
@@ -535,7 +535,7 @@ bool semantic_analysis::assignment_not_trivial(entity_index c)
     owned_array<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes)
-        if (entity_table[k].kind == entity_kind::class_type &&
+        if (entity_table[k].kind == entity::Kind::class_type &&
             !assigned_bitwise(k) && !subobject_assigned_by_defaults(k))
             return true;
     return false;
@@ -585,7 +585,7 @@ bool semantic_analysis::subobject_moved_by_template(entity_index c)
     subobject_classes(c, classes);
     uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
     for (entity_index k : classes) {
-        if (entity_table[k].kind != entity_kind::class_type)
+        if (entity_table[k].kind != entity::Kind::class_type)
             continue;
         if (subobject_moved_by_template(k))
             return true;
@@ -628,7 +628,7 @@ bool semantic_analysis::subobject_moved_by_template(entity_index c)
             continue;
         bool declares_move = false;
         for (entity_index overload : overloads_of(found.entity))
-            if (entity_table[overload].kind == entity_kind::function &&
+            if (entity_table[overload].kind == entity::Kind::function &&
                 move_assignment_operator(overload, k))
                 declares_move = true;
         if (!declares_move)
@@ -667,7 +667,7 @@ void semantic_analysis::declare_implicit_assignment(entity_index c,
         type_table.function(result, {&parameter, 1}, false, non_throwing),
         cv_none);
     uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
-    entity_index e = entity_table.make(entity_kind::function, name, c);
+    entity_index e = entity_table.make(entity::Kind::function, name, c);
     entity &f = entity_table[e];
     f.type = type;
     f.nonstatic_member = true;
@@ -687,7 +687,7 @@ void semantic_analysis::declare_implicit_assignment(entity_index c,
         f.access = entity_table[c].details().defaulted_copy_access;
     f.linkage_of_name = entity_table[c].linkage_of_name;
     entity_index head = entity_table.find(c, name);
-    if (head && entity_table[head].kind == entity_kind::none &&
+    if (head && entity_table[head].kind == entity::Kind::none &&
         entity_table[head].enclosing == c &&
         member_function_template_of(head)) {
         /* [temp.mem]/2: member function templates of the name are
@@ -726,7 +726,7 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
 {
     const entity x = entity_table[c];
     /* C++03 has no deleted functions or move assignment */
-    if (x.union_ || x.kind != entity_kind::class_type ||
+    if (x.union_ || x.kind != entity::Kind::class_type ||
         !tokens.files.behavior.has(language_feature::rvalue_references))
         return analysis_result::well_formed;
     bool restricted = named ||
@@ -735,7 +735,7 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
     owned_array<entity_index> subobjects;
     subobject_classes(c, subobjects);
     for (entity_index k : subobjects)
-        if (entity_table[k].kind == entity_kind::class_type &&
+        if (entity_table[k].kind == entity::Kind::class_type &&
             restricted_trivial_assignment(k))
             restricted = true;
     if (!restricted && !assignment_not_trivial(c))
@@ -881,7 +881,7 @@ analysis_result semantic_analysis::named_assignment_operators(entity_index c,
 {
     require_complete(c);
     const entity &x = entity_table[c];
-    if (x.kind != entity_kind::class_type || !x.details().size ||
+    if (x.kind != entity::Kind::class_type || !x.details().size ||
         assignment_not_trivial(c))
         return analysis_result::well_formed;
     uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
@@ -972,7 +972,7 @@ analysis_result
 semantic_analysis::defaulted_assignment_definition(SyntaxRef n, entity_index f)
 {
     entity_index c = entity_table[f].enclosing;
-    if (entity_table[c].kind != entity_kind::class_type ||
+    if (entity_table[c].kind != entity::Kind::class_type ||
         (!copy_assignment_operator(f, c) && !move_assignment_operator(f, c)))
         return not_supported_because(
             n, "dcl.fct.def.default",

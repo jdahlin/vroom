@@ -493,8 +493,8 @@ bool c_lowering::global_initializer(entity_index e, bool only_destroy)
 bool c_lowering::needs_thread_wrapper(entity_index e) const
 {
     const entity &x = analysis.entity_table[e];
-    if (x.kind != entity_kind::variable || !x.cxx_thread_local || x.automatic ||
-        enclosing_function(e))
+    if (x.kind != entity::Kind::variable || !x.cxx_thread_local ||
+        x.automatic || enclosing_function(e))
         return false;
     qualified_type object;
     bool destroyed = element_destructor(x.type, object) != 0;

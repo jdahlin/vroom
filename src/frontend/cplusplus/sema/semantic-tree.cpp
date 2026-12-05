@@ -199,7 +199,7 @@ uint32_t semantic_analysis::expression_node(semantic_kind kind,
         if ((kind == semantic_kind::entity ||
              kind == semantic_kind::member_pointer) &&
             a &&
-            entity_table[entity_index_in(a)].kind == entity_kind::function &&
+            entity_table[entity_index_in(a)].kind == entity::Kind::function &&
             !(kind == semantic_kind::entity &&
               !entity_table[entity_index_in(a)].nonstatic_member &&
               entity_table[entity_index_in(a)].details().next_overload))
@@ -214,7 +214,8 @@ uint32_t semantic_analysis::expression_node(semantic_kind kind,
                  !entity_table[entity_index_in(b)].details().next_overload)
             function = entity_index_in(b);
         else if ((kind == semantic_kind::entity) && a &&
-                 entity_table[entity_index_in(a)].kind == entity_kind::variable)
+                 entity_table[entity_index_in(a)].kind ==
+                     entity::Kind::variable)
             function = entity_index_in(a);
         if (function) {
             if (!instantiation_depth &&
@@ -237,7 +238,8 @@ uint32_t semantic_analysis::expression_node(semantic_kind kind,
         entity_index function = 0;
         if ((kind == semantic_kind::entity ||
              kind == semantic_kind::member_pointer) &&
-            a && entity_table[entity_index_in(a)].kind == entity_kind::function)
+            a &&
+            entity_table[entity_index_in(a)].kind == entity::Kind::function)
             function = entity_index_in(a);
         else if (kind == semantic_kind::construct ||
                  kind == semantic_kind::destroy ||

@@ -769,7 +769,7 @@ entity_index c_lowering::returned_variable(uint32_t operand) const
     if (named.kind != semantic_kind::entity)
         return 0;
     const entity &x = analysis.entity_table[named.entity_a()];
-    if (x.kind != entity_kind::variable || !x.automatic ||
+    if (x.kind != entity::Kind::variable || !x.automatic ||
         x.type.unqualified() != n.type.unqualified() || x.type.cv() ||
         analysis.entity_table[x.enclosing].parameter_scope)
         return 0;

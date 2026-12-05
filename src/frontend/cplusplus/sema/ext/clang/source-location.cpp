@@ -51,11 +51,11 @@ semantic_analysis::clang_source_location_object(SyntaxRef n,
                                 tokens.pp.identifier("source_location", 15) + 1,
                                 lookup_filter::types)
                 .entity;
-        if (named && entity_table[named].kind == entity_kind::class_type)
+        if (named && entity_table[named].kind == entity::Kind::class_type)
             impl = declared_in(named, tokens.pp.identifier("__impl", 6) + 1,
                                lookup_filter::types);
     }
-    if (!impl || entity_table[impl].kind != entity_kind::class_type)
+    if (!impl || entity_table[impl].kind != entity::Kind::class_type)
         return ill_formed(n,
                           "'std::source_location::__impl' must be defined "
                           "before '__builtin_source_location' is called",

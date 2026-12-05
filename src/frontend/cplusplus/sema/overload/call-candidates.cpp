@@ -250,7 +250,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
     entity_index c = set[chosen];
     /* [dcl.spec.auto]/12: the return type of the function chosen is
        deduced from its body: the candidates' were not */
-    if (entity_table[c].kind == entity_kind::function &&
+    if (entity_table[c].kind == entity::Kind::function &&
         contains_placeholder(
             type_table[entity_table[c].type.unqualified()].operand))
         deduce_member_body_now(c);
@@ -274,9 +274,9 @@ semantic_analysis::resolve_call(SyntaxRef n,
        class; the implicit object argument converts to that base class, which
        is ill-formed when it is an ambiguous base. */
     if (object && x.nonstatic_member && x.enclosing &&
-        entity_table[x.enclosing].kind == entity_kind::class_type &&
+        entity_table[x.enclosing].kind == entity::Kind::class_type &&
         object_class && object_class != x.enclosing &&
-        entity_table[object_class].kind == entity_kind::class_type) {
+        entity_table[object_class].kind == entity::Kind::class_type) {
         bool ambiguous = false;
         if (entity_table[object_class].details().size &&
             base_step(object_class, x.enclosing, ambiguous) && ambiguous)
@@ -296,7 +296,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
     if (!access_class_of)
         access_class_of = using_naming_class(callee_at);
     if (x.enclosing &&
-        entity_table[x.enclosing].kind == entity_kind::class_type &&
+        entity_table[x.enclosing].kind == entity::Kind::class_type &&
         !accessible(c, access_class_of))
         /* [class.access]/4: "access control is applied to the function
            selected by overload resolution" */

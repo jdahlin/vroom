@@ -252,7 +252,7 @@ entity_index semantic_analysis::template_parameter_object(qualified_type type,
         if (entity_table[e].type == constant &&
             equivalent_object_values(entity_table[e].definition, node))
             return e;
-    entity_index e = entity_table.make(entity_kind::variable, 0, 0);
+    entity_index e = entity_table.make(entity::Kind::variable, 0, 0);
     entity &x = entity_table[e];
     x.type = constant;
     x.constexpr_ = true;

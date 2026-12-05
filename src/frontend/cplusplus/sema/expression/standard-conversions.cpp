@@ -123,7 +123,7 @@ analysis_result semantic_analysis::operand_value(SyntaxRef at,
         if (m.evaluation == constness::not_constant)
             read = constness::not_constant;
         else if (m.entity &&
-                 entity_table[m.entity].kind == entity_kind::variable) {
+                 entity_table[m.entity].kind == entity::Kind::variable) {
             /* [expr.const]/5.8: "an lvalue-to-rvalue conversion unless it
                is applied to a non-volatile glvalue that refers to an object
                that is usable in constant expressions" */
@@ -302,7 +302,7 @@ semantic_analysis::integral_promotion(const expression_meaning &m) const
 
 optional<sema::Enum> semantic_analysis::as_enumeration(entity_index e) const
 {
-    if (entity_table[e].kind != entity_kind::enumeration)
+    if (entity_table[e].kind != entity::Kind::enumeration)
         return none_value;
     /* const_cast: an Enum is a handle that reads the analysis; only its
        declare, define and abandon write, called from analysis code that is
@@ -756,7 +756,7 @@ bool semantic_analysis::destroyed_temporary(const expression_meaning &m) const
         return false;
     return m.category == value_category::prvalue &&
            t.kind == type::Kind::class_type &&
-           entity_table[t.entity].kind == entity_kind::class_type &&
+           entity_table[t.entity].kind == entity::Kind::class_type &&
            entity_table[t.entity].details().destructor;
 }
 
@@ -1099,8 +1099,8 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
                sequence finds, implicit-conversion-sequence.cpp) */
             if (fp.kind == type::Kind::class_type &&
                 tp.kind == type::Kind::class_type &&
-                entity_table[fp.entity].kind == entity_kind::class_type &&
-                entity_table[tp.entity].kind == entity_kind::class_type &&
+                entity_table[fp.entity].kind == entity::Kind::class_type &&
+                entity_table[tp.entity].kind == entity::Kind::class_type &&
                 entity_table[fp.entity].details().size &&
                 !base_step(fp.entity, tp.entity, ambiguous))
                 return ill_formed(at, rule, "dcl.init");
@@ -1121,7 +1121,7 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
                 semantics[m.node].kind == semantic_kind::address &&
                 semantics[semantics[m.node].a].kind == semantic_kind::entity &&
                 entity_table[semantics[semantics[m.node].a].entity_a()].kind ==
-                    entity_kind::function)
+                    entity::Kind::function)
                 return ill_formed(at, rule, "dcl.init");
             if (fp.kind == type::Kind::function ||
                 tp.kind == type::Kind::function ||
@@ -1161,7 +1161,7 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
             entity_table[source.entity].details().lambda &&
             entity_table[source.entity].details().call_operator &&
             entity_table[entity_table[source.entity].details().call_operator]
-                    .kind == entity_kind::template_entity)
+                    .kind == entity::Kind::template_entity)
             return generic_closure_conversion(source.entity, to, at, m);
         /* [conv]/1: no standard conversion takes another class type to a
            pointer; a class with conversion functions is not analysed here, and

@@ -113,7 +113,7 @@ semantic_analysis::deduction_guide_candidate(TemplateDeclaration t,
         index = static_cast<uint32_t>(function_templates.size());
         for (size_t i = 0; i < parameters.size(); i++) {
             entity_index e = template_parameter_entities[first + i];
-            if (entity_table[e].kind != entity_kind::template_entity)
+            if (entity_table[e].kind != entity::Kind::template_entity)
                 entity_table[e].template_record = template_ref::at(index);
         }
     }
@@ -217,7 +217,7 @@ void semantic_analysis::implicit_deduction_guides(template_ref ct)
     for (uint32_t i = 0; i < c.parameter_count; i++)
         if (template_parameter_is_pack(c.first_parameter + i) ||
             entity_table[template_parameter_entities[c.first_parameter + i]]
-                    .kind == entity_kind::template_entity)
+                    .kind == entity::Kind::template_entity)
             return;
     auto members = c.definition.class_specifier().member_specification();
     for (SyntaxElement mem : members.elements()) {
@@ -272,7 +272,7 @@ void semantic_analysis::bind_guide_member_types(SyntaxRef definition,
                     analysis_result::well_formed &&
                 ds.typedef_ && ds.type.unqualified()) {
                 uint32_t td_name = tokens.identifier(declared_name.token());
-                entity_index td = entity_table.make(entity_kind::typedef_name,
+                entity_index td = entity_table.make(entity::Kind::typedef_name,
                                                     td_name, scope);
                 entity_table[td].type = ds.type;
                 entity_table[td].defined = true;
@@ -348,7 +348,7 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
     for (uint32_t i = 0; i < c.parameter_count; i++) {
         entity_index pe = template_parameter_entities[first + i];
         template_argument a;
-        if (entity_table[pe].kind == entity_kind::typedef_name) {
+        if (entity_table[pe].kind == entity::Kind::typedef_name) {
             a.kind = template_argument::kind_t::type;
             a.type = entity_table[pe].type;
         } else {
@@ -372,7 +372,7 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
         index = static_cast<uint32_t>(function_templates.size());
         for (size_t i = 0; i < parameters.size(); i++) {
             entity_index e = template_parameter_entities[first + i];
-            if (entity_table[e].kind != entity_kind::template_entity)
+            if (entity_table[e].kind != entity::Kind::template_entity)
                 entity_table[e].template_record = template_ref::at(index);
         }
     }

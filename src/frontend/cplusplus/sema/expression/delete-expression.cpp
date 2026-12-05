@@ -117,7 +117,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
     if (object.kind == type::Kind::class_type) {
         c = object.entity;
         require_complete(c);
-        if (entity_table[c].kind != entity_kind::class_type ||
+        if (entity_table[c].kind != entity::Kind::class_type ||
             !entity_table[c].details().size) {
             /* /5: "If the object being deleted has incomplete class type at
                the point of deletion and the complete class has a

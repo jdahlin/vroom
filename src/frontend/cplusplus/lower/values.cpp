@@ -134,7 +134,7 @@ bool c_lowering::folded_read(const semantic_node &x) const
        constant expression, its read is [expr.const]/5.8) */
     return x.kind == semantic_kind::entity &&
            !analysis.entity_table[x.entity_a()].type.cv().has(cv_volatile) &&
-           analysis.entity_table[x.entity_a()].kind == entity_kind::variable &&
+           analysis.entity_table[x.entity_a()].kind == entity::Kind::variable &&
            analysis.entity_table[x.entity_a()].usable == constness::constant &&
            /* (a class object or a vector has no scalar value to fold: its
               definition is read) */
@@ -160,7 +160,7 @@ uint32_t c_lowering::read(uint32_t n)
        read through a class member access) */
     if (x.kind == semantic_kind::entity) {
         const entity &e = analysis.entity_table[x.entity_a()];
-        if (e.kind == entity_kind::variable && e.constexpr_ && e.definition &&
+        if (e.kind == entity::Kind::variable && e.constexpr_ && e.definition &&
             address_constant(e.definition))
             return expression(e.definition);
     }
@@ -172,7 +172,7 @@ uint32_t c_lowering::read(uint32_t n)
     }
     /* (one of a 128-bit value: the evaluator's, wide_variables) */
     if (x.kind == semantic_kind::entity &&
-        analysis.entity_table[x.entity_a()].kind == entity_kind::variable &&
+        analysis.entity_table[x.entity_a()].kind == entity::Kind::variable &&
         analysis.entity_table[x.entity_a()].wide_value)
         return wide_integer(x.type, analysis.wide_variable_value(x.entity_a()));
     return expression(n);
@@ -492,7 +492,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
             const semantic_node &object = node(n.a);
             if (object.kind == semantic_kind::entity) {
                 const entity &x = analysis.entity_table[object.entity_a()];
-                if (x.kind == entity_kind::variable && x.constexpr_ &&
+                if (x.kind == entity::Kind::variable && x.constexpr_ &&
                     x.definition && !x.type.cv().has(cv_volatile) &&
                     analysis.type_table[x.type.unqualified()].kind ==
                         type::Kind::pointer &&
