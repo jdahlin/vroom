@@ -450,7 +450,7 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
         /* OPTIMIZATION: the closure of the first scope with directives,
            once per scope, horizon and number of directives */
         bool closure_cached = false;
-        DirectiveClosure *closure_store = nullptr;
+        bool store_closure = false;
         if (entity_table[s].has_using_directive && visible.empty()) {
             DirectiveClosure &c = directive_closures[s.index() & 63];
             if (c.scope == s && c.horizon == lookup_horizon &&
@@ -461,7 +461,7 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
                          directive_closure_pool[c.first + 2 * k + 1]});
                 closure_cached = true;
             } else {
-                closure_store = &c;
+                store_closure = true;
             }
         }
         if (entity_table[s].has_using_directive && !closure_cached) {
@@ -505,19 +505,21 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
                         visible.append(v);
                 }
             }
-            if (closure_store) {
+            if (store_closure) {
+                DirectiveClosure &closure_store =
+                    directive_closures[s.index() & 63];
                 if (directive_closure_pool.size() > (1u << 20)) {
                     directive_closure_pool.resize(0);
                     for (DirectiveClosure &c : directive_closures)
                         c.directives = UINT32_MAX;
                 }
-                closure_store->scope = s;
-                closure_store->horizon = lookup_horizon;
-                closure_store->directives =
+                closure_store.scope = s;
+                closure_store.horizon = lookup_horizon;
+                closure_store.directives =
                     static_cast<uint32_t>(using_directives.size());
-                closure_store->first =
+                closure_store.first =
                     static_cast<uint32_t>(directive_closure_pool.size());
-                closure_store->count = static_cast<uint32_t>(visible.size());
+                closure_store.count = static_cast<uint32_t>(visible.size());
                 for (const visible_namespace &v : visible) {
                     directive_closure_pool.append(v.nominated);
                     directive_closure_pool.append(v.appears_in);
