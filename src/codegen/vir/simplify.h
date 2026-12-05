@@ -28,9 +28,22 @@ struct virbuild_simplify_state {
         stack; /* shared by passes over loops, dominators and dead instructions */
     uint32_t *use_counts,
         constant_start; /* uses per value; values from n0 on are the pass's constants */
-    virbuild_value_entry *value_table;
-    uint32_t
-        value_table_mask; /* pure instructions and loads of the dominators, by content */
+    uint32_t *value_table; /* pure instructions and loads of the dominators, by
+                              content: an entry's index + 1 (0: empty) */
+    uint32_t value_table_mask;
+    virbuild_value_entry *value_entries; /* the entries, in the order they were
+                                            added (removed last first) */
+    uint32_t value_entry_count,
+        value_pending_slot; /* a missed lookup's slot, until it is added */
+
+    /* adds t, the entry the last lookup missed with, logged to be undone */
+    void value_add(const virbuild_value_entry *t)
+    {
+        if (t != &value_entries[value_entry_count])
+            VBUG("value_add: not the entry of the last miss");
+        value_table[value_pending_slot] = ++value_entry_count;
+        table_log[table_log_count++] = value_pending_slot;
+    }
     uint32_t *table_log,
         table_log_count; /* ... the entries added, in order (undone leaving a block) */
     uint32_t *constant_table, constant_table_mask,

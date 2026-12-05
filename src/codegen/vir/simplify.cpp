@@ -288,7 +288,8 @@ static size_t virbuild_simplify_layout(codegen_context *e,
     do {                                                                       \
         size_t bytes;                                                          \
         if (base)                                                              \
-            S->field = (__typeof__(S->field))(base + used);                    \
+            S->field = static_cast<__typeof__(S->field)>(                      \
+                static_cast<void *>(base + used));                             \
         if (!common::checked_multiply((size_t)(count), sizeof *S->field,       \
                                       &bytes) ||                               \
             !common::checked_add(used, bytes, &used))                          \
@@ -306,6 +307,7 @@ static size_t virbuild_simplify_layout(codegen_context *e,
     VIRBUILD_TABLE(loop_start, nr);
     VIRBUILD_TABLE(loop_end, nr);
     VIRBUILD_TABLE(loop_parent, nr);
+    VIRBUILD_TABLE(value_entries, 2 * nv + 1);
     /* Only this suffix needs zeroing on reuse. */
     size_t clear = used;
     VIRBUILD_TABLE(value_table, hc);
@@ -414,7 +416,8 @@ VPRIV void virbuild_function_simplify(codegen_context *e)
             if (ph) { /* leaving b: its entries go */
                 while (S.table_log_count > ph - 1) {
                     S.table_log_count--;
-                    S.value_table[S.table_log[S.table_log_count]].value = 0;
+                    S.value_table[S.table_log[S.table_log_count]] = 0;
+                    S.value_entry_count--;
                 }
                 continue;
             }

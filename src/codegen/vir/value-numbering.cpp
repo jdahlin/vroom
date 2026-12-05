@@ -5,7 +5,8 @@
 #include "preir.h"
 #include "simplify.h"
 
-/* the table's entry for key x (an empty one when it has none) */
+/* the table's entry for key x; when it has none, an empty entry that
+   value_add puts in the table (the next lookup reuses it) */
 VPRIV virbuild_value_entry *
 virbuild_value_table_lookup(virbuild_simplify_state *S,
                             const virbuild_value_entry *x)
@@ -22,12 +23,20 @@ virbuild_value_table_lookup(virbuild_simplify_state *S,
         0x9e3779b97f4a7c15ull;
     for (uint32_t i = static_cast<uint32_t>(h >> 40) & S->value_table_mask;;
          i = (i + 1) & S->value_table_mask) {
-        virbuild_value_entry *t = &S->value_table[i];
+        uint32_t k = S->value_table[i];
 
-        if (!t->value ||
-            (t->opcode == x->opcode && t->far_load == x->far_load &&
-             t->type == x->type && t->flags == x->flags && t->a == x->a &&
-             t->b == x->b && t->c == x->c && t->generation == x->generation))
+        if (!k) {
+            virbuild_value_entry *t = &S->value_entries[S->value_entry_count];
+
+            *t = {};
+            S->value_pending_slot = i;
+            return t;
+        }
+        virbuild_value_entry *t = &S->value_entries[k - 1];
+        if ((t->opcode == x->opcode && t->far_load == x->far_load &&
+             t->type == x->type &&
+             t->flags == x->flags && t->a == x->a && t->b == x->b &&
+             t->c == x->c && t->generation == x->generation))
             return t;
     }
 }
@@ -117,8 +126,7 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
                                 in.a, 0, 0, S->memory_generation, 0);
                 t = virbuild_value_table_lookup(S, &key);
                 if (!t->value)
-                    S->table_log[S->table_log_count++] =
-                        static_cast<uint32_t>(t - S->value_table);
+                    S->value_add(t);
                 *t = key;
                 t->value = in.b;
             }
@@ -131,8 +139,7 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
                     S->memory_generation, 0);
                 t = virbuild_value_table_lookup(S, &key);
                 if (!t->value)
-                    S->table_log[S->table_log_count++] =
-                        static_cast<uint32_t>(t - S->value_table);
+                    S->value_add(t);
                 *t = key;
                 t->value = in.b;
             }
@@ -234,16 +241,14 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
                 virbuild_value_entry *g;
 
                 /* this memory state's entry first: the two lookups may meet in one empty slot */
-                S->table_log[S->table_log_count++] =
-                    static_cast<uint32_t>(t - S->value_table);
+                S->value_add(t);
                 *t = key;
                 t->value = q;
                 g = virbuild_far_load_find(V, S, q, &A, &ok);
                 if (ok)
                     t = g; /* (q's own entry stays: it is forwarded to the same value) */
                 else if (!g->value) {
-                    S->table_log[S->table_log_count++] =
-                        static_cast<uint32_t>(g - S->value_table);
+                    S->value_add(g);
                     g->value = q;
                     continue;
                 } else
@@ -289,8 +294,7 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
             continue;
         }
         if (!t->value) {
-            S->table_log[S->table_log_count++] =
-                static_cast<uint32_t>(t - S->value_table);
+            S->value_add(t);
             *t = key;
             t->value = q;
         }
