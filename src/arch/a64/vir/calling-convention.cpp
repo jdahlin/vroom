@@ -484,6 +484,7 @@ static const uint8_t a64_vir_operand_fixes[256] = {
     [std::to_underlying(vir::Op::Memcpy)] = 1,
     [std::to_underlying(vir::Op::Memset)] = 1,
     [std::to_underlying(vir::Op::Load)] = 1,
+    [std::to_underlying(vir::Op::VaStart)] = 1,
     [std::to_underlying(vir::Op::Store)] = 1,
     [std::to_underlying(vir::Op::Add)] = 1,
     [std::to_underlying(vir::Op::Sub)] = 1,

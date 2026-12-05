@@ -79,6 +79,18 @@ static inline void fix_clear(vir::RegisterConstraint *x)
         operand = vir::VIR_REGISTER_NONE;
     x->result = vir::VIR_REGISTER_NONE;
 }
+/* x says nothing: as fix_clear left it */
+static inline bool fix_is_clear(const vir::RegisterConstraint *x)
+{
+    if (x->operand_count || x->result != vir::VIR_REGISTER_NONE || x->flags ||
+        x->mem || x->clobbered[0] || x->clobbered[1] || x->edge_clobbered[0] ||
+        x->edge_clobbered[1])
+        return false;
+    for (uint8_t operand : x->operands)
+        if (operand != vir::VIR_REGISTER_NONE)
+            return false;
+    return true;
+}
 
 struct TargetRegisters {
     uint64_t alloc[2]; /* allocatable registers per class: 0 integer, 1 float */

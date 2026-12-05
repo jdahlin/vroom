@@ -296,10 +296,22 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                                              d->kind);
             }
         }
+        /* fixed() is asked about every instruction here; the allocator
+           asks only about the opcodes operand_fixes names, so one that
+           fixed() constrains and the table leaves out is a target bug
+           (its constraints silently dropped) */
         vir::fix_clear(&fx);
-        if (!c->registers->operand_fixes ||
-            c->registers->operand_fixes[std::to_underlying(in.op)])
-            c->registers->fixed(f, i, &fx, c->registers->context);
+        c->registers->fixed(f, i, &fx, c->registers->context);
+        if (c->registers->operand_fixes &&
+            !c->registers->operand_fixes[std::to_underlying(in.op)]) {
+            if (!vir::fix_is_clear(&fx))
+                vir::alloc_check_failure_add(
+                    c, b, i,
+                    "the target constrains %s, which its operand_fixes "
+                    "leaves out",
+                    vir::opcode_info(in.op).name);
+            vir::fix_clear(&fx);
+        }
         vir::operand_iterator_init(&it, f, &in, false);
         while ((p = vir::operand_iterator_next(&it)) && n < 512) {
             if (f->insns[*p].type == vir::Type::Multi)
