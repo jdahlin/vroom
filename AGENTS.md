@@ -171,7 +171,7 @@ relative to it); `TODO.md` stays at the top.
     on Linux a SIGSEGV handler maps chunks, doubling, so `ulimit -v` counts
     only what a job touches; a buffer a system call reads into or writes
     from goes through `vaddress_touch`; under gdb `handle SIGSEGV nostop
-    noprint pass`, or `VCC_LAZY_RESERVE=0`), job regions kept from one job
+    noprint pass`), job regions kept from one job
     to the next (`job-regions.h`), file mapping, reading and writing (`file.h`), clocks
     (`clock.h`), `std::thread`'s interface without a C++ library (`thread.h`;
     test `src/test/port/thread-test.cpp`), thread counters (`performance-counters.h`), the stack guard
