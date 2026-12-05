@@ -648,10 +648,36 @@ bool c_lowering::translation_unit()
         if (!made)
             return false;
     }
+    /* [basic.start.dynamic]/3.1: a variable is initialized in the order
+       of its definition, not of a declaration before it (llvm-pdbutil.h's
+       extern cl::opt, defined after the cl::SubCommand it registers in):
+       the declared name that is its definition, the last one not after
+       the definition's initializer */
+    owned_array<uint32_t, entity_index> defining_name;
+    for (uint32_t i = 0; i < analysis.declared_names.size(); i++) {
+        const declared_name &d = analysis.declared_names[i];
+        if (!d.entity || d.kind != entity_kind::variable)
+            continue;
+        const entity &x = analysis.entity_table[d.entity];
+        /* (an instantiated or inline one's initialization is unordered
+           or partially ordered, [basic.start.dynamic]/1: kept where it
+           was) */
+        if (!x.definition || x.instantiation || x.inline_ ||
+            node(x.definition).at < d.id)
+            continue;
+        while (defining_name.size() <= d.entity.index())
+            defining_name.append(UINT32_MAX);
+        defining_name[d.entity] = i;
+    }
     /* by entity: those of declared_names seen */
     owned_array<uint8_t, entity_index> done;
-    for (const declared_name &d : analysis.declared_names) {
+    for (uint32_t i = 0; i < analysis.declared_names.size(); i++) {
+        const declared_name &d = analysis.declared_names[i];
         if (!d.entity)
+            continue;
+        if (d.entity.index() < defining_name.size() &&
+            defining_name[d.entity] != UINT32_MAX &&
+            defining_name[d.entity] != i)
             continue;
         const entity &x = analysis.entity_table[d.entity];
         /* a deleted function has no code ([dcl.fct.def.delete]) */
