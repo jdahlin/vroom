@@ -453,7 +453,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
         /* (equivalent_template: the same template-head and function
            type) */
         if (old.enclosing != outer || old.constexpr_ != s.constexpr_ ||
-            (s.static_ && old.linkage_of_name != linkage::internal))
+            (s.static_ && old.linkage_of_name != entity::Linkage::internal))
             return not_supported_because(
                 n, "temp.over.link",
                 "a redeclaration with a different scope, constexpr or linkage");
@@ -552,7 +552,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     /* [basic.link]/3.1: a function template declared static has internal
        linkage */
     if (s.static_)
-        entity_table[t].linkage_of_name = linkage::internal;
+        entity_table[t].linkage_of_name = entity::Linkage::internal;
     if (defines)
         record.definition = definition;
     record.declarator = definition;

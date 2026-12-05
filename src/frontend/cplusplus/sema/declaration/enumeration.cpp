@@ -345,9 +345,9 @@ sema::Enum semantic_analysis::make_enumeration(uint32_t name,
     entity &x = entity_table[e];
     x.access = declaration_access;
     if (is_namespace(scope)) {
-        x.linkage_of_name = linkage::external;
+        x.linkage_of_name = entity::Linkage::external;
         if (within_unnamed_namespace(scope))
-            x.linkage_of_name = linkage::internal;
+            x.linkage_of_name = entity::Linkage::internal;
     } else if (defining_class) {
         x.linkage_of_name = entity_table[defining_class].linkage_of_name;
     }

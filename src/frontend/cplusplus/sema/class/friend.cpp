@@ -852,10 +852,10 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
         made.type = type;
         made.set(&entity_details::implemented, m.implemented);
         made.operator_function = m.operator_function;
-        made.linkage_of_name = linkage::external;
+        made.linkage_of_name = entity::Linkage::external;
         /* [basic.link]/4: within an unnamed namespace, internal */
         if (within_unnamed_namespace(space))
-            made.linkage_of_name = linkage::internal;
+            made.linkage_of_name = entity::Linkage::internal;
         block_declared.append(befriended);
     }
     apply_instantiation_visibility(befriended,
@@ -922,9 +922,9 @@ analysis_result semantic_analysis::constrained_friend_function(
     made.type = type;
     made.set(&entity_details::implemented, m.implemented);
     made.operator_function = m.operator_function;
-    made.linkage_of_name = linkage::external;
+    made.linkage_of_name = entity::Linkage::external;
     if (within_unnamed_namespace(space))
-        made.linkage_of_name = linkage::internal;
+        made.linkage_of_name = entity::Linkage::internal;
     made.constraint_unsatisfied = !satisfied;
     block_declared.append(f);
     if (!satisfied) {
@@ -1483,9 +1483,9 @@ entity_index semantic_analysis::declare_friend_equality(entity_index c,
     made.set(&entity_details::implemented,
              preprocessing_op_or_punc::EQUAL_EQUAL);
     made.exceptions = entity_table[f].exceptions;
-    made.linkage_of_name = linkage::external;
+    made.linkage_of_name = entity::Linkage::external;
     if (within_unnamed_namespace(space))
-        made.linkage_of_name = linkage::internal;
+        made.linkage_of_name = entity::Linkage::internal;
     block_declared.append(eq);
     befriend(c, eq);
     /* (defined by the friend declaration, which lowering emits) */

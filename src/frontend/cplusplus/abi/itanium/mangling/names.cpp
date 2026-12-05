@@ -364,10 +364,10 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
         table[x.enclosing].kind == entity::Kind::namespace_entity;
     /* [impl.clang]: L for a name declared with internal linkage, not for
        a specialization whose internal linkage is its arguments' */
-    linkage declared = x.linkage_of_name;
+    entity::Linkage declared = x.linkage_of_name;
     if (x.instantiation && x.kind == entity::Kind::function)
         declared = table[analysis.specialized_template(e)].linkage_of_name;
-    if (declared == linkage::internal && namespace_scope &&
+    if (declared == entity::Linkage::internal && namespace_scope &&
         (x.kind == entity::Kind::function ||
          x.kind == entity::Kind::variable) &&
         !in_unnamed_namespace(e) && !x.unnamed_type_linkage &&

@@ -255,10 +255,10 @@ void c_lowering::guarded_initialization(const semantic_node &n,
         fail("a guarded local static outside a function", n.at);
         return;
     }
-    bool weak_guard =
-        analysis.entity_table[function].inline_ &&
-        analysis.entity_table[function].linkage_of_name != linkage::internal &&
-        !analysis.unit_local(function);
+    bool weak_guard = analysis.entity_table[function].inline_ &&
+                      analysis.entity_table[function].linkage_of_name !=
+                          entity::Linkage::internal &&
+                      !analysis.unit_local(function);
     bool constant = !n.b || constant_initializer(n.b);
     uint32_t s = symbol(e, n.at);
     if (!s)
@@ -422,7 +422,7 @@ bool c_lowering::global_initializer(entity_index e, bool only_destroy)
     in_function = false;
     if (failure.what || statements.empty())
         return false;
-    if (x.inline_ && x.linkage_of_name != linkage::internal &&
+    if (x.inline_ && x.linkage_of_name != entity::Linkage::internal &&
         !analysis.unit_local(e)) {
         /* [basic.start.dynamic]/1, [abi:guards]: guard an inline variable's
            dynamic initialization with a weak guard variable */

@@ -2409,9 +2409,9 @@ semantic_analysis::new_template(uint32_t name, entity_index outer, SyntaxRef n,
     entity_index t =
         entity_table.make(entity::Kind::template_entity, name, outer);
     entity_table[t].template_record = template_ref::at(index);
-    entity_table[t].linkage_of_name = linkage::external;
+    entity_table[t].linkage_of_name = entity::Linkage::external;
     if (within_unnamed_namespace(outer))
-        entity_table[t].linkage_of_name = linkage::internal;
+        entity_table[t].linkage_of_name = entity::Linkage::internal;
     entity_table.add_declaration(t, n);
     function_template record;
     record.entity = t;

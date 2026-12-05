@@ -77,11 +77,11 @@ bool semantic_analysis::specialization_visible(entity_index e) const
     const entity &x = entity_table[e];
     return (x.kind == entity::Kind::function ||
             x.kind == entity::Kind::variable) &&
-           x.instantiation && x.linkage_of_name == linkage::internal &&
+           x.instantiation && x.linkage_of_name == entity::Linkage::internal &&
            !instantiations.at_index(x.instantiation.index())
                 .explicit_specialization &&
            entity_table[specialized_template(e)].linkage_of_name ==
-               linkage::external &&
+               entity::Linkage::external &&
            !unit_local(e) && !type_without_external_linkage(x.type, true, true);
 }
 
@@ -129,17 +129,20 @@ bool semantic_analysis::argument_unit_local(const template_argument &a) const
                 entity_index owner = enclosing_function(entity_table, named);
                 if (owner && !entity_table[owner].instantiation &&
                     (!entity_table[owner].inline_ ||
-                     entity_table[owner].linkage_of_name == linkage::internal))
+                     entity_table[owner].linkage_of_name ==
+                         entity::Linkage::internal))
                     return true;
             }
-            return entity_table[named].linkage_of_name == linkage::internal ||
+            return entity_table[named].linkage_of_name ==
+                       entity::Linkage::internal ||
                    unit_local(named);
         }
     case template_argument::kind_t::template_name: {
         if (a.template_entity)
             return false;
         entity_index named = entity_index_in(a.value);
-        return entity_table[named].linkage_of_name == linkage::internal ||
+        return entity_table[named].linkage_of_name ==
+                   entity::Linkage::internal ||
                unit_local(named);
     }
     case template_argument::kind_t::pack:
@@ -242,7 +245,8 @@ bool semantic_analysis::unit_local_uncached(entity_index e) const
             entity_index declared = k;
             if (x.instantiation)
                 declared = specialized_template(k);
-            if (entity_table[declared].linkage_of_name == linkage::internal)
+            if (entity_table[declared].linkage_of_name ==
+                entity::Linkage::internal)
                 return true;
         }
         if (!x.instantiation)
@@ -275,7 +279,7 @@ bool semantic_analysis::type_without_external_linkage(qualified_type t,
         if (x.kind != entity::Kind::class_type &&
             x.kind != entity::Kind::enumeration)
             return false;
-        if (visible && x.linkage_of_name == linkage::none &&
+        if (visible && x.linkage_of_name == entity::Linkage::none &&
             visible_local_class(entity_table, record.entity) &&
             !unit_local(record.entity))
             return false;
@@ -283,7 +287,7 @@ bool semantic_analysis::type_without_external_linkage(qualified_type t,
            closure type of namespace scope) */
         if (arguments && unit_local(record.entity))
             return true;
-        if (x.linkage_of_name != linkage::external)
+        if (x.linkage_of_name != entity::Linkage::external)
             return true;
         /* [basic.link]/4: an unnamed enumeration of namespace scope with
            no typedef name for linkage purposes has no name another
@@ -906,7 +910,7 @@ analysis_result semantic_analysis::declare(
         entity &c = entity_table[record.entity];
         if (!c.name && !c.details().linkage_name) {
             c.set(&entity_details::linkage_name, name);
-            c.linkage_of_name = linkage::external;
+            c.linkage_of_name = entity::Linkage::external;
             /* (and its unnamed member classes have it now,
                class_specifier) */
             for (entity_index k = record.entity + 1;
@@ -918,8 +922,8 @@ analysis_result semantic_analysis::declare(
                     entity_table[m.enclosing].kind ==
                         entity::Kind::class_type &&
                     entity_table[m.enclosing].linkage_of_name ==
-                        linkage::external)
-                    m.linkage_of_name = linkage::external;
+                        entity::Linkage::external)
+                    m.linkage_of_name = entity::Linkage::external;
             }
         }
     }
@@ -935,11 +939,11 @@ analysis_result semantic_analysis::declare(
        is explicitly declared extern, or it is inline or exported, or it was
        previously declared and the prior declaration did not have internal
        linkage" */
-    linkage implied = linkage::external;
+    entity::Linkage implied = entity::Linkage::external;
     if (kind == entity::Kind::typedef_name)
-        implied = linkage::none;
+        implied = entity::Linkage::none;
     else if (s.static_)
-        implied = linkage::internal;
+        implied = entity::Linkage::internal;
     Qualifiers cv = cv_of(type_table, type);
     /* [dcl.link]/7: a declaration directly contained in a
        linkage-specification without braces is treated as if it contains
@@ -960,8 +964,8 @@ analysis_result semantic_analysis::declare(
     bool in_unnamed = within_unnamed_namespace(scope);
     /* [dcl.link]/1 [impl.clang]: a name of C language linkage keeps its
        external linkage there, its symbol the name */
-    if (in_unnamed && implied == linkage::external && !c_language)
-        implied = linkage::internal;
+    if (in_unnamed && implied == entity::Linkage::external && !c_language)
+        implied = entity::Linkage::internal;
     /* [over.pre]/1: "When two or more different declarations are specified
        for a single name in the same scope, that name is said to be
        overloaded"; [over.load]/1: "Not all function declarations can be
@@ -1064,7 +1068,8 @@ analysis_result semantic_analysis::declare(
                 if (c_language && !s.static_ && !in_unnamed &&
                     !s.gnu_flags.has(GnuFlag::overloadable) &&
                     entity_table[o].c_language_linkage &&
-                    entity_table[o].linkage_of_name != linkage::internal)
+                    entity_table[o].linkage_of_name !=
+                        entity::Linkage::internal)
                     return ill_formed_at_token(id,
                                                "at most one function with a "
                                                "particular name can have C "
@@ -1223,20 +1228,20 @@ analysis_result semantic_analysis::declare(
         }
         /* [dcl.stc]/6: "The linkages implied by successive declarations for
            a given entity shall agree." */
-        if (implied == linkage::internal && !in_unnamed &&
-            e.linkage_of_name == linkage::external &&
+        if (implied == entity::Linkage::internal && !in_unnamed &&
+            e.linkage_of_name == entity::Linkage::external &&
             kind == entity::Kind::function &&
             s.gnu_flags.has(GnuFlag::overloadable)) {
             /* clang's __attribute__((overloadable)) (glibc _FORTIFY_SOURCE=2):
                a static inline fortify wrapper over an extern C declaration */
-        } else if (implied == linkage::internal && !in_unnamed &&
-                   e.linkage_of_name == linkage::external &&
+        } else if (implied == entity::Linkage::internal && !in_unnamed &&
+                   e.linkage_of_name == entity::Linkage::external &&
                    tokens.files.behavior.microsoft_extensions) {
             /* Microsoft's extension: the name keeps its external linkage */
             VTRY(r, extension_used(diagnostic_id::sema_static_after_non_static,
                                    id));
-        } else if (implied == linkage::internal && !in_unnamed &&
-                   e.linkage_of_name == linkage::external)
+        } else if (implied == entity::Linkage::internal && !in_unnamed &&
+                   e.linkage_of_name == entity::Linkage::external)
             return ill_formed_at_token(id,
                                        "the linkages implied by successive "
                                        "declarations for a given entity "
@@ -1252,15 +1257,16 @@ analysis_result semantic_analysis::declare(
         declared_entity = prior;
     } else {
         if (const_object)
-            implied = linkage::internal;
+            implied = entity::Linkage::internal;
         /* [basic.link]/4.3: an unnamed class without a typedef name for
            linkage purposes ([dcl.typedef]/9) has no name for linkage; a
            variable of its type is [basic.link]/8's "entity with no
            linkage" type's, which [impl.clang] clang gives internal linkage */
         bool unnamed_type = false;
-        if (kind == entity::Kind::variable && implied == linkage::external &&
+        if (kind == entity::Kind::variable &&
+            implied == entity::Linkage::external &&
             unnamed_class_object(type)) {
-            implied = linkage::internal;
+            implied = entity::Linkage::internal;
             unnamed_type = true;
         }
         /* [impl.clang] a function or variable whose type is made of a
@@ -1268,9 +1274,9 @@ analysis_result semantic_analysis::declare(
            another translation unit: its symbol is local */
         if ((kind == entity::Kind::variable ||
              kind == entity::Kind::function) &&
-            implied == linkage::external && !c_language &&
+            implied == entity::Linkage::external && !c_language &&
             type_without_external_linkage(type)) {
-            implied = linkage::internal;
+            implied = entity::Linkage::internal;
             unnamed_type = true;
         }
         if (!overloads && !held_name)
@@ -1693,10 +1699,10 @@ analysis_result semantic_analysis::declare_in_block_with_linkage(
             made.constexpr_ = true;
             made.inline_ = true;
         }
-        made.linkage_of_name = linkage::external;
+        made.linkage_of_name = entity::Linkage::external;
         /* [basic.link]/4: within an unnamed namespace, internal */
         if (within_unnamed_namespace(space))
-            made.linkage_of_name = linkage::internal;
+            made.linkage_of_name = entity::Linkage::internal;
         /* [dcl.link]/5 */
         if (c_language && !(kind == entity::Kind::function &&
                             s.gnu_flags.has(GnuFlag::overloadable)))
@@ -1867,7 +1873,7 @@ analysis_result semantic_analysis::declare_local(
     entity_table[e].type = type;
     entity_table[e].argument_bound =
         argument_named && argument_bound_type(type);
-    entity_table[e].linkage_of_name = linkage::none;
+    entity_table[e].linkage_of_name = entity::Linkage::none;
     entity_table[e].defined = kind == entity::Kind::variable;
     /* [basic.stc.auto]/1: "Variables that belong to a block or parameter
        scope and are not explicitly declared static, thread_local, or

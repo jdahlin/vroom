@@ -62,8 +62,9 @@ uint32_t vmi_flags(const semantic_analysis &analysis, entity_index base,
 bool c_lowering::class_internal(entity_index k) const
 {
     const entity &x = analysis.entity_table[k];
-    return x.linkage_of_name == linkage::internal || analysis.unit_local(k) ||
-           (x.linkage_of_name == linkage::none &&
+    return x.linkage_of_name == entity::Linkage::internal ||
+           analysis.unit_local(k) ||
+           (x.linkage_of_name == entity::Linkage::none &&
             !visible_local_class(analysis.entity_table, k)) ||
            (x.instantiation &&
             analysis.type_without_external_linkage(x.type, true, true));
@@ -77,8 +78,8 @@ bool c_lowering::typeinfo_internal(type_index t) const
         return class_internal(r.entity);
     case type::Kind::enumeration: {
         const entity &x = analysis.entity_table[r.entity];
-        return x.linkage_of_name == linkage::internal ||
-               x.linkage_of_name == linkage::none;
+        return x.linkage_of_name == entity::Linkage::internal ||
+               x.linkage_of_name == entity::Linkage::none;
     }
     case type::Kind::pointer:
     case type::Kind::array:

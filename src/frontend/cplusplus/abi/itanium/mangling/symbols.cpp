@@ -61,7 +61,7 @@ bool itanium_mangler::mangled_name(entity_index e)
        linkage is mangled all the same (_ZL1x), so that it cannot collide
        with an extern "C" name of the translation unit; GCC writes x */
     bool internal_variable = x.kind == entity::Kind::variable &&
-                             x.linkage_of_name == linkage::internal;
+                             x.linkage_of_name == entity::Linkage::internal;
     if (x.unnamed_type_linkage)
         internal_variable = false;
     /* [impl.clang] a static anonymous union variable: _Z1i, the name of its

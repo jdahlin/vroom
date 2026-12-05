@@ -410,9 +410,9 @@ static void dump_symbols(const semantic_analysis &analysis,
         }
         common::buffer_append(out, symbol.data(), symbol.size());
         const char *linkage = "none";
-        if (e.linkage_of_name == linkage::external)
+        if (e.linkage_of_name == entity::Linkage::external)
             linkage = "external";
-        else if (e.linkage_of_name == linkage::internal)
+        else if (e.linkage_of_name == entity::Linkage::internal)
             linkage = "internal";
         const char *defined = "declared";
         if (e.defined)

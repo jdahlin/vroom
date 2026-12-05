@@ -91,7 +91,7 @@ void semantic_analysis::declare_implicit_allocation_function(
     x.type = qualified_type::make(
         type_table.function(result, {parameters, count}, false, non_throwing),
         cv_none);
-    x.linkage_of_name = linkage::external;
+    x.linkage_of_name = entity::Linkage::external;
     x.operator_function = true;
     x.set(&entity_details::allocation, kind);
     x.implicit = true;
@@ -274,7 +274,7 @@ semantic_analysis::allocation_function_declaration(SyntaxRef n, entity_index f)
                           "an allocation or deallocation function shall be a "
                           "class member function or a global function",
                           subclause);
-    } else if (x.linkage_of_name == linkage::internal &&
+    } else if (x.linkage_of_name == entity::Linkage::internal &&
                !x.unnamed_type_linkage) {
         /* (internal linkage by the static specifier: one by a parameter
            of a type of an unnamed namespace is [impl.clang]'s, no

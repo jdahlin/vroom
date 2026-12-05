@@ -220,7 +220,7 @@ analysis_result semantic_analysis::anonymous_union_member(entity_index c,
     entity_table[e].type = qualified_type::make(s.type.unqualified(), cv_none);
     if (in_namespace) {
         entity_table[e].defined = true;
-        entity_table[e].linkage_of_name = linkage::internal;
+        entity_table[e].linkage_of_name = entity::Linkage::internal;
         entity_table.add_declaration(e, n);
         entity_table[u].set(&entity_details::anonymous_object, e);
         /* the variable is defined here, zero-initialized
@@ -646,9 +646,9 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                 .specialization;
         if (!c)
             c = entity_table.make(entity::Kind::class_type, name, scope);
-        entity_table[c].linkage_of_name = linkage::external;
+        entity_table[c].linkage_of_name = entity::Linkage::external;
         if (within_unnamed_namespace(scope))
-            entity_table[c].linkage_of_name = linkage::internal;
+            entity_table[c].linkage_of_name = entity::Linkage::internal;
         entity_table[c].type = qualified_type::make(
             type_table.of_entity(type::Kind::class_type, c), cv_none);
         entity_table[c].instantiation =
@@ -780,9 +780,9 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         /* [basic.link]/4: a named class of namespace scope has the
            linkage of its namespace */
         if (is_namespace(scope) && within_unnamed_namespace(scope))
-            entity_table[c].linkage_of_name = linkage::internal;
+            entity_table[c].linkage_of_name = entity::Linkage::internal;
         else if (is_namespace(scope))
-            entity_table[c].linkage_of_name = linkage::external;
+            entity_table[c].linkage_of_name = entity::Linkage::external;
         else if (outer)
             entity_table[c].linkage_of_name =
                 entity_table[outer].linkage_of_name;
@@ -1740,9 +1740,9 @@ entity_index semantic_analysis::declare_class(entity_index scope, uint32_t name,
     /* [basic.link]/4: a named class of namespace scope has its namespace's
        linkage; [basic.link]/8: one of a block scope none */
     if (is_namespace(scope)) {
-        entity_table[c].linkage_of_name = linkage::external;
+        entity_table[c].linkage_of_name = entity::Linkage::external;
         if (within_unnamed_namespace(scope))
-            entity_table[c].linkage_of_name = linkage::internal;
+            entity_table[c].linkage_of_name = entity::Linkage::internal;
     } else if (scope && entity_table[scope].kind == entity::Kind::class_type) {
         entity_table[c].linkage_of_name = entity_table[scope].linkage_of_name;
     }
