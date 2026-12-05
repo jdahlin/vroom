@@ -610,32 +610,32 @@ struct exception_specification {
     uint32_t first_type = 0;
 };
 
-/*
- * [impl.clang] one term of the condition of clang's enable_if, which a
- * function's symbol has as written ([abi:expressions]): a condition is its
- * terms in prefix order, the order they are mangled in
- */
-enum class enable_if_term_kind : uint8_t {
-    /* a literal, enumerator, sizeof or alignof: type and value */
-    literal,
-    /* a variable or function named: entity */
-    external,
-    /* the operator op, of one or two operands */
-    prefix_operator,
-    binary_operator,
-    conditional,
-    /* a call: its function (an external term), then argument_end's
-       arguments */
-    call,
-    argument_end,
-    /* the function's parameter at value (from 1) */
-    parameter,
-    /* a form whose mangling is not written: no symbol */
-    unmangled
-};
-
 struct enable_if_term {
-    enable_if_term_kind kind = enable_if_term_kind::unmangled;
+    /*
+     * [impl.clang] one term of the condition of clang's enable_if, which a
+     * function's symbol has as written ([abi:expressions]): a condition is its
+     * terms in prefix order, the order they are mangled in
+     */
+    enum class Kind : uint8_t {
+        /* a literal, enumerator, sizeof or alignof: type and value */
+        literal,
+        /* a variable or function named: entity */
+        external,
+        /* the operator op, of one or two operands */
+        prefix_operator,
+        binary_operator,
+        conditional,
+        /* a call: its function (an external term), then argument_end's
+           arguments */
+        call,
+        argument_end,
+        /* the function's parameter at value (from 1) */
+        parameter,
+        /* a form whose mangling is not written: no symbol */
+        unmangled
+    };
+
+    Kind kind = Kind::unmangled;
     SyntaxElement op;
     qualified_type type;
     /* a literal's value: its magnitude, negative before a negative one */

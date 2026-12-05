@@ -1168,11 +1168,11 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
     } else if (e.is(syntax_kind::unary_expression) && e.size() == 2) {
         if (e[0].is(preprocessing_op_or_punc::EXCLAMATION))
             boolean_operands = 1;
-        term.kind = enable_if_term_kind::prefix_operator;
+        term.kind = enable_if_term::Kind::prefix_operator;
         term.op = e[0];
         operands[count++] = e[1];
     } else if (e.is(syntax_kind::conditional_expression) && e.size() == 5) {
-        term.kind = enable_if_term_kind::conditional;
+        term.kind = enable_if_term::Kind::conditional;
         boolean_operands = 1;
         operands[count++] = e[0];
         operands[count++] = e[2];
@@ -1188,7 +1188,7 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
                      syntax_kind::inclusive_or_expression,
                      syntax_kind::logical_and_expression,
                      syntax_kind::logical_or_expression))) {
-        term.kind = enable_if_term_kind::binary_operator;
+        term.kind = enable_if_term::Kind::binary_operator;
         term.op = e[1];
         if (e.is(syntax_kind::logical_and_expression,
                  syntax_kind::logical_or_expression))
@@ -1216,17 +1216,17 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
                 m.entity)
                 position = i + 1;
         if (position) {
-            term.kind = enable_if_term_kind::parameter;
+            term.kind = enable_if_term::Kind::parameter;
             term.value = position;
         } else if (m.entity &&
                    (entity_table[m.entity].kind == entity::Kind::variable ||
                     entity_table[m.entity].kind == entity::Kind::function)) {
-            term.kind = enable_if_term_kind::external;
+            term.kind = enable_if_term::Kind::external;
             term.entity = m.entity;
         } else if (m.category == value_category::prvalue &&
                    m.evaluation == constness::constant &&
                    (integral || enumeration)) {
-            term.kind = enable_if_term_kind::literal;
+            term.kind = enable_if_term::Kind::literal;
             term.type = qualified_type::make(m.type.unqualified(), cv_none);
             fundamental_type held = record.fundamental;
             if (enumeration)
@@ -1269,13 +1269,13 @@ analysis_result semantic_analysis::enable_if_call_terms(SyntaxElement e)
             entity_table[semantics[named].entity_a()].kind ==
                 entity::Kind::function &&
             !entity_table[semantics[named].entity_a()].nonstatic_member) {
-            term.kind = enable_if_term_kind::call;
-            callee.kind = enable_if_term_kind::external;
+            term.kind = enable_if_term::Kind::call;
+            callee.kind = enable_if_term::Kind::external;
             callee.entity = semantics[named].entity_a();
         }
     }
     enable_if_terms.append(term);
-    if (term.kind != enable_if_term_kind::call)
+    if (term.kind != enable_if_term::Kind::call)
         return analysis_result::well_formed;
     enable_if_terms.append(callee);
     if (!e[2].is(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
@@ -1289,7 +1289,7 @@ analysis_result semantic_analysis::enable_if_call_terms(SyntaxElement e)
         }
     }
     enable_if_term end;
-    end.kind = enable_if_term_kind::argument_end;
+    end.kind = enable_if_term::Kind::argument_end;
     enable_if_terms.append(end);
     return analysis_result::well_formed;
 }
