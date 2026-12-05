@@ -591,9 +591,15 @@ VPRIV bool virbuild_insn_simplify(codegen_context *e,
             *r = x;
             return false;
         }
+        /* (a narrower load in the wider type extends as it did only when
+           its extension is q's: a sign-extending one made wider fills the
+           bytes past x's with its sign, where a zero-extending q has
+           zeros; int16_t -1 as unsigned, then uint64_t, is 0xffffffff,
+           LLVM's hexDigitValue) */
         if (xi.op == vir::VIR_OP_LOAD && !(xi.flags & vir::VIR_INSN_FLAG_VOL) &&
             S->use_counts[x] == 1 &&
             (1u << VIR_INSN_FLAG_WIDTH_LOG2(xi.flags)) < K &&
+            (s || !(xi.flags & vir::VIR_INSN_FLAG_MS)) &&
             (s ? virbuild_value_sign_extended_bytes(V, x) <= K
                : virbuild_value_zero_extended_bytes(V, x) <= K)) {
             V->insns[x].insn.type = static_cast<uint8_t>(in.type);
