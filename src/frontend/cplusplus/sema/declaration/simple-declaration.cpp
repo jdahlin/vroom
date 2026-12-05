@@ -498,6 +498,8 @@ semantic_analysis::function_definition(FunctionDefinition definition)
         return not_supported_because(current_declaration, "dcl.fct.def.general",
                                      "a missing function definition");
     SyntaxRef n = definition;
+    bool postponable = function_definition_postponable;
+    function_definition_postponable = false;
     uint32_t k = leading_gnu_attributes(n);
     SyntaxTail tail(n, k);
     if (k >= n.size())
@@ -543,9 +545,40 @@ semantic_analysis::function_definition(FunctionDefinition definition)
     if (!body.plain() && !(body.try_handlers() && !body.try_ctor_initializer()))
         return not_supported_because(n, "dcl.fct.def.general",
                                      "this form of function body");
+    if (postponable && postpone_inline_definition(n, f))
+        return analysis_result::well_formed;
     size_t unsupported_before = unsupported.size();
     analysis_result result = analyse_any_function_body(n, body);
     return defer_unsupported_body(n, f, unsupported_before, result);
+}
+
+/*
+ * OPTIMIZATION: an inline function of namespace scope defined in a header
+ * is analysed when it is odr-used, as a class's inline member is
+ * (queue_body_until_used); most never are.  An error in an unused one is
+ * not diagnosed; the main file's are analysed where they are.
+ */
+bool semantic_analysis::postpone_inline_definition(SyntaxRef n, entity_index f)
+{
+    entity &x = entity_table[f];
+    if (!x.inline_ || x.constexpr_ || x.placeholder_return || x.virtual_ ||
+        x.member_definition_needed || x.member_body_deferred ||
+        instantiation_depth || !is_namespace(x.enclosing) ||
+        !is_namespace(current_scope) ||
+        (x.gnu_flags &
+         (GnuFlag::used | GnuFlag::constructor | GnuFlag::destructor)) ||
+        in_main_file(n.first_token()))
+        return false;
+    x.defined = false;
+    x.member_body_deferred = true;
+    postponed_body b{f, n, current_scope, current_declaration, f};
+    b.free_function = true;
+    b.first_parameter = static_cast<uint32_t>(postponed_parameters.size());
+    b.parameter_count = static_cast<uint32_t>(function_parameters.size());
+    for (const parameter_meaning &p : function_parameters)
+        postponed_parameters.append(p);
+    postponed_bodies.append(b);
+    return true;
 }
 
 /*
