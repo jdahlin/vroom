@@ -1159,7 +1159,8 @@ analysis_result semantic_analysis::declare(
                     /* (a defaulted comparison's is deduced, not yet known to
                        differ: [except.spec]/9) */
                     bool deduced =
-                        e.exceptions.allows == exception_allowance::implicit &&
+                        e.exceptions.allows ==
+                            exception_specification::Allowance::implicit &&
                         e.operator_function &&
                         (e.details().implemented ==
                              preprocessing_op_or_punc::SPACESHIP ||
@@ -1365,9 +1366,9 @@ semantic_analysis::compatible_exceptions(token_index id, entity_index prior,
     exception_specification before = entity_table[prior].exceptions;
     /* (an entity whose specification is not recorded: an implicitly
        declared one but a deallocation function) */
-    if (before.allows == exception_allowance::implicit ||
-        before.allows == exception_allowance::unknown ||
-        now.allows == exception_allowance::unknown ||
+    if (before.allows == exception_specification::Allowance::implicit ||
+        before.allows == exception_specification::Allowance::unknown ||
+        now.allows == exception_specification::Allowance::unknown ||
         same_exceptions(before, now))
         return analysis_result::well_formed;
     /* [impl.clang] a declaration without one keeps the first's

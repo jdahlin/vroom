@@ -4235,7 +4235,7 @@ void semantic_analysis::declare_implicit(entity_index c, ImplicitMember kind,
        (its subobjects' are, of the classes analysed); /7's of the other
        special members is left unrecorded */
     if (destructor)
-        f.exceptions.allows = exception_allowance::none;
+        f.exceptions.allows = exception_specification::Allowance::none;
     f.inline_ = true;
     f.defined = true;
     f.implicit = true;

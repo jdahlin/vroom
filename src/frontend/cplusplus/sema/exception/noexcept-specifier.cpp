@@ -160,7 +160,7 @@ analysis_result semantic_analysis::member_noexcept_specifiers(entity_index c)
             unsupported.resize(unsupported_before);
             (void)undo_substitution(mark);
             entity_table[p.function].exceptions.allows =
-                exception_allowance::unknown;
+                exception_specification::Allowance::unknown;
             continue;
         }
         result = worse(result, r);
@@ -168,9 +168,9 @@ analysis_result semantic_analysis::member_noexcept_specifiers(entity_index c)
             continue;
         entity &f = entity_table[p.function];
         if (non_throwing)
-            f.exceptions.allows = exception_allowance::none;
+            f.exceptions.allows = exception_specification::Allowance::none;
         else
-            f.exceptions.allows = exception_allowance::all;
+            f.exceptions.allows = exception_specification::Allowance::all;
         if (!non_throwing)
             continue;
         const struct type old = type_table[f.type.unqualified()];
@@ -486,14 +486,15 @@ semantic_analysis::dynamic_exception_value(SyntaxRef n,
 {
     exception_specification value;
     value.written = true;
-    value.allows = exception_allowance::none;
+    value.allows = exception_specification::Allowance::none;
     for (auto c : n.elements())
         if (c.is(preprocessing_op_or_punc::ELLIPSIS))
-            value.allows = exception_allowance::all;
-    if (value.allows == exception_allowance::none &&
+            value.allows = exception_specification::Allowance::all;
+    if (value.allows == exception_specification::Allowance::none &&
         tokens.files.behavior.edition < standard_edition::cplusplus_17)
         value.unexpected_on_violation = true;
-    if (value.allows == exception_allowance::all || types.empty())
+    if (value.allows == exception_specification::Allowance::all ||
+        types.empty())
         return value;
     uint32_t *list = types.data();
     size_t count = types.size();
@@ -503,7 +504,7 @@ semantic_analysis::dynamic_exception_value(SyntaxRef n,
             list[j] = list[j - 1];
             list[j - 1] = moved;
         }
-    value.allows = exception_allowance::types;
+    value.allows = exception_specification::Allowance::types;
     value.first_type = static_cast<uint32_t>(exception_types.size());
     size_t distinct = 0;
     for (size_t i = 0; i < count; i++)
@@ -513,7 +514,7 @@ semantic_analysis::dynamic_exception_value(SyntaxRef n,
         }
     if (distinct > UINT16_MAX) {
         /* (more types than a specification records: not compared) */
-        value.allows = exception_allowance::unknown;
+        value.allows = exception_specification::Allowance::unknown;
         return value;
     }
     value.type_count = static_cast<uint16_t>(distinct);
@@ -540,13 +541,13 @@ semantic_analysis::resolved_exceptions(exception_specification exceptions,
                                        qualified_type type,
                                        GnuFlags gnu_flags) const
 {
-    if (exceptions.allows != exception_allowance::implicit)
+    if (exceptions.allows != exception_specification::Allowance::implicit)
         return exceptions;
     const struct type &f = type_table[type.unqualified()];
-    exceptions.allows = exception_allowance::all;
+    exceptions.allows = exception_specification::Allowance::all;
     if ((f.kind == type::Kind::function && f.non_throwing) ||
         gnu_flags.has(GnuFlag::nothrow))
-        exceptions.allows = exception_allowance::none;
+        exceptions.allows = exception_specification::Allowance::none;
     return exceptions;
 }
 
@@ -557,7 +558,7 @@ bool semantic_analysis::same_exceptions(exception_specification a,
 {
     if (a.allows != b.allows)
         return false;
-    if (a.allows != exception_allowance::types)
+    if (a.allows != exception_specification::Allowance::types)
         return true;
     if (a.type_count != b.type_count)
         return false;

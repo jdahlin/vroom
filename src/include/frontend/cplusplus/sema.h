@@ -576,28 +576,29 @@ struct ext_vector_attribute {
     }
 };
 
-/* [except.spec]/1: "The exception specification of a function is a
-   (possibly empty) set of types, indicating that the function might exit via
-   an exception that matches a handler of one of the types in the set; the
-   (conceptual) set of all types, used to explicitly allow exceptions of any
-   type; or unknown, a dependent or not yet analysed specification. */
-enum class exception_allowance : uint8_t {
-    /* no exception-specification written: the entity's implicit one
-       (semantic_analysis::resolved_exceptions) */
-    implicit,
-    /* value-dependent, or not analysed with the declaration
-       ([temp.inst]/15) */
-    unknown,
-    /* every exception: noexcept(false), throw(...), none written */
-    all,
-    /* none: noexcept, noexcept(true), throw() */
-    none,
-    /* the types of a dynamic-exception-specification */
-    types,
-};
-
 struct exception_specification {
-    exception_allowance allows = exception_allowance::implicit;
+    /* [except.spec]/1: "The exception specification of a function is a
+       (possibly empty) set of types, indicating that the function might
+       exit via an exception that matches a handler of one of the types in
+       the set; the (conceptual) set of all types, used to explicitly allow
+       exceptions of any type; or unknown, a dependent or not yet analysed
+       specification. */
+    enum class Allowance : uint8_t {
+        /* no exception-specification written: the entity's implicit one
+           (semantic_analysis::resolved_exceptions) */
+        implicit,
+        /* value-dependent, or not analysed with the declaration
+           ([temp.inst]/15) */
+        unknown,
+        /* every exception: noexcept(false), throw(...), none written */
+        all,
+        /* none: noexcept, noexcept(true), throw() */
+        none,
+        /* the types of a dynamic-exception-specification */
+        types,
+    };
+
+    Allowance allows = Allowance::implicit;
     /* a noexcept-specifier or dynamic-exception-specification written in
        the declarator ([except.spec]/2) */
     bool written : 1 = false;

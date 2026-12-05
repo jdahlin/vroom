@@ -100,7 +100,7 @@ void semantic_analysis::declare_implicit_allocation_function(
        allocation function's (C++03's throw(std::bad_alloc)) is left
        unrecorded */
     if (!allocation)
-        x.exceptions.allows = exception_allowance::none;
+        x.exceptions.allows = exception_specification::Allowance::none;
     entity_index first = entity_table.find(0, name);
     if (!first) {
         entity_table.bind(0, name, e);

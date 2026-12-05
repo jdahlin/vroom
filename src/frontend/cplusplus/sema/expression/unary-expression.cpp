@@ -1128,23 +1128,23 @@ analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
                     return not_supported_because(
                         n, "expr.unary.noexcept",
                         "noexcept of an indirect call before C++N");
-                exception_allowance allows =
+                exception_specification::Allowance allows =
                     entity_table[callee.entity_a()].exceptions.allows;
-                if (allows == exception_allowance::unknown)
+                if (allows == exception_specification::Allowance::unknown)
                     return not_supported_because(
                         n, "expr.unary.noexcept",
                         "noexcept of a call whose specification is not known");
                 /* a constructor or assignment operator with none written
                    may be defaulted, its specification its subobjects' */
                 const entity &called = entity_table[callee.entity_a()];
-                if (allows == exception_allowance::implicit &&
+                if (allows == exception_specification::Allowance::implicit &&
                     (called.implicit || called.nonstatic_member) &&
                     !called.exceptions.written)
                     return not_supported_because(
                         n, "expr.unary.noexcept",
                         "noexcept of a member call with no specification "
                         "written, before C++N");
-                quiet = allows == exception_allowance::none;
+                quiet = allows == exception_specification::Allowance::none;
             }
             if (nothrow && !quiet)
                 return not_supported_because(

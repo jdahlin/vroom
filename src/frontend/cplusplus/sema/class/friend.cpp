@@ -867,7 +867,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
            implicit (deduced), so a later declaration may say noexcept */
         if (!entity_table[befriended].exceptions.written)
             entity_table[befriended].exceptions.allows =
-                exception_allowance::implicit;
+                exception_specification::Allowance::implicit;
         declare_friend_equality(c, n, befriended);
     }
     return analysis_result::well_formed;

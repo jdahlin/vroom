@@ -28,7 +28,7 @@ bool semantic_analysis::declared_non_throwing(entity_index f) const
     if (tokens.files.behavior.has(
             language_feature::exception_specification_in_type))
         return type_table[x.type.unqualified()].non_throwing;
-    return x.exceptions.allows == exception_allowance::none;
+    return x.exceptions.allows == exception_specification::Allowance::none;
 }
 
 /* [class.dtor]: whether an object of class c can be destroyed (its
