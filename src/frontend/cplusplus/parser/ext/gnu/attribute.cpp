@@ -1,0 +1,434 @@
+/*
+ * attribute.cpp: [ext:gnu_attributes] GCC's attribute syntax (GCC manual
+ * 6.39, Attribute Syntax), which clang accepts as GCC does:
+ *
+ *     gnu-attribute-specifier:
+ *         __attribute__ ( ( gnu-attribute-list ) )
+ *
+ *     gnu-attribute-specifier-seq:
+ *         gnu-attribute-specifier-seq_opt gnu-attribute-specifier
+ *
+ *     gnu-attribute-list:
+ *         gnu-attribute_opt
+ *         gnu-attribute-list , gnu-attribute_opt
+ *
+ *     gnu-attribute:
+ *         identifier
+ *         identifier ( gnu-attribute-arguments_opt )
+ *
+ *     gnu-attribute-arguments:
+ *         identifier
+ *         identifier , expression-list
+ *         expression-list
+ *
+ * An attribute's identifier may be a keyword, as an attribute-token's
+ * ([dcl.attr.grammar]/5).  Where it goes:
+ *
+ *     attribute-specifier:
+ *         gnu-attribute-specifier
+ *
+ *     decl-specifier:
+ *         gnu-attribute-specifier
+ *
+ *     declarator:
+ *         ptr-declarator gnu-attribute-specifier-seq
+ *         noptr-declarator parameters-and-qualifiers trailing-return-type gnu-attribute-specifier-seq
+ *
+ *     named-namespace-definition:
+ *         inline_opt namespace attribute-specifier-seq_opt identifier gnu-attribute-specifier-seq { namespace-body }
+ *
+ *     unnamed-namespace-definition:
+ *         inline_opt namespace attribute-specifier-seq_opt gnu-attribute-specifier-seq { namespace-body }
+ *
+ * "An attribute specifier list may appear as part of a struct, union or
+ * enum specifier", "immediately before a declarator", "immediately before
+ * the comma, = or semicolon terminating the declaration of an identifier
+ * other than a function definition", and among the declaration specifiers.
+ * The places the standard has for an attribute-specifier-seq take this
+ * one too (at_attribute_specifier); the others are entered from their
+ * production: gnu_attributes_after_declarator, decl_specifier_seq,
+ * namespace_definition.
+ *
+ * ("The parameters ... can be: an identifier ... ; an identifier followed
+ * by a comma and a non-empty comma-separated list of expressions ... ; a
+ * possibly empty comma-separated list of expressions.")  What an attribute
+ * means, and which of them it takes, is not grammar.
+ */
+#include "../../../cplusplus-internal.h"
+
+namespace cplusplus
+{
+
+bool parser::at_gnu_attribute(unsigned ahead)
+{
+    /* [ext:microsoft_declspec] clang takes __declspec where an
+       attribute-specifier goes */
+    extension_keyword k = extension_keyword_of(peek(ahead));
+    return k == extension_keyword::attribute ||
+           k == extension_keyword::declspec;
+}
+
+node_index parser::gnu_attribute_specifier()
+{
+    if (at(extension_keyword::declspec))
+        return microsoft_declspec();
+    size_t mark = begin_node();
+    token_index first = position;
+    bool ignored = at_ignored_gnu_attribute_specifier();
+    add_token(); /* __attribute__ */
+    if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
+        !accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        return expected("'((' after __attribute__", "ext.gnu");
+    size_t list_mark = begin_node();
+    token_index list_first = position;
+    unsigned count = 0;
+    for (;;) {
+        if (at_attribute_identifier()) {
+            gnu_attribute();
+            if (failed())
+                return 0;
+        } else if (!at(preprocessing_op_or_punc::COMMA) &&
+                   !at(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+            return expected("an attribute", "ext.gnu");
+        }
+        count++;
+        if (!accept(preprocessing_op_or_punc::COMMA))
+            break;
+    }
+    if (count > 1)
+        finish_node(syntax_kind::gnu_attribute_list, list_mark, list_first);
+    if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
+        !accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+        return expected("'))' to end the attribute-specifier", "ext.gnu");
+    if (ignored) {
+        /* (attribute-specifier.cpp) */
+        pending.resize(mark);
+        return 0;
+    }
+    return finish_node(syntax_kind::gnu_attribute_specifier, mark, first);
+}
+
+/*
+ * [ext:gnu_attributes]
+ *
+ *     gnu-attribute:
+ *         identifier
+ *         identifier ( gnu-attribute-arguments_opt )
+ *
+ * An identifier alone is its token in the list; with arguments it is a node.
+ */
+node_index parser::gnu_attribute()
+{
+    size_t mark = begin_node();
+    token_index first = position;
+    bool availability = at_availability();
+    add_token();
+    if (!at(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        return 0;
+    add_token();
+    flag_set greater(greater_is_operator, true);
+    bool more =
+        !availability && !at(preprocessing_op_or_punc::RIGHT_PARENTHESIS);
+    if (availability) {
+        clang_availability_arguments();
+        if (failed())
+            return 0;
+    }
+    if (more && at_attribute_identifier() &&
+        (at(preprocessing_op_or_punc::COMMA, 1) ||
+         at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, 1))) {
+        add_token();
+        more = accept(preprocessing_op_or_punc::COMMA);
+    }
+    if (more) {
+        expression_list();
+        if (failed())
+            return 0;
+    }
+    if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+        return expected("')' to end the attribute's parameters", "ext.gnu");
+    return finish_node(syntax_kind::gnu_attribute, mark, first);
+}
+
+/*
+ * [ext:gnu_attributes] [dcl.attr.grammar]/6: "For an attribute-token
+ * (including an attribute-scoped-token) not specified in this document, the
+ * behavior is implementation-defined": GCC and clang give gnu::NAME (and
+ * __gnu__::NAME) the meaning of __attribute__((NAME)).  An
+ * attribute-specifier with such a token that changes what vcc generates is
+ * parsed as a gnu-attribute-specifier, so that it has that meaning wherever
+ * the __attribute__ form does:
+ *
+ *     gnu-attribute-specifier:
+ *         [ [ attribute-using-prefix_opt gnu-scoped-attribute-list ] ]
+ *
+ *     gnu-scoped-attribute-list:
+ *         gnu-scoped-attribute_opt
+ *         gnu-scoped-attribute-list , gnu-scoped-attribute_opt
+ *
+ *     gnu-scoped-attribute:
+ *         attribute
+ *         attribute-namespace :: gnu-attribute
+ *         gnu-attribute
+ *
+ * gnu-attribute alone is the form under the prefix "using gnu :"
+ * ([dcl.attr.grammar]/3), attribute the others of the list.  The attributes
+ * that change nothing (attribute_without_effect, noreturn) and the
+ * statements' (fallthrough, musttail) do not make a specifier one: the
+ * standard syntax's rules have them.
+ */
+bool parser::at_gnu_scoped_attributes()
+{
+    if (!at(preprocessing_op_or_punc::LEFT_BRACKET) ||
+        !at(preprocessing_op_or_punc::LEFT_BRACKET, 1))
+        return false;
+    unsigned i = 2;
+    bool prefix = false;
+    if (at(standard_keyword::using_, i)) {
+        prefix = is_gnu_namespace(i + 1);
+        if (!prefix)
+            return false;
+        i += 3; /* using gnu : */
+    }
+    while (at_attribute_identifier(i)) {
+        bool gnu = prefix;
+        if (at(preprocessing_op_or_punc::COLON_COLON, i + 1)) {
+            gnu = has_gnu_meaning(i, i + 2);
+            i += 2;
+        }
+        if (gnu && gnu_attribute_has_effect(i))
+            return true;
+        i++;
+        if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS, i))
+            i += group_end(i) - i;
+        if (!at(preprocessing_op_or_punc::COMMA, i))
+            return false;
+        while (at(preprocessing_op_or_punc::COMMA, i))
+            i++;
+    }
+    return false;
+}
+
+node_index parser::gnu_scoped_attribute_specifier()
+{
+    size_t mark = begin_node();
+    token_index first = position;
+    add_token(); /* [ */
+    add_token(); /* [ */
+    bool prefix = at(standard_keyword::using_);
+    if (prefix) {
+        size_t prefix_mark = begin_node();
+        token_index prefix_first = position;
+        add_token();
+        add_token();
+        if (!accept(preprocessing_op_or_punc::COLON))
+            return expected("':' after the attribute-namespace",
+                            "dcl.attr.grammar");
+        finish_node(syntax_kind::attribute_using_prefix, prefix_mark,
+                    prefix_first);
+    }
+    attribute_facts facts;
+    for (;;) {
+        if (at_attribute_identifier()) {
+            bool scoped = at(preprocessing_op_or_punc::COLON_COLON, 1);
+            unsigned name = 0;
+            if (scoped)
+                name = 2;
+            bool gnu = prefix && !scoped;
+            if (scoped)
+                gnu = has_gnu_meaning(0, name);
+            if (gnu && at_attribute_identifier(name) &&
+                gnu_attribute_known(name)) {
+                if (scoped) {
+                    add_token();
+                    add_token();
+                }
+                gnu_attribute();
+            } else {
+                attribute(prefix, facts);
+            }
+            if (failed())
+                return 0;
+        } else if (!at(preprocessing_op_or_punc::COMMA) &&
+                   !at(preprocessing_op_or_punc::RIGHT_BRACKET)) {
+            return expected("an attribute", "dcl.attr.grammar");
+        }
+        if (!accept(preprocessing_op_or_punc::COMMA))
+            break;
+    }
+    if (!accept(preprocessing_op_or_punc::RIGHT_BRACKET) ||
+        !accept(preprocessing_op_or_punc::RIGHT_BRACKET))
+        return expected("']]' to end the attribute-specifier",
+                        "dcl.attr.grammar");
+    return finish_node(syntax_kind::gnu_attribute_specifier, mark, first);
+}
+
+/*
+ * [ext:microsoft_declspec]
+ *
+ *     microsoft-declspec:
+ *         __declspec ( gnu-attribute-list )
+ *     attribute-specifier:
+ *         microsoft-declspec
+ *     decl-specifier:
+ *         microsoft-declspec
+ *
+ * clang's ParseMicrosoftDeclSpecs: the attributes are separated by white
+ * space (commas are skipped); each is an identifier, with an
+ * expression-list in parentheses.  The node is a gnu-attribute-specifier
+ * whose first token is the keyword __declspec (extension_keyword::declspec),
+ * so the analysis of the attributes (gnu_attribute_rules) is shared.
+ */
+node_index parser::microsoft_declspec()
+{
+    size_t mark = begin_node();
+    token_index first = position;
+    add_token(); /* __declspec */
+    if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        return expected("'(' after __declspec", "ext.gnu");
+    while (!at(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+        if (accept(preprocessing_op_or_punc::COMMA))
+            continue;
+        if (!at_attribute_identifier())
+            return expected("an attribute", "ext.gnu");
+        size_t attribute_mark = begin_node();
+        token_index attribute_first = position;
+        add_token();
+        if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
+            add_token();
+            flag_set greater(greater_is_operator, true);
+            if (!at(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
+                expression_list();
+                if (failed())
+                    return 0;
+            }
+            if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+                return expected("')' to end the attribute's parameters",
+                                "ext.gnu");
+            finish_node(syntax_kind::gnu_attribute, attribute_mark,
+                        attribute_first);
+        }
+    }
+    add_token(); /* ) */
+    return finish_node(syntax_kind::gnu_attribute_specifier, mark, first);
+}
+
+/* attribute-specifier ... in the places only GCC's syntax has: 0 when
+   there is none */
+node_index parser::gnu_attributes_opt()
+{
+    node_index last = 0;
+    while (at_gnu_attribute()) {
+        last = gnu_attribute_specifier();
+        if (failed())
+            return 0;
+    }
+    return last;
+}
+
+/* whether the token ahead is the attribute-namespace gnu or __gnu__ */
+bool parser::is_gnu_namespace(unsigned ahead)
+{
+    owned_buffer spelling;
+    size_t n = tokens.spelling(position + ahead, spelling.get());
+    return (n == 3 && !memcmp(spelling.data(), "gnu", 3)) ||
+           (n == 7 && !memcmp(spelling.data(), "__gnu__", 7));
+}
+
+/* [dcl.attr.grammar]/6: whether the attribute-scoped-token of the tokens
+   ahead has the meaning of __attribute__ of its name: a gnu:: one, and
+   clang's always_inline, noinline, exclude_from_explicit_instantiation and
+   require_constant_initialization by clang:: too (the third is how a newer
+   libc++ spells it, the last LLVM's LLVM_REQUIRE_CONSTANT_INITIALIZATION) */
+bool parser::has_gnu_meaning(unsigned scope, unsigned name)
+{
+    if (is_gnu_namespace(scope))
+        return true;
+    owned_buffer space, spelling;
+    size_t n = tokens.spelling(position + scope, space.get());
+    if (n != 5 || memcmp(space.data(), "clang", 5))
+        return false;
+    n = tokens.spelling(position + name, spelling.get());
+    static const char *const clang[] = {"always_inline", "noinline",
+                                        "exclude_from_explicit_instantiation",
+                                        "require_constant_initialization"};
+    for (const char *c : clang)
+        if (strlen(c) == n && !memcmp(spelling.data(), c, n))
+            return true;
+    return false;
+}
+
+/* whether analysis has a rule for the attribute named by the token ahead */
+bool parser::gnu_attribute_known(unsigned ahead)
+{
+    owned_buffer spelling;
+    size_t n = tokens.spelling(position + ahead, spelling.get());
+    return gnu_attribute_has_rule(spelling.data(), n);
+}
+
+/* ... and it is not one the standard syntax's rules take already */
+bool parser::gnu_attribute_has_effect(unsigned ahead)
+{
+    owned_buffer spelling;
+    size_t n = tokens.spelling(position + ahead, spelling.get());
+    return gnu_attribute_rule_has_effect(spelling.data(), n);
+}
+
+/* [ext:clang_availability] the attribute at the token is clang's
+   availability (or __availability__) */
+bool parser::at_availability()
+{
+    if (!tokens.files.behavior.has(extension::clang_availability))
+        return false;
+    /* (by identifier number: availability or __availability__, the rule
+       lookup's two spellings of it) */
+    if (peek().kind != token_kind::identifier)
+        return false;
+    uint32_t id = tokens.identifier(position);
+    return id == tokens.pp.identifier("availability", 12) + 1 ||
+           id == tokens.pp.identifier("__availability__", 16) + 1;
+}
+
+/*
+ * [ext:clang_availability] the arguments after availability's '(': a
+ * version is a pp-number that need not be a literal
+ * ([lex.ppnumber]/2: 10.12.1 converts to no token, so it is not an
+ * expression).
+ *
+ *     attribute-specifier:
+ *         __attribute__ ( ( clang-availability-attribute ) )
+ *
+ *     clang-availability-attribute:
+ *         identifier ( identifier , clang-availability-clause-list )
+ *
+ * (and in any gnu-attribute-list)
+ *
+ *     clang-availability-clause-list:
+ *         clang-availability-clause
+ *         clang-availability-clause-list , clang-availability-clause
+ *
+ *     clang-availability-clause:
+ *         identifier
+ *         identifier = pp-number
+ *         identifier = string-literal
+ */
+node_index parser::clang_availability_arguments()
+{
+    if (!at_identifier())
+        return expected("a platform name", "ext.clang");
+    add_token();
+    while (accept(preprocessing_op_or_punc::COMMA)) {
+        if (!at_attribute_identifier())
+            return expected("an availability clause", "ext.clang");
+        add_token();
+        if (!accept(preprocessing_op_or_punc::EQUAL))
+            continue;
+        if (peek().preprocessing.kind != preprocessing_token_kind::pp_number &&
+            peek().literal != literal_kind::string_literal)
+            return expected("a version or a string-literal", "ext.clang");
+        add_token();
+    }
+    return 0;
+}
+
+} // namespace cplusplus

@@ -4,10 +4,10 @@
 Writes src/include/frontend/cplusplus/syntax-views.inc, which
 src/include/frontend/cplusplus/syntax.h includes, from:
 
-  src/frontend/cplusplus/parse/syntax-kinds.inc   the node kinds, by the
+  src/frontend/cplusplus/parser/syntax-kinds.inc   the node kinds, by the
                                                   nonterminal each is
   work/spec/cxx-spec/**.md                             the standard's bnf blocks
-  src/frontend/cplusplus/ext/grammar.inc          the extensions' productions
+  src/frontend/cplusplus/parser/ext/grammar.inc          the extensions' productions
 
 Each node kind gets a view type, CamelCase.  A nonterminal whose positions
 can hold nodes of several kinds (an alternative that is a single

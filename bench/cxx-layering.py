@@ -2,8 +2,8 @@
 """The C++ front end's parse and sema halves stay apart.
 
 Semantic analysis is in src/frontend/cplusplus/sema/ (sema/CLAUSE/NAME.cpp
-the analysis half of CLAUSE/NAME.cpp); the clause directories, ext/ and
-the phases before them (lexer/, preprocessor/, parse/) are the parser and
+the analysis half of parser/CLAUSE/NAME.cpp); parser/ and the phases
+before it (lexer/, preprocessor/) are the parser and
 may not include the analysis' headers (frontend/cplusplus/sema.h,
 frontend/cplusplus/sema/*.h).  A parser file that needs an answer only
 analysis has asks through a VPRIV function declared in
@@ -17,9 +17,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRONTEND = os.path.join(ROOT, "src", "frontend", "cplusplus")
-PARSER = ("basic", "class", "declaration", "exception", "expression", "ext",
-          "intro", "lexer", "module", "overload", "parse", "preprocessor",
-          "statement", "template")
+PARSER = ("parser", "intro", "lexer", "preprocessor")
 SEMA_INCLUDE = re.compile(
     r'^\s*#\s*include\s*"(frontend/cplusplus/sema(\.h|/[^"]*)|[./]*sema/[^"]*)"')
 

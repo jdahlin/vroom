@@ -20,7 +20,7 @@
  *         opaque-enum-declaration
  */
 #include "frontend/cplusplus/sema.h"
-#include "../../statement/ambiguity-resolution.h"
+#include "../../parser/statement/ambiguity-resolution.h"
 
 namespace cplusplus
 {

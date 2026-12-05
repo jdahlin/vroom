@@ -1,5 +1,5 @@
 /* The parser's source-text queries: limits, include point, token text and extent, `defined`. */
-#include "../pp/pp-internal.h"
+#include "pp-internal.h"
 #include "common/buffer.h"
 #include <ctype.h>
 #include <dlfcn.h>

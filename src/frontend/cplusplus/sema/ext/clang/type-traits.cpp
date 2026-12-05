@@ -248,7 +248,7 @@ static int unary_trait_named(const char *s, size_t n)
 {
     static const char *const names[] = {
 #define UNARY_TRAIT(kind, spelling) spelling,
-#include "../../../ext/clang/unary-traits.inc"
+#include "../../../parser/ext/clang/unary-traits.inc"
 #undef UNARY_TRAIT
     };
     /* clang's other spellings of a trait */

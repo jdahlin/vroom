@@ -27,7 +27,7 @@
 #include <bit>
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
-#include "../../statement/ambiguity-resolution.h"
+#include "../../parser/statement/ambiguity-resolution.h"
 
 namespace cplusplus
 {

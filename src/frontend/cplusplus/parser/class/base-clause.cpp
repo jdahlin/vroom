@@ -1,0 +1,249 @@
+/*
+ * base-clause.cpp: [class.derived] Derived classes: the base-clause of a
+ * class-head ([class.pre]).
+ *
+ *     base-clause:
+ *         : base-specifier-list
+ *
+ *     base-specifier-list:
+ *         base-specifier ..._opt
+ *         base-specifier-list , base-specifier ..._opt
+ *
+ * [class.derived]/2: "The class-or-decltype shall denote a (possibly
+ * cv-qualified) class type that is not an incompletely defined class";
+ * /1: "Unless redeclared in the derived class, members of a base class are
+ * also considered to be members of the derived class."  A base the parser
+ * knows (a class it has read the member-specification of) is searched
+ * after the derived class's own region; of another base nothing is known,
+ * and a name not found in the class is unknown, as before.
+ */
+#include "../../cplusplus-internal.h"
+
+namespace cplusplus
+{
+
+node_index parser::base_clause(scope_index derived)
+{
+    size_t mark = begin_node();
+    token_index first = position;
+    add_token(); /* : */
+    if (!comma_list(syntax_kind::base_specifier_list,
+                    [this, derived] { base_specifier(derived); }))
+        return 0;
+    return finish_node(syntax_kind::base_clause, mark, first);
+}
+
+/*
+ *     base-specifier:
+ *         attribute-specifier-seq_opt class-or-decltype
+ *         attribute-specifier-seq_opt virtual access-specifier_opt class-or-decltype
+ *         attribute-specifier-seq_opt access-specifier virtual_opt class-or-decltype
+ *
+ * A class-or-decltype alone passes through.
+ */
+node_index parser::base_specifier(scope_index derived)
+{
+    size_t mark = begin_node();
+    token_index first = position;
+    attribute_specifier_seq();
+    if (failed())
+        return 0;
+    auto access = [&] {
+        return accept(standard_keyword::private_) ||
+               accept(standard_keyword::protected_) ||
+               accept(standard_keyword::public_);
+    };
+    if (accept(standard_keyword::virtual_))
+        access();
+    else if (access())
+        accept(standard_keyword::virtual_);
+    /* class-or-decltype: a class template's name without a
+       template-argument-list is a type-name only as the injected-class-name
+       in its own scope ([temp.local]/1); a placeholder for a deduced class
+       type is no base ([dcl.type.class.deduct]/2) */
+    if (at_identifier() && !at(preprocessing_op_or_punc::LESS, 1) &&
+        !at(preprocessing_op_or_punc::COLON_COLON, 1)) {
+        scope_index found = 0;
+        if (names.lookup_unqualified(tokens.identifier(position), found) ==
+                name_kind::template_name &&
+            !(found && names.encloses_current(found)))
+            return violates("a template-argument-list after a class "
+                            "template's name in a base-specifier",
+                            "class.derived", position);
+    }
+    uint64_t before = names.dependent_found;
+    scope_index base = 0;
+    token_index name_first = position;
+    class_or_decltype(&base);
+    if (failed())
+        return 0;
+    bool concrete = names.dependent_found == before;
+    /* [class.derived]/2, [class.mem]/6: the class's own name, in a template
+       definition too (a simple-template-id may name another
+       specialization, so only a name alone) */
+    if (base && base == derived && position == name_first + 1 &&
+        names.within_template())
+        return violates("a class-name in a base-specifier shall not denote "
+                        "the incompletely defined class it belongs to",
+                        "class.derived", name_first);
+    if (base)
+        names.add_base(derived, base, concrete);
+    if (!base && !concrete)
+        names.set_dependent_base(derived);
+
+    /* [class.member.lookup]: the specialization M<C> of such a template has
+       C's members; the parser does not instantiate, so the classes its
+       arguments name are searched */
+    /* a base the parser cannot resolve to a class (an alias template's
+       specialization: FixedInputValueNodeT<3, StringSlice> for
+       FixedInputNodeTMixin<3, ValueNode, StringSlice>), or one derived from
+       a dependent base: the classes among its arguments are searched too */
+    if (!base || names.has_unresolved_base(base)) {
+        add_argument_bases(derived, name_first, concrete);
+        names.set_unknown_base(derived);
+    }
+    if (pending.size() == mark + 1)
+        return 0;
+    return finish_node(syntax_kind::base_specifier, mark, first);
+}
+
+void parser::add_argument_bases(scope_index derived, token_index first,
+                                bool concrete)
+{
+    token_index end = position;
+    bool arguments = false;
+    /* [basic.lookup.qual]: a qualified name (AA::PointerInfo::State) is
+       followed through its nested-name-specifier, and what it names is
+       searched as an unqualified one is */
+    scope_index qualifier = {};
+    bool qualified = false;
+    for (position = first; position < end; position++) {
+        if (at(preprocessing_op_or_punc::LESS)) {
+            arguments = true;
+            qualified = false;
+        }
+        if (!arguments)
+            continue;
+        if (at(preprocessing_op_or_punc::COLON_COLON) && !qualified)
+            qualifier = {};
+        if (!at_identifier()) {
+            if (!at(preprocessing_op_or_punc::COLON_COLON))
+                qualified = false;
+            continue;
+        }
+        bool nested = at(preprocessing_op_or_punc::COLON_COLON, 1);
+        scope_index found = 0;
+        name_kind kind = name_kind::not_declared;
+        if (!qualified)
+            kind = names.lookup_unqualified(tokens.identifier(position), found);
+        else if (qualifier)
+            kind = names.lookup_qualified(qualifier,
+                                          tokens.identifier(position), found);
+        if (nested) {
+            /* (the next component is looked up in this one's scope) */
+            qualified = true;
+            qualifier = found;
+            if (kind == name_kind::not_declared)
+                qualifier = {};
+            continue;
+        }
+        qualified = false;
+        if ((kind == name_kind::type_name ||
+             kind == name_kind::template_name) &&
+            found && names.kind_of(found) == scope_kind::class_)
+            names.add_base(derived, found, concrete);
+    }
+    position = end;
+}
+
+/*
+ *     class-or-decltype:
+ *         nested-name-specifier_opt type-name
+ *         nested-name-specifier template simple-template-id
+ *         decltype-specifier
+ *
+ * [class.derived]/2: "lookup for the
+ * component name of the type-name or simple-template-id is type-only": the
+ * name is a type-name whatever else it could name, so it is not looked up
+ * as an expression's would be.  A type-name alone passes through.
+ */
+node_index parser::class_or_decltype(scope_index *region)
+{
+    *region = 0;
+    size_t mark = begin_node();
+    token_index first = position;
+    if (at(standard_keyword::decltype_) &&
+        !at(preprocessing_op_or_punc::COLON_COLON, group_end(1)))
+        return decltype_specifier();
+    scope_index scope = 0;
+    bool known = false;
+    node_index qualifier = nested_name_specifier(&scope, &known);
+    if (failed())
+        return 0;
+    bool dependent_qualifier = qualifier && qualifier_dependent;
+    bool template_keyword = qualifier && accept(standard_keyword::template_);
+    if (!at_identifier())
+        return expected("a class-name", "class.derived");
+    uint32_t name = tokens.identifier(position);
+    size_t id_mark = begin_node();
+    token_index id_first = position;
+    add_token();
+    scope_index found = 0;
+    name_kind kind = name_kind::not_declared;
+    if (!qualifier)
+        kind = names.lookup_unqualified(name, found);
+    else if (known)
+        kind = names.lookup_qualified(scope, name, found);
+    if (at(preprocessing_op_or_punc::LESS) &&
+        (template_keyword || is_template_kind(kind) || (qualifier && !known))) {
+        if (dependent_qualifier && !template_keyword)
+            return violates("template before a dependent template-name",
+                            "temp.names", id_first);
+        template_id_rest(id_mark, id_first, syntax_kind::simple_template_id);
+        if (failed())
+            return 0;
+        /* a specialization's members are the primary template's, as far
+           as the parser knows them */
+        if (kind == name_kind::template_name && found &&
+            names.kind_of(found) == scope_kind::class_) {
+            *region = found;
+            /* [temp.expl.spec]/7: an explicit specialization has its own
+               members: those of the one these arguments name */
+            for (size_t i = specialization_regions.size(); i-- > 0;) {
+                const specialization_region &r = specialization_regions[i];
+                if (r.primary == found &&
+                    same_template_id(r.first, id_first, r.end - r.first)) {
+                    *region = r.region;
+                    break;
+                }
+            }
+        }
+        if (!qualifier)
+            return 0;
+        return finish_node(syntax_kind::class_or_decltype, mark, first);
+    }
+    if (template_keyword)
+        return expected("a simple-template-id after template", "class.derived");
+    /* [class.derived]/2: a class-or-decltype names a class (a
+       mem-initializer-id a class or member, [class.base.init]/2): a name
+       lookup does not find may be declared where the parser kept the
+       tokens, so the declaration is a later step's */
+    /* a member of a base the parser does not know (a class template whose
+       base is a built-in, a dependent base): it is in the class's scope
+       for the semantic analysis, as after the nested-name-specifiers of an
+       expression (nested_name_specifier) */
+    bool in_class =
+        qualifier && known && names.kind_of(scope) == scope_kind::class_;
+    if (kind == name_kind::not_declared && (!qualifier || known) && !in_class) {
+        unknown_name = true;
+        return expected("a class-name", "class.derived");
+    }
+    if ((kind == name_kind::type_name || kind == name_kind::template_name) &&
+        found && names.kind_of(found) == scope_kind::class_)
+        *region = found;
+    if (!qualifier)
+        return 0;
+    return finish_node(syntax_kind::class_or_decltype, mark, first);
+}
+
+} // namespace cplusplus

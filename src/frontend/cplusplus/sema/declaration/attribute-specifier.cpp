@@ -12,7 +12,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "../../declaration/attribute-names.h"
+#include "../../parser/declaration/attribute-names.h"
 
 namespace cplusplus
 {

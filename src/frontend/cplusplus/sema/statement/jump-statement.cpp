@@ -12,7 +12,7 @@
  * coroutine-return-statement is coroutine-return-statement.cpp's.
  */
 #include "frontend/cplusplus/sema.h"
-#include "../../statement/ambiguity-resolution.h"
+#include "../../parser/statement/ambiguity-resolution.h"
 
 namespace cplusplus
 {

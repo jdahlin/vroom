@@ -62,7 +62,7 @@ struct extension_description {
 constexpr EnumArray<extension, extension_description> extensions = {{
 #define EXTENSION(name, vendor, reference)                                     \
     {#name, extension_vendor::vendor, reference},
-#include "../ext/extensions.inc"
+#include "../parser/ext/extensions.inc"
 #undef EXTENSION
 }};
 

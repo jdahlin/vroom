@@ -230,7 +230,7 @@ struct feature_check {
 constexpr feature_check feature_checks[] = {
 #define FEATURE_CHECK(kind, operand, value, variants)                          \
     {check_kind::kind, operand, value, variants},
-#include "../../../ext/clang/feature-checks.inc"
+#include "../../../parser/ext/clang/feature-checks.inc"
 #undef FEATURE_CHECK
 };
 

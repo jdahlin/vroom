@@ -11,7 +11,7 @@
  * it that is [ext.clang] clang's extension, P9's.
  */
 #include "frontend/cplusplus/sema.h"
-#include "../../statement/ambiguity-resolution.h"
+#include "../../parser/statement/ambiguity-resolution.h"
 
 namespace cplusplus
 {

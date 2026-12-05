@@ -23,7 +23,7 @@
  * for-range-initializer passes its operand on.
  */
 #include "frontend/cplusplus/sema.h"
-#include "../../statement/ambiguity-resolution.h"
+#include "../../parser/statement/ambiguity-resolution.h"
 
 namespace cplusplus
 {

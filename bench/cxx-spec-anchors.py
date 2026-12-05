@@ -30,7 +30,7 @@ BASELINE = os.path.join(ROOT, 'bench', 'cxx-spec-anchors.baseline')
 # the directories of analysis by the standard's clauses (not the lexer,
 # parser, dumps, ABI or lowering, which have their own references)
 DIRS = ('basic', 'class', 'declaration', 'exception', 'expression', 'module',
-        'overload', 'sema', 'statement', 'template')
+        'overload', 'statement', 'template')
 
 # a subclause's label, or an extension's ([ext:NAME], a row of
 # ext/extensions.inc with its documentation); [impl...] marks a choice
@@ -43,14 +43,15 @@ DEFINITION = re.compile(r'^[A-Za-z_][\w:<>,\s*&]*?\b((?:\w+::)?)(~?\w+)\s*\(')
 
 
 def sources():
-    for d in DIRS:
-        top = os.path.join(SRC, d)
-        if not os.path.isdir(top):
-            continue
+    """the clauses' parser and analysis files, and sema/'s own"""
+    for half in ('parser', 'sema'):
+        top = os.path.join(SRC, half)
         for dirpath, _, names in os.walk(top):
-            # sema/CLAUSE holds the analysis half of CLAUSE: only DIRS'
-            parts = os.path.relpath(dirpath, SRC).split(os.sep)
-            if parts[0] == 'sema' and len(parts) > 1 and parts[1] not in DIRS:
+            parts = os.path.relpath(dirpath, top).split(os.sep)
+            if parts[0] == '.':
+                if half == 'parser':
+                    continue  # the parser's infrastructure
+            elif parts[0] not in DIRS:
                 continue
             for n in sorted(names):
                 if n.endswith('.cpp'):

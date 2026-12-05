@@ -38,7 +38,7 @@ CLANG_TABLES = (
 
 def candidates(include_dirs):
     snapshots = sorted((ROOT / 'src/frontend/pp').glob('ppdata*.inc'))
-    snapshots.append(ROOT / 'src/frontend/cplusplus/ext/clang/feature-checks.inc')
+    snapshots.append(ROOT / 'src/frontend/cplusplus/parser/ext/clang/feature-checks.inc')
     names = set()
     sources = []
     for path in snapshots:

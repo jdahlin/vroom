@@ -127,8 +127,9 @@ relative to it); `TODO.md` stays at the top.
   one, written against the standard, is `src/frontend/cplusplus/`
   (`PLAN-cxx-spec.md`, `PLAN-cxx-parse.md`, then `PLAN-cxx-sema.md`: semantics and
   lowering to codegen, steps S0-S9, a plan under review).  Parsing and
-  analysis are separate TUs: a clause's parser is `CLAUSE/NAME.cpp` (and
-  `ext/`), its analysis `sema/CLAUSE/NAME.cpp`; a parser file never includes
+  analysis are separate TUs: a clause's parser is `parser/CLAUSE/NAME.cpp`
+  (`parser/ext/` the extensions'; the parser's own machinery `parser/*.cpp`),
+  its analysis `sema/CLAUSE/NAME.cpp`; a parser file never includes
   `sema.h` (`bench/cxx-layering.py`, in CI) and asks analysis through a VPRIV
   function in `cplusplus-internal.h`.  The driver compiles
   C++ through it (`lower/compile.cpp`, `include/frontend/cplusplus/compile.h`;
@@ -438,7 +439,7 @@ bench/cxx-spec-refs.py [--rules CLAUSE]   # citations, quoted grammar, [abi:...]
 bench/cxx-spec-conformance.py [-v] [--check|--bless] [PAT]   # vcc against the standard's own verdicts on its examples (work/spec/conformance-examples, expectations in src/test/cxx/spec/n4861, doc/PLAN-spec-examples.md): pass/refused/wrong per verdict line, by clause; --check as in CI (~3 s)
 src/tools/gen-spec-examples.py [--draft D] [--check|--render]   # work/spec/cxx-spec's examples: manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
 bench/cxx-spec-anchors.py --check   # no new analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.]; today's in bench/cxx-spec-anchors.baseline (--bless) (<1 s)
-bench/cxx-layering.py                # no C++ parser file (clause dirs, ext/, parse/, lexer/, preprocessor/) includes sema.h or sema/*.h (<1 s)
+bench/cxx-layering.py                # no C++ parser file (parser/, lexer/, preprocessor/, intro/) includes sema.h or sema/*.h (<1 s)
 bench/cxx-nullptr.py [--check|--bless]   # nullptr in the C++ front end per file (lower/, containers and the nullptr type excepted) against bench/cxx-nullptr.baseline: none may be added; absence is optional, an empty run checked_span (<1 s)
 bench/cxx-syntax-conformance.py -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (src/tools/gen-syntax-views.py --check: syntax-views.inc current); --suites adds clang's C++ tests (<2 s, ~10 s)
 bench/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/

@@ -16,7 +16,7 @@
  * P9's, as is P1938R3's if consteval (C++23).
  */
 #include "frontend/cplusplus/sema.h"
-#include "../../statement/ambiguity-resolution.h"
+#include "../../parser/statement/ambiguity-resolution.h"
 
 namespace cplusplus
 {

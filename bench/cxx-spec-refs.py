@@ -36,7 +36,7 @@
             and a `# ...` remark do not count); coverage: per section, the
             alternatives some comment quotes, of all of the section's
 
-  ext       the extensions' grammar (src/frontend/cplusplus/ext/grammar.inc):
+  ext       the extensions' grammar (src/frontend/cplusplus/parser/ext/grammar.inc):
             each row's extension is a row of ext/extensions.inc; an
             alternative added to a standard nonterminal is not already
             one of its own; any other nonterminal begins with the

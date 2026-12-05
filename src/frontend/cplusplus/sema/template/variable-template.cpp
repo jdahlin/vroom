@@ -7,7 +7,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
-#include "../../template/declared-templates.h"
+#include "../../parser/template/declared-templates.h"
 #include "common/span.h"
 
 namespace cplusplus
