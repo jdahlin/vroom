@@ -302,9 +302,6 @@ class types
    template specialization, namespace, or pack."  The kinds a declaration
    introduces; a class member or a bit-field is a variable or a function
    whose scope is a class. */
-/* why a declaration that holds names was not analysed, when no rule is
-   missing for it: an error in it, or the parser kept it as tokens */
-enum class held_cause : uint8_t { refused, ill_formed, not_parsed };
 
 class semantic_analysis;
 namespace sema
@@ -647,6 +644,10 @@ struct AttributeUse {
  * make a new record, so a reference to details() is not held across one.
  */
 struct entity_details {
+    /* why a declaration that holds names was not analysed, when no rule is
+       missing for it: an error in it, or the parser kept it as tokens */
+    enum class HeldCause : uint8_t { refused, ill_formed, not_parsed };
+
     /* [except.spec]/7: what is known of a default member initializer's
        exceptions */
     enum class InitializerException : uint8_t {
@@ -884,8 +885,8 @@ struct entity_details {
     uint16_t gnu_builtin_row = 0;
     /* with no held_because: why the declaration that held the name was
        not analysed, told in a refusal's detail */
-    held_cause held_by = held_cause::refused;
-    held_cause unknown_by = held_cause::refused;
+    HeldCause held_by = HeldCause::refused;
+    HeldCause unknown_by = HeldCause::refused;
     /* whether the default member initializer can throw
        ([except.spec]/7), once a constructor
        using it is defined (semantic_analysis::default_member_initializer) */
@@ -3473,7 +3474,8 @@ class semantic_analysis
         /* unknown with no entity: the subclause whose rules would tell
            (an unknown scope's refused declaration, [temp.dep], ...) */
         const char *unknown_because = nullptr;
-        held_cause unknown_by = held_cause::refused;
+        entity_details::HeldCause unknown_by =
+            entity_details::HeldCause::refused;
         /* the functions found include ones declared after the template
            being instantiated, which the caller leaves out of what
            unqualified lookup found ([temp.res]/10; only for a caller that
@@ -3497,7 +3499,8 @@ class semantic_analysis
     const char *unknown_name_subclause(const lookup_result &r,
                                        const char *otherwise) const;
     void mark_unknown(lookup_result &r, const char *because,
-                      held_cause by = held_cause::refused) const;
+                      entity_details::HeldCause by =
+                          entity_details::HeldCause::refused) const;
     /* the refusal at t names the name it could not resolve and why:
        held by a declaration ill-formed or not parsed, in a scope with
        names analysis did not follow, or in no scope */
@@ -3508,7 +3511,7 @@ class semantic_analysis
     bool member_initialized_in_class(const declarator_meaning &m) const;
     void template_name_detail(token_index t, const lookup_result &found,
                               entity_index named);
-    void name_held_detail(token_index t, held_cause by);
+    void name_held_detail(token_index t, entity_details::HeldCause by);
     const char *unknown_scope_subclause(entity_index s) const;
     lookup_result lookup_unqualified(uint32_t name, lookup_filter filter) const;
     /* a member definition of a class template that names the template's
