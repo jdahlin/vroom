@@ -1,2 +1,2 @@
 if-constexpr-refused-condition-in-instantiation.cpp:9:26: error: the rules of [ext.gnu] are not implemented yet: a compound literal of a type that is not a vector: ( _Complex double ) { }
-if-constexpr-refused-condition-in-instantiation.cpp:9:26: note: refused by vcc's frontend/cplusplus/ext/gnu/compound-literal.cpp:N (gnu_compound_literal)
+if-constexpr-refused-condition-in-instantiation.cpp:9:26: note: refused by vcc's frontend/cplusplus/sema/ext/gnu/compound-literal.cpp:N (gnu_compound_literal)

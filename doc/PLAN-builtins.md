@@ -570,7 +570,7 @@ spelling: `clz`, `clzl` and `clzll` are one, so are `fabs`, `fabsf` and
   implements: the row's bit for the language, 0 when vcc implements the
   builtin and has no row; clang's generated table (`ppdata*.inc`,
   `feature-checks.inc`) answers only for names vcc does not implement
-  (`frontend/pp/builtin.cpp`, `frontend/cplusplus/ext/clang/feature-checks.cpp`).
+  (`frontend/pp/builtin.cpp`, `frontend/cplusplus/sema/ext/clang/feature-checks.cpp`).
   A claim cannot drift from the fold by being a second table.
 - the C++ evaluator folds a registry row only where the row has the C++ bit
   (`gnu_builtin_folds`), so a clear bit is a fold that cannot happen;
