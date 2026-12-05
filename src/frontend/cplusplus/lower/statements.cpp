@@ -491,7 +491,9 @@ bool c_lowering::null_pointer(uint32_t n) const
 {
     const semantic_node &x = node(n);
     return x.kind == semantic_kind::conversion &&
-           static_cast<conversion_kind>(x.op) == conversion_kind::null_pointer;
+           static_cast<conversion_kind>(x.op) ==
+               conversion_kind::null_pointer &&
+           node(x.a).evaluation == constness::constant;
 }
 
 /* whether evaluating n reads or does something only the running program

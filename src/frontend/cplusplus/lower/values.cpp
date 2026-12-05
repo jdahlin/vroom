@@ -536,7 +536,17 @@ uint32_t c_lowering::conversion(const semantic_node &n)
            type"; the constant has no effect to keep */
         uint32_t zero = cc::ast_builder_integer(
             c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 0);
-        return cast(zero, t, cc::AST_CAST_NULL_POINTER);
+        uint32_t null = cast(zero, t, cc::AST_CAST_NULL_POINTER);
+        if (node(n.a).evaluation == constness::constant)
+            return null;
+        /* a prvalue of type std::nullptr_t that is no constant (a call's
+           result) is evaluated, its value the null pointer ([conv.ptr]/1;
+           clang's Sema: return invalidNRVO(), a lambda that resets the
+           named return information) */
+        uint32_t operand = expression(n.a);
+        if (!operand)
+            return 0;
+        return comma(t, cast(operand, void_type, cc::AST_CAST_VOID), null);
     }
     case conversion_kind::pointer:
     case conversion_kind::qualification_cast:
