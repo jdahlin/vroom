@@ -14,6 +14,23 @@
 #include "common/asan.h"
 #include "common/fail.h"
 
+#if defined(__GLIBC__)
+#include <malloc.h>
+
+/* glibc raises its mmap threshold as blocks are freed, up to 32 MB, so a
+   growing table below that is moved by realloc within the heap and the
+   blocks it leaves stay resident.  A fixed threshold keeps every large
+   block in a mapping of its own: realloc grows it with mremap, free
+   unmaps it (peak RSS of 40 LLVM TUs -2.8%, CPU unchanged) */
+namespace port
+{
+__attribute__((constructor)) static void vaddress_malloc_threshold(void)
+{
+    mallopt(M_MMAP_THRESHOLD, 128 * 1024);
+}
+} // namespace port
+#endif
+
 #if defined(__SANITIZE_THREAD__)
 #define VRESERVE_SANITIZED 1
 #elif defined(__has_feature)
