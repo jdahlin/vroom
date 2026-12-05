@@ -630,6 +630,20 @@ class declared_names
     owned_array<uint8_t> member_template_names;
     const declaration *find(scope_index in, uint32_t name, unsigned depth = 0,
                             optional<bool &> concrete = {}) const;
+    const declaration *find_uncached(scope_index in, uint32_t name,
+                                     unsigned depth,
+                                     optional<bool &> concrete) const;
+    /* find's memo of one lookup: per region, the depth at which a search
+       of it found nothing (stamped with missed_lookup).  Using-directives
+       can form cycles and diamonds, which the depth bound alone searches
+       again and again; a region searched without a hit at a depth no
+       deeper than this one finds nothing now either. */
+    struct MissedRegion {
+        uint32_t lookup = 0;
+        uint32_t depth = 0;
+    };
+    mutable owned_array<MissedRegion> missed;
+    mutable uint32_t missed_lookup = 0;
     /* find skips the names of no type (lookup_elaborated) */
     bool ignoring_non_types = false;
     /* lookup_unqualified_nested: also keeps namespace-names */
