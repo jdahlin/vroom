@@ -51,6 +51,13 @@ class Enum
     {
         return properties().complete();
     }
+    /* [dcl.enum]/6: incomplete as the program has it (in its own
+       enumerator-list, or declared by no enum-specifier yet), not because
+       analysis gave up in its definition */
+    bool known_incomplete() const
+    {
+        return !properties().complete() && !properties().abandoned;
+    }
     /* none while it is incomplete */
     fundamental_type underlying() const
     {
@@ -76,9 +83,10 @@ class Enum
     /* [dcl.enum]/5, /7: the closing brace: it is defined, its underlying
        type chosen where it is not fixed (clang's: the first that holds the
        bits of the largest and the most negative enumerator value, false if
-       none does) and each of the enumerators takes its value in it and its
-       type */
-    bool define(unsigned positive_bits, unsigned negative_bits,
+       none does, which leaves long long or unsigned long long; packed,
+       [ext:gnu_attributes]: from char up) and each of the enumerators takes
+       its value in it and its type */
+    bool define(unsigned positive_bits, unsigned negative_bits, bool packed,
                 const owned_array<EnumeratorIndex> &enumerators) const;
     /* [dcl.enum]/5: after the closing brace each enumerator has the type of
        its enumeration, however far the definition got */
@@ -112,7 +120,7 @@ class Enum
 struct PriorDeclaration {
     optional<Enum> enumeration;
     bool other = false;
-    entity_index hider{};
+    entity_index hider{}, other_entity{};
 };
 
 inline const EnumProperties &Enum::properties() const

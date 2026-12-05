@@ -7,6 +7,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 #include "../../parser/template/declared-templates.h"
 
 namespace cplusplus
@@ -382,8 +383,14 @@ bool semantic_analysis::member_class_specialization(SyntaxRef n,
 bool semantic_analysis::member_enumeration_specialization(
     SyntaxRef n, SyntaxRef specifier, analysis_result &result)
 {
-    SyntaxElement head = specifier[0];
-    if (!head.is(syntax_kind::enum_head))
+    /* template<> enum class A<int>::E; (an opaque-enum-declaration, its
+       parts its own) declares the specialization, its definition to follow
+       ([dcl.enum]/3) */
+    bool opaque = specifier.is(syntax_kind::opaque_enum_declaration);
+    SyntaxElement head = specifier;
+    if (!opaque)
+        head = specifier[0];
+    if (!opaque && !head.is(syntax_kind::enum_head))
         return false;
     SyntaxRef nested;
     token_index id = {};
@@ -422,6 +429,21 @@ bool semantic_analysis::member_enumeration_specialization(
     if (!member || entity_table[member].kind != entity_kind::enumeration)
         return false;
     if (entity_table[member].defined) {
+        /* [temp.inst]/3: a scoped member enumeration defined in its class
+           template's body is instantiated where it is used, not with the
+           class (analysis defines it with the class: whether a use came
+           first is not known) */
+        /* (one defined out of the class redeclares the one the class
+           declared: two declarations) */
+        const entity &e = entity_table[member];
+        if (as_enumeration(member)->scoped() &&
+            e.first_declaration == e.last_declaration) {
+            result = not_supported_because(
+                n, "temp.inst",
+                "an explicit specialization of a scoped member enumeration "
+                "its class template defines in the class");
+            return true;
+        }
         result = ill_formed_at_token(
             id,
             "an explicit specialization shall be declared before the first "
@@ -433,6 +455,41 @@ bool semantic_analysis::member_enumeration_specialization(
     /* (the template's definition waiting for it, of a scoped one,
        replaced: define_waiting_members) */
     define_waiting_members(ns.entity, id, false);
+    if (opaque) {
+        /* [dcl.enum]/3: a redeclaration has the same enum-key and
+           underlying type (a scoped one's is int unless given) */
+        bool scoped = false;
+        fundamental_type fixed = fundamental_type::none;
+        for (SyntaxElement part : head.elements()) {
+            if (part.is(syntax_kind::enum_key)) {
+                scoped = true;
+                if (fixed == fundamental_type::none)
+                    fixed = fundamental_type::int_;
+            }
+            if (part.is(syntax_kind::enum_base) && part.size() == 2) {
+                specified base;
+                analysis_result br = decl_specifier_seq(part[1], base, true);
+                if (br != analysis_result::well_formed) {
+                    result = br;
+                    return true;
+                }
+                fixed = fundamental_of(base.type);
+            }
+        }
+        const EnumProperties &was = as_enumeration(member)->properties();
+        if (was.scoped != scoped || !was.fixed_underlying ||
+            was.underlying != fixed) {
+            result = ill_formed_at_token(id,
+                                         "each redeclaration of an "
+                                         "enumeration shall have the same "
+                                         "enum-key and underlying type",
+                                         "dcl.enum");
+            return true;
+        }
+        explicitly_specialized_enumerations.append(member);
+        result = analysis_result::well_formed;
+        return true;
+    }
     flag_set exempt(explicit_declaration_names, true);
     result = simple_declaration(n[3]);
     if (result == analysis_result::well_formed)

@@ -34,6 +34,9 @@ struct EnumProperties {
        ([dcl.enum]/8): of the largest enumerator value and of the most
        negative one (0: none negative) */
     uint8_t positive_bits = 0, negative_bits = 0;
+    /* a definition analysis gave up in: incomplete because its values are
+       not known, not because the program left it so */
+    bool abandoned = false;
 
     /* [dcl.enum]/6: complete once its underlying type is known */
     bool complete() const

@@ -33,6 +33,7 @@ void Enum::abandon() const
     EnumProperties unfinished = properties();
     unfinished.underlying = fundamental_type::none;
     unfinished.promoted = fundamental_type::none;
+    unfinished.abandoned = true;
     publish(unfinished);
 }
 
@@ -46,21 +47,30 @@ void Enum::type_enumerators(
 /* [dcl.enum]/7: "If the underlying type is not fixed, the type of each
    enumerator prior to the closing brace is determined as follows ..."; the
    underlying type is clang's (enum_specifier) */
-bool Enum::define(unsigned positive_bits, unsigned negative_bits,
+bool Enum::define(unsigned positive_bits, unsigned negative_bits, bool packed,
                   const owned_array<EnumeratorIndex> &enumerators) const
 {
     const implementation_defined_behavior &b = analysis->tokens.files.behavior;
     EnumProperties known = properties();
+    bool fits = true;
     if (!known.fixed_underlying) {
         static constexpr fundamental_type signed_types[] = {
+            fundamental_type::signed_char, fundamental_type::short_int,
             fundamental_type::int_, fundamental_type::long_int,
             fundamental_type::long_long_int};
         static constexpr fundamental_type unsigned_types[] = {
+            fundamental_type::unsigned_char,
+            fundamental_type::unsigned_short_int,
             fundamental_type::unsigned_int, fundamental_type::unsigned_long_int,
             fundamental_type::unsigned_long_long_int};
-        /* the first type of the right signedness that holds the bits */
-        for (size_t k = 0; k < 3 && known.underlying == fundamental_type::none;
-             k++) {
+        /* the first type of the right signedness that holds the bits: from
+           int ([dcl.enum]/7, clang's choice), from char when packed */
+        size_t first = 2;
+        if (packed)
+            first = 0;
+        unsigned int_width = fundamental_type_width(b, fundamental_type::int_);
+        for (size_t k = first;
+             k < 5 && known.underlying == fundamental_type::none; k++) {
             unsigned width = fundamental_type_width(b, signed_types[k]);
             if (negative_bits) {
                 if (negative_bits <= width && positive_bits < width)
@@ -72,9 +82,19 @@ bool Enum::define(unsigned positive_bits, unsigned negative_bits,
                 if (positive_bits == width)
                     known.promoted = known.underlying;
             }
+            /* [conv.prom]/3: what is narrower than int promotes to int */
+            if (known.underlying != fundamental_type::none && width < int_width)
+                known.promoted = fundamental_type::int_;
         }
-        if (known.underlying == fundamental_type::none)
-            return false;
+        /* [dcl.enum]/7: none holds them (the caller's diagnostic): the
+           widest of the signedness, the values wrapped in it */
+        if (known.underlying == fundamental_type::none) {
+            fits = false;
+            known.underlying = fundamental_type::unsigned_long_long_int;
+            if (negative_bits)
+                known.underlying = fundamental_type::long_long_int;
+            known.promoted = known.underlying;
+        }
         known.positive_bits = static_cast<uint8_t>(positive_bits);
         known.negative_bits = static_cast<uint8_t>(negative_bits);
     }
@@ -88,7 +108,7 @@ bool Enum::define(unsigned positive_bits, unsigned negative_bits,
                                       static_cast<unsigned __int128>(value));
     }
     type_enumerators(enumerators);
-    return true;
+    return fits;
 }
 
 bool Enum::holds(__int128 n) const
@@ -209,8 +229,14 @@ analysis_result Enum::introduce_enumerators(SyntaxRef n,
            enumerator": [namespace.udecl]/14 an enumerator of another
            enumeration conflicts */
         seen = true;
-        if (prior && prior == en)
+        /* [namespace.udecl]/10: outside a class a using-declaration may
+           name what the scope already declares (the enumeration's own scope
+           or an earlier using enum of it, CWG2877) */
+        if (prior && prior == en) {
+            if (entity_table[scope].kind != entity_kind::class_type)
+                any = true;
             continue;
+        }
         /* (the same enumeration's enumerator, held by another entity of
            it: an explicit specialization's member enumeration, named
            through a base's typedef in V8's regexp BytecodeOperands) */
@@ -383,6 +409,8 @@ semantic_analysis::find_prior_declaration(entity_index scope, uint32_t name)
     }
     found.enumeration = as_enumeration(prior);
     found.other = prior && !found.enumeration;
+    if (found.other)
+        found.other_entity = prior;
     return found;
 }
 
@@ -418,10 +446,36 @@ analysis_result semantic_analysis::elaborated_enum_type(SyntaxRef n,
             return analysis_result::well_formed;
         }
     }
-    if (!as_enumeration(e))
+    if (!as_enumeration(e)) {
+        /* [dcl.type.elab]/3: "The class-key or enum keyword present in the
+           elaborated-type-specifier shall agree in kind with the declaration
+           to which the name in the elaborated-type-specifier refers"; a
+           typedef-name (of no enumeration) is ill-formed too, /2 */
+        entity_kind kind = entity_table[e].kind;
+        bool known = kind == entity_kind::class_type ||
+                     kind == entity_kind::template_entity;
+        if (kind == entity_kind::typedef_name) {
+            type_kind named =
+                type_table[entity_table[e].type.unqualified()].kind;
+            known = named == type_kind::fundamental ||
+                    named == type_kind::class_type ||
+                    named == type_kind::pointer || named == type_kind::array ||
+                    named == type_kind::function ||
+                    named == type_kind::lvalue_reference ||
+                    named == type_kind::rvalue_reference ||
+                    named == type_kind::pointer_to_member;
+        }
+        if (e && known)
+            return ill_formed(
+                n,
+                "the enum keyword of an elaborated-type-specifier "
+                "shall agree in kind with the declaration its "
+                "name refers to",
+                "dcl.type.elab");
         return not_supported_because(
             n, "basic.lookup.elab",
             "an elaborated enum name that finds no enumeration");
+    }
     type = entity_table[e].type.unqualified();
     return analysis_result::well_formed;
 }
@@ -454,6 +508,14 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n,
     /* [temp.inst]/3: a scoped member enumeration of a specialization,
        defined where its enumerators are named */
     define_member_enumeration(enumeration.as_scope());
+    /* [enum.udecl]/1 (C++20 as amended): "the type shall have a reachable
+       enum-specifier": an enumeration declared only opaquely is not
+       (clang's "is incomplete") */
+    if (!enumeration.defined() && !enumeration.properties().abandoned)
+        return ill_formed(n,
+                          "the enumeration a using-enum-declaration names "
+                          "shall have a reachable enum-specifier",
+                          "enum.udecl");
     return enumeration.introduce_enumerators(n, scope);
 }
 

@@ -554,11 +554,18 @@ analysis_result semantic_analysis::attributes_appertain(
     return analysis_result::well_formed;
 }
 
-analysis_result semantic_analysis::enum_head_attributes(SyntaxElement c)
+analysis_result semantic_analysis::enum_head_attributes(SyntaxElement c,
+                                                        bool &packed)
 {
     GnuFlags flags;
     VTRY(r, attributes_appertain(c, AttributeSubject::enumeration, flags));
-    /* packed, aligned, visibility: the enumeration's layout or symbols */
+    /* [ext:gnu_attributes] packed: the smallest underlying type
+       (Enum::define) */
+    if (flags.has(GnuFlag::packed)) {
+        packed = true;
+        flags -= GnuFlag::packed;
+    }
+    /* aligned, visibility: the enumeration's layout or symbols */
     if (flags)
         return not_supported_because(
             c.index(), "dcl.enum",

@@ -243,6 +243,12 @@ analysis_result semantic_analysis::explicit_conversion(SyntaxRef at,
            the underlying type of the enumeration ([conv.fpint]), and
            subsequently to the enumeration type." */
         auto enumeration = enumeration_of(to);
+        auto declared = as_enumeration(to);
+        if (!enumeration && declared && declared->known_incomplete())
+            return ill_formed(at,
+                              "a value can be explicitly converted only to a "
+                              "complete enumeration type",
+                              "expr.static.cast");
         if (!enumeration)
             return not_supported_because(
                 at, "dcl.enum",

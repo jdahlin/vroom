@@ -225,6 +225,25 @@ analysis_result semantic_analysis::constant_expression(SyntaxRef at,
     return analysis_result::well_formed;
 }
 
+analysis_result semantic_analysis::not_a_constant_expression(SyntaxRef at)
+{
+    if (constant_stop == 3 && evaluation_rule_note()) {
+        char text[256];
+        snprintf(text, sizeof text,
+                 "the expression is not a constant expression: %s",
+                 evaluation_rule_note());
+        return ill_formed(at, text, "expr.const");
+    }
+    if (constant_stop == 3)
+        return ill_formed(at,
+                          "the expression is not a constant expression: the "
+                          "evaluation applies a rule of [expr.const]/5",
+                          "expr.const");
+    analysis_result refused = not_supported(at, expr_const_reason());
+    evaluator_stop_detail();
+    return refused;
+}
+
 /*
  * [expr.const]/8: "An integral constant expression is an expression of
  * integral or unscoped enumeration type, implicitly converted to a prvalue,

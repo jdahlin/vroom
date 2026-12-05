@@ -3265,7 +3265,11 @@ analysis_result semantic_analysis::member_declarator(
        enumeration name is hidden wherever the variable, data member, function,
        or enumerator name is visible." */
     entity_index hides = 0;
-    if (prior && entity_table[prior].enclosing == c &&
+    /* (one a using-declaration brought into the class is declared in it
+       too, [namespace.udecl]/1) */
+    if (prior &&
+        (entity_table[prior].enclosing == c ||
+         entity_table.bound_by_using(c, name)) &&
         (entity_table[prior].kind == entity_kind::class_type ||
          entity_table[prior].kind == entity_kind::enumeration)) {
         hides = prior;

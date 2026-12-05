@@ -119,8 +119,21 @@ bool parser::opaque_enum_declaration_follows()
     i = attribute_specifier_seq_end(i);
     if (at(preprocessing_op_or_punc::COLON_COLON, i))
         i++;
-    while (at_identifier(i) && at(preprocessing_op_or_punc::COLON_COLON, i + 1))
-        i += 2;
+    while (at_identifier(i)) {
+        if (at(preprocessing_op_or_punc::COLON_COLON, i + 1)) {
+            i += 2;
+            continue;
+        }
+        /* [temp.expl.spec]/1.7: an explicit specialization's head names a
+           member enumeration of a specialization, template<> enum class
+           A<int>::E; */
+        if (!explicit_declaration || !at(preprocessing_op_or_punc::LESS, i + 1))
+            break;
+        unsigned end = angle_group_end(i + 1);
+        if (!end || !at(preprocessing_op_or_punc::COLON_COLON, end))
+            return false;
+        i = end + 1;
+    }
     if (!at_identifier(i))
         return false;
     i++;
@@ -169,7 +182,7 @@ node_index parser::opaque_enum_declaration()
     enum_head_name(*this, &name, &qualified);
     if (failed())
         return 0;
-    if (qualified)
+    if (qualified && !explicit_declaration)
         return violates("an opaque-enum-declaration with a "
                         "nested-name-specifier only as an explicit "
                         "specialization",

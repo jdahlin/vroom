@@ -86,23 +86,8 @@ semantic_analysis::static_assert_declaration(StaticAssertDeclaration n)
         return not_supported_because(
             n, "class.temporary",
             "a static_assert on a temporary's member that does not hold");
-    if (!constant && constant_stop == 3 && evaluation_rule_note()) {
-        char text[256];
-        snprintf(text, sizeof text,
-                 "the expression is not a constant expression: %s",
-                 evaluation_rule_note());
-        return ill_formed(n, text, "expr.const");
-    }
-    if (!constant && constant_stop == 3)
-        return ill_formed(n,
-                          "the expression is not a constant expression: the "
-                          "evaluation applies a rule of [expr.const]/5",
-                          "expr.const");
-    if (!constant) {
-        analysis_result refused = not_supported(n, expr_const_reason());
-        evaluator_stop_detail();
-        return refused;
-    }
+    if (!constant)
+        return not_a_constant_expression(n);
     if (!value) {
         /* [dcl.pre]: "the resulting diagnostic message should include the
            text of the static_assert-message"; the expression is where

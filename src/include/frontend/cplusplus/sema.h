@@ -3972,6 +3972,10 @@ class semantic_analysis
        the chain of name in class c, which `head` (the name's binding in c)
        begins and which already has functions of another base: the class's
        chain links copies of them (entity::using_shadow_of) */
+    /* [namespace.udecl]/1: the enumerator e introduced by a using-declarator
+       into the current scope */
+    analysis_result using_enumerator(UsingDeclarator n, token_index t,
+                                     entity_index e, uint32_t name);
     analysis_result using_join_chains(UsingDeclarator n, token_index t,
                                       entity_index c, uint32_t name,
                                       entity_index head, entity_index e);
@@ -4268,7 +4272,7 @@ class semantic_analysis
                                          GnuFlags &flags);
     /* [dcl.enum]/1: the attributes c of an enum-head, which nothing
        generated depends on (a layout or symbol attribute is refused) */
-    analysis_result enum_head_attributes(SyntaxElement c);
+    analysis_result enum_head_attributes(SyntaxElement c, bool &packed);
     /* whether a visibility attribute (not type_visibility) is among c's
        tokens: a class's, which -fvisibility= gives way to */
     bool has_visibility_attribute(SyntaxElement c) const;
@@ -5616,6 +5620,10 @@ class semantic_analysis
        m as an expression_meaning keeps it.  Unsupported when analysis
        cannot tell. */
     /* [expr.const]/11 */
+    /* [expr.const]: the verdict on an expression constant_expression found
+       not constant where a constant expression is required: ill-formed
+       when the evaluator named the rule, else unsupported */
+    analysis_result not_a_constant_expression(SyntaxRef at);
     analysis_result constant_expression(SyntaxRef at, expression_meaning &m,
                                         bool &constant);
     /* [expr.const]/8 */

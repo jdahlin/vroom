@@ -90,6 +90,13 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
             }
         }
     }
+    /* [temp.expl.spec]/1.7: a member enumeration declared, template<> enum
+       class A<int>::E; */
+    if (n.size() == 4 && n[3].is(syntax_kind::opaque_enum_declaration)) {
+        analysis_result er = analysis_result::well_formed;
+        if (member_enumeration_specialization(n, n[3].index(), er))
+            return er;
+    }
     /* ... or a function template's specialization, declared or defined */
     if (n.size() != 4 || n[3].is_token())
         return not_supported_because(

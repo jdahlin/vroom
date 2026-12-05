@@ -645,6 +645,16 @@ analysis_result semantic_analysis::declare(
            function template is not such a function: a function of other
            parameters, or one beside only templates, is another overload of
            the set, which this scope now holds by itself */
+        /* [basic.scope.declarative]/4: a variable or function beside the
+           enumerator a using-declaration introduced: not the same entity,
+           not all functions */
+        if (entity_table[prior].kind == entity_kind::enumerator &&
+            (kind == entity_kind::variable || kind == entity_kind::function))
+            return ill_formed_at_token(id,
+                                       "a declaration conflicts with the "
+                                       "target of a using-declaration in its "
+                                       "scope",
+                                       "basic.scope.declarative");
         if (analysis_result conflict =
                 using_function_conflict(id, prior, scope, kind, type);
             conflict != analysis_result::well_formed)

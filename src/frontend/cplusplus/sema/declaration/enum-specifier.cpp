@@ -115,6 +115,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
     token_index name_at = n.first_token();
     SyntaxRef base = 0;
     SyntaxRef qualifier = 0;
+    bool packed = false;
     for (SyntaxElement c : head) {
         if (c.is(syntax_kind::enum_key)) {
             scoped = true;
@@ -154,7 +155,7 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                  syntax_kind::attribute_specifier,
                  syntax_kind::alignment_specifier,
                  syntax_kind::gnu_attribute_specifier)) {
-            VTRY(r, enum_head_attributes(c));
+            VTRY(r, enum_head_attributes(c, packed));
             continue;
         }
         /* another enum-head-name */
@@ -199,18 +200,31 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         if (!s.has_type)
             return not_supported_because(n, "dcl.enum",
                                          "an enum-base that names no type");
-        if (!is_integral(s.type)) {
-            if (fundamental_of(s.type) == fundamental_type::none &&
-                type_table[s.type.unqualified()].kind != type_kind::pointer)
+        qualified_type named = s.type;
+        /* [ext:clang_atomic] _Atomic(T): clang ignores the qualifier with a
+           warning that is an error by default
+           (-Wunderlying-atomic-qualifier-ignored) */
+        if (type_table[named.unqualified()].kind == type_kind::atomic)
+            return ill_formed(base,
+                              "an _Atomic qualifier on an enum-base is "
+                              "ignored, so the enumeration is not atomic",
+                              "ext.clang");
+        if (!is_integral(named)) {
+            type_kind kind = type_table[named.unqualified()].kind;
+            if (kind == type_kind::dependent ||
+                kind == type_kind::template_parameter ||
+                kind == type_kind::placeholder ||
+                kind == type_kind::pack_expansion)
                 return not_supported_because(
-                    n, "dcl.enum",
-                    "an enum-base of a non-integral class or other type");
+                    n, "dcl.enum", "an enum-base of a dependent type");
+            /* a class, an enumeration, _BitInt ([ext:clang_bit_int]: clang's
+               "invalid underlying type"), a floating-point or compound type */
             return ill_formed(base,
                               "the type-specifier-seq of an enum-base shall "
                               "name an integral type",
                               "dcl.enum");
         }
-        fixed = fundamental_of(s.type);
+        fixed = fundamental_of(named);
     }
 
     /* the scope the enumeration is declared in: [basic.scope.enum]/1 the
@@ -272,9 +286,24 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                                            "contain more than one definition "
                                            "of any enumeration type",
                                            "basic.def.odr");
-            return not_supported_because(
-                n, "basic.scope.declarative",
-                "an enum definition whose name is already declared otherwise");
+            /* [basic.scope.declarative]/4: in one scope an enumeration name
+               may share its name only with variables, data members,
+               enumerators or functions (which hide it); a class, namespace,
+               template or alias of that name makes the program ill-formed
+               (a typedef-name naming this enumeration is [dcl.typedef]'s) */
+            entity_kind other = entity_table[prior.other_entity].kind;
+            if (other != entity_kind::class_type &&
+                other != entity_kind::namespace_entity &&
+                other != entity_kind::template_entity)
+                return not_supported_because(
+                    n, "basic.scope.declarative",
+                    "an enum definition whose name is a typedef-name or "
+                    "held by a declaration not analysed");
+            return ill_formed_at_token(name_at,
+                                       "an enumeration name shall not be "
+                                       "declared in a scope that declares the "
+                                       "name otherwise",
+                                       "basic.scope.declarative");
         }
     }
     if (opaque && !is_fixed)
@@ -403,15 +432,46 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                 /* "If the expression has unscoped enumeration type, the
                    enumerator has the underlying type of that enumeration
                    type" */
+                /* [conv]/5, [expr.const]/8 of C++14: an expression of class
+                   type where an integral constant expression is required is
+                   contextually implicitly converted to an integral or
+                   unscoped enumeration type (a converted constant expression
+                   of a fixed underlying type takes the same user-defined
+                   conversion) */
+                if (r == analysis_result::well_formed &&
+                    type_table[m.type.unqualified()].kind ==
+                        type_kind::class_type) {
+                    VTRY_SET(r, switch_class_condition(n, m));
+                }
+                if (r != analysis_result::well_formed)
+                    return r;
+                /* [dcl.enum]/6: the enumeration is incomplete in its own
+                   enumerator-list unless its underlying type is fixed */
+                if (auto own = as_enumeration(m.type);
+                    own && own->known_incomplete())
+                    return ill_formed_at_token(first_token(init),
+                                               "an expression of an "
+                                               "incomplete enumeration type "
+                                               "is no integral constant "
+                                               "expression",
+                                               "dcl.enum");
                 if (enumeration_of(m.type) && unscoped_enumeration(m.type))
                     enumeration_as_underlying(m);
                 if (!is_integral(m.type)) {
-                    if (fundamental_of(m.type) == fundamental_type::none &&
-                        !is_pointer(m.type))
+                    type_kind kind = type_table[m.type.unqualified()].kind;
+                    if (kind == type_kind::dependent ||
+                        kind == type_kind::template_parameter ||
+                        kind == type_kind::placeholder ||
+                        kind == type_kind::pack_expansion ||
+                        kind == type_kind::none ||
+                        (kind == type_kind::enumeration &&
+                         !scoped_enumeration(m.type)))
                         return not_supported_because(
                             n, "dcl.enum",
-                            "an enumerator value of class or other "
-                            "non-integral type");
+                            "an enumerator value of a dependent type or of "
+                            "an enumeration with no known underlying type");
+                    /* (a scoped enumeration's value converts to no integer
+                       type implicitly, [conv.integral]/1) */
                     /* [dcl.enum]/5: "the constant-expression shall be an
                        integral constant expression" (or a converted constant
                        expression of the fixed underlying type) */
@@ -423,10 +483,10 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                 }
                 bool constant = false;
                 VTRY_SET(r, integral_constant_expression(n, m, constant));
+                /* [dcl.enum]/5: "the constant-expression shall be an
+                   integral constant expression" */
                 if (!constant)
-                    return not_supported_because(
-                        n, "expr.const",
-                        "an enumerator value not evaluated as a constant");
+                    return not_a_constant_expression(n);
                 fundamental_type f = fundamental_of(m.type);
                 value = integer_value(b, f, m.value);
                 if (is_fixed) {
@@ -492,10 +552,17 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                         value_type = w;
                         break;
                     }
-                if (value_type == fundamental_type::none)
-                    return not_supported_because(
-                        n, "dcl.enum",
-                        "an enumerator value no integer type holds");
+                /* (none: clang's -Wenum-too-large, a warning: the value
+                   wraps in the widest unsigned type) */
+                if (value_type == fundamental_type::none) {
+                    VTRY(r,
+                         extension_used(
+                             diagnostic_id::sema_enumerator_increment_too_large,
+                             at));
+                    value_type = fundamental_type::unsigned_long_long_int;
+                    value = integer_wrap(b, value_type,
+                                         static_cast<unsigned __int128>(value));
+                }
             }
         }
         if (!value_unknown && value < 0) {
@@ -524,12 +591,12 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
         positive_bits = 1;
     /* [dcl.enum]/5: "Following the closing brace of an enum-specifier,
        each enumerator has the type of its enumeration." */
-    if (!enumeration.define(positive_bits, negative_bits, enumerators_declared))
+    if (!enumeration.define(positive_bits, negative_bits, packed,
+                            enumerators_declared)) {
         /* [dcl.enum]/7: "If no integral type can represent all the
-           enumerator values, the enumeration is ill-formed." (clang's
-           extension: __int128) */
-        return not_supported_because(
-            n, "dcl.enum", "enumerator values no underlying type holds");
+           enumerator values, the enumeration is ill-formed." */
+        VTRY(r, extension_used(diagnostic_id::sema_enum_too_large, name_at));
+    }
     return analysis_result::well_formed;
 }
 

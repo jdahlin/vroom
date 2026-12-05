@@ -105,6 +105,8 @@ analysis_result semantic_analysis::statement(SyntaxElement s, uint32_t &built)
         [&](NamespaceAliasDefinition d) { return declares_nothing(d); },
         [&](UsingDeclaration d) { return declares_nothing(d); },
         [&](UsingEnumDeclaration d) { return declares_nothing(d); },
+        /* [dcl.enum]/3: an opaque-enum-declaration is a block-declaration */
+        [&](OpaqueEnumDeclaration d) { return declares_nothing(d); },
         [&](Statement other) {
             if (other.is(syntax_kind::statement))
                 return attributed_statement(other, built);

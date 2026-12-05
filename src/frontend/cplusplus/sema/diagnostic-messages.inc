@@ -42,6 +42,14 @@ DIAGNOSTIC(sema_static_after_non_static, EXTENSION_WARNING, WARNING, "microsoft-
    initialization of this subobject") */
 DIAGNOSTIC(sema_initializer_overrides, EXTENSION_WARNING, ERROR, "initializer-overrides",
            "a union initialized with an initializer list shall not have more than one explicitly initialized element ([dcl.init.aggr]/19)")
+/* [dcl.enum]/7: "If no integral type can represent all the enumerator
+   values, the enumeration is ill-formed": clang's -Wenum-too-large, a
+   warning, with long long or unsigned long long as the underlying type and
+   the values wrapped in it */
+DIAGNOSTIC(sema_enum_too_large, EXTENSION_WARNING, WARNING, "enum-too-large",
+           "no integral type can represent all the enumerator values ([dcl.enum]/7)")
+DIAGNOSTIC(sema_enumerator_increment_too_large, EXTENSION_WARNING, WARNING, "enum-too-large",
+           "an incremented enumerator value is not representable in the largest integer type ([dcl.enum]/5)")
 DIAGNOSTIC(sema_narrowing, EXTENSION_WARNING, ERROR, "c++11-narrowing",
            "a narrowing conversion is required: it is ill-formed in a list-initialization ([dcl.init.list]/3)")
 /* [diff.lex]/3: a string literal to a pointer to non-const characters,
