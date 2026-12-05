@@ -1086,7 +1086,7 @@ analysis_result semantic_analysis::declare(
         if (e.kind == entity::Kind::none) {
             analysis_result refused =
                 not_supported(declaration, "basic.scope.declarative");
-            if (e.details().held_by == held_cause::refused)
+            if (e.details().held_by == entity_details::HeldCause::refused)
                 name_unsupported_detail(id, "is declared by a declaration "
                                             "with no rules yet");
             else

@@ -199,7 +199,7 @@ entity_index semantic_analysis::make_held_name(uint32_t name,
 /* a name that is not known, and the subclause whose rules would tell
    (the first reason stays) */
 void semantic_analysis::mark_unknown(lookup_result &r, const char *because,
-                                     held_cause by) const
+                                     entity_details::HeldCause by) const
 {
     r.unknown = true;
     if (!r.unknown_because) {
