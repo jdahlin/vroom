@@ -651,8 +651,8 @@ bool c_lowering::table_definition(const table_spec &t, uint32_t s,
                entries, the complete object destructor (the variant its
                calls use: D2 for an inline one, as clang) and the deleting
                one; [abi:pure-virtual]: a pure virtual function's slot */
-            bool destructor =
-                analysis.entity_table[f].special == special_member::destructor;
+            bool destructor = analysis.entity_table[f].special ==
+                              entity::SpecialMember::destructor;
             bool deleting =
                 destructor && i && analysis.vtable_slots[slot - 1] == f;
             cc::ast_qualified_type ft = entity_type(f, at);

@@ -413,8 +413,6 @@ enum class linkage : uint8_t {
    value analysis knows, is not one, or analysis cannot tell */
 enum class constness : uint8_t { constant, not_constant, unknown };
 
-/* [special]: a member function a class's objects are made and ended by */
-enum class special_member : uint8_t { none, constructor, destructor };
 /* [class.access]/1: a member's access; inaccessible: none, as a member of a
    class it reaches through a private base ([class.access.base]/1) */
 enum class Access : uint8_t { public_, protected_, private_, inaccessible };
@@ -975,6 +973,9 @@ class entity_details_pointer
 };
 
 struct entity {
+    /* [special]: a member function a class's objects are made and ended by */
+    enum class SpecialMember : uint8_t { none, constructor, destructor };
+
     enum class Kind : uint8_t {
         none,
         variable, /* an object or a reference: [basic.pre]/6 */
@@ -1098,7 +1099,7 @@ struct entity {
     /* a member function that is a constructor ([class.ctor]) or a
        destructor ([class.dtor]); named by its class's name, not bound in
        the class's scope */
-    special_member special = special_member::none;
+    SpecialMember special = SpecialMember::none;
     entity_details_pointer rest;
     const entity_details &details() const
     {

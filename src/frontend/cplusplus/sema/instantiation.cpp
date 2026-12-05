@@ -105,7 +105,7 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
         /* (a constructor template's: no type, the decl-specifier-seq
            optional, [class.ctor]/1) */
         bool specifiers = d_syntax[d_skip].is(syntax_kind::decl_specifier_seq);
-        bool constructor = t.special == special_member::constructor;
+        bool constructor = t.special == entity::SpecialMember::constructor;
         SyntaxRef conversion;
         if (!is_namespace(t.enclosing))
             conversion = conversion_function_id_of(ft.declarator);
@@ -530,7 +530,8 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
          out_of_class_nested(ft.definition)))
         template_member_scope = instantiations.at_index(index).scope;
     analysis_result r = analysis_result::well_formed;
-    if (entity_table[template_entity].special == special_member::constructor) {
+    if (entity_table[template_entity].special ==
+        entity::SpecialMember::constructor) {
         /* a constructor template's ([temp.mem]/1): its declarator again
            (the parameters), then its function-body */
         auto d_syntax = ft.definition;
@@ -1918,7 +1919,7 @@ bool semantic_analysis::emitted_functions_needed()
             continue;
         }
         if (x.kind == entity::Kind::function && x.virtual_ &&
-            x.special == special_member::destructor)
+            x.special == entity::SpecialMember::destructor)
             marked = deleting_destructor_needs(x.enclosing) || marked;
         if (x.kind != entity::Kind::function || !x.defined ||
             x.member_definition_needed || x.member_body_deferred ||

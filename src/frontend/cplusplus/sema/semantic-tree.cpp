@@ -119,7 +119,8 @@ void semantic_analysis::default_argument_used(uint32_t node)
                    template specialization's definition.  Constructors'
                    only: the list also has functions named in operands not
                    evaluated (std::declval, whose definition is ill-formed) */
-                if (entity_table[f].special == special_member::constructor &&
+                if (entity_table[f].special ==
+                        entity::SpecialMember::constructor &&
                     need_specialization_definition(current_declaration, f) !=
                         analysis_result::well_formed)
                     return;
@@ -128,7 +129,8 @@ void semantic_analysis::default_argument_used(uint32_t node)
                    its definition wanted at the end of the translation unit,
                    as a needed member's; without it the call named a weak
                    undefined symbol, 0 at run time */
-                if (entity_table[f].special != special_member::constructor &&
+                if (entity_table[f].special !=
+                        entity::SpecialMember::constructor &&
                     entity_table[f].instantiation) {
                     uint32_t idx = entity_table[f].instantiation.index();
                     instantiation_record &rec = instantiations.at_index(idx);

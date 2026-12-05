@@ -245,7 +245,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
         prior = entity_table.find(c, name);
     if (prior && entity_table[prior].enclosing == c &&
         entity_table[prior].kind == entity::Kind::function &&
-        entity_table[prior].special == special_member::none) {
+        entity_table[prior].special == entity::SpecialMember::none) {
         entity_index head2 = prior;
         prior = entity_table[head2].details().member_templates;
         if (!prior) {
@@ -258,7 +258,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
            member function templates join the overload set without mutating
            the base's bindings */
         if (entity_table[prior].kind == entity::Kind::function &&
-            entity_table[prior].special == special_member::none) {
+            entity_table[prior].special == entity::SpecialMember::none) {
             entity copy = entity_table[prior];
             copy.set(&entity_details::next_overload, 0);
             copy.set(&entity_details::using_shadow_of, prior);
@@ -385,7 +385,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
     if (constructor) {
         /* [class.ctor]/2: a constructor has no name to find; the class
            keeps its templates' (construct, class_sequence) */
-        entity_table[t].special = special_member::constructor;
+        entity_table[t].special = entity::SpecialMember::constructor;
         entity_table[t].explicit_ = s.explicit_;
         entity_table[t].explicit_dependent = s.explicit_dependent;
         prior = entity_table[c].details().constructor_templates;

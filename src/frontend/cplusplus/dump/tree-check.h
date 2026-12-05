@@ -343,7 +343,7 @@ struct tree_checker {
         case semantic_node::Kind::construct:
             child(n, node.a, tree_sort::expression, true, "object");
             if (!node.b || analysis.entity_table[node.entity_b()].special !=
-                               special_member::constructor)
+                               entity::SpecialMember::constructor)
                 problem(n, "no constructor");
             list(n, tree_sort::initializer, "argument");
             break;
@@ -374,7 +374,7 @@ struct tree_checker {
         case semantic_node::Kind::destroy:
             child(n, node.a, tree_sort::expression, false, "object");
             if (!node.b || analysis.entity_table[node.entity_b()].special !=
-                               special_member::destructor)
+                               entity::SpecialMember::destructor)
                 problem(n, "no destructor");
             break;
         case semantic_node::Kind::new_object:

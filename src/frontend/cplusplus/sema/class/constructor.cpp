@@ -992,7 +992,7 @@ analysis_result semantic_analysis::special_member_declarator(
             trailing_requires = true;
             requires_clause = child;
         }
-    special_member kind = special_member::constructor;
+    entity::SpecialMember kind = entity::SpecialMember::constructor;
     if (m.destructor && constexpr_specified &&
         !tokens.files.behavior.has(language_feature::constexpr_destructors))
         return ill_formed(declaration, "a constexpr destructor requires C++20",
@@ -1017,7 +1017,7 @@ analysis_result semantic_analysis::special_member_declarator(
                                    "consteval",
                                    "dcl.constexpr");
     if (m.destructor) {
-        kind = special_member::destructor;
+        kind = entity::SpecialMember::destructor;
         if (f.parameter_count)
             return ill_formed_at_token(m.id,
                                        "a prospective destructor shall take "
@@ -1139,7 +1139,7 @@ analysis_result semantic_analysis::special_member_declarator(
         defer_default_arguments(e, declaration, listed);
     diagnose_if_declared(declaration, e);
     enable_if_declared(declaration, e);
-    if (kind == special_member::destructor) {
+    if (kind == entity::SpecialMember::destructor) {
         entity_table[c].set(&entity_details::destructor, e);
     } else if (!entity_table[c].details().first_constructor) {
         entity_table[c].set(&entity_details::first_constructor, e);
@@ -1150,7 +1150,7 @@ analysis_result semantic_analysis::special_member_declarator(
         entity_table[k].set(&entity_details::next_constructor, e);
     }
     last_declared = e;
-    if (kind == special_member::destructor) {
+    if (kind == entity::SpecialMember::destructor) {
         /* [class.virtual]/7: a virtual destructor, declared so or
            overriding a base's ([class.dtor]/13) */
         /* virt_override, virt_final: the destructor's virt-specifier-seq
@@ -3954,7 +3954,7 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             entity &f = entity_table[e];
             f.type = type;
             f.nonstatic_member = true;
-            f.special = special_member::constructor;
+            f.special = entity::SpecialMember::constructor;
             f.inline_ = true;
             f.defined = true;
             f.implicit = true;
@@ -4057,7 +4057,7 @@ analysis_result semantic_analysis::inherit_specialization(SyntaxRef at,
     entity &f = entity_table[e];
     f.type = from.type;
     f.nonstatic_member = true;
-    f.special = special_member::constructor;
+    f.special = entity::SpecialMember::constructor;
     f.inline_ = true;
     f.defined = true;
     f.implicit = true;
@@ -4228,9 +4228,9 @@ void semantic_analysis::declare_implicit(entity_index c, ImplicitMember kind,
     entity &f = entity_table[e];
     f.type = type;
     f.nonstatic_member = true;
-    f.special = special_member::constructor;
+    f.special = entity::SpecialMember::constructor;
     if (destructor)
-        f.special = special_member::destructor;
+        f.special = entity::SpecialMember::destructor;
     /* [except.spec]/8: an implicitly declared destructor's is non-throwing
        (its subobjects' are, of the classes analysed); /7's of the other
        special members is left unrecorded */
@@ -4280,7 +4280,7 @@ analysis_result semantic_analysis::define_defaulted_special_member(
         abstract_class(entity_table[c].type))
         after_declaration = false;
     if (after_declaration &&
-        entity_table[f].special == special_member::constructor &&
+        entity_table[f].special == entity::SpecialMember::constructor &&
         !entity_table[c].union_) {
         /* [dcl.fct.def.default]/3: defaulted after its first declaration, a
            function that would be implicitly deleted is ill-formed; a
@@ -4342,7 +4342,7 @@ analysis_result semantic_analysis::define_defaulted_special_member(
     analysis_result r = analysis_result::well_formed;
     member_initializer_failed = false;
     uint32_t members = 0, destructions = 0;
-    if (entity_table[f].special == special_member::destructor) {
+    if (entity_table[f].special == entity::SpecialMember::destructor) {
         /* [class.cdtor]/4: the destructor's virtual table pointer */
         if (!destructor_vtable_store_unneeded(c))
             members = vtable_pointer_store(c, at);
@@ -4380,7 +4380,7 @@ analysis_result semantic_analysis::define_defaulted_special_member(
         /* [class.default.ctor]/2, [class.copy.ctor]/10: a defaulted
            special member that would be ill-formed is defined as
            deleted (an error only where it is used): not analysed */
-        if (entity_table[f].special == special_member::destructor)
+        if (entity_table[f].special == entity::SpecialMember::destructor)
             return not_supported_because(n, "class.default.ctor",
                                          "a destructor that would be deleted");
         if (entity_table[f].details().inherited_constructor)
@@ -4682,8 +4682,8 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
                               "an explicitly-defaulted function cannot be "
                               "variadic",
                               "dcl.fct.def.default");
-        if (entity_table[f].special == special_member::constructor ||
-            entity_table[f].special == special_member::destructor)
+        if (entity_table[f].special == entity::SpecialMember::constructor ||
+            entity_table[f].special == entity::SpecialMember::destructor)
             return define_defaulted_special_member(c, f, definition, true);
     }
     if (body.deleted() && entity_table[last_declared].first_declaration !=
@@ -4696,15 +4696,15 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
         return not_supported_because(definition, "dcl.fct.def.general",
                                      "a constructor or destructor definition "
                                      "without a compound-statement body");
-    if (init &&
-        entity_table[last_declared].special != special_member::constructor)
+    if (init && entity_table[last_declared].special !=
+                    entity::SpecialMember::constructor)
         return ill_formed(init.index(),
                           "a ctor-initializer shall appear only in the "
                           "definition of a constructor",
                           "class.base.init");
     entity_index self = last_declared;
     const entity &f = entity_table[last_declared];
-    if (f.constexpr_ && f.special == special_member::destructor &&
+    if (f.constexpr_ && f.special == entity::SpecialMember::destructor &&
         !tokens.files.behavior.has(
             language_feature::constexpr_without_constant_result)) {
         /* [dcl.constexpr]/5: a constexpr destructor requires constexpr
@@ -4740,7 +4740,7 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
         definition, body.any_compound_statement(), init, body.try_handlers());
     /* (the body may have grown the entity table) */
     const entity &g = entity_table[self];
-    if (g.special == special_member::constructor && g.delegating) {
+    if (g.special == entity::SpecialMember::constructor && g.delegating) {
         /* [except.ctor]/4: "If the compound-statement of the function-body
            of a delegating constructor for an object exits via an
            exception, the object's destructor is invoked": the class's own
@@ -4761,7 +4761,7 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
             mark_needed(dtor);
         }
     }
-    if (g.special == special_member::constructor &&
+    if (g.special == entity::SpecialMember::constructor &&
         !entity_table[g.enclosing].union_ && !g.delegating) {
         /* [class.base.init]/12: "In a non-delegating constructor, the
            destructor for each potentially constructed subobject of class

@@ -400,9 +400,10 @@ analysis_result semantic_analysis::analyse_function_body_of(
     uint32_t members = 0;
     /* [class.base.init]/9: a constructor without a ctor-initializer
        default-initializes its bases and members as well */
-    if (ctor_init || entity_table[f].special == special_member::constructor)
+    if (ctor_init ||
+        entity_table[f].special == entity::SpecialMember::constructor)
         result = worse(result, ctor_initializer(ctor_init, members));
-    else if (entity_table[f].special == special_member::destructor &&
+    else if (entity_table[f].special == entity::SpecialMember::destructor &&
              !(compound.is(syntax_kind::compound_statement) &&
                compound.size() == 2 &&
                destructor_vtable_store_unneeded(entity_table[f].enclosing)))
@@ -434,7 +435,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
         current_scope = parameters;
         scoped_value<bool> in_handler(function_state.constructor_handler,
                                       entity_table[f].special ==
-                                          special_member::constructor);
+                                          entity::SpecialMember::constructor);
         result = worse(result, function_handlers(handlers, handled));
         /* C++11's [dcl.constexpr]/3 and /4 (until C++20): the function-body of a constexpr function or
            constructor shall not be a function-try-block; clang's extension */
@@ -447,7 +448,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
     }
     result = finish_return_deduction(definition, result, returns);
     uint32_t destructions = 0;
-    if (entity_table[f].special == special_member::destructor) {
+    if (entity_table[f].special == entity::SpecialMember::destructor) {
         /* [class.dtor]/16: "A destructor ... is potentially invoked" for
            each potentially constructed subobject ([class.dtor]/13): an
            inaccessible or deleted destructor makes the definition
@@ -541,7 +542,8 @@ analysis_result semantic_analysis::analyse_function_body_of(
             semantics[body].evaluation = constness::not_constant;
     }
     if (result == analysis_result::well_formed && entity_table[f].constexpr_ &&
-        !specialization && entity_table[f].special == special_member::none) {
+        !specialization &&
+        entity_table[f].special == entity::SpecialMember::none) {
         const implementation_defined_behavior &b = tokens.files.behavior;
         constexpr_body found;
         walk_constexpr_body(semantics, block, found);

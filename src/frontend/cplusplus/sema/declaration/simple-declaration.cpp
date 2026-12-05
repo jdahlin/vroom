@@ -2261,7 +2261,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                     semantic_node::Kind::initializer_list ||
                 (semantics[value.node].kind == semantic_node::Kind::construct &&
                  entity_table[semantics[value.node].entity_b()].special ==
-                     special_member::constructor &&
+                     entity::SpecialMember::constructor &&
                  entity_table[type_table[element.unqualified()].entity]
                      .defaulted_default_constructor);
             /* (a constructor of the class's own: asked, but only a

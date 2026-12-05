@@ -3290,7 +3290,7 @@ analysis_result semantic_analysis::member_declarator(
             prior = 0;
         } else if (is_function &&
                    entity_table[prior].kind == entity::Kind::function &&
-                   entity_table[prior].special == special_member::none &&
+                   entity_table[prior].special == entity::SpecialMember::none &&
                    entity_table.bound_by_using(c, name) &&
                    !m.conversion_function && !m.destructor) {
             introduced = prior;
@@ -3318,7 +3318,7 @@ analysis_result semantic_analysis::member_declarator(
     }
     if (prior && is_function &&
         entity_table[prior].kind == entity::Kind::function &&
-        entity_table[prior].special == special_member::none) {
+        entity_table[prior].special == entity::SpecialMember::none) {
         /* [over.load]/2: "Certain function declarations cannot be
            overloaded: Function declarations that differ only in the return
            type ... Member function declarations with the same name, the

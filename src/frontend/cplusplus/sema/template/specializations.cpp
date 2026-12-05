@@ -2390,7 +2390,7 @@ entity_index semantic_analysis::explicit_instantiation_target(
         return 0;
     }
     f = overload_of_type(f, type, cv, ref, true);
-    if (f && entity_table[f].special != special_member::none)
+    if (f && entity_table[f].special != entity::SpecialMember::none)
         return 0;
     return f;
 }

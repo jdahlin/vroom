@@ -445,7 +445,8 @@ class itanium_mangler
     void abi_tags(entity_index e);
     bool source_name(uint32_t identifier);
     bool operator_name(const entity &x);
-    bool ctor_dtor_name(special_member which, entity_index inherited = 0);
+    bool ctor_dtor_name(entity::SpecialMember which,
+                        entity_index inherited = 0);
     bool is_std(entity_index scope) const;
     bool in_inline_namespace(entity_index e) const;
     bool in_unnamed_namespace(entity_index e) const;
