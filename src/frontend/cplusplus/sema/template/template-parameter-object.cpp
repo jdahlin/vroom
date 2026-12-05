@@ -161,8 +161,8 @@ uint32_t semantic_analysis::parameter_object_node(
             }
         } else
             return 0;
-        uint32_t node = expression_node(semantic_kind::initializer_list, m, at,
-                                        active.index());
+        uint32_t node = expression_node(semantic_node::Kind::initializer_list,
+                                        m, at, active.index());
         semantics.set_list(node, {items.data(), items.size()});
         return node;
     }
@@ -170,9 +170,9 @@ uint32_t semantic_analysis::parameter_object_node(
         if (v.kind != constant_value_kind::member_pointer)
             return 0;
         if (v.designator)
-            return expression_node(semantic_kind::member_pointer, m, at,
+            return expression_node(semantic_node::Kind::member_pointer, m, at,
                                    v.designator.index());
-        return expression_node(semantic_kind::constant, m, at);
+        return expression_node(semantic_node::Kind::constant, m, at);
     }
     if (record.kind == type::Kind::pointer) {
         if (v.kind != constant_value_kind::pointer || v.extent || v.literal)
@@ -186,7 +186,7 @@ uint32_t semantic_analysis::parameter_object_node(
                 return 0;
         }
         if (!target)
-            return expression_node(semantic_kind::constant, m, at);
+            return expression_node(semantic_node::Kind::constant, m, at);
         /* /3: not "the result of a typeid expression" */
         if (v.offset || entity_table[target].automatic ||
             entity_table[target].details().typeinfo_of ||
@@ -197,8 +197,8 @@ uint32_t semantic_analysis::parameter_object_node(
         object.type = entity_table[target].type;
         object.category = value_category::lvalue;
         object.evaluation = constness::constant;
-        object.node =
-            expression_node(semantic_kind::entity, object, at, target.index());
+        object.node = expression_node(semantic_node::Kind::entity, object, at,
+                                      target.index());
         address_of_glvalue(at, object);
         return object.node;
     }
@@ -209,7 +209,7 @@ uint32_t semantic_analysis::parameter_object_node(
         !value_kept_exactly(type, v))
         return 0;
     m.value = kept_of(f, v);
-    return expression_node(semantic_kind::constant, m, at);
+    return expression_node(semantic_node::Kind::constant, m, at);
 }
 
 /* [temp.type]/2: whether two canonical initializers of one type give
@@ -221,7 +221,7 @@ bool semantic_analysis::equivalent_object_values(uint32_t a, uint32_t b) const
     if (x.kind != y.kind)
         return false;
     switch (x.kind) {
-    case semantic_kind::initializer_list: {
+    case semantic_node::Kind::initializer_list: {
         if (x.a != y.a || x.count != y.count)
             return false;
         checked_span<const uint32_t> left = semantics.items(x.first);
@@ -231,10 +231,10 @@ bool semantic_analysis::equivalent_object_values(uint32_t a, uint32_t b) const
                 return false;
         return true;
     }
-    case semantic_kind::address:
+    case semantic_node::Kind::address:
         return equivalent_object_values(x.a, y.a);
-    case semantic_kind::entity:
-    case semantic_kind::member_pointer:
+    case semantic_node::Kind::entity:
+    case semantic_node::Kind::member_pointer:
         return x.a == y.a;
     default:
         return x.value == y.value;
@@ -272,17 +272,17 @@ entity_index semantic_analysis::template_parameter_object(qualified_type type,
 bool semantic_analysis::names_internal_object(uint32_t node) const
 {
     const semantic_node &x = semantics[node];
-    if (x.kind == semantic_kind::initializer_list) {
+    if (x.kind == semantic_node::Kind::initializer_list) {
         checked_span<const uint32_t> items = semantics.items(x.first);
         for (uint32_t i = 0; i < x.count; i++)
             if (names_internal_object(items[i]))
                 return true;
         return false;
     }
-    if (x.kind == semantic_kind::address)
+    if (x.kind == semantic_node::Kind::address)
         return names_internal_object(x.a);
-    if (x.kind != semantic_kind::entity &&
-        x.kind != semantic_kind::member_pointer)
+    if (x.kind != semantic_node::Kind::entity &&
+        x.kind != semantic_node::Kind::member_pointer)
         return false;
     entity_index named = entity_index_in(x.a);
     return entity_table[named].linkage_of_name == linkage::internal ||

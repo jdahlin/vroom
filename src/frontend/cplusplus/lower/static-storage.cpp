@@ -74,7 +74,7 @@ uint32_t c_lowering::initialization(entity_index e, uint32_t init,
     /* [dcl.init.aggr]/4: an array's elements, some not constant, are each
        initialized in order in the zeroed object ([basic.start.static]/2):
        an array is not assigned */
-    if (node(init).kind == semantic_kind::initializer_list &&
+    if (node(init).kind == semantic_node::Kind::initializer_list &&
         record(t).kind == type::Kind::array)
         return initialize_list_into(c_variable(c, s, u), t,
                                     ast_unqualified_type(u), init);
@@ -91,20 +91,20 @@ void c_lowering::static_initialization(entity_index e, uint32_t init,
     collection k = collect(in_function);
     owned_array<uint32_t> after;
     uint32_t list = init;
-    if (list && node(list).kind == semantic_kind::bind_reference)
+    if (list && node(list).kind == semantic_node::Kind::bind_reference)
         list = node(list).a;
     static_backing = nullptr;
     if (list)
         static_backing = backing_array(list);
     /* [class.temporary]/6: a local static reference's temporary has static
        storage as a namespace-scope one's does */
-    bool local =
-        !static_owner && init &&
-        (node(init).kind == semantic_kind::bind_reference || static_backing);
+    bool local = !static_owner && init &&
+                 (node(init).kind == semantic_node::Kind::bind_reference ||
+                  static_backing);
     if (local) {
         static_owner = e;
         static_temporaries = 0;
-        if (node(init).kind == semantic_kind::bind_reference)
+        if (node(init).kind == semantic_node::Kind::bind_reference)
             static_root = init;
     }
     uint32_t done = initialization(e, init, at);

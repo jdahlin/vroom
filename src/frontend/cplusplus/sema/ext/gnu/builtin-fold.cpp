@@ -297,7 +297,7 @@ constness semantic_analysis::evaluate_string_builtin(constant_evaluation &state,
     constant_value x[3];
     for (uint32_t i = 0; i < call.count && i < 3; i++) {
         nodes[i] = items[i];
-        while (semantics[nodes[i]].kind == semantic_kind::conversion &&
+        while (semantics[nodes[i]].kind == semantic_node::Kind::conversion &&
                (static_cast<conversion_kind>(semantics[nodes[i]].op) ==
                     conversion_kind::pointer ||
                 static_cast<conversion_kind>(semantics[nodes[i]].op) ==
@@ -484,7 +484,7 @@ constness semantic_analysis::evaluate_object_size_builtin(
         return constness::unknown;
     /* (the pointer as written, before the conversion to const void *) */
     uint32_t node = items[0];
-    while (semantics[node].kind == semantic_kind::conversion &&
+    while (semantics[node].kind == semantic_node::Kind::conversion &&
            (static_cast<conversion_kind>(semantics[node].op) ==
                 conversion_kind::pointer ||
             static_cast<conversion_kind>(semantics[node].op) ==

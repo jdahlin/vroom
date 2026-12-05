@@ -1136,7 +1136,7 @@ analysis_result semantic_analysis::captured_this(token_index t,
             m.category = value_category::prvalue;
             m.type = l.enclosing_this;
             m.evaluation = constness::not_constant;
-            m.node = expression_node(semantic_kind::constant, m, t, 0);
+            m.node = expression_node(semantic_node::Kind::constant, m, t, 0);
             return analysis_result::well_formed;
         }
         if (l.sealed)
@@ -1162,7 +1162,7 @@ analysis_result semantic_analysis::captured_this(token_index t,
         return operand_value(current_declaration, m);
     m.type = qualified_type::make(type_table.pointer_to(m.type), cv_none);
     m.category = value_category::prvalue;
-    m.node = expression_node(semantic_kind::address, m, t, m.node);
+    m.node = expression_node(semantic_node::Kind::address, m, t, m.node);
     return analysis_result::well_formed;
 }
 
@@ -1181,7 +1181,7 @@ analysis_result semantic_analysis::copy_array(SyntaxRef at, token_index t,
         expression_meaning object;
         object.type = element;
         object.category = value_category::lvalue;
-        object.node = expression_node(semantic_kind::subscript, object, t,
+        object.node = expression_node(semantic_node::Kind::subscript, object, t,
                                       array.node, index.node);
         if (type_table[element.unqualified()].kind == type::Kind::array) {
             uint32_t inner = 0;
@@ -1197,7 +1197,7 @@ analysis_result semantic_analysis::copy_array(SyntaxRef at, token_index t,
     list.type = type;
     list.category = value_category::prvalue;
     list.evaluation = constness::not_constant;
-    list.node = expression_node(semantic_kind::initializer_list, list, t);
+    list.node = expression_node(semantic_node::Kind::initializer_list, list, t);
     semantics.set_list(list.node, {items.data(), items.size()});
     node = list.node;
     return analysis_result::well_formed;
@@ -1257,7 +1257,7 @@ semantic_analysis::closure_object(lambda_context &l,
     m.type = entity_table[l.closure].type;
     m.category = value_category::prvalue;
     m.evaluation = constness::not_constant;
-    m.node = expression_node(semantic_kind::initializer_list, m, at);
+    m.node = expression_node(semantic_node::Kind::initializer_list, m, at);
     semantics.set_list(m.node, {elements.data(), elements.size()});
     if (l.capture_ill_formed)
         return analysis_result::ill_formed;

@@ -62,11 +62,11 @@ bool c_lowering::member_pointer_value(uint32_t n, entity_index &member,
     adjustment = 0;
     for (;;) {
         const semantic_node &x = node(n);
-        if (x.kind == semantic_kind::member_pointer) {
+        if (x.kind == semantic_node::Kind::member_pointer) {
             member = x.entity_a();
             return true;
         }
-        if (x.kind != semantic_kind::conversion)
+        if (x.kind != semantic_node::Kind::conversion)
             return false;
         switch (static_cast<conversion_kind>(x.op)) {
         case conversion_kind::null_member_pointer:
@@ -74,7 +74,7 @@ bool c_lowering::member_pointer_value(uint32_t n, entity_index &member,
             return true;
         case conversion_kind::lvalue_to_rvalue:
             /* a variable's value, for rereadable_member_pointer */
-            if (variable && node(x.a).kind == semantic_kind::entity)
+            if (variable && node(x.a).kind == semantic_node::Kind::entity)
                 return *variable = true;
             return false;
         case conversion_kind::member_pointer_to_derived:

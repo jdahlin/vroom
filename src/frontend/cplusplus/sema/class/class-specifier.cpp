@@ -4426,7 +4426,7 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
     bool literal_array =
         record.kind == type::Kind::array && value.node &&
         value.evaluation == constness::constant &&
-        semantics[value.node].kind != semantic_kind::initializer_list;
+        semantics[value.node].kind != semantic_node::Kind::initializer_list;
     if (constexpr_reference) {
         if (value.evaluation == constness::unknown && value.node)
             value.evaluation = evaluate_reference_binding(value.node);
@@ -4454,14 +4454,14 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
             folded.type = semantics[value.node].type;
             folded.category = value_category::prvalue;
             evaluated_meaning(folded, v);
-            value.node = expression_node(semantic_kind::constant, folded,
+            value.node = expression_node(semantic_node::Kind::constant, folded,
                                          semantics[value.node].at);
             value.evaluation = constness::constant;
             value.value = folded.value;
         }
     }
     if (constant_only_temporaries != temporaries_before && value.node &&
-        semantics[value.node].kind != semantic_kind::constant)
+        semantics[value.node].kind != semantic_node::Kind::constant)
         /* (a 128-bit value lowered as written, with the temporaries
            constant_only let through; or one the evaluator calls not
            constant, which may be an error of ours) */
@@ -4487,9 +4487,10 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
     x.definition = value.node;
     if (constexpr_reference && !x.gnu_flags.has(GnuFlag::weak)) {
         uint32_t bound = value.node;
-        if (bound && semantics[bound].kind == semantic_kind::bind_reference)
+        if (bound &&
+            semantics[bound].kind == semantic_node::Kind::bind_reference)
             bound = semantics[bound].a;
-        if (bound && semantics[bound].kind == semantic_kind::entity) {
+        if (bound && semantics[bound].kind == semantic_node::Kind::entity) {
             entity_index referent = semantics[bound].entity_a();
             const entity &r2 = entity_table[referent];
             if (((r2.kind == entity::Kind::variable && !r2.automatic &&

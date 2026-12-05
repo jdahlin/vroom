@@ -355,8 +355,8 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
                               "dcl.init.ref");
         m.category = value_category::prvalue;
         m.bit_field_width = 0;
-        m.node = expression_node(semantic_kind::conversion, m, at.first_token(),
-                                 m.node);
+        m.node = expression_node(semantic_node::Kind::conversion, m,
+                                 at.first_token(), m.node);
     }
     qualified_type t1 = r.operand, t2 = m.type;
     const struct type x = type_table[t1.unqualified()];
@@ -906,8 +906,8 @@ void semantic_analysis::splat_constant(SyntaxRef at, qualified_type to,
     folded.type = element;
     folded.category = value_category::prvalue;
     evaluated_meaning(folded, v);
-    uint32_t lane =
-        expression_node(semantic_kind::constant, folded, at.first_token());
+    uint32_t lane = expression_node(semantic_node::Kind::constant, folded,
+                                    at.first_token());
     owned_array<uint32_t> lanes;
     for (uint64_t i = 0; i < type_table[to.unqualified()].bound; i++)
         lanes.append(lane);
@@ -955,7 +955,7 @@ semantic_analysis::reference_initialization(SyntaxRef at, expression_meaning &m,
     result.evaluation = constness::unknown;
     VTRY(r, reference_binding(at, m, type));
     /* the reference's own type: what lowering makes an address of */
-    result.node = expression_node(semantic_kind::bind_reference, m,
+    result.node = expression_node(semantic_node::Kind::bind_reference, m,
                                   at.first_token(), m.node);
     semantics[result.node].type = type;
     return r;
@@ -1658,8 +1658,8 @@ analysis_result semantic_analysis::scalar_list_initialization(
         expression_meaning zero;
         zero.type = qualified_type::make(type.unqualified(), cv_none);
         zero.evaluation = result.evaluation;
-        result.node =
-            expression_node(semantic_kind::zero, zero, list.first_token());
+        result.node = expression_node(semantic_node::Kind::zero, zero,
+                                      list.first_token());
         return analysis_result::well_formed;
     }
     /* (3.12) */
@@ -1701,8 +1701,8 @@ analysis_result semantic_analysis::scalar_list_initialization(
         converted.evaluation = u.evaluation;
         converted.value = u.value;
         result.node = expression_node(
-            semantic_kind::conversion, converted, list.first_token(), u.node, 0,
-            static_cast<uint8_t>(conversion_kind::integral));
+            semantic_node::Kind::conversion, converted, list.first_token(),
+            u.node, 0, static_cast<uint8_t>(conversion_kind::integral));
         return analysis_result::well_formed;
     }
     /* (3.9) */
@@ -2078,13 +2078,15 @@ analysis_result semantic_analysis::class_list_initialization(
             nullp.category = value_category::prvalue;
             nullp.evaluation = constness::constant;
             nullp.value = 0;
-            first_node = expression_node(semantic_kind::constant, nullp, at);
+            first_node =
+                expression_node(semantic_node::Kind::constant, nullp, at);
             expression_meaning zero;
             zero.type = f1;
             zero.category = value_category::prvalue;
             zero.evaluation = constness::constant;
             zero.value = 0;
-            second_node = expression_node(semantic_kind::constant, zero, at);
+            second_node =
+                expression_node(semantic_node::Kind::constant, zero, at);
         } else {
             qualified_type elem_const =
                 qualified_type::make(elem.unqualified(), elem.cv() | cv_const);
@@ -2096,14 +2098,14 @@ analysis_result semantic_analysis::class_list_initialization(
             arr_obj.type = arr_type;
             arr_obj.category = value_category::lvalue;
             arr_obj.evaluation = constness::not_constant;
-            uint32_t cl = expression_node(semantic_kind::compound_literal,
+            uint32_t cl = expression_node(semantic_node::Kind::compound_literal,
                                           arr_obj, at, arr_init.node);
             expression_meaning decayed;
             decayed.type = f0;
             decayed.category = value_category::prvalue;
             decayed.evaluation = constness::not_constant;
-            first_node =
-                expression_node(semantic_kind::conversion, decayed, at, cl);
+            first_node = expression_node(semantic_node::Kind::conversion,
+                                         decayed, at, cl);
             if (second_is_int) {
                 expression_meaning sz;
                 sz.type = f1;
@@ -2111,7 +2113,8 @@ analysis_result semantic_analysis::class_list_initialization(
                 sz.evaluation = constness::constant;
                 sz.value =
                     static_cast<uint64_t>(static_cast<int64_t>(clauses.size()));
-                second_node = expression_node(semantic_kind::constant, sz, at);
+                second_node =
+                    expression_node(semantic_node::Kind::constant, sz, at);
             } else {
                 return not_supported_because(
                     list, "dcl.init.list",
@@ -2125,7 +2128,8 @@ analysis_result semantic_analysis::class_list_initialization(
         out.type = type;
         out.category = value_category::prvalue;
         out.evaluation = constness::not_constant;
-        result.node = expression_node(semantic_kind::initializer_list, out, at);
+        result.node =
+            expression_node(semantic_node::Kind::initializer_list, out, at);
         semantics.set_list(result.node, {items.data(), items.size()});
         result.evaluation = constness::not_constant;
         return analysis_result::well_formed;
@@ -2158,7 +2162,7 @@ analysis_result semantic_analysis::class_list_initialization(
             if (r == analysis_result::well_formed)
                 mark_value_initialization(result.node);
             if (r == analysis_result::well_formed && !direct &&
-                semantics[result.node].kind == semantic_kind::construct &&
+                semantics[result.node].kind == semantic_node::Kind::construct &&
                 entity_table[semantics[result.node].entity_b()].explicit_)
                 /* [over.match.list]/1 */
                 return ill_formed(list,
@@ -2450,7 +2454,7 @@ analysis_result semantic_analysis::constructor_list_initialization(
         clauses.size() == 1 && clauses[0].is(syntax_kind::braced_init_list);
     VTRY(r, construct(list, type, arguments, 0, result, false, clauses,
                       nested_list));
-    if (semantics[result.node].kind != semantic_kind::construct) {
+    if (semantics[result.node].kind != semantic_node::Kind::construct) {
         /* (T{{a}}: the copy or move constructor's parameter initialized
            from {a} and elided into the object) */
         if (arguments.size() == 1 &&
@@ -2854,23 +2858,24 @@ bool semantic_analysis::makes_no_effect(uint32_t n) const
 {
     const semantic_node &x = semantics[n];
     switch (x.kind) {
-    case semantic_kind::constant:
-    case semantic_kind::zero:
-    case semantic_kind::entity:
+    case semantic_node::Kind::constant:
+    case semantic_node::Kind::zero:
+    case semantic_node::Kind::entity:
         return true;
-    case semantic_kind::initializer_list:
+    case semantic_node::Kind::initializer_list:
         for (uint32_t i = 0; i < x.count; i++)
             if (!makes_no_effect(semantics.items(x.first)[i]))
                 return false;
         return true;
-    case semantic_kind::conversion:
-    case semantic_kind::bind_reference:
+    case semantic_node::Kind::conversion:
+    case semantic_node::Kind::bind_reference:
         return makes_no_effect(x.a);
-    case semantic_kind::call: {
+    case semantic_node::Kind::call: {
         /* [forward]: std::forward, std::move and the other library
            builtins only name their argument */
         const semantic_node &callee = semantics[x.a];
-        return !x.b && x.count == 1 && callee.kind == semantic_kind::entity &&
+        return !x.b && x.count == 1 &&
+               callee.kind == semantic_node::Kind::entity &&
                cxx_library_builtin(callee.entity_a()) &&
                makes_no_effect(semantics.items(x.first)[0]);
     }
@@ -2996,7 +3001,7 @@ analysis_result semantic_analysis::member_default_in_aggregate(
     bool uses_this = false;
     for (uint32_t n = nodes_before;
          n < static_cast<uint32_t>(semantics.size()) && !uses_this; n++)
-        uses_this = semantics[n].kind == semantic_kind::entity &&
+        uses_this = semantics[n].kind == semantic_node::Kind::entity &&
                     semantics[n].entity_a() == this_object_entity;
     if (!uses_this)
         return analysis_result::well_formed;
@@ -3009,8 +3014,9 @@ analysis_result semantic_analysis::member_default_in_aggregate(
     expression_meaning wrapped;
     wrapped.type = member_type;
     wrapped.evaluation = constness::unknown;
-    uint32_t node = expression_node(semantic_kind::default_member_initializer,
-                                    wrapped, list.first_token());
+    uint32_t node =
+        expression_node(semantic_node::Kind::default_member_initializer,
+                        wrapped, list.first_token());
     semantics[node].a = one.node;
     semantics[node].set_entity_b(this_object_entity);
     one.node = node;
@@ -3079,8 +3085,8 @@ analysis_result semantic_analysis::omitted_element_value(
         /* (one that names members is wrapped, with the aggregate as its
            `this`: what it initializes with is the wrapped value) */
         uint32_t made = one.node;
-        if (made &&
-            semantics[made].kind == semantic_kind::default_member_initializer)
+        if (made && semantics[made].kind ==
+                        semantic_node::Kind::default_member_initializer)
             made = semantics[made].a;
         if (member.kind == type::Kind::class_type &&
             entity_table[member.entity].kind == entity::Kind::class_type &&
@@ -3088,8 +3094,8 @@ analysis_result semantic_analysis::omitted_element_value(
              destroys(member.entity)) &&
             !aggregate_value_stored(member.entity, made) &&
             !aggregate_built_in_place(made) &&
-            (!made || semantics[made].kind != semantic_kind::construct) &&
-            !(made && semantics[made].kind == semantic_kind::call &&
+            (!made || semantics[made].kind != semantic_node::Kind::construct) &&
+            !(made && semantics[made].kind == semantic_node::Kind::call &&
               semantics[made].category == value_category::prvalue &&
               semantics[made].type.unqualified() ==
                   entity_table[member.entity].type.unqualified()))
@@ -3150,7 +3156,8 @@ analysis_result semantic_analysis::omitted_element_value(
     zero.type = qualified_type::make(element.unqualified(), cv_none);
     zero.evaluation = constness::constant;
     one.evaluation = constness::constant;
-    one.node = expression_node(semantic_kind::zero, zero, list.first_token());
+    one.node =
+        expression_node(semantic_node::Kind::zero, zero, list.first_token());
     return analysis_result::well_formed;
 }
 
@@ -3168,8 +3175,8 @@ void semantic_analysis::aggregate_value(SyntaxRef list, qualified_type type,
         is_vector_kind(type_table[type.unqualified()].kind))
         list_meaning.type = type;
     list_meaning.evaluation = all;
-    result.node = expression_node(semantic_kind::initializer_list, list_meaning,
-                                  list.first_token());
+    result.node = expression_node(semantic_node::Kind::initializer_list,
+                                  list_meaning, list.first_token());
     semantics.set_list(result.node, {elements.data(), elements.size()});
 }
 

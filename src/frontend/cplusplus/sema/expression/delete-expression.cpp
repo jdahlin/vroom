@@ -158,7 +158,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
         qualified_type::make(type_table.pointer_to(unqualified), cv_none);
     deleted.category = value_category::prvalue;
     deleted.evaluation = constness::not_constant;
-    deleted.node = expression_node(semantic_kind::allocated, deleted, at);
+    deleted.node = expression_node(semantic_node::Kind::allocated, deleted, at);
     uint32_t destroyed = 0;
     /* [abi:array-cookies]: an array of a class with a non-trivial
        destructor has its count before its elements */
@@ -203,7 +203,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
             entity_table[destroying].type.unqualified())[1];
         tag.category = value_category::prvalue;
         tag.evaluation = constness::not_constant;
-        tag.node = expression_node(semantic_kind::zero, tag, at);
+        tag.node = expression_node(semantic_node::Kind::zero, tag, at);
         owned_array<expression_meaning> arguments;
         arguments.append(deleted);
         arguments.append(tag);
@@ -214,7 +214,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
             type_table.fundamental(fundamental_type::void_), cv_none);
         m.category = value_category::prvalue;
         m.evaluation = constness::not_constant;
-        m.node = expression_node(semantic_kind::delete_object, m, at,
+        m.node = expression_node(semantic_node::Kind::delete_object, m, at,
                                  operand.node, 0);
         semantics[m.node].c = call.node;
         semantics[m.node].computation = deleted.type;
@@ -232,14 +232,14 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
         target.type = unqualified;
         target.category = value_category::lvalue;
         target.evaluation = constness::not_constant;
-        target.node = expression_node(semantic_kind::indirection, target, at,
-                                      deleted.node);
+        target.node = expression_node(semantic_node::Kind::indirection, target,
+                                      at, deleted.node);
         expression_meaning call;
         call.type = qualified_type::make(
             type_table.fundamental(fundamental_type::void_), cv_none);
         call.category = value_category::prvalue;
         call.evaluation = constness::not_constant;
-        destroyed = expression_node(semantic_kind::destroy, call, at,
+        destroyed = expression_node(semantic_node::Kind::destroy, call, at,
                                     target.node, destructor.index());
     }
     entity_index function = 0;
@@ -271,8 +271,8 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
             held.evaluation = constness::not_constant;
             expression_meaning bytes = held;
             bytes.node = expression_node(
-                semantic_kind::array_size, bytes, at,
-                expression_node(semantic_kind::array_count, held, at));
+                semantic_node::Kind::array_size, bytes, at,
+                expression_node(semantic_node::Kind::array_count, held, at));
             semantics[bytes.node].value = size;
             semantics[bytes.node].d = static_cast<uint32_t>(cookie);
             arguments.append(bytes);
@@ -293,7 +293,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
             a.category = value_category::prvalue;
             a.evaluation = constness::constant;
             a.value = alignment_of_type(object_type);
-            a.node = expression_node(semantic_kind::constant, a, at);
+            a.node = expression_node(semantic_node::Kind::constant, a, at);
             arguments.append(a);
         }
     }
@@ -304,8 +304,8 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
         type_table.fundamental(fundamental_type::void_), cv_none);
     m.category = value_category::prvalue;
     m.evaluation = constness::not_constant;
-    m.node = expression_node(semantic_kind::delete_object, m, at, operand.node,
-                             destroyed);
+    m.node = expression_node(semantic_node::Kind::delete_object, m, at,
+                             operand.node, destroyed);
     semantics[m.node].c = call.node;
     semantics[m.node].computation = deleted.type;
     /* /3: "if the static type of the object to be deleted is different

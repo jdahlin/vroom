@@ -335,7 +335,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
             str.category = value_category::lvalue;
             str.evaluation = constness::constant;
             str.node = expression_node(
-                semantic_kind::predefined_name, str, t, 0, 0,
+                semantic_node::Kind::predefined_name, str, t, 0, 0,
                 static_cast<uint8_t>(PredefinedNameForm::raw_literal));
             arguments.append(str);
             analysis_result rr =
@@ -436,7 +436,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
             return not_supported_because(
                 current_declaration, "lex.ext",
                 "a user-defined string literal whose value is not available");
-        str.node = expression_node(semantic_kind::string_literal, str, t);
+        str.node = expression_node(semantic_node::Kind::string_literal, str, t);
         arguments.append(str);
         arguments.append(
             integer_constant(fundamental_type::unsigned_long_int,
@@ -488,7 +488,7 @@ analysis_result semantic_analysis::floating_literal_call(token_index t,
     argument.evaluation = constness::constant;
     argument.beyond_integral_constant = true;
     memcpy(&argument.value, &d, sizeof d);
-    argument.node = expression_node(semantic_kind::constant, argument, t);
+    argument.node = expression_node(semantic_node::Kind::constant, argument, t);
     owned_array<expression_meaning> arguments;
     arguments.append(argument);
     /* the call's node is the literal's own: its first token */

@@ -974,8 +974,8 @@ analysis_result semantic_analysis::nonvirtual_base_subobject(
         if (result.evaluation == constness::constant)
             result.evaluation = constness::unknown;
         if (entity_table[step].field != UINT32_MAX) {
-            result.node = expression_node(semantic_kind::member, result, at,
-                                          m.node, step.index());
+            result.node = expression_node(semantic_node::Kind::member, result,
+                                          at, m.node, step.index());
         } else {
             /* an empty base, at the object's address: *(B *)&object (an
                xvalue's object, or a prvalue's temporary materialized by
@@ -995,22 +995,22 @@ analysis_result semantic_analysis::nonvirtual_base_subobject(
                              type_table.rvalue_reference_to(m.type), cv_none)));
                 m.category = value_category::xvalue;
                 m.evaluation = constness::not_constant;
-                m.node = expression_node(semantic_kind::indirection, m, at,
-                                         bound.node);
+                m.node = expression_node(semantic_node::Kind::indirection, m,
+                                         at, bound.node);
             }
             expression_meaning address;
             address.type =
                 qualified_type::make(type_table.pointer_to(m.type), cv_none);
             address.category = value_category::prvalue;
             address.evaluation = constness::not_constant;
-            address.node =
-                expression_node(semantic_kind::address, address, at, m.node);
+            address.node = expression_node(semantic_node::Kind::address,
+                                           address, at, m.node);
             address.type = qualified_type::make(
                 type_table.pointer_to(result.type), cv_none);
             converted(address, conversion_kind::derived_to_base);
             semantics[address.node].set_entity_b(step);
-            result.node = expression_node(semantic_kind::indirection, result,
-                                          at, address.node);
+            result.node = expression_node(semantic_node::Kind::indirection,
+                                          result, at, address.node);
         }
         m = result;
     }
@@ -1386,7 +1386,8 @@ analysis_result semantic_analysis::to_virtual_base(token_index at,
                                          cv_none)));
         m.category = value_category::xvalue;
         m.evaluation = constness::not_constant;
-        m.node = expression_node(semantic_kind::indirection, m, at, bound.node);
+        m.node = expression_node(semantic_node::Kind::indirection, m, at,
+                                 bound.node);
     }
     value_category category = m.category;
     if (category != value_category::lvalue &&
@@ -1414,13 +1415,14 @@ analysis_result semantic_analysis::to_virtual_base(token_index at,
     address.type = qualified_type::make(type_table.pointer_to(m.type), cv_none);
     address.category = value_category::prvalue;
     address.evaluation = constness::not_constant;
-    address.node = expression_node(semantic_kind::address, address, at, m.node);
+    address.node =
+        expression_node(semantic_node::Kind::address, address, at, m.node);
     address.type =
         qualified_type::make(type_table.pointer_to(result.type), cv_none);
     converted(address, conversion_kind::derived_to_base);
     semantics[address.node].set_entity_b(virtual_base_of(c, v));
-    result.node =
-        expression_node(semantic_kind::indirection, result, at, address.node);
+    result.node = expression_node(semantic_node::Kind::indirection, result, at,
+                                  address.node);
     m = result;
     return analysis_result::well_formed;
 }

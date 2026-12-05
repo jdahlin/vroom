@@ -52,29 +52,29 @@ void walk_constexpr_body(const semantic_tree &tree, uint32_t n,
         return;
     const semantic_node &x = tree[n];
     switch (x.kind) {
-    case semantic_kind::block:
-    case semantic_kind::declarations: {
+    case semantic_node::Kind::block:
+    case semantic_node::Kind::declarations: {
         checked_span<const uint32_t> items = tree.items(x.first);
         for (uint32_t i = 0; i < x.count; i++)
             walk_constexpr_body(tree, items[i], found);
         return;
     }
-    case semantic_kind::return_statement:
+    case semantic_node::Kind::return_statement:
         found.returns = true;
         return;
-    case semantic_kind::declaration_statement:
+    case semantic_node::Kind::declaration_statement:
         found.variables.append(n);
         return;
-    case semantic_kind::indirect_goto_statement:
+    case semantic_node::Kind::indirect_goto_statement:
         if (!found.computed_goto)
             found.computed_goto = x.at;
         return;
     /* (clang allows the other statements as extensions, expression
        statements too; an evaluation that modifies an object is what C++11
        cannot run, its "never produces a constant expression") */
-    case semantic_kind::while_statement:
-    case semantic_kind::do_statement:
-    case semantic_kind::for_statement:
+    case semantic_node::Kind::while_statement:
+    case semantic_node::Kind::do_statement:
+    case semantic_node::Kind::for_statement:
         if (!found.not_in_cplusplus_11)
             found.not_in_cplusplus_11 = x.at;
         break;
@@ -82,21 +82,21 @@ void walk_constexpr_body(const semantic_tree &tree, uint32_t n,
         break;
     }
     switch (x.kind) {
-    case semantic_kind::if_statement:
+    case semantic_node::Kind::if_statement:
         walk_constexpr_body(tree, x.b, found);
         walk_constexpr_body(tree, x.c, found);
         return;
-    case semantic_kind::while_statement:
-    case semantic_kind::switch_statement:
+    case semantic_node::Kind::while_statement:
+    case semantic_node::Kind::switch_statement:
         walk_constexpr_body(tree, x.b, found);
         return;
-    case semantic_kind::do_statement:
-    case semantic_kind::case_label:
-    case semantic_kind::default_label:
-    case semantic_kind::identifier_label:
+    case semantic_node::Kind::do_statement:
+    case semantic_node::Kind::case_label:
+    case semantic_node::Kind::default_label:
+    case semantic_node::Kind::identifier_label:
         walk_constexpr_body(tree, x.a, found);
         return;
-    case semantic_kind::for_statement:
+    case semantic_node::Kind::for_statement:
         walk_constexpr_body(tree, x.d, found);
         return;
     default:
@@ -473,9 +473,9 @@ analysis_result semantic_analysis::analyse_function_body_of(
         destructions = subobject_destructions(owner, first_token(compound));
     }
     /* the function's semantic tree: its outermost block and parameters */
-    uint32_t body =
-        statement_node(semantic_kind::function_body, first_token(compound),
-                       block, members, destructions, handled);
+    uint32_t body = statement_node(semantic_node::Kind::function_body,
+                                   first_token(compound), block, members,
+                                   destructions, handled);
     if (!parameter_entities.empty()) {
         semantics.set_list(body,
                            {&parameter_entities[0], parameter_entities.size()});
@@ -771,8 +771,8 @@ void semantic_analysis::finish_synthesized(synthesized_function &s,
                                            uint32_t members,
                                            uint32_t destructions)
 {
-    uint32_t body = statement_node(semantic_kind::function_body, at, block,
-                                   members, destructions);
+    uint32_t body = statement_node(semantic_node::Kind::function_body, at,
+                                   block, members, destructions);
     semantics.set_list(body, {s.parameters.data(), s.parameters.size()});
     entity_table[s.function].definition = body;
     require_parameter_destructors(s.parameters.data(), s.parameters.size());

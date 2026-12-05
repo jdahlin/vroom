@@ -1029,8 +1029,8 @@ analysis_result semantic_analysis::implicit_assignment_body(
         if (r == analysis_result::well_formed)
             r = initialize_with(n, object, returns, InitForm::copy).into(value);
         if (r == analysis_result::well_formed)
-            statements.append(statement_node(semantic_kind::return_statement,
-                                             at, value.node));
+            statements.append(statement_node(
+                semantic_node::Kind::return_statement, at, value.node));
     }
     finish_synthesized(sf, n, at, block_statement(at, statements));
     return r;
@@ -1049,8 +1049,8 @@ semantic_analysis::implicit_assignment(entity_index c, SyntaxRef n,
         from.category = value_category::lvalue;
         from.type = type_table[entity_table[source].type.unqualified()].operand;
         from.evaluation = constness::not_constant;
-        from.node =
-            expression_node(semantic_kind::entity, from, at, source.index());
+        from.node = expression_node(semantic_node::Kind::entity, from, at,
+                                    source.index());
         analysis_result r = analysis_result::well_formed;
         if (entity_table[e].base_subobject) {
             VTRY_SET(r, base_subobject_of(at, e, from));
@@ -1082,10 +1082,10 @@ semantic_analysis::implicit_assignment(entity_index c, SyntaxRef n,
                virtual one is not dispatched to the complete object's
                overrider ([class.virtual]/16; [impl.clang], as clang and
                GCC define it) */
-            if (semantics[result.node].kind == semantic_kind::call)
+            if (semantics[result.node].kind == semantic_node::Kind::call)
                 semantics[result.node].c = 0;
             statements.append(statement_node(
-                semantic_kind::expression_statement, at, result.node));
+                semantic_node::Kind::expression_statement, at, result.node));
             continue;
         }
         uint64_t bound = 0;
@@ -1111,7 +1111,7 @@ semantic_analysis::implicit_assignment(entity_index c, SyntaxRef n,
                                       to_element, from_element, result));
             statements.append(array_loop_statement(
                 at, bound, false,
-                statement_node(semantic_kind::expression_statement, at,
+                statement_node(semantic_node::Kind::expression_statement, at,
                                result.node)));
             continue;
         }

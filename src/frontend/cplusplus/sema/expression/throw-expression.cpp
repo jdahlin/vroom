@@ -71,23 +71,23 @@ analysis_result semantic_analysis::throw_expression(ThrowExpression n,
             qualified_type::make(type_table.pointer_to(object), cv_none);
         pointer.category = value_category::prvalue;
         pointer.evaluation = constness::not_constant;
-        pointer.node =
-            expression_node(semantic_kind::allocated, pointer, n.first_token());
+        pointer.node = expression_node(semantic_node::Kind::allocated, pointer,
+                                       n.first_token());
         expression_meaning place;
         place.type = object;
         place.category = value_category::lvalue;
         place.evaluation = constness::not_constant;
-        place.node = expression_node(semantic_kind::indirection, place,
+        place.node = expression_node(semantic_node::Kind::indirection, place,
                                      n.first_token(), pointer.node);
         VTRY_VALUE(value, initialize_with(n, operand, object, InitForm::copy));
         if (value.node) {
             semantic_node &v = semantics[value.node];
-            if (v.kind == semantic_kind::construct)
+            if (v.kind == semantic_node::Kind::construct)
                 v.a = place.node;
             else if (k.kind == type::Kind::class_type &&
-                     v.kind != semantic_kind::initializer_list &&
-                     v.kind != semantic_kind::call &&
-                     !(v.kind == semantic_kind::conversion &&
+                     v.kind != semantic_node::Kind::initializer_list &&
+                     v.kind != semantic_node::Kind::call &&
+                     !(v.kind == semantic_node::Kind::conversion &&
                        v.op == static_cast<uint8_t>(
                                    conversion_kind::lvalue_to_rvalue)))
                 /* a prvalue of the class, stored in the object it
@@ -104,8 +104,8 @@ analysis_result semantic_analysis::throw_expression(ThrowExpression n,
         type_table.fundamental(fundamental_type::void_), cv_none);
     m.category = value_category::prvalue;
     m.evaluation = constness::not_constant;
-    m.node = expression_node(semantic_kind::throw_exception, m, n.first_token(),
-                             initialization);
+    m.node = expression_node(semantic_node::Kind::throw_exception, m,
+                             n.first_token(), initialization);
     semantics[m.node].computation = object;
     if (n.size() > 1)
         semantics[m.node].value = 1;

@@ -563,7 +563,7 @@ analysis_result semantic_analysis::binary_built(analysis_result r,
 {
     if (r != analysis_result::well_formed)
         return r;
-    m.node = expression_node(semantic_kind::binary, m, at, left.node,
+    m.node = expression_node(semantic_node::Kind::binary, m, at, left.node,
                              right.node, static_cast<uint8_t>(op));
     return r;
 }
@@ -668,9 +668,9 @@ analysis_result semantic_analysis::builtin_binary(SyntaxRef n, token_index at,
                 combined_constness(left.evaluation, right.evaluation);
             m.value = right.value;
         }
-        semantic_kind kind = semantic_kind::logical_or;
+        semantic_node::Kind kind = semantic_node::Kind::logical_or;
         if (is_and)
-            kind = semantic_kind::logical_and;
+            kind = semantic_node::Kind::logical_and;
         m.node = expression_node(kind, m, at, left.node, right.node);
         return analysis_result::well_formed;
     }
@@ -857,8 +857,10 @@ analysis_result semantic_analysis::conditional_void_operand(
 {
     bool void2 = fundamental_of(e2.type) == fundamental_type::void_;
     bool void3 = fundamental_of(e3.type) == fundamental_type::void_;
-    bool throw2 = semantics[e2.node].kind == semantic_kind::throw_exception;
-    bool throw3 = semantics[e3.node].kind == semantic_kind::throw_exception;
+    bool throw2 =
+        semantics[e2.node].kind == semantic_node::Kind::throw_exception;
+    bool throw3 =
+        semantics[e3.node].kind == semantic_node::Kind::throw_exception;
     if (throw2 == throw3 && !(void2 && void3))
         return ill_formed(n,
                           "one operand has type void, so the other is a "
@@ -896,8 +898,8 @@ analysis_result semantic_analysis::conditional_void_operand(
     } else {
         m.evaluation = constness::unknown;
     }
-    m.node = expression_node(semantic_kind::conditional, m, n.first_token(),
-                             c.node, e2.node);
+    m.node = expression_node(semantic_node::Kind::conditional, m,
+                             n.first_token(), c.node, e2.node);
     semantics[m.node].c = e3.node;
     return analysis_result::well_formed;
 }
@@ -1225,7 +1227,7 @@ analysis_result semantic_analysis::conditional_operands(
                 if (m.evaluation == constness::constant)
                     m.evaluation = constness::unknown;
             }
-            m.node = expression_node(semantic_kind::conditional, m,
+            m.node = expression_node(semantic_node::Kind::conditional, m,
                                      n.first_token(), c.node, e2.node);
             semantics[m.node].c = e3.node;
             return analysis_result::well_formed;
@@ -1256,8 +1258,8 @@ analysis_result semantic_analysis::conditional_operands(
             if (m.evaluation == constness::constant)
                 m.evaluation = constness::unknown;
         }
-        m.node = expression_node(semantic_kind::conditional, m, n.first_token(),
-                                 c.node, e2.node);
+        m.node = expression_node(semantic_node::Kind::conditional, m,
+                                 n.first_token(), c.node, e2.node);
         semantics[m.node].c = e3.node;
         return analysis_result::well_formed;
     }
@@ -1383,8 +1385,8 @@ analysis_result semantic_analysis::conditional_operands(
        evaluator's conditional): not decided here */
     if (m.evaluation == constness::not_constant && constant_p_call(c.node))
         m.evaluation = constness::unknown;
-    m.node = expression_node(semantic_kind::conditional, m, n.first_token(),
-                             c.node, e2.node);
+    m.node = expression_node(semantic_node::Kind::conditional, m,
+                             n.first_token(), c.node, e2.node);
     semantics[m.node].c = e3.node;
     return analysis_result::well_formed;
 }
@@ -1447,8 +1449,8 @@ analysis_result semantic_analysis::comma(SyntaxRef n, expression_meaning &m)
         m = e;
         /* the left operand is evaluated first ([expr.comma]/1) */
         if (any)
-            m.node = expression_node(semantic_kind::comma, e, first_token(n[i]),
-                                     previous, e.node);
+            m.node = expression_node(semantic_node::Kind::comma, e,
+                                     first_token(n[i]), previous, e.node);
         any = true;
     }
     if (!any)

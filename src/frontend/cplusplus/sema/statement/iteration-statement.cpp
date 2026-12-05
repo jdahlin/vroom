@@ -66,7 +66,8 @@ analysis_result semantic_analysis::iteration_statement(IterationStatement n,
         analysis_result r = expression(n.do_expression(), m);
         if (r == analysis_result::well_formed)
             r = contextual_bool(n, m);
-        built = statement_node(semantic_kind::do_statement, at, body, m.node);
+        built =
+            statement_node(semantic_node::Kind::do_statement, at, body, m.node);
         return worse(result, r);
     }
     if (k == standard_keyword::while_) {
@@ -115,11 +116,11 @@ analysis_result semantic_analysis::iteration_statement(IterationStatement n,
     function_state.breakable--;
     current_scope = outer;
     if (k == standard_keyword::while_)
-        built =
-            statement_node(semantic_kind::while_statement, at, m.node, body);
+        built = statement_node(semantic_node::Kind::while_statement, at, m.node,
+                               body);
     else
-        built = statement_node(semantic_kind::for_statement, at, init, m.node,
-                               step_node, body);
+        built = statement_node(semantic_node::Kind::for_statement, at, init,
+                               m.node, step_node, body);
     return result;
 }
 
@@ -137,7 +138,7 @@ analysis_result semantic_analysis::exposition_variable(
     VTRY(r,
          deduced_initialization(n, m, named, InitForm::copy, v, type, value));
     entity_table[v].definition = value.node;
-    declaration = statement_node(semantic_kind::declaration_statement, at,
+    declaration = statement_node(semantic_node::Kind::declaration_statement, at,
                                  v.index(), value.node);
     variable = expression_meaning();
     return named_entity(at, v, variable, false);
@@ -177,8 +178,8 @@ analysis_result semantic_analysis::range_call(SyntaxRef n, token_index at,
         overloaded_callee = 0;
         if (r != analysis_result::well_formed)
             return r;
-        if (!f.node ||
-            semantics[f.node].kind != semantic_kind::bound_member_function)
+        if (!f.node || semantics[f.node].kind !=
+                           semantic_node::Kind::bound_member_function)
             return not_supported_because(
                 n, "stmt.ranged",
                 "a begin or end member that gives no bound call");
@@ -519,11 +520,11 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
     function_state.loops--;
     function_state.breakable--;
     uint32_t pair[2] = {variable, body};
-    uint32_t loop_body = statement_node(semantic_kind::block, at);
+    uint32_t loop_body = statement_node(semantic_node::Kind::block, at);
     semantics.set_list(loop_body, {pair, 2});
-    items.append(statement_node(semantic_kind::for_statement, at, 0,
+    items.append(statement_node(semantic_node::Kind::for_statement, at, 0,
                                 condition.node, step.node, loop_body));
-    built = statement_node(semantic_kind::block, first_token(n[0]));
+    built = statement_node(semantic_node::Kind::block, first_token(n[0]));
     semantics.set_list(built, {items.data(), items.size()});
     return result;
 }

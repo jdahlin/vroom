@@ -1345,8 +1345,8 @@ bool semantic_analysis::selected_equality(entity_index c, entity_index &f)
     expression_meaning right = declval_meaning(self);
     token_index at = entity_table.declaration(entity_table[c].first_declaration)
                          .node.first_token();
-    left.node = expression_node(semantic_kind::constant, left, at);
-    right.node = expression_node(semantic_kind::constant, right, at);
+    left.node = expression_node(semantic_node::Kind::constant, left, at);
+    right.node = expression_node(semantic_node::Kind::constant, right, at);
     expression_meaning result;
     bool handled = false;
     substitution_mark mark = mark_substitution();
@@ -1373,14 +1373,14 @@ bool semantic_analysis::selected_equality(entity_index c, entity_index &f)
     uint32_t k = result.node;
     for (int depth = 0; k && depth < 8; depth++) {
         const semantic_node s = semantics[k];
-        if (s.kind == semantic_kind::entity) {
+        if (s.kind == semantic_node::Kind::entity) {
             f = s.entity_a();
             return true;
         }
-        if (s.kind == semantic_kind::call ||
-            s.kind == semantic_kind::conversion ||
-            s.kind == semantic_kind::address ||
-            s.kind == semantic_kind::indirection)
+        if (s.kind == semantic_node::Kind::call ||
+            s.kind == semantic_node::Kind::conversion ||
+            s.kind == semantic_node::Kind::address ||
+            s.kind == semantic_node::Kind::indirection)
             k = s.a;
         else
             break;

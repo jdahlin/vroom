@@ -694,24 +694,24 @@ bool semantic_analysis::depends_on_run_time_state(uint32_t n) const
 {
     const semantic_node &x = semantics[n];
     switch (x.kind) {
-    case semantic_kind::constant:
-    case semantic_kind::entity:
+    case semantic_node::Kind::constant:
+    case semantic_node::Kind::entity:
         return false;
-    case semantic_kind::conversion:
+    case semantic_node::Kind::conversion:
         if (x.op == static_cast<uint8_t>(conversion_kind::lvalue_to_rvalue))
             return true;
         return depends_on_run_time_state(x.a);
-    case semantic_kind::unary:
-    case semantic_kind::address:
-    case semantic_kind::member:
+    case semantic_node::Kind::unary:
+    case semantic_node::Kind::address:
+    case semantic_node::Kind::member:
         return depends_on_run_time_state(x.a);
-    case semantic_kind::binary:
-    case semantic_kind::logical_and:
-    case semantic_kind::logical_or:
-    case semantic_kind::comma:
-    case semantic_kind::subscript:
+    case semantic_node::Kind::binary:
+    case semantic_node::Kind::logical_and:
+    case semantic_node::Kind::logical_or:
+    case semantic_node::Kind::comma:
+    case semantic_node::Kind::subscript:
         return depends_on_run_time_state(x.a) || depends_on_run_time_state(x.b);
-    case semantic_kind::conditional:
+    case semantic_node::Kind::conditional:
         return depends_on_run_time_state(x.a) ||
                depends_on_run_time_state(x.b) || depends_on_run_time_state(x.c);
     default:

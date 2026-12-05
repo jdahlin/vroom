@@ -2072,10 +2072,10 @@ semantic_analysis::member_pointer_argument(SyntaxRef at, qualified_type to,
         entity_table[m.entity].definition) {
         value_node = entity_table[m.entity].definition;
         while (value_node &&
-               semantics[value_node].kind == semantic_kind::conversion)
+               semantics[value_node].kind == semantic_node::Kind::conversion)
             value_node = semantics[value_node].a;
         written_address = value_node && semantics[value_node].kind ==
-                                            semantic_kind::member_pointer;
+                                            semantic_node::Kind::member_pointer;
     }
     if (!written_address)
         return not_supported_because(at, "temp.arg.nontype",
@@ -2095,7 +2095,7 @@ semantic_analysis::member_pointer_argument(SyntaxRef at, qualified_type to,
     }
     entity_index e = 0;
     if (value_node &&
-        semantics[value_node].kind == semantic_kind::member_pointer)
+        semantics[value_node].kind == semantic_node::Kind::member_pointer)
         e = semantics[value_node].entity_a();
     if (!e ||
         (entity_table[e].kind != entity::Kind::variable &&

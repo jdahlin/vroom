@@ -51,7 +51,8 @@ analysis_result semantic_analysis::statement(SyntaxElement s, uint32_t &built)
     /* [stmt.dcl]/1: a block-declaration that declares no object: no code */
     auto declares_nothing = [&](SyntaxRef d) {
         analysis_result r = declaration_by_kind(d);
-        built = statement_node(semantic_kind::null_statement, d.first_token());
+        built = statement_node(semantic_node::Kind::null_statement,
+                               d.first_token());
         if (r != analysis_result::well_formed)
             hold_names(d);
         return r;
@@ -355,12 +356,13 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
     if (assumed) {
         /* [ext:clang_later_edition_features] (C++23's dcl.attr.assume/1): "The attribute-token assume may be applied
            to a null statement" */
-        if (!built || semantics[built].kind != semantic_kind::null_statement)
+        if (!built ||
+            semantics[built].kind != semantic_node::Kind::null_statement)
             return not_supported_because(n, "dcl.attr.assume",
                                          "an assume attribute on a statement "
                                          "that is not a null statement");
-        built = statement_node(semantic_kind::assume_statement, n.first_token(),
-                               assumed);
+        built = statement_node(semantic_node::Kind::assume_statement,
+                               n.first_token(), assumed);
     }
     if (musttail && r == analysis_result::well_formed)
         return musttail_return(n, built);
@@ -386,18 +388,20 @@ bool semantic_analysis::musttail_similar(qualified_type a,
    there */
 analysis_result semantic_analysis::musttail_return(Statement n, uint32_t built)
 {
-    if (!built || semantics[built].kind != semantic_kind::return_statement)
+    if (!built ||
+        semantics[built].kind != semantic_node::Kind::return_statement)
         return not_supported_because(n, "stmt.return",
                                      "a musttail return of this shape");
     semantics[built].op = 1;
     uint32_t value = semantics[built].a;
-    while (value && (semantics[value].kind == semantic_kind::conversion ||
-                     semantics[value].kind == semantic_kind::bind_reference))
+    while (value &&
+           (semantics[value].kind == semantic_node::Kind::conversion ||
+            semantics[value].kind == semantic_node::Kind::bind_reference))
         value = semantics[value].a;
     qualified_type caller = entity_table[function_state.function].type;
     if (depends_on_template_parameter(caller))
         return analysis_result::well_formed;
-    if (!value || semantics[value].kind != semantic_kind::call)
+    if (!value || semantics[value].kind != semantic_node::Kind::call)
         return ill_formed(n,
                           "'musttail' attribute requires that the return value "
                           "is the result of a function call",
@@ -419,7 +423,7 @@ analysis_result semantic_analysis::musttail_return(Statement n, uint32_t built)
                           "stmt.return");
     bool member = entity_table[function_state.function].nonstatic_member;
     bool member_call = call.b || semantics[call.a].kind ==
-                                     semantic_kind::member_pointer_access;
+                                     semantic_node::Kind::member_pointer_access;
     if (member && !member_call)
         return ill_formed(n,
                           "non-static member function cannot perform a tail "
@@ -431,9 +435,9 @@ analysis_result semantic_analysis::musttail_return(Statement n, uint32_t built)
                           "a tail call to non-static member function",
                           "stmt.return");
     uint32_t named = call.a;
-    while (semantics[named].kind == semantic_kind::conversion)
+    while (semantics[named].kind == semantic_node::Kind::conversion)
         named = semantics[named].a;
-    if (member && semantics[named].kind == semantic_kind::entity &&
+    if (member && semantics[named].kind == semantic_node::Kind::entity &&
         entity_table[semantics[named].entity_a()].enclosing !=
             entity_table[function_state.function].enclosing)
         return ill_formed(n,
@@ -442,7 +446,7 @@ analysis_result semantic_analysis::musttail_return(Statement n, uint32_t built)
                           "stmt.return");
     /* clang refuses a [[noreturn]] callee, not a GNU noreturn one; the
        entity keeps one flag for both */
-    if (semantics[named].kind == semantic_kind::entity &&
+    if (semantics[named].kind == semantic_node::Kind::entity &&
         entity_table[semantics[named].entity_a()].gnu_flags.has(
             GnuFlag::noreturn))
         return not_supported_because(n, "dcl.attr",
@@ -536,7 +540,7 @@ analysis_result semantic_analysis::substatement(SyntaxElement s,
         r = statement(s, declaration);
     }
     /* the compound-statement it is as if it were rewritten to */
-    built = statement_node(semantic_kind::block, first_token(s));
+    built = statement_node(semantic_node::Kind::block, first_token(s));
     semantics.set_list(built, {&declaration, 1});
     return r;
 }
@@ -552,15 +556,15 @@ uint32_t semantic_analysis::declaration_statements(size_t first, token_index at)
     owned_array<uint32_t> each;
     for (size_t i = first; i < block_variables.size(); i++)
         each.append(
-            statement_node(semantic_kind::declaration_statement, at,
+            statement_node(semantic_node::Kind::declaration_statement, at,
                            block_variables[i].index(),
                            entity_table[block_variables[i]].definition));
     block_variables.resize(first);
     if (each.empty())
-        return statement_node(semantic_kind::null_statement, at);
+        return statement_node(semantic_node::Kind::null_statement, at);
     if (each.size() == 1)
         return each[0];
-    uint32_t built = statement_node(semantic_kind::declarations, at);
+    uint32_t built = statement_node(semantic_node::Kind::declarations, at);
     semantics.set_list(built, {&each[0], each.size()});
     return built;
 }
@@ -658,7 +662,7 @@ analysis_result semantic_analysis::condition(SyntaxElement c, bool for_switch,
             m.type = record.operand;
             m.entity = 0;
         }
-        m.node = expression_node(semantic_kind::entity, m,
+        m.node = expression_node(semantic_node::Kind::entity, m,
                                  first_token(at[lead + 1]), variable.index());
     } else {
         VTRY_SET(r, expression(c, m));
@@ -668,7 +672,7 @@ analysis_result semantic_analysis::condition(SyntaxElement c, bool for_switch,
     else
         r = switch_condition(at, m);
     if (r == analysis_result::well_formed && declaration)
-        m.node = expression_node(semantic_kind::condition_declaration, m,
+        m.node = expression_node(semantic_node::Kind::condition_declaration, m,
                                  first_token(c), declaration, m.node);
     return r;
 }

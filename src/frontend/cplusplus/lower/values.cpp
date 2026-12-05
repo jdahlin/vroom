@@ -78,7 +78,8 @@ uint32_t c_lowering::member_access(const semantic_node &n, uint32_t object)
 
 uint32_t c_lowering::object(uint32_t n)
 {
-    if (node(n).kind == semantic_kind::member && !is_glvalue(node(node(n).a))) {
+    if (node(n).kind == semantic_node::Kind::member &&
+        !is_glvalue(node(node(n).a))) {
         /* [expr.ref]/6.3: a member of a class prvalue is an xvalue; its
            object is the temporary the prvalue is materialized into
            ([class.temporary]/2) */
@@ -87,9 +88,9 @@ uint32_t c_lowering::object(uint32_t n)
             return 0;
         return member_access(node(n), held);
     }
-    if ((node(n).kind == semantic_kind::conditional ||
-         node(n).kind == semantic_kind::comma ||
-         node(n).kind == semantic_kind::initializer_list) &&
+    if ((node(n).kind == semantic_node::Kind::conditional ||
+         node(n).kind == semantic_node::Kind::comma ||
+         node(n).kind == semantic_node::Kind::initializer_list) &&
         !is_glvalue(node(n)) &&
         record(node(n).type).kind == type::Kind::class_type)
         return temporary_object(n);
@@ -132,7 +133,7 @@ bool c_lowering::folded_read(const semantic_node &x) const
 {
     /* (not x.evaluation: a glvalue naming an automatic variable is no
        constant expression, its read is [expr.const]/5.8) */
-    return x.kind == semantic_kind::entity &&
+    return x.kind == semantic_node::Kind::entity &&
            !analysis.entity_table[x.entity_a()].type.cv().has(cv_volatile) &&
            analysis.entity_table[x.entity_a()].kind == entity::Kind::variable &&
            analysis.entity_table[x.entity_a()].usable == constness::constant &&
@@ -146,9 +147,9 @@ uint32_t c_lowering::read(uint32_t n)
 {
     const semantic_node &x = node(n);
     cc::ast_qualified_type t = type(x.type, x.at);
-    if (x.kind == semantic_kind::comma)
+    if (x.kind == semantic_node::Kind::comma)
         return comma(ast_unqualified_type(t), discard_written(x.a), read(x.b));
-    if (x.kind == semantic_kind::conditional && x.b)
+    if (x.kind == semantic_node::Kind::conditional && x.b)
         return make(cc::AST_NODE_CONDITIONAL, ast_unqualified_type(t),
                     expression(x.a), read(x.b), read(x.c), 0, 0);
     /* [basic.def.odr]/4: a variable usable in constant expressions whose
@@ -158,7 +159,7 @@ uint32_t c_lowering::read(uint32_t n)
     /* (an address constant first: a pointer's value is not a scalar the
        fold keeps, "(approximate)" of a static constexpr const char *const
        read through a class member access) */
-    if (x.kind == semantic_kind::entity) {
+    if (x.kind == semantic_node::Kind::entity) {
         const entity &e = analysis.entity_table[x.entity_a()];
         if (e.kind == entity::Kind::variable && e.constexpr_ && e.definition &&
             address_constant(e.definition))
@@ -171,7 +172,7 @@ uint32_t c_lowering::read(uint32_t n)
         return constant(value);
     }
     /* (one of a 128-bit value: the evaluator's, wide_variables) */
-    if (x.kind == semantic_kind::entity &&
+    if (x.kind == semantic_node::Kind::entity &&
         analysis.entity_table[x.entity_a()].kind == entity::Kind::variable &&
         analysis.entity_table[x.entity_a()].wide_value)
         return wide_integer(x.type, analysis.wide_variable_value(x.entity_a()));
@@ -191,7 +192,7 @@ uint32_t c_lowering::discard(uint32_t n)
     const semantic_node &x = node(n);
     bool materialize = materialize_discarded;
     materialize_discarded = false;
-    if (x.kind == semantic_kind::comma) {
+    if (x.kind == semantic_node::Kind::comma) {
         /* a first: temporaries are destroyed in the reverse of the order
            they are lowered ([class.temporary]/4) */
         uint32_t a = discard_written(x.a);
@@ -199,14 +200,14 @@ uint32_t c_lowering::discard(uint32_t n)
         uint32_t b = discard(x.b);
         return comma(type_of(b), a, b);
     }
-    if (x.kind == semantic_kind::conditional && x.b && is_glvalue(x))
+    if (x.kind == semantic_node::Kind::conditional && x.b && is_glvalue(x))
         return make(cc::AST_NODE_CONDITIONAL, void_type, expression(x.a),
                     cast(discard(x.b), void_type, cc::AST_CAST_VOID),
                     cast(discard(x.c), void_type, cc::AST_CAST_VOID), 0, 0);
     /* [class.temporary]/2, /4: a discarded class prvalue is materialized,
        and destroyed at the end of the full-expression (a call's result is
        made so where it is lowered) */
-    if (materialize && !is_glvalue(x) && x.kind != semantic_kind::call &&
+    if (materialize && !is_glvalue(x) && x.kind != semantic_node::Kind::call &&
         record(x.type).kind == type::Kind::class_type &&
         analysis.entity_table[record(x.type).entity].details().destructor)
         return temporary_object(n);
@@ -462,7 +463,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
            backing array (backing_array): the array's address, said so for
            code generation, which must keep the frame while it is held (no
            sibling call) */
-        if (node(n.a).kind == semantic_kind::compound_literal &&
+        if (node(n.a).kind == semantic_node::Kind::compound_literal &&
             record(node(n.a).type).kind == type::Kind::array) {
             uint32_t array = object(n.a);
             address_taken(array);
@@ -490,7 +491,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
                initializer is (clang folds it: the variable is not emitted
                for a read) */
             const semantic_node &object = node(n.a);
-            if (object.kind == semantic_kind::entity) {
+            if (object.kind == semantic_node::Kind::entity) {
                 const entity &x = analysis.entity_table[object.entity_a()];
                 if (x.kind == entity::Kind::variable && x.constexpr_ &&
                     x.definition && !x.type.cv().has(cv_volatile) &&
@@ -681,7 +682,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
                 return 0;
             uint32_t second = read_again(r);
             uint32_t third = read_again(r);
-            if (node(n.a).kind == semantic_kind::address) {
+            if (node(n.a).kind == semantic_node::Kind::address) {
                 if (!r.symbol)
                     return virtual_base_address(first, second, k, v, t);
                 /* (first sets the temporary: before either read, the

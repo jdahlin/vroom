@@ -424,9 +424,9 @@ bool itanium_mangler::template_arg_of_dependent_value(entity_index d)
 bool itanium_mangler::zero_object_value(uint32_t node) const
 {
     const semantic_node &x = analysis.semantics[node];
-    if (x.kind == semantic_kind::constant)
+    if (x.kind == semantic_node::Kind::constant)
         return !x.value;
-    if (x.kind != semantic_kind::initializer_list)
+    if (x.kind != semantic_node::Kind::initializer_list)
         return false;
     if (x.a) {
         /* a union: zero only with its first member active */
@@ -491,7 +491,7 @@ void itanium_mangler::parameter_object_elements(
 bool itanium_mangler::parameter_object_value(qualified_type t, uint32_t node)
 {
     const semantic_node x = analysis.semantics[node];
-    if (x.kind == semantic_kind::initializer_list) {
+    if (x.kind == semantic_node::Kind::initializer_list) {
         enc.write(terminal::tl_braced_cast);
         if (!type(qualified_type::make(t.unqualified(), cv_none)))
             return false;
@@ -528,15 +528,15 @@ bool itanium_mangler::parameter_object_value(qualified_type t, uint32_t node)
         enc.write(terminal::E_end);
         return true;
     }
-    if (x.kind == semantic_kind::address ||
-        x.kind == semantic_kind::member_pointer) {
+    if (x.kind == semantic_node::Kind::address ||
+        x.kind == semantic_node::Kind::member_pointer) {
         uint32_t named = x.a;
-        if (x.kind == semantic_kind::address)
+        if (x.kind == semantic_node::Kind::address)
             named = analysis.semantics[x.a].a;
         enc.write(itanium_operator::ad_address_of);
         return expr_primary_external(entity_index_in(named));
     }
-    if (x.kind != semantic_kind::constant)
+    if (x.kind != semantic_node::Kind::constant)
         return refuse("a template parameter object's value of this kind");
     qualified_type unqualified = qualified_type::make(t.unqualified(), cv_none);
     const struct type r = record(unqualified);

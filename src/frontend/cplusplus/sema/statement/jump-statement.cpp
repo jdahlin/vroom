@@ -43,7 +43,7 @@ analysis_result semantic_analysis::jump_statement(JumpStatement n,
                               "the break statement shall occur only in an "
                               "iteration-statement or a switch statement",
                               "stmt.break");
-        built = statement_node(semantic_kind::break_statement, at);
+        built = statement_node(semantic_node::Kind::break_statement, at);
         return analysis_result::well_formed;
     case standard_keyword::continue_:
         /* [stmt.cont]/1: "The continue statement shall occur only in an
@@ -53,7 +53,7 @@ analysis_result semantic_analysis::jump_statement(JumpStatement n,
                               "the continue statement shall occur only in an "
                               "iteration-statement",
                               "stmt.cont");
-        built = statement_node(semantic_kind::continue_statement, at);
+        built = statement_node(semantic_node::Kind::continue_statement, at);
         return analysis_result::well_formed;
     case standard_keyword::goto_: {
         if (n.size() != 3 || !n[1].is_identifier())
@@ -67,14 +67,15 @@ analysis_result semantic_analysis::jump_statement(JumpStatement n,
         g.point.region = jump_region;
         g.node = n;
         function_state.gotos.append(g);
-        built = statement_node(semantic_kind::goto_statement, at);
+        built = statement_node(semantic_node::Kind::goto_statement, at);
         semantics[built].value = g.name;
         return analysis_result::well_formed;
     }
     case standard_keyword::return_: {
         uint32_t operand = 0;
         analysis_result r = return_statement(n, operand);
-        built = statement_node(semantic_kind::return_statement, at, operand);
+        built =
+            statement_node(semantic_node::Kind::return_statement, at, operand);
         return r;
     }
     default:

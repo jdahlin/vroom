@@ -1046,7 +1046,7 @@ struct entity {
        `declarations`: the first and the last */
     uint32_t first_declaration = 0, last_declaration = 0;
     /* the semantic tree of its definition: a function's
-       semantic_kind::function_body, a variable's initializer (0: none) */
+       semantic_node::Kind::function_body, a variable's initializer (0: none) */
     uint32_t definition = 0;
     /* a non-static member function: [class.mfct.non-static]/5 the
        cv-qualifier-seq of its declarator, which qualifies `this`, and
@@ -2053,19 +2053,6 @@ struct expression_meaning {
 
 /* ---- the semantic tree (sema/semantic-tree.cpp) ---- */
 
-/*
- * The operations the standard describes, typed, with every implicit step
- * explicit (doc/PLAN-cxx-sema.md 3.2): what lowering reads.  An expression
- * node has the type and value category analysis gave the expression; a
- * statement node none.
- */
-enum class semantic_kind : uint8_t {
-#define SEMANTIC_KIND(name) name,
-#include "../../../frontend/cplusplus/sema/semantic-kinds.inc"
-#undef SEMANTIC_KIND
-    count
-};
-
 /* [dcl.fct.def.general]/8, [ext:clang_predefined_names]: which name */
 enum class PredefinedNameForm : uint8_t { func, function, pretty, raw_literal };
 
@@ -2078,8 +2065,6 @@ enum class source_location_builtin : uint8_t {
     column,    /* __builtin_COLUMN */
     object, /* __builtin_source_location: const std::source_location::__impl * */
 };
-
-const char *semantic_kind_name(semantic_kind kind);
 
 /* [conv]: the standard conversions, and the explicit ones of [expr.cast]
    analysis has */
@@ -2145,7 +2130,20 @@ enum class increment_kind : uint8_t {
 };
 
 struct semantic_node {
-    semantic_kind kind = semantic_kind::none;
+    /*
+     * The operations the standard describes, typed, with every implicit step
+     * explicit (doc/PLAN-cxx-sema.md 3.2): what lowering reads.  An expression
+     * node has the type and value category analysis gave the expression; a
+     * statement node none.
+     */
+    enum class Kind : uint8_t {
+#define SEMANTIC_KIND(name) name,
+#include "../../../frontend/cplusplus/sema/semantic-kinds.inc"
+#undef SEMANTIC_KIND
+        count
+    };
+
+    Kind kind = Kind::none;
     uint8_t op = 0;
     value_category category = value_category::prvalue;
     constness evaluation = constness::unknown;
@@ -2174,35 +2172,30 @@ struct semantic_node {
     }
     void set_entity_a(entity_index e)
     {
-        check_payload(kind == semantic_kind::none || holds_entity_a());
+        check_payload(kind == Kind::none || holds_entity_a());
         a = e.index();
     }
     void set_entity_b(entity_index e)
     {
-        check_payload(kind == semantic_kind::none || holds_entity_b());
+        check_payload(kind == Kind::none || holds_entity_b());
         b = e.index();
     }
 
   private:
     bool holds_entity_a() const
     {
-        return kind == semantic_kind::entity ||
-               kind == semantic_kind::declaration_statement ||
-               kind == semantic_kind::member_pointer ||
-               kind == semantic_kind::initializer_list;
+        return kind == Kind::entity || kind == Kind::declaration_statement ||
+               kind == Kind::member_pointer || kind == Kind::initializer_list;
     }
     bool holds_entity_b() const
     {
-        return kind == semantic_kind::member ||
-               kind == semantic_kind::bound_member_function ||
-               kind == semantic_kind::construct ||
-               kind == semantic_kind::destroy ||
-               kind == semantic_kind::vtable_pointer_store ||
-               kind == semantic_kind::source_location ||
-               kind == semantic_kind::predefined_name ||
-               kind == semantic_kind::default_argument ||
-               kind == semantic_kind::default_member_initializer ||
-               kind == semantic_kind::conversion;
+        return kind == Kind::member || kind == Kind::bound_member_function ||
+               kind == Kind::construct || kind == Kind::destroy ||
+               kind == Kind::vtable_pointer_store ||
+               kind == Kind::source_location || kind == Kind::predefined_name ||
+               kind == Kind::default_argument ||
+               kind == Kind::default_member_initializer ||
+               kind == Kind::conversion;
     }
     static void check_payload(bool holds)
     {
@@ -2214,6 +2207,8 @@ struct semantic_node {
 #endif
     }
 };
+
+const char *semantic_kind_name(semantic_node::Kind kind);
 
 class semantic_tree
 {
@@ -4716,13 +4711,14 @@ class semantic_analysis
 
     /* ---- the semantic tree (sema/semantic-tree.cpp) ---- */
     /* a node for the expression m is now */
-    uint32_t expression_node(semantic_kind kind, const expression_meaning &m,
-                             token_index at, uint32_t a = 0, uint32_t b = 0,
-                             uint8_t op = 0);
+    uint32_t expression_node(semantic_node::Kind kind,
+                             const expression_meaning &m, token_index at,
+                             uint32_t a = 0, uint32_t b = 0, uint8_t op = 0);
     /* m's node, converted to what m now is */
     void converted(expression_meaning &m, conversion_kind kind);
-    uint32_t statement_node(semantic_kind kind, token_index at, uint32_t a = 0,
-                            uint32_t b = 0, uint32_t c = 0, uint32_t d = 0);
+    uint32_t statement_node(semantic_node::Kind kind, token_index at,
+                            uint32_t a = 0, uint32_t b = 0, uint32_t c = 0,
+                            uint32_t d = 0);
     token_index first_token(SyntaxElement c) const;
 
     /* ---- expressions ([expr]) ---- */
@@ -6954,8 +6950,9 @@ class semantic_analysis
     bool aggregate_prvalue(const expression_meaning &m) const
     {
         return m.category == value_category::prvalue && m.node &&
-               (semantics[m.node].kind == semantic_kind::initializer_list ||
-                semantics[m.node].kind == semantic_kind::zero);
+               (semantics[m.node].kind ==
+                    semantic_node::Kind::initializer_list ||
+                semantics[m.node].kind == semantic_node::Kind::zero);
     }
     /* [class.temporary]/6: the initializer of a declared variable is being
        analysed (declared_initializer), and the binding of its reference

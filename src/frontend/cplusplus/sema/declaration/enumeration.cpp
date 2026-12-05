@@ -541,7 +541,7 @@ analysis_result semantic_analysis::enumerator_value(token_index t,
         /* after an enumerator whose initializer analysis refused: no value */
         m.evaluation = constness::unknown;
     m.value = x.value;
-    m.node = expression_node(semantic_kind::constant, m, t);
+    m.node = expression_node(semantic_node::Kind::constant, m, t);
     return analysis_result::well_formed;
 }
 

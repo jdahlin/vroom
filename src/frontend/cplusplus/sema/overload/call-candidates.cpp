@@ -205,7 +205,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
        function whose set has a non-static member of its class or a base
        (a static one found first): the implied object argument is (*this) */
     uint32_t implicit_this = 0;
-    if (!object && semantics[f.node].kind == semantic_kind::entity &&
+    if (!object && semantics[f.node].kind == semantic_node::Kind::entity &&
         has_this_object()) {
         entity_index from = current_class();
         for (entity_index e : set) {
@@ -229,7 +229,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
            ([over.match.funcs]/4-5) */
         implied.type = type_table[semantics[object].type.unqualified()].operand;
         implied.category = value_category::lvalue;
-        if (semantics[object].kind == semantic_kind::address)
+        if (semantics[object].kind == semantic_node::Kind::address)
             implied.category = semantics[semantics[object].a].category;
     }
     owned_array<overload_candidate> candidates;
@@ -289,7 +289,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
     /* [class.protected]/1: the object expression's class, as written (the
        implied object argument may be its base subobject) */
     if (object &&
-        semantics[f.node].kind == semantic_kind::bound_member_function &&
+        semantics[f.node].kind == semantic_node::Kind::bound_member_function &&
         semantics[f.node].c)
         object_class = entity_index_in(semantics[f.node].c);
     entity_index access_class_of = object_class;
@@ -314,7 +314,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
     /* the expression the name is, as analysed: its type and entity are
        the function's chosen */
     semantic_node &selected = callee();
-    bool bound = selected.kind == semantic_kind::bound_member_function;
+    bool bound = selected.kind == semantic_node::Kind::bound_member_function;
     if (size_t i = latest_expression(f.node); i < expressions.size()) {
         expression_meaning &meaning = expressions[i].meaning;
         meaning.type = x.type;
@@ -323,12 +323,12 @@ semantic_analysis::resolve_call(SyntaxRef n,
     }
     selected.type = x.type;
     if (implicit_this && !static_with_object) {
-        selected.kind = semantic_kind::bound_member_function;
+        selected.kind = semantic_node::Kind::bound_member_function;
         selected.a = implicit_this;
         selected.set_entity_b(c);
         selected.c = 0;
     } else if (static_with_object) {
-        selected.kind = semantic_kind::entity;
+        selected.kind = semantic_node::Kind::entity;
         selected.set_entity_a(c);
         selected.b = 0;
         selected.c = 0;
