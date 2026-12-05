@@ -141,7 +141,7 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
            elements is trivially copyable (std::bit_cast of a char array:
            V8's heap snapshot generator) */
         while (side == 1 &&
-               type_table[t.unqualified()].kind == type_kind::array &&
+               type_table[t.unqualified()].kind == type::Kind::array &&
                type_table[t.unqualified()].bound_known)
             t = type_table[t.unqualified()].operand;
         const struct type &x = type_table[t.unqualified()];
@@ -151,11 +151,11 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
         /* ([basic.types]/9: an enumeration is a scalar type,
            trivially copyable: std::bit_cast of a V8 enum class) */
         if (is_arithmetic(t) || is_pointer(t) || is_vector_kind(x.kind) ||
-            x.kind == type_kind::enumeration ||
-            (x.kind == type_kind::fundamental &&
+            x.kind == type::Kind::enumeration ||
+            (x.kind == type::Kind::fundamental &&
              x.fundamental == fundamental_type::bfloat16))
             continue;
-        if (x.kind != type_kind::class_type ||
+        if (x.kind != type::Kind::class_type ||
             entity_table[x.entity].kind != entity_kind::class_type)
             return not_supported_because(n, "bit.cast",
                                          "__builtin_bit_cast of this type");
@@ -179,7 +179,7 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
                           "bit.cast");
     /* (an array operand is its object, not a pointer to its first
        element: [bit.cast]/2 its object representation) */
-    if (type_table[m.type.unqualified()].kind != type_kind::array)
+    if (type_table[m.type.unqualified()].kind != type::Kind::array)
         VTRY_SET(r, operand_value(n, m));
     uint64_t value = 0;
     if (pointer)

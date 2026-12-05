@@ -302,7 +302,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                             const struct type &pt =
                                 type_table[entity_table[named_parameter]
                                                .type.unqualified()];
-                            if (pt.kind != type_kind::template_parameter ||
+                            if (pt.kind != type::Kind::template_parameter ||
                                 !entity_table[pt.entity].template_record ||
                                 entity_table[pt.entity]
                                         .template_record.index() >=
@@ -945,17 +945,17 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
        the _Atomic qualifier shall not be an array type or a function
        type"); other cv-qualifiers stay on the atomic type */
     if (atomic_qualifier && type) {
-        type_kind k2 = type_table[type].kind;
-        if (k2 == type_kind::array || k2 == type_kind::function ||
-            k2 == type_kind::atomic)
+        type::Kind k2 = type_table[type].kind;
+        if (k2 == type::Kind::array || k2 == type::Kind::function ||
+            k2 == type::Kind::atomic)
             return ill_formed(seq,
                               "_Atomic cannot be applied to an array, "
                               "function or atomic type",
                               "ext.clang");
         /* clang: "'_Atomic' qualifier on reference type ... has no
            effect" */
-        if (k2 != type_kind::lvalue_reference &&
-            k2 != type_kind::rvalue_reference) {
+        if (k2 != type::Kind::lvalue_reference &&
+            k2 != type::Kind::rvalue_reference) {
             VTRY(r,
                  atomic_value_check(seq, qualified_type::make(type, cv_none)));
             type = type_table.atomic_of(qualified_type::make(type, cv_none));
@@ -967,7 +967,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     if (s.vector_bytes) {
         /* [ext:gnu_vector_size] a dependent or placeholder element type has
            no vector yet */
-        if (!type || type_table[type].kind != type_kind::fundamental)
+        if (!type || type_table[type].kind != type::Kind::fundamental)
             return not_supported_because(
                 seq, "ext.gnu",
                 "a vector_size attribute among the decl-specifiers of a type "
@@ -1228,7 +1228,7 @@ analysis_result semantic_analysis::named_class(SyntaxElement name, SyntaxRef at,
     entity_index named = e;
     if (entity_table[e].kind == entity_kind::typedef_name) {
         const struct type &t = type_table[entity_table[e].type.unqualified()];
-        if (t.kind != type_kind::class_type)
+        if (t.kind != type::Kind::class_type)
             return not_supported_because(
                 at, "basic.lookup.qual",
                 "a base typedef-name of a non-class type");

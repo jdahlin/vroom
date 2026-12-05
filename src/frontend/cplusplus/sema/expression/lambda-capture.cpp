@@ -84,18 +84,18 @@ analysis_result semantic_analysis::capture_type(SyntaxRef at, qualified_type t,
 {
     const struct type r = type_table[t.unqualified()];
     qualified_type object = t;
-    if (r.kind == type_kind::lvalue_reference ||
-        r.kind == type_kind::rvalue_reference)
+    if (r.kind == type::Kind::lvalue_reference ||
+        r.kind == type::Kind::rvalue_reference)
         object = r.operand;
     const struct type o = type_table[object.unqualified()];
-    if (o.kind == type_kind::function) {
+    if (o.kind == type::Kind::function) {
         /* /10: by copy or by reference, an lvalue reference to the
            function */
         type = reference_to(object, false);
         return analysis_result::well_formed;
     }
     /* an array captured by copy is copied element by element (/15) */
-    if (o.kind == type_kind::array && !by_reference &&
+    if (o.kind == type::Kind::array && !by_reference &&
         (!o.bound_known || !size_of_type(object)))
         return not_supported_because(
             at, "expr.prim.lambda.capture",
@@ -180,9 +180,9 @@ qualified_type semantic_analysis::enclosing_capture_type(entity_index e,
             if (found)
                 t = entity_table[found.value().member].type;
             else {
-                type_kind kind = type_table[t.unqualified()].kind;
-                if (kind == type_kind::lvalue_reference ||
-                    kind == type_kind::rvalue_reference)
+                type::Kind kind = type_table[t.unqualified()].kind;
+                if (kind == type::Kind::lvalue_reference ||
+                    kind == type::Kind::rvalue_reference)
                     t = type_table[t.unqualified()].operand;
             }
             Qualifiers cv = t.cv();
@@ -545,8 +545,8 @@ analysis_result semantic_analysis::init_capture(InitCapture n,
             return r;
         qualified_type member = type;
         const struct type t = type_table[type.unqualified()];
-        if (t.kind == type_kind::function ||
-            (t.kind == type_kind::array && !by_reference) ||
+        if (t.kind == type::Kind::function ||
+            (t.kind == type::Kind::array && !by_reference) ||
             (!by_reference && !size_of_type(type) && !no_bytes_type(type)))
             return not_supported_because(n, "expr.prim.lambda.capture",
                                          "an init-capture of a function, array "
@@ -686,8 +686,8 @@ analysis_result semantic_analysis::captured_entity(token_index t,
         type_table[entity_table[e].type.unqualified()];
     if (entity_table[e].usable != constness::not_constant && !forced_odr_use) {
         if (entity_table[e].usable != constness::constant ||
-            (variable_type.kind != type_kind::fundamental &&
-             variable_type.kind != type_kind::enumeration)) {
+            (variable_type.kind != type::Kind::fundamental &&
+             variable_type.kind != type::Kind::enumeration)) {
             if (l.default_capture != capture_default::none)
                 return capture_variable(l, t, e, m);
             /* (a pointer's or class object's reads, and a variable whose
@@ -1051,7 +1051,7 @@ analysis_result semantic_analysis::implicit_captures(
                    merge in the lambda auto merge = ...), which the body's
                    analysis sees */
                 if (type_table[x.type.unqualified()].kind ==
-                    type_kind::placeholder)
+                    type::Kind::placeholder)
                     continue;
                 bool captured = false;
                 for (size_t k = l.first_capture; k < lambda_captures.size();
@@ -1066,8 +1066,8 @@ analysis_result semantic_analysis::implicit_captures(
                     continue;
                 const struct type kind = type_table[x.type.unqualified()];
                 if (x.usable == constness::constant &&
-                    (kind.kind == type_kind::fundamental ||
-                     kind.kind == type_kind::enumeration) &&
+                    (kind.kind == type::Kind::fundamental ||
+                     kind.kind == type::Kind::enumeration) &&
                     !odr_use_in_statement(t, first, end, parameters))
                     continue;
                 record.variable = e;
@@ -1183,7 +1183,7 @@ analysis_result semantic_analysis::copy_array(SyntaxRef at, token_index t,
         object.category = value_category::lvalue;
         object.node = expression_node(semantic_kind::subscript, object, t,
                                       array.node, index.node);
-        if (type_table[element.unqualified()].kind == type_kind::array) {
+        if (type_table[element.unqualified()].kind == type::Kind::array) {
             uint32_t inner = 0;
             VTRY_SET(r, copy_array(at, t, object, element, inner));
             items.append(inner);
@@ -1245,7 +1245,7 @@ semantic_analysis::closure_object(lambda_context &l,
         initialized_value value;
         qualified_type member_type = entity_table[c.member].type;
         if (r == analysis_result::well_formed &&
-            type_table[member_type.unqualified()].kind == type_kind::array) {
+            type_table[member_type.unqualified()].kind == type::Kind::array) {
             VTRY_SET(r, copy_array(l.at, c.at, e, member_type, value.node));
         } else if (r == analysis_result::well_formed) {
             VTRY_SET(r, initialize_with(l.at, e, member_type, InitForm::direct)

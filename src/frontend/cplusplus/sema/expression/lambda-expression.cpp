@@ -267,7 +267,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
         entity_table[c].set(&entity_details::default_argument_definition,
                             default_argument_closure_context(scope));
     entity_table[c].type = qualified_type::make(
-        type_table.of_entity(type_kind::class_type, c), cv_none);
+        type_table.of_entity(type::Kind::class_type, c), cv_none);
     entity_table[c].set(&entity_details::lambda, n);
     closure_entities.append(c);
     if (!function_state.active && deducing_variable &&

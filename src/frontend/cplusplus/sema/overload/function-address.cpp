@@ -234,7 +234,7 @@ entity_index semantic_analysis::named_scope(entity_index e) const
     if (!e || entity_table[e].kind != entity_kind::typedef_name)
         return e;
     const struct type &t = type_table[entity_table[e].type.unqualified()];
-    if (t.kind == type_kind::class_type && is_class_entity(t.entity))
+    if (t.kind == type::Kind::class_type && is_class_entity(t.entity))
         return t.entity;
     return e;
 }
@@ -303,15 +303,16 @@ bool semantic_analysis::function_target(
         member_class.value() = 0;
     ft = target;
     const struct type &t = type_table[target.unqualified()];
-    if (t.kind == type_kind::pointer || t.kind == type_kind::lvalue_reference ||
-        t.kind == type_kind::rvalue_reference) {
+    if (t.kind == type::Kind::pointer ||
+        t.kind == type::Kind::lvalue_reference ||
+        t.kind == type::Kind::rvalue_reference) {
         ft = t.operand;
-    } else if (t.kind == type_kind::pointer_to_member) {
+    } else if (t.kind == type::Kind::pointer_to_member) {
         ft = t.operand;
         if (member_class)
             member_class.value() = t.entity;
     }
-    return type_table[ft.unqualified()].kind == type_kind::function;
+    return type_table[ft.unqualified()].kind == type::Kind::function;
 }
 
 /*
@@ -644,10 +645,10 @@ semantic_analysis::overload_set_sequence(const expression_meaning &a,
     conversion_sequence s;
     qualified_type ft;
     const struct type &p = type_table[parameter.unqualified()];
-    if (p.kind == type_kind::class_type ||
+    if (p.kind == type::Kind::class_type ||
         depends_on_template_parameter(parameter)) {
         s.kind = conversion_sequence::form::unknown;
-        if (p.kind == type_kind::class_type)
+        if (p.kind == type::Kind::class_type)
             s.user_defined_if_viable = true;
         return s;
     }
@@ -657,11 +658,12 @@ semantic_analysis::overload_set_sequence(const expression_meaning &a,
        temporary ([dcl.init.ref]/5.4), which a const lvalue reference or an
        rvalue reference binds (const Fn &: libc++'s pair) */
     bool to_pointer_reference = false;
-    if ((p.kind == type_kind::lvalue_reference ||
-         p.kind == type_kind::rvalue_reference) &&
+    if ((p.kind == type::Kind::lvalue_reference ||
+         p.kind == type::Kind::rvalue_reference) &&
         (is_pointer(p.operand) || is_member_pointer(p.operand)) &&
         function_target(p.operand, ft, member_class)) {
-        if (p.kind == type_kind::lvalue_reference && p.operand.cv() != cv_const)
+        if (p.kind == type::Kind::lvalue_reference &&
+            p.operand.cv() != cv_const)
             return s;
         to_pointer_reference = true;
     }
@@ -671,13 +673,13 @@ semantic_analysis::overload_set_sequence(const expression_meaning &a,
            to members.  A reference to a pointer or to a class is not
            followed here; a reference to any other type (const E &) takes
            no function name, which has no type to convert */
-        if (p.kind == type_kind::lvalue_reference ||
-            p.kind == type_kind::rvalue_reference) {
-            type_kind referred = type_table[p.operand.unqualified()].kind;
-            if (referred != type_kind::fundamental &&
-                referred != type_kind::enumeration)
+        if (p.kind == type::Kind::lvalue_reference ||
+            p.kind == type::Kind::rvalue_reference) {
+            type::Kind referred = type_table[p.operand.unqualified()].kind;
+            if (referred != type::Kind::fundamental &&
+                referred != type::Kind::enumeration)
                 s.kind = conversion_sequence::form::unknown;
-            if (referred == type_kind::class_type)
+            if (referred == type::Kind::class_type)
                 s.user_defined_if_viable = true;
         }
         return s;
@@ -723,11 +725,11 @@ semantic_analysis::overload_set_sequence(const expression_meaning &a,
     if (to_pointer_reference) {
         s.reference = true;
         s.binds_rvalue = true;
-        s.rvalue_reference = p.kind == type_kind::rvalue_reference;
-    } else if (p.kind != type_kind::pointer) {
+        s.rvalue_reference = p.kind == type::Kind::rvalue_reference;
+    } else if (p.kind != type::Kind::pointer) {
         s.reference = true;
         s.function_lvalue = true;
-        s.rvalue_reference = p.kind == type_kind::rvalue_reference;
+        s.rvalue_reference = p.kind == type::Kind::rvalue_reference;
     }
     return s;
 }
@@ -751,8 +753,8 @@ analysis_result semantic_analysis::target_expression(SyntaxElement e,
     /* (a reference to a pointer or pointer to member: the pointer's
        target, overload_set_sequence) */
     const struct type &tr = type_table[target.unqualified()];
-    if ((tr.kind == type_kind::lvalue_reference ||
-         tr.kind == type_kind::rvalue_reference) &&
+    if ((tr.kind == type::Kind::lvalue_reference ||
+         tr.kind == type::Kind::rvalue_reference) &&
         (is_pointer(tr.operand) || is_member_pointer(tr.operand)))
         target = tr.operand;
     if (!function_target(target, ft, member_class))

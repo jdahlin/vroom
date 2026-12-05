@@ -38,7 +38,7 @@ analysis_result semantic_analysis::base_class_name(SyntaxElement name,
         type_index t = 0;
         VTRY(r, template_type(name, 0, false, t));
         id = name.first_token();
-        if (type_table[t].kind != type_kind::class_type)
+        if (type_table[t].kind != type::Kind::class_type)
             return not_supported_because(
                 n, "class.derived",
                 "a base simple-template-id that does not name a class type");
@@ -55,7 +55,7 @@ analysis_result semantic_analysis::base_class_name(SyntaxElement name,
         Qualifiers cv = cv_none;
         VTRY(r, qualified_type_name(name, t, cv));
         id = name[name.size() - 1].first_token();
-        if (type_table[t].kind != type_kind::class_type)
+        if (type_table[t].kind != type::Kind::class_type)
             return not_supported_because(
                 n, "class.derived",
                 "a qualified base template-id that does not name a class type");
@@ -67,7 +67,7 @@ analysis_result semantic_analysis::base_class_name(SyntaxElement name,
         qualified_type t;
         VTRY(r, decltype_type(name, t));
         id = name.first_token();
-        if (type_table[t.unqualified()].kind != type_kind::class_type)
+        if (type_table[t.unqualified()].kind != type::Kind::class_type)
             return not_supported_because(
                 n, "class.derived",
                 "a base decltype-specifier that does not denote a class type");
@@ -188,7 +188,7 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
                                              "a base-specifier pack expansion "
                                              "whose length is not known");
             for (qualified_type t : types) {
-                if (type_table[t.unqualified()].kind != type_kind::class_type)
+                if (type_table[t.unqualified()].kind != type::Kind::class_type)
                     return not_supported_because(
                         n, "class.derived",
                         "a base of __builtin_dedup_pack that is no class");

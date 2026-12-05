@@ -45,7 +45,7 @@ static bool write_type_claim_unqualified(const types &table, type_index t,
 {
     const type &record = table[t];
     switch (record.kind) {
-    case type_kind::fundamental:
+    case type::Kind::fundamental:
         if (record.fundamental == fundamental_type::bit_precise_int ||
             record.fundamental == fundamental_type::unsigned_bit_precise_int ||
             record.fundamental == fundamental_type::none)
@@ -53,16 +53,16 @@ static bool write_type_claim_unqualified(const types &table, type_index t,
         common::buffer_string_append(out,
                                      fundamental_type_name(record.fundamental));
         return true;
-    case type_kind::pointer:
+    case type::Kind::pointer:
         common::buffer_string_append(out, "::vcc_claim::pointer_to<");
         break;
-    case type_kind::lvalue_reference:
+    case type::Kind::lvalue_reference:
         common::buffer_string_append(out, "::vcc_claim::lvalue_reference_to<");
         break;
-    case type_kind::rvalue_reference:
+    case type::Kind::rvalue_reference:
         common::buffer_string_append(out, "::vcc_claim::rvalue_reference_to<");
         break;
-    case type_kind::array:
+    case type::Kind::array:
         /* [ext:clang_vla] a run-time bound is no claim clang can check */
         if (record.variable_bound)
             return false;
@@ -72,31 +72,31 @@ static bool write_type_claim_unqualified(const types &table, type_index t,
             common::buffer_string_append(
                 out, "::vcc_claim::array_of_unknown_bound<");
         break;
-    case type_kind::function:
+    case type::Kind::function:
         common::buffer_string_append(out, "::vcc_claim::function<");
         break;
-    case type_kind::none:
-    case type_kind::class_type:
-    case type_kind::enumeration:
-    case type_kind::pointer_to_member:
-    case type_kind::template_parameter:
-    case type_kind::dependent:
-    case type_kind::placeholder:
-    case type_kind::pack_expansion:
-    case type_kind::atomic:
-    case type_kind::complex:
-    case type_kind::block_pointer:
-    case type_kind::bit_int:
-    case type_kind::ext_vector:
-    case type_kind::vector:
+    case type::Kind::none:
+    case type::Kind::class_type:
+    case type::Kind::enumeration:
+    case type::Kind::pointer_to_member:
+    case type::Kind::template_parameter:
+    case type::Kind::dependent:
+    case type::Kind::placeholder:
+    case type::Kind::pack_expansion:
+    case type::Kind::atomic:
+    case type::Kind::complex:
+    case type::Kind::block_pointer:
+    case type::Kind::bit_int:
+    case type::Kind::ext_vector:
+    case type::Kind::vector:
         return false;
     }
     if (!write_type_claim(table, record.operand, out))
         return false;
-    if (record.kind == type_kind::array && record.bound_known)
+    if (record.kind == type::Kind::array && record.bound_known)
         common::buffer_format_append(
             out, ", (%llu)", static_cast<unsigned long long>(record.bound));
-    if (record.kind == type_kind::function) {
+    if (record.kind == type::Kind::function) {
         common::buffer_string_append(out, "(");
         for (uint32_t i = 0; i < record.parameter_count; i++) {
             if (i)

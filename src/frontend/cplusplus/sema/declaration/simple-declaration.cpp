@@ -271,7 +271,7 @@ void semantic_analysis::lower_unnamed_class_alignment(qualified_type type,
                                                       uint64_t asked)
 {
     const struct type &record = type_table[type.unqualified()];
-    if (type.cv() || record.kind != type_kind::class_type)
+    if (type.cv() || record.kind != type::Kind::class_type)
         return;
     entity &named = entity_table[record.entity];
     if (named.name || named.details().linkage_name || !named.defined ||
@@ -298,7 +298,7 @@ analysis_result semantic_analysis::typedef_name_alignment(SyntaxRef at,
                                                           uint32_t &alignment)
 {
     alignment = 0;
-    if (type_table[type.unqualified()].kind == type_kind::function)
+    if (type_table[type.unqualified()].kind == type::Kind::function)
         return analysis_result::well_formed;
     if (asked) {
         uint64_t natural = alignment_of_type(type);
@@ -647,7 +647,7 @@ semantic_analysis::qualifier_class(NestedNameSpecifier nested) const
         if (entity_table[e].kind == entity_kind::typedef_name) {
             const struct type &named =
                 type_table[entity_table[e].type.unqualified()];
-            if (named.kind != type_kind::class_type)
+            if (named.kind != type::Kind::class_type)
                 return 0;
             e = named.entity;
         }
@@ -1017,15 +1017,15 @@ analysis_result semantic_analysis::constant_initialized(
     SyntaxRef declaration, qualified_type type, initialized_value &value)
 {
     qualified_type element = type;
-    while (type_table[element.unqualified()].kind == type_kind::array)
+    while (type_table[element.unqualified()].kind == type::Kind::array)
         element = type_table[element.unqualified()].operand;
-    const type_kind kind = type_table[type.unqualified()].kind;
-    const type_kind element_kind = type_table[element.unqualified()].kind;
+    const type::Kind kind = type_table[type.unqualified()].kind;
+    const type::Kind element_kind = type_table[element.unqualified()].kind;
     const bool object = !(element == type) ||
-                        element_kind == type_kind::class_type ||
-                        element_kind == type_kind::pointer ||
-                        element_kind == type_kind::pointer_to_member ||
-                        element_kind == type_kind::complex;
+                        element_kind == type::Kind::class_type ||
+                        element_kind == type::Kind::pointer ||
+                        element_kind == type::Kind::pointer_to_member ||
+                        element_kind == type::Kind::complex;
     if (value.evaluation != constness::constant && value.node) {
         /* (a reference stays as analysis left it: the evaluator takes one
            bound to what another reference names for constant) */
@@ -1039,8 +1039,8 @@ analysis_result semantic_analysis::constant_initialized(
             if (c == constness::constant && data)
                 value.node = data;
         } else if (value.evaluation == constness::unknown &&
-                   kind != type_kind::lvalue_reference &&
-                   kind != type_kind::rvalue_reference) {
+                   kind != type::Kind::lvalue_reference &&
+                   kind != type::Kind::rvalue_reference) {
             constant_value v;
             bool constant = false;
             VTRY(r, evaluate_constant(declaration, value.node, v, constant));
@@ -1187,7 +1187,7 @@ void semantic_analysis::constant_construction(entity_index variable,
         return;
     /* one construction, or an array's list of them */
     const semantic_kind made = semantics[value.node].kind;
-    const bool array = type_table[type.unqualified()].kind == type_kind::array;
+    const bool array = type_table[type.unqualified()].kind == type::Kind::array;
     if (made != semantic_kind::construct &&
         !(array && made == semantic_kind::initializer_list))
         return;
@@ -1303,7 +1303,7 @@ analysis_result semantic_analysis::declare_with_initializer(
        ... " (clang: only variables, data members and tag types) */
     if (m.alignas_suffix &&
         (s.typedef_ ||
-         type_table[type.unqualified()].kind == type_kind::function))
+         type_table[type.unqualified()].kind == type::Kind::function))
         return ill_formed(declaration,
                           "an alignment-specifier applies only to "
                           "variables, data members and tag types",
@@ -1317,13 +1317,13 @@ analysis_result semantic_analysis::declare_with_initializer(
         asked = m.alignas_suffix_value;
     if (asked) {
         qualified_type element = type;
-        while (type_table[element.unqualified()].kind == type_kind::array)
+        while (type_table[element.unqualified()].kind == type::Kind::array)
             element = type_table[element.unqualified()].operand;
         const struct type &record = type_table[element.unqualified()];
         uint64_t natural = 0;
-        if (record.kind == type_kind::class_type)
+        if (record.kind == type::Kind::class_type)
             natural = entity_table[record.entity].details().alignment;
-        else if (record.kind == type_kind::fundamental &&
+        else if (record.kind == type::Kind::fundamental &&
                  record.fundamental != fundamental_type::builtin_va_list &&
                  record.fundamental != fundamental_type::builtin_va_list_tag)
             natural = alignment_of_type(element);
@@ -1434,7 +1434,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     if (!cleanup_function)
         cleanup_function = s.gnu_cleanup;
     bool is_function_type =
-        type_table[type.unqualified()].kind == type_kind::function;
+        type_table[type.unqualified()].kind == type::Kind::function;
     uint32_t typedef_alignment = 0;
     if (s.typedef_ && !is_function_type) {
         if (s.declares_class && aligned)
@@ -1513,7 +1513,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     } restore = {current_scope, current_scope};
     entity_index declared_in_scope = current_scope;
     if (m.qualifier && instantiating &&
-        type_table[type.unqualified()].kind == type_kind::function) {
+        type_table[type.unqualified()].kind == type::Kind::function) {
         /* [temp.mem]/1: the definition outside the class of a member
            function template's specialization declares the specialization
            (instantiate_definition) */
@@ -1524,7 +1524,7 @@ analysis_result semantic_analysis::declare_with_initializer(
         return r3;
     }
     if (m.qualifier &&
-        type_table[type.unqualified()].kind == type_kind::function) {
+        type_table[type.unqualified()].kind == type::Kind::function) {
         if (initialized)
             return not_supported_because(
                 declaration, "dcl.init",
@@ -1572,8 +1572,8 @@ analysis_result semantic_analysis::declare_with_initializer(
     /* [stmt.pre]/4: "The declarator shall not specify a function or an
        array." */
     if (in_condition &&
-        (type_table[type.unqualified()].kind == type_kind::function ||
-         type_table[type.unqualified()].kind == type_kind::array))
+        (type_table[type.unqualified()].kind == type::Kind::function ||
+         type_table[type.unqualified()].kind == type::Kind::array))
         return ill_formed_at_token(m.id,
                                    "the declarator of a condition shall not "
                                    "specify a function or an array",
@@ -1581,7 +1581,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     entity_kind kind = entity_kind::variable;
     if (s.typedef_)
         kind = entity_kind::typedef_name;
-    else if (type_table[type.unqualified()].kind == type_kind::function)
+    else if (type_table[type.unqualified()].kind == type::Kind::function)
         kind = entity_kind::function;
     bool placeholder = contains_placeholder(type);
     if (placeholder && kind == entity_kind::variable && initialized) {
@@ -1651,16 +1651,16 @@ analysis_result semantic_analysis::declare_with_initializer(
            declaration declares the object as const.  Such an object shall
            have literal type and shall be initialized." */
         qualified_type element = type;
-        while (type_table[element.unqualified()].kind == type_kind::array)
+        while (type_table[element.unqualified()].kind == type::Kind::array)
             element = type_table[element.unqualified()].operand;
         const struct type record = type_table[element.unqualified()];
-        if (record.kind == type_kind::class_type &&
+        if (record.kind == type::Kind::class_type &&
             literal_type(element) == constness::not_constant)
             return ill_formed_at_token(m.id,
                                        "a constexpr object shall have "
                                        "literal type",
                                        "dcl.constexpr");
-        if (record.kind == type_kind::none)
+        if (record.kind == type::Kind::none)
             return not_supported_because(declaration, "basic.types",
                                          "an object whose type is unknown");
         /* an object of class type default-initialized: its default
@@ -1671,7 +1671,7 @@ analysis_result semantic_analysis::declare_with_initializer(
         /* [depr.static.constexpr]/1: a member's redundant redeclaration
            initializes nothing, whatever its type */
         bool undefined = !initialized && !initialized_in_class;
-        if (undefined && record.kind == type_kind::class_type) {
+        if (undefined && record.kind == type::Kind::class_type) {
             const entity &c = entity_table[record.entity];
             /* a class with a default constructor that does something is
                default-initialized below, and its evaluation must be a
@@ -1720,10 +1720,10 @@ analysis_result semantic_analysis::declare_with_initializer(
            the bound of the braced-init-list it is bound to */
         const struct type &referred = type_table[type.unqualified()];
         if (initialized &&
-            (referred.kind == type_kind::lvalue_reference ||
-             referred.kind == type_kind::rvalue_reference) &&
+            (referred.kind == type::Kind::lvalue_reference ||
+             referred.kind == type::Kind::rvalue_reference) &&
             type_table[referred.operand.unqualified()].kind ==
-                type_kind::array &&
+                type::Kind::array &&
             !type_table[referred.operand.unqualified()].bound_known)
             return not_supported_because(
                 declaration, "dcl.init.ref",
@@ -2001,11 +2001,11 @@ analysis_result semantic_analysis::declare_with_initializer(
     /* [dcl.array]/8: the bound of an earlier declaration (declare took it)
        is the one the initializer fills */
     if (r == analysis_result::well_formed && kind == entity_kind::variable &&
-        type_table[type.unqualified()].kind == type_kind::array &&
+        type_table[type.unqualified()].kind == type::Kind::array &&
         !type_table[type.unqualified()].bound_known) {
         qualified_type known = entity_table[declared_entity].type;
         const struct type &k = type_table[known.unqualified()];
-        if (k.kind == type_kind::array && k.bound_known)
+        if (k.kind == type::Kind::array && k.bound_known)
             type = known;
     }
     /* [dcl.link]/1: "All functions and variables whose names have external
@@ -2134,7 +2134,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     {
         const struct type t = type_table[type.unqualified()];
         entity_table[declared_entity].bound_unknown =
-            t.kind == type_kind::array && !t.bound_known;
+            t.kind == type::Kind::array && !t.bound_known;
     }
     uint32_t calls_before = constexpr_calls;
     /* [dcl.constexpr]/10: a constexpr variable of scalar type at namespace
@@ -2145,7 +2145,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     if (s.constexpr_ && !entity_table[declared_entity].automatic &&
         !function_state.active &&
         (is_arithmetic(type) ||
-         type_table[type.unqualified()].kind == type_kind::enumeration))
+         type_table[type.unqualified()].kind == type::Kind::enumeration))
         constant_scalar = 1;
     scoped_value<unsigned> constant_initializer(
         constant_only, constant_only + constant_scalar);
@@ -2192,9 +2192,9 @@ analysis_result semantic_analysis::declare_with_initializer(
     if (s.constexpr_ && value.node &&
         value.evaluation == constness::not_constant) {
         qualified_type element = type;
-        while (type_table[element.unqualified()].kind == type_kind::array)
+        while (type_table[element.unqualified()].kind == type::Kind::array)
             element = type_table[element.unqualified()].operand;
-        if (type_table[element.unqualified()].kind == type_kind::class_type)
+        if (type_table[element.unqualified()].kind == type::Kind::class_type)
             value.evaluation = constness::unknown;
     }
     /* [basic.start.static]/2: "Constant initialization is performed if a
@@ -2203,8 +2203,8 @@ analysis_result semantic_analysis::declare_with_initializer(
        constexpr function is one is the evaluator's; its value becomes the
        initializer, which lowering emits as data */
     if (s.constexpr_ && value.evaluation == constness::unknown &&
-        (type_table[type.unqualified()].kind == type_kind::lvalue_reference ||
-         type_table[type.unqualified()].kind == type_kind::rvalue_reference) &&
+        (type_table[type.unqualified()].kind == type::Kind::lvalue_reference ||
+         type_table[type.unqualified()].kind == type::Kind::rvalue_reference) &&
         value.node)
         value.evaluation = evaluate_reference_binding(value.node);
     /* [expr.const]/3: a const integral local may be usable in constant
@@ -2246,15 +2246,15 @@ analysis_result semantic_analysis::declare_with_initializer(
         /* an initializer with no tree (a list of a class's members, ...)
            the evaluator cannot run */
         qualified_type element = type;
-        while (type_table[element.unqualified()].kind == type_kind::array)
+        while (type_table[element.unqualified()].kind == type::Kind::array)
             element = type_table[element.unqualified()].operand;
         /* (an array: the evaluator runs its initialization element by
            element, whatever the element type) */
         bool of_class =
-            type_table[element.unqualified()].kind == type_kind::class_type ||
-            type_table[element.unqualified()].kind == type_kind::pointer ||
+            type_table[element.unqualified()].kind == type::Kind::class_type ||
+            type_table[element.unqualified()].kind == type::Kind::pointer ||
             type_table[element.unqualified()].kind ==
-                type_kind::pointer_to_member ||
+                type::Kind::pointer_to_member ||
             !(element == type);
         if (!value.node) {
             if (s.constexpr_)
@@ -2263,7 +2263,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                     "a constexpr variable with no initializer value");
         } else if (of_class ||
                    is_vector_kind(type_table[type.unqualified()].kind) ||
-                   type_table[type.unqualified()].kind == type_kind::complex) {
+                   type_table[type.unqualified()].kind == type::Kind::complex) {
             /* an object of class type: the evaluator checks that its
                initialization is a constant expression, and lowering
                initializes it as written (a variable that is not constexpr
@@ -2291,9 +2291,9 @@ analysis_result semantic_analysis::declare_with_initializer(
             /* (or an address constant: a pointer to a function, an object
                or a string literal, [expr.const]/13) */
             bool address_constant =
-                type_table[type.unqualified()].kind == type_kind::pointer ||
+                type_table[type.unqualified()].kind == type::Kind::pointer ||
                 type_table[type.unqualified()].kind ==
-                    type_kind::pointer_to_member;
+                    type::Kind::pointer_to_member;
             if (own_construction) {
                 uint32_t data = 0;
                 /* (data: the value as a tree, which lowering emits; none,
@@ -2341,9 +2341,9 @@ analysis_result semantic_analysis::declare_with_initializer(
                written) */
         } else if (!s.constexpr_ && !constinit_here &&
                    (type_table[type.unqualified()].kind ==
-                        type_kind::lvalue_reference ||
+                        type::Kind::lvalue_reference ||
                     type_table[type.unqualified()].kind ==
-                        type_kind::rvalue_reference)) {
+                        type::Kind::rvalue_reference)) {
             /* [expr.const]/13: a reference bound to the result of a
                constexpr call that names an object of static storage
                duration is initialized statically, as data */
@@ -2387,7 +2387,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     const struct type record = type_table[type.unqualified()];
     /* [basic.def]/5: "In the definition of an object, the type of that
        object shall not be an incomplete type" */
-    if (record.kind == type_kind::array && !record.bound_known)
+    if (record.kind == type::Kind::array && !record.bound_known)
         return ill_formed_at_token(m.id,
                                    "in the definition of an object, the type "
                                    "of that object shall not be an "
@@ -2420,7 +2420,7 @@ analysis_result semantic_analysis::declare_with_initializer(
            operators: the evaluator has no rules for it, so whether it is a
            constant is not known */
         qualified_type lanes = type;
-        while (type_table[lanes.unqualified()].kind == type_kind::array)
+        while (type_table[lanes.unqualified()].kind == type::Kind::array)
             lanes = type_table[lanes.unqualified()].operand;
         if (is_vector_kind(type_table[lanes.unqualified()].kind))
             return not_supported_because(declaration, "expr.const",
@@ -2450,8 +2450,8 @@ analysis_result semantic_analysis::declare_with_initializer(
     Qualifiers cv = cv_of(type_table, type);
     bool integral_const =
         cv.has(cv_const) && !cv.has(cv_volatile) &&
-        ((record.kind == type_kind::fundamental && is_integral(type)) ||
-         record.kind == type_kind::enumeration);
+        ((record.kind == type::Kind::fundamental && is_integral(type)) ||
+         record.kind == type::Kind::enumeration);
     e.usable = constness::not_constant;
     /* [impl.clang] a weak variable's initializer "is not considered
        constant because it may be different at runtime" ([ext:gnu_attributes]
@@ -2467,8 +2467,8 @@ analysis_result semantic_analysis::declare_with_initializer(
        too; bound to a variable of static storage duration, its
        initialization is a constant expression ([expr.const]/11: that
        object's address is a permitted result) */
-    if ((record.kind == type_kind::lvalue_reference ||
-         record.kind == type_kind::rvalue_reference) &&
+    if ((record.kind == type::Kind::lvalue_reference ||
+         record.kind == type::Kind::rvalue_reference) &&
         !e.gnu_flags.has(GnuFlag::weak)) {
         uint32_t bound = value.node;
         if (bound && semantics[bound].kind == semantic_kind::bind_reference)
@@ -2479,9 +2479,9 @@ analysis_result semantic_analysis::declare_with_initializer(
             if (r2.kind == entity_kind::variable && !r2.automatic &&
                 !r2.c11_thread_local &&
                 type_table[r2.type.unqualified()].kind !=
-                    type_kind::lvalue_reference &&
+                    type::Kind::lvalue_reference &&
                 type_table[r2.type.unqualified()].kind !=
-                    type_kind::rvalue_reference)
+                    type::Kind::rvalue_reference)
                 entity_table[declared_entity].set(
                     &entity_details::constant_referent, referent);
         }

@@ -300,12 +300,12 @@ static bool same_lambda_parameter(const semantic_analysis &analysis,
     if (x.kind != y.kind)
         return false;
     switch (x.kind) {
-    case type_kind::template_parameter:
+    case type::Kind::template_parameter:
         return analysis.entity_table[x.entity].value ==
                analysis.entity_table[y.entity].value;
-    case type_kind::pointer:
-    case type_kind::lvalue_reference:
-    case type_kind::rvalue_reference:
+    case type::Kind::pointer:
+    case type::Kind::lvalue_reference:
+    case type::Kind::rvalue_reference:
         return same_lambda_parameter(analysis, x.operand, y.operand);
     default:
         return false;

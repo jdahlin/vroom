@@ -297,7 +297,7 @@ analysis_result semantic_analysis::friend_type(entity_index c, SyntaxRef n,
     const struct type &t = type_table[s.type.unqualified()];
     /* "otherwise, the friend declaration is ignored" (friend int;, a
        template's friend T; with T = int) */
-    if (t.kind != type_kind::class_type ||
+    if (t.kind != type::Kind::class_type ||
         entity_table[t.entity].kind != entity_kind::class_type)
         return analysis_result::well_formed;
     befriend(c, t.entity);
@@ -343,7 +343,7 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
         if (r != analysis_result::well_formed)
             return r;
         const struct type &record = type_table[named];
-        if (record.kind != type_kind::class_type ||
+        if (record.kind != type::Kind::class_type ||
             entity_table[record.entity].kind != entity_kind::class_type)
             return not_supported_because(n, "class.friend",
                                          "a qualified friend class that does "
@@ -367,7 +367,7 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
         if (r != analysis_result::well_formed)
             return r;
         const struct type &record = type_table[named];
-        if (record.kind != type_kind::class_type ||
+        if (record.kind != type::Kind::class_type ||
             entity_table[record.entity].kind != entity_kind::class_type ||
             entity_table[record.entity].union_ !=
                 (key == standard_keyword::union_))
@@ -727,7 +727,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
              m.allocation != allocation_function::none) ||
             m.destructor || m.conversion_function || m.literal_operator ||
             m.aligned || m.gnu_flags || function_qualified() || c_language ||
-            type_table[type.unqualified()].kind != type_kind::function)
+            type_table[type.unqualified()].kind != type::Kind::function)
             return not_supported_because(n, "class.friend",
                                          "a namespace-qualified friend that is "
                                          "not a plain named function");
@@ -745,7 +745,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
         (m.operator_function && m.allocation != allocation_function::none) ||
         m.literal_operator || m.destructor || m.aligned || m.gnu_flags ||
         function_qualified() || c_language ||
-        type_table[type.unqualified()].kind != type_kind::function)
+        type_table[type.unqualified()].kind != type::Kind::function)
         return not_supported_because(
             n, "class.friend",
             "a friend function that is not a plain named or operator function");
@@ -1031,17 +1031,17 @@ semantic_analysis::copy_kind
 semantic_analysis::copy_parameter(entity_index k, qualified_type function) const
 {
     const struct type &f = type_table[function.unqualified()];
-    if (f.kind != type_kind::function || f.parameter_count != 1 || f.variadic)
+    if (f.kind != type::Kind::function || f.parameter_count != 1 || f.variadic)
         return copy_kind::none;
     qualified_type p = type_table.parameters(function.unqualified())[0];
     const struct type &r = type_table[p.unqualified()];
-    if (r.kind != type_kind::lvalue_reference &&
-        r.kind != type_kind::rvalue_reference)
+    if (r.kind != type::Kind::lvalue_reference &&
+        r.kind != type::Kind::rvalue_reference)
         return copy_kind::none;
     const struct type &object = type_table[r.operand.unqualified()];
-    if (object.kind != type_kind::class_type || object.entity != k)
+    if (object.kind != type::Kind::class_type || object.entity != k)
         return copy_kind::none;
-    if (r.kind == type_kind::rvalue_reference)
+    if (r.kind == type::Kind::rvalue_reference)
         return copy_kind::move;
     return copy_kind::copy;
 }
@@ -1145,7 +1145,7 @@ analysis_result semantic_analysis::friend_member_function(
         m.literal_operator || m.conversion_function || m.aligned ||
         m.gnu_flags || c_language ||
         entity_table[k].kind != entity_kind::class_type ||
-        type_table[type.unqualified()].kind != type_kind::function)
+        type_table[type.unqualified()].kind != type::Kind::function)
         return not_supported_because(
             n, "class.friend",
             "a friend member function of an unhandled form (such as a "

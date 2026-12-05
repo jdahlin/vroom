@@ -282,14 +282,14 @@ analysis_result semantic_analysis::ill_formed_at_token(token_index at,
 bool semantic_analysis::argument_bound_type(qualified_type t) const
 {
     const struct type *x = &type_table[t.unqualified()];
-    if (x->kind == type_kind::lvalue_reference ||
-        x->kind == type_kind::rvalue_reference)
+    if (x->kind == type::Kind::lvalue_reference ||
+        x->kind == type::Kind::rvalue_reference)
         x = &type_table[x->operand.unqualified()];
     switch (x->kind) {
-    case type_kind::pointer:
-    case type_kind::array:
-    case type_kind::function:
-    case type_kind::pointer_to_member:
+    case type::Kind::pointer:
+    case type::Kind::array:
+    case type::Kind::function:
+    case type::Kind::pointer_to_member:
         return false;
     default:
         return true;

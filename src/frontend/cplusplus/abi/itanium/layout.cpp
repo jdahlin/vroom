@@ -47,9 +47,9 @@ uint64_t align_up(uint64_t n, uint64_t alignment)
 entity_index class_of_component(const semantic_analysis &a, const entity &m)
 {
     qualified_type t = m.type;
-    while (a.type_table[t.unqualified()].kind == type_kind::array)
+    while (a.type_table[t.unqualified()].kind == type::Kind::array)
         t = a.type_table[t.unqualified()].operand;
-    if (a.type_table[t.unqualified()].kind != type_kind::class_type)
+    if (a.type_table[t.unqualified()].kind != type::Kind::class_type)
         return 0;
     return a.type_table[t.unqualified()].entity;
 }
@@ -63,7 +63,7 @@ entity_index class_of_component(const semantic_analysis &a, const entity &m)
 bool potentially_overlapping_class(const semantic_analysis &a, const entity &m)
 {
     return m.no_unique_address &&
-           a.type_table[m.type.unqualified()].kind == type_kind::class_type;
+           a.type_table[m.type.unqualified()].kind == type::Kind::class_type;
 }
 
 /*
@@ -133,9 +133,9 @@ bool pod_for_layout(const semantic_analysis &a, entity_index c)
             return false;
         /* C++03 clause 9 paragraph 4: a POD-struct has no "non-static data members of
            type ... reference" */
-        type_kind kind = a.type_table[m.type.unqualified()].kind;
-        if (kind == type_kind::lvalue_reference ||
-            kind == type_kind::rvalue_reference)
+        type::Kind kind = a.type_table[m.type.unqualified()].kind;
+        if (kind == type::Kind::lvalue_reference ||
+            kind == type::Kind::rvalue_reference)
             return false;
         entity_index of = class_of_component(a, m);
         if (of && !pod_for_layout(a, of))
@@ -565,9 +565,9 @@ const char *class_layout::data_member(entity &m)
 {
     uint64_t member_size = analysis.size_of_type(m.type);
     uint64_t member_alignment = analysis.alignment_of_type(m.type);
-    type_kind kind = analysis.type_table[m.type.unqualified()].kind;
-    if (kind == type_kind::lvalue_reference ||
-        kind == type_kind::rvalue_reference) {
+    type::Kind kind = analysis.type_table[m.type.unqualified()].kind;
+    if (kind == type::Kind::lvalue_reference ||
+        kind == type::Kind::rvalue_reference) {
         /* [abi:class-types]: a member of reference type is laid out as a
            pointer (clang's and GCC's) */
         member_size = analysis.pointer_size();

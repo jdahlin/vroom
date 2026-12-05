@@ -408,11 +408,11 @@ bool semantic_analysis::names_parameter_of_class(SyntaxRef n, entity_index c)
             if (!p.id || tokens.identifier(p.id) != name)
                 continue;
             type_index k = p.type.unqualified();
-            while (type_table[k].kind == type_kind::lvalue_reference ||
-                   type_table[k].kind == type_kind::rvalue_reference ||
-                   type_table[k].kind == type_kind::pointer)
+            while (type_table[k].kind == type::Kind::lvalue_reference ||
+                   type_table[k].kind == type::Kind::rvalue_reference ||
+                   type_table[k].kind == type::Kind::pointer)
                 k = type_table[k].operand.unqualified();
-            if (type_table[k].kind == type_kind::class_type &&
+            if (type_table[k].kind == type::Kind::class_type &&
                 type_table[k].entity == c)
                 return true;
         }
@@ -607,7 +607,7 @@ semantic_analysis::resolved_exceptions(exception_specification exceptions,
         return exceptions;
     const struct type &f = type_table[type.unqualified()];
     exceptions.allows = exception_allowance::all;
-    if ((f.kind == type_kind::function && f.non_throwing) ||
+    if ((f.kind == type::Kind::function && f.non_throwing) ||
         gnu_flags.has(GnuFlag::nothrow))
         exceptions.allows = exception_allowance::none;
     return exceptions;

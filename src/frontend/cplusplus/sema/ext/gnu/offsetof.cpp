@@ -40,7 +40,7 @@ bool semantic_analysis::offsetof_member(entity_index c, uint32_t name,
     for (entity_index base_index : bases_of(x)) {
         const entity &b = entity_table[base_index];
         const struct type &t = type_table[b.type.unqualified()];
-        if (b.virtual_base || t.kind != type_kind::class_type ||
+        if (b.virtual_base || t.kind != type::Kind::class_type ||
             !offsetof_member(t.entity, name, at + b.details().offset, found,
                              offset))
             return false;
@@ -69,7 +69,7 @@ analysis_result semantic_analysis::gnu_offsetof(SyntaxRef n,
             continue;
         const struct type record = type_table[t.unqualified()];
         if (c.is(preprocessing_op_or_punc::LEFT_BRACKET)) {
-            if (record.kind != type_kind::array)
+            if (record.kind != type::Kind::array)
                 return ill_formed(n,
                                   "a subscript in the member-designator "
                                   "shall designate an array element",
@@ -94,7 +94,7 @@ analysis_result semantic_analysis::gnu_offsetof(SyntaxRef n,
             continue;
         }
         require_complete(record.entity);
-        if (record.kind != type_kind::class_type ||
+        if (record.kind != type::Kind::class_type ||
             !entity_table[record.entity].details().size)
             return ill_formed(n, "offsetof requires a complete class type",
                               "ext.gnu");

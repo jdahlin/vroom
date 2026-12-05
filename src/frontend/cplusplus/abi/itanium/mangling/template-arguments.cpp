@@ -295,7 +295,7 @@ bool itanium_mangler::own_pack_expansion(qualified_type pattern)
         if (c.expansion)
             same = same_candidate(c.type, pattern);
         else if (!c.type.cv() && c.type.unqualified() &&
-                 record(c.type).kind == type_kind::pack_expansion)
+                 record(c.type).kind == type::Kind::pack_expansion)
             same = same_candidate(record(c.type).operand, pattern);
         if (same) {
             enc.substitution(i);
@@ -362,7 +362,7 @@ bool itanium_mangler::expression_of_bound_value(entity_index d)
     if (analysis.entity_table[d].value)
         return expression_of_dependent_value(d);
     const struct type &w = record(analysis.entity_table[d].type);
-    if (w.kind != type_kind::dependent ||
+    if (w.kind != type::Kind::dependent ||
         analysis.entity_table[w.entity].kind != entity_kind::dependent_written)
         return false;
     SyntaxRef n = SyntaxRef(node_index(
@@ -383,7 +383,7 @@ bool itanium_mangler::template_arg_of_dependent_value(entity_index d)
            <expression> E, the names an alias template bound in it as
            their types */
         const struct type &w = record(analysis.entity_table[d].type);
-        if (w.kind != type_kind::dependent ||
+        if (w.kind != type::Kind::dependent ||
             analysis.entity_table[w.entity].kind !=
                 entity_kind::dependent_written)
             return false;
@@ -400,7 +400,7 @@ bool itanium_mangler::template_arg_of_dependent_value(entity_index d)
             for (uint32_t i = 0; i < written_count && !pattern; i++) {
                 const auto &b = analysis.written_bindings[written_first + i];
                 if (b.identifier || b.cast != SyntaxRef(n).index().index() ||
-                    record(b.type).kind != type_kind::pack_expansion)
+                    record(b.type).kind != type::Kind::pack_expansion)
                     continue;
                 pattern = true;
                 done = type(b.type);
@@ -453,7 +453,7 @@ void itanium_mangler::parameter_object_elements(
     owned_array<object_element> &elements)
 {
     const struct type r = record(t);
-    if (r.kind != type_kind::class_type) {
+    if (r.kind != type::Kind::class_type) {
         for (uint32_t i = 0; i < count; i++)
             elements.append(object_element{r.operand, items[i]});
         return;
@@ -540,9 +540,10 @@ bool itanium_mangler::parameter_object_value(qualified_type t, uint32_t node)
         return refuse("a template parameter object's value of this kind");
     qualified_type unqualified = qualified_type::make(t.unqualified(), cv_none);
     const struct type r = record(unqualified);
-    if (r.kind == type_kind::pointer || r.kind == type_kind::pointer_to_member)
+    if (r.kind == type::Kind::pointer ||
+        r.kind == type::Kind::pointer_to_member)
         return expr_primary_value(unqualified, false, x.value);
-    if (r.kind == type_kind::fundamental &&
+    if (r.kind == type::Kind::fundamental &&
         fundamental_type_is_floating(r.fundamental)) {
         /* [abi:mangling.literal]: a floating literal is its bytes in hex,
            high-order first */
@@ -623,9 +624,9 @@ bool itanium_mangler::template_arg_of(entity_index c, uint32_t i,
             analysis.specialization_argument(c, i, element);
         const struct type &parameter_type = record(argument_type);
         bool element_of =
-            !reference && object.kind == type_kind::array &&
-            parameter_type.kind == type_kind::pointer &&
-            (record(parameter_type.operand).kind != type_kind::array ||
+            !reference && object.kind == type::Kind::array &&
+            parameter_type.kind == type::Kind::pointer &&
+            (record(parameter_type.operand).kind != type::Kind::array ||
              parameter_type.operand.unqualified() ==
                  object.operand.unqualified());
         /* [impl.clang] a function template's argument converted to its
@@ -687,7 +688,7 @@ bool itanium_mangler::template_arg_of(entity_index c, uint32_t i,
         return true;
     }
     qualified_type of = analysis.specialization_argument(c, i, element);
-    if (record(of).kind == type_kind::pointer_to_member && v) {
+    if (record(of).kind == type::Kind::pointer_to_member && v) {
         /* [abi:mangle.template-arg] a pointer to member &C::m (its value
            the member, member_pointer_argument): the address of the
            member's external name, X ad L _Z <encoding> E E; a null one is

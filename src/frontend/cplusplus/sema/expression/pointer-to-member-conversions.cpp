@@ -12,14 +12,14 @@ namespace cplusplus
 
 bool semantic_analysis::is_member_pointer(qualified_type t) const
 {
-    return type_table[t.unqualified()].kind == type_kind::pointer_to_member;
+    return type_table[t.unqualified()].kind == type::Kind::pointer_to_member;
 }
 
 bool semantic_analysis::is_member_function_pointer(qualified_type t) const
 {
     const struct type &r = type_table[t.unqualified()];
-    return r.kind == type_kind::pointer_to_member &&
-           type_table[r.operand.unqualified()].kind == type_kind::function;
+    return r.kind == type::Kind::pointer_to_member &&
+           type_table[r.operand.unqualified()].kind == type::Kind::function;
 }
 
 /*
@@ -38,7 +38,7 @@ analysis_result semantic_analysis::member_pointer_conversion(
     handled = false;
     to = qualified_type::make(to.unqualified(), cv_none);
     const struct type target = type_table[to.unqualified()];
-    if (target.kind != type_kind::pointer_to_member)
+    if (target.kind != type::Kind::pointer_to_member)
         return analysis_result::well_formed;
     handled = true;
     const char *rule = "a standard conversion sequence converts the "
@@ -51,10 +51,10 @@ analysis_result semantic_analysis::member_pointer_conversion(
         return analysis_result::well_formed;
     }
     const struct type source = type_table[m.type.unqualified()];
-    if (source.kind != type_kind::pointer_to_member) {
-        if (source.kind == type_kind::class_type ||
-            source.kind == type_kind::pointer ||
-            (source.kind == type_kind::fundamental &&
+    if (source.kind != type::Kind::pointer_to_member) {
+        if (source.kind == type::Kind::class_type ||
+            source.kind == type::Kind::pointer ||
+            (source.kind == type::Kind::fundamental &&
              !(is_integral(m.type) && m.evaluation != constness::not_constant)))
             return ill_formed(at, rule, "dcl.init");
         return not_supported_because(

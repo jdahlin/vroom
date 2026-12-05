@@ -23,7 +23,7 @@ bool semantic_analysis::is_va_list(qualified_type t, Qualifiers &cv) const
     if (fundamental_of(t) == fundamental_type::builtin_va_list)
         return true;
     const struct type &r = type_table[t.unqualified()];
-    if (r.kind != type_kind::array && r.kind != type_kind::pointer)
+    if (r.kind != type::Kind::array && r.kind != type::Kind::pointer)
         return false;
     if (fundamental_of(r.operand) != fundamental_type::builtin_va_list_tag)
         return false;
@@ -40,7 +40,7 @@ analysis_result semantic_analysis::read_through_ellipsis(SyntaxRef n,
     const implementation_defined_behavior &b = tokens.files.behavior;
     const struct type &record = type_table[t.unqualified()];
     fundamental_type f = fundamental_of(t);
-    if (record.kind == type_kind::class_type) {
+    if (record.kind == type::Kind::class_type) {
         if (!require_complete(t))
             return not_supported_because(n, "expr.call",
                                          "va_arg of an incomplete class");
@@ -51,7 +51,7 @@ analysis_result semantic_analysis::read_through_ellipsis(SyntaxRef n,
     }
     if (auto enumeration = enumeration_of(t))
         f = enumeration->underlying();
-    kept = is_pointer(t) || record.kind == type_kind::pointer_to_member ||
+    kept = is_pointer(t) || record.kind == type::Kind::pointer_to_member ||
            f == fundamental_type::double_ ||
            f == fundamental_type::long_double ||
            (fundamental_type_is_integral(f) && f != fundamental_type::bool_ &&

@@ -513,7 +513,7 @@ analysis_result semantic_analysis::constraint_satisfied(SyntaxElement e,
     bool boolean = false;
     if (r == analysis_result::well_formed) {
         const struct type &t = type_table[value.type.unqualified()];
-        boolean = t.kind == type_kind::fundamental &&
+        boolean = t.kind == type::Kind::fundamental &&
                   t.fundamental == fundamental_type::bool_;
     }
     /* [temp.constr.atomic]/3: "E shall be a constant expression of type
@@ -771,7 +771,7 @@ semantic_analysis::constraint_own_type_parameter(entity_index t,
     for (uint32_t k = 0; k < f.parameter_count; k++) {
         entity_index pe = template_parameter_entities[f.first_parameter + k];
         if (type_table[entity_table[pe].type.unqualified()].kind ==
-                type_kind::template_parameter &&
+                type::Kind::template_parameter &&
             entity_table[pe].value == position)
             return pe;
     }
@@ -874,7 +874,7 @@ void semantic_analysis::constraint_rebind(entity_index t, SyntaxElement written,
         entity_index pe = constraint_parameter(t, k);
         if (pe && (constraint_parameter_is_own(t, pe) ||
                    type_table[entity_table[pe].type.unqualified()].kind !=
-                       type_kind::template_parameter))
+                       type::Kind::template_parameter))
             continue;
         entity_index bound =
             lookup_unqualified(tokens.identifier(k), lookup_filter::any).entity;
@@ -896,8 +896,8 @@ void semantic_analysis::constraint_rebind(entity_index t, SyntaxElement written,
                 stand.stand_in =
                     entity_table.make(entity_kind::typedef_name, 0, 0);
                 entity_table[stand.stand_in].value = entity_table[pe].value;
-                stand.type = type_table.of_entity(type_kind::template_parameter,
-                                                  stand.stand_in);
+                stand.type = type_table.of_entity(
+                    type::Kind::template_parameter, stand.stand_in);
                 outer_parameters.append(stand);
             }
             type = qualified_type::make(stand.type, cv_none);
@@ -1575,17 +1575,17 @@ analysis_result semantic_analysis::template_template_constraints_satisfied(
             values[i]);
     const struct type function =
         type_table[entity_table[ft.entity].type.unqualified()];
-    if (function.kind != type_kind::function)
+    if (function.kind != type::Kind::function)
         return analysis_result::well_formed;
     for (uint32_t i = 0; i < function.parameter_count && satisfied; i++) {
         qualified_type p = type_table.parameters(
             entity_table[ft.entity].type.unqualified())[i];
-        type_kind kind = type_table[p.unqualified()].kind;
-        if (kind == type_kind::lvalue_reference ||
-            kind == type_kind::rvalue_reference)
+        type::Kind kind = type_table[p.unqualified()].kind;
+        if (kind == type::Kind::lvalue_reference ||
+            kind == type::Kind::rvalue_reference)
             p = type_table[p.unqualified()].operand;
         const struct type &r = type_table[p.unqualified()];
-        if (r.kind != type_kind::dependent ||
+        if (r.kind != type::Kind::dependent ||
             !entity_table[r.entity].instantiation)
             continue;
         entity_index tt = specialized_template(r.entity);
@@ -1606,7 +1606,7 @@ analysis_result semantic_analysis::template_template_constraints_satisfied(
             if (written.kind != template_argument::kind_t::type)
                 continue;
             const struct type &w = type_table[written.type.unqualified()];
-            if (w.kind != type_kind::template_parameter)
+            if (w.kind != type::Kind::template_parameter)
                 continue;
             uint64_t k = entity_table[w.entity].value;
             if (k >= specified ||

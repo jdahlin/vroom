@@ -377,7 +377,7 @@ sema::Enum semantic_analysis::make_enumeration(uint32_t name,
         x.linkage_of_name = entity_table[defining_class].linkage_of_name;
     }
     x.type = qualified_type::make(
-        type_table.of_entity(type_kind::enumeration, e), cv_none);
+        type_table.of_entity(type::Kind::enumeration, e), cv_none);
     entity_table.add_declaration(e, current_declaration);
     if (hider)
         entity_table[hider].set(&entity_details::hidden_type, e);
@@ -441,7 +441,7 @@ analysis_result semantic_analysis::elaborated_enum_type(SyntaxRef n,
     if (e && entity_table[e].kind == entity_kind::typedef_name) {
         const qualified_type named = entity_table[e].type;
         if (!named.cv() &&
-            type_table[named.unqualified()].kind == type_kind::enumeration) {
+            type_table[named.unqualified()].kind == type::Kind::enumeration) {
             type = named.unqualified();
             return analysis_result::well_formed;
         }
@@ -500,7 +500,7 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n,
     type_index type;
     VTRY(r, elaborated_enum_specifier(ElaboratedEnumSpecifier(n[1]), type));
     const struct type &t = type_table[type];
-    if (t.kind != type_kind::enumeration || !t.entity)
+    if (t.kind != type::Kind::enumeration || !t.entity)
         return not_supported_because(
             n, "enum.udecl",
             "a using enum of a type that is no named enumeration");

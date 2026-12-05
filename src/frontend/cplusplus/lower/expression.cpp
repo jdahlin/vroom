@@ -41,7 +41,7 @@ uint32_t c_lowering::expression(uint32_t index)
         const semantic_node &blk = node(n.a);
         block_items(blk.first, blk.count, items);
         const struct type &rt = record(n.type);
-        bool is_void = rt.kind == type_kind::fundamental &&
+        bool is_void = rt.kind == type::Kind::fundamental &&
                        rt.fundamental == fundamental_type::void_;
         if (n.b && !is_void) {
             cc::ast_qualified_type t = type(n.type, n.at);
@@ -108,7 +108,7 @@ uint32_t c_lowering::expression(uint32_t index)
             return var;
         /* [dcl.ref]: a name of a reference is the object it refers to */
         uint8_t flags = cc::AST_NODE_FLAG_LVALUE;
-        if (record(n.type).kind == type_kind::function)
+        if (record(n.type).kind == type::Kind::function)
             flags = 0;
         return make(cc::AST_NODE_DEREFERENCE, type(n.type, n.at), var, 0, 0, 0,
                     flags);
@@ -145,7 +145,7 @@ uint32_t c_lowering::expression(uint32_t index)
         if (!a)
             return 0;
         uint8_t flags = cc::AST_NODE_FLAG_LVALUE;
-        if (record(n.type).kind == type_kind::function)
+        if (record(n.type).kind == type::Kind::function)
             flags = 0;
         return make(cc::AST_NODE_DEREFERENCE, type(n.type, n.at), a, 0, 0, 0,
                     flags);
@@ -255,7 +255,7 @@ uint32_t c_lowering::expression(uint32_t index)
     case semantic_kind::member_pointer_access:
         return member_pointer_object(n);
     case semantic_kind::zero:
-        if (record(n.type).kind == type_kind::pointer_to_member)
+        if (record(n.type).kind == type::Kind::pointer_to_member)
             return null_member_pointer(n.type, n.at);
         if (holds_data_member_pointer(n.type))
             return fail("a zero-initialized object with a pointer to data "
@@ -274,7 +274,7 @@ uint32_t c_lowering::expression(uint32_t index)
             return static_array(n.a);
         if (collecting && !static_glvalue &&
             node(n.a).kind == semantic_kind::initializer_list &&
-            record(node(n.a).type).kind == type_kind::array &&
+            record(node(n.a).type).kind == type::Kind::array &&
             element_destructor(node(n.a).type, element))
             return array_temporary(n.a);
         return compound_literal(n.a);

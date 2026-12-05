@@ -82,14 +82,14 @@ struct tree_checker {
         const struct type &record =
             analysis.type_table[node.type.unqualified()];
         /* (an array's list temporary too) */
-        return record.kind == type_kind::class_type ||
-               record.kind == type_kind::array;
+        return record.kind == type::Kind::class_type ||
+               record.kind == type::Kind::array;
     }
 
     bool is_bool(qualified_type t) const
     {
         const struct type &record = analysis.type_table[t.unqualified()];
-        return record.kind == type_kind::fundamental &&
+        return record.kind == type::Kind::fundamental &&
                record.fundamental == fundamental_type::bool_;
     }
 
@@ -212,7 +212,7 @@ struct tree_checker {
                 node.a && node.a < analysis.semantics.size() &&
                 analysis.type_table[analysis.semantics[node.a]
                                         .type.unqualified()]
-                        .kind == type_kind::array;
+                        .kind == type::Kind::array;
             if (!array_bit_cast &&
                 node.op !=
                     static_cast<uint8_t>(conversion_kind::lvalue_to_rvalue) &&

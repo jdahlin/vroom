@@ -91,14 +91,14 @@ uint32_t c_lowering::object(uint32_t n)
          node(n).kind == semantic_kind::comma ||
          node(n).kind == semantic_kind::initializer_list) &&
         !is_glvalue(node(n)) &&
-        record(node(n).type).kind == type_kind::class_type)
+        record(node(n).type).kind == type::Kind::class_type)
         return temporary_object(n);
     uint32_t made = expression(n);
     if (!made)
         return 0;
     const struct cc::node &x = cc::ast_builder_ast(c)->nodes[made];
     if ((x.flags & cc::AST_NODE_FLAG_LVALUE) ||
-        record(node(n).type).kind == type_kind::function)
+        record(node(n).type).kind == type::Kind::function)
         return made;
     bool assigns = x.op == cc::AST_NODE_ASSIGN ||
                    x.op == cc::AST_NODE_PRE_INCREMENT ||
@@ -138,7 +138,7 @@ bool c_lowering::folded_read(const semantic_node &x) const
            analysis.entity_table[x.entity_a()].usable == constness::constant &&
            /* (a class object or a vector has no scalar value to fold: its
               definition is read) */
-           record(x.type).kind != type_kind::class_type &&
+           record(x.type).kind != type::Kind::class_type &&
            !is_vector_kind(record(x.type).kind);
 }
 
@@ -207,7 +207,7 @@ uint32_t c_lowering::discard(uint32_t n)
        and destroyed at the end of the full-expression (a call's result is
        made so where it is lowered) */
     if (materialize && !is_glvalue(x) && x.kind != semantic_kind::call &&
-        record(x.type).kind == type_kind::class_type &&
+        record(x.type).kind == type::Kind::class_type &&
         analysis.entity_table[record(x.type).entity].details().destructor)
         return temporary_object(n);
     return expression(n);
@@ -217,19 +217,19 @@ uint32_t c_lowering::constant(const semantic_node &n)
 {
     const struct type &r = record(n.type);
     /* [expr.type.conv]/2: T() of a pointer to member is its null value */
-    if (r.kind == type_kind::pointer_to_member && !n.value)
+    if (r.kind == type::Kind::pointer_to_member && !n.value)
         return null_member_pointer(n.type, n.at);
     cc::ast_qualified_type t = type(n.type, n.at);
-    if (r.kind == type_kind::pointer ||
-        (r.kind == type_kind::fundamental &&
+    if (r.kind == type::Kind::pointer ||
+        (r.kind == type::Kind::fundamental &&
          r.fundamental == fundamental_type::std_nullptr_t))
         return cast(cc::ast_builder_integer(
                         c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), 0),
                     ast_unqualified_type(t), cc::AST_CAST_NULL_POINTER);
     fundamental_type f = r.fundamental;
-    if (r.kind == type_kind::enumeration)
+    if (r.kind == type::Kind::enumeration)
         f = analysis.as_enumeration(n.type)->underlying();
-    else if (r.kind != type_kind::fundamental)
+    else if (r.kind != type::Kind::fundamental)
         return fail("a constant of this type", n.at);
     /* ([ext:gnu_float128] a binary128 constant the evaluator made,
        bit_cast's, holds a double's value) */
@@ -463,7 +463,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
            code generation, which must keep the frame while it is held (no
            sibling call) */
         if (node(n.a).kind == semantic_kind::compound_literal &&
-            record(node(n.a).type).kind == type_kind::array) {
+            record(node(n.a).type).kind == type::Kind::array) {
             uint32_t array = object(n.a);
             address_taken(array);
             return cast(array, t, cc::AST_CAST_ARRAY_DECAY);
@@ -471,7 +471,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
         /* [ext:clang_atomic] an atomic object's value: C's atomic load, a
            conversion of the atomic lvalue to its value type */
         if (analysis.type_table[node(n.a).type.unqualified()].kind ==
-            type_kind::atomic) {
+            type::Kind::atomic) {
             /* (a constant's value, of the value type: clang folds a
                constexpr atomic's read) */
             const semantic_node &object = node(n.a);
@@ -495,9 +495,9 @@ uint32_t c_lowering::conversion(const semantic_node &n)
                 if (x.kind == entity_kind::variable && x.constexpr_ &&
                     x.definition && !x.type.cv().has(cv_volatile) &&
                     analysis.type_table[x.type.unqualified()].kind ==
-                        type_kind::pointer &&
+                        type::Kind::pointer &&
                     analysis.type_table[node(x.definition).type.unqualified()]
-                            .kind == type_kind::pointer)
+                            .kind == type::Kind::pointer)
                     return expression(x.definition);
             }
         }
@@ -524,7 +524,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
         return cast(expression(n.a), t, cc::AST_CAST_FLOAT_TO_INTEGER);
     }
     case conversion_kind::boolean:
-        if (record(node(n.a).type).kind == type_kind::pointer_to_member)
+        if (record(node(n.a).type).kind == type::Kind::pointer_to_member)
             return member_pointer_test(n.a, n.at);
         return cast(expression(n.a), t, cc::AST_CAST_BOOL);
     case conversion_kind::null_member_pointer:
@@ -610,7 +610,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
             cc::ast_builder_type_basic(cc::AST_TYPE_LONG);
         const struct type &pointee =
             record(analysis.type_table[n.type.unqualified()].operand);
-        if (pointee.kind == type_kind::fundamental &&
+        if (pointee.kind == type::Kind::fundamental &&
             pointee.fundamental == fundamental_type::void_) {
             /* [expr.dynamic.cast]/7: the most derived object, the offset to
                top ([abi:vtable-components]) from the object */
@@ -722,7 +722,7 @@ uint32_t c_lowering::conversion(const semantic_node &n)
         return cast(expression(n.a), t, cc::AST_CAST_POINTER_TO_INTEGER);
     case conversion_kind::bit_cast:
         /* an array operand, an lvalue: its bytes read as the type */
-        if (record(node(n.a).type).kind == type_kind::array)
+        if (record(node(n.a).type).kind == type::Kind::array)
             return dereference(
                 cast(address_of(expression(n.a),
                                 pointer_to(type(node(n.a).type, n.at))),

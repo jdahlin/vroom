@@ -630,7 +630,7 @@ semantic_analysis::va_list_builtin_result(SyntaxRef n, entity_index called,
     if ((which == 1 || which == 2) && function_state.active &&
         function_state.function &&
         type_table[entity_table[function_state.function].type.unqualified()]
-                .kind == type_kind::function &&
+                .kind == type::Kind::function &&
         !type_table[entity_table[function_state.function].type.unqualified()]
              .variadic)
         return ill_formed(n, "'va_start' used in function with fixed args",
@@ -843,7 +843,7 @@ semantic_analysis::atomic_builtin_result(SyntaxRef n, entity_index called,
            macros of clang's and vcc's <stdatomic.h> pass &a) and operates
            on its value type; the GNU forms take no atomic object */
         bool atomic_object =
-            type_table[pointee.unqualified()].kind == type_kind::atomic;
+            type_table[pointee.unqualified()].kind == type::Kind::atomic;
         bool c11 = spelled_with(spelling, length, "__c11_");
         if (c11 && !atomic_object)
             return ill_formed(n,
@@ -889,7 +889,7 @@ semantic_analysis::atomic_builtin_result(SyntaxRef n, entity_index called,
                             !spelled_with(spelling, length, "__c11_") &&
                             !spelled_with(spelling, length, "__sync_");
         bool class_object =
-            type_table[pointee.unqualified()].kind == type_kind::class_type;
+            type_table[pointee.unqualified()].kind == type::Kind::class_type;
         qualified_type moved_class = pointee;
         if (class_object && c11)
             f = fundamental_type::unsigned_long_int;
@@ -1055,7 +1055,7 @@ semantic_analysis::launder_result(SyntaxRef n, entity_index called,
                           "pointer to an object type",
                           "ext.clang");
     qualified_type pointee = type_table[t.unqualified()].operand;
-    if (type_table[pointee.unqualified()].kind == type_kind::function ||
+    if (type_table[pointee.unqualified()].kind == type::Kind::function ||
         fundamental_of(pointee) == fundamental_type::void_)
         return ill_formed(n,
                           "the argument of __builtin_launder shall be a "
@@ -1086,7 +1086,7 @@ semantic_analysis::clear_padding_result(SyntaxRef n, entity_index called,
                           "pointer to an object type",
                           "ext.clang");
     qualified_type pointee = type_table[t.unqualified()].operand;
-    if (type_table[pointee.unqualified()].kind == type_kind::function ||
+    if (type_table[pointee.unqualified()].kind == type::Kind::function ||
         fundamental_of(pointee) == fundamental_type::void_)
         return ill_formed(n,
                           "the argument of __builtin_clear_padding shall be a "
@@ -1161,10 +1161,10 @@ semantic_analysis::align_result(SyntaxRef n, entity_index called,
                    fundamental_type_is_integral(f) &&
                    f != fundamental_type::bool_;
     const struct type &tk = type_table[t.unqualified()];
-    bool pointer = tk.kind == type_kind::pointer;
+    bool pointer = tk.kind == type::Kind::pointer;
     if (pointer) {
-        type_kind ok = type_table[tk.operand.unqualified()].kind;
-        if (ok == type_kind::function)
+        type::Kind ok = type_table[tk.operand.unqualified()].kind;
+        if (ok == type::Kind::function)
             pointer = false;
     }
     if (!integer && !pointer)
@@ -1214,14 +1214,14 @@ semantic_analysis::vtable_pointer_result(SyntaxRef n, entity_index called,
             "__builtin_get_vtable_pointer of a dependent argument");
     const struct type &tk = type_table[t.unqualified()];
     qualified_type pointee;
-    if (tk.kind == type_kind::pointer || tk.kind == type_kind::array)
+    if (tk.kind == type::Kind::pointer || tk.kind == type::Kind::array)
         pointee = tk.operand;
     else
         return ill_formed(n,
                           "__builtin_get_vtable_pointer requires an argument "
                           "of class pointer type",
                           "ext.clang");
-    if (type_table[pointee.unqualified()].kind != type_kind::class_type)
+    if (type_table[pointee.unqualified()].kind != type::Kind::class_type)
         return ill_formed(n,
                           "__builtin_get_vtable_pointer requires an argument "
                           "of class pointer type",
@@ -1661,7 +1661,7 @@ semantic_analysis::bit_count_arguments(SyntaxRef n, entity_index called,
                           "ext.gnu");
     qualified_type first = semantics[nodes[0]].type;
     const struct type &fr = type_table[first.unqualified()];
-    if (fr.kind == type_kind::bit_int) {
+    if (fr.kind == type::Kind::bit_int) {
         if (fr.fundamental != fundamental_type::unsigned_int)
             return ill_formed(n,
                               "1st argument must be a scalar unsigned integer "
@@ -1813,7 +1813,7 @@ analysis_result semantic_analysis::builtin_addressof(SyntaxRef n,
        with a dependent type) */
     if (named.is(syntax_kind::simple_template_id) && !instantiating &&
         !instantiation_depth && !depends_on_template_parameter(m.type) &&
-        type_table[m.type.unqualified()].kind == type_kind::function)
+        type_table[m.type.unqualified()].kind == type::Kind::function)
         return ill_formed(n,
                           "reference to overloaded function could not be "
                           "resolved",
@@ -2265,7 +2265,7 @@ analysis_result semantic_analysis::builtin_complex(SyntaxRef n,
     VTRY(r1, expression(clauses[0], arg));
     VTRY(r2, operand_value(n, arg));
     const struct type at = type_table[arg.type.unqualified()];
-    if (at.kind != type_kind::complex)
+    if (at.kind != type::Kind::complex)
         return not_supported_because(
             n, "ext.gnu",
             "a complex part builtin on an operand that is not complex");
@@ -2302,16 +2302,16 @@ bool semantic_analysis::cxx_library_builtin(entity_index f) const
     if (!std_namespace(around))
         return false;
     const struct type &shape = type_table[x.type.unqualified()];
-    if (shape.kind != type_kind::function || shape.parameter_count != 1)
+    if (shape.kind != type::Kind::function || shape.parameter_count != 1)
         return false;
     /* std::forward<T &>(an rvalue), the overload of an rvalue reference
        parameter for an lvalue reference: clang calls the function (whose
        definition [forward]/3 has diagnose it) */
     if (named(t, "forward") &&
         type_table[shape.operand.unqualified()].kind ==
-            type_kind::lvalue_reference &&
+            type::Kind::lvalue_reference &&
         type_table[type_table.parameters(x.type.unqualified())[0].unqualified()]
-                .kind == type_kind::rvalue_reference)
+                .kind == type::Kind::rvalue_reference)
         return false;
     static const char *const names[] = {
         "move",     "move_if_noexcept", "forward",    "forward_like",

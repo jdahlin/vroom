@@ -181,7 +181,7 @@ analysis_result semantic_analysis::placement_deallocation(
     auto matches = [&](qualified_type t) {
         const struct type &f = type_table[t.unqualified()];
         const struct type &a = type_table[wanted];
-        if (f.kind != type_kind::function || f.variadic != a.variadic ||
+        if (f.kind != type::Kind::function || f.variadic != a.variadic ||
             f.parameter_count != a.parameter_count)
             return false;
         checked_span<const qualified_type> fp =
@@ -224,10 +224,10 @@ analysis_result semantic_analysis::placement_deallocation(
             /* ([expr.type]/1: an expression of reference type is of the
                type referred to) */
             const struct type &t = type_table[e.type.unqualified()];
-            if (t.kind == type_kind::lvalue_reference ||
-                t.kind == type_kind::rvalue_reference)
+            if (t.kind == type::Kind::lvalue_reference ||
+                t.kind == type::Kind::rvalue_reference)
                 e.type = t.operand;
-            if (t.kind == type_kind::rvalue_reference)
+            if (t.kind == type::Kind::rvalue_reference)
                 e.category = value_category::xvalue;
             e.evaluation = constness::not_constant;
             e.node = expression_node(semantic_kind::zero, e, n.first_token());
@@ -398,7 +398,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
        one too */
     bool array = static_cast<bool>(bound);
     uint64_t known_count = 0;
-    if (!array && type_table[type.unqualified()].kind == type_kind::array) {
+    if (!array && type_table[type.unqualified()].kind == type::Kind::array) {
         const struct type &a = type_table[type.unqualified()];
         if (!a.bound_known)
             /* /8: the bound from the new-initializer */
@@ -412,40 +412,40 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
        the reference into type_table: completing may grow it) */
     require_complete(type);
     const struct type &allocated = type_table[type.unqualified()];
-    bool object_type = allocated.kind != type_kind::lvalue_reference &&
-                       allocated.kind != type_kind::rvalue_reference &&
-                       allocated.kind != type_kind::function &&
-                       !(allocated.kind == type_kind::fundamental &&
+    bool object_type = allocated.kind != type::Kind::lvalue_reference &&
+                       allocated.kind != type::Kind::rvalue_reference &&
+                       allocated.kind != type::Kind::function &&
+                       !(allocated.kind == type::Kind::fundamental &&
                          allocated.fundamental == fundamental_type::void_);
     if (!object_type)
         return ill_formed(n,
                           "the allocated type shall be a complete object type",
                           "expr.new");
-    if (allocated.kind == type_kind::array) {
+    if (allocated.kind == type::Kind::array) {
         /* [expr.new]/6: a multidimensional array new (e.g. new Uint32By256[4])
            with a known inner bound, scalar element type, and no initializer
            needs only the byte allocation. */
         qualified_type inner = type;
         bool bounded_scalar = i >= count;
         while (bounded_scalar &&
-               type_table[inner.unqualified()].kind == type_kind::array) {
+               type_table[inner.unqualified()].kind == type::Kind::array) {
             const struct type &a = type_table[inner.unqualified()];
             if (!a.bound_known)
                 bounded_scalar = false;
             inner = a.operand;
         }
         if (bounded_scalar) {
-            type_kind ik = type_table[inner.unqualified()].kind;
-            bounded_scalar = ik == type_kind::fundamental ||
-                             ik == type_kind::pointer ||
-                             ik == type_kind::enumeration;
+            type::Kind ik = type_table[inner.unqualified()].kind;
+            bounded_scalar = ik == type::Kind::fundamental ||
+                             ik == type::Kind::pointer ||
+                             ik == type::Kind::enumeration;
         }
         if (!bounded_scalar)
             return not_supported_because(
                 n, "expr.new", "a new whose allocated type is still an array");
     }
     entity_index c = 0;
-    if (allocated.kind == type_kind::class_type) {
+    if (allocated.kind == type::Kind::class_type) {
         c = allocated.entity;
         if (entity_table[c].kind != entity_kind::class_type)
             return not_supported_because(
@@ -541,9 +541,9 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         VTRY_SET(r, expression(bound, b));
         VTRY_SET(r, operand_value(n, b));
         const struct type &bt = type_table[b.type.unqualified()];
-        bool integral = (bt.kind == type_kind::fundamental &&
+        bool integral = (bt.kind == type::Kind::fundamental &&
                          fundamental_type_is_integral(bt.fundamental)) ||
-                        bt.kind == type_kind::enumeration;
+                        bt.kind == type::Kind::enumeration;
         if (!integral)
             /* a class's conversion function; a floating value, which clang
                refuses */
@@ -560,7 +560,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         }
         bool negative = false;
         if (b.evaluation == constness::constant &&
-            bt.kind == type_kind::fundamental &&
+            bt.kind == type::Kind::fundamental &&
             fundamental_type_is_signed(tokens.files.behavior, bt.fundamental) &&
             static_cast<int64_t>(b.value) < 0)
             negative = true;

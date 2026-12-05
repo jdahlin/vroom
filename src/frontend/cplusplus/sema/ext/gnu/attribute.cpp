@@ -993,10 +993,10 @@ analysis_result semantic_analysis::gnu_cleanup_function(SyntaxRef at,
 bool semantic_analysis::gnu_cleanup_takes_pointer(entity_index function) const
 {
     type_index f = entity_table[function].type.unqualified();
-    return type_table[f].kind == type_kind::function &&
+    return type_table[f].kind == type::Kind::function &&
            type_table[f].parameter_count == 1 &&
            type_table[type_table.parameters(f)[0].unqualified()].kind ==
-               type_kind::pointer;
+               type::Kind::pointer;
 }
 
 /*
@@ -1040,7 +1040,7 @@ analysis_result semantic_analysis::gnu_mode_type(SyntaxRef at, token_index mode,
     }
     name = spelled;
     fundamental_type integer = fundamental_of(type);
-    if (type_table[type.unqualified()].kind == type_kind::fundamental &&
+    if (type_table[type.unqualified()].kind == type::Kind::fundamental &&
         fundamental_type_is_integral(integer) &&
         integer != fundamental_type::bool_ && name[1] == 'I') {
         const implementation_defined_behavior &b = tokens.files.behavior;
@@ -1087,9 +1087,9 @@ analysis_result semantic_analysis::gnu_mode_type(SyntaxRef at, token_index mode,
         type = qualified_type::make(type_table.fundamental(t), type.cv());
         return analysis_result::well_formed;
     }
-    const type_kind kind = type_table[type.unqualified()].kind;
+    const type::Kind kind = type_table[type.unqualified()].kind;
     qualified_type base = type;
-    if (kind == type_kind::complex)
+    if (kind == type::Kind::complex)
         base = type_table[type.unqualified()].operand;
     if (!fundamental_type_is_floating(fundamental_of(base)) &&
         fundamental_of(base) != fundamental_type::float128)
@@ -1102,7 +1102,7 @@ analysis_result semantic_analysis::gnu_mode_type(SyntaxRef at, token_index mode,
         return not_supported_because(
             at, "ext.gnu",
             "a mode attribute whose mode is neither float nor complex float");
-    if (complex != (kind == type_kind::complex))
+    if (complex != (kind == type::Kind::complex))
         return not_supported_because(
             at, "ext.gnu",
             "a mode attribute that changes between real and complex");
@@ -1207,9 +1207,9 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
         if (r != analysis_result::well_formed)
             return r;
         const struct type record = type_table[m.type.unqualified()];
-        bool integral = record.kind == type_kind::fundamental &&
+        bool integral = record.kind == type::Kind::fundamental &&
                         fundamental_type_is_integral(record.fundamental);
-        bool enumeration = record.kind == type_kind::enumeration;
+        bool enumeration = record.kind == type::Kind::enumeration;
         uint32_t position = 0;
         for (uint32_t i = 0; i < condition_parameter_count && m.entity; i++)
             if (diagnose_if_parameters[condition_first_parameter + i] ==

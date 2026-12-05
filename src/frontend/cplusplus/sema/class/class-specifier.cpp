@@ -173,7 +173,7 @@ analysis_result semantic_analysis::anonymous_union_member(entity_index c,
     if (s.typedef_ || (s.static_ && !in_namespace) || s.extern_ || s.mutable_ ||
         s.inline_ || s.constexpr_ || s.type.cv().without(cv_const) ||
         s.aligned || s.gnu_flags.without(GnuFlag::default_visibility) ||
-        record.kind != type_kind::class_type)
+        record.kind != type::Kind::class_type)
         return not_supported_because(
             n, "class.union.anon",
             "an anonymous union with a storage class, specifier, cv-qualifier "
@@ -304,7 +304,7 @@ bool semantic_analysis::variant_initialized(entity_index m) const
     if (entity_table[m].details().default_initializer)
         return true;
     const struct type &t = type_table[entity_table[m].type.unqualified()];
-    if (t.kind != type_kind::class_type ||
+    if (t.kind != type::Kind::class_type ||
         entity_table[t.entity].details().anonymous_object != m)
         return false;
     const entity &x = entity_table[t.entity];
@@ -325,7 +325,7 @@ analysis_result semantic_analysis::bind_anonymous_members(entity_index c,
         if (!member.name) {
             entity_index inner = 0;
             const struct type t = type_table[member.type.unqualified()];
-            if (!member.bit_field && t.kind == type_kind::class_type)
+            if (!member.bit_field && t.kind == type::Kind::class_type)
                 inner = t.entity;
             if (inner && entity_table[inner].details().anonymous_object == m) {
                 VTRY(r, bind_anonymous_members(c, n, inner));
@@ -649,7 +649,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
         if (within_unnamed_namespace(scope))
             entity_table[c].linkage_of_name = linkage::internal;
         entity_table[c].type = qualified_type::make(
-            type_table.of_entity(type_kind::class_type, c), cv_none);
+            type_table.of_entity(type::Kind::class_type, c), cv_none);
         entity_table[c].instantiation =
             instantiation_ref::from_number(specialization);
         instantiation_record &record =
@@ -718,7 +718,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
            names it for linkage purposes (declare) */
         c = entity_table.make(entity_kind::class_type, 0, scope);
         entity_table[c].type = qualified_type::make(
-            type_table.of_entity(type_kind::class_type, c), cv_none);
+            type_table.of_entity(type::Kind::class_type, c), cv_none);
         /* [impl.clang] one that is a member of a class has the class's
            linkage all the same: its Ut _ name is the same in every
            translation unit, and a specialization with it as an argument
@@ -734,7 +734,8 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
                                          "a class definition of a name whose "
                                          "declaration was not analysed");
         if (prior.kind == entity_kind::typedef_name &&
-            type_table[prior.type.unqualified()].kind == type_kind::fundamental)
+            type_table[prior.type.unqualified()].kind ==
+                type::Kind::fundamental)
             /* [dcl.typedef]/6: a typedef-name of a fundamental type is no
                class's name, and [basic.scope.declarative]/4 has no two
                declarations of one name beside the class and variable
@@ -785,7 +786,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             entity_table[c].linkage_of_name =
                 entity_table[outer].linkage_of_name;
         entity_table[c].type = qualified_type::make(
-            type_table.of_entity(type_kind::class_type, c), cv_none);
+            type_table.of_entity(type::Kind::class_type, c), cv_none);
         if (hider)
             entity_table[hider].set(&entity_details::hidden_type, c);
         else
@@ -1101,7 +1102,7 @@ analysis_result semantic_analysis::class_definition(SyntaxRef n,
             const auto type2 = type_table[arg.type.unqualified()];
             /* no require_complete: an argument named only stays so
                ([temp.inst]/2) */
-            if (type2.kind == type_kind::class_type &&
+            if (type2.kind == type::Kind::class_type &&
                 !entity_table[type2.entity].details().size) {
                 incomplete_argument = true;
                 break;
@@ -1539,12 +1540,12 @@ semantic_analysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
         }
         type_index t = 0;
         VTRY(r, template_type(id, scope, qualified, t));
-        if (type_table[t].kind == type_kind::dependent)
+        if (type_table[t].kind == type::Kind::dependent)
             return not_supported_because(
                 n, "dcl.type.elab",
                 "a dependent elaborated-type-specifier with a "
                 "simple-template-id");
-        if (type_table[t].kind != type_kind::class_type)
+        if (type_table[t].kind != type::Kind::class_type)
             return ill_formed(n,
                               "an elaborated-type-specifier with a "
                               "simple-template-id shall name a class",
@@ -1767,7 +1768,7 @@ entity_index semantic_analysis::declare_class(entity_index scope, uint32_t name,
     }
     entity_table[c].union_ = is_union;
     entity_table[c].type = qualified_type::make(
-        type_table.of_entity(type_kind::class_type, c), cv_none);
+        type_table.of_entity(type::Kind::class_type, c), cv_none);
     entity_table.add_declaration(c, current_declaration);
     entity_index hider = entity_table.find(scope, name);
     if (hider)
@@ -2258,7 +2259,7 @@ bool semantic_analysis::nested_class_awaits(entity_index c,
     entity_index e = entity_table.make(entity_kind::class_type, name, c);
     entity_table[e].linkage_of_name = entity_table[c].linkage_of_name;
     entity_table[e].type = qualified_type::make(
-        type_table.of_entity(type_kind::class_type, e), cv_none);
+        type_table.of_entity(type::Kind::class_type, e), cv_none);
     entity_table[e].union_ = key == standard_keyword::union_;
     entity_table[e].access = access;
     entity_table.bind(c, name, e);
@@ -2630,8 +2631,8 @@ bool semantic_analysis::implicit_assignment_signature(entity_index f,
     const struct type &p =
         type_table[type_table.parameters(t)[0].unqualified()];
     if (move)
-        return p.kind == type_kind::rvalue_reference && !p.operand.cv();
-    return p.kind == type_kind::lvalue_reference && p.operand.cv() == cv_const;
+        return p.kind == type::Kind::rvalue_reference && !p.operand.cv();
+    return p.kind == type::Kind::lvalue_reference && p.operand.cv() == cv_const;
 }
 
 /* [over.match.best]/2.7: whether the unconstrained assignment operator f of
@@ -3097,7 +3098,7 @@ analysis_result semantic_analysis::member_declarator(
        function to be const" (C++14 dropped it) */
     if (s.constexpr_ && !is_static &&
         tokens.files.behavior.edition < standard_edition::cplusplus_14 &&
-        type_table[type.unqualified()].kind == type_kind::function)
+        type_table[type.unqualified()].kind == type::Kind::function)
         function_cv |= cv_const;
     /* [dcl.fct.default]: a member function's default arguments are a
        complete-class context ([class.mem]/6): analysed with the class
@@ -3151,10 +3152,10 @@ analysis_result semantic_analysis::member_declarator(
        declaration of a non-static data member whose type is neither
        const-qualified nor a reference type." */
     if (s.mutable_ &&
-        (type_table[type.unqualified()].kind == type_kind::function ||
+        (type_table[type.unqualified()].kind == type::Kind::function ||
          type.cv().has(cv_const) ||
-         type_table[type.unqualified()].kind == type_kind::lvalue_reference ||
-         type_table[type.unqualified()].kind == type_kind::rvalue_reference))
+         type_table[type.unqualified()].kind == type::Kind::lvalue_reference ||
+         type_table[type.unqualified()].kind == type::Kind::rvalue_reference))
         return ill_formed_at_token(m.id,
                                    "the mutable specifier shall appear only "
                                    "in the declaration of a non-static data "
@@ -3166,7 +3167,7 @@ analysis_result semantic_analysis::member_declarator(
        of a function or function template": a static data member's is not
        analysed yet */
     if (s.constexpr_ && !is_static &&
-        type_table[type.unqualified()].kind != type_kind::function)
+        type_table[type.unqualified()].kind != type::Kind::function)
         return not_supported_because(declaration, "dcl.constexpr",
                                      "a constexpr non-static data member");
     /* [class.mem]/11: "A member shall not be declared with the extern
@@ -3178,7 +3179,7 @@ analysis_result semantic_analysis::member_declarator(
                                    "class.mem");
     uint32_t name = tokens.identifier(m.id);
     bool is_function =
-        type_table[type.unqualified()].kind == type_kind::function;
+        type_table[type.unqualified()].kind == type::Kind::function;
     /* [dcl.constinit]/1: "applied only to a declaration of a variable with
        static or thread storage duration": of members, a static data
        member */
@@ -3189,7 +3190,7 @@ analysis_result semantic_analysis::member_declarator(
                                    "static or thread storage duration",
                                    "dcl.constinit");
     if (is_function && !s.typedef_ &&
-        type_table[s.type.unqualified()].kind == type_kind::function &&
+        type_table[s.type.unqualified()].kind == type::Kind::function &&
         type == s.type && entity_table[c].instantiation)
         /* [temp.spec]/8: "If a function declaration acquired its function type
            through a dependent type without using the syntactic form of a
@@ -3658,8 +3659,8 @@ analysis_result semantic_analysis::member_declarator(
         /* a copy: size_of_type and define_class_instantiation can grow type_table */
         const struct type record = type_table[type.unqualified()];
         if (entity_table[c].union_ &&
-            (record.kind == type_kind::lvalue_reference ||
-             record.kind == type_kind::rvalue_reference) &&
+            (record.kind == type::Kind::lvalue_reference ||
+             record.kind == type::Kind::rvalue_reference) &&
             !tokens.files.behavior.microsoft_extensions)
             /* [class.union]/4: "If a union contains a non-static data
                member of reference type the program is ill-formed." (a
@@ -3671,12 +3672,12 @@ analysis_result semantic_analysis::member_declarator(
         /* [temp.inst]/2: a member class only declared so far (in-class
            deferred, or an out-of-class member class definition of a class
            template specialization) */
-        if (record.kind == type_kind::class_type) {
+        if (record.kind == type::Kind::class_type) {
             if (!define_deferred_member_class(record.entity, true))
                 complete_member_class(record.entity);
         }
         uint64_t size = size_of_type(type);
-        if (record.kind == type_kind::class_type && !size &&
+        if (record.kind == type::Kind::class_type && !size &&
             entity_table[record.entity].kind == entity_kind::class_type &&
             entity_table[record.entity].instantiation &&
             !entity_table[record.entity].defined &&
@@ -3695,17 +3696,17 @@ analysis_result semantic_analysis::member_declarator(
                 return r2;
             size = size_of_type(type);
         }
-        bool is_reference = record.kind == type_kind::lvalue_reference ||
-                            record.kind == type_kind::rvalue_reference;
+        bool is_reference = record.kind == type::Kind::lvalue_reference ||
+                            record.kind == type::Kind::rvalue_reference;
         if (is_reference)
             /* [expr.sizeof]/2 gives sizeof(T&) as sizeof(T), but the member
                is laid out as a pointer ([abi:class-types]); the referenced
                type may be incomplete ([dcl.ref]/1: "a reference to
                incomplete type") */
             size = pointer_size();
-        bool is_void = record.kind == type_kind::fundamental &&
+        bool is_void = record.kind == type::Kind::fundamental &&
                        record.fundamental == fundamental_type::void_;
-        if (record.kind == type_kind::class_type &&
+        if (record.kind == type::Kind::class_type &&
             entity_table[record.entity].kind != entity_kind::class_type) {
             uint32_t inst = entity_table[record.entity].instantiation.number();
             if (inst && instantiations[instantiation_ref::from_number(inst)]
@@ -3719,9 +3720,9 @@ analysis_result semantic_analysis::member_declarator(
                 declaration, "class.mem",
                 "a data member whose class type is not known as a class");
         }
-        bool no_bytes = record.kind == type_kind::class_type &&
+        bool no_bytes = record.kind == type::Kind::class_type &&
                         entity_table[record.entity].no_bytes;
-        if (record.kind == type_kind::class_type && !size && !no_bytes) {
+        if (record.kind == type::Kind::class_type && !size && !no_bytes) {
             /* [class.mem]/15: "The type of a non-static data member shall
                not be an incomplete type"; clang drops the member and
                goes on with the class complete */
@@ -3748,7 +3749,7 @@ analysis_result semantic_analysis::member_declarator(
            member, and an array of zero elements, their extension
            (declarator_meaning warns of it), take no bytes: glibc's struct
            file_handle) */
-        if (!size && !no_bytes && record.kind != type_kind::array)
+        if (!size && !no_bytes && record.kind != type::Kind::array)
             return not_supported_because(
                 declaration, "class.mem",
                 "a data member of a type with no size");
@@ -3871,8 +3872,8 @@ analysis_result semantic_analysis::member_typedef(entity_index c,
        enumeration) the declaration defines is its name for linkage
        purposes, as at namespace scope (declare) */
     const struct type &record = type_table[type.unqualified()];
-    if (!type.cv() && (record.kind == type_kind::class_type ||
-                       record.kind == type_kind::enumeration)) {
+    if (!type.cv() && (record.kind == type::Kind::class_type ||
+                       record.kind == type::Kind::enumeration)) {
         entity &named = entity_table[record.entity];
         if (!named.name && !named.details().linkage_name &&
             named.enclosing == c && !named.details().lambda) {
@@ -4186,7 +4187,7 @@ analysis_result semantic_analysis::member_redeclaration(
         return not_supported_because(
             declaration, "class.mfct",
             "an out-of-class member definition at block scope");
-    if (type_table[type.unqualified()].kind != type_kind::function)
+    if (type_table[type.unqualified()].kind != type::Kind::function)
         /* (init_declarator analyses a static data member's definition) */
         return not_supported_because(
             declaration, "class.static.data",
@@ -4337,23 +4338,23 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
        [dcl.constexpr]/1: a static constexpr data member of floating-point
        type is implicitly inline and may have an in-class initializer */
     const bool integral_or_enumeration =
-        record.kind == type_kind::enumeration ||
-        (record.kind == type_kind::fundamental && is_integral(type));
+        record.kind == type::Kind::enumeration ||
+        (record.kind == type::Kind::fundamental && is_integral(type));
     const bool constexpr_floating = s.constexpr_ &&
-                                    record.kind == type_kind::fundamental &&
+                                    record.kind == type::Kind::fundamental &&
                                     is_floating(type);
     /* (and of a literal class, array or pointer type: [dcl.constexpr]/10,
        the value the evaluator's as a constexpr variable's) */
     const bool constexpr_class =
-        s.constexpr_ &&
-        (record.kind == type_kind::class_type ||
-         record.kind == type_kind::array || record.kind == type_kind::pointer);
+        s.constexpr_ && (record.kind == type::Kind::class_type ||
+                         record.kind == type::Kind::array ||
+                         record.kind == type::Kind::pointer);
     /* std::nullptr_t, a scalar type ([basic.types]/9) */
     const bool constexpr_null =
         s.constexpr_ && fundamental_of(type) == fundamental_type::std_nullptr_t;
     const bool constexpr_reference =
-        s.constexpr_ && (record.kind == type_kind::lvalue_reference ||
-                         record.kind == type_kind::rvalue_reference);
+        s.constexpr_ && (record.kind == type::Kind::lvalue_reference ||
+                         record.kind == type::Kind::rvalue_reference);
     /* [expr.const]/3: until the initializer is analysed (and if analysis
        has no rules for it) whether a member that may be usable in constant
        expressions is one, and its value, are unknown: a later member's
@@ -4423,7 +4424,7 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
     /* (an array initialized by a string literal is constant as written,
        [dcl.init.string]; the evaluator does not model the literal) */
     bool literal_array =
-        record.kind == type_kind::array && value.node &&
+        record.kind == type::Kind::array && value.node &&
         value.evaluation == constness::constant &&
         semantics[value.node].kind != semantic_kind::initializer_list;
     if (constexpr_reference) {
@@ -4495,9 +4496,9 @@ semantic_analysis::static_member_initializer(SyntaxRef declarator,
                   !r2.c11_thread_local) ||
                  r2.kind == entity_kind::function) &&
                 type_table[r2.type.unqualified()].kind !=
-                    type_kind::lvalue_reference &&
+                    type::Kind::lvalue_reference &&
                 type_table[r2.type.unqualified()].kind !=
-                    type_kind::rvalue_reference)
+                    type::Kind::rvalue_reference)
                 x.set(&entity_details::constant_referent, referent);
         }
     }
@@ -4568,10 +4569,11 @@ analysis_result semantic_analysis::static_member_definition(
     if (e) {
         const struct type &x = type_table[entity_table[e].type.unqualified()];
         const struct type &y = type_table[type.unqualified()];
-        same_type = entity_table[e].type == type ||
-                    (x.kind == type_kind::array && y.kind == type_kind::array &&
-                     x.operand == y.operand && x.bound_known != y.bound_known &&
-                     entity_table[e].type.cv() == type.cv());
+        same_type =
+            entity_table[e].type == type ||
+            (x.kind == type::Kind::array && y.kind == type::Kind::array &&
+             x.operand == y.operand && x.bound_known != y.bound_known &&
+             entity_table[e].type.cv() == type.cv());
     }
     if (!e || entity_table[e].kind != entity_kind::variable ||
         entity_table[e].nonstatic_member || !same_type)
@@ -4582,7 +4584,7 @@ analysis_result semantic_analysis::static_member_definition(
                                    "dcl.meaning");
     /* [temp.expl.spec]/14: not a definition */
     if (specialization_declares_member) {
-        if (type_table[type.unqualified()].kind == type_kind::array &&
+        if (type_table[type.unqualified()].kind == type::Kind::array &&
             type_table[type.unqualified()].bound_known)
             entity_table[e].type = type;
         entity_table.add_declaration(e, declaration);
@@ -4615,7 +4617,7 @@ analysis_result semantic_analysis::static_member_definition(
         entity_table[e].inline_ = true;
         entity_table[e].constexpr_ |= s.constexpr_;
     }
-    if (type_table[type.unqualified()].kind == type_kind::array &&
+    if (type_table[type.unqualified()].kind == type::Kind::array &&
         type_table[type.unqualified()].bound_known)
         entity_table[e].type = type;
     entity_table.add_declaration(e, declaration);
@@ -4707,8 +4709,8 @@ analysis_result semantic_analysis::alignment_specifier(AlignmentSpecifier n,
     if (n[2].is(syntax_kind::type_id)) {
         VTRY_VALUE(t, type_id(n[2]));
         const struct type &record = type_table[t.unqualified()];
-        if (record.kind == type_kind::function ||
-            (record.kind == type_kind::array && !record.bound_known))
+        if (record.kind == type::Kind::function ||
+            (record.kind == type::Kind::array && !record.bound_known))
             return not_supported_because(
                 n, "dcl.align",
                 "alignas of a function type or an array of unknown bound");
@@ -4722,7 +4724,7 @@ analysis_result semantic_analysis::alignment_specifier(AlignmentSpecifier n,
     expression_meaning e;
     VTRY(r, expression(n[2], e));
     /* [expr.const]/8: a class object is contextually implicitly converted */
-    if (type_table[e.type.unqualified()].kind == type_kind::class_type) {
+    if (type_table[e.type.unqualified()].kind == type::Kind::class_type) {
         VTRY_SET(r, switch_class_condition(n, e));
     }
     /* [expr.const]/8: "An integral constant expression is an expression of

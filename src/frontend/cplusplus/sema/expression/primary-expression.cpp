@@ -192,7 +192,7 @@ analysis_result semantic_analysis::parenthesized(SyntaxRef n,
             if (result == analysis_result::well_formed) {
                 if (fundamental_of(val.type) != fundamental_type::void_ &&
                     type_table[val.type.unqualified()].kind !=
-                        type_kind::class_type) {
+                        type::Kind::class_type) {
                     VTRY_SET(result, operand_value(n, val));
                 }
                 m = val;

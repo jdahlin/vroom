@@ -83,7 +83,7 @@ static void unqualified_function_name(semantic_analysis &a, entity_index f,
         common::buffer_string_append(out.get(), "operator ");
         const type &r = a.type_table[a.type_table[x.type.unqualified()]
                                          .operand.unqualified()];
-        if (r.kind == type_kind::fundamental)
+        if (r.kind == type::Kind::fundamental)
             common::buffer_string_append(out.get(),
                                          fundamental_type_name(r.fundamental));
         return;
@@ -172,7 +172,7 @@ static void spell_argument(semantic_analysis &a, entity_index spec, uint32_t i,
     }
     qualified_type t = a.specialization_argument(spec, i, element);
     const type &r = a.type_table[t.unqualified()];
-    if (r.kind == type_kind::fundamental &&
+    if (r.kind == type::Kind::fundamental &&
         r.fundamental == fundamental_type::bool_) {
         if (v)
             append(out, "true");
@@ -183,7 +183,7 @@ static void spell_argument(semantic_analysis &a, entity_index spec, uint32_t i,
     if (negative)
         append(out, "-");
     append_number(out, v);
-    if (r.kind == type_kind::fundamental) {
+    if (r.kind == type::Kind::fundamental) {
         switch (r.fundamental) {
         case fundamental_type::unsigned_int:
             append(out, "U");
@@ -262,7 +262,8 @@ static void spell_class(semantic_analysis &a, entity_index e, owned_buffer &out)
                 continue;
             const entity &n = a.entity_table[p.name];
             const type &r = a.type_table[n.type.unqualified()];
-            if (n.type.cv() || r.kind != type_kind::class_type || r.entity != e)
+            if (n.type.cv() || r.kind != type::Kind::class_type ||
+                r.entity != e)
                 continue;
             type_scope_prefix(a, n.enclosing, p.name, out);
             append_identifier(a, n.name, out);
@@ -309,17 +310,17 @@ static void spell_type(semantic_analysis &a, qualified_type t,
         }
     };
     switch (r.kind) {
-    case type_kind::pointer:
-    case type_kind::lvalue_reference:
-    case type_kind::rvalue_reference: {
+    case type::Kind::pointer:
+    case type::Kind::lvalue_reference:
+    case type::Kind::rvalue_reference: {
         const char *mark = "*";
-        if (r.kind == type_kind::lvalue_reference)
+        if (r.kind == type::Kind::lvalue_reference)
             mark = "&";
-        if (r.kind == type_kind::rvalue_reference)
+        if (r.kind == type::Kind::rvalue_reference)
             mark = "&&";
         const type &to = a.type_table[r.operand.unqualified()];
         bool wrap =
-            to.kind == type_kind::array || to.kind == type_kind::function;
+            to.kind == type::Kind::array || to.kind == type::Kind::function;
         if (wrap)
             append(next, "(");
         append(next, mark);
@@ -332,7 +333,7 @@ static void spell_type(semantic_analysis &a, qualified_type t,
         spell_type(a, r.operand, next, out);
         return;
     }
-    case type_kind::pointer_to_member: {
+    case type::Kind::pointer_to_member: {
         spell_class(a, r.entity, next);
         append(next, "::*");
         if (decl.size())
@@ -340,7 +341,7 @@ static void spell_type(semantic_analysis &a, qualified_type t,
         spell_type(a, r.operand, next, out);
         return;
     }
-    case type_kind::array:
+    case type::Kind::array:
         common::buffer_append(next.get(), decl.data(), decl.size());
         append(next, "[");
         if (r.bound_known)
@@ -348,7 +349,7 @@ static void spell_type(semantic_analysis &a, qualified_type t,
         append(next, "]");
         spell_type(a, r.operand, next, out);
         return;
-    case type_kind::function: {
+    case type::Kind::function: {
         common::buffer_append(next.get(), decl.data(), decl.size());
         append(next, "(");
         checked_span<const qualified_type> p =
@@ -376,25 +377,25 @@ static void spell_type(semantic_analysis &a, qualified_type t,
     if (t.cv().has(cv_volatile))
         append(base, "volatile ");
     switch (r.kind) {
-    case type_kind::fundamental:
+    case type::Kind::fundamental:
         /* [impl.clang] std::nullptr_t, as clang prints decltype(nullptr) */
         if (r.fundamental == fundamental_type::std_nullptr_t)
             append(base, "std::nullptr_t");
         else
             append(base, fundamental_type_name(r.fundamental));
         break;
-    case type_kind::class_type:
-    case type_kind::enumeration:
+    case type::Kind::class_type:
+    case type::Kind::enumeration:
         spell_class(a, r.entity, base);
         break;
-    case type_kind::template_parameter:
+    case type::Kind::template_parameter:
         append_identifier(a, a.entity_table[r.entity].name, base);
         break;
-    case type_kind::pack_expansion:
+    case type::Kind::pack_expansion:
         spell_type(a, r.operand, next, base);
         append(base, "...");
         break;
-    case type_kind::placeholder:
+    case type::Kind::placeholder:
         append(base, "auto");
         break;
     default:
@@ -1062,7 +1063,7 @@ bool semantic_analysis::note_preferred_names(entity_index t, token_index first,
             return false;
         qualified_type named = entity_table[found].type;
         const type &r = type_table[named.unqualified()];
-        if (named.cv() || r.kind != type_kind::class_type ||
+        if (named.cv() || r.kind != type::Kind::class_type ||
             !entity_table[r.entity].instantiation ||
             specialized_template(r.entity) != t)
             return false;

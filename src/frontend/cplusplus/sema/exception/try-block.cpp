@@ -211,7 +211,7 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
         /* [except.handle]/10: "if the exception-declaration does not specify a name, a temporary is
            copy-initialized from the exception object": a class type by value is not analysed */
         if (result == analysis_result::well_formed && !variable &&
-            type_table[caught.unqualified()].kind == type_kind::class_type)
+            type_table[caught.unqualified()].kind == type::Kind::class_type)
             return not_supported_because(
                 n, "except.handle",
                 "an unnamed handler catching a class by value");
@@ -223,7 +223,7 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
                                 "except.handle");
         if (result == analysis_result::well_formed &&
             type_table[caught.unqualified()].kind ==
-                type_kind::rvalue_reference)
+                type::Kind::rvalue_reference)
             result = ill_formed(declaration,
                                 "the exception-declaration shall not denote "
                                 "an rvalue reference type",

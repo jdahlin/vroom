@@ -322,7 +322,7 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
             entity_index e = 0;
             if (named && analysis.type_table[analysis.entity_table[named]
                                                  .type.unqualified()]
-                                 .kind == type_kind::enumeration)
+                                 .kind == type::Kind::enumeration)
                 e = analysis.constraint_member(named, name.token());
             if (e && analysis.entity_table[e].kind == entity_kind::enumerator)
                 return expr_primary_of_enumerator(e);
@@ -737,7 +737,7 @@ bool itanium_mangler::type_argument_of_constraint(entity_index t,
        expression: X <template-param> E */
     if (pe && !analysis.template_template_parameter(pe) &&
         record(analysis.entity_table[pe].type).kind !=
-            type_kind::template_parameter) {
+            type::Kind::template_parameter) {
         enc.write(terminal::X_template_arg_expression);
         if (!template_param_of_constraint(t, pe))
             return false;
@@ -928,7 +928,7 @@ bool itanium_mangler::template_param_of_constraint(entity_index t,
         /* a non-type parameter (its type is the value's, not the
            parameter's): T_ or T <n> _ alone */
         if (record(table[parameter].type).kind !=
-            type_kind::template_parameter) {
+            type::Kind::template_parameter) {
             template_param(table[parameter].value);
             return true;
         }
@@ -946,7 +946,7 @@ bool itanium_mangler::template_param_of_constraint(entity_index t,
     /* (a type parameter is a type, a candidate; a non-type one an
        expression operand, never) */
     bool is_type =
-        record(table[parameter].type).kind == type_kind::template_parameter;
+        record(table[parameter].type).kind == type::Kind::template_parameter;
     if (is_type && substitution(parameter))
         return true;
     uint64_t position = table[parameter].value;

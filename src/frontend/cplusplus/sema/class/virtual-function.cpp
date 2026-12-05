@@ -116,14 +116,14 @@ bool semantic_analysis::covariant_override(type_index base_function,
 {
     const struct type &b = type_table[base_function];
     const struct type &d = type_table[function];
-    if (b.kind != type_kind::function || d.kind != type_kind::function ||
+    if (b.kind != type::Kind::function || d.kind != type::Kind::function ||
         b.parameter_count != d.parameter_count)
         return false;
     const struct type &br = type_table[b.operand.unqualified()];
     const struct type &dr = type_table[d.operand.unqualified()];
-    if (br.kind != dr.kind || (br.kind != type_kind::pointer &&
-                               br.kind != type_kind::lvalue_reference &&
-                               br.kind != type_kind::rvalue_reference))
+    if (br.kind != dr.kind || (br.kind != type::Kind::pointer &&
+                               br.kind != type::Kind::lvalue_reference &&
+                               br.kind != type::Kind::rvalue_reference))
         return false;
     /* the rest of the type is the base function's */
     if (type_table.function(
@@ -137,8 +137,8 @@ bool semantic_analysis::covariant_override(type_index base_function,
         return false;
     const struct type &bt = type_table[bc.unqualified()];
     const struct type &dt = type_table[dc.unqualified()];
-    if (bt.kind != type_kind::class_type || dt.kind != type_kind::class_type ||
-        bt.entity == dt.entity)
+    if (bt.kind != type::Kind::class_type ||
+        dt.kind != type::Kind::class_type || bt.entity == dt.entity)
         return false;
     /* (a class template's specialization still to instantiate is not
        analysed: its errors would be this declaration's) */
@@ -289,14 +289,14 @@ analysis_result semantic_analysis::virtual_member(entity_index c,
             const struct type &gt = type_table[g.type.unqualified()];
             const struct type &et =
                 type_table[entity_table[e].type.unqualified()];
-            if (gt.kind == type_kind::function &&
-                et.kind == type_kind::function && gt.operand != et.operand) {
+            if (gt.kind == type::Kind::function &&
+                et.kind == type::Kind::function && gt.operand != et.operand) {
                 const struct type &br = type_table[gt.operand.unqualified()];
                 const struct type &dr = type_table[et.operand.unqualified()];
-                auto simple = [](type_kind k) {
-                    return k == type_kind::fundamental ||
-                           k == type_kind::enumeration ||
-                           k == type_kind::class_type;
+                auto simple = [](type::Kind k) {
+                    return k == type::Kind::fundamental ||
+                           k == type::Kind::enumeration ||
+                           k == type::Kind::class_type;
                 };
                 /* "both are pointers to classes, both are lvalue
                    references to classes, or both are rvalue references to
@@ -313,15 +313,15 @@ analysis_result semantic_analysis::virtual_member(entity_index c,
                    complete at the point of declaration of D::f or shall be
                    the class type D" */
                 if (br.kind == dr.kind &&
-                    (br.kind == type_kind::pointer ||
-                     br.kind == type_kind::lvalue_reference ||
-                     br.kind == type_kind::rvalue_reference)) {
+                    (br.kind == type::Kind::pointer ||
+                     br.kind == type::Kind::lvalue_reference ||
+                     br.kind == type::Kind::rvalue_reference)) {
                     const struct type &dc =
                         type_table[dr.operand.unqualified()];
                     const struct type &bc =
                         type_table[br.operand.unqualified()];
-                    if (dc.kind == type_kind::class_type &&
-                        bc.kind == type_kind::class_type &&
+                    if (dc.kind == type::Kind::class_type &&
+                        bc.kind == type::Kind::class_type &&
                         dc.entity != bc.entity && dc.entity != c &&
                         !entity_table[dc.entity].defined &&
                         !entity_table[dc.entity].instantiation)
@@ -335,21 +335,21 @@ analysis_result semantic_analysis::virtual_member(entity_index c,
                             "class.virtual");
                 }
             }
-            if (gt.kind == type_kind::function &&
-                et.kind == type_kind::function) {
+            if (gt.kind == type::Kind::function &&
+                et.kind == type::Kind::function) {
                 /* "an unambiguous and accessible direct or indirect base
                    class": a private or protected base on the way to a
                    class of the base function's return type */
                 const struct type &bp = type_table[gt.operand.unqualified()];
                 const struct type &dp = type_table[et.operand.unqualified()];
-                if (bp.kind == dp.kind && bp.kind == type_kind::pointer) {
+                if (bp.kind == dp.kind && bp.kind == type::Kind::pointer) {
                     const struct type &bc =
                         type_table[bp.operand.unqualified()];
                     const struct type &dc =
                         type_table[dp.operand.unqualified()];
                     owned_array<entity_index> steps;
-                    if (bc.kind == type_kind::class_type &&
-                        dc.kind == type_kind::class_type &&
+                    if (bc.kind == type::Kind::class_type &&
+                        dc.kind == type::Kind::class_type &&
                         bc.entity != dc.entity &&
                         single_nonvirtual_path(dc.entity, bc.entity) &&
                         nonvirtual_path(dc.entity, bc.entity, steps))
@@ -929,7 +929,7 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
             const struct type &t = type_table[m.type.unqualified()];
             if (m.kind == entity_kind::variable && !m.nonstatic_member) {
                 qualified_type u = m.type;
-                while (type_table[u.unqualified()].kind == type_kind::array)
+                while (type_table[u.unqualified()].kind == type::Kind::array)
                     u = type_table[u.unqualified()].operand;
                 if (u.unqualified() == self)
                     return not_supported_because(
@@ -939,7 +939,7 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
                 continue;
             }
             if (m.kind != entity_kind::function ||
-                t.kind != type_kind::function)
+                t.kind != type::Kind::function)
                 continue;
             if (t.operand.unqualified() == self)
                 return not_supported_because(

@@ -68,7 +68,7 @@ bool semantic_analysis::decltype_of(const expression_meaning &m, bool named,
         }
         /* a function template-id (g<int>, one of a specialization): the
            type of the function it names, not a reference to it */
-        if (type_table[m.type.unqualified()].kind == type_kind::function &&
+        if (type_table[m.type.unqualified()].kind == type::Kind::function &&
             m.category == value_category::lvalue) {
             type = m.type;
             return true;
@@ -86,9 +86,9 @@ bool semantic_analysis::decltype_of(const expression_meaning &m, bool named,
         return false;
     }
     const struct type record = type_table[m.type.unqualified()];
-    if (record.kind == type_kind::none ||
-        record.kind == type_kind::placeholder ||
-        record.kind == type_kind::dependent)
+    if (record.kind == type::Kind::none ||
+        record.kind == type::Kind::placeholder ||
+        record.kind == type::Kind::dependent)
         return false;
     type_index reference = 0;
     if (m.category == value_category::xvalue)
@@ -636,7 +636,7 @@ void semantic_analysis::collect_written_casts(
                              .entity;
         if (e && entity_table[e].kind == entity_kind::typedef_name &&
             type_table[entity_table[e].type.unqualified()].kind ==
-                type_kind::fundamental) {
+                type::Kind::fundamental) {
             written_binding b;
             SyntaxRef ar = x;
             b.cast = ar.index().index();
@@ -915,7 +915,7 @@ void semantic_analysis::collect_written_bindings(
                 entity_index e =
                     entity_table.make(entity_kind::typedef_name, 0, 0);
                 substituted_pack_type =
-                    type_table.of_entity(type_kind::template_parameter, e);
+                    type_table.of_entity(type::Kind::template_parameter, e);
             }
             packs.append(pack);
             saved.append(entity_table[pack]);
@@ -983,7 +983,7 @@ void semantic_analysis::collect_written_bindings(
             /* (a template parameter's own name is no binding) */
             const struct type &r =
                 type_table[entity_table[e].type.unqualified()];
-            bool own = r.kind == type_kind::template_parameter &&
+            bool own = r.kind == type::Kind::template_parameter &&
                        entity_table[r.entity].name == id &&
                        !entity_table[e].type.cv();
             if (entity_table[e].kind == entity_kind::typedef_name &&
@@ -1152,7 +1152,7 @@ type_index semantic_analysis::dependent_written_type(
     for (const written_binding &b : bindings)
         written_bindings.append(b);
     entity_table[e].type = qualified_type::make(
-        type_table.of_entity(type_kind::dependent, e), cv_none);
+        type_table.of_entity(type::Kind::dependent, e), cv_none);
     dependent_written_types.append(e);
     return entity_table[e].type.unqualified();
 }

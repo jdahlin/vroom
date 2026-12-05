@@ -182,10 +182,10 @@ semantic_analysis::resolve_call(SyntaxRef n,
                 continue;
             qualified_type parameter =
                 type_table.parameters(entity_table[e].type.unqualified())[i];
-            type_kind k = type_table[parameter.unqualified()].kind;
+            type::Kind k = type_table[parameter.unqualified()].kind;
             has_scalar_parameter |=
-                k == type_kind::pointer || k == type_kind::enumeration ||
-                (k == type_kind::fundamental &&
+                k == type::Kind::pointer || k == type::Kind::enumeration ||
+                (k == type::Kind::fundamental &&
                  fundamental_of(parameter) != fundamental_type::void_);
         }
         if (!has_scalar_parameter)

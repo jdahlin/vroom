@@ -102,8 +102,8 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
         s.extern_ || s.declares_enumeration ||
         (s.gnu_flags.without(GnuFlag::default_visibility)) || s.aligned ||
         m.operator_function || m.literal_operator ||
-        type_table[type.unqualified()].kind == type_kind::function ||
-        type_table[type.unqualified()].kind == type_kind::none)
+        type_table[type.unqualified()].kind == type::Kind::function ||
+        type_table[type.unqualified()].kind == type::Kind::none)
         return not_supported_because(n, "temp.pre",
                                      "a variable template declaration with "
                                      "specifiers or a type not handled");

@@ -115,55 +115,49 @@ bool parameter_repeats(const Parameters &parameters, uint32_t i)
     return false;
 }
 
-/* [basic.fundamental], and the ways of [basic.compound]/1 to construct a
-   compound type */
-enum class type_kind : uint8_t {
-    none,
-    fundamental,
-    array,            /* [dcl.array] */
-    function,         /* [dcl.fct] */
-    pointer,          /* [dcl.ptr] */
-    lvalue_reference, /* [dcl.ref] */
-    rvalue_reference,
-    class_type,        /* [class], unions included; the entity says which */
-    enumeration,       /* [dcl.enum] */
-    pointer_to_member, /* [dcl.mptr] */
-    /* [temp.param]/1: a template-parameter's type (a type parameter);
-       made by no analysis yet */
-    template_parameter,
-    /* [temp.dep.type]/9: a type that depends on template parameters
-       without being one */
-    dependent,
-    /* [dcl.spec.auto]/1: auto or decltype(auto) before deduction */
-    placeholder,
-    /* [temp.variadic]/5: a pack expansion whose pattern (operand) names a
-       template parameter pack, the type of a function parameter pack
-       ([dcl.fct]/21) in a template's own declaration */
-    pack_expansion,
-    /* [ext:clang_atomic] _Atomic(T): operand T */
-    atomic,
-    /* [ext:gnu_complex] _Complex T: operand T, a floating-point type */
-    complex,
-    /* [ext:clang_blocks] a block pointer to operand (a function type) */
-    block_pointer,
-    /* [ext:clang_bit_int] _BitInt(N): bound N, or entity the non-type
-       template-parameter N names in a template's own declaration */
-    bit_int,
-    /* [ext:clang_ext_vector_type] a vector of bound elements of type
-       operand, or of the non-type template-parameter entity's value */
-    ext_vector,
-    /* [ext:gnu_vector_size] a GNU vector: bound elements of type operand */
-    vector,
-};
-
-/* a GNU or an extended vector, whose operators work lane by lane */
-inline bool is_vector_kind(type_kind kind)
-{
-    return kind == type_kind::vector || kind == type_kind::ext_vector;
-}
-
 struct type {
-    type_kind kind = type_kind::none;
+    /* [basic.fundamental], and the ways of [basic.compound]/1 to construct a
+       compound type */
+    enum class Kind : uint8_t {
+        none,
+        fundamental,
+        array,            /* [dcl.array] */
+        function,         /* [dcl.fct] */
+        pointer,          /* [dcl.ptr] */
+        lvalue_reference, /* [dcl.ref] */
+        rvalue_reference,
+        class_type,        /* [class], unions included; the entity says which */
+        enumeration,       /* [dcl.enum] */
+        pointer_to_member, /* [dcl.mptr] */
+        /* [temp.param]/1: a template-parameter's type (a type parameter);
+           made by no analysis yet */
+        template_parameter,
+        /* [temp.dep.type]/9: a type that depends on template parameters
+           without being one */
+        dependent,
+        /* [dcl.spec.auto]/1: auto or decltype(auto) before deduction */
+        placeholder,
+        /* [temp.variadic]/5: a pack expansion whose pattern (operand) names a
+           template parameter pack, the type of a function parameter pack
+           ([dcl.fct]/21) in a template's own declaration */
+        pack_expansion,
+        /* [ext:clang_atomic] _Atomic(T): operand T */
+        atomic,
+        /* [ext:gnu_complex] _Complex T: operand T, a floating-point type */
+        complex,
+        /* [ext:clang_blocks] a block pointer to operand (a function type) */
+        block_pointer,
+        /* [ext:clang_bit_int] _BitInt(N): bound N, or entity the non-type
+           template-parameter N names in a template's own declaration */
+        bit_int,
+        /* [ext:clang_ext_vector_type] a vector of bound elements of type
+           operand, or of the non-type template-parameter entity's value */
+        ext_vector,
+        /* [ext:gnu_vector_size] a GNU vector: bound elements of type operand */
+        vector,
+    };
+
+    Kind kind = Kind::none;
     /* kind fundamental: which */
     fundamental_type fundamental = fundamental_type::none;
     /* function: [dcl.fct]/2 "the parameter-declaration-clause terminates
@@ -209,6 +203,12 @@ struct type {
     uint32_t first_parameter = 0, parameter_count = 0;
 };
 
+/* a GNU or an extended vector, whose operators work lane by lane */
+inline bool is_vector_kind(type::Kind kind)
+{
+    return kind == type::Kind::vector || kind == type::Kind::ext_vector;
+}
+
 /*
  * The types of a translation unit.  A type is made once: making it again
  * gives the same index, so two types are the same type exactly when their
@@ -240,7 +240,7 @@ class types
     /* the function type f with the qualifiers of [dcl.fct]/6 */
     type_index function_qualified(type_index f, Qualifiers function_cv,
                                   RefQualifier function_ref);
-    type_index of_entity(type_kind kind, entity_index entity);
+    type_index of_entity(type::Kind kind, entity_index entity);
     type_index pointer_to_member(entity_index class_entity,
                                  qualified_type member);
     type_index dependent_pointer_to_member(type_index class_type,
@@ -252,10 +252,10 @@ class types
     type_index bit_int(uint64_t width, uint32_t parameter, bool is_unsigned);
     type_index vector_of(qualified_type element, uint64_t count);
     /* a vector of the kind of vector, with element and count */
-    type_index vector_like(type_kind vector, qualified_type element,
+    type_index vector_like(type::Kind vector, qualified_type element,
                            uint64_t count)
     {
-        if (vector == type_kind::ext_vector)
+        if (vector == type::Kind::ext_vector)
             return ext_vector_of(element, count, 0);
         return vector_of(element, count);
     }
@@ -322,12 +322,12 @@ enum class entity_kind : uint8_t {
     pack,
     /* not an entity: [temp.res]/3's typename-specifier with a dependent
        nested-name-specifier, typename Q::name, a member of a type not
-       known until instantiation; its type is a type_kind::dependent of
+       known until instantiation; its type is a type::Kind::dependent of
        it, value the qualifier Q (a type_index), name the identifier */
     dependent_member,
     /* not an entity: [ext:clang_type_traits] a clang-type-transformation
        of a dependent type, __remove_cv(T); its type is a
-       type_kind::dependent of it, value the operand (cv << 32 | its
+       type::Kind::dependent of it, value the operand (cv << 32 | its
        type_index), name the keyword's identifier */
     type_transformation,
     /* not an entity: [temp.dep.constexpr] a value-dependent template
@@ -343,7 +343,7 @@ enum class entity_kind : uint8_t {
     /* not an entity: a dependent type in a template's own declaration
        known only by how it is written: [temp.dep.type]/10.3
        decltype(expression) of a type-dependent expression, a builtin
-       template's dependent template-id; its type is a type_kind::dependent
+       template's dependent template-id; its type is a type::Kind::dependent
        of it, value the syntax node, one for nodes of the same tokens
        ([temp.over.link]/5: equivalent expressions).  An instantiation
        analyses it again */
@@ -2633,15 +2633,15 @@ class semantic_analysis
     qualified_type referenced_type(qualified_type t) const
     {
         const struct type &r = type_table[t.unqualified()];
-        if (r.kind == type_kind::lvalue_reference ||
-            r.kind == type_kind::rvalue_reference)
+        if (r.kind == type::Kind::lvalue_reference ||
+            r.kind == type::Kind::rvalue_reference)
             return r.operand;
         return t;
     }
     /* t, or the innermost element type of an array t ([dcl.array]) */
     qualified_type element_type(qualified_type t) const
     {
-        while (type_table[t.unqualified()].kind == type_kind::array)
+        while (type_table[t.unqualified()].kind == type::Kind::array)
             t = type_table[t.unqualified()].operand;
         return t;
     }
@@ -2650,7 +2650,7 @@ class semantic_analysis
     entity_index element_class(qualified_type t) const
     {
         const struct type &r = type_table[element_type(t).unqualified()];
-        if (r.kind != type_kind::class_type)
+        if (r.kind != type::Kind::class_type)
             return 0;
         return r.entity;
     }
@@ -2711,7 +2711,7 @@ class semantic_analysis
     /* whether t, cv-qualified or not, is a class type or a union */
     bool is_class_type(qualified_type t) const
     {
-        return type_table[t.unqualified()].kind == type_kind::class_type;
+        return type_table[t.unqualified()].kind == type::Kind::class_type;
     }
     bool abstract_class(qualified_type t) const;
     /* the keyword node n begins with, none when it begins with a node or
@@ -4177,7 +4177,7 @@ class semantic_analysis
     /* [dcl.ref]/6: the type lvalue (rvalue) reference to type, a reference
        type collapsing; type is not cv void */
     qualified_type reference_to(qualified_type type, bool rvalue);
-    /* the array type array (a record of type_kind::array) is with its
+    /* the array type array (a record of type::Kind::array) is with its
        element type replaced by element (its bound kept) */
     type_index array_with_element(const struct type &array,
                                   qualified_type element);
@@ -7351,7 +7351,7 @@ class semantic_analysis
                              owned_array<bool> &set);
     /* [temp.fct]/1: a function template: its entity (template_entity,
        whose type is the function type with the type parameters' types,
-       type_kind::template_parameter), the name hold_names bound for it,
+       type::Kind::template_parameter), the name hold_names bound for it,
        its template-declaration and function-definition, and its type
        parameters (typedef-names of those types, whose value is their
        position) template_parameter_entities[first_parameter ..

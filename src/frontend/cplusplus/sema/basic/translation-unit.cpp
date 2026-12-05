@@ -20,7 +20,7 @@ namespace cplusplus
 Qualifiers cv_of(const types &table, qualified_type t)
 {
     const type &record = table[t.unqualified()];
-    if (record.kind == type_kind::array)
+    if (record.kind == type::Kind::array)
         return cv_of(table, record.operand);
     return t.cv();
 }
@@ -34,7 +34,7 @@ bool differ_in_major_bound(const types &table, qualified_type a,
 {
     const type &x = table[a.unqualified()];
     const type &y = table[b.unqualified()];
-    return x.kind == type_kind::array && y.kind == type_kind::array &&
+    return x.kind == type::Kind::array && y.kind == type::Kind::array &&
            x.operand == y.operand && x.bound_known != y.bound_known;
 }
 } // namespace
@@ -114,8 +114,8 @@ bool semantic_analysis::argument_unit_local(const template_argument &a) const
         if (a.template_entity || !a.value)
             return false;
         if (type_table[a.type.unqualified()].kind !=
-                type_kind::pointer_to_member &&
-            type_table[a.type.unqualified()].kind != type_kind::class_type &&
+                type::Kind::pointer_to_member &&
+            type_table[a.type.unqualified()].kind != type::Kind::class_type &&
             !address_parameter_type(a.type))
             return false;
         {
@@ -269,8 +269,8 @@ bool semantic_analysis::type_without_external_linkage(qualified_type t,
     UnitLocalQuery query(*this);
     const struct type &record = type_table[t.unqualified()];
     switch (record.kind) {
-    case type_kind::class_type:
-    case type_kind::enumeration: {
+    case type::Kind::class_type:
+    case type::Kind::enumeration: {
         const entity &x = entity_table[record.entity];
         if (x.kind != entity_kind::class_type &&
             x.kind != entity_kind::enumeration)
@@ -299,14 +299,14 @@ bool semantic_analysis::type_without_external_linkage(qualified_type t,
            asked them already */
         return false;
     }
-    case type_kind::pointer:
-    case type_kind::array:
-    case type_kind::lvalue_reference:
-    case type_kind::rvalue_reference:
-    case type_kind::block_pointer:
+    case type::Kind::pointer:
+    case type::Kind::array:
+    case type::Kind::lvalue_reference:
+    case type::Kind::rvalue_reference:
+    case type::Kind::block_pointer:
         return type_without_external_linkage(record.operand, visible,
                                              arguments);
-    case type_kind::function: {
+    case type::Kind::function: {
         checked_span<const qualified_type> parameters =
             type_table.parameters(t.unqualified());
         for (uint32_t i = 0; i < record.parameter_count; i++)
@@ -317,7 +317,7 @@ bool semantic_analysis::type_without_external_linkage(qualified_type t,
         return type_without_external_linkage(record.operand, visible,
                                              arguments);
     }
-    case type_kind::pointer_to_member:
+    case type::Kind::pointer_to_member:
         return type_without_external_linkage(entity_table[record.entity].type,
                                              visible, arguments) ||
                type_without_external_linkage(record.operand, visible,
@@ -361,7 +361,7 @@ bool semantic_analysis::const_default_constructible(entity_index c) const
         if (required &&
             type_table[type_table.parameters(of.unqualified())[required - 1]
                            .unqualified()]
-                    .kind == type_kind::pack_expansion)
+                    .kind == type::Kind::pack_expansion)
             required--;
         if (required <= f.default_arguments)
             return true;
@@ -379,7 +379,7 @@ bool semantic_analysis::const_default_constructible(entity_index c) const
             continue;
         entity_index member = member_index;
         const struct type &own = type_table[m.type.unqualified()];
-        if (!x.union_ && own.kind == type_kind::class_type &&
+        if (!x.union_ && own.kind == type::Kind::class_type &&
             entity_table[own.entity].details().anonymous_object == member &&
             entity_table[own.entity].union_) {
             /* (7.6): an anonymous union member has an initialized member */
@@ -388,9 +388,9 @@ bool semantic_analysis::const_default_constructible(entity_index c) const
             return false;
         }
         qualified_type t = m.type;
-        while (type_table[t.unqualified()].kind == type_kind::array)
+        while (type_table[t.unqualified()].kind == type::Kind::array)
             t = type_table[t.unqualified()].operand;
-        if (type_table[t.unqualified()].kind != type_kind::class_type ||
+        if (type_table[t.unqualified()].kind != type::Kind::class_type ||
             !const_default_constructible(type_table[t.unqualified()].entity))
             return false;
     }
@@ -718,7 +718,7 @@ analysis_result semantic_analysis::declare(
            conflict ([basic.scope.declarative]/4) */
         if (kind == entity_kind::typedef_name && !qualified &&
             entity_table[prior].enclosing == scope &&
-            type_table[type.unqualified()].kind == type_kind::fundamental)
+            type_table[type.unqualified()].kind == type::Kind::fundamental)
             return ill_formed_at_token(
                 id,
                 "a typedef-name can be redeclared only to refer to the type "
@@ -764,13 +764,13 @@ analysis_result semantic_analysis::declare(
        bound is taken to be the same as in that earlier declaration" */
     if (prior && kind == entity_kind::variable &&
         entity_table[prior].kind == kind &&
-        type_table[type.unqualified()].kind == type_kind::array &&
+        type_table[type.unqualified()].kind == type::Kind::array &&
         !type_table[type.unqualified()].bound_known &&
         differ_in_major_bound(type_table, entity_table[prior].type, type))
         type = entity_table[prior].type;
     const struct type record = type_table[type.unqualified()];
-    bool is_reference = record.kind == type_kind::lvalue_reference ||
-                        record.kind == type_kind::rvalue_reference;
+    bool is_reference = record.kind == type::Kind::lvalue_reference ||
+                        record.kind == type::Kind::rvalue_reference;
     if (kind == entity_kind::variable) {
         /* [basic.def]/2: a declaration is a definition unless "it
            contains the extern specifier ... and neither an initializer nor
@@ -798,13 +798,13 @@ analysis_result semantic_analysis::declare(
                                        "the declaration contains an explicit "
                                        "extern specifier",
                                        "dcl.ref");
-        bool is_void = record.kind == type_kind::fundamental &&
+        bool is_void = record.kind == type::Kind::fundamental &&
                        record.fundamental == fundamental_type::void_;
         /* [basic.def]/5: "In the definition of an object, the type of that
            object shall not be an incomplete type" */
         if (definition && !initialized &&
             (is_void ||
-             (record.kind == type_kind::array && !record.bound_known)))
+             (record.kind == type::Kind::array && !record.bound_known)))
             return ill_formed_at_token(id,
                                        "in the definition of an object, the "
                                        "type of that object shall not be an "
@@ -830,7 +830,7 @@ analysis_result semantic_analysis::declare(
                                        "abstract class type",
                                        "basic.def");
         }
-        if (record.kind == type_kind::class_type) {
+        if (record.kind == type::Kind::class_type) {
             require_complete(record.entity);
             if (definition && !entity_table[record.entity].details().size &&
                 entity_table[record.entity].instantiation &&
@@ -889,9 +889,9 @@ analysis_result semantic_analysis::declare(
            const-default-constructible class type or array thereof." */
         bool user_default = false;
         qualified_type element = type;
-        while (type_table[element.unqualified()].kind == type_kind::array)
+        while (type_table[element.unqualified()].kind == type::Kind::array)
             element = type_table[element.unqualified()].operand;
-        if (type_table[element.unqualified()].kind == type_kind::class_type)
+        if (type_table[element.unqualified()].kind == type::Kind::class_type)
             user_default = const_default_constructible(
                 type_table[element.unqualified()].entity);
         if (definition && !initialized && !user_default &&
@@ -915,8 +915,8 @@ analysis_result semantic_analysis::declare(
        another type (googletest's `typedef T T1;` in UniversalPrint<T> for
        an unnamed enumeration of LLVM's ELF.h) */
     if (kind == entity_kind::typedef_name && !type.cv() && s.declares_class &&
-        (record.kind == type_kind::class_type ||
-         record.kind == type_kind::enumeration)) {
+        (record.kind == type::Kind::class_type ||
+         record.kind == type::Kind::enumeration)) {
         entity &c = entity_table[record.entity];
         if (!c.name && !c.details().linkage_name) {
             c.set(&entity_details::linkage_name, name);
@@ -1122,10 +1122,10 @@ analysis_result semantic_analysis::declare(
                    type to compare */
                 const struct type &was = type_table[e.type.unqualified()];
                 const struct type &now = type_table[type.unqualified()];
-                if ((was.kind == type_kind::class_type &&
+                if ((was.kind == type::Kind::class_type &&
                      entity_table[was.entity].kind !=
                          entity_kind::class_type) ||
-                    (now.kind == type_kind::class_type &&
+                    (now.kind == type::Kind::class_type &&
                      entity_table[now.entity].kind != entity_kind::class_type))
                     return not_supported_because(
                         declaration, "temp.inst",
@@ -1133,8 +1133,8 @@ analysis_result semantic_analysis::declare(
                         "specialization");
                 /* decltype of a name no rules hold has a dependent type
                    of its own, which compares with nothing */
-                if (was.kind == type_kind::dependent ||
-                    now.kind == type_kind::dependent)
+                if (was.kind == type::Kind::dependent ||
+                    now.kind == type::Kind::dependent)
                     return not_supported_because(
                         declaration, "dcl.typedef",
                         "a typedef redeclared with a dependent type");
@@ -1256,7 +1256,7 @@ analysis_result semantic_analysis::declare(
         if (definition)
             e.defined = true;
         /* the bound a later declaration gives an array */
-        if (type_table[type.unqualified()].kind == type_kind::array &&
+        if (type_table[type.unqualified()].kind == type::Kind::array &&
             type_table[type.unqualified()].bound_known)
             e.type = type;
         entity_table.add_declaration(prior, declaration);
@@ -1505,12 +1505,12 @@ analysis_result semantic_analysis::declare_in_block_with_linkage(
             "a constexpr or cv-qualified block declaration with linkage");
     if (kind == entity_kind::variable) {
         const struct type &record = type_table[type.unqualified()];
-        if (record.kind == type_kind::class_type &&
+        if (record.kind == type::Kind::class_type &&
             entity_table[record.entity].kind != entity_kind::class_type)
             return not_supported_because(
                 declaration, "class.pre",
                 "a block extern variable of an unanalysed class");
-        if (record.kind == type_kind::fundamental &&
+        if (record.kind == type::Kind::fundamental &&
             record.fundamental == fundamental_type::void_)
             return not_supported_because(
                 declaration, "basic.types",
@@ -1799,8 +1799,8 @@ analysis_result semantic_analysis::declare_local(
             kind == entity_kind::typedef_name) {
             if (!(e.type == type) &&
                 (type_table[e.type.unqualified()].kind ==
-                     type_kind::dependent ||
-                 type_table[type.unqualified()].kind == type_kind::dependent))
+                     type::Kind::dependent ||
+                 type_table[type.unqualified()].kind == type::Kind::dependent))
                 return not_supported_because(
                     declaration, "dcl.typedef",
                     "a local typedef redeclared with a dependent type");

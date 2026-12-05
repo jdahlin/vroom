@@ -193,7 +193,7 @@ int semantic_analysis::compare_standard_conversions(
         for (;;) {
             const struct type &xt = type_table[x.unqualified()];
             const struct type &yt = type_table[y.unqualified()];
-            if (xt.kind != type_kind::array || yt.kind != type_kind::array ||
+            if (xt.kind != type::Kind::array || yt.kind != type::Kind::array ||
                 xt.bound_known != yt.bound_known || xt.bound != yt.bound)
                 break;
             x = xt.operand;
