@@ -6789,6 +6789,11 @@ class semantic_analysis
     /* the element array[array_index] of the array glvalue array (of
        elements of type element), an lvalue or (category) an xvalue, in
        the body of an array_loop */
+    /* an array of arrays' elements as one sequence ([dcl.array]/6): the
+       count of the innermost elements and their type; false for no array
+       or one of unknown or zero bound */
+    bool flattened_array(qualified_type type, uint64_t &count,
+                         qualified_type &element) const;
     expression_meaning array_element_at_index(token_index at, uint32_t array,
                                               qualified_type element,
                                               value_category category);

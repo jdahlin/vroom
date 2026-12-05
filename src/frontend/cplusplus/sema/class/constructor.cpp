@@ -3059,6 +3059,21 @@ semantic_analysis::array_element_at_index(token_index at, uint32_t array,
     return result;
 }
 
+bool semantic_analysis::flattened_array(qualified_type type, uint64_t &count,
+                                        qualified_type &element) const
+{
+    count = 1;
+    element = type;
+    while (type_table[element.unqualified()].kind == type_kind::array) {
+        const struct type &r = type_table[element.unqualified()];
+        if (!r.bound_known || !r.bound)
+            return false;
+        count *= r.bound;
+        element = r.operand;
+    }
+    return element != type;
+}
+
 uint32_t semantic_analysis::array_loop_statement(token_index at, uint64_t count,
                                                  bool reverse, uint32_t body)
 {
@@ -4419,15 +4434,11 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
         VTRY_SET(r, subobject(at, e, object));
         qualified_type type = entity_table[e].type;
         const struct type &record = type_table[type.unqualified()];
-        if (record.kind == type_kind::array && record.bound_known &&
-            record.bound > 0 &&
-            type_table[record.operand.unqualified()].kind ==
-                type_kind::class_type &&
-            !copies_bytes(type_table[record.operand.unqualified()].entity)) {
-            /* (read before the pointer types add types, which may move
-               record) */
-            uint64_t bound = record.bound;
-            qualified_type et = record.operand;
+        uint64_t elements = 0;
+        qualified_type et;
+        if (flattened_array(type, elements, et) &&
+            type_table[et.unqualified()].kind == type_kind::class_type &&
+            !copies_bytes(type_table[et.unqualified()].entity)) {
             qualified_type from_et = qualified_type::make(
                 et.unqualified(), et.cv() | from.type.cv());
             /* [class.copy.ctor]/14: "if the member is an array, each
@@ -4456,7 +4467,8 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
             else
                 element = statement_node(semantic_kind::expression_statement,
                                          at, element);
-            statements.append(array_loop_statement(at, bound, false, element));
+            statements.append(
+                array_loop_statement(at, elements, false, element));
             continue;
         }
         if (record.kind == type_kind::class_type &&
