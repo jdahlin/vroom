@@ -1118,7 +1118,7 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
                                                 tokens.identifier(var_name));
             if (mv && entity_table[mv].kind == entity::Kind::variable &&
                 entity_table[mv].details().explicitly_instantiated ==
-                    instantiation_kind::specialization)
+                    entity_details::InstantiationKind::specialization)
                 return analysis_result::well_formed;
         }
     }
@@ -1137,7 +1137,7 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
                 !entity_table[mf].details().next_overload &&
                 entity_table[mf].defined &&
                 entity_table[mf].details().explicitly_instantiated ==
-                    instantiation_kind::specialization)
+                    entity_details::InstantiationKind::specialization)
                 return analysis_result::well_formed;
         }
     }
@@ -1234,7 +1234,7 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
         bool defer_unneeded =
             (recorded || special) && x.specialization &&
             entity_table[x.specialization].details().explicitly_instantiated !=
-                instantiation_kind::definition;
+                entity_details::InstantiationKind::definition;
         skip_unneeded_member_body = defer_unneeded;
         skipped_member_body = 0;
         r = function_definition(o.definition);
@@ -1516,10 +1516,11 @@ semantic_analysis::record_template_member(const template_member_definition &m)
            instantiates nothing: its members wait for use, or for the
            explicit instantiation definition, as an implicit
            specialization's (their classes may be incomplete here) */
-        instantiation_kind explicit_kind =
+        entity_details::InstantiationKind explicit_kind =
             entity_table[y.specialization].details().explicitly_instantiated;
-        if (special || explicit_kind == instantiation_kind::definition ||
-            explicit_kind == instantiation_kind::specialization)
+        if (special ||
+            explicit_kind == entity_details::InstantiationKind::definition ||
+            explicit_kind == entity_details::InstantiationKind::specialization)
             one = define_template_member(member, k - 1, false);
         else
             one = defer_or_define_member(member, k - 1, false);

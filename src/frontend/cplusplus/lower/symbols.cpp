@@ -54,12 +54,14 @@ void c_lowering::symbol_linkage(entity_index e, int &storage,
        every translation unit that odr-uses it: emitted where referenced,
        weak so that the copies link as one, in a COMDAT group
        ([abi:vague-inline]) */
-    instantiation_kind explicit_ = analysis.explicitly_instantiated(e);
-    if (explicit_ == instantiation_kind::definition)
+    entity_details::InstantiationKind explicit_ =
+        analysis.explicitly_instantiated(e);
+    if (explicit_ == entity_details::InstantiationKind::definition)
         /* [temp.explicit]/10's explicit instantiation definition: emitted
            whether used or not, weak (clang's weak_odr) */
         flags |= cc::AST_SYMBOL_FLAG_WEAK | cc::AST_SYMBOL_FLAG_COMDAT;
-    else if (x.inline_ && explicit_ != instantiation_kind::declaration &&
+    else if (x.inline_ &&
+             explicit_ != entity_details::InstantiationKind::declaration &&
              !x.gnu_flags.has(GnuFlag::inline_definition))
         /* (an inline gnu_inline function is not emitted at all: a plain
            global symbol, C's GNU extern inline, gnu_attributes) */
@@ -232,7 +234,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
                     at);
     if (x.member_body_deferred && !declaring_symbols &&
         analysis.explicitly_instantiated(e) !=
-            instantiation_kind::declaration) {
+            entity_details::InstantiationKind::declaration) {
         fail("a template member whose definition was not instantiated", at);
         owned_buffer why;
         common::buffer_string_append(why.get(),
@@ -572,7 +574,8 @@ static bool instantiation_visibility_decides(const semantic_analysis &a,
     const entity &x = a.entity_table[k];
     if (x.kind != entity::Kind::class_type)
         return false;
-    if (x.details().explicitly_instantiated == instantiation_kind::none &&
+    if (x.details().explicitly_instantiated ==
+            entity_details::InstantiationKind::none &&
         !a.is_explicit_specialization(k))
         return false;
     return flag_visibility(x.gnu_flags) >= 0 ||
@@ -606,7 +609,8 @@ void c_lowering::symbol_visibility(entity_index e, uint32_t s)
        template's, which instantiating the definition merges back in */
     if (x.gnu_flags.has(GnuFlag::default_visibility) &&
         x.gnu_flags.has(GnuFlag::hidden_visibility) &&
-        x.details().explicitly_instantiated != instantiation_kind::none)
+        x.details().explicitly_instantiated !=
+            entity_details::InstantiationKind::none)
         v = stv_default;
     bool decided = v >= 0;
     if (!decided) {
@@ -620,12 +624,12 @@ void c_lowering::symbol_visibility(entity_index e, uint32_t s)
            template's or the instantiation's) keeps it, inline or not */
         /* (a member template's specialization is not the class's to
            instantiate, [temp.explicit]/10: x.instantiation) */
-        bool explicit_class =
-            member && !x.implicit && !x.instantiation &&
-            analysis.entity_table[x.enclosing]
-                    .details()
-                    .explicitly_instantiated != instantiation_kind::none &&
-            attributed_visibility(x.enclosing, true) >= 0;
+        bool explicit_class = member && !x.implicit && !x.instantiation &&
+                              analysis.entity_table[x.enclosing]
+                                      .details()
+                                      .explicitly_instantiated !=
+                                  entity_details::InstantiationKind::none &&
+                              attributed_visibility(x.enclosing, true) >= 0;
         /* [impl.clang]: not an inline gnu_inline function (glibc's
            <ctype.h> at -O): its symbol is the external definition's */
         bool gnu_inline = x.gnu_flags.has(GnuFlag::inline_definition);

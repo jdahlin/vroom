@@ -347,7 +347,7 @@ bool semantic_analysis::member_class_specialization(SyntaxRef n,
     /* [temp.explicit]/10: not a member an explicit instantiation of the
        enclosing specialization instantiates */
     entity_table[member].set(&entity_details::explicitly_instantiated,
-                             instantiation_kind::specialization);
+                             entity_details::InstantiationKind::specialization);
     if (!defines) {
         result = analysis_result::well_formed;
         return true;

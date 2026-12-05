@@ -152,7 +152,7 @@ bool semantic_analysis::virtual_table_needed(entity_index c) const
     /* [temp.explicit]/10 [impl.clang]: an explicit instantiation definition
        of the class emits the table whatever its constructors do */
     if (entity_table[c].details().explicitly_instantiated ==
-        instantiation_kind::definition)
+        entity_details::InstantiationKind::definition)
         return true;
     for (entity_index k : constructors_of(c)) {
         const entity &x = entity_table[k];
