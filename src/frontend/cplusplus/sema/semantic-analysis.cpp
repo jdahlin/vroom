@@ -360,6 +360,15 @@ bool semantic_analysis::in_system_header(token_index at) const
                                                diagnostics.location_base);
 }
 
+bool semantic_analysis::in_main_file(token_index at) const
+{
+    if (!diagnostics.files)
+        return true;
+    const source_files::entry *file = diagnostics.files->find(
+        tokens.location(at) + diagnostics.location_base);
+    return !file || file->main;
+}
+
 bool semantic_analysis::parsed_completely(SyntaxRef n) const
 {
     /* the nodes under n, without recursion: a tree is as deep as its

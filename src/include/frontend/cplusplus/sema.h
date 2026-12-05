@@ -3017,6 +3017,8 @@ class semantic_analysis
        the warning (or nothing) */
     /* whether token at comes from a system header (# 1 "f" 3, -isystem) */
     bool in_system_header(token_index at) const;
+    /* whether the token is in the main source file (not a header) */
+    bool in_main_file(token_index at) const;
     analysis_result recoverable_extension_used(diagnostic_id id,
                                                token_index at);
     /* [intro.compliance]: a violation clang diagnoses and recovers from,
@@ -7362,6 +7364,8 @@ class semantic_analysis
            children are its decl-specifier-seq and declarator */
         SyntaxRef declarator = 0;
         uint32_t first_parameter = 0, parameter_count = 0;
+        /* the declaration's template parameters (index + 1, 0: none) when
+           the definition renamed them ([temp.local]/1) */
         uint32_t declarator_first_parameter = 0;
         /* a member template defined outside a class template whose
            template-head renames the class's parameters: the first of
