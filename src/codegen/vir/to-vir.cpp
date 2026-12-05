@@ -17,15 +17,15 @@ static uint32_t virbuild_to_vir_value(codegen_context *e, uint32_t v)
         V->failure_reason = VIRBUILD_FAILURE(use_before_definition);
         return 0;
     }
-    if (q->insn.op == vir::VIR_OP_SLOTADDR) {
+    if (q->insn.op == vir::Op::Slotaddr) {
         virbuild_preir_slot *s = &V->slots[q->insn.a];
 
         if (s->final_slot == VIRBUILD_BLOCK_NONE)
             s->final_slot = vir::slot_add(&V->f, s->size, s->align,
                                           s->exposed ? 0 : 0, s->off);
-        return V->value_map[v] = vir::constant_add(
-                   &V->f, vir::VIR_OP_SLOTADDR, vir::Type::Ptr, s->final_slot,
-                   q->insn.b, q->insn.c);
+        return V->value_map[v] =
+                   vir::constant_add(&V->f, vir::Op::Slotaddr, vir::Type::Ptr,
+                                     s->final_slot, q->insn.b, q->insn.c);
     }
     return V->value_map[v] = vir::constant_add(&V->f, q->insn.op, q->insn.type,
                                                q->insn.a, q->insn.b, q->insn.c);
@@ -41,19 +41,19 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
     virbuild_context *V = e->vir_builder;
     vir::Function *f = &V->f;
     vir::Insn in = V->insns[i].insn;
-    const vir::OpcodeInfo *oi = &vir::opcode_table[in.op];
+    const vir::OpcodeInfo *oi = &vir::opcode_info(in.op);
     uint32_t w[3] = {in.a, in.b, in.c};
 
     for (int k = 0; k < 3; k++)
         if (virbuild_operand_kind_is_value(oi->operand_kinds[k]) &&
-            !(in.op == vir::VIR_OP_BRIF && k > 0))
+            !(in.op == vir::Op::Brif && k > 0))
             w[k] = virbuild_to_vir_value(e, w[k]);
     switch (in.op) {
-    case vir::VIR_OP_CALL:
-    case vir::VIR_OP_INVOKE: {
+    case vir::Op::Call:
+    case vir::Op::Invoke: {
         uint32_t n = V->extra[in.c], o, successors = 0;
 
-        if (in.op == vir::VIR_OP_INVOKE)
+        if (in.op == vir::Op::Invoke)
             successors = 2;
         w[1] =
             vir::extra_add(f, &V->extra[in.b],
@@ -68,13 +68,12 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
         w[2] = o;
         break;
     }
-    case vir::
-        VIR_OP_LANDINGPAD: /* flags, clause count, clauses (no symbols from the builder yet) */
+    case vir::Op::
+        Landingpad: /* flags, clause count, clauses (no symbols from the builder yet) */
         w[0] = vir::extra_add(f, &V->extra[in.a], 2 + V->extra[in.a + 1]);
         break;
-    case vir::VIR_OP_ASM:
-    case vir::
-        VIR_OP_ASMGOTO: { /* (preir.h: the descriptors and values joined) */
+    case vir::Op::Asm:
+    case vir::Op::Asmgoto: { /* (preir.h: the descriptors and values joined) */
         uint32_t no = V->extra[in.b], ni = V->extra[in.b + 1];
         uint32_t o = vir::extra_add(f, &V->extra[in.b], 2 + no);
 
@@ -88,7 +87,7 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
         vir::extra_add(f, &V->extra[in.b + 2 + no + ni], 2);
         w[1] = o;
         w[2] = 0;
-        if (in.op == vir::VIR_OP_ASMGOTO) { /* n, the fallthrough, the labels */
+        if (in.op == vir::Op::Asmgoto) { /* n, the fallthrough, the labels */
             uint32_t s = in.c + 1 + ni, n = V->extra[s];
 
             w[2] = vir::extra_add(f, &n, 1);
@@ -101,7 +100,7 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
         }
         break;
     }
-    case vir::VIR_OP_RET: {
+    case vir::Op::Ret: {
         uint32_t n = V->extra[in.c],
                  o = vir::extra_add(f, &V->extra[in.c], 1 + n);
 
@@ -111,7 +110,7 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
         w[2] = o;
         break;
     }
-    case vir::VIR_OP_BR: {
+    case vir::Op::Br: {
         uint32_t t = in.a, n = 0, j = 0, o = 0;
 
         while (j < V->blocks[t].predecessor_count &&
@@ -136,11 +135,11 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
         }
         break;
     }
-    case vir::VIR_OP_BRIF:
+    case vir::Op::Brif:
         w[1] = virbuild_to_vir_block(V, in.b),
         w[2] = virbuild_to_vir_block(V, in.c);
         break;
-    case vir::VIR_OP_IBR: {
+    case vir::Op::Ibr: {
         uint32_t n = V->extra[in.c];
         w[2] = vir::extra_add(f, &V->extra[in.c], n + 1);
         for (uint32_t k = 0; k < n; k++)
@@ -148,7 +147,7 @@ VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
                 virbuild_to_vir_block(V, V->extra[in.c + 1 + k]);
         break;
     }
-    case vir::VIR_OP_SWITCH: {
+    case vir::Op::Switch: {
         uint32_t n = V->extra[in.c],
                  st = vir::switch_stride(V->insns[in.a].insn.type),
                  o = vir::extra_add(f, &V->extra[in.c], 1 + n * st);

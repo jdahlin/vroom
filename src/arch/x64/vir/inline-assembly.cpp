@@ -48,11 +48,11 @@ void x64_vir_asm_operand_set(x64_vir_context *L, X64AsmOperand *o, uint32_t d,
         const vir::Insn *k = &f->insns[v];
 
         o->kind = X64_ASM_OPERAND_IMMEDIATE;
-        if (k->op == vir::VIR_OP_SYMADDR) {
+        if (k->op == vir::Op::Symaddr) {
             o->value.kind = CODEGEN_VALUE_ADDRESS;
             o->value.reference = k->a;
             o->value.integer = static_cast<i128>(x64_vir_constant_bits(k));
-        } else if (k->op == vir::VIR_OP_ICONST) {
+        } else if (k->op == vir::Op::Iconst) {
             o->value = codegen_value_constant(x64_vir_constant_bits(k));
         } else {
             x64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
@@ -146,7 +146,7 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
     uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];
     X64AsmOperand *op = VALLOCA(X64AsmOperand, nops + 1);
     uint32_t *labels = VALLOCA(uint32_t, a->nlabel + 1);
-    bool go = in->op == vir::VIR_OP_ASMGOTO;
+    bool go = in->op == vir::Op::Asmgoto;
     uint8_t slot_outputs[VIR_REGISTER_CONSTRAINT_MAX],
         slot_registers[VIR_REGISTER_CONSTRAINT_MAX];
     uint32_t nslot = 0;

@@ -300,7 +300,7 @@ VPRIV bool codegen_symbol_needs_got(
 VPRIV int x64_memory_base_register(codegen_context *e, const codegen_lvalue *l,
                                    uint32_t *ref);
 VPRIV bool x64_target_has_no_simd(codegen_context *e);
-/* VIR's x86 operation (VIR_OP_X86): the code naming an instruction */
+/* VIR's x86 operation (Op::X86): the code naming an instruction */
 enum {
     X64_X86_TABLE = 1 << 12,     /* bits 0-11: a row of the builtin table */
     X64_X86_IMMEDIATE = 1 << 13, /* bits 16-23: the immediate */

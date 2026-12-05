@@ -57,28 +57,29 @@ VPRIV bool virbuild_addresses_clone(codegen_context *e)
         uint32_t b = V->block_order[i], prev = 0, q, next;
 
         for (q = V->blocks[b].first_insn; q; prev = q, q = next) {
-            uint32_t op = V->insns[q].insn.op, p, base, off, clone;
+            vir::Op op = V->insns[q].insn.op;
+            uint32_t p, base, off, clone;
             int64_t k;
 
             next = V->insns[q].next;
-            if ((op != vir::VIR_OP_LOAD && op != vir::VIR_OP_STORE) ||
+            if ((op != vir::Op::Load && op != vir::Op::Store) ||
                 virbuild_value_resolve(V, q) != q ||
                 virbuild_promote_store_is_dead(V, q))
                 continue;
             p = virbuild_value_resolve(V, V->insns[q].insn.a);
             if (p >= ncnt - 1 || cnt[p] < 2 ||
-                V->insns[p].insn.op != vir::VIR_OP_PTRADD ||
+                V->insns[p].insn.op != vir::Op::Ptradd ||
                 V->insns[p].block == VIRBUILD_BLOCK_NONE)
                 continue;
             base = virbuild_value_resolve(V, V->insns[p].insn.a);
             off = virbuild_value_resolve(V, V->insns[p].insn.b);
-            if (V->insns[base].insn.op == vir::VIR_OP_SLOTADDR ||
+            if (V->insns[base].insn.op == vir::Op::Slotaddr ||
                 !virbuild_value_integer_constant(V, off, &k) ||
                 k != static_cast<int32_t>(k))
                 continue;
-            clone = virbuild_preir_insn_add(
-                e, vir::VIR_OP_PTRADD, vir::Type::Ptr, V->insns[p].insn.flags,
-                base, off, 0, b);
+            clone = virbuild_preir_insn_add(e, vir::Op::Ptradd, vir::Type::Ptr,
+                                            V->insns[p].insn.flags, base, off,
+                                            0, b);
             V->insns[clone].next = q;
             if (prev)
                 V->insns[prev].next = clone;
@@ -97,7 +98,7 @@ VPRIV bool virbuild_addresses_clone(codegen_context *e)
         for (q = V->blocks[b].first_insn; q; q = next) {
             next = V->insns[q].next;
             if (q < ncnt - 1 && cnt[q] >= 2 && left[q] == 0 &&
-                V->insns[q].insn.op == vir::VIR_OP_PTRADD) {
+                V->insns[q].insn.op == vir::Op::Ptradd) {
                 if (prev)
                     V->insns[prev].next = next;
                 else

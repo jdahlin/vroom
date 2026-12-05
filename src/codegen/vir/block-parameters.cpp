@@ -67,7 +67,7 @@ VPRIV bool virbuild_parameters_trivial_remove(codegen_context *e)
                 uint32_t o =
                     virbuild_value_resolve(V, V->extra[V->insns[p].insn.b + j]);
 
-                if (o == p || V->insns[o].insn.op != vir::VIR_OP_BPARAM)
+                if (o == p || V->insns[o].insn.op != vir::Op::Bparam)
                     continue;
                 user[++ne] = p; /* edges count from 1: 0 ends a list */
                 if (tail[o])
@@ -97,7 +97,7 @@ VPRIV bool virbuild_parameters_trivial_remove(codegen_context *e)
 		 * other than same move to same's list (removed readers would make it grow along
 		 * a nest of loops, each level rescanning the levels inside it) */
         bool keep =
-            same && same < np && V->insns[same].insn.op == vir::VIR_OP_BPARAM;
+            same && same < np && V->insns[same].insn.op == vir::Op::Bparam;
         uint32_t kh = 0, kt = 0;
 
         for (uint32_t d = head[p], dn; d; d = dn) {
@@ -139,7 +139,7 @@ static void virbuild_parameter_live_mark(virbuild_context *V, uint32_t *stk,
                                          uint32_t *n, uint32_t v)
 {
     v = virbuild_value_resolve(V, v);
-    if (V->insns[v].insn.op == vir::VIR_OP_BPARAM &&
+    if (V->insns[v].insn.op == vir::Op::Bparam &&
         V->insns[v].block != VIRBUILD_BLOCK_NONE && !V->value_map[v]) {
         V->value_map[v] = 1;
         stk[(*n)++] = v;
@@ -173,14 +173,14 @@ VPRIV void virbuild_parameters_dead_remove(codegen_context *e)
             if (!x)
                 break;
             in = &V->insns[x].insn;
-            oi = &vir::opcode_table[in->op];
-            if (virbuild_value_resolve(V, x) == x && in->op != vir::VIR_OP_BR) {
+            oi = &vir::opcode_info(in->op);
+            if (virbuild_value_resolve(V, x) == x && in->op != vir::Op::Br) {
                 for (int k = 0; k < 3; k++)
                     if (virbuild_operand_kind_is_value(oi->operand_kinds[k]) &&
-                        !(in->op == vir::VIR_OP_BRIF && k > 0))
+                        !(in->op == vir::Op::Brif && k > 0))
                         virbuild_parameter_live_mark(V, stk, &n, (&in->a)[k]);
-                if (vir::op_is_call(in->op) || in->op == vir::VIR_OP_RET ||
-                    in->op == vir::VIR_OP_ASM || in->op == vir::VIR_OP_ASMGOTO)
+                if (vir::op_is_call(in->op) || in->op == vir::Op::Ret ||
+                    in->op == vir::Op::Asm || in->op == vir::Op::Asmgoto)
                     for (uint32_t k = 0; k < V->extra[in->c]; k++)
                         virbuild_parameter_live_mark(V, stk, &n,
                                                      V->extra[in->c + 1 + k]);

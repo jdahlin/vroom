@@ -28,13 +28,13 @@ static bool virbuild_expression_is_same(virbuild_context *V, uint32_t a,
     --*budget;
     vir::Insn x = V->insns[a].insn, y = V->insns[b].insn;
     if (x.op != y.op || x.type != y.type || x.flags != y.flags ||
-        !(vir::opcode_table[x.op].effects & vir::VIR_EFFECT_P) ||
-        x.op == vir::VIR_OP_BPARAM || x.op == vir::VIR_OP_PARAM)
+        !(vir::opcode_info(x.op).effects & vir::VIR_EFFECT_P) ||
+        x.op == vir::Op::Bparam || x.op == vir::Op::Param)
         return false;
     uint32_t u[3] = {x.a, x.b, x.c}, v[3] = {y.a, y.b, y.c};
     for (int k = 0; k < 3; k++) {
         if (virbuild_operand_kind_is_value(
-                vir::opcode_table[x.op].operand_kinds[k])) {
+                vir::opcode_info(x.op).operand_kinds[k])) {
             if (!virbuild_expression_is_same(V, u[k], v[k], budget))
                 return false;
         } else if (u[k] != v[k])
@@ -61,12 +61,12 @@ static void virbuild_arm_values_reuse(virbuild_context *V, uint32_t a,
             continue;
         vir::Insn in = V->insns[q].insn;
         bool load =
-            in.op == vir::VIR_OP_LOAD && !(in.flags & vir::VIR_INSN_FLAG_VOL);
-        if ((vir::opcode_table[in.op].effects &
+            in.op == vir::Op::Load && !(in.flags & vir::VIR_INSN_FLAG_VOL);
+        if ((vir::opcode_info(in.op).effects &
              (vir::VIR_EFFECT_W | vir::VIR_EFFECT_C | vir::VIR_EFFECT_A)) ||
-            (in.op == vir::VIR_OP_LOAD && (in.flags & vir::VIR_INSN_FLAG_VOL)))
+            (in.op == vir::Op::Load && (in.flags & vir::VIR_INSN_FLAG_VOL)))
             changed = true;
-        if (!(vir::opcode_table[in.op].effects & vir::VIR_EFFECT_P) &&
+        if (!(vir::opcode_info(in.op).effects & vir::VIR_EFFECT_P) &&
             (!load || changed))
             continue;
         uint32_t found = 0;
@@ -74,14 +74,14 @@ static void virbuild_arm_values_reuse(virbuild_context *V, uint32_t a,
             if (virbuild_value_resolve(V, p) != p)
                 continue;
             vir::Insn x = V->insns[p].insn;
-            if (load && ((vir::opcode_table[x.op].effects &
-                          (vir::VIR_EFFECT_W | vir::VIR_EFFECT_C |
-                           vir::VIR_EFFECT_A)) ||
-                         (x.op == vir::VIR_OP_LOAD &&
-                          (x.flags & vir::VIR_INSN_FLAG_VOL))))
+            if (load &&
+                ((vir::opcode_info(x.op).effects &
+                  (vir::VIR_EFFECT_W | vir::VIR_EFFECT_C |
+                   vir::VIR_EFFECT_A)) ||
+                 (x.op == vir::Op::Load && (x.flags & vir::VIR_INSN_FLAG_VOL))))
                 found = 0;
             uint32_t budget = 128;
-            if (load ? x.op == vir::VIR_OP_LOAD && x.type == in.type &&
+            if (load ? x.op == vir::Op::Load && x.type == in.type &&
                            x.flags == in.flags && x.b == in.b &&
                            virbuild_expression_is_same(V, in.a, x.a, &budget)
                      : virbuild_expression_is_same(V, q, p, &budget))
@@ -98,28 +98,26 @@ VPRIV bool virbuild_arm_is_hoistable(virbuild_context *V, uint32_t a,
     const virbuild_preir_block *k = &V->blocks[a];
 
     if (a == b || !k->terminator ||
-        V->insns[k->terminator].insn.op != vir::VIR_OP_BR ||
+        V->insns[k->terminator].insn.op != vir::Op::Br ||
         k->predecessor_count != 1 || V->predecessors[k->predecessor_first] != b)
         return false;
     for (uint32_t p = k->first_parameter; p; p = V->insns[p].next)
         if (V->forward[p] == p)
             return false;
     for (uint32_t q = k->first_insn; q; q = V->insns[q].next) {
-        uint32_t op = V->insns[q].insn.op;
+        vir::Op op = V->insns[q].insn.op;
 
         if (virbuild_value_resolve(V, q) != q ||
             virbuild_promote_store_is_dead(V, q) ||
-            (op == vir::VIR_OP_MEMSET &&
+            (op == vir::Op::Memset &&
              (V->insns[q].insn.flags & VIRBUILD_MEMSET_LIFETIME_FLAG)))
             continue;
         /* cheap and without effects: computed whichever way the branch went (at most 2) */
-        if ((op != vir::VIR_OP_ADD && op != vir::VIR_OP_SUB &&
-             op != vir::VIR_OP_AND && op != vir::VIR_OP_OR &&
-             op != vir::VIR_OP_XOR && op != vir::VIR_OP_SHL &&
-             op != vir::VIR_OP_LSHR && op != vir::VIR_OP_ASHR &&
-             op != vir::VIR_OP_EXT && op != vir::VIR_OP_TRUNC &&
-             op != vir::VIR_OP_I2P && op != vir::VIR_OP_P2I &&
-             op != vir::VIR_OP_PTRADD) ||
+        if ((op != vir::Op::Add && op != vir::Op::Sub && op != vir::Op::And &&
+             op != vir::Op::Or && op != vir::Op::Xor && op != vir::Op::Shl &&
+             op != vir::Op::Lshr && op != vir::Op::Ashr && op != vir::Op::Ext &&
+             op != vir::Op::Trunc && op != vir::Op::I2p && op != vir::Op::P2i &&
+             op != vir::Op::Ptradd) ||
             virbuild_value_resolve(V, V->insns[q].insn.a) == cond ||
             virbuild_value_resolve(V, V->insns[q].insn.b) == cond || ++*n > 2)
             return false; /* (resolved: virbuild_arm_values_reuse may have made an operand cond, and the hoist puts the arm before cond) */
@@ -144,16 +142,16 @@ static void virbuild_arm_hoist(virbuild_context *V, uint32_t a, uint32_t b,
         last = cond;
         while (
             nm + 2 <= 16 &&
-            (V->insns[v].insn.op == vir::VIR_OP_AND ||
-             V->insns[v].insn.op == vir::VIR_OP_OR) &&
+            (V->insns[v].insn.op == vir::Op::And ||
+             V->insns[v].insn.op == vir::Op::Or) &&
             V->insns[v].insn.type == vir::Type::I32 && V->insns[v].block == b &&
             V->insns[virbuild_value_resolve(V, V->insns[v].insn.b)].insn.op ==
-                vir::VIR_OP_ICMP) {
+                vir::Op::Icmp) {
             m[nm++] = v,
             m[nm++] = virbuild_value_resolve(V, V->insns[v].insn.b);
             v = virbuild_value_resolve(V, V->insns[v].insn.a);
         }
-        if (nm && V->insns[v].insn.op == vir::VIR_OP_ICMP &&
+        if (nm && V->insns[v].insn.op == vir::Op::Icmp &&
             V->insns[v].block == b) {
             uint32_t q, left = nm + 1;
 
@@ -186,7 +184,7 @@ static void virbuild_arm_hoist(virbuild_context *V, uint32_t a, uint32_t b,
         nx = V->insns[q].next;
         if (virbuild_value_resolve(V, q) != q ||
             virbuild_promote_store_is_dead(V, q) ||
-            V->insns[q].insn.op == vir::VIR_OP_MEMSET)
+            V->insns[q].insn.op == vir::Op::Memset)
             continue;
         V->insns[q].block = b;
         V->insns[q].next = last;
@@ -213,7 +211,7 @@ VPRIV bool virbuild_if_convert(codegen_context *e)
         uint32_t sels[8], tv[8], fv[8];
         bool badsel = false;
 
-        if (!t || V->insns[t].insn.op != vir::VIR_OP_BRIF)
+        if (!t || V->insns[t].insn.op != vir::Op::Brif)
             continue;
         T = V->insns[t].insn.b, F = V->insns[t].insn.c;
         if (T == F)
@@ -271,8 +269,8 @@ VPRIV bool virbuild_if_convert(codegen_context *e)
             bool all = true;
 
             for (uint32_t k = 0; k < nsel; k++)
-                all &= V->insns[tv[k]].insn.op == vir::VIR_OP_BPARAM ||
-                       V->insns[fv[k]].insn.op == vir::VIR_OP_BPARAM;
+                all &= V->insns[tv[k]].insn.op == vir::Op::Bparam ||
+                       V->insns[fv[k]].insn.op == vir::Op::Bparam;
             badsel = all;
         }
         if (badsel)
@@ -305,12 +303,12 @@ VPRIV bool virbuild_if_convert(codegen_context *e)
                     continue;
                 }
                 s = virbuild_block_insn_append(
-                    e, b, vir::VIR_OP_ICMP, vir::Type::I32,
+                    e, b, vir::Op::Icmp, vir::Type::I32,
                     static_cast<uint32_t>(yes != 0), cond,
                     virbuild_constant_integer(e, vir::Type::I32, 0), 0);
             } else {
-                s = virbuild_block_insn_append(e, b, vir::VIR_OP_SELECT, type,
-                                               0, cond, tv[k], fv[k]);
+                s = virbuild_block_insn_append(e, b, vir::Op::Select, type, 0,
+                                               cond, tv[k], fv[k]);
             }
             V->insns[s].location = V->insns[t].location;
             V->extra[V->insns[sels[k]].insn.b + it] = s;
@@ -329,7 +327,7 @@ VPRIV bool virbuild_if_convert(codegen_context *e)
                 V->predecessors[V->blocks[J].predecessor_first + k + 1];
         V->blocks[J].predecessor_count--;
         V->insns[t].insn =
-            VCC_LITERAL(vir::Insn, vir::VIR_OP_BR, vir::Type::Void, 0, J, 0, 0);
+            VCC_LITERAL(vir::Insn, vir::Op::Br, vir::Type::Void, 0, J, 0, 0);
         if (et)
             V->blocks[T].is_reachable = 0;
         if (ef)

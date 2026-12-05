@@ -36,7 +36,7 @@ VPRIV void virbuild_slot_uses_compute(codegen_context *e)
         V->slots[s].used = 0, V->slots[s].final_slot = VIRBUILD_BLOCK_NONE;
     for (auto entry : V->block_order_range())
         for (uint32_t q = V->blocks[entry].first_insn; q; q = V->insns[q].next)
-            if (V->insns[q].insn.op == vir::VIR_OP_LOAD &&
+            if (V->insns[q].insn.op == vir::Op::Load &&
                 V->insns[q].slot_plus_one)
                 V->slots[V->insns[q].slot_plus_one - 1].used = 1;
 }
@@ -101,9 +101,9 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
             f->blocks[f->block_count - 1].flags |= vir::VIR_BLOCK_FLAG_LPAD;
         }
         for (uint32_t p = V->blocks[b].first_parameter; p; p = V->insns[p].next)
-            if (V->forward[p] == p && !(V->value_map[p] = vir::insn_add(
-                                            f, vir::VIR_OP_BPARAM,
-                                            V->insns[p].insn.type, 0, 0, 0, 0)))
+            if (V->forward[p] == p &&
+                !(V->value_map[p] = vir::insn_add(
+                      f, vir::Op::Bparam, V->insns[p].insn.type, 0, 0, 0, 0)))
                 return false;
         for (uint32_t q = V->blocks[b].first_insn; q; q = V->insns[q].next) {
             virbuild_preir_insn *x = &V->insns[q];
@@ -111,9 +111,9 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
             if (virbuild_value_resolve(V, q) != q)
                 continue;
             if (virbuild_promote_store_is_dead(V, q) ||
-                (x->insn.op == vir::VIR_OP_MEMSET &&
+                (x->insn.op == vir::Op::Memset &&
                  (x->insn.flags & VIRBUILD_MEMSET_LIFETIME_FLAG)) ||
-                (x->insn.op == vir::VIR_OP_STORE && x->slot_plus_one &&
+                (x->insn.op == vir::Op::Store && x->slot_plus_one &&
                  !(x->insn.flags & vir::VIR_INSN_FLAG_VOL) &&
                  !V->slots[x->slot_plus_one - 1].exposed &&
                  !V->slots[x->slot_plus_one - 1].is_pinned &&

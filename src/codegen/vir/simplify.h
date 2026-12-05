@@ -16,9 +16,11 @@
  * nothing uses any more goes at the end. */
 
 struct virbuild_value_entry {
-    uint32_t opcode;
+    vir::Op opcode;
     vir::Type type;
     uint32_t flags, a, b, c, generation, value;
+    bool
+        far_load; /* virbuild_far_load_find's key for the bytes at an address */
 }; /* (key) -> value */
 
 struct virbuild_simplify_state {
@@ -79,7 +81,7 @@ VPRIV uint32_t virbuild_simplify_undefined_value(codegen_context *e,
 VPRIV bool virbuild_insn_simplify(codegen_context *e,
                                   virbuild_simplify_state *S, uint32_t q,
                                   uint32_t *r);
-VPRIV bool virbuild_opcode_is_commutative(uint32_t op);
+VPRIV bool virbuild_opcode_is_commutative(vir::Op op);
 
 /* value-numbering.c */
 VPRIV virbuild_value_entry *

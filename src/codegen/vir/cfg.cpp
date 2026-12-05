@@ -15,17 +15,17 @@ VPRIV uint32_t virbuild_block_successor_count(virbuild_context *V, uint32_t b)
     if (!t)
         return 0;
     switch (V->insns[t].insn.op) {
-    case vir::VIR_OP_BR:
+    case vir::Op::Br:
         return 1;
-    case vir::VIR_OP_BRIF:
+    case vir::Op::Brif:
         return 2;
-    case vir::VIR_OP_IBR:
+    case vir::Op::Ibr:
         return V->extra[V->insns[t].insn.c];
-    case vir::VIR_OP_SWITCH:
+    case vir::Op::Switch:
         return 1 + V->extra[V->insns[t].insn.c];
-    case vir::VIR_OP_INVOKE:
+    case vir::Op::Invoke:
         return 2;
-    case vir::VIR_OP_ASMGOTO: { /* (preir.h: after the values) */
+    case vir::Op::Asmgoto: { /* (preir.h: after the values) */
         uint32_t c = V->insns[t].insn.c;
 
         return V->extra[c + 1 + V->extra[c]];
@@ -41,21 +41,21 @@ VPRIV uint32_t *virbuild_block_successor_pointer(virbuild_context *V,
     vir::Insn *in = &V->insns[V->blocks[b].terminator].insn;
 
     switch (in->op) {
-    case vir::VIR_OP_IBR:
+    case vir::Op::Ibr:
         return &V->extra[in->c + 1 + k];
-    case vir::VIR_OP_ASMGOTO:
+    case vir::Op::Asmgoto:
         return &V->extra[in->c + 2 + V->extra[in->c] + k];
-    case vir::VIR_OP_BR:
+    case vir::Op::Br:
         return &in->a;
-    case vir::VIR_OP_BRIF: {
+    case vir::Op::Brif: {
         if (k) {
             return &in->c;
         } else {
             return &in->b;
         }
     }
-    case vir::
-        VIR_OP_INVOKE: /* the normal block, the unwind block: after the values */
+    case vir::Op::
+        Invoke: /* the normal block, the unwind block: after the values */
         return &V->extra[in->c + 1 + V->extra[in->c] + k];
     default: {
         uint32_t st = vir::switch_stride(V->insns[in->a].insn.type);
@@ -81,8 +81,8 @@ VPRIV void virbuild_empty_blocks_thread(codegen_context *e)
             continue;
         /* (an invoke's normal block has it as its only predecessor; its unwind block is a pad) */
         if (V->blocks[b].terminator &&
-            (V->insns[V->blocks[b].terminator].insn.op == vir::VIR_OP_INVOKE ||
-             V->insns[V->blocks[b].terminator].insn.op == vir::VIR_OP_ASMGOTO))
+            (V->insns[V->blocks[b].terminator].insn.op == vir::Op::Invoke ||
+             V->insns[V->blocks[b].terminator].insn.op == vir::Op::Asmgoto))
             continue;
         for (uint32_t k = 0; k < n; k++) {
             uint32_t *t = virbuild_block_successor_pointer(V, b, k);
@@ -92,7 +92,7 @@ VPRIV void virbuild_empty_blocks_thread(codegen_context *e)
 
                 if (*t == 0 || q->first_insn || q->first_parameter ||
                     q->has_definition || !q->terminator ||
-                    V->insns[q->terminator].insn.op != vir::VIR_OP_BR ||
+                    V->insns[q->terminator].insn.op != vir::Op::Br ||
                     V->insns[q->terminator].insn.a == *t)
                     break;
                 *t = V->insns[q->terminator].insn.a;
@@ -127,7 +127,7 @@ VPRIV void virbuild_block_order_compute(codegen_context *e)
                the `proj`s of its result follow it (SPEC-vir.md 8.8; the
                allocator's 15.1 precondition) and the call falls through */
             uint32_t j = k;
-            if (V->insns[V->blocks[b].terminator].insn.op == vir::VIR_OP_INVOKE)
+            if (V->insns[V->blocks[b].terminator].insn.op == vir::Op::Invoke)
                 j = count - 1 - k;
             uint32_t t = *virbuild_block_successor_pointer(V, b, j);
 
@@ -284,7 +284,7 @@ VPRIV void virbuild_critical_edges_split(codegen_context *e)
         uint32_t b = V->block_order[i],
                  ns = virbuild_block_successor_count(V, b);
 
-        if (V->insns[V->blocks[b].terminator].insn.op == vir::VIR_OP_BR)
+        if (V->insns[V->blocks[b].terminator].insn.op == vir::Op::Br)
             continue;
         for (uint32_t k = 0; k < ns; k++) {
             uint32_t t = *virbuild_block_successor_pointer(V, b, k), live = 0,
@@ -300,8 +300,7 @@ VPRIV void virbuild_critical_edges_split(codegen_context *e)
                passes, and the `proj`s of the invoke's result stay right
                after it (no edge block between them; the allocator's 15.1
                precondition) */
-            if (V->insns[V->blocks[b].terminator].insn.op ==
-                    vir::VIR_OP_INVOKE &&
+            if (V->insns[V->blocks[b].terminator].insn.op == vir::Op::Invoke &&
                 !V->blocks[t].is_landing_pad &&
                 V->blocks[t].predecessor_count == 1) {
                 for (uint32_t p = V->blocks[t].first_parameter; p;
@@ -313,8 +312,7 @@ VPRIV void virbuild_critical_edges_split(codegen_context *e)
             }
             /* (an invoke's targets take no parameters, 8.8: a landing pad
                cannot take them, and values reach it through slots) */
-            if (V->insns[V->blocks[b].terminator].insn.op ==
-                    vir::VIR_OP_INVOKE &&
+            if (V->insns[V->blocks[b].terminator].insn.op == vir::Op::Invoke &&
                 V->blocks[t].is_landing_pad) {
                 snprintf(V->failure_detail, sizeof V->failure_detail,
                          "a landing pad takes parameters");
@@ -325,7 +323,7 @@ VPRIV void virbuild_critical_edges_split(codegen_context *e)
                 if (V->predecessors[V->blocks[t].predecessor_first + j] == b) {
                     eb = virbuild_block_new(e);
                     V->blocks[eb].terminator = virbuild_preir_insn_add(
-                        e, vir::VIR_OP_BR, vir::Type::Void, 0, t, 0, 0, eb);
+                        e, vir::Op::Br, vir::Type::Void, 0, t, 0, 0, eb);
                     V->blocks[eb].is_reachable = 1;
                     VIRBUILD_ARRAY_GROW(V->predecessors, V->predecessor_count,
                                         V->predecessor_capacity, 1);
@@ -350,7 +348,7 @@ VPRIV void virbuild_critical_edges_split(codegen_context *e)
                         V->predecessors[V->blocks[q].predecessor_first] == b &&
                         !V->blocks[q].first_insn &&
                         V->insns[V->blocks[q].terminator].insn.op ==
-                            vir::VIR_OP_BR &&
+                            vir::Op::Br &&
                         V->insns[V->blocks[q].terminator].insn.a == t)
                         eb = q;
                 }
@@ -429,14 +427,14 @@ VPRIV bool virbuild_straight_blocks_join(codegen_context *e)
 
     /* a label's address names a block */
     for (const auto &insn : common::vspan(V->insns, V->insn_count))
-        if (insn.insn.op == vir::VIR_OP_LABELADDR)
+        if (insn.insn.op == vir::Op::Labeladdr)
             return false;
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i];
         virbuild_preir_block *k = &V->blocks[b];
 
         while (k->is_reachable && k->terminator &&
-               V->insns[k->terminator].insn.op == vir::VIR_OP_BR) {
+               V->insns[k->terminator].insn.op == vir::Op::Br) {
             uint32_t t = V->insns[k->terminator].insn.a;
 
             if (!virbuild_block_can_join(V, b, t))

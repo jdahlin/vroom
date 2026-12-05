@@ -23,28 +23,27 @@ static void virbuild_record_copy_replace(codegen_context *e, uint32_t b,
     vir::Insn copy = V->insns[q].insn;
     uint32_t next = V->insns[q].next, last = q;
     V->insns[q].insn =
-        VCC_LITERAL(vir::Insn, vir::VIR_OP_MEMSET, vir::Type::Void, 0, copy.a,
+        VCC_LITERAL(vir::Insn, vir::Op::Memset, vir::Type::Void, 0, copy.a,
                     V->insns[init->zero].insn.b, copy.c);
     for (auto entry : common::vspan(init->fields, init->count)) {
         vir::Insn store = V->insns[entry].insn;
         uint32_t off = V->insns[store.a].insn.b, addr = copy.a;
         vir::Insn dst = V->insns[copy.a].insn;
-        if (off && dst.op == vir::VIR_OP_SLOTADDR) {
+        if (off && dst.op == vir::Op::Slotaddr) {
             uint64_t base = static_cast<uint64_t>(dst.c) << 32 | dst.b;
             addr = virbuild_slot_address(e, dst.a,
                                          static_cast<int64_t>(base + off));
         } else if (off) {
             uint32_t displacement =
                 virbuild_constant_integer(e, vir::Type::I64, off);
-            addr =
-                virbuild_preir_insn_add(e, vir::VIR_OP_PTRADD, vir::Type::Ptr,
-                                        0, addr, displacement, 0, b);
+            addr = virbuild_preir_insn_add(e, vir::Op::Ptradd, vir::Type::Ptr,
+                                           0, addr, displacement, 0, b);
             V->insns[last].next = addr;
             last = addr;
         }
         /* Only the width transfers. The destination can be unaligned. */
         uint32_t field = virbuild_preir_insn_add(
-            e, vir::VIR_OP_STORE, vir::Type::Void,
+            e, vir::Op::Store, vir::Type::Void,
             VIR_INSN_FLAG_WIDTH_LOG2(store.flags), addr, store.b, 0, b);
         V->insns[last].next = field;
         last = field;
@@ -66,7 +65,7 @@ static bool virbuild_record_word_forward(codegen_context *e, uint32_t q,
     if (load.type != vir::Type::I64 ||
         VIR_INSN_FLAG_WIDTH_LOG2(load.flags) != 3 ||
         (load.flags & vir::VIR_INSN_FLAG_VOL) ||
-        address.op != vir::VIR_OP_SLOTADDR || address.a != slot || address.c ||
+        address.op != vir::Op::Slotaddr || address.a != slot || address.c ||
         static_cast<int64_t>(address.b) + 8 > size)
         return false;
     uint32_t field = 0, width = 0;
@@ -88,14 +87,13 @@ static bool virbuild_record_word_forward(codegen_context *e, uint32_t q,
     }
     vir::Type type = V->insns[field].insn.type;
     if (width == 3 && type == vir::Type::Ptr)
-        V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_P2I,
-                                       vir::Type::I64, 0, field, 0, 0);
+        V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::Op::P2i, vir::Type::I64,
+                                       0, field, 0, 0);
     else if (width == 3 && type == vir::Type::I64)
         V->forward[q] = field;
     else if (width < 3 && (type == vir::Type::I32 || type == vir::Type::I64))
-        V->insns[q].insn =
-            VCC_LITERAL(vir::Insn, vir::VIR_OP_EXT, vir::Type::I64,
-                        (uint16_t)(width), field, 0, 0);
+        V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::Op::Ext, vir::Type::I64,
+                                       (uint16_t)(width), field, 0, 0);
     else
         return false;
     return true;
@@ -123,21 +121,21 @@ static virbuild_copy_slot *virbuild_slot_operand_counts(codegen_context *e)
             virbuild_promote_store_is_dead(V, q))
             continue;
         vir::Insn *in = &V->insns[q].insn;
-        if (in->op == vir::VIR_OP_CALL &&
+        if (in->op == vir::Op::Call &&
             virbuild_call_returns_twice(
                 e, &V->insns[virbuild_value_resolve(V, in->a)].insn))
             returns_twice = true;
         VIRBUILD_FOR_EACH_OPERAND(V, q, operand, {
             const vir::Insn *value =
                 &V->insns[virbuild_value_resolve(V, *operand)].insn;
-            if (value->op == vir::VIR_OP_SLOTADDR) {
+            if (value->op == vir::Op::Slotaddr) {
                 virbuild_copy_slot *slot = &uses[value->a];
                 slot->count++;
-                if (!(operand == &in->a && (in->op == vir::VIR_OP_LOAD ||
-                                            in->op == vir::VIR_OP_STORE ||
-                                            in->op == vir::VIR_OP_MEMCPY ||
-                                            in->op == vir::VIR_OP_MEMSET)) &&
-                    !(operand == &in->b && in->op == vir::VIR_OP_MEMCPY))
+                if (!(operand == &in->a &&
+                      (in->op == vir::Op::Load || in->op == vir::Op::Store ||
+                       in->op == vir::Op::Memcpy ||
+                       in->op == vir::Op::Memset)) &&
+                    !(operand == &in->b && in->op == vir::Op::Memcpy))
                     slot->escaped = true;
             }
         });
@@ -156,9 +154,9 @@ static bool virbuild_record_call_forward(codegen_context *e, uint32_t call_id,
     virbuild_context *V = e->vir_builder;
     vir::Insn copy = V->insns[copy_id].insn, call = V->insns[call_id].insn;
     vir::Insn dst = V->insns[copy.a].insn, src = V->insns[copy.b].insn;
-    bool returning = dst.op == vir::VIR_OP_PARAM && dst.a == VIR_GROUP_RESULT;
-    if ((!returning && (dst.op != vir::VIR_OP_SLOTADDR || dst.b || dst.c)) ||
-        src.op != vir::VIR_OP_SLOTADDR || src.b || src.c ||
+    bool returning = dst.op == vir::Op::Param && dst.a == VIR_GROUP_RESULT;
+    if ((!returning && (dst.op != vir::Op::Slotaddr || dst.b || dst.c)) ||
+        src.op != vir::Op::Slotaddr || src.b || src.c ||
         VIR_GROUP_KIND(V->extra[call.b + 1]) != vir::VIR_GROUP_SRET ||
         virbuild_value_resolve(V, V->extra[call.c + 1]) != copy.b)
         return false;
@@ -186,7 +184,7 @@ static bool virbuild_record_call_forward(codegen_context *e, uint32_t call_id,
         (*slot_uses)[dst.a].escaped = true; /* now passed to a call */
     V->extra[call.c + 1] = copy.a;
     V->insns[copy_id].insn =
-        VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP, vir::Type::Void, 0, 0, 0, 0);
+        VCC_LITERAL(vir::Insn, vir::Op::Nop, vir::Type::Void, 0, 0, 0, 0);
     return true;
 }
 
@@ -210,7 +208,7 @@ static const vir::Insn *virbuild_retarget_address(virbuild_context *V,
 {
     const vir::Insn *a = &V->insns[virbuild_value_resolve(V, operand)].insn;
 
-    if (a->op != vir::VIR_OP_SLOTADDR)
+    if (a->op != vir::Op::Slotaddr)
         return nullptr;
     return a;
 }
@@ -233,9 +231,9 @@ static bool virbuild_retarget_points_in(virbuild_context *V,
     if (r->to != VIRBUILD_BLOCK_NONE) {
         *offset =
             static_cast<int64_t>(static_cast<uint64_t>(in->c) << 32 | in->b);
-        return in->op == vir::VIR_OP_SLOTADDR && in->a == r->to;
+        return in->op == vir::Op::Slotaddr && in->a == r->to;
     }
-    while (in->op == vir::VIR_OP_PTRADD) {
+    while (in->op == vir::Op::Ptradd) {
         int64_t k;
 
         if (!virbuild_value_integer_constant(V, in->b, &k))
@@ -243,7 +241,7 @@ static bool virbuild_retarget_points_in(virbuild_context *V,
         *offset += k;
         in = &V->insns[virbuild_value_resolve(V, in->a)].insn;
     }
-    return in->op == vir::VIR_OP_PARAM && in->a == VIR_GROUP_RESULT;
+    return in->op == vir::Op::Param && in->a == VIR_GROUP_RESULT;
 }
 
 /* whether instruction q, with an operand pointing at offset in D's object,
@@ -258,12 +256,11 @@ static bool virbuild_retarget_beside(virbuild_context *V,
 
     if (!address)
         return false;
-    if (in->op ==
-        vir::VIR_OP_PTRADD) /* (its uses are checked where they are) */
+    if (in->op == vir::Op::Ptradd) /* (its uses are checked where they are) */
         return virbuild_value_integer_constant(V, in->b, &k);
-    if (in->op == vir::VIR_OP_LOAD || in->op == vir::VIR_OP_STORE)
+    if (in->op == vir::Op::Load || in->op == vir::Op::Store)
         size = virbuild_access_bytes(V, in);
-    else if ((in->op != vir::VIR_OP_MEMCPY && in->op != vir::VIR_OP_MEMSET) ||
+    else if ((in->op != vir::Op::Memcpy && in->op != vir::Op::Memset) ||
              !virbuild_value_integer_constant(V, in->c, &size))
         return false;
     return offset + size <= static_cast<int64_t>(r->base) ||
@@ -301,27 +298,24 @@ static bool virbuild_retarget_allowed(virbuild_context *V,
             const vir::Insn *at = virbuild_retarget_address(V, *operand);
             int64_t offset = 0;
             bool address = operand == &in->a ||
-                           (in->op == vir::VIR_OP_MEMCPY && operand == &in->b);
+                           (in->op == vir::Op::Memcpy && operand == &in->b);
 
             if (at && at->a == r->slot) {
                 uses = true;
                 (*references)++;
                 /* $S's lifetime starting: no bytes (it goes with $S) */
-                if (operand == &in->a && in->op == vir::VIR_OP_MEMSET &&
+                if (operand == &in->a && in->op == vir::Op::Memset &&
                     in->flags == VIRBUILD_MEMSET_LIFETIME_FLAG)
                     continue;
                 if (operand != &in->a || (in->flags & vir::VIR_INSN_FLAG_VOL) ||
-                    (in->op != vir::VIR_OP_LOAD &&
-                     in->op != vir::VIR_OP_STORE &&
-                     in->op != vir::VIR_OP_MEMCPY &&
-                     in->op != vir::VIR_OP_MEMSET)) {
+                    (in->op != vir::Op::Load && in->op != vir::Op::Store &&
+                     in->op != vir::Op::Memcpy && in->op != vir::Op::Memset)) {
                     allowed = false;
                 } else if (static_cast<uint64_t>(bytes) <
                            V->slots[r->slot].size) {
                     uint64_t off = static_cast<uint64_t>(at->c) << 32 | at->b;
                     int64_t len = 0;
-                    if (in->op == vir::VIR_OP_LOAD ||
-                        in->op == vir::VIR_OP_STORE)
+                    if (in->op == vir::Op::Load || in->op == vir::Op::Store)
                         len = 1ll << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
                     else if (!virbuild_value_integer_constant(V, in->c, &len) ||
                              len < 0)
@@ -363,7 +357,7 @@ static bool virbuild_temporary_retarget(codegen_context *e,
         return false;
     virbuild_retarget r = {source->a, VIRBUILD_BLOCK_NONE, to, 0, 1};
 
-    if (dst.op == vir::VIR_OP_SLOTADDR) {
+    if (dst.op == vir::Op::Slotaddr) {
         r.to = dst.a;
         r.base = static_cast<uint64_t>(dst.c) << 32 | dst.b;
         r.align = V->slots[r.to].align;
@@ -373,14 +367,14 @@ static bool virbuild_temporary_retarget(codegen_context *e,
         /* the result object, or at a constant offset in it */
         int64_t offset = 0;
 
-        if (dst.op == vir::VIR_OP_PTRADD) {
+        if (dst.op == vir::Op::Ptradd) {
             if (!virbuild_value_integer_constant(V, dst.b, &offset) ||
                 offset < 0)
                 return false;
             r.destination = virbuild_value_resolve(V, dst.a);
             dst = V->insns[r.destination].insn;
         }
-        if (dst.op != vir::VIR_OP_PARAM || dst.a != VIR_GROUP_RESULT)
+        if (dst.op != vir::Op::Param || dst.a != VIR_GROUP_RESULT)
             return false;
         uint32_t result = V->extra[V->function_signature + 2];
 
@@ -411,20 +405,20 @@ static bool virbuild_temporary_retarget(codegen_context *e,
         if (virbuild_value_resolve(V, q) != q ||
             virbuild_promote_store_is_dead(V, q))
             continue;
-        uint32_t op = V->insns[q].insn.op;
+        vir::Op op = V->insns[q].insn.op;
 
         /* (only these have an address in .a) */
-        if (op != vir::VIR_OP_LOAD && op != vir::VIR_OP_STORE &&
-            op != vir::VIR_OP_MEMCPY && op != vir::VIR_OP_MEMSET)
+        if (op != vir::Op::Load && op != vir::Op::Store &&
+            op != vir::Op::Memcpy && op != vir::Op::Memset)
             continue;
         const vir::Insn *at = virbuild_retarget_address(V, V->insns[q].insn.a);
 
         if (!at || at->a != r.slot)
             continue;
-        if (op == vir::VIR_OP_MEMSET &&
+        if (op == vir::Op::Memset &&
             V->insns[q].insn.flags == VIRBUILD_MEMSET_LIFETIME_FLAG) {
             /* (a mark of $S's lifetime, which ends with it: not D's) */
-            V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP,
+            V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::Op::Nop,
                                            vir::Type::Void, 0, 0, 0, 0);
             V->insns[q].slot_plus_one = 0;
             continue;
@@ -451,8 +445,8 @@ static bool virbuild_temporary_retarget(codegen_context *e,
                 e, vir::Type::I64, static_cast<int64_t>(offset));
 
             address =
-                virbuild_preir_insn_add(e, vir::VIR_OP_PTRADD, vir::Type::Ptr,
-                                        0, address, displacement, 0, b);
+                virbuild_preir_insn_add(e, vir::Op::Ptradd, vir::Type::Ptr, 0,
+                                        address, displacement, 0, b);
             V->insns[address].next = q;
             if (previous)
                 V->insns[previous].next = address;
@@ -469,7 +463,7 @@ static bool virbuild_temporary_retarget(codegen_context *e,
         V->slots[r.to].written_early = 1;
     }
     V->insns[copy].insn =
-        VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP, vir::Type::Void, 0, 0, 0, 0);
+        VCC_LITERAL(vir::Insn, vir::Op::Nop, vir::Type::Void, 0, 0, 0, 0);
     return true;
 }
 
@@ -502,17 +496,17 @@ VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e)
                 continue;
             vir::Insn in = V->insns[q].insn;
             int64_t k;
-            if (in.op == vir::VIR_OP_MEMCPY && !in.flags &&
+            if (in.op == vir::Op::Memcpy && !in.flags &&
                 virbuild_value_resolve(V, in.a) ==
                     virbuild_value_resolve(V, in.b)) { /* onto itself */
-                V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP,
+                V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::Op::Nop,
                                                vir::Type::Void, 0, 0, 0, 0);
                 changed = true;
                 continue;
             }
-            if (in.op == vir::VIR_OP_MEMCPY && !in.flags &&
+            if (in.op == vir::Op::Memcpy && !in.flags &&
                 V->insns[virbuild_value_resolve(V, in.b)].insn.op ==
-                    vir::VIR_OP_SLOTADDR) {
+                    vir::Op::Slotaddr) {
                 if (!slot_uses)
                     slot_uses = virbuild_slot_operand_counts(e);
                 if (virbuild_temporary_retarget(e, {chain, chained}, q,
@@ -523,31 +517,31 @@ VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e)
                     continue;
                 }
             }
-            if (call && in.op == vir::VIR_OP_MEMCPY && !in.flags &&
+            if (call && in.op == vir::Op::Memcpy && !in.flags &&
                 virbuild_record_call_forward(e, call, q, &slot_uses)) {
                 changed = true;
                 call = 0;
                 continue;
             }
-            if (in.op == vir::VIR_OP_CALL) {
+            if (in.op == vir::Op::Call) {
                 call = q;
             } else {
                 call = 0;
             }
-            if (init.zero && in.op == vir::VIR_OP_LOAD &&
+            if (init.zero && in.op == vir::Op::Load &&
                 virbuild_record_word_forward(e, q, slot, size, &init)) {
                 changed = true;
                 continue;
             }
-            if (init.zero && in.op == vir::VIR_OP_MEMCPY && !in.flags &&
+            if (init.zero && in.op == vir::Op::Memcpy && !in.flags &&
                 in.b == V->insns[init.zero].insn.a &&
                 virbuild_value_integer_constant(V, in.c, &k) && k == size) {
                 virbuild_record_copy_replace(e, b, q, &init);
                 changed = true;
                 in = V->insns[q].insn;
             }
-            if (in.op == vir::VIR_OP_MEMSET && !in.flags &&
-                V->insns[in.a].insn.op == vir::VIR_OP_SLOTADDR &&
+            if (in.op == vir::Op::Memset && !in.flags &&
+                V->insns[in.a].insn.op == vir::Op::Slotaddr &&
                 !V->insns[in.a].insn.b && !V->insns[in.a].insn.c &&
                 virbuild_value_integer_constant(V, in.b, &k) && k == 0 &&
                 virbuild_value_integer_constant(V, in.c, &k) && k > 0 &&
@@ -556,10 +550,10 @@ VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e)
                 size = k;
                 init.zero = q;
                 init.count = 0;
-            } else if (init.zero && in.op == vir::VIR_OP_STORE &&
+            } else if (init.zero && in.op == vir::Op::Store &&
                        !(in.flags & vir::VIR_INSN_FLAG_VOL) &&
                        !vir::type_is_vector(V->insns[in.b].insn.type) &&
-                       V->insns[in.a].insn.op == vir::VIR_OP_SLOTADDR &&
+                       V->insns[in.a].insn.op == vir::Op::Slotaddr &&
                        V->insns[in.a].insn.a == slot &&
                        !V->insns[in.a].insn.c &&
                        static_cast<int64_t>(V->insns[in.a].insn.b) +
@@ -567,14 +561,14 @@ VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e)
                            size &&
                        init.count < 4) {
                 init.fields[init.count++] = q;
-            } else if (vir::opcode_table[in.op].effects &
+            } else if (vir::opcode_info(in.op).effects &
                        (vir::VIR_EFFECT_W | vir::VIR_EFFECT_C |
                         vir::VIR_EFFECT_A)) {
                 init.zero = 0;
             }
         }
         const vir::Insn *term = &V->insns[V->blocks[b].terminator].insn;
-        if (term->op == vir::VIR_OP_BR) {
+        if (term->op == vir::Op::Br) {
             successor = term->a;
         } else {
             successor = VIRBUILD_BLOCK_NONE;

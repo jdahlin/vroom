@@ -634,7 +634,7 @@ void asm_goto_terminate(codegen_context *e, uint32_t index,
     uint32_t b = virbuild_extra_append(e, words, nw);
     uint32_t vs = virbuild_extra_append(e, values, nv);
     V->blocks[from].terminator = virbuild_preir_insn_add(
-        e, vir::VIR_OP_ASMGOTO, vir::Type::Void, 0, index, b, vs, from);
+        e, vir::Op::Asmgoto, vir::Type::Void, 0, index, b, vs, from);
     virbuild_store_table_clear(e, true);
     for (uint32_t k = 0; k < a->nlabel; k++) {
         V->current_block = V->extra[vs + nv - a->nlabel + k];
@@ -1063,7 +1063,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             if (codegen_type_size(c, o->ast_type) < 4)
                 asm_fail(e, "a register input of a half");
             o->value = virbuild_insn_append(
-                e, vir::VIR_OP_BITCAST, raw, 0,
+                e, vir::Op::Bitcast, raw, 0,
                 virbuild_walker_value_get(e, &v, ft), 0, 0);
         } else if (raw != vir::Type::Void) {
             /* (a record's bytes, from the address the walker gives) */
@@ -1252,8 +1252,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
     }
     uint32_t b = virbuild_extra_append(e, words, nw);
     uint32_t vs = virbuild_extra_append(e, values, nv);
-    uint32_t x =
-        virbuild_insn_append(e, vir::VIR_OP_ASM, type, 0, index, b, vs);
+    uint32_t x = virbuild_insn_append(e, vir::Op::Asm, type, 0, index, b, vs);
     virbuild_store_table_clear(e, true);
     /* the results (the projs right after the asm), then into their outputs */
     uint32_t k = 0;
@@ -1263,8 +1262,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             continue;
         results[k] = x;
         if (nreg > 1)
-            results[k] = virbuild_insn_append(e, vir::VIR_OP_PROJ, plan[i].type,
-                                              0, x, k, 0);
+            results[k] = virbuild_insn_append(e, vir::Op::Proj, plan[i].type, 0,
+                                              x, k, 0);
         k++;
     }
     k = 0;

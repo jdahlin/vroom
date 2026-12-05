@@ -77,8 +77,7 @@ VPRIV void vx_mark(x64_vir_context *L, bool begin, unsigned bit, uint32_t b,
         "param=%u slot=%u off=%lld op=%s ty=%s bits=%llu\n",
         L->site++, bit, b, pos, v, dst, src, to, param, slot,
         static_cast<long long>(slot == VIR_BLOCK_NONE ? 0 : L->spill[slot]),
-        v ? vir::opcode_table[L->function->insns[v].op].name : "none",
-        type_text,
+        v ? vir::opcode_info(L->function->insns[v].op).name : "none", type_text,
         static_cast<unsigned long long>(
             v && v < L->function->constant_count
                 ? x64_vir_constant_bits(&L->function->insns[v])
@@ -222,13 +221,13 @@ VPRIV void x64_vir_constant_materialize(x64_vir_context *L, uint8_t dst,
 {
     const vir::Insn *i = &L->function->insns[v];
     int d = x64_vir_register_number(dst);
-    if (i->op == vir::VIR_OP_FCONST) {
+    if (i->op == vir::Op::Fconst) {
         x64_record_emit_move_immediate(L->context, L->general_temporary,
                                        x64_vir_constant_bits(i));
         x64_record_emit_three_registers(
             L->context, X64_OP_MOV, x64_vir_type_size(i->type), d,
             L->general_temporary, X64_REGISTER_NONE);
-    } else if (i->op == vir::VIR_OP_ICONST) {
+    } else if (i->op == vir::Op::Iconst) {
         uint64_t bits = static_cast<uint64_t>(x64_vir_constant_bits(i));
         /* A 32-bit destination zero-extends, and MOV preserves flags across edits. */
         int selected;
@@ -240,7 +239,7 @@ VPRIV void x64_vir_constant_materialize(x64_vir_context *L, uint8_t dst,
         x64_record_emit_three_registers(L->context, X64_OP_MOVI, selected, d,
                                         X64_REGISTER_NONE, X64_REGISTER_NONE)
             ->immediate = static_cast<int64_t>(bits);
-    } else if (i->op == vir::VIR_OP_SYMADDR &&
+    } else if (i->op == vir::Op::Symaddr &&
                CODEGEN_REFERENCE_KIND(i->a) >= CODEGEN_REFERENCE_TLS_LE) {
         record *r = x64_record_emit(L->context, X64_OP_TLS);
         r->registers[0] = static_cast<uint8_t>(d);
@@ -258,7 +257,7 @@ VPRIV void x64_vir_constant_materialize(x64_vir_context *L, uint8_t dst,
             x64_record_emit_memory(L->context, X64_OP_LEA, 8, d, &offset,
                                    false);
         }
-    } else if (i->op == vir::VIR_OP_SYMADDR &&
+    } else if (i->op == vir::Op::Symaddr &&
                codegen_symbol_needs_got(L->context->compile_context, i->a)) {
         record *r = x64_record_emit_three_registers(
             L->context, X64_OP_GOT, 8, d, X64_REGISTER_NONE, X64_REGISTER_NONE);
@@ -269,27 +268,26 @@ VPRIV void x64_vir_constant_materialize(x64_vir_context *L, uint8_t dst,
                 ->immediate = x64_vir_constant_bits(i);
     } else {
         codegen_lvalue a = {
-            .kind = static_cast<uint8_t>(i->op == vir::VIR_OP_SLOTADDR
+            .kind = static_cast<uint8_t>(i->op == vir::Op::Slotaddr
                                              ? CODEGEN_LVALUE_FRAME
                                              : CODEGEN_LVALUE_SYMBOL),
             .reference = i->a,
             .offset = x64_vir_constant_bits(i) +
-                      (i->op == vir::VIR_OP_SLOTADDR ? L->slot[i->a] : 0)};
+                      (i->op == vir::Op::Slotaddr ? L->slot[i->a] : 0)};
         /* A local is below the frame base: the address past the end of the
 		 * topmost one has offset 0 there, which a Windows frame with saved
 		 * registers would not shift past them.  Take the local's address,
 		 * then add. */
         int64_t past = 0;
 
-        if (i->op == vir::VIR_OP_SLOTADDR && L->slot[i->a] < 0 &&
-            a.offset >= 0) {
+        if (i->op == vir::Op::Slotaddr && L->slot[i->a] < 0 && a.offset >= 0) {
             past = x64_vir_constant_bits(i);
             a.offset -= past;
         }
         /* (an addend past a 32-bit displacement: the symbol's address, then
            the addend added from a register) */
         int64_t far = 0;
-        if (i->op == vir::VIR_OP_SYMADDR &&
+        if (i->op == vir::Op::Symaddr &&
             (a.offset < INT32_MIN / 2 || a.offset > INT32_MAX / 2)) {
             far = a.offset;
             a.offset = 0;

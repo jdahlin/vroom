@@ -277,7 +277,7 @@ VPRIV bool a64_vir_insn_is_big_memory(const vir::Function *f,
         n = ~0ull;
     }
 
-    if (in->op == vir::VIR_OP_MEMCPY) {
+    if (in->op == vir::Op::Memcpy) {
         return n > 128;
     } else {
         return n > 256;
@@ -293,7 +293,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     int32_t stk;
 
     switch (in->op) {
-    case vir::VIR_OP_PARAM: {
+    case vir::Op::Param: {
         uint32_t nw = a64::vir_signature_word_count(&f->extra[f->signature]),
                  word = a64::vir_parameter_word(f, in);
         a64_vir_argument *a = nullptr;
@@ -307,29 +307,29 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         x->result = a[word].reg;
         return;
     }
-    case vir::
-        VIR_OP_PROJ: /* a landing pad's exception and selector: x0, x1; a call's result pieces */
-        if (f->insns[in->a].op == vir::VIR_OP_LANDINGPAD)
+    case vir::Op::
+        Proj: /* a landing pad's exception and selector: x0, x1; a call's result pieces */
+        if (f->insns[in->a].op == vir::Op::Landingpad)
             x->result = VIR_REGISTER_MAKE(0, in->b ? 1 : 0);
-        else if (f->insns[in->a].op == vir::VIR_OP_CALL ||
-                 f->insns[in->a].op == vir::VIR_OP_INVOKE)
+        else if (f->insns[in->a].op == vir::Op::Call ||
+                 f->insns[in->a].op == vir::Op::Invoke)
             x->result =
                 a64_vir_result_register(f->extra[f->insns[in->a].b + 1], in->b);
-        else if (f->insns[in->a].op == vir::VIR_OP_ASM)
+        else if (f->insns[in->a].op == vir::Op::Asm)
             x->result =
                 codegen::vir_asm_output_register(f, &f->insns[in->a], in->b);
         return;
-    case vir::VIR_OP_ASM:
-    case vir::VIR_OP_ASMGOTO:
+    case vir::Op::Asm:
+    case vir::Op::Asmgoto:
         codegen::vir_asm_fixed_get(f, in, x);
         return;
-    case vir::
-        VIR_OP_LANDINGPAD: /* (the unwinder leaves only the callee-saved registers) */
+    case vir::Op::
+        Landingpad: /* (the unwinder leaves only the callee-saved registers) */
         x->clobbered[0] = A64_VIR_CALLER_SAVED_INTEGER;
         x->clobbered[1] = A64_VIR_ALLOCATABLE_FLOAT;
         return;
-    case vir::VIR_OP_CALL:
-    case vir::VIR_OP_INVOKE: {
+    case vir::Op::Call:
+    case vir::Op::Invoke: {
         uint32_t n = a64_vir_arguments_assign(
             darwin, &f->extra[in->b],
             common::vspan(arg, VIR_REGISTER_CONSTRAINT_MAX - 1), &stk);
@@ -343,36 +343,36 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                 x->mem |= 1u << i;
         }
         x->flags |= vir::VIR_CONSTRAINT_FLAG_REST_MEMORY;
-        if (f->insns[in->a].op == vir::VIR_OP_SYMADDR && !f->insns[in->a].b &&
+        if (f->insns[in->a].op == vir::Op::Symaddr && !f->insns[in->a].b &&
             !f->insns[in->a].c)
             x->mem |= 1;
         x->clobbered[0] = A64_VIR_CALLER_SAVED_INTEGER;
         x->clobbered[1] = A64_VIR_ALLOCATABLE_FLOAT;
         /* (an invoke ends its block: its lowering moves the result where it goes, 8.8) */
         if (in->type != vir::Type::Void && in->type != vir::Type::Multi &&
-            in->op == vir::VIR_OP_CALL)
+            in->op == vir::Op::Call)
             x->result = a64_vir_return_register(in->type);
         return;
     }
-    case vir::
-        VIR_OP_SETJMP: /* 0 or 1 in x0; a longjmp back leaves no register as it was */
+    case vir::Op::
+        Setjmp: /* 0 or 1 in x0; a longjmp back leaves no register as it was */
         x->result = VIR_REGISTER_MAKE(0, 0);
         x->clobbered[0] = A64_VIR_ALLOCATABLE_INTEGER;
         x->clobbered[1] =
             A64_VIR_ALLOCATABLE_FLOAT | A64_VIR_CALLEE_SAVED_FLOAT_LOW;
         return;
-    case vir::
-        VIR_OP_TLSADDR: /* A64_OP_TLV: the address in x0, x1 written (TLSDESC: a call) */
+    case vir::Op::
+        Tlsaddr: /* A64_OP_TLV: the address in x0, x1 written (TLSDESC: a call) */
         x->result = VIR_REGISTER_MAKE(0, 0);
         x->clobbered[0] = 3;
         return;
-    case vir::VIR_OP_AXCHG:
-    case vir::VIR_OP_AXADD:
-    case vir::
-        VIR_OP_ACAS: /* x13-x15: the operands a constant makes, the loop's status */
+    case vir::Op::Axchg:
+    case vir::Op::Axadd:
+    case vir::Op::
+        Acas: /* x13-x15: the operands a constant makes, the loop's status */
         x->edge_clobbered[0] = 7ull << 13;
         return;
-    case vir::VIR_OP_RET:
+    case vir::Op::Ret:
         if (f->extra[in->c] == 1) {
             x->operand_count = 1;
             x->operands[0] =
@@ -384,8 +384,8 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                     a64_vir_result_register(f->extra[f->signature + 1], j);
         }
         return;
-    case vir::VIR_OP_MEMCPY:
-    case vir::VIR_OP_MEMSET:
+    case vir::Op::Memcpy:
+    case vir::Op::Memset:
         if (a64_vir_insn_is_big_memory(f, in)) {
             x->operand_count = 3;
             x->operands[0] = VIR_REGISTER_MAKE(0, 0),
@@ -395,27 +395,27 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->clobbered[1] = A64_VIR_ALLOCATABLE_FLOAT;
             return;
         }
-        if (f->insns[in->a].op == vir::VIR_OP_SLOTADDR)
+        if (f->insns[in->a].op == vir::Op::Slotaddr)
             x->mem |= 1;
-        if (in->op == vir::VIR_OP_MEMCPY &&
-            f->insns[in->b].op == vir::VIR_OP_SLOTADDR)
+        if (in->op == vir::Op::Memcpy &&
+            f->insns[in->b].op == vir::Op::Slotaddr)
             x->mem |= 2;
-        if (in->op == vir::VIR_OP_MEMSET && a64_vir_value_is_zero(f, in->b))
+        if (in->op == vir::Op::Memset && a64_vir_value_is_zero(f, in->b))
             x->mem |= 2;
         x->mem |= 4;
         return;
-    case vir::VIR_OP_LOAD:
-    case vir::VIR_OP_VA_START:
+    case vir::Op::Load:
+    case vir::Op::VaStart:
         if (a64_vir_value_is_memory_address(f, in->a))
             x->mem |= 1;
         return;
-    case vir::VIR_OP_STORE:
+    case vir::Op::Store:
         if (a64_vir_value_is_memory_address(f, in->a))
             x->mem |= 1;
         if (a64_vir_value_is_zero(f, in->b))
             x->mem |= 2;
         return;
-    case vir::VIR_OP_SELECT: /* (csel reads zero from wzr) */
+    case vir::Op::Select: /* (csel reads zero from wzr) */
         if (in->type != vir::Type::F32 && in->type != vir::Type::F64) {
             if (a64_vir_value_is_zero(f, in->b))
                 x->mem |= 2;
@@ -423,43 +423,43 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                 x->mem |= 4;
         }
         return;
-    case vir::VIR_OP_AND:
-    case vir::VIR_OP_OR:
-    case vir::VIR_OP_XOR: /* (a record's logical immediate must be encodable) */
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor: /* (a record's logical immediate must be encodable) */
         if (a64_vir_value_is_integer_constant(f, in->b) &&
             a64_logical_immediate_is_encodable(
                 a64_vir_constant_logical_immediate(&f->insns[in->b]),
                 in->type != vir::Type::I32))
             x->mem |= 2;
         return;
-    case vir::VIR_OP_ICMP:
+    case vir::Op::Icmp:
         if (a64_vir_value_is_integer_constant(f, in->b))
             x->mem |= 2;
         else if (a64_vir_value_is_integer_constant(f, in->a))
             x->mem |= 1; /* (compared the other way round) */
         return;
-    case vir::VIR_OP_ADD:
-    case vir::VIR_OP_SUB:
-    case vir::VIR_OP_PTRADD:
-    case vir::VIR_OP_SHL:
-    case vir::VIR_OP_LSHR:
-    case vir::VIR_OP_ASHR:
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::Ptradd:
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
         if (a64_vir_value_is_integer_constant(f, in->b))
             x->mem |= 2;
         return;
-    case vir::
-        VIR_OP_MUL: /* by a power of two: a shift; by a constant fmulk folds: next to the madd */
+    case vir::Op::
+        Mul: /* by a power of two: a shift; by a constant fmulk folds: next to the madd */
         if (a64_vir_value_is_integer_constant(f, in->b) &&
             (a64_vir_constant_log2(&f->insns[in->b]) >= 0 ||
              a64_vir_constant_is_multiplier(&f->insns[in->b])))
             x->mem |= 2;
         return;
-    case vir::VIR_OP_I2P:
-    case vir::VIR_OP_P2I:
-    case vir::VIR_OP_TRUNC:
-    case vir::VIR_OP_EXT:
+    case vir::Op::I2p:
+    case vir::Op::P2i:
+    case vir::Op::Trunc:
+    case vir::Op::Ext:
         /* copies (or nearly): in the operand's register when it dies here */
-        if (in->op != vir::VIR_OP_EXT ||
+        if (in->op != vir::Op::Ext ||
             VIR_INSN_FLAG_WIDTH_LOG2(in->flags) == 3 ||
             (VIR_INSN_FLAG_WIDTH_LOG2(in->flags) == 2 &&
              !(in->flags & vir::VIR_INSN_FLAG_MS)))
@@ -473,21 +473,39 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
 /* the operations whose operands the allocator must place where the lowering wants them:
    a constant table, since every lowering thread hands it to the allocator */
 static const uint8_t a64_vir_operand_fixes[256] = {
-#define A64_VIR_FIXES(op) [vir::VIR_OP_##op] = 1,
-    A64_VIR_FIXES(PARAM) A64_VIR_FIXES(ASM) A64_VIR_FIXES(
-        ASMGOTO) A64_VIR_FIXES(CALL) A64_VIR_FIXES(INVOKE)
-        A64_VIR_FIXES(LANDINGPAD) A64_VIR_FIXES(PROJ) A64_VIR_FIXES(
-            RET) A64_VIR_FIXES(MEMCPY) A64_VIR_FIXES(MEMSET) A64_VIR_FIXES(LOAD)
-            A64_VIR_FIXES(STORE) A64_VIR_FIXES(ADD) A64_VIR_FIXES(
-                SUB) A64_VIR_FIXES(AND) A64_VIR_FIXES(OR) A64_VIR_FIXES(XOR)
-                A64_VIR_FIXES(ICMP) A64_VIR_FIXES(PTRADD) A64_VIR_FIXES(SHL)
-                    A64_VIR_FIXES(LSHR) A64_VIR_FIXES(ASHR) A64_VIR_FIXES(MUL)
-                        A64_VIR_FIXES(I2P) A64_VIR_FIXES(P2I)
-                            A64_VIR_FIXES(TRUNC) A64_VIR_FIXES(EXT)
-                                A64_VIR_FIXES(SELECT) A64_VIR_FIXES(TLSADDR)
-                                    A64_VIR_FIXES(SETJMP) A64_VIR_FIXES(AXCHG)
-                                        A64_VIR_FIXES(AXADD) A64_VIR_FIXES(ACAS)
-#undef A64_VIR_FIXES
+    [std::to_underlying(vir::Op::Param)] = 1,
+    [std::to_underlying(vir::Op::Asm)] = 1,
+    [std::to_underlying(vir::Op::Asmgoto)] = 1,
+    [std::to_underlying(vir::Op::Call)] = 1,
+    [std::to_underlying(vir::Op::Invoke)] = 1,
+    [std::to_underlying(vir::Op::Landingpad)] = 1,
+    [std::to_underlying(vir::Op::Proj)] = 1,
+    [std::to_underlying(vir::Op::Ret)] = 1,
+    [std::to_underlying(vir::Op::Memcpy)] = 1,
+    [std::to_underlying(vir::Op::Memset)] = 1,
+    [std::to_underlying(vir::Op::Load)] = 1,
+    [std::to_underlying(vir::Op::Store)] = 1,
+    [std::to_underlying(vir::Op::Add)] = 1,
+    [std::to_underlying(vir::Op::Sub)] = 1,
+    [std::to_underlying(vir::Op::And)] = 1,
+    [std::to_underlying(vir::Op::Or)] = 1,
+    [std::to_underlying(vir::Op::Xor)] = 1,
+    [std::to_underlying(vir::Op::Icmp)] = 1,
+    [std::to_underlying(vir::Op::Ptradd)] = 1,
+    [std::to_underlying(vir::Op::Shl)] = 1,
+    [std::to_underlying(vir::Op::Lshr)] = 1,
+    [std::to_underlying(vir::Op::Ashr)] = 1,
+    [std::to_underlying(vir::Op::Mul)] = 1,
+    [std::to_underlying(vir::Op::I2p)] = 1,
+    [std::to_underlying(vir::Op::P2i)] = 1,
+    [std::to_underlying(vir::Op::Trunc)] = 1,
+    [std::to_underlying(vir::Op::Ext)] = 1,
+    [std::to_underlying(vir::Op::Select)] = 1,
+    [std::to_underlying(vir::Op::Tlsaddr)] = 1,
+    [std::to_underlying(vir::Op::Setjmp)] = 1,
+    [std::to_underlying(vir::Op::Axchg)] = 1,
+    [std::to_underlying(vir::Op::Axadd)] = 1,
+    [std::to_underlying(vir::Op::Acas)] = 1,
 };
 
 VPRIV void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin,

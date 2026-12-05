@@ -34,7 +34,7 @@ VPRIV void virbuild_address_decompose(virbuild_context *V, uint32_t a,
     for (int hop = 0; hop < 16; hop++) {
         const vir::Insn *in = &V->insns[a].insn;
 
-        if (in->op != vir::VIR_OP_PTRADD ||
+        if (in->op != vir::Op::Ptradd ||
             V->insns[a].block == VIRBUILD_BLOCK_NONE ||
             !virbuild_value_integer_constant(
                 V, virbuild_value_resolve(V, in->b), &k))
@@ -42,7 +42,7 @@ VPRIV void virbuild_address_decompose(virbuild_context *V, uint32_t a,
         off += static_cast<uint64_t>(k);
         a = virbuild_value_resolve(V, in->a);
     }
-    A->slot = V->insns[a].insn.op == vir::VIR_OP_SLOTADDR &&
+    A->slot = V->insns[a].insn.op == vir::Op::Slotaddr &&
               V->insns[a].block == VIRBUILD_BLOCK_NONE;
     if (A->slot) {
         off += static_cast<uint64_t>(V->insns[a].insn.b) |
@@ -75,7 +75,7 @@ static bool virbuild_bytes_are_unwritten(virbuild_context *V,
         virbuild_address B;
         int64_t sw;
 
-        if (n == VIRBUILD_FAR_LOAD_WRITERS_MAX || in->op != vir::VIR_OP_STORE)
+        if (n == VIRBUILD_FAR_LOAD_WRITERS_MAX || in->op != vir::Op::Store)
             return false;
         virbuild_address_decompose(V, in->a, &B);
         sw = static_cast<int64_t>(virbuild_access_bytes(V, in));
@@ -101,19 +101,20 @@ VPRIV void virbuild_far_load_init(codegen_context *e,
         uint32_t b = V->block_order[i];
 
         for (uint32_t q = V->blocks[b].first_insn;; q = V->insns[q].next) {
-            uint32_t x = q ? q : V->blocks[b].terminator, op, eff;
+            uint32_t x = q ? q : V->blocks[b].terminator, eff;
+            vir::Op op;
 
             if (!x)
                 break;
             op = V->insns[x].insn.op;
-            eff = vir::opcode_table[op].effects;
+            eff = vir::opcode_info(op).effects;
             if (x < S->constant_start && virbuild_value_resolve(V, x) == x &&
                 !virbuild_promote_store_is_dead(V, x)) {
                 S->positions[x] = ++pos;
                 if (eff & (vir::VIR_EFFECT_W | vir::VIR_EFFECT_C |
                            vir::VIR_EFFECT_A) ||
-                    op == vir::VIR_OP_BARRIER || op == vir::VIR_OP_VA_ARG ||
-                    op == vir::VIR_OP_VA_START)
+                    op == vir::Op::Barrier || op == vir::Op::VaArg ||
+                    op == vir::Op::VaStart)
                     S->writers[S->writer_count++] = x;
             }
             if (!q)
@@ -167,7 +168,7 @@ virbuild_far_load_find(virbuild_context *V, virbuild_simplify_state *S,
 {
     const vir::Insn *in = &V->insns[q].insn;
     virbuild_value_entry key = {
-        vir::VIR_OP_LOAD | 0x100,
+        vir::Op::Load,
         in->type,
         static_cast<uint32_t>((in->flags & (3 | vir::VIR_INSN_FLAG_MS)) |
                               (A->slot ? 0x100 : 0)),
@@ -175,7 +176,8 @@ virbuild_far_load_find(virbuild_context *V, virbuild_simplify_state *S,
         static_cast<uint32_t>(static_cast<uint64_t>(A->off)),
         static_cast<uint32_t>(static_cast<uint64_t>(A->off) >> 32),
         0,
-        0};
+        0,
+        true};
     virbuild_value_entry *t = virbuild_value_table_lookup(S, &key);
     uint32_t l1 = t->value, hi = S->positions[q], ia;
 
@@ -186,7 +188,7 @@ virbuild_far_load_find(virbuild_context *V, virbuild_simplify_state *S,
     }
     if (!S->positions[l1] || S->positions[l1] >= S->positions[q] ||
         virbuild_value_resolve(V, l1) != l1 ||
-        V->insns[l1].insn.op != vir::VIR_OP_LOAD)
+        V->insns[l1].insn.op != vir::Op::Load)
         return t;
     ia = S->reverse_postorder_index[V->insns[l1].block];
     for (uint32_t l =

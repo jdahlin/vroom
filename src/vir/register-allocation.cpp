@@ -95,9 +95,9 @@ static _Thread_local struct actx {
     uint32_t ring[5][8], nring[5],
         cring[5];              /* by slot size: 4, 8, 16, 32, 64 */
     uint32_t sgen, mgen, bgen; /* stamps that live across functions (22.3) */
-    uint8_t vfm
-        [vir::
-             VIR_OP_TARGET_FIRST]; /* per opcode: bits 0-2 the value fields a, b, c; 8: a list (vir_operand_iterator) */
+    uint8_t vfm[std::to_underlying(
+        vir::Op::
+            TargetFirst)]; /* per opcode: bits 0-2 the value fields a, b, c; 8: a list (vir_operand_iterator) */
 } alloc_thread_arrays_instance;
 
 #define R(p, n, sz)                                                            \
@@ -109,8 +109,9 @@ static void alloc_thread_arrays_init(void)
 
     if (vir::alloc_thread_arrays_instance.init)
         return;
-    for (uint32_t op = 0; op < vir::VIR_OP_TARGET_FIRST; op++) {
-        const vir::OpcodeInfo *oi = &vir::opcode_table[op];
+    for (uint32_t i = 0; i < std::to_underlying(vir::Op::TargetFirst); i++) {
+        vir::Op op = static_cast<vir::Op>(i);
+        const vir::OpcodeInfo *oi = &vir::opcode_info(op);
         uint8_t m = 0;
 
         if (oi->name)
@@ -119,11 +120,10 @@ static void alloc_thread_arrays_init(void)
                      oi->operand_kinds[k] <= vir::VIR_OPERAND_KIND_BITC) ||
                     oi->operand_kinds[k] == vir::VIR_OPERAND_KIND_CONSTV)
                     m |= 1u << k;
-        if (vir::op_is_call(op) || op == vir::VIR_OP_RET ||
-            op == vir::VIR_OP_BR || op == vir::VIR_OP_ASM ||
-            op == vir::VIR_OP_ASMGOTO)
+        if (vir::op_is_call(op) || op == vir::Op::Ret || op == vir::Op::Br ||
+            op == vir::Op::Asm || op == vir::Op::Asmgoto)
             m |= 8;
-        vir::alloc_thread_arrays_instance.vfm[op] = m;
+        vir::alloc_thread_arrays_instance.vfm[i] = m;
     }
     R(vir::alloc_thread_arrays_instance.nu, nv, 4);
     R(vir::alloc_thread_arrays_instance.lend, nv, 4);
@@ -389,7 +389,7 @@ static void webs(vir::Allocator *a)
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Insn *t = &f->insns[vir::alloc_block_last(f, b)];
 
-        if (t->op != vir::VIR_OP_BR)
+        if (t->op != vir::Op::Br)
             continue;
         for (uint32_t j = 0; j < f->blocks[t->a].parameter_count; j++) {
             uint32_t x = f->extra[t->c + j];
@@ -448,7 +448,7 @@ static void alloc_webs_loops_trim(vir::Allocator *a)
                 !(a->linear ? m > z && m <= ax.lend[z]
                             : vir::alloc_value_is_live_in_loop(a, z, m)))
                 continue;
-            if (f->insns[z].op != vir::VIR_OP_BPARAM) {
+            if (f->insns[z].op != vir::Op::Bparam) {
                 ax.wout[z] = 1;
                 break;
             }
@@ -501,7 +501,7 @@ static inline void alloc_web_member_leave(vir::Allocator *a, uint32_t v,
         return;
     /* defined where another member is live: a block parameter (the web's meeting point)
 	 * stays and the live members leave; any other definition leaves */
-    if (a->function->insns[v].op != vir::VIR_OP_BPARAM) {
+    if (a->function->insns[v].op != vir::Op::Bparam) {
         ax.wout[v] = 1;
         return;
     }
@@ -520,7 +520,8 @@ static inline void alloc_fix_get(const vir::Allocator *a, uint32_t i,
 {
     vir::fix_clear(x);
     if (!a->registers->operand_fixes ||
-        a->registers->operand_fixes[a->function->insns[i].op])
+        a->registers
+            ->operand_fixes[std::to_underlying(a->function->insns[i].op)])
         a->registers->fixed(a->function, i, x, a->registers->context);
 }
 
@@ -546,9 +547,11 @@ static uint32_t alloc_insn_operands(vir::Allocator *a, uint32_t i)
     vir::OperandIterator it;
     uint32_t *p, n = 0;
 
-    if (in.op < vir::VIR_OP_TARGET_FIRST &&
-        !(ax.vfm[in.op] & 8)) { /* the fields alone: no iterator */
-        uint32_t m = ax.vfm[in.op], w[3] = {in.a, in.b, in.c};
+    if (in.op < vir::Op::TargetFirst &&
+        !(ax.vfm[std::to_underlying(in.op)] &
+          8)) { /* the fields alone: no iterator */
+        uint32_t m = ax.vfm[std::to_underlying(in.op)],
+                 w[3] = {in.a, in.b, in.c};
 
         for (int k = 0; k < 3; k++)
             if ((m >> k & 1) &&
@@ -685,7 +688,7 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
             vir::RegisterConstraint fx;
             uint32_t n;
 
-            if (in->op == vir::VIR_OP_BPARAM)
+            if (in->op == vir::Op::Bparam)
                 break;
             vir::alloc_fix_get(a, i, &fx);
             if (in->type != vir::Type::Void &&
@@ -756,7 +759,7 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
                     fx.operands[j] != vir::VIR_REGISTER_NONE &&
                     (!vir::op_is_call(in->op) || !live))
                     ax.hint[v] = VIR_ALLOC_HINT_REGISTER | fx.operands[j];
-                else if (in->op == vir::VIR_OP_BR &&
+                else if (in->op == vir::Op::Br &&
                          j < f->blocks[in->a].parameter_count)
                     ax.hint[v] = f->blocks[in->a].first + j;
             }
@@ -882,7 +885,7 @@ static inline void alloc_register_set(vir::Allocator *a, uint32_t v, uint32_t r)
     ax.reg[v] = static_cast<uint8_t>(r);
     ax.fr[VIR_REGISTER_CLASS(r)] &= ~(1ull << VIR_REGISTER_NUMBER(r));
     if (w != VIR_ALLOC_NO_WEB && ax.wreg[w] == vir::VIR_REGISTER_NONE &&
-        a->function->insns[v].op == vir::VIR_OP_BPARAM)
+        a->function->insns[v].op == vir::Op::Bparam)
         ax.wreg[w] = static_cast<uint8_t>(
             r); /* the web's register: its first parameter's */
     if (a->registers->callee[VIR_REGISTER_CLASS(r)] >> VIR_REGISTER_NUMBER(r) &
@@ -1114,7 +1117,7 @@ static int alloc_register_choose(vir::Allocator *a, uint32_t v, uint32_t c,
         else if (h < a->function->insn_count) {
             if (vir::alloc_value_is_in_register(a, h)) {
                 r = ax.reg[h];
-            } else if (a->function->insns[h].op == vir::VIR_OP_BPARAM) {
+            } else if (a->function->insns[h].op == vir::Op::Bparam) {
                 r = ax.treg[h];
             } else {
                 r = vir::VIR_REGISTER_NONE;
@@ -1574,7 +1577,7 @@ static void conform(vir::Allocator *a, uint32_t p, uint32_t k, uint32_t b)
         }
         n++;
     }
-    if (ti->op == vir::VIR_OP_BR && ti->a == b)
+    if (ti->op == vir::Op::Br && ti->a == b)
         for (uint32_t j = 0; j < t->parameter_count; j++) {
             uint32_t q = t->first + j, x = f->extra[ti->c + j], dst, src;
             uint8_t r = ax.opr[ax.boff[b] + j];
@@ -1733,7 +1736,7 @@ static int alloc_argument_register_vote(vir::Allocator *a, uint32_t b,
         if (p >= b)
             continue;
         t = &f->insns[vir::alloc_block_last(f, p)];
-        if (t->op != vir::VIR_OP_BR || t->a != b ||
+        if (t->op != vir::Op::Br || t->a != b ||
             vir::alloc_value_is_constant(f, x = f->extra[t->c + j]))
             continue;
         for (uint32_t y = 0; y < ax.end_n[p]; y++)
@@ -2001,7 +2004,7 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                     !vir::alloc_positions_have_call(f, k->first, ax.lendpos[l]))
                     late = false;
 
-                if (u == e && t->op == vir::VIR_OP_BR && t->a <= b) {
+                if (u == e && t->op == vir::Op::Br && t->a <= b) {
                     /* only passed on, to a parameter placed already (a loop's header): where
 					 * that one is */
                     for (uint32_t x = 0; x < f->blocks[t->a].parameter_count;
@@ -2022,7 +2025,7 @@ static void alloc_block_enter(vir::Allocator *a, uint32_t b)
                             break;
                         }
                 } else if ((ax.vfl[q] & vir::VIR_ALLOC_FLAG_CROSSES_CALL) &&
-                           (late || (u == e && t->op == vir::VIR_OP_BR)) &&
+                           (late || (u == e && t->op == vir::Op::Br)) &&
                            !vir::alloc_late_parameter_keeps_callee_saved(
                                a, c, static_cast<uint32_t>(r))) {
                     r = -1;
@@ -2143,7 +2146,7 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
                 ? i
                 : 0;
     }
-    if (in->op == vir::VIR_OP_BR) {
+    if (in->op == vir::Op::Br) {
         for (auto entry : common::vspan(ops, n))
             ax.opr[a->operand_register_count++] =
                 vir::alloc_value_is_in_register(a, entry)
@@ -2301,7 +2304,7 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
         }
         vir::alloc_clobbers_apply(a, &fx, lock, fixm, i);
         /* (an invoke's result: defined at the end of its block, on the normal edge; 5 below) */
-        if (in->op != vir::VIR_OP_INVOKE || in->type == vir::Type::Void ||
+        if (in->op != vir::Op::Invoke || in->type == vir::Type::Void ||
             in->type == vir::Type::Multi) {
             vir::alloc_state_save(a, ax.end_off, ax.end_n, b);
             return true;
@@ -2355,8 +2358,7 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
 
             /* an extension is an instruction in any register: in its hint's, when that is free */
             uint32_t h = ax.hint[i];
-            bool hx = in->op == vir::VIR_OP_EXT &&
-                      (h & VIR_ALLOC_HINT_REGISTER) &&
+            bool hx = in->op == vir::Op::Ext && (h & VIR_ALLOC_HINT_REGISTER) &&
                       VIR_REGISTER_CLASS(h & 0xff) == c &&
                       (fm >> VIR_REGISTER_NUMBER(h & 0xff) & 1) &&
                       (h & 0xff) != byte[0];
@@ -2394,7 +2396,7 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
         if (r < 0 && !(ax.vfl[i] & vir::VIR_ALLOC_FLAG_DEAD)) {
             snprintf(a->out->error_message, sizeof(a->out->error_message),
                      "no register for the result of instruction %u (%s)", i,
-                     vir::opcode_table[in->op].name);
+                     vir::opcode_info(in->op).name);
             a->failed = true;
             return false;
         }
@@ -2403,7 +2405,7 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
 
             vir::alloc_register_set(a, i, static_cast<uint32_t>(r));
             if (h && !(h & VIR_ALLOC_HINT_REGISTER) && h < f->insn_count &&
-                f->insns[h].op == vir::VIR_OP_BPARAM &&
+                f->insns[h].op == vir::Op::Bparam &&
                 ax.treg[h] == vir::VIR_REGISTER_NONE)
                 ax.treg[h] = static_cast<uint8_t>(
                     r); /* the first argument sets the parameter's tentative register */
@@ -2456,17 +2458,17 @@ static bool alloc_preconditions_check(vir::Allocator *a)
     bool body = false;
 
     for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
-        if (f->insns[i].op == vir::VIR_OP_PARAM && body)
+        if (f->insns[i].op == vir::Op::Param && body)
             return vir::alloc_failure_set(
                 a, "`param` at instruction %u after other instructions", i);
-        if (f->insns[i].op != vir::VIR_OP_PARAM)
+        if (f->insns[i].op != vir::Op::Param)
             body = true;
     }
     for (uint32_t i = f->constant_count; i < f->insn_count; i++)
-        if (f->insns[i].op == vir::VIR_OP_PROJ) {
+        if (f->insns[i].op == vir::Op::Proj) {
             uint32_t c = f->insns[i].a, p = i - 1;
 
-            while (p > c && f->insns[p].op == vir::VIR_OP_PROJ &&
+            while (p > c && f->insns[p].op == vir::Op::Proj &&
                    f->insns[p].a == c)
                 p--;
             if (p != c)
@@ -2507,9 +2509,9 @@ static bool alloc_block_is_return_only(const vir::Function *f, uint32_t t)
 
         if (k->flags & vir::VIR_BLOCK_FLAG_ADDR)
             return false;
-        if (k->insn_count - k->parameter_count == 1 && x->op == vir::VIR_OP_RET)
+        if (k->insn_count - k->parameter_count == 1 && x->op == vir::Op::Ret)
             return true;
-        if (k->parameter_count || k->insn_count != 1 || x->op != vir::VIR_OP_BR)
+        if (k->parameter_count || k->insn_count != 1 || x->op != vir::Op::Br)
             return false;
         t = x->a;
     }
@@ -2534,35 +2536,37 @@ static uint32_t alloc_save_point_find(vir::Allocator *a,
             uint32_t n;
 
             switch (f->insns[i].op) {
-            case vir::VIR_OP_CALL:
+            case vir::Op::Call:
                 need = !(opt->no_frame && opt->no_frame[i]);
                 break;
-            case vir::VIR_OP_INVOKE:
-            case vir::VIR_OP_LANDINGPAD:
-            case vir::VIR_OP_RESUME:
+            case vir::Op::Invoke:
+            case vir::Op::Landingpad:
+            case vir::Op::Resume:
                 need = true;
                 break;
-            case vir::VIR_OP_ASM:
-            case vir::VIR_OP_ASMGOTO:
-            case vir::VIR_OP_MEMCPY:
-            case vir::VIR_OP_MEMSET:
-            case vir::VIR_OP_VA_START:
-            case vir::VIR_OP_FRAMEADDR:
-            case vir::VIR_OP_RETADDR:
-            case vir::VIR_OP_SETJMP:
-            case vir::VIR_OP_LONGJMP:
-            case vir::VIR_OP_ALLOCA:
-            case vir::VIR_OP_STACKSAVE:
-            case vir::VIR_OP_STACKRESTORE:
-            case vir::VIR_OP_TLSADDR:
+            case vir::Op::Asm:
+            case vir::Op::Asmgoto:
+            case vir::Op::Memcpy:
+            case vir::Op::Memset:
+            case vir::Op::VaStart:
+            case vir::Op::Frameaddr:
+            case vir::Op::Retaddr:
+            case vir::Op::Setjmp:
+            case vir::Op::Longjmp:
+            case vir::Op::Alloca:
+            case vir::Op::Stacksave:
+            case vir::Op::Stackrestore:
+            case vir::Op::Tlsaddr:
                 need = true;
+                break;
+            default:
                 break;
             }
             n = vir::alloc_insn_operands(a, i);
             if (a->failed)
                 return VIR_BLOCK_NONE;
             for (auto operand : common::vspan(a->operands, n))
-                need |= f->insns[operand].op == vir::VIR_OP_SLOTADDR;
+                need |= f->insns[operand].op == vir::Op::Slotaddr;
         }
         if (need) {
             if (s == VIR_BLOCK_NONE) {
@@ -3031,7 +3035,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     /* the incoming registers of block 0's params are not free before their param */
     for (uint32_t i = f->blocks[0].first;
          i < f->blocks[0].first + f->blocks[0].insn_count &&
-         f->insns[i].op == vir::VIR_OP_PARAM;
+         f->insns[i].op == vir::Op::Param;
          i++) {
         vir::RegisterConstraint fx;
 
@@ -3052,7 +3056,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
         vir::alloc_block_enter(a, b);
         for (uint32_t i = k->first + k->parameter_count;
              i < k->first + k->insn_count; i++) {
-            if (f->insns[i].op == vir::VIR_OP_PARAM) {
+            if (f->insns[i].op == vir::Op::Param) {
                 vir::RegisterConstraint fx;
 
                 vir::alloc_fix_get(a, i, &fx);

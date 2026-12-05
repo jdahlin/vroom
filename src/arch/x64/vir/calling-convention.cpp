@@ -146,31 +146,31 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     const vir::Insn *i = &f->insns[v];
     const x64_vir_context *target = static_cast<const x64_vir_context *>(ctx);
     bool r10 = target && target->scratch_register10, ms = target && target->ms;
-    if (i->op == vir::VIR_OP_PARAM) {
+    if (i->op == vir::Op::Param) {
         int stack;
         x->result = x64_vir_argument_register(
             f, f->signature, x64_vir_param_word(f, i), &stack, ms);
-    } else if (i->op == vir::VIR_OP_SETJMP) {
+    } else if (i->op == vir::Op::Setjmp) {
         /* 0 or 1 in eax; a longjmp back leaves no register as it was */
         x->result = RAX;
         x->clobbered[0] = UINT16_MAX;
         x->clobbered[1] = ((1u << 14) - 1) | X64_VIR_HIGH_VECTORS;
-    } else if (i->op == vir::VIR_OP_ACAS) {
+    } else if (i->op == vir::Op::Acas) {
         x->operand_count = 3;
         x->operands[1] = RAX;
         x->result = RAX;
         x->clobbered[0] = 1u << RAX;
-    } else if ((i->op == vir::VIR_OP_STORE || i->op == vir::VIR_OP_LOAD ||
-                i->op == vir::VIR_OP_ALOAD) &&
+    } else if ((i->op == vir::Op::Store || i->op == vir::Op::Load ||
+                i->op == vir::Op::Aload) &&
                x64_vir_is_frame_operand(f, i->a)) {
         /* The displacement is part of the memory operand. */
-        if (i->op == vir::VIR_OP_STORE) {
+        if (i->op == vir::Op::Store) {
             x->operand_count = 2;
         } else {
             x->operand_count = 1;
         }
         x->mem = 1;
-    } else if (i->op == vir::VIR_OP_SWITCH && r10) {
+    } else if (i->op == vir::Op::Switch && r10) {
         /* A private dense selector can be produced directly in the dispatch
 		 * register. Range chains and shared selectors keep their original. */
         if (target->uses[i->a] == 1 &&
@@ -180,30 +180,29 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->clobbered[0] = UINT64_C(1) << R10;
         } else
             x->edge_clobbered[0] = UINT64_C(1) << R10;
-    } else if (i->op == vir::VIR_OP_MEMCPY || i->op == vir::VIR_OP_MEMSET) {
+    } else if (i->op == vir::Op::Memcpy || i->op == vir::Op::Memset) {
         x->operand_count = 3;
         if (x64_vir_memory_block_is_small(f, i)) {
             x->mem = 4; /* immediate count */
             if (x64_vir_is_frame_operand(f, i->a))
                 x->mem |= 1;
-            if (i->op == vir::VIR_OP_MEMSET ||
-                x64_vir_is_frame_operand(f, i->b))
+            if (i->op == vir::Op::Memset || x64_vir_is_frame_operand(f, i->b))
                 x->mem |= 2;
             return;
         }
         x->operands[0] = RDI;
-        if (i->op == vir::VIR_OP_MEMSET) {
+        if (i->op == vir::Op::Memset) {
             x->operands[1] = RAX;
         } else {
             x->operands[1] = RSI;
         }
         x->operands[2] = RCX;
         x->clobbered[0] = (1u << RDI) | (1u << RCX) |
-                          (i->op == vir::VIR_OP_MEMCPY ? 1u << RSI : 0);
+                          (i->op == vir::Op::Memcpy ? 1u << RSI : 0);
     } else if (
         i->op ==
-        vir::
-            VIR_OP_LANDINGPAD) { /* (the unwinder keeps only the callee-saved registers) */
+        vir::Op::
+            Landingpad) { /* (the unwinder keeps only the callee-saved registers) */
         x->clobbered[0] = UINT16_MAX;
         x->clobbered[1] = ((1u << 14) - 1) | X64_VIR_HIGH_VECTORS;
     } else if (vir::op_is_call(i->op)) {
@@ -224,11 +223,11 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                the slot itself) */
             if (x->operands[k + 1] == vir::VIR_REGISTER_NONE &&
                 (!x64_vir_stack_object_size(f, i->b, k, callms) ||
-                 f->insns[f->extra[i->c + 1 + k]].op == vir::VIR_OP_SLOTADDR))
+                 f->insns[f->extra[i->c + 1 + k]].op == vir::Op::Slotaddr))
                 x->mem |= 1u << (k + 1);
         }
         const vir::Insn *callee = &f->insns[i->a];
-        if (callee->op == vir::VIR_OP_SYMADDR &&
+        if (callee->op == vir::Op::Symaddr &&
             (CODEGEN_REFERENCE_KIND(callee->a) < CODEGEN_REFERENCE_TLS_LE ||
              CODEGEN_REFERENCE_KIND(callee->a) == CODEGEN_REFERENCE_TLS_GD) &&
             !callee->b && !callee->c)
@@ -252,47 +251,46 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         }
         /* (an invoke ends its block: its lowering moves the result, 8.8) */
         if (i->type != vir::Type::Void && i->type != vir::Type::Multi &&
-            i->op == vir::VIR_OP_CALL) {
+            i->op == vir::Op::Call) {
             if (vir::register_class(i->type)) {
                 x->result = VIR_REGISTER_MAKE(1, 0);
             } else {
                 x->result = RAX;
             }
         }
-    } else if (i->op == vir::VIR_OP_ASM || i->op == vir::VIR_OP_ASMGOTO) {
+    } else if (i->op == vir::Op::Asm || i->op == vir::Op::Asmgoto) {
         codegen::vir_asm_fixed_get(f, i, x);
-    } else if (i->op == vir::VIR_OP_PROJ &&
-               f->insns[i->a].op == vir::VIR_OP_ASM) {
+    } else if (i->op == vir::Op::Proj && f->insns[i->a].op == vir::Op::Asm) {
         x->result = codegen::vir_asm_output_register(f, &f->insns[i->a], i->b);
-    } else if (i->op == vir::VIR_OP_PROJ &&
-               f->insns[i->a].op == vir::VIR_OP_LANDINGPAD) {
+    } else if (i->op == vir::Op::Proj &&
+               f->insns[i->a].op == vir::Op::Landingpad) {
         if (i->b) {
             x->result = RDX;
         } else {
             x->result = RAX;
         } /* the exception, the selector */
-    } else if (i->op == vir::VIR_OP_PROJ) {
+    } else if (i->op == vir::Op::Proj) {
         x->result =
             x64_vir_return_register(f->extra[f->insns[i->a].b + 1], i->b);
-    } else if (i->op == vir::VIR_OP_RET && f->extra[i->c]) {
+    } else if (i->op == vir::Op::Ret && f->extra[i->c]) {
         x->operand_count = static_cast<uint8_t>(f->extra[i->c]);
         for (uint32_t j = 0; j < x->operand_count; j++)
             x->operands[j] =
                 x64_vir_return_register(f->extra[f->signature + 1], j);
-    } else if (i->op == vir::VIR_OP_SDIV || i->op == vir::VIR_OP_UDIV ||
-               i->op == vir::VIR_OP_SREM || i->op == vir::VIR_OP_UREM ||
-               i->op == vir::VIR_OP_SMULHI || i->op == vir::VIR_OP_UMULHI) {
+    } else if (i->op == vir::Op::Sdiv || i->op == vir::Op::Udiv ||
+               i->op == vir::Op::Srem || i->op == vir::Op::Urem ||
+               i->op == vir::Op::Smulhi || i->op == vir::Op::Umulhi) {
         x->operand_count = 2;
         x->operands[0] = RAX;
-        if (i->op == vir::VIR_OP_SREM || i->op == vir::VIR_OP_UREM ||
-            i->op == vir::VIR_OP_SMULHI || i->op == vir::VIR_OP_UMULHI) {
+        if (i->op == vir::Op::Srem || i->op == vir::Op::Urem ||
+            i->op == vir::Op::Smulhi || i->op == vir::Op::Umulhi) {
             x->result = RDX;
         } else {
             x->result = RAX;
         }
         x->clobbered[0] = (1u << RAX) | (1u << RDX);
-    } else if (i->op == vir::VIR_OP_SHL || i->op == vir::VIR_OP_LSHR ||
-               i->op == vir::VIR_OP_ASHR) {
+    } else if (i->op == vir::Op::Shl || i->op == vir::Op::Lshr ||
+               i->op == vir::Op::Ashr) {
         x->operand_count = 2;
         int64_t k;
         if (x64_vir_value_immediate(f, i->b, &k) && k >= 0 &&
@@ -303,11 +301,11 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     }
     int64_t k;
     if (!vir::register_class(i->type) &&
-        (i->op == vir::VIR_OP_ADD || i->op == vir::VIR_OP_SUB ||
-         i->op == vir::VIR_OP_PTRADD || i->op == vir::VIR_OP_PSUB ||
-         i->op == vir::VIR_OP_AND || i->op == vir::VIR_OP_OR ||
-         i->op == vir::VIR_OP_XOR || i->op == vir::VIR_OP_MUL ||
-         i->op == vir::VIR_OP_ICMP) &&
+        (i->op == vir::Op::Add || i->op == vir::Op::Sub ||
+         i->op == vir::Op::Ptradd || i->op == vir::Op::Psub ||
+         i->op == vir::Op::And || i->op == vir::Op::Or ||
+         i->op == vir::Op::Xor || i->op == vir::Op::Mul ||
+         i->op == vir::Op::Icmp) &&
         x64_vir_value_immediate(f, i->b, &k)) {
         x->operand_count = 2;
         x->mem |= 2;
@@ -315,35 +313,34 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     /* Prefer the dying first input for x86's destructive operations: the SSE
 	 * ones on vectors too, which would else copy through a scratch. */
     if (vir::type_is_vector(i->type) &&
-        ((i->op == vir::VIR_OP_X86 &&
-          vir::type_is_vector(f->insns[i->a].type)) ||
-         i->op == vir::VIR_OP_ADD || i->op == vir::VIR_OP_SUB ||
-         i->op == vir::VIR_OP_MUL || i->op == vir::VIR_OP_AND ||
-         i->op == vir::VIR_OP_OR || i->op == vir::VIR_OP_XOR))
+        ((i->op == vir::Op::X86 && vir::type_is_vector(f->insns[i->a].type)) ||
+         i->op == vir::Op::Add || i->op == vir::Op::Sub ||
+         i->op == vir::Op::Mul || i->op == vir::Op::And ||
+         i->op == vir::Op::Or || i->op == vir::Op::Xor))
         x->flags |= vir::VIR_CONSTRAINT_FLAG_TIED;
     switch (i->op) {
-    case vir::VIR_OP_CRC32C64:
-    case vir::VIR_OP_SUB:
-    case vir::VIR_OP_PSUB:
-    case vir::VIR_OP_MUL:
-    case vir::VIR_OP_AND:
-    case vir::VIR_OP_OR:
-    case vir::VIR_OP_XOR:
-    case vir::VIR_OP_NEG:
-    case vir::VIR_OP_NOT:
-    case vir::VIR_OP_EXT:
-    case vir::VIR_OP_TRUNC:
-    case vir::VIR_OP_P2I:
-    case vir::VIR_OP_I2P:
-    case vir::VIR_OP_FADD:
-    case vir::VIR_OP_FSUB:
-    case vir::VIR_OP_FMUL:
-    case vir::VIR_OP_FDIV:
+    case vir::Op::Crc32c64:
+    case vir::Op::Sub:
+    case vir::Op::Psub:
+    case vir::Op::Mul:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Neg:
+    case vir::Op::Not:
+    case vir::Op::Ext:
+    case vir::Op::Trunc:
+    case vir::Op::P2i:
+    case vir::Op::I2p:
+    case vir::Op::Fadd:
+    case vir::Op::Fsub:
+    case vir::Op::Fmul:
+    case vir::Op::Fdiv:
         x->flags |= vir::VIR_CONSTRAINT_FLAG_TIED;
         break;
-    case vir::VIR_OP_SHL:
-    case vir::VIR_OP_LSHR:
-    case vir::VIR_OP_ASHR:
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
         /* (shlx and its kin have a destination of their own) */
         if (!target || !target->bmi2 || (x->mem & 2))
             x->flags |= vir::VIR_CONSTRAINT_FLAG_TIED;

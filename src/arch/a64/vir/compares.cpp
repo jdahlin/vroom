@@ -79,15 +79,15 @@ VPRIV bool a64_vir_compare_chain_lower(a64_vir_context *L, uint32_t b,
             L->allocation->slot[j] != VIR_BLOCK_NONE)
             return false;
         c = &f->insns[j], k = &f->insns[j + 1];
-        if (c->op != vir::VIR_OP_ICMP ||
-            (k->op != vir::VIR_OP_AND && k->op != vir::VIR_OP_OR) ||
+        if (c->op != vir::Op::Icmp ||
+            (k->op != vir::Op::And && k->op != vir::Op::Or) ||
             k->type != vir::Type::I32 || k->a != v || k->b != j)
             return false;
         v = j + 1, j += 2;
-        if (f->insns[j].op == vir::VIR_OP_ICMP)
+        if (f->insns[j].op == vir::Op::Icmp)
             continue;
-        if ((f->insns[j].op != vir::VIR_OP_BRIF &&
-             f->insns[j].op != vir::VIR_OP_SELECT) ||
+        if ((f->insns[j].op != vir::Op::Brif &&
+             f->insns[j].op != vir::Op::Select) ||
             f->insns[j].a != v || L->uses[v] != 1 ||
             L->allocation->slot[v] != VIR_BLOCK_NONE)
             return false;
@@ -253,10 +253,9 @@ VPRIV bool a64_vir_test_branch_fold(a64_vir_context *L, uint32_t b, uint32_t i)
     if (L->operand_registers[0] == vir::VIR_REGISTER_NONE ||
         !a64_vir_value_is_used_by_next(L, b, i))
         return false;
-    if (in->op == vir::VIR_OP_LSHR ||
+    if (in->op == vir::Op::Lshr ||
         in->op ==
-            vir::
-                VIR_OP_ASHR) { /* (a constant in a register too: the immediate) */
+            vir::Op::Ashr) { /* (a constant in a register too: the immediate) */
         if (!a64_vir_value_is_integer_constant(f, in->b) ||
             (k = static_cast<int>(
                  a64_vir_constant_integer(&f->insns[in->b]))) <= 0 ||
@@ -265,25 +264,25 @@ VPRIV bool a64_vir_test_branch_fold(a64_vir_context *L, uint32_t b, uint32_t i)
         if (!a64_vir_value_is_used_by_next(L, b, ++j))
             return false;
     }
-    if (f->insns[j].op != vir::VIR_OP_AND ||
+    if (f->insns[j].op != vir::Op::And ||
         !a64_vir_value_is_integer_constant(f, f->insns[j].b) ||
         (f->insns[j].type != vir::Type::I32) != (x != 0))
         return false;
     m = a64_vir_constant_logical_immediate(&f->insns[f->insns[j].b]) & wm;
     j++;
-    if (f->insns[j].op == vir::VIR_OP_TRUNC &&
+    if (f->insns[j].op == vir::Op::Trunc &&
         f->insns[j].type == vir::Type::I32 &&
         a64_vir_value_is_used_by_next(L, b, j))
         tm = 0xffffffffull, j++;
-    if (f->insns[j].op == vir::VIR_OP_ICMP && (f->insns[j].flags & 15) <= 1 &&
+    if (f->insns[j].op == vir::Op::Icmp && (f->insns[j].flags & 15) <= 1 &&
         a64_vir_value_is_integer_constant(f, f->insns[j].b) &&
         !a64_vir_constant_integer(&f->insns[f->insns[j].b]) &&
         a64_vir_value_is_used_by_next(L, b, j))
         cc = f->insns[j].flags & 15 ? A64_CONDITION_NE : A64_CONDITION_EQ, j++;
-    if (f->insns[j].op != vir::VIR_OP_BRIF || f->insns[j].a != j - 1)
+    if (f->insns[j].op != vir::Op::Brif || f->insns[j].a != j - 1)
         return false;
     m &= tm;
-    if (in->op == vir::VIR_OP_ASHR && k && (m >> ((x ? 64 : 32) - k)))
+    if (in->op == vir::Op::Ashr && k && (m >> ((x ? 64 : 32) - k)))
         return false; /* (it would test copies of the sign) */
     m = (m << k) & wm;
     if (!m || !a64_logical_immediate_is_encodable(m, x))

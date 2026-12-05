@@ -31,7 +31,7 @@ static bool layout_block_is_lone_branch(const vir::Function *f,
     const vir::Block *k = &f->blocks[t];
     const vir::Insn *in = &f->insns[k->first];
     /* The save point may have allocator edits even in a lone branch. */
-    if (k->parameter_count || k->insn_count != 1 || in->op != vir::VIR_OP_BR ||
+    if (k->parameter_count || k->insn_count != 1 || in->op != vir::Op::Br ||
         (k->flags & vir::VIR_BLOCK_FLAG_ADDR) ||
         o->block_offsets[f->block_count + 1 + t] !=
             o->block_offsets[f->block_count + 2 + t])
@@ -78,7 +78,7 @@ void layout_chases_compute(const vir::Function *f, const vir::AllocOut *o,
 }
 
 static bool layout_block_is_plain(const vir::Function *f, uint32_t b,
-                                  uint8_t term)
+                                  vir::Op term)
 {
     const vir::Block *k = &f->blocks[b];
 
@@ -89,21 +89,23 @@ static bool layout_block_is_plain(const vir::Function *f, uint32_t b,
     for (uint32_t i = k->first + k->parameter_count;
          i < k->first + k->insn_count; i++)
         switch (f->insns[i].op) {
-        case vir::VIR_OP_CALL:
-        case vir::VIR_OP_INVOKE:
-        case vir::VIR_OP_ASM:
-        case vir::VIR_OP_ASMGOTO:
-        case vir::VIR_OP_MEMCPY:
-        case vir::VIR_OP_MEMSET:
-        case vir::VIR_OP_SWITCH:
+        case vir::Op::Call:
+        case vir::Op::Invoke:
+        case vir::Op::Asm:
+        case vir::Op::Asmgoto:
+        case vir::Op::Memcpy:
+        case vir::Op::Memset:
+        case vir::Op::Switch:
             return false;
+        default:
+            break;
         }
     return true;
 }
 
 static bool layout_block_is_rotatable(const vir::Function *f, uint32_t b)
 {
-    return vir::layout_block_is_plain(f, b, vir::VIR_OP_BRIF);
+    return vir::layout_block_is_plain(f, b, vir::Op::Brif);
 }
 
 static void layout_order_range(vir::LayoutState *L, uint32_t lo, uint32_t hi,
@@ -134,7 +136,7 @@ static void layout_order_range(vir::LayoutState *L, uint32_t lo, uint32_t hi,
         } else {
             t = nullptr;
         }
-        if (t && t->op == vir::VIR_OP_BR && L->chase[t->a] == b) {
+        if (t && t->op == vir::Op::Br && L->chase[t->a] == b) {
             L->order[(*n)++] = b;
         } else {
             memmove(&L->order[at + 1], &L->order[at],
@@ -183,16 +185,15 @@ bool layout_duplicate(const vir::Function *f, const vir::Loops *lp,
         return true;
     const vir::Block *k = &f->blocks[to];
     uint32_t n = k->insn_count - k->parameter_count;
-    uint8_t op = f->insns[k->first + k->insn_count - 1].op;
+    vir::Op op = f->insns[k->first + k->insn_count - 1].op;
 
     if (!(k->flags & vir::VIR_BLOCK_FLAG_ADDR) && n == 1 &&
-        (op == vir::VIR_OP_RET ||
-         (optimize && op == vir::VIR_OP_BR && depth < 8)))
+        (op == vir::Op::Ret || (optimize && op == vir::Op::Br && depth < 8)))
         return true;
     return optimize && to > from && depth < 2 && n <= 2 &&
            !(f->blocks[from].flags & vir::VIR_BLOCK_FLAG_COLD) &&
            (vir::layout_block_is_rotatable(f, to) ||
-            vir::layout_block_is_plain(f, to, vir::VIR_OP_BR));
+            vir::layout_block_is_plain(f, to, vir::Op::Br));
 }
 
 } // namespace vir

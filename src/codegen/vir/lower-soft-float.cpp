@@ -157,13 +157,13 @@ codegen_value quad_sign(codegen_context *e, codegen_value a, bool clear,
     uint32_t x = virbuild_register_read(e, w, vir::Type::I64);
     if (clear) {
         x = virbuild_insn_append(
-            e, vir::VIR_OP_AND, vir::Type::I64, 0, x,
+            e, vir::Op::And, vir::Type::I64, 0, x,
             virbuild_constant_integer(e, vir::Type::I64,
                                       static_cast<int64_t>(~sign)),
             0);
     } else {
         x = virbuild_insn_append(
-            e, vir::VIR_OP_XOR, vir::Type::I64, 0, x,
+            e, vir::Op::Xor, vir::Type::I64, 0, x,
             virbuild_constant_integer(e, vir::Type::I64,
                                       static_cast<int64_t>(sign)),
             0);
@@ -181,7 +181,7 @@ codegen_value quad_sign(codegen_context *e, codegen_value a, bool clear,
 uint32_t helper_result_test(codegen_context *e, uint32_t r, int op)
 {
     r = virbuild_value_convert(e, r, vir::Type::I32);
-    return virbuild_insn_append(e, vir::VIR_OP_ICMP, vir::Type::I32,
+    return virbuild_insn_append(e, vir::Op::Icmp, vir::Type::I32,
                                 virbuild_integer_condition_code(op, true), r,
                                 virbuild_constant_integer(e, vir::Type::I32, 0),
                                 0);
@@ -222,8 +222,8 @@ uint32_t quad_compare(codegen_context *e, int op, uint32_t x, uint32_t y)
         /* both ordered inequalities are false for NaN */
         uint32_t lt = quad_compare(e, lex::LEX_TOKEN_LESS, x, y);
         uint32_t gt = quad_compare(e, lex::LEX_TOKEN_GREATER, x, y);
-        return virbuild_insn_append(e, vir::VIR_OP_OR, vir::Type::I32, 0, lt,
-                                    gt, 0);
+        return virbuild_insn_append(e, vir::Op::Or, vir::Type::I32, 0, lt, gt,
+                                    0);
     }
     default:
         virbuild_fail(e, VIRBUILD_FAILURE(unsupported_float_comparison));
@@ -247,19 +247,19 @@ uint32_t half_get(codegen_context *e, codegen_value *v)
 uint32_t half_bits(codegen_context *e, uint32_t x)
 {
     return virbuild_insn_append(
-        e, vir::VIR_OP_AND, vir::Type::I32, 0, x,
+        e, vir::Op::And, vir::Type::I32, 0, x,
         virbuild_constant_integer(e, vir::Type::I32, 0xffff), 0);
 }
 
 /* a half helper's argument or result: its bits in an f32's */
 uint32_t half_as_float_bits(codegen_context *e, uint32_t x)
 {
-    return virbuild_insn_append(e, vir::VIR_OP_BITCAST, vir::Type::F32, 0, x, 0,
+    return virbuild_insn_append(e, vir::Op::Bitcast, vir::Type::F32, 0, x, 0,
                                 0);
 }
 uint32_t half_from_float_bits(codegen_context *e, uint32_t x)
 {
-    return half_bits(e, virbuild_insn_append(e, vir::VIR_OP_BITCAST,
+    return half_bits(e, virbuild_insn_append(e, vir::Op::Bitcast,
                                              vir::Type::I32, 0, x, 0, 0));
 }
 
@@ -275,10 +275,10 @@ uint32_t half_extend(codegen_context *e, SoftKind s, uint32_t x, vir::Type ty)
 {
     if (s == SOFT_BFLOAT) { /* its bits are a float's high half */
         x = virbuild_insn_append(
-            e, vir::VIR_OP_SHL, vir::Type::I32, 0, x,
+            e, vir::Op::Shl, vir::Type::I32, 0, x,
             virbuild_constant_integer(e, vir::Type::I32, 16), 0);
-        x = virbuild_insn_append(e, vir::VIR_OP_BITCAST, vir::Type::F32, 0, x,
-                                 0, 0);
+        x = virbuild_insn_append(e, vir::Op::Bitcast, vir::Type::F32, 0, x, 0,
+                                 0);
     } else if (CODEGEN_IS_X64(e->compile_context)) {
         cc::ast_qualified_type t = primitive(cc::AST_TYPE_FLOAT16);
         uint32_t b = half_as_float_bits(e, x);
@@ -286,11 +286,10 @@ uint32_t half_extend(codegen_context *e, SoftKind s, uint32_t x, vir::Type ty)
                                           primitive(cc::AST_TYPE_FLOAT), &t, &b,
                                           1);
     } else {
-        return virbuild_insn_append(e, vir::VIR_OP_HEXT, ty, 0, x, 0, 0);
+        return virbuild_insn_append(e, vir::Op::Hext, ty, 0, x, 0, 0);
     }
     if (ty == vir::Type::F64)
-        x = virbuild_insn_append(e, vir::VIR_OP_FEXT, vir::Type::F64, 0, x, 0,
-                                 0);
+        x = virbuild_insn_append(e, vir::Op::Fext, vir::Type::F64, 0, x, 0, 0);
     return x;
 }
 
@@ -301,8 +300,8 @@ uint32_t half_round(codegen_context *e, SoftKind s, uint32_t x, vir::Type ty)
     if (ty == vir::Type::F64)
         t = primitive(cc::AST_TYPE_DOUBLE);
     if (s == SOFT_HALF && !CODEGEN_IS_X64(e->compile_context))
-        return virbuild_insn_append(e, vir::VIR_OP_HTRUNC, vir::Type::I32, 0, x,
-                                    0, 0);
+        return virbuild_insn_append(e, vir::Op::Htrunc, vir::Type::I32, 0, x, 0,
+                                    0);
     int helper;
     cc::ast_qualified_type rt;
     if (s == SOFT_HALF) {
@@ -380,7 +379,7 @@ uint32_t address_of(codegen_context *e, int r)
 uint32_t x87_insn(codegen_context *e, vir::Type type, uint32_t a, uint32_t b,
                   uint32_t code)
 {
-    return virbuild_insn_append(e, vir::VIR_OP_X87, type, 0, a, b, code);
+    return virbuild_insn_append(e, vir::Op::X87, type, 0, a, b, code);
 }
 
 /* the x87 value 2^n (n 63 or 64) in a new object: its address */
@@ -444,20 +443,19 @@ uint32_t x87_to_unsigned(codegen_context *e, codegen_value a)
     virbuild_copy(e, rless, ra, 16);
     x87_insn(e, vir::Type::Void, address_of(e, rless), address_of(e, rbias),
              vir::x87_operand(vir::X87Op::Subtract));
-    uint32_t from = virbuild_insn_append(e, vir::VIR_OP_SELECT, vir::Type::Ptr,
-                                         0, big, address_of(e, rless), pa);
+    uint32_t from = virbuild_insn_append(e, vir::Op::Select, vir::Type::Ptr, 0,
+                                         big, address_of(e, rless), pa);
     uint32_t x = x87_insn(e, vir::Type::I64, from, address_of(e, scratch),
                           vir::x87_operand(vir::X87Op::ToInt, 8u));
     uint32_t top = virbuild_insn_append(
-        e, vir::VIR_OP_SHL, vir::Type::I64, 0,
+        e, vir::Op::Shl, vir::Type::I64, 0,
         virbuild_value_convert(e, big, vir::Type::I64),
         virbuild_constant_integer(e, vir::Type::I64, 63), 0);
     virbuild_tfree(e, ra);
     virbuild_tfree(e, rbias);
     virbuild_tfree(e, rless);
     virbuild_tfree(e, scratch);
-    return virbuild_insn_append(e, vir::VIR_OP_XOR, vir::Type::I64, 0, x, top,
-                                0);
+    return virbuild_insn_append(e, vir::Op::Xor, vir::Type::I64, 0, x, top, 0);
 }
 
 /* an x87 value from the i64 x, signed or unsigned (fild takes the top bit
@@ -473,11 +471,11 @@ codegen_value x87_from_integer(codegen_context *e, uint32_t x, bool sgn)
     codegen_value power = x87_power_of_two(e, 64), zero = quad_constant(e, 0);
     int rpower = virbuild_toreg(e, &power), rzero = virbuild_toreg(e, &zero);
     uint32_t negative = virbuild_insn_append(
-        e, vir::VIR_OP_ICMP, vir::Type::I32,
+        e, vir::Op::Icmp, vir::Type::I32,
         virbuild_integer_condition_code(lex::LEX_TOKEN_LESS, true), x,
         virbuild_constant_integer(e, vir::Type::I64, 0), 0);
     uint32_t addend =
-        virbuild_insn_append(e, vir::VIR_OP_SELECT, vir::Type::Ptr, 0, negative,
+        virbuild_insn_append(e, vir::Op::Select, vir::Type::Ptr, 0, negative,
                              address_of(e, rpower), address_of(e, rzero));
     x87_insn(e, vir::Type::Void, address_of(e, rd), addend,
              vir::x87_operand(vir::X87Op::Add));
@@ -731,9 +729,9 @@ VPRIV codegen_value virbuild_soft_fbin(codegen_context *e, int op,
         return quad_object(e, virbuild_helper_call(e, helpers[k], quad_type(),
                                                    types, values, 2));
     }
-    uint32_t v =
-        virbuild_insn_append(e, vir::VIR_OP_FADD + static_cast<uint32_t>(k),
-                             vir::Type::F32, 0, x, y, 0);
+    uint32_t v = virbuild_insn_append(
+        e, static_cast<vir::Op>(std::to_underlying(vir::Op::Fadd) + k),
+        vir::Type::F32, 0, x, y, 0);
     return float_name(e, half_round(e, s, v, vir::Type::F32));
 }
 
@@ -750,11 +748,11 @@ VPRIV codegen_value virbuild_soft_fneg(codegen_context *e,
     uint32_t x = half_get(e, &a);
     if (absolute) {
         x = virbuild_insn_append(
-            e, vir::VIR_OP_AND, vir::Type::I32, 0, x,
+            e, vir::Op::And, vir::Type::I32, 0, x,
             virbuild_constant_integer(e, vir::Type::I32, 0x7fff), 0);
     } else {
         x = virbuild_insn_append(
-            e, vir::VIR_OP_XOR, vir::Type::I32, 0, x,
+            e, vir::Op::Xor, vir::Type::I32, 0, x,
             virbuild_constant_integer(e, vir::Type::I32, 0x8000), 0);
     }
     return float_name(e, x);
@@ -772,7 +770,7 @@ VPRIV codegen_value virbuild_soft_fsqrt(codegen_context *e,
         return x87_unary(e, vir::x87_operand(vir::X87Op::SquareRoot), a);
     /* (a float's square root rounded again is the half's: 24 >= 2 * 11 + 2) */
     uint32_t x = operand_get(e, s, &a);
-    x = virbuild_insn_append(e, vir::VIR_OP_FSQRT, vir::Type::F32, 0, x, 0, 0);
+    x = virbuild_insn_append(e, vir::Op::Fsqrt, vir::Type::F32, 0, x, 0, 0);
     return float_name(e, half_round(e, s, x, vir::Type::F32));
 }
 
@@ -828,28 +826,28 @@ VPRIV codegen_value virbuild_soft_cvt(codegen_context *e, codegen_value v,
             at.offset = 8;
             virbuild_load(e, w, &at, 8, false);
             uint32_t hi = virbuild_insn_append(
-                e, vir::VIR_OP_SHL, vir::Type::I64, 0,
+                e, vir::Op::Shl, vir::Type::I64, 0,
                 virbuild_register_read(e, w, vir::Type::I64),
                 virbuild_constant_integer(e, vir::Type::I64, 1), 0);
             virbuild_tfree(e, w);
             virbuild_tfree(e, q);
-            uint32_t bits = virbuild_insn_append(e, vir::VIR_OP_OR,
-                                                 vir::Type::I64, 0, lo, hi, 0);
+            uint32_t bits = virbuild_insn_append(e, vir::Op::Or, vir::Type::I64,
+                                                 0, lo, hi, 0);
             return integer_name(
                 e,
                 virbuild_insn_append(
-                    e, vir::VIR_OP_ICMP, vir::Type::I32,
+                    e, vir::Op::Icmp, vir::Type::I32,
                     virbuild_integer_condition_code(
                         lex::LEX_TOKEN_EXCLAMATION_EQUAL, false),
                     bits, virbuild_constant_integer(e, vir::Type::I64, 0), 0));
         }
         /* (a NaN is true, as either zero is false) */
         uint32_t x = virbuild_insn_append(
-            e, vir::VIR_OP_AND, vir::Type::I32, 0, half_get(e, &v),
+            e, vir::Op::And, vir::Type::I32, 0, half_get(e, &v),
             virbuild_constant_integer(e, vir::Type::I32, 0x7fff), 0);
         return integer_name(
             e, virbuild_insn_append(
-                   e, vir::VIR_OP_ICMP, vir::Type::I32,
+                   e, vir::Op::Icmp, vir::Type::I32,
                    virbuild_integer_condition_code(
                        lex::LEX_TOKEN_EXCLAMATION_EQUAL, false),
                    x, virbuild_constant_integer(e, vir::Type::I32, 0), 0));
@@ -876,11 +874,11 @@ VPRIV codegen_value virbuild_soft_cvt(codegen_context *e, codegen_value v,
         bool negated = false;
         uint32_t known = x;
         /* (-1.0: the negation of a constant) */
-        if (e->vir_builder->insns[x].insn.op == vir::VIR_OP_FNEG &&
+        if (e->vir_builder->insns[x].insn.op == vir::Op::Fneg &&
             e->vir_builder->insns[x].insn.type == ty)
             known = e->vir_builder->insns[x].insn.a, negated = true;
         const virbuild_preir_insn &k = e->vir_builder->insns[known];
-        if (k.insn.op == vir::VIR_OP_FCONST && k.block == VIRBUILD_BLOCK_NONE &&
+        if (k.insn.op == vir::Op::Fconst && k.block == VIRBUILD_BLOCK_NONE &&
             k.insn.type == ty) {
             double d;
             if (ty == vir::Type::F32) {

@@ -208,7 +208,7 @@ VPRIV uint32_t codegen_eh_vir_action(codegen_context *e, codegen_eh_lsda *l,
 
         if (vir::opcode_is_constant(x->op))
             continue;
-        if (x->op != vir::VIR_OP_LANDINGPAD)
+        if (x->op != vir::Op::Landingpad)
             break;
         n = f->extra[x->a + 1];
         chain.cleanup = f->extra[x->a] & 1;

@@ -48,12 +48,12 @@ static void alloc_check_value_name(const vir::AllocChecker *c, char *o,
     const vir::Insn *in = &c->function->insns[v];
 
     if (v < c->function->constant_count) {
-        if (in->op == vir::VIR_OP_ICONST || in->op == vir::VIR_OP_FCONST)
-            snprintf(o, 40, "%s 0x%llx", vir::opcode_table[in->op].name,
+        if (in->op == vir::Op::Iconst || in->op == vir::Op::Fconst)
+            snprintf(o, 40, "%s 0x%llx", vir::opcode_info(in->op).name,
                      static_cast<unsigned long long>(
                          static_cast<uint64_t>(in->c) << 32 | in->b));
         else
-            snprintf(o, 40, "%s(%u)", vir::opcode_table[in->op].name, in->a);
+            snprintf(o, 40, "%s(%u)", vir::opcode_info(in->op).name, in->a);
     } else if (c->names[v] != VIR_BLOCK_NONE) {
         snprintf(o, 40, "v%u", c->names[v]);
     } else {
@@ -297,7 +297,8 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
             }
         }
         vir::fix_clear(&fx);
-        if (!c->registers->operand_fixes || c->registers->operand_fixes[in.op])
+        if (!c->registers->operand_fixes ||
+            c->registers->operand_fixes[std::to_underlying(in.op)])
             c->registers->fixed(f, i, &fx, c->registers->context);
         vir::operand_iterator_init(&it, f, &in, false);
         while ((p = vir::operand_iterator_next(&it)) && n < 512) {
@@ -307,7 +308,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
             rr[n] = o->operand_registers[pos++];
             n++;
         }
-        if (in.op != vir::VIR_OP_BR)
+        if (in.op != vir::Op::Br)
             for (uint32_t j = 0; j < n; j++) {
                 uint32_t v = ops[j], r = rr[j];
                 bool fixd = j < fx.operand_count &&
@@ -442,7 +443,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                             c, q,
                             o->operand_registers[o->block_offsets[to] + j]);
                     uint32_t a;
-                    if (in.op == vir::VIR_OP_BR) {
+                    if (in.op == vir::Op::Br) {
                         a = f->extra[in.c + j];
                     } else {
                         a = 0;

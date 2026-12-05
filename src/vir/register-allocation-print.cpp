@@ -44,7 +44,7 @@ static void alloc_print_value_name(const vir::AllocPrinter *d, char *o,
         return;
     }
     switch (in->op) {
-    case vir::VIR_OP_ICONST: {
+    case vir::Op::Iconst: {
         uint64_t x = static_cast<uint64_t>(in->c) << 32 | in->b;
 
         long long selected;
@@ -56,12 +56,12 @@ static void alloc_print_value_name(const vir::AllocPrinter *d, char *o,
         snprintf(o, n, "%lld", selected);
         break;
     }
-    case vir::VIR_OP_FCONST:
+    case vir::Op::Fconst:
         snprintf(o, n, "bits:0x%llx",
                  static_cast<unsigned long long>(
                      static_cast<uint64_t>(in->c) << 32 | in->b));
         break;
-    case vir::VIR_OP_SYMADDR: {
+    case vir::Op::Symaddr: {
         const char *selected_2;
         if (d->unit && in->a < d->unit->symbol_count) {
             selected_2 = d->unit->symbols[in->a].name;
@@ -70,10 +70,10 @@ static void alloc_print_value_name(const vir::AllocPrinter *d, char *o,
         }
         snprintf(o, n, "@%s", selected_2);
     } break;
-    case vir::VIR_OP_SLOTADDR:
+    case vir::Op::Slotaddr:
         snprintf(o, n, "$%u", in->a);
         break;
-    case vir::VIR_OP_LABELADDR:
+    case vir::Op::Labeladdr:
         snprintf(o, n, "&b%u", in->a);
         break;
     default:

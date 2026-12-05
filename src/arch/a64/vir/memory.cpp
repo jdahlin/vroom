@@ -11,7 +11,7 @@ VPRIV codegen_lvalue a64_vir_address_get(a64_vir_context *L, uint32_t w, int t)
 
     if (L->operand_registers[0] == vir::VIR_REGISTER_NONE &&
         a64_vir_value_is_constant(L->function, v) &&
-        L->function->insns[v].op == vir::VIR_OP_SLOTADDR) {
+        L->function->insns[v].op == vir::Op::Slotaddr) {
         l.kind = CODEGEN_LVALUE_FRAME;
         l.offset = L->slot_offsets[L->function->insns[v].a] +
                    a64_vir_constant_bits(&L->function->insns[v]);
@@ -19,7 +19,7 @@ VPRIV codegen_lvalue a64_vir_address_get(a64_vir_context *L, uint32_t w, int t)
     }
     if (L->operand_registers[0] == vir::VIR_REGISTER_NONE &&
         a64_vir_value_is_constant(L->function, v) &&
-        L->function->insns[v].op == vir::VIR_OP_SYMADDR) {
+        L->function->insns[v].op == vir::Op::Symaddr) {
         l.kind = CODEGEN_LVALUE_SYMBOL;
         l.reference = L->function->insns[v].a;
         l.offset = a64_vir_constant_bits(&L->function->insns[v]);
@@ -284,7 +284,7 @@ static int a64_vir_memory_block_address_get(a64_vir_context *L, uint32_t k,
     *off = 0;
     if (L->operand_registers[k] == vir::VIR_REGISTER_NONE &&
         a64_vir_value_is_constant(L->function, v) &&
-        L->function->insns[v].op == vir::VIR_OP_SLOTADDR) {
+        L->function->insns[v].op == vir::Op::Slotaddr) {
         *off = L->slot_offsets[L->function->insns[v].a] +
                a64_vir_constant_bits(&L->function->insns[v]);
         return A64_REGISTER_FRAME;
@@ -301,17 +301,16 @@ VPRIV void a64_vir_memory_block_lower(a64_vir_context *L, const vir::Insn *in)
     if (a64_vir_insn_is_big_memory(L->function, in)) {
         e->has_calls = true;
         a64_record_emit(e, A64_OP_BL)->reference = CODEGEN_FIXED_REFERENCE(
-            in->op == vir::VIR_OP_MEMCPY ? CODEGEN_LIBRARY_MEMCPY
-                                         : CODEGEN_LIBRARY_MEMSET);
+            in->op == vir::Op::Memcpy ? CODEGEN_LIBRARY_MEMCPY
+                                      : CODEGEN_LIBRARY_MEMSET);
         return;
     }
-    if (in->op == vir::VIR_OP_MEMSET &&
-        !a64_vir_value_is_zero(L->function, in->b))
+    if (in->op == vir::Op::Memset && !a64_vir_value_is_zero(L->function, in->b))
         a64_vir_fail(L, VIRBUILD_FAILURE(memset_nonzero_byte));
     {
         int64_t doff, soff = 0;
         int d = a64_vir_memory_block_address_get(L, 0, R_X17, &doff),
-            s = in->op == vir::VIR_OP_MEMCPY
+            s = in->op == vir::Op::Memcpy
                     ? a64_vir_memory_block_address_get(L, 1, R_X16, &soff)
                     : ZR;
 
@@ -329,7 +328,7 @@ VPRIV void a64_vir_memory_block_lower(a64_vir_context *L, const vir::Insn *in)
                 k = 1;
             }
 
-            if (in->op == vir::VIR_OP_MEMCPY) {
+            if (in->op == vir::Op::Memcpy) {
                 a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(k), 0, R_X16,
                                        s, soff + static_cast<int64_t>(o));
                 a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, R_X16,

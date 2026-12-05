@@ -18,20 +18,20 @@ static void a64_vir_constant_materialize(a64_vir_context *L, uint32_t v, int rd)
     const vir::Insn *k = &L->function->insns[v];
 
     switch (k->op) {
-    case vir::VIR_OP_ICONST:
+    case vir::Op::Iconst:
         a64_record_emit_move_immediate(
             e, 1, rd,
             k->type == vir::Type::I32
                 ? static_cast<int64_t>(static_cast<uint32_t>(k->b))
                 : a64_vir_constant_bits(k));
         return;
-    case vir::VIR_OP_FCONST:
+    case vir::Op::Fconst:
         a64_record_emit_move_immediate(e, 1, rd, a64_vir_constant_bits(k));
         return;
-    case vir::VIR_OP_SYMADDR:
+    case vir::Op::Symaddr:
         a64_reference_address_emit(e, rd, k->a, a64_vir_constant_bits(k));
         return;
-    case vir::VIR_OP_SLOTADDR:
+    case vir::Op::Slotaddr:
         a64_record_emit_immediate(e, A64_OP_ADDI, 1, rd, A64_REGISTER_FRAME,
                                   L->slot_offsets[k->a] +
                                       a64_vir_constant_bits(k));
@@ -48,7 +48,7 @@ static void a64_vir_float_constant_materialize(a64_vir_context *L, uint32_t v,
     const vir::Insn *k = &L->function->insns[v];
     int d = k->type == vir::Type::F64;
 
-    if (k->op != vir::VIR_OP_FCONST)
+    if (k->op != vir::Op::Fconst)
         a64_vir_fail(L, VIRBUILD_FAILURE(float_constant_not_fconst));
     if (!k->b && !k->c) {
         a64_record_emit_word(L->context, a64_word_fmov_to_vector(d, vd, ZR));

@@ -58,14 +58,14 @@ struct virbuild_elements_at {
 };
 
 static uint32_t virbuild_elements_insn(const virbuild_elements_at *W,
-                                       uint32_t op, vir::Type ty, uint32_t a,
+                                       vir::Op op, vir::Type ty, uint32_t a,
                                        uint32_t b, uint32_t c)
 {
     uint16_t flags = 0;
 
-    if (op == vir::VIR_OP_EXT) /* (from 32 bits, zero-extended) */
+    if (op == vir::Op::Ext) /* (from 32 bits, zero-extended) */
         flags = 2;
-    vir::Insn in = VCC_LITERAL(vir::Insn, (uint8_t)op, ty, flags, a, b, c);
+    vir::Insn in = VCC_LITERAL(vir::Insn, op, ty, flags, a, b, c);
 
     return virbuild_preir_insn_insert(W->context, W->block, W->prev, in);
 }
@@ -77,10 +77,9 @@ static uint32_t virbuild_elements_i32(const virbuild_elements_at *W, uint32_t v)
     if (type == vir::Type::I32)
         return v;
     if (type == vir::Type::F32)
-        return virbuild_elements_insn(W, vir::VIR_OP_BITCAST, vir::Type::I32, v,
-                                      0, 0);
-    return virbuild_elements_insn(W, vir::VIR_OP_TRUNC, vir::Type::I32, v, 0,
-                                  0);
+        return virbuild_elements_insn(W, vir::Op::Bitcast, vir::Type::I32, v, 0,
+                                      0);
+    return virbuild_elements_insn(W, vir::Op::Trunc, vir::Type::I32, v, 0, 0);
 }
 
 /* the 32-bit word at byte `at`, made of its 1-, 2- or 4-byte stores */
@@ -99,17 +98,17 @@ static uint32_t virbuild_elements_word(const virbuild_elements_at *W,
         mask = 0xff;
     for (uint32_t i = 0; i < 4; i += width) {
         uint32_t part = virbuild_elements_insn(
-            W, vir::VIR_OP_AND, vir::Type::I32,
+            W, vir::Op::And, vir::Type::I32,
             virbuild_elements_i32(W, E->value[at + i]),
             virbuild_constant_integer(e, vir::Type::I32, mask), 0);
 
         if (i)
             part = virbuild_elements_insn(
-                W, vir::VIR_OP_SHL, vir::Type::I32, part,
+                W, vir::Op::Shl, vir::Type::I32, part,
                 virbuild_constant_integer(e, vir::Type::I32, 8 * i), 0);
         if (word)
-            part = virbuild_elements_insn(W, vir::VIR_OP_OR, vir::Type::I32,
-                                          word, part, 0);
+            part = virbuild_elements_insn(W, vir::Op::Or, vir::Type::I32, word,
+                                          part, 0);
         word = part;
     }
     return word;
@@ -171,23 +170,23 @@ static uint32_t virbuild_elements_blend(const virbuild_elements_at *W,
 
         for (uint32_t i = 0; i < 2; i++)
             half[i] = virbuild_elements_insn(
-                W, vir::VIR_OP_EXT, vir::Type::I64,
+                W, vir::Op::Ext, vir::Type::I64,
                 virbuild_elements_i32(W, E->value[at + 4 * i]), 0, 0);
         half[1] = virbuild_elements_insn(
-            W, vir::VIR_OP_SHL, vir::Type::I64, half[1],
+            W, vir::Op::Shl, vir::Type::I64, half[1],
             virbuild_constant_integer(e, vir::Type::I64, 32), 0);
-        word[q] = virbuild_elements_insn(W, vir::VIR_OP_OR, vir::Type::I64,
+        word[q] = virbuild_elements_insn(W, vir::Op::Or, vir::Type::I64,
                                          half[0], half[1], 0);
     }
     for (uint32_t q = 0; q < 4; q++) {
         uint32_t every =
-            virbuild_elements_insn(W, vir::VIR_OP_VSPLAT, ty, word[q], 0, 0);
+            virbuild_elements_insn(W, vir::Op::Vsplat, ty, word[q], 0, 0);
 
         if (q && word[q] == word[0])
             continue; /* (the same word: already in every lane) */
         if (q)
             every = virbuild_elements_insn(
-                W, vir::VIR_OP_X86, ty, built, every,
+                W, vir::Op::X86, ty, built, every,
                 x64_x86_operator_code("pblendd") |
                     static_cast<uint32_t>(X64_X86_IMMEDIATE) |
                     (3u << (2 * q)) << 16);
@@ -207,9 +206,9 @@ static bool virbuild_elements_same(virbuild_context *V, uint32_t x, uint32_t y)
     if (p.op != q.op || p.type != q.type || p.flags != q.flags || p.a != q.a ||
         p.b != q.b || p.c != q.c)
         return false;
-    return p.op == vir::VIR_OP_BITCAST || p.op == vir::VIR_OP_EXT ||
-           p.op == vir::VIR_OP_TRUNC || p.op == vir::VIR_OP_ICONST ||
-           p.op == vir::VIR_OP_FCONST;
+    return p.op == vir::Op::Bitcast || p.op == vir::Op::Ext ||
+           p.op == vir::Op::Trunc || p.op == vir::Op::Iconst ||
+           p.op == vir::Op::Fconst;
 }
 
 /* the 256- or 512-bit vector of one value in every element: that value repeated to 64
@@ -239,7 +238,7 @@ static uint32_t virbuild_elements_wide(const virbuild_elements_at *W,
 
     if (type == vir::Type::F32 && width == 4) {
         /* a float in every lane: its bits */
-        if (V->insns[word].insn.op == vir::VIR_OP_FCONST)
+        if (V->insns[word].insn.op == vir::Op::Fconst)
             word = virbuild_constant_integer(
                 e, vir::Type::I32,
                 static_cast<int64_t>(
@@ -261,7 +260,7 @@ static uint32_t virbuild_elements_wide(const virbuild_elements_at *W,
             broadcast = "pbroadcastb";
         uint32_t narrow = virbuild_elements_i32(W, word);
 
-        return virbuild_elements_insn(W, vir::VIR_OP_X86, ty, narrow, narrow,
+        return virbuild_elements_insn(W, vir::Op::X86, ty, narrow, narrow,
                                       x64_x86_operator_code(broadcast));
     }
     if (width < 8) {
@@ -270,22 +269,22 @@ static uint32_t virbuild_elements_wide(const virbuild_elements_at *W,
         for (uint32_t i = width; i < 8; i += width)
             pattern |= 1ull << 8 * i;
         if (type == vir::Type::I32)
-            word = virbuild_elements_insn(W, vir::VIR_OP_EXT, vir::Type::I64,
-                                          word, 0, 0);
+            word = virbuild_elements_insn(W, vir::Op::Ext, vir::Type::I64, word,
+                                          0, 0);
         word = virbuild_elements_insn(
-            W, vir::VIR_OP_AND, vir::Type::I64, word,
+            W, vir::Op::And, vir::Type::I64, word,
             virbuild_constant_integer(e, vir::Type::I64,
                                       static_cast<int64_t>(mask)),
             0);
         word = virbuild_elements_insn(
-            W, vir::VIR_OP_MUL, vir::Type::I64, word,
+            W, vir::Op::Mul, vir::Type::I64, word,
             virbuild_constant_integer(e, vir::Type::I64,
                                       static_cast<int64_t>(pattern)),
             0);
     } else if (type != vir::Type::I64) {
         return 0;
     }
-    return virbuild_elements_insn(W, vir::VIR_OP_VSPLAT, ty, word, 0, 0);
+    return virbuild_elements_insn(W, vir::Op::Vsplat, ty, word, 0, 0);
 }
 
 /* the vector of type ty that E's stores make; 0 when they do not make one */
@@ -313,20 +312,20 @@ static uint32_t virbuild_elements_vector(const virbuild_elements_at *W,
             V->insns[E->value[8]].insn.type != vir::Type::I64)
             return 0;
         made = vir::Type::I64x2;
-        built = virbuild_elements_insn(W, vir::VIR_OP_VSPLAT, made, E->value[0],
-                                       0, 0);
+        built =
+            virbuild_elements_insn(W, vir::Op::Vsplat, made, E->value[0], 0, 0);
         if (E->value[8] != E->value[0])
-            built = virbuild_elements_insn(W, vir::VIR_OP_VINSERT, made, built,
+            built = virbuild_elements_insn(W, vir::Op::Vinsert, made, built,
                                            E->value[8], 1);
     } else if (virbuild_elements_one_value(E, 4) &&
                V->insns[E->value[0]].insn.type == vir::Type::F32) {
         made = vir::Type::F32x4;
-        built = virbuild_elements_insn(W, vir::VIR_OP_VSPLAT, made, E->value[0],
-                                       0, 0);
+        built =
+            virbuild_elements_insn(W, vir::Op::Vsplat, made, E->value[0], 0, 0);
     } else if (virbuild_elements_one_value(E, 2)) {
         made = vir::Type::I16x8;
         built =
-            virbuild_elements_insn(W, vir::VIR_OP_VSPLAT, made,
+            virbuild_elements_insn(W, vir::Op::Vsplat, made,
                                    virbuild_elements_i32(W, E->value[0]), 0, 0);
     } else {
         /* four words, each wholly of stores of one width */
@@ -344,18 +343,18 @@ static uint32_t virbuild_elements_vector(const virbuild_elements_at *W,
             }
         }
         made = vir::Type::I32x4;
-        built = virbuild_elements_insn(W, vir::VIR_OP_VSPLAT, made,
+        built = virbuild_elements_insn(W, vir::Op::Vsplat, made,
                                        virbuild_elements_word(W, E, 0), 0, 0);
         bool one = virbuild_elements_word_repeats(E, 4) &&
                    virbuild_elements_word_repeats(E, 8) &&
                    virbuild_elements_word_repeats(E, 12);
         for (uint32_t lane = 1; lane < 4 && !one; lane++)
             built = virbuild_elements_insn(
-                W, vir::VIR_OP_VINSERT, made, built,
+                W, vir::Op::Vinsert, made, built,
                 virbuild_elements_word(W, E, 4 * lane), lane);
     }
     if (made != ty)
-        built = virbuild_elements_insn(W, vir::VIR_OP_BITCAST, ty, built, 0, 0);
+        built = virbuild_elements_insn(W, vir::Op::Bitcast, ty, built, 0, 0);
     return built;
 }
 
@@ -365,7 +364,7 @@ static uint32_t virbuild_elements_slot(virbuild_context *V, uint32_t address,
 {
     const vir::Insn *a = &V->insns[virbuild_value_resolve(V, address)].insn;
 
-    if (a->op != vir::VIR_OP_SLOTADDR)
+    if (a->op != vir::Op::Slotaddr)
         return 0;
     *offset = a->b | static_cast<uint64_t>(a->c) << 32;
     return a->a + 1;
@@ -392,7 +391,7 @@ VPRIV bool virbuild_vectors_from_elements(codegen_context *e)
             if (virbuild_value_resolve(V, q) != q ||
                 virbuild_promote_store_is_dead(V, q))
                 continue;
-            if (in.op == vir::VIR_OP_STORE &&
+            if (in.op == vir::Op::Store &&
                 !(in.flags & vir::VIR_INSN_FLAG_VOL)) {
                 uint32_t slot = virbuild_elements_slot(V, in.a, &offset);
                 uint32_t size = virbuild_access_bytes(V, &in);
@@ -417,8 +416,7 @@ VPRIV bool virbuild_vectors_from_elements(codegen_context *e)
                 E.covered |= bytes << offset;
                 E.value[offset] = virbuild_value_resolve(V, in.b);
                 E.width[offset] = static_cast<uint8_t>(size);
-            } else if (in.op == vir::VIR_OP_LOAD &&
-                       vir::type_is_vector(in.type)) {
+            } else if (in.op == vir::Op::Load && vir::type_is_vector(in.type)) {
                 if (!E.slot ||
                     virbuild_elements_slot(V, in.a, &offset) != E.slot ||
                     offset || (in.flags & vir::VIR_INSN_FLAG_VOL))
@@ -432,7 +430,7 @@ VPRIV bool virbuild_vectors_from_elements(codegen_context *e)
                     V->forward[q] = value;
                     changed = true;
                 }
-            } else if (vir::opcode_table[in.op].effects &
+            } else if (vir::opcode_info(in.op).effects &
                        (vir::VIR_EFFECT_W | vir::VIR_EFFECT_C |
                         vir::VIR_EFFECT_A | vir::VIR_EFFECT_F)) {
                 /* a memset before the stores begins again; anything else may write */
@@ -440,7 +438,7 @@ VPRIV bool virbuild_vectors_from_elements(codegen_context *e)
 
                 E.slot = 0;
                 zeroed = 0;
-                if (in.op == vir::VIR_OP_MEMSET &&
+                if (in.op == vir::Op::Memset &&
                     virbuild_value_integer_constant(
                         V, virbuild_value_resolve(V, in.b), &value) &&
                     !value &&

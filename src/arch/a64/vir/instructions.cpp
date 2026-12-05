@@ -20,14 +20,14 @@ static bool a64_vir_carry_follows(a64_vir_context *L, uint32_t b, uint32_t i)
         (in->type != vir::Type::I32 && in->type != vir::Type::I64))
         return false;
     k = &f->insns[i + 1];
-    if (k->op != vir::VIR_OP_ICMP)
+    if (k->op != vir::Op::Icmp)
         return false;
     kind = vir::carry_compare_kind(in->op, i, in->a, in->b, k->flags & 15, k->a,
                                    k->b);
     if (kind == vir::Carry::None)
         return false;
     /* adds: C is the carry; subs: C is "no borrow" */
-    if ((in->op == vir::VIR_OP_ADD) == (kind == vir::Carry::Set))
+    if ((in->op == vir::Op::Add) == (kind == vir::Carry::Set))
         L->carry_condition = A64_CONDITION_HS;
     else
         L->carry_condition = A64_CONDITION_LO;
@@ -60,7 +60,7 @@ static void a64_vir_exchange_lower(a64_vir_context *L, const vir::Insn *in,
     unsigned sz = static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
     int p = a64_vir_operand_general_register(L, 0, 14),
         v = a64_vir_operand_general_register(L, 1, 15), rd;
-    bool add = in->op == vir::VIR_OP_AXADD;
+    bool add = in->op == vir::Op::Axadd;
 
     if (res == vir::VIR_REGISTER_NONE) {
         rd = ZR;
@@ -207,18 +207,18 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     if (a64_vir_vector_lower(L, in, res))
         return;
     switch (in->op) {
-    case vir::VIR_OP_PARAM:
+    case vir::Op::Param:
         a64_vir_parameter_lower(L, in, res);
         return;
-    case vir::VIR_OP_PTRADD:
+    case vir::Op::Ptradd:
         if (a64_vir_pointer_fold(L, b, i))
             return;
         __attribute__((fallthrough));
-    case vir::VIR_OP_ADD:
-    case vir::VIR_OP_SUB:
-    case vir::VIR_OP_AND:
-    case vir::VIR_OP_OR:
-    case vir::VIR_OP_XOR: {
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor: {
         if (L->chain_high && i > L->chain_low &&
             i <= L->chain_high) { /* a chain's and/or: the flags hold it */
             if (i == L->chain_high) {
@@ -228,40 +228,44 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             }
             return;
         }
-        if ((in->op == vir::VIR_OP_PTRADD || in->op == vir::VIR_OP_ADD ||
-             in->op == vir::VIR_OP_SUB) &&
+        if ((in->op == vir::Op::Ptradd || in->op == vir::Op::Add ||
+             in->op == vir::Op::Sub) &&
             a64_vir_chain_fold(L, b, i, res))
             return;
-        if (in->op == vir::VIR_OP_AND && a64_vir_test_branch_fold(L, b, i))
+        if (in->op == vir::Op::And && a64_vir_test_branch_fold(L, b, i))
             return;
         static const uint8_t rr[] = {
-            [vir::VIR_OP_ADD] = A64_OP_ADD, [vir::VIR_OP_SUB] = A64_OP_SUB,
-            [vir::VIR_OP_AND] = A64_OP_AND, [vir::VIR_OP_OR] = A64_OP_ORR,
-            [vir::VIR_OP_XOR] = A64_OP_EOR, [vir::VIR_OP_PTRADD] = A64_OP_ADD};
-        static const uint8_t ri[] = {[vir::VIR_OP_ADD] = A64_OP_ADDI,
-                                     [vir::VIR_OP_SUB] = A64_OP_SUBI,
-                                     [vir::VIR_OP_AND] = A64_OP_ANDI,
-                                     [vir::VIR_OP_OR] = A64_OP_ORRI,
-                                     [vir::VIR_OP_XOR] = A64_OP_EORI,
-                                     [vir::VIR_OP_PTRADD] = A64_OP_ADDI};
+            [std::to_underlying(vir::Op::Add)] = A64_OP_ADD,
+            [std::to_underlying(vir::Op::Sub)] = A64_OP_SUB,
+            [std::to_underlying(vir::Op::And)] = A64_OP_AND,
+            [std::to_underlying(vir::Op::Or)] = A64_OP_ORR,
+            [std::to_underlying(vir::Op::Xor)] = A64_OP_EOR,
+            [std::to_underlying(vir::Op::Ptradd)] = A64_OP_ADD};
+        static const uint8_t ri[] = {
+            [std::to_underlying(vir::Op::Add)] = A64_OP_ADDI,
+            [std::to_underlying(vir::Op::Sub)] = A64_OP_SUBI,
+            [std::to_underlying(vir::Op::And)] = A64_OP_ANDI,
+            [std::to_underlying(vir::Op::Or)] = A64_OP_ORRI,
+            [std::to_underlying(vir::Op::Xor)] = A64_OP_EORI,
+            [std::to_underlying(vir::Op::Ptradd)] = A64_OP_ADDI};
         int a = a64_vir_operand_general_register(L, 0, R_X16);
 
         if (L->operand_registers[1] == vir::VIR_REGISTER_NONE &&
             a64_vir_value_is_integer_constant(f, in->b))
             a64_record_emit_immediate(
-                e, ri[in->op], x, rd, a,
-                in->op == vir::VIR_OP_AND || in->op == vir::VIR_OP_OR ||
-                        in->op == vir::VIR_OP_XOR
+                e, ri[std::to_underlying(in->op)], x, rd, a,
+                in->op == vir::Op::And || in->op == vir::Op::Or ||
+                        in->op == vir::Op::Xor
                     ? static_cast<int64_t>(
                           a64_vir_constant_logical_immediate(&f->insns[in->b]))
                     : a64_vir_constant_integer(&f->insns[in->b]));
         else {
-            int operation = rr[in->op];
+            int operation = rr[std::to_underlying(in->op)];
 
-            if ((in->op == vir::VIR_OP_ADD || in->op == vir::VIR_OP_SUB) &&
+            if ((in->op == vir::Op::Add || in->op == vir::Op::Sub) &&
                 a64_vir_carry_follows(L, b, i)) {
                 operation = A64_OP_ADDS;
-                if (in->op == vir::VIR_OP_SUB)
+                if (in->op == vir::Op::Sub)
                     operation = A64_OP_SUBS;
             }
             a64_record_emit_three_registers(
@@ -270,12 +274,12 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         }
         return;
     }
-    case vir::VIR_OP_PSUB:
+    case vir::Op::Psub:
         a64_record_emit_three_registers(
             e, A64_OP_SUB, 1, rd, a64_vir_operand_general_register(L, 0, R_X16),
             a64_vir_operand_general_register(L, 1, R_X17));
         return;
-    case vir::VIR_OP_MUL:
+    case vir::Op::Mul:
         if (a64_vir_chain_fold(L, b, i, res))
             return;
         if (L->operand_registers[1] == vir::VIR_REGISTER_NONE &&
@@ -294,22 +298,22 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             a64_vir_operand_general_register(L, 0, R_X16),
             a64_vir_operand_general_register(L, 1, R_X17), ZR);
         return;
-    case vir::VIR_OP_SDIV:
-    case vir::VIR_OP_UDIV:
+    case vir::Op::Sdiv:
+    case vir::Op::Udiv:
         a64_record_emit_three_registers(
-            e, in->op == vir::VIR_OP_SDIV ? A64_OP_SDIV : A64_OP_UDIV, x, rd,
+            e, in->op == vir::Op::Sdiv ? A64_OP_SDIV : A64_OP_UDIV, x, rd,
             a64_vir_operand_general_register(L, 0, R_X16),
             a64_vir_operand_general_register(L, 1, R_X17));
         return;
-    case vir::VIR_OP_SREM:
-    case vir::VIR_OP_UREM: {
+    case vir::Op::Srem:
+    case vir::Op::Urem: {
         int a = a64_vir_operand_general_register(L, 0, R_X16),
             c = a64_vir_operand_general_register(L, 1, R_X17);
 
         if (a == R_X16 || c == R_X16)
             a64_vir_fail(L, VIRBUILD_FAILURE(constant_remainder));
         int selected;
-        if (in->op == vir::VIR_OP_SREM) {
+        if (in->op == vir::Op::Srem) {
             selected = A64_OP_SDIV;
         } else {
             selected = A64_OP_UDIV;
@@ -318,12 +322,12 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         a64_record_emit_four_registers(e, A64_OP_MSUB, x, rd, R_X16, c, a);
         return;
     }
-    case vir::VIR_OP_SHL:
-    case vir::VIR_OP_LSHR:
-    case vir::VIR_OP_ASHR: {
-        if (in->op == vir::VIR_OP_SHL && a64_vir_chain_fold(L, b, i, res))
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr: {
+        if (in->op == vir::Op::Shl && a64_vir_chain_fold(L, b, i, res))
             return;
-        if (in->op != vir::VIR_OP_SHL && a64_vir_test_branch_fold(L, b, i))
+        if (in->op != vir::Op::Shl && a64_vir_test_branch_fold(L, b, i))
             return;
         int a = a64_vir_operand_general_register(L, 0, R_X16), w = x ? 64 : 32;
 
@@ -332,52 +336,52 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             int s = static_cast<int>(
                 a64_vir_constant_integer(&f->insns[in->b]) & (w - 1));
 
-            if (in->op == vir::VIR_OP_SHL)
+            if (in->op == vir::Op::Shl)
                 a64_record_emit_bitfield(e, A64_OP_UBFM, x, rd, a,
                                          (w - s) & (w - 1), w - 1 - s);
             else
                 a64_record_emit_bitfield(
-                    e, in->op == vir::VIR_OP_LSHR ? A64_OP_UBFM : A64_OP_SBFM,
-                    x, rd, a, s, w - 1);
+                    e, in->op == vir::Op::Lshr ? A64_OP_UBFM : A64_OP_SBFM, x,
+                    rd, a, s, w - 1);
         } else {
             a64_record_emit_three_registers(
                 e,
-                in->op == vir::VIR_OP_SHL    ? A64_OP_LSLV
-                : in->op == vir::VIR_OP_LSHR ? A64_OP_LSRV
-                                             : A64_OP_ASRV,
+                in->op == vir::Op::Shl    ? A64_OP_LSLV
+                : in->op == vir::Op::Lshr ? A64_OP_LSRV
+                                          : A64_OP_ASRV,
                 x, rd, a, a64_vir_operand_general_register(L, 1, R_X17));
         }
         return;
     }
-    case vir::VIR_OP_UMULHI:
-    case vir::VIR_OP_SMULHI:
+    case vir::Op::Umulhi:
+    case vir::Op::Smulhi:
         a64_record_emit_three_registers(
-            e, in->op == vir::VIR_OP_UMULHI ? A64_OP_UMULH : A64_OP_SMULH, 1,
-            rd, a64_vir_operand_general_register(L, 0, R_X16),
+            e, in->op == vir::Op::Umulhi ? A64_OP_UMULH : A64_OP_SMULH, 1, rd,
+            a64_vir_operand_general_register(L, 0, R_X16),
             a64_vir_operand_general_register(L, 1, R_X17));
         return;
-    case vir::VIR_OP_NEG:
+    case vir::Op::Neg:
         a64_record_emit_three_registers(
             e, A64_OP_SUB, x, rd, ZR,
             a64_vir_operand_general_register(L, 0, R_X16));
         return;
-    case vir::VIR_OP_NOT:
+    case vir::Op::Not:
         a64_record_emit_three_registers(
             e, A64_OP_ORN, x, rd, ZR,
             a64_vir_operand_general_register(L, 0, R_X16));
         return;
-    case vir::VIR_OP_CLZ:
+    case vir::Op::Clz:
         a64_record_emit_three_registers(
             e, A64_OP_CLZ, x, rd, a64_vir_operand_general_register(L, 0, R_X16),
             0);
         return;
-    case vir::VIR_OP_CTZ:
+    case vir::Op::Ctz:
         a64_record_emit_three_registers(
             e, A64_OP_RBIT, x, rd,
             a64_vir_operand_general_register(L, 0, R_X16), 0);
         a64_record_emit_three_registers(e, A64_OP_CLZ, x, rd, rd, 0);
         return;
-    case vir::VIR_OP_POPCNT:
+    case vir::Op::Popcnt:
         /* fmov s31, w for i32: a w register's upper half is not zero after a trunc (popcount((unsigned)x) counted it) */
         a64_record_emit_word(
             e, a64_word_fmov_to_vector(
@@ -388,12 +392,12 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                                     31u); /* addv b31, v31.8b */
         a64_record_emit_word(e, a64_word_fmov_from_vector(0, rd, 31));
         return;
-    case vir::VIR_OP_BSWAP:
+    case vir::Op::Bswap:
         a64_record_emit_three_registers(
             e, A64_OP_REV, x, rd, a64_vir_operand_general_register(L, 0, R_X16),
             0);
         return;
-    case vir::VIR_OP_EXT: {
+    case vir::Op::Ext: {
         if (a64_vir_chain_fold(L, b, i, res))
             return;
         int w = VIR_INSN_FLAG_WIDTH_LOG2(in->flags),
@@ -414,25 +418,25 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             a64_record_emit_bitfield(e, A64_OP_UBFM, 0, rd, a, 0, (8 << w) - 1);
         return;
     }
-    case vir::
-        VIR_OP_TRUNC: /* an i32's upper half is never read: a copy (ext.4u clears it) */
+    case vir::Op::
+        Trunc: /* an i32's upper half is never read: a copy (ext.4u clears it) */
         a64_record_emit_move(e, 1, rd,
                              a64_vir_operand_general_register(L, 0, R_X16));
         return;
-    case vir::VIR_OP_P2I:
-    case vir::VIR_OP_I2P: /* (unused: their users read the operand) */
+    case vir::Op::P2i:
+    case vir::Op::I2p: /* (unused: their users read the operand) */
         return;
-    case vir::VIR_OP_ICMP:
-    case vir::VIR_OP_FCMP: {
+    case vir::Op::Icmp:
+    case vir::Op::Fcmp: {
         int cc;
 
-        if (in->op == vir::VIR_OP_ICMP && L->chain_high && i > L->chain_low &&
+        if (in->op == vir::Op::Icmp && L->chain_high && i > L->chain_low &&
             i < L->chain_high) {
             a64_vir_compare_chained_lower(L, in,
-                                          f->insns[i + 1].op == vir::VIR_OP_OR);
+                                          f->insns[i + 1].op == vir::Op::Or);
             return;
         }
-        if (in->op == vir::VIR_OP_ICMP && !L->chain_high &&
+        if (in->op == vir::Op::Icmp && !L->chain_high &&
             a64_vir_compare_chain_lower(L, b, i)) {
             L->chain_condition = a64_vir_integer_compare_flags(L, in, i);
             return;
@@ -440,14 +444,14 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         bool fuse = L->uses[i] == 1 &&
                     L->allocation->slot[i] == VIR_BLOCK_NONE &&
                     i + 1 < f->blocks[b].first + f->blocks[b].insn_count &&
-                    (f->insns[i + 1].op == vir::VIR_OP_BRIF ||
-                     f->insns[i + 1].op == vir::VIR_OP_SELECT) &&
+                    (f->insns[i + 1].op == vir::Op::Brif ||
+                     f->insns[i + 1].op == vir::Op::Select) &&
                     f->insns[i + 1].a == i;
 
         /* against 0 for a branch: x == 0, x != 0, x <=u 0, x >u 0 as cbz, cbnz; x < 0, x >= 0 as
 		 * tbnz, tbz of the sign bit; x <= -1, x > -1 too (when no edit in between writes x) */
-        if (fuse && in->op == vir::VIR_OP_ICMP &&
-            f->insns[i + 1].op == vir::VIR_OP_BRIF &&
+        if (fuse && in->op == vir::Op::Icmp &&
+            f->insns[i + 1].op == vir::Op::Brif &&
             L->operand_registers[0] != vir::VIR_REGISTER_NONE &&
             L->operand_registers[1] == vir::VIR_REGISTER_NONE &&
             a64_vir_value_is_integer_constant(f, in->b) &&
@@ -493,7 +497,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                 return;
             }
         }
-        if (in->op == vir::VIR_OP_ICMP) {
+        if (in->op == vir::Op::Icmp) {
             cc = a64_vir_integer_compare_flags(L, in, i);
         } else {
             a64_vir_float_compare_lower(L, in);
@@ -518,7 +522,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         }
         return;
     }
-    case vir::VIR_OP_SELECT: {
+    case vir::Op::Select: {
         int cc = a64_vir_condition_flags_get(L, in);
 
         if (in->type == vir::Type::F32 || in->type == vir::Type::F64)
@@ -540,24 +544,26 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                     static_cast<uint8_t>(cc);
         return;
     }
-    case vir::VIR_OP_FADD:
-    case vir::VIR_OP_FSUB:
-    case vir::VIR_OP_FMUL:
-    case vir::VIR_OP_FDIV: {
+    case vir::Op::Fadd:
+    case vir::Op::Fsub:
+    case vir::Op::Fmul:
+    case vir::Op::Fdiv: {
         static const uint32_t op[] = {0x1e202800u, 0x1e203800u, 0x1e200800u,
                                       0x1e201800u};
 
         a64_record_emit_word(
-            e, op[in->op - vir::VIR_OP_FADD] | static_cast<unsigned>(d) << 22 |
-                   static_cast<unsigned>(a64_vir_operand_float_register(L, 1))
-                       << 16 |
-                   static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
-                       << 5 |
-                   static_cast<unsigned>(vd));
+            e,
+            op[std::to_underlying(in->op) - std::to_underlying(vir::Op::Fadd)] |
+                static_cast<unsigned>(d) << 22 |
+                static_cast<unsigned>(a64_vir_operand_float_register(L, 1))
+                    << 16 |
+                static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
+                    << 5 |
+                static_cast<unsigned>(vd));
         return;
     }
-    case vir::
-        VIR_OP_FMA: /* fmadd, fmsub (the product negated), fnmsub (the addend), fnmadd (both) */
+    case vir::Op::
+        Fma: /* fmadd, fmsub (the product negated), fnmsub (the addend), fnmadd (both) */
         a64_record_emit_word(
             e,
             0x1f000000u | static_cast<unsigned>(d) << 22 |
@@ -575,13 +581,13 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                     << 5 |
                 static_cast<unsigned>(vd));
         return;
-    case vir::VIR_OP_FNEG:
-    case vir::VIR_OP_FABS:
-    case vir::VIR_OP_FSQRT: {
+    case vir::Op::Fneg:
+    case vir::Op::Fabs:
+    case vir::Op::Fsqrt: {
         uint32_t op;
-        if (in->op == vir::VIR_OP_FNEG) {
+        if (in->op == vir::Op::Fneg) {
             op = 0x1e214000u;
-        } else if (in->op == vir::VIR_OP_FABS) {
+        } else if (in->op == vir::Op::Fabs) {
             op = 0x1e20c000u;
         } else {
             op = 0x1e21c000u;
@@ -594,21 +600,21 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                    static_cast<unsigned>(vd));
         return;
     }
-    case vir::VIR_OP_FEXT:
+    case vir::Op::Fext:
         a64_record_emit_word(
             e, 0x1e22c000u |
                    static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
                        << 5 |
                    static_cast<unsigned>(vd));
         return;
-    case vir::VIR_OP_FTRUNC:
+    case vir::Op::Ftrunc:
         a64_record_emit_word(
             e, 0x1e624000u |
                    static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
                        << 5 |
                    static_cast<unsigned>(vd));
         return;
-    case vir::VIR_OP_HEXT: /* fmov s, w; fcvt s|d, h */
+    case vir::Op::Hext: /* fmov s, w; fcvt s|d, h */
         a64_record_emit_word(
             e, 0x1e270000u |
                    static_cast<unsigned>(
@@ -619,7 +625,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                                     static_cast<unsigned>(vd) << 5 |
                                     static_cast<unsigned>(vd));
         return;
-    case vir::VIR_OP_HTRUNC: /* fcvt h31, s|d; fmov w, s31 */
+    case vir::Op::Htrunc: /* fcvt h31, s|d; fmov w, s31 */
         a64_record_emit_word(
             e, 0x1e23c000u |
                    static_cast<unsigned>(f->insns[in->a].type == vir::Type::F64)
@@ -630,10 +636,10 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         a64_record_emit_word(e, 0x1e260000u | 31u << 5 |
                                     static_cast<unsigned>(rd));
         return;
-    case vir::VIR_OP_S2F:
-    case vir::VIR_OP_U2F:
+    case vir::Op::S2f:
+    case vir::Op::U2f:
         a64_record_emit_word(
-            e, (in->op == vir::VIR_OP_S2F ? 0x1e220000u : 0x1e230000u) |
+            e, (in->op == vir::Op::S2f ? 0x1e220000u : 0x1e230000u) |
                    static_cast<unsigned>(a64_vir_value_is_64_bit(f, in->a))
                        << 31 |
                    static_cast<unsigned>(d) << 22 |
@@ -642,10 +648,10 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                        << 5 |
                    static_cast<unsigned>(vd));
         return;
-    case vir::VIR_OP_F2S:
-    case vir::VIR_OP_F2U:
+    case vir::Op::F2s:
+    case vir::Op::F2u:
         a64_record_emit_word(
-            e, (in->op == vir::VIR_OP_F2S ? 0x1e380000u : 0x1e390000u) |
+            e, (in->op == vir::Op::F2s ? 0x1e380000u : 0x1e390000u) |
                    static_cast<unsigned>(x) << 31 |
                    static_cast<unsigned>(f->insns[in->a].type == vir::Type::F64)
                        << 22 |
@@ -653,7 +659,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                        << 5 |
                    static_cast<unsigned>(rd));
         return;
-    case vir::VIR_OP_BITCAST:
+    case vir::Op::Bitcast:
         if (in->type == vir::Type::F32 || in->type == vir::Type::F64)
             a64_record_emit_word(
                 e, a64_word_fmov_to_vector(
@@ -663,17 +669,17 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                 e, a64_word_fmov_from_vector(
                        x, rd, a64_vir_operand_float_register(L, 0)));
         return;
-    case vir::VIR_OP_LOAD:
+    case vir::Op::Load:
         a64_vir_load_lower(L, i, in, res);
         return;
-    case vir::VIR_OP_STORE:
+    case vir::Op::Store:
         a64_vir_store_lower(L, in);
         return;
-    case vir::VIR_OP_MEMCPY:
-    case vir::VIR_OP_MEMSET:
+    case vir::Op::Memcpy:
+    case vir::Op::Memset:
         a64_vir_memory_block_lower(L, in);
         return;
-    case vir::VIR_OP_ALOAD: /* ldar: sequentially consistent with stlr */
+    case vir::Op::Aload: /* ldar: sequentially consistent with stlr */
         a64_record_emit_word(
             e, 0x08dffc00u |
                    (unsigned)VIR_INSN_FLAG_WIDTH_LOG2(in->flags) << 30 |
@@ -682,7 +688,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                        << 5 |
                    static_cast<unsigned>(rd));
         return;
-    case vir::VIR_OP_ASTORE: {
+    case vir::Op::Astore: {
         int p = a64_vir_operand_general_register(L, 0, R_X16),
             v = a64_vir_operand_general_register(L, 1, R_X17);
 
@@ -692,26 +698,26 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                    static_cast<unsigned>(p) << 5 | static_cast<unsigned>(v));
         return;
     }
-    case vir::
-        VIR_OP_AXCHG: /* swpal, ldaddal, or the ldaxr/stlxr loops (at_swp, at_ldop) */
-    case vir::VIR_OP_AXADD:
+    case vir::Op::
+        Axchg: /* swpal, ldaddal, or the ldaxr/stlxr loops (at_swp, at_ldop) */
+    case vir::Op::Axadd:
         codegen::a64_vir_exchange_lower(L, in, res);
         return;
-    case vir::
-        VIR_OP_ACAS: /* casal, or the ldaxr/stlxr loop (the direct emitter's at_cas) */
+    case vir::Op::
+        Acas: /* casal, or the ldaxr/stlxr loop (the direct emitter's at_cas) */
         codegen::a64_vir_compare_and_swap_lower(L, in, res);
         return;
-    case vir::VIR_OP_AFENCE:
+    case vir::Op::Afence:
         a64_record_emit_word(e, 0xd5033bbfu); /* dmb ish */
         return;
-    case vir::VIR_OP_BARRIER:
+    case vir::Op::Barrier:
         return;
-    case vir::VIR_OP_ASM:
-    case vir::VIR_OP_ASMGOTO:
+    case vir::Op::Asm:
+    case vir::Op::Asmgoto:
         codegen::a64_vir_asm_lower(L, b, in, res);
         return;
-    case vir::
-        VIR_OP_ALLOCA: { /* sp -= the size rounded up to 16; the address above the outgoing arguments */
+    case vir::Op::
+        Alloca: { /* sp -= the size rounded up to 16; the address above the outgoing arguments */
         int n = a64_vir_operand_general_register(L, 0, R_X16);
         a64_record *k;
 
@@ -725,9 +731,9 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         }
         return;
     }
-    case vir::VIR_OP_FRAMEADDR:
-    case vir::
-        VIR_OP_RETADDR: { /* x29, then the frame records' chain a levels up (the direct emitter's) */
+    case vir::Op::Frameaddr:
+    case vir::Op::
+        Retaddr: { /* x29, then the frame records' chain a levels up (the direct emitter's) */
         a64_record_emit_move(e, 1, rd, R_FP);
         if (in->a <= 4) {
             for (uint32_t k = 0; k < in->a; k++)
@@ -741,11 +747,11 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             a64_record_emit_immediate(e, A64_OP_SUBI, 0, R_X16, R_X16, 1);
             a64_branch_compare_zero_emit(e, true, 0, R_X16, loop);
         }
-        if (in->op == vir::VIR_OP_RETADDR)
+        if (in->op == vir::Op::Retaddr)
             a64_record_emit_memory(e, A64_OP_LD, 3, 0, rd, rd, 8);
         return;
     }
-    case vir::VIR_OP_SETJMP: { /* buf: x29, the resume address, sp (as clang) */
+    case vir::Op::Setjmp: { /* buf: x29, the resume address, sp (as clang) */
         int p = a64_vir_operand_general_register(L, 0, R_X16);
         uint32_t resume = a64_label_new(e), done = a64_label_new(e);
         a64_record *k;
@@ -768,7 +774,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         a64_label_define_forced(e, done);
         return;
     }
-    case vir::VIR_OP_LONGJMP: {
+    case vir::Op::Longjmp: {
         int p = a64_vir_operand_general_register(L, 0, R_X16);
 
         a64_record_emit_memory(e, A64_OP_LD, 3, 0, R_X17, p, 8);
@@ -782,8 +788,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         e->is_reachable = false;
         return;
     }
-    case vir::
-        VIR_OP_TLSADDR: { /* local-exec, initial-exec, TLSDESC (A64_TLS_*) */
+    case vir::Op::Tlsaddr: { /* local-exec, initial-exec, TLSDESC (A64_TLS_*) */
         /* (3: Darwin's TLV thunk, A64_OP_TLV's condition 0) */
         static const uint8_t models[4] = {
             A64_TLS_LOCAL_EXEC, A64_TLS_INITIAL_EXEC, A64_TLS_DESCRIPTOR, 0};
@@ -799,18 +804,18 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             a64_record_emit_move(e, 1, rd, 0);
         return;
     }
-    case vir::VIR_OP_STACKSAVE:
+    case vir::Op::Stacksave:
         a64_record_emit_move(e, 1, rd, SP);
         return;
-    case vir::VIR_OP_STACKRESTORE:
+    case vir::Op::Stackrestore:
         a64_record_emit_move(e, 1, SP,
                              a64_vir_operand_general_register(L, 0, R_X16));
         return;
-    case vir::VIR_OP_CALL:
+    case vir::Op::Call:
         a64_vir_call_lower(L, b, i, in);
         return;
-    case vir::
-        VIR_OP_VA_START: { /* Apple's: the first unnamed argument, after the named ones on the stack */
+    case vir::Op::
+        VaStart: { /* Apple's: the first unnamed argument, after the named ones on the stack */
         a64_vir_argument none;
         int32_t stk;
         codegen_lvalue l = a64_vir_address_get(L, in->flags, R_X16);
@@ -855,7 +860,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         a64_record_emit_memory(e, A64_OP_ST, 3, 0, t, base, l.offset);
         return;
     }
-    case vir::VIR_OP_BR: {
+    case vir::Op::Br: {
         uint32_t g = L->allocation
                          ->edge_indices[L->allocation->slot_offsets[b]],
                  t = a64_vir_block_chase(L, in->a);
@@ -865,8 +870,8 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         a64_vir_goto_emit(L, b, t);
         return;
     }
-    case vir::
-        VIR_OP_BRIF: { /* the jump that remains goes to what follows: the next block or the first edge's moves */
+    case vir::Op::
+        Brif: { /* the jump that remains goes to what follows: the next block or the first edge's moves */
         a64_vir_condition cc = a64_vir_branch_condition_get(L, in);
         bool tp = a64_vir_edge_is_plain(L, b, 0),
              fp = a64_vir_edge_is_plain(L, b, 1);
@@ -897,34 +902,34 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         }
         return;
     }
-    case vir::
-        VIR_OP_IBR: /* br; then each &&label's name, the edge's moves and a jump to it */
+    case vir::Op::
+        Ibr: /* br; then each &&label's name, the edge's moves and a jump to it */
         codegen::a64_vir_indirect_branch_lower(L, b, in);
         return;
-    case vir::VIR_OP_SWITCH:
+    case vir::Op::Switch:
         a64_vir_switch_lower(L, b, in);
         return;
-    case vir::VIR_OP_RET:
+    case vir::Op::Ret:
         a64_vir_return_lower(L);
         return;
-    case vir::VIR_OP_TRAP:
+    case vir::Op::Trap:
         a64_record_emit(e, A64_OP_BRK)->immediate = 1;
         e->is_reachable = false;
         return;
-    case vir::VIR_OP_HINT:
+    case vir::Op::Hint:
         a64_record_emit(e, A64_OP_WORD)->immediate = in->a;
         return;
-    case vir::VIR_OP_FPCONTROL:
+    case vir::Op::Fpcontrol:
         a64_record_emit(e, A64_OP_WORD)->immediate =
             0xd53b4400 | static_cast<unsigned>(rd); /* mrs xd, FPCR */
         return;
-    case vir::VIR_OP_DEBUGTRAP:
+    case vir::Op::Debugtrap:
         a64_record_emit(e, A64_OP_BRK)->immediate = in->a & 0xffff;
         return;
     /* exceptions (SPEC-vir.md 8.8): the call between two labels for the call-site table; the
        unwind edge carries no moves (the allocator keeps what a pad uses in callee-saved registers
        or slots, as across any call), the normal edge is a branch's */
-    case vir::VIR_OP_INVOKE: {
+    case vir::Op::Invoke: {
         uint32_t n = f->extra[in->c], normal = f->extra[in->c + 1 + n],
                  unwind = f->extra[in->c + 2 + n];
 
@@ -974,12 +979,12 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
             a64_jump_emit(e, a64_vir_successor_label(L, b, 0, normal));
         return;
     }
-    case vir::
-        VIR_OP_LANDINGPAD: /* (its label is the block's: entered with x0 the exception, x1 the selector) */
+    case vir::Op::
+        Landingpad: /* (its label is the block's: entered with x0 the exception, x1 the selector) */
         return;
-    case vir::VIR_OP_PROJ:
-        if (f->insns[in->a].op == vir::VIR_OP_CALL ||
-            f->insns[in->a].op == vir::VIR_OP_INVOKE) {
+    case vir::Op::Proj:
+        if (f->insns[in->a].op == vir::Op::Call ||
+            f->insns[in->a].op == vir::Op::Invoke) {
             /* (the allocator put it in its result register: x0-x3 or v0-v3) */
             if (res != vir::VIR_REGISTER_NONE &&
                 !a64_vir_register_is_float(res) &&
@@ -987,8 +992,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                 a64_record_emit_move(e, 1, rd, static_cast<int>(in->b));
             return;
         }
-        if (f->insns[in->a].op ==
-            vir::VIR_OP_ASM) { /* (in its fixed register) */
+        if (f->insns[in->a].op == vir::Op::Asm) { /* (in its fixed register) */
             uint8_t r =
                 codegen::vir_asm_output_register(f, &f->insns[in->a], in->b);
 
@@ -996,20 +1000,19 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                 codegen::a64_vir_register_copy(L, res, r);
             return;
         }
-        if (f->insns[in->a].op != vir::VIR_OP_LANDINGPAD || in->b > 1)
+        if (f->insns[in->a].op != vir::Op::Landingpad || in->b > 1)
             a64_vir_fail(L, VIRBUILD_FAILURE(exceptions_lowering));
         /* (the allocator put it in x0, the exception, or x1, the selector) */
         if (res != vir::VIR_REGISTER_NONE && rd != static_cast<int>(in->b))
             a64_record_emit_move(e, 1, rd, static_cast<int>(in->b));
         return;
-    case vir::
-        VIR_OP_EHTYPEID: /* the type's index in the function's type table */
+    case vir::Op::Ehtypeid: /* the type's index in the function's type table */
         a64_record_emit_move_immediate(
             e, 0, rd,
             static_cast<int64_t>(codegen_eh_type_index(
                 e, &e->eh_lsda, CODEGEN_REFERENCE_INDEX(in->a))));
         return;
-    case vir::VIR_OP_RESUME: { /* _Unwind_Resume(exception) */
+    case vir::Op::Resume: { /* _Unwind_Resume(exception) */
         cc::Context *c = e->compile_context;
         int r = a64_vir_operand_general_register(L, 0, R_X16);
         uint32_t ref =
@@ -1038,8 +1041,8 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     }
     default: {
         const char *selected_2;
-        if (vir::opcode_table[in->op].name) {
-            selected_2 = vir::opcode_table[in->op].name;
+        if (vir::opcode_info(in->op).name) {
+            selected_2 = vir::opcode_info(in->op).name;
         } else {
             selected_2 = "?";
         }

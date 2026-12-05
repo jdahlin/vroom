@@ -313,8 +313,8 @@ VPRIV void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
 #define VIRBUILD_FOR_EACH_OPERAND(V_, X_, O_, BODY_)                           \
     do {                                                                       \
         virbuild_preir_insn *x_ = &(V_)->insns[X_];                            \
-        const vir::OpcodeInfo *oi_ = &vir::opcode_table[x_->insn.op];          \
-        if (x_->insn.op == vir::VIR_OP_BPARAM) {                               \
+        const vir::OpcodeInfo *oi_ = &vir::opcode_info(x_->insn.op);           \
+        if (x_->insn.op == vir::Op::Bparam) {                                  \
             if (x_->insn.b != VIRBUILD_BLOCK_NONE)                             \
                 for (uint32_t j_ = 0;                                          \
                      j_ < (V_)->blocks[x_->block].predecessor_count; j_++) {   \
@@ -325,15 +325,13 @@ VPRIV void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
         }                                                                      \
         for (int k_ = 0; k_ < 3; k_++)                                         \
             if (virbuild_operand_kind_is_value(oi_->operand_kinds[k_]) &&      \
-                !(x_->insn.op == vir::VIR_OP_BRIF && k_ > 0)) {                \
+                !(x_->insn.op == vir::Op::Brif && k_ > 0)) {                   \
                 uint32_t *O_ = &(&x_->insn.a)[k_];                             \
                 BODY_;                                                         \
             }                                                                  \
-        if (x_->insn.op == vir::VIR_OP_CALL ||                                 \
-            x_->insn.op == vir::VIR_OP_RET ||                                  \
-            x_->insn.op == vir::VIR_OP_INVOKE ||                               \
-            x_->insn.op == vir::VIR_OP_ASM ||                                  \
-            x_->insn.op == vir::VIR_OP_ASMGOTO)                                \
+        if (x_->insn.op == vir::Op::Call || x_->insn.op == vir::Op::Ret ||     \
+            x_->insn.op == vir::Op::Invoke || x_->insn.op == vir::Op::Asm ||   \
+            x_->insn.op == vir::Op::Asmgoto)                                   \
             for (uint32_t k_ = 0; k_ < (V_)->extra[x_->insn.c]; k_++) {        \
                 uint32_t *O_ = &(V_)->extra[x_->insn.c + 1 + k_];              \
                 BODY_;                                                         \
@@ -375,7 +373,7 @@ static inline uint32_t virbuild_access_bytes(const virbuild_context *V,
                                              const vir::Insn *in)
 {
     vir::Type type = in->type;
-    if (in->op == vir::VIR_OP_STORE)
+    if (in->op == vir::Op::Store)
         type = V->insns[in->b].insn.type;
     if (vir::type_is_vector(type))
         return vir::type_size(type);
@@ -388,17 +386,16 @@ VPRIV void *virbuild_pass_scratch_get(codegen_context *e, uint64_t bytes);
 VPRIV virbuild_context *virbuild_context_get(codegen_context *e);
 VPRIV __attribute__((noreturn, cold)) void virbuild_fail(codegen_context *e,
                                                          const char *why);
-VPRIV uint32_t virbuild_preir_insn_add(codegen_context *e, uint32_t op,
+VPRIV uint32_t virbuild_preir_insn_add(codegen_context *e, vir::Op op,
                                        vir::Type ty, uint32_t fl, uint32_t a,
                                        uint32_t b, uint32_t c, uint32_t blk);
 VPRIV uint32_t virbuild_block_insn_append(codegen_context *e, uint32_t b,
-                                          uint32_t op, vir::Type ty,
-                                          uint32_t fl, uint32_t a, uint32_t bb,
-                                          uint32_t c);
-VPRIV uint32_t virbuild_insn_append(codegen_context *e, uint32_t op,
+                                          vir::Op op, vir::Type ty, uint32_t fl,
+                                          uint32_t a, uint32_t bb, uint32_t c);
+VPRIV uint32_t virbuild_insn_append(codegen_context *e, vir::Op op,
                                     vir::Type ty, uint32_t fl, uint32_t a,
                                     uint32_t b, uint32_t c);
-VPRIV uint32_t virbuild_constant_make(codegen_context *e, uint32_t op,
+VPRIV uint32_t virbuild_constant_make(codegen_context *e, vir::Op op,
                                       vir::Type ty, uint32_t a, uint32_t b,
                                       uint32_t c);
 VPRIV uint32_t virbuild_constant_integer(codegen_context *e, vir::Type ty,
@@ -413,7 +410,7 @@ VPRIV uint32_t virbuild_extra_append(codegen_context *e, const uint32_t *w,
                                      uint32_t n);
 VPRIV uint32_t virbuild_block_new(codegen_context *e);
 VPRIV uint32_t virbuild_label_block(codegen_context *e, uint32_t l);
-VPRIV void virbuild_block_terminate(codegen_context *e, uint32_t op, uint32_t a,
+VPRIV void virbuild_block_terminate(codegen_context *e, vir::Op op, uint32_t a,
                                     uint32_t b, uint32_t c, uint32_t fl);
 VPRIV void virbuild_branch_emit(codegen_context *e, uint32_t blk);
 VPRIV uint32_t virbuild_integer_condition_code(int op, bool sgn);
@@ -473,9 +470,9 @@ VPRIV bool virbuild_function_has_builtin_setjmp(codegen_context *e);
 }
 VPRIV vir::Type virbuild_vector_type(codegen_context *e,
                                      cc::ast_qualified_type vt, int *lane);
-VPRIV void virbuild_vector_scalar(codegen_context *e, uint32_t op,
-                                  uint32_t code, vir::Type vt, int lane, int ra,
-                                  int rs, unsigned size, bool splat,
+VPRIV void virbuild_vector_scalar(codegen_context *e, vir::Op op, uint32_t code,
+                                  vir::Type vt, int lane, int ra, int rs,
+                                  unsigned size, bool splat,
                                   const codegen_lvalue *d, int at = 0);
 VPRIV void virbuild_vector_shuffled(codegen_context *e,
                                     const x64_x86_shuffle *s, int ra, int rb,
@@ -511,9 +508,9 @@ VPRIV bool virbuild_small_vector_result(codegen_context *e,
 VPRIV uint32_t virbuild_small_vector_result_pack(codegen_context *e, int raddr,
                                                  cc::ast_qualified_type t);
 } // namespace codegen
-VPRIV void virbuild_vector_binary(codegen_context *e, uint32_t op,
-                                  uint32_t code, vir::Type vt, int lane, int ra,
-                                  int rb, const codegen_lvalue *d, int at = 0);
+VPRIV void virbuild_vector_binary(codegen_context *e, vir::Op op, uint32_t code,
+                                  vir::Type vt, int lane, int ra, int rb,
+                                  const codegen_lvalue *d, int at = 0);
 VPRIV uint32_t virbuild_integer_log2(uint64_t x);
 VPRIV uint32_t virbuild_memory_flags_make(int size, uint32_t align, bool sgn);
 

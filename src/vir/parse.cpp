@@ -1330,7 +1330,7 @@ static bool parse_form_has_low_bit_fields(uint32_t form)
 
 static void parse_flags(vir::ParseState *p, vir::Insn *in)
 {
-    const vir::OpcodeInfo *oi = &vir::opcode_table[in->op];
+    const vir::OpcodeInfo *oi = &vir::opcode_info(in->op);
     static const struct {
         const char *n;
         uint32_t bit;
@@ -1373,7 +1373,7 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
                 in->flags = static_cast<uint16_t>((in->flags & ~0xf0) | l << 4);
                 break;
             case vir::VIR_FORM_MEMCPY:
-                if (in->op == vir::VIR_OP_MEMCPY && nalign == 1) {
+                if (in->op == vir::Op::Memcpy && nalign == 1) {
                     in->flags =
                         static_cast<uint16_t>((in->flags & ~0xf00) | l << 8);
                     nalign = 2;
@@ -1383,7 +1383,7 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
                     VIR_PARSE_ERROR(p, t, "too many alignments");
                 in->flags = static_cast<uint16_t>(
                     (in->flags & ~0xff0) | l << 4 |
-                    (in->op == vir::VIR_OP_MEMCPY ? l << 8 : 0));
+                    (in->op == vir::Op::Memcpy ? l << 8 : 0));
                 nalign = 1;
                 continue;
             default:
@@ -1391,7 +1391,7 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
             }
             continue;
         }
-        if (in->op == vir::VIR_OP_BARRIER) {
+        if (in->op == vir::Op::Barrier) {
             bool kind = false;
 
             for (uint32_t k = 1; k < sizeof vir::barrier_kind_names /
@@ -1412,9 +1412,9 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
 
             p->position++;
             v = vir::parse_unsigned_expect(p, "the tag", UINT32_MAX);
-            if (in->op == vir::VIR_OP_LOAD)
+            if (in->op == vir::Op::Load)
                 in->b = v;
-            else if (in->op == vir::VIR_OP_STORE)
+            else if (in->op == vir::Op::Store)
                 in->c = v;
             else
                 VIR_PARSE_ERROR(p, t, "`tag` is not allowed on %s", oi->name);
@@ -1465,7 +1465,7 @@ static void parse_memory_suffix(vir::ParseState *p, vir::ParseToken *t,
 
     if (!sfx || !sl || sfx[0] < '1' || sfx[0] > '8')
         VIR_PARSE_ERROR(p, t, "expected a width suffix (.1 .2 .4 .8) on %s",
-                        vir::opcode_table[in->op].name);
+                        vir::opcode_info(in->op).name);
     w = static_cast<uint32_t>(sfx[0] - '0');
     i = 1;
     if (w != 1 && w != 2 && w != 4 && w != 8)
@@ -1484,7 +1484,7 @@ static void parse_memory_suffix(vir::ParseState *p, vir::ParseToken *t,
     if (i < sl && (sfx[i] == 's' || sfx[i] == 'u')) {
         if (!sign_ok)
             VIR_PARSE_ERROR(p, t, "%s has no sign suffix",
-                            vir::opcode_table[in->op].name);
+                            vir::opcode_info(in->op).name);
         if (sfx[i] == 's')
             in->flags |= vir::VIR_INSN_FLAG_MS;
         i++;
@@ -1566,7 +1566,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
 
         if (!sfx)
             VIR_PARSE_ERROR(p, ot, "expected a condition code suffix");
-        if (oi->op == vir::VIR_OP_ICMP || oi->op == vir::VIR_OP_VICMP) {
+        if (oi->op == vir::Op::Icmp || oi->op == vir::Op::Vicmp) {
             for (uint32_t i = 0; i < 10; i++)
                 if (strlen(vir::integer_condition_names[i]) == sl &&
                     !memcmp(vir::integer_condition_names[i], sfx, sl))
@@ -2123,7 +2123,7 @@ static void parse_block_header(vir::ParseState *p)
             p->position++;
             vir::parse_punctuation_expect(p, ':');
             memset(&in, 0, sizeof(in));
-            in.op = vir::VIR_OP_BPARAM;
+            in.op = vir::Op::Bparam;
             in.type = vir::parse_type_expect(p);
             vir::parse_value_define(p, vt, 1, p->blocks.n);
             VIR_PARSE_VECTOR_PUSH(p->blocks, in);
@@ -2182,7 +2182,8 @@ static uint32_t parse_constant_make(vir::ParseState *p,
                                     const vir::ParseOperandRecord *o,
                                     vir::Type ty, bool raw)
 {
-    uint32_t op, a = 0, b = 0, c = 0, v;
+    vir::Op op;
+    uint32_t a = 0, b = 0, c = 0, v;
     uint64_t x;
 
     if (ty == vir::Type::Void)
@@ -2196,7 +2197,7 @@ static uint32_t parse_constant_make(vir::ParseState *p,
                 p, o->line, o->column,
                 "an integer constant needs an integer or pointer type, not %s",
                 vir::type_name(ty));
-        op = vir::VIR_OP_ICONST;
+        op = vir::Op::Iconst;
         x = o->value;
         if (ty == vir::Type::I32 &&
             (o->is_negative ? static_cast<int64_t>(x) < INT32_MIN
@@ -2219,7 +2220,7 @@ static uint32_t parse_constant_make(vir::ParseState *p,
                 p, o->line, o->column,
                 "a floating-point constant needs f32 or f64, not %s",
                 vir::type_name(ty));
-        op = vir::VIR_OP_FCONST;
+        op = vir::Op::Fconst;
         x = o->value;
         if (o->kind == vir::VIR_PARSE_OPERAND_KIND_FLT &&
             ty == vir::Type::F32) {
@@ -2252,9 +2253,9 @@ static uint32_t parse_constant_make(vir::ParseState *p,
                                 "an address constant has type ptr, not %s",
                                 vir::type_name(ty));
         if (o->kind == vir::VIR_PARSE_OPERAND_KIND_SYM) {
-            op = vir::VIR_OP_SYMADDR;
+            op = vir::Op::Symaddr;
         } else {
-            op = vir::VIR_OP_SLOTADDR;
+            op = vir::Op::Slotaddr;
         }
         a = o->id;
         b = static_cast<uint32_t>(static_cast<uint64_t>(o->addend));
@@ -2265,7 +2266,7 @@ static uint32_t parse_constant_make(vir::ParseState *p,
             vir::parse_error_at(p, o->line, o->column,
                                 "an address constant has type ptr, not %s",
                                 vir::type_name(ty));
-        op = vir::VIR_OP_LABELADDR;
+        op = vir::Op::Labeladdr;
         a = p->block_records.entries.v[o->id].id;
         break;
     }
@@ -2311,13 +2312,14 @@ static void parse_function_finish(vir::ParseState *p,
         if (d->insn.op != f->insns[cid[i]].op)
             vir::parse_error_at(p, o->line, o->column,
                                 "a constant of this kind is written %s",
-                                vir::opcode_table[f->insns[cid[i]].op].name);
+                                vir::opcode_info(f->insns[cid[i]].op).name);
     }
     /* the constants operands need, with the type their position gives (11.5) */
     for (uint32_t i = 0; i < p->fixups.n; i++) {
         vir::ParseFixup *x = &p->fixups.v[i];
         const vir::ParseOperandRecord *o;
-        uint32_t k, op;
+        uint32_t k;
+        vir::Op op;
         vir::Type ty, ity;
 
         VIR_PARSE_VECTOR_PUSH(pc, 0);
@@ -2335,8 +2337,8 @@ static void parse_function_finish(vir::ParseState *p,
         if (ty == vir::Type::Void && x->mode == vir::VIR_PARSE_LIST_MODE_POS) {
             ty = vir::operand_type_fixed(op, ity, x->field);
             if (ty == vir::Type::Void &&
-                (op == vir::VIR_OP_ICMP ||
-                 op == vir::VIR_OP_FCMP)) { /* the other operand fixes it */
+                (op == vir::Op::Icmp ||
+                 op == vir::Op::Fcmp)) { /* the other operand fixes it */
                 for (uint32_t j = 0; j < p->fixups.n; j++) {
                     vir::ParseFixup *y = &p->fixups.v[j];
 
@@ -2409,15 +2411,15 @@ static void parse_function_finish(vir::ParseState *p,
         const vir::Insn *in = &p->blocks.v[k];
         const vir::ParsePosition *ps_ = &p->block_parameter_count.v[k];
 
-        if (in->op == vir::VIR_OP_BR && in->a < nb &&
+        if (in->op == vir::Op::Br && in->a < nb &&
             ps_->count != p->parsed_block.v[in->a].parameter_count)
             vir::parse_error_at(p, ps_->line, ps_->column,
                                 "br passes %u arguments, block b%u takes %u",
                                 ps_->count, in->a,
                                 p->parsed_block.v[in->a].parameter_count);
         if (in->op ==
-            vir::
-                VIR_OP_SWITCH) { /* the case list, now that the operand's type is known */
+            vir::Op::
+                Switch) { /* the case list, now that the operand's type is known */
             vir::Type ty;
             if (in->a < nconst) {
                 ty = f->insns[in->a].type;

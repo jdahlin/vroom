@@ -112,7 +112,7 @@ VPRIV uint32_t virbuild_parameter_new(codegen_context *e, uint32_t b,
                                       uint32_t var, vir::Type ty)
 {
     virbuild_context *V = e->vir_builder;
-    uint32_t i = virbuild_preir_insn_add(e, vir::VIR_OP_BPARAM, ty, 0, var,
+    uint32_t i = virbuild_preir_insn_add(e, vir::Op::Bparam, ty, 0, var,
                                          VIRBUILD_BLOCK_NONE, 0, b);
     virbuild_preir_block *k = &V->blocks[b];
 
@@ -148,7 +148,7 @@ VPRIV void virbuild_parameter_operands_fill(codegen_context *e, uint32_t p,
 VPRIV uint32_t virbuild_undefined_value(codegen_context *e, vir::Type ty)
 {
     if (ty == vir::Type::F32 || ty == vir::Type::F64)
-        return virbuild_constant_make(e, vir::VIR_OP_FCONST, ty, 0, 0, 0);
+        return virbuild_constant_make(e, vir::Op::Fconst, ty, 0, 0, 0);
     return virbuild_constant_integer(e, ty, 0);
 }
 

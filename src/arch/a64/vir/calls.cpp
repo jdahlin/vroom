@@ -104,7 +104,7 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
                                    a[k].stack_offset);
         }
     }
-    bool musttail = in->op == vir::VIR_OP_CALL &&
+    bool musttail = in->op == vir::Op::Call &&
                     (in->flags & vir::VIR_INSN_FLAG_CALL_MUSTTAIL);
 
     if (musttail && (stk || e->canary_needed)) /* the direct emitter says why */
@@ -136,7 +136,7 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         if (L->operand_registers[0] == vir::VIR_REGISTER_NONE) {
             const vir::Insn *k = &f->insns[in->a];
 
-            if (k->op != vir::VIR_OP_SYMADDR || k->b || k->c)
+            if (k->op != vir::Op::Symaddr || k->b || k->c)
                 a64_vir_fail(
                     L, VIRBUILD_FAILURE(indirect_callee_without_register));
             t->condition = 2;
@@ -157,7 +157,7 @@ VPRIV void a64_vir_call_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     if (L->operand_registers[0] == vir::VIR_REGISTER_NONE) {
         const vir::Insn *k = &f->insns[in->a];
 
-        if (k->op != vir::VIR_OP_SYMADDR || k->b || k->c)
+        if (k->op != vir::Op::Symaddr || k->b || k->c)
             a64_vir_fail(L, VIRBUILD_FAILURE(indirect_callee_without_register));
         codegen_reference_note(e, k->a);
         a64_record *c = a64_record_emit(e, A64_OP_BL);

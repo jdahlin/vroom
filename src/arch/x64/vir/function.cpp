@@ -131,7 +131,7 @@ static bool x64_vir_high_vectors_fit(vir::Function *f)
         vir::OperandIterator it;
         uint32_t *p;
 
-        if (in.op == vir::VIR_OP_BR || in.op == vir::VIR_OP_BPARAM)
+        if (in.op == vir::Op::Br || in.op == vir::Op::Bparam)
             continue; /* the allocator's copies, at the value's width */
         vir::operand_iterator_init(&it, f, &in, false);
         while ((p = vir::operand_iterator_next(&it)))
@@ -139,12 +139,12 @@ static bool x64_vir_high_vectors_fit(vir::Function *f)
         if (!result && !operand)
             continue;
         switch (in.op) {
-        case vir::VIR_OP_LOAD:
-        case vir::VIR_OP_STORE:
-        case vir::VIR_OP_X86_DOT:
-        case vir::VIR_OP_VSPLAT:
+        case vir::Op::Load:
+        case vir::Op::Store:
+        case vir::Op::X86Dot:
+        case vir::Op::Vsplat:
             break;
-        case vir::VIR_OP_X86:
+        case vir::Op::X86:
             if (!result && vir::type_is_vector(in.type))
                 return false; /* a narrower vector from a zmm one */
             break;
@@ -234,7 +234,7 @@ bool x64_vir_call_rest_on_stack(const vir::Function *f, const vir::Insn *in)
         /* (a record copied to the stack: its address needs a register,
            unless it is a slot's) */
         if (x64_vir_stack_object_size(f, in->b, k, ms) &&
-            f->insns[f->extra[in->c + 1 + k]].op != vir::VIR_OP_SLOTADDR)
+            f->insns[f->extra[in->c + 1 + k]].op != vir::Op::Slotaddr)
             return false;
     }
     return true;
@@ -263,15 +263,15 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     bool moves_stack = false, builtin_setjmp = false;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++)
         switch (f->insns[i].op) {
-        case vir::VIR_OP_SETJMP:
+        case vir::Op::Setjmp:
             builtin_setjmp = true;
             moves_stack = true;
             break;
-        case vir::VIR_OP_ALLOCA:
-        case vir::VIR_OP_STACKSAVE:
-        case vir::VIR_OP_STACKRESTORE:
-        case vir::VIR_OP_FRAMEADDR:
-        case vir::VIR_OP_RETADDR:
+        case vir::Op::Alloca:
+        case vir::Op::Stacksave:
+        case vir::Op::Stackrestore:
+        case vir::Op::Frameaddr:
+        case vir::Op::Retaddr:
             moves_stack = true;
             break;
         default:
@@ -302,7 +302,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     uint32_t outgoing_align = 16;
     if (!ms)
         for (const auto &insn : common::vspan(f->insns, f->insn_count))
-            if (insn.op == vir::VIR_OP_CALL || insn.op == vir::VIR_OP_INVOKE) {
+            if (insn.op == vir::Op::Call || insn.op == vir::Op::Invoke) {
                 uint32_t a = x64::vir_stack_argument_alignment(f, insn.b);
                 if (a > outgoing_align)
                     outgoing_align = a;
@@ -354,15 +354,15 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         }
     }
     for (uint32_t i = 1; i < f->constant_count; i++)
-        if (f->insns[i].op != vir::VIR_OP_ICONST &&
-            f->insns[i].op != vir::VIR_OP_FCONST &&
-            f->insns[i].op != vir::VIR_OP_SLOTADDR &&
-            f->insns[i].op != vir::VIR_OP_SYMADDR) {
+        if (f->insns[i].op != vir::Op::Iconst &&
+            f->insns[i].op != vir::Op::Fconst &&
+            f->insns[i].op != vir::Op::Slotaddr &&
+            f->insns[i].op != vir::Op::Symaddr) {
             *why = VIRBUILD_FAILURE(x64_constant_kind);
             return false;
         }
     for (uint32_t i = 1; i < f->constant_count; i++)
-        if (f->insns[i].op == vir::VIR_OP_SLOTADDR &&
+        if (f->insns[i].op == vir::Op::Slotaddr &&
             (x64_vir_constant_bits(&f->insns[i]) < INT32_MIN / 2 ||
              x64_vir_constant_bits(&f->insns[i]) > INT32_MAX / 2)) {
             *why = VIRBUILD_FAILURE(x64_constant_range);
@@ -373,11 +373,11 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             !x64_vir_call_rest_on_stack(f, &f->insns[i])) {
             *why = VIRBUILD_FAILURE(x64_too_many_call_arguments);
             return false;
-        } else if (f->insns[i].op == vir::VIR_OP_CALL &&
+        } else if (f->insns[i].op == vir::Op::Call &&
                    virbuild_call_returns_twice(e, &f->insns[f->insns[i].a])) {
             L.has_returns_twice = true;
         }
-        if (f->insns[i].op == vir::VIR_OP_POPCNT &&
+        if (f->insns[i].op == vir::Op::Popcnt &&
             !x86_feature_has(cc::x86_features_get(e->compile_context, sym),
                              X86_FEATURE_POPCNT)) {
             snprintf(V->failure_detail, sizeof V->failure_detail,
@@ -386,7 +386,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             return false;
         } else if (!x64_vir_value_is_supported(f, i)) {
             snprintf(V->failure_detail, sizeof V->failure_detail, "%s.%s",
-                     vir::opcode_table[f->insns[i].op].name,
+                     vir::opcode_info(f->insns[i].op).name,
                      vir::type_name(f->insns[i].type));
             *why = VIRBUILD_FAILURE(x64_unsupported_instruction);
             return false;
@@ -658,7 +658,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
             codegen_fatal_report(e, e->current_location, "out of memory");
         /* a parameter in memory is an address in the incoming arguments */
         for (uint32_t i = f->constant_count; i < f->insn_count; i++)
-            if (f->insns[i].op == vir::VIR_OP_PARAM &&
+            if (f->insns[i].op == vir::Op::Param &&
                 x64_vir_stack_object_size(
                     f, f->signature, x64_vir_param_word(f, &f->insns[i]), ms))
                 frame_address[i] = 1;

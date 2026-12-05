@@ -254,7 +254,7 @@ static void print_constant_append(vir::PrintState *p, const vir::Insn *c)
     char t[48];
 
     switch (c->op) {
-    case vir::VIR_OP_ICONST:
+    case vir::Op::Iconst:
         if (c->type == vir::Type::I32)
             vir::print_append_format(p, "%d", static_cast<int32_t>(c->b));
         else if (c->type == vir::Type::Ptr)
@@ -263,23 +263,25 @@ static void print_constant_append(vir::PrintState *p, const vir::Insn *c)
         else
             vir::print_append_format(p, "%lld", static_cast<long long>(v));
         break;
-    case vir::VIR_OP_FCONST:
+    case vir::Op::Fconst:
         if (c->type == vir::Type::F32)
             vir::print_hexfloat_format(t, c->b, 8, 23);
         else
             vir::print_hexfloat_format(t, v, 11, 52);
         vir::print_append(p, t);
         break;
-    case vir::VIR_OP_SYMADDR:
+    case vir::Op::Symaddr:
         vir::print_symbol_append(p, c->a, static_cast<int64_t>(v));
         break;
-    case vir::VIR_OP_SLOTADDR:
+    case vir::Op::Slotaddr:
         vir::print_append_format(p, "$%u", c->a);
         if (v)
             vir::print_append_format(p, "%+lld", static_cast<long long>(v));
         break;
-    case vir::VIR_OP_LABELADDR:
+    case vir::Op::Labeladdr:
         vir::print_append_format(p, "&b%u", c->a);
+        break;
+    default:
         break;
     }
 }
@@ -322,7 +324,7 @@ static bool print_type_is_needed(const vir::PrintState *p, const vir::Insn *in,
 
     if (vir::operand_type_fixed(in->op, in->type, k) != vir::Type::Void)
         return false;
-    if ((in->op == vir::VIR_OP_ICMP || in->op == vir::VIR_OP_FCMP) &&
+    if ((in->op == vir::Op::Icmp || in->op == vir::Op::Fcmp) &&
         !vir::print_value_is_constant(p, other))
         return false;
     return true;
@@ -349,76 +351,77 @@ static void print_operand_append(vir::PrintState *p, const vir::Insn *in,
 
 static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
 {
-    uint32_t fl = in->flags, op = in->op;
+    uint32_t fl = in->flags;
+    vir::Op op = in->op;
 
     switch (op) {
-    case vir::VIR_OP_ADD:
-    case vir::VIR_OP_SUB:
-    case vir::VIR_OP_MUL:
-    case vir::VIR_OP_SHL:
-    case vir::VIR_OP_NEG:
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::Mul:
+    case vir::Op::Shl:
+    case vir::Op::Neg:
         if (fl & vir::VIR_INSN_FLAG_NSW)
             vir::print_append(p, " nsw");
         if (fl & vir::VIR_INSN_FLAG_NUW)
             vir::print_append(p, " nuw");
         break;
-    case vir::VIR_OP_SDIV:
-    case vir::VIR_OP_UDIV:
-    case vir::VIR_OP_LSHR:
-    case vir::VIR_OP_ASHR:
+    case vir::Op::Sdiv:
+    case vir::Op::Udiv:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
         if (fl & vir::VIR_INSN_FLAG_EXACT)
             vir::print_append(p, " exact");
         break;
-    case vir::VIR_OP_CLZ:
-    case vir::VIR_OP_CTZ:
+    case vir::Op::Clz:
+    case vir::Op::Ctz:
         if (fl & vir::VIR_INSN_FLAG_NZ)
             vir::print_append(p, " nz");
         break;
-    case vir::VIR_OP_FMA:
+    case vir::Op::Fma:
         if (fl & vir::VIR_INSN_FLAG_NEGP)
             vir::print_append(p, " negp");
         if (fl & vir::VIR_INSN_FLAG_NEGC)
             vir::print_append(p, " negc");
         break;
-    case vir::VIR_OP_LOAD:
-    case vir::VIR_OP_STORE:
-    case vir::VIR_OP_ALOAD:
-    case vir::VIR_OP_ASTORE:
-    case vir::VIR_OP_AXCHG:
-    case vir::VIR_OP_AXADD:
-    case vir::VIR_OP_ACAS:
+    case vir::Op::Load:
+    case vir::Op::Store:
+    case vir::Op::Aload:
+    case vir::Op::Astore:
+    case vir::Op::Axchg:
+    case vir::Op::Axadd:
+    case vir::Op::Acas:
         if (fl & vir::VIR_INSN_FLAG_VOL)
             vir::print_append(p, " volatile");
         if (VIR_INSN_FLAG_ALIGN_LOG2(fl))
             vir::print_append_format(p, " align %u",
                                      1u << VIR_INSN_FLAG_ALIGN_LOG2(fl));
-        if (op == vir::VIR_OP_LOAD && in->b)
+        if (op == vir::Op::Load && in->b)
             vir::print_append_format(p, " tag %u", in->b);
-        if (op == vir::VIR_OP_STORE && in->c)
+        if (op == vir::Op::Store && in->c)
             vir::print_append_format(p, " tag %u", in->c);
         break;
-    case vir::VIR_OP_MEMCPY:
-    case vir::VIR_OP_MEMSET:
+    case vir::Op::Memcpy:
+    case vir::Op::Memset:
         if (VIR_INSN_FLAG_ALIGN_LOG2(fl))
             vir::print_append_format(p, " align %u",
                                      1u << VIR_INSN_FLAG_ALIGN_LOG2(fl));
-        if (op == vir::VIR_OP_MEMCPY &&
+        if (op == vir::Op::Memcpy &&
             VIR_INSN_FLAG_SOURCE_ALIGN_LOG2(fl) != VIR_INSN_FLAG_ALIGN_LOG2(fl))
             vir::print_append_format(p, " align %u",
                                      1u << VIR_INSN_FLAG_SOURCE_ALIGN_LOG2(fl));
         break;
-    case vir::VIR_OP_CALL:
-    case vir::VIR_OP_INVOKE:
+    case vir::Op::Call:
+    case vir::Op::Invoke:
         if (fl & vir::VIR_INSN_FLAG_CALL_NORETURN)
             vir::print_append(p, " noreturn");
         if (fl & vir::VIR_INSN_FLAG_CALL_PURE)
             vir::print_append(p, " pure");
         if (fl & vir::VIR_INSN_FLAG_CALL_CONST)
             vir::print_append(p, " const");
-        if (op == vir::VIR_OP_CALL && (fl & vir::VIR_INSN_FLAG_CALL_MUSTTAIL))
+        if (op == vir::Op::Call && (fl & vir::VIR_INSN_FLAG_CALL_MUSTTAIL))
             vir::print_append(p, " musttail");
         break;
-    case vir::VIR_OP_BARRIER:
+    case vir::Op::Barrier:
         if (fl < sizeof vir::barrier_kind_names /
                      sizeof *vir::barrier_kind_names &&
             *vir::barrier_kind_names[fl]) {
@@ -426,20 +429,22 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
             vir::print_append(p, vir::barrier_kind_names[fl]);
         }
         break;
-    case vir::VIR_OP_BRIF:
+    case vir::Op::Brif:
         if (fl & vir::VIR_INSN_FLAG_LIKELY)
             vir::print_append(p, " likely");
         if (fl & vir::VIR_INSN_FLAG_UNLIKELY)
             vir::print_append(p, " unlikely");
         break;
+    default:
+        break;
     }
 }
 
-static const char *print_condition_name(uint32_t op, uint32_t cc, char *t)
+static const char *print_condition_name(vir::Op op, uint32_t cc, char *t)
 {
-    if ((op == vir::VIR_OP_ICMP || op == vir::VIR_OP_VICMP) && cc < 10)
+    if ((op == vir::Op::Icmp || op == vir::Op::Vicmp) && cc < 10)
         return vir::integer_condition_names[cc];
-    if ((op == vir::VIR_OP_FCMP || op == vir::VIR_OP_VFCMP) && cc < 8)
+    if ((op == vir::Op::Fcmp || op == vir::Op::Vfcmp) && cc < 8)
         return vir::float_condition_names[cc];
     sprintf(t, "cc%u", cc);
     return t;
@@ -478,7 +483,7 @@ static void print_list_values_append(vir::PrintState *p, uint32_t base,
 static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
                               uint32_t idx)
 {
-    const vir::OpcodeInfo *oi = &vir::opcode_table[in->op];
+    const vir::OpcodeInfo *oi = &vir::opcode_info(in->op);
     const vir::Function *f = p->function;
     char t[16];
     uint32_t ne = f->extra_count, nop = 0;
@@ -891,8 +896,7 @@ static void print_function_append(vir::PrintState *p, const vir::Function *f)
              i < k->first + k->insn_count && i < f->insn_count; i++) {
             if (vir::opcode_is_constant(f->insns[i].op))
                 continue;
-            if (f->insns[i].op != vir::VIR_OP_BPARAM ||
-                np >= k->parameter_count)
+            if (f->insns[i].op != vir::Op::Bparam || np >= k->parameter_count)
                 break;
             vir::print_append(p, np++ ? ", " : "(");
             const char *selected;

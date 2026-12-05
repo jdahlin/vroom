@@ -71,7 +71,7 @@ static uint32_t slot_colour_position(const vir::Function *f, const vir::Insn *x,
                                      const vir::OperandIterator *it,
                                      const uint32_t *p)
 {
-    if (x->op == vir::VIR_OP_BR)
+    if (x->op == vir::Op::Br)
         return static_cast<uint32_t>(p - &f->extra[x->c]);
     return it->pos;
 }
@@ -169,7 +169,7 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
 
     /* based on (6.3): slotaddr, then ptradd, select and block parameters to a fixed point */
     for (uint32_t i = 1; i < f->constant_count && i < ni; i++)
-        if (f->insns[i].op == vir::VIR_OP_SLOTADDR && f->insns[i].a < n)
+        if (f->insns[i].op == vir::Op::Slotaddr && f->insns[i].a < n)
             x.base[static_cast<size_t>(i) * w + f->insns[i].a / 64] |=
                 1ull << (f->insns[i].a % 64);
     do {

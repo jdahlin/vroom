@@ -28,11 +28,11 @@ void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32)
                 vir::OperandIterator it;
                 uint32_t *p;
 
-                if (x.op == vir::VIR_OP_TRUNC ||
-                    (x.op == vir::VIR_OP_RET &&
+                if (x.op == vir::Op::Trunc ||
+                    (x.op == vir::Op::Ret &&
                      ret32)) /* (a 32-bit return's upper half is unspecified) */
                     continue;
-                if (x.op == vir::VIR_OP_BR) {
+                if (x.op == vir::Op::Br) {
                     const vir::Block *t = &f->blocks[x.a];
 
                     for (uint32_t j = 0; j < t->parameter_count; j++) {
@@ -43,15 +43,15 @@ void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32)
                     }
                     continue;
                 }
-                if (x.op == vir::VIR_OP_SELECT &&
+                if (x.op == vir::Op::Select &&
                     low32[i]) { /* its values are read as it is */
                     if (low32[x.a])
                         low32[x.a] = 0, ch = true;
                     continue;
                 }
                 if (x.op ==
-                    vir::
-                        VIR_OP_CALL) { /* an integer argument of 4 bytes or less: its upper half is unspecified */
+                    vir::Op::
+                        Call) { /* an integer argument of 4 bytes or less: its upper half is unspecified */
                     uint32_t n = f->extra[x.c], hdr = f->extra[x.b];
 
                     for (uint32_t k = 0; k < n; k++) {
@@ -88,32 +88,32 @@ uint32_t value_possible_bits(const vir::Function *f, uint32_t v, unsigned depth)
     if (i->type != vir::Type::I32 || !depth)
         return UINT32_MAX;
     switch (i->op) {
-    case vir::VIR_OP_ICONST:
+    case vir::Op::Iconst:
         return i->b;
-    case vir::VIR_OP_LOAD:
-    case vir::VIR_OP_EXT:
+    case vir::Op::Load:
+    case vir::Op::Ext:
         if (!(i->flags & vir::VIR_INSN_FLAG_MS) &&
             VIR_INSN_FLAG_WIDTH_LOG2(i->flags) < 2)
             return VIR_INSN_FLAG_WIDTH_LOG2(i->flags) ? 0xffff : 0xff;
         return UINT32_MAX;
-    case vir::VIR_OP_ICMP:
-    case vir::VIR_OP_FCMP:
+    case vir::Op::Icmp:
+    case vir::Op::Fcmp:
         return 1;
-    case vir::VIR_OP_AND:
+    case vir::Op::And:
         return vir::value_possible_bits(f, i->a, depth - 1) &
                vir::value_possible_bits(f, i->b, depth - 1);
-    case vir::VIR_OP_OR:
-    case vir::VIR_OP_XOR:
+    case vir::Op::Or:
+    case vir::Op::Xor:
         return vir::value_possible_bits(f, i->a, depth - 1) |
                vir::value_possible_bits(f, i->b, depth - 1);
-    case vir::VIR_OP_SHL:
-    case vir::VIR_OP_LSHR: {
+    case vir::Op::Shl:
+    case vir::Op::Lshr: {
         const vir::Insn *shift = &f->insns[i->b];
-        if (shift->op == vir::VIR_OP_ICONST && shift->b < 32 &&
+        if (shift->op == vir::Op::Iconst && shift->b < 32 &&
             (shift->type == vir::Type::I32 || !shift->c)) {
             uint32_t k = shift->b;
             uint32_t mask = vir::value_possible_bits(f, i->a, depth - 1);
-            if (i->op == vir::VIR_OP_SHL) {
+            if (i->op == vir::Op::Shl) {
                 return mask << k;
             } else {
                 return mask >> k;
@@ -131,10 +131,10 @@ uint32_t value_possible_bits(const vir::Function *f, uint32_t v, unsigned depth)
 static uint32_t big_endian_address_match(const vir::Function *f, uint32_t v,
                                          uint64_t *off)
 {
-    for (unsigned depth = 0; depth < 8 && f->insns[v].op == vir::VIR_OP_PTRADD;
+    for (unsigned depth = 0; depth < 8 && f->insns[v].op == vir::Op::Ptradd;
          depth++) {
         const vir::Insn *i = &f->insns[v], *k = &f->insns[i->b];
-        if (k->op != vir::VIR_OP_ICONST)
+        if (k->op != vir::Op::Iconst)
             break;
         *off += static_cast<uint64_t>(k->c) << 32 | k->b;
         v = i->a;
@@ -149,7 +149,7 @@ static bool big_endian_word_match(const vir::Function *f, uint32_t v,
     if (limit - v < 4 * width - 3)
         return false;
     const vir::Insn *first = &f->insns[v];
-    if (first->op != vir::VIR_OP_LOAD || first->type != vir::Type::I32 ||
+    if (first->op != vir::Op::Load || first->type != vir::Type::I32 ||
         (first->flags & (vir::VIR_INSN_FLAG_VOL | 3)) ||
         ((first->flags & vir::VIR_INSN_FLAG_MS) && width != 4))
         return false;
@@ -163,12 +163,12 @@ static bool big_endian_word_match(const vir::Function *f, uint32_t v,
         if (byte) {
             const vir::Insn *addr = &f->insns[++at];
             uint64_t delta = 0;
-            if (addr->op != vir::VIR_OP_PTRADD ||
+            if (addr->op != vir::Op::Ptradd ||
                 vir::big_endian_address_match(f, at, &delta) != base ||
                 delta - off != byte)
                 return false;
             const vir::Insn *load = &f->insns[++at];
-            if (load->op != vir::VIR_OP_LOAD || load->type != vir::Type::I32 ||
+            if (load->op != vir::Op::Load || load->type != vir::Type::I32 ||
                 load->a != at - 1 ||
                 (load->flags &
                  (vir::VIR_INSN_FLAG_VOL | vir::VIR_INSN_FLAG_MS | 3)))
@@ -177,18 +177,18 @@ static bool big_endian_word_match(const vir::Function *f, uint32_t v,
         }
         if (byte + 1 < width) {
             const vir::Insn *shift = &f->insns[++at];
-            if (shift->op != vir::VIR_OP_SHL)
+            if (shift->op != vir::Op::Shl)
                 return false;
             const vir::Insn *k = &f->insns[shift->b];
-            if (shift->op != vir::VIR_OP_SHL || shift->type != vir::Type::I32 ||
-                shift->a != part || k->op != vir::VIR_OP_ICONST ||
+            if (shift->op != vir::Op::Shl || shift->type != vir::Type::I32 ||
+                shift->a != part || k->op != vir::Op::Iconst ||
                 k->b != 8 * (width - byte - 1) || k->c)
                 return false;
             part = at;
         }
         if (byte) {
             const vir::Insn *join = &f->insns[++at];
-            if (join->op != vir::VIR_OP_OR || join->type != vir::Type::I32 ||
+            if (join->op != vir::Op::Or || join->type != vir::Type::I32 ||
                 !((join->a == acc && join->b == part) ||
                   (join->b == acc && join->a == part)))
                 return false;
@@ -218,18 +218,18 @@ unsigned big_endian_read_match(const vir::Function *f, const uint8_t *uses,
         const vir::Insn *ext = &f->insns[end + 1], *shift = &f->insns[end + 2],
                         *addr = &f->insns[end + 3];
         const vir::Insn *k;
-        if (shift->op == vir::VIR_OP_SHL) {
+        if (shift->op == vir::Op::Shl) {
             k = &f->insns[shift->b];
         } else {
             k = &f->insns[0];
         }
         uint32_t low;
         uint64_t a = 0, b = 0;
-        if (ext->op == vir::VIR_OP_EXT && ext->type == vir::Type::I64 &&
-            ext->flags == 2 && ext->a == end && shift->op == vir::VIR_OP_SHL &&
+        if (ext->op == vir::Op::Ext && ext->type == vir::Type::I64 &&
+            ext->flags == 2 && ext->a == end && shift->op == vir::Op::Shl &&
             shift->type == vir::Type::I64 && shift->a == end + 1 &&
-            k->op == vir::VIR_OP_ICONST && k->b == 32 && !k->c &&
-            addr->op == vir::VIR_OP_PTRADD &&
+            k->op == vir::Op::Iconst && k->b == 32 && !k->c &&
+            addr->op == vir::Op::Ptradd &&
             vir::big_endian_address_match(f, end + 3, &b) ==
                 vir::big_endian_address_match(f, f->insns[first].a, &a) &&
             b - a == 4 &&
@@ -237,8 +237,8 @@ unsigned big_endian_read_match(const vir::Function *f, const uint8_t *uses,
             f->insns[end + 4].a == end + 3 && low + 2 < limit) {
             const vir::Insn *le = &f->insns[low + 1],
                             *join = &f->insns[low + 2];
-            if (le->op == vir::VIR_OP_EXT && le->type == vir::Type::I64 &&
-                le->flags == 2 && le->a == low && join->op == vir::VIR_OP_OR &&
+            if (le->op == vir::Op::Ext && le->type == vir::Type::I64 &&
+                le->flags == 2 && le->a == low && join->op == vir::Op::Or &&
                 join->type == vir::Type::I64 &&
                 ((join->a == end + 2 && join->b == low + 1) ||
                  (join->b == end + 2 && join->a == low + 1)))
@@ -276,13 +276,13 @@ bool sign_extend_shift_match(const vir::Function *f, uint32_t v,
     if (v >= f->insn_count || f->insn_count - v < 2)
         return false;
     const vir::Insn *shift = &f->insns[v], *ext = &f->insns[v + 1];
-    if (shift->op != vir::VIR_OP_SHL || shift->type != vir::Type::I32 ||
-        !(shift->flags & vir::VIR_INSN_FLAG_NSW) ||
-        ext->op != vir::VIR_OP_EXT || ext->type != vir::Type::I64 ||
+    if (shift->op != vir::Op::Shl || shift->type != vir::Type::I32 ||
+        !(shift->flags & vir::VIR_INSN_FLAG_NSW) || ext->op != vir::Op::Ext ||
+        ext->type != vir::Type::I64 ||
         ext->flags != (2 | vir::VIR_INSN_FLAG_MS) || ext->a != v)
         return false;
     const vir::Insn *k = &f->insns[shift->b];
-    if (k->op != vir::VIR_OP_ICONST || k->b >= 32 || k->c)
+    if (k->op != vir::Op::Iconst || k->b >= 32 || k->c)
         return false;
     *count = k->b;
     return true;

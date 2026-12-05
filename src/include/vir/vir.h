@@ -13,8 +13,8 @@
  *
  *   vir_function_begin(&f, target, sym, fl);
  *   b = vir_block_add(&f, 0);			// opens block b: later appends go into it
- *   x = vir_insn_add(&f, VIR_OP_ADD, Type::I32, 0, p, q, 0);
- *   k = vir_constant_add(&f, VIR_OP_ICONST, Type::I32, 0, 5, 0);	// hash-consed (5.3)
+ *   x = vir_insn_add(&f, Op::Add, Type::I32, 0, p, q, 0);
+ *   k = vir_constant_add(&f, Op::Iconst, Type::I32, 0, 5, 0);	// hash-consed (5.3)
  *   ...
  *   vir_canon(&f);				// 2.4: the form every pass receives
  *
@@ -116,139 +116,135 @@ static inline vir::Type type_vector_float(vir::Type ty)
 }
 
 /* ---- 7.3, 8.1: opcodes ---- */
-enum {
-    VIR_OP_NOP = 0,
-    VIR_OP_ICONST = 1,
-    VIR_OP_FCONST = 2,
-    VIR_OP_SYMADDR = 3,
-    VIR_OP_SLOTADDR = 4,
-    VIR_OP_LABELADDR = 5,
-    VIR_OP_BPARAM = 6,
-    VIR_OP_PARAM = 7,
-    VIR_OP_PROJ = 8,
-    VIR_OP_ADD = 10,
-    VIR_OP_SUB = 11,
-    VIR_OP_MUL = 12,
-    VIR_OP_SDIV = 13,
-    VIR_OP_UDIV = 14,
-    VIR_OP_SREM = 15,
-    VIR_OP_UREM = 16,
-    VIR_OP_AND = 17,
-    VIR_OP_OR = 18,
-    VIR_OP_XOR = 19,
-    VIR_OP_SHL = 20,
-    VIR_OP_LSHR = 21,
-    VIR_OP_ASHR = 22,
-    VIR_OP_UMULHI = 23,
-    VIR_OP_SMULHI = 24,
-    VIR_OP_NEG = 25,
-    VIR_OP_NOT = 26,
-    VIR_OP_CLZ = 27,
-    VIR_OP_CTZ = 28,
-    VIR_OP_POPCNT = 29,
-    VIR_OP_BSWAP = 30,
-    VIR_OP_EXT = 31,
-    VIR_OP_TRUNC = 32,
-    VIR_OP_ICMP = 33,
-    VIR_OP_FCMP = 34,
-    VIR_OP_SELECT = 35,
-    VIR_OP_FADD = 36,
-    VIR_OP_FSUB = 37,
-    VIR_OP_FMUL = 38,
-    VIR_OP_FDIV = 39,
-    VIR_OP_FNEG = 40,
-    VIR_OP_FABS = 41,
-    VIR_OP_FSQRT = 42,
-    VIR_OP_FEXT = 43,
-    VIR_OP_FTRUNC = 44,
-    VIR_OP_S2F = 45,
-    VIR_OP_U2F = 46,
-    VIR_OP_F2S = 47,
-    VIR_OP_F2U = 48,
-    VIR_OP_BITCAST = 49,
-    VIR_OP_PTRADD = 50,
-    VIR_OP_PSUB = 51,
-    VIR_OP_P2I = 52,
-    VIR_OP_I2P = 53,
-    VIR_OP_LOAD = 54,
-    VIR_OP_STORE = 55,
-    VIR_OP_MEMCPY = 56,
-    VIR_OP_MEMSET = 57,
-    VIR_OP_ALOAD = 58,
-    VIR_OP_ASTORE = 59,
-    VIR_OP_AXCHG = 60,
-    VIR_OP_AXADD = 61,
-    VIR_OP_ACAS = 62,
-    VIR_OP_AFENCE = 63,
-    VIR_OP_CALL = 64,
-    VIR_OP_VA_START = 65,
-    VIR_OP_VA_ARG = 66,
-    VIR_OP_TLSADDR = 67,
-    VIR_OP_ASM = 68,
-    VIR_OP_BARRIER = 69,
-    VIR_OP_FRAMEADDR = 70,
-    VIR_OP_RETADDR = 71,
-    VIR_OP_FMA = 9, /* (72-79 and 87-88 are vector operations) */
+enum class Op : uint8_t {
+    Nop = 0,
+    Iconst = 1,
+    Fconst = 2,
+    Symaddr = 3,
+    Slotaddr = 4,
+    Labeladdr = 5,
+    Bparam = 6,
+    Param = 7,
+    Proj = 8,
+    Add = 10,
+    Sub = 11,
+    Mul = 12,
+    Sdiv = 13,
+    Udiv = 14,
+    Srem = 15,
+    Urem = 16,
+    And = 17,
+    Or = 18,
+    Xor = 19,
+    Shl = 20,
+    Lshr = 21,
+    Ashr = 22,
+    Umulhi = 23,
+    Smulhi = 24,
+    Neg = 25,
+    Not = 26,
+    Clz = 27,
+    Ctz = 28,
+    Popcnt = 29,
+    Bswap = 30,
+    Ext = 31,
+    Trunc = 32,
+    Icmp = 33,
+    Fcmp = 34,
+    Select = 35,
+    Fadd = 36,
+    Fsub = 37,
+    Fmul = 38,
+    Fdiv = 39,
+    Fneg = 40,
+    Fabs = 41,
+    Fsqrt = 42,
+    Fext = 43,
+    Ftrunc = 44,
+    S2f = 45,
+    U2f = 46,
+    F2s = 47,
+    F2u = 48,
+    Bitcast = 49,
+    Ptradd = 50,
+    Psub = 51,
+    P2i = 52,
+    I2p = 53,
+    Load = 54,
+    Store = 55,
+    Memcpy = 56,
+    Memset = 57,
+    Aload = 58,
+    Astore = 59,
+    Axchg = 60,
+    Axadd = 61,
+    Acas = 62,
+    Afence = 63,
+    Call = 64,
+    VaStart = 65,
+    VaArg = 66,
+    Tlsaddr = 67,
+    Asm = 68,
+    Barrier = 69,
+    Frameaddr = 70,
+    Retaddr = 71,
+    Fma = 9, /* (72-79 and 87-88 are vector operations) */
     /* vectors: add sub mul and or xor neg not, the f* operations, select, load and store take vector
 	 * types as they are; a mask is an i32x4 whose lanes are 0 or -1 */
-    VIR_OP_VSPLAT = 72,  /* a in every lane */
-    VIR_OP_VSERIES = 73, /* lanes 0, 1, 2, ... */
-    VIR_OP_VICMP = 74,
-    VIR_OP_VFCMP =
+    Vsplat = 72,  /* a in every lane */
+    Vseries = 73, /* lanes 0, 1, 2, ... */
+    Vicmp = 74,
+    Vfcmp =
         75, /* icmp's, fcmp's codes per lane: 0 or -1, in the integer vector of that lane width */
-    VIR_OP_VBITSEL = 76, /* per bit: a ? b : c */
-    VIR_OP_VS2F = 77,    /* signed lanes to float of the same width */
-    VIR_OP_VREV = 78,    /* the lanes in reverse order */
-    VIR_OP_VREDUCE = 79, /* the lanes' sum (i32x4 -> i32, i64x2 -> i64) */
-    VIR_OP_VINSERT = 87,
-    VIR_OP_VEXTRACT = 88, /* constant lane insert/extract */
-    VIR_OP_BR = 80,
-    VIR_OP_BRIF = 81,
-    VIR_OP_SWITCH = 82,
-    VIR_OP_IBR = 83,
-    VIR_OP_ASMGOTO = 84,
-    VIR_OP_RET = 85,
-    VIR_OP_TRAP = 86,
-    VIR_OP_CRC32C64 = 89, /* update a CRC32C with eight low-to-high bytes */
+    Vbitsel = 76, /* per bit: a ? b : c */
+    Vs2f = 77,    /* signed lanes to float of the same width */
+    Vrev = 78,    /* the lanes in reverse order */
+    Vreduce = 79, /* the lanes' sum (i32x4 -> i32, i64x2 -> i64) */
+    Vinsert = 87,
+    Vextract = 88, /* constant lane insert/extract */
+    Br = 80,
+    Brif = 81,
+    Switch = 82,
+    Ibr = 83,
+    Asmgoto = 84,
+    Ret = 85,
+    Trap = 86,
+    Crc32c64 = 89, /* update a CRC32C with eight low-to-high bytes */
     /* exceptions (SPEC-vir.md 8.8) */
-    VIR_OP_INVOKE =
-        90, /* a call with two successors: normal, unwind (a terminator) */
-    VIR_OP_RESUME =
-        91, /* continue unwinding with the exception (a terminator) */
-    VIR_OP_LANDINGPAD =
+    Invoke = 90, /* a call with two successors: normal, unwind (a terminator) */
+    Resume = 91, /* continue unwinding with the exception (a terminator) */
+    Landingpad =
         92, /* a landing pad's first instruction: multi (exception ptr, selector i32) */
-    VIR_OP_EHTYPEID = 93, /* the selector of a catch clause's type (i32) */
-    VIR_OP_X86 = 94,      /* an x86 instruction on vectors: c says which */
-    VIR_OP_PREFETCH = 96, /* x86-64: prefetch the line at a; b says which */
-    VIR_OP_X86_DOT = 95,  /* vpdpbusd: a plus the byte products of b and c */
-    VIR_OP_X86_GATHER =
+    Ehtypeid = 93, /* the selector of a catch clause's type (i32) */
+    X86 = 94,      /* an x86 instruction on vectors: c says which */
+    Prefetch = 96, /* x86-64: prefetch the line at a; b says which */
+    X86Dot = 95,   /* vpdpbusd: a plus the byte products of b and c */
+    X86Gather =
         97, /* x86-64: the lanes at b + a[i] * scale, all lanes; c: as x86's (the scale in its immediate) */
     /* IEEE half precision (_Float16) in an i32's low 16 bits (SPEC-vir.md 7.6) */
-    VIR_OP_HEXT = 98,   /* the half in a, exactly as an f32 or f64 */
-    VIR_OP_HTRUNC = 99, /* the f32 or f64 a rounded to a half, in an i32 */
-    VIR_OP_ALLOCA =
+    Hext = 98,   /* the half in a, exactly as an f32 or f64 */
+    Htrunc = 99, /* the f32 or f64 a rounded to a half, in an i32 */
+    Alloca =
         100, /* a bytes on the stack (rounded up to 16), below everything allocated so far; their address */
-    VIR_OP_STACKSAVE = 101, /* the stack pointer, for a later stackrestore */
-    VIR_OP_STACKRESTORE =
+    Stacksave = 101, /* the stack pointer, for a later stackrestore */
+    Stackrestore =
         102, /* the stack pointer back to a stacksave's: frees what alloca took since */
-    VIR_OP_SETJMP =
+    Setjmp =
         103, /* __builtin_setjmp: the frame, the resume address and sp to the buffer at a; 0, or 1
                 when __builtin_longjmp comes back (every register then lost) */
-    VIR_OP_LONGJMP =
-        104, /* __builtin_longjmp to the buffer at a (a terminator) */
-    VIR_OP_HINT =
+    Longjmp = 104, /* __builtin_longjmp to the buffer at a (a terminator) */
+    Hint =
         107, /* arm64: the hint or barrier instruction word a (nop, yield, wfe, wfi, sev, sevl,
                 clrex, isb, dmb, dsb); memory as a barrier */
-    VIR_OP_FPCONTROL =
+    Fpcontrol =
         106, /* the floating-point control register (arm64 FPCR), read (__builtin_flt_rounds) */
-    VIR_OP_DEBUGTRAP =
+    Debugtrap =
         105, /* a breakpoint execution may resume after (a: its immediate; arm64 brk #a, x86 int3) */
-    VIR_OP_X87 =
+    X87 =
         108, /* x86-64's x87 long double, in 16-byte objects at addresses (SPEC-vir.md 7.6.3); c: VIR_X87_* */
-    VIR_OP_TARGET_FIRST =
-        128, /* 128-255: target instructions introduced by lowering */
-    VIR_OP_COUNT = 256
+    TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
+inline constexpr uint32_t op_count = 256;
 
 /* ---- 7.6.3: what an x87 instruction does (its c; a is an object's address) ---- */
 enum class X87Op : uint8_t {
@@ -315,7 +311,7 @@ enum {
 };
 /* load store atomics: bits 0-1 log2 width, 4-7 log2 alignment */
 #define VIR_INSN_FLAG_WIDTH_LOG2(fl) ((fl) & 3)
-/* VIR_OP_BARRIER's flags: what it holds besides ordering memory accesses */
+/* Op::Barrier's flags: what it holds besides ordering memory accesses */
 enum class BarrierKind : uint16_t {
     Compiler = 0, /* nothing (an empty asm) */
     Int3 = 1,     /* x86-64 int3 */
@@ -323,7 +319,7 @@ enum class BarrierKind : uint16_t {
     Pause = 3,    /* x86-64 pause */
     Nop = 4,      /* nop */
 };
-/* a VIR_OP_BARRIER's kind, from its flags */
+/* a Op::Barrier's kind, from its flags */
 inline constexpr vir::BarrierKind barrier_kind(uint32_t flags)
 {
     return static_cast<vir::BarrierKind>(flags);
@@ -369,7 +365,7 @@ enum { VIR_VALID_CFG = 1, VIR_VALID_DOM = 2 };
 
 /* ---- 3: the records ---- */
 struct Insn {
-    uint8_t op;     /* VO_* */
+    vir::Op op;
     vir::Type type; /* of the result */
     uint16_t flags; /* per-op flags (7.2) */
     uint32_t a, b,
@@ -380,8 +376,7 @@ _Static_assert(sizeof(vir::Insn) == 16,
 
 struct Block {
     uint32_t first, insn_count; /* instructions [first, first+n) */
-    uint16_t
-        parameter_count; /* the first nparam instructions are VIR_OP_BPARAM */
+    uint16_t parameter_count; /* the first nparam instructions are Op::Bparam */
     uint16_t
         flags; /* VIR_BLOCK_FLAG_LOOP header, VIR_BLOCK_FLAG_ADDR address taken, VIR_BLOCK_FLAG_COLD */
     uint16_t depth; /* loop nesting, 0 outside loops */
@@ -668,13 +663,19 @@ enum { /* text forms, 11.4 */
 };
 struct OpcodeInfo {
     const char *name; /* NULL: not an opcode */
-    uint8_t op, form;
+    vir::Op op;
+    uint8_t form;
     uint16_t type_mask;       /* allowed result types (TM_*) */
     uint8_t operand_kinds[3]; /* operand kinds of a, b, c */
     uint16_t flags_mask;      /* allowed flag bits (7.2); more bits must be 0 */
     uint16_t effects;         /* EF_* */
 };
-extern const vir::OpcodeInfo opcode_table[256];
+extern const vir::OpcodeInfo opcode_table[vir::op_count];
+/* op's row of the opcode table (a target opcode's row has no name) */
+inline const vir::OpcodeInfo &opcode_info(vir::Op op)
+{
+    return opcode_table[std::to_underlying(op)];
+}
 const vir::OpcodeInfo *opcode_find(const char *s,
                                    size_t n); /* by name, or NULL */
 
@@ -698,15 +699,15 @@ inline const char *type_name_or_unknown(vir::Type t)
 }
 extern const char *const integer_condition_names[10],
     *const float_condition_names[8];
-bool opcode_is_constant(uint32_t op);
-bool opcode_is_terminator(uint32_t op);
+bool opcode_is_constant(vir::Op op);
+bool opcode_is_terminator(vir::Op op);
 /* call and invoke (8.8): an invoke is a call that ends its block */
-static inline bool op_is_call(uint32_t op)
+static inline bool op_is_call(vir::Op op)
 {
-    return op == vir::VIR_OP_CALL || op == vir::VIR_OP_INVOKE;
+    return op == vir::Op::Call || op == vir::Op::Invoke;
 }
 /* the type the operand position fixes, or Type::Void when the text needs a `:type` suffix (11.5) */
-vir::Type operand_type_fixed(uint32_t op, vir::Type ty, uint32_t k);
+vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k);
 uint32_t type_size(vir::Type ty); /* bytes of a scalar type, 0 otherwise */
 
 /* ---- the thread's memory (22.2, 22.3) ---- */
@@ -718,13 +719,13 @@ bool is_failed(
 /* ---- construction ---- */
 void function_begin(vir::Function *f, vir::Target target, uint32_t sym,
                     uint32_t fl);
-uint32_t constant_add(vir::Function *f, uint32_t op, vir::Type ty, uint32_t a,
+uint32_t constant_add(vir::Function *f, vir::Op op, vir::Type ty, uint32_t a,
                       uint32_t b, uint32_t c); /* hash-consed; 0 on failure */
-uint32_t constant_raw_add(vir::Function *f, uint32_t op, vir::Type ty,
+uint32_t constant_raw_add(vir::Function *f, vir::Op op, vir::Type ty,
                           uint32_t a, uint32_t b,
                           uint32_t c); /* not unified (tests) */
 uint32_t block_add(vir::Function *f, uint16_t fl);
-uint32_t insn_add(vir::Function *f, uint32_t op, vir::Type ty, uint32_t fl,
+uint32_t insn_add(vir::Function *f, vir::Op op, vir::Type ty, uint32_t fl,
                   uint32_t a, uint32_t b, uint32_t c);
 uint32_t slot_add(vir::Function *f, uint64_t size, uint32_t align, uint32_t fl,
                   int64_t hint);
@@ -912,16 +913,16 @@ function_name(const vir::Unit *u,
  * the lowerings that read such a compare from the flags of p. */
 enum class Carry : uint8_t { None, Set, Clear };
 
-static inline vir::Carry carry_compare_kind(uint32_t op, uint32_t p, uint32_t x,
+static inline vir::Carry carry_compare_kind(vir::Op op, uint32_t p, uint32_t x,
                                             uint32_t y, int code, uint32_t a,
                                             uint32_t b)
 {
     bool straight, mirrored;
 
-    if (op == vir::VIR_OP_ADD) {
+    if (op == vir::Op::Add) {
         straight = a == p && (b == x || b == y); /* p ? operand */
         mirrored = b == p && (a == x || a == y); /* operand ? p */
-    } else if (op == vir::VIR_OP_SUB) {
+    } else if (op == vir::Op::Sub) {
         straight = a == x && b == y;
         mirrored = a == y && b == x;
     } else {

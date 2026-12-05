@@ -246,8 +246,7 @@ static void vl_target_order_adjust(void *ctx)
                                           a64_vir_block_chase(L, *x)) &&
                     ((k->flags & vir::VIR_BLOCK_FLAG_ADDR) ||
                      k->insn_count - k->parameter_count != 1 ||
-                     f->insns[k->first + k->insn_count - 1].op !=
-                         vir::VIR_OP_RET))
+                     f->insns[k->first + k->insn_count - 1].op != vir::Op::Ret))
                     L->save_point = VIR_BLOCK_NONE;
             }
         }
@@ -274,8 +273,8 @@ static bool a64_vir_vectors_cross_call(vir::Function *f)
              i < f->blocks[b].first + f->blocks[b].insn_count; i++) {
             nv += vir::type_is_vector(f->insns[i].type);
             calls |= vir::op_is_call(f->insns[i].op) ||
-                     ((f->insns[i].op == vir::VIR_OP_MEMCPY ||
-                       f->insns[i].op == vir::VIR_OP_MEMSET) &&
+                     ((f->insns[i].op == vir::Op::Memcpy ||
+                       f->insns[i].op == vir::Op::Memset) &&
                       a64_vir_insn_is_big_memory(f, &f->insns[i]));
         }
     if (!nv || !calls)
@@ -318,9 +317,8 @@ static bool a64_vir_vectors_cross_call(vir::Function *f)
 
                 if (ix[i] != UINT32_MAX)
                     live[ix[i] / 64] &= ~(1ull << (ix[i] & 63));
-                if (pass &&
-                    (vir::op_is_call(x.op) || x.op == vir::VIR_OP_MEMCPY ||
-                     x.op == vir::VIR_OP_MEMSET))
+                if (pass && (vir::op_is_call(x.op) || x.op == vir::Op::Memcpy ||
+                             x.op == vir::Op::Memset))
                     for (auto entry : common::vspan(live, W))
                         hit |= entry != 0;
                 vir::operand_iterator_init(&it, f, &x, false);
@@ -371,8 +369,8 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
 
             vir::operand_iterator_init(&it, f, &f->insns[i], false);
             while ((p = vir::operand_iterator_next(&it)))
-                while (f->insns[*p].op == vir::VIR_OP_I2P ||
-                       f->insns[*p].op == vir::VIR_OP_P2I)
+                while (f->insns[*p].op == vir::Op::I2p ||
+                       f->insns[*p].op == vir::Op::P2i)
                     *p = f->insns[*p].a;
         }
     /* shrink-wrapping (SPEC-vir.md 15.12): the allocator is told which calls will be sibling
@@ -413,7 +411,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
             for (uint32_t b = 0; b < f->block_count; b++)
                 for (uint32_t i = f->blocks[b].first;
                      i < f->blocks[b].first + f->blocks[b].insn_count; i++)
-                    if (f->insns[i].op == vir::VIR_OP_CALL) {
+                    if (f->insns[i].op == vir::Op::Call) {
                         a64_vir_thread_state_instance.needs_fallthrough[i] =
                             (f->insns[i].flags &
                              vir::VIR_INSN_FLAG_CALL_MUSTTAIL) ||
@@ -594,14 +592,14 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     /* __builtin_setjmp: a longjmp back leaves x19-x28 and d8-d15 as the code between had them,
        so the function keeps the caller's in its frame */
     for (uint32_t k = f->constant_count; k < f->insn_count; k++)
-        if (f->insns[k].op == vir::VIR_OP_SETJMP) {
+        if (f->insns[k].op == vir::Op::Setjmp) {
             V->allocation.callee[0] |= (1ull << 29) - (1ull << 19);
             V->allocation.callee[1] |= 0xff00;
         }
     /* alloca, VLAs: sp moves, so the frame is addressed from x29 (a64_function_finish) */
     for (uint32_t k = f->constant_count; k < f->insn_count; k++)
-        if (f->insns[k].op == vir::VIR_OP_ALLOCA ||
-            f->insns[k].op == vir::VIR_OP_STACKRESTORE)
+        if (f->insns[k].op == vir::Op::Alloca ||
+            f->insns[k].op == vir::Op::Stackrestore)
             e->dynamic_frame = true;
     /* over-aligned slots: the prologue realigns sp (a64_function_finish); with sp moving too
        the realigned frame's base is x28, which the allocation must have left alone */
@@ -621,7 +619,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
        with their unwind rules (a64_function_finish) */
     uint64_t asm_clobbers[2] = {0, 0}; /* (integer, float) */
     for (const auto &in : common::vspan(f->insns, f->insn_count))
-        if (in.op == vir::VIR_OP_ASM || in.op == vir::VIR_OP_ASMGOTO) {
+        if (in.op == vir::Op::Asm || in.op == vir::Op::Asmgoto) {
             uint32_t at = in.b + 2 + f->extra[in.b] + 2 * f->extra[in.b + 1];
 
             asm_clobbers[0] |= f->extra[at];

@@ -23,7 +23,7 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
         for (uint32_t q = V->blocks[loop_block].first_insn; q;
              q = V->insns[q].next)
             if (!virbuild_vectorize_insn_is_skipped(V, q) &&
-                vir::opcode_table[V->insns[q].insn.op].effects &
+                vir::opcode_info(V->insns[q].insn.op).effects &
                     (vir::VIR_EFFECT_C | vir::VIR_EFFECT_A | vir::VIR_EFFECT_T))
                 return;
     /* a vector splat of a constant (_mm256_set1_epi16(1)): made once in front of the loop,
@@ -39,7 +39,7 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
 
             if (q >= S->value_count || virbuild_vectorize_insn_is_skipped(V, q))
                 continue;
-            if (in.op == vir::VIR_OP_VSPLAT &&
+            if (in.op == vir::Op::Vsplat &&
                 V->insns[virbuild_value_resolve(V, in.a)].block ==
                     VIRBUILD_BLOCK_NONE) {
                 uint32_t operand = virbuild_value_resolve(V, in.a), j = 0;
@@ -52,38 +52,38 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                         continue;
                     splat_from[j] = operand;
                     splat_to[j] = virbuild_block_insn_append(
-                        e, pre, vir::VIR_OP_VSPLAT, in.type, in.flags, operand,
+                        e, pre, vir::Op::Vsplat, in.type, in.flags, operand,
                         in.b, in.c);
                     splats++;
                 }
                 V->forward[q] = splat_to[j];
-                V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP,
+                V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::Op::Nop,
                                                vir::Type::Void, 0, 0, 0, 0);
                 continue;
             }
             switch (in.op) {
-            case vir::VIR_OP_LOAD:
-            case vir::VIR_OP_PTRADD:
+            case vir::Op::Load:
+            case vir::Op::Ptradd:
                 m = 1;
                 break;
-            case vir::VIR_OP_STORE: {
+            case vir::Op::Store: {
                 if ((in.flags & vir::VIR_INSN_FLAG_VOL)) {
                     m = 0;
                 } else {
                     m = 3;
                 }
             } break;
-            case vir::VIR_OP_FADD:
-            case vir::VIR_OP_FSUB:
-            case vir::VIR_OP_FMUL:
-            case vir::VIR_OP_FDIV:
-            case vir::VIR_OP_FCMP:
+            case vir::Op::Fadd:
+            case vir::Op::Fsub:
+            case vir::Op::Fmul:
+            case vir::Op::Fdiv:
+            case vir::Op::Fcmp:
                 m = 3;
                 break;
-            case vir::VIR_OP_FMA:
+            case vir::Op::Fma:
                 m = 7;
                 break;
-            case vir::VIR_OP_SELECT: {
+            case vir::Op::Select: {
                 if (V->insns[q].insn.type == vir::Type::F32 ||
                     V->insns[q].insn.type == vir::Type::F64) {
                     m = 6;
@@ -91,14 +91,13 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                     m = 0;
                 }
             } break;
-            case vir::VIR_OP_ICMP:
+            case vir::Op::Icmp:
                 m = 2;
                 break;
             default:
                 break;
             }
-            if (in.op == vir::VIR_OP_LOAD &&
-                (in.flags & vir::VIR_INSN_FLAG_VOL))
+            if (in.op == vir::Op::Load && (in.flags & vir::VIR_INSN_FLAG_VOL))
                 m = 0;
             for (int k = 0; k < 3; k++) {
                 uint32_t *w = k == 0   ? &V->insns[q].insn.a
@@ -114,8 +113,8 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                 if (V->insns[v].block != VIRBUILD_BLOCK_NONE)
                     continue;
                 if (c.op ==
-                    vir::
-                        VIR_OP_ICONST) { /* (a compare's bound: add and sub take 12 bits, or 12 shifted by 12) */
+                    vir::Op::
+                        Iconst) { /* (a compare's bound: add and sub take 12 bits, or 12 shifted by 12) */
                     uint64_t u;
                     if (c.type == vir::Type::I32) {
                         u = static_cast<uint64_t>(
@@ -131,13 +130,13 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                         a = u;
                     }
 
-                    if (in.op != vir::VIR_OP_ICMP || c.type == vir::Type::Ptr ||
+                    if (in.op != vir::Op::Icmp || c.type == vir::Type::Ptr ||
                         !(a & ~0xfffull) || !(a & ~0xfff000ull))
                         continue;
-                } else if (c.op == vir::VIR_OP_FCONST) {
+                } else if (c.op == vir::Op::Fconst) {
                     if (!c.b && !c.c)
                         continue;
-                } else if (c.op != vir::VIR_OP_SYMADDR) {
+                } else if (c.op != vir::Op::Symaddr) {
                     continue;
                 }
                 for (j = 0; j < n && from[j] != v; j++)
@@ -145,23 +144,23 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                 if (j == n) {
                     if (n == 6)
                         continue;
-                    if (c.op == vir::VIR_OP_SYMADDR)
+                    if (c.op == vir::Op::Symaddr)
                         x = virbuild_block_insn_append(
-                            e, pre, vir::VIR_OP_PTRADD, vir::Type::Ptr, 0, v,
+                            e, pre, vir::Op::Ptradd, vir::Type::Ptr, 0, v,
                             virbuild_constant_integer(e, vir::Type::I64, 0), 0);
-                    else if (c.op == vir::VIR_OP_ICONST)
+                    else if (c.op == vir::Op::Iconst)
                         x = virbuild_block_insn_append(
-                            e, pre, vir::VIR_OP_ADD, c.type, 0, v,
+                            e, pre, vir::Op::Add, c.type, 0, v,
                             virbuild_constant_integer(e, c.type, 0), 0);
                     else if (c.type == vir::Type::F32)
                         x = virbuild_block_insn_append(
-                            e, pre, vir::VIR_OP_BITCAST, vir::Type::F32, 0,
+                            e, pre, vir::Op::Bitcast, vir::Type::F32, 0,
                             virbuild_constant_integer(
                                 e, vir::Type::I32, static_cast<int32_t>(c.b)),
                             0, 0);
                     else
                         x = virbuild_block_insn_append(
-                            e, pre, vir::VIR_OP_BITCAST, vir::Type::F64, 0,
+                            e, pre, vir::Op::Bitcast, vir::Type::F64, 0,
                             virbuild_constant_integer(
                                 e, vir::Type::I64,
                                 static_cast<int64_t>(

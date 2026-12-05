@@ -100,7 +100,7 @@ static inline bool x64_vir_is_frame_operand(const vir::Function *f,
                                             uint32_t value)
 {
     const vir::Insn *addr = &f->insns[value];
-    return addr->op == vir::VIR_OP_SLOTADDR && !addr->c &&
+    return addr->op == vir::Op::Slotaddr && !addr->c &&
            addr->b < f->slot[addr->a].size;
 }
 VPRIV codegen_lvalue x64_vir_memory_operand(x64_vir_context *L, uint32_t value,

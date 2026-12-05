@@ -85,7 +85,7 @@ VPRIV void constant_table_reset(vir::Context *c)
     c->ncon = 0;
 }
 
-static inline uint32_t constant_hash(uint32_t op, vir::Type ty, uint32_t a,
+static inline uint32_t constant_hash(vir::Op op, vir::Type ty, uint32_t a,
                                      uint32_t b, uint32_t c)
 {
     uint64_t h = (static_cast<uint64_t>(op) << 8 | std::to_underlying(ty)) *
@@ -98,7 +98,7 @@ static inline uint32_t constant_hash(uint32_t op, vir::Type ty, uint32_t a,
            ((static_cast<uint32_t>(1) << VIR_CONSTANT_TABLE_BITS) - 1);
 }
 
-static inline bool constant_matches(const vir::Insn *x, uint32_t op,
+static inline bool constant_matches(const vir::Insn *x, vir::Op op,
                                     vir::Type ty, uint32_t a, uint32_t b,
                                     uint32_t c)
 {
@@ -107,7 +107,7 @@ static inline bool constant_matches(const vir::Insn *x, uint32_t op,
 
 /* the entry for a key: its value, or 0 and *slot at the empty entry where it goes */
 VPRIV uint32_t constant_find(vir::Context *x, const vir::Function *f,
-                             uint32_t op, vir::Type ty, uint32_t a, uint32_t b,
+                             vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
                              uint32_t c, uint32_t *slot)
 {
     uint32_t m = (static_cast<uint32_t>(1) << VIR_CONSTANT_TABLE_BITS) - 1,
@@ -179,7 +179,7 @@ static inline bool block_is_open(const vir::Function *f)
     return f->block_count != 0;
 }
 
-static uint32_t insn_push(vir::Function *f, uint32_t op, vir::Type ty,
+static uint32_t insn_push(vir::Function *f, vir::Op op, vir::Type ty,
                           uint32_t fl, uint32_t a, uint32_t b, uint32_t c)
 {
     vir::Context *x = vir::context_get();
@@ -190,7 +190,7 @@ static uint32_t insn_push(vir::Function *f, uint32_t op, vir::Type ty,
         return 0;
     }
     p = &f->insns[f->insn_count];
-    p->op = static_cast<uint8_t>(op);
+    p->op = op;
     p->type = ty;
     p->flags = static_cast<uint16_t>(fl);
     p->a = a;
@@ -202,13 +202,13 @@ static uint32_t insn_push(vir::Function *f, uint32_t op, vir::Type ty,
     return f->insn_count++;
 }
 
-uint32_t constant_raw_add(vir::Function *f, uint32_t op, vir::Type ty,
+uint32_t constant_raw_add(vir::Function *f, vir::Op op, vir::Type ty,
                           uint32_t a, uint32_t b, uint32_t c)
 {
     return vir::insn_push(f, op, ty, 0, a, b, c);
 }
 
-uint32_t constant_add(vir::Function *f, uint32_t op, vir::Type ty, uint32_t a,
+uint32_t constant_add(vir::Function *f, vir::Op op, vir::Type ty, uint32_t a,
                       uint32_t b, uint32_t c)
 {
     vir::Context *x = vir::context_get();
@@ -247,7 +247,7 @@ uint32_t block_add(vir::Function *f, uint16_t fl)
     return f->block_count++;
 }
 
-uint32_t insn_add(vir::Function *f, uint32_t op, vir::Type ty, uint32_t fl,
+uint32_t insn_add(vir::Function *f, vir::Op op, vir::Type ty, uint32_t fl,
                   uint32_t a, uint32_t b, uint32_t c)
 {
     vir::Block *k;
@@ -258,7 +258,7 @@ uint32_t insn_add(vir::Function *f, uint32_t op, vir::Type ty, uint32_t fl,
         return 0;
     }
     k = &f->blocks[f->block_count - 1];
-    if (op == vir::VIR_OP_BPARAM && k->parameter_count == k->insn_count) {
+    if (op == vir::Op::Bparam && k->parameter_count == k->insn_count) {
         if (k->parameter_count >=
             VIR_MAX_BPARAM) { /* (the count would wrap: a br's list has its length) */
             vir::context_get()->fail = true;
@@ -267,7 +267,7 @@ uint32_t insn_add(vir::Function *f, uint32_t op, vir::Type ty, uint32_t fl,
         k->parameter_count++;
     }
     v = vir::insn_push(f, op, ty, fl, a, b, c);
-    if (!v && op == vir::VIR_OP_BPARAM && k->parameter_count > k->insn_count)
+    if (!v && op == vir::Op::Bparam && k->parameter_count > k->insn_count)
         k->parameter_count--;
     return v;
 }
@@ -326,11 +326,11 @@ static inline bool operand_kind_is_value(uint32_t k)
 }
 
 /* per opcode: the fields that hold values (low three bits) and blocks (the next three) */
-static uint8_t field_masks[vir::VIR_OP_TARGET_FIRST];
+static uint8_t field_masks[std::to_underlying(vir::Op::TargetFirst)];
 
 __attribute__((constructor)) static void field_masks_init(void)
 {
-    for (uint32_t op = 0; op < vir::VIR_OP_TARGET_FIRST; op++)
+    for (uint32_t op = 0; op < std::to_underlying(vir::Op::TargetFirst); op++)
         for (int k = 0; k < 3; k++)
             vir::field_masks[op] |= static_cast<uint8_t>(
                 (vir::operand_kind_is_value(
@@ -348,19 +348,21 @@ __attribute__((constructor)) static void field_masks_init(void)
 void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
                            vir::Insn *in, bool blocks)
 {
-    const vir::OpcodeInfo *oi = &vir::opcode_table[in->op];
-    uint32_t op = in->op, ne = f->extra_count;
+    const vir::OpcodeInfo *oi = &vir::opcode_info(in->op);
+    vir::Op op = in->op;
+    uint32_t ne = f->extra_count;
 
     *it = VCC_LITERAL(vir::OperandIterator, .function = f, .insn = in,
                       .stride = 1);
-    if (op >= vir::VIR_OP_TARGET_FIRST || !oi->name)
+    if (op >= vir::Op::TargetFirst || !oi->name)
         return;
-    it->field_mask =
-        (blocks ? vir::field_masks[op] >> 3 : vir::field_masks[op]) & 7;
+    it->field_mask = (blocks ? vir::field_masks[std::to_underlying(op)] >> 3
+                             : vir::field_masks[std::to_underlying(op)]) &
+                     7;
     /* extra lists: n words at base (each a pointer-sized group, stride apart) */
     if (!blocks) {
-        if ((op == vir::VIR_OP_CALL || op == vir::VIR_OP_RET ||
-             op == vir::VIR_OP_INVOKE) &&
+        if ((op == vir::Op::Call || op == vir::Op::Ret ||
+             op == vir::Op::Invoke) &&
             in->c < ne) {
             uint32_t n = f->extra[in->c];
 
@@ -368,7 +370,7 @@ void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
                 it->base = in->c + 1;
                 it->count = n;
             }
-        } else if (op == vir::VIR_OP_BR) {
+        } else if (op == vir::Op::Br) {
             uint32_t n;
             if (in->a < f->block_count) {
                 n = f->blocks[in->a].parameter_count;
@@ -380,7 +382,7 @@ void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
                 it->base = in->c;
                 it->count = n;
             }
-        } else if ((op == vir::VIR_OP_ASM || op == vir::VIR_OP_ASMGOTO) &&
+        } else if ((op == vir::Op::Asm || op == vir::Op::Asmgoto) &&
                    static_cast<uint64_t>(in->b) + 2 <= ne) {
             uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];
 
@@ -392,7 +394,7 @@ void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
                 it->stride = 2;
             }
         }
-    } else if (op == vir::VIR_OP_SWITCH && in->c < ne) {
+    } else if (op == vir::Op::Switch && in->c < ne) {
         uint32_t n = f->extra[in->c];
         vir::Type ty = vir::Type::Void;
         if (in->a < f->insn_count)
@@ -413,21 +415,21 @@ void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
             it->count = n;
             it->stride = st;
         }
-    } else if (op == vir::VIR_OP_IBR && in->c < ne) {
+    } else if (op == vir::Op::Ibr && in->c < ne) {
         uint32_t n = f->extra[in->c];
 
         if (static_cast<uint64_t>(in->c) + 1 + n <= ne) {
             it->base = in->c + 1;
             it->count = n;
         }
-    } else if (op == vir::VIR_OP_ASMGOTO && in->c < ne) {
+    } else if (op == vir::Op::Asmgoto && in->c < ne) {
         uint32_t n = f->extra[in->c];
 
         if (static_cast<uint64_t>(in->c) + 2 + n <= ne) {
             it->base = in->c + 1;
             it->count = n + 1; /* the fallthrough block, then the labels */
         }
-    } else if (op == vir::VIR_OP_INVOKE && in->c < ne) {
+    } else if (op == vir::Op::Invoke && in->c < ne) {
         uint32_t n = f->extra[in->c];
 
         if (static_cast<uint64_t>(in->c) + 3 + n <= ne) {
@@ -825,7 +827,7 @@ bool canon(vir::Function *f)
                 vir::OperandIterator it;
                 uint32_t *p;
 
-                if (y.op == vir::VIR_OP_NOP || vir::opcode_is_constant(y.op))
+                if (y.op == vir::Op::Nop || vir::opcode_is_constant(y.op))
                     continue;
                 vir::operand_iterator_init(&it, f, &y, false);
                 while ((p = vir::operand_iterator_next(&it))) {
@@ -838,7 +840,7 @@ bool canon(vir::Function *f)
                         vir::Insn cc = f->insns[v];
                         uint32_t slot = 0, h;
 
-                        if (cc.op == vir::VIR_OP_LABELADDR) {
+                        if (cc.op == vir::Op::Labeladdr) {
                             if (cc.a >= n || nb[cc.a] == VIR_BLOCK_NONE)
                                 return false;
                             cc.a = nb[cc.a];
@@ -884,7 +886,7 @@ bool canon(vir::Function *f)
                 vir::OperandIterator iv, ib;
                 uint32_t *p;
 
-                if (y.op == vir::VIR_OP_NOP || vir::opcode_is_constant(y.op))
+                if (y.op == vir::Op::Nop || vir::opcode_is_constant(y.op))
                     continue;
                 if (k >= VIR_MAX_INS)
                     return false;
@@ -907,8 +909,7 @@ bool canon(vir::Function *f)
                         *p = 0;
                     }
                 }
-                if (z.op == vir::VIR_OP_BPARAM &&
-                    o->parameter_count == k - first)
+                if (z.op == vir::Op::Bparam && o->parameter_count == k - first)
                     o->parameter_count++;
                 tmp[q] = k;
                 dst[k] = z;

@@ -59,7 +59,7 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
                          f->extra[in->b + 2 + no + 2 * ni]}; /* reads, writes */
 
     uint32_t *labels = VALLOCA(uint32_t, a->nlabel + 1);
-    bool go = in->op == vir::VIR_OP_ASMGOTO;
+    bool go = in->op == vir::Op::Asmgoto;
     uint8_t slot_outputs[VIR_REGISTER_CONSTRAINT_MAX],
         slot_registers[VIR_REGISTER_CONSTRAINT_MAX];
     char slot_prefixes[VIR_REGISTER_CONSTRAINT_MAX];
@@ -146,11 +146,11 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
         if (!a64_vir_value_is_constant(f, v))
             a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
         const vir::Insn *k = &f->insns[v];
-        if (k->op == vir::VIR_OP_SYMADDR) {
+        if (k->op == vir::Op::Symaddr) {
             o->value.kind = CODEGEN_VALUE_ADDRESS;
             o->value.reference = k->a;
             o->value.integer = static_cast<i128>(a64_vir_constant_bits(k));
-        } else if (k->op == vir::VIR_OP_ICONST) {
+        } else if (k->op == vir::Op::Iconst) {
             o->value = codegen_value_constant(a64_vir_constant_integer(k));
         } else {
             a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));

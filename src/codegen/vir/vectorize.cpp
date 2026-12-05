@@ -88,7 +88,7 @@ virbuild_vectorize_info_get(virbuild_vectorize_state *S, uint32_t v)
     virbuild_vectorize_info_touch(S, v);
     *x = VCC_LITERAL(virbuild_vectorize_info,
                      .kind = VIRBUILD_VECTORIZE_KIND_INV, .is_exact = 1);
-    if (q->block == VIRBUILD_BLOCK_NONE && q->insn.op == vir::VIR_OP_ICONST) {
+    if (q->block == VIRBUILD_BLOCK_NONE && q->insn.op == vir::Op::Iconst) {
         if (q->insn.type == vir::Type::I32) {
             x->constant = static_cast<int64_t>(static_cast<int32_t>(q->insn.b));
         } else {
@@ -97,7 +97,7 @@ virbuild_vectorize_info_get(virbuild_vectorize_state *S, uint32_t v)
                                      static_cast<uint64_t>(q->insn.c) << 32);
         }
     } else if (q->block == VIRBUILD_BLOCK_NONE &&
-               q->insn.op == vir::VIR_OP_SYMADDR) {
+               q->insn.op == vir::Op::Symaddr) {
         x->has_object = VIRBUILD_VECTORIZE_OBJECT_SYM,
         x->object_value = q->insn.a;
         x->constant =
@@ -185,7 +185,7 @@ VPRIV bool virbuild_vectorize_insn_is_skipped(virbuild_context *V, uint32_t q)
 {
     return virbuild_value_resolve(V, q) != q ||
            virbuild_promote_store_is_dead(V, q) ||
-           (V->insns[q].insn.op == vir::VIR_OP_MEMSET &&
+           (V->insns[q].insn.op == vir::Op::Memset &&
             (V->insns[q].insn.flags & VIRBUILD_MEMSET_LIFETIME_FLAG));
 }
 
@@ -205,7 +205,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
 {
     virbuild_context *V = S->context->vir_builder;
     vir::Insn in = V->insns[q].insn;
-    const vir::OpcodeInfo *oi = &vir::opcode_table[in.op];
+    const vir::OpcodeInfo *oi = &vir::opcode_info(in.op);
     uint32_t w[3] = {in.a, in.b, in.c};
     virbuild_vectorize_info *o[3] = {nullptr, nullptr, nullptr}, r = {0};
     bool allinv = true;
@@ -222,7 +222,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
         }
     for (auto entry : common::vspan(o, no))
         if (entry->kind == VIRBUILD_VECTORIZE_KIND_FOLD) {
-            if (!(vir::opcode_table[in.op].effects & vir::VIR_EFFECT_P))
+            if (!(vir::opcode_info(in.op).effects & vir::VIR_EFFECT_P))
                 return virbuild_vectorize_reject(
                     S, "an ordered reduction used by an effect");
             r.kind = VIRBUILD_VECTORIZE_KIND_FOLD;
@@ -240,13 +240,13 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
             goto done;
         }
     switch (in.op) {
-    case vir::VIR_OP_ADD:
-    case vir::VIR_OP_SUB:
-    case vir::VIR_OP_PTRADD:
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::Ptradd:
         if (virbuild_vectorize_info_is_linear(o[0]) &&
             virbuild_vectorize_info_is_linear(o[1])) {
             int selected;
-            if (in.op == vir::VIR_OP_SUB) {
+            if (in.op == vir::Op::Sub) {
                 selected = -1;
             } else {
                 selected = 1;
@@ -275,12 +275,12 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
             }
         }
         break;
-    case vir::VIR_OP_MUL:
-    case vir::VIR_OP_SHL: {
+    case vir::Op::Mul:
+    case vir::Op::Shl: {
         int kc;
         if (virbuild_vectorize_info_is_constant(o[1])) {
             kc = 1;
-        } else if (in.op == vir::VIR_OP_MUL &&
+        } else if (in.op == vir::Op::Mul &&
                    virbuild_vectorize_info_is_constant(o[0])) {
             kc = 0;
         } else {
@@ -289,7 +289,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
 
         if (kc >= 0 && virbuild_vectorize_info_is_linear(o[1 - kc]) &&
             !o[1 - kc]->has_object &&
-            (in.op == vir::VIR_OP_MUL ||
+            (in.op == vir::Op::Mul ||
              (o[1]->constant >= 0 &&
               o[1]->constant <
                   (in.type == vir::Type::I64
@@ -297,7 +297,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
                        : 31)))) { /* (an i32 shift has no nsw: linear lanes, no exact form) */
             const virbuild_vectorize_info *x = o[1 - kc];
             uint64_t K;
-            if (in.op == vir::VIR_OP_MUL) {
+            if (in.op == vir::Op::Mul) {
                 K = static_cast<uint64_t>(o[kc]->constant);
             } else {
                 K = 1ull << o[1]->constant;
@@ -324,7 +324,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
         } else if (allinv) {
             virbuild_vectorize_info_opaque_set(S, q, &r);
         } else {
-            if (in.op == vir::VIR_OP_MUL && in.type == vir::Type::I32 &&
+            if (in.op == vir::Op::Mul && in.type == vir::Type::I32 &&
                 S->ity == vir::Type::I32 &&
                 virbuild_vectorize_info_is_lane(o[0]) &&
                 virbuild_vectorize_info_is_lane(o[1])) {
@@ -335,11 +335,11 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
         }
         break;
     }
-    case vir::VIR_OP_AND:
-    case vir::VIR_OP_OR:
-    case vir::VIR_OP_XOR:
-    case vir::VIR_OP_NEG:
-    case vir::VIR_OP_NOT:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Neg:
+    case vir::Op::Not:
         if (allinv)
             virbuild_vectorize_info_opaque_set(S, q, &r);
         else {
@@ -352,7 +352,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
             }
         }
         break;
-    case vir::VIR_OP_EXT:
+    case vir::Op::Ext:
         if (VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 2 &&
             in.type == vir::Type::I64 &&
             V->insns[w[0]].insn.type == vir::Type::I32 &&
@@ -394,8 +394,8 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
                          : VIRBUILD_VECTORIZE_KIND_BAD;
         }
         break;
-    case vir::
-        VIR_OP_I2P: /* an address computed as an integer: its invariant term is the object */
+    case vir::Op::
+        I2p: /* an address computed as an integer: its invariant term is the object */
         if (virbuild_vectorize_info_is_linear(o[0]) && o[0]->is_exact &&
             (o[0]->has_object ||
              (o[0]->term_value && o[0]->term_factor == 1))) {
@@ -412,7 +412,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
             r.kind = VIRBUILD_VECTORIZE_KIND_BAD;
         }
         break;
-    case vir::VIR_OP_TRUNC:
+    case vir::Op::Trunc:
         if (allinv)
             virbuild_vectorize_info_opaque_set(S, q, &r);
         else if (S->lg == 1 && o[0]->kind == VIRBUILD_VECTORIZE_KIND_VEC)
@@ -429,7 +429,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
             }
         }
         break;
-    case vir::VIR_OP_ICMP:
+    case vir::Op::Icmp:
         if (allinv)
             virbuild_vectorize_info_opaque_set(S, q, &r);
         else {
@@ -446,7 +446,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
             }
         }
         break;
-    case vir::VIR_OP_FCMP:
+    case vir::Op::Fcmp:
         if (allinv)
             virbuild_vectorize_info_opaque_set(S, q, &r);
         else {
@@ -459,7 +459,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
             }
         }
         break;
-    case vir::VIR_OP_SELECT:
+    case vir::Op::Select:
         if (allinv)
             virbuild_vectorize_info_opaque_set(S, q, &r);
         else {
@@ -480,13 +480,13 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
             }
         }
         break;
-    case vir::VIR_OP_FADD:
-    case vir::VIR_OP_FSUB:
-    case vir::VIR_OP_FMUL:
-    case vir::VIR_OP_FDIV:
-    case vir::VIR_OP_FNEG:
-    case vir::VIR_OP_FABS:
-    case vir::VIR_OP_FSQRT:
+    case vir::Op::Fadd:
+    case vir::Op::Fsub:
+    case vir::Op::Fmul:
+    case vir::Op::Fdiv:
+    case vir::Op::Fneg:
+    case vir::Op::Fabs:
+    case vir::Op::Fsqrt:
         if (allinv)
             virbuild_vectorize_info_opaque_set(S, q, &r);
         else {
@@ -498,7 +498,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
             }
         }
         break;
-    case vir::VIR_OP_FMA:
+    case vir::Op::Fma:
         if (allinv)
             virbuild_vectorize_info_opaque_set(S, q, &r);
         else {
@@ -511,7 +511,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
             }
         }
         break;
-    case vir::VIR_OP_S2F:
+    case vir::Op::S2f:
         if (allinv)
             virbuild_vectorize_info_opaque_set(S, q, &r);
         else {
@@ -528,32 +528,32 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
             }
         }
         break;
-    case vir::VIR_OP_SDIV:
-    case vir::VIR_OP_UDIV:
-    case vir::VIR_OP_SREM:
-    case vir::VIR_OP_UREM:
-    case vir::VIR_OP_LSHR:
-    case vir::VIR_OP_ASHR:
-    case vir::VIR_OP_UMULHI:
-    case vir::VIR_OP_SMULHI:
-    case vir::VIR_OP_CLZ:
-    case vir::VIR_OP_CTZ:
-    case vir::VIR_OP_POPCNT:
-    case vir::VIR_OP_BSWAP:
-    case vir::VIR_OP_U2F:
-    case vir::VIR_OP_F2S:
-    case vir::VIR_OP_F2U:
-    case vir::VIR_OP_FEXT:
-    case vir::VIR_OP_FTRUNC:
-    case vir::VIR_OP_BITCAST:
-    case vir::VIR_OP_PSUB:
-    case vir::VIR_OP_P2I:
+    case vir::Op::Sdiv:
+    case vir::Op::Udiv:
+    case vir::Op::Srem:
+    case vir::Op::Urem:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
+    case vir::Op::Umulhi:
+    case vir::Op::Smulhi:
+    case vir::Op::Clz:
+    case vir::Op::Ctz:
+    case vir::Op::Popcnt:
+    case vir::Op::Bswap:
+    case vir::Op::U2f:
+    case vir::Op::F2s:
+    case vir::Op::F2u:
+    case vir::Op::Fext:
+    case vir::Op::Ftrunc:
+    case vir::Op::Bitcast:
+    case vir::Op::Psub:
+    case vir::Op::P2i:
         if (allinv)
             virbuild_vectorize_info_opaque_set(S, q, &r);
         else
             r.kind = VIRBUILD_VECTORIZE_KIND_BAD;
         break;
-    case vir::VIR_OP_LOAD:
+    case vir::Op::Load:
         if (vir::type_is_vector(in.type))
             return virbuild_vectorize_reject(S, "a vector load");
         if (in.flags & vir::VIR_INSN_FLAG_VOL)
@@ -588,7 +588,7 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
             r.kind = VIRBUILD_VECTORIZE_KIND_BAD;
         }
         break;
-    case vir::VIR_OP_STORE: {
+    case vir::Op::Store: {
         vir::Type vt = V->insns[w[1]].insn.type;
 
         if (vir::type_is_vector(vt))
@@ -630,13 +630,13 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
     }
     /* Expand pure address arithmetic lane by lane when it has no packed form. */
     if (r.kind == VIRBUILD_VECTORIZE_KIND_BAD &&
-        (in.op == vir::VIR_OP_ADD || in.op == vir::VIR_OP_SUB ||
-         in.op == vir::VIR_OP_MUL || in.op == vir::VIR_OP_SHL ||
-         in.op == vir::VIR_OP_LSHR || in.op == vir::VIR_OP_ASHR ||
-         in.op == vir::VIR_OP_EXT || in.op == vir::VIR_OP_TRUNC ||
-         in.op == vir::VIR_OP_I2P || in.op == vir::VIR_OP_P2I ||
-         in.op == vir::VIR_OP_PTRADD || in.op == vir::VIR_OP_AND ||
-         in.op == vir::VIR_OP_OR || in.op == vir::VIR_OP_XOR)) {
+        (in.op == vir::Op::Add || in.op == vir::Op::Sub ||
+         in.op == vir::Op::Mul || in.op == vir::Op::Shl ||
+         in.op == vir::Op::Lshr || in.op == vir::Op::Ashr ||
+         in.op == vir::Op::Ext || in.op == vir::Op::Trunc ||
+         in.op == vir::Op::I2p || in.op == vir::Op::P2i ||
+         in.op == vir::Op::Ptradd || in.op == vir::Op::And ||
+         in.op == vir::Op::Or || in.op == vir::Op::Xor)) {
         bool ok = true;
         for (auto entry : common::vspan(o, no))
             ok &= virbuild_vectorize_info_is_lane(entry) ||
@@ -644,21 +644,21 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
                   entry->kind == VIRBUILD_VECTORIZE_KIND_SCALAR;
         if (ok) {
             r.kind = VIRBUILD_VECTORIZE_KIND_SCALAR;
-            if (in.op == vir::VIR_OP_ADD || in.op == vir::VIR_OP_PTRADD ||
-                in.op == vir::VIR_OP_SUB) {
+            if (in.op == vir::Op::Add || in.op == vir::Op::Ptradd ||
+                in.op == vir::Op::Sub) {
                 if (o[0]->has_object && !o[1]->has_object)
                     r.has_object = o[0]->has_object,
                     r.object_value = o[0]->object_value;
-                else if (in.op != vir::VIR_OP_SUB && o[1]->has_object &&
+                else if (in.op != vir::Op::Sub && o[1]->has_object &&
                          !o[0]->has_object)
                     r.has_object = o[1]->has_object,
                     r.object_value = o[1]->object_value;
-            } else if (in.op == vir::VIR_OP_I2P || in.op == vir::VIR_OP_P2I)
+            } else if (in.op == vir::Op::I2p || in.op == vir::Op::P2i)
                 r.has_object = o[0]->has_object,
                 r.object_value = o[0]->object_value;
         }
     }
-    if (in.op == vir::VIR_OP_LOAD && r.kind == VIRBUILD_VECTORIZE_KIND_BAD &&
+    if (in.op == vir::Op::Load && r.kind == VIRBUILD_VECTORIZE_KIND_BAD &&
         o[0]->kind == VIRBUILD_VECTORIZE_KIND_SCALAR && o[0]->has_object &&
         VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == S->lg &&
         (in.type == S->fty || in.type == S->ity)) {
@@ -798,7 +798,7 @@ static bool virbuild_vectorize_dependences_check(virbuild_vectorize_state *S)
 /* ---- building ---- */
 
 static uint32_t virbuild_vectorize_insn_append(virbuild_vectorize_state *S,
-                                               uint32_t b, uint32_t op,
+                                               uint32_t b, vir::Op op,
                                                vir::Type ty, uint32_t fl,
                                                uint32_t a, uint32_t bb,
                                                uint32_t c)
@@ -815,7 +815,7 @@ static uint32_t virbuild_vectorize_insn_clone(virbuild_vectorize_state *S,
 {
     virbuild_context *V = S->context->vir_builder;
     vir::Insn in = V->insns[v].insn;
-    const vir::OpcodeInfo *oi = &vir::opcode_table[in.op];
+    const vir::OpcodeInfo *oi = &vir::opcode_info(in.op);
     uint32_t w[3] = {in.a, in.b, in.c};
 
     for (int k = 0; k < 3; k++)
@@ -854,7 +854,7 @@ static uint32_t virbuild_vectorize_scalar_make(virbuild_vectorize_state *S,
         return x->body_value;
     if (mode == VIRBUILD_VECTORIZE_MODE_T0 && x->first_lane_value)
         return x->first_lane_value;
-    if (V->insns[v].insn.op == vir::VIR_OP_BPARAM) { /* an induction */
+    if (V->insns[v].insn.op == vir::Op::Bparam) { /* an induction */
         for (uint32_t i = 0; i < S->nind; i++)
             if (S->ind[i] == v) {
                 if (mode == VIRBUILD_VECTORIZE_MODE_BODY) {
@@ -926,28 +926,28 @@ static uint32_t virbuild_vectorize_step_vector(virbuild_vectorize_state *S,
         if (S->stepc[i] == c)
             return S->stepv[i];
     s = virbuild_vectorize_insn_append(
-        S, S->vector_header_block, vir::VIR_OP_VSERIES,
+        S, S->vector_header_block, vir::Op::Vseries,
         virbuild_vectorize_vector_type(S, S->ity), 0, 0, 0, 0);
     if (S->ity == vir::Type::I64 &&
         c != 1) { /* (two lanes, no multiply: 0 and c are c & (0, -1)) */
         k = virbuild_vectorize_insn_append(
-            S, S->vector_header_block, vir::VIR_OP_VSPLAT, vir::Type::I64x2, 0,
+            S, S->vector_header_block, vir::Op::Vsplat, vir::Type::I64x2, 0,
             virbuild_constant_integer(S->context, vir::Type::I64, c), 0, 0);
         s = virbuild_vectorize_insn_append(
-            S, S->vector_header_block, vir::VIR_OP_AND, vir::Type::I64x2, 0, k,
+            S, S->vector_header_block, vir::Op::And, vir::Type::I64x2, 0, k,
             virbuild_vectorize_insn_append(S, S->vector_header_block,
-                                           vir::VIR_OP_NEG, vir::Type::I64x2, 0,
-                                           s, 0, 0),
+                                           vir::Op::Neg, vir::Type::I64x2, 0, s,
+                                           0, 0),
             0);
     } else if (static_cast<int32_t>(c) != 1) {
         k = virbuild_vectorize_insn_append(
-            S, S->vector_header_block, vir::VIR_OP_VSPLAT, vir::Type::I32x4, 0,
+            S, S->vector_header_block, vir::Op::Vsplat, vir::Type::I32x4, 0,
             virbuild_constant_integer(S->context, vir::Type::I32,
                                       static_cast<int32_t>(c)),
             0, 0);
         s = virbuild_vectorize_insn_append(S, S->vector_header_block,
-                                           vir::VIR_OP_MUL, vir::Type::I32x4, 0,
-                                           s, k, 0);
+                                           vir::Op::Mul, vir::Type::I32x4, 0, s,
+                                           k, 0);
     }
     if (S->nstep < 4)
         S->stepc[S->nstep] = c, S->stepv[S->nstep++] = s;
@@ -984,7 +984,7 @@ static uint32_t virbuild_vectorize_mask_make(virbuild_vectorize_state *S,
         return 0;
     r = virbuild_vectorize_insn_append(
         S, S->vector_body_block,
-        in.op == vir::VIR_OP_ICMP ? vir::VIR_OP_VICMP : vir::VIR_OP_VFCMP,
+        in.op == vir::Op::Icmp ? vir::Op::Vicmp : vir::Op::Vfcmp,
         virbuild_vectorize_vector_type(S, S->ity), in.flags & 15, a, b, 0);
     S->infos[v].lanes = r;
     return r;
@@ -1006,22 +1006,22 @@ static uint32_t virbuild_vectorize_lanes_narrow(virbuild_vectorize_state *S,
     in = V->insns[v].insn;
     if (virbuild_vectorize_info_is_constant(x)) {
         r = virbuild_vectorize_insn_append(
-            S, S->vector_header_block, vir::VIR_OP_VSPLAT, vir::Type::I32x4, 0,
+            S, S->vector_header_block, vir::Op::Vsplat, vir::Type::I32x4, 0,
             virbuild_constant_integer(S->context, vir::Type::I32,
                                       static_cast<int32_t>(x->constant)),
             0, 0);
     } else if (x->kind == VIRBUILD_VECTORIZE_KIND_W32 &&
-               in.op == vir::VIR_OP_EXT) {
+               in.op == vir::Op::Ext) {
         return virbuild_vectorize_vector_make(S, in.a);
     } else if (x->kind == VIRBUILD_VECTORIZE_KIND_W32 &&
-               in.op == vir::VIR_OP_SELECT) {
+               in.op == vir::Op::Select) {
         if (!(a = virbuild_vectorize_mask_make(S, in.a)) ||
             !(b = virbuild_vectorize_lanes_narrow(S, in.b)) ||
             !(c = virbuild_vectorize_lanes_narrow(S, in.c)))
             return 0;
         r = virbuild_vectorize_insn_append(S, S->vector_body_block,
-                                           vir::VIR_OP_VBITSEL,
-                                           vir::Type::I32x4, 0, a, b, c);
+                                           vir::Op::Vbitsel, vir::Type::I32x4,
+                                           0, a, b, c);
     } else {
         return virbuild_vectorize_reject(S,
                                          "a value that cannot be vectorized"),
@@ -1061,22 +1061,21 @@ static uint32_t virbuild_vectorize_lane_expression_rebuild(
         }
         return virbuild_vectorize_insn_append(
             S, S->vector_body_block,
-            in.type == vir::Type::Ptr ? vir::VIR_OP_PTRADD : vir::VIR_OP_ADD,
-            in.type, 0, a,
+            in.type == vir::Type::Ptr ? vir::Op::Ptradd : vir::Op::Add, in.type,
+            0, a,
             virbuild_constant_integer(S->context, selected, lane * x->step), 0);
     }
     if (x->kind == VIRBUILD_VECTORIZE_KIND_MASK) {
         uint32_t a = virbuild_vectorize_mask_make(S, v);
         if (!a)
             return 0;
-        uint32_t r = virbuild_vectorize_insn_append(S, S->vector_body_block,
-                                                    vir::VIR_OP_VEXTRACT,
-                                                    S->ity, 0, a, lane, 0);
+        uint32_t r = virbuild_vectorize_insn_append(
+            S, S->vector_body_block, vir::Op::Vextract, S->ity, 0, a, lane, 0);
         if (S->ity == vir::Type::I32) {
             return r;
         } else {
             return virbuild_vectorize_insn_append(S, S->vector_body_block,
-                                                  vir::VIR_OP_TRUNC,
+                                                  vir::Op::Trunc,
                                                   vir::Type::I32, 0, r, 0, 0);
         }
     }
@@ -1085,22 +1084,22 @@ static uint32_t virbuild_vectorize_lane_expression_rebuild(
         uint32_t a = virbuild_vectorize_vector_make(S, v);
         if (a) {
             return virbuild_vectorize_insn_append(S, S->vector_body_block,
-                                                  vir::VIR_OP_VEXTRACT, in.type,
-                                                  0, a, lane, 0);
+                                                  vir::Op::Vextract, in.type, 0,
+                                                  a, lane, 0);
         } else {
             return 0;
         }
     }
-    if (x->kind == VIRBUILD_VECTORIZE_KIND_W32 && in.op == vir::VIR_OP_LOAD) {
+    if (x->kind == VIRBUILD_VECTORIZE_KIND_W32 && in.op == vir::Op::Load) {
         if (!x->lanes)
             return virbuild_vectorize_reject(
                        S, "an indexed operand used before its load"),
                    0;
         uint32_t a = virbuild_vectorize_insn_append(
-            S, S->vector_body_block, vir::VIR_OP_VEXTRACT, vir::Type::I32, 0,
+            S, S->vector_body_block, vir::Op::Vextract, vir::Type::I32, 0,
             x->lanes, lane, 0);
         return virbuild_vectorize_insn_append(
-            S, S->vector_body_block, vir::VIR_OP_EXT, vir::Type::I64,
+            S, S->vector_body_block, vir::Op::Ext, vir::Type::I64,
             2 | (in.flags & vir::VIR_INSN_FLAG_MS), a, 0, 0);
     }
     if (x->kind == VIRBUILD_VECTORIZE_KIND_SCALAR ||
@@ -1108,7 +1107,7 @@ static uint32_t virbuild_vectorize_lane_expression_rebuild(
         uint32_t w[3] = {in.a, in.b, in.c};
         for (int k = 0; k < 3; k++)
             if (virbuild_operand_kind_is_value(
-                    vir::opcode_table[in.op].operand_kinds[k]) &&
+                    vir::opcode_info(in.op).operand_kinds[k]) &&
                 !(w[k] = virbuild_vectorize_lane_expression_rebuild(
                       S, w[k], lane, budget)))
                 return 0;
@@ -1132,7 +1131,7 @@ static uint32_t virbuild_vectorize_lane_recurrence_rebuild(
             return entry.cur;
     if (virbuild_vectorize_info_get(S, v)->kind != VIRBUILD_VECTORIZE_KIND_FOLD)
         return virbuild_vectorize_lane_expression_rebuild(S, v, lane, budget);
-    if (!*budget || V->insns[v].insn.op == vir::VIR_OP_BPARAM)
+    if (!*budget || V->insns[v].insn.op == vir::Op::Bparam)
         return virbuild_vectorize_reject(
                    S, "an ordered reduction expression beyond the budget"),
                0;
@@ -1141,7 +1140,7 @@ static uint32_t virbuild_vectorize_lane_recurrence_rebuild(
     uint32_t w[3] = {in.a, in.b, in.c};
     for (int k = 0; k < 3; k++)
         if (virbuild_operand_kind_is_value(
-                vir::opcode_table[in.op].operand_kinds[k]))
+                vir::opcode_info(in.op).operand_kinds[k]))
             if (!(w[k] = virbuild_vectorize_lane_recurrence_rebuild(
                       S, w[k], lane, budget)))
                 return 0;
@@ -1177,10 +1176,10 @@ static uint32_t virbuild_vectorize_vector_make(virbuild_vectorize_state *S,
             return 0;
         if (S->lg == 1 && ty == vir::Type::I64) /* (vsplat takes an i32) */
             a = virbuild_vectorize_insn_append(S, S->vector_header_block,
-                                               vir::VIR_OP_TRUNC,
-                                               vir::Type::I32, 0, a, 0, 0);
+                                               vir::Op::Trunc, vir::Type::I32,
+                                               0, a, 0, 0);
         r = virbuild_vectorize_insn_append(S, S->vector_header_block,
-                                           vir::VIR_OP_VSPLAT, vt, 0, a, 0, 0);
+                                           vir::Op::Vsplat, vt, 0, a, 0, 0);
         break;
     case VIRBUILD_VECTORIZE_KIND_LIN: {
         int64_t cc = x->step;
@@ -1191,9 +1190,9 @@ static uint32_t virbuild_vectorize_vector_make(virbuild_vectorize_state *S,
                        S, "a linear value of another width than the lanes"),
                    0;
         a = virbuild_vectorize_insn_append(S, S->vector_body_block,
-                                           vir::VIR_OP_VSPLAT, vt, 0, a, 0, 0);
+                                           vir::Op::Vsplat, vt, 0, a, 0, 0);
         r = virbuild_vectorize_insn_append(
-            S, S->vector_body_block, vir::VIR_OP_ADD, vt, 0, a,
+            S, S->vector_body_block, vir::Op::Add, vt, 0, a,
             virbuild_vectorize_step_vector(S, cc), 0);
         break;
     }
@@ -1208,75 +1207,73 @@ static uint32_t virbuild_vectorize_vector_make(virbuild_vectorize_state *S,
                 if (!(a = virbuild_vectorize_vector_make(S, S->carry[i].next)))
                     return 0;
                 r = virbuild_vectorize_insn_append(S, S->vector_body_block,
-                                                   vir::VIR_OP_VSPLAT, vt, 0,
+                                                   vir::Op::Vsplat, vt, 0,
                                                    S->carry[i].par, 0, 0);
                 for (uint32_t lane = 1; lane < S->vf; lane++) {
                     b = virbuild_vectorize_insn_append(S, S->vector_body_block,
-                                                       vir::VIR_OP_VEXTRACT, ty,
-                                                       0, a, lane - 1, 0);
+                                                       vir::Op::Vextract, ty, 0,
+                                                       a, lane - 1, 0);
                     r = virbuild_vectorize_insn_append(S, S->vector_body_block,
-                                                       vir::VIR_OP_VINSERT, vt,
-                                                       0, r, b, lane);
+                                                       vir::Op::Vinsert, vt, 0,
+                                                       r, b, lane);
                 }
                 S->carry[i].last = virbuild_vectorize_insn_append(
-                    S, S->vector_body_block, vir::VIR_OP_VEXTRACT, ty, 0, a,
+                    S, S->vector_body_block, vir::Op::Vextract, ty, 0, a,
                     S->vf - 1, 0);
                 S->carry[i].busy = false;
                 break;
             }
         break;
     case VIRBUILD_VECTORIZE_KIND_VEC:
-        if (S->lg == 1 &&
-            (in.op == vir::VIR_OP_EXT || in.op == vir::VIR_OP_TRUNC)) {
+        if (S->lg == 1 && (in.op == vir::Op::Ext || in.op == vir::Op::Trunc)) {
             r = virbuild_vectorize_vector_make(S, in.a); /* the same lanes */
             if (!r)
                 return 0;
             break;
         }
         switch (in.op) {
-        case vir::VIR_OP_ADD:
-        case vir::VIR_OP_SUB:
-        case vir::VIR_OP_MUL:
-        case vir::VIR_OP_AND:
-        case vir::VIR_OP_OR:
-        case vir::VIR_OP_XOR:
-        case vir::VIR_OP_FADD:
-        case vir::VIR_OP_FSUB:
-        case vir::VIR_OP_FMUL:
-        case vir::VIR_OP_FDIV:
+        case vir::Op::Add:
+        case vir::Op::Sub:
+        case vir::Op::Mul:
+        case vir::Op::And:
+        case vir::Op::Or:
+        case vir::Op::Xor:
+        case vir::Op::Fadd:
+        case vir::Op::Fsub:
+        case vir::Op::Fmul:
+        case vir::Op::Fdiv:
             if (!(a = virbuild_vectorize_vector_make(S, in.a)) ||
                 !(b = virbuild_vectorize_vector_make(S, in.b)))
                 return 0;
             r = virbuild_vectorize_insn_append(S, S->vector_body_block, in.op,
                                                vt, 0, a, b, 0);
             break;
-        case vir::VIR_OP_FMA: {
+        case vir::Op::Fma: {
             uint32_t c2;
 
             if (!(a = virbuild_vectorize_vector_make(S, in.a)) ||
                 !(b = virbuild_vectorize_vector_make(S, in.b)) ||
                 !(c2 = virbuild_vectorize_vector_make(S, in.c)))
                 return 0;
-            r = virbuild_vectorize_insn_append(S, S->vector_body_block,
-                                               vir::VIR_OP_FMA, vt, in.flags, a,
-                                               b, c2);
+            r = virbuild_vectorize_insn_append(
+                S, S->vector_body_block, vir::Op::Fma, vt, in.flags, a, b, c2);
             break;
         }
-        case vir::VIR_OP_NEG:
-        case vir::VIR_OP_NOT:
-        case vir::VIR_OP_FNEG:
-        case vir::VIR_OP_FABS:
-        case vir::VIR_OP_FSQRT:
+        case vir::Op::Neg:
+        case vir::Op::Not:
+        case vir::Op::Fneg:
+        case vir::Op::Fabs:
+        case vir::Op::Fsqrt:
             if (!(a = virbuild_vectorize_vector_make(S, in.a)))
                 return 0;
             r = virbuild_vectorize_insn_append(S, S->vector_body_block, in.op,
                                                vt, 0, a, 0, 0);
             break;
-        case vir::VIR_OP_TRUNC:
+        case vir::Op::Trunc:
             if (!(r = virbuild_vectorize_lanes_narrow(S, in.a)))
                 return 0;
             break;
-        case vir::VIR_OP_S2F:
+        case vir::Op::S2f:
             if (V->insns[virbuild_value_resolve(V, in.a)].insn.type !=
                 S->ity) { /* (an exact i32 index into 64-bit lanes) */
                 int64_t cc = virbuild_vectorize_info_get(
@@ -1287,28 +1284,28 @@ static uint32_t virbuild_vectorize_vector_make(virbuild_vectorize_state *S,
                           S, in.a, VIRBUILD_VECTORIZE_MODE_BODY)))
                     return 0;
                 a = virbuild_vectorize_insn_append(
-                    S, S->vector_body_block, vir::VIR_OP_EXT, vir::Type::I64,
+                    S, S->vector_body_block, vir::Op::Ext, vir::Type::I64,
                     2 | vir::VIR_INSN_FLAG_MS, a, 0, 0);
                 a = virbuild_vectorize_insn_append(
-                    S, S->vector_body_block, vir::VIR_OP_VSPLAT,
-                    vir::Type::I64x2, 0, a, 0, 0);
+                    S, S->vector_body_block, vir::Op::Vsplat, vir::Type::I64x2,
+                    0, a, 0, 0);
                 a = virbuild_vectorize_insn_append(
-                    S, S->vector_body_block, vir::VIR_OP_ADD, vir::Type::I64x2,
-                    0, a, virbuild_vectorize_step_vector(S, cc), 0);
+                    S, S->vector_body_block, vir::Op::Add, vir::Type::I64x2, 0,
+                    a, virbuild_vectorize_step_vector(S, cc), 0);
             } else if (!(a = virbuild_vectorize_vector_make(S, in.a)))
                 return 0;
-            r = virbuild_vectorize_insn_append(
-                S, S->vector_body_block, vir::VIR_OP_VS2F, vt, 0, a, 0, 0);
+            r = virbuild_vectorize_insn_append(S, S->vector_body_block,
+                                               vir::Op::Vs2f, vt, 0, a, 0, 0);
             break;
-        case vir::VIR_OP_SELECT:
+        case vir::Op::Select:
             if (!(a = virbuild_vectorize_mask_make(S, in.a)) ||
                 !(b = virbuild_vectorize_vector_make(S, in.b)) ||
                 !(c = virbuild_vectorize_vector_make(S, in.c)))
                 return 0;
             r = virbuild_vectorize_insn_append(
-                S, S->vector_body_block, vir::VIR_OP_VBITSEL, vt, 0, a, b, c);
+                S, S->vector_body_block, vir::Op::Vbitsel, vt, 0, a, b, c);
             break;
-        case vir::VIR_OP_LOAD: {
+        case vir::Op::Load: {
             /* A recurrence can need a later load. Move it only past stores to other symbols. */
             const virbuild_vectorize_info *addr =
                 virbuild_vectorize_info_get(S, virbuild_value_resolve(V, in.a));
@@ -1341,12 +1338,12 @@ static uint32_t virbuild_vectorize_vector_make(virbuild_vectorize_state *S,
             if (!(a = virbuild_vectorize_address_make(S, v, &rev)))
                 return 0;
             r = virbuild_vectorize_insn_append(
-                S, S->vector_body_block, vir::VIR_OP_LOAD, vt,
+                S, S->vector_body_block, vir::Op::Load, vt,
                 in.flags & ~static_cast<uint32_t>(vir::VIR_INSN_FLAG_MS), a,
                 in.b, 0);
             if (rev)
                 r = virbuild_vectorize_insn_append(
-                    S, S->vector_body_block, vir::VIR_OP_VREV, vt, 0, r, 0, 0);
+                    S, S->vector_body_block, vir::Op::Vrev, vt, 0, r, 0, 0);
             break;
         }
         default: /* (a load: made where the scalar loop has it) */
@@ -1391,7 +1388,7 @@ static uint32_t virbuild_vectorize_address_make(virbuild_vectorize_state *S,
         return 0;
     if (*rev)
         s = virbuild_vectorize_insn_append(
-            S, S->vector_header_block, vir::VIR_OP_PTRADD, vir::Type::Ptr, 0, s,
+            S, S->vector_header_block, vir::Op::Ptradd, vir::Type::Ptr, 0, s,
             virbuild_constant_integer(S->context, vir::Type::I64,
                                       -static_cast<int64_t>(16 - S->esz)),
             0);
@@ -1416,22 +1413,22 @@ static uint32_t virbuild_vectorize_index_wraps(virbuild_vectorize_state *S,
         return 0;
     uint32_t block = S->vector_header_block;
     uint32_t base = virbuild_vectorize_insn_append(
-        S, block, vir::VIR_OP_EXT, vir::Type::I64, 2, first, 0, 0);
+        S, block, vir::Op::Ext, vir::Type::I64, 2, first, 0, 0);
     uint32_t reach = virbuild_vectorize_insn_append(
-        S, block, vir::VIR_OP_MUL, vir::Type::I64, 0, nv,
+        S, block, vir::Op::Mul, vir::Type::I64, 0, nv,
         virbuild_constant_integer(e, vir::Type::I64, step), 0);
     uint32_t last = virbuild_vectorize_insn_append(
-        S, block, vir::VIR_OP_ADD, vir::Type::I64, 0, base, reach, 0);
+        S, block, vir::Op::Add, vir::Type::I64, 0, base, reach, 0);
     /* (more iterations than indexes: the product itself could wrap) */
     uint32_t many = virbuild_vectorize_insn_append(
-        S, block, vir::VIR_OP_ICMP, vir::Type::I32, 8, nv,
+        S, block, vir::Op::Icmp, vir::Type::I32, 8, nv,
         virbuild_constant_integer(e, vir::Type::I64, 0xffffffffll), 0);
     uint32_t past = virbuild_vectorize_insn_append(
-        S, block, vir::VIR_OP_ICMP, vir::Type::I32, 8, last,
+        S, block, vir::Op::Icmp, vir::Type::I32, 8, last,
         virbuild_constant_integer(e, vir::Type::I64, 0x100000000ll), 0);
 
-    return virbuild_vectorize_insn_append(S, block, vir::VIR_OP_OR,
-                                          vir::Type::I32, 0, many, past, 0);
+    return virbuild_vectorize_insn_append(S, block, vir::Op::Or, vir::Type::I32,
+                                          0, many, past, 0);
 }
 
 /* [lo, hi): the bytes access x (virbuild_vectorize_range_pair_add's index) touches in the vector iterations; span = 4 * nv */
@@ -1452,40 +1449,38 @@ static bool virbuild_vectorize_range_compute(virbuild_vectorize_state *S,
     if (x < 64 && mag != S->esz) {
         /* Cover the first through last touched element, including gaps. */
         span = virbuild_vectorize_insn_append(
-            S, S->vector_header_block, vir::VIR_OP_LSHR, vir::Type::I64, 0,
-            span, virbuild_constant_integer(S->context, vir::Type::I64, S->lg),
-            0);
+            S, S->vector_header_block, vir::Op::Lshr, vir::Type::I64, 0, span,
+            virbuild_constant_integer(S->context, vir::Type::I64, S->lg), 0);
         span = virbuild_vectorize_insn_append(
-            S, S->vector_header_block, vir::VIR_OP_SUB, vir::Type::I64, 0, span,
+            S, S->vector_header_block, vir::Op::Sub, vir::Type::I64, 0, span,
             virbuild_constant_integer(S->context, vir::Type::I64, 1), 0);
         span = virbuild_vectorize_insn_append(
-            S, S->vector_header_block, vir::VIR_OP_MUL, vir::Type::I64, 0, span,
+            S, S->vector_header_block, vir::Op::Mul, vir::Type::I64, 0, span,
             virbuild_constant_integer(S->context, vir::Type::I64, mag), 0);
         span = virbuild_vectorize_insn_append(
-            S, S->vector_header_block, vir::VIR_OP_ADD, vir::Type::I64, 0, span,
+            S, S->vector_header_block, vir::Op::Add, vir::Type::I64, 0, span,
             virbuild_constant_integer(S->context, vir::Type::I64, S->esz), 0);
     }
     if (x >= 64) {
         *lo = s,
         *hi = virbuild_vectorize_insn_append(
-            S, S->vector_header_block, vir::VIR_OP_PTRADD, vir::Type::Ptr, 0, s,
+            S, S->vector_header_block, vir::Op::Ptradd, vir::Type::Ptr, 0, s,
             virbuild_constant_integer(
                 S->context, vir::Type::I64,
                 1 << VIR_INSN_FLAG_WIDTH_LOG2(V->insns[q].insn.flags)),
             0);
     } else if (virbuild_vectorize_info_get(S, a)->step > 0) {
         *lo = s, *hi = virbuild_vectorize_insn_append(
-                     S, S->vector_header_block, vir::VIR_OP_PTRADD,
-                     vir::Type::Ptr, 0, s, span, 0);
+                     S, S->vector_header_block, vir::Op::Ptradd, vir::Type::Ptr,
+                     0, s, span, 0);
     } else {
         *hi = virbuild_vectorize_insn_append(
-            S, S->vector_header_block, vir::VIR_OP_PTRADD, vir::Type::Ptr, 0, s,
+            S, S->vector_header_block, vir::Op::Ptradd, vir::Type::Ptr, 0, s,
             virbuild_constant_integer(S->context, vir::Type::I64, S->esz), 0);
         *lo = virbuild_vectorize_insn_append(
-            S, S->vector_header_block, vir::VIR_OP_PTRADD, vir::Type::Ptr, 0,
-            *hi,
+            S, S->vector_header_block, vir::Op::Ptradd, vir::Type::Ptr, 0, *hi,
             virbuild_vectorize_insn_append(S, S->vector_header_block,
-                                           vir::VIR_OP_NEG, vir::Type::I64, 0,
+                                           vir::Op::Neg, vir::Type::I64, 0,
                                            span, 0, 0),
             0);
     }
@@ -1526,7 +1521,7 @@ static uint32_t virbuild_vectorize_block_new(virbuild_vectorize_state *S,
 }
 
 static void virbuild_vectorize_block_terminate(virbuild_vectorize_state *S,
-                                               uint32_t b, uint32_t op,
+                                               uint32_t b, vir::Op op,
                                                uint32_t x, uint32_t y,
                                                uint32_t z)
 {
@@ -1556,18 +1551,18 @@ static bool virbuild_vectorize_step_chain_find(virbuild_vectorize_state *S,
             !S->in_loop[V->insns[v].block])
             goto no;
         N = V->insns[v].insn;
-        if (N.op != vir::VIR_OP_ADD && N.op != vir::VIR_OP_SUB &&
-            N.op != vir::VIR_OP_PTRADD)
+        if (N.op != vir::Op::Add && N.op != vir::Op::Sub &&
+            N.op != vir::Op::Ptradd)
             goto no;
         a = virbuild_value_resolve(V, N.a), b = virbuild_value_resolve(V, N.b);
         if (virbuild_value_integer_constant(V, b, &k)) {
-            if (N.op == vir::VIR_OP_SUB) {
+            if (N.op == vir::Op::Sub) {
                 *K += -k;
             } else {
                 *K += k;
             }
-        } else if (N.op == vir::VIR_OP_ADD && b < S->value_count &&
-                   V->insns[b].insn.op != vir::VIR_OP_ICONST &&
+        } else if (N.op == vir::Op::Add && b < S->value_count &&
+                   V->insns[b].insn.op != vir::Op::Iconst &&
                    (V->insns[b].block == VIRBUILD_BLOCK_NONE ||
                     !S->in_loop[V->insns[b].block]) &&
                    S->none < 8) {
@@ -1599,7 +1594,7 @@ virbuild_vectorize_loop_test_is_unsigned_less(virbuild_vectorize_state *S,
     uint32_t t = V->blocks[S->header].terminator,
              c = virbuild_value_resolve(V, V->insns[t].insn.a), cc;
 
-    if (c >= S->value_count || V->insns[c].insn.op != vir::VIR_OP_ICMP ||
+    if (c >= S->value_count || V->insns[c].insn.op != vir::Op::Icmp ||
         V->insns[c].block != S->header)
         return false;
     cc = V->insns[c].insn.flags & 15;
@@ -1625,12 +1620,12 @@ static bool virbuild_vectorize_update_depends_on_parameter(virbuild_context *V,
         return true;
     --*budget;
     vir::Insn in = V->insns[v].insn;
-    if (V->insns[v].block == VIRBUILD_BLOCK_NONE || in.op == vir::VIR_OP_BPARAM)
+    if (V->insns[v].block == VIRBUILD_BLOCK_NONE || in.op == vir::Op::Bparam)
         return false;
     uint32_t w[3] = {in.a, in.b, in.c};
     for (int k = 0; k < 3; k++)
         if (virbuild_operand_kind_is_value(
-                vir::opcode_table[in.op].operand_kinds[k]) &&
+                vir::opcode_info(in.op).operand_kinds[k]) &&
             virbuild_vectorize_update_depends_on_parameter(V, w[k], p, budget))
             return true;
     return false;
@@ -1667,16 +1662,16 @@ static bool virbuild_vectorize_half_value(virbuild_vectorize_state *S,
     if (x->kind != VIRBUILD_VECTORIZE_KIND_VEC)
         return false;
     switch (in.op) {
-    case vir::VIR_OP_LOAD:
+    case vir::Op::Load:
         return VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 1;
-    case vir::VIR_OP_EXT:
-    case vir::VIR_OP_TRUNC:
+    case vir::Op::Ext:
+    case vir::Op::Trunc:
         return virbuild_vectorize_half_value(S, in.a, budget);
-    case vir::VIR_OP_ADD:
-    case vir::VIR_OP_SUB:
-    case vir::VIR_OP_AND:
-    case vir::VIR_OP_OR:
-    case vir::VIR_OP_XOR:
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::And:
+    case vir::Op::Or:
+    case vir::Op::Xor:
         return virbuild_vectorize_half_value(S, in.a, budget) &&
                virbuild_vectorize_half_value(S, in.b, budget);
     default:
@@ -1738,7 +1733,7 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
                  q && !S->lg; q = V->insns[q].next)
                 if (!virbuild_vectorize_insn_is_skipped(V, q) &&
                     V->insns[q].insn.op ==
-                        (st ? vir::VIR_OP_STORE : vir::VIR_OP_LOAD)) {
+                        (st ? vir::Op::Store : vir::Op::Load)) {
                     uint32_t w =
                         VIR_INSN_FLAG_WIDTH_LOG2(V->insns[q].insn.flags);
 
@@ -1784,15 +1779,15 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
         if (virbuild_vectorize_step_chain_find(S, p, nx, &K, &kb)) {
             r.kind = VIRBUILD_VECTORIZE_KIND_LIN;
         } else if ((ty == S->fty &&
-                    (((N.op == vir::VIR_OP_FADD || N.op == vir::VIR_OP_FMUL) &&
+                    (((N.op == vir::Op::Fadd || N.op == vir::Op::Fmul) &&
                       (virbuild_value_resolve(V, N.a) == p ||
                        virbuild_value_resolve(V, N.b) == p)) ||
-                     ((N.op == vir::VIR_OP_FSUB || N.op == vir::VIR_OP_FDIV) &&
+                     ((N.op == vir::Op::Fsub || N.op == vir::Op::Fdiv) &&
                       virbuild_value_resolve(V, N.a) == p))) ||
-                   (ty == S->ity && ((N.op == vir::VIR_OP_ADD &&
+                   (ty == S->ity && ((N.op == vir::Op::Add &&
                                       (virbuild_value_resolve(V, N.a) == p ||
                                        virbuild_value_resolve(V, N.b) == p)) ||
-                                     (N.op == vir::VIR_OP_SUB &&
+                                     (N.op == vir::Op::Sub &&
                                       virbuild_value_resolve(V, N.a) == p)))) {
             if (S->reduction_count == 8)
                 return virbuild_vectorize_reject(S, "too many sums");
@@ -1801,20 +1796,20 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
                 virbuild_value_resolve(V, N.a) == p ? N.b : N.a, 0, 0);
             r.kind = VIRBUILD_VECTORIZE_KIND_RED;
         } else if ((ty == S->fty ||
-                    (ty == S->ity && N.op == vir::VIR_OP_SELECT)) &&
+                    (ty == S->ity && N.op == vir::Op::Select)) &&
                    S->nfold < 8 &&
                    virbuild_vectorize_update_depends_on_parameter(V, nx, p,
                                                                   &budget) &&
-                   (N.op == vir::VIR_OP_SELECT || N.op == vir::VIR_OP_FADD ||
-                    N.op == vir::VIR_OP_FSUB || N.op == vir::VIR_OP_FMUL ||
-                    N.op == vir::VIR_OP_FDIV)) {
+                   (N.op == vir::Op::Select || N.op == vir::Op::Fadd ||
+                    N.op == vir::Op::Fsub || N.op == vir::Op::Fmul ||
+                    N.op == vir::Op::Fdiv)) {
             S->fold[S->nfold].p = p;
             S->fold[S->nfold++].next = nx;
             r.kind = VIRBUILD_VECTORIZE_KIND_FOLD;
         } else if ((ty == S->fty || ty == S->ity) && S->ncarry < 8 &&
-                   (N.op == vir::VIR_OP_LOAD || N.op == vir::VIR_OP_FMUL ||
-                    N.op == vir::VIR_OP_FADD || N.op == vir::VIR_OP_FSUB ||
-                    N.op == vir::VIR_OP_BPARAM)) {
+                   (N.op == vir::Op::Load || N.op == vir::Op::Fmul ||
+                    N.op == vir::Op::Fadd || N.op == vir::Op::Fsub ||
+                    N.op == vir::Op::Bparam)) {
             S->carry[S->ncarry].p = p;
             S->carry[S->ncarry].next = nx;
             S->carry[S->ncarry++].busy = false;
@@ -1867,7 +1862,7 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
             if (!virbuild_vectorize_insn_is_skipped(V, q) &&
                 !virbuild_vectorize_insn_classify(S, q))
                 return false;
-        if (V->insns[tt].insn.op == vir::VIR_OP_BRIF) {
+        if (V->insns[tt].insn.op == vir::Op::Brif) {
             virbuild_vectorize_info *x = virbuild_vectorize_info_get(
                 S, virbuild_value_resolve(V, V->insns[tt].insn.a));
 
@@ -1905,7 +1900,7 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
     if (!virbuild_vectorize_dependences_check(S))
         return false;
     /* the exit test: continue while u cc n */
-    if (cond >= S->value_count || V->insns[cond].insn.op != vir::VIR_OP_ICMP ||
+    if (cond >= S->value_count || V->insns[cond].insn.op != vir::Op::Icmp ||
         V->insns[cond].block != H)
         return virbuild_vectorize_reject(
             S, "an exit test that is not a comparison in the header");
@@ -2003,10 +1998,10 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
 
         if (V->insns[u].insn.type == vir::Type::I32) {
             u0 = virbuild_vectorize_insn_append(
-                S, S->preheader_block, vir::VIR_OP_EXT, vir::Type::I64,
+                S, S->preheader_block, vir::Op::Ext, vir::Type::I64,
                 2 | (ui->is_unsigned ? 0 : vir::VIR_INSN_FLAG_MS), u0, 0, 0);
             n0 = virbuild_vectorize_insn_append(
-                S, S->preheader_block, vir::VIR_OP_EXT, vir::Type::I64,
+                S, S->preheader_block, vir::Op::Ext, vir::Type::I64,
                 2 | (ui->is_unsigned ? 0 : vir::VIR_INSN_FLAG_MS), n0, 0, 0);
         } else if (
             cc == 6 ||
@@ -2014,12 +2009,12 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
                 8) { /* (64 bits, unsigned: the span is the difference only when it is not negative) */
             if (cc == 6) {
                 more = virbuild_vectorize_insn_append(
-                    S, S->preheader_block, vir::VIR_OP_ICMP, vir::Type::I32, 7,
-                    u0, n0, 0);
+                    S, S->preheader_block, vir::Op::Icmp, vir::Type::I32, 7, u0,
+                    n0, 0);
             } else {
                 more = virbuild_vectorize_insn_append(
-                    S, S->preheader_block, vir::VIR_OP_ICMP, vir::Type::I32, 7,
-                    n0, u0, 0);
+                    S, S->preheader_block, vir::Op::Icmp, vir::Type::I32, 7, n0,
+                    u0, 0);
             }
         }
         for (uint32_t i = 0; i < S->none; i++) { /* a step that is a value: 1 */
@@ -2032,12 +2027,12 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
                 selected_2 = vir::Type::I64;
             }
             uint32_t m = virbuild_vectorize_insn_append(
-                S, S->preheader_block, vir::VIR_OP_ICMP, vir::Type::I32, 0, o,
+                S, S->preheader_block, vir::Op::Icmp, vir::Type::I32, 0, o,
                 virbuild_constant_integer(e, selected_2, 1), 0);
 
             if (more) {
                 more = virbuild_vectorize_insn_append(
-                    S, S->preheader_block, vir::VIR_OP_AND, vir::Type::I32, 0,
+                    S, S->preheader_block, vir::Op::And, vir::Type::I32, 0,
                     more, m, 0);
             } else {
                 more = m;
@@ -2045,24 +2040,24 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
         }
         if (c > 0) {
             d = virbuild_vectorize_insn_append(
-                S, S->preheader_block, ptr ? vir::VIR_OP_PSUB : vir::VIR_OP_SUB,
+                S, S->preheader_block, ptr ? vir::Op::Psub : vir::Op::Sub,
                 vir::Type::I64, 0, n0, u0, 0);
         } else {
             d = virbuild_vectorize_insn_append(
-                S, S->preheader_block, ptr ? vir::VIR_OP_PSUB : vir::VIR_OP_SUB,
+                S, S->preheader_block, ptr ? vir::Op::Psub : vir::Op::Sub,
                 vir::Type::I64, 0, u0, n0, 0);
         }
         if (cc == 1 && ac > 1) {
             uint32_t m = virbuild_vectorize_insn_append(
-                S, S->preheader_block, vir::VIR_OP_ICMP, vir::Type::I32, 0,
+                S, S->preheader_block, vir::Op::Icmp, vir::Type::I32, 0,
                 virbuild_vectorize_insn_append(
-                    S, S->preheader_block, vir::VIR_OP_AND, vir::Type::I64, 0,
-                    d, virbuild_constant_integer(e, vir::Type::I64, ac - 1), 0),
+                    S, S->preheader_block, vir::Op::And, vir::Type::I64, 0, d,
+                    virbuild_constant_integer(e, vir::Type::I64, ac - 1), 0),
                 virbuild_constant_integer(e, vir::Type::I64, 0), 0);
 
             if (more) {
                 more = virbuild_vectorize_insn_append(
-                    S, S->preheader_block, vir::VIR_OP_AND, vir::Type::I32, 0,
+                    S, S->preheader_block, vir::Op::And, vir::Type::I32, 0,
                     more, m, 0);
             } else {
                 more = m;
@@ -2070,41 +2065,41 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
         }
         if (incl)
             d = virbuild_vectorize_insn_append(
-                S, S->preheader_block, vir::VIR_OP_ADD, vir::Type::I64, 0, d,
+                S, S->preheader_block, vir::Op::Add, vir::Type::I64, 0, d,
                 virbuild_constant_integer(e, vir::Type::I64, 1), 0);
         guard = virbuild_vectorize_insn_append(
-            S, S->preheader_block, vir::VIR_OP_ICMP, vir::Type::I32, 5, d,
+            S, S->preheader_block, vir::Op::Icmp, vir::Type::I32, 5, d,
             virbuild_constant_integer(e, vir::Type::I64,
                                       static_cast<int64_t>(S->vf) * ac),
             0);
         if (more)
-            guard = virbuild_vectorize_insn_append(
-                S, S->preheader_block, vir::VIR_OP_AND, vir::Type::I32, 0,
-                guard, more, 0);
-        virbuild_vectorize_block_terminate(
-            S, S->preheader_block, vir::VIR_OP_BRIF, guard,
-            S->vector_header_block, S->join_block);
+            guard = virbuild_vectorize_insn_append(S, S->preheader_block,
+                                                   vir::Op::And, vir::Type::I32,
+                                                   0, guard, more, 0);
+        virbuild_vectorize_block_terminate(S, S->preheader_block, vir::Op::Brif,
+                                           guard, S->vector_header_block,
+                                           S->join_block);
     }
     /* VPH: the iterations done on lanes */
     nv = d;
     if (ac != 1) {
         nv = virbuild_vectorize_insn_append(
-            S, S->vector_header_block, vir::VIR_OP_ADD, vir::Type::I64, 0, nv,
+            S, S->vector_header_block, vir::Op::Add, vir::Type::I64, 0, nv,
             virbuild_constant_integer(e, vir::Type::I64, ac - 1), 0);
         if (!(ac & (ac - 1))) {
             uint32_t shift = 0;
             for (int64_t v = ac; v > 1; v >>= 1)
                 shift++;
             nv = virbuild_vectorize_insn_append(
-                S, S->vector_header_block, vir::VIR_OP_LSHR, vir::Type::I64, 0,
-                nv, virbuild_constant_integer(e, vir::Type::I64, shift), 0);
+                S, S->vector_header_block, vir::Op::Lshr, vir::Type::I64, 0, nv,
+                virbuild_constant_integer(e, vir::Type::I64, shift), 0);
         } else
             nv = virbuild_vectorize_insn_append(
-                S, S->vector_header_block, vir::VIR_OP_UDIV, vir::Type::I64, 0,
-                nv, virbuild_constant_integer(e, vir::Type::I64, ac), 0);
+                S, S->vector_header_block, vir::Op::Udiv, vir::Type::I64, 0, nv,
+                virbuild_constant_integer(e, vir::Type::I64, ac), 0);
     }
     nv = virbuild_vectorize_insn_append(
-        S, S->vector_header_block, vir::VIR_OP_AND, vir::Type::I64, 0, nv,
+        S, S->vector_header_block, vir::Op::And, vir::Type::I64, 0, nv,
         virbuild_constant_integer(e, vir::Type::I64,
                                   -static_cast<int64_t>(S->vf)),
         0);
@@ -2132,7 +2127,7 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
         }
         if (!z)
             z = virbuild_vectorize_insn_append(
-                S, S->vector_header_block, vir::VIR_OP_VSPLAT,
+                S, S->vector_header_block, vir::Op::Vsplat,
                 virbuild_vectorize_vector_type(S, S->ity), 0,
                 virbuild_constant_integer(e, S->ity, 0), 0, 0);
         S->reductions[i].accumulator = virbuild_vectorize_parameter_new(
@@ -2167,22 +2162,22 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
             if (q >= S->value_count || virbuild_vectorize_insn_is_skipped(V, q))
                 continue;
             in = V->insns[q].insn;
-            if (in.op == vir::VIR_OP_LOAD && S->infos[q].lanes)
+            if (in.op == vir::Op::Load && S->infos[q].lanes)
                 continue;
-            if (in.op == vir::VIR_OP_LOAD &&
+            if (in.op == vir::Op::Load &&
                 S->infos[q].kind == VIRBUILD_VECTORIZE_KIND_W32) {
                 if (!(a = virbuild_vectorize_address_make(S, q, &rev)))
                     break;
                 x = virbuild_vectorize_insn_append(
-                    S, S->vector_body_block, vir::VIR_OP_LOAD, vir::Type::I32x4,
+                    S, S->vector_body_block, vir::Op::Load, vir::Type::I32x4,
                     in.flags & ~static_cast<uint32_t>(vir::VIR_INSN_FLAG_MS), a,
                     in.b, 0);
                 if (rev)
                     x = virbuild_vectorize_insn_append(
-                        S, S->vector_body_block, vir::VIR_OP_VREV,
+                        S, S->vector_body_block, vir::Op::Vrev,
                         vir::Type::I32x4, 0, x, 0, 0);
                 S->infos[q].lanes = x;
-            } else if (in.op == vir::VIR_OP_LOAD &&
+            } else if (in.op == vir::Op::Load &&
                        S->infos[q].kind == VIRBUILD_VECTORIZE_KIND_VEC) {
                 if (virbuild_vectorize_info_get(S,
                                                 virbuild_value_resolve(V, in.a))
@@ -2194,16 +2189,16 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
                                   S, in.a, lane, &budget)))
                             break;
                         uint32_t val = virbuild_vectorize_insn_append(
-                            S, S->vector_body_block, vir::VIR_OP_LOAD, in.type,
+                            S, S->vector_body_block, vir::Op::Load, in.type,
                             in.flags, a, in.b, 0);
                         if (lane) {
                             x = virbuild_vectorize_insn_append(
-                                S, S->vector_body_block, vir::VIR_OP_VINSERT,
+                                S, S->vector_body_block, vir::Op::Vinsert,
                                 virbuild_vectorize_vector_type(S, in.type), 0,
                                 x, val, lane);
                         } else {
                             x = virbuild_vectorize_insn_append(
-                                S, S->vector_body_block, vir::VIR_OP_VSPLAT,
+                                S, S->vector_body_block, vir::Op::Vsplat,
                                 virbuild_vectorize_vector_type(S, in.type), 0,
                                 val, 0, 0);
                         }
@@ -2223,7 +2218,7 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
                         uint32_t addr;
                         if (lane) {
                             addr = virbuild_vectorize_insn_append(
-                                S, S->vector_body_block, vir::VIR_OP_PTRADD,
+                                S, S->vector_body_block, vir::Op::Ptradd,
                                 vir::Type::Ptr, 0, a,
                                 virbuild_constant_integer(e, vir::Type::I64,
                                                           lane * stride),
@@ -2232,39 +2227,39 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
                             addr = a;
                         }
                         uint32_t val = virbuild_vectorize_insn_append(
-                            S, S->vector_body_block, vir::VIR_OP_LOAD, in.type,
+                            S, S->vector_body_block, vir::Op::Load, in.type,
                             in.flags, addr, in.b, 0);
                         if (lane) {
                             x = virbuild_vectorize_insn_append(
-                                S, S->vector_body_block, vir::VIR_OP_VINSERT,
+                                S, S->vector_body_block, vir::Op::Vinsert,
                                 virbuild_vectorize_vector_type(S, in.type), 0,
                                 x, val, lane);
                         } else {
                             x = virbuild_vectorize_insn_append(
-                                S, S->vector_body_block, vir::VIR_OP_VSPLAT,
+                                S, S->vector_body_block, vir::Op::Vsplat,
                                 virbuild_vectorize_vector_type(S, in.type), 0,
                                 val, 0, 0);
                         }
                     }
                 } else
                     x = virbuild_vectorize_insn_append(
-                        S, S->vector_body_block, vir::VIR_OP_LOAD,
+                        S, S->vector_body_block, vir::Op::Load,
                         virbuild_vectorize_vector_type(S, in.type),
                         in.flags &
                             ~static_cast<uint32_t>(vir::VIR_INSN_FLAG_MS),
                         a, in.b, 0);
                 if (rev)
                     x = virbuild_vectorize_insn_append(
-                        S, S->vector_body_block, vir::VIR_OP_VREV,
+                        S, S->vector_body_block, vir::Op::Vrev,
                         virbuild_vectorize_vector_type(S, in.type), 0, x, 0, 0);
                 S->infos[q].lanes = x;
-            } else if (in.op == vir::VIR_OP_STORE) {
+            } else if (in.op == vir::Op::Store) {
                 if (!(x = virbuild_vectorize_vector_make(S, in.b)) ||
                     !(a = virbuild_vectorize_address_make(S, q, &rev)))
                     break;
                 if (rev)
                     x = virbuild_vectorize_insn_append(
-                        S, S->vector_body_block, vir::VIR_OP_VREV,
+                        S, S->vector_body_block, vir::Op::Vrev,
                         V->insns[x].insn.type, 0, x, 0, 0);
                 int64_t stride = virbuild_vectorize_info_get(
                                      S, virbuild_value_resolve(V, in.a))
@@ -2275,7 +2270,7 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
                         uint32_t addr;
                         if (lane) {
                             addr = virbuild_vectorize_insn_append(
-                                S, S->vector_body_block, vir::VIR_OP_PTRADD,
+                                S, S->vector_body_block, vir::Op::Ptradd,
                                 vir::Type::Ptr, 0, a,
                                 virbuild_constant_integer(e, vir::Type::I64,
                                                           lane * stride),
@@ -2284,15 +2279,15 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
                             addr = a;
                         }
                         uint32_t val = virbuild_vectorize_insn_append(
-                            S, S->vector_body_block, vir::VIR_OP_VEXTRACT,
+                            S, S->vector_body_block, vir::Op::Vextract,
                             V->insns[in.b].insn.type, 0, x, lane, 0);
                         virbuild_vectorize_insn_append(
-                            S, S->vector_body_block, vir::VIR_OP_STORE,
+                            S, S->vector_body_block, vir::Op::Store,
                             vir::Type::Void, in.flags, addr, val, 0);
                     }
                 } else
                     virbuild_vectorize_insn_append(
-                        S, S->vector_body_block, vir::VIR_OP_STORE,
+                        S, S->vector_body_block, vir::Op::Store,
                         vir::Type::Void, in.flags, a, x, 0);
             } else if (S->infos[q].kind == VIRBUILD_VECTORIZE_KIND_REDUPD) {
                 for (uint32_t k = 0; k < S->reduction_count; k++)
@@ -2308,9 +2303,8 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
                                         S->reductions[k].parameter;
                             for (uint32_t lane = 0; lane < S->vf; lane++) {
                                 uint32_t val = virbuild_vectorize_insn_append(
-                                    S, S->vector_body_block,
-                                    vir::VIR_OP_VEXTRACT, S->fty, 0, x, lane,
-                                    0);
+                                    S, S->vector_body_block, vir::Op::Vextract,
+                                    S->fty, 0, x, lane, 0);
                                 uint32_t selected_3;
                                 if (left) {
                                     selected_3 = acc;
@@ -2376,7 +2370,7 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
         }
         S->indn[i] = virbuild_vectorize_insn_append(
             S, S->vector_body_block,
-            ty == vir::Type::Ptr ? vir::VIR_OP_PTRADD : vir::VIR_OP_ADD, ty, 0,
+            ty == vir::Type::Ptr ? vir::Op::Ptradd : vir::Op::Add, ty, 0,
             S->indb[i],
             virbuild_constant_integer(
                 e, selected_5,
@@ -2392,24 +2386,24 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
     for (uint32_t i = 0; i < S->npin; i++)
         V->extra[V->insns[S->pin[i].par].insn.b + 1] =
             virbuild_vectorize_insn_append(
-                S, S->vector_body_block, vir::VIR_OP_PTRADD, vir::Type::Ptr, 0,
+                S, S->vector_body_block, vir::Op::Ptradd, vir::Type::Ptr, 0,
                 S->pin[i].par,
                 virbuild_constant_integer(
                     e, vir::Type::I64,
                     virbuild_vectorize_info_get(S, S->pin[i].a)->step * S->vf),
                 0);
     cntn = virbuild_vectorize_insn_append(
-        S, S->vector_body_block, vir::VIR_OP_ADD, vir::Type::I64, 0, cnt,
+        S, S->vector_body_block, vir::Op::Add, vir::Type::I64, 0, cnt,
         virbuild_constant_integer(e, vir::Type::I64,
                                   -static_cast<int64_t>(S->vf)),
         0);
     V->extra[V->insns[cnt].insn.b + 1] = cntn;
     guard = virbuild_vectorize_insn_append(
-        S, S->vector_body_block, vir::VIR_OP_ICMP, vir::Type::I32, 1, cntn,
+        S, S->vector_body_block, vir::Op::Icmp, vir::Type::I32, 1, cntn,
         virbuild_constant_integer(e, vir::Type::I64, 0), 0);
-    virbuild_vectorize_block_terminate(
-        S, S->vector_body_block, vir::VIR_OP_BRIF, guard, S->vector_body_block,
-        S->vector_exit_block);
+    virbuild_vectorize_block_terminate(S, S->vector_body_block, vir::Op::Brif,
+                                       guard, S->vector_body_block,
+                                       S->vector_exit_block);
     /* VX and J: H's parameters after the vector iterations (operand 0: none were run) */
     for (uint32_t p = V->blocks[H].first_parameter; p; p = V->insns[p].next) {
         uint32_t init, fin = 0;
@@ -2428,10 +2422,10 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
                     break;
                 }
                 fin = virbuild_vectorize_insn_append(
-                    S, S->vector_exit_block, vir::VIR_OP_VREDUCE, S->ity, 0,
+                    S, S->vector_exit_block, vir::Op::Vreduce, S->ity, 0,
                     S->reductions[i].accumulator_next, 0, 0);
                 fin = virbuild_vectorize_insn_append(S, S->vector_exit_block,
-                                                     vir::VIR_OP_ADD, S->ity, 0,
+                                                     vir::Op::Add, S->ity, 0,
                                                      init, fin, 0);
             }
         for (const auto &entry : common::vspan(S->carry, S->ncarry))
@@ -2446,10 +2440,9 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
         jp[njp++] = virbuild_vectorize_parameter_new(
             S, S->join_block, V->insns[p].insn.type, init, fin, init);
     }
-    virbuild_vectorize_block_terminate(S, S->vector_exit_block, vir::VIR_OP_BR,
+    virbuild_vectorize_block_terminate(S, S->vector_exit_block, vir::Op::Br,
                                        S->join_block, 0, 0);
-    virbuild_vectorize_block_terminate(S, S->join_block, vir::VIR_OP_BR, H, 0,
-                                       0);
+    virbuild_vectorize_block_terminate(S, S->join_block, vir::Op::Br, H, 0, 0);
     if (S->nchk ||
         S->nwrap) { /* an index that would wrap, or a pair of ranges that meet: the loop stays scalar */
         uint32_t span = 0, any = 0;
@@ -2462,16 +2455,16 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
                 return false;
             if (any) {
                 any = virbuild_vectorize_insn_append(
-                    S, S->vector_header_block, vir::VIR_OP_OR, vir::Type::I32,
-                    0, any, m, 0);
+                    S, S->vector_header_block, vir::Op::Or, vir::Type::I32, 0,
+                    any, m, 0);
             } else {
                 any = m;
             }
         }
         if (S->nchk)
             span = virbuild_vectorize_insn_append(
-                S, S->vector_header_block, vir::VIR_OP_SHL, vir::Type::I64, 0,
-                nv, virbuild_constant_integer(e, vir::Type::I64, S->lg), 0);
+                S, S->vector_header_block, vir::Op::Shl, vir::Type::I64, 0, nv,
+                virbuild_constant_integer(e, vir::Type::I64, S->lg), 0);
 
         for (uint32_t i = 0; i < S->nchk; i++) {
             uint32_t l0, h0, l1, h1, m;
@@ -2482,29 +2475,28 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
                                                   &h1))
                 return false;
             m = virbuild_vectorize_insn_append(
-                S, S->vector_header_block, vir::VIR_OP_AND, vir::Type::I32, 0,
+                S, S->vector_header_block, vir::Op::And, vir::Type::I32, 0,
                 virbuild_vectorize_insn_append(S, S->vector_header_block,
-                                               vir::VIR_OP_ICMP, vir::Type::I32,
-                                               6, l0, h1, 0),
+                                               vir::Op::Icmp, vir::Type::I32, 6,
+                                               l0, h1, 0),
                 virbuild_vectorize_insn_append(S, S->vector_header_block,
-                                               vir::VIR_OP_ICMP, vir::Type::I32,
-                                               6, l1, h0, 0),
+                                               vir::Op::Icmp, vir::Type::I32, 6,
+                                               l1, h0, 0),
                 0);
             if (any) {
                 any = virbuild_vectorize_insn_append(
-                    S, S->vector_header_block, vir::VIR_OP_OR, vir::Type::I32,
-                    0, any, m, 0);
+                    S, S->vector_header_block, vir::Op::Or, vir::Type::I32, 0,
+                    any, m, 0);
             } else {
                 any = m;
             }
         }
         virbuild_vectorize_block_terminate(S, S->vector_header_block,
-                                           vir::VIR_OP_BRIF, any, S->join_block,
+                                           vir::Op::Brif, any, S->join_block,
                                            S->vector_body_block);
     } else {
-        virbuild_vectorize_block_terminate(S, S->vector_header_block,
-                                           vir::VIR_OP_BR, S->vector_body_block,
-                                           0, 0);
+        virbuild_vectorize_block_terminate(
+            S, S->vector_header_block, vir::Op::Br, S->vector_body_block, 0, 0);
     }
     /* commit: P enters at VPRE; H's entry is J */
     {
@@ -2570,7 +2562,7 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
              n0)) /* (the candidates first: vectorizing adds blocks) */
         if (V->blocks[entry].predecessor_count == 2 &&
             V->blocks[entry].terminator &&
-            V->insns[V->blocks[entry].terminator].insn.op == vir::VIR_OP_BRIF)
+            V->insns[V->blocks[entry].terminator].insn.op == vir::Op::Brif)
             hs[nh++] = entry;
     for (auto entry : common::vspan(hs, nh)) {
         uint32_t H = entry, t = V->blocks[H].terminator;
@@ -2581,11 +2573,11 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
                      prev = H, n = 1;
 
             S.loop_blocks[0] = H;
-            while (
-                cur != H && n < 64 && V->blocks[cur].predecessor_count == 1 &&
-                V->predecessors[V->blocks[cur].predecessor_first] == prev &&
-                V->blocks[cur].terminator &&
-                V->insns[V->blocks[cur].terminator].insn.op == vir::VIR_OP_BR) {
+            while (cur != H && n < 64 &&
+                   V->blocks[cur].predecessor_count == 1 &&
+                   V->predecessors[V->blocks[cur].predecessor_first] == prev &&
+                   V->blocks[cur].terminator &&
+                   V->insns[V->blocks[cur].terminator].insn.op == vir::Op::Br) {
                 bool live = false;
 
                 for (uint32_t p = V->blocks[cur].first_parameter; p;
@@ -2644,7 +2636,7 @@ VPRIV void virbuild_function_vectorize(codegen_context *e)
             if (done)
                 virbuild_loop_constants_pin(&S, S.join_block);
             else if (V->insns[V->blocks[S.predecessor].terminator].insn.op ==
-                         vir::VIR_OP_BR &&
+                         vir::Op::Br &&
                      V->insns[V->blocks[S.predecessor].terminator].insn.a == H)
                 virbuild_loop_constants_pin(&S, S.predecessor);
         }

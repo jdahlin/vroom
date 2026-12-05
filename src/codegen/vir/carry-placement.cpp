@@ -57,16 +57,16 @@ static bool virbuild_compare_feeds_next(virbuild_context *V, uint32_t b,
         return false;
     in = &V->insns[n].insn;
     switch (in->op) {
-    case vir::VIR_OP_BRIF:
-    case vir::VIR_OP_SELECT:
+    case vir::Op::Brif:
+    case vir::Op::Select:
         return virbuild_value_resolve(V, in->a) == q;
-    case vir::VIR_OP_AND:
-    case vir::VIR_OP_OR:
+    case vir::Op::And:
+    case vir::Op::Or:
         /* (condition-merge's chains: icmp, icmp, and/or ...) */
         return in->type == vir::Type::I32 &&
                virbuild_value_resolve(V, in->b) == q &&
                V->insns[virbuild_value_resolve(V, in->a)].insn.op ==
-                   vir::VIR_OP_ICMP;
+                   vir::Op::Icmp;
     default:
         return false;
     }
@@ -86,14 +86,14 @@ VPRIV bool virbuild_carries_place(codegen_context *e)
             const vir::Insn *m = &V->insns[p].insn;
             uint32_t prev = p, q;
 
-            if ((m->op != vir::VIR_OP_ADD && m->op != vir::VIR_OP_SUB) ||
+            if ((m->op != vir::Op::Add && m->op != vir::Op::Sub) ||
                 (m->type != vir::Type::I32 && m->type != vir::Type::I64) ||
                 virbuild_value_resolve(V, p) != p)
                 continue;
             q = V->insns[p].next;
             for (int n = 0; q && n < CARRY_WINDOW;
                  n++, prev = q, q = V->insns[q].next) {
-                if (V->insns[q].insn.op != vir::VIR_OP_ICMP ||
+                if (V->insns[q].insn.op != vir::Op::Icmp ||
                     virbuild_value_resolve(V, q) != q ||
                     !virbuild_compare_is_carry_of(V, q, p))
                     continue;

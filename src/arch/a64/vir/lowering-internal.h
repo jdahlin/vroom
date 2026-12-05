@@ -188,15 +188,14 @@ static inline bool a64_vir_constant_is_multiplier(const vir::Insn *k)
 static inline bool a64_vir_value_is_integer_constant(const vir::Function *f,
                                                      uint32_t v)
 {
-    return a64_vir_value_is_constant(f, v) &&
-           f->insns[v].op == vir::VIR_OP_ICONST;
+    return a64_vir_value_is_constant(f, v) && f->insns[v].op == vir::Op::Iconst;
 }
 
 static inline bool a64_vir_value_is_zero(const vir::Function *f, uint32_t v)
 {
     return a64_vir_value_is_constant(f, v) &&
-           (f->insns[v].op == vir::VIR_OP_ICONST ||
-            f->insns[v].op == vir::VIR_OP_FCONST) &&
+           (f->insns[v].op == vir::Op::Iconst ||
+            f->insns[v].op == vir::Op::Fconst) &&
            !f->insns[v].b && !f->insns[v].c;
 }
 
@@ -205,8 +204,8 @@ static inline bool a64_vir_value_is_memory_address(
     uint32_t v) /* an address a load or store uses directly */
 {
     return a64_vir_value_is_constant(f, v) &&
-           (f->insns[v].op == vir::VIR_OP_SLOTADDR ||
-            f->insns[v].op == vir::VIR_OP_SYMADDR);
+           (f->insns[v].op == vir::Op::Slotaddr ||
+            f->insns[v].op == vir::Op::Symaddr);
 }
 
 static inline int a64_vir_value_is_64_bit(const vir::Function *f, uint32_t v)
@@ -219,9 +218,9 @@ static inline bool a64_vir_access_is_vector(const vir::Function *f,
                                             const vir::Insn *m)
 {
     vir::Type selected;
-    if (m->op == vir::VIR_OP_LOAD) {
+    if (m->op == vir::Op::Load) {
         selected = m->type;
-    } else if (m->op == vir::VIR_OP_STORE) {
+    } else if (m->op == vir::Op::Store) {
         selected = f->insns[m->b].type;
     } else {
         selected = vir::Type::Void;

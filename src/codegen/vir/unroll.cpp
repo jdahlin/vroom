@@ -52,29 +52,29 @@ struct virbuild_unroll_loop {
 
 static bool virbuild_unroll_copyable(const vir::Insn *in)
 {
-    if (vir::opcode_table[in->op].effects &
+    if (vir::opcode_info(in->op).effects &
         (vir::VIR_EFFECT_C | vir::VIR_EFFECT_T))
         return false;
     switch (in->op) {
-    case vir::VIR_OP_CALL:
-    case vir::VIR_OP_ASM:
-    case vir::VIR_OP_VA_START:
-    case vir::VIR_OP_VA_ARG:
-    case vir::VIR_OP_ALOAD:
-    case vir::VIR_OP_ASTORE:
-    case vir::VIR_OP_AXCHG:
-    case vir::VIR_OP_AXADD:
-    case vir::VIR_OP_ACAS:
-    case vir::VIR_OP_AFENCE:
-    case vir::VIR_OP_BARRIER:
-    case vir::VIR_OP_LABELADDR:
-    case vir::VIR_OP_SETJMP:
-    case vir::VIR_OP_ALLOCA:
-    case vir::VIR_OP_STACKSAVE:
-    case vir::VIR_OP_STACKRESTORE:
+    case vir::Op::Call:
+    case vir::Op::Asm:
+    case vir::Op::VaStart:
+    case vir::Op::VaArg:
+    case vir::Op::Aload:
+    case vir::Op::Astore:
+    case vir::Op::Axchg:
+    case vir::Op::Axadd:
+    case vir::Op::Acas:
+    case vir::Op::Afence:
+    case vir::Op::Barrier:
+    case vir::Op::Labeladdr:
+    case vir::Op::Setjmp:
+    case vir::Op::Alloca:
+    case vir::Op::Stacksave:
+    case vir::Op::Stackrestore:
         return false;
     default:
-        return !(in->op == vir::VIR_OP_LOAD || in->op == vir::VIR_OP_STORE) ||
+        return !(in->op == vir::Op::Load || in->op == vir::Op::Store) ||
                !(in->flags & vir::VIR_INSN_FLAG_VOL);
     }
 }
@@ -137,11 +137,11 @@ bool virbuild_unroll_chain_from(virbuild_context *V, virbuild_unroll_loop *L,
     L->block[at] = b;
     const vir::Insn *t = &V->insns[k->terminator].insn;
 
-    if (t->op == vir::VIR_OP_BR) {
+    if (t->op == vir::Op::Br) {
         L->side_exit[at] = 0;
         return virbuild_unroll_chain_from(V, L, t->a, at + 1);
     }
-    if (t->op != vir::VIR_OP_BRIF || t->b == t->c)
+    if (t->op != vir::Op::Brif || t->b == t->c)
         return false;
     /* one successor leaves the loop, the other goes on */
     for (int side = 0; side < 2; side++) {
@@ -281,7 +281,7 @@ bool virbuild_unroll_exit_uses(virbuild_context *V, virbuild_unroll_loop *L)
                 break;
         }
         uint32_t t = V->blocks[b].terminator;
-        if (t && V->insns[t].insn.op != vir::VIR_OP_BR)
+        if (t && V->insns[t].insn.op != vir::Op::Br)
             VIRBUILD_FOR_EACH_OPERAND(V, t, o_, {
                 uint32_t v = virbuild_value_resolve(V, *o_);
                 if (virbuild_unroll_in_loop(V, L, v)) {
@@ -315,7 +315,7 @@ static bool virbuild_unroll_trips(virbuild_context *V, virbuild_unroll_loop *L,
     uint32_t test = virbuild_value_resolve(V, branch->a);
     vir::Insn compare = V->insns[test].insn;
 
-    if (compare.op != vir::VIR_OP_ICMP || V->insns[test].block != L->header)
+    if (compare.op != vir::Op::Icmp || V->insns[test].block != L->header)
         return false;
     uint32_t a = virbuild_value_resolve(V, compare.a);
     uint32_t b = virbuild_value_resolve(V, compare.b);
@@ -333,8 +333,7 @@ static bool virbuild_unroll_trips(virbuild_context *V, virbuild_unroll_loop *L,
         uint32_t next = virbuild_value_resolve(V, incoming[L->latch_index]);
         vir::Insn add = V->insns[next].insn;
 
-        if (add.op != vir::VIR_OP_ADD ||
-            virbuild_value_resolve(V, add.a) != p ||
+        if (add.op != vir::Op::Add || virbuild_value_resolve(V, add.a) != p ||
             !virbuild_value_integer_constant(
                 V, virbuild_value_resolve(V, add.b), &L->step) ||
             !virbuild_value_integer_constant(V, first, &L->first))
@@ -367,8 +366,7 @@ static bool virbuild_unroll_find(virbuild_context *V, virbuild_unroll_loop *L,
     const virbuild_preir_block *k = &V->blocks[h];
 
     if (!k->is_reachable || k->predecessor_count != 2 || !k->terminator ||
-        k->is_landing_pad ||
-        V->insns[k->terminator].insn.op != vir::VIR_OP_BRIF)
+        k->is_landing_pad || V->insns[k->terminator].insn.op != vir::Op::Brif)
         return false;
     L->header = h;
     L->parameter_count = 0;
@@ -401,7 +399,7 @@ static bool virbuild_unroll_find(virbuild_context *V, virbuild_unroll_loop *L,
         const virbuild_preir_block *entry = &V->blocks[L->entry];
 
         if (L->entry == latch || !entry->terminator ||
-            V->insns[entry->terminator].insn.op != vir::VIR_OP_BR)
+            V->insns[entry->terminator].insn.op != vir::Op::Br)
             return false;
         return virbuild_unroll_trips(V, L, side == 0) &&
                virbuild_unroll_count(V, L) &&
@@ -447,7 +445,7 @@ static void virbuild_unroll_copy(codegen_context *e, virbuild_unroll_loop *L,
             virbuild_promote_store_is_dead(V, q))
             continue;
         vir::Insn in = V->insns[q].insn;
-        const vir::OpcodeInfo *info = &vir::opcode_table[in.op];
+        const vir::OpcodeInfo *info = &vir::opcode_info(in.op);
         uint32_t *operand[3] = {&in.a, &in.b, &in.c};
 
         for (int k = 0; k < 3; k++)
@@ -502,9 +500,9 @@ uint32_t virbuild_unroll_side_exit(codegen_context *e, virbuild_unroll_loop *L,
         branch.c = on;
     else
         branch.b = on;
-    V->blocks[into].terminator = virbuild_preir_insn_add(
-        e, vir::VIR_OP_BRIF, vir::Type::Void, branch.flags, branch.a, branch.b,
-        branch.c, into);
+    V->blocks[into].terminator =
+        virbuild_preir_insn_add(e, vir::Op::Brif, vir::Type::Void, branch.flags,
+                                branch.a, branch.b, branch.c, into);
     V->blocks[on].is_reachable = 1;
     *virbuild_unroll_predecessors_new(e, on, 1) = into;
     V->predecessors[V->blocks[x].predecessor_first + trip] = into;
@@ -557,7 +555,7 @@ static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
                     for (uint32_t j = 0; j < L->exit_value_count[i]; j++)
                         added |= parameter[i][j] == y;
                     if (added || virbuild_value_resolve(V, y) != y ||
-                        V->insns[y].insn.op == vir::VIR_OP_BR)
+                        V->insns[y].insn.op == vir::Op::Br)
                         continue;
                     VIRBUILD_FOR_EACH_OPERAND(V, y, o_, {
                         uint32_t v = virbuild_value_resolve(V, *o_);
@@ -621,7 +619,7 @@ static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
         V->insns[V->blocks[L->entry].terminator].insn.a = L->exit;
     else
         V->blocks[into].terminator = virbuild_preir_insn_add(
-            e, vir::VIR_OP_BR, vir::Type::Void, 0, L->exit, 0, 0, into);
+            e, vir::Op::Br, vir::Type::Void, 0, L->exit, 0, 0, into);
     /* what the loop defined is what its last copy did, for those after it */
     for (uint32_t i = 0; i < L->block_count; i++) {
         virbuild_preir_block *k = &V->blocks[L->block[i]];
@@ -634,7 +632,7 @@ static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
                 continue;
             uint32_t last = virbuild_unroll_value(V, L, q);
 
-            V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP,
+            V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::Op::Nop,
                                            vir::Type::Void, 0, 0, 0, 0);
             V->insns[q].slot_plus_one = 0;
             if (last != q)

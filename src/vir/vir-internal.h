@@ -77,7 +77,7 @@ VPRIV int verify_exposure_use(vir::Function *f, const vir::Insn *x,
 VPRIV void constant_table_reset(vir::Context *c);
 VPRIV void constant_table_rebuild(vir::Function *f);
 VPRIV uint32_t constant_find(vir::Context *x, const vir::Function *f,
-                             uint32_t op, vir::Type ty, uint32_t a, uint32_t b,
+                             vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
                              uint32_t c, uint32_t *slot);
 VPRIV const char *unit_string_copy(vir::Unit *u, const char *s,
                                    size_t n); /* a copy owned by the unit */

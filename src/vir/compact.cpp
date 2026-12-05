@@ -41,7 +41,7 @@ uint32_t function_compact(vir::Function *f)
             vir::OperandIterator it;
             uint32_t *p;
 
-            if (y.op == vir::VIR_OP_NOP)
+            if (y.op == vir::Op::Nop)
                 continue;
             vir::operand_iterator_init(&it, f, &y, false);
             while ((p = vir::operand_iterator_next(&it)))
@@ -60,7 +60,7 @@ uint32_t function_compact(vir::Function *f)
 
         for (uint32_t i = kb->first; i < kb->first + kb->insn_count && i < nins;
              i++)
-            if (f->insns[i].op != vir::VIR_OP_NOP)
+            if (f->insns[i].op != vir::Op::Nop)
                 tmp[i] = k++;
     }
     if (k == nins) /* nothing to drop */
@@ -104,7 +104,7 @@ uint32_t function_compact(vir::Function *f)
             vir::OperandIterator it;
             uint32_t *p;
 
-            if (y.op == vir::VIR_OP_NOP)
+            if (y.op == vir::Op::Nop)
                 continue;
             vir::operand_iterator_init(&it, f, &y, false);
             while ((p = vir::operand_iterator_next(&it))) {
