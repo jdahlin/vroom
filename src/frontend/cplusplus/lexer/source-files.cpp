@@ -195,6 +195,7 @@ source_files::source_files(const implementation_defined_behavior &b,
 void source_files::place(entry &e)
 {
     e.base = next_base;
+    bases.append(next_base);
     e.index = static_cast<uint32_t>(files.size()) - 1;
     e.lex.files = this;
     /* one location past the end: the end of file has a place of its own */
@@ -277,16 +278,16 @@ bool source_files::in_system_header(source_location location) const
 
 const source_files::entry *source_files::find(source_location location) const
 {
-    size_t lo = 0, hi = files.size();
-    if (!hi || location < files[0].base)
+    size_t lo = 0, hi = bases.size();
+    if (!hi || location < bases[0])
         return nullptr;
     size_t k = last_found;
-    if (k < hi && files[k].base <= location &&
-        (k + 1 == hi || location < files[k + 1].base))
+    if (k < hi && bases[k] <= location &&
+        (k + 1 == hi || location < bases[k + 1]))
         return &files[k];
     while (hi - lo > 1) {
         size_t mid = (lo + hi) / 2;
-        if (files[mid].base <= location)
+        if (bases[mid] <= location)
             lo = mid;
         else
             hi = mid;

@@ -771,6 +771,9 @@ class source_files
 
   private:
     owned_objects<entry> files;
+    /* OPTIMIZATION: each file's base, in order, for find's search (an
+       entry is large: its lexer) */
+    owned_array<source_location> bases;
     entry conversion; /* an empty file: its lexer converts any file's tokens */
     source_location next_base = 1;
     struct system_marker {
