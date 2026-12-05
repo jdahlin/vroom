@@ -135,8 +135,8 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
            of its name declared in the class (clang's
            Decl::IdentifierNamespace) */
         if (prior && entity_table[prior].enclosing == c &&
-            (entity_table[prior].kind == entity_kind::class_type ||
-             entity_table[prior].kind == entity_kind::enumeration))
+            (entity_table[prior].kind == entity::Kind::class_type ||
+             entity_table[prior].kind == entity::Kind::enumeration))
             hides = prior;
         else if (prior)
             return not_supported_because(

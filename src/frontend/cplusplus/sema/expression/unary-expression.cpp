@@ -287,7 +287,7 @@ analysis_result semantic_analysis::size_of(SyntaxRef n, bool alignment,
         if (alignment && e.node &&
             semantics[e.node].kind == semantic_kind::member)
             field = semantics[e.node].entity_b();
-        if (field && entity_table[field].kind == entity_kind::variable &&
+        if (field && entity_table[field].kind == entity::Kind::variable &&
             entity_table[field].nonstatic_member) {
             const entity &f = entity_table[field];
             bool packed = f.gnu_flags.has(GnuFlag::packed);
@@ -302,7 +302,7 @@ analysis_result semantic_analysis::size_of(SyntaxRef n, bool alignment,
         if (alignment && e.node &&
             semantics[e.node].kind == semantic_kind::entity) {
             entity_index v = semantics[e.node].entity_a();
-            if (v && entity_table[v].kind == entity_kind::variable &&
+            if (v && entity_table[v].kind == entity::Kind::variable &&
                 !entity_table[v].nonstatic_member &&
                 entity_table[v].details().alignment)
                 typedef_alignment = entity_table[v].details().alignment;
@@ -389,12 +389,12 @@ analysis_result semantic_analysis::pack_size(SyntaxRef n, expression_meaning &m)
         if (found.entity && !own_pack_parameter(name)) {
             const entity &x = entity_table[found.entity];
             bool no_pack =
-                x.kind == entity_kind::class_type ||
-                x.kind == entity_kind::enumeration ||
-                x.kind == entity_kind::enumerator ||
-                x.kind == entity_kind::function ||
-                x.kind == entity_kind::namespace_entity ||
-                (x.kind == entity_kind::variable && is_namespace(x.enclosing));
+                x.kind == entity::Kind::class_type ||
+                x.kind == entity::Kind::enumeration ||
+                x.kind == entity::Kind::enumerator ||
+                x.kind == entity::Kind::function ||
+                x.kind == entity::Kind::namespace_entity ||
+                (x.kind == entity::Kind::variable && is_namespace(x.enclosing));
             if (no_pack)
                 return ill_formed(n,
                                   "the identifier in a sizeof... expression "
@@ -461,7 +461,7 @@ analysis_result semantic_analysis::sized_operand(SyntaxRef n, bool alignment,
         /* [temp.inst]/2: a specialization named only is defined here */
         require_complete(record.entity);
         const entity &c = entity_table[record.entity];
-        if (c.kind != entity_kind::class_type)
+        if (c.kind != entity::Kind::class_type)
             /* a class whose definition was not analysed */
             return not_supported_because(n, "class.pre",
                                          "sizeof or alignof of a class type "
@@ -896,11 +896,11 @@ analysis_result semantic_analysis::member_pointer_constant(
 {
     const entity &x = entity_table[e];
     entity_index c = x.enclosing;
-    if (x.kind != entity_kind::variable && x.kind != entity_kind::function)
+    if (x.kind != entity::Kind::variable && x.kind != entity::Kind::function)
         return not_supported_because(
             current_declaration, "expr.unary.op",
             "a pointer to a member that is neither a variable nor a function");
-    if (!c || entity_table[c].kind != entity_kind::class_type ||
+    if (!c || entity_table[c].kind != entity::Kind::class_type ||
         (!entity_table[c].name && !entity_table[c].details().lambda))
         /* a variant member of an anonymous union: its offset is the
            union's plus its own */
@@ -931,7 +931,7 @@ analysis_result semantic_analysis::member_pointer_constant(
        cv-qualifier-seq or ref-qualifier has them (the entity keeps them
        as member_cv and member_ref) */
     qualified_type pointee = x.type;
-    if (x.kind == entity_kind::function &&
+    if (x.kind == entity::Kind::function &&
         (x.member_cv || x.member_ref != RefQualifier::none)) {
         pointee = qualified_type::make(
             type_table.function_qualified(x.type.unqualified(),

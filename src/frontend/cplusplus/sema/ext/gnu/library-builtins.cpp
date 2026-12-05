@@ -177,7 +177,7 @@ entity_index semantic_analysis::declare_builtin(
     checked_span<const qualified_type> parameters, bool variadic,
     GnuFlags flags, bool non_throwing)
 {
-    entity_index e = entity_table.make(entity_kind::function, symbol, 0);
+    entity_index e = entity_table.make(entity::Kind::function, symbol, 0);
     entity_table[e].type = qualified_type::make(
         type_table.function(result, parameters, variadic, non_throwing),
         cv_none);
@@ -2282,7 +2282,7 @@ analysis_result semantic_analysis::builtin_complex(SyntaxRef n,
 bool semantic_analysis::cxx_library_builtin(entity_index f) const
 {
     const entity &x = entity_table[f];
-    if (x.kind != entity_kind::function || !x.instantiation)
+    if (x.kind != entity::Kind::function || !x.instantiation)
         return false;
     entity_index t = specialized_template(f);
     /* (std itself or an inline namespace of it, libc++'s std::__1) */

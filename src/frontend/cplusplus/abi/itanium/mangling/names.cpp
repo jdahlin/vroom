@@ -30,7 +30,7 @@ bool itanium_mangler::name(entity_index e)
         return unscoped_name(e);
     entity_index local_class = 0;
     entity_index local = local_function(e, local_class);
-    if (local && table[scope].kind == entity_kind::class_type) {
+    if (local && table[scope].kind == entity::Kind::class_type) {
         /* a member of a local class: Z <function encoding> E
            <nested-name> */
         if (!local_name_scope(local))
@@ -43,11 +43,11 @@ bool itanium_mangler::name(entity_index e)
         local_class_discriminator(local_class, local);
         return true;
     }
-    if (table[scope].kind == entity_kind::class_type ||
-        table[scope].kind == entity_kind::namespace_entity)
+    if (table[scope].kind == entity::Kind::class_type ||
+        table[scope].kind == entity::Kind::namespace_entity)
         return nested_name(e);
     entity_index function = enclosing_function(table, e);
-    if (!function && table[scope].kind == entity_kind::none)
+    if (!function && table[scope].kind == entity::Kind::none)
         return refuse("a member of a class the analysis no longer knows "
                       "(its name held by a declaration it did not "
                       "analyse)");
@@ -86,9 +86,9 @@ bool itanium_mangler::nested_name(entity_index e)
 {
     const entity &x = analysis.entity_table[e];
     enc.write(terminal::N_nested_name);
-    if (x.kind == entity_kind::function && x.nonstatic_member)
+    if (x.kind == entity::Kind::function && x.nonstatic_member)
         member_cv_ref_qualifiers(x);
-    else if (x.kind == entity_kind::function && x.explicit_object)
+    else if (x.kind == entity::Kind::function && x.explicit_object)
         enc.write(terminal::H_explicit_object);
     if (!prefix(x.enclosing))
         return false;
@@ -118,7 +118,7 @@ bool itanium_mangler::prefix(entity_index scope)
     const entities &table = analysis.entity_table;
     const entity &c = table[scope];
     bool is_class = is_class_entity(scope);
-    if (!is_class && c.kind != entity_kind::namespace_entity)
+    if (!is_class && c.kind != entity::Kind::namespace_entity)
         return false;
     if (!is_class && is_std(scope)) {
         enc.write(terminal::St_std_prefix);
@@ -164,7 +164,7 @@ bool itanium_mangler::prefix(entity_index scope)
     /* a local class: the function scope (local_name_scope) came before the
        <nested-name>, whose prefix starts at the class */
     bool local = is_class && c.enclosing && !is_class_entity(c.enclosing) &&
-                 table[c.enclosing].kind != entity_kind::namespace_entity;
+                 table[c.enclosing].kind != entity::Kind::namespace_entity;
     if (c.enclosing && !local && !prefix(c.enclosing))
         return false;
     if (!unqualified_name(scope))
@@ -192,7 +192,7 @@ bool itanium_mangler::in_inline_namespace(entity_index e) const
 {
     entity_index s = analysis.entity_table[e].enclosing;
     return s &&
-           analysis.entity_table[s].kind == entity_kind::namespace_entity &&
+           analysis.entity_table[s].kind == entity::Kind::namespace_entity &&
            analysis.entity_table[s].inline_;
 }
 
@@ -201,7 +201,7 @@ bool itanium_mangler::in_unnamed_namespace(entity_index e) const
 {
     const entities &table = analysis.entity_table;
     for (entity_index s = table[e].enclosing; s; s = table[s].enclosing)
-        if (table[s].kind == entity_kind::namespace_entity && !table[s].name)
+        if (table[s].kind == entity::Kind::namespace_entity && !table[s].name)
             return true;
     return false;
 }
@@ -343,11 +343,11 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
 {
     const entities &table = analysis.entity_table;
     const entity &x = table[e];
-    if (x.kind == entity_kind::namespace_entity && !x.name) {
+    if (x.kind == entity::Kind::namespace_entity && !x.name) {
         enc.source_name("_GLOBAL__N_1");
         return true;
     }
-    if (x.kind == entity_kind::variable && x.details().binding_count) {
+    if (x.kind == entity::Kind::variable && x.details().binding_count) {
         /* [abi:mangle.name] "<unqualified-name> ::= DC <source-name>+ E":
            a structured binding declaration's variable e ([dcl.struct.bind]/1),
            by its structured bindings' names; [impl.clang] without L for
@@ -361,14 +361,15 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
     }
     bool namespace_scope =
         x.enclosing == 0 ||
-        table[x.enclosing].kind == entity_kind::namespace_entity;
+        table[x.enclosing].kind == entity::Kind::namespace_entity;
     /* [impl.clang]: L for a name declared with internal linkage, not for
        a specialization whose internal linkage is its arguments' */
     linkage declared = x.linkage_of_name;
-    if (x.instantiation && x.kind == entity_kind::function)
+    if (x.instantiation && x.kind == entity::Kind::function)
         declared = table[analysis.specialized_template(e)].linkage_of_name;
     if (declared == linkage::internal && namespace_scope &&
-        (x.kind == entity_kind::function || x.kind == entity_kind::variable) &&
+        (x.kind == entity::Kind::function ||
+         x.kind == entity::Kind::variable) &&
         !in_unnamed_namespace(e) && !x.unnamed_type_linkage &&
         !x.operator_function && !anonymous_union_variable(e))
         enc.write(terminal::L_internal_linkage);
@@ -395,7 +396,7 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
         }
         return type(analysis.type_table[x.type.unqualified()].operand);
     }
-    if (x.kind == entity_kind::function && x.name) {
+    if (x.kind == entity::Kind::function && x.name) {
         /* [abi:mangling-operator]: "<operator-name> ::= li <source-name>
            # operator \"\"": a literal operator, named operator""X */
         size_t length = 0;
@@ -446,7 +447,7 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
     /* [impl.clang]: one of namespace scope with no name for linkage
        purposes is unique to the translation unit too */
     if (unnamed && (!x.enclosing ||
-                    table[x.enclosing].kind == entity_kind::namespace_entity))
+                    table[x.enclosing].kind == entity::Kind::namespace_entity))
         return translation_unit_number(e);
     /* [dcl.typedef]/9: an unnamed class's name for linkage purposes */
     if (!x.name && (is_class_entity(e) || is_enum_entity(e))) {

@@ -237,11 +237,11 @@ semantic_analysis::function_template_definition(SyntaxRef n,
             tp = template_parameter_entities[first];
         bool char_pack =
             tp && template_parameter_is_pack(first) &&
-            entity_table[tp].kind == entity_kind::none &&
+            entity_table[tp].kind == entity::Kind::none &&
             fundamental_of(entity_table[tp].type) == fundamental_type::char_;
         bool class_nttp =
             tp && !template_parameter_is_pack(first) &&
-            entity_table[tp].kind == entity_kind::none &&
+            entity_table[tp].kind == entity::Kind::none &&
             (type_table[entity_table[tp].type.unqualified()].kind ==
                  type::Kind::class_type ||
              type_table[entity_table[tp].type.unqualified()].kind ==
@@ -630,7 +630,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     bool used_here =
         is_namespace(outer) && entity_table.bound_by_using(outer, name);
     if (prior && local.empty() && own &&
-        entity_table[prior].kind == entity_kind::function &&
+        entity_table[prior].kind == entity::Kind::function &&
         (used_here || (entity_table[prior].enclosing == outer &&
                        !entity_table.bound_by_using(outer, name))) &&
         !entity_table[prior].nonstatic_member) {
@@ -651,7 +651,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     record.name = held;
     bool overload = (!local.empty() || !functions.empty()) && own &&
                     held == prior &&
-                    entity_table[held].kind == entity_kind::none;
+                    entity_table[held].kind == entity::Kind::none;
     if (overload)
         for (entity_index f : functions) {
             template_name_function x;
@@ -662,7 +662,7 @@ semantic_analysis::function_template_definition(SyntaxRef n,
     for (template_ref g : local)
         function_templates[g].unusable = !overload;
     if (!overload && (!held || held.index() < before ||
-                      entity_table[held].kind != entity_kind::none)) {
+                      entity_table[held].kind != entity::Kind::none)) {
         record.unusable = true;
         for (function_template &other : function_templates)
             if (other.name == held)

@@ -110,7 +110,7 @@ analysis_result semantic_analysis::gnu_offsetof(SyntaxRef n,
         entity_index member = found[0];
         offset += base_offset;
         const entity &e = entity_table[member];
-        if (e.kind != entity_kind::variable || !e.nonstatic_member ||
+        if (e.kind != entity::Kind::variable || !e.nonstatic_member ||
             e.details().anonymous_object)
             return not_supported_because(n, "ext.gnu",
                                          "offsetof of a name that is not a "

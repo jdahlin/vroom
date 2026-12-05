@@ -247,7 +247,7 @@ class itanium_mangler
        first temporary without a seq-id, the next ones 0, 1, ... */
     bool reference_temporary_name(entity_index e, uint32_t index)
     {
-        if (analysis.entity_table[e].kind != entity_kind::variable)
+        if (analysis.entity_table[e].kind != entity::Kind::variable)
             return false;
         enc.write(terminal::underscore_Z_mangled_name);
         enc.write(terminal::GR_reference_temporary);
@@ -293,7 +293,7 @@ class itanium_mangler
     bool guard_variable_name(entity_index e)
     {
         const entity &x = analysis.entity_table[e];
-        if (x.kind != entity_kind::variable)
+        if (x.kind != entity::Kind::variable)
             return refuse("a guard variable of an entity that is no variable");
         enc.write(terminal::underscore_Z_mangled_name);
         enc.write(terminal::GV_guard_variable);
@@ -401,18 +401,18 @@ class itanium_mangler
     bool is_class_entity(entity_index e) const
     {
         const entity &x = analysis.entity_table[e];
-        if (x.kind == entity_kind::class_type)
+        if (x.kind == entity::Kind::class_type)
             return true;
-        return x.kind == entity_kind::none && x.type.unqualified() &&
+        return x.kind == entity::Kind::none && x.type.unqualified() &&
                analysis.type_table[x.type.unqualified()].kind ==
                    type::Kind::class_type;
     }
     bool is_enum_entity(entity_index e) const
     {
         const entity &x = analysis.entity_table[e];
-        if (x.kind == entity_kind::enumeration)
+        if (x.kind == entity::Kind::enumeration)
             return true;
-        return x.kind == entity_kind::none && x.type.unqualified() &&
+        return x.kind == entity::Kind::none && x.type.unqualified() &&
                analysis.type_table[x.type.unqualified()].kind ==
                    type::Kind::enumeration;
     }

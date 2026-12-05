@@ -599,8 +599,8 @@ uint32_t c_lowering::x86_header_call(uint32_t function,
     if (node(function).kind != semantic_kind::entity)
         return 0;
     const entity &f = analysis.entity_table[node(function).entity_a()];
-    if (f.kind != entity_kind::function || !f.c_language_linkage || f.defined ||
-        !f.name)
+    if (f.kind != entity::Kind::function || !f.c_language_linkage ||
+        f.defined || !f.name)
         return 0;
     size_t length = 0;
     const char *name = tokens.pp.identifier_spelling(f.name - 1, &length);
@@ -622,7 +622,7 @@ const char *c_lowering::library_name(uint32_t function, size_t &length,
     if (node(function).kind != semantic_kind::entity)
         return nullptr;
     const entity &f = analysis.entity_table[node(function).entity_a()];
-    if (f.kind != entity_kind::function || !f.name)
+    if (f.kind != entity::Kind::function || !f.name)
         return nullptr;
     const char *name = tokens.pp.identifier_spelling(f.name - 1, &length);
     /* (a standard name defined here too, as clang; but its own sqrt) */

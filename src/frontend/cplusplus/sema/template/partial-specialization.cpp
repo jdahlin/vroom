@@ -341,7 +341,7 @@ bool semantic_analysis::member_class_specialization(SyntaxRef n,
         return true;
     }
     entity_index member = entity_table.find(ns.entity, tokens.identifier(id));
-    if (!member || entity_table[member].kind != entity_kind::class_type ||
+    if (!member || entity_table[member].kind != entity::Kind::class_type ||
         entity_table[member].defined || entity_table[member].instantiation)
         return false;
     /* [temp.explicit]/10: not a member an explicit instantiation of the
@@ -419,7 +419,7 @@ bool semantic_analysis::member_enumeration_specialization(
         return true;
     }
     entity_index member = entity_table.find(ns.entity, tokens.identifier(id));
-    if (!member || entity_table[member].kind != entity_kind::enumeration)
+    if (!member || entity_table[member].kind != entity::Kind::enumeration)
         return false;
     if (entity_table[member].defined) {
         result = ill_formed_at_token(
@@ -474,7 +474,7 @@ analysis_result semantic_analysis::class_specialization_definition(
        template is declared in the member's class (member_template_declaration
        leaves defining_class clear); [temp.expl.spec]'s are not analysed
        there ([temp.expl.spec]/2) */
-    bool member = entity_table[outer].kind == entity_kind::class_type;
+    bool member = entity_table[outer].kind == entity::Kind::class_type;
     if ((!is_namespace(outer) && !(member && !parameters.empty())) ||
         defining_class)
         return not_supported_because(
@@ -648,8 +648,8 @@ analysis_result semantic_analysis::class_specialization_definition(
                 entity_table[template_parameter_entities[first + i]];
             const entity &theirs = entity_table
                 [template_parameter_entities[primary.first_parameter + i]];
-            if (mine.kind == entity_kind::none &&
-                theirs.kind == entity_kind::none &&
+            if (mine.kind == entity::Kind::none &&
+                theirs.kind == entity::Kind::none &&
                 contains_placeholder(mine.type) &&
                 contains_placeholder(theirs.type) &&
                 !(mine.type == theirs.type)) {
@@ -691,7 +691,7 @@ analysis_result semantic_analysis::class_specialization_definition(
         if (const instantiation_record &r2 =
                 instantiations[instantiation_ref::from_number(i2)];
             r2.template_entity == primary.entity && r2.specialization &&
-            entity_table[r2.specialization].kind == entity_kind::class_type &&
+            entity_table[r2.specialization].kind == entity::Kind::class_type &&
             (entity_table[r2.specialization].defined || r2.defining) &&
             !(r2.pattern &&
               !function_templates[template_ref::from_number(r2.pattern)]
@@ -884,7 +884,7 @@ analysis_result semantic_analysis::substitute_specialization(
             written[1].is(syntax_kind::simple_template_id))
             id = written[1].index();
     }
-    entity_index scope = entity_table.make(entity_kind::block_scope, 0,
+    entity_index scope = entity_table.make(entity::Kind::block_scope, 0,
                                            entity_table[s.entity].enclosing);
     for (uint32_t i = 0; i < s.parameter_count; i++)
         bind_template_argument(
@@ -976,7 +976,7 @@ bool semantic_analysis::deduce_argument(const template_argument &x,
        parameter's name (is_integral<T>::value) is a non-deduced context:
        the match is the one of the substituted arguments
        (substitute_specialization) */
-    if (entity_table[x.template_entity].kind == entity_kind::dependent_value)
+    if (entity_table[x.template_entity].kind == entity::Kind::dependent_value)
         return true;
     /* [temp.deduct.type]/13 (the type of a non-type parameter declared
        with a dependent type, R (*F)(A...)): the parameters of that type

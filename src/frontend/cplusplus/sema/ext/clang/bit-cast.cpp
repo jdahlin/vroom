@@ -156,7 +156,7 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
              x.fundamental == fundamental_type::bfloat16))
             continue;
         if (x.kind != type::Kind::class_type ||
-            entity_table[x.entity].kind != entity_kind::class_type)
+            entity_table[x.entity].kind != entity::Kind::class_type)
             return not_supported_because(n, "bit.cast",
                                          "__builtin_bit_cast of this type");
         require_complete(x.entity);

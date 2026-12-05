@@ -237,8 +237,8 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
            &LVElement::getIsDiscarded, a member of its base LVObject */
         if (f.operand.cv() == t.operand.cv() && f.entity && t.entity &&
             f.entity != t.entity &&
-            entity_table[f.entity].kind == entity_kind::class_type &&
-            entity_table[t.entity].kind == entity_kind::class_type) {
+            entity_table[f.entity].kind == entity::Kind::class_type &&
+            entity_table[t.entity].kind == entity::Kind::class_type) {
             require_complete(t.entity);
             bool ambiguous = false;
             if (!entity_table[t.entity].details().size)
@@ -321,8 +321,8 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
        to cv B", where B is a base class of D." */
     if (fp.kind == type::Kind::class_type &&
         tp.kind == type::Kind::class_type) {
-        if (entity_table[fp.entity].kind != entity_kind::class_type ||
-            entity_table[tp.entity].kind != entity_kind::class_type)
+        if (entity_table[fp.entity].kind != entity::Kind::class_type ||
+            entity_table[tp.entity].kind != entity::Kind::class_type)
             return of_form(sequence::form::unknown);
         bool ambiguous = false;
         require_complete(fp.entity);
@@ -397,7 +397,7 @@ semantic_analysis::standard_conversion_sequence(const expression_meaning &a,
 bool semantic_analysis::conversion_functions_yield_class(
     entity_index s, entity_index t, bool explicit_counts) const
 {
-    if (entity_table[s].kind != entity_kind::class_type ||
+    if (entity_table[s].kind != entity::Kind::class_type ||
         base_has_conversion_functions(s))
         return true;
     for (entity_index f : overloads_of(own_conversion_functions(s))) {
@@ -410,7 +410,7 @@ bool semantic_analysis::conversion_functions_yield_class(
         if (r.kind != type::Kind::class_type)
             continue;
         bool ambiguous = false;
-        if (entity_table[r.entity].kind != entity_kind::class_type ||
+        if (entity_table[r.entity].kind != entity::Kind::class_type ||
             r.entity == t || base_step(r.entity, t, ambiguous) || ambiguous)
             return true;
     }
@@ -422,7 +422,7 @@ bool semantic_analysis::conversion_functions_yield_class(
    may use ([class.conv.fct]/2) */
 bool semantic_analysis::has_implicit_conversion_functions(entity_index c) const
 {
-    if (entity_table[c].kind != entity_kind::class_type ||
+    if (entity_table[c].kind != entity::Kind::class_type ||
         base_has_conversion_functions(c))
         return true;
     for (entity_index f : overloads_of(own_conversion_functions(c)))
@@ -474,7 +474,7 @@ bool semantic_analysis::conversion_function_to_class(
         if (r.kind != type::Kind::class_type)
             continue;
         bool ambiguous = false;
-        if (entity_table[r.entity].kind != entity_kind::class_type) {
+        if (entity_table[r.entity].kind != entity::Kind::class_type) {
             unknown = true;
             return false;
         }
@@ -548,12 +548,12 @@ semantic_analysis::class_sequence(const expression_meaning &a,
 {
     const struct type t = type_table[to.unqualified()];
     entity_index c1 = t.entity;
-    if (entity_table[c1].kind != entity_kind::class_type)
+    if (entity_table[c1].kind != entity::Kind::class_type)
         return of_form(sequence::form::unknown);
     const struct type y = type_table[a.type.unqualified()];
     if (y.kind == type::Kind::class_type) {
         entity_index c2 = y.entity;
-        if (entity_table[c2].kind != entity_kind::class_type)
+        if (entity_table[c2].kind != entity::Kind::class_type)
             return of_form(sequence::form::unknown);
         sequence s = of_form(sequence::form::standard);
         s.target = qualified_type::make(to.unqualified(), cv_none);
@@ -802,8 +802,8 @@ semantic_analysis::conversion_sequence semantic_analysis::reference_sequence(
             c1 = x.entity;
         if (y.kind == type::Kind::class_type)
             c2 = y.entity;
-        if ((c1 && entity_table[c1].kind != entity_kind::class_type) ||
-            (c2 && entity_table[c2].kind != entity_kind::class_type) ||
+        if ((c1 && entity_table[c1].kind != entity::Kind::class_type) ||
+            (c2 && entity_table[c2].kind != entity::Kind::class_type) ||
             x.kind == type::Kind::none || y.kind == type::Kind::none)
             return of_form(sequence::form::unknown);
         bool ambiguous = false;
@@ -1142,7 +1142,7 @@ semantic_analysis::implicit_conversion_sequence(const expression_meaning &a,
             entity_table[y.entity].details().call_operator) {
             entity_index call = entity_table[y.entity].details().call_operator;
             const struct type &to = type_table[p.operand.unqualified()];
-            if (entity_table[call].kind == entity_kind::template_entity &&
+            if (entity_table[call].kind == entity::Kind::template_entity &&
                 entity_table[call].template_record &&
                 to.kind == type::Kind::function && !to.variadic) {
                 const function_template &f =

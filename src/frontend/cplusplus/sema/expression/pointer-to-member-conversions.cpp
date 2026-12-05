@@ -82,8 +82,8 @@ analysis_result semantic_analysis::member_pointer_conversion(
     require_complete(d);
     if ((via.unqualified() != to.unqualified() &&
          !qualification_convertible(via, to)) ||
-        entity_table[d].kind != entity_kind::class_type ||
-        entity_table[b].kind != entity_kind::class_type ||
+        entity_table[d].kind != entity::Kind::class_type ||
+        entity_table[b].kind != entity::Kind::class_type ||
         !entity_table[d].details().size)
         return not_supported_because(at, "conv.mem",
                                      "a member pointer conversion to another "

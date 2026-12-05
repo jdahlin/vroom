@@ -217,7 +217,7 @@ analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
     checked_span<const qualified_type> parameters =
         type_table.parameters(x.type.unqualified());
     bool member = x.enclosing &&
-                  entity_table[x.enclosing].kind == entity_kind::class_type;
+                  entity_table[x.enclosing].kind == entity::Kind::class_type;
     /* [over.oper]/7 (C++23): a member function with an explicit object
        parameter is a non-static member function: its object is the first
        of its parameters, the operands' count then the parameters' */
@@ -441,7 +441,7 @@ bool semantic_analysis::assigned_bitwise(entity_index c)
                            member_function_template_of(found.unknown_entity)))
         return false;
     for (entity_index overload : overloads_of(found.entity)) {
-        if (entity_table[overload].kind != entity_kind::function)
+        if (entity_table[overload].kind != entity::Kind::function)
             return false;
         /* (a base's: its own class's, weighed for the subobject below) */
         if (entity_table[overload].enclosing != c)
@@ -455,7 +455,7 @@ bool semantic_analysis::assigned_bitwise(entity_index c)
     owned_array<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes)
-        if (entity_table[k].kind == entity_kind::class_type &&
+        if (entity_table[k].kind == entity::Kind::class_type &&
             !assigned_bitwise(k) && !subobject_assigned_by_defaults(k))
             return false;
     return true;
@@ -468,14 +468,14 @@ bool semantic_analysis::assigned_bitwise(entity_index c)
 bool semantic_analysis::subobject_assigned_by_defaults(entity_index c)
 {
     const entity &x = entity_table[c];
-    if (x.kind != entity_kind::class_type || x.details().dynamic ||
+    if (x.kind != entity::Kind::class_type || x.details().dynamic ||
         x.details().virtual_base_count || !x.defaulted_copy_assignment ||
         !x.defaulted_move_assignment)
         return false;
     owned_array<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes)
-        if (entity_table[k].kind == entity_kind::class_type &&
+        if (entity_table[k].kind == entity::Kind::class_type &&
             !assigned_bitwise(k) && !subobject_assigned_by_defaults(k))
             return false;
     return true;

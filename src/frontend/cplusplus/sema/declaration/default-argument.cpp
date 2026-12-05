@@ -59,16 +59,16 @@ void semantic_analysis::block_defaults_restore(entity_index scope)
 
 analysis_result semantic_analysis::default_arguments(SyntaxRef n,
                                                      entity_index f,
-                                                     entity_kind kind,
+                                                     entity::Kind kind,
                                                      bool specialization)
 {
-    bool in_block = kind == entity_kind::function && f && !specialization &&
+    bool in_block = kind == entity::Kind::function && f && !specialization &&
                     !analysing_member_defaults && at_block_scope() &&
                     current_scope == block_defaults_scope &&
                     is_namespace(entity_table[f].enclosing);
     if (in_block)
         block_defaults_open(f);
-    else if (kind == entity_kind::function && f && !specialization &&
+    else if (kind == entity::Kind::function && f && !specialization &&
              entity_table[f].enclosing != current_scope)
         /* /4: a declaration in another scope has its own set */
         entity_table[f].unknown_defaults = true;
@@ -81,7 +81,7 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
     /* a default argument added after a using-declaration named the
        function (so by a redeclaration): the standard's using-declaration
        sees it, clang's does not [impl.clang] */
-    if (kind == entity_kind::function && f && !specialization &&
+    if (kind == entity::Kind::function && f && !specialization &&
         entity_table[f].named_by_using)
         return not_supported_because(
             n, "namespace.udecl",
@@ -103,7 +103,7 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
     /* /3: "A default argument shall be specified only in the
        parameter-declaration-clause of a function declaration or
        lambda-declarator or in a template-parameter" */
-    if (kind != entity_kind::function || !f)
+    if (kind != entity::Kind::function || !f)
         return ill_formed(n,
                           "a default argument shall be specified only in the "
                           "parameter-declaration-clause of a function "
@@ -113,7 +113,7 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
        for one, makes entities, which moves the table) */
     const entity x = entity_table[f];
     bool member = analysing_member_defaults &&
-                  entity_table[x.enclosing].kind == entity_kind::class_type;
+                  entity_table[x.enclosing].kind == entity::Kind::class_type;
     /* ([temp.inst]/12: a specialization's are its template's, in the
        instantiation's scope wherever the call that names it is) */
     if (x.unknown_defaults ||
@@ -438,13 +438,13 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
        arguments of a class nested in a class being defined wait for the
        enclosing class's closing } */
     if (defining_class && defining_class != c &&
-        entity_table[defining_class].kind == entity_kind::class_type &&
+        entity_table[defining_class].kind == entity::Kind::class_type &&
         entity_table[c].enclosing == defining_class)
         return analysis_result::well_formed;
     for (const pending_default_arguments &p : pending_defaults) {
         entity_index owner = entity_table[p.function].enclosing;
         while (owner != c && owner &&
-               entity_table[owner].kind == entity_kind::class_type &&
+               entity_table[owner].kind == entity::Kind::class_type &&
                entity_table[owner].enclosing)
             owner = entity_table[owner].enclosing;
         if (owner != c) {
@@ -468,7 +468,7 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
             {
                 diagnostics_suppressed hush(diagnostics);
                 r = default_arguments(p.declaration, p.function,
-                                      entity_kind::function);
+                                      entity::Kind::function);
             }
             if (r != analysis_result::well_formed) {
                 unsupported.resize(unsupported_before);
@@ -500,7 +500,7 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
                     {
                         diagnostics_suppressed hush(diagnostics);
                         again = default_arguments(p.declaration, p.function,
-                                                  entity_kind::function);
+                                                  entity::Kind::function);
                     }
                     unsupported.resize(retry_before);
                     if (again == analysis_result::well_formed) {
@@ -513,7 +513,7 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
             }
         } else {
             r = default_arguments(p.declaration, p.function,
-                                  entity_kind::function);
+                                  entity::Kind::function);
             if (r != analysis_result::well_formed)
                 entity_table[p.function].unknown_defaults = true;
         }

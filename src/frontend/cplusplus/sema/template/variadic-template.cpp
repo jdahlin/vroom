@@ -139,7 +139,7 @@ bool semantic_analysis::template_head_list(
 bool semantic_analysis::template_template_parameter(entity_index e) const
 {
     const entity &x = entity_table[e];
-    return x.kind == entity_kind::template_entity && x.template_record &&
+    return x.kind == entity::Kind::template_entity && x.template_record &&
            function_templates[x.template_record].is_parameter;
 }
 
@@ -162,9 +162,9 @@ semantic_analysis::template_parameter_kind(entity_index t, uint32_t i,
     pack = template_parameter_is_pack(index);
     entity_index e = template_parameter_entities[index];
     value_type = qualified_type();
-    if (entity_table[e].kind == entity_kind::typedef_name)
+    if (entity_table[e].kind == entity::Kind::typedef_name)
         return template_parameter_form_kind::type;
-    if (entity_table[e].kind == entity_kind::template_entity)
+    if (entity_table[e].kind == entity::Kind::template_entity)
         return template_parameter_form_kind::template_;
     value_type = entity_table[e].type;
     return template_parameter_form_kind::value;
@@ -180,8 +180,8 @@ bool semantic_analysis::template_argument_declaration(
          i];
     const entity &p = entity_table[parameter];
     const entity &a = entity_table[named];
-    if (p.kind != entity_kind::template_entity || !p.template_record ||
-        a.kind != entity_kind::template_entity || !a.template_record)
+    if (p.kind != entity::Kind::template_entity || !p.template_record ||
+        a.kind != entity::Kind::template_entity || !a.template_record)
         return false;
     uint32_t count = template_parameter_count(parameter);
     bool same = count == template_parameter_count(named);
@@ -221,7 +221,7 @@ bool semantic_analysis::names_template_parameter_pack(qualified_type t) const
         return names_template_parameter_pack(r.operand);
     /* ([temp.variadic]/5: node<T>'s T, not expanded within it) */
     if (r.kind == type::Kind::dependent && r.entity &&
-        entity_table[r.entity].kind == entity_kind::template_specialization &&
+        entity_table[r.entity].kind == entity::Kind::template_specialization &&
         entity_table[r.entity].instantiation) {
         const instantiation_record &x =
             instantiations[entity_table[r.entity].instantiation];
@@ -285,7 +285,7 @@ semantic_analysis::make_bound_pack(entity_index scope, uint32_t name,
                                    checked_span<const entity_index> elements)
 {
     uint32_t count = static_cast<uint32_t>(elements.size());
-    entity_index e = entity_table.make(entity_kind::pack, name, scope);
+    entity_index e = entity_table.make(entity::Kind::pack, name, scope);
     entity_table[e].value = pack_elements.size();
     entity_table[e].member_count = count;
     entity_table[e].defined = true;
@@ -315,7 +315,7 @@ entity_index semantic_analysis::find_pack(uint32_t name) const
     for (entity_index s = start;; s = entity_table[s].enclosing) {
         entity_index e = entity_table.find(s, name);
         if (e) {
-            if (entity_table[e].kind != entity_kind::pack)
+            if (entity_table[e].kind != entity::Kind::pack)
                 return 0;
             if (entity_table[e].argument_bound)
                 argument_named = true;

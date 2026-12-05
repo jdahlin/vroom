@@ -47,7 +47,7 @@ void c_lowering::symbol_linkage(entity_index e, int &storage,
        linkage) */
     else if (x.defined && !x.placeholder_return && without_linkage(x.type))
         storage = cc::AST_STORAGE_STATIC;
-    else if (!x.defined && x.kind == entity_kind::variable)
+    else if (!x.defined && x.kind == entity::Kind::variable)
         storage = cc::AST_STORAGE_EXTERN;
     flags = cc::AST_SYMBOL_FLAG_GLOBAL;
     /* [basic.def.odr]/11: an inline function or variable is defined in
@@ -88,7 +88,7 @@ void c_lowering::symbol_linkage(entity_index e, int &storage,
          (x.enclosing &&
           (analysis.entity_table[x.enclosing].details().lambda ||
            (analysis.entity_table[x.enclosing].kind ==
-                entity_kind::class_type &&
+                entity::Kind::class_type &&
             analysis.entity_table[x.enclosing].instantiation &&
             analysis.type_without_external_linkage(
                 analysis.entity_table[x.enclosing].type, true, true))))) &&
@@ -125,7 +125,7 @@ void c_lowering::qualified_entity_name(entity_index e,
 {
     const entity &x = analysis.entity_table[e];
     if (x.enclosing &&
-        analysis.entity_table[x.enclosing].kind != entity_kind::function) {
+        analysis.entity_table[x.enclosing].kind != entity::Kind::function) {
         qualified_entity_name(x.enclosing, out);
         common::buffer_string_append(out, "::");
     }
@@ -133,7 +133,7 @@ void c_lowering::qualified_entity_name(entity_index e,
     const char *text = "";
     if (x.name)
         text = analysis.identifier_text(x.name, &length);
-    if (!x.name && x.kind == entity_kind::namespace_entity)
+    if (!x.name && x.kind == entity::Kind::namespace_entity)
         common::buffer_string_append(out, "(anonymous namespace)");
     else if (!x.name && x.special != special_member::none)
         common::buffer_string_append(out, "(special member)");
@@ -141,7 +141,7 @@ void c_lowering::qualified_entity_name(entity_index e,
         common::buffer_string_append(out, "(unnamed)");
     else
         common::buffer_append(out, text, length);
-    if (x.instantiation && x.kind != entity_kind::namespace_entity)
+    if (x.instantiation && x.kind != entity::Kind::namespace_entity)
         common::buffer_string_append(out, "<...>");
 }
 
@@ -155,7 +155,7 @@ void c_lowering::describe_entity(entity_index e, const char *lead,
     const entity &x = analysis.entity_table[e];
     owned_buffer text;
     const char *kind = "variable";
-    if (x.kind == entity_kind::function) {
+    if (x.kind == entity::Kind::function) {
         kind = "function";
         if (x.special == special_member::destructor)
             kind = "destructor";
@@ -180,7 +180,7 @@ void c_lowering::describe_entity(entity_index e, const char *lead,
     memcpy(failure.entity_text, text.data(), n);
     failure.entity_text[n] = 0;
     entity_index declared = e;
-    if (x.instantiation && x.kind == entity_kind::function &&
+    if (x.instantiation && x.kind == entity::Kind::function &&
         analysis.specialized_template(e))
         declared = analysis.specialized_template(e);
     const entity &d = analysis.entity_table[declared];
@@ -223,7 +223,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
         return fail("a function whose body is not supported",
                     u.node.first_token());
     }
-    if (x.kind == entity_kind::variable && x.automatic && !x.defined &&
+    if (x.kind == entity::Kind::variable && x.automatic && !x.defined &&
         !declaring_symbols && !symbols[e])
         /* [dcl.init.aggr]/5.1: the `this` of a default member initializer
            analysed for an aggregate's value: no object of it is made */
@@ -269,14 +269,14 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
         slot = &deleting_symbols[e];
     if (*slot)
         return *slot;
-    if (x.kind != entity_kind::function && x.kind != entity_kind::variable)
+    if (x.kind != entity::Kind::function && x.kind != entity::Kind::variable)
         return fail("an entity that is not a function or variable", at);
     /* [dcl.fct.def.delete]/2: a deleted function is never called in a
        well-formed program (a deleted destructor's object destroyed: the
        analysis does not see each destruction) */
-    if (x.kind == entity_kind::function && x.deleted)
+    if (x.kind == entity::Kind::function && x.deleted)
         return fail("a call of a deleted function", at);
-    if (x.kind == entity_kind::variable && x.nonstatic_member)
+    if (x.kind == entity::Kind::variable && x.nonstatic_member)
         return fail("a non-static data member as an object", at);
     cc::ast_qualified_type t = entity_type(e, at);
     if (variant == 2 && with_virtual_bases(e))
@@ -292,14 +292,14 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
     qualified_type object = x.type;
     while (record(object).kind == type::Kind::array)
         object = record(object).operand;
-    if (x.kind == entity_kind::variable && !x.automatic && x.definition &&
+    if (x.kind == entity::Kind::variable && !x.automatic && x.definition &&
         object.cv().has(cv_const) &&
         (!constant_initializer(x.definition) ||
          element_destructor(x.type, element) || has_mutable_subobject(x.type)))
         t = writable_type(x.type, at);
     owned_buffer name;
     uint32_t s = 0;
-    if (x.kind == entity_kind::variable && x.automatic) {
+    if (x.kind == entity::Kind::variable && x.automatic) {
         spelling(e, name);
         s = cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, name.data(),
                                    name.size(), t, cc::AST_STORAGE_AUTO, 0, 1);
@@ -329,7 +329,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
         return *slot;
     }
     int kind = cc::AST_SYMBOL_VARIABLE;
-    if (x.kind == entity_kind::function)
+    if (x.kind == entity::Kind::function)
         kind = cc::AST_SYMBOL_FUNCTION;
     int storage = cc::AST_STORAGE_NONE;
     uint32_t flags = cc::AST_SYMBOL_FLAG_GLOBAL;
@@ -374,7 +374,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
         symbol_linkage(e, storage, flags);
     /* [ext:clang_c11_thread_local] thread storage duration, C's
        _Thread_local (accessed directly: no wrapper function) */
-    if (x.kind == entity_kind::variable && x.c11_thread_local)
+    if (x.kind == entity::Kind::variable && x.c11_thread_local)
         flags |= cc::AST_SYMBOL_FLAG_THREAD;
     s = cc::ast_builder_symbol(c, kind, name.data(), name.size(), t, storage,
                                flags, 0);
@@ -389,21 +389,21 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
         cc::ast_builder_symbol_debug_owner(c, s, defining_symbol);
     }
     qualified_type declared = x.type;
-    if (x.kind == entity_kind::function)
+    if (x.kind == entity::Kind::function)
         declared = record(x.type).operand;
     cc::ast_builder_symbol_debug_type(c, s, debug_type(declared, at));
-    if (x.kind == entity_kind::variable && is_reference(x.type))
+    if (x.kind == entity::Kind::variable && is_reference(x.type))
         cc::ast_builder_symbol_debug_kind(c, s, reference_debug_kind(x.type));
     /* (a member's scope is its class, which entries do not nest in yet) */
     if (x.enclosing && analysis.entity_table[x.enclosing].kind ==
-                           entity_kind::namespace_entity) {
+                           entity::Kind::namespace_entity) {
         owned_buffer scope;
         debug_scope(e, scope.get());
         cc::ast_builder_symbol_debug_scope(c, s, scope.data(), scope.size());
     }
     /* -g: a class's member is declared in its class (complete: type()) */
     if (cc::ast_builder_debugging(c) && x.enclosing &&
-        analysis.entity_table[x.enclosing].kind == entity_kind::class_type &&
+        analysis.entity_table[x.enclosing].kind == entity::Kind::class_type &&
         analysis.entity_table[x.enclosing].defined)
         cc::ast_builder_symbol_debug_class(
             c, s, type(analysis.entity_table[x.enclosing].type, at));
@@ -503,7 +503,7 @@ int c_lowering::attributed_visibility(entity_index k, bool classes) const
 {
     for (; k; k = analysis.entity_table[k].enclosing) {
         const entity &x = analysis.entity_table[k];
-        if (!classes && x.kind == entity_kind::class_type)
+        if (!classes && x.kind == entity::Kind::class_type)
             continue;
         int v = flag_visibility(x.gnu_flags);
         if (v >= 0)
@@ -570,7 +570,7 @@ static bool instantiation_visibility_decides(const semantic_analysis &a,
                                              entity_index k)
 {
     const entity &x = a.entity_table[k];
-    if (x.kind != entity_kind::class_type)
+    if (x.kind != entity::Kind::class_type)
         return false;
     if (x.details().explicitly_instantiated == instantiation_kind::none &&
         !a.is_explicit_specialization(k))
@@ -614,7 +614,7 @@ void c_lowering::symbol_visibility(entity_index e, uint32_t s)
            member function whatever its class says, one at namespace
            scope unless its namespace has a visibility attribute */
         bool member = x.enclosing && analysis.entity_table[x.enclosing].kind ==
-                                         entity_kind::class_type;
+                                         entity::Kind::class_type;
         /* [impl.clang]: a member of an explicitly instantiated class
            specialization whose class has a visibility attribute (the
            template's or the instantiation's) keeps it, inline or not */
@@ -629,7 +629,7 @@ void c_lowering::symbol_visibility(entity_index e, uint32_t s)
         /* [impl.clang]: not an inline gnu_inline function (glibc's
            <ctype.h> at -O): its symbol is the external definition's */
         bool gnu_inline = x.gnu_flags.has(GnuFlag::inline_definition);
-        if (inlines_hidden && x.kind == entity_kind::function && x.inline_ &&
+        if (inlines_hidden && x.kind == entity::Kind::function && x.inline_ &&
             !x.inline_for_linkage && !explicit_class && !gnu_inline) {
             if (!member)
                 v = attributed_visibility(x.enclosing, false);
@@ -691,7 +691,7 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
     /* [except.spec]/1-2: no exception leaves a non-throwing function (one that reaches it there
        calls std::terminate, [except.terminate]/1): its calls need no landing pad, as clang's
        nounwind */
-    if (x.kind == entity_kind::function && record(x.type).non_throwing)
+    if (x.kind == entity::Kind::function && record(x.type).non_throwing)
         flags |= cc::AST_SYMBOL_FLAG_NOTHROW;
     /* a weak definition may be replaced at link time, an inline one too:
        a call to it stays a call, as clang's */
@@ -712,7 +712,7 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
     /* [depr.static.constexpr]/1 [impl.clang]: the redundant redeclaration of
        an inline member at namespace scope is a definition clang emits
        whether used or not, internal in an unnamed namespace */
-    if (x.kind == entity_kind::variable &&
+    if (x.kind == entity::Kind::variable &&
         x.linkage_of_name == linkage::internal)
         for (entity_index member : analysis.weak_static_members)
             if (member == e)
@@ -747,7 +747,7 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
         cc::ast_builder_symbol_section(c, s, written.data() + 1,
                                        written.size() - 2);
     }
-    if (x.kind == entity_kind::variable && x.details().alignment)
+    if (x.kind == entity::Kind::variable && x.details().alignment)
         cc::ast_builder_symbol_align(c, s, x.details().alignment);
 }
 

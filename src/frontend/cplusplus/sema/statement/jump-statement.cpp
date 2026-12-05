@@ -391,7 +391,7 @@ entity_index semantic_analysis::implicitly_movable(SyntaxElement operand)
        innermost function or lambda. A captured local belongs to the
        enclosing function. */
     entity_index owner = entity_table[e].enclosing;
-    while (owner && entity_table[owner].kind != entity_kind::function)
+    while (owner && entity_table[owner].kind != entity::Kind::function)
         owner = entity_table[owner].enclosing;
     if (owner != function_state.function)
         return 0;

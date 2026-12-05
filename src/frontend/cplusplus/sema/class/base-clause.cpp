@@ -300,7 +300,7 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
         const entity &bx = entity_table[base];
         /* (a class whose definition the analysis could not follow: not
            known to be incomplete) */
-        if (!bx.details().size && bx.kind != entity_kind::class_type)
+        if (!bx.details().size && bx.kind != entity::Kind::class_type)
             return not_supported_because(
                 specifier.index(), "class.derived",
                 "a base that names no class type and has no size");
@@ -323,7 +323,7 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
                                            "a direct base class of a derived "
                                            "class more than once",
                                            "class.mi");
-        entity_index e = entity_table.make(entity_kind::variable, 0, c);
+        entity_index e = entity_table.make(entity::Kind::variable, 0, c);
         entity_table[e].type = entity_table[base].type;
         entity_table[e].nonstatic_member = true;
         entity_table[e].base_subobject = true;
@@ -392,7 +392,7 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
         entity_index v = direct[k];
         if (!v) {
             /* an indirect virtual base: a subobject entity of its own */
-            v = entity_table.make(entity_kind::variable, 0, c);
+            v = entity_table.make(entity::Kind::variable, 0, c);
             entity_table[v].type = entity_table[order[k]].type;
             entity_table[v].nonstatic_member = true;
             entity_table[v].base_subobject = true;
@@ -745,7 +745,7 @@ entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
         /* (a base's injected-class-name is a member of it, [class.pre]/2,
            as base_member_merge has it) */
         const entity &bx = entity_table[of];
-        if (bx.name == name && bx.kind == entity_kind::class_type &&
+        if (bx.name == name && bx.kind == entity::Kind::class_type &&
             !bx.instantiation)
             declares[i] = of;
     }
@@ -771,11 +771,11 @@ entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
         /* (a member function template the class declares, held by its
            name, is a declaration of its own: LLVM's PassManagerInternal.h
            Checker<T> : CheckerBase, T, taking &Checker<T>::invalidate) */
-        bool own_template = d.kind == entity_kind::none && !designated &&
+        bool own_template = d.kind == entity::Kind::none && !designated &&
                             member_function_template_of(e);
-        if (designated || (d.kind == entity_kind::none && !own_template) ||
-            d.kind == entity_kind::typedef_name ||
-            (d.kind == entity_kind::class_type && d.instantiation))
+        if (designated || (d.kind == entity::Kind::none && !own_template) ||
+            d.kind == entity::Kind::typedef_name ||
+            (d.kind == entity::Kind::class_type && d.instantiation))
             unsure = true;
         if (found && found != e)
             several = true;
@@ -806,7 +806,7 @@ entity_index semantic_analysis::base_member_merge(entity_index c, uint32_t name,
            (not of a specialization's here: before '<' it is the
            template's, [temp.local]/1) */
         const entity &b = entity_table[of];
-        if (!one && b.name == name && b.kind == entity_kind::class_type &&
+        if (!one && b.name == name && b.kind == entity::Kind::class_type &&
             !b.instantiation)
             one = of;
         /* [temp.local]/1: the injected-class-names of two specializations
@@ -815,8 +815,8 @@ entity_index semantic_analysis::base_member_merge(entity_index c, uint32_t name,
            do not differ): call<X>, call<Y> bases, `using call<X>::f` */
         bool same_template =
             one && found && one != found &&
-            entity_table[one].kind == entity_kind::class_type &&
-            entity_table[found].kind == entity_kind::class_type &&
+            entity_table[one].kind == entity::Kind::class_type &&
+            entity_table[found].kind == entity::Kind::class_type &&
             entity_table[one].name == name &&
             entity_table[found].name == name && class_template_of(one) &&
             class_template_of(one) == class_template_of(found);
@@ -850,7 +850,7 @@ entity_index semantic_analysis::base_member_merge(entity_index c, uint32_t name,
        bound in C's table; without such a base the enclosing scope finds
        the class) */
     if (found && found != c && x.name == name &&
-        x.kind == entity_kind::class_type && !x.instantiation) {
+        x.kind == entity::Kind::class_type && !x.instantiation) {
         ambiguous = false;
         return c;
     }

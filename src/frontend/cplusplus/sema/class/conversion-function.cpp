@@ -242,7 +242,7 @@ semantic_analysis::conversion_function_declared_by(entity_index c,
  */
 bool semantic_analysis::conversion_ignores_value_category(entity_index c) const
 {
-    if (entity_table[c].kind != entity_kind::class_type)
+    if (entity_table[c].kind != entity::Kind::class_type)
         return false;
     const entity &x = entity_table[c];
     for (uint32_t i = 0; i < x.details().base_count; i++)
@@ -268,7 +268,7 @@ bool semantic_analysis::base_has_conversion_functions(entity_index c) const
 
 bool semantic_analysis::has_conversion_functions(entity_index c) const
 {
-    return entity_table[c].kind != entity_kind::class_type ||
+    return entity_table[c].kind != entity::Kind::class_type ||
            own_conversion_functions(c) || base_has_conversion_functions(c);
 }
 
@@ -276,7 +276,7 @@ bool semantic_analysis::conversion_may_yield_lvalue(entity_index c,
                                                     qualified_type to)
 {
     owned_array<entity_index> functions, templates, specializations;
-    if (entity_table[c].kind != entity_kind::class_type ||
+    if (entity_table[c].kind != entity::Kind::class_type ||
         !entity_table[c].details().size ||
         !visible_conversion_functions(c, functions, templates) ||
         !deduce_conversion_templates(
@@ -308,7 +308,7 @@ bool semantic_analysis::conversion_may_yield_rvalue(entity_index c,
                                                     qualified_type to)
 {
     owned_array<entity_index> functions, templates;
-    if (entity_table[c].kind != entity_kind::class_type ||
+    if (entity_table[c].kind != entity::Kind::class_type ||
         !entity_table[c].details().size ||
         !visible_conversion_functions(c, functions, templates) ||
         !templates.empty())
@@ -402,7 +402,7 @@ bool semantic_analysis::visible_conversion_functions(
     for (entity_index base_index : bases_of(c)) {
         entity_index b =
             type_table[entity_table[base_index].type.unqualified()].entity;
-        if (entity_table[b].kind != entity_kind::class_type)
+        if (entity_table[b].kind != entity::Kind::class_type)
             return false;
         owned_array<entity_index> inherited;
         size_t templates_before = 0;
@@ -544,7 +544,7 @@ bool semantic_analysis::deduce_conversion_templates(
                     defaulted |= !s;
                 entity_index owner = entity_table[ft.entity].enclosing;
                 if (defaulted && instantiation_depth &&
-                    entity_table[owner].kind == entity_kind::class_type &&
+                    entity_table[owner].kind == entity::Kind::class_type &&
                     !entity_table[owner].details().size)
                     continue;
             }
@@ -633,7 +633,7 @@ bool semantic_analysis::has_conversion_function_templates(entity_index c)
 bool semantic_analysis::conversion_functions_yield_classes(entity_index c)
 {
     owned_array<entity_index> functions, templates;
-    if (entity_table[c].kind != entity_kind::class_type ||
+    if (entity_table[c].kind != entity::Kind::class_type ||
         !entity_table[c].details().size)
         return false;
     (void)visible_conversion_functions(c, functions, templates);
@@ -669,7 +669,7 @@ bool semantic_analysis::conversion_templates_yield_classes(entity_index c)
                 continue;
             if (r.kind != type::Kind::dependent || !r.entity ||
                 entity_table[r.entity].kind !=
-                    entity_kind::template_specialization ||
+                    entity::Kind::template_specialization ||
                 !entity_table[r.entity].instantiation)
                 return false;
             entity_index t =
@@ -733,7 +733,7 @@ semantic_analysis::conversion_function_for(const expression_meaning &m,
 {
     ambiguous = unknown = false;
     entity_index c = type_table[m.type.unqualified()].entity;
-    if (entity_table[c].kind != entity_kind::class_type) {
+    if (entity_table[c].kind != entity::Kind::class_type) {
         unknown = true;
         return 0;
     }

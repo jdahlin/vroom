@@ -120,13 +120,13 @@ analysis_result semantic_analysis::missing_member(token_index t,
     /* [basic.lookup.qual]/1: an enumeration may be named before ::, its
        members are its enumerators ([dcl.enum]/10): any other name is not
        found, a substitution failure ([temp.deduct]/8) */
-    if (entity_table[scope].kind == entity_kind::enumeration &&
+    if (entity_table[scope].kind == entity::Kind::enumeration &&
         !entity_table[scope].unknown_names)
         return ill_formed_at_token(t,
                                    "the name shall represent a member of "
                                    "that enumeration",
                                    "basic.lookup.qual");
-    if (entity_table[scope].kind != entity_kind::class_type ||
+    if (entity_table[scope].kind != entity::Kind::class_type ||
         !entity_table[scope].defined || entity_table[scope].unknown_names)
         return analysis_result::well_formed;
     return ill_formed_at_token(t,
@@ -143,7 +143,7 @@ type_index semantic_analysis::dependent_member_type(type_index qualifier,
                                                     uint32_t name)
 {
     return dependent_type(dependent_members, dependent_members_by_operand,
-                          entity_kind::dependent_member, name,
+                          entity::Kind::dependent_member, name,
                           qualifier.index());
 }
 
@@ -151,7 +151,7 @@ type_index semantic_analysis::dependent_member_type(type_index qualifier,
    same for the same parts ([temp.over.link]) */
 type_index semantic_analysis::dependent_type(owned_array<entity_index> &list,
                                              record_chains &by_operand,
-                                             entity_kind kind, uint32_t name,
+                                             entity::Kind kind, uint32_t name,
                                              uint64_t value)
 {
     /* (by_operand indexes list by the low 32 bits of value, the operand's

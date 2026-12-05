@@ -260,7 +260,7 @@ semantic_analysis::type_identification(PostfixOperationTypeidOperation syntax,
     /* [expr.typeid]/1: an lvalue of type const std::type_info, which may be
        incomplete here (clang asks only for its declaration; a use of a
        member needs the class complete, [expr.ref]) */
-    if (!info || entity_table[info].kind != entity_kind::class_type)
+    if (!info || entity_table[info].kind != entity::Kind::class_type)
         return ill_formed(n,
                           "the header <typeinfo> shall be included before a "
                           "use of typeid",
@@ -284,7 +284,7 @@ entity_index semantic_analysis::typeid_object(qualified_type type,
     for (entity_index e : typeid_objects)
         if (entity_table[e].details().typeinfo_of == named)
             return e;
-    entity_index e = entity_table.make(entity_kind::variable, 0, 0);
+    entity_index e = entity_table.make(entity::Kind::variable, 0, 0);
     entity_table[e].type =
         qualified_type::make(entity_table[info].type.unqualified(), cv_const);
     entity_table[e].set(&entity_details::typeinfo_of, named);
@@ -344,7 +344,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         VTRY(r, qualified_type_name(n[0], named, named_cv));
         if (type_table[named].kind == type::Kind::class_type &&
             entity_table[type_table[named].entity].kind ==
-                entity_kind::class_type)
+                entity::Kind::class_type)
             class_named = type_table[named].entity;
     }
     if ((parenthesized || braced) && n[0].is(syntax_kind::typename_specifier)) {
@@ -353,7 +353,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         VTRY(r, typename_type(n[0], named, named_cv));
         if (type_table[named].kind == type::Kind::class_type &&
             entity_table[type_table[named].entity].kind ==
-                entity_kind::class_type)
+                entity::Kind::class_type)
             class_named = type_table[named].entity;
     }
     if ((parenthesized || braced) && n[0].is(syntax_kind::decltype_specifier)) {
@@ -366,7 +366,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         named_cv = denoted.cv();
         if (type_table[named].kind == type::Kind::class_type &&
             entity_table[type_table[named].entity].kind ==
-                entity_kind::class_type)
+                entity::Kind::class_type)
             class_named = type_table[named].entity;
     }
     /* [expr.prim.id.qual] with [expr.type.conv]/1: Q::name(args) the parser
@@ -393,10 +393,10 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                 e = 0;
             bool type = false;
             if (e) {
-                entity_kind kind = entity_table[e].kind;
-                type = kind == entity_kind::class_type ||
-                       kind == entity_kind::typedef_name ||
-                       kind == entity_kind::enumeration;
+                entity::Kind kind = entity_table[e].kind;
+                type = kind == entity::Kind::class_type ||
+                       kind == entity::Kind::typedef_name ||
+                       kind == entity::Kind::enumeration;
             }
             if (type) {
                 if (!accessible(e))
@@ -407,14 +407,14 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                                                "class in which it is declared",
                                                "class.access");
                 used(at, e);
-                if (entity_table[e].kind == entity_kind::class_type) {
+                if (entity_table[e].kind == entity::Kind::class_type) {
                     class_named = e;
                 } else {
                     named = entity_table[e].type.unqualified();
                     named_cv = entity_table[e].type.cv();
                     if (type_table[named].kind == type::Kind::class_type &&
                         entity_table[type_table[named].entity].kind ==
-                            entity_kind::class_type)
+                            entity::Kind::class_type)
                         class_named = type_table[named].entity;
                 }
             }
@@ -424,12 +424,12 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         const token &t = tokens[n[0].token()];
         if (t.kind == token_kind::identifier) {
             entity_index e = lookup(tokens.identifier(n[0].token()));
-            if (e && entity_table[e].kind == entity_kind::class_type) {
+            if (e && entity_table[e].kind == entity::Kind::class_type) {
                 class_named = e;
                 used(n[0].token(), e);
             } else if (e &&
-                       (entity_table[e].kind == entity_kind::typedef_name ||
-                        entity_table[e].kind == entity_kind::enumeration)) {
+                       (entity_table[e].kind == entity::Kind::typedef_name ||
+                        entity_table[e].kind == entity::Kind::enumeration)) {
                 named = entity_table[e].type.unqualified();
                 named_cv = entity_table[e].type.cv();
                 used(n[0].token(), e);
@@ -515,7 +515,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                 named_cv = deduced.cv();
                 if (type_table[named].kind == type::Kind::class_type &&
                     entity_table[type_table[named].entity].kind ==
-                        entity_kind::class_type)
+                        entity::Kind::class_type)
                     class_named = type_table[named].entity;
                 break;
             }
@@ -565,7 +565,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         if (!const_class && named &&
             type_table[named].kind == type::Kind::class_type &&
             entity_table[type_table[named].entity].kind ==
-                entity_kind::class_type)
+                entity::Kind::class_type)
             const_class = type_table[named].entity;
         if (const_class) {
             VTRY(r, class_conversion(n, const_class, m));
@@ -617,7 +617,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                                                  "cv-qualified specialization");
                 if (type_table[t].kind == type::Kind::class_type &&
                     entity_table[type_table[t].entity].kind ==
-                        entity_kind::class_type)
+                        entity::Kind::class_type)
                     return class_conversion(n, type_table[t].entity, m);
                 named = t;
             }
@@ -627,7 +627,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         qualified_type to = qualified_type::make(named, cv_none);
         const struct type record = type_table[named];
         if (record.kind == type::Kind::class_type &&
-            entity_table[record.entity].kind == entity_kind::class_type)
+            entity_table[record.entity].kind == entity::Kind::class_type)
             /* a typedef-name of a class */
             return class_conversion(n, record.entity, m);
         /* [expr.type.conv]/2: with a parenthesized single expression, the
@@ -1223,7 +1223,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
             continue;
         }
         VTRY(r, passed_expression(a, e));
-        if (e.entity && entity_table[e.entity].kind == entity_kind::function)
+        if (e.entity && entity_table[e.entity].kind == entity::Kind::function)
             return not_supported_because(
                 n, "over.match.class.deduct",
                 "class template argument deduction from a function argument");
@@ -1456,7 +1456,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
         owned_array<parameter_meaning> saved_params =
             static_cast<owned_array<parameter_meaning> &&>(function_parameters);
         entity_index param_scope =
-            entity_table.make(entity_kind::block_scope, 0, outer_scope);
+            entity_table.make(entity::Kind::block_scope, 0, outer_scope);
         for (uint32_t i = 0; i < ct_rec.parameter_count; i++) {
             entity_index pe =
                 template_parameter_entities[ct_rec.first_parameter + i];
@@ -1869,7 +1869,7 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
             several || (!x.ambiguous && !x.unknown && !builtin_spelled(name));
         if (x.entity) {
             const entity &fx = entity_table[x.entity];
-            dependent = fx.kind == entity_kind::function &&
+            dependent = fx.kind == entity::Kind::function &&
                         is_namespace(fx.enclosing) &&
                         (is_namespace(x.found_in) ||
                          entity_table.bound_by_using(x.found_in, name));
@@ -1987,7 +1987,7 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                     /* [basic.lookup.argdep]/3: what unqualified lookup
                        found stays a candidate beside them */
                     if (x.entity &&
-                        entity_table[x.entity].kind == entity_kind::function)
+                        entity_table[x.entity].kind == entity::Kind::function)
                         using_directive_functions.append(x.entity);
                     if (several)
                         for (entity_index d : declared)
@@ -2083,7 +2083,7 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
             lookup_result named = lookup_unqualified(
                 tokens.identifier(within.token()), lookup_filter::any);
             if (named.entity &&
-                entity_table[named.entity].kind == entity_kind::function)
+                entity_table[named.entity].kind == entity::Kind::function)
                 overloaded_callee = within.token();
         }
         scoped_value has_arguments(callee_has_arguments, !arguments.empty());
@@ -2238,7 +2238,7 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
        set, one or more */
     entity_index named = member;
     if (!named && f.node && semantics[f.node].kind == semantic_kind::entity &&
-        f.entity && entity_table[f.entity].kind == entity_kind::function)
+        f.entity && entity_table[f.entity].kind == entity::Kind::function)
         named = f.entity;
     owned_array<entity_index> set;
     /* [class.conv.fct]/1: a conversion-function-id names the one
@@ -2492,7 +2492,7 @@ analysis_result semantic_analysis::member_callee(
     if (qualified) {
         VTRY(r, nested_name_specifier(callee[0]).into(scope));
         if (is_namespace(scope.entity) ||
-            entity_table[scope.entity].kind != entity_kind::class_type) {
+            entity_table[scope.entity].kind != entity::Kind::class_type) {
             name_uses.resize(uses_before);
             return analysis_result::well_formed;
         }
@@ -2631,7 +2631,7 @@ analysis_result semantic_analysis::template_callee_parts(
        class (Highway's &CallClosure<Closure>) */
     if (!qualified && !function_template && x.unknown_entity) {
         entity_index of = entity_table[x.unknown_entity].enclosing;
-        if (of && entity_table[of].kind == entity_kind::class_type) {
+        if (of && entity_table[of].kind == entity::Kind::class_type) {
             template_ref found = function_template_of(x.unknown_entity, true);
             if (found && !entity_table[function_templates[found].entity]
                               .nonstatic_member)
@@ -2912,8 +2912,8 @@ analysis_result semantic_analysis::template_candidates(
                     entity_index p = template_parameter_entities
                         [function_templates[g].first_parameter + position];
                     bool type_parameter =
-                        entity_table[p].kind == entity_kind::typedef_name;
-                    if (entity_table[p].kind != entity_kind::template_entity &&
+                        entity_table[p].kind == entity::Kind::typedef_name;
+                    if (entity_table[p].kind != entity::Kind::template_entity &&
                         type_parameter != a.is(syntax_kind::type_id)) {
                         failed = true;
                         break;
@@ -3129,7 +3129,7 @@ analysis_result semantic_analysis::template_call(
                                           syntax_kind::unqualified_id,
                                           syntax_kind::unary_expression);
         if (names && e.entity &&
-            entity_table[e.entity].kind == entity_kind::function &&
+            entity_table[e.entity].kind == entity::Kind::function &&
             entity_table[e.entity].details().next_overload) {
             name_uses.resize(uses_before);
             return not_supported_because(
@@ -3293,7 +3293,7 @@ analysis_result semantic_analysis::template_call(
         }
         name_uses.resize(uses_before);
         for (entity_index d : declared) {
-            if (entity_table[d].kind == entity_kind::function &&
+            if (entity_table[d].kind == entity::Kind::function &&
                 is_namespace(entity_table[d].enclosing))
                 others.append(d);
             /* a namespace that declares templates of the name has them
@@ -3580,7 +3580,7 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
        ill-formed." */
     entity_index called = member;
     if (!called && f.entity &&
-        entity_table[f.entity].kind == entity_kind::function)
+        entity_table[f.entity].kind == entity::Kind::function)
         called = f.entity;
     /* a static member function named by an object expression (p->f(x)):
        the comma node of the object and the function's name carries it, with
@@ -3590,7 +3590,7 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
         semantics[semantics[f.node].b].kind == semantic_kind::entity &&
         semantics[semantics[f.node].b].a &&
         entity_table[semantics[semantics[f.node].b].entity_a()].kind ==
-            entity_kind::function)
+            entity::Kind::function)
         called = semantics[semantics[f.node].b].entity_a();
     if (called && entity_table[called].explicit_object &&
         explicit_object_callee != called) {
@@ -3628,7 +3628,7 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
     /* [dcl.fct.def.delete]/2: the only function of its name, deleted (a
        requires-expression's requirement then unsatisfied); one chosen by
        overload resolution is checked there */
-    if (called && entity_table[called].kind == entity_kind::function &&
+    if (called && entity_table[called].kind == entity::Kind::function &&
         entity_table[called].deleted && !entity_table[called].instantiation &&
         (substituting || function_state.active)) {
         VTRY(referred, deleted_use(n.first_token(), called));
@@ -3764,7 +3764,7 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
        the first of the set and names the chosen one only since (a static
        member function's overload declared after the first) */
     if (called && !unevaluated &&
-        entity_table[called].kind == entity_kind::function) {
+        entity_table[called].kind == entity::Kind::function) {
         /* ([temp.inst]/1: a postponed body ill-formed for these arguments
            is this declaration's error, instantiate_pending, as for a
            function named by its node, expression_node) */

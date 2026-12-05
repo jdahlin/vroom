@@ -493,7 +493,7 @@ bool semantic_analysis::bit_cast_store(const constant_evaluation &state,
     }
     if (x.kind == type::Kind::class_type) {
         const entity &c = entity_table[x.entity];
-        if (c.kind != entity_kind::class_type || c.union_ ||
+        if (c.kind != entity::Kind::class_type || c.union_ ||
             c.details().virtual_base_count ||
             v.kind != constant_value_kind::class_object ||
             v.count != c.member_count)
@@ -568,7 +568,7 @@ bool semantic_analysis::bit_cast_load(constant_evaluation &state,
             count = static_cast<uint32_t>(x.bound);
         } else {
             const entity &c = entity_table[x.entity];
-            if (c.kind != entity_kind::class_type || c.union_ ||
+            if (c.kind != entity::Kind::class_type || c.union_ ||
                 c.details().virtual_base_count)
                 return false;
             count = c.member_count;
@@ -971,7 +971,7 @@ constness semantic_analysis::unusable_variable_read(const entity &e,
     /* [expr.const]/4: only a const or constexpr object may be usable;
        another variable (a reference, a const one) may be one analysis could
        not classify */
-    if (e.kind == entity_kind::variable && !e.automatic && !e.constexpr_ &&
+    if (e.kind == entity::Kind::variable && !e.automatic && !e.constexpr_ &&
         !e.type.cv().has(cv_const) &&
         evaluated_type(e.type) != fundamental_type::none) {
         if (potential)
@@ -1039,7 +1039,7 @@ bool semantic_analysis::immediate_function_address(
         (v.first & element_place) || v.first >= state.objects.size())
         return false;
     entity_index e = state.objects[v.first].entity;
-    return e && entity_table[e].kind == entity_kind::function &&
+    return e && entity_table[e].kind == entity::Kind::function &&
            entity_table[e].immediate;
 }
 
@@ -1173,7 +1173,7 @@ constness semantic_analysis::evaluate_reference_binding(uint32_t node)
     const semantic_node &r = semantics[root];
     if (!through_pointer &&
         (r.kind != semantic_kind::entity || !r.a ||
-         entity_table[r.entity_a()].kind != entity_kind::variable ||
+         entity_table[r.entity_a()].kind != entity::Kind::variable ||
          type_table[entity_table[r.entity_a()].type.unqualified()].kind ==
              type::Kind::lvalue_reference ||
          type_table[entity_table[r.entity_a()].type.unqualified()].kind ==
@@ -1966,7 +1966,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         c = accessed_member(state, node, member);
         if (c != constness::constant)
             return c;
-        if (entity_table[member].kind == entity_kind::function)
+        if (entity_table[member].kind == entity::Kind::function)
             return CONST_UNKNOWN;
         const struct type &pointer =
             type_table[semantics[x.a].type.unqualified()];
@@ -2038,7 +2038,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            result, one object per function whose value is not known: equal
            for the same function, unequal for different ones (a weak
            function's address may be null) */
-        if (x.a && e.kind == entity_kind::function && e.name &&
+        if (x.a && e.kind == entity::Kind::function && e.name &&
             !e.gnu_flags.has(GnuFlag::weak)) {
             /* [impl.clang] a specialization's linkage is the weakest of its
                arguments': the address of one made with a member of an
@@ -2058,7 +2058,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                         continue;
                     for (entity_index c2 = entity_table[t.entity].enclosing; c2;
                          c2 = entity_table[c2].enclosing)
-                        if (entity_table[c2].kind == entity_kind::class_type &&
+                        if (entity_table[c2].kind == entity::Kind::class_type &&
                             !entity_table[c2].name &&
                             !entity_table[c2].details().lambda &&
                             !entity_table[c2].defined)
@@ -2081,9 +2081,9 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         }
         /* a weak variable's address may be null (a thread-local one's is
            compared like another's, but is no result: permitted_result) */
-        if (e.kind == entity_kind::variable && e.gnu_flags.has(GnuFlag::weak))
+        if (e.kind == entity::Kind::variable && e.gnu_flags.has(GnuFlag::weak))
             return CONST_UNKNOWN;
-        if (x.a && e.kind == entity_kind::variable && e.name && !e.automatic &&
+        if (x.a && e.kind == entity::Kind::variable && e.name && !e.automatic &&
             scalar_variable && !(e.constexpr_ && e.definition)) {
             for (size_t i = 0; i < state.objects.size(); i++)
                 if (state.objects[i].entity == x.entity_a() &&
@@ -2113,7 +2113,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            duration or a local one read outside its function's
            evaluation) is usable in constant expressions: it designates
            the glvalue its initializer bound it to ([expr.type]/1) */
-        if (x.a && e.kind == entity_kind::variable && e.constexpr_ &&
+        if (x.a && e.kind == entity::Kind::variable && e.constexpr_ &&
             e.definition &&
             (tk == type::Kind::lvalue_reference ||
              tk == type::Kind::rvalue_reference)) {
@@ -2147,7 +2147,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 return constness::constant;
             return pointed_place(state, r.value, object);
         }
-        if (x.a && e.kind == entity_kind::variable &&
+        if (x.a && e.kind == entity::Kind::variable &&
             (!e.automatic || e.constexpr_) &&
             (tk == type::Kind::array || tk == type::Kind::class_type ||
              tk == type::Kind::complex || scalar_variable ||
@@ -2225,7 +2225,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            caller's) */
         if (!tokens.files.behavior.has(
                 language_feature::unknown_references_in_constant_expressions) &&
-            e.kind == entity_kind::variable && e.automatic &&
+            e.kind == entity::Kind::variable && e.automatic &&
             entity_table[e.enclosing].parameter_scope &&
             (tk == type::Kind::lvalue_reference ||
              tk == type::Kind::rvalue_reference))
@@ -2237,7 +2237,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            evaluation has no object for; a variable of static storage
            duration may not be modified (/5.16): the object of a class or
            array type is designated, opaque and outside */
-        if (x.a && e.kind == entity_kind::variable && e.automatic &&
+        if (x.a && e.kind == entity::Kind::variable && e.automatic &&
             !e.constexpr_ &&
             (tk == type::Kind::array || tk == type::Kind::class_type)) {
             /* (an empty class's too: bound to a reference parameter or
@@ -2256,7 +2256,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            parameter of the enclosing function named in a constexpr
            variable's initializer): designated, and a read or a write of it
            ([expr.const]/5.16) is not constant */
-        if (x.a && e.kind == entity_kind::variable && e.automatic &&
+        if (x.a && e.kind == entity::Kind::variable && e.automatic &&
             !e.constexpr_ && scalar_variable &&
             e.usable == constness::not_constant) {
             constant_evaluation::object o;
@@ -2984,7 +2984,7 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
         /* [expr.const]/5.8: a member of a volatile object variable */
         if (semantics[m].kind == semantic_kind::entity && semantics[m].a &&
             entity_table[semantics[m].entity_a()].kind ==
-                entity_kind::variable &&
+                entity::Kind::variable &&
             entity_table[semantics[m].entity_a()].type.cv().has(cv_volatile) &&
             !state.potential)
             return CONST_NOT_CONSTANT_NOTE(rule_note::read_volatile_object);
@@ -3017,7 +3017,7 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
         type::Kind rk =
             type_table[entity_table[x.entity_a()].type.unqualified()].kind;
         bound_reference =
-            entity_table[x.entity_a()].kind == entity_kind::variable &&
+            entity_table[x.entity_a()].kind == entity::Kind::variable &&
             entity_table[x.entity_a()].constexpr_ &&
             entity_table[x.entity_a()].definition &&
             (rk == type::Kind::lvalue_reference ||
@@ -3034,7 +3034,7 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
         const entity &e = entity_table[x.entity_a()];
         /* ([expr.prim.this]'s `this` is the one variable of no name: its
            rules are not these) */
-        if (e.kind != entity_kind::variable || !e.name)
+        if (e.kind != entity::Kind::variable || !e.name)
             return CONST_UNKNOWN;
         if (e.wide_value) {
             v = constant_value();
@@ -3070,7 +3070,7 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
             frame_object(state, semantics[root].entity_a()) ==
                 no_frame_object) {
             const entity &e = entity_table[semantics[root].entity_a()];
-            if (e.kind == entity_kind::variable && e.automatic &&
+            if (e.kind == entity::Kind::variable && e.automatic &&
                 !e.constexpr_ &&
                 type_table[e.type.unqualified()].kind == type::Kind::class_type)
                 return CONST_NOT_CONSTANT;
@@ -3087,7 +3087,7 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
         x.a && frame_object(state, x.entity_a()) == no_frame_object) {
         const entity &e = entity_table[x.entity_a()];
         entity_index c = type_table[x.type.unqualified()].entity;
-        if (e.kind == entity_kind::variable && empty_class(c) &&
+        if (e.kind == entity::Kind::variable && empty_class(c) &&
             copy_reads_nothing(c) &&
             (!e.automatic || !entity_table[c].details().lambda ||
              tokens.files.behavior.edition >= standard_edition::cplusplus_17)) {
@@ -3221,7 +3221,7 @@ bool semantic_analysis::initialized_static_object(
         !state.initialized_variable)
         return false;
     const entity &variable = entity_table[state.initialized_variable];
-    return variable.kind == entity_kind::variable && !variable.automatic &&
+    return variable.kind == entity::Kind::variable && !variable.automatic &&
            !variable.nonstatic_member &&
            !variable.gnu_flags.has(GnuFlag::weak) && !variable.c11_thread_local;
 }
@@ -3312,7 +3312,7 @@ constness semantic_analysis::base_subobject_place(
         place < state.objects.size() && state.objects[place].entity &&
         !state.objects[place].frame && state.objects[place].opaque) {
         const entity &variable = entity_table[state.objects[place].entity];
-        if (variable.kind == entity_kind::variable && !variable.automatic &&
+        if (variable.kind == entity::Kind::variable && !variable.automatic &&
             !variable.nonstatic_member) {
             expression_meaning named;
             named.type = variable.type;
@@ -3568,7 +3568,7 @@ constness semantic_analysis::virtual_target(const constant_evaluation &state,
         }
     }
     if (!found || entity_table[found].pure ||
-        entity_table[found].kind != entity_kind::function)
+        entity_table[found].kind != entity::Kind::function)
         return CONST_UNKNOWN;
     uint32_t sub = 0;
     if (!subobject_of_class(state, top, entity_table[found].enclosing, sub))
@@ -3806,7 +3806,7 @@ constness semantic_analysis::evaluate_array_pointer(constant_evaluation &state,
         bool static_member = state.objects[array].static_part &&
                              semantics[node].type.unqualified();
         if (static_member ||
-            (owner && entity_table[owner].kind == entity_kind::variable &&
+            (owner && entity_table[owner].kind == entity::Kind::variable &&
              !entity_table[owner].automatic)) {
             qualified_type array_type = semantics[node].type;
             if (!static_member)
@@ -4480,7 +4480,7 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                 return c;
             if (v.kind != constant_value_kind::member_pointer ||
                 (v.designator &&
-                 entity_table[v.designator].kind != entity_kind::function))
+                 entity_table[v.designator].kind != entity::Kind::function))
                 return CONST_UNKNOWN;
             return constness::constant;
         }
@@ -5338,7 +5338,7 @@ uint32_t semantic_analysis::std_identity_argument(uint32_t node) const
     entity_index f = semantics[callee].entity_a();
     /* (a declaration that is not constexpr stays a call of a function
        that is not constexpr, [expr.const]/5.3; [impl.clang] as clang has it) */
-    if (entity_table[f].kind != entity_kind::function ||
+    if (entity_table[f].kind != entity::Kind::function ||
         !entity_table[f].instantiation || !entity_table[f].constexpr_)
         return 0;
     static const char *const names[] = {"move", "move_if_noexcept", "forward",
@@ -5350,7 +5350,8 @@ uint32_t semantic_analysis::std_identity_argument(uint32_t node) const
     if (!found)
         return 0;
     entity_index scope = entity_table[f].enclosing;
-    while (scope && entity_table[scope].kind == entity_kind::namespace_entity &&
+    while (scope &&
+           entity_table[scope].kind == entity::Kind::namespace_entity &&
            entity_table[scope].inline_)
         scope = entity_table[scope].enclosing;
     if (!std_namespace(scope))
@@ -5384,7 +5385,7 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
     if (semantics[callee].kind == semantic_kind::comma &&
         semantics[semantics[callee].b].kind == semantic_kind::entity &&
         entity_table[semantics[semantics[callee].b].entity_a()].kind ==
-            entity_kind::function) {
+            entity::Kind::function) {
         uint32_t object_expression = semantics[callee].a;
         constness c;
         if (semantics[object_expression].category == value_category::prvalue) {
@@ -5410,7 +5411,7 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
                              semantics[of].kind == semantic_kind::entity &&
                              semantics[of].a &&
                              entity_table[semantics[of].entity_a()].kind ==
-                                 entity_kind::variable &&
+                                 entity::Kind::variable &&
                              !entity_table[semantics[of].entity_a()].name;
         if (c != constness::constant &&
             !(c == constness::unknown && implicit_this))
@@ -5432,7 +5433,7 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
         /* (an immediate function's: [expr.prim.id]/3 on the &C::f it
            came from is not analysed, which clang rejects there
            [impl.clang]) */
-        if (entity_table[called].kind != entity_kind::function ||
+        if (entity_table[called].kind != entity::Kind::function ||
             entity_table[called].immediate)
             return CONST_UNKNOWN;
         self_node = semantics[callee].a;
@@ -5462,7 +5463,7 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
             p.first >= state.objects.size())
             return CONST_UNKNOWN;
         called = state.objects[p.first].entity;
-        if (!called || entity_table[called].kind != entity_kind::function)
+        if (!called || entity_table[called].kind != entity::Kind::function)
             return CONST_UNKNOWN;
     }
     /* [meta.const.eval]/1: true within a manifestly constant-evaluated
@@ -5669,7 +5670,7 @@ void semantic_analysis::analyse_postponed_body(entity_index f)
        (Highway's using LargerD = CappedTag<LargerT, MaxUnitLanes()>) */
     entity_index of = entity_table[f].enclosing;
     bool on_demand = !entity_table[f].nonstatic_member &&
-                     entity_table[of].kind == entity_kind::class_type &&
+                     entity_table[of].kind == entity::Kind::class_type &&
                      entity_table[of].instantiation;
     for (entity_index d = defining_class; d && !on_demand;
          d = entity_table[d].enclosing)
@@ -5826,7 +5827,7 @@ constness semantic_analysis::evaluate_allocation_call(
 {
     handled = false;
     const entity &e = entity_table[called];
-    if (e.kind != entity_kind::function || e.enclosing || !e.operator_function)
+    if (e.kind != entity::Kind::function || e.enclosing || !e.operator_function)
         return constness::unknown;
     const allocation_function kind = e.details().allocation;
     if ((kind != allocation_function::new_ &&
@@ -6013,7 +6014,7 @@ constness semantic_analysis::evaluate_invocation(
     if (state.depth >= constexpr_invocation_limit)
         return CONST_UNKNOWN;
     const entity &e = entity_table[f];
-    if (e.kind != entity_kind::function)
+    if (e.kind != entity::Kind::function)
         return CONST_UNKNOWN;
     /* [expr.prim.lambda.closure]/4: a closure's function call operator
        (a generic lambda's specialization of it too) is a constexpr
@@ -6430,7 +6431,7 @@ bool semantic_analysis::ordering_values_evaluated(entity_index category,
         if (!found.entity || found.ambiguous)
             return false;
         const entity &e = entity_table[found.entity];
-        if (e.kind != entity_kind::variable || !e.constexpr_ || !e.definition)
+        if (e.kind != entity::Kind::variable || !e.constexpr_ || !e.definition)
             return false;
         constant_evaluation state;
         constant_evaluation::object o;
@@ -6805,7 +6806,7 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
                         pointee_record.fundamental == fundamental_type::void_;
     auto entity_object = [&](entity_index e, qualified_type &type) -> uint32_t {
         const entity &x = entity_table[e];
-        if (x.kind != entity_kind::variable || x.automatic ||
+        if (x.kind != entity::Kind::variable || x.automatic ||
             x.nonstatic_member || x.gnu_flags.has(GnuFlag::weak) ||
             x.c11_thread_local)
             return 0;
@@ -6862,7 +6863,7 @@ uint32_t semantic_analysis::pointer_tree(const constant_evaluation &state,
         /* [conv.func]/1: a function's address (a lambda's __invoke, which
            no expression of the initializer names) */
         const entity &named = entity_table[o.entity];
-        if (named.kind == entity_kind::function) {
+        if (named.kind == entity::Kind::function) {
             if (named.nonstatic_member ||
                 named.type.unqualified() != pointee.unqualified())
                 return 0;
@@ -7034,7 +7035,7 @@ uint32_t semantic_analysis::static_subobject_tree(
             o.value.kind != constant_value_kind::class_object)
             continue;
         const entity &x = entity_table[o.entity];
-        if (x.kind != entity_kind::variable || x.automatic ||
+        if (x.kind != entity::Kind::variable || x.automatic ||
             x.nonstatic_member || x.gnu_flags.has(GnuFlag::weak) ||
             x.c11_thread_local)
             continue;

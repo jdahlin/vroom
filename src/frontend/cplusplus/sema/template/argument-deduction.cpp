@@ -91,7 +91,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
     if (!depends_on_template_parameter(p))
         return p == a;
     if (pr.kind == type::Kind::dependent &&
-        entity_table[pr.entity].kind == entity_kind::dependent_member) {
+        entity_table[pr.entity].kind == entity::Kind::dependent_member) {
         /* [temp.deduct.type]/5.1: "The nested-name-specifier of a type that
            was specified using a qualified-id" is a non-deduced context;
            the argument's conversion is checked on the specialization.
@@ -108,7 +108,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
             return true;
         const struct type &ar = type_table[a.unqualified()];
         if (ar.kind != type::Kind::dependent || p.cv() != a.cv() ||
-            entity_table[ar.entity].kind != entity_kind::dependent_member ||
+            entity_table[ar.entity].kind != entity::Kind::dependent_member ||
             entity_table[ar.entity].name != entity_table[pr.entity].name)
             return false;
         return deduce_type(
@@ -119,14 +119,14 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
             deduced, set, exact);
     }
     if (pr.kind == type::Kind::dependent && exact &&
-        entity_table[pr.entity].kind == entity_kind::type_transformation) {
+        entity_table[pr.entity].kind == entity::Kind::type_transformation) {
         /* [temp.over.link]/6: two declarations' __add_pointer(T) are
            equivalent when their operands are, the template parameters
            renamed: the operands compared as the dependent member's
            qualifiers are */
         const struct type &ar = type_table[a.unqualified()];
         if (ar.kind == type::Kind::dependent &&
-            entity_table[ar.entity].kind == entity_kind::type_transformation &&
+            entity_table[ar.entity].kind == entity::Kind::type_transformation &&
             entity_table[ar.entity].name == entity_table[pr.entity].name &&
             p.cv() == a.cv() &&
             (entity_table[ar.entity].value >> 32) ==
@@ -229,7 +229,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                 for (uint32_t j = fixed; j < y.parameter_count; j++) {
                     entity_index pe =
                         template_parameter_entities[y.first_parameter + j];
-                    if (entity_table[pe].kind != entity_kind::typedef_name)
+                    if (entity_table[pe].kind != entity::Kind::typedef_name)
                         return false;
                 }
                 ttp_trailing_pack = true;
@@ -373,7 +373,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                 const struct type &xr = type_table[x.type.unqualified()];
                 if (!matching_declaration && xr.kind == type::Kind::dependent &&
                     entity_table[xr.entity].kind ==
-                        entity_kind::dependent_member &&
+                        entity::Kind::dependent_member &&
                     !depends_on_template_parameter(y.type))
                     continue;
                 if (!deduce_type(x.type, y.type, deduced, set, exact))
@@ -431,7 +431,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                subexpression references a template parameter" is a
                non-deduced context */
             if (entity_table[x.template_entity].kind ==
-                entity_kind::dependent_value) {
+                entity::Kind::dependent_value) {
                 /* [temp.over.link]/5: two declarations' expressions
                    naming parameters are equivalent when their structures
                    are (expression_structure): the same entity */
@@ -457,7 +457,7 @@ bool semantic_analysis::deduce_type(qualified_type p, qualified_type a,
                     y.template_entity &&
                     y.template_entity != x.template_entity &&
                     entity_table[y.template_entity].kind ==
-                        entity_kind::dependent_value &&
+                        entity::Kind::dependent_value &&
                     structured_dependent_value(x.template_entity) &&
                     structured_dependent_value(y.template_entity) &&
                     !same_dependent_structure(x.template_entity,
@@ -2132,7 +2132,7 @@ analysis_result semantic_analysis::deduce_from_overload_set(
             type_table[referred.unqualified()].kind ==
                 type::Kind::pointer_to_member &&
             entity_table[entity_table[f].enclosing].kind ==
-                entity_kind::class_type) {
+                entity::Kind::class_type) {
             parameter_type =
                 qualified_type::make(referred.unqualified(), cv_none);
             qualified_type pointee = entity_table[f].type;

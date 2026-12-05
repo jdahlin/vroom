@@ -328,7 +328,7 @@ bool semantic_analysis::calls_non_constexpr(uint32_t node) const
         if (semantics[callee].kind != semantic_kind::entity)
             return false;
         const entity &f = entity_table[semantics[callee].entity_a()];
-        return f.kind == entity_kind::function && !f.constexpr_ &&
+        return f.kind == entity::Kind::function && !f.constexpr_ &&
                !f.instantiation;
     }
     default:
@@ -418,8 +418,9 @@ analysis_result semantic_analysis::defaulted_equality(
        known to be non-constexpr) */
     entity_table[last_declared].constexpr_ = true;
     /* a member's first parameter entity is its object */
-    bool of_class = entity_table[last_declared].kind == entity_kind::function &&
-                    entity_table[last_declared].enclosing == compared;
+    bool of_class =
+        entity_table[last_declared].kind == entity::Kind::function &&
+        entity_table[last_declared].enclosing == compared;
     if (parameters.size() != 2u)
         return not_supported_because(
             current_declaration, "class.compare.default",
@@ -465,7 +466,7 @@ analysis_result semantic_analysis::defaulted_equality(
                         std_ns, tokens.pp.identifier(cname, strlen(cname)) + 1,
                         lookup_filter::types)
                         .entity;
-            if (!cat_e || entity_table[cat_e].kind != entity_kind::class_type)
+            if (!cat_e || entity_table[cat_e].kind != entity::Kind::class_type)
                 return not_supported_because(
                     current_declaration, "class.spaceship",
                     "deduced defaulted operator<=> without <compare>");

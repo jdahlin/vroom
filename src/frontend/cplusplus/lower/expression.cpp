@@ -85,7 +85,7 @@ uint32_t c_lowering::expression(uint32_t index)
         if (!s)
             return 0;
         cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_USED);
-        if (x.kind == entity_kind::function)
+        if (x.kind == entity::Kind::function)
             return make(cc::AST_NODE_VARIABLE, type(x.type, n.at), s, 0, 0, 0,
                         0);
         if (e == named_return && named_return)

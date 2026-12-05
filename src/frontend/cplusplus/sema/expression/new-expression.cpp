@@ -104,7 +104,7 @@ analysis_result semantic_analysis::allocation_functions(
                 n, "class.free",
                 "an ambiguous or unknown member allocation function name");
         if (found.entity) {
-            if (entity_table[found.entity].kind != entity_kind::function)
+            if (entity_table[found.entity].kind != entity::Kind::function)
                 return not_supported_because(
                     n, "class.free",
                     "a member allocation function name that is not a function");
@@ -143,7 +143,7 @@ analysis_result semantic_analysis::allocation_functions(
         return analysis_result::well_formed;
     }
     if (found.ambiguous || found.unknown || !found.entity ||
-        entity_table[found.entity].kind != entity_kind::function)
+        entity_table[found.entity].kind != entity::Kind::function)
         return not_supported_because(
             n, "basic.stc.dynamic",
             "no usable global allocation or deallocation function found");
@@ -447,7 +447,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
     entity_index c = 0;
     if (allocated.kind == type::Kind::class_type) {
         c = allocated.entity;
-        if (entity_table[c].kind != entity_kind::class_type)
+        if (entity_table[c].kind != entity::Kind::class_type)
             return not_supported_because(
                 n, "class.pre",
                 "a new of a class type whose entity is not a class");
@@ -835,7 +835,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
            performed."  /7: "If a program calls for the
            default-initialization of an object of a const-qualified type
            T, T shall be a const-default-constructible class type" */
-        if (c && entity_table[c].kind == entity_kind::class_type &&
+        if (c && entity_table[c].kind == entity::Kind::class_type &&
             default_constructor_deleted(c))
             return deleted_default_construction(n);
         if (c && entity_table[c].details().first_constructor) {
@@ -914,7 +914,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                 return not_supported_because(
                     n, "dcl.init",
                     "a value-initialized new of a class without a constructor");
-            } else if (c && entity_table[c].kind == entity_kind::class_type &&
+            } else if (c && entity_table[c].kind == entity::Kind::class_type &&
                        default_constructor_deleted(c)) {
                 /* /8.2: "the object is default-initialized" */
                 return deleted_default_construction(n);

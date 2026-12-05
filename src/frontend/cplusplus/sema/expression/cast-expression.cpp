@@ -462,8 +462,8 @@ analysis_result semantic_analysis::member_pointer_cast(SyntaxRef at,
     entity_index d = source.entity, b = target.entity;
     if (source.operand.unqualified() != target.operand.unqualified() ||
         source.operand.cv().without(target.operand.cv()) || d == b ||
-        entity_table[d].kind != entity_kind::class_type ||
-        entity_table[b].kind != entity_kind::class_type)
+        entity_table[d].kind != entity::Kind::class_type ||
+        entity_table[b].kind != entity::Kind::class_type)
         return not_supported_because(
             at, "expr.static.cast",
             "a member pointer cast that also changes the member type or cv");
@@ -735,7 +735,7 @@ analysis_result semantic_analysis::class_pointer_cast(SyntaxRef at,
        other: no cast is ruled out */
     const entity_index both[] = {fp.entity, tp.entity};
     for (entity_index c : both)
-        if (entity_table[c].kind != entity_kind::class_type) {
+        if (entity_table[c].kind != entity::Kind::class_type) {
             handled = true;
             return not_supported_because(
                 at, "expr.static.cast",

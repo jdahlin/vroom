@@ -126,25 +126,25 @@ namespace
 const char *template_name_names(const entity &e)
 {
     switch (e.kind) {
-    case entity_kind::template_entity:
+    case entity::Kind::template_entity:
         return "names a template of another kind than the use needs";
-    case entity_kind::template_specialization:
+    case entity::Kind::template_specialization:
         return "names a template specialization";
-    case entity_kind::class_type:
+    case entity::Kind::class_type:
         return "names a class that is not a template";
-    case entity_kind::function:
+    case entity::Kind::function:
         return "names a function";
-    case entity_kind::variable:
+    case entity::Kind::variable:
         return "names a variable";
-    case entity_kind::typedef_name:
+    case entity::Kind::typedef_name:
         return "names a typedef-name";
-    case entity_kind::enumeration:
+    case entity::Kind::enumeration:
         return "names an enumeration";
-    case entity_kind::enumerator:
+    case entity::Kind::enumerator:
         return "names an enumerator";
-    case entity_kind::namespace_entity:
+    case entity::Kind::namespace_entity:
         return "names a namespace";
-    case entity_kind::pack:
+    case entity::Kind::pack:
         return "names a pack";
     default:
         break;

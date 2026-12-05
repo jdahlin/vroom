@@ -483,12 +483,12 @@ void semantic_analysis::overload_set(entity_index e,
            after the class's own, and one of them with the signature of a
            function before it in the chain is hidden */
         const entity &x = entity_table[e];
-        if (x.kind == entity_kind::function &&
-            entity_table[x.enclosing].kind == entity_kind::class_type)
+        if (x.kind == entity::Kind::function &&
+            entity_table[x.enclosing].kind == entity::Kind::class_type)
             for (size_t i = first; i < out.size() && !seen; i++) {
                 const entity &y = entity_table[out[i]];
                 if (y.enclosing != x.enclosing &&
-                    y.kind == entity_kind::function && y.same_qualifiers(x) &&
+                    y.kind == entity::Kind::function && y.same_qualifiers(x) &&
                     y.conversion_function == x.conversion_function &&
                     same_parameters(type_table, y.type.unqualified(),
                                     x.type.unqualified()))
@@ -1166,7 +1166,7 @@ analysis_result semantic_analysis::best_viable_function(
             auto member = [&](size_t k) {
                 entity_index in =
                     entity_table[candidates[k].function].enclosing;
-                return entity_table[in].kind == entity_kind::class_type;
+                return entity_table[in].kind == entity::Kind::class_type;
             };
             member_against_free =
                 member(w) != member(i) &&

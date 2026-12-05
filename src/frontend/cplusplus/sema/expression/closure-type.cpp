@@ -51,7 +51,7 @@ analysis_result semantic_analysis::closure_class(entity_index c, SyntaxRef n,
     /* (a generic lambda's conversion function template is not
        declared) */
     entity_index call = entity_table[c].details().call_operator;
-    if (!has_capture && entity_table[call].kind == entity_kind::function)
+    if (!has_capture && entity_table[call].kind == entity::Kind::function)
         r = closure_conversion(c, call, n);
     if (r == analysis_result::well_formed)
         r = implicit_definitions(c, n);
@@ -92,7 +92,7 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
     uint32_t invoke_name =
         tokens.pp.identifier(invoke_spelling, sizeof invoke_spelling - 1) + 1;
     entity_index invoke =
-        entity_table.make(entity_kind::function, invoke_name, c);
+        entity_table.make(entity::Kind::function, invoke_name, c);
     entity_table[invoke].type = function_type;
     entity_table[invoke].inline_ = true;
     entity_table[invoke].defined = true;
@@ -105,7 +105,7 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
         language_feature::exception_specification_in_type);
     uint32_t conversion_name = conversion_function_name();
     entity_index conversion =
-        entity_table.make(entity_kind::function, conversion_name, c);
+        entity_table.make(entity::Kind::function, conversion_name, c);
     entity_table[conversion].type = qualified_type::make(
         type_table.function(pointer, {}, false, non_throwing), cv_none);
     entity_table[conversion].nonstatic_member = true;
@@ -129,7 +129,7 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
         qualified_type pat_type = entity_table[call_tmpl].type;
 
         entity_index inv_tmpl =
-            entity_table.make(entity_kind::template_entity, invoke_name, c);
+            entity_table.make(entity::Kind::template_entity, invoke_name, c);
         entity_table[inv_tmpl].type = pat_type;
         entity_table[inv_tmpl].template_record =
             entity_table[call_tmpl].template_record;
@@ -142,8 +142,8 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
 
         qualified_type pat_ptr =
             qualified_type::make(type_table.pointer_to(pat_type), cv_none);
-        entity_index conv_tmpl =
-            entity_table.make(entity_kind::template_entity, conversion_name, c);
+        entity_index conv_tmpl = entity_table.make(
+            entity::Kind::template_entity, conversion_name, c);
         entity_table[conv_tmpl].type = qualified_type::make(
             type_table.function(pat_ptr, {}, false, non_throwing), cv_none);
         entity_table[conv_tmpl].nonstatic_member = true;

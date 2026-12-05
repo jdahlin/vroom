@@ -12,7 +12,7 @@ void c_lowering::debug_scope(entity_index e, common::Buffer *out) const
 {
     entity_index around = analysis.entity_table[e].enclosing;
     while (around &&
-           analysis.entity_table[around].kind != entity_kind::namespace_entity)
+           analysis.entity_table[around].kind != entity::Kind::namespace_entity)
         around = analysis.entity_table[around].enclosing;
     if (!around)
         return;
@@ -35,7 +35,7 @@ void c_lowering::debug_class_name(entity_index e, common::Buffer *out)
 {
     const entity x = analysis.entity_table[e];
     if (x.enclosing &&
-        analysis.entity_table[x.enclosing].kind == entity_kind::class_type) {
+        analysis.entity_table[x.enclosing].kind == entity::Kind::class_type) {
         debug_class_name(x.enclosing, out);
         common::buffer_string_append(out, "::");
     }
@@ -147,7 +147,7 @@ void c_lowering::gather_enumerators()
     for (uint32_t i = static_cast<uint32_t>(analysis.entity_table.size());
          i-- > 1;) {
         const entity &y = analysis.entity_table[entity_index(i)];
-        if (y.kind != entity_kind::enumerator ||
+        if (y.kind != entity::Kind::enumerator ||
             record(y.type).kind != type::Kind::enumeration)
             continue;
         entity_index of = record(y.type).entity;

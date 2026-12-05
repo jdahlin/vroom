@@ -96,7 +96,7 @@ analysis_result semantic_analysis::pack_index_type(SyntaxRef n,
     lookup_result found =
         lookup_unqualified(tokens.identifier(name), lookup_filter::types);
     if (!found.entity ||
-        entity_table[found.entity].kind != entity_kind::typedef_name)
+        entity_table[found.entity].kind != entity::Kind::typedef_name)
         return not_supported_because(
             n, "ext.clang",
             "a pack-index-specifier whose element is not an analysed type");
@@ -120,7 +120,7 @@ analysis_result semantic_analysis::pack_index_expression(SyntaxRef n,
     lookup_result found =
         lookup_unqualified(tokens.identifier(n[0].token()), lookup_filter::any);
     if (found.entity &&
-        entity_table[found.entity].kind == entity_kind::typedef_name)
+        entity_table[found.entity].kind == entity::Kind::typedef_name)
         return not_supported_because(
             n, "expr.type.conv",
             "a pack-index-specifier as the type of a conversion");

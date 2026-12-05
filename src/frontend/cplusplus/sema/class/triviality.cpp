@@ -283,7 +283,7 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
        rvalue selects it; /14: it moves each subobject from an xvalue */
     bool user_move_assignment = x.defaulted_move_assignment;
     for (entity_index member : members_of(x)) {
-        if (entity_table[member].kind == entity_kind::function &&
+        if (entity_table[member].kind == entity::Kind::function &&
             !entity_table[member].implicit &&
             move_assignment_operator(member, c))
             user_move_assignment = true;

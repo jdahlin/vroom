@@ -206,7 +206,7 @@ bool semantic_analysis::default_initializer_pending(entity_index c) const
     if (!has)
         return false;
     for (entity_index e = x.enclosing;
-         e && entity_table[e].kind == entity_kind::class_type;
+         e && entity_table[e].kind == entity::Kind::class_type;
          e = entity_table[e].enclosing)
         if (!entity_table[e].details().size)
             return true;
@@ -265,7 +265,7 @@ analysis_result semantic_analysis::aggregate_paren_initialization(
         elements.append(base_index);
     for (entity_index e : members_of(x)) {
         const entity &m = entity_table[e];
-        if (m.kind != entity_kind::variable || !m.nonstatic_member ||
+        if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
         if (m.bit_field || !m.name)

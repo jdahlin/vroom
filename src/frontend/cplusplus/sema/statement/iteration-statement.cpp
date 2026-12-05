@@ -162,7 +162,7 @@ analysis_result semantic_analysis::range_call(SyntaxRef n, token_index at,
         bool ambiguous = false;
         entity_index c = type_table[range.type.unqualified()].entity;
         entity_index e = class_member_lookup(c, name, ambiguous);
-        if (ambiguous || entity_table[e].kind != entity_kind::function)
+        if (ambiguous || entity_table[e].kind != entity::Kind::function)
             /* a member template, a data member, a type */
             return not_supported_because(
                 n, "stmt.ranged",
@@ -455,7 +455,7 @@ analysis_result semantic_analysis::range_based_for(SyntaxRef n,
                range.end(), respectively;" */
             entity_index c = record.entity;
             require_complete(c);
-            if (entity_table[c].kind != entity_kind::class_type ||
+            if (entity_table[c].kind != entity::Kind::class_type ||
                 !entity_table[c].details().size)
                 return not_supported_because(
                     n, "stmt.ranged",

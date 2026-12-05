@@ -81,7 +81,7 @@ void semantic_analysis::declare_implicit_allocation_function(
     bool allocation = kind == allocation_function::new_ ||
                       kind == allocation_function::new_array;
     uint32_t name = allocation_function_name(kind);
-    entity_index e = entity_table.make(entity_kind::function, name, 0);
+    entity_index e = entity_table.make(entity::Kind::function, name, 0);
     entity &x = entity_table[e];
     /* [basic.stc.dynamic]/2: the deallocation functions are declared
        noexcept, part of their type since C++17 */
@@ -134,7 +134,7 @@ void semantic_analysis::implicit_aligned_allocation_functions()
     lookup_result found = lookup_in_namespace(
         std_, tokens.pp.identifier("align_val_t", 11) + 1, lookup_filter::any);
     if (found.ambiguous || !found.entity ||
-        entity_table[found.entity].kind != entity_kind::enumeration)
+        entity_table[found.entity].kind != entity::Kind::enumeration)
         return;
     aligned_allocation_declared = true;
     qualified_type align = qualified_type::make(
@@ -201,7 +201,7 @@ entity_index semantic_analysis::allocation_builtin(uint32_t name)
     /* a name a global allocation function template holds (LLVM's
        operator new(size_t, BumpPtrAllocatorImpl<...> &)): its functions,
        the replaceable ones among them, are template_name_functions' */
-    if (found && entity_table[found].kind == entity_kind::none &&
+    if (found && entity_table[found].kind == entity::Kind::none &&
         entity_table[found].held_by_template) {
         owned_array<entity_index> functions;
         inline_set_functions(found, functions);
@@ -264,7 +264,7 @@ semantic_analysis::allocation_function_declaration(SyntaxRef n, entity_index f)
     if (allocation)
         subclause = "basic.stc.dynamic.allocation";
     bool member = x.enclosing &&
-                  entity_table[x.enclosing].kind == entity_kind::class_type;
+                  entity_table[x.enclosing].kind == entity::Kind::class_type;
     if (member) {
         x.nonstatic_member = false;
         x.member_cv = cv_none;
@@ -406,7 +406,7 @@ bool semantic_analysis::destroying_delete_tag(qualified_type t) const
 bool semantic_analysis::reserved_placement(entity_index f) const
 {
     const entity &x = entity_table[f];
-    if (x.enclosing || x.kind != entity_kind::function)
+    if (x.enclosing || x.kind != entity::Kind::function)
         return false;
     const struct type &function = type_table[x.type.unqualified()];
     if (function.parameter_count != 2)

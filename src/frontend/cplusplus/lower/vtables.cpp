@@ -27,7 +27,7 @@ bool c_lowering::tables_elsewhere(entity_index k) const
     if (class_internal(k))
         return false;
     for (entity_index e = k;
-         e && analysis.entity_table[e].kind == entity_kind::class_type;
+         e && analysis.entity_table[e].kind == entity::Kind::class_type;
          e = analysis.entity_table[e].enclosing) {
         instantiation_kind kind =
             analysis.entity_table[e].details().explicitly_instantiated;

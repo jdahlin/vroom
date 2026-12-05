@@ -21,7 +21,7 @@ namespace cplusplus
 bool itanium_mangler::anonymous_union_variable(entity_index e) const
 {
     const entity &x = analysis.entity_table[e];
-    if (x.kind != entity_kind::variable || x.name == 0)
+    if (x.kind != entity::Kind::variable || x.name == 0)
         return false;
     const struct type &t = analysis.type_table[x.type.unqualified()];
     return t.kind == type::Kind::class_type &&
@@ -31,10 +31,10 @@ bool itanium_mangler::anonymous_union_variable(entity_index e) const
 bool itanium_mangler::mangled_name(entity_index e)
 {
     const entity &x = analysis.entity_table[e];
-    if (x.kind == entity_kind::none)
+    if (x.kind == entity::Kind::none)
         return refuse("an entity the analysis no longer knows (its name "
                       "held by a declaration it did not analyse)");
-    if (x.kind != entity_kind::variable && x.kind != entity_kind::function)
+    if (x.kind != entity::Kind::variable && x.kind != entity::Kind::function)
         return refuse("an entity that is neither a function nor a variable");
     if (x.details().typeinfo_of)
         return typeinfo_name(x.details().typeinfo_of);
@@ -44,7 +44,8 @@ bool itanium_mangler::mangled_name(entity_index e)
        none) */
     /* (a structured binding declaration's variable e: its bindings'
        names, unqualified_name_without_tags) */
-    bool binding = x.kind == entity_kind::variable && x.details().binding_count;
+    bool binding =
+        x.kind == entity::Kind::variable && x.details().binding_count;
     if (!x.name && x.special == special_member::none && !binding)
         return false;
     size_t length = 0;
@@ -54,12 +55,12 @@ bool itanium_mangler::mangled_name(entity_index e)
     /* an entity of the global namespace: a variable of another namespace
        is mangled, as is a function named main there */
     bool global = x.enclosing == 0;
-    bool is_main = x.kind == entity_kind::function && length == 4 &&
+    bool is_main = x.kind == entity::Kind::function && length == 4 &&
                    !memcmp(identifier, "main", 4);
     /* [impl.clang]: a variable of the global namespace with internal
        linkage is mangled all the same (_ZL1x), so that it cannot collide
        with an extern "C" name of the translation unit; GCC writes x */
-    bool internal_variable = x.kind == entity_kind::variable &&
+    bool internal_variable = x.kind == entity::Kind::variable &&
                              x.linkage_of_name == linkage::internal;
     if (x.unnamed_type_linkage)
         internal_variable = false;
@@ -72,10 +73,10 @@ bool itanium_mangler::mangled_name(entity_index e)
        namespace scopes refer to the same function": its symbol is its
        name in any namespace, and so a variable's */
     /* (a variable template's specialization is mangled, _Z2piIdE) */
-    bool specialization = x.kind == entity_kind::variable && x.instantiation;
+    bool specialization = x.kind == entity::Kind::variable && x.instantiation;
     if (x.c_language_linkage ||
         (global && !internal_variable && !anonymous_union && !specialization &&
-         !binding && (x.kind == entity_kind::variable || is_main))) {
+         !binding && (x.kind == entity::Kind::variable || is_main))) {
         enc.unmangled(identifier, length);
         return true;
     }
@@ -94,14 +95,15 @@ bool itanium_mangler::mangled_name(entity_index e)
 bool itanium_mangler::encoding(entity_index e)
 {
     const entity &x = analysis.entity_table[e];
-    if ((x.kind == entity_kind::function || x.kind == entity_kind::variable) &&
+    if ((x.kind == entity::Kind::function ||
+         x.kind == entity::Kind::variable) &&
         x.instantiation)
         return encoding_of_specialization(e);
     /* [impl.clang] a function whose symbol is not mangled (C language
        linkage, main; mangled_name), named in an <expr-primary>'s L _Z
        <encoding> E: its unqualified name alone, no function type, in any
        namespace ([dcl.link]/7) */
-    if (x.kind == entity_kind::function && x.name && !x.instantiation) {
+    if (x.kind == entity::Kind::function && x.name && !x.instantiation) {
         size_t length = 0;
         const char *identifier = spelling(x.name, &length);
         bool is_main =
@@ -111,7 +113,7 @@ bool itanium_mangler::encoding(entity_index e)
     }
     if (!name(e))
         return false;
-    if (x.kind == entity_kind::variable)
+    if (x.kind == entity::Kind::variable)
         return true;
     if (!enable_if_qualifier(e))
         return false;
@@ -119,8 +121,8 @@ bool itanium_mangler::encoding(entity_index e)
         return false;
     /* ([impl.clang] an explicit specialization of the member,
        template<> R C<A>::f(), declares no requires-clause: none) */
-    if (x.kind == entity_kind::function && x.first_declaration && x.enclosing &&
-        analysis.entity_table[x.enclosing].instantiation &&
+    if (x.kind == entity::Kind::function && x.first_declaration &&
+        x.enclosing && analysis.entity_table[x.enclosing].instantiation &&
         x.details().explicitly_instantiated !=
             instantiation_kind::specialization) {
         SyntaxRef declaration =
@@ -178,10 +180,10 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
         /* (a member function template's specialization, [temp.mem]: the
            nested-name's CV-qualifiers its own, as nested_name's) */
         const entity &x = table[e];
-        bool member = table[scope].kind == entity_kind::class_type &&
-                      (x.kind == entity_kind::function ||
-                       x.kind == entity_kind::variable);
-        if (table[scope].kind != entity_kind::namespace_entity && !member)
+        bool member = table[scope].kind == entity::Kind::class_type &&
+                      (x.kind == entity::Kind::function ||
+                       x.kind == entity::Kind::variable);
+        if (table[scope].kind != entity::Kind::namespace_entity && !member)
             return false;
         /* (a member of a local class: its function scope first, as
            name()'s) */
@@ -191,7 +193,8 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
         enc.write(terminal::N_nested_name);
         if (member && x.nonstatic_member)
             member_cv_ref_qualifiers(x);
-        else if (member && x.kind == entity_kind::function && x.explicit_object)
+        else if (member && x.kind == entity::Kind::function &&
+                 x.explicit_object)
             enc.write(terminal::H_explicit_object);
     }
     /* [abi:mangling-compression]: a template named before (a local type's
@@ -213,7 +216,7 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
     /* [impl.clang]: only a function template's specialization has the
        parameters' types ("Tn") before its arguments; a variable's has not */
     entity_index typed_parameters = pattern_of;
-    if (table[e].kind != entity_kind::function)
+    if (table[e].kind != entity::Kind::function)
         typed_parameters = 0;
     /* (the parameters' types name the template's parameters, which
        their expressions resolve through it) */
@@ -246,7 +249,7 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
     if (local)
         local_class_discriminator(local_class, local);
     /* a variable template's specialization: <data name> */
-    if (table[e].kind == entity_kind::variable)
+    if (table[e].kind == entity::Kind::variable)
         return true;
     if (!enable_if_qualifier(e))
         return false;
