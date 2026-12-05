@@ -241,6 +241,8 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
                            &x.access[static_cast<size_t>(i) * w], w);
         }
     }
+    /* forward in block order, backward in reverse: each pass meets most
+       blocks after their predecessors (successors) changed */
     do {
         changed = false;
         for (uint32_t b = 0; b < nb; b++)
@@ -248,15 +250,26 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
                 uint32_t s = x.succ[e];
 
                 if (slot_colour_or(&x.reach_in[static_cast<size_t>(s) * w],
-                                   &x.reach_out[static_cast<size_t>(b) * w], w))
+                                   &x.reach_out[static_cast<size_t>(b) * w],
+                                   w)) {
                     changed = true;
-                slot_colour_or(&x.reach_out[static_cast<size_t>(s) * w],
-                               &x.reach_in[static_cast<size_t>(s) * w], w);
+                    slot_colour_or(&x.reach_out[static_cast<size_t>(s) * w],
+                                   &x.reach_in[static_cast<size_t>(s) * w], w);
+                }
+            }
+    } while (changed);
+    do {
+        changed = false;
+        for (uint32_t b = nb; b-- > 0;)
+            for (uint32_t e = x.succ_off[b]; e < x.succ_off[b + 1]; e++) {
+                uint32_t s = x.succ[e];
+
                 if (slot_colour_or(&x.live_out[static_cast<size_t>(b) * w],
-                                   &x.live_in[static_cast<size_t>(s) * w], w))
+                                   &x.live_in[static_cast<size_t>(s) * w], w)) {
                     changed = true;
-                slot_colour_or(&x.live_in[static_cast<size_t>(b) * w],
-                               &x.live_out[static_cast<size_t>(b) * w], w);
+                    slot_colour_or(&x.live_in[static_cast<size_t>(b) * w],
+                                   &x.live_out[static_cast<size_t>(b) * w], w);
+                }
             }
     } while (changed);
 

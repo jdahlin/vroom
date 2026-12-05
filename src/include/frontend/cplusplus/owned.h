@@ -189,6 +189,40 @@ template <typename T, typename Index = size_t> class owned_array
         count = n;
         poison_room();
     }
+    /* n elements: the first ones kept, any new ones T{} (all of whose
+       bytes are zero).  A larger block comes from calloc, whose fresh
+       pages stay untouched (not resident) until an element is written */
+    void resize_zeroed(size_t n)
+    {
+        if (n <= count)
+            return;
+        if (n > capacity) {
+            size_t grown = 16;
+            if (capacity)
+                grown = capacity * 2;
+            if (grown < n)
+                grown = n;
+            T *p = static_cast<T *>(::calloc(grown, sizeof(T)));
+            if (!p)
+                common::out_of_memory();
+            unpoison_room();
+            if (count)
+                memcpy(static_cast<void *>(p),
+                       static_cast<const void *>(elements), count * sizeof(T));
+            ::free(elements);
+            elements = p;
+            capacity = grown;
+            unpoison(count, n);
+            count = n;
+            poison_room();
+            return;
+        }
+        unpoison(count, n);
+        memset(static_cast<void *>(elements + count), 0,
+               (n - count) * sizeof(T));
+        count = n;
+        poison_room();
+    }
     void clear()
     {
         count = 0;

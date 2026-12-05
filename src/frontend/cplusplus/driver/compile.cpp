@@ -220,7 +220,7 @@ static bool describe_location(void *context, uint32_t location,
     if (!location)
         return false;
     source_position p =
-        static_cast<token_stream *>(context)->files.position(location);
+        static_cast<source_files *>(context)->position(location);
     *name = p.file_name;
     *line = p.line;
     *column = p.column;
@@ -233,17 +233,15 @@ static void compile_dependency(void *context, const char *path, bool system)
     pp::dependency_note(static_cast<pp::Context *>(context), path, system);
 }
 
-/* phases 7 to 9: the parse, the analysis, and unless -fsyntax-only the
-   code; the developer outputs of the parse or of the analysis on out */
-static int compile_translation_unit(const cplusplus_compile_options *o,
-                                    pp::Context *p, const cc::Options *co,
-                                    const dump_request &request,
-                                    source_files &files, token_stream &tokens,
-                                    diagnostic_consumer &diagnostics,
-                                    const char *prefix, bool prefix_lazy,
-                                    bool prefix_early, common::Buffer *out)
+/* phases 7 to 9 up to the lowered C AST: the parse, the analysis, and
+   unless -fsyntax-only the lowering into *lowered (nothing there after an
+   error); the developer outputs of the parse or of the analysis on out */
+static int analyse_translation_unit(
+    const cplusplus_compile_options *o, pp::Context *p, const cc::Options *co,
+    const dump_request &request, token_stream &tokens,
+    diagnostic_consumer &diagnostics, const char *prefix, bool prefix_lazy,
+    bool prefix_early, common::Buffer *out, cc::Context *&lowered)
 {
-    (void)files;
     syntax_tree tree;
     declared_names names;
     parser parse(tokens, tree, names, diagnostics);
@@ -331,16 +329,17 @@ static int compile_translation_unit(const cplusplus_compile_options *o,
         cc::Context *c = cc::ast_builder_open(p, co);
         cc::ast_builder_psabi_reporter(c, report_psabi, &diagnostics);
         if (co->debug)
-            cc::ast_builder_location_describer(c, describe_location, &tokens);
+            cc::ast_builder_location_describer(c, describe_location,
+                                               &tokens.files);
         lowering_failure why;
         if (!lower_translation_unit(analysis, tokens, c, co->target, why, path,
                                     co->rtti != 0, co->inlines_hidden != 0,
                                     co->default_visibility)) {
             report_failure(o->errfd, tokens, why);
             status = 1;
-        } else if (cc::ast_builder_emit(c))
-            status = 1;
-        cc::ast_builder_close(c);
+            cc::ast_builder_close(c);
+        } else
+            lowered = c;
     }
     return status;
 }
@@ -531,13 +530,26 @@ static int compile(const cplusplus_compile_options *o, pp::Context *p,
     if (phase == dump_phase::preprocessing)
         dump_preprocessing(request, files, pp, diagnostics, out.get());
     else {
-        token_stream tokens(pp);
-        if (request.has(dump_output::parser_tokens))
-            dump_parser_tokens(request, files, tokens, diagnostics, out.get());
-        else
-            status = compile_translation_unit(o, p, co, request, files, tokens,
-                                              diagnostics, prefix, prefix_lazy,
-                                              prefix_early, out.get());
+        /* the code is made once the tokens, the parse and the analysis
+           are gone: the C AST holds all the code generator reads (-g's
+           locations are the source files'), and their memory need not
+           stay resident under its own */
+        cc::Context *lowered = nullptr;
+        {
+            token_stream tokens(pp);
+            if (request.has(dump_output::parser_tokens))
+                dump_parser_tokens(request, files, tokens, diagnostics,
+                                   out.get());
+            else
+                status = analyse_translation_unit(
+                    o, p, co, request, tokens, diagnostics, prefix, prefix_lazy,
+                    prefix_early, out.get(), lowered);
+        }
+        if (lowered) {
+            if (cc::ast_builder_emit(lowered))
+                status = 1;
+            cc::ast_builder_close(lowered);
+        }
     }
     for (const diagnostic_message &m : diagnostics.messages)
         diagnostics.render(m, messages.get());

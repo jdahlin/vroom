@@ -187,6 +187,7 @@ bool preprocessor::enter_main(const char *path)
     main_file = files.open(path);
     if (!main_file)
         return false;
+    main_file->main = true;
     struct stat st;
     if (stat_file(path, &st) == 0)
         entered_files.append({static_cast<uint64_t>(st.st_dev),

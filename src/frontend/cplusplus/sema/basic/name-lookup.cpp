@@ -265,7 +265,9 @@ bool semantic_analysis::declared_around(entity_index space, uint32_t name) const
 bool semantic_analysis::named_by_elaborated_specifier(uint32_t name,
                                                       token_index end) const
 {
-    for (token_index t{1}; t + 2 < end; t++) {
+    /* OPTIMIZATION: the tokens are scanned once, as far as asked */
+    for (token_index t = elaborated_scanned; t + 2 < end; t++) {
+        elaborated_scanned = t + 1;
         if (tokens[t].kind != token_kind::keyword)
             continue;
         standard_keyword key = syntax_parser.keyword_of(tokens[t]);
@@ -273,8 +275,7 @@ bool semantic_analysis::named_by_elaborated_specifier(uint32_t name,
             key != standard_keyword::struct_ && key != standard_keyword::union_)
             continue;
         token_index id = t + 1;
-        if (tokens[id].kind != token_kind::identifier ||
-            tokens.identifier(id) != name)
+        if (tokens[id].kind != token_kind::identifier)
             continue;
         token_index next = id + 1;
         if (tokens[next].kind != token_kind::operator_or_punctuator)
@@ -283,13 +284,20 @@ bool semantic_analysis::named_by_elaborated_specifier(uint32_t name,
         case preprocessing_op_or_punc::AMPERSAND:
         case preprocessing_op_or_punc::AMPERSAND_AMPERSAND:
         case preprocessing_op_or_punc::STAR:
-        case preprocessing_op_or_punc::RIGHT_PARENTHESIS:
-            return true;
+        case preprocessing_op_or_punc::RIGHT_PARENTHESIS: {
+            uint32_t at = tokens.identifier(id);
+            while (elaborated_first.size() <= at)
+                elaborated_first.append(0);
+            if (!elaborated_first[at])
+                elaborated_first[at] = t.index() + 1;
+            break;
+        }
         default:
             break;
         }
     }
-    return false;
+    return name < elaborated_first.size() && elaborated_first[name] &&
+           elaborated_first[name] + 2 < end.index() + 1;
 }
 
 void semantic_analysis::found_also(lookup_result &r, entity_index e,
@@ -439,7 +447,24 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
         if (substituted_alias.scope && s == substituted_alias.scope)
             from_alias = true;
         bool locus = from_alias && s == substituted_alias.owner;
-        if (entity_table[s].has_using_directive) {
+        /* OPTIMIZATION: the closure of the first scope with directives,
+           once per scope, horizon and number of directives */
+        bool closure_cached = false;
+        bool store_closure = false;
+        if (entity_table[s].has_using_directive && visible.empty()) {
+            DirectiveClosure &c = directive_closures[s.index() & 63];
+            if (c.scope == s && c.horizon == lookup_horizon &&
+                c.directives == using_directives.size()) {
+                for (uint32_t k = 0; k < c.count; k++)
+                    visible.append(
+                        {directive_closure_pool[c.first + 2 * k],
+                         directive_closure_pool[c.first + 2 * k + 1]});
+                closure_cached = true;
+            } else {
+                store_closure = true;
+            }
+        }
+        if (entity_table[s].has_using_directive && !closure_cached) {
             entity_index from = enclosing_namespace(s);
             /* the directives of s, and of each namespace they nominate
                (visible grows as they are added) */
@@ -478,6 +503,26 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
                             seen = true;
                     if (!seen)
                         visible.append(v);
+                }
+            }
+            if (store_closure) {
+                DirectiveClosure &closure_store =
+                    directive_closures[s.index() & 63];
+                if (directive_closure_pool.size() > (1u << 20)) {
+                    directive_closure_pool.resize(0);
+                    for (DirectiveClosure &c : directive_closures)
+                        c.directives = UINT32_MAX;
+                }
+                closure_store.scope = s;
+                closure_store.horizon = lookup_horizon;
+                closure_store.directives =
+                    static_cast<uint32_t>(using_directives.size());
+                closure_store.first =
+                    static_cast<uint32_t>(directive_closure_pool.size());
+                closure_store.count = static_cast<uint32_t>(visible.size());
+                for (const visible_namespace &v : visible) {
+                    directive_closure_pool.append(v.nominated);
+                    directive_closure_pool.append(v.appears_in);
                 }
             }
         }

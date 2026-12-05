@@ -31,12 +31,18 @@ namespace cplusplus
 
 uint32_t semantic_analysis::operator_name(preprocessing_op_or_punc op)
 {
+    size_t at = static_cast<size_t>(op);
+    while (operator_names.size() <= at)
+        operator_names.append(0);
+    if (operator_names[at])
+        return operator_names[at];
     const char *rest = preprocessing_op_or_punc_spelling(op);
     if (op == preprocessing_op_or_punc::LEFT_PARENTHESIS)
         rest = "()";
     else if (op == preprocessing_op_or_punc::LEFT_BRACKET)
         rest = "[]";
-    return operator_identifier(rest, strlen(rest));
+    operator_names[at] = operator_identifier(rest, strlen(rest));
+    return operator_names[at];
 }
 
 uint32_t semantic_analysis::operator_identifier(const char *rest,

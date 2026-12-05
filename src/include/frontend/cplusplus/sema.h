@@ -3017,6 +3017,12 @@ class semantic_analysis
        the warning (or nothing) */
     /* whether token at comes from a system header (# 1 "f" 3, -isystem) */
     bool in_system_header(token_index at) const;
+    /* whether the token is in the main source file (not a header) */
+    bool in_main_file(token_index at) const;
+    bool postpone_inline_definition(SyntaxRef n, entity_index f);
+    /* the next function_definition is a declaration of the translation
+       unit's own (declaration_by_kind) */
+    bool function_definition_postponable = false;
     analysis_result recoverable_extension_used(diagnostic_id id,
                                                token_index at);
     /* [intro.compliance]: a violation clang diagnoses and recovers from,
@@ -3544,6 +3550,11 @@ class semantic_analysis
     bool all_past_horizon(entity_index e) const;
     bool declared_around(entity_index space, uint32_t name) const;
     bool named_by_elaborated_specifier(uint32_t name, token_index end) const;
+    /* named_by_elaborated_specifier's index: per name, the first token
+       (plus one) of such a specifier, among the tokens before
+       elaborated_scanned */
+    mutable owned_array<uint32_t> elaborated_first;
+    mutable token_index elaborated_scanned{1};
     void found_also(lookup_result &r, entity_index e, entity_index in) const;
     /* [basic.lookup.argdep]: the functions named name in the namespaces
        associated with arguments of these types, added to found (each
@@ -3951,6 +3962,18 @@ class semantic_analysis
     owned_array<using_directive_record> using_directives;
     /* ... by their scope */
     mutable record_chains using_directives_by_scope;
+    /* lookup_unqualified's namespaces made visible by the directives of a
+       scope and those they nominate (nominated, appears_in pairs in
+       directive_closure_pool), when that scope is the first with
+       directives: by scope, lookup horizon and number of directives */
+    struct DirectiveClosure {
+        entity_index scope;
+        token_index horizon;
+        uint32_t directives = 0;
+        uint32_t first = 0, count = 0;
+    };
+    mutable DirectiveClosure directive_closures[64];
+    mutable owned_array<entity_index> directive_closure_pool;
     /* [basic.scope.namespace]/1, [namespace.def] */
     analysis_result namespace_definition(SyntaxRef n);
     /* [namespace.udir], [namespace.alias], [namespace.udecl] */
@@ -5277,6 +5300,9 @@ class semantic_analysis
     bool builtin_addressof_call(SyntaxRef n);
     bool builtin_shufflevector_call(SyntaxRef n);
     int vector_builtin_kind(uint32_t name);
+    int vector_builtin_kind_of(uint32_t name);
+    /* vector_builtin_kind's answers by name, plus one (0: not yet asked) */
+    owned_array<int8_t> vector_builtin_kinds;
 
   public:
     static const char *x86_generic_builtin(uint8_t kind);
@@ -7039,6 +7065,27 @@ class semantic_analysis
        function uses may be declared later in the class, where a complete-
        class context would find it */
     bool noexcept_names_later_member(SyntaxRef n);
+    /* whether an identifier token of member is name.  A member asked about
+       often has its identifiers kept as (node + 1) << 32 | name pairs
+       (name UINT32_MAX: the member is indexed), open addressing; how often
+       each member was asked, by node */
+    bool member_writes_name(SyntaxElement member, uint32_t name);
+    owned_array<uint64_t> member_name_pairs;
+    size_t member_name_pairs_used = 0;
+    owned_array<uint8_t> member_name_asks;
+    bool member_name_pair(uint64_t key, bool insert);
+    /* noexcept_names_later_member's count, per name, of the identifiers of
+       defining_members_first..end that are no use (names_template_or_scope)
+       there: made once per region */
+    struct MemberNameCounts {
+        token_index first, end;
+        owned_array<uint32_t> names;
+        owned_array<uint32_t> counts;
+        uint32_t used = 0;
+    };
+    MemberNameCounts member_name_counts;
+    uint32_t &member_name_count(uint32_t name);
+    uint32_t member_names_declaring(uint32_t name);
     bool names_template_or_scope(token_index t) const;
     /* [ext:gnu_attributes] the alignment aligned attributes after a
        class-specifier's closing brace ask of the class the
@@ -7321,6 +7368,8 @@ class semantic_analysis
            children are its decl-specifier-seq and declarator */
         SyntaxRef declarator = 0;
         uint32_t first_parameter = 0, parameter_count = 0;
+        /* the declaration's template parameters (index + 1, 0: none) when
+           the definition renamed them ([temp.local]/1) */
         uint32_t declarator_first_parameter = 0;
         /* a member template defined outside a class template whose
            template-head renames the class's parameters: the first of
@@ -8030,6 +8079,17 @@ class semantic_analysis
     };
     bool template_parameter_form(SyntaxRef parameter,
                                  template_parameter_parts &out) const;
+    bool template_parameter_form_of(SyntaxRef parameter,
+                                    template_parameter_parts &out) const;
+    /* template_parameter_form's answers by node (the syntax tree does not
+       change under a node): open addressing, node index plus one, 0 empty */
+    struct TemplateParameterForm {
+        uint32_t node = 0;
+        bool well_formed = false;
+        template_parameter_parts parts;
+    };
+    mutable owned_array<TemplateParameterForm> template_parameter_forms;
+    mutable uint32_t template_parameter_forms_used = 0;
     uint32_t parameter_position_named(token_index at, uint32_t first,
                                       uint32_t count) const;
     bool same_dependent_parameter_type(SyntaxRef a, SyntaxRef b, uint32_t first,
@@ -8115,6 +8175,13 @@ class semantic_analysis
         }
     };
     dependent_value_range dependent_values_like(uint64_t value, uint32_t name);
+    /* the same with the type too: Q<args>::member's thousands of Qs share
+       one value and name.  An entity's type changes after it is among
+       dependent_values only while its value is 0 (dependent_value_entity),
+       so this is for values other than 0 */
+    record_chains dependent_values_by_type;
+    dependent_value_range dependent_values_typed(uint64_t value, uint32_t name,
+                                                 qualified_type type);
     bool same_dependent_structure(entity_index e, entity_index f) const;
     bool structured_dependent_value(entity_index e);
     bool
@@ -8840,7 +8907,13 @@ class semantic_analysis
         uint32_t member_definition = 0;
         uint32_t instantiation = 0;
         bool implicit = false;
+        /* an inline function of namespace scope, defined (its whole
+           function-definition analysed again) once used */
+        bool free_function = false;
+        /* its parameters (postponed_parameters), from its declarator */
+        uint32_t first_parameter = 0, parameter_count = 0;
     };
+    owned_array<parameter_meaning> postponed_parameters;
     owned_array<postponed_body> postponed_bodies;
     /* postponed_bodies by the entity a use finds them by
        (postponed_body_key): analyse_postponed_body's candidates for a
@@ -10120,6 +10193,8 @@ class semantic_analysis
     /* the name of the operator function of op, as an identifier number
        (operator+ for both forms of +, [over.unary]/2) */
     uint32_t operator_name(preprocessing_op_or_punc op);
+    /* operator_name's identifiers by operator (0: not yet made) */
+    owned_array<uint32_t> operator_names;
     void name_operator_declarator(SyntaxElement d);
     void name_operator_function(OperatorFunctionId f);
     /* operator followed by the spelling rest, as an identifier number (no
@@ -10128,6 +10203,7 @@ class semantic_analysis
     /* [class.conv.fct]: the name every conversion function has here (its
        type tells them apart), and the conversion-type-id's type */
     uint32_t conversion_function_name() const;
+    mutable uint32_t conversion_function_identifier = 0;
     analysis_result conversion_type(SyntaxRef id, qualified_type &type);
     analysis_result implicit_conversion_function(SyntaxElement e,
                                                  expression_meaning &m);

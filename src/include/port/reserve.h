@@ -27,9 +27,8 @@
  * write(2) out of one go through vaddress_touch first.
  *
  * Elsewhere (macOS, which does not enforce RLIMIT_AS; wasm; the sanitizer
- * builds, whose shadow memory lies in that zone; VCC_LAZY_RESERVE=0, for a
- * debugger that stops at every SIGSEGV; VCC_VMREG_CHECK and _STATS) it is a
- * MAP_NORESERVE mmap.
+ * builds, whose shadow memory lies in that zone; VCC_VMREG_CHECK and _STATS)
+ * it is a MAP_NORESERVE mmap.
  * Under gdb: handle SIGSEGV nostop noprint pass.
  */
 #ifndef VCC_PORT_RESERVE_H

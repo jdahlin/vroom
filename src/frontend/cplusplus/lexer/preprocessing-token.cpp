@@ -121,6 +121,27 @@ static preprocessing_token_kind quoted_literal_kind(unsigned char quote)
     return preprocessing_token_kind::character_literal;
 }
 
+bool lexer::skip_rest_of_plain_line()
+{
+    if (options.retain_white_space || options.retain_comments)
+        return false;
+    const unsigned char *p = file.physical_characters;
+    uint32_t i = position;
+    for (; i < file.size; i++) {
+        unsigned char c = p[i];
+        if (c == '\n' || c == '\r')
+            break;
+        if (c == '\\' || (c == '/' && i + 1 < file.size && p[i + 1] == '*') ||
+            (c == '"' && i > 0 && p[i - 1] == 'R') ||
+            (c == '?' && i + 1 < file.size && p[i + 1] == '?'))
+            return false;
+    }
+    position = i;
+    previous_end = UINT32_MAX;
+    previous_identifier = false;
+    return true;
+}
+
 /*
  * [lex.pptoken]/3: "If the input stream has been parsed into preprocessing
  * tokens up to a given character: ..."  The three cases are in the order the

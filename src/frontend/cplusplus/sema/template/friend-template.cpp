@@ -599,7 +599,10 @@ bool semantic_analysis::constraint_names_enclosing_parameter(
         /* the primary template's record: its parameters' names */
         entity_index te =
             instantiations[instantiation_ref::from_number(i)].template_entity;
-        for (const function_template &t : function_templates) {
+        for (uint32_t r = template_record(te).number(); r;
+             r = templates_by_entity.after(r)) {
+            const function_template &t =
+                function_templates[template_ref::from_number(r)];
             if (t.entity != te || !t.is_class || t.primary)
                 continue;
             for (uint32_t q = 0; q < t.parameter_count; q++)
