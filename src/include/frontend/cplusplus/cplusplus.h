@@ -539,6 +539,11 @@ class lexer
     /* [lex.pptoken]/3.3: the same, but a header-name is formed where one
        can be (after #include or import, or in a has-include-expression) */
     preprocessing_token next_allowing_header_name();
+    /* in a skipped group ([cpp.cond]/14), after a line's first token:
+       moves to the line's new-line when nothing on the rest of the line
+       can continue past it (a splice, a block comment, a raw string
+       literal, a trigraph), and says whether it did */
+    bool skip_rest_of_plain_line();
     /* the spelling of a preprocessing token: its characters after phases 1
        and 2, reverted inside a raw string literal ([lex.pptoken]/3.1); with
        files set, the token's location is the translation unit's and its
