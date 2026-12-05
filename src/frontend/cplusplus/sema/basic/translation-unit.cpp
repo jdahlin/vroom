@@ -653,10 +653,14 @@ analysis_result semantic_analysis::declare(
                     entity_table[prior].kind == entity_kind::none &&
                     entity_table[prior].held_by_template &&
                     function_template_of(prior);
-        if (join)
-            for (const function_template &t : function_templates)
-                if (t.name == prior && t.unusable)
+        if (join) {
+            const record_chains &chains = held_templates();
+            for (uint32_t i = chains.first(prior); i; i = chains.after(i))
+                if (function_templates[template_ref::from_number(i)].name ==
+                        prior &&
+                    function_templates[template_ref::from_number(i)].unusable)
                     join = false;
+        }
         if (join)
             for (const template_name_function &x : template_name_functions)
                 /* (a function of this scope itself, declared before the
