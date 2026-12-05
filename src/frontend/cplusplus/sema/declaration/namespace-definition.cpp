@@ -216,9 +216,9 @@ analysis_result semantic_analysis::namespace_definition(SyntaxRef n)
                directly or indirectly within an unnamed namespace has
                internal linkage.  All other namespaces have external
                linkage." */
-            made.linkage_of_name = linkage::external;
+            made.linkage_of_name = entity::Linkage::external;
             if (within_unnamed_namespace(e))
-                made.linkage_of_name = linkage::internal;
+                made.linkage_of_name = entity::Linkage::internal;
             if (x.name)
                 entity_table.bind(scope, x.name, e);
             if (!x.name || x.inline_) {

@@ -181,7 +181,7 @@ entity_index semantic_analysis::declare_builtin(
     entity_table[e].type = qualified_type::make(
         type_table.function(result, parameters, variadic, non_throwing),
         cv_none);
-    entity_table[e].linkage_of_name = linkage::external;
+    entity_table[e].linkage_of_name = entity::Linkage::external;
     entity_table.give_c_linkage(e);
     entity_table[e].gnu_flags = flags;
     entity_table.bind(0, name, e);

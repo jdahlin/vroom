@@ -105,7 +105,7 @@ bool c_lowering::without_linkage(qualified_type t) const
             /* (an unnamed member class of a class with linkage has its
                class's, class_specifier) */
             return !x.name && !x.details().linkage_name &&
-                   x.linkage_of_name != linkage::external &&
+                   x.linkage_of_name != entity::Linkage::external &&
                    !visible_local_class(analysis.entity_table, r.entity);
         }
         case type::Kind::pointer:

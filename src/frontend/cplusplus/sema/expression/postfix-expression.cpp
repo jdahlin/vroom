@@ -290,7 +290,7 @@ entity_index semantic_analysis::typeid_object(qualified_type type,
     entity_table[e].type =
         qualified_type::make(entity_table[info].type.unqualified(), cv_const);
     entity_table[e].set(&entity_details::typeinfo_of, named);
-    entity_table[e].linkage_of_name = linkage::external;
+    entity_table[e].linkage_of_name = entity::Linkage::external;
     typeid_objects.append(e);
     return e;
 }

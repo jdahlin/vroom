@@ -25,7 +25,7 @@ void c_lowering::symbol_linkage(entity_index e, int &storage,
 {
     const entity &x = analysis.entity_table[e];
     storage = cc::AST_STORAGE_NONE;
-    if (x.linkage_of_name == linkage::internal &&
+    if (x.linkage_of_name == entity::Linkage::internal &&
         !analysis.specialization_visible(e))
         storage = cc::AST_STORAGE_STATIC;
     /* [impl.clang] clang gives an overloadable function a mangled
@@ -451,7 +451,7 @@ uint32_t c_lowering::parameter_object_symbol(entity_index e,
     int storage = cc::AST_STORAGE_NONE;
     uint32_t flags = cc::AST_SYMBOL_FLAG_GLOBAL | cc::AST_SYMBOL_FLAG_LINKONCE |
                      cc::AST_SYMBOL_FLAG_WEAK | cc::AST_SYMBOL_FLAG_COMDAT;
-    if (x.linkage_of_name == linkage::internal) {
+    if (x.linkage_of_name == entity::Linkage::internal) {
         storage = cc::AST_STORAGE_STATIC;
         flags = 0;
     }
@@ -716,7 +716,7 @@ void c_lowering::gnu_attributes(entity_index e, uint32_t s)
        an inline member at namespace scope is a definition clang emits
        whether used or not, internal in an unnamed namespace */
     if (x.kind == entity::Kind::variable &&
-        x.linkage_of_name == linkage::internal)
+        x.linkage_of_name == entity::Linkage::internal)
         for (entity_index member : analysis.weak_static_members)
             if (member == e)
                 cc::ast_builder_symbol_keep(c, s);

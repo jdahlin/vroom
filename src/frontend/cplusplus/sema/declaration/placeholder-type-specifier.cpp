@@ -837,7 +837,7 @@ analysis_result semantic_analysis::deduced_initialization(
         /* [abi:closure-types]: a closure type of an inline variable's
            initializer is named after the variable in every translation
            unit */
-    } else if (entity_table[e].linkage_of_name == linkage::external &&
+    } else if (entity_table[e].linkage_of_name == entity::Linkage::external &&
                (type_without_external_linkage(type) ||
                 unnamed_class_object(type))) {
         /* [impl.clang] a closure type unique to the translation unit: the
@@ -847,7 +847,7 @@ analysis_result semantic_analysis::deduced_initialization(
             return not_supported_because(
                 n, "basic.link",
                 "auto from a type without linkage in an external variable");
-        entity_table[e].linkage_of_name = linkage::internal;
+        entity_table[e].linkage_of_name = entity::Linkage::internal;
         entity_table[e].unnamed_type_linkage = true;
     }
     VTRY_SET(r, deduced_type_supported(n, type));

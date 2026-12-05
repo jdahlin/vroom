@@ -2256,7 +2256,7 @@ analysis_result semantic_analysis::declare_specialization(
         resolved_exceptions(exceptions, type, s.gnu_flags);
     entity_table[e].linkage_of_name = t.linkage_of_name;
     if (type_without_external_linkage(type, false, true))
-        entity_table[e].linkage_of_name = linkage::internal;
+        entity_table[e].linkage_of_name = entity::Linkage::internal;
     entity_table[e].inline_ = true;
     /* (vague linkage, [temp.inst]: inline in its own right only when
        the template is, [dcl.inline]) */
@@ -2336,7 +2336,7 @@ analysis_result semantic_analysis::declare_variable_specialization(
     entity_table[e].type = type;
     entity_table[e].linkage_of_name = t.linkage_of_name;
     if (s.static_ || type_without_external_linkage(type))
-        entity_table[e].linkage_of_name = linkage::internal;
+        entity_table[e].linkage_of_name = entity::Linkage::internal;
     /* ([temp.expl.spec]/12: an explicit specialization's as declared) */
     /* ([dcl.constexpr]/1: a static data member declared constexpr is
        inline) */

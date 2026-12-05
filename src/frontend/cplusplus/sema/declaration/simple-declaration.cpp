@@ -581,7 +581,7 @@ analysis_result semantic_analysis::defer_unsupported_body(SyntaxRef n,
     if (r != analysis_result::unsupported || unsupported.size() <= before)
         return r;
     const entity &x = entity_table[f];
-    if (x.linkage_of_name != linkage::internal && !x.inline_)
+    if (x.linkage_of_name != entity::Linkage::internal && !x.inline_)
         return r;
     if (!in_system_header(n.first_token()))
         return r;
@@ -2015,7 +2015,8 @@ analysis_result semantic_analysis::declare_with_initializer(
         (kind == entity::Kind::function || kind == entity::Kind::variable) &&
         !(kind == entity::Kind::function &&
           s.gnu_flags.has(GnuFlag::overloadable)) &&
-        entity_table[declared_entity].linkage_of_name != linkage::internal)
+        entity_table[declared_entity].linkage_of_name !=
+            entity::Linkage::internal)
         entity_table.give_c_linkage(declared_entity);
     if (r == analysis_result::well_formed && kind == entity::Kind::variable &&
         entity_table[declared_entity].defined)

@@ -48,7 +48,7 @@ bool visible_local_class(const entities &table, entity_index c)
         f = g;
     /* (a static inline function, or one of an unnamed namespace, is no
        other unit's) */
-    if (table[f].linkage_of_name == linkage::internal &&
+    if (table[f].linkage_of_name == entity::Linkage::internal &&
         !table[f].instantiation)
         return false;
     return table[f].inline_ || table[f].instantiation;

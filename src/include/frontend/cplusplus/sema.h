@@ -402,13 +402,6 @@ inline constexpr struct {
      preprocessing_op_or_punc::EXCLAMATION_EQUAL},
 };
 
-/* [basic.link]/2 */
-enum class linkage : uint8_t {
-    none,
-    internal,
-    external,
-};
-
 /* whether an evaluation is a constant expression ([expr.const]/11) with a
    value analysis knows, is not one, or analysis cannot tell */
 enum class constness : uint8_t { constant, not_constant, unknown };
@@ -973,6 +966,13 @@ class entity_details_pointer
 };
 
 struct entity {
+    /* [basic.link]/2 */
+    enum class Linkage : uint8_t {
+        none,
+        internal,
+        external,
+    };
+
     /* [special]: a member function a class's objects are made and ended by */
     enum class SpecialMember : uint8_t { none, constructor, destructor };
 
@@ -1089,7 +1089,7 @@ struct entity {
        plus one */
     template_ref template_record;
     Kind kind = Kind::none;
-    linkage linkage_of_name = linkage::none;
+    Linkage linkage_of_name = Linkage::none;
     /* [expr.const]/4: a variable usable in constant expressions: whether
        it is (constant, with its value as expression_meaning keeps one),
        is not, or analysis could not tell (unknown) */
@@ -9095,10 +9095,10 @@ class semantic_analysis
     /* the class template std::NAME, plus one (0: none declared) */
     analysis_result std_class_template(SyntaxRef n, const char *name,
                                        template_ref &template_index);
-    /* the variables binding_variable makes: linkage::none automatic,
+    /* the variables binding_variable makes: entity::Linkage::none automatic,
        else of static storage duration with this linkage (at namespace
        scope) */
-    linkage binding_storage = linkage::none;
+    entity::Linkage binding_storage = entity::Linkage::none;
     analysis_result jump_statement(JumpStatement n, uint32_t &built);
     analysis_result labeled_statement(LabeledStatement n, uint32_t &built);
     analysis_result case_value(SyntaxRef n, SyntaxElement value,

@@ -1954,7 +1954,7 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
         local_static =
             owner && !entity_table[owner].instantiation &&
             (!entity_table[owner].inline_ ||
-             entity_table[owner].linkage_of_name == linkage::internal);
+             entity_table[owner].linkage_of_name == entity::Linkage::internal);
     }
     /* [temp.inst]/4: the address names the member function of a class
        template specialization whose definition is not instantiated yet:

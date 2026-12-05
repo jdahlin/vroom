@@ -254,7 +254,7 @@ bool c_lowering::function_definition_or_drop(entity_index e)
           (GnuFlag::used | GnuFlag::constructor | GnuFlag::destructor)) &&
         analysis.explicitly_instantiated(e) != instantiation_kind::definition &&
         (x.inline_ || x.implicit || instantiated_member ||
-         (x.linkage_of_name == linkage::internal &&
+         (x.linkage_of_name == entity::Linkage::internal &&
           analysis.token_in_system_header(node(x.definition).at)));
     if (!droppable)
         return function_definition(e);

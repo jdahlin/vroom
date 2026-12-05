@@ -76,7 +76,7 @@ analysis_result semantic_analysis::binding_variable(SyntaxRef n,
 {
     v = entity_table.make(entity::Kind::variable, 0, current_scope);
     entity_table[v].defined = true;
-    entity_table[v].automatic = binding_storage == linkage::none;
+    entity_table[v].automatic = binding_storage == entity::Linkage::none;
     if (is_namespace(current_scope))
         entity_table[v].linkage_of_name = binding_storage;
     initialized_value value;
@@ -574,12 +574,13 @@ analysis_result semantic_analysis::structured_binding_declaration(
         return not_supported_because(
             declaration, "dcl.link",
             "a static or namespace-scope structured binding in C");
-    scoped_value<linkage> storage(binding_storage, linkage::none);
+    scoped_value<entity::Linkage> storage(binding_storage,
+                                          entity::Linkage::none);
     if (!automatic)
-        binding_storage = linkage::external;
+        binding_storage = entity::Linkage::external;
     if (!automatic &&
         (s.static_ || (s.type.cv() & (cv_const | cv_volatile)) == cv_const))
-        binding_storage = linkage::internal;
+        binding_storage = entity::Linkage::internal;
     /* [basic.scope.pdecl]/10: "The point of declaration of a structured
        binding is immediately after the identifier-list of the structured
        binding declaration." */

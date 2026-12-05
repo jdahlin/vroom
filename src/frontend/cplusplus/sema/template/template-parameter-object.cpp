@@ -258,10 +258,10 @@ entity_index semantic_analysis::template_parameter_object(qualified_type type,
     x.constexpr_ = true;
     x.defined = true;
     x.definition = node;
-    x.linkage_of_name = linkage::external;
+    x.linkage_of_name = entity::Linkage::external;
     if (type_without_external_linkage(type, true, true) ||
         names_internal_object(node))
-        x.linkage_of_name = linkage::internal;
+        x.linkage_of_name = entity::Linkage::internal;
     x.edit().template_parameter_object = true;
     parameter_objects.append(e);
     return e;
@@ -285,7 +285,7 @@ bool semantic_analysis::names_internal_object(uint32_t node) const
         x.kind != semantic_node::Kind::member_pointer)
         return false;
     entity_index named = entity_index_in(x.a);
-    return entity_table[named].linkage_of_name == linkage::internal ||
+    return entity_table[named].linkage_of_name == entity::Linkage::internal ||
            unit_local(named);
 }
 
