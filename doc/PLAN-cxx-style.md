@@ -194,7 +194,7 @@ CI containers, Windows, arm64 hosts, `vbench.py gate`.
 | struct spelling | enforced by `cxx-lint.py`'s `vcc-struct-spelling` (the rewrite rule's edits as findings; 0 on the migrated tree) |
 | C1 check | `.clang-tidy` (11 checks), `bench/cxx-lint.py`, `bench/cxx-lint-baseline.json` (7,761 findings) on main; in `ci/premerge.sh generic` |
 | C2 nullptr, named casts | done (what the casts leave: macros, pointer puns, `(void)x`) |
-| C3 typedefs / enum class | typedefs done; `enum class` not started |
+| C3 typedefs / enum class | typedefs done; `enum class` started (vir: Target, Carry, SymbolKind, BarrierKind, X87Op); `cppcoreguidelines-use-enum-class` in the lint: 276 left in 99 files, none may be added |
 | C4 conditional operator | done where it cannot reorder evaluation; the rest listed |
 | C5/C6 namespaces | `ld`, `driver`, `vccd`, `vir`, `obj`, `lex`, `as`, `pp`+`diag`, `utils`, `common`, `port`, `cc`; codegen and arch next |
 | C7 C idioms | started: 144 literal `#define` constants to `constexpr` (`defines.py`) |
@@ -211,7 +211,7 @@ Next, with what is known to be in the way:
   Leaving only `codegen/walk/` global was tried too: the walker calls
   the backends (`x64_call`, `virbuild_*`) through its own global
   prototypes, so their definitions cannot move without it.
-- `enum class` (C3): about 290 enums, no rule yet.
+- `enum class` (C3): 276 enums in 99 files (`bench/cxx-lint.py --report`); the lint keeps new ones out.
 
 Bugs in the tools found on this tree, each with what handles it:
 modernize-use-using's overlapping edits on `typedef struct X {...} X` and
