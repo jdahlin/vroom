@@ -254,7 +254,7 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
             result == analysis_result::well_formed &&
             !parts.condition.is(syntax_kind::condition) &&
             evaluate_value(m.node, v, false) == constness::constant &&
-            v.kind == constant_value_kind::integer) {
+            v.kind == constant_value::Kind::integer) {
             semantics[built].op = 1;
             semantics[built].value = v.integer != 0;
         }
@@ -289,7 +289,7 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
             condition_value = semantics[m.node].b;
         constant_value v;
         if (evaluate_value(condition_value, v, false) == constness::constant &&
-            v.kind == constant_value_kind::integer) {
+            v.kind == constant_value::Kind::integer) {
             expression_meaning value = m;
             value.node = condition_value;
             value.entity = 0;

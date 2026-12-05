@@ -1858,36 +1858,36 @@ struct declared_name {
 
 /* ---- values of constant expressions (constant-expression.cpp) ---- */
 
-/* [expr.const]/11: the value a constant expression's evaluation gives, as
-   the evaluator of the semantic tree (expression/constant-evaluation.cpp)
-   computes it.  Only integer and double are filled today; the other kinds
-   are the shapes [basic.types] objects have, which the evaluator answers
-   unsupported ([expr.const]) for until it models them. */
-enum class constant_value_kind : uint8_t {
-    none,
-    /* [basic.fundamental]/11, up to 128 bits */
-    integer,
-    /* [basic.fundamental]/12: float and double as binary64; long double
-       as binary128 (softfloat.h), not filled yet */
-    floating,
-    long_double,
-    /* [basic.compound]/3: a null pointer value, or an object's address
-       and an offset in it: designator is the entity, offset bytes */
-    pointer,
-    /* a glvalue: the object it designates, as pointer */
-    lvalue,
-    /* [dcl.array]: elements, [class.mem]: members, [class.union]: the
-       active member: values in constant_evaluation::elements */
-    array,
-    class_object,
-    union_object,
-    /* [basic.compound]/1.8: a pointer to a member: designator is the
-       member, 0 for the null member pointer value */
-    member_pointer,
-};
-
 struct constant_value {
-    constant_value_kind kind = constant_value_kind::none;
+    /* [expr.const]/11: the value a constant expression's evaluation gives, as
+       the evaluator of the semantic tree (expression/constant-evaluation.cpp)
+       computes it.  Only integer and double are filled today; the other kinds
+       are the shapes [basic.types] objects have, which the evaluator answers
+       unsupported ([expr.const]) for until it models them. */
+    enum class Kind : uint8_t {
+        none,
+        /* [basic.fundamental]/11, up to 128 bits */
+        integer,
+        /* [basic.fundamental]/12: float and double as binary64; long double
+           as binary128 (softfloat.h), not filled yet */
+        floating,
+        long_double,
+        /* [basic.compound]/3: a null pointer value, or an object's address
+           and an offset in it: designator is the entity, offset bytes */
+        pointer,
+        /* a glvalue: the object it designates, as pointer */
+        lvalue,
+        /* [dcl.array]: elements, [class.mem]: members, [class.union]: the
+           active member: values in constant_evaluation::elements */
+        array,
+        class_object,
+        union_object,
+        /* [basic.compound]/1.8: a pointer to a member: designator is the
+           member, 0 for the null member pointer value */
+        member_pointer,
+    };
+
+    Kind kind = Kind::none;
     unsigned __int128 integer = 0;
     double floating = 0;
     /* pointer and lvalue: the entity designated, 0 for a null pointer;

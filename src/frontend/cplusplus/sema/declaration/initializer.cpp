@@ -172,7 +172,7 @@ analysis_result semantic_analysis::narrowing(SyntaxRef at,
         constant_value v;
         constness k = evaluate_value(m.node, v);
         if (k == constness::constant &&
-            v.kind == constant_value_kind::integer &&
+            v.kind == constant_value::Kind::integer &&
             fundamental_type_width(b, f) <= 64) {
             m.evaluation = k;
             m.value = static_cast<uint64_t>(v.integer);

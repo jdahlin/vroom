@@ -1177,7 +1177,7 @@ semantic_analysis::align_result(SyntaxRef n, entity_index called,
                                      "of an alignment that is no integer");
     constant_value v;
     if (evaluate_value(nodes[1], v) == constness::constant) {
-        if (v.kind != constant_value_kind::integer || !v.integer ||
+        if (v.kind != constant_value::Kind::integer || !v.integer ||
             (v.integer & (v.integer - 1)))
             return not_supported_builtin(n, "ext.clang", called,
                                          "of a constant alignment that is no "
@@ -1334,7 +1334,7 @@ constness semantic_analysis::evaluate_stdc_bits(constant_evaluation &state,
         constness c = evaluate_node(state, items[i], x[i]);
         if (c != constness::constant)
             return c;
-        if (x[i].kind != constant_value_kind::integer)
+        if (x[i].kind != constant_value::Kind::integer)
             return constness::unknown;
     }
     fundamental_type f = fundamental_of(semantics[items[0]].type);
@@ -1358,7 +1358,7 @@ constness semantic_analysis::evaluate_stdc_bits(constant_evaluation &state,
                               r))
         return constness::unknown;
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     v.integer =
         integer_wrap(tokens.files.behavior, fundamental_of(call.type), r);
     return constness::constant;
@@ -1387,7 +1387,7 @@ constness semantic_analysis::evaluate_align(constant_evaluation &state,
         constness c = evaluate_node(state, items[i], x[i]);
         if (c != constness::constant)
             return c;
-        if (x[i].kind != constant_value_kind::integer)
+        if (x[i].kind != constant_value::Kind::integer)
             return constness::unknown;
     }
     unsigned width = fundamental_type_width(tokens.files.behavior, f);
@@ -1410,7 +1410,7 @@ constness semantic_analysis::evaluate_align(constant_evaluation &state,
                               r))
         return constness::unknown;
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     v.integer =
         integer_wrap(tokens.files.behavior, fundamental_of(call.type), r);
     return constness::constant;
@@ -1487,7 +1487,7 @@ analysis_result semantic_analysis::query_builtin_result(
     constant_value v;
     bool constant = false;
     VTRY(r, evaluate_constant(n, nodes[0], v, constant));
-    if (constant && v.kind == constant_value_kind::integer) {
+    if (constant && v.kind == constant_value::Kind::integer) {
         bool free = false;
         if (!lock_free_decided(v.integer, free))
             return not_supported_builtin(
@@ -1518,11 +1518,11 @@ constness semantic_analysis::evaluate_floating_builtin(
             evaluate_node(state, semantics.items(call.first)[0], argument);
         if (r != constness::constant)
             return r;
-        if (argument.kind != constant_value_kind::floating)
+        if (argument.kind != constant_value::Kind::floating)
             return constness::unknown;
         uint64_t bits = floating_kept(argument.floating);
         v = constant_value();
-        v.kind = constant_value_kind::integer;
+        v.kind = constant_value::Kind::integer;
         if (kind == floating_builtin::is_signaling)
             v.integer = floating_is_signaling_nan(bits);
         else if (bits == UINT64_C(0x7ff0000000000000))
@@ -1557,7 +1557,7 @@ constness semantic_analysis::evaluate_floating_builtin(
         number = floating_value(common::softfloat_nan_storage(bits, 52, 11));
     }
     v = constant_value();
-    v.kind = constant_value_kind::floating;
+    v.kind = constant_value::Kind::floating;
     v.floating = number;
     return constness::constant;
 }
@@ -1584,23 +1584,23 @@ constness semantic_analysis::evaluate_query_builtin(constant_evaluation &state,
     if (which == 1 && c == constness::not_constant && !state.potential &&
         evaluation_read_inactive_member()) {
         v = constant_value();
-        v.kind = constant_value_kind::integer;
+        v.kind = constant_value::Kind::integer;
         v.integer = 0;
         return constness::constant;
     }
     if (c != constness::constant)
         return constness::unknown;
     if (which == 1) {
-        if (x.kind != constant_value_kind::integer &&
-            x.kind != constant_value_kind::floating)
+        if (x.kind != constant_value::Kind::integer &&
+            x.kind != constant_value::Kind::floating)
             return constness::unknown;
         v = constant_value();
-        v.kind = constant_value_kind::integer;
+        v.kind = constant_value::Kind::integer;
         v.integer = 1;
         return constness::constant;
     }
     bool free = false;
-    if (x.kind != constant_value_kind::integer ||
+    if (x.kind != constant_value::Kind::integer ||
         !lock_free_decided(x.integer, free))
         return constness::unknown;
     /* clang folds __c11_atomic_is_lock_free of the sizes that are */
@@ -1613,20 +1613,20 @@ constness semantic_analysis::evaluate_query_builtin(constant_evaluation &state,
         const semantic_node &pointer = semantics[items[1]];
         if (pointer.kind == semantic_node::Kind::constant &&
             fundamental_of(pointer.type) == fundamental_type::std_nullptr_t) {
-            p.kind = constant_value_kind::pointer;
+            p.kind = constant_value::Kind::pointer;
             c = constness::constant;
         } else {
             c = evaluate_node(state, items[1], p);
         }
         bool null =
-            (p.kind == constant_value_kind::integer && p.integer == 0) ||
-            (p.kind == constant_value_kind::pointer && !p.designator &&
+            (p.kind == constant_value::Kind::integer && p.integer == 0) ||
+            (p.kind == constant_value::Kind::pointer && !p.designator &&
              p.offset == 0);
         if (c != constness::constant || !null)
             return constness::unknown;
     }
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     v.integer = free;
     return constness::constant;
 }
@@ -1707,7 +1707,7 @@ constness semantic_analysis::evaluate_bit_count(constant_evaluation &state,
     checked_span<const uint32_t> items = semantics.items(call.first);
     constant_value x;
     constness c = evaluate_node(state, items[0], x);
-    if (c == constness::constant && x.kind != constant_value_kind::integer)
+    if (c == constness::constant && x.kind != constant_value::Kind::integer)
         return constness::unknown;
     if (c != constness::constant)
         return c;
@@ -1718,7 +1718,7 @@ constness semantic_analysis::evaluate_bit_count(constant_evaluation &state,
        fallback */
     if (bits == 0 && which == 5) {
         v = constant_value();
-        v.kind = constant_value_kind::integer;
+        v.kind = constant_value::Kind::integer;
         v.integer = width;
         return constness::constant;
     }
@@ -1736,7 +1736,7 @@ constness semantic_analysis::evaluate_bit_count(constant_evaluation &state,
     if (!vfold_integer(operation, bits, width, &count))
         return constness::not_constant;
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     v.integer = count;
     return constness::constant;
 }
@@ -1751,7 +1751,7 @@ constness semantic_analysis::evaluate_bswap(constant_evaluation &state,
     constness c = evaluate_node(state, semantics.items(call.first)[0], x);
     if (c != constness::constant)
         return c;
-    if (x.kind != constant_value_kind::integer)
+    if (x.kind != constant_value::Kind::integer)
         return constness::unknown;
     fundamental_type f = fundamental_of(call.type);
     unsigned width = fundamental_type_width(tokens.files.behavior, f);
@@ -1763,7 +1763,7 @@ constness semantic_analysis::evaluate_bswap(constant_evaluation &state,
         bits >>= 8;
     }
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     v.integer = integer_wrap(tokens.files.behavior, f, swapped);
     return constness::constant;
 }
