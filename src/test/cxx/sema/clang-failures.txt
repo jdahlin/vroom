@@ -530,7 +530,6 @@ verdict CXX/temp/temp.spec/temp.explicit/p2.cpp -pedantic -std=c++98 -Wc++11-com
 verdict CXX/temp/temp.spec/temp.explicit/p3.cpp -std=gnu++17 -Wc++11-compat: ill-formed for us, accepted by clang: line 6 (1 declarations)
 verdict CXX/temp/temp.spec/temp.explicit/p4.cpp -std=c++11: ill-formed for us, accepted by clang: line 27 (1 declarations)
 verdict CXX/temp/temp.spec/temp.explicit/p4.cpp -std=c++98: ill-formed for us, accepted by clang: line 27 (1 declarations)
-verdict CXX/temp/temp.spec/temp.inst/p1.cpp -std=c++11: ill-formed for us, accepted by clang: line 16 (1 declarations)
 verdict CXX/temp/temp.spec/temp.inst/p11.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 12 (1 declarations)
 verdict SemaCXX/MicrosoftCompatibility.cpp -std=c++11 -Wmicrosoft -fms-compatibility: ill-formed for us, accepted by clang: line 288 (2 declarations)
 verdict SemaCXX/MicrosoftCompatibility.cpp -std=c++17 -Wmicrosoft -fms-compatibility: ill-formed for us, accepted by clang: line 288 (2 declarations)

@@ -1291,7 +1291,7 @@ semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
             /* [class.qual], [expr.prim.id.qual]/1: an enumeration's
                scope, its enumerators' names */
             if (st.kind == type_kind::enumeration) {
-                define_member_enumeration(st.entity);
+                VTRY(defined, define_member_enumeration(st.entity));
                 scope.entity = st.entity;
                 scope.global = false;
                 qualified = true;
@@ -1502,7 +1502,7 @@ semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
                                        "friends of the class in which it is "
                                        "declared",
                                        "class.access");
-        define_member_enumeration(e);
+        VTRY(defined, define_member_enumeration(e));
         scope.entity = e;
         scope.global = false;
         qualified = true;

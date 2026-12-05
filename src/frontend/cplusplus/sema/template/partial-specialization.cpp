@@ -429,21 +429,6 @@ bool semantic_analysis::member_enumeration_specialization(
     if (!member || entity_table[member].kind != entity_kind::enumeration)
         return false;
     if (entity_table[member].defined) {
-        /* [temp.inst]/3: a scoped member enumeration defined in its class
-           template's body is instantiated where it is used, not with the
-           class (analysis defines it with the class: whether a use came
-           first is not known) */
-        /* (one defined out of the class redeclares the one the class
-           declared: two declarations) */
-        const entity &e = entity_table[member];
-        if (as_enumeration(member)->scoped() &&
-            e.first_declaration == e.last_declaration) {
-            result = not_supported_because(
-                n, "temp.inst",
-                "an explicit specialization of a scoped member enumeration "
-                "its class template defines in the class");
-            return true;
-        }
         result = ill_formed_at_token(
             id,
             "an explicit specialization shall be declared before the first "

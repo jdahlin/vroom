@@ -8216,14 +8216,36 @@ class semantic_analysis
                                uint32_t words) const;
     void grow_argument_scopes();
     bool explicitly_specialized_class(entity_index c) const;
+    /* whether c is a class template's implicit instantiation (not an
+       explicit specialization) */
+    bool implicitly_instantiated_class(entity_index c) const;
     /* [temp.expl.spec]/17: a member class of a specialization */
     bool member_enumeration_specialization(SyntaxRef n, SyntaxRef specifier,
                                            analysis_result &result);
-    void define_member_enumeration(entity_index e);
+    analysis_result define_member_enumeration(entity_index e);
     void complete_static_member_array(entity_index e);
     /* the member enumerations of implicit specializations that an explicit
        specialization defined ([temp.expl.spec]/1.7) */
     owned_array<entity_index> explicitly_specialized_enumerations;
+    /* [temp.inst]/3: "The implicit instantiation of a class template
+       specialization causes ... the implicit instantiation of the
+       definitions of unscoped member enumerations": a scoped one defined in
+       the class has its enum-head with the class (complete: its underlying
+       type is fixed) and its enumerator-list where its scope is named
+       (define_member_enumeration), as the class instantiation saw it */
+    struct DeferredMemberEnum {
+        entity_index enumeration{}, scope{}, defining_class{};
+        SyntaxRef specifier{}, declaration{};
+        uint32_t class_instantiating = 0;
+        Access access = Access::public_;
+        /* analysed: its verdict, which each use takes ([temp.inst]/1: an
+           instantiation ill-formed for these arguments) */
+        bool done = false;
+        analysis_result outcome = analysis_result::well_formed;
+    };
+    owned_array<DeferredMemberEnum> deferred_member_enums;
+    /* the enumerator-list of such a definition is analysed now */
+    bool defining_deferred_enum = false;
     bool member_class_specialization(SyntaxRef n, SyntaxRef specifier,
                                      analysis_result &result);
     /* [temp.class.spec], [temp.expl.spec]: a class template's partial

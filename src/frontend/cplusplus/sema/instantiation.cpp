@@ -1516,15 +1516,58 @@ semantic_analysis::member_definition_name(const template_member_definition &o)
 /* [temp.inst]/3: a scoped member enumeration of a class template's
    specialization, e, whose definition waits: defined where its scope is
    named (E::x) */
-void semantic_analysis::define_member_enumeration(entity_index e)
+bool semantic_analysis::implicitly_instantiated_class(entity_index c) const
 {
-    if (!e || entity_table[e].kind != entity_kind::enumeration ||
-        entity_table[e].defined)
-        return;
+    uint32_t record = entity_table[c].instantiation.number();
+    return record &&
+           instantiations[instantiation_ref::from_number(record)]
+                   .specialization == c &&
+           !explicitly_specialized_class(c);
+}
+
+analysis_result semantic_analysis::define_member_enumeration(entity_index e)
+{
+    if (!e || entity_table[e].kind != entity_kind::enumeration)
+        return analysis_result::well_formed;
+    /* (one whose deferred definition was analysed: its verdict) */
+    for (const DeferredMemberEnum &done : deferred_member_enums)
+        if (done.enumeration == e && done.done)
+            return done.outcome;
+    if (entity_table[e].defined)
+        return analysis_result::well_formed;
+    /* a scoped one its class instantiation declared only: its
+       enumerator-list as there, unless explicitly specialized since
+       ([temp.expl.spec]/1.7) */
+    for (size_t i = 0; i < deferred_member_enums.size(); i++) {
+        if (deferred_member_enums[i].enumeration != e)
+            continue;
+        DeferredMemberEnum d = deferred_member_enums[i];
+        deferred_member_enums[i].done = true;
+        for (entity_index specialized : explicitly_specialized_enumerations)
+            if (specialized == e)
+                return analysis_result::well_formed;
+        instantiation_context context;
+        enter_instantiation(context, d.scope, d.declaration);
+        defining_class = d.defining_class;
+        declaration_access = d.access;
+        scoped_value<uint32_t> record(class_instantiating,
+                                      d.class_instantiating);
+        scoped_value<bool> now(defining_deferred_enum, true);
+        type_index type{};
+        analysis_result r = enum_specifier(d.specifier, type);
+        leave_instantiation(context);
+        /* (by index: the analysis may have deferred more) */
+        deferred_member_enums[i].outcome = r;
+        /* [impl.clang] the error is the template's declaration's, as a
+           member function body's */
+        if (r == analysis_result::ill_formed)
+            use_ill_formed(d.specifier);
+        return r;
+    }
     entity_index c = entity_table[e].enclosing;
     if (!c || entity_table[c].kind != entity_kind::class_type ||
         !entity_table[c].instantiation)
-        return;
+        return analysis_result::well_formed;
     size_t count = postponed_bodies.size();
     for (size_t i = 0; i < count; i++) {
         const postponed_body b = postponed_bodies[i];
@@ -1542,8 +1585,9 @@ void semantic_analysis::define_member_enumeration(entity_index e)
         /* the outcome is kept on the member and its refusals */
         (void)define_template_member(b.member_definition - 1, b.instantiation,
                                      true);
-        return;
+        return analysis_result::well_formed;
     }
+    return analysis_result::well_formed;
 }
 
 /* [temp.inst]/4: the definition of a static data member of a class

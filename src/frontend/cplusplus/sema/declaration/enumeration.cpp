@@ -507,7 +507,7 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n,
     auto enumeration = as_enumeration(t.entity).value();
     /* [temp.inst]/3: a scoped member enumeration of a specialization,
        defined where its enumerators are named */
-    define_member_enumeration(enumeration.as_scope());
+    VTRY(defined, define_member_enumeration(enumeration.as_scope()));
     /* [enum.udecl]/1 (C++20 as amended): "the type shall have a reachable
        enum-specifier": an enumeration declared only opaquely is not
        (clang's "is incomplete") */

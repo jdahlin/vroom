@@ -336,6 +336,21 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
     enumeration.declare(scoped, is_fixed, fixed);
     if (opaque)
         return analysis_result::well_formed;
+    /* [temp.inst]/3: a scoped member enumeration of a class template's
+       implicit instantiation is defined where it is needed */
+    if (scoped && !redeclared && !defining_deferred_enum && defining_class &&
+        scope == defining_class && implicitly_instantiated_class(scope)) {
+        DeferredMemberEnum d;
+        d.enumeration = enumeration.as_scope();
+        d.scope = current_scope;
+        d.defining_class = defining_class;
+        d.specifier = n;
+        d.declaration = current_declaration;
+        d.class_instantiating = class_instantiating;
+        d.access = declaration_access;
+        deferred_member_enums.append(d);
+        return analysis_result::well_formed;
+    }
 
     owned_array<EnumeratorIndex> enumerators_declared;
     /* [dcl.enum]/5: "Following the closing brace of an enum-specifier, each
