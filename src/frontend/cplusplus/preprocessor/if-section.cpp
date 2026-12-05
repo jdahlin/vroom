@@ -972,8 +972,14 @@ void preprocessor::skip_group()
         }
         if (t.kind == preprocessing_token_kind::end_of_file)
             return; /* leave_file reports the if-section unterminated */
-        if (!at_directive(t))
+        if (!at_directive(t)) {
+            /* OPTIMIZATION: the rest of the line is not lexed when it
+               cannot hide the new-line */
+            inclusion &in = inclusions.back();
+            if (!in.has_lookahead)
+                in.file->lex.skip_rest_of_plain_line();
             continue;
+        }
         directive_end = t.location + t.extent;
         preprocessing_token name;
         {
