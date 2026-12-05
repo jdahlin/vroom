@@ -7047,6 +7047,18 @@ class semantic_analysis
        function uses may be declared later in the class, where a complete-
        class context would find it */
     bool noexcept_names_later_member(SyntaxRef n);
+    /* noexcept_names_later_member's count, per name, of the identifiers of
+       defining_members_first..end that are no use (names_template_or_scope)
+       there: made once per region */
+    struct MemberNameCounts {
+        token_index first, end;
+        owned_array<uint32_t> names;
+        owned_array<uint32_t> counts;
+        uint32_t used = 0;
+    };
+    MemberNameCounts member_name_counts;
+    uint32_t &member_name_count(uint32_t name);
+    uint32_t member_names_declaring(uint32_t name);
     bool names_template_or_scope(token_index t) const;
     /* [ext:gnu_attributes] the alignment aligned attributes after a
        class-specifier's closing brace ask of the class the
