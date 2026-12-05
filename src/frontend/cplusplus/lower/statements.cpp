@@ -1186,6 +1186,8 @@ uint32_t c_lowering::statement(uint32_t index)
     }
     case semantic_kind::return_statement: {
         uint32_t value = 0;
+        /* (the value is the result object itself, built in place) */
+        bool in_result = false;
         owned_array<uint32_t> items, after;
         if (n.op == 1) {
             /* [[clang::musttail]]: the call and nothing after it */
@@ -1208,6 +1210,7 @@ uint32_t c_lowering::statement(uint32_t index)
                result, and it is not destroyed */
             value = result_node(
                 type(analysis.entity_table[named_return].type, n.at));
+            in_result = true;
         } else if (n.a && returned_in_place.unqualified()) {
             /* [stmt.return]/3, [abi:calls]: built in the result object */
             collection k = collect(true);
@@ -1226,6 +1229,7 @@ uint32_t c_lowering::statement(uint32_t index)
             collected(k, items, after);
             if (!value)
                 return 0;
+            in_result = true;
         } else if (n.a && node(n.a).kind == semantic_kind::initializer_list) {
             /* a class's result initialized by a braced-init-list
                ([stmt.return]/2, [dcl.init.list]/3.4): its value; the
@@ -1264,7 +1268,15 @@ uint32_t c_lowering::statement(uint32_t index)
            destruction of local variables ([stmt.jump]) of the block
            enclosing the return statement." */
         uint32_t result = 0;
-        if (value && ast_unqualified_type(type_of(value)) != void_type) {
+        if (value && in_result) {
+            /* the result object built, then the destructions, which may
+               update it (LLVM's TrackingVH unlinking a local's handle
+               from the list the result's handles are in): never a copy
+               of its bytes held across them and stored back */
+            cc::ast_qualified_type t = type_of(value);
+            items.append(c_statement(c, value));
+            result = result_node(t);
+        } else if (value && ast_unqualified_type(type_of(value)) != void_type) {
             cc::ast_qualified_type t = type_of(value);
             uint32_t held = c_local(c, t);
             items.append(c_declare(c, held, value));
