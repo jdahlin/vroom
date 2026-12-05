@@ -327,10 +327,10 @@ bool semantic_analysis::aggregate_value_stored(entity_index c,
        itself, never a copy of it, also when the copy is trivial (LLVM's
        CommandLineCommonOptions: OptionCategory's constructor registers
        `this`, which a temporary left on the stack) */
-    if (n.kind == semantic_kind::construct)
+    if (n.kind == semantic_node::Kind::construct)
         return false;
-    if (n.kind != semantic_kind::initializer_list &&
-        n.kind != semantic_kind::zero) {
+    if (n.kind != semantic_node::Kind::initializer_list &&
+        n.kind != semantic_node::Kind::zero) {
         /* [dcl.init]/17.6.1: a prvalue of the class itself (a call's
            result) initializes the member as the object; a trivial class's
            copy of it is the same */
@@ -351,7 +351,7 @@ bool semantic_analysis::aggregate_value_stored(entity_index c,
 bool semantic_analysis::aggregate_built_in_place(uint32_t value) const
 {
     const semantic_node &n = semantics[value];
-    if (n.kind != semantic_kind::initializer_list)
+    if (n.kind != semantic_node::Kind::initializer_list)
         return false;
     const struct type &t = type_table[n.type.unqualified()];
     if (t.kind == type::Kind::class_type) {
@@ -368,10 +368,10 @@ bool semantic_analysis::aggregate_built_in_place(uint32_t value) const
            builds it in the element as it does a list's) */
         uint32_t element = items[i];
         if (semantics[element].kind ==
-            semantic_kind::default_member_initializer)
+            semantic_node::Kind::default_member_initializer)
             element = semantics[element].a;
         const semantic_node &item = semantics[element];
-        if (item.kind == semantic_kind::construct && !item.a)
+        if (item.kind == semantic_node::Kind::construct && !item.a)
             continue;
         const struct type &of = type_table[item.type.unqualified()];
         if (of.kind != type::Kind::class_type && of.kind != type::Kind::array)
@@ -380,7 +380,8 @@ bool semantic_analysis::aggregate_built_in_place(uint32_t value) const
             continue;
         /* [dcl.init]/6.3: a zero-initialized array of scalars or trivial
            classes (int field[33] of a {}) */
-        if (of.kind == type::Kind::array && item.kind == semantic_kind::zero) {
+        if (of.kind == type::Kind::array &&
+            item.kind == semantic_node::Kind::zero) {
             const struct type *e = &of;
             while (e->kind == type::Kind::array)
                 e = &type_table[e->operand.unqualified()];
@@ -391,8 +392,8 @@ bool semantic_analysis::aggregate_built_in_place(uint32_t value) const
            element's own class (a call's result, as std::array<T, 3>{
            T::create(a), ...}) initializes the element itself */
         if (of.kind == type::Kind::class_type &&
-            item.kind != semantic_kind::initializer_list &&
-            item.kind != semantic_kind::zero &&
+            item.kind != semantic_node::Kind::initializer_list &&
+            item.kind != semantic_node::Kind::zero &&
             item.category == value_category::prvalue)
             continue;
         if (!aggregate_built_in_place(element))
@@ -437,7 +438,8 @@ semantic_analysis::default_array_initialization(token_index at, entity_index m,
     VTRY(r2, construct(current_declaration, et, none, elem.node, value));
     statement = array_loop_statement(
         at, bound, false,
-        statement_node(semantic_kind::expression_statement, at, value.node));
+        statement_node(semantic_node::Kind::expression_statement, at,
+                       value.node));
     return analysis_result::well_formed;
 }
 
@@ -524,7 +526,7 @@ analysis_result semantic_analysis::anonymous_member_initializers(
             initialized_value value;
             VTRY(r2, construct(current_declaration, entity_table[m].type, none,
                                object.node, value));
-            made = statement_node(semantic_kind::expression_statement, at,
+            made = statement_node(semantic_node::Kind::expression_statement, at,
                                   value.node);
         } else if (!entity_table[anonymous].union_) {
             VTRY(r, default_array_initialization(at, m, made));
@@ -593,7 +595,7 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
        member from a default member initializer is ill-formed" */
     if ((record.kind == type::Kind::lvalue_reference ||
          record.kind == type::Kind::rvalue_reference) &&
-        semantics[value.node].kind == semantic_kind::bind_reference &&
+        semantics[value.node].kind == semantic_node::Kind::bind_reference &&
         semantics[value.node].category == value_category::prvalue) {
         /* [impl.clang] clang reports it where a constructor using the initializer is
            defined, and none is when the class is only declared: the
@@ -622,7 +624,7 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
        constructor zero-initializes the member itself, also one that
        cannot be copied (std::atomic<int> a{}) */
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
-        semantics[value.node].kind == semantic_kind::zero &&
+        semantics[value.node].kind == semantic_node::Kind::zero &&
         semantics[value.node].type.unqualified() == type.unqualified()) {
         entity_table[e].set(&entity_details::initializer_throws,
                             initializer_exception::cannot_throw);
@@ -630,7 +632,7 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
         return analysis_result::well_formed;
     }
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
-        semantics[value.node].kind == semantic_kind::call &&
+        semantics[value.node].kind == semantic_node::Kind::call &&
         semantics[value.node].category == value_category::prvalue &&
         semantics[value.node].type.unqualified() == type.unqualified()) {
         statement = subobject_store(object, type, at, value.node, true);
@@ -642,7 +644,7 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
         return analysis_result::well_formed;
     }
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
-        (semantics[value.node].kind != semantic_kind::construct ||
+        (semantics[value.node].kind != semantic_node::Kind::construct ||
          semantics[value.node].a))
         /* [dcl.init]/17.6.1: a prvalue of the class, or no constructor
            call for the object: not analysed */
@@ -668,8 +670,8 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
            member itself (the object of the construct node: 0 until now,
            as for a declared variable) */
         semantics[value.node].a = object.node;
-        statement =
-            statement_node(semantic_kind::expression_statement, at, value.node);
+        statement = statement_node(semantic_node::Kind::expression_statement,
+                                   at, value.node);
         return analysis_result::well_formed;
     }
     statement = subobject_store(object, type, at, value.node);
@@ -1619,7 +1621,7 @@ bool semantic_analysis::copy_argument_candidate(
 void semantic_analysis::mark_value_initialization(uint32_t node)
 {
     semantic_node &made = semantics[node];
-    if (made.kind != semantic_kind::construct || made.count)
+    if (made.kind != semantic_node::Kind::construct || made.count)
         return;
     const entity &chosen = entity_table[made.entity_b()];
     /* [dcl.init]/8: zero-initialized first unless the default constructor
@@ -1737,7 +1739,7 @@ analysis_result semantic_analysis::construct(
         zero.type = qualified_type::make(type.unqualified(), cv_none);
         zero.category = value_category::prvalue;
         result.node =
-            expression_node(semantic_kind::zero, zero, at.first_token());
+            expression_node(semantic_node::Kind::zero, zero, at.first_token());
         result.evaluation = constness::constant;
         return analysis_result::well_formed;
     }
@@ -2068,7 +2070,7 @@ analysis_result semantic_analysis::construct(
                                          "object");
         object = 0;
     }
-    result.node = expression_node(semantic_kind::construct, made,
+    result.node = expression_node(semantic_node::Kind::construct, made,
                                   at.first_token(), object, chosen.index());
     if (!nodes.empty()) {
         semantics.set_list(result.node, {&nodes[0], nodes.size()});
@@ -2184,22 +2186,23 @@ analysis_result semantic_analysis::ctor_initializer(
         self.type = entity_table[c].type;
         self.category = value_category::lvalue;
         self.evaluation = constness::not_constant;
-        self.node =
-            expression_node(semantic_kind::indirection, self, id, ptr.node);
-        if (semantics[value.node].kind == semantic_kind::construct &&
+        self.node = expression_node(semantic_node::Kind::indirection, self, id,
+                                    ptr.node);
+        if (semantics[value.node].kind == semantic_node::Kind::construct &&
             !semantics[value.node].a) {
             semantics[value.node].a = self.node;
-            built = statement_node(semantic_kind::expression_statement, id,
-                                   value.node);
+            built = statement_node(semantic_node::Kind::expression_statement,
+                                   id, value.node);
             return analysis_result::well_formed;
         }
         if (semantics[value.node].type.unqualified() ==
             entity_table[c].type.unqualified()) {
             uint32_t copy = expression_node(
-                semantic_kind::assignment, self, id, self.node, value.node,
+                semantic_node::Kind::assignment, self, id, self.node,
+                value.node,
                 static_cast<uint8_t>(preprocessing_op_or_punc::EQUAL));
-            built =
-                statement_node(semantic_kind::expression_statement, id, copy);
+            built = statement_node(semantic_node::Kind::expression_statement,
+                                   id, copy);
             return analysis_result::well_formed;
         }
         return not_supported_because(
@@ -2489,13 +2492,13 @@ analysis_result semantic_analysis::ctor_initializer(
                     if (r != analysis_result::well_formed)
                         return r;
                     if (semantics[listed.node].kind ==
-                            semantic_kind::construct &&
+                            semantic_node::Kind::construct &&
                         !semantics[listed.node].a) {
                         semantics[listed.node].a = object.node;
-                        set_slot(
-                            slot, id,
-                            statement_node(semantic_kind::expression_statement,
-                                           id, listed.node));
+                        set_slot(slot, id,
+                                 statement_node(
+                                     semantic_node::Kind::expression_statement,
+                                     id, listed.node));
                         if (entity_table[e].virtual_base)
                             initialized[slot] =
                                 complete_object(initialized[slot]);
@@ -2506,9 +2509,9 @@ analysis_result semantic_analysis::ctor_initializer(
                        one in parentheses below */
                     const semantic_node &element = semantics[listed.node];
                     if (!base &&
-                        element.kind != semantic_kind::initializer_list &&
-                        element.kind != semantic_kind::zero &&
-                        element.kind != semantic_kind::construct &&
+                        element.kind != semantic_node::Kind::initializer_list &&
+                        element.kind != semantic_node::Kind::zero &&
+                        element.kind != semantic_node::Kind::construct &&
                         element.category == value_category::prvalue &&
                         element.type.unqualified() == type.unqualified()) {
                         set_slot(slot, id,
@@ -2598,7 +2601,8 @@ analysis_result semantic_analysis::ctor_initializer(
                     return r;
                 if (arguments.empty())
                     mark_value_initialization(value.node);
-                if (semantics[value.node].kind != semantic_kind::construct) {
+                if (semantics[value.node].kind !=
+                    semantic_node::Kind::construct) {
                     /* [class.copy.ctor]/14: the implicit copy constructor of a
                        class that copies its bytes (construct gave the
                        argument's value): stored as for a member with no
@@ -2616,9 +2620,10 @@ analysis_result semantic_analysis::ctor_initializer(
                     return not_supported_because(
                         item, "class.copy.elision",
                         "a mem-initializer where copy elision applies");
-                set_slot(slot, id,
-                         statement_node(semantic_kind::expression_statement, id,
-                                        value.node));
+                set_slot(
+                    slot, id,
+                    statement_node(semantic_node::Kind::expression_statement,
+                                   id, value.node));
                 if (entity_table[e].virtual_base)
                     initialized[slot] = complete_object(initialized[slot]);
                 continue;
@@ -2637,7 +2642,7 @@ analysis_result semantic_analysis::ctor_initializer(
                 expression_meaning zero;
                 zero.type = qualified_type::make(type.unqualified(), cv_none);
                 zero.evaluation = constness::constant;
-                value.node = expression_node(semantic_kind::zero, zero,
+                value.node = expression_node(semantic_node::Kind::zero, zero,
                                              first_token(item));
             } else if (written.list) {
                 SyntaxElement init = written.list;
@@ -2655,8 +2660,9 @@ analysis_result semantic_analysis::ctor_initializer(
                             zero.type = qualified_type::make(type.unqualified(),
                                                              cv_none);
                             zero.evaluation = constness::constant;
-                            value.node = expression_node(
-                                semantic_kind::zero, zero, first_token(item));
+                            value.node =
+                                expression_node(semantic_node::Kind::zero, zero,
+                                                first_token(item));
                         } else if (expanded.size() == 1 &&
                                    !entity_table[e].base_subobject) {
                             r = initialize_with(item, expanded[0], type,
@@ -2694,8 +2700,9 @@ analysis_result semantic_analysis::ctor_initializer(
                     VTRY(rb, initialize_from(item, init, type, InitForm::direct,
                                              value));
                     set_slot(slot, id,
-                             statement_node(semantic_kind::expression_statement,
-                                            id, value.node));
+                             statement_node(
+                                 semantic_node::Kind::expression_statement, id,
+                                 value.node));
                     continue;
                 } else if (entity_table[e].base_subobject &&
                            init.is(syntax_kind::braced_init_list)) {
@@ -2753,7 +2760,8 @@ analysis_result semantic_analysis::ctor_initializer(
             if ((record.kind == type::Kind::lvalue_reference ||
                  record.kind == type::Kind::rvalue_reference) &&
                 value.node &&
-                semantics[value.node].kind == semantic_kind::bind_reference &&
+                semantics[value.node].kind ==
+                    semantic_node::Kind::bind_reference &&
                 semantics[value.node].category == value_category::prvalue)
                 return ill_formed(item,
                                   "a temporary expression bound to a "
@@ -2926,8 +2934,8 @@ analysis_result semantic_analysis::ctor_initializer(
         constructing_base = false;
         if (r != analysis_result::well_formed)
             return r;
-        initialized[i] =
-            statement_node(semantic_kind::expression_statement, at, value.node);
+        initialized[i] = statement_node(
+            semantic_node::Kind::expression_statement, at, value.node);
         if (entity_table[subobjects[i]].virtual_base)
             initialized[i] = complete_object(initialized[i]);
     }
@@ -2998,21 +3006,23 @@ uint32_t semantic_analysis::subobject_store(const expression_meaning &object,
         entity_table[r.entity].member_count == 0 &&
         entity_table[r.entity].details().base_count == 0 &&
         !entity_table[r.entity].details().dynamic)
-        return statement_node(semantic_kind::expression_statement, at, value);
+        return statement_node(semantic_node::Kind::expression_statement, at,
+                              value);
     expression_meaning stored = object;
     stored.type = qualified_type::make(type.unqualified(), cv_none);
     stored.evaluation = constness::not_constant;
     stored.entity = 0;
     uint32_t assigned = expression_node(
-        semantic_kind::assignment, stored, at, object.node, value,
+        semantic_node::Kind::assignment, stored, at, object.node, value,
         static_cast<uint8_t>(preprocessing_op_or_punc::EQUAL));
     /* a zero (a(), [dcl.init]/11) is stored only to initialize */
-    if (initializes || semantics[value].kind == semantic_kind::zero)
+    if (initializes || semantics[value].kind == semantic_node::Kind::zero)
         semantics[assigned].c = 1;
     /* a member's store of its initialization (the constant evaluator's
        places under initialization) */
     semantics[assigned].d = 1;
-    return statement_node(semantic_kind::expression_statement, at, assigned);
+    return statement_node(semantic_node::Kind::expression_statement, at,
+                          assigned);
 }
 
 /* statement, run by the complete object constructor or destructor only
@@ -3028,7 +3038,7 @@ uint32_t
 semantic_analysis::block_statement(token_index at,
                                    const owned_array<uint32_t> &statements)
 {
-    uint32_t built = statement_node(semantic_kind::block, at);
+    uint32_t built = statement_node(semantic_node::Kind::block, at);
     if (!statements.empty()) {
         semantics.set_list(built, {&statements[0], statements.size()});
     }
@@ -3048,19 +3058,19 @@ semantic_analysis::array_element_at_index(token_index at, uint32_t array,
     pointer.category = value_category::prvalue;
     pointer.evaluation = constness::not_constant;
     pointer.node = expression_node(
-        semantic_kind::conversion, pointer, at, array, 0,
+        semantic_node::Kind::conversion, pointer, at, array, 0,
         static_cast<uint8_t>(conversion_kind::array_to_pointer));
     expression_meaning index;
     index.type = qualified_type::make(
         type_table.fundamental(fundamental_type::long_int), cv_none);
     index.category = value_category::prvalue;
     index.evaluation = constness::unknown;
-    index.node = expression_node(semantic_kind::array_index, index, at);
+    index.node = expression_node(semantic_node::Kind::array_index, index, at);
     expression_meaning result;
     result.type = element;
     result.category = category;
     result.evaluation = constness::not_constant;
-    result.node = expression_node(semantic_kind::subscript, result, at,
+    result.node = expression_node(semantic_node::Kind::subscript, result, at,
                                   pointer.node, index.node);
     return result;
 }
@@ -3083,8 +3093,8 @@ bool semantic_analysis::flattened_array(qualified_type type, uint64_t &count,
 uint32_t semantic_analysis::array_loop_statement(token_index at, uint64_t count,
                                                  bool reverse, uint32_t body)
 {
-    uint32_t loop =
-        statement_node(semantic_kind::array_loop, at, body, reverse, 0, 0);
+    uint32_t loop = statement_node(semantic_node::Kind::array_loop, at, body,
+                                   reverse, 0, 0);
     semantics[loop].value = count;
     return loop;
 }
@@ -4111,7 +4121,8 @@ analysis_result semantic_analysis::inherited_base_construct(
             from.category = value_category::xvalue;
         }
         from.evaluation = constness::not_constant;
-        from.node = expression_node(semantic_kind::entity, from, at, p.index());
+        from.node =
+            expression_node(semantic_node::Kind::entity, from, at, p.index());
         if (kind.kind == type::Kind::class_type &&
             !trivial_class(kind.entity)) {
             semantics[from.node].op = 1;
@@ -4130,11 +4141,12 @@ analysis_result semantic_analysis::inherited_base_construct(
     made.type = qualified_type::make(base_type.unqualified(), cv_none);
     made.category = value_category::prvalue;
     made.evaluation = constness::unknown;
-    uint32_t built = expression_node(semantic_kind::construct, made, at,
+    uint32_t built = expression_node(semantic_node::Kind::construct, made, at,
                                      object.node, chosen.index());
     if (!nodes.empty())
         semantics.set_list(built, {&nodes[0], nodes.size()});
-    statement = statement_node(semantic_kind::expression_statement, at, built);
+    statement =
+        statement_node(semantic_node::Kind::expression_statement, at, built);
     return analysis_result::well_formed;
 }
 
@@ -4356,8 +4368,9 @@ analysis_result semantic_analysis::define_defaulted_special_member(
         r = implicit_copy(c, n, source, members, move);
     } else
         r = ctor_initializer(SyntaxElement(), members);
-    finish_synthesized(sf, n, at, statement_node(semantic_kind::block, at),
-                       members, destructions);
+    finish_synthesized(sf, n, at,
+                       statement_node(semantic_node::Kind::block, at), members,
+                       destructions);
     if (r == analysis_result::ill_formed && after_declaration)
         return ill_formed(n,
                           "defaulting this function would delete it after "
@@ -4426,8 +4439,8 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
         from.category = value_category::lvalue;
         from.type = type_table[entity_table[source].type.unqualified()].operand;
         from.evaluation = constness::not_constant;
-        from.node =
-            expression_node(semantic_kind::entity, from, at, source.index());
+        from.node = expression_node(semantic_node::Kind::entity, from, at,
+                                    source.index());
         analysis_result r = analysis_result::well_formed;
         if (entity_table[e].base_subobject)
             r = base_subobject_of(at, e, from);
@@ -4472,8 +4485,8 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
             if (element == arguments[0].node)
                 element = subobject_store(dst_elem, et, at, element);
             else
-                element = statement_node(semantic_kind::expression_statement,
-                                         at, element);
+                element = statement_node(
+                    semantic_node::Kind::expression_statement, at, element);
             statements.append(
                 array_loop_statement(at, elements, false, element));
             continue;
@@ -4510,7 +4523,7 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
                     subobject_store(object, type, at, value.node));
             else
                 statements.append(statement_node(
-                    semantic_kind::expression_statement, at, value.node));
+                    semantic_node::Kind::expression_statement, at, value.node));
             if (entity_table[e].virtual_base)
                 statements.back() = complete_object(statements.back());
             continue;
@@ -4602,11 +4615,11 @@ uint32_t semantic_analysis::subobject_destructions(entity_index c,
             call.category = value_category::prvalue;
             call.evaluation = constness::not_constant;
             uint32_t destroyed =
-                expression_node(semantic_kind::destroy, call, at, elem.node,
-                                destructor.index());
+                expression_node(semantic_node::Kind::destroy, call, at,
+                                elem.node, destructor.index());
             statements.append(array_loop_statement(
                 at, bound, true,
-                statement_node(semantic_kind::expression_statement, at,
+                statement_node(semantic_node::Kind::expression_statement, at,
                                destroyed)));
             continue;
         }
@@ -4629,10 +4642,11 @@ uint32_t semantic_analysis::subobject_destructions(entity_index c,
             type_table.fundamental(fundamental_type::void_), cv_none);
         call.category = value_category::prvalue;
         call.evaluation = constness::not_constant;
-        uint32_t destroyed = expression_node(semantic_kind::destroy, call, at,
-                                             object.node, destructor.index());
-        statements.append(
-            statement_node(semantic_kind::expression_statement, at, destroyed));
+        uint32_t destroyed =
+            expression_node(semantic_node::Kind::destroy, call, at, object.node,
+                            destructor.index());
+        statements.append(statement_node(
+            semantic_node::Kind::expression_statement, at, destroyed));
         if (entity_table[order[i]].virtual_base)
             statements.back() = complete_object(statements.back());
     }
@@ -5253,7 +5267,7 @@ analysis_result semantic_analysis::class_direct_initialization(
                 overwritten = false;
         r = construct(n, type, arguments, 0, value, false, written_arguments);
         if (r == analysis_result::well_formed && !overwritten) {
-            if (semantics[value.node].kind != semantic_kind::construct)
+            if (semantics[value.node].kind != semantic_node::Kind::construct)
                 return not_supported_because(
                     n, "dcl.init",
                     "a value-initialization that is not a constructor call");

@@ -224,13 +224,13 @@ uint32_t c_lowering::new_array(const semantic_node &n, cc::ast_qualified_type t)
                       offset_pointer(variable(raw, bytes),
                                      static_cast<int64_t>(n.value), t))));
     }
-    if (n.b && node(n.b).kind == semantic_kind::zero) {
+    if (n.b && node(n.b).kind == semantic_node::Kind::zero) {
         /* [dcl.init]/8: the elements zero-initialized, all at once */
         uint32_t zeroed = zero_elements(element, p, count, size, n.at);
         if (!zeroed)
             return 0;
         body.append(c_statement(c, zeroed));
-    } else if (n.b && node(n.b).kind == semantic_kind::initializer_list) {
+    } else if (n.b && node(n.b).kind == semantic_node::Kind::initializer_list) {
         /* [dcl.init.aggr]: the listed elements in order, the rest zero */
         uint32_t zeroed = zero_elements(element, p, count, size, n.at);
         qualified_type whole = node(n.b).type;

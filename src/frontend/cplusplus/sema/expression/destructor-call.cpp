@@ -384,23 +384,24 @@ analysis_result semantic_analysis::destructor_call(SyntaxRef n,
         address.category = value_category::prvalue;
         address.evaluation = constness::not_constant;
         address.node =
-            expression_node(semantic_kind::address, address, at, m.node);
+            expression_node(semantic_node::Kind::address, address, at, m.node);
         expression_meaning named_function;
         named_function.type = entity_table[destructor].type;
         named_function.category = value_category::lvalue;
         named_function.evaluation = constness::constant;
         named_function.entity = destructor;
-        uint32_t callee = expression_node(semantic_kind::entity, named_function,
-                                          at, destructor.index());
-        result.node = expression_node(semantic_kind::call, result, at, callee,
-                                      address.node);
+        uint32_t callee =
+            expression_node(semantic_node::Kind::entity, named_function, at,
+                            destructor.index());
+        result.node = expression_node(semantic_node::Kind::call, result, at,
+                                      callee, address.node);
         semantics[result.node].c = 1;
         semantics.set_list(result.node, {});
         m = result;
         return analysis_result::well_formed;
     }
-    result.node = expression_node(semantic_kind::destroy, result, at, m.node,
-                                  destructor.index());
+    result.node = expression_node(semantic_node::Kind::destroy, result, at,
+                                  m.node, destructor.index());
     m = result;
     return analysis_result::well_formed;
 }

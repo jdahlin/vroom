@@ -1263,9 +1263,9 @@ analysis_result semantic_analysis::enable_if_call_terms(SyntaxElement e)
     if (r != analysis_result::well_formed)
         return r;
     enable_if_term term, callee;
-    if (m.node && semantics[m.node].kind == semantic_kind::call) {
+    if (m.node && semantics[m.node].kind == semantic_node::Kind::call) {
         uint32_t named = semantics[m.node].a;
-        if (named && semantics[named].kind == semantic_kind::entity &&
+        if (named && semantics[named].kind == semantic_node::Kind::entity &&
             entity_table[semantics[named].entity_a()].kind ==
                 entity::Kind::function &&
             !entity_table[semantics[named].entity_a()].nonstatic_member) {

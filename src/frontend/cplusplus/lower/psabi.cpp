@@ -150,7 +150,7 @@ void c_lowering::psabi_call(const semantic_node &n, uint32_t call)
         analysis.token_in_system_header(n.at))
         return;
     uint32_t named = n.a;
-    if (node(named).kind == semantic_kind::conversion)
+    if (node(named).kind == semantic_node::Kind::conversion)
         named = node(named).a;
     token_index at = n.at;
     if (node(named).at)

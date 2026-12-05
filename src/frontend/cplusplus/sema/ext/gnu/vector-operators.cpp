@@ -150,7 +150,7 @@ analysis_result semantic_analysis::vector_against_zero(
         type_table.fundamental(fundamental_type::int_), cv_none);
     zero.category = value_category::prvalue;
     zero.evaluation = constness::constant;
-    zero.node = expression_node(semantic_kind::constant, zero, at);
+    zero.node = expression_node(semantic_node::Kind::constant, zero, at);
     return vector_binary(n, at, op, v, zero, m);
 }
 

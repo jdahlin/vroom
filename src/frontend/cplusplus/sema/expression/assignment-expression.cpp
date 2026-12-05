@@ -152,7 +152,7 @@ analysis_result semantic_analysis::assignment_of(
     r = binary_operator_function(n, at, op, left_syntax, left, right_syntax,
                                  right, handled, m);
     if (r == analysis_result::well_formed && handled &&
-        semantics[m.node].kind == semantic_kind::call)
+        semantics[m.node].kind == semantic_node::Kind::call)
         /* [over.match.oper]/2: the operands sequenced as the built-in
            operator's, the right one first ([expr.ass]/1) */
         semantics[m.node].d = 1;
@@ -266,7 +266,7 @@ analysis_result semantic_analysis::assignment_of(
     m.evaluation = constness::not_constant;
     m.entity = 0;
     m.beyond_integral_constant = true;
-    m.node = expression_node(semantic_kind::assignment, m, at, assigned,
+    m.node = expression_node(semantic_node::Kind::assignment, m, at, assigned,
                              right.node, static_cast<uint8_t>(op));
     semantics[m.node].computation = computation;
     return analysis_result::well_formed;
@@ -473,11 +473,11 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
             qualified_type::make(type_table.pointer_to(left.type), cv_none);
         address.category = value_category::prvalue;
         address.evaluation = constness::not_constant;
-        address.node = expression_node(semantic_kind::address, address,
+        address.node = expression_node(semantic_node::Kind::address, address,
                                        n.first_token(), left.node);
         left.category = value_category::lvalue;
         left.evaluation = constness::not_constant;
-        left.node = expression_node(semantic_kind::indirection, left,
+        left.node = expression_node(semantic_node::Kind::indirection, left,
                                     n.first_token(), address.node);
     }
     if (left.category == value_category::xvalue)
@@ -492,8 +492,9 @@ analysis_result semantic_analysis::class_assignment(SyntaxRef n,
     m.evaluation = constness::not_constant;
     m.entity = 0;
     m.beyond_integral_constant = true;
-    m.node = expression_node(semantic_kind::assignment, m, n.first_token(),
-                             assigned, right.node, static_cast<uint8_t>(op));
+    m.node =
+        expression_node(semantic_node::Kind::assignment, m, n.first_token(),
+                        assigned, right.node, static_cast<uint8_t>(op));
     semantics[m.node].computation = left.type;
     return analysis_result::well_formed;
 }

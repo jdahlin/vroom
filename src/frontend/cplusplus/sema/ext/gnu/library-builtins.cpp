@@ -642,7 +642,7 @@ semantic_analysis::va_list_builtin_result(SyntaxRef n, entity_index called,
         /* (the object the lvalue-to-rvalue conversion of the argument
            reads: its cv-qualification is the argument's) */
         uint32_t object = nodes[i];
-        while (semantics[object].kind == semantic_kind::conversion &&
+        while (semantics[object].kind == semantic_node::Kind::conversion &&
                (static_cast<conversion_kind>(semantics[object].op) ==
                     conversion_kind::lvalue_to_rvalue ||
                 static_cast<conversion_kind>(semantics[object].op) ==
@@ -1535,12 +1535,12 @@ constness semantic_analysis::evaluate_floating_builtin(
     if (call.count) {
         const semantic_node &argument =
             semantics[semantics.items(call.first)[0]];
-        if (argument.kind != semantic_kind::conversion ||
+        if (argument.kind != semantic_node::Kind::conversion ||
             static_cast<conversion_kind>(argument.op) !=
                 conversion_kind::array_to_pointer)
             return constness::unknown;
         const semantic_node &literal = semantics[argument.a];
-        if (literal.kind != semantic_kind::string_literal)
+        if (literal.kind != semantic_node::Kind::string_literal)
             return constness::unknown;
         owned_buffer payload;
         gnu_asm_string_value(tokens, literal.at, payload);
@@ -1611,7 +1611,7 @@ constness semantic_analysis::evaluate_query_builtin(constant_evaluation &state,
         /* nullptr: a constant of type std::nullptr_t, no value of its own
            (evaluate_node does not model it) */
         const semantic_node &pointer = semantics[items[1]];
-        if (pointer.kind == semantic_kind::constant &&
+        if (pointer.kind == semantic_node::Kind::constant &&
             fundamental_of(pointer.type) == fundamental_type::std_nullptr_t) {
             p.kind = constant_value_kind::pointer;
             c = constness::constant;
@@ -1872,8 +1872,8 @@ semantic_analysis::x86_generic_call(SyntaxRef n,
     m.category = value_category::prvalue;
     m.evaluation = constness::not_constant;
     m.beyond_integral_constant = true;
-    m.node = expression_node(semantic_kind::vector_shuffle, m, n.first_token(),
-                             operands[0], operands[0], kind);
+    m.node = expression_node(semantic_node::Kind::vector_shuffle, m,
+                             n.first_token(), operands[0], operands[0], kind);
     semantics.set_list(m.node, {operands.data(), operands.size()});
     return analysis_result::well_formed;
 }
@@ -2035,9 +2035,9 @@ analysis_result semantic_analysis::builtin_shufflevector(SyntaxRef n,
         m.category = value_category::prvalue;
         m.evaluation = constness::not_constant;
         m.beyond_integral_constant = true;
-        m.node =
-            expression_node(semantic_kind::vector_shuffle, m, n.first_token(),
-                            a.node, a.node, static_cast<uint8_t>(kind));
+        m.node = expression_node(semantic_node::Kind::vector_shuffle, m,
+                                 n.first_token(), a.node, a.node,
+                                 static_cast<uint8_t>(kind));
         return analysis_result::well_formed;
     }
     if (kind == 8) {
@@ -2065,9 +2065,9 @@ analysis_result semantic_analysis::builtin_shufflevector(SyntaxRef n,
         m.category = value_category::prvalue;
         m.evaluation = constness::not_constant;
         m.beyond_integral_constant = true;
-        m.node =
-            expression_node(semantic_kind::vector_shuffle, m, n.first_token(),
-                            a.node, a.node, static_cast<uint8_t>(kind));
+        m.node = expression_node(semantic_node::Kind::vector_shuffle, m,
+                                 n.first_token(), a.node, a.node,
+                                 static_cast<uint8_t>(kind));
         return analysis_result::well_formed;
     }
     if (kind >= 6)
@@ -2097,9 +2097,9 @@ analysis_result semantic_analysis::builtin_shufflevector(SyntaxRef n,
         m.category = value_category::prvalue;
         m.evaluation = constness::not_constant;
         m.beyond_integral_constant = true;
-        m.node =
-            expression_node(semantic_kind::vector_shuffle, m, n.first_token(),
-                            a.node, b.node, static_cast<uint8_t>(kind));
+        m.node = expression_node(semantic_node::Kind::vector_shuffle, m,
+                                 n.first_token(), a.node, b.node,
+                                 static_cast<uint8_t>(kind));
         return analysis_result::well_formed;
     }
     if (!is_vector_kind(vector.kind) ||
@@ -2125,9 +2125,9 @@ analysis_result semantic_analysis::builtin_shufflevector(SyntaxRef n,
         m.category = value_category::prvalue;
         m.evaluation = constness::not_constant;
         m.beyond_integral_constant = true;
-        m.node =
-            expression_node(semantic_kind::vector_shuffle, m, n.first_token(),
-                            a.node, b.node, static_cast<uint8_t>(kind));
+        m.node = expression_node(semantic_node::Kind::vector_shuffle, m,
+                                 n.first_token(), a.node, b.node,
+                                 static_cast<uint8_t>(kind));
         return analysis_result::well_formed;
     }
     for (size_t i = 2; i < clauses.size(); i++) {
@@ -2167,8 +2167,8 @@ analysis_result semantic_analysis::builtin_shufflevector(SyntaxRef n,
     m.category = value_category::prvalue;
     m.evaluation = constness::not_constant;
     m.beyond_integral_constant = true;
-    m.node = expression_node(semantic_kind::vector_shuffle, m, n.first_token(),
-                             a.node, b.node);
+    m.node = expression_node(semantic_node::Kind::vector_shuffle, m,
+                             n.first_token(), a.node, b.node);
     semantics.set_list(m.node, {indices.data(), indices.size()});
     return analysis_result::well_formed;
 }
@@ -2244,7 +2244,7 @@ analysis_result semantic_analysis::builtin_complex(SyntaxRef n,
             im.evaluation == constness::not_constant)
             m.evaluation = constness::not_constant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(semantic_kind::complex_value, m,
+        m.node = expression_node(semantic_node::Kind::complex_value, m,
                                  n.first_token(), re.node, im.node);
         return analysis_result::well_formed;
     }
@@ -2267,8 +2267,9 @@ analysis_result semantic_analysis::builtin_complex(SyntaxRef n,
     m.category = value_category::prvalue;
     m.evaluation = arg.evaluation;
     m.beyond_integral_constant = true;
-    m.node = expression_node(semantic_kind::complex_part, m, n.first_token(),
-                             arg.node, 0, static_cast<uint8_t>(kind - 2));
+    m.node =
+        expression_node(semantic_node::Kind::complex_part, m, n.first_token(),
+                        arg.node, 0, static_cast<uint8_t>(kind - 2));
     return analysis_result::well_formed;
 }
 

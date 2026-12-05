@@ -161,7 +161,8 @@ analysis_result semantic_analysis::array_binding_object(
     list.type = array;
     list.category = value_category::prvalue;
     list.evaluation = constness::not_constant;
-    list.node = expression_node(semantic_kind::initializer_list, list, at);
+    list.node =
+        expression_node(semantic_node::Kind::initializer_list, list, at);
     semantics.set_list(list.node, {elements.data(), elements.size()});
     e = make_automatic_variable(current_scope, 0, array);
     entity_table[e].definition = list.node;
@@ -386,7 +387,7 @@ analysis_result semantic_analysis::binding_get_call(SyntaxRef n, token_index at,
         type::Kind::lvalue_reference) {
         object.category = value_category::xvalue;
         object.node =
-            expression_node(semantic_kind::entity, object, at, e.index());
+            expression_node(semantic_node::Kind::entity, object, at, e.index());
     }
     owned_array<template_ref> group;
     for (entity_index h : held) {

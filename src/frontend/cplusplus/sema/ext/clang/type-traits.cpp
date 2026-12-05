@@ -835,9 +835,10 @@ analysis_result semantic_analysis::clang_synthesizes_from_spaceship(
             "a synthesizes-from-spaceship trait of a dependent type");
     expression_meaning left = declval_meaning(t);
     expression_meaning right = declval_meaning(u);
-    left.node = expression_node(semantic_kind::constant, left, n.first_token());
+    left.node =
+        expression_node(semantic_node::Kind::constant, left, n.first_token());
     right.node =
-        expression_node(semantic_kind::constant, right, n.first_token());
+        expression_node(semantic_node::Kind::constant, right, n.first_token());
     bool value = false;
     if (fundamental_of(left.type) != fundamental_type::void_ &&
         fundamental_of(right.type) != fundamental_type::void_) {
@@ -1090,7 +1091,7 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
         if (nothrow_convertible && answer &&
             (class_or_referenced_class(t) || class_or_referenced_class(u))) {
             expression_meaning value = declval_meaning(t);
-            value.node = expression_node(semantic_kind::constant, value,
+            value.node = expression_node(semantic_node::Kind::constant, value,
                                          n.first_token());
             initialized_value made;
             bool ok = false;

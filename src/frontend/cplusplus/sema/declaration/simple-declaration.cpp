@@ -1031,8 +1031,8 @@ analysis_result semantic_analysis::constant_initialized(
                 folded.type = semantics[value.node].type;
                 folded.category = value_category::prvalue;
                 evaluated_meaning(folded, v);
-                value.node = expression_node(semantic_kind::constant, folded,
-                                             semantics[value.node].at);
+                value.node = expression_node(semantic_node::Kind::constant,
+                                             folded, semantics[value.node].at);
                 value.evaluation = constness::constant;
                 value.value = folded.value;
             }
@@ -1168,10 +1168,10 @@ void semantic_analysis::constant_construction(entity_index variable,
         value.evaluation == constness::constant)
         return;
     /* one construction, or an array's list of them */
-    const semantic_kind made = semantics[value.node].kind;
+    const semantic_node::Kind made = semantics[value.node].kind;
     const bool array = type_table[type.unqualified()].kind == type::Kind::array;
-    if (made != semantic_kind::construct &&
-        !(array && made == semantic_kind::initializer_list))
+    if (made != semantic_node::Kind::construct &&
+        !(array && made == semantic_node::Kind::initializer_list))
         return;
     const entity_index record = element_class(element_type(type));
     /* [class.default.ctor]/4: a constructor of a class with virtual bases
@@ -2205,7 +2205,7 @@ analysis_result semantic_analysis::declare_with_initializer(
             folded.type = semantics[value.node].type;
             folded.category = value_category::prvalue;
             evaluated_meaning(folded, v);
-            value.node = expression_node(semantic_kind::constant, folded,
+            value.node = expression_node(semantic_node::Kind::constant, folded,
                                          semantics[value.node].at);
             value.evaluation = constness::constant;
             value.value = folded.value;
@@ -2256,9 +2256,10 @@ analysis_result semantic_analysis::declare_with_initializer(
                evaluator is not asked of a constexpr constructor's
                uninitialized subobjects or union members, [dcl.constinit]/2) */
             bool defaulted_construction =
-                semantics[value.node].kind == semantic_kind::zero ||
-                semantics[value.node].kind == semantic_kind::initializer_list ||
-                (semantics[value.node].kind == semantic_kind::construct &&
+                semantics[value.node].kind == semantic_node::Kind::zero ||
+                semantics[value.node].kind ==
+                    semantic_node::Kind::initializer_list ||
+                (semantics[value.node].kind == semantic_node::Kind::construct &&
                  entity_table[semantics[value.node].entity_b()].special ==
                      special_member::constructor &&
                  entity_table[type_table[element.unqualified()].entity]
@@ -2269,7 +2270,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                [dcl.constinit]/2, [dcl.constexpr]/4) */
             bool own_construction =
                 !defaulted_construction && !s.constexpr_ && constinit_here &&
-                semantics[value.node].kind == semantic_kind::construct;
+                semantics[value.node].kind == semantic_node::Kind::construct;
             /* (or an address constant: a pointer to a function, an object
                or a string literal, [expr.const]/13) */
             bool address_constant =
@@ -2347,8 +2348,8 @@ analysis_result semantic_analysis::declare_with_initializer(
                 folded.type = semantics[value.node].type;
                 folded.category = value_category::prvalue;
                 evaluated_meaning(folded, v);
-                value.node = expression_node(semantic_kind::constant, folded,
-                                             semantics[value.node].at);
+                value.node = expression_node(semantic_node::Kind::constant,
+                                             folded, semantics[value.node].at);
                 value.evaluation = constness::constant;
                 value.value = folded.value;
             } else if (s.constexpr_) {
@@ -2362,7 +2363,7 @@ analysis_result semantic_analysis::declare_with_initializer(
        temporaries constant_only let through; one the evaluator calls not
        constant may be an error of ours) */
     if (constant_only_temporaries != temporaries_before && value.node &&
-        semantics[value.node].kind != semantic_kind::constant)
+        semantics[value.node].kind != semantic_node::Kind::constant)
         return not_supported_because(
             declaration, "class.temporary",
             "a constexpr initializer with temporaries that is not folded");
@@ -2453,9 +2454,10 @@ analysis_result semantic_analysis::declare_with_initializer(
          record.kind == type::Kind::rvalue_reference) &&
         !e.gnu_flags.has(GnuFlag::weak)) {
         uint32_t bound = value.node;
-        if (bound && semantics[bound].kind == semantic_kind::bind_reference)
+        if (bound &&
+            semantics[bound].kind == semantic_node::Kind::bind_reference)
             bound = semantics[bound].a;
-        if (bound && semantics[bound].kind == semantic_kind::entity) {
+        if (bound && semantics[bound].kind == semantic_node::Kind::entity) {
             entity_index referent = semantics[bound].entity_a();
             const entity &r2 = entity_table[referent];
             if (r2.kind == entity::Kind::variable && !r2.automatic &&

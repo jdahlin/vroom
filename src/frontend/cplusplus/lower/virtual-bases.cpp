@@ -48,11 +48,11 @@ bool c_lowering::at_this(uint32_t n) const
 {
     for (;;) {
         const semantic_node &x = node(n);
-        if (x.kind == semantic_kind::entity)
+        if (x.kind == semantic_node::Kind::entity)
             return structor_this && x.entity_a() == structor_this;
-        if (x.kind == semantic_kind::address ||
-            x.kind == semantic_kind::indirection ||
-            (x.kind == semantic_kind::conversion &&
+        if (x.kind == semantic_node::Kind::address ||
+            x.kind == semantic_node::Kind::indirection ||
+            (x.kind == semantic_node::Kind::conversion &&
              x.op == static_cast<uint8_t>(conversion_kind::lvalue_to_rvalue)))
             n = x.a;
         else
@@ -63,13 +63,13 @@ bool c_lowering::at_this(uint32_t n) const
 entity_index c_lowering::base_subobject_of(uint32_t n) const
 {
     const semantic_node &x = node(n);
-    if (x.kind == semantic_kind::member &&
+    if (x.kind == semantic_node::Kind::member &&
         analysis.entity_table[x.entity_b()].base_subobject && at_this(x.a))
         return x.entity_b();
-    if (x.kind != semantic_kind::indirection)
+    if (x.kind != semantic_node::Kind::indirection)
         return 0;
     const semantic_node &p = node(x.a);
-    if (p.kind == semantic_kind::conversion &&
+    if (p.kind == semantic_node::Kind::conversion &&
         p.op == static_cast<uint8_t>(conversion_kind::derived_to_base) &&
         at_this(p.a))
         return p.entity_b();
@@ -215,7 +215,7 @@ uint32_t c_lowering::null_checked_offset(const semantic_node &n, int64_t offset,
     uint32_t operand = n.a;
     for (;;) {
         const semantic_node &x = node(operand);
-        if (x.kind != semantic_kind::conversion)
+        if (x.kind != semantic_node::Kind::conversion)
             break;
         conversion_kind k = static_cast<conversion_kind>(x.op);
         int64_t by = static_cast<int64_t>(
@@ -228,7 +228,7 @@ uint32_t c_lowering::null_checked_offset(const semantic_node &n, int64_t offset,
         offset += by;
         operand = x.a;
     }
-    if (node(operand).kind == semantic_kind::address) {
+    if (node(operand).kind == semantic_node::Kind::address) {
         uint32_t p = expression(operand);
         if (!p)
             return 0;

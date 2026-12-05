@@ -29,8 +29,8 @@ bool semantic_analysis::passes_binary128(SyntaxElement e,
     if (!m.node || m.category != value_category::lvalue)
         return false;
     const semantic_node &n = semantics[m.node];
-    return (n.kind == semantic_kind::entity && n.a) ||
-           (n.kind == semantic_kind::member && n.b);
+    return (n.kind == semantic_node::Kind::entity && n.a) ||
+           (n.kind == semantic_node::Kind::member && n.b);
 }
 
 /* [ext:gnu_float128], [ext:gnu_complex] */
@@ -178,8 +178,8 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
        ++ or -- results in ([expr.ass]/1) is read only where its value is
        used (operand_value), not where it is discarded */
     if (k == type::Kind::atomic && !atomic_object && m.node &&
-        semantics[m.node].kind != semantic_kind::assignment &&
-        semantics[m.node].kind != semantic_kind::increment) {
+        semantics[m.node].kind != semantic_node::Kind::assignment &&
+        semantics[m.node].kind != semantic_node::Kind::increment) {
         SyntaxRef at = current_declaration;
         if (!e.is_token())
             at = e.index();
@@ -206,9 +206,9 @@ analysis_result semantic_analysis::expression_kind(SyntaxElement e,
             /* the value of a literal analysis does not evaluate (a long
                double's) is the token's */
             analysis_result r = literal(e.token(), m);
-            semantic_kind kind = semantic_kind::constant;
+            semantic_node::Kind kind = semantic_node::Kind::constant;
             if (t.literal == literal_kind::string_literal)
-                kind = semantic_kind::string_literal;
+                kind = semantic_node::Kind::string_literal;
             if (r == analysis_result::well_formed)
                 m.node = expression_node(kind, m, e.token());
             return r;

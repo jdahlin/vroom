@@ -876,9 +876,10 @@ analysis_result semantic_analysis::static_member_call(
     callee.category = value_category::lvalue;
     callee.evaluation = constness::constant;
     callee.entity = f;
-    callee.node = expression_node(semantic_kind::entity, callee, at, f.index());
+    callee.node =
+        expression_node(semantic_node::Kind::entity, callee, at, f.index());
     if (object)
-        callee.node = expression_node(semantic_kind::comma, callee, at,
+        callee.node = expression_node(semantic_node::Kind::comma, callee, at,
                                       object.value().node, callee.node);
     return call_with(n, callee, entity_table[f].type, 0, 0, arguments, early,
                      m);
@@ -972,7 +973,8 @@ analysis_result semantic_analysis::bound_member_call(
     address.type = qualified_type::make(type_table.pointer_to(e.type), cv_none);
     address.category = value_category::prvalue;
     address.evaluation = constness::not_constant;
-    address.node = expression_node(semantic_kind::address, address, at, e.node);
+    address.node =
+        expression_node(semantic_node::Kind::address, address, at, e.node);
     return call_with(n, callee, x.type, address.node, f, arguments, early, m);
 }
 

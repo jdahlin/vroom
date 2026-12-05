@@ -54,7 +54,7 @@ bool semantic_analysis::decltype_of(const expression_meaning &m, bool named,
             return true;
         }
         const semantic_node &n = semantics[m.node];
-        if (n.kind == semantic_kind::entity && n.a) {
+        if (n.kind == semantic_node::Kind::entity && n.a) {
             type = entity_table[n.entity_a()].type;
             /* a class template-parameter's name: its declared type, not
                its object's const one ([temp.param]/8) */
@@ -62,7 +62,7 @@ bool semantic_analysis::decltype_of(const expression_meaning &m, bool named,
                 type = qualified_type::make(type.unqualified(), cv_none);
             return true;
         }
-        if (n.kind == semantic_kind::member && n.b) {
+        if (n.kind == semantic_node::Kind::member && n.b) {
             type = entity_table[n.entity_b()].type;
             return true;
         }
@@ -365,9 +365,10 @@ void semantic_analysis::collect_written_calls(
         }
         unsupported.resize(unsupported_before);
         if (r == analysis_result::well_formed && m.node &&
-            semantics[m.node].kind == semantic_kind::call) {
+            semantics[m.node].kind == semantic_node::Kind::call) {
             uint32_t callee = semantics[m.node].a;
-            if (callee && semantics[callee].kind == semantic_kind::entity) {
+            if (callee &&
+                semantics[callee].kind == semantic_node::Kind::entity) {
                 written_binding b;
                 SyntaxRef whole = x;
                 b.cast = whole.index().index();
@@ -542,9 +543,10 @@ void semantic_analysis::collect_written_casts(
         unevaluated--;
         unsupported.resize(unsupported_before);
         if (r == analysis_result::well_formed && m.node &&
-            semantics[m.node].kind == semantic_kind::call) {
+            semantics[m.node].kind == semantic_node::Kind::call) {
             uint32_t callee = semantics[m.node].a;
-            if (callee && semantics[callee].kind == semantic_kind::entity) {
+            if (callee &&
+                semantics[callee].kind == semantic_node::Kind::entity) {
                 written_binding b;
                 SyntaxRef named = x[0];
                 b.cast = named.index().index();

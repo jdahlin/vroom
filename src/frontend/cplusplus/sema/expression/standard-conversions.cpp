@@ -70,7 +70,7 @@ analysis_result semantic_analysis::operand_value(SyntaxRef at,
                                                  expression_meaning &m)
 {
     if (m.node &&
-        semantics[m.node].kind == semantic_kind::bound_member_function)
+        semantics[m.node].kind == semantic_node::Kind::bound_member_function)
         /* [expr.ref]/6.3.2: "The expression can be used only as the
            left-hand operand of a member function call." */
         return ill_formed(at,
@@ -79,7 +79,7 @@ analysis_result semantic_analysis::operand_value(SyntaxRef at,
                           "operand of a member function call",
                           "expr.ref");
     if (m.node &&
-        semantics[m.node].kind == semantic_kind::member_pointer_access &&
+        semantics[m.node].kind == semantic_node::Kind::member_pointer_access &&
         type_table[m.type.unqualified()].kind == type::Kind::function)
         /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function,
            then that result can be used only as the operand for the
@@ -752,7 +752,7 @@ bool semantic_analysis::destroyed_temporary(const expression_meaning &m) const
     const struct type t = type_table[m.type.unqualified()];
     /* (a call's result is destroyed by lowering: its temporary is the
        call's own) */
-    if (m.node && semantics[m.node].kind == semantic_kind::call)
+    if (m.node && semantics[m.node].kind == semantic_node::Kind::call)
         return false;
     return m.category == value_category::prvalue &&
            t.kind == type::Kind::class_type &&
@@ -1118,8 +1118,9 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
                parameter is not told apart from it) */
             if (fp.kind == type::Kind::function &&
                 tp.kind == type::Kind::function && m.node &&
-                semantics[m.node].kind == semantic_kind::address &&
-                semantics[semantics[m.node].a].kind == semantic_kind::entity &&
+                semantics[m.node].kind == semantic_node::Kind::address &&
+                semantics[semantics[m.node].a].kind ==
+                    semantic_node::Kind::entity &&
                 entity_table[semantics[semantics[m.node].a].entity_a()].kind ==
                     entity::Kind::function)
                 return ill_formed(at, rule, "dcl.init");

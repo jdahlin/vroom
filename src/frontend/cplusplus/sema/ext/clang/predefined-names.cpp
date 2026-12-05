@@ -1210,8 +1210,8 @@ analysis_result semantic_analysis::predefined_name(token_index t,
         cv_none);
     m.category = value_category::lvalue;
     m.evaluation = constness::unknown;
-    m.node = expression_node(semantic_kind::predefined_name, m, t, 0, f.index(),
-                             static_cast<uint8_t>(form));
+    m.node = expression_node(semantic_node::Kind::predefined_name, m, t, 0,
+                             f.index(), static_cast<uint8_t>(form));
     return analysis_result::well_formed;
 }
 

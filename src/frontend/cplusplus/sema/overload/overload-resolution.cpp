@@ -713,7 +713,7 @@ analysis_result semantic_analysis::best_viable_function(
                                     a.kind = sequence::form::user_defined;
                                     a.target = list_target;
                                     if (semantics[value.node].kind ==
-                                        semantic_kind::construct)
+                                        semantic_node::Kind::construct)
                                         a.function =
                                             semantics[value.node].entity_b();
                                 }

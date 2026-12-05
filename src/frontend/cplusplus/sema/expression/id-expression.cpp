@@ -103,10 +103,11 @@ analysis_result semantic_analysis::id_expression(token_index t,
             m.type = ue.type;
             m.category = value_category::prvalue;
             if (ue.value)
-                m.node = expression_node(semantic_kind::member_pointer, m, t,
-                                         static_cast<uint32_t>(ue.value));
+                m.node = expression_node(semantic_node::Kind::member_pointer, m,
+                                         t, static_cast<uint32_t>(ue.value));
             else
-                m.node = expression_node(semantic_kind::constant, m, t, 0);
+                m.node =
+                    expression_node(semantic_node::Kind::constant, m, t, 0);
             return analysis_result::well_formed;
         }
         /* [temp.param]/8: a std::nullptr_t parameter's name is a prvalue
@@ -117,7 +118,7 @@ analysis_result semantic_analysis::id_expression(token_index t,
             m.category = value_category::prvalue;
             m.evaluation = constness::constant;
             m.value = 0;
-            m.node = expression_node(semantic_kind::constant, m, t, 0);
+            m.node = expression_node(semantic_node::Kind::constant, m, t, 0);
             return analysis_result::well_formed;
         }
         if (ue.kind == entity::Kind::none && ue.argument_bound &&
@@ -230,7 +231,7 @@ analysis_result semantic_analysis::address_parameter(token_index t,
         m.category = value_category::prvalue;
         m.evaluation = constness::constant;
         m.value = 0;
-        m.node = expression_node(semantic_kind::constant, m, t, 0);
+        m.node = expression_node(semantic_node::Kind::constant, m, t, 0);
         return analysis_result::well_formed;
     }
     used(t, e);
@@ -242,7 +243,7 @@ analysis_result semantic_analysis::address_parameter(token_index t,
     m.category = value_category::lvalue;
     m.entity = e;
     m.evaluation = constness::constant;
-    m.node = expression_node(semantic_kind::entity, m, t, e.index());
+    m.node = expression_node(semantic_node::Kind::entity, m, t, e.index());
     if (reference) {
         m.entity = 0;
         m.evaluation = constness::unknown;
@@ -488,7 +489,7 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
     }
     if (captured_view.unqualified())
         m.type = captured_view;
-    m.node = expression_node(semantic_kind::entity, m, t, e.index());
+    m.node = expression_node(semantic_node::Kind::entity, m, t, e.index());
     if (deferred_use) {
         pending_use u;
         u.node = m.node;
@@ -1018,7 +1019,7 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
         m.entity = 0;
         m.evaluation = constness::unknown;
     }
-    m.node = expression_node(semantic_kind::entity, m, t, e.index());
+    m.node = expression_node(semantic_node::Kind::entity, m, t, e.index());
     return analysis_result::well_formed;
 }
 

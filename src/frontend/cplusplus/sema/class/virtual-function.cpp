@@ -1018,9 +1018,9 @@ uint32_t semantic_analysis::vtable_pointer_store(entity_index c, token_index at)
         type_table.fundamental(fundamental_type::void_), cv_none);
     stored.category = value_category::prvalue;
     stored.evaluation = constness::not_constant;
-    uint32_t e = expression_node(semantic_kind::vtable_pointer_store, stored,
-                                 at, self.node, c.index());
-    return statement_node(semantic_kind::expression_statement, at, e);
+    uint32_t e = expression_node(semantic_node::Kind::vtable_pointer_store,
+                                 stored, at, self.node, c.index());
+    return statement_node(semantic_node::Kind::expression_statement, at, e);
 }
 
 /*

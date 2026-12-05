@@ -184,14 +184,16 @@ semantic_analysis::dynamic_cast_to_reference(SyntaxRef n, qualified_type to,
     pointer.type = qualified_type::make(type_table.pointer_to(m.type), cv_none);
     pointer.category = value_category::prvalue;
     pointer.evaluation = constness::not_constant;
-    pointer.node = expression_node(semantic_kind::address, pointer, at, m.node);
+    pointer.node =
+        expression_node(semantic_node::Kind::address, pointer, at, m.node);
     pointer.type =
         qualified_type::make(type_table.pointer_to(referenced), cv_none);
     converted(pointer, conversion_kind::dynamic_cast_reference);
     m.type = referenced;
     m.category = result;
     m.evaluation = constness::not_constant;
-    m.node = expression_node(semantic_kind::indirection, m, at, pointer.node);
+    m.node =
+        expression_node(semantic_node::Kind::indirection, m, at, pointer.node);
     return analysis_result::well_formed;
 }
 
@@ -272,7 +274,7 @@ semantic_analysis::type_identification(PostfixOperationTypeidOperation syntax,
     m.category = value_category::lvalue;
     m.entity = object;
     m.evaluation = constness::constant;
-    m.node = expression_node(semantic_kind::entity, m, n.first_token(),
+    m.node = expression_node(semantic_node::Kind::entity, m, n.first_token(),
                              object.index());
     return analysis_result::well_formed;
 }
@@ -665,8 +667,8 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                 qualified_type::make(record.operand.unqualified(), cv_none);
             m.evaluation = constness::constant;
             m.value = 0;
-            m.node =
-                expression_node(semantic_kind::constant, m, n.first_token());
+            m.node = expression_node(semantic_node::Kind::constant, m,
+                                     n.first_token());
             return vector_splat(n, m, to);
         }
         if (parenthesized && !written.list) {
@@ -681,8 +683,8 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
             m.type = to;
             m.evaluation = constness::constant;
             m.value = 0;
-            m.node =
-                expression_node(semantic_kind::constant, m, n.first_token());
+            m.node = expression_node(semantic_node::Kind::constant, m,
+                                     n.first_token());
             return analysis_result::well_formed;
         }
         if (parenthesized) {
@@ -695,8 +697,8 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
                         m.type = to;
                         m.evaluation = constness::constant;
                         m.value = 0;
-                        m.node = expression_node(semantic_kind::constant, m,
-                                                 n.first_token());
+                        m.node = expression_node(semantic_node::Kind::constant,
+                                                 m, n.first_token());
                         return analysis_result::well_formed;
                     }
                     if (expanded.size() == 1) {
@@ -737,12 +739,12 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
             /* [dcl.init.list]/3.11: T{} of a scalar is value-initialized,
                a constant like T()'s (a zero node initializes an object, and
                is no operand) */
-            if (m.node && semantics[m.node].kind == semantic_kind::zero &&
+            if (m.node && semantics[m.node].kind == semantic_node::Kind::zero &&
                 m.evaluation == constness::constant &&
                 (record.kind == type::Kind::fundamental ||
                  record.kind == type::Kind::enumeration ||
                  record.kind == type::Kind::pointer))
-                m.node = expression_node(semantic_kind::constant, m,
+                m.node = expression_node(semantic_node::Kind::constant, m,
                                          n.first_token());
             return analysis_result::well_formed;
         }
@@ -822,7 +824,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
             m.xvalue_lane_cv = rvalue_cv;
             m.evaluation = evaluation;
             m.beyond_integral_constant = true;
-            m.node = expression_node(semantic_kind::subscript, m,
+            m.node = expression_node(semantic_node::Kind::subscript, m,
                                      n.first_token(), base->node, index->node);
             return analysis_result::well_formed;
         }
@@ -877,8 +879,8 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, expression_meaning &m)
         m.evaluation = evaluation;
         if (m.evaluation == constness::constant)
             m.evaluation = constness::unknown;
-        m.node = expression_node(semantic_kind::subscript, m, n.first_token(),
-                                 base->node, index->node);
+        m.node = expression_node(semantic_node::Kind::subscript, m,
+                                 n.first_token(), base->node, index->node);
         return analysis_result::well_formed;
     }
     return not_supported_because(n, "expr.post",
@@ -2201,11 +2203,12 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
     uint32_t object = 0;
     entity_index member = 0;
     if (f.node &&
-        semantics[f.node].kind == semantic_kind::bound_member_function) {
+        semantics[f.node].kind == semantic_node::Kind::bound_member_function) {
         object = semantics[f.node].a;
         member = semantics[f.node].entity_b();
     } else if (f.node &&
-               semantics[f.node].kind == semantic_kind::member_pointer_access &&
+               semantics[f.node].kind ==
+                   semantic_node::Kind::member_pointer_access &&
                type_table[f.type.unqualified()].kind == type::Kind::function) {
         /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function,
            then that result can be used only as the operand for the
@@ -2237,8 +2240,9 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
     /* [over.call.func]/3: the candidate functions of the name's overload
        set, one or more */
     entity_index named = member;
-    if (!named && f.node && semantics[f.node].kind == semantic_kind::entity &&
-        f.entity && entity_table[f.entity].kind == entity::Kind::function)
+    if (!named && f.node &&
+        semantics[f.node].kind == semantic_node::Kind::entity && f.entity &&
+        entity_table[f.entity].kind == entity::Kind::function)
         named = f.entity;
     owned_array<entity_index> set;
     /* [class.conv.fct]/1: a conversion-function-id names the one
@@ -2282,14 +2286,15 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
         }
         function_type = f.type;
         if (!member && f.node &&
-            semantics[f.node].kind == semantic_kind::bound_member_function) {
+            semantics[f.node].kind ==
+                semantic_node::Kind::bound_member_function) {
             /* (resolve_call's implied (*this)) */
             object = semantics[f.node].a;
             member = semantics[f.node].entity_b();
         }
         if (member) {
             if (semantics[f.node].kind ==
-                semantic_kind::bound_member_function) {
+                semantic_node::Kind::bound_member_function) {
                 member = semantics[f.node].entity_b();
                 /* the object of a set from several bases is the derived
                    class's (member_access): the base subobject of the
@@ -2301,7 +2306,7 @@ analysis_result semantic_analysis::call(SyntaxRef n, expression_meaning &m)
                    chosen is evaluated, as a comma's left operand */
                 if (object)
                     f.node =
-                        expression_node(semantic_kind::comma, f,
+                        expression_node(semantic_node::Kind::comma, f,
                                         semantics[f.node].at, object, f.node);
                 object = 0;
                 member = 0;
@@ -2343,7 +2348,7 @@ analysis_result semantic_analysis::explicit_object_call(
                                          "an explicit object parameter in "
                                          "one set");
     expression_meaning self;
-    if (semantics[object].kind == semantic_kind::address) {
+    if (semantics[object].kind == semantic_node::Kind::address) {
         uint32_t operand = semantics[object].a;
         self.node = operand;
         self.type = semantics[operand].type;
@@ -2355,7 +2360,7 @@ analysis_result semantic_analysis::explicit_object_call(
         self.type = type_table[semantics[object].type.unqualified()].operand;
         self.category = value_category::lvalue;
         self.evaluation = constness::not_constant;
-        self.node = expression_node(semantic_kind::indirection, self,
+        self.node = expression_node(semantic_node::Kind::indirection, self,
                                     semantics[f.node].at, object);
     }
     owned_array<expression_meaning> all;
@@ -2372,8 +2377,9 @@ analysis_result semantic_analysis::explicit_object_call(
     named_callee.category = value_category::lvalue;
     named_callee.evaluation = constness::constant;
     named_callee.entity = set[0];
-    named_callee.node = expression_node(semantic_kind::entity, named_callee,
-                                        semantics[f.node].at, set[0].index());
+    named_callee.node =
+        expression_node(semantic_node::Kind::entity, named_callee,
+                        semantics[f.node].at, set[0].index());
     f = named_callee;
     if (set.size() > 1) {
         resolving_call scope(resolving_calls);
@@ -3523,7 +3529,8 @@ analysis_result semantic_analysis::call_function(
     callee.category = value_category::lvalue;
     callee.evaluation = constness::constant;
     callee.entity = f;
-    callee.node = expression_node(semantic_kind::entity, callee, at, f.index());
+    callee.node =
+        expression_node(semantic_node::Kind::entity, callee, at, f.index());
     owned_array<SyntaxElement> syntax;
     for (size_t i = 0; i < arguments.size(); i++)
         syntax.append(SyntaxElement{});
@@ -3585,9 +3592,10 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
     /* a static member function named by an object expression (p->f(x)):
        the comma node of the object and the function's name carries it, with
        its default arguments */
-    if (!called && f.node && semantics[f.node].kind == semantic_kind::comma &&
+    if (!called && f.node &&
+        semantics[f.node].kind == semantic_node::Kind::comma &&
         semantics[f.node].b &&
-        semantics[semantics[f.node].b].kind == semantic_kind::entity &&
+        semantics[semantics[f.node].b].kind == semantic_node::Kind::entity &&
         semantics[semantics[f.node].b].a &&
         entity_table[semantics[semantics[f.node].b].entity_a()].kind ==
             entity::Kind::function)
@@ -3782,8 +3790,8 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
         named.category = value_category::lvalue;
         named.evaluation = constness::constant;
         named.entity = member;
-        callee = expression_node(semantic_kind::entity, named, n.first_token(),
-                                 member.index());
+        callee = expression_node(semantic_node::Kind::entity, named,
+                                 n.first_token(), member.index());
     }
     /* [class.virtual]/16: "Explicit qualification with the scope operator
        ([expr.prim.id.qual]) suppresses the virtual call mechanism" */
@@ -3797,8 +3805,8 @@ semantic_analysis::call_with(SyntaxRef n, expression_meaning &f,
              diagnose_if_call(n.first_token(), called, argument_nodes.data(),
                               argument_nodes.size()));
     }
-    m.node = expression_node(semantic_kind::call, m, n.first_token(), callee,
-                             object);
+    m.node = expression_node(semantic_node::Kind::call, m, n.first_token(),
+                             callee, object);
     if (dispatched)
         semantics[m.node].c = 1;
     semantics.set_list(m.node, {argument_nodes.data(), argument_nodes.size()});
@@ -3853,8 +3861,9 @@ analysis_result semantic_analysis::ellipsis_argument(SyntaxRef n,
            template's specialization: whether that comparison is deleted
            is known when its definition is analysed, after the use */
         bool deferred_comparison = false;
-        if (semantics[e.node].kind == semantic_kind::call &&
-            semantics[semantics[e.node].a].kind == semantic_kind::entity) {
+        if (semantics[e.node].kind == semantic_node::Kind::call &&
+            semantics[semantics[e.node].a].kind ==
+                semantic_node::Kind::entity) {
             entity_index callee{semantics[semantics[e.node].a].a};
             preprocessing_op_or_punc implemented =
                 entity_table[callee].details().implemented;

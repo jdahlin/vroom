@@ -132,7 +132,7 @@ analysis_result semantic_analysis::gnu_asm_operand(GnuAsmOperand n, bool output,
         if (k == type::Kind::array || k == type::Kind::function)
             VTRY_SET(r, operand_value(n, m));
     }
-    built = expression_node(semantic_kind::gnu_asm_operand, m, constraint,
+    built = expression_node(semantic_node::Kind::gnu_asm_operand, m, constraint,
                             m.node, name.index());
     semantics[built].value = output;
     return analysis_result::well_formed;
@@ -218,7 +218,8 @@ analysis_result semantic_analysis::gnu_asm_statement(GnuAsmStatement n,
                                   "ext.gnu");
         }
     }
-    built = statement_node(semantic_kind::gnu_asm_statement, tmpl, outputs);
+    built =
+        statement_node(semantic_node::Kind::gnu_asm_statement, tmpl, outputs);
     semantic_node &made = semantics[built];
     made.value = flags | (static_cast<uint64_t>(labels.size()) << 8);
     semantics.set_list(built, {operands.data(), operands.size()});

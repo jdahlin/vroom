@@ -103,8 +103,8 @@ analysis_result semantic_analysis::gnu_va_arg(SyntaxRef n,
     m.type = t;
     m.category = value_category::prvalue;
     m.evaluation = constness::not_constant;
-    m.node =
-        expression_node(semantic_kind::va_arg_, m, n.first_token(), list.node);
+    m.node = expression_node(semantic_node::Kind::va_arg_, m, n.first_token(),
+                             list.node);
     return analysis_result::well_formed;
 }
 

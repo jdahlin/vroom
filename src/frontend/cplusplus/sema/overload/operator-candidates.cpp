@@ -2381,7 +2381,7 @@ analysis_result semantic_analysis::overloaded_operator(
         address.category = value_category::prvalue;
         address.evaluation = constness::not_constant;
         address.node =
-            expression_node(semantic_kind::address, address, at, e.node);
+            expression_node(semantic_node::Kind::address, address, at, e.node);
         if (x.nonstatic_member && x.enclosing != object_class) {
             /* [over.match.funcs]/4: the implicit object argument
                designates the selected function's base class subobject. */
@@ -2397,10 +2397,10 @@ analysis_result semantic_analysis::overloaded_operator(
         if (!x.nonstatic_member) {
             /* [over.match.funcs]/4: a static member function: the object
                expression is evaluated and discarded */
-            callee.node =
-                expression_node(semantic_kind::entity, callee, at, f.index());
-            callee.node = expression_node(semantic_kind::comma, callee, at,
-                                          e.node, callee.node);
+            callee.node = expression_node(semantic_node::Kind::entity, callee,
+                                          at, f.index());
+            callee.node = expression_node(semantic_node::Kind::comma, callee,
+                                          at, e.node, callee.node);
             object = 0;
             member = 0;
         }
@@ -2408,7 +2408,7 @@ analysis_result semantic_analysis::overloaded_operator(
         /* "Otherwise, if a non-member function is selected, the expression
            is interpreted as operator @ ( x , y )" */
         callee.node =
-            expression_node(semantic_kind::entity, callee, at, f.index());
+            expression_node(semantic_node::Kind::entity, callee, at, f.index());
     }
     /* the arguments for the parameters: a member's object is not one */
     owned_array<expression_meaning> call_arguments;
@@ -2478,7 +2478,7 @@ analysis_result semantic_analysis::overloaded_operator(
         /* a constant expression where the call is one ([expr.const]) */
         negated.evaluation = m.evaluation;
         negated.node = expression_node(
-            semantic_kind::unary, negated, at, m.node, 0,
+            semantic_node::Kind::unary, negated, at, m.node, 0,
             static_cast<uint8_t>(preprocessing_op_or_punc::EXCLAMATION));
         m = negated;
     }

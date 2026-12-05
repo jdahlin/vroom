@@ -933,7 +933,8 @@ semantic_analysis::conversion_function_call(SyntaxRef at, expression_meaning &m,
     address.type = qualified_type::make(type_table.pointer_to(m.type), cv_none);
     address.category = value_category::prvalue;
     address.evaluation = constness::not_constant;
-    address.node = expression_node(semantic_kind::address, address, t, m.node);
+    address.node =
+        expression_node(semantic_node::Kind::address, address, t, m.node);
     /* [over.match.funcs]/4-5, [class.conv.fct]/4: a function of a base class
        takes the object's base class subobject (the implied object argument's
        derived-to-base conversion) */

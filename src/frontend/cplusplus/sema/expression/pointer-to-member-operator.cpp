@@ -156,7 +156,7 @@ analysis_result semantic_analysis::member_pointer_operator(
         m.category = category;
     }
     m.evaluation = constness::unknown;
-    m.node = expression_node(semantic_kind::member_pointer_access, m, at,
+    m.node = expression_node(semantic_node::Kind::member_pointer_access, m, at,
                              object.node, right.node);
     return analysis_result::well_formed;
 }
