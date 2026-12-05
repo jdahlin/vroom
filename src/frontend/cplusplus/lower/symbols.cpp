@@ -262,13 +262,16 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
         if (storage == cc::AST_STORAGE_STATIC)
             variant = 2;
     }
-    uint32_t *slot = &symbols[e];
+    /* the table this variant's symbol is kept in, found again for each
+       write: what runs below (the type, the mangling) may have the
+       analysis add entities, which grows the tables (cover_tables) */
+    owned_array<uint32_t, entity_index> *table = &symbols;
     if (x.special != special_member::none && variant == 1)
-        slot = &complete_symbols[e];
+        table = &complete_symbols;
     if (x.special == special_member::destructor && variant == 0)
-        slot = &deleting_symbols[e];
-    if (*slot)
-        return *slot;
+        table = &deleting_symbols;
+    if ((*table)[e])
+        return (*table)[e];
     if (x.kind != entity_kind::function && x.kind != entity_kind::variable)
         return fail("an entity that is not a function or variable", at);
     /* [dcl.fct.def.delete]/2: a deleted function is never called in a
@@ -303,7 +306,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
         spelling(e, name);
         s = cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, name.data(),
                                    name.size(), t, cc::AST_STORAGE_AUTO, 0, 1);
-        *slot = s;
+        (*table)[e] = s;
         if (is_reference(x.type))
             cc::ast_builder_symbol_debug_kind(c, s,
                                               reference_debug_kind(x.type));
@@ -314,8 +317,8 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
     if (x.details().typeinfo_of) {
         /* [expr.typeid]: the object is the type's type_info; its node's
            type is the entity's, the symbol's is the ABI's */
-        *slot = typeinfo(x.details().typeinfo_of, at);
-        return *slot;
+        (*table)[e] = typeinfo(x.details().typeinfo_of, at);
+        return (*table)[e];
     }
     owned_buffer why;
     if (!itanium_symbol_name(analysis, tokens.pp, e, name.get(), variant,
@@ -325,8 +328,8 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
         return 0;
     }
     if (x.details().template_parameter_object) {
-        *slot = parameter_object_symbol(e, name, t, at);
-        return *slot;
+        (*table)[e] = parameter_object_symbol(e, name, t, at);
+        return (*table)[e];
     }
     int kind = cc::AST_SYMBOL_VARIABLE;
     if (x.kind == entity_kind::function)
@@ -366,7 +369,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
         cc::ast_builder_symbol_assembler_name(c, s, written.data(),
                                               written.size());
         cc::ast_builder_symbol_debug_owner(c, s, defining_symbol);
-        *slot = s;
+        (*table)[e] = s;
         gnu_attributes(e, s);
         return s;
     }
@@ -378,7 +381,7 @@ uint32_t c_lowering::symbol(entity_index e, token_index at, int variant)
         flags |= cc::AST_SYMBOL_FLAG_THREAD;
     s = cc::ast_builder_symbol(c, kind, name.data(), name.size(), t, storage,
                                flags, 0);
-    *slot = s;
+    (*table)[e] = s;
     if (function && kind == cc::AST_SYMBOL_VARIABLE) {
         /* (an inline function's static local: -g lists it there, by its
            identifier) */
