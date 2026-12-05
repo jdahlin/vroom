@@ -43,7 +43,10 @@ using sequence = semantic_analysis::conversion_sequence;
 uint32_t semantic_analysis::conversion_function_name() const
 {
     static const char rest[] = " <conversion>";
-    return operator_identifier(rest, sizeof rest - 1);
+    if (!conversion_function_identifier)
+        conversion_function_identifier =
+            operator_identifier(rest, sizeof rest - 1);
+    return conversion_function_identifier;
 }
 
 /*

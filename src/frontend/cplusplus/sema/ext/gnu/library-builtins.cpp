@@ -1882,6 +1882,16 @@ semantic_analysis::x86_generic_call(SyntaxRef n,
    __builtin_shufflevector, 2 and 3 __builtin_elementwise_min and _max */
 int semantic_analysis::vector_builtin_kind(uint32_t name)
 {
+    while (vector_builtin_kinds.size() <= name)
+        vector_builtin_kinds.append(0);
+    if (!vector_builtin_kinds[name])
+        vector_builtin_kinds[name] =
+            static_cast<int8_t>(vector_builtin_kind_of(name) + 1);
+    return vector_builtin_kinds[name] - 1;
+}
+
+int semantic_analysis::vector_builtin_kind_of(uint32_t name)
+{
     static const char shuffle[] = "__builtin_shufflevector";
     static const char minimum[] = "__builtin_elementwise_min";
     static const char maximum[] = "__builtin_elementwise_max";
