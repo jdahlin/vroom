@@ -1,2 +1,2 @@
 typeid-polymorphic.cpp:12:40: error: the rules of [expr.typeid] are not implemented yet: typeid of a glvalue of polymorphic class type
-typeid-polymorphic.cpp:12:40: note: refused by vcc's frontend/cplusplus/expression/postfix-expression.cpp:N (type_identification)
+typeid-polymorphic.cpp:12:40: note: refused by vcc's frontend/cplusplus/sema/expression/postfix-expression.cpp:N (type_identification)

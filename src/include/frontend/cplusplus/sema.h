@@ -2330,7 +2330,7 @@ struct analysed_expression {
    rank; clang's spellings */
 enum class unary_trait_kind {
 #define UNARY_TRAIT(kind, spelling) kind,
-#include "../../../frontend/cplusplus/ext/clang/unary-traits.inc"
+#include "../../../frontend/cplusplus/parser/ext/clang/unary-traits.inc"
 #undef UNARY_TRAIT
 };
 

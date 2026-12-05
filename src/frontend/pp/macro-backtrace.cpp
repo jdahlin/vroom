@@ -1,6 +1,6 @@
 /* Macro backtraces: a location inside an expansion, its notes and the fix-it mapped out of a macro. */
 #include "common/literal.h"
-#include "../pp/pp-internal.h"
+#include "pp-internal.h"
 #include "common/buffer.h"
 #include <ctype.h>
 #include <dlfcn.h>

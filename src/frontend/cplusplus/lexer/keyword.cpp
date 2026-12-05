@@ -65,14 +65,15 @@ struct keyword_description {
     uint16_t length;
 };
 
-constexpr keyword_description keywords[] = {
+constexpr keyword_description keyword_descriptions[] = {
 #define KEYWORD(spelling, clang_name, flags)                                   \
     {spelling, clang_name, flags, sizeof(spelling) - 1},
 #include "keyword.inc"
 #undef KEYWORD
 };
 
-constexpr int keyword_count = sizeof keywords / sizeof *keywords;
+constexpr int keyword_count =
+    sizeof keyword_descriptions / sizeof *keyword_descriptions;
 
 /* Build the table from keyword.inc so its indices remain the keyword IDs. */
 constexpr uint32_t keyword_hash(const char *spelling, size_t length)
@@ -92,7 +93,7 @@ constexpr keyword_index make_keyword_index()
 {
     keyword_index index{};
     for (int i = 0; i < keyword_count; i++) {
-        const keyword_description &keyword = keywords[i];
+        const keyword_description &keyword = keyword_descriptions[i];
         size_t slot = keyword_hash(keyword.spelling, keyword.length) &
                       (keyword_slot_count - 1);
         while (index.slots[slot])
@@ -184,7 +185,7 @@ VPRIV int lookup_keyword(const implementation_defined_behavior &behavior,
         if (!entry)
             return -1;
         int index = entry - 1;
-        const keyword_description &keyword = keywords[index];
+        const keyword_description &keyword = keyword_descriptions[index];
         if (keyword.length == length &&
             !memcmp(keyword.spelling, spelling, length)) {
             /* [ext:clang_no_operator_names]: -fno-operator-names
@@ -218,8 +219,8 @@ VPRIV int keyword_of_spelling(const char *spelling)
         if (!entry)
             return -1;
         int index = entry - 1;
-        if (keywords[index].length == length &&
-            !memcmp(keywords[index].spelling, spelling, length))
+        if (keyword_descriptions[index].length == length &&
+            !memcmp(keyword_descriptions[index].spelling, spelling, length))
             return index;
         slot = (slot + 1) & (keyword_slot_count - 1);
     }
@@ -227,7 +228,7 @@ VPRIV int keyword_of_spelling(const char *spelling)
 
 VPRIV const char *keyword_clang_name(int keyword)
 {
-    return keywords[keyword].clang_name;
+    return keyword_descriptions[keyword].clang_name;
 }
 
 VPRIV int keyword_table_size()
@@ -238,12 +239,12 @@ VPRIV int keyword_table_size()
 VPRIV bool keyword_is_alternative_representation(int keyword,
                                                  preprocessing_op_or_punc *op)
 {
-    if (!keywords[keyword].flags.has(KeywordFlag::operator_name))
+    if (!keyword_descriptions[keyword].flags.has(KeywordFlag::operator_name))
         return false;
     for (int i = 0; i < static_cast<int>(preprocessing_op_or_punc::count); i++)
         if (!strcmp(preprocessing_op_or_punc_clang_name(
                         static_cast<preprocessing_op_or_punc>(i)),
-                    keywords[keyword].clang_name)) {
+                    keyword_descriptions[keyword].clang_name)) {
             *op = preprocessing_op_or_punc_primary(
                 static_cast<preprocessing_op_or_punc>(i));
             return true;

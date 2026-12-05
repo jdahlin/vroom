@@ -1,5 +1,5 @@
 /* The source map: a location's file entry, presumed file and line, system-header and main-file tests. */
-#include "../pp/pp-internal.h"
+#include "pp-internal.h"
 #include "common/buffer.h"
 #include <ctype.h>
 #include <dlfcn.h>

@@ -1,0 +1,1048 @@
+/*
+ * virtual-function.cpp: [class.virtual] virtual functions and [class.abstract]
+ * abstract classes (doc/PLAN-cxx-sema.md R6).
+ *
+ * A member function is virtual when declared so or when it overrides a
+ * virtual function of a base ([class.virtual]/1, /2); at the class's
+ * closing } its virtual table is made ([abi:vtable-components]): the
+ * primary base's slots, each replaced by the class's overrider, then the
+ * class's new virtual functions in declaration order, then a secondary
+ * table per other dynamic base ([abi:vtable-general]), whose slots the
+ * class overrides call through non-virtual thunks.  What is analysed: no
+ * virtual bases ([class.mi]), the primary base the first base;
+ * overriders with the overridden function's type (no covariant returns);
+ * virtual destructors in the primary virtual table only (two slots, the
+ * complete object and the deleting destructor, [abi:vtable-components]),
+ * not pure ones; no virtual operator functions, no virtual functions in
+ * unions.
+ */
+#include "../../cplusplus-internal.h"
+#include "frontend/cplusplus/sema.h"
+
+namespace cplusplus
+{
+
+/* (CWG2553, C++23) whether explicit object member function e has the
+   name and the parameters but the object's of virtual function g */
+__attribute__((noinline)) bool
+semantic_analysis::overrides_but_for_object(entity_index e,
+                                            entity_index g) const
+{
+    const entity &gx = entity_table[g];
+    const struct type &gt = type_table[gx.type.unqualified()];
+    const struct type &et = type_table[entity_table[e].type.unqualified()];
+    bool same = gx.name == entity_table[e].name &&
+                gx.special == special_member::none &&
+                gt.parameter_count + 1 == et.parameter_count &&
+                gt.variadic == et.variadic;
+    for (uint32_t p = 0; same && p < gt.parameter_count; p++)
+        same = type_table.parameters(gx.type.unqualified())[p] ==
+               type_table.parameters(entity_table[e].type.unqualified())[p + 1];
+    return same;
+}
+
+/* [class.virtual]/2: whether member function e has the name,
+   parameter-type-list and cv-qualification of virtual function g */
+bool semantic_analysis::overrides_function(entity_index e, entity_index g) const
+{
+    const entity &gx = entity_table[g];
+    /* [class.virtual]/7: "Even though destructors are not inherited, a
+       destructor in a derived class overrides a base class destructor
+       declared virtual" */
+    if (gx.special == special_member::destructor ||
+        entity_table[e].special == special_member::destructor)
+        return gx.special == entity_table[e].special;
+    /* [class.conv.fct]/1: conversion functions to different types are
+       different functions, though vcc gives them one name */
+    if (gx.conversion_function != entity_table[e].conversion_function)
+        return false;
+    if (gx.conversion_function &&
+        type_table[gx.type.unqualified()].operand !=
+            type_table[entity_table[e].type.unqualified()].operand)
+        return false;
+    return gx.name == entity_table[e].name &&
+           gx.same_qualifiers(entity_table[e]) &&
+           same_parameters(type_table, gx.type.unqualified(),
+                           entity_table[e].type.unqualified());
+}
+
+/*
+ * [class.copy.assign]/12: whether the virtual operator= e of class c takes
+ * a class that is neither c nor one of its bases, which a class derived
+ * from both could make the parameter of its implicit assignment operator.
+ */
+bool semantic_analysis::virtual_assignment_may_be_overridden_implicitly(
+    entity_index c, entity_index e) const
+{
+    checked_span<const qualified_type> p =
+        type_table.parameters(entity_table[e].type.unqualified());
+    for (size_t i = 0; i < p.size(); i++) {
+        qualified_type t = referenced_type(p[i]);
+        if (!is_class_type(t))
+            continue;
+        entity_index k = type_table[t.unqualified()].entity;
+        if (k != c && !derives_from(c, k))
+            return true;
+    }
+    return false;
+}
+
+/* [class.virtual]/8: whether a direct base step is accessible where the
+   overrider is declared: public, or its derived class declares it or is
+   a friend of the step's class */
+bool semantic_analysis::base_step_accessible(entity_index step)
+{
+    entity_index c = entity_table[step].enclosing;
+    return entity_table[step].access == Access::public_ ||
+           current_class() == c || in_friend_of(c);
+}
+
+/*
+ * [class.virtual]/8: "If the class type in the covariant return type of
+ * D::f differs from that of B::f, the class type in the return type of
+ * D::f shall be complete at the point of declaration of D::f or shall be
+ * the class type D."  The return types are covariant when "both are
+ * pointers to classes, both are lvalue references to classes, or both are
+ * rvalue references to classes", the class in B::f's is "an unambiguous
+ * and accessible direct or indirect base class of the class in D::f's",
+ * and "the cv-qualification of the return type of D::f is the same or less
+ * than that of B::f".  Analysed here: a base reached by non-virtual bases
+ * all at offset 0, where the returned address needs no adjustment (the
+ * other paths are not analysed); the rest of the function type is
+ * identical.
+ */
+bool semantic_analysis::covariant_override(type_index base_function,
+                                           type_index function)
+{
+    const struct type &b = type_table[base_function];
+    const struct type &d = type_table[function];
+    if (b.kind != type_kind::function || d.kind != type_kind::function ||
+        b.parameter_count != d.parameter_count)
+        return false;
+    const struct type &br = type_table[b.operand.unqualified()];
+    const struct type &dr = type_table[d.operand.unqualified()];
+    if (br.kind != dr.kind || (br.kind != type_kind::pointer &&
+                               br.kind != type_kind::lvalue_reference &&
+                               br.kind != type_kind::rvalue_reference))
+        return false;
+    /* the rest of the type is the base function's */
+    if (type_table.function(
+            d.operand,
+            {type_table.parameters(base_function).data(), b.parameter_count},
+            b.variadic, b.non_throwing, b.function_cv,
+            b.function_ref) != function)
+        return false;
+    qualified_type bc = br.operand, dc = dr.operand;
+    if (dc.cv().without(bc.cv()))
+        return false;
+    const struct type &bt = type_table[bc.unqualified()];
+    const struct type &dt = type_table[dc.unqualified()];
+    if (bt.kind != type_kind::class_type || dt.kind != type_kind::class_type ||
+        bt.entity == dt.entity)
+        return false;
+    /* (a class template's specialization still to instantiate is not
+       analysed: its errors would be this declaration's) */
+    if (!entity_table[dt.entity].details().size &&
+        !entity_table[dt.entity].defined)
+        return false;
+    owned_array<entity_index> steps;
+    if (!single_nonvirtual_path(dt.entity, bt.entity) ||
+        !nonvirtual_path(dt.entity, bt.entity, steps))
+        return false;
+    for (size_t i = 0; i < steps.size(); i++) {
+        /* "unambiguous and accessible": a private or protected base is not
+           analysed */
+        if (entity_table[steps[i]].details().offset ||
+            !base_step_accessible(steps[i]))
+            return false;
+    }
+    return true;
+}
+
+/*
+ * A non-static member function e just declared in class c: whether it is
+ * virtual ([class.virtual]/1: "if it is first declared with the keyword
+ * virtual or if it overrides a virtual member function declared in a base
+ * class"), with the virt-specifiers and pure-specifier its
+ * member-declarator had (virt_override, virt_final, virt_pure).
+ */
+analysis_result semantic_analysis::virtual_member(entity_index c,
+                                                  entity_index e,
+                                                  SyntaxRef declaration,
+                                                  token_index id,
+                                                  bool virtual_specified)
+{
+    bool specified =
+        virtual_specified || virt_override || virt_final || virt_pure;
+    /* [class.virtual]/2: overriding: the same name, parameter-type-list,
+       cv-qualification and ref-qualifier as a virtual function of a base
+       (any slot of a direct base's virtual table group is one, inherited
+       or not, under its first declaration's name); each function
+       overridden is checked below, in every base it is in */
+    entity_index overridden = 0;
+    const entity &x = entity_table[c];
+    for (entity_index base_index : bases_of(x)) {
+        entity_index b =
+            type_table[entity_table[base_index].type.unqualified()].entity;
+        const dynamic_class *d = dynamic_of(b);
+        if (!d)
+            continue;
+        const vtable_group &first = vtable_groups[d->first_group];
+        const vtable_group &last =
+            vtable_groups[d->first_group + d->group_count - 1];
+        for (uint32_t k = first.first_slot;
+             k < last.first_slot + last.slot_count; k++) {
+            entity_index g = vtable_slots[k];
+            if (entity_table[e].explicit_object) {
+                /* [class.virtual]/? (CWG2553, C++23): an explicit object
+                   member function with the name and the other
+                   parameters of a virtual function of a base would
+                   override it were it not for its object parameter:
+                   ill-formed */
+                bool same = overrides_but_for_object(e, g);
+                if (same)
+                    return ill_formed_at_token(
+                        id,
+                        "an explicit object parameter cannot appear in a "
+                        "virtual function",
+                        "class.virtual");
+                continue;
+            }
+            if (!overrides_function(e, g))
+                continue;
+            if (overridden && overridden != g &&
+                entity_table[g].type != entity_table[overridden].type)
+                return not_supported_because(
+                    declaration, "class.virtual",
+                    "an override of functions of different types in several "
+                    "bases");
+            if (entity_table[g].final_function)
+                overridden = g;
+            if (!overridden)
+                overridden = g;
+        }
+    }
+    uint32_t overrides = ~0u;
+    if (!overridden && !specified)
+        return analysis_result::well_formed;
+    if ((entity_table[e].operator_function &&
+         entity_table[e].details().implemented ==
+             preprocessing_op_or_punc::EQUAL_EQUAL) ||
+        entity_table[c].union_)
+        /* a virtual operator==, which a defaulted operator<=> declares
+           again ([class.compare.default]/4), [class.union]/2's "A union
+           shall not have virtual functions": not analysed (a constexpr
+           virtual function is an inline one, [dcl.constexpr]/1) */
+        return not_supported_because(
+            declaration, "class.virtual",
+            "a virtual operator== or three-way comparison, or a virtual "
+            "function of a union");
+    /* [over.ass]/3: an assignment operator may be virtual like any other
+       member function.  A derived class D's implicit copy or move
+       assignment takes a reference to D, and overrides a base's virtual
+       one only if that takes D too ([class.copy.assign]/12): a virtual
+       operator= whose parameter is a class other than c or one of its
+       bases is not analysed */
+    if (entity_table[e].operator_function &&
+        entity_table[e].details().implemented ==
+            preprocessing_op_or_punc::EQUAL &&
+        virtual_assignment_may_be_overridden_implicitly(c, e))
+        return not_supported_because(
+            declaration, "class.virtual",
+            "a virtual assignment operator whose parameter is a class that "
+            "may derive from its own");
+    if (!entity_table[e].nonstatic_member) {
+        /* [class.static.mfct]/2: "A static member function shall not be
+           virtual" */
+        if (virtual_specified)
+            return ill_formed_at_token(id,
+                                       "a static member function shall not "
+                                       "be virtual",
+                                       "class.static.mfct");
+        return not_supported_because(
+            declaration, "class.virtual",
+            "a function without an object parameter that would be virtual "
+            "without the virtual specifier");
+    }
+    /* [expr.const]/5: a constexpr virtual function of a local class, whose
+       calls and destructions constant evaluation does not diagnose yet */
+    if (local_class_rule(c) && entity_table[e].constexpr_)
+        return not_supported_because(
+            declaration, "class.virtual",
+            "a constexpr virtual function of a local class");
+    if (overridden) {
+        const entity &g = entity_table[overridden];
+        /* [class.virtual]/8: "The return type of an overriding function
+           shall be either identical to the return type of the overridden
+           function or covariant": covariant returns are not analysed */
+        /* [except.spec]/8: the overrider may add noexcept, which is no
+           part of the return type */
+        bool stricter =
+            g.type != entity_table[e].type &&
+            function_pointer_convertible(
+                qualified_type::make(
+                    type_table.pointer_to(entity_table[e].type), cv_none),
+                qualified_type::make(type_table.pointer_to(g.type), cv_none));
+        if (g.type != entity_table[e].type && !stricter &&
+            !covariant_override(g.type.unqualified(),
+                                entity_table[e].type.unqualified())) {
+            const struct type &gt = type_table[g.type.unqualified()];
+            const struct type &et =
+                type_table[entity_table[e].type.unqualified()];
+            if (gt.kind == type_kind::function &&
+                et.kind == type_kind::function && gt.operand != et.operand) {
+                const struct type &br = type_table[gt.operand.unqualified()];
+                const struct type &dr = type_table[et.operand.unqualified()];
+                auto simple = [](type_kind k) {
+                    return k == type_kind::fundamental ||
+                           k == type_kind::enumeration ||
+                           k == type_kind::class_type;
+                };
+                /* "both are pointers to classes, both are lvalue
+                   references to classes, or both are rvalue references to
+                   classes": a return type that is neither, differing */
+                if (simple(br.kind) || simple(dr.kind))
+                    return ill_formed_at_token(
+                        id,
+                        "the return type of an overriding function shall be "
+                        "either identical to the return type of the "
+                        "overridden function or covariant with the classes "
+                        "of the functions",
+                        "class.virtual");
+                /* "the class type in the return type of D::f shall be
+                   complete at the point of declaration of D::f or shall be
+                   the class type D" */
+                if (br.kind == dr.kind &&
+                    (br.kind == type_kind::pointer ||
+                     br.kind == type_kind::lvalue_reference ||
+                     br.kind == type_kind::rvalue_reference)) {
+                    const struct type &dc =
+                        type_table[dr.operand.unqualified()];
+                    const struct type &bc =
+                        type_table[br.operand.unqualified()];
+                    if (dc.kind == type_kind::class_type &&
+                        bc.kind == type_kind::class_type &&
+                        dc.entity != bc.entity && dc.entity != c &&
+                        !entity_table[dc.entity].defined &&
+                        !entity_table[dc.entity].instantiation)
+                        return ill_formed_at_token(
+                            id,
+                            "if the class type in the covariant return type "
+                            "of D::f differs from that of B::f, the class "
+                            "type in the return type of D::f shall be "
+                            "complete at the point of declaration of D::f "
+                            "or shall be the class type D",
+                            "class.virtual");
+                }
+            }
+            if (gt.kind == type_kind::function &&
+                et.kind == type_kind::function) {
+                /* "an unambiguous and accessible direct or indirect base
+                   class": a private or protected base on the way to a
+                   class of the base function's return type */
+                const struct type &bp = type_table[gt.operand.unqualified()];
+                const struct type &dp = type_table[et.operand.unqualified()];
+                if (bp.kind == dp.kind && bp.kind == type_kind::pointer) {
+                    const struct type &bc =
+                        type_table[bp.operand.unqualified()];
+                    const struct type &dc =
+                        type_table[dp.operand.unqualified()];
+                    owned_array<entity_index> steps;
+                    if (bc.kind == type_kind::class_type &&
+                        dc.kind == type_kind::class_type &&
+                        bc.entity != dc.entity &&
+                        single_nonvirtual_path(dc.entity, bc.entity) &&
+                        nonvirtual_path(dc.entity, bc.entity, steps))
+                        for (size_t i = 0; i < steps.size(); i++)
+                            if (!base_step_accessible(steps[i]))
+                                return ill_formed_at_token(
+                                    id,
+                                    "the class in the return type of the "
+                                    "overridden function shall be an "
+                                    "accessible base class of the class in "
+                                    "the overrider's",
+                                    "class.virtual");
+                }
+            }
+            return not_supported_because(
+                declaration, "class.virtual",
+                "an override with another return type that is not an accepted "
+                "covariant return");
+        }
+        /* [class.virtual]/4: "If a virtual function f in some class B is
+           marked with the virt-specifier final and in a class D derived
+           from B a function D::f overrides B::f, the program is
+           ill-formed." */
+        if (g.final_function)
+            return ill_formed_at_token(id,
+                                       "a function shall not override a "
+                                       "virtual function marked final",
+                                       "class.virtual");
+        if (g.deleted || entity_table[e].deleted)
+            /* [class.virtual]/17 */
+            return not_supported_because(
+                declaration, "class.virtual",
+                "an override where either function is deleted");
+    } else if (virt_override) {
+        /* [class.virtual]/5: "If a virtual function is marked with the
+           virt-specifier override and does not override a member function
+           of a base class, the program is ill-formed." */
+        return ill_formed_at_token(id,
+                                   "a virtual function marked override "
+                                   "shall override a member function of a "
+                                   "base class",
+                                   "class.virtual");
+    } else if (!virtual_specified) {
+        /* [class.mem]/14: "A virt-specifier-seq shall appear only in the
+           first declaration of a virtual member function"; /12: "A
+           pure-specifier shall be used only in the declaration of a
+           virtual function" */
+        return ill_formed_at_token(id,
+                                   "a virt-specifier-seq or pure-specifier "
+                                   "shall be used only in the declaration "
+                                   "of a virtual function",
+                                   "class.mem");
+    }
+    if (entity_table[e].deleted)
+        return not_supported_because(
+            declaration, "class.virtual",
+            "a deleted virtual function that overrides nothing");
+    entity_table[e].virtual_ = true;
+    entity_table[e].pure = virt_pure;
+    entity_table[e].final_function = virt_final;
+    declared_virtual v;
+    v.c = c;
+    v.f = e;
+    v.overrides = overrides;
+    v.declaration = declaration;
+    declared_virtuals.append(v);
+    return analysis_result::well_formed;
+}
+
+/*
+ * [class.virtual]/2, /9 (a final overrider is unique): slot k of the
+ * virtual table bg of virtual base v in class c, taken from c's direct
+ * bases' groups for v (other than v itself); v's own function if none
+ * overrides it, ambiguous when two bases have different overriders.
+ */
+entity_index semantic_analysis::virtual_base_overrider(entity_index c,
+                                                       entity_index v,
+                                                       const vtable_group &bg,
+                                                       uint32_t k,
+                                                       bool &ambiguous) const
+{
+    entity_index own = vtable_slots[bg.first_slot + k];
+    entity_index found = own;
+    uint32_t first = entity_table[c].details().first_base;
+    for (uint32_t i = first; i < first + entity_table[c].details().base_count;
+         i++) {
+        entity_index b = element_class(entity_table[class_bases[i]].type);
+        const dynamic_class *bd = dynamic_of(b);
+        if (b == v || !bd)
+            continue;
+        for (uint32_t g = 0; g < bd->group_count; g++) {
+            const vtable_group &h = vtable_groups[bd->first_group + g];
+            if (h.in_virtual_base != v || h.offset_in_virtual != bg.offset ||
+                h.subobject_class != bg.subobject_class)
+                continue;
+            entity_index f = vtable_slots[h.first_slot + k];
+            if (f == own || f == found)
+                continue;
+            if (found != own)
+                ambiguous = true;
+            found = f;
+        }
+    }
+    return found;
+}
+
+/* [abi:class-types] I: the primary base, "the first non-virtual dynamic
+   base class"; false if a base without a virtual table pointer comes
+   before it */
+bool semantic_analysis::primary_base_choice(entity_index c,
+                                            entity_index &primary) const
+{
+    const entity &x = entity_table[c];
+    for (uint32_t i = 0; i < x.details().base_count && !primary; i++) {
+        entity_index specifier = class_bases[x.details().first_base + i];
+        const entity &base = entity_table[specifier];
+        if (base.virtual_base)
+            continue;
+        if (entity_table[type_table[base.type.unqualified()].entity]
+                .details()
+                .dynamic)
+            primary = specifier;
+    }
+    return true;
+}
+
+bool semantic_analysis::primary_chain_has(entity_index k, entity_index v) const
+{
+    for (;;) {
+        const dynamic_class *d = dynamic_of(k);
+        if (!d || !d->primary_base)
+            return false;
+        entity_index b =
+            type_table[entity_table[d->primary_base].type.unqualified()].entity;
+        if (d->primary_is_virtual && b == v)
+            return true;
+        k = b;
+    }
+}
+
+/*
+ * At the closing } of class c (before its layout): [class.virtual]/1 "A
+ * class that declares or inherits a virtual function is called a
+ * polymorphic class"; its virtual table ([abi:vtable-components]) is its
+ * primary base's ([abi:class-types] I: "If C has a dynamic base class,
+ * attempt to choose a primary base class B" -- the first non-virtual
+ * dynamic base) with the slots the class overrides replaced, then a slot
+ * per new virtual function in declaration order.  [class.abstract]/4: "A
+ * class is abstract if it contains or inherits at least one pure virtual
+ * function for which the final overrider is pure virtual."
+ * [abi:vague-vtable]: the key function is "the first non-pure virtual
+ * function that is not inline at the point of class definition".
+ */
+analysis_result semantic_analysis::dynamic_class_record(entity_index c,
+                                                        SyntaxRef n)
+{
+    /* a copy: declare_implicit below adds an entity, which may move
+       entity_table's (its bases, members and type, read here, stay) */
+    const entity x = entity_table[c];
+    entity_index primary = 0;
+    if (!primary_base_choice(c, primary))
+        /* a primary base that is not the first base: allocated first
+           ([abi:class-types] II), out of declaration order */
+        return not_supported_because(
+            n, "class.virtual",
+            "a dynamic class whose primary base is not its first base");
+    /* [abi:class-types] I: without a non-virtual dynamic base, "a nearly
+       empty virtual base class" (one with nothing but its virtual table
+       pointer) is the primary base, the first in inheritance graph order,
+       sharing the virtual table pointer */
+    owned_array<entity_index> virtual_order;
+    virtual_bases_in_graph_order(c, virtual_order);
+    bool primary_virtual = false;
+    if (!primary)
+        for (entity_index v : virtual_order)
+            if (!primary && entity_table[v].details().dynamic &&
+                entity_table[v].details().nv_size == pointer_size()) {
+                /* its secondary tables are not followed */
+                if (dynamic_of(v)->group_count != 1)
+                    return not_supported_because(
+                        n, "class.mi",
+                        "a primary virtual base with more than one virtual "
+                        "table group");
+                primary = virtual_base_of(c, v);
+                primary_virtual = true;
+            }
+    /* the virtual bases allocated with the primary base chain */
+    entity_index primary_class = 0;
+    if (primary)
+        primary_class =
+            type_table[entity_table[primary].type.unqualified()].entity;
+    auto allocated_with_primary = [&](entity_index v) {
+        return primary && ((primary_virtual && primary_class == v) ||
+                           primary_chain_has(primary_class, v));
+    };
+    /* [abi:class-types] III: a virtual base that is the primary base of
+       a non-virtual base's primary chain is allocated with that base (an
+       indirect primary base): it has no virtual table of its own in c's */
+    auto primary_of_nonvirtual_base = [&](entity_index v) {
+        for (entity_index specifier : bases_of(x)) {
+            if (entity_table[specifier].virtual_base)
+                continue;
+            entity_index k =
+                type_table[entity_table[specifier].type.unqualified()].entity;
+            for (const dynamic_class *bd = dynamic_of(k);
+                 bd && bd->primary_base; bd = dynamic_of(k)) {
+                entity_index next = type_table[entity_table[bd->primary_base]
+                                                   .type.unqualified()]
+                                        .entity;
+                if (bd->primary_is_virtual && next == v)
+                    return true;
+                k = next;
+            }
+        }
+        return false;
+    };
+    /* [abi:definitions]: a dynamic class "requires a virtual table pointer
+       (because it or its bases have one or more virtual member functions
+       or virtual base classes)" */
+    bool any = primary != 0 || x.details().virtual_base_count;
+    for (const declared_virtual &v : declared_virtuals)
+        if (v.c == c)
+            any = true;
+    if (!any)
+        return analysis_result::well_formed;
+    /* [class.dtor]/13: "If a class has a base class with a virtual
+       destructor, its destructor (whether user- or implicitly-declared)
+       is virtual": the implicit one declared here, before the virtual
+       table that has it ([class.dtor]/4) */
+    if (!entity_table[c].details().destructor) {
+        bool virtual_destructor = false;
+        for (entity_index base_index : bases_of(x)) {
+            entity_index b =
+                type_table[entity_table[base_index].type.unqualified()].entity;
+            entity_index bd = entity_table[b].details().destructor;
+            if (bd && entity_table[bd].virtual_)
+                virtual_destructor = true;
+        }
+        if (virtual_destructor) {
+            declare_implicit(c, ImplicitMember::destructor);
+            entity_index e = entity_table[c].details().destructor;
+            entity_table[e].virtual_ = true;
+            declared_virtual v;
+            v.c = c;
+            v.f = e;
+            v.declaration = n;
+            declared_virtuals.append(v);
+        }
+    }
+    /* [class.dtor]/6: an implicitly declared destructor is deleted when a
+       subobject's destructor is deleted or inaccessible; its virtual table
+       slots point at __cxa_deleted_virtual ([abi:pure-virtual]) */
+    owned_array<entity_index> classes;
+    subobject_classes(c, classes);
+    for (entity_index k : classes) {
+        entity_index kd = entity_table[k].details().destructor;
+        if (!(subobject_destructor_inaccessible(c, k) ||
+              (kd && entity_table[kd].deleted)))
+            continue;
+        entity_index own = entity_table[c].details().destructor;
+        if (own && !entity_table[own].implicit)
+            return not_supported_because(
+                n, "class.dtor",
+                "a subobject's destructor is deleted or inaccessible (the "
+                "class's is defined as defaulted)");
+        if (own)
+            entity_table[own].deleted = true;
+        if (own && entity_table[own].virtual_) {
+            /* [class.virtual]/17: "A function with a deleted definition
+               shall not override a function that does not have a deleted
+               definition." */
+            const entity &cx = entity_table[c];
+            for (uint32_t i = 0;
+                 i < cx.details().base_count + cx.details().virtual_base_count;
+                 i++) {
+                entity_index base;
+                if (i < cx.details().base_count)
+                    base = class_bases[cx.details().first_base + i];
+                else
+                    base = class_virtual_bases[cx.details().first_virtual_base +
+                                               i - cx.details().base_count];
+                entity_index bd =
+                    entity_table
+                        [type_table[entity_table[base].type.unqualified()]
+                             .entity]
+                            .details()
+                            .destructor;
+                if (bd && entity_table[bd].virtual_ &&
+                    !entity_table[bd].deleted)
+                    return ill_formed(n,
+                                      "a function with a deleted "
+                                      "definition shall not override a "
+                                      "function that does not have a "
+                                      "deleted definition",
+                                      "class.virtual");
+            }
+        }
+        break;
+    }
+    entity_index destructor = entity_table[c].details().destructor;
+    dynamic_class d;
+    d.primary_base = primary;
+    d.primary_is_virtual = primary_virtual;
+    d.first_slot = static_cast<uint32_t>(vtable_slots.size());
+    d.first_group = static_cast<uint32_t>(vtable_groups.size());
+    /* a slot copied from a base's group, with its adjustment */
+    auto copy = [&](uint32_t from) {
+        vtable_slots.append(vtable_slots[from]);
+        vtable_adjustments.append(vtable_adjustments[from]);
+        vtable_own.append(false);
+    };
+    /* [abi:vtable-components]: the primary virtual table: the primary
+       base's, then a slot per virtual function the class declares that
+       overrides none of the primary base's functions */
+    const dynamic_class *pd = nullptr;
+    if (primary) {
+        entity_index b =
+            type_table[entity_table[primary].type.unqualified()].entity;
+        pd = dynamic_of(b);
+        for (uint32_t k = 0; k < pd->slot_count; k++)
+            copy(pd->first_slot + k);
+        d.slot_count = pd->slot_count;
+    }
+    for (const declared_virtual &v : declared_virtuals) {
+        if (v.c != c)
+            continue;
+        bool replaced = false;
+        for (uint32_t k = 0; k < d.slot_count; k++) {
+            uint32_t s = d.first_slot + k;
+            if (!overrides_function(v.f, vtable_slots[s]))
+                continue;
+            vtable_slots[s] = v.f;
+            vtable_adjustments[s] = 0;
+            vtable_own[s] = true;
+            if (!replaced)
+                entity_table[v.f].set(&entity_details::vtable_slot, k);
+            replaced = true;
+        }
+        if (replaced)
+            continue;
+        entity_table[v.f].set(&entity_details::vtable_slot, d.slot_count);
+        /* [abi:vtable-components]: "The entries for virtual destructors
+           are actually pairs of entries.  The first destructor, called the
+           complete object destructor, performs the destruction without
+           calling delete() on the object.  The second destructor, called
+           the deleting destructor, calls delete() after destroying the
+           object." */
+        uint32_t entries = 1;
+        if (entity_table[v.f].special == special_member::destructor)
+            entries = 2;
+        for (uint32_t k = 0; k < entries; k++) {
+            vtable_slots.append(v.f);
+            vtable_adjustments.append(0);
+            vtable_own.append(true);
+            d.slot_count++;
+        }
+    }
+    vtable_group primary_group;
+    primary_group.first_slot = d.first_slot;
+    primary_group.slot_count = d.slot_count;
+    primary_group.subobject_class = c;
+    vtable_groups.append(primary_group);
+    vtable_group_sources.append(group_source{});
+    /* [abi:vtable-components]: the primary virtual table's vbase offsets,
+       the primary base's first ("in classes sharing a virtual table with
+       a primary base class, the vcall and vbase offsets added by the
+       derived class all come before the vcall and vbase offsets required
+       by the base class"), then the class's other virtual bases in
+       inheritance graph order */
+    d.first_vbase_entry = static_cast<uint32_t>(vbase_entries.size());
+    if (pd)
+        for (uint32_t k = 0; k < pd->vbase_entry_count; k++)
+            vbase_entries.append(vbase_entries[pd->first_vbase_entry + k]);
+    for (entity_index v : virtual_order) {
+        bool seen = false;
+        for (uint32_t k = d.first_vbase_entry; k < vbase_entries.size(); k++)
+            seen = seen || vbase_entries[k] == v;
+        if (!seen)
+            vbase_entries.append(v);
+    }
+    d.vbase_entry_count =
+        static_cast<uint32_t>(vbase_entries.size()) - d.first_vbase_entry;
+    /* then the secondary virtual tables: the primary base's own secondary
+       ones, then each other dynamic base's group, each slot the class
+       overrides replaced (called through a this-adjusting thunk) */
+    bool across_virtual = false;
+    /* the groups of a base's virtual table group that are not in one of
+       its virtual bases (each virtual base's are the class's own, after
+       the others) */
+    auto secondary = [&](entity_index base, entity_index virtual_class,
+                         const dynamic_class *bd, uint32_t from) {
+        for (uint32_t g = from; g < bd->group_count; g++) {
+            /* a copy: vtable_groups grows below */
+            const vtable_group bg = vtable_groups[bd->first_group + g];
+            if (bg.in_virtual_base)
+                continue;
+            vtable_group group;
+            group.first_slot = static_cast<uint32_t>(vtable_slots.size());
+            group.slot_count = bg.slot_count;
+            group.subobject_class = bg.subobject_class;
+            group.in_virtual_base = virtual_class;
+            group.offset_in_virtual = bg.offset;
+            group.virtual_primary = virtual_class && g == 0;
+            for (uint32_t k = 0; k < bg.slot_count; k++) {
+                copy(bg.first_slot + k);
+                entity_index own = vtable_slots.back();
+                bool ambiguous = false;
+                if (virtual_class) {
+                    /* [class.virtual]/2: the final overrider another base
+                       of c has for the virtual base's function */
+                    vtable_slots.back() = virtual_base_overrider(
+                        c, virtual_class, bg, k, ambiguous);
+                }
+                for (const declared_virtual &v : declared_virtuals)
+                    if (v.c == c && overrides_function(v.f, own)) {
+                        vtable_slots.back() = v.f;
+                        vtable_own.back() = !virtual_class;
+                        ambiguous = false;
+                    }
+                if (vtable_slots.back() != own && virtual_class) {
+                    /* [abi:mangling-special-thunks]: an overrider outside
+                       the virtual base is called through a virtual thunk
+                       (the lowering's, from the slot's vcall offset);
+                       none in a table at a nonzero offset in it */
+                    vtable_adjustments.back() = 0;
+                    if (bg.offset)
+                        across_virtual = true;
+                }
+                if (ambiguous)
+                    across_virtual = true;
+                /* a virtual destructor in a secondary virtual table:
+                   its thunks are D1's and D0's (the lowering's) */
+            }
+            group_source source;
+            source.base = base;
+            source.virtual_class = virtual_class;
+            source.offset = bg.offset;
+            vtable_groups.append(group);
+            vtable_group_sources.append(source);
+        }
+    };
+    if (pd)
+        secondary(primary, 0, pd, 1);
+    for (entity_index base : bases_of(x)) {
+        if (base == primary || entity_table[base].virtual_base)
+            continue;
+        const dynamic_class *bd = dynamic_of(
+            type_table[entity_table[base].type.unqualified()].entity);
+        if (bd)
+            secondary(base, 0, bd, 0);
+    }
+    /* [abi:vtable-construction] category 3: then a virtual table for each
+       dynamic virtual base, in inheritance graph order */
+    for (entity_index v : virtual_order) {
+        const dynamic_class *vd = dynamic_of(v);
+        /* the primary virtual base's table is the class's own */
+        if (vd && !allocated_with_primary(v) && !primary_of_nonvirtual_base(v))
+            secondary(virtual_base_of(c, v), v, vd, 0);
+    }
+    d.group_count = static_cast<uint32_t>(vtable_groups.size()) - d.first_group;
+    /* [class.virtual]/2: "In a derived class, if a virtual member function
+       of a base class subobject has more than one final overrider the
+       program is ill-formed."  A virtual base is one subobject: the
+       base class subobjects of c that override its function, less those
+       another of them has as a base class subobject (dominance), shall be
+       one (c's own overrider decides it) */
+    auto declares_overrider = [&](entity_index k, entity_index g) {
+        for (const declared_virtual &v : declared_virtuals)
+            if (v.c == k && (v.f == g || overrides_function(v.f, g)))
+                return v.f;
+        return entity_index{};
+    };
+    owned_array<SubobjectNode> graph;
+    owned_array<uint32_t> graph_edges;
+    if (!virtual_order.empty())
+        subobject_graph(c, graph, graph_edges);
+    for (entity_index v : virtual_order)
+        for (const declared_virtual &dv : declared_virtuals) {
+            if (dv.c != v || declares_overrider(c, dv.f))
+                continue;
+            /* the virtual base's one subobject, and the subobjects that
+               have it as a base and whose class overrides the function
+               (or is v), less those another such subobject has as a base
+               class subobject */
+            uint32_t vnode = 0;
+            for (uint32_t i = 1; i < graph.size() && !vnode; i++)
+                if (graph[i].of == v && graph[i].virtual_base)
+                    vnode = i;
+            if (!vnode)
+                continue;
+            owned_array<uint32_t> found;
+            for (uint32_t i = 1; i < graph.size(); i++)
+                if (declares_overrider(graph[i].of, dv.f) &&
+                    subobject_reaches(graph, graph_edges, i, vnode))
+                    found.append(i);
+            size_t unique = 0;
+            for (uint32_t f : found) {
+                bool dominated = false;
+                for (uint32_t o : found)
+                    if (o != f && subobject_reaches(graph, graph_edges, o, f))
+                        dominated = true;
+                if (!dominated)
+                    unique++;
+            }
+            if (unique > 1)
+                return ill_formed(n,
+                                  "if a virtual member function of a base "
+                                  "class subobject has more than one final "
+                                  "overrider the program is ill-formed",
+                                  "class.virtual");
+        }
+    if (across_virtual)
+        return not_supported_because(
+            n, "class.mi",
+            "a virtual override in a secondary virtual table that is ambiguous "
+            "or adjusted across a virtual base");
+    if (destructor && entity_table[destructor].virtual_) {
+        /* [class.dtor]/12: "At the point of definition of a virtual
+           destructor (including an implicit definition), the non-array
+           deallocation function is determined as if for the expression
+           delete this appearing in a non-virtual destructor of the
+           destructor's class": the deleting destructor's
+           ([abi:mangling-special-ctor-dtor] D0) */
+        bool dtor_defined = entity_table[destructor].defined ||
+                            entity_table[destructor].implicit;
+        size_t unsupported_before = unsupported.size();
+        analysis_result dr = analysis_result::well_formed;
+        {
+            diagnostics_suppressed_if hush(diagnostics, !dtor_defined);
+            dr = usual_deallocation(
+                n, c,
+                {Deallocation::class_complete, Deallocation::at_definition},
+                d.deallocation, d.deallocation_sized);
+        }
+        if (dr != analysis_result::well_formed) {
+            if (dtor_defined)
+                return dr;
+            unsupported.resize(unsupported_before);
+            d.deallocation = 0;
+            d.deallocation_sized = false;
+        }
+        if (d.deallocation &&
+            (entity_table[d.deallocation].access != Access::public_ ||
+             entity_table[d.deallocation].deleted))
+            /* [class.dtor]/6: the destructor is deleted when the lookup
+               "results in an ambiguity or in a function that is deleted
+               or inaccessible from the destructor" (access from the
+               class is not followed) */
+            return not_supported_because(n, "class.dtor",
+                                         "a virtual destructor whose operator "
+                                         "delete is deleted or not public");
+    }
+    /* the key function is among all the class's virtual functions,
+       overriders too, in declaration order.  A local class has none: its
+       members are defined in it or nowhere ([class.local]), and its
+       virtual table and type information are this translation unit's */
+    bool local = local_class_rule(c) != nullptr;
+    for (const declared_virtual &v : declared_virtuals)
+        if (v.c == c && !local && !d.key_function && !entity_table[v.f].pure &&
+            !entity_table[v.f].inline_)
+            d.key_function = v.f;
+    for (uint32_t k = d.first_slot; k < vtable_slots.size(); k++)
+        if (entity_table[vtable_slots[k]].pure)
+            d.abstract = true;
+    if (d.abstract) {
+        /* a member declared while the class was incomplete whose type
+           has the class by value (a static data member, a member
+           function's parameter or return type): [basic.def]/5 and
+           [class.abstract]/3, which clang applies at the closing } */
+        type_index self = x.type.unqualified();
+        for (entity_index e = c + 1; e.index() < entity_table.size(); e++) {
+            const entity &m = entity_table[e];
+            if (m.enclosing != c)
+                continue;
+            const struct type &t = type_table[m.type.unqualified()];
+            if (m.kind == entity_kind::variable && !m.nonstatic_member) {
+                qualified_type u = m.type;
+                while (type_table[u.unqualified()].kind == type_kind::array)
+                    u = type_table[u.unqualified()].operand;
+                if (u.unqualified() == self)
+                    return not_supported_because(
+                        n, "class.abstract",
+                        "a static data member of the class's own type in an "
+                        "abstract class");
+                continue;
+            }
+            if (m.kind != entity_kind::function ||
+                t.kind != type_kind::function)
+                continue;
+            if (t.operand.unqualified() == self)
+                return not_supported_because(
+                    n, "class.abstract",
+                    "a member function returning the class itself in an "
+                    "abstract class");
+            checked_span<const qualified_type> ps =
+                type_table.parameters(m.type.unqualified());
+            for (uint32_t i = 0; i < t.parameter_count; i++)
+                if (ps[i].unqualified() == self)
+                    return not_supported_because(
+                        n, "class.abstract",
+                        "a member function with a parameter of the class "
+                        "itself in an abstract class");
+        }
+    }
+    dynamic_classes.append(d);
+    entity_table[c].set(&entity_details::dynamic,
+                        static_cast<uint32_t>(dynamic_classes.size()));
+    return analysis_result::well_formed;
+}
+
+/*
+ * After class c's layout: each secondary virtual table's subobject offset
+ * (its base subobject's offset plus the table's offset in that base) and
+ * the adjustment of each slot the class overrides there ([abi:mangling-special-thunks]: a
+ * non-virtual thunk subtracts the subobject's offset from this).
+ */
+void semantic_analysis::dynamic_class_offsets(entity_index c)
+{
+    const dynamic_class *d = dynamic_of(c);
+    if (!d)
+        return;
+    for (uint32_t g = d->first_group; g < d->first_group + d->group_count;
+         g++) {
+        vtable_group &group = vtable_groups[g];
+        const group_source &source = vtable_group_sources[g];
+        if (source.base)
+            group.offset =
+                entity_table[source.base].details().offset + source.offset;
+        for (uint32_t k = 0; k < group.slot_count; k++)
+            if (vtable_own[group.first_slot + k])
+                vtable_adjustments[group.first_slot + k] =
+                    -static_cast<int64_t>(group.offset);
+    }
+}
+
+/* [class.abstract]/2: whether t is (an array of) an abstract class */
+bool semantic_analysis::abstract_class(qualified_type t) const
+{
+    entity_index k = element_class(t);
+    if (!k)
+        return false;
+    const dynamic_class *d = dynamic_of(k);
+    return d && d->abstract;
+}
+
+/*
+ * [class.cdtor]/4: "When a virtual function is called directly or
+ * indirectly from a constructor or from a destructor ... the function
+ * called is the final overrider in the constructor's or destructor's
+ * class and not one overriding it in a more-derived class": [abi:vtable-ctor]
+ * the constructor stores its class's virtual table pointer after the
+ * bases are constructed, before the members.  The statement that does,
+ * 0 when class c is not dynamic.
+ */
+uint32_t semantic_analysis::vtable_pointer_store(entity_index c, token_index at)
+{
+    if (!entity_table[c].details().dynamic)
+        return 0;
+    expression_meaning self;
+    if (this_pointer(at, self) != analysis_result::well_formed)
+        return 0;
+    expression_meaning stored;
+    stored.type = qualified_type::make(
+        type_table.fundamental(fundamental_type::void_), cv_none);
+    stored.category = value_category::prvalue;
+    stored.evaluation = constness::not_constant;
+    uint32_t e = expression_node(semantic_kind::vtable_pointer_store, stored,
+                                 at, self.node, c.index());
+    return statement_node(semantic_kind::expression_statement, at, e);
+}
+
+/*
+ * [impl.clang] Nothing can observe the pointer in a destructor that runs no
+ * code of its own or of its members: its body is empty and no member has a
+ * non-trivial destructor, or the class is final and the pointer is already
+ * its own.  Storing it would name the virtual table, and so emit the table
+ * and every virtual function of a class template's specialization that
+ * nothing else needs.
+ */
+bool semantic_analysis::destructor_vtable_store_unneeded(entity_index c)
+{
+    const entity &x = entity_table[c];
+    if (x.final_)
+        return true;
+    for (entity_index member_index : members_of(x)) {
+        const entity &m = entity_table[member_index];
+        if (m.base_subobject)
+            continue;
+        entity_index k = element_class(m.type);
+        if (k && entity_table[k].kind == entity_kind::class_type && destroys(k))
+            return false;
+    }
+    return true;
+}
+
+} // namespace cplusplus

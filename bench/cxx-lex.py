@@ -154,7 +154,10 @@ def lexer_diagnostics():
     used = set()
     for path in glob.glob(os.path.join(FRONTEND, '**', '*.cpp'), recursive=True):
         # phases 1-3 and 5-7: phase 4's (preprocessor/, ext/) are bench/cxx-pp.py's
-        if os.path.relpath(path, FRONTEND).split(os.sep)[0] not in ('lex', 'intro', 'basic', 'diff'):
+        parts = os.path.relpath(path, FRONTEND).split(os.sep)
+        if parts[0] in ('parser', 'sema') and len(parts) > 2:
+            parts = parts[1:]  # a clause's parser or analysis half
+        if parts[0] not in ('lex', 'intro', 'basic', 'diff'):
             continue
         used.update(re.findall(r'diagnostic_id::(\w+)', open(path).read()))
     out = {}

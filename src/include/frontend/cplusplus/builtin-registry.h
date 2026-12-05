@@ -2,7 +2,7 @@
 #define VCC_FRONTEND_CPLUSPLUS_BUILTIN_REGISTRY_H
 /*
  * builtin-registry.h: [ext:gnu_library_builtins] the registry of the
- * compiler builtins (frontend/cplusplus/ext/gnu/builtin-registry.cpp).
+ * compiler builtins (frontend/cplusplus/parser/ext/gnu/builtin-registry.cpp).
  */
 #include <stddef.h>
 #include <stdint.h>

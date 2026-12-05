@@ -1,0 +1,681 @@
+/*
+ * simple-declaration.cpp: [dcl.pre] Declarations: preamble.
+ *
+ *     declaration-seq:
+ *         declaration
+ *         declaration-seq declaration
+ */
+#include "../../cplusplus-internal.h"
+
+namespace cplusplus
+{
+
+/* declaration-seq, or nothing when there is no declaration (the callers
+   have declaration-seq_opt); inside braces it ends at the '}' */
+node_index parser::declaration_seq(bool until_closing_brace)
+{
+    size_t mark = begin_node();
+    token_index first = position;
+    while (!at_end()) {
+        if (until_closing_brace && at(preprocessing_op_or_punc::RIGHT_BRACE))
+            break;
+        declaration();
+    }
+    if (position == first)
+        return 0;
+    return finish_node(syntax_kind::declaration_seq, mark, first);
+}
+namespace
+{
+
+/*
+ * Whether tokens [first, end) use grammar a later step of
+ * doc/PLAN-cxx-parse.md writes: then a declaration that did not parse is
+ * kept as an unparsed node, not reported.  These are templates, modules
+ * and the extensions' keywords (P7-P9).
+ */
+bool uses_later_grammar(parser &p, token_index first, token_index end,
+                        bool statement)
+{
+    for (token_index i = first; i < end; i++) {
+        const token &t = p.tokens[i];
+        switch (p.keyword_of(t)) {
+        case standard_keyword::asm_:
+        case standard_keyword::extension:
+            return true;
+        default:
+            break;
+        }
+        /* in a statement a '<' after a name that may be a template's sets
+           unknown_name */
+        if (!statement && is_operator(t, preprocessing_op_or_punc::LESS))
+            return true;
+        if (t.kind == token_kind::identifier) {
+            /* the reserved identifiers ([lex.name]/3) the implementations
+               use for their extensions: __attribute__, __builtin_va_list */
+            owned_buffer spelling;
+            p.tokens.spelling(i, spelling.get());
+            const char *s = spelling.data();
+            if (spelling.size() >= 2 && s[0] == '_' &&
+                (s[1] == '_' || (s[1] >= 'A' && s[1] <= 'Z')))
+                return true;
+        }
+    }
+    return false;
+}
+} // namespace
+
+VPRIV bool statement_uses_later_grammar(parser &p, token_index first,
+                                        token_index end)
+{
+    return uses_later_grammar(p, first, end, true);
+}
+
+/* [lex.name]/2 Table 4: module, import and export are identifiers with
+   special meaning at the start of a declaration; where [cpp.module] and
+   [cpp.import] made them the module-keyword, import-keyword and
+   export-keyword, phase 7 gives them no token kind of [lex.token] */
+bool parser::starts_module_declaration()
+{
+    owned_buffer spelling;
+    tokens.spelling(position, spelling.get());
+    size_t n = spelling.size();
+    const char *s = spelling.data();
+    return (n == 6 && !memcmp(s, "module", 6)) ||
+           (n == 6 && !memcmp(s, "import", 6)) ||
+           (n == 6 && !memcmp(s, "export", 6));
+}
+
+/* -fcxx-debug-fallbacks: why the tokens from first stay as they are (a
+   declaration or a statement), by the failure that stopped their parse */
+void parser::report_fallback(token_index first,
+                             const failure_state &failed_with)
+{
+    if (!debug_fallbacks)
+        return;
+    const char *why = "expected ";
+    const char *in = "", *in_word = "";
+    if (failed_with.beyond_step) {
+        why = "later step: ";
+        in = failed_with.beyond_where;
+        in_word = " in ";
+    }
+    owned_buffer spelling;
+    tokens.spelling(failed_with.at, spelling.get());
+    source_position at = tokens.position(failed_with.at);
+    fprintf(stderr, "vcc: declaration at %s:%u:%u: %s%s%s%s at %u:%u `%.*s`\n",
+            at.file_name, tokens.position(first).line,
+            tokens.position(first).column, why, failed_with.expected, in_word,
+            in, at.line, at.column, static_cast<int>(spelling.size()),
+            spelling.data());
+}
+
+/*
+ * [dcl.pre]/1:
+ *
+ *     declaration:
+ *         block-declaration
+ *         nodeclspec-function-declaration
+ *         function-definition
+ *         template-declaration
+ *         deduction-guide
+ *         explicit-instantiation
+ *         explicit-specialization
+ *         export-declaration
+ *         linkage-specification
+ *         namespace-definition
+ *         empty-declaration
+ *         attribute-declaration
+ *         module-import-declaration
+ *
+ *     block-declaration:
+ *         simple-declaration
+ *         asm-declaration
+ *         namespace-alias-definition
+ *         using-declaration
+ *         using-enum-declaration
+ *         using-directive
+ *         static_assert-declaration
+ *         alias-declaration
+ *         opaque-enum-declaration
+ *
+ *     empty-declaration:
+ *         ;
+ *
+ *     attribute-declaration:
+ *         attribute-specifier-seq ;
+ *
+ * Which alternative a declaration is follows from its first tokens (after
+ * an attribute-specifier-seq, which begins a simple-declaration,
+ * nodeclspec-function-declaration, function-definition,
+ * attribute-declaration, using-directive or asm-declaration), except for
+ * simple-declaration and function-definition, which share their
+ * decl-specifier-seq and declarator (block_or_function_declaration).
+ *
+ * A declaration that does not parse is either erroneous, and its one
+ * diagnostic is issued ([intro.compliance]/2.2: "at least one diagnostic
+ * message"), or, when it uses grammar a later step writes, kept as its
+ * tokens; either way the next declaration starts after its ';' or '}'.
+ */
+node_index parser::declaration()
+{
+    return recover_declaration(&parser::declaration_alternative);
+}
+
+node_index parser::recover_declaration(node_index (parser::*alternative)())
+{
+    token_index first = position;
+    failure_state failed_with;
+    /* the statements of a function-body recover here or in a statement,
+       the member-declarations of a class here: what the enclosing
+       declaration noted is restored when this one is done */
+    struct recovery_point {
+        parser &p;
+        unsigned level;
+        bool block_scope, unknown_name, limit;
+        explicit recovery_point(parser &p)
+            : p(p), level(p.recovery_level), block_scope(p.block_scope),
+              unknown_name(p.unknown_name), limit(p.nesting_limit_exceeded)
+        {
+            p.block_scope = false;
+            p.unknown_name = false;
+            p.nesting_limit_exceeded = false;
+            p.declaration_speculations = 0;
+            p.speculation_limit_exceeded = false;
+        }
+        ~recovery_point()
+        {
+            p.recovery_level = level;
+            p.block_scope = block_scope;
+            p.unknown_name = unknown_name;
+            p.nesting_limit_exceeded = limit;
+        }
+    } recovery(*this);
+    {
+        tentative_parse attempt(*this);
+        recovery_level = speculation;
+        node_index n = (this->*alternative)();
+        if (!failed()) {
+            attempt.commit();
+            return n;
+        }
+        failed_with = failure;
+    }
+    bool limit = nesting_limit_exceeded;
+    if (limit) {
+        /* [implimits]: the declaration nests deeper than this
+           implementation parses, which is its diagnostic whatever else a
+           tentative parse then found */
+        failed_with = failure_state();
+        failed_with.failed = true;
+        failed_with.at = nesting_limit_at;
+        failed_with.expected = "an expression or initializer nested no "
+                               "deeper than this implementation's limit";
+        if (speculation_limit_exceeded)
+            failed_with.expected = "a declaration this implementation "
+                                   "parses within its limit of tentative "
+                                   "parses";
+        speculation_limit_exceeded = false;
+        failed_with.subclause = "implimits";
+        failed_with.id = diagnostic_id::parse_violation;
+        unknown_name = false;
+        nesting_limit_exceeded = false;
+    }
+    /* the tokens were not a declaration of the grammar written so far */
+    report_fallback(first, failed_with);
+    size_t messages = diagnostics.messages.size();
+    node_index n = unparsed_declaration();
+    /* a declaration that named something the parser does not know may have
+       failed for what the name is (a type, a template): a later step's */
+    if (!limit && !failed_with.whatever_the_names &&
+        (failed_with.beyond_step || unknown_name ||
+         uses_later_grammar(*this, first, position, false))) {
+        /* whatever grammar its tokens are, a declaration ends with ';' or
+           with the '}' of its own braces: one that runs into the '}' of
+           the region it is in is erroneous in every step (the splitter
+           said so) */
+        bool runs_into_brace =
+            position > first && at(preprocessing_op_or_punc::RIGHT_BRACE) &&
+            !is_operator(tokens[position - 1],
+                         preprocessing_op_or_punc::SEMICOLON) &&
+            !is_operator(tokens[position - 1],
+                         preprocessing_op_or_punc::RIGHT_BRACE);
+        if (tree[n].kind == syntax_kind::erroneous && runs_into_brace)
+            return n;
+        counters.beyond_step++;
+        if (tree[n].kind == syntax_kind::erroneous) {
+            /* the splitter's bracket diagnostics are about tokens a later
+               step reads: not reported yet, and the node is unparsed */
+            if (diagnostics.messages.size() > messages) {
+                diagnostics.messages.resize(messages);
+                diagnostics.error_count--;
+            }
+            pending.resize(pending.size() - 1);
+            tree.truncate(n.index());
+            n = tree.make(syntax_kind::unparsed, {}, first, position);
+            add(n);
+        }
+        if (tree[n].kind == syntax_kind::unparsed) {
+            unparsed_reason why;
+            why.first = first;
+            why.at = failed_with.at;
+            why.expected = failed_with.expected;
+            why.subclause = failed_with.subclause;
+            why.later_step = failed_with.beyond_step;
+            unparsed_reasons.append(why);
+        }
+        return n;
+    }
+    if (tree[n].kind == syntax_kind::unparsed) {
+        /* the declaration is erroneous: the splitter found its end, the
+           failed parse where it went wrong */
+        pending.resize(pending.size() - 1);
+        tree.truncate(n.index());
+        n = tree.make(syntax_kind::erroneous, {}, first, position);
+        add(n);
+        diagnostics.issue(failed_with.id, tokens.location(failed_with.at))
+            << failed_with.expected << failed_with.subclause;
+    }
+    return n;
+}
+
+/* which alternative of declaration the tokens are, by their first ones */
+node_index parser::declaration_alternative()
+{
+    if (at(extension_keyword::extension)) /* [ext.gnu] */
+        return gnu_extension_prefixed(&parser::declaration_alternative);
+    size_t mark = begin_node();
+    node_index n = 0;
+    token_index first = position;
+    unsigned after_attributes = attribute_specifier_seq_end(0);
+    if (after_attributes) {
+        if (at(preprocessing_op_or_punc::SEMICOLON, after_attributes))
+            n = attribute_declaration();
+        else if (at(standard_keyword::using_, after_attributes) &&
+                 at(standard_keyword::namespace_, after_attributes + 1))
+            n = using_directive();
+        else if (at(standard_keyword::asm_, after_attributes))
+            n = asm_declaration();
+        else if (at(standard_keyword::extern_, after_attributes) &&
+                 peek(after_attributes + 1).literal ==
+                     literal_kind::string_literal)
+            n = linkage_specification();
+        else if (at(standard_keyword::using_, after_attributes))
+            /* before a using-declaration or alias-declaration: clang's
+               extension, P9's */
+            return beyond_this_step();
+        else if (deduction_guide_follows())
+            n = deduction_guide();
+        else
+            n = block_or_function_declaration();
+    } else if (at(preprocessing_op_or_punc::SEMICOLON)) {
+        add_token();
+        n = finish_node(syntax_kind::empty_declaration, mark, first);
+    } else if (at(standard_keyword::namespace_) ||
+               (at(standard_keyword::inline_) &&
+                at(standard_keyword::namespace_, 1))) {
+        if (at_identifier(1) && at(preprocessing_op_or_punc::EQUAL, 2))
+            n = namespace_alias_definition();
+        else
+            n = namespace_definition();
+    } else if (at(standard_keyword::using_) &&
+               at(standard_keyword::namespace_, 1)) {
+        n = using_directive();
+    } else if (shared_declaration_alternative(&n)) {
+    } else if (at(standard_keyword::asm_)) {
+        n = asm_declaration();
+    } else if (at(standard_keyword::extern_) &&
+               peek(1).literal == literal_kind::string_literal) {
+        n = linkage_specification();
+    } else if (at_phase4_keyword(preprocessing_token_kind::import_keyword)) {
+        n = module_import_declaration();
+    } else if (at_phase4_keyword(preprocessing_token_kind::export_keyword) &&
+               !at_module_declaration()) {
+        n = export_declaration();
+    } else if (at_phase4_keyword(preprocessing_token_kind::module_keyword) ||
+               at_phase4_keyword(preprocessing_token_kind::export_keyword)) {
+        /* [basic.link]/2: a module-declaration, a global or private module
+           fragment only where translation-unit puts them */
+        n = expected("a declaration (a module-declaration only at the start "
+                     "of the translation unit)",
+                     "basic.link");
+    } else if (at(standard_keyword::template_) ||
+               (at(standard_keyword::extern_) &&
+                at(standard_keyword::template_, 1))) {
+        n = template_declaration(&parser::declaration_alternative);
+    } else if (deduction_guide_follows()) {
+        n = deduction_guide();
+    } else if (at(standard_keyword::export_)) {
+        n = export_declaration();
+    } else {
+        n = block_or_function_declaration();
+    }
+    return n;
+}
+
+/*
+ * [dcl.pre]/1, and [dcl.fct.def.general]/1:
+ *
+ *     simple-declaration:
+ *         decl-specifier-seq init-declarator-list_opt ;
+ *         attribute-specifier-seq decl-specifier-seq init-declarator-list ;
+ *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ] initializer ;
+ *
+ *     nodeclspec-function-declaration:
+ *         attribute-specifier-seq_opt declarator ;
+ *
+ *     function-definition:
+ *         attribute-specifier-seq_opt decl-specifier-seq_opt declarator virt-specifier-seq_opt function-body
+ *         attribute-specifier-seq_opt decl-specifier-seq_opt declarator requires-clause function-body
+ *
+ * The third alternative is [dcl.struct.bind]'s structured binding
+ * declaration (C++17); virt-specifier-seq is a member's
+ * (member-declaration.cpp), requires-clause P7's.  A declaration
+ * whose first declarator declares a function and is followed by a
+ * function-body is a function-definition; a decl-specifier-seq_opt that is
+ * empty is a constructor's, destructor's or conversion function's
+ * ([class.ctor], [class.dtor]: S::S() { }).
+ */
+node_index parser::block_or_function_declaration()
+{
+    size_t mark = begin_node();
+    token_index first = position;
+    /* [ext:gnu_attributes] a GNU attribute or __declspec before the
+       declaration is a decl-specifier as clang takes it, with no
+       attribute-specifier-seq's rule of an init-declarator-list */
+    bool gnu_first = at_gnu_attribute();
+    node_index attributes = attribute_specifier_seq();
+    if (failed())
+        return 0;
+    if (gnu_first)
+        attributes = 0;
+    decl_specifier_facts specifiers;
+    /* [temp.res]/5: "a decl-specifier of the decl-specifier-seq of a
+       simple-declaration or a function-definition in namespace scope" */
+    specifiers.implicit_typename =
+        !block_scope &&
+        tokens.files.behavior.has(language_feature::implicit_typename);
+    decl_specifier_seq(specifiers, false);
+    if (failed())
+        return 0;
+    return simple_declaration_rest(mark, first, specifiers, attributes != 0);
+}
+
+node_index
+parser::simple_declaration_rest(size_t mark, token_index first,
+                                const decl_specifier_facts &specifiers,
+                                bool attributes)
+{
+    /* [class.friend]/1: "A friend of a class is a function or class that
+       is given permission to name the private and protected members of
+       the class": the friend specifier ([dcl.friend]/1) is for a
+       member-declaration (member-declaration.cpp), not this declaration */
+    if (specifiers.friend_)
+        return violates("friend only in a member-declaration", "dcl.friend",
+                        specifiers.friend_at);
+    if (at(preprocessing_op_or_punc::SEMICOLON)) {
+        /* decl-specifier-seq init-declarator-list_opt ; ([dcl.pre]/5:
+           "the decl-specifier-seq shall introduce one or more names into
+           the program": a semantic rule) */
+        if (!specifiers.node)
+            return expected("a declaration", "dcl.pre");
+        /* attribute-specifier-seq decl-specifier-seq init-declarator-list ; */
+        if (attributes)
+            return expected("an init-declarator-list after an "
+                            "attribute-specifier-seq and decl-specifier-seq",
+                            "dcl.pre");
+        /* [dcl.type.elab]/1: "If an elaborated-type-specifier is the sole
+           constituent of a declaration, the declaration is ill-formed
+           unless it is an explicit specialization, an explicit
+           instantiation or it has one of the following forms: class-key
+           attribute-specifier-seq_opt identifier ; ..." (the others are
+           friend declarations, P5's) */
+        /* [temp.explicit]/1: "A class, function, variable, or member
+           template specialization can be explicitly instantiated": no
+           enumeration */
+        if (explicit_instantiation_ && specifiers.elaborated &&
+            keyword_of(tokens[specifiers.elaborated_at]) ==
+                standard_keyword::enum_)
+            return violates("no enumeration in an explicit-instantiation",
+                            "temp.explicit", specifiers.elaborated_at);
+        if (specifiers.elaborated && specifiers.count == 1 &&
+            !specifiers.elaborated_declaring_form && !explicit_declaration)
+            return violates("an elaborated-type-specifier alone only as "
+                            "class-key attribute-specifier-seq_opt "
+                            "identifier ;",
+                            "dcl.type.elab", specifiers.elaborated_at);
+        add_token();
+        return finish_node(syntax_kind::simple_declaration, mark, first);
+    }
+    if (structured_binding_follows()) {
+        /* attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt
+           [ identifier-list ] initializer ; */
+        if (!specifiers.node) {
+            /* Microsoft's ATL attributes, [uuid("...")] before a
+               declaration: an extension, P9's */
+            const implementation_defined_behavior &b = tokens.files.behavior;
+            if (b.microsoft_extensions || b.microsoft_compatibility)
+                return beyond_this_step();
+            return expected("a decl-specifier-seq", "dcl.struct.bind");
+        }
+        structured_binding_identifiers();
+        if (failed())
+            return 0;
+        if (!initializer() && !failed())
+            return expected("an initializer", "dcl.struct.bind");
+        if (failed())
+            return 0;
+        if (!accept(preprocessing_op_or_punc::SEMICOLON))
+            return expected("';' after the declaration", "dcl.pre");
+        return finish_node(syntax_kind::simple_declaration, mark, first);
+    }
+
+    declarator_facts facts;
+    size_t list_mark = begin_node();
+    token_index list_first = position;
+    if (template_declarator_violates(specifiers, true))
+        return 0;
+    declarator(declarator_form::concrete, facts);
+    if (failed())
+        return 0;
+    /* [basic.scope.pdecl]/1: "The point of declaration for a name is
+       immediately after its complete declarator and before its initializer
+       (if any)" */
+    if (facts.name && !facts.qualified_id)
+        declare_declarator(specifiers, facts);
+    bool function = facts.first == derivation::function;
+    /* [dcl.decl]/1: init-declarator: declarator requires-clause, and
+       [dcl.fct.def.general]/1: declarator requires-clause function-body */
+    /* [dcl.decl]/3 [impl.clang] as clang reads it: "trailing requires clause
+       can only be used when declaring a function" */
+    if (at(standard_keyword::requires_) && !function)
+        return violates("a requires-clause only after a function's declarator",
+                        "dcl.decl", position);
+    if (at(standard_keyword::requires_)) {
+        requires_clause();
+        if (failed())
+            return 0;
+    }
+    /* function-body: ctor-initializer_opt compound-statement (a
+       constructor's ctor-initializer, [class.base.init]),
+       function-try-block, = default ;, = delete ; */
+    if (function &&
+        (at(preprocessing_op_or_punc::LEFT_BRACE) ||
+         at(preprocessing_op_or_punc::COLON) || at(standard_keyword::try_) ||
+         (at(preprocessing_op_or_punc::EQUAL) &&
+          (at(standard_keyword::default_, 1) ||
+           at(standard_keyword::delete_, 1))))) {
+        /* [dcl.typedef]/1: "nor in the decl-specifier-seq of a
+           function-definition" */
+        if (specifiers.typedef_)
+            return violates("no typedef in a function-definition",
+                            "dcl.typedef", specifiers.typedef_at);
+        /* [dcl.fct.def.general]/2: "A function shall be defined only in
+           namespace or class scope." */
+        if (block_scope)
+            return violates("a function-definition only in namespace or "
+                            "class scope",
+                            "dcl.fct.def.general", position);
+        function_body(facts);
+        if (failed())
+            return 0;
+        return finish_node(syntax_kind::function_definition, mark, first);
+    }
+    if (!specifiers.node && !facts.qualified_id) {
+        /* nodeclspec-function-declaration is a member's, or an
+           explicit-specialization's: a declaration at namespace scope
+           needs a decl-specifier-seq, whatever grammar a later step reads
+           in its declarator (f<int>(); of a function template f, clang's
+           "a type specifier is required for all declarations") */
+        if (!block_scope &&
+            names.kind_of(names.current()) == scope_kind::namespace_)
+            return violates_whatever_the_names(
+                "a decl-specifier-seq in a declaration at namespace scope",
+                "dcl.spec", first);
+        return expected("a decl-specifier-seq", "dcl.spec");
+    }
+
+    /* init-declarator-list:
+           init-declarator
+           init-declarator-list , init-declarator
+       the first init-declarator's declarator is parsed already */
+    init_declarator(specifiers, facts, true);
+    if (failed())
+        return 0;
+    unsigned count = 1;
+    while (accept(preprocessing_op_or_punc::COMMA)) {
+        if (template_declarator_violates(specifiers, false))
+            return 0;
+        declarator_facts next;
+        init_declarator(specifiers, next, false);
+        if (failed())
+            return 0;
+        count++;
+    }
+    if (count > 1)
+        finish_node(syntax_kind::init_declarator_list, list_mark, list_first);
+    if (!accept(preprocessing_op_or_punc::SEMICOLON))
+        return expected("';' after the declaration", "dcl.pre");
+    return finish_node(syntax_kind::simple_declaration, mark, first);
+}
+
+/*
+ *     static_assert-declaration:
+ *       static_assert ( constant-expression ) ;
+ *       static_assert ( constant-expression , string-literal ) ;
+ */
+bool parser::shared_declaration_alternative(node_index *n)
+{
+    if (at(standard_keyword::using_) && at(standard_keyword::enum_, 1))
+        *n = using_enum_declaration();
+    else if (at(standard_keyword::using_) && at_identifier(1) &&
+             (at(preprocessing_op_or_punc::EQUAL, 2) ||
+              at_attribute_specifier(2)))
+        *n = alias_declaration();
+    else if (at(standard_keyword::using_))
+        *n = using_declaration();
+    else if (at(standard_keyword::static_assert_))
+        *n = static_assert_declaration();
+    else if (at(standard_keyword::enum_) && opaque_enum_declaration_follows())
+        *n = opaque_enum_declaration();
+    else
+        return false;
+    return true;
+}
+
+node_index parser::static_assert_declaration()
+{
+    size_t mark = begin_node();
+    token_index first = position;
+    add_token();
+    if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
+        return expected("'(' after static_assert", "dcl.pre");
+    constant_expression();
+    if (failed())
+        return 0;
+    if (accept(preprocessing_op_or_punc::COMMA)) {
+        if (peek().literal != literal_kind::string_literal)
+            return expected("a string-literal", "dcl.pre");
+        add_token();
+    }
+    if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
+        return expected("')'", "dcl.pre");
+    if (!accept(preprocessing_op_or_punc::SEMICOLON))
+        return expected("';' after the static_assert-declaration", "dcl.pre");
+    return finish_node(syntax_kind::static_assert_declaration, mark, first);
+}
+
+/*
+ *     alias-declaration:
+ *         using identifier attribute-specifier-seq_opt = defining-type-id ;
+ *
+ * [dcl.typedef]/2: "the identifier following the using keyword becomes a
+ * typedef-name".  [basic.scope.pdecl]/3: its point of declaration is
+ * immediately after the defining-type-id.
+ */
+node_index parser::alias_declaration()
+{
+    size_t mark = begin_node();
+    token_index first = position;
+    add_token();
+    uint32_t name = tokens.identifier(position);
+    add_token();
+    attribute_specifier_seq();
+    if (failed())
+        return 0;
+    if (!accept(preprocessing_op_or_punc::EQUAL))
+        return expected("'=' in the alias-declaration", "dcl.pre");
+    size_t type_mark = begin_node();
+    token_index type_first = position;
+    decl_specifier_facts specifiers;
+    specifiers.alias_type_id = true;
+    /* [temp.res]/5: the defining-type-id of an alias-declaration */
+    specifiers.implicit_typename =
+        tokens.files.behavior.has(language_feature::implicit_typename);
+    decl_specifier_seq(specifiers, true);
+    if (failed())
+        return 0;
+    if (!specifiers.node)
+        return expected("a defining-type-specifier-seq", "dcl.name");
+    declarator_facts facts;
+    declarator(declarator_form::abstract, facts);
+    if (failed())
+        return 0;
+    finish_node(syntax_kind::defining_type_id, type_mark, type_first);
+    if (!accept(preprocessing_op_or_punc::SEMICOLON))
+        return expected("';' after the alias-declaration", "dcl.pre");
+    /* [dcl.typedef]/2: the typedef-name is a synonym of the type: of a
+       class's, its members are found through it ([basic.lookup.qual]) */
+    scope_index region = 0;
+    if (facts.first == derivation::none)
+        region = specifiers.type_region;
+    /* [temp.alias]/2: an alias template's specializations are dependent by
+       their arguments, not by its name: EL<int> in template<class T> using
+       EL = E<T> is no dependent type; where the parser knows the class the
+       alias names (its region), else its members stay opaque as dependent
+       ones.  Outside every template nothing is dependent (V8's
+       AB = UnionOf<A, B>, an alias template the parser cannot follow:
+       AB::Without<B> names a template) */
+    name_kind alias_kind = declared_kind(name_kind::type_name);
+    names.declare(name, alias_kind, region,
+                  specifiers.dependent &&
+                      !(alias_kind == name_kind::template_name && region) &&
+                      names.in_template());
+    return finish_node(syntax_kind::alias_declaration, mark, first);
+}
+
+/* attribute-declaration: [dcl.pre]/3 "Except where otherwise specified,
+   the meaning of an attribute-declaration is implementation-defined." */
+node_index parser::attribute_declaration()
+{
+    size_t mark = begin_node();
+    token_index first = position;
+    attribute_specifier_seq();
+    if (failed())
+        return 0;
+    if (!accept(preprocessing_op_or_punc::SEMICOLON))
+        return expected("';' after the attribute-specifier-seq", "dcl.pre");
+    return finish_node(syntax_kind::attribute_declaration, mark, first);
+}
+
+} // namespace cplusplus

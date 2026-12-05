@@ -276,7 +276,9 @@ foreach(g IN LISTS codegen_globs)
 endforeach()
 vcc_glob(cxxlower_SRC frontend/cplusplus/lower/*.cpp)
 set(cplusplus_SRC "")
-foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/ext/*/*.cpp
+foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
+          frontend/cplusplus/sema/*/*.cpp
+          frontend/cplusplus/sema/ext/*/*.cpp frontend/cplusplus/parser/ext/*/*.cpp
           frontend/cplusplus/abi/*/*.cpp frontend/cplusplus/abi/*/*/*.cpp)
   vcc_glob(part ${g})
   list(APPEND cplusplus_SRC ${part})

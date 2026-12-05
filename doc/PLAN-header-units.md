@@ -349,7 +349,7 @@ Measured first: 83% of top-level parsing (17.7G of 21.4G, Stockfish) is in
 declarations whose tokens all lie in one header and parse without a
 diagnostic.
 
-Built (`src/frontend/cplusplus/parse/parsed-units.{h,cpp}`): a top-level
+Built (`src/frontend/cplusplus/parser/parsed-units.{h,cpp}`): a top-level
 declaration of a header unit's own text, parsed with the parser at rest at
 the global scope, becomes a chunk of that unit (`header_unit::chunks`,
 behind the registry's lock): its nodes and child lists relative to its

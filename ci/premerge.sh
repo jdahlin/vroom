@@ -168,6 +168,7 @@ generic)
 	# no new analysis function without a citation, no unmarked "as clang"
 	step cxx-spec-anchors python3 bench/cxx-spec-anchors.py --check
 	step cxx-nullptr python3 bench/cxx-nullptr.py --check
+	step cxx-layering python3 bench/cxx-layering.py
 	# every reinterpret_cast and const_cast of the front end says why it is safe
 	step cxx-casts python3 bench/cxx-syntax-audit.py --casts
 	# the mangler reads the syntax tree only through the views: no child by

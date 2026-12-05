@@ -85,11 +85,11 @@ enum class language_feature : uint8_t {
 const char *language_feature_name(language_feature feature);
 
 /* [intro.compliance]/8: the extensions, by the implementation they come
-   from (frontend/cplusplus/ext/extensions.inc) */
+   from (frontend/cplusplus/parser/ext/extensions.inc) */
 enum class extension_vendor : uint8_t { gnu, clang, microsoft, vcc };
 enum class extension : uint8_t {
 #define EXTENSION(name, vendor, reference) name,
-#include "../../../frontend/cplusplus/ext/extensions.inc"
+#include "../../../frontend/cplusplus/parser/ext/extensions.inc"
 #undef EXTENSION
     count
 };
@@ -216,7 +216,7 @@ struct source_file {
 enum class diagnostic_id : uint16_t {
 #define DIAGNOSTIC(name, class, mapping, group, format) name,
 #include "../../../frontend/cplusplus/intro/diagnostic-messages.inc"
-#include "../../../frontend/cplusplus/parse/diagnostic-messages.inc"
+#include "../../../frontend/cplusplus/parser/diagnostic-messages.inc"
 #include "../../../frontend/cplusplus/sema/diagnostic-messages.inc"
 #undef DIAGNOSTIC
     count
@@ -445,7 +445,7 @@ struct lexer_options {
    first */
 enum class fundamental_type : uint8_t {
 #define FUNDAMENTAL_TYPE(name, spelling) name,
-#include "../../../frontend/cplusplus/basic/fundamental-types.inc"
+#include "../../../frontend/cplusplus/parser/basic/fundamental-types.inc"
 #undef FUNDAMENTAL_TYPE
     count
 };

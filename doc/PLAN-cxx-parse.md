@@ -56,15 +56,16 @@ and instantiation are later plans.
 
 ```
 src/frontend/cplusplus/
-  parse/                 not a clause: what every clause's parser uses
+  parser/                not a clause: what every clause's parser uses
     token-stream.cpp     phases 5-7 over the preprocessor, lookahead, marks
     syntax-tree.cpp      nodes, their owner, the dump
     parser.cpp           the parser object, expect/skip, tentative parsing
     declared-names.cpp   the name kinds the grammar needs (below)
-  basic/translation-unit.cpp   translation-unit
-  declaration/simple-declaration.cpp, decl-specifier.cpp, simple-type-specifier.cpp, declarator.cpp, ...
-  expression/primary-expression.cpp, postfix-expression.cpp, ...
-  statement/, class/, overload/, exception/, template/, module/
+  parser/basic/translation-unit.cpp   translation-unit
+  parser/declaration/simple-declaration.cpp, decl-specifier.cpp, declarator.cpp, ...
+  parser/expression/primary-expression.cpp, postfix-expression.cpp, ...
+  parser/statement/, class/, overload/, exception/, template/, module/, ext/
+  sema/CLAUSE/NAME.cpp   the analysis of parser/CLAUSE/NAME.cpp's constructs, its own TU
 src/bin/cxxparse/cxxparse.cpp
 work/spec/parse-examples, src/test/cxx/parse/gram/   (the old front end's ok-*/bad-*.cpp
                         cases stay beside them: its harness reads parse/*.cpp)
@@ -72,9 +73,12 @@ work/spec/parse-examples, src/test/cxx/parse/gram/   (the old front end's ok-*/b
 
 One file per subclause that has grammar, as for `lexer/` and `preprocessor/`,
 named after the syntax node it parses (`[expr.new]` is
-`expression/new-expression.cpp`; doc/PLAN-cxx-spec.md, Decisions); a
+`parser/expression/new-expression.cpp`; doc/PLAN-cxx-spec.md, Decisions); a
 subclause with rules but no productions (`[dcl.ambig.res]`, `[stmt.ambig]`)
 gets a file for its disambiguation (`ambiguity-resolution.cpp`).
+Semantic analysis of the same subclause is a separate file and TU under
+`sema/` at the same relative path (`sema/expression/new-expression.cpp`);
+the parser files never include `sema.h` (`bench/cxx-layering.py`).
 
 ### Implementation language
 
@@ -96,7 +100,7 @@ Not used: virtual dispatch in the tree (a kind tag and a `switch`, so the
 dump, the claims and later passes are exhaustive by `-Wswitch`), anything
 needing the host's libstdc++.
 
-### Tokens (`parse/token_stream`)
+### Tokens (`parser/token_stream`)
 
 - `preprocessor::next()` → `token` through `convert` and
   `convert_string_literals` (phase 6), exactly what `cxxlex -dump-tokens`
@@ -107,7 +111,7 @@ needing the host's libstdc++.
 - The parser-phase pragmas the preprocessor passes on are tokens here; they
   are skipped with their line until an extension handles one.
 
-### The syntax tree (`parse/syntax_tree`)
+### The syntax tree (`parser/syntax_tree`)
 
 - A node is a nonterminal of the grammar: its kind is the nonterminal's name
   with `-` as `_` (`simple_declaration`, `ptr_declarator`,
@@ -126,7 +130,7 @@ needing the host's libstdc++.
   that is not written yet, e.g. an initializer before P3) and `erroneous`
   (what was skipped after a syntax error).
 
-### Names the grammar needs (`parse/declared_names`)
+### Names the grammar needs (`parser/declared_names`)
 
 The grammar is not context-free: `T * x;`, `T(a);`, `a < b > c;` depend on
 what `T` and `a` were declared as.  The parser keeps exactly that:

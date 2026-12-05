@@ -1,2 +1,2 @@
 explicit-instantiation-member-body.cpp:5:3: error: the rules of [basic.lookup.unqual] are not implemented yet: __builtin_va_arg_pack is a compiler builtin this front end does not have
-explicit-instantiation-member-body.cpp:5:3: note: refused by vcc's frontend/cplusplus/expression/id-expression.cpp:N (id_expression)
+explicit-instantiation-member-body.cpp:5:3: note: refused by vcc's frontend/cplusplus/sema/expression/id-expression.cpp:N (id_expression)

@@ -36,7 +36,7 @@
             and a `# ...` remark do not count); coverage: per section, the
             alternatives some comment quotes, of all of the section's
 
-  ext       the extensions' grammar (src/frontend/cplusplus/ext/grammar.inc):
+  ext       the extensions' grammar (src/frontend/cplusplus/parser/ext/grammar.inc):
             each row's extension is a row of ext/extensions.inc; an
             alternative added to a standard nonterminal is not already
             one of its own; any other nonterminal begins with the
@@ -74,8 +74,8 @@ ABI_GRAMMAR = os.path.join(hostenv.SPEC, 'itanium-abi-grammar.tsv')
 ABI_CITATION = re.compile(r'\[abi:([a-z0-9][a-z0-9._-]*)\]')
 # the clauses whose rules analysis enforces
 RULE_CLAUSES = ('basic', 'class', 'dcl', 'except', 'expr', 'module', 'over', 'stmt', 'temp')
-EXT_INDEX = os.path.join(FRONTEND, 'ext', 'extensions.inc')
-EXT_GRAMMAR = os.path.join(FRONTEND, 'ext', 'grammar.inc')
+EXT_INDEX = os.path.join(FRONTEND, 'parser', 'ext', 'extensions.inc')
+EXT_GRAMMAR = os.path.join(FRONTEND, 'parser', 'ext', 'grammar.inc')
 EXT_CITATION = re.compile(r'\[ext:([a-z][a-z0-9_]*)\]')
 NONTERMINAL_SHAPE = re.compile(r'^[a-z][a-z0-9]*(-[a-z0-9]+)+$')
 CITATION = re.compile(r'\[([a-z][a-z0-9.]*[a-z0-9])\]/(\d+)(?:\.(\d+))?')

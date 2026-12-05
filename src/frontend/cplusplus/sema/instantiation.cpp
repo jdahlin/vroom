@@ -15,7 +15,7 @@
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
-#include "../template/declared-templates.h"
+#include "../parser/template/declared-templates.h"
 #include "frontend/cplusplus/c-headers.h"
 #include "common/span.h"
 #include "port/cpu.h"
