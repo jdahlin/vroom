@@ -265,7 +265,9 @@ bool semantic_analysis::declared_around(entity_index space, uint32_t name) const
 bool semantic_analysis::named_by_elaborated_specifier(uint32_t name,
                                                       token_index end) const
 {
-    for (token_index t{1}; t + 2 < end; t++) {
+    /* OPTIMIZATION: the tokens are scanned once, as far as asked */
+    for (token_index t = elaborated_scanned; t + 2 < end; t++) {
+        elaborated_scanned = t + 1;
         if (tokens[t].kind != token_kind::keyword)
             continue;
         standard_keyword key = syntax_parser.keyword_of(tokens[t]);
@@ -273,8 +275,7 @@ bool semantic_analysis::named_by_elaborated_specifier(uint32_t name,
             key != standard_keyword::struct_ && key != standard_keyword::union_)
             continue;
         token_index id = t + 1;
-        if (tokens[id].kind != token_kind::identifier ||
-            tokens.identifier(id) != name)
+        if (tokens[id].kind != token_kind::identifier)
             continue;
         token_index next = id + 1;
         if (tokens[next].kind != token_kind::operator_or_punctuator)
@@ -283,13 +284,20 @@ bool semantic_analysis::named_by_elaborated_specifier(uint32_t name,
         case preprocessing_op_or_punc::AMPERSAND:
         case preprocessing_op_or_punc::AMPERSAND_AMPERSAND:
         case preprocessing_op_or_punc::STAR:
-        case preprocessing_op_or_punc::RIGHT_PARENTHESIS:
-            return true;
+        case preprocessing_op_or_punc::RIGHT_PARENTHESIS: {
+            uint32_t at = tokens.identifier(id);
+            while (elaborated_first.size() <= at)
+                elaborated_first.append(0);
+            if (!elaborated_first[at])
+                elaborated_first[at] = t.index() + 1;
+            break;
+        }
         default:
             break;
         }
     }
-    return false;
+    return name < elaborated_first.size() && elaborated_first[name] &&
+           elaborated_first[name] + 2 < end.index() + 1;
 }
 
 void semantic_analysis::found_also(lookup_result &r, entity_index e,

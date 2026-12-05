@@ -3544,6 +3544,11 @@ class semantic_analysis
     bool all_past_horizon(entity_index e) const;
     bool declared_around(entity_index space, uint32_t name) const;
     bool named_by_elaborated_specifier(uint32_t name, token_index end) const;
+    /* named_by_elaborated_specifier's index: per name, the first token
+       (plus one) of such a specifier, among the tokens before
+       elaborated_scanned */
+    mutable owned_array<uint32_t> elaborated_first;
+    mutable token_index elaborated_scanned{1};
     void found_also(lookup_result &r, entity_index e, entity_index in) const;
     /* [basic.lookup.argdep]: the functions named name in the namespaces
        associated with arguments of these types, added to found (each
