@@ -28,7 +28,7 @@ CXX = os.path.join(ROOT, "src", "frontend", "cplusplus")
 
 def clang_builtins():
     names = set()
-    path = os.path.join(CXX, "ext", "clang", "feature-checks.inc")
+    path = os.path.join(CXX, "parser", "ext", "clang", "feature-checks.inc")
     for m in re.finditer(r'FEATURE_CHECK\(builtin, "(\w+)"', open(path).read()):
         names.add(m.group(1))
     return names

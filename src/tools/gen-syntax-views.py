@@ -35,7 +35,7 @@ import sys
 
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(R, 'src', 'include', 'frontend', 'cplusplus', 'syntax-views.inc')
-KINDS = os.path.join(R, 'src', 'frontend', 'cplusplus', 'parse', 'syntax-kinds.inc')
+KINDS = os.path.join(R, 'src', 'frontend', 'cplusplus', 'parser', 'syntax-kinds.inc')
 SYNTAX_H = os.path.join(R, 'src', 'include', 'frontend', 'cplusplus', 'syntax.h')
 
 # the view of a sum's own node: the alternative of the nonterminal that is
@@ -188,7 +188,7 @@ PUNCTUATOR_CLASSES = {'fold-operator', 'unary-operator'}
 # the extension keywords (ext/extension-keywords.inc): keyword tokens
 EXTENSION_KEYWORDS = set(re.findall(
     r'^EXTENSION_KEYWORD\(\w+, "([^"]+)"',
-    open(os.path.join(R, 'src', 'frontend', 'cplusplus', 'ext',
+    open(os.path.join(R, 'src', 'frontend', 'cplusplus', 'parser', 'ext',
                       'extension-keywords.inc'), encoding='utf-8').read(), re.M))
 
 # list nonterminals whose node nests (expression , assignment-expression:
@@ -948,7 +948,7 @@ def token_tables():
                              'operator-or-punctuator.inc'), encoding='utf-8').read()
     for name, spelling in re.findall(r'^PREPROCESSING_OP_OR_PUNC\((\w+), "([^"]+)"', text, re.M):
         out.setdefault(spelling, ('punctuator', 'preprocessing_op_or_punc::' + name))
-    text = open(os.path.join(R, 'src', 'frontend', 'cplusplus', 'parse',
+    text = open(os.path.join(R, 'src', 'frontend', 'cplusplus', 'parser',
                              'keywords.inc'), encoding='utf-8').read()
     for name, spelling in re.findall(r'^STANDARD_KEYWORD\((\w+), "([^"]+)"', text, re.M):
         out.setdefault(spelling, ('keyword', 'standard_keyword::' + name))
