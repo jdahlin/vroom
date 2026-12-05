@@ -92,22 +92,22 @@ VPRIV bool gnu_attribute_without_effect(const char *name)
  * fallthrough (also GNU's and clang's), clang's code_align and C++23's
  * assume (not in n4861).
  */
-statement_attribute
+semantic_analysis::StatementAttribute
 semantic_analysis::statement_attribute_at(token_index t) const
 {
     struct row {
         const char *name;
-        statement_attribute attribute;
+        StatementAttribute attribute;
     };
     static constexpr row rows[] = {
-        {"likely", statement_attribute::likely},
-        {"unlikely", statement_attribute::unlikely},
-        {"fallthrough", statement_attribute::fallthrough},
-        {"code_align", statement_attribute::code_align},
-        {"assume", statement_attribute::assume},
-        {"musttail", statement_attribute::musttail},
-        {"always_inline", statement_attribute::inlining},
-        {"noinline", statement_attribute::inlining},
+        {"likely", StatementAttribute::likely},
+        {"unlikely", StatementAttribute::unlikely},
+        {"fallthrough", StatementAttribute::fallthrough},
+        {"code_align", StatementAttribute::code_align},
+        {"assume", StatementAttribute::assume},
+        {"musttail", StatementAttribute::musttail},
+        {"always_inline", StatementAttribute::inlining},
+        {"noinline", StatementAttribute::inlining},
     };
     owned_buffer spelling;
     tokens.spelling(t, spelling.get());
@@ -117,7 +117,7 @@ semantic_analysis::statement_attribute_at(token_index t) const
     for (const row &r : rows)
         if (name_is(name, length, r.name))
             return r.attribute;
-    return statement_attribute::other;
+    return StatementAttribute::other;
 }
 
 /* [ext:gnu_attributes] clang::preserve_most and clang::preserve_all, the

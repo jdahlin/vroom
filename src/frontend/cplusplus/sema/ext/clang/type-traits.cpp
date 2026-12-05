@@ -280,7 +280,7 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
        may be copied by its bytes (clang's isBitwiseCloneableType): every
        complete type but void, a dynamic class included; unless
        AddressSanitizer may pad a class's members (not followed) */
-    if (which == static_cast<int>(unary_trait_kind::is_bitwise_cloneable)) {
+    if (which == static_cast<int>(UnaryTraitKind::is_bitwise_cloneable)) {
         qualified_type e = t;
         while (type_table[e.unqualified()].kind == type_kind::array)
             e = type_table[e.unqualified()].operand;
@@ -297,25 +297,24 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
        scalar, but an aggregate, and without unique object
        representations */
     if ((kind == type_kind::atomic || kind == type_kind::complex) &&
-        which >= static_cast<int>(unary_trait_kind::is_abstract) &&
-        which != static_cast<int>(unary_trait_kind::is_complete_type) &&
-        which != static_cast<int>(unary_trait_kind::is_implicit_lifetime)) {
-        auto w = static_cast<unary_trait_kind>(which);
-        bool scalar_like = w == unary_trait_kind::is_trivially_destructible ||
-                           w == unary_trait_kind::is_destructible ||
-                           w == unary_trait_kind::is_nothrow_destructible ||
-                           w == unary_trait_kind::is_literal;
+        which >= static_cast<int>(UnaryTraitKind::is_abstract) &&
+        which != static_cast<int>(UnaryTraitKind::is_complete_type) &&
+        which != static_cast<int>(UnaryTraitKind::is_implicit_lifetime)) {
+        auto w = static_cast<UnaryTraitKind>(which);
+        bool scalar_like = w == UnaryTraitKind::is_trivially_destructible ||
+                           w == UnaryTraitKind::is_destructible ||
+                           w == UnaryTraitKind::is_nothrow_destructible ||
+                           w == UnaryTraitKind::is_literal;
         bool complex_false =
-            w == unary_trait_kind::is_abstract ||
-            w == unary_trait_kind::is_polymorphic ||
-            w == unary_trait_kind::is_empty ||
-            w == unary_trait_kind::is_final ||
-            w == unary_trait_kind::has_virtual_destructor ||
-            w == unary_trait_kind::has_unique_object_representations;
+            w == UnaryTraitKind::is_abstract ||
+            w == UnaryTraitKind::is_polymorphic ||
+            w == UnaryTraitKind::is_empty || w == UnaryTraitKind::is_final ||
+            w == UnaryTraitKind::has_virtual_destructor ||
+            w == UnaryTraitKind::has_unique_object_representations;
         bool known = scalar_like || complex_false ||
-                     w == unary_trait_kind::is_aggregate ||
-                     (w >= unary_trait_kind::is_trivial &&
-                      w <= unary_trait_kind::has_nothrow_move_assign);
+                     w == UnaryTraitKind::is_aggregate ||
+                     (w >= UnaryTraitKind::is_trivial &&
+                      w <= UnaryTraitKind::has_nothrow_move_assign);
         if (!known)
             return false;
         if (kind == type_kind::atomic)
@@ -342,23 +341,23 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
     bool fundamental = kind == type_kind::fundamental;
     const implementation_defined_behavior &b = tokens.files.behavior;
     bool answer = false;
-    switch (static_cast<unary_trait_kind>(which)) {
-    case unary_trait_kind::is_void:
+    switch (static_cast<UnaryTraitKind>(which)) {
+    case UnaryTraitKind::is_void:
         answer = is_void;
         break;
-    case unary_trait_kind::is_integral:
+    case UnaryTraitKind::is_integral:
         answer = is_integral(t);
         break;
-    case unary_trait_kind::is_floating_point:
+    case UnaryTraitKind::is_floating_point:
         answer = is_floating(t);
         break;
-    case unary_trait_kind::is_arithmetic:
+    case UnaryTraitKind::is_arithmetic:
         answer = is_arithmetic(t);
         break;
     /* [ext:clang_type_traits] __is_complete_type: not void, an array of
        unknown bound or an incomplete class (or array of one); an
        enumeration is not followed */
-    case unary_trait_kind::is_complete_type: {
+    case UnaryTraitKind::is_complete_type: {
         qualified_type e = t;
         while (type_table[e.unqualified()].kind == type_kind::array) {
             if (!type_table[e.unqualified()].bound_known)
@@ -378,121 +377,121 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
     /* [ext:gnu_zero_length_array]: clang answers false for T[0], which is
        no array of [dcl.array]/1 (its bound is greater than zero); a bound
        that is a template-parameter's (entity) is not 0 */
-    case unary_trait_kind::is_array:
+    case UnaryTraitKind::is_array:
         answer = kind == type_kind::array && !zero_length_array(*record);
         break;
-    case unary_trait_kind::is_bounded_array:
+    case UnaryTraitKind::is_bounded_array:
         answer = kind == type_kind::array && record->bound_known &&
                  !zero_length_array(*record);
         break;
-    case unary_trait_kind::is_unbounded_array:
+    case UnaryTraitKind::is_unbounded_array:
         answer = kind == type_kind::array && !record->bound_known;
         break;
-    case unary_trait_kind::is_pointer:
+    case UnaryTraitKind::is_pointer:
         answer = kind == type_kind::pointer;
         break;
-    case unary_trait_kind::is_lvalue_reference:
+    case UnaryTraitKind::is_lvalue_reference:
         answer = kind == type_kind::lvalue_reference;
         break;
-    case unary_trait_kind::is_rvalue_reference:
+    case UnaryTraitKind::is_rvalue_reference:
         answer = kind == type_kind::rvalue_reference;
         break;
-    case unary_trait_kind::is_reference:
+    case UnaryTraitKind::is_reference:
         answer = reference;
         break;
-    case unary_trait_kind::is_function:
+    case UnaryTraitKind::is_function:
         answer = kind == type_kind::function;
         break;
-    case unary_trait_kind::is_enum:
+    case UnaryTraitKind::is_enum:
         answer = kind == type_kind::enumeration;
         break;
-    case unary_trait_kind::is_scoped_enum:
+    case UnaryTraitKind::is_scoped_enum:
         answer = scoped_enumeration(t);
         break;
-    case unary_trait_kind::is_class:
+    case UnaryTraitKind::is_class:
         answer = kind == type_kind::class_type && !is_union;
         break;
-    case unary_trait_kind::is_union:
+    case UnaryTraitKind::is_union:
         answer = is_union;
         break;
-    case unary_trait_kind::is_member_pointer:
+    case UnaryTraitKind::is_member_pointer:
         answer = member_pointer;
         break;
-    case unary_trait_kind::is_member_function_pointer:
+    case UnaryTraitKind::is_member_function_pointer:
         answer = is_member_function_pointer(t);
         break;
-    case unary_trait_kind::is_member_object_pointer:
+    case UnaryTraitKind::is_member_object_pointer:
         answer = member_pointer && !is_member_function_pointer(t);
         break;
-    case unary_trait_kind::is_fundamental:
+    case UnaryTraitKind::is_fundamental:
         answer = fundamental;
         break;
     /* [basic.types]/9: "Arithmetic types, enumeration types,
        pointer types, pointer-to-member types, std::nullptr_t, and
        cv-qualified versions of these types are collectively called scalar
        types." */
-    case unary_trait_kind::is_scalar:
+    case UnaryTraitKind::is_scalar:
         answer = is_arithmetic(t) || kind == type_kind::enumeration ||
                  kind == type_kind::pointer || member_pointer ||
                  f == fundamental_type::std_nullptr_t;
         break;
     /* [basic.compound]/1 */
-    case unary_trait_kind::is_compound:
+    case UnaryTraitKind::is_compound:
         answer = !fundamental;
         break;
     /* [basic.types]/8: "An object type is a (possibly
        cv-qualified) type that is not a function type, not a reference
        type, and not cv void." */
-    case unary_trait_kind::is_object:
+    case UnaryTraitKind::is_object:
         answer = kind != type_kind::function && !reference && !is_void;
         break;
     /* an array's cv-qualifiers are its elements' ([basic.type.qualifier]/3) */
-    case unary_trait_kind::is_const:
+    case UnaryTraitKind::is_const:
         answer = element_type(t).cv().has(cv_const);
         break;
-    case unary_trait_kind::is_volatile:
+    case UnaryTraitKind::is_volatile:
         answer = element_type(t).cv().has(cv_volatile);
         break;
     /* [meta.unary.prop] is_signed: "If is_arithmetic_v<T> is true, the
        same result as T(-1) < T(0); otherwise, false" */
-    case unary_trait_kind::is_signed:
+    case UnaryTraitKind::is_signed:
         answer =
             is_floating(t) || (is_integral(t) && f != fundamental_type::bool_ &&
                                fundamental_type_is_signed(b, f));
         break;
-    case unary_trait_kind::is_unsigned:
+    case UnaryTraitKind::is_unsigned:
         answer = is_integral(t) && (f == fundamental_type::bool_ ||
                                     !fundamental_type_is_signed(b, f));
         break;
     /* ext/clang/class-traits.cpp: questions about a class's declaration */
-    case unary_trait_kind::is_abstract:
-    case unary_trait_kind::is_polymorphic:
-    case unary_trait_kind::is_aggregate:
-    case unary_trait_kind::is_empty:
-    case unary_trait_kind::is_trivial:
-    case unary_trait_kind::is_trivially_copyable:
-    case unary_trait_kind::is_trivially_destructible:
-    case unary_trait_kind::has_trivial_destructor:
-    case unary_trait_kind::has_virtual_destructor:
-    case unary_trait_kind::is_destructible:
-    case unary_trait_kind::is_nothrow_destructible:
-    case unary_trait_kind::is_final:
-    case unary_trait_kind::is_standard_layout:
-    case unary_trait_kind::is_pod:
-    case unary_trait_kind::is_literal:
-    case unary_trait_kind::has_trivial_constructor:
-    case unary_trait_kind::has_trivial_copy:
-    case unary_trait_kind::has_trivial_assign:
-    case unary_trait_kind::has_trivial_move_constructor:
-    case unary_trait_kind::has_trivial_move_assign:
-    case unary_trait_kind::has_nothrow_copy:
-    case unary_trait_kind::has_nothrow_assign:
-    case unary_trait_kind::has_nothrow_constructor:
-    case unary_trait_kind::has_nothrow_move_assign:
-    case unary_trait_kind::has_unique_object_representations:
-    case unary_trait_kind::is_trivially_relocatable:
-    case unary_trait_kind::is_cpp_trivially_relocatable:
-    case unary_trait_kind::is_trivially_equality_comparable:
+    case UnaryTraitKind::is_abstract:
+    case UnaryTraitKind::is_polymorphic:
+    case UnaryTraitKind::is_aggregate:
+    case UnaryTraitKind::is_empty:
+    case UnaryTraitKind::is_trivial:
+    case UnaryTraitKind::is_trivially_copyable:
+    case UnaryTraitKind::is_trivially_destructible:
+    case UnaryTraitKind::has_trivial_destructor:
+    case UnaryTraitKind::has_virtual_destructor:
+    case UnaryTraitKind::is_destructible:
+    case UnaryTraitKind::is_nothrow_destructible:
+    case UnaryTraitKind::is_final:
+    case UnaryTraitKind::is_standard_layout:
+    case UnaryTraitKind::is_pod:
+    case UnaryTraitKind::is_literal:
+    case UnaryTraitKind::has_trivial_constructor:
+    case UnaryTraitKind::has_trivial_copy:
+    case UnaryTraitKind::has_trivial_assign:
+    case UnaryTraitKind::has_trivial_move_constructor:
+    case UnaryTraitKind::has_trivial_move_assign:
+    case UnaryTraitKind::has_nothrow_copy:
+    case UnaryTraitKind::has_nothrow_assign:
+    case UnaryTraitKind::has_nothrow_constructor:
+    case UnaryTraitKind::has_nothrow_move_assign:
+    case UnaryTraitKind::has_unique_object_representations:
+    case UnaryTraitKind::is_trivially_relocatable:
+    case UnaryTraitKind::is_cpp_trivially_relocatable:
+    case UnaryTraitKind::is_trivially_equality_comparable:
         if (!class_property_trait(which, t, answer))
             return false;
         break;
@@ -501,9 +500,9 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
        user-provided, or a class with a trivial eligible constructor and a
        trivial, non-deleted destructor), arrays, and their cv versions */
     /* (answered above) */
-    case unary_trait_kind::is_bitwise_cloneable:
+    case UnaryTraitKind::is_bitwise_cloneable:
         return false;
-    case unary_trait_kind::is_implicit_lifetime: {
+    case UnaryTraitKind::is_implicit_lifetime: {
         if (kind == type_kind::array) {
             answer = true;
             break;
@@ -512,12 +511,12 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
             answer = !is_void && !reference && kind != type_kind::function;
             break;
         }
-        auto ask = [&](unary_trait_kind k, bool &a) {
+        auto ask = [&](UnaryTraitKind k, bool &a) {
             return class_property_trait(static_cast<int>(k), t, a);
         };
         bool aggregate = false, destructor = false;
-        if (!ask(unary_trait_kind::is_aggregate, aggregate) ||
-            !ask(unary_trait_kind::is_trivially_destructible, destructor))
+        if (!ask(UnaryTraitKind::is_aggregate, aggregate) ||
+            !ask(UnaryTraitKind::is_trivially_destructible, destructor))
             return false;
         if (aggregate) {
             /* [dcl.fct.def.default]/5: user-provided is user-declared and
@@ -547,7 +546,7 @@ bool semantic_analysis::unary_trait(int which, qualified_type t, int64_t &value)
         break;
     }
     /* [meta.unary.prop.query] rank: the number of dimensions */
-    case unary_trait_kind::array_rank:
+    case UnaryTraitKind::array_rank:
         value = 0;
         while (type_table[t.unqualified()].kind == type_kind::array) {
             t = type_table[t.unqualified()].operand;
@@ -703,20 +702,20 @@ bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
    unknown bound */
 bool semantic_analysis::incomplete_class_trait(int which, qualified_type t)
 {
-    auto kind = static_cast<unary_trait_kind>(which);
-    if (which < static_cast<int>(unary_trait_kind::is_abstract) ||
-        kind == unary_trait_kind::is_complete_type)
+    auto kind = static_cast<UnaryTraitKind>(which);
+    if (which < static_cast<int>(UnaryTraitKind::is_abstract) ||
+        kind == UnaryTraitKind::is_complete_type)
         return false;
-    bool looks_past_union = kind == unary_trait_kind::is_abstract ||
-                            kind == unary_trait_kind::is_polymorphic ||
-                            kind == unary_trait_kind::is_empty;
+    bool looks_past_union = kind == UnaryTraitKind::is_abstract ||
+                            kind == UnaryTraitKind::is_polymorphic ||
+                            kind == UnaryTraitKind::is_empty;
     bool looks_past_array = looks_past_union ||
-                            kind == unary_trait_kind::is_implicit_lifetime ||
-                            kind == unary_trait_kind::is_aggregate ||
-                            kind == unary_trait_kind::is_final;
-    bool destructible = kind == unary_trait_kind::is_trivially_destructible ||
-                        kind == unary_trait_kind::is_destructible ||
-                        kind == unary_trait_kind::is_nothrow_destructible;
+                            kind == UnaryTraitKind::is_implicit_lifetime ||
+                            kind == UnaryTraitKind::is_aggregate ||
+                            kind == UnaryTraitKind::is_final;
+    bool destructible = kind == UnaryTraitKind::is_trivially_destructible ||
+                        kind == UnaryTraitKind::is_destructible ||
+                        kind == UnaryTraitKind::is_nothrow_destructible;
     const struct type &outer = type_table[t.unqualified()];
     if (outer.kind == type_kind::array) {
         if (looks_past_array)
@@ -751,20 +750,20 @@ bool semantic_analysis::incomplete_class_trait(int which, qualified_type t)
 bool semantic_analysis::incomplete_class_answer(int which, qualified_type t,
                                                 int64_t &value)
 {
-    auto kind = static_cast<unary_trait_kind>(which);
+    auto kind = static_cast<UnaryTraitKind>(which);
     /* only the traits below complete the class: another (__is_class of
        pair<T, U> with T incomplete) must not instantiate it,
        [temp.inst]/2 */
     switch (kind) {
-    case unary_trait_kind::is_empty:
-    case unary_trait_kind::is_polymorphic:
-    case unary_trait_kind::is_abstract:
-    case unary_trait_kind::is_final:
-    case unary_trait_kind::is_aggregate:
-    case unary_trait_kind::is_implicit_lifetime:
-    case unary_trait_kind::is_destructible:
-    case unary_trait_kind::is_nothrow_destructible:
-    case unary_trait_kind::is_trivially_destructible:
+    case UnaryTraitKind::is_empty:
+    case UnaryTraitKind::is_polymorphic:
+    case UnaryTraitKind::is_abstract:
+    case UnaryTraitKind::is_final:
+    case UnaryTraitKind::is_aggregate:
+    case UnaryTraitKind::is_implicit_lifetime:
+    case UnaryTraitKind::is_destructible:
+    case UnaryTraitKind::is_nothrow_destructible:
+    case UnaryTraitKind::is_trivially_destructible:
         break;
     default:
         return false;
@@ -777,9 +776,9 @@ bool semantic_analysis::incomplete_class_answer(int which, qualified_type t,
     if (ek.kind != type_kind::class_type ||
         entity_table[ek.entity].kind != entity_kind::class_type)
         return false;
-    bool destructible = kind == unary_trait_kind::is_destructible ||
-                        kind == unary_trait_kind::is_nothrow_destructible ||
-                        kind == unary_trait_kind::is_trivially_destructible;
+    bool destructible = kind == UnaryTraitKind::is_destructible ||
+                        kind == UnaryTraitKind::is_nothrow_destructible ||
+                        kind == UnaryTraitKind::is_trivially_destructible;
     /* of an array the answer is the array's, whatever its element: the
        element class is not instantiated (clang's), unless T[N]'s
        destructibility asks for the element's */
@@ -789,27 +788,27 @@ bool semantic_analysis::incomplete_class_answer(int which, qualified_type t,
     if (outer.kind != type_kind::array && (c.defined || c.details().size))
         return false;
     switch (kind) {
-    case unary_trait_kind::is_empty:
-    case unary_trait_kind::is_polymorphic:
-    case unary_trait_kind::is_abstract:
+    case UnaryTraitKind::is_empty:
+    case UnaryTraitKind::is_polymorphic:
+    case UnaryTraitKind::is_abstract:
         if (outer.kind != type_kind::array && !c.union_)
             return false;
         value = 0;
         return true;
-    case unary_trait_kind::is_final:
+    case UnaryTraitKind::is_final:
         if (outer.kind != type_kind::array)
             return false;
         value = 0;
         return true;
-    case unary_trait_kind::is_aggregate:
-    case unary_trait_kind::is_implicit_lifetime:
+    case UnaryTraitKind::is_aggregate:
+    case UnaryTraitKind::is_implicit_lifetime:
         if (outer.kind != type_kind::array)
             return false;
         value = 1;
         return true;
-    case unary_trait_kind::is_destructible:
-    case unary_trait_kind::is_nothrow_destructible:
-    case unary_trait_kind::is_trivially_destructible:
+    case UnaryTraitKind::is_destructible:
+    case UnaryTraitKind::is_nothrow_destructible:
+    case UnaryTraitKind::is_trivially_destructible:
         if (outer.kind != type_kind::array || outer.bound_known)
             return false;
         value = 0;
@@ -1058,7 +1057,7 @@ analysis_result semantic_analysis::clang_type_trait(SyntaxRef n,
                 n, "ext.clang",
                 "a unary type trait with no answer for this type");
         fundamental_type result = fundamental_type::bool_;
-        if (which == static_cast<int>(unary_trait_kind::array_rank))
+        if (which == static_cast<int>(UnaryTraitKind::array_rank))
             result = fundamental_type::unsigned_long_int;
         m = integer_constant(result, static_cast<uint64_t>(value),
                              n.first_token());

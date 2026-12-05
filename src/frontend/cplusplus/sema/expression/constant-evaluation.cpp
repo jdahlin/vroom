@@ -7655,7 +7655,7 @@ constness semantic_analysis::potential_constant(uint32_t body)
  * not decided) is not "true", as clang's rule is ("a diagnose_if condition
  * that is not a constant expression is not diagnosed").
  */
-condition_answer semantic_analysis::condition_with_arguments(
+semantic_analysis::ConditionAnswer semantic_analysis::condition_with_arguments(
     uint32_t condition, const entity_index *parameters, size_t parameter_count,
     const uint32_t *arguments)
 {
@@ -7704,11 +7704,11 @@ condition_answer semantic_analysis::condition_with_arguments(
     for (uint8_t n : not_constant)
         runtime_argument = runtime_argument || n != 0;
     if (c == constness::unknown && !runtime_argument)
-        return condition_answer::unknown;
+        return ConditionAnswer::unknown;
     if (c == constness::constant && v.kind == constant_value_kind::integer &&
         v.integer != 0)
-        return condition_answer::holds;
-    return condition_answer::fails;
+        return ConditionAnswer::holds;
+    return ConditionAnswer::fails;
 }
 
 } // namespace cplusplus
