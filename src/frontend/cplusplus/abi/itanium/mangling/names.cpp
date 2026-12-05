@@ -268,11 +268,11 @@ bool itanium_mangler::enable_if_arguments(uint32_t chain)
     const enable_if_condition condition = analysis.enable_if_chains[chain - 1];
     if (condition.previous && !enable_if_arguments(condition.previous))
         return false;
-    enable_if_term_kind first = analysis.enable_if_terms[condition.first].kind;
-    bool operation = first == enable_if_term_kind::prefix_operator ||
-                     first == enable_if_term_kind::binary_operator ||
-                     first == enable_if_term_kind::conditional ||
-                     first == enable_if_term_kind::call;
+    enable_if_term::Kind first = analysis.enable_if_terms[condition.first].kind;
+    bool operation = first == enable_if_term::Kind::prefix_operator ||
+                     first == enable_if_term::Kind::binary_operator ||
+                     first == enable_if_term::Kind::conditional ||
+                     first == enable_if_term::Kind::call;
     if (operation)
         enc.write(terminal::X_template_arg_expression);
     for (uint32_t i = 0; i < condition.count; i++)
@@ -286,14 +286,14 @@ bool itanium_mangler::enable_if_arguments(uint32_t chain)
 bool itanium_mangler::enable_if_term_of(const enable_if_term &term)
 {
     switch (term.kind) {
-    case enable_if_term_kind::literal:
+    case enable_if_term::Kind::literal:
         return expr_primary_value(term.type, term.negative, term.value);
-    case enable_if_term_kind::external:
+    case enable_if_term::Kind::external:
         return expr_primary_external(term.entity);
-    case enable_if_term_kind::prefix_operator:
-    case enable_if_term_kind::binary_operator: {
+    case enable_if_term::Kind::prefix_operator:
+    case enable_if_term::Kind::binary_operator: {
         itanium_operator o = itanium_operator::none;
-        if (term.kind == enable_if_term_kind::prefix_operator)
+        if (term.kind == enable_if_term::Kind::prefix_operator)
             o = prefix_operator(operator_written(term.op, 1));
         else
             o = operator_written(term.op, 2);
@@ -302,19 +302,19 @@ bool itanium_mangler::enable_if_term_of(const enable_if_term &term)
         enc.write(o);
         return true;
     }
-    case enable_if_term_kind::conditional:
+    case enable_if_term::Kind::conditional:
         enc.write(itanium_operator::qu_conditional);
         return true;
-    case enable_if_term_kind::call:
+    case enable_if_term::Kind::call:
         enc.write(itanium_operator::cl_call);
         return true;
-    case enable_if_term_kind::argument_end:
+    case enable_if_term::Kind::argument_end:
         enc.write(terminal::E_end);
         return true;
-    case enable_if_term_kind::parameter:
+    case enable_if_term::Kind::parameter:
         function_param(static_cast<uint32_t>(term.value), cv_none, true);
         return true;
-    case enable_if_term_kind::unmangled:
+    case enable_if_term::Kind::unmangled:
         break;
     }
     return refuse("a form of expression in an enable_if condition");
