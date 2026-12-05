@@ -305,6 +305,20 @@ uint32_t c_lowering::assignment(const semantic_node &n)
         return dereference(comma(pointer, made, address_of(a, pointer)), t);
     }
     const semantic_node &right = node(n.b);
+    if (a && n.c && right.kind == semantic_kind::conditional && right.b &&
+        !is_glvalue(right) && built_in_place(n.type) && side_effect_free(a)) {
+        /* [expr.cond]/7, [dcl.init]/17.6.1: a member initialized from a
+           conditional's prvalue of its class is built by the operand chosen
+           (LLVM's IntervalMapOverlaps posA(b.empty() ? a.end() : a.find()):
+           a copy of the bytes left its SmallVector pointing at a
+           temporary's inline storage) */
+        cc::ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
+        uint32_t made = initialize_list_into(a, n.type, t, n.b);
+        if (!made)
+            return 0;
+        cc::ast_qualified_type pointer = pointer_to(t);
+        return dereference(comma(pointer, made, address_of(a, pointer)), t);
+    }
     if (a && n.c && right.kind == semantic_kind::construct && !right.a &&
         side_effect_free(a)) {
         /* [class.copy.elision]/1, [dcl.init]/17.6.1: a member initialized
