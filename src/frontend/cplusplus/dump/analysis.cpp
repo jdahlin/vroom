@@ -421,11 +421,12 @@ static void dump_symbols(const semantic_analysis &analysis,
         if (e.defined && e.inline_)
             defined = "inline";
         /* [temp.explicit]/10 and /11: emitted, or not here */
-        instantiation_kind explicit_ =
+        entity_details::InstantiationKind explicit_ =
             analysis.explicitly_instantiated(d.entity);
-        if (e.defined && explicit_ == instantiation_kind::definition)
+        if (e.defined &&
+            explicit_ == entity_details::InstantiationKind::definition)
             defined = "defined";
-        if (explicit_ == instantiation_kind::declaration)
+        if (explicit_ == entity_details::InstantiationKind::declaration)
             defined = "declared";
         /* [dcl.fct.def.delete]: no code, so no symbol of its own */
         if (e.deleted)

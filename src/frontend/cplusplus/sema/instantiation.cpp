@@ -1475,7 +1475,7 @@ analysis_result semantic_analysis::defer_or_define_member(uint32_t m,
                                   tokens.identifier(name));
         if (v && entity_table[v].kind == entity::Kind::variable &&
             entity_table[v].details().explicitly_instantiated ==
-                instantiation_kind::specialization)
+                entity_details::InstantiationKind::specialization)
             return analysis_result::well_formed;
         /* ([expr.const]/4: potentially-constant is constexpr, or const of
            integral or enumeration type: a const array of a class is
@@ -1793,24 +1793,25 @@ bool semantic_analysis::member_definition_wanted(const postponed_body &b)
     /* (a virtual function is needed by the vtable, [temp.inst]/11; an
        explicit instantiation of the class defines its members, /10) */
     if (entity_table[scope].details().explicitly_instantiated ==
-        instantiation_kind::definition)
+        entity_details::InstantiationKind::definition)
         return true;
     /* [temp.explicit]/11: an explicit instantiation declaration names a
        class whose vtable another unit emits: its virtual functions are not
        needed by one [impl.clang] */
     bool vtable_elsewhere =
         entity_table[scope].details().explicitly_instantiated ==
-        instantiation_kind::declaration;
+        entity_details::InstantiationKind::declaration;
     if (name && lookup_id == entity_table[scope].name) {
         if (entity_index d = entity_table[scope].details().destructor)
             if (entity_table[d].member_definition_needed ||
                 (entity_table[d].virtual_ && !vtable_elsewhere) ||
-                explicitly_instantiated(d) == instantiation_kind::definition)
+                explicitly_instantiated(d) ==
+                    entity_details::InstantiationKind::definition)
                 return true;
         for (entity_index constructor : constructors_of(scope))
             if (entity_table[constructor].member_definition_needed ||
                 explicitly_instantiated(constructor) ==
-                    instantiation_kind::definition)
+                    entity_details::InstantiationKind::definition)
                 return true;
         return false;
     }
@@ -1834,7 +1835,8 @@ bool semantic_analysis::member_definition_wanted(const postponed_body &b)
             continue;
         if (entity_table[overload].member_definition_needed ||
             (entity_table[overload].virtual_ && !vtable_elsewhere) ||
-            explicitly_instantiated(overload) == instantiation_kind::definition)
+            explicitly_instantiated(overload) ==
+                entity_details::InstantiationKind::definition)
             return true;
     }
     return false;
@@ -1968,10 +1970,11 @@ bool semantic_analysis::emitted_functions_needed()
         if (x.kind != entity::Kind::function || !x.defined ||
             x.member_definition_needed || x.member_body_deferred ||
             x.details().unsupported_body || x.deleted || x.implicit ||
-            (x.inline_ &&
-             explicitly_instantiated(f) != instantiation_kind::definition))
+            (x.inline_ && explicitly_instantiated(f) !=
+                              entity_details::InstantiationKind::definition))
             continue;
-        if (explicitly_instantiated(f) == instantiation_kind::declaration)
+        if (explicitly_instantiated(f) ==
+            entity_details::InstantiationKind::declaration)
             continue;
         x.member_definition_needed = true;
         marked = true;
@@ -2088,7 +2091,7 @@ void semantic_analysis::instantiate_pending(bool at_end)
                 if (b.function) {
                     if (!entity_table[b.function].member_definition_needed &&
                         explicitly_instantiated(b.function) !=
-                            instantiation_kind::definition)
+                            entity_details::InstantiationKind::definition)
                         continue;
                 } else if (!member_definition_wanted(b)) {
                     continue;
@@ -2105,7 +2108,7 @@ void semantic_analysis::instantiate_pending(bool at_end)
             if (!b.c || (b.function && !entity_table[b.function].virtual_ &&
                          !entity_table[b.function].member_definition_needed &&
                          explicitly_instantiated(b.function) !=
-                             instantiation_kind::definition))
+                             entity_details::InstantiationKind::definition))
                 continue;
             postponed_bodies[i].c = 0;
             if (b.function)
@@ -2123,7 +2126,7 @@ void semantic_analysis::instantiate_pending(bool at_end)
                    entity_table[explicit_class]
                            .details()
                            .explicitly_instantiated !=
-                       instantiation_kind::definition)
+                       entity_details::InstantiationKind::definition)
                 explicit_class = entity_table[explicit_class].enclosing;
             bool explicit_ =
                 explicit_class &&

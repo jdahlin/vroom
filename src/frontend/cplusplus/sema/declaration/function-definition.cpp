@@ -244,7 +244,8 @@ analysis_result semantic_analysis::analyse_function_body(
         skip_unneeded_member_body = false;
         if (f && !entity_table[f].member_definition_needed &&
             !entity_table[f].virtual_ &&
-            explicitly_instantiated(f) != instantiation_kind::definition) {
+            explicitly_instantiated(f) !=
+                entity_details::InstantiationKind::definition) {
             entity_table[f].defined = false;
             skipped_member_body = f;
             return analysis_result::well_formed;

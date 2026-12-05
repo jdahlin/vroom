@@ -29,10 +29,10 @@ bool c_lowering::tables_elsewhere(entity_index k) const
     for (entity_index e = k;
          e && analysis.entity_table[e].kind == entity::Kind::class_type;
          e = analysis.entity_table[e].enclosing) {
-        instantiation_kind kind =
+        entity_details::InstantiationKind kind =
             analysis.entity_table[e].details().explicitly_instantiated;
-        if (kind != instantiation_kind::none)
-            return kind == instantiation_kind::declaration;
+        if (kind != entity_details::InstantiationKind::none)
+            return kind == entity_details::InstantiationKind::declaration;
     }
     return false;
 }

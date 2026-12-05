@@ -124,7 +124,7 @@ bool itanium_mangler::encoding(entity_index e)
     if (x.kind == entity::Kind::function && x.first_declaration &&
         x.enclosing && analysis.entity_table[x.enclosing].instantiation &&
         x.details().explicitly_instantiated !=
-            instantiation_kind::specialization) {
+            entity_details::InstantiationKind::specialization) {
         SyntaxRef declaration =
             analysis.entity_table.declaration(x.first_declaration).node;
         for (SyntaxElement part : declaration.elements()) {

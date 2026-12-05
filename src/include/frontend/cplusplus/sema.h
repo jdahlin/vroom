@@ -414,14 +414,6 @@ enum class Access : uint8_t { public_, protected_, private_, inaccessible };
 enum class initializer_exception : uint8_t { unknown, cannot_throw, may_throw };
 /* [temp.explicit]/2: "An explicit instantiation definition is an explicit
    instantiation that does not begin with the extern keyword" */
-/* specialization: a member explicitly specialized ([temp.expl.spec]/1.3); a
-   later explicit instantiation of it has no effect ([temp.explicit]/10) */
-enum class instantiation_kind : uint8_t {
-    none,
-    declaration,
-    definition,
-    specialization
-};
 /* [basic.stc.dynamic]/1: operator new, operator new[], operator delete
    and operator delete[] */
 enum class allocation_function : uint8_t {
@@ -658,6 +650,15 @@ struct AttributeUse {
  * make a new record, so a reference to details() is not held across one.
  */
 struct entity_details {
+    /* specialization: a member explicitly specialized ([temp.expl.spec]/1.3); a
+       later explicit instantiation of it has no effect ([temp.explicit]/10) */
+    enum class InstantiationKind : uint8_t {
+        none,
+        declaration,
+        definition,
+        specialization
+    };
+
     /* a member function with a trailing requires-clause ([dcl.decl]/4):
        the clause, whose constraint orders it against another member of
        its signature ([over.match.best]/2.7); 0 if none or not known */
@@ -907,7 +908,7 @@ struct entity_details {
        template's specialization or such a class: the subject of an
        explicit instantiation ([temp.explicit]/2) declaration (extern) or
        definition */
-    instantiation_kind explicitly_instantiated = instantiation_kind::none;
+    InstantiationKind explicitly_instantiated = InstantiationKind::none;
 };
 
 /* the defaults: what an entity without details reads */
@@ -2750,9 +2751,11 @@ class semantic_analysis
     bool copy_reads_nothing(entity_index c) const;
     /* the explicit instantiation a function is the subject of, its own or
        its class's ([temp.explicit]/10) */
-    instantiation_kind explicitly_instantiated(entity_index f) const;
+    entity_details::InstantiationKind
+    explicitly_instantiated(entity_index f) const;
     /* the explicit instantiation of the class a member function is of */
-    instantiation_kind class_explicitly_instantiated(const entity &x) const;
+    entity_details::InstantiationKind
+    class_explicitly_instantiated(const entity &x) const;
     /* [temp.expl.spec]: the class is an explicit specialization */
     bool is_explicit_specialization(entity_index c) const
     {

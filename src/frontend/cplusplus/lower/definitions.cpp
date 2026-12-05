@@ -248,14 +248,14 @@ bool c_lowering::function_definition_or_drop(entity_index e)
        emitted whether used or not: never dropped) */
     /* [ext:gnu_attributes] used, constructor and destructor: emitted
        though nothing refers to it */
-    bool droppable =
-        x.kind == entity::Kind::function && x.definition &&
-        !(x.gnu_flags &
-          (GnuFlag::used | GnuFlag::constructor | GnuFlag::destructor)) &&
-        analysis.explicitly_instantiated(e) != instantiation_kind::definition &&
-        (x.inline_ || x.implicit || instantiated_member ||
-         (x.linkage_of_name == entity::Linkage::internal &&
-          analysis.token_in_system_header(node(x.definition).at)));
+    bool droppable = x.kind == entity::Kind::function && x.definition &&
+                     !(x.gnu_flags & (GnuFlag::used | GnuFlag::constructor |
+                                      GnuFlag::destructor)) &&
+                     analysis.explicitly_instantiated(e) !=
+                         entity_details::InstantiationKind::definition &&
+                     (x.inline_ || x.implicit || instantiated_member ||
+                      (x.linkage_of_name == entity::Linkage::internal &&
+                       analysis.token_in_system_header(node(x.definition).at)));
     if (!droppable)
         return function_definition(e);
     /* (a use lowered before this definition: its symbol is called) */
@@ -323,7 +323,7 @@ bool c_lowering::function_definition(entity_index e)
            is emitted whether used or not) */
         if (x.inline_ && !complete_symbols[e] &&
             analysis.explicitly_instantiated(e) !=
-                instantiation_kind::definition) {
+                entity_details::InstantiationKind::definition) {
             /* [abi:vague-inline]: made where called (complete_variants) */
             inline_structors.append(e);
         } else if (!complete_variant(e)) {
@@ -348,8 +348,8 @@ bool c_lowering::function_definition(entity_index e)
     /* (an explicit instantiation's is called from other units, as one not
        inline) */
     if (x.special == entity::SpecialMember::none ||
-        (x.inline_ &&
-         analysis.explicitly_instantiated(e) != instantiation_kind::definition))
+        (x.inline_ && analysis.explicitly_instantiated(e) !=
+                          entity_details::InstantiationKind::definition))
         return true;
     /* [abi:mangling-special-ctor-dtor]: the complete object variant, which
        for a class without virtual bases does what the base object one does
@@ -375,7 +375,7 @@ bool c_lowering::function_definition(entity_index e)
             cc::ast_builder_symbol_alias(c, complete, base_name.data(),
                                          base_name.size());
             if (analysis.explicitly_instantiated(e) ==
-                instantiation_kind::definition)
+                entity_details::InstantiationKind::definition)
                 cc::ast_builder_symbol_comdat(c, s, group_name.data(),
                                               group_name.size());
             cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_USED);
@@ -526,7 +526,7 @@ bool c_lowering::explicit_instantiations_complete()
         if (x.kind != entity::Kind::function || !x.details().unsupported_body ||
             x.deleted ||
             analysis.explicitly_instantiated(f) !=
-                instantiation_kind::definition)
+                entity_details::InstantiationKind::definition)
             continue;
         /* (the refusal a use of it would report) */
         if (!symbol(f, token_index{}))
@@ -692,7 +692,7 @@ bool c_lowering::translation_unit()
            specialization is defined in another translation unit (clang
            emits none, not even an inline one) */
         if (analysis.explicitly_instantiated(d.entity) ==
-            instantiation_kind::declaration)
+            entity_details::InstantiationKind::declaration)
             continue;
         while (done.size() <= d.entity.index())
             done.append(0);
@@ -726,7 +726,7 @@ bool c_lowering::translation_unit()
            none of the members it defines (all excluded from explicit
            instantiation, libc++'s _LIBCPP_HIDE_FROM_ABI ones) uses it */
         if (d && analysis.entity_table[k].details().explicitly_instantiated ==
-                     instantiation_kind::definition) {
+                     entity_details::InstantiationKind::definition) {
             uint32_t table = vtable(k, 0);
             if (!table)
                 return false;
@@ -758,7 +758,7 @@ bool c_lowering::translation_unit()
                                   entity::Kind::class_type)))
             continue;
         if (analysis.explicitly_instantiated(d.entity) ==
-            instantiation_kind::declaration)
+            entity_details::InstantiationKind::declaration)
             continue;
         if (!function_definition_or_drop(d.entity))
             return false;
