@@ -2757,6 +2757,8 @@ class semantic_analysis
     /* the explicit instantiation a function is the subject of, its own or
        its class's ([temp.explicit]/10) */
     instantiation_kind explicitly_instantiated(entity_index f) const;
+    /* the explicit instantiation of the class a member function is of */
+    instantiation_kind class_explicitly_instantiated(const entity &x) const;
     /* [temp.expl.spec]: the class is an explicit specialization */
     bool is_explicit_specialization(entity_index c) const
     {

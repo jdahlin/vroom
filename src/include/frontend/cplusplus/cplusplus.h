@@ -156,6 +156,12 @@ struct implementation_defined_behavior {
     /* [ext:gnu_attributes] whether the target has preserve_most and
        preserve_all (not Windows x64 or WebAssembly) */
     bool claims_preserve_most = true;
+    /* [temp.explicit]/12 [impl.clang]: an explicit instantiation
+       declaration does not stop an inline function's implicit
+       instantiation; clang emits one only when optimizing (to inline it):
+       vcc then emits it where used, a plugin linking to a program that never
+       exported it (LLVM's Bye.so and SmallVectorBase<unsigned>::size()) */
+    bool inline_under_explicit_declaration = false;
 
     /* the choices of clang -cc1 -triple aarch64-unknown-linux-gnu -std=... */
     static implementation_defined_behavior for_edition(standard_edition edition,

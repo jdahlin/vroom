@@ -2409,6 +2409,17 @@ semantic_analysis::explicitly_instantiated(entity_index f) const
         return instantiation_kind::none;
     if (x.details().explicitly_instantiated != instantiation_kind::none)
         return x.details().explicitly_instantiated;
+    instantiation_kind of_class = class_explicitly_instantiated(x);
+    /* /12: an inline function is still implicitly instantiated */
+    if (of_class == instantiation_kind::declaration && x.inline_ &&
+        tokens.files.behavior.inline_under_explicit_declaration)
+        return instantiation_kind::none;
+    return of_class;
+}
+
+instantiation_kind
+semantic_analysis::class_explicitly_instantiated(const entity &x) const
+{
     /* /10: a class's member functions, the special members it declares
        among them (an implicitly-declared one is defined where used,
        [class.default.ctor]/4) */
