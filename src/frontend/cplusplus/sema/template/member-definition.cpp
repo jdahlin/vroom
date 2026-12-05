@@ -393,6 +393,64 @@ bool semantic_analysis::member_class_function_unjudged(
  * for each specialization of the class there is or will be
  * (define_template_member).
  */
+/* the set of member_name_pairs: whether key is in it (inserted when asked) */
+bool semantic_analysis::member_name_pair(uint64_t key, bool insert)
+{
+    owned_array<uint64_t> &set = member_name_pairs;
+    if (insert && 2 * (member_name_pairs_used + 1) > set.size()) {
+        owned_array<uint64_t> old;
+        for (uint64_t k : set)
+            if (k)
+                old.append(k);
+        size_t grown = 1024;
+        if (set.size())
+            grown = 2 * set.size();
+        set.resize(grown);
+        for (uint64_t &k : set)
+            k = 0;
+        member_name_pairs_used = 0;
+        for (uint64_t k : old)
+            member_name_pair(k, true);
+    }
+    if (!set.size())
+        return false;
+    size_t mask = set.size() - 1;
+    size_t i = static_cast<size_t>((key * 0x9E3779B97F4A7C15u) >> 20) & mask;
+    while (set[i] && set[i] != key)
+        i = (i + 1) & mask;
+    if (set[i])
+        return true;
+    if (insert) {
+        set[i] = key;
+        member_name_pairs_used++;
+    }
+    return false;
+}
+
+bool semantic_analysis::member_writes_name(SyntaxElement member, uint32_t name)
+{
+    /* OPTIMIZATION: a member asked about a third time is indexed */
+    uint32_t at = member.index().index();
+    while (member_name_asks.size() <= at)
+        member_name_asks.append(0);
+    uint64_t node = uint64_t{at} + 1;
+    if (member_name_asks[at] < 2) {
+        member_name_asks[at]++;
+        for (token_index t = member.first_token(); t < member.end_token(); t++)
+            if (tokens[t].kind == token_kind::identifier &&
+                tokens.identifier(t) == name)
+                return true;
+        return false;
+    }
+    if (member_name_asks[at] == 2) {
+        member_name_asks[at]++;
+        for (token_index t = member.first_token(); t < member.end_token(); t++)
+            if (tokens[t].kind == token_kind::identifier)
+                member_name_pair(node << 32 | tokens.identifier(t), true);
+    }
+    return member_name_pair(node << 32 | name, false);
+}
+
 analysis_result semantic_analysis::member_definition_of_template(
     SyntaxRef n, SyntaxRef definition, SyntaxRef inner)
 {
@@ -699,12 +757,7 @@ analysis_result semantic_analysis::member_definition_of_template(
                                .elements()) {
             if (!wanted || member.is_token())
                 continue;
-            bool writes = false;
-            for (token_index t = member.first_token(); t < member.end_token();
-                 t++)
-                if (tokens[t].kind == token_kind::identifier &&
-                    tokens.identifier(t) == wanted)
-                    writes = true;
+            bool writes = member_writes_name(member, wanted);
             if (writes && member.is(syntax_kind::template_declaration))
                 by_template = true;
             else if (writes)
@@ -827,12 +880,7 @@ analysis_result semantic_analysis::member_definition_of_template(
             if (member.size() >= 2 &&
                 member[1].is(syntax_kind::function_definition))
                 continue;
-            bool writes = false;
-            for (token_index t = member.first_token(); t < member.end_token();
-                 t++)
-                if (tokens[t].kind == token_kind::identifier &&
-                    tokens.identifier(t) == wanted)
-                    writes = true;
+            bool writes = member_writes_name(member, wanted);
             if (!writes)
                 continue;
             found = true;
@@ -872,12 +920,7 @@ analysis_result semantic_analysis::member_definition_of_template(
                                .elements()) {
             if (member.is_token())
                 continue;
-            bool writes = false;
-            for (token_index t = member.first_token(); t < member.end_token();
-                 t++)
-                if (tokens[t].kind == token_kind::identifier &&
-                    tokens.identifier(t) == wanted)
-                    writes = true;
+            bool writes = member_writes_name(member, wanted);
             if (!writes)
                 continue;
             if (declared || !member.is(syntax_kind::template_declaration) ||
