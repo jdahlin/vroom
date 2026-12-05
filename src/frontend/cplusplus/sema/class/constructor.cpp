@@ -1401,7 +1401,8 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
        an assignment to an rvalue is not diagnosed, and one beside another
        user-declared assignment is refused (class_definition) */
     if (!m.has_id || m.qualifier || function_cv ||
-        function_ref == RefQualifier::rvalue || m.aligned || !m.operator_function ||
+        function_ref == RefQualifier::rvalue || m.aligned ||
+        !m.operator_function ||
         m.implemented != preprocessing_op_or_punc::EQUAL)
         return not_supported_because(
             n, "dcl.fct.def.default",
@@ -2459,10 +2460,7 @@ analysis_result semantic_analysis::ctor_initializer(
                            non-copy/move constructor initializes via its
                            implicit copy/move constructor from {a, b} */
                         use_list = true;
-                        for (entity_index cf :
-                             overloads_of(entity_table[record.entity]
-                                              .details()
-                                              .first_constructor)) {
+                        for (entity_index cf : constructors_of(record.entity)) {
                             if (entity_table[cf].implicit)
                                 continue;
                             uint32_t np =

@@ -2135,11 +2135,12 @@ analysis_result semantic_analysis::deduce_from_overload_set(
             parameter_type =
                 qualified_type::make(referred.unqualified(), cv_none);
             qualified_type pointee = entity_table[f].type;
-            if (entity_table[f].member_cv)
+            if (entity_table[f].member_cv ||
+                entity_table[f].member_ref != RefQualifier::none)
                 pointee = qualified_type::make(
-                    type_table.function_qualified(
-                        pointee.unqualified(),
-                        object_cv(entity_table[f].member_cv), 0),
+                    type_table.function_qualified(pointee.unqualified(),
+                                                  entity_table[f].member_cv,
+                                                  entity_table[f].member_ref),
                     cv_none);
             argument_type =
                 qualified_type::make(type_table.pointer_to_member(
