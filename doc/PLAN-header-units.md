@@ -162,7 +162,7 @@ the recording, the process-wide registry, the replay), hooks in
 replay calls for a nested `#include`), `preprocessing-file.cpp` (`next()`
 replays; `read_file_token` never reads a replayed file's text),
 `macro-replacement.cpp`, `rescanning.cpp`, `if-section.cpp`, the pragma
-files and `lower/compile.cpp` (the option and the key).
+files and `driver/compile.cpp` (the option and the key).
 
 What a unit holds and how each piece is replayed:
 - **Tokens:** phase 4's, with locations as (file, offset) and identifiers

@@ -103,7 +103,7 @@ state (M 11 assumes 10-30 %; CS4 measures it), fork cost of the real process
 ### 2.1 The objects and their order
 
 One TU is eight objects on the stack of `compile()`, made in this order, each
-holding C++ references to earlier ones [V lower/compile.cpp:376-418, 213-224]:
+holding C++ references to earlier ones [V driver/compile.cpp:376-418, 213-224]:
 
 ```
 diagnostic_options settings; implementation_defined_behavior behavior;   (values)
@@ -538,7 +538,7 @@ The largest front-end change, split so each part is byte-identical to before:
   one-piece path.
 - CS2c. `semantic_analysis::translation_unit` as begin / declarations(from,
   to) / end; `SyntaxContext` re-reads the tree's arrays after the tree grew.
-  Files: `sema/semantic-analysis.cpp`, `syntax.h`, `sema.h`, `lower/compile.cpp`.
+  Files: `sema/semantic-analysis.cpp`, `syntax.h`, `sema.h`, `driver/compile.cpp`.
   Verify: suites byte-identical when called as one range.
 - CS2d. `-fcxx-prefix=FILE`: the stop itself, in one process: prefix parsed
   and analysed, then the rest.  The boundary's conditions are checked and
@@ -566,7 +566,7 @@ depfile with a prefix, the node count of a linked binary.
 `-fcxx-prefix=P` accepted by the driver and the harnesses: `bench/cxx-run.py
 --prefix`, `bench/cxx-depfile.py --prefix` (the depfile of 6.6 against
 `clang++ -include P -MD`), `bench/stockfish/run.py --prefix` (the `bench` node
-count equals clang++'s).  Files: `driver/cmdline.cpp`, `lower/compile.cpp`,
+count equals clang++'s).  Files: `driver/cmdline.cpp`, `driver/compile.cpp`,
 the three scripts.  No sharing yet: every TU still analyses the prefix.  After
 this step the meaning is fixed and tested, and everything later must be
 byte-identical to it.
@@ -590,7 +590,7 @@ below.
 `vbuild --prefix-server JOBS -j N COMPILER ARGS`: one process takes the first job to the
 boundary, then forks a child per job, N at a time; the child retargets the
 job (6.3) and finishes.  Files: `src/bin/vbuild/server.cpp`, `src/driver/job.cpp`
-(`driver_job_retarget`), `lower/compile.cpp` (a boundary callback),
+(`driver_job_retarget`), `driver/compile.cpp` (a boundary callback),
 `bench/stockfish/prefix.py`.  About 200 lines.
 Verify: every object byte-identical to CS3's (`cmp`); under ASan.
 Measure and record here: instructions and CPU for the 23 TUs (prediction:

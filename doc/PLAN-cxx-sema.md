@@ -565,7 +565,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   lowers is bounded by S2-S4 (namespaces, classes, templates), not by the
   lowering.
 - Status (2026-11-17, S1e): the driver compiles C++.  `driver/job.cpp`
-  calls `cplusplus_compile` (`frontend/cplusplus/lower/compile.cpp`, a C
+  calls `cplusplus_compile` (`frontend/cplusplus/driver/compile.cpp`, a C
   interface in `include/frontend/cplusplus/compile.h`) where it called C's
   front end; the error for C++ is gone (a C-hosted vcc, which has no C++
   front end, still gives one).  The C++ preprocessor takes the driver's
