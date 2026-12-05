@@ -944,11 +944,22 @@ uint32_t c_lowering::trivial_assignment_call(const semantic_node &n)
         return 0;
     cc::ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
     cc::ast_qualified_type pointer = pointer_to(t);
+    uint32_t right_first = 0;
+    if (n.d && !side_effect_free(source)) {
+        /* [expr.ass]/1: an operator's right operand before its left */
+        cc::ast_qualified_type st = type_of(source);
+        uint32_t from = c_local(c, st);
+        temporaries.append(c_declare(c, from));
+        right_first = assign(st, c_variable(c, from, st), source);
+        source = c_variable(c, from, st);
+    }
     uint32_t held = c_local(c, pointer);
     temporaries.append(c_declare(c, held));
     auto p = [&] { return c_variable(c, held, pointer); };
     uint32_t stored = assign(
         pointer, p(), cast(object, pointer, cc::AST_CAST_POINTER_TO_POINTER));
+    if (right_first)
+        stored = comma(pointer, right_first, stored);
     uint32_t from =
         dereference(cast(source, pointer, cc::AST_CAST_POINTER_TO_POINTER), t);
     const entity &x = analysis.entity_table[record(n.type).entity];
@@ -1258,6 +1269,22 @@ uint32_t c_lowering::call(const semantic_node &n)
         if (!a)
             return 0;
         arguments.append(a);
+    }
+    /* (a class parameter by value is an object of its own, not held) */
+    if (n.d && arguments.size() == 2 && collecting && n.count &&
+        n.count <= ft.parameter_count &&
+        record(parameters[n.count - 1]).kind != type_kind::class_type &&
+        !side_effect_free(arguments[1])) {
+        /* [expr.ass]/1, [over.match.oper]/2: an assignment operator's right
+           operand, held, is evaluated before its left: C leaves a call's
+           arguments unsequenced (LLVM's Map[I] = calculate(...): the
+           reference to the element taken before the call grew the map) */
+        cc::ast_qualified_type st = type_of(arguments[1]);
+        uint32_t from = c_local(c, st);
+        temporaries.append(c_declare(c, from));
+        uint32_t first = assign(st, c_variable(c, from, st), arguments[1]);
+        arguments[0] = comma(type_of(arguments[0]), first, arguments[0]);
+        arguments[1] = c_variable(c, from, st);
     }
     qualified_type result = record(function_type).operand;
     /* an atomic builtin's type is by its arguments: the call's */
