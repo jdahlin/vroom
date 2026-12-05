@@ -219,7 +219,7 @@ const vir::OpcodeInfo opcode_table[256] = {
           vir::VIR_TYPE_MASK_MULTI,
       TPL, EXT, NONE, 0, vir::VIR_EFFECT_C),
     R(vir::VIR_OP_BARRIER, "barrier", vir::VIR_FORM_NONE, vir::VIR_TYPE_MASK_V,
-      NONE, NONE, NONE, 7, /* vir::VirBarrierKind */
+      NONE, NONE, NONE, 7, /* vir::BarrierKind */
       vir::VIR_EFFECT_R | vir::VIR_EFFECT_W),
     R(vir::VIR_OP_FRAMEADDR, "frameaddr", vir::VIR_FORM_STD,
       vir::VIR_TYPE_MASK_PTR, IMM, NONE, NONE, 0, vir::VIR_EFFECT_R),

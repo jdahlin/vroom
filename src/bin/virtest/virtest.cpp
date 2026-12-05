@@ -111,7 +111,7 @@ static int virtest_selftest(void)
     u.version = 1;
     u.target = vir::Target::X86_64Linux;
     sym = vir::unit_symbol_intern(&u, "f", 1);
-    u.symbols[sym].kind = vir::VIR_UNIT_ITEM_FUNC;
+    u.symbols[sym].kind = vir::SymbolKind::Function;
     vir::unit_signature_words_intern(&u, sg, 5);
     vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
     VIRTEST_CHECK(!vir::is_failed());

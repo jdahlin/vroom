@@ -42,7 +42,7 @@ static bool x64_vir_carry_follows(x64_vir_context *L, uint32_t b, uint32_t v)
 {
     const vir::Function *f = L->function;
     const vir::Insn *i = &f->insns[v], *k;
-    int kind;
+    vir::Carry kind;
 
     if (!L->context->unit->options->optimize.carry_flags ||
         v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
@@ -53,10 +53,10 @@ static bool x64_vir_carry_follows(x64_vir_context *L, uint32_t b, uint32_t v)
         return false;
     kind = vir::carry_compare_kind(i->op, v, i->a, i->b, k->flags & 15, k->a,
                                    k->b);
-    if (kind == vir::VIR_CARRY_NONE)
+    if (kind == vir::Carry::None)
         return false;
     L->carry_value = v + 1;
-    L->carry_is_set = kind == vir::VIR_CARRY_SET;
+    L->carry_is_set = kind == vir::Carry::Set;
     return true;
 }
 
@@ -182,20 +182,20 @@ static void x64_vir_invoke_finish(x64_vir_context *L, uint32_t b,
 namespace
 {
 
-/* an asm barrier's instruction (vir::VirBarrierKind) */
-void x64_vir_barrier_text(x64_vir_context *L, uint32_t kind)
+/* an asm barrier's instruction (vir::BarrierKind) */
+void x64_vir_barrier_text(x64_vir_context *L, vir::BarrierKind kind)
 {
     switch (kind) {
-    case vir::VIR_BARRIER_INT3:
+    case vir::BarrierKind::Int3:
         x64_vir_text_append(L, "\tint3\n");
         break;
-    case vir::VIR_BARRIER_UD2:
+    case vir::BarrierKind::Ud2:
         x64_vir_text_append(L, "\tud2\n");
         break;
-    case vir::VIR_BARRIER_PAUSE:
+    case vir::BarrierKind::Pause:
         x64_vir_text_append(L, "\tpause\n");
         break;
-    case vir::VIR_BARRIER_NOP:
+    case vir::BarrierKind::Nop:
         x64_vir_text_append(L, "\tnop\n");
         break;
     default:
@@ -326,48 +326,48 @@ void x64_vir_x87_lower(x64_vir_context *L, const vir::Insn *i, int d, int a,
     int t = L->general_temporary;
 
     switch (vir::x87_code(i->c)) {
-    case vir::VIR_X87_ADD:
-    case vir::VIR_X87_SUB:
-    case vir::VIR_X87_MUL:
-    case vir::VIR_X87_DIV: {
+    case vir::X87Op::Add:
+    case vir::X87Op::Subtract:
+    case vir::X87Op::Multiply:
+    case vir::X87Op::Divide: {
         static const int xf[4] = {X64_X87_ADD, X64_X87_SUB, X64_X87_MUL,
                                   X64_X87_DIV};
         x64_x87(e, X64_X87_LDT, &ma, 10);
         x64_x87(e, X64_X87_LDT, &mb, 10);
-        x64_x87(e, xf[vir::x87_code(i->c)], nullptr, 0);
+        x64_x87(e, xf[std::to_underlying(vir::x87_code(i->c))], nullptr, 0);
         x64_x87(e, X64_X87_STPT, &ma, 10);
         return;
     }
-    case vir::VIR_X87_NEG:
-    case vir::VIR_X87_SQRT: {
+    case vir::X87Op::Negate:
+    case vir::X87Op::SquareRoot: {
         int op = X64_X87_CHS;
-        if (vir::x87_code(i->c) == vir::VIR_X87_SQRT)
+        if (vir::x87_code(i->c) == vir::X87Op::SquareRoot)
             op = X64_X87_SQRT;
         x64_x87(e, X64_X87_LDT, &mb, 10);
         x64_x87(e, op, nullptr, 0);
         x64_x87(e, X64_X87_STPT, &ma, 10);
         return;
     }
-    case vir::VIR_X87_FROM_FLOAT: {
+    case vir::X87Op::FromFloat: {
         int width = x64_vir_type_size(L->function->insns[i->b].type);
         x64_record_emit_memory(e, X64_OP_ST, width, b, &ma, false);
         x64_x87(e, X64_X87_LD, &ma, width);
         x64_x87(e, X64_X87_STPT, &ma, 10);
         return;
     }
-    case vir::VIR_X87_FROM_INT:
+    case vir::X87Op::FromInt:
         x64_record_emit_memory(e, X64_OP_ST, 8, b, &ma, false);
         x64_x87(e, X64_X87_ILD, &ma, 8);
         x64_x87(e, X64_X87_STPT, &ma, 10);
         return;
-    case vir::VIR_X87_TO_FLOAT: {
+    case vir::X87Op::ToFloat: {
         int width = x64_vir_type_size(i->type);
         x64_x87(e, X64_X87_LDT, &ma, 10);
         x64_x87(e, X64_X87_STP, &mb, width);
         x64_record_emit_memory(e, X64_OP_LD, width, d, &mb, false);
         return;
     }
-    case vir::VIR_X87_TO_INT: {
+    case vir::X87Op::ToInt: {
         /* truncation: the control word's rounding set to zero around fistp
            (the scratch: the control word at 0, the changed one at 2, the
            integer at 8) */
@@ -387,13 +387,13 @@ void x64_vir_x87_lower(x64_vir_context *L, const vir::Insn *i, int d, int a,
         x64_record_emit_memory(e, X64_OP_LD, width, d, &integer, false);
         return;
     }
-    case vir::VIR_X87_COMPARE:
-    case vir::VIR_X87_TEST: {
+    case vir::X87Op::Compare:
+    case vir::X87Op::Test: {
         /* fucomip compares st0 with st1: st0 is the left of the comparison
            (a < b is b > a: "above" is false for NaN) */
         unsigned cc = vir::x87_condition(i->c);
         bool swap = cc == 2 || cc == 3;
-        if (vir::x87_code(i->c) == vir::VIR_X87_TEST) {
+        if (vir::x87_code(i->c) == vir::X87Op::Test) {
             cc = 1;
             x64_x87(e, X64_X87_LDZ, nullptr, 0);
             x64_x87(e, X64_X87_LDT, &ma, 10);
@@ -424,9 +424,9 @@ void x64_vir_x87_lower(x64_vir_context *L, const vir::Insn *i, int d, int a,
             ->condition = condition;
         return;
     }
-    default:
-        x64_vir_fail(L, VIRBUILD_FAILURE(unsupported_floating_type));
     }
+    /* a code outside X87Op (a hand-written unit) */
+    x64_vir_fail(L, VIRBUILD_FAILURE(unsupported_floating_type));
 }
 } // namespace
 
@@ -1163,7 +1163,7 @@ VPRIV void x64_vir_insn_lower(x64_vir_context *L, uint32_t b, uint32_t v,
         return;
     case vir::VIR_OP_BARRIER:
         x64_record_emit(e, X64_OP_BARRIER);
-        x64_vir_barrier_text(L, i->flags);
+        x64_vir_barrier_text(L, vir::barrier_kind(i->flags));
         return;
     case vir::VIR_OP_MEMCPY:
     case vir::VIR_OP_MEMSET:

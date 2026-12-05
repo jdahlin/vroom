@@ -1031,7 +1031,7 @@ uint32_t unit_symbol_intern(vir::Unit *u, const char *name, size_t n)
     VIR_UNIT_GROW(u->symbols, u->symbol_count, u->symbol_capacity);
     memset(&u->symbols[u->symbol_count], 0, sizeof(vir::UnitSymbol));
     u->symbols[u->symbol_count].name = vir::unit_string_copy(u, name, n);
-    u->symbols[u->symbol_count].kind = vir::VIR_UNIT_ITEM_UNDECL;
+    u->symbols[u->symbol_count].kind = vir::SymbolKind::Undeclared;
     return u->symbol_count++;
 }
 

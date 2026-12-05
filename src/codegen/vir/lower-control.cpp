@@ -223,13 +223,13 @@ namespace
    barriers (VIR_OP_BARRIER's flags: SPEC-vir.md's barrier kinds) */
 struct AsmBarrierKind {
     const char *text;
-    uint16_t kind;
+    vir::BarrierKind kind;
 };
 constexpr AsmBarrierKind asm_barrier_kinds[] = {
-    {"int3", vir::VIR_BARRIER_INT3},
-    {"ud2", vir::VIR_BARRIER_UD2},
-    {"pause", vir::VIR_BARRIER_PAUSE},
-    {"nop", vir::VIR_BARRIER_NOP},
+    {"int3", vir::BarrierKind::Int3},
+    {"ud2", vir::BarrierKind::Ud2},
+    {"pause", vir::BarrierKind::Pause},
+    {"nop", vir::BarrierKind::Nop},
 };
 
 /* t without leading and trailing blanks and one trailing ';' */
@@ -255,7 +255,7 @@ bool virbuild_asm_barrier(codegen_context *e, const ast_asm_statement *a)
 {
     cc::Context *c = e->compile_context;
     bool memory = false;
-    uint16_t kind = vir::VIR_BARRIER_COMPILER;
+    vir::BarrierKind kind = vir::BarrierKind::Compiler;
 
     if (a->go || a->nout || a->nlabel || !a->tmpl)
         return false;
@@ -295,10 +295,10 @@ bool virbuild_asm_barrier(codegen_context *e, const ast_asm_statement *a)
         if (v.kind == CODEGEN_VALUE_REGISTER)
             virbuild_tfree(e, v.register_number);
     }
-    if (kind == vir::VIR_BARRIER_COMPILER && !memory)
+    if (kind == vir::BarrierKind::Compiler && !memory)
         return true;
-    virbuild_insn_append(e, vir::VIR_OP_BARRIER, vir::VIR_TYPE_VOID, kind, 0, 0,
-                         0);
+    virbuild_insn_append(e, vir::VIR_OP_BARRIER, vir::VIR_TYPE_VOID,
+                         std::to_underlying(kind), 0, 0, 0);
     virbuild_store_table_clear(e, true);
     return true;
 }

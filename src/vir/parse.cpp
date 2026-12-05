@@ -936,15 +936,15 @@ static void parse_asm_declaration(vir::ParseState *p)
 }
 
 static void parse_symbol_define(vir::ParseState *p, vir::ParseToken *t,
-                                uint32_t kind)
+                                vir::SymbolKind kind)
 {
     uint32_t s = vir::parse_symbol_reference(p, t);
     vir::UnitSymbol *y = &p->unit->symbols[s];
 
-    if (y->kind != vir::VIR_UNIT_ITEM_UNDECL)
+    if (y->kind != vir::SymbolKind::Undeclared)
         VIR_PARSE_ERROR(p, t, "symbol @%.*s defined twice", (int)t->len,
                         t->string);
-    y->kind = static_cast<uint8_t>(kind);
+    y->kind = kind;
 }
 
 static void parse_data_declaration(vir::ParseState *p)
@@ -958,12 +958,9 @@ static void parse_data_declaration(vir::ParseState *p)
     vir::parse_token_next(p);
     st = vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_SYM,
                                       "a symbol (@name)");
-    uint32_t kind_2;
-    if (tls) {
-        kind_2 = vir::VIR_UNIT_ITEM_TDATA;
-    } else {
-        kind_2 = vir::VIR_UNIT_ITEM_DATA;
-    }
+    vir::SymbolKind kind_2 = vir::SymbolKind::Data;
+    if (tls)
+        kind_2 = vir::SymbolKind::ThreadData;
     vir::parse_symbol_define(p, st, kind_2);
     s = vir::parse_symbol_reference(p, st);
     vir::parse_keyword_expect(p, "align");
@@ -2525,7 +2522,7 @@ static void parse_function(vir::ParseState *p)
     vir::parse_token_next(p);
     st = vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_SYM,
                                       "a symbol (@name)");
-    vir::parse_symbol_define(p, st, vir::VIR_UNIT_ITEM_FUNC);
+    vir::parse_symbol_define(p, st, vir::SymbolKind::Function);
     sym = vir::parse_symbol_reference(p, st);
     gt = vir::parse_token_current(p);
     if (gt->kind != vir::VIR_PARSE_TOKEN_SIG)
@@ -2822,7 +2819,7 @@ bool parse(vir::Unit *u, const char *src, size_t n, vir::ParseError *err)
             p.position++;
             s = vir::parse_token_kind_expect(&p, vir::VIR_PARSE_TOKEN_SYM,
                                              "a symbol (@name)");
-            vir::parse_symbol_define(&p, s, vir::VIR_UNIT_ITEM_EXTERN);
+            vir::parse_symbol_define(&p, s, vir::SymbolKind::Extern);
             vir::parse_newline_expect(&p);
         } else if (vir::parse_token_is_identifier(t, "func")) {
             vir::parse_function(&p);
@@ -2832,7 +2829,7 @@ bool parse(vir::Unit *u, const char *src, size_t n, vir::ParseError *err)
         }
     }
     for (const auto &symbol : u->symbols_range())
-        if (symbol.kind == vir::VIR_UNIT_ITEM_UNDECL)
+        if (symbol.kind == vir::SymbolKind::Undeclared)
             vir::parse_error_at(&p, symbol.line, symbol.column,
                                 "undeclared symbol @%s", symbol.name);
     vir::parse_state_free(&p);

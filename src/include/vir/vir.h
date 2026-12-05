@@ -241,30 +241,34 @@ enum {
 };
 
 /* ---- 7.6.3: what an x87 instruction does (its c; a is an object's address) ---- */
-enum {
-    VIR_X87_ADD = 0, /* *a = *a + *b (b an address) */
-    VIR_X87_SUB = 1,
-    VIR_X87_MUL = 2,
-    VIR_X87_DIV = 3,
-    VIR_X87_NEG = 4,        /* *a = -*b */
-    VIR_X87_SQRT = 5,       /* *a = sqrt(*b) */
-    VIR_X87_FROM_FLOAT = 6, /* *a = the f32 or f64 b */
-    VIR_X87_FROM_INT = 7,   /* *a = the i64 b, signed */
-    VIR_X87_TO_FLOAT =
+enum class X87Op : uint8_t {
+    Add = 0, /* *a = *a + *b (b an address) */
+    Subtract = 1,
+    Multiply = 2,
+    Divide = 3,
+    Negate = 4,     /* *a = -*b */
+    SquareRoot = 5, /* *a = sqrt(*b) */
+    FromFloat = 6,  /* *a = the f32 or f64 b */
+    FromInt = 7,    /* *a = the i64 b, signed */
+    ToFloat =
         8, /* the f32 or f64 result: *a rounded (b: 16 bytes of scratch) */
-    VIR_X87_TO_INT =
+    ToInt =
         9, /* the result: *a truncated to a signed integer of 2, 4 or 8 bytes (bits 8-11; an i32 or i64, zero-extended), b 16 bytes of scratch */
-    VIR_X87_COMPARE =
-        10, /* the i32 result: *a ? *b as fcmp's condition in bits 8-11 */
-    VIR_X87_TEST = 11, /* the i32 result: *a != 0 (a NaN is true) */
+    Compare = 10, /* the i32 result: *a ? *b as fcmp's condition in bits 8-11 */
+    Test = 11,    /* the i32 result: *a != 0 (a NaN is true) */
 };
 /* bit 1 of a group's flags: a result in st(0) (and st(1)), each v128 piece
    one x87 value's 16 bytes (x86-64, 7.6.3) */
 inline constexpr uint32_t GROUP_X87 = 2;
 /* an x87 instruction's operation and its condition or width (bits 8-11) */
-inline constexpr uint32_t x87_code(uint32_t c)
+inline constexpr vir::X87Op x87_code(uint32_t c)
 {
-    return c & 0xff;
+    return static_cast<vir::X87Op>(c & 0xff);
+}
+/* the c of an x87 instruction: op, and its condition or width in bits 8-11 */
+inline constexpr uint32_t x87_operand(vir::X87Op op, uint32_t condition = 0)
+{
+    return std::to_underlying(op) | condition << 8;
 }
 inline constexpr uint32_t x87_condition(uint32_t c)
 {
@@ -302,14 +306,19 @@ enum {
 /* load store atomics: bits 0-1 log2 width, 4-7 log2 alignment */
 #define VIR_INSN_FLAG_WIDTH_LOG2(fl) ((fl) & 3)
 /* VIR_OP_BARRIER's flags: what it holds besides ordering memory accesses */
-enum VirBarrierKind : uint16_t {
-    VIR_BARRIER_COMPILER = 0, /* nothing (an empty asm) */
-    VIR_BARRIER_INT3 = 1,     /* x86-64 int3 */
-    VIR_BARRIER_UD2 = 2,      /* x86-64 ud2, not a terminator */
-    VIR_BARRIER_PAUSE = 3,    /* x86-64 pause */
-    VIR_BARRIER_NOP = 4,      /* nop */
+enum class BarrierKind : uint16_t {
+    Compiler = 0, /* nothing (an empty asm) */
+    Int3 = 1,     /* x86-64 int3 */
+    Ud2 = 2,      /* x86-64 ud2, not a terminator */
+    Pause = 3,    /* x86-64 pause */
+    Nop = 4,      /* nop */
 };
-/* their names in VIR text, by kind ("" for VIR_BARRIER_COMPILER) */
+/* a VIR_OP_BARRIER's kind, from its flags */
+inline constexpr vir::BarrierKind barrier_kind(uint32_t flags)
+{
+    return static_cast<vir::BarrierKind>(flags);
+}
+/* their names in VIR text, by kind ("" for BarrierKind::Compiler) */
 inline constexpr const char *barrier_kind_names[] = {"", "int3", "ud2", "pause",
                                                      "nop"};
 #define VIR_INSN_FLAG_ALIGN_LOG2(fl) (((fl) >> 4) & 15)
@@ -765,12 +774,12 @@ uint32_t *operand_iterator_next(
         it); /* the next word (a value index or a block id) to read or rewrite; NULL at the end */
 
 /* ---- units: the text form's world (2.5) ---- */
-enum {
-    VIR_UNIT_ITEM_EXTERN,
-    VIR_UNIT_ITEM_DATA,
-    VIR_UNIT_ITEM_TDATA,
-    VIR_UNIT_ITEM_FUNC,
-    VIR_UNIT_ITEM_UNDECL
+enum class SymbolKind : uint8_t {
+    Extern,
+    Data,
+    ThreadData,
+    Function,
+    Undeclared
 };
 struct Item { /* a data item: `i32 5`, `zero 8`, `bytes "..."`, `ptr @x+4` */
     uint8_t type;    /* VT_*, or 0xff zero, 0xfe bytes */
@@ -780,7 +789,7 @@ struct Item { /* a data item: `i32 5`, `zero 8`, `bytes "..."`, `ptr @x+4` */
 };
 struct UnitSymbol {
     const char *name;
-    uint8_t kind;
+    vir::SymbolKind kind;
     uint32_t align, item_count,
         item_first;        /* data: align, items [item0, item0+nitem) */
     uint32_t line, column; /* first mention (for errors) */
@@ -832,7 +841,7 @@ void function_store(vir::Unit *u, uint32_t i,
                     const vir::Function *f); /* replace copy i */
 uint32_t
 unit_symbol_intern(vir::Unit *u, const char *name,
-                   size_t n); /* find or add (kind VIR_UNIT_ITEM_UNDECL) */
+                   size_t n); /* find or add (kind SymbolKind::Undeclared) */
 uint32_t unit_signature_words_intern(vir::Unit *u, const uint32_t *w,
                                      uint32_t n); /* find or add; the index */
 
@@ -865,15 +874,15 @@ function_name(const vir::Unit *u,
               const vir::Function *f); /* the name of f's symbol, or "?" */
 
 /* The compare `a CODE b` (icmp's code, operands a and b) asks for the carry of p = add x, y or
- * the borrow of p = sub x, y: true exactly when it carried or borrowed (VIR_CARRY_SET), or exactly
- * when it did not (VIR_CARRY_CLEAR).  The carry of an addition is `p <u x`, `p <u y` and their
+ * the borrow of p = sub x, y: true exactly when it carried or borrowed (Carry::Set), or exactly
+ * when it did not (Carry::Clear).  The carry of an addition is `p <u x`, `p <u y` and their
  * mirrors; the borrow of a subtraction is `x <u y`.  Used by the builder's carry placement and by
  * the lowerings that read such a compare from the flags of p. */
-enum { VIR_CARRY_NONE, VIR_CARRY_SET, VIR_CARRY_CLEAR };
+enum class Carry : uint8_t { None, Set, Clear };
 
-static inline int carry_compare_kind(uint32_t op, uint32_t p, uint32_t x,
-                                     uint32_t y, int code, uint32_t a,
-                                     uint32_t b)
+static inline vir::Carry carry_compare_kind(uint32_t op, uint32_t p, uint32_t x,
+                                            uint32_t y, int code, uint32_t a,
+                                            uint32_t b)
 {
     bool straight, mirrored;
 
@@ -884,29 +893,29 @@ static inline int carry_compare_kind(uint32_t op, uint32_t p, uint32_t x,
         straight = a == x && b == y;
         mirrored = a == y && b == x;
     } else {
-        return vir::VIR_CARRY_NONE;
+        return vir::Carry::None;
     }
     switch (code) {
     case 6: /* a <u b */
         if (straight)
-            return vir::VIR_CARRY_SET;
+            return vir::Carry::Set;
         break;
     case 9: /* a >=u b */
         if (straight)
-            return vir::VIR_CARRY_CLEAR;
+            return vir::Carry::Clear;
         break;
     case 8: /* a >u b */
         if (mirrored)
-            return vir::VIR_CARRY_SET;
+            return vir::Carry::Set;
         break;
     case 7: /* a <=u b */
         if (mirrored)
-            return vir::VIR_CARRY_CLEAR;
+            return vir::Carry::Clear;
         break;
     default:
         break;
     }
-    return vir::VIR_CARRY_NONE;
+    return vir::Carry::None;
 }
 
 } // namespace vir

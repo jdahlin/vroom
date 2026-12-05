@@ -41,7 +41,7 @@ static bool virbuild_compare_is_carry_of(virbuild_context *V, uint32_t q,
              y = virbuild_value_resolve(V, m->b);
 
     return vir::carry_compare_kind(m->op, p, x, y, k->flags & 15, a, b) !=
-           vir::VIR_CARRY_NONE;
+           vir::Carry::None;
 }
 
 /* the instruction behind q reads q as its condition: the lowering fuses the two already */

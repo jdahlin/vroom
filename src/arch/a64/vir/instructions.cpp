@@ -12,7 +12,7 @@ static bool a64_vir_carry_follows(a64_vir_context *L, uint32_t b, uint32_t i)
 {
     const vir::Function *f = L->function;
     const vir::Insn *in = &f->insns[i], *k;
-    int kind;
+    vir::Carry kind;
 
     if (!L->context->unit->options->optimize.carry_flags ||
         i + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
@@ -24,10 +24,10 @@ static bool a64_vir_carry_follows(a64_vir_context *L, uint32_t b, uint32_t i)
         return false;
     kind = vir::carry_compare_kind(in->op, i, in->a, in->b, k->flags & 15, k->a,
                                    k->b);
-    if (kind == vir::VIR_CARRY_NONE)
+    if (kind == vir::Carry::None)
         return false;
     /* adds: C is the carry; subs: C is "no borrow" */
-    if ((in->op == vir::VIR_OP_ADD) == (kind == vir::VIR_CARRY_SET))
+    if ((in->op == vir::VIR_OP_ADD) == (kind == vir::Carry::Set))
         L->carry_condition = A64_CONDITION_HS;
     else
         L->carry_condition = A64_CONDITION_LO;

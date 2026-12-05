@@ -1010,16 +1010,16 @@ void print_unit(common::Buffer *b, const vir::Unit *u)
     vir::print_append_format(&p, "vir %u\ntarget %s\n", u->version,
                              vir::target_name(u->target));
     for (const auto &symbol : u->symbols_range())
-        if (symbol.kind == vir::VIR_UNIT_ITEM_EXTERN)
+        if (symbol.kind == vir::SymbolKind::Extern)
             vir::print_append_format(&p, "extern @%s\n", symbol.name);
     for (const auto &symbol : u->symbols_range()) {
         const vir::UnitSymbol *s = &symbol;
 
-        if (s->kind != vir::VIR_UNIT_ITEM_DATA &&
-            s->kind != vir::VIR_UNIT_ITEM_TDATA)
+        if (s->kind != vir::SymbolKind::Data &&
+            s->kind != vir::SymbolKind::ThreadData)
             continue;
         const char *selected;
-        if (s->kind == vir::VIR_UNIT_ITEM_TDATA) {
+        if (s->kind == vir::SymbolKind::ThreadData) {
             selected = "tdata";
         } else {
             selected = "data";
