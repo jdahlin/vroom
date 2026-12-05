@@ -77,6 +77,20 @@ static bool cxx_argument(const char *a)
 VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
                                                   char **argv)
 {
+    /* -Xclang X: clang's -cc1 option X, here the same as the driver's
+       (CMake's precompiled headers: -Xclang -include -Xclang F.hxx) */
+    VAUTOFREE char **unwrapped = static_cast<char **>(
+        calloc(static_cast<size_t>(argc) + 1, sizeof(char *)));
+    if (!unwrapped)
+        common::out_of_memory();
+    int unwrapped_count = 0;
+    for (int k = 0; k < argc; k++) {
+        if (k && !strcmp(argv[k], "-Xclang") && k + 1 < argc)
+            k++;
+        unwrapped[unwrapped_count++] = argv[k];
+    }
+    argv = unwrapped;
+    argc = unwrapped_count;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
 #define DRIVER_OPTION_VALUE(flag)                                              \
@@ -654,6 +668,28 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
                                          "#__include_macros \"");
             driver::buffer_append_string(&job->include_macros_text, v);
             driver::buffer_append_string(&job->include_macros_text, "\"\n##\n");
+            continue;
+        }
+        /* a precompiled header vcc cannot read: only beside an -include
+           of the header it was made from (F.pch from F, as CMake does),
+           which gives the same declarations */
+        if (!strcmp(a, "-include-pch") && i + 1 < argc) {
+            const char *pch = argv[++i];
+            size_t n = strlen(pch);
+            bool included = false;
+            for (int k = 1; k + 1 < argc && n > 4; k++)
+                if (!strcmp(argv[k], "-include") &&
+                    strlen(argv[k + 1]) == n - 4 &&
+                    !strncmp(argv[k + 1], pch, n - 4) &&
+                    !strcmp(pch + n - 4, ".pch"))
+                    included = true;
+            if (!included) {
+                dprintf(job->errfd,
+                        "vcc: error: -include-pch is not supported without "
+                        "an -include of the header it was made from\n");
+                job->status = 2;
+                return 1;
+            }
             continue;
         }
         if ((v = DRIVER_OPTION_VALUE("-include"))) {
