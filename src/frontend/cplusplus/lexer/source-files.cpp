@@ -92,6 +92,32 @@ void source_file::from_memory(const char *file_name, const char *text,
     take(static_cast<owned_array<char> &&>(copy), length);
 }
 
+void source_file::reserve(const char *file_name, uint32_t capacity)
+{
+    owned_array<char> zeros;
+    char *p = zeros.extend(capacity + source_file_padding);
+    memset(p, 0, capacity + source_file_padding);
+    name = file_name;
+    characters = static_cast<owned_array<char> &&>(zeros);
+    physical_characters = bytes_of(characters.data());
+    size = 0;
+    physical_line_starts.clear();
+    physical_line_starts.append(0);
+}
+
+uint32_t source_file::append(const char *text, size_t length)
+{
+    uint32_t at = size;
+    if (at) {
+        characters[at] = '\n';
+        at++;
+        physical_line_starts.append(at);
+    }
+    memcpy(characters.data() + at, text, length);
+    size = at + static_cast<uint32_t>(length);
+    return at;
+}
+
 /* [lex.phases]/1.1: "introducing new-line characters for end-of-line
    indicators": an end-of-line indicator is LF, CR LF or a lone CR */
 void source_file::index_lines()
@@ -229,6 +255,33 @@ source_files::entry *source_files::open(const char *path, lexer_options o)
     e.file.name = e.name.c_str();
     place(e);
     return &e;
+}
+
+source_files::entry &source_files::scratch_text(const char *text, size_t length)
+{
+    /* (a new-line before the text, and the size of a location) */
+    size_t needed = length + 1;
+    if (!scratch_space ||
+        files[scratch_space - 1].file.size + needed > scratch_capacity) {
+        uint32_t capacity = 64 * 1024;
+        if (needed > capacity)
+            capacity = static_cast<uint32_t>(needed);
+        entry &e = files.make(behavior, diagnostics, file_options);
+        e.name = owned_string("<scratch space>", 15);
+        e.file.reserve(e.name.c_str(), capacity);
+        e.scratch = true;
+        /* (its whole capacity a range of locations) */
+        e.base = next_base;
+        bases.append(next_base);
+        e.index = static_cast<uint32_t>(files.size()) - 1;
+        e.lex.files = this;
+        next_base += capacity + 1;
+        scratch_space = files.size();
+        scratch_capacity = capacity;
+    }
+    entry &e = files[scratch_space - 1];
+    e.lex.restart(e.file.append(text, length));
+    return e;
 }
 
 source_files::entry &source_files::add_text(const char *name, const char *text,

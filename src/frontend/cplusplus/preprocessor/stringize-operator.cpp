@@ -83,14 +83,15 @@ preprocessing_token preprocessor::stringize(const preprocessing_token *tokens,
 bool preprocessor::spelled(const char *text, size_t length,
                            preprocessing_token *out)
 {
-    source_files::entry &e =
-        files.add_text("<scratch space>", text, length, true);
+    source_files::entry &e = files.scratch_text(text, length);
+    source_location start =
+        e.base + e.file.size - static_cast<uint32_t>(length);
     diagnostics_suppressed quiet(diagnostics);
     *out = files.next(e);
     out->at_start_of_line = false;
     out->after_white_space = false;
     if (out->kind == preprocessing_token_kind::end_of_file ||
-        out->location != e.base || out->extent != length)
+        out->location != start || out->extent != length)
         return false;
     return files.next(e).kind == preprocessing_token_kind::end_of_file;
 }

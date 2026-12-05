@@ -149,6 +149,15 @@ bool lexer::skip_rest_of_plain_line()
  * could constitute a preprocessing token", tries the categories in the order
  * in which a first character decides between them.
  */
+void lexer::restart(uint32_t at)
+{
+    position = at;
+    at_start_of_line = true;
+    after_white_space = false;
+    previous_end = UINT32_MAX;
+    previous_identifier = false;
+}
+
 preprocessing_token lexer::lex(bool header_name_permitted)
 {
     preprocessing_token token;

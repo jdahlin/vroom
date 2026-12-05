@@ -197,6 +197,12 @@ struct source_file {
 
     bool open(const char *path);
     void from_memory(const char *name, const char *text, size_t size);
+    /* a file of text appended piece by piece (scratch space): capacity
+       characters, all zero until written */
+    void reserve(const char *name, uint32_t capacity);
+    /* the piece's offset: text after a new-line that ends the previous
+       piece; the file's size ends at the piece */
+    uint32_t append(const char *text, size_t length);
     /* the position a diagnostic reports: physical line and column, or the
        presumed line and file name a line directive gave ([cpp.line]/3-4);
        the file name lives until the next add_line_directive */
@@ -544,6 +550,9 @@ class lexer
        can continue past it (a splice, a block comment, a raw string
        literal, a trigraph), and says whether it did */
     bool skip_rest_of_plain_line();
+    /* lexing again from at, at the start of a line (a piece of scratch
+       space, source_files::scratch_text) */
+    void restart(uint32_t at);
     /* the spelling of a preprocessing token: its characters after phases 1
        and 2, reverted inside a raw string literal ([lex.pptoken]/3.1); with
        files set, the token's location is the translation unit's and its
@@ -690,6 +699,9 @@ class source_files
     source_files &operator=(const source_files &) = delete;
 
     /* the source file at path, or nullptr if it cannot be read */
+    /* text appended to the scratch space, its lexer at the text
+       ([cpp.concat], [cpp.stringize]: clang's "scratch space") */
+    entry &scratch_text(const char *text, size_t length);
     entry *open(const char *path);
     entry *open(const char *path, lexer_options options);
     /* where relative paths are read from (the client's directory in a
@@ -774,6 +786,10 @@ class source_files
     /* OPTIMIZATION: each file's base, in order, for find's search (an
        entry is large: its lexer) */
     owned_array<source_location> bases;
+    /* the scratch space the ## and # operators' pieces are appended to
+       (scratch_text), its index in files + 1, 0 none yet */
+    size_t scratch_space = 0;
+    uint32_t scratch_capacity = 0;
     entry conversion; /* an empty file: its lexer converts any file's tokens */
     source_location next_base = 1;
     struct system_marker {
