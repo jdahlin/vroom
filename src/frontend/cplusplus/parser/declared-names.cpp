@@ -38,9 +38,11 @@ declared_names::find(scope_index in, uint32_t name, unsigned depth,
     uint32_t at = in.index();
     while (missed.size() <= at)
         missed.append({});
+    /* (a region known to hold none of the names searched: no result) */
+    const declaration *d = {};
     if (missed[at].lookup == missed_lookup && missed[at].depth <= depth)
-        return nullptr;
-    const declaration *d = find_uncached(in, name, depth, concrete);
+        return d;
+    d = find_uncached(in, name, depth, concrete);
     if (!d) {
         MissedRegion &m = missed[at];
         if (m.lookup != missed_lookup || depth < m.depth)
