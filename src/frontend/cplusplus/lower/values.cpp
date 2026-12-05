@@ -155,17 +155,20 @@ uint32_t c_lowering::read(uint32_t n)
        value is read is not odr-used; its value, which a static data member
        initialized in its class ([class.static.data]/4) needs, having no
        definition to read */
-    if (folded_read(x)) {
-        semantic_node value = x;
-        value.value = analysis.entity_table[x.entity_a()].value;
-        value.evaluation = constness::constant;
-        return constant(value);
-    }
+    /* (an address constant first: a pointer's value is not a scalar the
+       fold keeps, "(approximate)" of a static constexpr const char *const
+       read through a class member access) */
     if (x.kind == semantic_kind::entity) {
         const entity &e = analysis.entity_table[x.entity_a()];
         if (e.kind == entity_kind::variable && e.constexpr_ && e.definition &&
             address_constant(e.definition))
             return expression(e.definition);
+    }
+    if (folded_read(x)) {
+        semantic_node value = x;
+        value.value = analysis.entity_table[x.entity_a()].value;
+        value.evaluation = constness::constant;
+        return constant(value);
     }
     /* (one of a 128-bit value: the evaluator's, wide_variables) */
     if (x.kind == semantic_kind::entity &&
