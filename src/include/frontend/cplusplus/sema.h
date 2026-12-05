@@ -7059,6 +7059,15 @@ class semantic_analysis
        function uses may be declared later in the class, where a complete-
        class context would find it */
     bool noexcept_names_later_member(SyntaxRef n);
+    /* whether an identifier token of member is name.  A member asked about
+       often has its identifiers kept as (node + 1) << 32 | name pairs
+       (name UINT32_MAX: the member is indexed), open addressing; how often
+       each member was asked, by node */
+    bool member_writes_name(SyntaxElement member, uint32_t name);
+    owned_array<uint64_t> member_name_pairs;
+    size_t member_name_pairs_used = 0;
+    owned_array<uint8_t> member_name_asks;
+    bool member_name_pair(uint64_t key, bool insert);
     /* noexcept_names_later_member's count, per name, of the identifiers of
        defining_members_first..end that are no use (names_template_or_scope)
        there: made once per region */
