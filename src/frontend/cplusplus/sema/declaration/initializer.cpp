@@ -1951,11 +1951,15 @@ bool semantic_analysis::has_user_constructor_template(entity_index c) const
     entity_index held = entity_table[c].details().constructor_templates;
     if (!held)
         return false;
-    for (const function_template &t : function_templates)
+    const record_chains &chains = held_templates();
+    for (uint32_t i = chains.first(held); i; i = chains.after(i)) {
+        const function_template &t =
+            function_templates[template_ref::from_number(i)];
         if (t.name == held && !entity_table[t.entity].deleted &&
             !(t.definition && t.definition.size() &&
               deleted_body(t.definition[t.definition.size() - 1])))
             return true;
+    }
     return false;
 }
 
