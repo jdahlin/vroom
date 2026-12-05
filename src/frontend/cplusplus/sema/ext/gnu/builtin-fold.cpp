@@ -71,7 +71,7 @@ constness semantic_analysis::evaluate_integer_builtin(
         constness c = evaluate_node(state, items[i], x[i]);
         if (c != constness::constant)
             return c;
-        if (x[i].kind != constant_value_kind::integer)
+        if (x[i].kind != constant_value::Kind::integer)
             return constness::unknown;
     }
     fundamental_type f = fundamental_of(semantics[items[0]].type);
@@ -100,7 +100,7 @@ constness semantic_analysis::evaluate_integer_builtin(
     }
     fundamental_type r = fundamental_of(call.type);
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     v.integer = integer_wrap(tokens.files.behavior, r, result);
     return constness::constant;
 }
@@ -156,10 +156,10 @@ constness semantic_analysis::evaluate_floating_classification(
             return constness::unknown;
         if (!is_single(f))
             single = false;
-        if (x[i].kind == constant_value_kind::integer)
+        if (x[i].kind == constant_value::Kind::integer)
             x[i].floating =
                 static_cast<double>(static_cast<__int128>(x[i].integer));
-        else if (x[i].kind != constant_value_kind::floating)
+        else if (x[i].kind != constant_value::Kind::floating)
             return constness::unknown;
     }
     double a = x[0].floating, c2 = x[1].floating;
@@ -262,17 +262,17 @@ constness semantic_analysis::evaluate_floating_classification(
     }
     case builtin_float_op::fabs:
         v = constant_value();
-        v.kind = constant_value_kind::floating;
+        v.kind = constant_value::Kind::floating;
         v.floating = fabs(a);
         return constness::constant;
     case builtin_float_op::copysign:
         v = constant_value();
-        v.kind = constant_value_kind::floating;
+        v.kind = constant_value::Kind::floating;
         v.floating = copysign(a, c2);
         return constness::constant;
     }
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     v.integer = static_cast<unsigned __int128>(static_cast<__int128>(result));
     return constness::constant;
 }
@@ -348,7 +348,7 @@ constness semantic_analysis::evaluate_string_builtin(constant_evaluation &state,
         return static_cast<int64_t>(u);
     };
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     if (op == builtin_string_op::strlen || op == builtin_string_op::wcslen) {
         uint64_t n = 0, e = 0;
         for (;; n++) {
@@ -413,7 +413,7 @@ constness semantic_analysis::evaluate_string_builtin(constant_evaluation &state,
             return offset_pointer(x[0], static_cast<__int128>(n), v);
     }
     v = constant_value();
-    v.kind = constant_value_kind::pointer;
+    v.kind = constant_value::Kind::pointer;
     return constness::constant;
 }
 
@@ -465,7 +465,7 @@ semantic_analysis::evaluate_classify_type_builtin(const semantic_node &call,
     if (number < 0)
         return constness::unknown;
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     v.integer = static_cast<unsigned __int128>(number);
     return constness::constant;
 }
@@ -505,8 +505,8 @@ constness semantic_analysis::evaluate_object_size_builtin(
     qualified_type from = semantics[node].type;
     /* (clang folds the closest-subobject types 1 and 3 of a literal; the
        whole-object types 0 and 2 it leaves to run time, and so do we) */
-    if (pointer.kind != constant_value_kind::pointer ||
-        type.kind != constant_value_kind::integer || !pointer.count ||
+    if (pointer.kind != constant_value::Kind::pointer ||
+        type.kind != constant_value::Kind::integer || !pointer.count ||
         !pointer.extent || !is_pointer(from) ||
         (type.integer != 1 && type.integer != 3))
         return constness::unknown;
@@ -518,7 +518,7 @@ constness semantic_analysis::evaluate_object_size_builtin(
     if (pointer.offset < pointer.extent)
         left = pointer.extent - pointer.offset;
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     v.integer = left * bytes;
     return constness::constant;
 }
@@ -542,9 +542,9 @@ constness semantic_analysis::evaluate_overflow_builtin(
         if (c != constness::constant)
             return c;
     }
-    if (x[0].kind != constant_value_kind::integer ||
-        x[1].kind != constant_value_kind::integer ||
-        x[2].kind != constant_value_kind::pointer || !x[2].count ||
+    if (x[0].kind != constant_value::Kind::integer ||
+        x[1].kind != constant_value::Kind::integer ||
+        x[2].kind != constant_value::Kind::pointer || !x[2].count ||
         x[2].extent > 1)
         return constness::unknown;
     fundamental_type fa = fundamental_of(semantics[items[0]].type);
@@ -587,7 +587,7 @@ constness semantic_analysis::evaluate_overflow_builtin(
         return constness::not_constant;
     place_value(state, place) = result;
     v = constant_value();
-    v.kind = constant_value_kind::integer;
+    v.kind = constant_value::Kind::integer;
     v.integer = stored != exact;
     return constness::constant;
 }

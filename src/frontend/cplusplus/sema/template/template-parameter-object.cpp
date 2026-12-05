@@ -126,7 +126,7 @@ uint32_t semantic_analysis::parameter_object_node(
         owned_array<uint32_t> items;
         entity_index active = 0;
         if (record.kind == type::Kind::array) {
-            if (v.kind != constant_value_kind::array)
+            if (v.kind != constant_value::Kind::array)
                 return 0;
             for (uint32_t i = 0; i < v.count; i++) {
                 uint32_t item = parameter_object_node(
@@ -135,7 +135,7 @@ uint32_t semantic_analysis::parameter_object_node(
                     return 0;
                 items.append(item);
             }
-        } else if (v.kind == constant_value_kind::union_object) {
+        } else if (v.kind == constant_value::Kind::union_object) {
             active = v.member;
             if (active) {
                 uint32_t item =
@@ -145,7 +145,7 @@ uint32_t semantic_analysis::parameter_object_node(
                     return 0;
                 items.append(item);
             }
-        } else if (v.kind == constant_value_kind::class_object) {
+        } else if (v.kind == constant_value::Kind::class_object) {
             entity_index c = record.entity;
             for (uint32_t i = 0; i < v.count; i++) {
                 entity_index member =
@@ -167,7 +167,7 @@ uint32_t semantic_analysis::parameter_object_node(
         return node;
     }
     if (record.kind == type::Kind::pointer_to_member) {
-        if (v.kind != constant_value_kind::member_pointer)
+        if (v.kind != constant_value::Kind::member_pointer)
             return 0;
         if (v.designator)
             return expression_node(semantic_node::Kind::member_pointer, m, at,
@@ -175,7 +175,7 @@ uint32_t semantic_analysis::parameter_object_node(
         return expression_node(semantic_node::Kind::constant, m, at);
     }
     if (record.kind == type::Kind::pointer) {
-        if (v.kind != constant_value_kind::pointer || v.extent || v.literal)
+        if (v.kind != constant_value::Kind::pointer || v.extent || v.literal)
             return 0;
         entity_index target = v.designator;
         if (v.count) {
@@ -204,8 +204,8 @@ uint32_t semantic_analysis::parameter_object_node(
     }
     fundamental_type f = evaluated_type(type);
     if (f == fundamental_type::none ||
-        (v.kind != constant_value_kind::integer &&
-         v.kind != constant_value_kind::floating) ||
+        (v.kind != constant_value::Kind::integer &&
+         v.kind != constant_value::Kind::floating) ||
         !value_kept_exactly(type, v))
         return 0;
     m.value = kept_of(f, v);
