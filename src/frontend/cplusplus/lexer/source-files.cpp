@@ -280,6 +280,10 @@ const source_files::entry *source_files::find(source_location location) const
     size_t lo = 0, hi = files.size();
     if (!hi || location < files[0].base)
         return nullptr;
+    size_t k = last_found;
+    if (k < hi && files[k].base <= location &&
+        (k + 1 == hi || location < files[k + 1].base))
+        return &files[k];
     while (hi - lo > 1) {
         size_t mid = (lo + hi) / 2;
         if (files[mid].base <= location)
@@ -287,6 +291,7 @@ const source_files::entry *source_files::find(source_location location) const
         else
             hi = mid;
     }
+    last_found = lo;
     return &files[lo];
 }
 

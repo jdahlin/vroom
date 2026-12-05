@@ -728,6 +728,8 @@ class source_files
     preprocessing_token next(entry &e, bool header_name_permitted = false);
 
     const entry *find(source_location location) const;
+    /* find's last answer: locations asked for come in runs */
+    mutable size_t last_found = 0;
     /* whether the source at location is a system header's: its file is
        one, or a line marker's flag 3 made the lines after it one ([GNU cpp
        manual 9, Preprocessor Output]) */
