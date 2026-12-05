@@ -1943,9 +1943,9 @@ void semantic_analysis::implicitly_non_throwing(declarator_meaning &m,
     bool deallocation = m.allocation == allocation_function::delete_ ||
                         m.allocation == allocation_function::delete_array;
     if (f.kind == type::Kind::function &&
-        m.exceptions.allows == exception_allowance::implicit &&
+        m.exceptions.allows == exception_specification::Allowance::implicit &&
         (deallocation || m.destructor || m.gnu_flags.has(GnuFlag::nothrow)))
-        m.exceptions.allows = exception_allowance::none;
+        m.exceptions.allows = exception_specification::Allowance::none;
     if (f.kind == type::Kind::function && !f.non_throwing &&
         !m.exceptions.written && (deallocation || m.destructor) &&
         tokens.files.behavior.has(

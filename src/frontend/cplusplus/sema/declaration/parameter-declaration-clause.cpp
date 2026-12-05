@@ -648,7 +648,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         value = dynamic_exception_value(dynamic_exceptions, types);
     } else if (dynamic_exceptions) {
         /* not analysed with the declaration ([temp.inst]/15) */
-        value.allows = exception_allowance::unknown;
+        value.allows = exception_specification::Allowance::unknown;
     }
     deferred_noexcept = SyntaxRef();
     /* [temp.inst]/15's specification, which is not instantiated yet: one
@@ -685,11 +685,11 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         if (failed ||
             dependent_exception_specifications.size() != dependent_before ||
             deferred_noexcept)
-            value.allows = exception_allowance::unknown;
+            value.allows = exception_specification::Allowance::unknown;
         else if (non_throwing)
-            value.allows = exception_allowance::none;
+            value.allows = exception_specification::Allowance::none;
         else
-            value.allows = exception_allowance::all;
+            value.allows = exception_specification::Allowance::all;
     }
     function_exceptions = value;
     if (abstract_class(type)) {
