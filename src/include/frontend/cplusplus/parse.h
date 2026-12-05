@@ -996,7 +996,7 @@ class parser
     bool debug_fallbacks = false;
     /* why each declaration kept as tokens (unparsed) was not parsed: where
        the parse failed and what it expected there, for the diagnostic
-       that reports it (lower/compile.cpp) */
+       that reports it (driver/compile.cpp) */
     struct unparsed_reason {
         token_index first = 0, at = 0;
         const char *expected = nullptr, *subclause = nullptr;

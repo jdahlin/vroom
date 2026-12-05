@@ -44,7 +44,7 @@ static bool is_linux_gnu_triple(const char *target)
 }
 #endif
 
-/* an option the C++ front end reads itself (frontend/cplusplus/lower/compile.cpp:
+/* an option the C++ front end reads itself (frontend/cplusplus/driver/compile.cpp:
    compile_arguments); the driver may handle it too */
 static bool cxx_argument(const char *a)
 {

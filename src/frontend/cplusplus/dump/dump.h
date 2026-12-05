@@ -1,7 +1,7 @@
 /*
  * dump.h: the C++ front end's developer outputs, which the driver writes
  * for `vcc -x c++ -fsyntax-only -fcxx-dump=WHAT[,WHAT...] FILE`
- * (lower/compile.cpp).  bench/cxx-lex.py, cxx-pp.py, cxx-parse.py and
+ * (driver/compile.cpp).  bench/cxx-lex.py, cxx-pp.py, cxx-parse.py and
  * cxx-sema.py compare them with what clang says about the same file.
  *
  * Each output belongs to the phase that makes it: the translation unit is
