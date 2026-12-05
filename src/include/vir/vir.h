@@ -13,8 +13,8 @@
  *
  *   vir_function_begin(&f, target, sym, fl);
  *   b = vir_block_add(&f, 0);			// opens block b: later appends go into it
- *   x = vir_insn_add(&f, VIR_OP_ADD, VIR_TYPE_I32, 0, p, q, 0);
- *   k = vir_constant_add(&f, VIR_OP_ICONST, VIR_TYPE_I32, 0, 5, 0);	// hash-consed (5.3)
+ *   x = vir_insn_add(&f, VIR_OP_ADD, Type::I32, 0, p, q, 0);
+ *   k = vir_constant_add(&f, VIR_OP_ICONST, Type::I32, 0, 5, 0);	// hash-consed (5.3)
  *   ...
  *   vir_canon(&f);				// 2.4: the form every pass receives
  *
@@ -43,65 +43,75 @@ namespace vir
 constexpr uint32_t LANDINGPAD_FILTER = 0x80000000u;
 
 /* ---- 4: types ---- */
-enum {
-    VIR_TYPE_VOID,
-    VIR_TYPE_I32,
-    VIR_TYPE_I64,
-    VIR_TYPE_F32,
-    VIR_TYPE_F64,
-    VIR_TYPE_PTR,
-    VIR_TYPE_MULTI,
-    VIR_TYPE_F32X4,
-    VIR_TYPE_I32X4,
-    VIR_TYPE_F64X2,
-    VIR_TYPE_I64X2, /* 128-bit vectors (RESEARCH-vectors.md 5.1; i8x16 is not in yet) */
-    VIR_TYPE_I16X8, /* load, store, vsplat (of an i32), add, sub, and, or, xor only */
-    VIR_TYPE_I64X4, /* 256 bits, x86-64 with AVX2: load, store, block parameters and the x86 operation */
-    VIR_TYPE_I64X8, /* 512 bits, x86-64 with AVX-512BW: as I64X4 */
-    VIR_TYPE_COUNT
+enum class Type : uint8_t {
+    Void,
+    I32,
+    I64,
+    F32,
+    F64,
+    Ptr,
+    Multi,
+    F32x4,
+    I32x4,
+    F64x2,
+    I64x2, /* 128-bit vectors (RESEARCH-vectors.md 5.1; i8x16 is not in yet) */
+    I16x8, /* load, store, vsplat (of an i32), add, sub, and, or, xor only */
+    I64x4, /* 256 bits, x86-64 with AVX2: load, store, block parameters and the x86 operation */
+    I64x8, /* 512 bits, x86-64 with AVX-512BW: as I64X4 */
 };
-static inline bool type_is_vector(uint32_t ty)
+inline constexpr uint32_t type_count = 14;
+/* a pair of types as one switch label */
+inline constexpr uint32_t type_pair(vir::Type a, vir::Type b)
 {
-    return ty >= vir::VIR_TYPE_F32X4 && ty <= vir::VIR_TYPE_I64X8;
+    return std::to_underlying(a) * vir::type_count + std::to_underlying(b);
+}
+/* t's bit in a type set (the VIR_TYPE_MASK_* sets) */
+inline constexpr uint32_t type_bit(vir::Type t)
+{
+    return 1u << std::to_underlying(t);
+}
+static inline bool type_is_vector(vir::Type ty)
+{
+    return ty >= vir::Type::F32x4 && ty <= vir::Type::I64x8; /* (enum order) */
 }
 /* a vector's lane type; a scalar's own */
-static inline uint32_t type_element(uint32_t ty)
+static inline vir::Type type_element(vir::Type ty)
 {
-    if (ty == vir::VIR_TYPE_I16X8)
-        return vir::VIR_TYPE_I32; /* (no 16-bit scalar) */
-    if (ty == vir::VIR_TYPE_I64X4 || ty == vir::VIR_TYPE_I64X8)
-        return vir::VIR_TYPE_I64;
-    if (ty == vir::VIR_TYPE_F32X4) {
-        return vir::VIR_TYPE_F32;
-    } else if (ty == vir::VIR_TYPE_I32X4) {
-        return vir::VIR_TYPE_I32;
-    } else if (ty == vir::VIR_TYPE_F64X2) {
-        return vir::VIR_TYPE_F64;
-    } else if (ty == vir::VIR_TYPE_I64X2) {
-        return vir::VIR_TYPE_I64;
+    if (ty == vir::Type::I16x8)
+        return vir::Type::I32; /* (no 16-bit scalar) */
+    if (ty == vir::Type::I64x4 || ty == vir::Type::I64x8)
+        return vir::Type::I64;
+    if (ty == vir::Type::F32x4) {
+        return vir::Type::F32;
+    } else if (ty == vir::Type::I32x4) {
+        return vir::Type::I32;
+    } else if (ty == vir::Type::F64x2) {
+        return vir::Type::F64;
+    } else if (ty == vir::Type::I64x2) {
+        return vir::Type::I64;
     } else {
         return ty;
     }
 }
-/* the integer vector with a vector's lane width (its mask), the float one; VIR_TYPE_VOID for a scalar */
-static inline uint32_t type_vector_integer(uint32_t ty)
+/* the integer vector with a vector's lane width (its mask), the float one; Type::Void for a scalar */
+static inline vir::Type type_vector_integer(vir::Type ty)
 {
-    if (ty == vir::VIR_TYPE_F32X4 || ty == vir::VIR_TYPE_I32X4) {
-        return vir::VIR_TYPE_I32X4;
-    } else if (ty == vir::VIR_TYPE_F64X2 || ty == vir::VIR_TYPE_I64X2) {
-        return vir::VIR_TYPE_I64X2;
+    if (ty == vir::Type::F32x4 || ty == vir::Type::I32x4) {
+        return vir::Type::I32x4;
+    } else if (ty == vir::Type::F64x2 || ty == vir::Type::I64x2) {
+        return vir::Type::I64x2;
     } else {
-        return vir::VIR_TYPE_VOID;
+        return vir::Type::Void;
     }
 }
-static inline uint32_t type_vector_float(uint32_t ty)
+static inline vir::Type type_vector_float(vir::Type ty)
 {
-    if (ty == vir::VIR_TYPE_F32X4 || ty == vir::VIR_TYPE_I32X4) {
-        return vir::VIR_TYPE_F32X4;
-    } else if (ty == vir::VIR_TYPE_F64X2 || ty == vir::VIR_TYPE_I64X2) {
-        return vir::VIR_TYPE_F64X2;
+    if (ty == vir::Type::F32x4 || ty == vir::Type::I32x4) {
+        return vir::Type::F32x4;
+    } else if (ty == vir::Type::F64x2 || ty == vir::Type::I64x2) {
+        return vir::Type::F64x2;
     } else {
-        return vir::VIR_TYPE_VOID;
+        return vir::Type::Void;
     }
 }
 
@@ -360,7 +370,7 @@ enum { VIR_VALID_CFG = 1, VIR_VALID_DOM = 2 };
 /* ---- 3: the records ---- */
 struct Insn {
     uint8_t op;     /* VO_* */
-    uint8_t type;   /* VT_* of the result */
+    vir::Type type; /* of the result */
     uint16_t flags; /* per-op flags (7.2) */
     uint32_t a, b,
         c; /* per op: a value, an immediate, a table index or an extra offset */
@@ -433,9 +443,9 @@ struct Function {
 
 /* ---- a switch's cases (SPEC 6: extra[c] = n, then per case lo, hi, block; an i64 selector's
    bounds are two words each, low first) ---- */
-static inline uint32_t switch_stride(uint32_t selector_type)
+static inline uint32_t switch_stride(vir::Type selector_type)
 {
-    if (selector_type == vir::VIR_TYPE_I64) {
+    if (selector_type == vir::Type::I64) {
         return 5;
     } else {
         return 3;
@@ -456,7 +466,7 @@ static inline vir::SwitchCase switch_case_get(const vir::Function *f,
                                               const vir::Insn *in, uint32_t k)
 {
     vir::SwitchCase r;
-    bool wide = f->insns[in->a].type == vir::VIR_TYPE_I64;
+    bool wide = f->insns[in->a].type == vir::Type::I64;
     const uint32_t *w =
         &f->extra[in->c + 1 + static_cast<size_t>(k) * (wide ? 5 : 3)];
 
@@ -568,24 +578,24 @@ inline constexpr bool signature_is_ms(uint32_t w)
 
 /* ---- the opcode table: what the printer, the parser and the verifier read ---- */
 enum { /* result type sets */
-       VIR_TYPE_MASK_V = 1 << vir::VIR_TYPE_VOID,
-       VIR_TYPE_MASK_I32 = 1 << vir::VIR_TYPE_I32,
-       VIR_TYPE_MASK_I64 = 1 << vir::VIR_TYPE_I64,
-       VIR_TYPE_MASK_F32 = 1 << vir::VIR_TYPE_F32,
-       VIR_TYPE_MASK_F64 = 1 << vir::VIR_TYPE_F64,
-       VIR_TYPE_MASK_PTR = 1 << vir::VIR_TYPE_PTR,
-       VIR_TYPE_MASK_MULTI = 1 << vir::VIR_TYPE_MULTI,
+       VIR_TYPE_MASK_V = vir::type_bit(vir::Type::Void),
+       VIR_TYPE_MASK_I32 = vir::type_bit(vir::Type::I32),
+       VIR_TYPE_MASK_I64 = vir::type_bit(vir::Type::I64),
+       VIR_TYPE_MASK_F32 = vir::type_bit(vir::Type::F32),
+       VIR_TYPE_MASK_F64 = vir::type_bit(vir::Type::F64),
+       VIR_TYPE_MASK_PTR = vir::type_bit(vir::Type::Ptr),
+       VIR_TYPE_MASK_MULTI = vir::type_bit(vir::Type::Multi),
        VIR_TYPE_MASK_I = vir::VIR_TYPE_MASK_I32 | vir::VIR_TYPE_MASK_I64,
        VIR_TYPE_MASK_F = vir::VIR_TYPE_MASK_F32 | vir::VIR_TYPE_MASK_F64,
        VIR_TYPE_MASK_ANY = vir::VIR_TYPE_MASK_I | vir::VIR_TYPE_MASK_F |
            vir::VIR_TYPE_MASK_PTR,
-       VIR_TYPE_MASK_F32X4 = 1 << vir::VIR_TYPE_F32X4,
-       VIR_TYPE_MASK_I32X4 = 1 << vir::VIR_TYPE_I32X4,
-       VIR_TYPE_MASK_F64X2 = 1 << vir::VIR_TYPE_F64X2,
-       VIR_TYPE_MASK_I64X2 = 1 << vir::VIR_TYPE_I64X2,
-       VIR_TYPE_MASK_I16X8 = 1 << vir::VIR_TYPE_I16X8,
-       VIR_TYPE_MASK_I64X4 = 1 << vir::VIR_TYPE_I64X4,
-       VIR_TYPE_MASK_I64X8 = 1 << vir::VIR_TYPE_I64X8,
+       VIR_TYPE_MASK_F32X4 = vir::type_bit(vir::Type::F32x4),
+       VIR_TYPE_MASK_I32X4 = vir::type_bit(vir::Type::I32x4),
+       VIR_TYPE_MASK_F64X2 = vir::type_bit(vir::Type::F64x2),
+       VIR_TYPE_MASK_I64X2 = vir::type_bit(vir::Type::I64x2),
+       VIR_TYPE_MASK_I16X8 = vir::type_bit(vir::Type::I16x8),
+       VIR_TYPE_MASK_I64X4 = vir::type_bit(vir::Type::I64x4),
+       VIR_TYPE_MASK_I64X8 = vir::type_bit(vir::Type::I64x8),
        VIR_TYPE_MASK_WIDE = vir::VIR_TYPE_MASK_I64X4 | vir::VIR_TYPE_MASK_I64X8,
        VIR_TYPE_MASK_VI = vir::VIR_TYPE_MASK_I32X4 | vir::VIR_TYPE_MASK_I64X2,
        VIR_TYPE_MASK_VF = vir::VIR_TYPE_MASK_F32X4 | vir::VIR_TYPE_MASK_F64X2,
@@ -668,7 +678,24 @@ extern const vir::OpcodeInfo opcode_table[256];
 const vir::OpcodeInfo *opcode_find(const char *s,
                                    size_t n); /* by name, or NULL */
 
-extern const char *const type_names[vir::VIR_TYPE_COUNT];
+extern const char *const type_names[vir::type_count];
+/* t's name in the text form */
+inline const char *type_name(vir::Type t)
+{
+    return type_names[std::to_underlying(t)];
+}
+/* t is one of the enumerators (a parsed or corrupt instruction may hold any byte) */
+inline bool type_is_valid(vir::Type t)
+{
+    return std::to_underlying(t) < vir::type_count;
+}
+/* ... its name, "?" for a byte that is none */
+inline const char *type_name_or_unknown(vir::Type t)
+{
+    if (vir::type_is_valid(t))
+        return vir::type_name(t);
+    return "?";
+}
 extern const char *const integer_condition_names[10],
     *const float_condition_names[8];
 bool opcode_is_constant(uint32_t op);
@@ -678,9 +705,9 @@ static inline bool op_is_call(uint32_t op)
 {
     return op == vir::VIR_OP_CALL || op == vir::VIR_OP_INVOKE;
 }
-/* the type the operand position fixes, or VIR_TYPE_VOID when the text needs a `:type` suffix (11.5) */
-uint32_t operand_type_fixed(uint32_t op, uint32_t ty, uint32_t k);
-uint32_t type_size(uint32_t ty); /* bytes of a scalar type, 0 otherwise */
+/* the type the operand position fixes, or Type::Void when the text needs a `:type` suffix (11.5) */
+vir::Type operand_type_fixed(uint32_t op, vir::Type ty, uint32_t k);
+uint32_t type_size(vir::Type ty); /* bytes of a scalar type, 0 otherwise */
 
 /* ---- the thread's memory (22.2, 22.3) ---- */
 struct Context;
@@ -691,13 +718,13 @@ bool is_failed(
 /* ---- construction ---- */
 void function_begin(vir::Function *f, vir::Target target, uint32_t sym,
                     uint32_t fl);
-uint32_t constant_add(vir::Function *f, uint32_t op, uint32_t ty, uint32_t a,
+uint32_t constant_add(vir::Function *f, uint32_t op, vir::Type ty, uint32_t a,
                       uint32_t b, uint32_t c); /* hash-consed; 0 on failure */
-uint32_t constant_raw_add(vir::Function *f, uint32_t op, uint32_t ty,
+uint32_t constant_raw_add(vir::Function *f, uint32_t op, vir::Type ty,
                           uint32_t a, uint32_t b,
                           uint32_t c); /* not unified (tests) */
 uint32_t block_add(vir::Function *f, uint16_t fl);
-uint32_t insn_add(vir::Function *f, uint32_t op, uint32_t ty, uint32_t fl,
+uint32_t insn_add(vir::Function *f, uint32_t op, vir::Type ty, uint32_t fl,
                   uint32_t a, uint32_t b, uint32_t c);
 uint32_t slot_add(vir::Function *f, uint64_t size, uint32_t align, uint32_t fl,
                   int64_t hint);
@@ -787,6 +814,11 @@ struct Item { /* a data item: `i32 5`, `zero 8`, `bytes "..."`, `ptr @x+4` */
     uint64_t value;  /* the value, the addend, the zero count, the byte count */
     const char *bytes;
 };
+/* an item's type (not the zero or bytes sentinels) */
+inline vir::Type item_type(const vir::Item *it)
+{
+    return static_cast<vir::Type>(it->type);
+}
 struct UnitSymbol {
     const char *name;
     vir::SymbolKind kind;

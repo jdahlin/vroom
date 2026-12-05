@@ -369,8 +369,8 @@ VPRIV void virbuild_dominator_ssa_end(codegen_context *e)
 
 /* var's value at the end of b, which has no entry for it */
 VPRIV uint32_t virbuild_dominator_ssa_read(codegen_context *e, uint32_t var,
-                                           uint32_t b, uint32_t ty,
-                                           uint32_t parameter_type)
+                                           uint32_t b, vir::Type ty,
+                                           vir::Type parameter_type)
 {
     virbuild_context *V = e->vir_builder;
     uint32_t a = virbuild_dominator_lookup(e, var, b);

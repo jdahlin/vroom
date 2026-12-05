@@ -251,7 +251,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->clobbered[1] = ((1u << 14) - 1) | X64_VIR_HIGH_VECTORS;
         }
         /* (an invoke ends its block: its lowering moves the result, 8.8) */
-        if (i->type != vir::VIR_TYPE_VOID && i->type != vir::VIR_TYPE_MULTI &&
+        if (i->type != vir::Type::Void && i->type != vir::Type::Multi &&
             i->op == vir::VIR_OP_CALL) {
             if (vir::register_class(i->type)) {
                 x->result = VIR_REGISTER_MAKE(1, 0);
@@ -296,7 +296,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         x->operand_count = 2;
         int64_t k;
         if (x64_vir_value_immediate(f, i->b, &k) && k >= 0 &&
-            k < (i->type == vir::VIR_TYPE_I32 ? 32 : 64))
+            k < (i->type == vir::Type::I32 ? 32 : 64))
             x->mem = 2;
         else if (!target || !target->bmi2)
             x->operands[1] = RCX;

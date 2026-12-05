@@ -40,9 +40,9 @@ enum {
     ((c) ? vir::VIR_REGISTER_SCRATCH1 : vir::VIR_REGISTER_SCRATCH0)
 
 /* the register class of a value type: 1 for f32/f64 and vectors, 0 otherwise */
-static inline uint32_t register_class(uint32_t ty)
+static inline uint32_t register_class(vir::Type ty)
 {
-    return ty == vir::VIR_TYPE_F32 || ty == vir::VIR_TYPE_F64 ||
+    return ty == vir::Type::F32 || ty == vir::Type::F64 ||
            vir::type_is_vector(ty);
 }
 

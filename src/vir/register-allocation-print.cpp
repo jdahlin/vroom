@@ -48,7 +48,7 @@ static void alloc_print_value_name(const vir::AllocPrinter *d, char *o,
         uint64_t x = static_cast<uint64_t>(in->c) << 32 | in->b;
 
         long long selected;
-        if (in->type == vir::VIR_TYPE_I32) {
+        if (in->type == vir::Type::I32) {
             selected = static_cast<long long>(static_cast<int32_t>(x));
         } else {
             selected = static_cast<long long>(x);
@@ -115,7 +115,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
         abort();
     for (const auto &block : f->blocks_range())
         for (uint32_t i = block.first; i < block.first + block.insn_count; i++)
-            if (f->insns[i].type != vir::VIR_TYPE_VOID)
+            if (f->insns[i].type != vir::Type::Void)
                 d.names[i] = nv++;
     vir::print_function(&t, u, f);
     for (size_t i = 0; i < t.n;) {
@@ -232,13 +232,12 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
             common::buffer_string_append(b, ";");
             vir::operand_iterator_init(&it, f, &x, false);
             while ((p = vir::operand_iterator_next(&it))) {
-                if (f->insns[*p].type == vir::VIR_TYPE_MULTI)
+                if (f->insns[*p].type == vir::Type::Multi)
                     continue;
                 vir::alloc_register_name(s1, o->operand_registers[pos++]);
                 common::buffer_format_append(b, "%s %s", n++ ? "," : "", s1);
             }
-            if (in->type != vir::VIR_TYPE_VOID &&
-                in->type != vir::VIR_TYPE_MULTI) {
+            if (in->type != vir::Type::Void && in->type != vir::Type::Multi) {
                 uint8_t r = o->operand_registers[pos++];
 
                 vir::alloc_register_name(s1, r);
@@ -297,8 +296,8 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
         for (uint32_t s = 0; s < o->spill_count; s++) {
             common::buffer_format_append(b, " ss%u(%u):", s, o->slot_sizes[s]);
             for (uint32_t v = f->constant_count; v < f->insn_count; v++)
-                if (f->insns[v].type != vir::VIR_TYPE_VOID &&
-                    f->insns[v].type != vir::VIR_TYPE_MULTI && o->slot[v] == s)
+                if (f->insns[v].type != vir::Type::Void &&
+                    f->insns[v].type != vir::Type::Multi && o->slot[v] == s)
                     common::buffer_format_append(b, " v%u", d.names[v]);
         }
         common::buffer_string_append(b, "\n");

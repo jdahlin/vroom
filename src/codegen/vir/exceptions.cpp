@@ -152,15 +152,15 @@ static uint32_t virbuild_eh_landingpad(codegen_context *e,
     clauses[1] = n - 2;
     uint32_t list = virbuild_extra_append(e, clauses, n);
     uint32_t lp = virbuild_insn_append(e, vir::VIR_OP_LANDINGPAD,
-                                       vir::VIR_TYPE_MULTI, 0, list, 0, 0);
+                                       vir::Type::Multi, 0, list, 0, 0);
 
     if (selector)
         virbuild_variable_write(
             e, VIRBUILD_SELECTOR_VARIABLE, e->vir_builder->current_block,
-            virbuild_insn_append(e, vir::VIR_OP_PROJ, vir::VIR_TYPE_I32, 0, lp,
-                                 1, 0));
-    return virbuild_insn_append(e, vir::VIR_OP_PROJ, vir::VIR_TYPE_PTR, 0, lp,
-                                0, 0);
+            virbuild_insn_append(e, vir::VIR_OP_PROJ, vir::Type::I32, 0, lp, 1,
+                                 0));
+    return virbuild_insn_append(e, vir::VIR_OP_PROJ, vir::Type::Ptr, 0, lp, 0,
+                                0);
 }
 
 /* the clauses of the pad of walker node m: every catch type of the scopes around it (to the first catch (...)), a
@@ -281,7 +281,7 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
             virbuild_register_write(
                 e, r,
                 virbuild_variable_read(e, VIRBUILD_EXCEPTION_VARIABLE, run[m],
-                                       vir::VIR_TYPE_PTR));
+                                       vir::Type::Ptr));
             virbuild_store(e, r, &var, 8);
             virbuild_tfree(e, r);
             for (uint32_t i = 0; i < count && !all; i++) {
@@ -299,12 +299,12 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
                         e,
                         virbuild_variable_read(e, VIRBUILD_SELECTOR_VARIABLE,
                                                V->current_block,
-                                               vir::VIR_TYPE_I32),
-                        vir::VIR_TYPE_I32);
+                                               vir::Type::I32),
+                        vir::Type::I32);
                     uint32_t zero =
-                        virbuild_constant_integer(e, vir::VIR_TYPE_I32, 0);
+                        virbuild_constant_integer(e, vir::Type::I32, 0);
                     uint32_t cond = virbuild_insn_append(
-                        e, vir::VIR_OP_ICMP, vir::VIR_TYPE_I32,
+                        e, vir::VIR_OP_ICMP, vir::Type::I32,
                         virbuild_integer_condition_code(lex::LEX_TOKEN_LESS,
                                                         true),
                         sel, zero, 0);
@@ -313,7 +313,7 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
                     continue;
                 }
                 uint32_t id = virbuild_insn_append(
-                    e, vir::VIR_OP_EHTYPEID, vir::VIR_TYPE_I32, 0,
+                    e, vir::VIR_OP_EHTYPEID, vir::Type::I32, 0,
                     CODEGEN_REFERENCE_MAKE(
                         CODEGEN_REFERENCE_SYMBOL,
                         codegen_symbol_canonical(c, h[2 * i])),
@@ -321,10 +321,10 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
                 uint32_t sel = virbuild_value_convert(
                     e,
                     virbuild_variable_read(e, VIRBUILD_SELECTOR_VARIABLE,
-                                           V->current_block, vir::VIR_TYPE_I32),
-                    vir::VIR_TYPE_I32);
+                                           V->current_block, vir::Type::I32),
+                    vir::Type::I32);
                 uint32_t cond =
-                    virbuild_insn_append(e, vir::VIR_OP_ICMP, vir::VIR_TYPE_I32,
+                    virbuild_insn_append(e, vir::VIR_OP_ICMP, vir::Type::I32,
                                          virbuild_integer_condition_code(
                                              lex::LEX_TOKEN_EQUAL_EQUAL, false),
                                          sel, id, 0);
@@ -350,7 +350,7 @@ VPRIV void virbuild_eh_pads(codegen_context *e)
     virbuild_block_terminate(e, vir::VIR_OP_RESUME,
                              virbuild_variable_read(e,
                                                     VIRBUILD_EXCEPTION_VARIABLE,
-                                                    resume, vir::VIR_TYPE_PTR),
+                                                    resume, vir::Type::Ptr),
                              0, 0, 0);
     /* the terminate pad, of a cleanup's call that throws ([except.terminate]) */
     if (V->eh_terminate_block) {

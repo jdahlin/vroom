@@ -36,7 +36,7 @@ VPRIV void *virbuild_pass_scratch_get(codegen_context *e, uint64_t bytes)
 }
 
 VPRIV uint32_t virbuild_preir_insn_add(codegen_context *e, uint32_t op,
-                                       uint32_t ty, uint32_t fl, uint32_t a,
+                                       vir::Type ty, uint32_t fl, uint32_t a,
                                        uint32_t b, uint32_t c, uint32_t blk)
 {
     virbuild_context *V = e->vir_builder;
@@ -45,8 +45,8 @@ VPRIV uint32_t virbuild_preir_insn_add(codegen_context *e, uint32_t op,
     VIRBUILD_ARRAY_GROW(V->insns, V->insn_count, V->insn_capacity, 1);
     V->insn_count++;
     V->insns[i] = VCC_LITERAL(virbuild_preir_insn,
-                              {(uint8_t)op, (uint8_t)ty, (uint16_t)fl, a, b, c},
-                              blk, 0, e->current_location, 0);
+                              {(uint8_t)op, ty, (uint16_t)fl, a, b, c}, blk, 0,
+                              e->current_location, 0);
     if (V->sealing) {
         VIRBUILD_ARRAY_GROW(V->forward, i, V->forward_capacity, 1);
         V->forward[i] = i;
@@ -56,8 +56,9 @@ VPRIV uint32_t virbuild_preir_insn_add(codegen_context *e, uint32_t op,
 
 /* an instruction at the end of block b's list */
 VPRIV uint32_t virbuild_block_insn_append(codegen_context *e, uint32_t b,
-                                          uint32_t op, uint32_t ty, uint32_t fl,
-                                          uint32_t a, uint32_t bb, uint32_t c)
+                                          uint32_t op, vir::Type ty,
+                                          uint32_t fl, uint32_t a, uint32_t bb,
+                                          uint32_t c)
 {
     virbuild_context *V = e->vir_builder;
     uint32_t i = virbuild_preir_insn_add(e, op, ty, fl, a, bb, c, b);
@@ -97,7 +98,7 @@ VPRIV uint32_t virbuild_preir_insn_insert(codegen_context *e, uint32_t b,
 }
 
 VPRIV uint32_t virbuild_insn_append(codegen_context *e, uint32_t op,
-                                    uint32_t ty, uint32_t fl, uint32_t a,
+                                    vir::Type ty, uint32_t fl, uint32_t a,
                                     uint32_t b, uint32_t c)
 {
     return virbuild_block_insn_append(e, e->vir_builder->current_block, op, ty,
@@ -105,18 +106,18 @@ VPRIV uint32_t virbuild_insn_append(codegen_context *e, uint32_t op,
 }
 
 VPRIV uint32_t virbuild_constant_make(codegen_context *e, uint32_t op,
-                                      uint32_t ty, uint32_t a, uint32_t b,
+                                      vir::Type ty, uint32_t a, uint32_t b,
                                       uint32_t c)
 {
     return virbuild_preir_insn_add(e, op, ty, 0, a, b, c, VIRBUILD_BLOCK_NONE);
 }
 
-VPRIV uint32_t virbuild_constant_integer(codegen_context *e, uint32_t ty,
+VPRIV uint32_t virbuild_constant_integer(codegen_context *e, vir::Type ty,
                                          int64_t v)
 {
-    if (ty == vir::VIR_TYPE_I32)
-        return virbuild_constant_make(e, vir::VIR_OP_ICONST, vir::VIR_TYPE_I32,
-                                      0, static_cast<uint32_t>(v), 0);
+    if (ty == vir::Type::I32)
+        return virbuild_constant_make(e, vir::VIR_OP_ICONST, vir::Type::I32, 0,
+                                      static_cast<uint32_t>(v), 0);
     return virbuild_constant_make(
         e, vir::VIR_OP_ICONST, ty, 0, static_cast<uint32_t>(v),
         static_cast<uint32_t>(static_cast<uint64_t>(v) >> 32));
@@ -183,7 +184,7 @@ VPRIV void virbuild_block_terminate(codegen_context *e, uint32_t op, uint32_t a,
     virbuild_context *V = e->vir_builder;
 
     V->blocks[V->current_block].terminator = virbuild_preir_insn_add(
-        e, op, vir::VIR_TYPE_VOID, fl, a, b, c, V->current_block);
+        e, op, vir::Type::Void, fl, a, b, c, V->current_block);
     V->current_block = virbuild_block_new(e);
     V->store_count = 0;
 }

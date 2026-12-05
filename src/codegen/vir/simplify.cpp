@@ -47,8 +47,7 @@ static void virbuild_address_offsets_fold(codegen_context *e,
             if (a == pq && S->use_counts[a] == 1)
                 continue; /* (its own already) */
             n = virbuild_preir_insn_add(
-                e, vir::VIR_OP_PTRADD, vir::VIR_TYPE_PTR,
-                V->insns[a].insn.flags,
+                e, vir::VIR_OP_PTRADD, vir::Type::Ptr, V->insns[a].insn.flags,
                 virbuild_value_resolve(V, V->insns[a].insn.a),
                 virbuild_value_resolve(V, V->insns[a].insn.b), 0, b);
             V->insns[n].location = V->insns[q].location;
@@ -81,13 +80,13 @@ static void virbuild_literal_memcmp_fold(codegen_context *e,
     uint32_t trunc = virbuild_value_resolve(V, cmp.a);
     if (trunc >= S->constant_start || S->use_counts[trunc] != 1 ||
         V->insns[trunc].insn.op != vir::VIR_OP_TRUNC ||
-        V->insns[trunc].insn.type != vir::VIR_TYPE_I32 ||
+        V->insns[trunc].insn.type != vir::Type::I32 ||
         V->insns[trunc].insn.flags)
         return;
     uint32_t id = virbuild_value_resolve(V, V->insns[trunc].insn.a);
     vir::Insn call = V->insns[id].insn;
     if (id >= S->constant_start || S->use_counts[id] != 1 ||
-        call.op != vir::VIR_OP_CALL || call.type != vir::VIR_TYPE_I64 ||
+        call.op != vir::VIR_OP_CALL || call.type != vir::Type::I64 ||
         V->extra[call.c] != 3)
         return;
     vir::Insn fn = V->insns[call.a].insn;
@@ -126,7 +125,7 @@ static void virbuild_literal_memcmp_fold(codegen_context *e,
     for (unsigned side = 0; side < 2; side++) {
         uint32_t ptr = V->extra[call.c + 1 + side];
         vir::Insn literal = V->insns[V->extra[call.c + 2 - side]].insn;
-        if (V->insns[ptr].insn.type != vir::VIR_TYPE_PTR ||
+        if (V->insns[ptr].insn.type != vir::Type::Ptr ||
             literal.op != vir::VIR_OP_SYMADDR ||
             CODEGEN_REFERENCE_KIND(literal.a) != CODEGEN_REFERENCE_STRING ||
             literal.b || literal.c)
@@ -138,27 +137,25 @@ static void virbuild_literal_memcmp_fold(codegen_context *e,
         for (int i = 0; i < size; i++)
             bits |= static_cast<uint64_t>(static_cast<unsigned char>(str->s[i]))
                     << (8 * i);
-        uint32_t type;
+        vir::Type type;
         if (size == 8) {
-            type = vir::VIR_TYPE_I64;
+            type = vir::Type::I64;
         } else {
-            type = vir::VIR_TYPE_I32;
+            type = vir::Type::I32;
         }
         uint32_t value =
             virbuild_constant_integer(e, type, static_cast<int64_t>(bits));
-        V->insns[id].insn =
-            VCC_LITERAL(vir::Insn, vir::VIR_OP_LOAD, (uint8_t)(type),
-                        (uint16_t)(size == 8   ? 3
-                                   : size == 4 ? 2
-                                               : size == 2),
-                        ptr, 0, 0);
+        V->insns[id].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_LOAD, type,
+                                        (uint16_t)(size == 8   ? 3
+                                                   : size == 4 ? 2
+                                                               : size == 2),
+                                        ptr, 0, 0);
         if (branch) {
-            V->insns[trunc].insn =
-                VCC_LITERAL(vir::Insn, vir::VIR_OP_ICMP, vir::VIR_TYPE_I32, 1,
-                            id, value, 0);
+            V->insns[trunc].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_ICMP,
+                                               vir::Type::I32, 1, id, value, 0);
         } else {
             V->insns[trunc].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP,
-                                               vir::VIR_TYPE_VOID, 0, 0, 0, 0);
+                                               vir::Type::Void, 0, 0, 0, 0);
             V->insns[q].insn.a = id;
             V->insns[q].insn.b = value;
         }
@@ -254,23 +251,23 @@ static void virbuild_literal_string_call_fold(codegen_context *e,
     uint64_t length;
 
     if (arguments == 1 && !strcmp(name, "strlen") &&
-        call.type == vir::VIR_TYPE_I64 &&
+        call.type == vir::Type::I64 &&
         virbuild_literal_string(e, source, &length)) {
-        V->forward[q] = virbuild_constant_integer(e, vir::VIR_TYPE_I64,
+        V->forward[q] = virbuild_constant_integer(e, vir::Type::I64,
                                                   static_cast<int64_t>(length));
         V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP,
-                                       vir::VIR_TYPE_VOID, 0, 0, 0, 0);
+                                       vir::Type::Void, 0, 0, 0, 0);
     } else if (arguments == 2 && !strcmp(name, "strcpy") && !S->use_counts[q] &&
                virbuild_literal_string(e, source, &length) && length < 128) {
         uint32_t destination = virbuild_value_resolve(V, V->extra[call.c + 1]);
         /* (an argument passed as an integer, a pointer local read from its slot: memcpy takes a ptr) */
-        if (V->insns[destination].insn.type != vir::VIR_TYPE_PTR)
+        if (V->insns[destination].insn.type != vir::Type::Ptr)
             return;
         uint32_t bytes = virbuild_constant_integer(
-            e, vir::VIR_TYPE_I64, static_cast<int64_t>(length) + 1);
+            e, vir::Type::I64, static_cast<int64_t>(length) + 1);
 
         V->insns[q].insn =
-            VCC_LITERAL(vir::Insn, vir::VIR_OP_MEMCPY, vir::VIR_TYPE_VOID, 0,
+            VCC_LITERAL(vir::Insn, vir::VIR_OP_MEMCPY, vir::Type::Void, 0,
                         destination, source, bytes);
     }
 }
@@ -398,11 +395,11 @@ VPRIV void virbuild_function_simplify(codegen_context *e)
     /* Pointer-only views need no separately allocated integer carrier. */
     for (uint32_t q = 0; q < S.constant_start; q++) {
         vir::Insn *in = &V->insns[q].insn;
-        if (in->op == vir::VIR_OP_LOAD && in->type == vir::VIR_TYPE_I64 &&
+        if (in->op == vir::VIR_OP_LOAD && in->type == vir::Type::I64 &&
             !(in->flags & (vir::VIR_INSN_FLAG_VOL | vir::VIR_INSN_FLAG_MS)) &&
             VIR_INSN_FLAG_WIDTH_LOG2(in->flags) == 3 && pointer_copies[q] &&
             pointer_copies[q] == S.use_counts[q])
-            in->type = vir::VIR_TYPE_PTR;
+            in->type = vir::Type::Ptr;
     }
     /* rewriting and numbering over the dominator tree */
     virbuild_block_dominators_compute(e, &S);

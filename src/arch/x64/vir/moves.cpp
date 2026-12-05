@@ -12,11 +12,11 @@ VPRIV int x64_vir_register_number(uint8_t r)
                                    : VIR_REGISTER_NUMBER(r);
 }
 
-VPRIV int x64_vir_type_size(uint32_t t)
+VPRIV int x64_vir_type_size(vir::Type t)
 {
     if (vir::type_is_vector(t)) {
         return 16;
-    } else if (t == vir::VIR_TYPE_I32 || t == vir::VIR_TYPE_F32) {
+    } else if (t == vir::Type::I32 || t == vir::Type::F32) {
         return 4;
     } else {
         return 8;
@@ -68,6 +68,9 @@ VPRIV void vx_mark(x64_vir_context *L, bool begin, unsigned bit, uint32_t b,
                 break;
             }
         }
+    const char *type_text = "void";
+    if (v)
+        type_text = vir::type_name(L->function->insns[v].type);
     snprintf(
         text, sizeof text,
         "\t# vl-site id=%u bit=%u b=%u pos=%u v=%u dst=%u src=%u to=%u "
@@ -75,7 +78,7 @@ VPRIV void vx_mark(x64_vir_context *L, bool begin, unsigned bit, uint32_t b,
         L->site++, bit, b, pos, v, dst, src, to, param, slot,
         static_cast<long long>(slot == VIR_BLOCK_NONE ? 0 : L->spill[slot]),
         v ? vir::opcode_table[L->function->insns[v].op].name : "none",
-        v ? vir::type_names[L->function->insns[v].type] : "void",
+        type_text,
         static_cast<unsigned long long>(
             v && v < L->function->constant_count
                 ? x64_vir_constant_bits(&L->function->insns[v])
@@ -137,14 +140,14 @@ VPRIV void x64_vir_x86_emit(x64_vir_context *L, uint32_t code, int d, int a,
 }
 
 VPRIV void x64_vir_x86_wide_emit(x64_vir_context *L, uint32_t code, int d,
-                                 int a, int b, uint32_t type,
+                                 int a, int b, vir::Type type,
                                  const char *memory)
 {
     const char *mnemonic = x64_x86_code_mnemonic(code);
     char text[128];
     char r = 'y';
 
-    if (type == vir::VIR_TYPE_I64X8) {
+    if (type == vir::Type::I64x8) {
         r = 'z';
         /* EVEX names the bitwise ones by a lane width */
         if (!strcmp(mnemonic, "pand"))

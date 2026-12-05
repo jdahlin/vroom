@@ -85,7 +85,7 @@ x64_vir_fail(x64_vir_context *L, const char *why)
 
 #include "common/vector.h"
 VPRIV int x64_vir_register_number(uint8_t r);
-VPRIV int x64_vir_type_size(uint32_t t);
+VPRIV int x64_vir_type_size(vir::Type t);
 VPRIV int64_t x64_vir_constant_bits(const vir::Insn *i);
 VPRIV uint32_t x64_vir_param_word(const vir::Function *f, const vir::Insn *i);
 VPRIV uint32_t x64_vir_stack_object_size(const vir::Function *f, uint32_t sig,
@@ -120,7 +120,7 @@ VPRIV void x64_vir_x86_emit(x64_vir_context *L, uint32_t code, int d, int a,
                             int b);
 /* the same on 256-bit values: the VEX form of the instruction */
 VPRIV void x64_vir_x86_wide_emit(x64_vir_context *L, uint32_t code, int d,
-                                 int a, int b, uint32_t type,
+                                 int a, int b, vir::Type type,
                                  const char *memory);
 VPRIV void x64_vir_constant_materialize(x64_vir_context *L, uint8_t dst,
                                         uint32_t v);

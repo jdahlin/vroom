@@ -19,11 +19,11 @@ void a64_vir_q_access(codegen_context *e, bool load, int v, int base,
                                 static_cast<unsigned>(v));
 }
 
-int a64_vir_float_size_log2(uint32_t ty)
+int a64_vir_float_size_log2(vir::Type ty)
 {
     if (vir::type_is_vector(ty))
         return 4;
-    if (ty == vir::VIR_TYPE_F64)
+    if (ty == vir::Type::F64)
         return 3;
     return 2;
 }

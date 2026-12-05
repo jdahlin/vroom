@@ -97,9 +97,9 @@ struct virbuild_vectorize_state {
         uint32_t a, par;
         bool rev;
     } pin[32];
-    uint32_t npin; /* per address: VB's pointer to its four elements */
-    uint32_t vf, esz, lg, ity,
-        fty; /* lanes; a lane's bytes, their log2; its integer and float types */
+    uint32_t npin;        /* per address: VB's pointer to its four elements */
+    uint32_t vf, esz, lg; /* lanes; a lane's bytes, their log2 */
+    vir::Type ity, fty;   /* ... its integer and float types */
     uint32_t pos;
     const char *why; /* why not (NULL: so far, yes) */
 

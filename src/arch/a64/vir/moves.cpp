@@ -21,7 +21,7 @@ static void a64_vir_constant_materialize(a64_vir_context *L, uint32_t v, int rd)
     case vir::VIR_OP_ICONST:
         a64_record_emit_move_immediate(
             e, 1, rd,
-            k->type == vir::VIR_TYPE_I32
+            k->type == vir::Type::I32
                 ? static_cast<int64_t>(static_cast<uint32_t>(k->b))
                 : a64_vir_constant_bits(k));
         return;
@@ -46,7 +46,7 @@ static void a64_vir_float_constant_materialize(a64_vir_context *L, uint32_t v,
                                                int vd, int t)
 {
     const vir::Insn *k = &L->function->insns[v];
-    int d = k->type == vir::VIR_TYPE_F64;
+    int d = k->type == vir::Type::F64;
 
     if (k->op != vir::VIR_OP_FCONST)
         a64_vir_fail(L, VIRBUILD_FAILURE(float_constant_not_fconst));

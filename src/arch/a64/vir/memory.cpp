@@ -78,11 +78,11 @@ VPRIV void a64_vir_load_lower(a64_vir_context *L, uint32_t i,
 {
     codegen_context *e = L->context;
     int w = VIR_INSN_FLAG_WIDTH_LOG2(in->flags),
-        fl = in->type == vir::VIR_TYPE_F32 || in->type == vir::VIR_TYPE_F64;
+        fl = in->type == vir::Type::F32 || in->type == vir::Type::F64;
     int ext;
     if (fl || w == 3 || !(in->flags & vir::VIR_INSN_FLAG_MS)) {
         ext = 0;
-    } else if (in->type == vir::VIR_TYPE_I32 || L->low32[i]) {
+    } else if (in->type == vir::Type::I32 || L->low32[i]) {
         if (w == 2) {
             ext = 0;
         } else {
@@ -125,7 +125,7 @@ VPRIV void a64_vir_load_lower(a64_vir_context *L, uint32_t i,
         L->index_value = 0;
         if (fl && res != vir::VIR_REGISTER_NONE)
             a64_record_emit_word(e, a64_word_fmov_to_vector(
-                                        in->type == vir::VIR_TYPE_F64,
+                                        in->type == vir::Type::F64,
                                         a64_vir_vector_register(res), R_X16));
         return;
     }
@@ -172,7 +172,7 @@ VPRIV void a64_vir_load_lower(a64_vir_context *L, uint32_t i,
     e->volatile_untag_depth -= (in->flags & vir::VIR_INSN_FLAG_VOL) != 0;
     if (fl && res != vir::VIR_REGISTER_NONE)
         a64_record_emit_word(
-            e, a64_word_fmov_to_vector(in->type == vir::VIR_TYPE_F64,
+            e, a64_word_fmov_to_vector(in->type == vir::Type::F64,
                                        a64_vir_vector_register(res), R_X16));
 }
 

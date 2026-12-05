@@ -47,7 +47,7 @@ virbuild_condition_is_chainable(virbuild_context *V, uint32_t v,
         if (x->insn.op == vir::VIR_OP_ICMP)
             return !virbuild_condition_is_zero_test(V, v);
         if ((x->insn.op != vir::VIR_OP_AND && x->insn.op != vir::VIR_OP_OR) ||
-            x->insn.type != vir::VIR_TYPE_I32)
+            x->insn.type != vir::Type::I32)
             return false;
         r = virbuild_value_resolve(V, x->insn.b);
         if (V->insns[r].insn.op != vir::VIR_OP_ICMP ||
@@ -206,7 +206,7 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
         } else if (virbuild_value_integer_constant(V, cond, &cval)) {
             known = true;
             nonzero = cval != 0;
-            if (V->insns[cond].insn.type == vir::VIR_TYPE_I32)
+            if (V->insns[cond].insn.type == vir::Type::I32)
                 nonzero = static_cast<uint32_t>(cval) != 0;
         }
         if (!known)
@@ -215,7 +215,7 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
         if (nonzero)
             target = V->insns[tm].insn.b;
         V->insns[tm].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_BR,
-                                        vir::VIR_TYPE_VOID, 0, target, 0, 0);
+                                        vir::Type::Void, 0, target, 0, 0);
         threaded = true;
     }
     for (uint32_t i = 0; i < V->block_order_count; i++) {
@@ -288,7 +288,7 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
             int64_t cval = 0;
             if (!virbuild_value_integer_constant(V, val, &cval))
                 continue;
-            if (V->insns[p].insn.type == vir::VIR_TYPE_I32) {
+            if (V->insns[p].insn.type == vir::Type::I32) {
                 cval = static_cast<uint32_t>(cval);
                 key = static_cast<uint32_t>(key);
             }
@@ -492,17 +492,17 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
                 } else {
                     selected = vir::VIR_OP_AND;
                 }
-                n = virbuild_block_insn_append(e, b, selected,
-                                               vir::VIR_TYPE_I32, 0, c1, c2, 0);
+                n = virbuild_block_insn_append(e, b, selected, vir::Type::I32,
+                                               0, c1, c2, 0);
                 if (n >= ncnt)
                     virbuild_fail(e, VIRBUILD_FAILURE(joined_conditions));
                 V->insns[n].location = V->insns[t].location;
                 cnt[n] = 1;
                 V->insns[t].insn =
                     onfalse ? VCC_LITERAL(vir::Insn, vir::VIR_OP_BRIF,
-                                          vir::VIR_TYPE_VOID, 0, n, O, X)
+                                          vir::Type::Void, 0, n, O, X)
                             : VCC_LITERAL(vir::Insn, vir::VIR_OP_BRIF,
-                                          vir::VIR_TYPE_VOID, 0, n, X, O);
+                                          vir::Type::Void, 0, n, X, O);
                 /* X is entered from b now; O's entry from S goes */
                 V->predecessors[V->blocks[X].predecessor_first + ix] = b;
                 for (uint32_t p = V->blocks[O].first_parameter; p;

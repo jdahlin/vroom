@@ -42,7 +42,7 @@ VPRIV bool virbuild_byte_or_reduce(virbuild_vectorize_state *S)
     for (uint32_t p = V->blocks[h].first_parameter; p; p = V->insns[p].next) {
         if (V->forward[p] != p || p == index)
             continue;
-        if (acc || V->insns[p].insn.type != vir::VIR_TYPE_I32)
+        if (acc || V->insns[p].insn.type != vir::Type::I32)
             return false;
         acc = p;
     }
@@ -106,36 +106,35 @@ VPRIV bool virbuild_byte_or_reduce(virbuild_vectorize_state *S)
         uint32_t p = base;
         if (off)
             p = virbuild_block_insn_append(
-                e, pre, vir::VIR_OP_PTRADD, vir::VIR_TYPE_PTR, 0, base,
-                virbuild_constant_integer(e, vir::VIR_TYPE_I64, off), 0);
+                e, pre, vir::VIR_OP_PTRADD, vir::Type::Ptr, 0, base,
+                virbuild_constant_integer(e, vir::Type::I64, off), 0);
         uint32_t pair = virbuild_block_insn_append(
-            e, pre, vir::VIR_OP_LOAD, vir::VIR_TYPE_I64X2, 3, p, 0, 0);
+            e, pre, vir::VIR_OP_LOAD, vir::Type::I64x2, 3, p, 0, 0);
         if (packed) {
-            packed = virbuild_block_insn_append(e, pre, vir::VIR_OP_OR,
-                                                vir::VIR_TYPE_I64X2, 0, packed,
-                                                pair, 0);
+            packed = virbuild_block_insn_append(
+                e, pre, vir::VIR_OP_OR, vir::Type::I64x2, 0, packed, pair, 0);
         } else {
             packed = pair;
         }
     }
-    uint32_t lo = virbuild_block_insn_append(
-        e, pre, vir::VIR_OP_VEXTRACT, vir::VIR_TYPE_I64, 0, packed, 0, 0);
-    uint32_t hi = virbuild_block_insn_append(
-        e, pre, vir::VIR_OP_VEXTRACT, vir::VIR_TYPE_I64, 0, packed, 1, 0);
+    uint32_t lo = virbuild_block_insn_append(e, pre, vir::VIR_OP_VEXTRACT,
+                                             vir::Type::I64, 0, packed, 0, 0);
+    uint32_t hi = virbuild_block_insn_append(e, pre, vir::VIR_OP_VEXTRACT,
+                                             vir::Type::I64, 0, packed, 1, 0);
     uint32_t bits = virbuild_block_insn_append(e, pre, vir::VIR_OP_OR,
-                                               vir::VIR_TYPE_I64, 0, lo, hi, 0);
+                                               vir::Type::I64, 0, lo, hi, 0);
     for (unsigned shift = 32; shift >= 8; shift /= 2) {
         uint32_t hi2 = virbuild_block_insn_append(
-            e, pre, vir::VIR_OP_LSHR, vir::VIR_TYPE_I64, 0, bits,
-            virbuild_constant_integer(e, vir::VIR_TYPE_I64, shift), 0);
+            e, pre, vir::VIR_OP_LSHR, vir::Type::I64, 0, bits,
+            virbuild_constant_integer(e, vir::Type::I64, shift), 0);
         bits = virbuild_block_insn_append(e, pre, vir::VIR_OP_OR,
-                                          vir::VIR_TYPE_I64, 0, bits, hi2, 0);
+                                          vir::Type::I64, 0, bits, hi2, 0);
     }
-    uint32_t byte = virbuild_block_insn_append(
-        e, pre, vir::VIR_OP_EXT, vir::VIR_TYPE_I32, 0, bits, 0, 0);
+    uint32_t byte = virbuild_block_insn_append(e, pre, vir::VIR_OP_EXT,
+                                               vir::Type::I32, 0, bits, 0, 0);
     uint32_t seed = V->extra[ae + S->predecessor_index];
     V->extra[ae + S->predecessor_index] = virbuild_block_insn_append(
-        e, pre, vir::VIR_OP_OR, vir::VIR_TYPE_I32, 0, seed, byte, 0);
+        e, pre, vir::VIR_OP_OR, vir::Type::I32, 0, seed, byte, 0);
     V->extra[ie + S->predecessor_index] =
         virbuild_constant_integer(e, V->insns[index].insn.type, count & ~15u);
     return true;

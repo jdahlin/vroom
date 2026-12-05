@@ -17,7 +17,7 @@ static bool a64_vir_carry_follows(a64_vir_context *L, uint32_t b, uint32_t i)
     if (!L->context->unit->options->optimize.carry_flags ||
         i + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
         L->operand_registers[1] == vir::VIR_REGISTER_NONE ||
-        (in->type != vir::VIR_TYPE_I32 && in->type != vir::VIR_TYPE_I64))
+        (in->type != vir::Type::I32 && in->type != vir::Type::I64))
         return false;
     k = &f->insns[i + 1];
     if (k->op != vir::VIR_OP_ICMP)
@@ -187,7 +187,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     codegen_context *e = L->context;
     vir::Function *f = L->function;
     const vir::Insn *in = &f->insns[i];
-    int x = in->type == vir::VIR_TYPE_I64 || in->type == vir::VIR_TYPE_PTR;
+    int x = in->type == vir::Type::I64 || in->type == vir::Type::Ptr;
     int rd;
     if (res == vir::VIR_REGISTER_NONE || a64_vir_register_is_float(res)) {
         rd = R_X16;
@@ -200,7 +200,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     } else {
         vd = a64_vir_vector_register(res);
     }
-    int d = in->type == vir::VIR_TYPE_F64;
+    int d = in->type == vir::Type::F64;
 
     if (i > L->folded_low && i < L->folded_high)
         return; /* (a64_vir_test_branch_fold: in the branch's test) */
@@ -521,7 +521,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     case vir::VIR_OP_SELECT: {
         int cc = a64_vir_condition_flags_get(L, in);
 
-        if (in->type == vir::VIR_TYPE_F32 || in->type == vir::VIR_TYPE_F64)
+        if (in->type == vir::Type::F32 || in->type == vir::Type::F64)
             a64_record_emit_word(
                 e,
                 0x1e200c00u | static_cast<unsigned>(d) << 22 |
@@ -621,13 +621,12 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         return;
     case vir::VIR_OP_HTRUNC: /* fcvt h31, s|d; fmov w, s31 */
         a64_record_emit_word(
-            e,
-            0x1e23c000u |
-                static_cast<unsigned>(f->insns[in->a].type == vir::VIR_TYPE_F64)
-                    << 22 |
-                static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
-                    << 5 |
-                31u);
+            e, 0x1e23c000u |
+                   static_cast<unsigned>(f->insns[in->a].type == vir::Type::F64)
+                       << 22 |
+                   static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
+                       << 5 |
+                   31u);
         a64_record_emit_word(e, 0x1e260000u | 31u << 5 |
                                     static_cast<unsigned>(rd));
         return;
@@ -646,17 +645,16 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     case vir::VIR_OP_F2S:
     case vir::VIR_OP_F2U:
         a64_record_emit_word(
-            e,
-            (in->op == vir::VIR_OP_F2S ? 0x1e380000u : 0x1e390000u) |
-                static_cast<unsigned>(x) << 31 |
-                static_cast<unsigned>(f->insns[in->a].type == vir::VIR_TYPE_F64)
-                    << 22 |
-                static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
-                    << 5 |
-                static_cast<unsigned>(rd));
+            e, (in->op == vir::VIR_OP_F2S ? 0x1e380000u : 0x1e390000u) |
+                   static_cast<unsigned>(x) << 31 |
+                   static_cast<unsigned>(f->insns[in->a].type == vir::Type::F64)
+                       << 22 |
+                   static_cast<unsigned>(a64_vir_operand_float_register(L, 0))
+                       << 5 |
+                   static_cast<unsigned>(rd));
         return;
     case vir::VIR_OP_BITCAST:
-        if (in->type == vir::VIR_TYPE_F32 || in->type == vir::VIR_TYPE_F64)
+        if (in->type == vir::Type::F32 || in->type == vir::Type::F64)
             a64_record_emit_word(
                 e, a64_word_fmov_to_vector(
                        d, vd, a64_vir_operand_general_register(L, 0, R_X16)));
@@ -945,8 +943,7 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
         a64_eh_call_end(e, site);
         /* (a result in several registers: its projections at the normal block's start read them,
            so that edge must not move anything first) */
-        if (in->type == vir::VIR_TYPE_MULTI &&
-            !a64_vir_edge_is_plain(L, b, 0)) {
+        if (in->type == vir::Type::Multi && !a64_vir_edge_is_plain(L, b, 0)) {
             snprintf(L->context->vir_builder->failure_detail,
                      sizeof L->context->vir_builder->failure_detail,
                      "moves on the normal edge of b%u, a result in several "

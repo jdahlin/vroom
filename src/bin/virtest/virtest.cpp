@@ -116,45 +116,45 @@ static int virtest_selftest(void)
     vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
     VIRTEST_CHECK(!vir::is_failed());
     f.signature = vir::extra_add(&f, sg, 5);
-    VIRTEST_CHECK(vir::insn_add(&f, vir::VIR_OP_NOP, vir::VIR_TYPE_VOID, 0, 0,
-                                0, 0) == 0 &&
-                  vir::is_failed()); /* no block is open */
+    VIRTEST_CHECK(
+        vir::insn_add(&f, vir::VIR_OP_NOP, vir::Type::Void, 0, 0, 0, 0) == 0 &&
+        vir::is_failed()); /* no block is open */
     vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
     f.signature = vir::extra_add(&f, sg, 5);
     VIRTEST_CHECK(!vir::is_failed() && f.signature == 1);
     vir::block_add(&f, 0);
-    p = vir::insn_add(&f, vir::VIR_OP_PARAM, vir::VIR_TYPE_I64, 0, 0, 0, 0);
-    c5 = vir::constant_add(&f, vir::VIR_OP_ICONST, vir::VIR_TYPE_I64, 0, 5, 0);
-    VIRTEST_CHECK(vir::constant_add(&f, vir::VIR_OP_ICONST, vir::VIR_TYPE_I64,
-                                    0, 5, 0) == c5); /* hash-consed (5.3) */
-    VIRTEST_CHECK(vir::constant_add(&f, vir::VIR_OP_ICONST, vir::VIR_TYPE_I32,
-                                    0, 5,
+    p = vir::insn_add(&f, vir::VIR_OP_PARAM, vir::Type::I64, 0, 0, 0, 0);
+    c5 = vir::constant_add(&f, vir::VIR_OP_ICONST, vir::Type::I64, 0, 5, 0);
+    VIRTEST_CHECK(vir::constant_add(&f, vir::VIR_OP_ICONST, vir::Type::I64, 0,
+                                    5, 0) == c5); /* hash-consed (5.3) */
+    VIRTEST_CHECK(vir::constant_add(&f, vir::VIR_OP_ICONST, vir::Type::I32, 0,
+                                    5,
                                     0) != c5); /* the type is part of the key */
-    vir::insn_add(&f, vir::VIR_OP_NOP, vir::VIR_TYPE_VOID, 0, 0, 0, 0);
-    c9 = vir::constant_add(&f, vir::VIR_OP_ICONST, vir::VIR_TYPE_I64, 0, 9, 0);
-    a = vir::insn_add(&f, vir::VIR_OP_ADD, vir::VIR_TYPE_I64,
+    vir::insn_add(&f, vir::VIR_OP_NOP, vir::Type::Void, 0, 0, 0, 0);
+    c9 = vir::constant_add(&f, vir::VIR_OP_ICONST, vir::Type::I64, 0, 9, 0);
+    a = vir::insn_add(&f, vir::VIR_OP_ADD, vir::Type::I64,
                       vir::VIR_INSN_FLAG_NSW, p, c9, 0);
-    c7 = vir::constant_add(&f, vir::VIR_OP_ICONST, vir::VIR_TYPE_I64, 0, 7, 0);
-    b = vir::insn_add(&f, vir::VIR_OP_ADD, vir::VIR_TYPE_I64, 0, a, c5, 0);
-    cond = vir::insn_add(&f, vir::VIR_OP_ICMP, vir::VIR_TYPE_I32, 2, b, c7, 0);
-    vir::insn_add(&f, vir::VIR_OP_BRIF, vir::VIR_TYPE_VOID, 0, cond, 3, 2);
+    c7 = vir::constant_add(&f, vir::VIR_OP_ICONST, vir::Type::I64, 0, 7, 0);
+    b = vir::insn_add(&f, vir::VIR_OP_ADD, vir::Type::I64, 0, a, c5, 0);
+    cond = vir::insn_add(&f, vir::VIR_OP_ICMP, vir::Type::I32, 2, b, c7, 0);
+    vir::insn_add(&f, vir::VIR_OP_BRIF, vir::Type::Void, 0, cond, 3, 2);
     vir::block_add(&f, 0); /* b1: nothing reaches it */
     {
-        uint32_t k = vir::constant_add(&f, vir::VIR_OP_ICONST,
-                                       vir::VIR_TYPE_I64, 0, 1234, 0);
+        uint32_t k = vir::constant_add(&f, vir::VIR_OP_ICONST, vir::Type::I64,
+                                       0, 1234, 0);
 
         l[0] = 1;
         l[1] = k;
-        vir::insn_add(&f, vir::VIR_OP_RET, vir::VIR_TYPE_VOID, 0, 0, 0,
+        vir::insn_add(&f, vir::VIR_OP_RET, vir::Type::Void, 0, 0, 0,
                       vir::extra_add(&f, l, 2));
     }
     vir::block_add(&f, 0); /* b2 */
     l[1] = b;
-    vir::insn_add(&f, vir::VIR_OP_RET, vir::VIR_TYPE_VOID, 0, 0, 0,
+    vir::insn_add(&f, vir::VIR_OP_RET, vir::Type::Void, 0, 0, 0,
                   vir::extra_add(&f, l, 2));
     vir::block_add(&f, 0); /* b3 */
     l[1] = p;
-    vir::insn_add(&f, vir::VIR_OP_RET, vir::VIR_TYPE_VOID, 0, 0, 0,
+    vir::insn_add(&f, vir::VIR_OP_RET, vir::Type::Void, 0, 0, 0,
                   vir::extra_add(&f, l, 2));
     VIRTEST_CHECK(!vir::is_failed());
     VIRTEST_CHECK(f.constant_count == 0 &&
@@ -184,30 +184,30 @@ static int virtest_selftest(void)
     vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
     f.signature = vir::extra_add(&f, sg, 5);
     vir::block_add(&f, 0);
-    p = vir::insn_add(&f, vir::VIR_OP_PARAM, vir::VIR_TYPE_I64, 0, 0, 0, 0);
-    a = vir::insn_add(&f, vir::VIR_OP_TRUNC, vir::VIR_TYPE_I32, 0, p, 0, 0);
-    b = vir::insn_add(&f, vir::VIR_OP_EXT, vir::VIR_TYPE_I64,
+    p = vir::insn_add(&f, vir::VIR_OP_PARAM, vir::Type::I64, 0, 0, 0, 0);
+    a = vir::insn_add(&f, vir::VIR_OP_TRUNC, vir::Type::I32, 0, p, 0, 0);
+    b = vir::insn_add(&f, vir::VIR_OP_EXT, vir::Type::I64,
                       2 | vir::VIR_INSN_FLAG_MS, a, 0, 0);
     l[0] = b;
-    vir::insn_add(&f, vir::VIR_OP_BR, vir::VIR_TYPE_VOID, 0, 1, 0,
+    vir::insn_add(&f, vir::VIR_OP_BR, vir::Type::Void, 0, 1, 0,
                   vir::extra_add(&f, l, 1));
     vir::block_add(&f, 0);
-    p = vir::insn_add(&f, vir::VIR_OP_BPARAM, vir::VIR_TYPE_I64, 0, 0, 0, 0);
-    a = vir::insn_add(&f, vir::VIR_OP_TRUNC, vir::VIR_TYPE_I32, 0, p, 0, 0);
-    c5 = vir::constant_add(&f, vir::VIR_OP_ICONST, vir::VIR_TYPE_I32, 0, 15, 0);
-    c9 = vir::constant_add(&f, vir::VIR_OP_ICONST, vir::VIR_TYPE_I32, 0, 4, 0);
-    b = vir::insn_add(&f, vir::VIR_OP_AND, vir::VIR_TYPE_I32, 0, a, c5, 0);
-    b = vir::insn_add(&f, vir::VIR_OP_SHL, vir::VIR_TYPE_I32, 0, b, c9, 0);
-    cond = vir::insn_add(&f, vir::VIR_OP_ICMP, vir::VIR_TYPE_I32, 0, b, c5, 0);
-    vir::insn_add(&f, vir::VIR_OP_BRIF, vir::VIR_TYPE_VOID, 0, cond, 2, 3);
+    p = vir::insn_add(&f, vir::VIR_OP_BPARAM, vir::Type::I64, 0, 0, 0, 0);
+    a = vir::insn_add(&f, vir::VIR_OP_TRUNC, vir::Type::I32, 0, p, 0, 0);
+    c5 = vir::constant_add(&f, vir::VIR_OP_ICONST, vir::Type::I32, 0, 15, 0);
+    c9 = vir::constant_add(&f, vir::VIR_OP_ICONST, vir::Type::I32, 0, 4, 0);
+    b = vir::insn_add(&f, vir::VIR_OP_AND, vir::Type::I32, 0, a, c5, 0);
+    b = vir::insn_add(&f, vir::VIR_OP_SHL, vir::Type::I32, 0, b, c9, 0);
+    cond = vir::insn_add(&f, vir::VIR_OP_ICMP, vir::Type::I32, 0, b, c5, 0);
+    vir::insn_add(&f, vir::VIR_OP_BRIF, vir::Type::Void, 0, cond, 2, 3);
     vir::block_add(&f, 0);
     l[0] = p;
-    vir::insn_add(&f, vir::VIR_OP_BR, vir::VIR_TYPE_VOID, 0, 1, 0,
+    vir::insn_add(&f, vir::VIR_OP_BR, vir::Type::Void, 0, 1, 0,
                   vir::extra_add(&f, l, 1));
     vir::block_add(&f, 0);
     l[0] = 1;
     l[1] = p;
-    vir::insn_add(&f, vir::VIR_OP_RET, vir::VIR_TYPE_VOID, 0, 0, 0,
+    vir::insn_add(&f, vir::VIR_OP_RET, vir::Type::Void, 0, 0, 0,
                   vir::extra_add(&f, l, 2));
     VIRTEST_CHECK(vir::canon(&f) && f.insn_count < sizeof cnt);
     ver.n = 0;
@@ -312,15 +312,15 @@ static int virtest_selftest(void)
     /* No-overflow widening is a shared proof, independent of hardware scales. */
     {
         vir::Insn ins[4] = {
-            {.op = vir::VIR_OP_ICONST, .type = vir::VIR_TYPE_I32, .b = 1},
-            {.op = vir::VIR_OP_PARAM, .type = vir::VIR_TYPE_I32},
+            {.op = vir::VIR_OP_ICONST, .type = vir::Type::I32, .b = 1},
+            {.op = vir::VIR_OP_PARAM, .type = vir::Type::I32},
             {.op = vir::VIR_OP_SHL,
-             .type = vir::VIR_TYPE_I32,
+             .type = vir::Type::I32,
              .flags = vir::VIR_INSN_FLAG_NSW,
              .a = 1,
              .b = 0},
             {.op = vir::VIR_OP_EXT,
-             .type = vir::VIR_TYPE_I64,
+             .type = vir::Type::I64,
              .flags = 2 | vir::VIR_INSN_FLAG_MS,
              .a = 2}};
         vir::Function g = {.insns = ins, .insn_count = 4};
@@ -356,24 +356,18 @@ static int virtest_selftest(void)
         vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
         f.signature = vir::extra_add(&f, sg, 5);
         vir::block_add(&f, 0);
-        pp =
-            vir::insn_add(&f, vir::VIR_OP_PARAM, vir::VIR_TYPE_I64, 0, 0, 0, 0);
-        k5 = vir::constant_add(&f, vir::VIR_OP_ICONST, vir::VIR_TYPE_I64, 0, 5,
-                               0);
-        k9 = vir::constant_add(&f, vir::VIR_OP_ICONST, vir::VIR_TYPE_I64, 0, 9,
-                               0);
+        pp = vir::insn_add(&f, vir::VIR_OP_PARAM, vir::Type::I64, 0, 0, 0, 0);
+        k5 = vir::constant_add(&f, vir::VIR_OP_ICONST, vir::Type::I64, 0, 5, 0);
+        k9 = vir::constant_add(&f, vir::VIR_OP_ICONST, vir::Type::I64, 0, 9, 0);
         vir::location_add(&f, 10);
-        a1 =
-            vir::insn_add(&f, vir::VIR_OP_ADD, vir::VIR_TYPE_I64, 0, pp, k5, 0);
+        a1 = vir::insn_add(&f, vir::VIR_OP_ADD, vir::Type::I64, 0, pp, k5, 0);
         vir::location_add(&f, 20);
-        b1 =
-            vir::insn_add(&f, vir::VIR_OP_ADD, vir::VIR_TYPE_I64, 0, a1, k9, 0);
+        b1 = vir::insn_add(&f, vir::VIR_OP_ADD, vir::Type::I64, 0, a1, k9, 0);
         vir::location_add(&f, 30);
-        c1 =
-            vir::insn_add(&f, vir::VIR_OP_ADD, vir::VIR_TYPE_I64, 0, b1, k5, 0);
+        c1 = vir::insn_add(&f, vir::VIR_OP_ADD, vir::Type::I64, 0, b1, k5, 0);
         l[0] = 1;
         l[1] = c1;
-        vir::insn_add(&f, vir::VIR_OP_RET, vir::VIR_TYPE_VOID, 0, 0, 0,
+        vir::insn_add(&f, vir::VIR_OP_RET, vir::Type::Void, 0, 0, 0,
                       vir::extra_add(&f, l, 2));
         VIRTEST_CHECK(vir::canon(&f) && f.constant_count == 3 &&
                       f.insn_count == 8 && f.location_count == 3);
@@ -432,23 +426,22 @@ static int virtest_selftest(void)
     /* the limit of the constant table: the 2^23+1st constant fails, and the next function starts clean */
     vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
     for (uint32_t i = 0; i <= VIR_MAX_CONST; i++)
-        if (!vir::constant_add(&f, vir::VIR_OP_ICONST, vir::VIR_TYPE_I64, 0, i,
-                               0))
+        if (!vir::constant_add(&f, vir::VIR_OP_ICONST, vir::Type::I64, 0, i, 0))
             break;
     VIRTEST_CHECK(vir::is_failed());
     vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
     VIRTEST_CHECK(!vir::is_failed() &&
-                  vir::constant_add(&f, vir::VIR_OP_ICONST, vir::VIR_TYPE_I64,
-                                    0, 0, 0) == 1);
+                  vir::constant_add(&f, vir::VIR_OP_ICONST, vir::Type::I64, 0,
+                                    0, 0) == 1);
     /* a block takes 65 535 parameters; one more fails instead of wrapping the 16-bit count */
     vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);
     vir::block_add(&f, 0);
     for (uint32_t i = 0; i < VIR_MAX_BPARAM; i++)
-        vir::insn_add(&f, vir::VIR_OP_BPARAM, vir::VIR_TYPE_I64, 0, 0, 0, 0);
+        vir::insn_add(&f, vir::VIR_OP_BPARAM, vir::Type::I64, 0, 0, 0, 0);
     VIRTEST_CHECK(!vir::is_failed() &&
                   f.blocks[0].parameter_count == VIR_MAX_BPARAM);
-    VIRTEST_CHECK(vir::insn_add(&f, vir::VIR_OP_BPARAM, vir::VIR_TYPE_I64, 0, 0,
-                                0, 0) == 0 &&
+    VIRTEST_CHECK(vir::insn_add(&f, vir::VIR_OP_BPARAM, vir::Type::I64, 0, 0, 0,
+                                0) == 0 &&
                   vir::is_failed() &&
                   f.blocks[0].parameter_count == VIR_MAX_BPARAM);
     vir::function_begin(&f, vir::Target::X86_64Linux, sym, 0);

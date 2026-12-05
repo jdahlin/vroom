@@ -82,8 +82,7 @@ VPRIV void virbuild_lower_block(const virbuild_lowering *d, uint32_t b)
         vir::OperandIterator it;
         uint32_t *p, n = 0;
         uint8_t res = vir::VIR_REGISTER_NONE;
-        bool result =
-            x.type != vir::VIR_TYPE_VOID && x.type != vir::VIR_TYPE_MULTI;
+        bool result = x.type != vir::Type::Void && x.type != vir::Type::Multi;
 
         if (d->skip_at && i == *d->skip_at)
             break;
@@ -101,7 +100,7 @@ VPRIV void virbuild_lower_block(const virbuild_lowering *d, uint32_t b)
         vir::operand_iterator_init(&it, f, &x, false);
         if (t->skip_multi_operands) {
             while ((p = vir::operand_iterator_next(&it))) {
-                if (f->insns[*p].type == vir::VIR_TYPE_MULTI)
+                if (f->insns[*p].type == vir::Type::Multi)
                     continue;
                 if (n == d->max_operands)
                     t->fail(ctx, VIRBUILD_FAILURE(too_many_operands));
@@ -113,7 +112,7 @@ VPRIV void virbuild_lower_block(const virbuild_lowering *d, uint32_t b)
             t->instruction(ctx, b, i, d->operand_reg, n, res);
         } else {
             while ((p = vir::operand_iterator_next(&it)))
-                n += f->insns[*p].type != vir::VIR_TYPE_MULTI;
+                n += f->insns[*p].type != vir::Type::Multi;
             if (result)
                 res = o->operand_registers[pos + n];
             t->instruction(ctx, b, i, &o->operand_registers[pos], n, res);
@@ -227,11 +226,9 @@ VPRIV const char *virbuild_tail_call_reason(codegen_context *e,
                     virbuild_call_returns_twice(e, &f->insns[x.a]))
                     return "a call that returns twice";
                 if (x.op == vir::VIR_OP_LOAD && in_frame(x.a) && !d[i] &&
-                    (x.type == vir::VIR_TYPE_I64 ||
-                     x.type == vir::VIR_TYPE_PTR ||
-                     x.type == vir::VIR_TYPE_I64X2 ||
-                     x.type == vir::VIR_TYPE_I64X4 ||
-                     x.type == vir::VIR_TYPE_I64X8) &&
+                    (x.type == vir::Type::I64 || x.type == vir::Type::Ptr ||
+                     x.type == vir::Type::I64x2 || x.type == vir::Type::I64x4 ||
+                     x.type == vir::Type::I64x8) &&
                     may_hold_address(x.a)) {
                     d[i] = 1;
                     ch = true;
@@ -296,7 +293,7 @@ static uint32_t virbuild_pass_through_skip(const vir::Function *f, bool ret32,
 
         if (!(x->op == vir::VIR_OP_I2P || x->op == vir::VIR_OP_P2I ||
               (ret32 &&
-               ((x->op == vir::VIR_OP_TRUNC && x->type == vir::VIR_TYPE_I32) ||
+               ((x->op == vir::VIR_OP_TRUNC && x->type == vir::Type::I32) ||
                 (x->op == vir::VIR_OP_EXT &&
                  VIR_INSN_FLAG_WIDTH_LOG2(x->flags) == 2)))))
             break;
@@ -315,7 +312,7 @@ static uint32_t virbuild_pass_through_value(const vir::Function *f, bool ret32,
 
         if (!(x->op == vir::VIR_OP_I2P || x->op == vir::VIR_OP_P2I ||
               (ret32 &&
-               ((x->op == vir::VIR_OP_TRUNC && x->type == vir::VIR_TYPE_I32) ||
+               ((x->op == vir::VIR_OP_TRUNC && x->type == vir::Type::I32) ||
                 (x->op == vir::VIR_OP_EXT &&
                  VIR_INSN_FLAG_WIDTH_LOG2(x->flags) == 2)))))
             return v;
@@ -403,7 +400,7 @@ VPRIV bool virbuild_call_is_sibling(codegen_context *e, const vir::Function *f,
        call; x86-64 would return that address, not this function's own) */
     if (VIR_GROUP_KIND(f->extra[f->insns[i].b + 1]) == vir::VIR_GROUP_SRET)
         return false;
-    if (f->insns[i].type == vir::VIR_TYPE_MULTI)
+    if (f->insns[i].type == vir::Type::Multi)
         return virbuild_call_results_returned(f, b, i);
     j = virbuild_pass_through_skip(f, ret32, k, i + 1, &res);
     for (int hop = 0;; hop++) {

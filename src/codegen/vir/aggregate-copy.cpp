@@ -23,8 +23,8 @@ static void virbuild_record_copy_replace(codegen_context *e, uint32_t b,
     vir::Insn copy = V->insns[q].insn;
     uint32_t next = V->insns[q].next, last = q;
     V->insns[q].insn =
-        VCC_LITERAL(vir::Insn, vir::VIR_OP_MEMSET, vir::VIR_TYPE_VOID, 0,
-                    copy.a, V->insns[init->zero].insn.b, copy.c);
+        VCC_LITERAL(vir::Insn, vir::VIR_OP_MEMSET, vir::Type::Void, 0, copy.a,
+                    V->insns[init->zero].insn.b, copy.c);
     for (auto entry : common::vspan(init->fields, init->count)) {
         vir::Insn store = V->insns[entry].insn;
         uint32_t off = V->insns[store.a].insn.b, addr = copy.a;
@@ -35,16 +35,16 @@ static void virbuild_record_copy_replace(codegen_context *e, uint32_t b,
                                          static_cast<int64_t>(base + off));
         } else if (off) {
             uint32_t displacement =
-                virbuild_constant_integer(e, vir::VIR_TYPE_I64, off);
-            addr = virbuild_preir_insn_add(e, vir::VIR_OP_PTRADD,
-                                           vir::VIR_TYPE_PTR, 0, addr,
-                                           displacement, 0, b);
+                virbuild_constant_integer(e, vir::Type::I64, off);
+            addr =
+                virbuild_preir_insn_add(e, vir::VIR_OP_PTRADD, vir::Type::Ptr,
+                                        0, addr, displacement, 0, b);
             V->insns[last].next = addr;
             last = addr;
         }
         /* Only the width transfers. The destination can be unaligned. */
         uint32_t field = virbuild_preir_insn_add(
-            e, vir::VIR_OP_STORE, vir::VIR_TYPE_VOID,
+            e, vir::VIR_OP_STORE, vir::Type::Void,
             VIR_INSN_FLAG_WIDTH_LOG2(store.flags), addr, store.b, 0, b);
         V->insns[last].next = field;
         last = field;
@@ -63,7 +63,7 @@ static bool virbuild_record_word_forward(codegen_context *e, uint32_t q,
     virbuild_context *V = e->vir_builder;
     vir::Insn load = V->insns[q].insn;
     vir::Insn address = V->insns[load.a].insn;
-    if (load.type != vir::VIR_TYPE_I64 ||
+    if (load.type != vir::Type::I64 ||
         VIR_INSN_FLAG_WIDTH_LOG2(load.flags) != 3 ||
         (load.flags & vir::VIR_INSN_FLAG_VOL) ||
         address.op != vir::VIR_OP_SLOTADDR || address.a != slot || address.c ||
@@ -82,20 +82,19 @@ static bool virbuild_record_word_forward(codegen_context *e, uint32_t q,
         width = lg;
     }
     if (!field) {
-        uint32_t zero = virbuild_constant_integer(e, vir::VIR_TYPE_I64, 0);
+        uint32_t zero = virbuild_constant_integer(e, vir::Type::I64, 0);
         V->forward[q] = zero;
         return true;
     }
-    uint32_t type = V->insns[field].insn.type;
-    if (width == 3 && type == vir::VIR_TYPE_PTR)
+    vir::Type type = V->insns[field].insn.type;
+    if (width == 3 && type == vir::Type::Ptr)
         V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_P2I,
-                                       vir::VIR_TYPE_I64, 0, field, 0, 0);
-    else if (width == 3 && type == vir::VIR_TYPE_I64)
+                                       vir::Type::I64, 0, field, 0, 0);
+    else if (width == 3 && type == vir::Type::I64)
         V->forward[q] = field;
-    else if (width < 3 &&
-             (type == vir::VIR_TYPE_I32 || type == vir::VIR_TYPE_I64))
+    else if (width < 3 && (type == vir::Type::I32 || type == vir::Type::I64))
         V->insns[q].insn =
-            VCC_LITERAL(vir::Insn, vir::VIR_OP_EXT, vir::VIR_TYPE_I64,
+            VCC_LITERAL(vir::Insn, vir::VIR_OP_EXT, vir::Type::I64,
                         (uint16_t)(width), field, 0, 0);
     else
         return false;
@@ -187,7 +186,7 @@ static bool virbuild_record_call_forward(codegen_context *e, uint32_t call_id,
         (*slot_uses)[dst.a].escaped = true; /* now passed to a call */
     V->extra[call.c + 1] = copy.a;
     V->insns[copy_id].insn =
-        VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP, vir::VIR_TYPE_VOID, 0, 0, 0, 0);
+        VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP, vir::Type::Void, 0, 0, 0, 0);
     return true;
 }
 
@@ -426,7 +425,7 @@ static bool virbuild_temporary_retarget(codegen_context *e,
             V->insns[q].insn.flags == VIRBUILD_MEMSET_LIFETIME_FLAG) {
             /* (a mark of $S's lifetime, which ends with it: not D's) */
             V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP,
-                                           vir::VIR_TYPE_VOID, 0, 0, 0, 0);
+                                           vir::Type::Void, 0, 0, 0, 0);
             V->insns[q].slot_plus_one = 0;
             continue;
         }
@@ -449,11 +448,11 @@ static bool virbuild_temporary_retarget(codegen_context *e,
             uses[r.to].count++;
         } else if (offset) {
             uint32_t displacement = virbuild_constant_integer(
-                e, vir::VIR_TYPE_I64, static_cast<int64_t>(offset));
+                e, vir::Type::I64, static_cast<int64_t>(offset));
 
-            address = virbuild_preir_insn_add(e, vir::VIR_OP_PTRADD,
-                                              vir::VIR_TYPE_PTR, 0, address,
-                                              displacement, 0, b);
+            address =
+                virbuild_preir_insn_add(e, vir::VIR_OP_PTRADD, vir::Type::Ptr,
+                                        0, address, displacement, 0, b);
             V->insns[address].next = q;
             if (previous)
                 V->insns[previous].next = address;
@@ -470,7 +469,7 @@ static bool virbuild_temporary_retarget(codegen_context *e,
         V->slots[r.to].written_early = 1;
     }
     V->insns[copy].insn =
-        VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP, vir::VIR_TYPE_VOID, 0, 0, 0, 0);
+        VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP, vir::Type::Void, 0, 0, 0, 0);
     return true;
 }
 
@@ -507,7 +506,7 @@ VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e)
                 virbuild_value_resolve(V, in.a) ==
                     virbuild_value_resolve(V, in.b)) { /* onto itself */
                 V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP,
-                                               vir::VIR_TYPE_VOID, 0, 0, 0, 0);
+                                               vir::Type::Void, 0, 0, 0, 0);
                 changed = true;
                 continue;
             }

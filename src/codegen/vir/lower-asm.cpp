@@ -28,7 +28,7 @@ struct AsmPlan {
     uint32_t kind;   /* A64_ASM_OPERAND_* */
     uint8_t reg;     /* the VIR register byte, VIR_REGISTER_NONE none */
     uint32_t value;  /* inputs: the pre-IR value */
-    uint32_t type;   /* register outputs: the VIR type */
+    vir::Type type;  /* register outputs: the VIR type */
     bool inout;      /* an output also read ("+") */
     bool early;      /* an early-clobber output ("&") */
     bool has_lvalue; /* register outputs: lvalue holds where it goes */
@@ -207,7 +207,7 @@ uint32_t asm_x87_address(codegen_context *e, uint32_t en)
             half.offset += 8 * k;
             virbuild_register_write(
                 e, r,
-                virbuild_constant_integer(e, vir::VIR_TYPE_I64,
+                virbuild_constant_integer(e, vir::Type::I64,
                                           static_cast<int64_t>(image[k])));
             virbuild_store(e, r, &half, 8);
             virbuild_tfree(e, r);
@@ -226,7 +226,7 @@ uint32_t asm_x87_address(codegen_context *e, uint32_t en)
         virbuild_tfree(e, r);
     }
     int r = virbuild_laddr(e, &l);
-    uint32_t x = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
+    uint32_t x = virbuild_register_read(e, r, vir::Type::Ptr);
     virbuild_tfree(e, r);
     return x;
 }
@@ -405,74 +405,74 @@ void asm_clobber_x64(const char *s, uint32_t *integer, uint32_t *vector,
     *bad = true;
 }
 
-/* the VIR type of an integer or pointer operand of type t, VIR_TYPE_VOID if
+/* the VIR type of an integer or pointer operand of type t, Type::Void if
    the builder does not take it in a general register */
-uint32_t asm_integer_type(codegen_context *e, cc::ast_qualified_type t)
+vir::Type asm_integer_type(codegen_context *e, cc::ast_qualified_type t)
 {
     cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
 
     if (codegen_type_is_pointer(c, t))
-        return vir::VIR_TYPE_PTR;
+        return vir::Type::Ptr;
     if (!codegen_type_is_integer(c, t) || codegen_type_is_bitint(c, t) ||
         size == 0 || size > 8)
-        return vir::VIR_TYPE_VOID;
+        return vir::Type::Void;
     if (size == 8)
-        return vir::VIR_TYPE_I64;
-    return vir::VIR_TYPE_I32;
+        return vir::Type::I64;
+    return vir::Type::I32;
 }
 
 /* a float or a record of 1, 2, 4 or 8 bytes in a general register ("r":
    its bytes, as clang): the integer type of its register, else
-   VIR_TYPE_VOID */
-uint32_t asm_raw_type(codegen_context *e, cc::ast_qualified_type t)
+   Type::Void */
+vir::Type asm_raw_type(codegen_context *e, cc::ast_qualified_type t)
 {
     cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
 
     if (!codegen_type_is_float(c, t) && !codegen_type_is_record_like(c, t))
-        return vir::VIR_TYPE_VOID;
+        return vir::Type::Void;
     if (size != 1 && size != 2 && size != 4 && size != 8)
-        return vir::VIR_TYPE_VOID;
+        return vir::Type::Void;
     if (size == 8)
-        return vir::VIR_TYPE_I64;
-    return vir::VIR_TYPE_I32;
+        return vir::Type::I64;
+    return vir::Type::I32;
 }
 
 /* the VIR type of a floating-point or 16-byte vector operand of type t in a
-   vector register ("w", "x", "y"), VIR_TYPE_VOID if the builder does not
+   vector register ("w", "x", "y"), Type::Void if the builder does not
    take it; *lane its lane's bytes, 0 for a scalar (a vector is in memory) */
-uint32_t asm_vector_type(codegen_context *e, cc::ast_qualified_type t,
-                         int *lane)
+vir::Type asm_vector_type(codegen_context *e, cc::ast_qualified_type t,
+                          int *lane)
 {
     cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
 
     *lane = 0;
     if (codegen_type_is_sve(c, t))
-        return vir::VIR_TYPE_VOID;
+        return vir::Type::Void;
     if (codegen_type_is_vector(c, t)) {
         if (size ==
             8) { /* (its 64 bits as an f64: VIR has no 64-bit vectors) */
             *lane = 8;
-            return vir::VIR_TYPE_F64;
+            return vir::Type::F64;
         }
         if (size != 16)
-            return vir::VIR_TYPE_VOID;
+            return vir::Type::Void;
         return virbuild_vector_type(e, t, lane);
     }
     if (!codegen_type_is_float(c, t))
-        return vir::VIR_TYPE_VOID;
+        return vir::Type::Void;
     if (size == 4)
-        return vir::VIR_TYPE_F32;
+        return vir::Type::F32;
     if (size == 8)
-        return vir::VIR_TYPE_F64;
-    return vir::VIR_TYPE_VOID;
+        return vir::Type::F64;
+    return vir::Type::Void;
 }
 
 /* the value of operand expression en of vector type vt (a vector's from
    the address the walker gives) */
-uint32_t asm_vector_value(codegen_context *e, uint32_t en, uint32_t vt,
+uint32_t asm_vector_value(codegen_context *e, uint32_t en, vir::Type vt,
                           int lane)
 {
     codegen_value v = virbuild_walk_value_emit(e, en);
@@ -634,7 +634,7 @@ void asm_goto_terminate(codegen_context *e, uint32_t index,
     uint32_t b = virbuild_extra_append(e, words, nw);
     uint32_t vs = virbuild_extra_append(e, values, nv);
     V->blocks[from].terminator = virbuild_preir_insn_add(
-        e, vir::VIR_OP_ASMGOTO, vir::VIR_TYPE_VOID, 0, index, b, vs, from);
+        e, vir::VIR_OP_ASMGOTO, vir::Type::Void, 0, index, b, vs, from);
     virbuild_store_table_clear(e, true);
     for (uint32_t k = 0; k < a->nlabel; k++) {
         V->current_block = V->extra[vs + nv - a->nlabel + k];
@@ -770,7 +770,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             int r = virbuild_laddr(e, &l);
 
             o->kind = A64_ASM_OPERAND_PAIR;
-            o->value = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
+            o->value = virbuild_register_read(e, r, vir::Type::Ptr);
             o->reg = vir::VIR_REGISTER_NONE;
             o->bits |= VIR_ASM_INOUT;
             if (o->inout)
@@ -799,7 +799,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             }
             int r = virbuild_laddr(e, &l);
 
-            asm_x87_plan(e, o, virbuild_register_read(e, r, vir::VIR_TYPE_PTR),
+            asm_x87_plan(e, o, virbuild_register_read(e, r, vir::Type::Ptr),
                          strchr(cs, 'u') != nullptr, o->inout, true);
             virbuild_tfree(e, r);
             continue;
@@ -808,7 +808,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             codegen_lvalue l = virbuild_walk_lvalue_emit(e, en);
             int r = virbuild_laddr(e, &l);
 
-            asm_sve_plan(e, o, virbuild_register_read(e, r, vir::VIR_TYPE_PTR),
+            asm_sve_plan(e, o, virbuild_register_read(e, r, vir::Type::Ptr),
                          o->inout, true);
             virbuild_tfree(e, r);
             continue;
@@ -818,7 +818,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             int r = virbuild_laddr(e, &l);
 
             o->kind = A64_ASM_OPERAND_MEMORY;
-            o->value = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
+            o->value = virbuild_register_read(e, r, vir::Type::Ptr);
             virbuild_tfree(e, r);
             continue;
         }
@@ -827,8 +827,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             if (x64 &&
                 codegen_type_is_vector(e->compile_context, o->ast_type) &&
                 codegen_type_size(e->compile_context, o->ast_type) == 8)
-                o->type = vir::VIR_TYPE_VOID; /* (an mmx-sized vector) */
-            if (o->type == vir::VIR_TYPE_VOID || (a->nlabel && x64))
+                o->type = vir::Type::Void; /* (an mmx-sized vector) */
+            if (o->type == vir::Type::Void || (a->nlabel && x64))
                 asm_fail(e, "a vector output of this type, or of asm goto");
             o->kind = A64_ASM_OPERAND_VECTOR_REGISTER;
             o->low = !x64 && strpbrk(cs, "xy") != nullptr;
@@ -857,11 +857,11 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         if (!reg_ok)
             asm_fail(e, "an output in no register or memory");
         o->type = asm_integer_type(e, o->ast_type);
-        if (o->type == vir::VIR_TYPE_VOID) {
+        if (o->type == vir::Type::Void) {
             o->type = asm_raw_type(e, o->ast_type);
             o->raw = true;
         }
-        if (o->type == vir::VIR_TYPE_VOID)
+        if (o->type == vir::Type::Void)
             asm_fail(e, "a register output of this type");
         o->kind = A64_ASM_OPERAND_REGISTER;
         o->lvalue = virbuild_walk_lvalue_emit(e, en);
@@ -924,7 +924,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             int r = virbuild_laddr(e, &l);
 
             o->kind = A64_ASM_OPERAND_PAIR;
-            o->value = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
+            o->value = virbuild_register_read(e, r, vir::Type::Ptr);
             o->reg = vir::VIR_REGISTER_NONE;
             o->bits |= VIR_ASM_SVE_READ;
             virbuild_tfree(e, r);
@@ -947,7 +947,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             codegen_value v = virbuild_walk_value_emit(e, en); /* its address */
             int r = virbuild_walk_value_to_register(e, &v);
 
-            asm_sve_plan(e, o, virbuild_register_read(e, r, vir::VIR_TYPE_PTR),
+            asm_sve_plan(e, o, virbuild_register_read(e, r, vir::Type::Ptr),
                          true, false);
             virbuild_tfree(e, r);
             continue;
@@ -975,13 +975,13 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
                         N(en)->op == cc::AST_NODE_DEREFERENCE;
         }
         if (strpbrk(cs, letters.vector) && !reg_ok && !spill) {
-            uint32_t vt = asm_vector_type(e, o->ast_type, &o->lane);
+            vir::Type vt = asm_vector_type(e, o->ast_type, &o->lane);
 
             if (x64 &&
                 codegen_type_is_vector(e->compile_context, o->ast_type) &&
                 codegen_type_size(e->compile_context, o->ast_type) == 8)
-                vt = vir::VIR_TYPE_VOID; /* (an mmx-sized vector) */
-            if (vt == vir::VIR_TYPE_VOID)
+                vt = vir::Type::Void; /* (an mmx-sized vector) */
+            if (vt == vir::Type::Void)
                 asm_fail(e, "a vector input of this type");
             o->kind = A64_ASM_OPERAND_VECTOR_REGISTER;
             o->low = !x64 && strpbrk(cs, "xy") != nullptr;
@@ -997,7 +997,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             int r = virbuild_laddr(e, &l);
 
             o->kind = A64_ASM_OPERAND_MEMORY;
-            o->value = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
+            o->value = virbuild_register_read(e, r, vir::Type::Ptr);
             virbuild_tfree(e, r);
             continue;
         }
@@ -1031,7 +1031,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         if (!x64 && v.kind == CODEGEN_VALUE_CONSTANT && v.integer == 0 &&
             strchr(cs, 'Z')) {
             o->kind = A64_ASM_OPERAND_ZERO;
-            o->value = virbuild_constant_integer(e, vir::VIR_TYPE_I64, 0);
+            o->value = virbuild_constant_integer(e, vir::Type::I64, 0);
             o->reg = vir::VIR_REGISTER_NONE;
             continue;
         }
@@ -1039,34 +1039,33 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
              v.kind == CODEGEN_VALUE_ADDRESS) &&
             asm_immediate_fits(x64, cs, &v)) {
             o->kind = A64_ASM_OPERAND_IMMEDIATE;
-            uint32_t ty = vir::VIR_TYPE_I64;
+            vir::Type ty = vir::Type::I64;
             if (v.kind == CODEGEN_VALUE_ADDRESS)
-                ty = vir::VIR_TYPE_PTR;
+                ty = vir::Type::Ptr;
             o->value = virbuild_walker_value_get(e, &v, ty);
             o->reg = vir::VIR_REGISTER_NONE;
             continue;
         }
         if (!reg_ok)
             asm_fail(e, "an input in no register, memory or immediate");
-        uint32_t ty = asm_integer_type(e, o->ast_type);
-        uint32_t raw = vir::VIR_TYPE_VOID;
-        if (ty == vir::VIR_TYPE_VOID)
+        vir::Type ty = asm_integer_type(e, o->ast_type);
+        vir::Type raw = vir::Type::Void;
+        if (ty == vir::Type::Void)
             raw = asm_raw_type(e, o->ast_type);
-        if (ty == vir::VIR_TYPE_VOID && raw == vir::VIR_TYPE_VOID)
+        if (ty == vir::Type::Void && raw == vir::Type::Void)
             asm_fail(e, "a register input of this type");
         o->kind = A64_ASM_OPERAND_REGISTER;
-        if (raw != vir::VIR_TYPE_VOID &&
-            codegen_type_is_float(c, o->ast_type)) {
+        if (raw != vir::Type::Void && codegen_type_is_float(c, o->ast_type)) {
             /* (a float's bits) */
-            uint32_t ft = vir::VIR_TYPE_F64;
-            if (raw == vir::VIR_TYPE_I32)
-                ft = vir::VIR_TYPE_F32;
+            vir::Type ft = vir::Type::F64;
+            if (raw == vir::Type::I32)
+                ft = vir::Type::F32;
             if (codegen_type_size(c, o->ast_type) < 4)
                 asm_fail(e, "a register input of a half");
             o->value = virbuild_insn_append(
                 e, vir::VIR_OP_BITCAST, raw, 0,
                 virbuild_walker_value_get(e, &v, ft), 0, 0);
-        } else if (raw != vir::VIR_TYPE_VOID) {
+        } else if (raw != vir::Type::Void) {
             /* (a record's bytes, from the address the walker gives) */
             int address = virbuild_walk_value_to_register(e, &v);
             codegen_lvalue at = {.kind = CODEGEN_LVALUE_REGISTER,
@@ -1171,7 +1170,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             codegen_lvalue at = {
                 .kind = CODEGEN_LVALUE_FRAME, .align = 16, .offset = o->slot};
             int r = virbuild_laddr(e, &at);
-            o->slot_address = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
+            o->slot_address = virbuild_register_read(e, r, vir::Type::Ptr);
             o->slot_reg = asm_register_take(e, &used);
             if (!o->inout && o->kind == A64_ASM_OPERAND_VECTOR_REGISTER) {
                 /* (its register's value before the asm: the slot's) */
@@ -1187,9 +1186,9 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
                 }
                 nin++;
             } else if (!o->inout) {
-                uint32_t ty = o->type;
-                if (ty == vir::VIR_TYPE_PTR)
-                    ty = vir::VIR_TYPE_I64;
+                vir::Type ty = o->type;
+                if (ty == vir::Type::Ptr)
+                    ty = vir::Type::I64;
                 o->value = virbuild_constant_integer(e, ty, 0);
                 nin++;
             }
@@ -1235,13 +1234,13 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
         clobbered_integer |= used & 0x1ff80000u;
     words[nw++] = clobbered_integer;
     words[nw++] = clobbered_float;
-    uint32_t type = vir::VIR_TYPE_VOID;
+    vir::Type type = vir::Type::Void;
     if (nreg == 1) {
         for (uint32_t i = 0; i < a->nout; i++)
             if (asm_is_result(&plan[i]))
                 type = plan[i].type;
     } else if (nreg > 1) {
-        type = vir::VIR_TYPE_MULTI;
+        type = vir::Type::Multi;
     }
     if (a->nlabel) {
         asm_goto_terminate(e, index, words, nw, values, nv, plan);

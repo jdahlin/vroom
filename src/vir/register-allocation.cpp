@@ -552,14 +552,14 @@ static uint32_t alloc_insn_operands(vir::Allocator *a, uint32_t i)
 
         for (int k = 0; k < 3; k++)
             if ((m >> k & 1) &&
-                a->function->insns[w[k]].type != vir::VIR_TYPE_MULTI)
+                a->function->insns[w[k]].type != vir::Type::Multi)
                 a->operands[n++] = w[k];
         return n;
     }
 
     vir::operand_iterator_init(&it, a->function, &in, false);
     while ((p = vir::operand_iterator_next(&it))) {
-        if (a->function->insns[*p].type == vir::VIR_TYPE_MULTI)
+        if (a->function->insns[*p].type == vir::Type::Multi)
             continue;
         if (n >= 512)
             return vir::alloc_failure_set(
@@ -688,8 +688,8 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
             if (in->op == vir::VIR_OP_BPARAM)
                 break;
             vir::alloc_fix_get(a, i, &fx);
-            if (in->type != vir::VIR_TYPE_VOID &&
-                in->type != vir::VIR_TYPE_MULTI) { /* the definition */
+            if (in->type != vir::Type::Void &&
+                in->type != vir::Type::Multi) { /* the definition */
                 uint32_t e = ax.endp[i] > ax.lend[i] ? ax.endp[i] : ax.lend[i];
 
                 if (vir::alloc_web_has_member(a, wn, i)) {
@@ -2301,8 +2301,8 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
         }
         vir::alloc_clobbers_apply(a, &fx, lock, fixm, i);
         /* (an invoke's result: defined at the end of its block, on the normal edge; 5 below) */
-        if (in->op != vir::VIR_OP_INVOKE || in->type == vir::VIR_TYPE_VOID ||
-            in->type == vir::VIR_TYPE_MULTI) {
+        if (in->op != vir::VIR_OP_INVOKE || in->type == vir::Type::Void ||
+            in->type == vir::Type::Multi) {
             vir::alloc_state_save(a, ax.end_off, ax.end_n, b);
             return true;
         }
@@ -2321,7 +2321,7 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
         vir::alloc_clobbers_apply(a, &fx, lock, fixm, i);
     }
     /* 5: the result */
-    if (in->type != vir::VIR_TYPE_VOID && in->type != vir::VIR_TYPE_MULTI) {
+    if (in->type != vir::Type::Void && in->type != vir::Type::Multi) {
         uint32_t c = vir::alloc_value_class(f, i);
         int r = -1;
 

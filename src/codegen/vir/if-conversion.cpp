@@ -146,8 +146,7 @@ static void virbuild_arm_hoist(virbuild_context *V, uint32_t a, uint32_t b,
             nm + 2 <= 16 &&
             (V->insns[v].insn.op == vir::VIR_OP_AND ||
              V->insns[v].insn.op == vir::VIR_OP_OR) &&
-            V->insns[v].insn.type == vir::VIR_TYPE_I32 &&
-            V->insns[v].block == b &&
+            V->insns[v].insn.type == vir::Type::I32 && V->insns[v].block == b &&
             V->insns[virbuild_value_resolve(V, V->insns[v].insn.b)].insn.op ==
                 vir::VIR_OP_ICMP) {
             m[nm++] = v,
@@ -253,8 +252,8 @@ VPRIV bool virbuild_if_convert(codegen_context *e)
                 continue;
             /* (no select of a 256- or 512-bit value: VIR has none, and a
 			 * lowering would move 16 bytes of it) */
-            if (nsel == 8 || V->insns[p].insn.type == vir::VIR_TYPE_VOID ||
-                V->insns[p].insn.type == vir::VIR_TYPE_MULTI ||
+            if (nsel == 8 || V->insns[p].insn.type == vir::Type::Void ||
+                V->insns[p].insn.type == vir::Type::Multi ||
                 vir::type_size(V->insns[p].insn.type) > 16 || a == p ||
                 c == p) {
                 badsel = true;
@@ -288,13 +287,14 @@ VPRIV bool virbuild_if_convert(codegen_context *e)
         if (ef)
             virbuild_arm_hoist(V, F, b, cond);
         for (uint32_t k = 0; k < nsel; k++) {
-            uint32_t type = V->insns[sels[k]].insn.type, s;
+            vir::Type type = V->insns[sels[k]].insn.type;
+            uint32_t s;
             int64_t yes, no;
 
             /* a choice of 1 and 0 is the condition compared with zero (the
 			 * condition itself when it is 0 or 1), not a select */
-            if (type == vir::VIR_TYPE_I32 &&
-                V->insns[cond].insn.type == vir::VIR_TYPE_I32 &&
+            if (type == vir::Type::I32 &&
+                V->insns[cond].insn.type == vir::Type::I32 &&
                 virbuild_value_integer_constant(
                     V, virbuild_value_resolve(V, tv[k]), &yes) &&
                 virbuild_value_integer_constant(
@@ -305,9 +305,9 @@ VPRIV bool virbuild_if_convert(codegen_context *e)
                     continue;
                 }
                 s = virbuild_block_insn_append(
-                    e, b, vir::VIR_OP_ICMP, vir::VIR_TYPE_I32,
+                    e, b, vir::VIR_OP_ICMP, vir::Type::I32,
                     static_cast<uint32_t>(yes != 0), cond,
-                    virbuild_constant_integer(e, vir::VIR_TYPE_I32, 0), 0);
+                    virbuild_constant_integer(e, vir::Type::I32, 0), 0);
             } else {
                 s = virbuild_block_insn_append(e, b, vir::VIR_OP_SELECT, type,
                                                0, cond, tv[k], fv[k]);
@@ -328,8 +328,8 @@ VPRIV bool virbuild_if_convert(codegen_context *e)
             V->predecessors[V->blocks[J].predecessor_first + k] =
                 V->predecessors[V->blocks[J].predecessor_first + k + 1];
         V->blocks[J].predecessor_count--;
-        V->insns[t].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_BR,
-                                       vir::VIR_TYPE_VOID, 0, J, 0, 0);
+        V->insns[t].insn =
+            VCC_LITERAL(vir::Insn, vir::VIR_OP_BR, vir::Type::Void, 0, J, 0, 0);
         if (et)
             V->blocks[T].is_reachable = 0;
         if (ef)

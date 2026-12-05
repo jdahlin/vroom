@@ -63,7 +63,7 @@ static bool virbuild_compare_feeds_next(virbuild_context *V, uint32_t b,
     case vir::VIR_OP_AND:
     case vir::VIR_OP_OR:
         /* (condition-merge's chains: icmp, icmp, and/or ...) */
-        return in->type == vir::VIR_TYPE_I32 &&
+        return in->type == vir::Type::I32 &&
                virbuild_value_resolve(V, in->b) == q &&
                V->insns[virbuild_value_resolve(V, in->a)].insn.op ==
                    vir::VIR_OP_ICMP;
@@ -87,8 +87,7 @@ VPRIV bool virbuild_carries_place(codegen_context *e)
             uint32_t prev = p, q;
 
             if ((m->op != vir::VIR_OP_ADD && m->op != vir::VIR_OP_SUB) ||
-                (m->type != vir::VIR_TYPE_I32 &&
-                 m->type != vir::VIR_TYPE_I64) ||
+                (m->type != vir::Type::I32 && m->type != vir::Type::I64) ||
                 virbuild_value_resolve(V, p) != p)
                 continue;
             q = V->insns[p].next;

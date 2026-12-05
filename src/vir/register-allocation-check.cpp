@@ -301,7 +301,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
             c->registers->fixed(f, i, &fx, c->registers->context);
         vir::operand_iterator_init(&it, f, &in, false);
         while ((p = vir::operand_iterator_next(&it)) && n < 512) {
-            if (f->insns[*p].type == vir::VIR_TYPE_MULTI)
+            if (f->insns[*p].type == vir::Type::Multi)
                 continue; /* a call's results are read by its projs, from registers */
             ops[n] = *p;
             rr[n] = o->operand_registers[pos++];
@@ -368,7 +368,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                 vir::alloc_check_register_written_mark(c, r);
             }
         }
-        if (in.type != vir::VIR_TYPE_VOID && in.type != vir::VIR_TYPE_MULTI) {
+        if (in.type != vir::Type::Void && in.type != vir::Type::Multi) {
             uint8_t r = o->operand_registers[pos++];
 
             if (fx.result != vir::VIR_REGISTER_NONE &&
@@ -519,7 +519,7 @@ uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
     for (uint32_t b = 0; b < nb; b++) {
         for (uint32_t i = f->blocks[b].first;
              i < f->blocks[b].first + f->blocks[b].insn_count; i++)
-            if (f->insns[i].type != vir::VIR_TYPE_VOID)
+            if (f->insns[i].type != vir::Type::Void)
                 c.names[i] = n++;
         ent[b] = static_cast<uint32_t *>(calloc(c.location_count, 4));
         if (!ent[b])

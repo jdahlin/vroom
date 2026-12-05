@@ -61,13 +61,9 @@ const char *function_name(const vir::Unit *u, const vir::Function *f)
     }
 }
 
-static const char *verify_type_name(uint32_t ty)
+static const char *verify_type_name(vir::Type ty)
 {
-    if (ty < vir::VIR_TYPE_COUNT) {
-        return vir::type_names[ty];
-    } else {
-        return "?";
-    }
+    return vir::type_name_or_unknown(ty);
 }
 static const char *verify_opcode_name(const vir::Insn *in)
 {
@@ -78,40 +74,40 @@ static const char *verify_opcode_name(const vir::Insn *in)
     }
 }
 
-static bool verify_type_is_value(uint32_t ty)
+static bool verify_type_is_value(vir::Type ty)
 {
-    return (ty >= vir::VIR_TYPE_I32 && ty <= vir::VIR_TYPE_PTR) ||
+    return (ty >= vir::Type::I32 && ty <= vir::Type::Ptr) ||
            vir::type_is_vector(ty);
 }
 
 /* does a value of type ty satisfy operand kind k of an instruction whose result is rty? */
-static bool verify_operand_type_is_ok(uint32_t k, uint32_t ty, uint32_t rty)
+static bool verify_operand_type_is_ok(uint32_t k, vir::Type ty, vir::Type rty)
 {
     switch (k) {
     case vir::VIR_OPERAND_KIND_T:
         return ty == rty;
     case vir::VIR_OPERAND_KIND_I:
-        return ty == vir::VIR_TYPE_I32 || ty == vir::VIR_TYPE_I64;
+        return ty == vir::Type::I32 || ty == vir::Type::I64;
     case vir::VIR_OPERAND_KIND_I32:
-        return ty == vir::VIR_TYPE_I32;
+        return ty == vir::Type::I32;
     case vir::VIR_OPERAND_KIND_I64:
     case vir::VIR_OPERAND_KIND_CONSTV:
-        return ty == vir::VIR_TYPE_I64;
+        return ty == vir::Type::I64;
     case vir::VIR_OPERAND_KIND_PTR:
-        return ty == vir::VIR_TYPE_PTR;
+        return ty == vir::Type::Ptr;
     case vir::VIR_OPERAND_KIND_F32:
-        return ty == vir::VIR_TYPE_F32;
+        return ty == vir::Type::F32;
     case vir::VIR_OPERAND_KIND_F64:
-        return ty == vir::VIR_TYPE_F64;
+        return ty == vir::Type::F64;
     case vir::VIR_OPERAND_KIND_F:
-        return ty == vir::VIR_TYPE_F32 || ty == vir::VIR_TYPE_F64;
+        return ty == vir::Type::F32 || ty == vir::Type::F64;
     case vir::VIR_OPERAND_KIND_ANY:
         return vir::verify_type_is_value(ty);
     case vir::VIR_OPERAND_KIND_X:
-        return ty == vir::VIR_TYPE_I32 || ty == vir::VIR_TYPE_I64 ||
-               ty == vir::VIR_TYPE_PTR;
+        return ty == vir::Type::I32 || ty == vir::Type::I64 ||
+               ty == vir::Type::Ptr;
     case vir::VIR_OPERAND_KIND_FP:
-        return ty == vir::VIR_TYPE_F32 || ty == vir::VIR_TYPE_F64;
+        return ty == vir::Type::F32 || ty == vir::Type::F64;
     case vir::VIR_OPERAND_KIND_VI:
         return vir::type_is_vector(rty) && ty == vir::type_vector_integer(rty);
     case vir::VIR_OPERAND_KIND_VF:
@@ -124,14 +120,14 @@ static bool verify_operand_type_is_ok(uint32_t k, uint32_t ty, uint32_t rty)
     case vir::VIR_OPERAND_KIND_ELEM:
         return vir::type_is_vector(rty) && ty == vir::type_element(rty);
     case vir::VIR_OPERAND_KIND_MULTI:
-        return ty == vir::VIR_TYPE_MULTI;
+        return ty == vir::Type::Multi;
     case vir::VIR_OPERAND_KIND_BITC:
         if (vir::type_is_vector(rty)) /* (any vector's 128 bits as another) */
             return vir::type_is_vector(ty);
-        return (rty == vir::VIR_TYPE_I32 && ty == vir::VIR_TYPE_F32) ||
-               (rty == vir::VIR_TYPE_F32 && ty == vir::VIR_TYPE_I32) ||
-               (rty == vir::VIR_TYPE_I64 && ty == vir::VIR_TYPE_F64) ||
-               (rty == vir::VIR_TYPE_F64 && ty == vir::VIR_TYPE_I64);
+        return (rty == vir::Type::I32 && ty == vir::Type::F32) ||
+               (rty == vir::Type::F32 && ty == vir::Type::I32) ||
+               (rty == vir::Type::I64 && ty == vir::Type::F64) ||
+               (rty == vir::Type::F64 && ty == vir::Type::I64);
     }
     return false;
 }
@@ -183,26 +179,29 @@ static const char *verify_signature_check(const vir::Function *f, uint32_t off)
 }
 
 /* the value type of a piece of a class; integer: what an integer one is */
-static uint8_t verify_class_type(uint32_t cl, uint8_t integer)
+/* a word a group wants in a full integer register: i64 or ptr (not a type) */
+constexpr vir::Type verify_full_register = static_cast<vir::Type>(0xfe);
+
+static vir::Type verify_class_type(uint32_t cl, vir::Type integer)
 {
     switch (cl) {
     case vir::VIR_CLASS_F32:
-        return vir::VIR_TYPE_F32;
+        return vir::Type::F32;
     case vir::VIR_CLASS_F64:
-        return vir::VIR_TYPE_F64;
+        return vir::Type::F64;
     case vir::VIR_CLASS_V128:
-        return vir::VIR_TYPE_I64X2;
+        return vir::Type::I64x2;
     case vir::VIR_CLASS_V256:
-        return vir::VIR_TYPE_I64X4;
+        return vir::Type::I64x4;
     case vir::VIR_CLASS_V512:
-        return vir::VIR_TYPE_I64X8;
+        return vir::Type::I64x8;
     default:
         return integer;
     }
 }
 
 /* the value types a group's words must have, in order: appends to ty[]; returns the count */
-static uint32_t verify_group_types(uint32_t w0, uint8_t *ty, bool sret_first)
+static uint32_t verify_group_types(uint32_t w0, vir::Type *ty, bool sret_first)
 {
     uint32_t n = 0;
 
@@ -210,24 +209,39 @@ static uint32_t verify_group_types(uint32_t w0, uint8_t *ty, bool sret_first)
     case vir::VIR_GROUP_REG:
         for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(w0); i++)
             ty[n++] =
-                verify_class_type(VIR_GROUP_CLASS(w0, i), /*integer=*/0xfe);
+                verify_class_type(VIR_GROUP_CLASS(w0, i), verify_full_register);
         break;
     case vir::VIR_GROUP_MEM:
-        ty[n++] = vir::VIR_TYPE_PTR;
+        ty[n++] = vir::Type::Ptr;
         break;
     case vir::VIR_GROUP_SRET:
         if (sret_first)
-            ty[n++] = vir::VIR_TYPE_PTR;
+            ty[n++] = vir::Type::Ptr;
         break;
     }
     return n;
 }
 
-/* 0xfe: a full register, i64 or ptr */
-static bool verify_word_type_is_ok(uint32_t want, uint32_t have)
+/* does a value of type ty fit a piece of class cl? */
+static bool verify_piece_type_is_ok(uint32_t cl, vir::Type ty)
 {
-    if (want == 0xfe) {
-        return have == vir::VIR_TYPE_I64 || have == vir::VIR_TYPE_PTR;
+    if (cl == vir::VIR_CLASS_INT)
+        return ty == vir::Type::I64 || ty == vir::Type::Ptr;
+    return ty == verify_class_type(cl, vir::Type::Void);
+}
+
+/* verify_full_register: i64 or ptr */
+static const char *verify_want_name(vir::Type want)
+{
+    if (want == verify_full_register)
+        return "i64 or ptr";
+    return vir::verify_type_name(want);
+}
+
+static bool verify_word_type_is_ok(vir::Type want, vir::Type have)
+{
+    if (want == verify_full_register) {
+        return have == vir::Type::I64 || have == vir::Type::Ptr;
     } else {
         return want == have;
     }
@@ -437,8 +451,10 @@ static bool verify_lists_in_range_check(vir::VerifyState *v, uint32_t b,
         break;
     }
     case vir::VIR_OP_SWITCH: {
-        uint32_t ty = in->a < f->insn_count ? f->insns[in->a].type : 0,
-                 st = vir::switch_stride(ty);
+        vir::Type ty = vir::Type::Void;
+        if (in->a < f->insn_count)
+            ty = f->insns[in->a].type;
+        uint32_t st = vir::switch_stride(ty);
 
         vir_alloc_check_failure_add =
             in->c == 0 || in->c >= ne ||
@@ -494,7 +510,8 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     vir::Function *f = v->function;
     vir::Insn *in = &f->insns[idx];
     const vir::OpcodeInfo *oi = &vir::opcode_table[in->op];
-    uint32_t op = in->op, opty[3] = {0, 0, 0};
+    uint32_t op = in->op;
+    vir::Type opty[3] = {vir::Type::Void, vir::Type::Void, vir::Type::Void};
 
     /* T1 */
     if (op >= vir::VIR_OP_TARGET_FIRST) {
@@ -506,7 +523,8 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         vir::verify_fail(v, "T1", b, i, "%u is not an opcode", op);
         return;
     }
-    if (in->type >= vir::VIR_TYPE_COUNT || !(oi->type_mask >> in->type & 1)) {
+    if (!vir::type_is_valid(in->type) ||
+        !(oi->type_mask & vir::type_bit(in->type))) {
         vir::verify_fail(v, "T1", b, i, "%s cannot have result type %s",
                          oi->name, vir::verify_type_name(in->type));
         return;
@@ -531,7 +549,7 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             continue;
         if (val == 0 || val >= f->insn_count ||
             (!vir::verify_type_is_value(f->insns[val].type) &&
-             f->insns[val].type != vir::VIR_TYPE_MULTI)) {
+             f->insns[val].type != vir::Type::Multi)) {
             vir::verify_fail(v, "T2", b, i, "%s: operand %c is not a value",
                              oi->name, static_cast<int>('a' + k));
             return;
@@ -570,15 +588,13 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             }
     }
     if ((op == vir::VIR_OP_VINSERT &&
-         in->c >=
-             (in->type == vir::VIR_TYPE_I32X4 || in->type == vir::VIR_TYPE_F32X4
-                  ? 4u
-                  : 2u)) ||
+         in->c >= (in->type == vir::Type::I32x4 || in->type == vir::Type::F32x4
+                       ? 4u
+                       : 2u)) ||
         (op == vir::VIR_OP_VEXTRACT &&
-         in->b >=
-             (in->type == vir::VIR_TYPE_I32 || in->type == vir::VIR_TYPE_F32
-                  ? 4u
-                  : 2u))) {
+         in->b >= (in->type == vir::Type::I32 || in->type == vir::Type::F32
+                       ? 4u
+                       : 2u))) {
         vir::verify_fail(v, "T2", b, i, "%s: lane index out of range",
                          oi->name);
         return;
@@ -604,10 +620,10 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     }
     if (op == vir::VIR_OP_ICMP &&
         ((in->flags & 15) > 9 ||
-         (opty[0] == vir::VIR_TYPE_PTR && (in->flags & 15) >= 2 &&
+         (opty[0] == vir::Type::Ptr && (in->flags & 15) >= 2 &&
           (in->flags & 15) <= 5))) {
         const char *selected;
-        if (opty[0] == vir::VIR_TYPE_PTR) {
+        if (opty[0] == vir::Type::Ptr) {
             selected = " on ptr";
         } else {
             selected = "";
@@ -625,7 +641,8 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     }
     /* T4: widths */
     {
-        uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags), vt = 0;
+        uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        vir::Type vt = vir::Type::Void;
         bool vir_alloc_checker = false;
 
         if (op == vir::VIR_OP_LOAD || op == vir::VIR_OP_ALOAD ||
@@ -639,10 +656,10 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         if (vir_alloc_checker) {
             uint32_t sz = vir::type_size(
                 vir::type_element(vt)); /* (a vector's width is its lanes') */
-            if (vt == vir::VIR_TYPE_I16X8)
+            if (vt == vir::Type::I16x8)
                 sz = 2;
-            bool fp = vt == vir::VIR_TYPE_F32 || vt == vir::VIR_TYPE_F64 ||
-                      vt == vir::VIR_TYPE_PTR || vir::type_is_vector(vt);
+            bool fp = vt == vir::Type::F32 || vt == vir::Type::F64 ||
+                      vt == vir::Type::Ptr || vir::type_is_vector(vt);
 
             if ((fp && w != sz) || (!fp && w > sz)) {
                 vir::verify_fail(v, "T4", b, i, "%s: width %u does not fit %s",
@@ -650,8 +667,8 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                 return;
             }
             if (op == vir::VIR_OP_LOAD && (in->flags & vir::VIR_INSN_FLAG_MS) &&
-                (vt == vir::VIR_TYPE_F32 || vt == vir::VIR_TYPE_F64 ||
-                 vt == vir::VIR_TYPE_PTR || vir::type_is_vector(vt))) {
+                (vt == vir::Type::F32 || vt == vir::Type::F64 ||
+                 vt == vir::Type::Ptr || vir::type_is_vector(vt))) {
                 vir::verify_fail(v, "T4", b, i, "load: sign extension of %s",
                                  vir::verify_type_name(vt));
                 return;
@@ -670,12 +687,12 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     if (op == vir::VIR_OP_PROJ) {
         const vir::Insn *pr = &f->insns[in->a];
         uint32_t n = 0;
-        uint8_t pt[8];
+        vir::Type pt[8];
 
         if (pr->op == vir::VIR_OP_LANDINGPAD) {
             /* the exception's address, then the selector (8.8) */
-            static const uint8_t lpad_types[2] = {vir::VIR_TYPE_PTR,
-                                                  vir::VIR_TYPE_I32};
+            static const vir::Type lpad_types[2] = {vir::Type::Ptr,
+                                                    vir::Type::I32};
 
             if (in->b >= 2) {
                 vir::verify_fail(v, "T6", b, i,
@@ -707,9 +724,7 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             }
             if (!vir::verify_word_type_is_ok(pt[in->b], in->type)) {
                 vir::verify_fail(v, "T6", b, i, "proj: the piece is %s, not %s",
-                                 pt[in->b] == 0xfe
-                                     ? "i64 or ptr"
-                                     : vir::verify_type_name(pt[in->b]),
+                                 vir::verify_want_name(pt[in->b]),
                                  vir::verify_type_name(in->type));
                 return;
             }
@@ -775,9 +790,9 @@ static void verify_asm_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                          in->a, regout, a->input_count + memout, no, ni);
         return;
     }
-    if (no == 0   ? in->type != vir::VIR_TYPE_VOID
+    if (no == 0   ? in->type != vir::Type::Void
         : no == 1 ? !vir::verify_type_is_value(in->type)
-                  : in->type != vir::VIR_TYPE_MULTI) {
+                  : in->type != vir::Type::Multi) {
         vir::verify_fail(v, "A4", b, i,
                          "asm with %u outputs has result type %s", no,
                          vir::verify_type_name(in->type));
@@ -801,7 +816,7 @@ static void verify_asm_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             return;
         }
         if (vir::verify_asm_constraint_is_memory(c) && val < f->insn_count &&
-            f->insns[val].type != vir::VIR_TYPE_PTR) {
+            f->insns[val].type != vir::Type::Ptr) {
             vir::verify_fail(
                 v, "A4", b, i,
                 "memory operand %u has a value of type %s, not ptr", d,
@@ -821,17 +836,15 @@ static void verify_asm_check(vir::VerifyState *v, uint32_t b, uint32_t i,
 }
 
 /* does a call result of type ty fit the result group w0? */
-static bool verify_result_type_is_ok(uint32_t w0, uint32_t ty)
+static bool verify_result_type_is_ok(uint32_t w0, vir::Type ty)
 {
     uint32_t k = VIR_GROUP_KIND(w0), np = VIR_GROUP_PIECE_COUNT(w0);
 
     if (k == vir::VIR_GROUP_REG && np == 1)
-        return VIR_GROUP_CLASS(w0, 0) == vir::VIR_CLASS_INT
-                   ? ty == vir::VIR_TYPE_I64 || ty == vir::VIR_TYPE_PTR
-                   : ty == verify_class_type(VIR_GROUP_CLASS(w0, 0), 0);
+        return verify_piece_type_is_ok(VIR_GROUP_CLASS(w0, 0), ty);
     if (k == vir::VIR_GROUP_REG && np) /* (none: an empty record, void) */
-        return ty == vir::VIR_TYPE_MULTI;
-    return ty == vir::VIR_TYPE_VOID;
+        return ty == vir::Type::Multi;
+    return ty == vir::Type::Void;
 }
 
 static void verify_call_check(vir::VerifyState *v, uint32_t b, uint32_t i,
@@ -840,7 +853,7 @@ static void verify_call_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     vir::Function *f = v->function;
     const char *e = vir::verify_signature_check(f, in->b);
     uint32_t off = in->b, ng, n, expect = 0;
-    uint8_t want[1024];
+    vir::Type want[1024];
 
     if (e) {
         vir::verify_fail(v, "A1", b, i, "call: %s", e);
@@ -856,9 +869,9 @@ static void verify_call_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         return;
     }
     if (VIR_GROUP_KIND(f->extra[off + 1]) == vir::VIR_GROUP_SRET)
-        want[expect++] = vir::VIR_TYPE_PTR;
+        want[expect++] = vir::Type::Ptr;
     for (uint32_t g = 0; g < ng; g++) {
-        uint8_t pt[8];
+        vir::Type pt[8];
         uint32_t m =
             vir::verify_group_types(f->extra[off + 3 + 2 * g], pt, false);
 
@@ -885,8 +898,7 @@ static void verify_call_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                 v, "A1", b, i,
                 "call: argument %u has type %s, the signature wants %s", k,
                 vir::verify_type_name(f->insns[val].type),
-                want[k] == 0xfe ? "i64 or ptr"
-                                : vir::verify_type_name(want[k]));
+                vir::verify_want_name(want[k]));
             return;
         }
     }
@@ -897,7 +909,7 @@ static void verify_return_check(vir::VerifyState *v, uint32_t b, uint32_t i,
 {
     vir::Function *f = v->function;
     uint32_t n = f->extra[in->c], m;
-    uint8_t pt[8];
+    vir::Type pt[8];
 
     if (vir::verify_signature_check(f, f->signature)) {
         vir::verify_fail(v, "A2", b, i, "ret: the function's signature is bad");
@@ -914,10 +926,10 @@ static void verify_return_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         uint32_t val = f->extra[in->c + 1 + k];
 
         if (!vir::verify_word_type_is_ok(pt[k], f->insns[val].type)) {
-            vir::verify_fail(
-                v, "A2", b, i, "ret: value %u has type %s, the result wants %s",
-                k, vir::verify_type_name(f->insns[val].type),
-                pt[k] == 0xfe ? "i64 or ptr" : vir::verify_type_name(pt[k]));
+            vir::verify_fail(v, "A2", b, i,
+                             "ret: value %u has type %s, the result wants %s",
+                             k, vir::verify_type_name(f->insns[val].type),
+                             vir::verify_want_name(pt[k]));
             return;
         }
     }
@@ -1157,8 +1169,8 @@ static void verify_graph_check(vir::VerifyState *v)
                 const vir::Block *t = &f->blocks[x.a];
 
                 for (uint32_t j = 0; j < t->parameter_count; j++) {
-                    uint32_t val = f->extra[x.c + j],
-                             want = f->insns[t->first + j].type;
+                    uint32_t val = f->extra[x.c + j];
+                    vir::Type want = f->insns[t->first + j].type;
 
                     if (f->insns[val].type != want) {
                         vir::verify_fail(
@@ -1274,8 +1286,7 @@ static void verify_misc_check(vir::VerifyState *v)
             for (uint32_t i = 0; i < f->blocks[b].insn_count; i++) {
                 const vir::Insn *x = &f->insns[f->blocks[b].first + i];
 
-                if (x->type == vir::VIR_TYPE_F32 ||
-                    x->type == vir::VIR_TYPE_F64) {
+                if (x->type == vir::Type::F32 || x->type == vir::Type::F64) {
                     vir::verify_fail(v, "F1", b, i,
                                      "%s has type %s in a nofp function",
                                      vir::verify_opcode_name(x),
@@ -1404,7 +1415,8 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
         vir::verify_fail(&v, "S1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
                          "the version is %u, not 1", f->version);
     if (!f->insn_count || f->insns[0].op != vir::VIR_OP_NOP ||
-        f->insns[0].type || f->insns[0].a || f->insns[0].b || f->insns[0].c) {
+        f->insns[0].type != vir::Type::Void || f->insns[0].a || f->insns[0].b ||
+        f->insns[0].c) {
         vir::verify_fail(&v, "S1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
                          "index 0 is not a nop");
         return v.error_count;
@@ -1444,36 +1456,36 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
             why = "flags are set";
         switch (c->op) {
         case vir::VIR_OP_ICONST:
-            if (c->type != vir::VIR_TYPE_I32 && c->type != vir::VIR_TYPE_I64 &&
-                c->type != vir::VIR_TYPE_PTR)
+            if (c->type != vir::Type::I32 && c->type != vir::Type::I64 &&
+                c->type != vir::Type::Ptr)
                 why = "iconst has type i32, i64 or ptr";
-            else if (c->type == vir::VIR_TYPE_I32 && c->c)
+            else if (c->type == vir::Type::I32 && c->c)
                 why = "an i32 iconst has c 0";
             else if (c->a)
                 why = "iconst has a 0";
             break;
         case vir::VIR_OP_FCONST:
-            if (c->type != vir::VIR_TYPE_F32 && c->type != vir::VIR_TYPE_F64)
+            if (c->type != vir::Type::F32 && c->type != vir::Type::F64)
                 why = "fconst has type f32 or f64";
-            else if (c->type == vir::VIR_TYPE_F32 && c->c)
+            else if (c->type == vir::Type::F32 && c->c)
                 why = "an f32 fconst has c 0";
             else if (c->a)
                 why = "fconst has a 0";
             break;
         case vir::VIR_OP_SYMADDR:
-            if (c->type != vir::VIR_TYPE_PTR)
+            if (c->type != vir::Type::Ptr)
                 why = "symaddr has type ptr";
             else if (u && c->a >= u->symbol_count)
                 why = "the symbol does not exist";
             break;
         case vir::VIR_OP_SLOTADDR:
-            if (c->type != vir::VIR_TYPE_PTR)
+            if (c->type != vir::Type::Ptr)
                 why = "slotaddr has type ptr";
             else if (c->a >= f->slot_count)
                 why = "the slot does not exist";
             break;
         case vir::VIR_OP_LABELADDR:
-            if (c->type != vir::VIR_TYPE_PTR)
+            if (c->type != vir::Type::Ptr)
                 why = "labeladdr has type ptr";
             else if (c->a >= f->block_count)
                 why = "the block does not exist";
@@ -1599,7 +1611,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                 if (x->a == VIR_GROUP_RESULT) {
                     w0 = f->extra[f->signature + 1];
                     ok = VIR_GROUP_KIND(w0) == vir::VIR_GROUP_SRET &&
-                         x->b == 0 && x->type == vir::VIR_TYPE_PTR;
+                         x->b == 0 && x->type == vir::Type::Ptr;
                     if (!ok)
                         vir::verify_fail(
                             &v, "S5", b, i,
@@ -1621,10 +1633,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                         } else {
                             cl = 0;
                         }
-                        ok = cl && (cl == vir::VIR_CLASS_INT
-                                        ? x->type == vir::VIR_TYPE_I64 ||
-                                              x->type == vir::VIR_TYPE_PTR
-                                        : x->type == verify_class_type(cl, 0));
+                        ok = cl && verify_piece_type_is_ok(cl, x->type);
                         if (!ok)
                             vir::verify_fail(&v, "S5", b, i,
                                              "piece %u of group %u does not "
@@ -1632,7 +1641,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                                              x->b, x->a,
                                              vir::verify_type_name(x->type));
                     } else if (VIR_GROUP_KIND(w0) == vir::VIR_GROUP_MEM) {
-                        ok = x->b == 0 && x->type == vir::VIR_TYPE_PTR;
+                        ok = x->b == 0 && x->type == vir::Type::Ptr;
                         if (!ok)
                             vir::verify_fail(
                                 &v, "S5", b, i,

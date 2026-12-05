@@ -85,10 +85,11 @@ VPRIV void constant_table_reset(vir::Context *c)
     c->ncon = 0;
 }
 
-static inline uint32_t constant_hash(uint32_t op, uint32_t ty, uint32_t a,
+static inline uint32_t constant_hash(uint32_t op, vir::Type ty, uint32_t a,
                                      uint32_t b, uint32_t c)
 {
-    uint64_t h = (static_cast<uint64_t>(op) << 8 | ty) * 0x9e3779b97f4a7c15ull;
+    uint64_t h = (static_cast<uint64_t>(op) << 8 | std::to_underlying(ty)) *
+                 0x9e3779b97f4a7c15ull;
 
     h = (h ^ a) * 0xff51afd7ed558ccdull;
     h = (h ^ b) * 0xc4ceb9fe1a85ec53ull;
@@ -98,7 +99,7 @@ static inline uint32_t constant_hash(uint32_t op, uint32_t ty, uint32_t a,
 }
 
 static inline bool constant_matches(const vir::Insn *x, uint32_t op,
-                                    uint32_t ty, uint32_t a, uint32_t b,
+                                    vir::Type ty, uint32_t a, uint32_t b,
                                     uint32_t c)
 {
     return x->op == op && x->type == ty && x->a == a && x->b == b && x->c == c;
@@ -106,7 +107,7 @@ static inline bool constant_matches(const vir::Insn *x, uint32_t op,
 
 /* the entry for a key: its value, or 0 and *slot at the empty entry where it goes */
 VPRIV uint32_t constant_find(vir::Context *x, const vir::Function *f,
-                             uint32_t op, uint32_t ty, uint32_t a, uint32_t b,
+                             uint32_t op, vir::Type ty, uint32_t a, uint32_t b,
                              uint32_t c, uint32_t *slot)
 {
     uint32_t m = (static_cast<uint32_t>(1) << VIR_CONSTANT_TABLE_BITS) - 1,
@@ -178,7 +179,7 @@ static inline bool block_is_open(const vir::Function *f)
     return f->block_count != 0;
 }
 
-static uint32_t insn_push(vir::Function *f, uint32_t op, uint32_t ty,
+static uint32_t insn_push(vir::Function *f, uint32_t op, vir::Type ty,
                           uint32_t fl, uint32_t a, uint32_t b, uint32_t c)
 {
     vir::Context *x = vir::context_get();
@@ -190,7 +191,7 @@ static uint32_t insn_push(vir::Function *f, uint32_t op, uint32_t ty,
     }
     p = &f->insns[f->insn_count];
     p->op = static_cast<uint8_t>(op);
-    p->type = static_cast<uint8_t>(ty);
+    p->type = ty;
     p->flags = static_cast<uint16_t>(fl);
     p->a = a;
     p->b = b;
@@ -201,13 +202,13 @@ static uint32_t insn_push(vir::Function *f, uint32_t op, uint32_t ty,
     return f->insn_count++;
 }
 
-uint32_t constant_raw_add(vir::Function *f, uint32_t op, uint32_t ty,
+uint32_t constant_raw_add(vir::Function *f, uint32_t op, vir::Type ty,
                           uint32_t a, uint32_t b, uint32_t c)
 {
     return vir::insn_push(f, op, ty, 0, a, b, c);
 }
 
-uint32_t constant_add(vir::Function *f, uint32_t op, uint32_t ty, uint32_t a,
+uint32_t constant_add(vir::Function *f, uint32_t op, vir::Type ty, uint32_t a,
                       uint32_t b, uint32_t c)
 {
     vir::Context *x = vir::context_get();
@@ -246,7 +247,7 @@ uint32_t block_add(vir::Function *f, uint16_t fl)
     return f->block_count++;
 }
 
-uint32_t insn_add(vir::Function *f, uint32_t op, uint32_t ty, uint32_t fl,
+uint32_t insn_add(vir::Function *f, uint32_t op, vir::Type ty, uint32_t fl,
                   uint32_t a, uint32_t b, uint32_t c)
 {
     vir::Block *k;
@@ -392,12 +393,14 @@ void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
             }
         }
     } else if (op == vir::VIR_OP_SWITCH && in->c < ne) {
-        uint32_t n = f->extra[in->c],
-                 ty = in->a < f->insn_count ? f->insns[in->a].type : 0;
+        uint32_t n = f->extra[in->c];
+        vir::Type ty = vir::Type::Void;
+        if (in->a < f->insn_count)
+            ty = f->insns[in->a].type;
         uint32_t st;
-        if (ty == vir::VIR_TYPE_I32) {
+        if (ty == vir::Type::I32) {
             st = 3;
-        } else if (ty == vir::VIR_TYPE_I64) {
+        } else if (ty == vir::Type::I64) {
             st = 5;
         } else {
             st = 0;

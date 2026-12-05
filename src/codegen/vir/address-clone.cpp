@@ -77,8 +77,8 @@ VPRIV bool virbuild_addresses_clone(codegen_context *e)
                 k != static_cast<int32_t>(k))
                 continue;
             clone = virbuild_preir_insn_add(
-                e, vir::VIR_OP_PTRADD, vir::VIR_TYPE_PTR,
-                V->insns[p].insn.flags, base, off, 0, b);
+                e, vir::VIR_OP_PTRADD, vir::Type::Ptr, V->insns[p].insn.flags,
+                base, off, 0, b);
             V->insns[clone].next = q;
             if (prev)
                 V->insns[prev].next = clone;

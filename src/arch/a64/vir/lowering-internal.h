@@ -126,7 +126,7 @@ static inline int64_t a64_vir_constant_bits(const vir::Insn *k)
 /* an integer constant's value as the operation's width sees it */
 static inline int64_t a64_vir_constant_integer(const vir::Insn *k)
 {
-    if (k->type == vir::VIR_TYPE_I32) {
+    if (k->type == vir::Type::I32) {
         return static_cast<int64_t>(static_cast<int32_t>(k->b));
     } else {
         return a64_vir_constant_bits(k);
@@ -136,7 +136,7 @@ static inline int64_t a64_vir_constant_integer(const vir::Insn *k)
 /* ... as the bits of a logical immediate (i32: the low 32) */
 static inline uint64_t a64_vir_constant_logical_immediate(const vir::Insn *k)
 {
-    if (k->type == vir::VIR_TYPE_I32) {
+    if (k->type == vir::Type::I32) {
         return static_cast<uint64_t>(k->b);
     } else {
         return static_cast<uint64_t>(a64_vir_constant_bits(k));
@@ -147,7 +147,7 @@ static inline int a64_vir_constant_log2(
     const vir::Insn *k) /* log2 of a positive power of two, else -1 */
 {
     uint64_t v;
-    if (k->type == vir::VIR_TYPE_I32) {
+    if (k->type == vir::Type::I32) {
         v = static_cast<uint64_t>(k->b);
     } else {
         v = static_cast<uint64_t>(a64_vir_constant_bits(k));
@@ -165,13 +165,13 @@ static inline int a64_vir_constant_log2(
 static inline bool a64_vir_constant_is_multiplier(const vir::Insn *k)
 {
     int w;
-    if (k->type == vir::VIR_TYPE_I32) {
+    if (k->type == vir::Type::I32) {
         w = 32;
     } else {
         w = 64;
     }
     uint64_t m = w == 64 ? ~0ull : 0xffffffffull,
-             c = (k->type == vir::VIR_TYPE_I32
+             c = (k->type == vir::Type::I32
                       ? static_cast<uint64_t>(k->b)
                       : static_cast<uint64_t>(a64_vir_constant_bits(k))) &
                  m;
@@ -211,20 +211,20 @@ static inline bool a64_vir_value_is_memory_address(
 
 static inline int a64_vir_value_is_64_bit(const vir::Function *f, uint32_t v)
 {
-    return f->insns[v].type != vir::VIR_TYPE_I32;
+    return f->insns[v].type != vir::Type::I32;
 } /* 64-bit */
 
 /* a load or store of a vector: 16 bytes through a base register, no folded address */
 static inline bool a64_vir_access_is_vector(const vir::Function *f,
                                             const vir::Insn *m)
 {
-    uint32_t selected;
+    vir::Type selected;
     if (m->op == vir::VIR_OP_LOAD) {
         selected = m->type;
     } else if (m->op == vir::VIR_OP_STORE) {
         selected = f->insns[m->b].type;
     } else {
-        selected = vir::VIR_TYPE_VOID;
+        selected = vir::Type::Void;
     }
     return vir::type_is_vector(selected);
 }

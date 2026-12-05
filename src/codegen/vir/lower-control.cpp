@@ -8,19 +8,19 @@
 VPRIV int virbuild_atomic(codegen_context *e, int op, int size, int rp, int rv,
                           int rexp)
 {
-    uint32_t ty = virbuild_integer_type(size),
-             fl = virbuild_memory_flags_make(size, static_cast<uint32_t>(size),
+    vir::Type ty = virbuild_integer_type(size);
+    uint32_t fl = virbuild_memory_flags_make(size, static_cast<uint32_t>(size),
                                              false),
              p, v = 0;
     int r;
 
     if (op == WALK_ATOMIC_FENCE) {
-        virbuild_insn_append(e, vir::VIR_OP_AFENCE, vir::VIR_TYPE_VOID, 0, 0, 0,
+        virbuild_insn_append(e, vir::VIR_OP_AFENCE, vir::Type::Void, 0, 0, 0,
                              0);
         virbuild_store_table_clear(e, true);
         return -1;
     }
-    p = virbuild_register_read(e, rp, vir::VIR_TYPE_PTR);
+    p = virbuild_register_read(e, rp, vir::Type::Ptr);
     if (op != WALK_ATOMIC_LOAD)
         v = virbuild_register_read(e, rv, ty);
     virbuild_store_table_clear(e, true);
@@ -29,8 +29,8 @@ VPRIV int virbuild_atomic(codegen_context *e, int op, int size, int rp, int rv,
         v = virbuild_insn_append(e, vir::VIR_OP_ALOAD, ty, fl, p, 0, 0);
         break;
     case WALK_ATOMIC_STORE:
-        virbuild_insn_append(e, vir::VIR_OP_ASTORE, vir::VIR_TYPE_VOID, fl, p,
-                             v, 0);
+        virbuild_insn_append(e, vir::VIR_OP_ASTORE, vir::Type::Void, fl, p, v,
+                             0);
         return -1;
     case WALK_ATOMIC_EXCHANGE:
         v = virbuild_insn_append(e, vir::VIR_OP_AXCHG, ty, fl, p, v, 0);
@@ -61,8 +61,8 @@ VPRIV int virbuild_tlsaddr(codegen_context *e, uint32_t ref, int model)
 
         virbuild_register_write(
             e, r,
-            virbuild_insn_append(e, vir::VIR_OP_TLSADDR, vir::VIR_TYPE_PTR, 0,
-                                 ref, static_cast<uint32_t>(model), 0));
+            virbuild_insn_append(e, vir::VIR_OP_TLSADDR, vir::Type::Ptr, 0, ref,
+                                 static_cast<uint32_t>(model), 0));
         return r;
     }
     /* Windows has one model (_tls_index and the TEB's array), as the direct
@@ -90,29 +90,29 @@ VPRIV int virbuild_tlsaddr(codegen_context *e, uint32_t ref, int model)
         uint32_t none = 0;
         uint32_t operands = virbuild_extra_append(e, &none, 1);
         uint32_t fn = virbuild_constant_make(
-            e, vir::VIR_OP_SYMADDR, vir::VIR_TYPE_PTR,
+            e, vir::VIR_OP_SYMADDR, vir::Type::Ptr,
             CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_TLS_GD,
                                    CODEGEN_REFERENCE_INDEX(ref)),
             0, 0);
         uint32_t call = virbuild_insn_append(
-            e, vir::VIR_OP_CALL, vir::VIR_TYPE_I64, 0, fn, sig, operands);
+            e, vir::VIR_OP_CALL, vir::Type::I64, 0, fn, sig, operands);
         virbuild_store_table_clear(e, true);
-        addr = virbuild_value_convert(e, call, vir::VIR_TYPE_PTR);
+        addr = virbuild_value_convert(e, call, vir::Type::Ptr);
     } else if (model == 1) {
         uint32_t base = virbuild_constant_make(
-            e, vir::VIR_OP_SYMADDR, vir::VIR_TYPE_PTR,
+            e, vir::VIR_OP_SYMADDR, vir::Type::Ptr,
             CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_TLS_BASE, 0), 0, 0);
         uint32_t offset = virbuild_constant_make(
-            e, vir::VIR_OP_SYMADDR, vir::VIR_TYPE_PTR,
+            e, vir::VIR_OP_SYMADDR, vir::Type::Ptr,
             CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_TLS_OFFSET,
                                    CODEGEN_REFERENCE_INDEX(ref)),
             0, 0);
         addr = virbuild_insn_append(
-            e, vir::VIR_OP_PTRADD, vir::VIR_TYPE_PTR, 0, base,
-            virbuild_value_convert(e, offset, vir::VIR_TYPE_I64), 0);
+            e, vir::VIR_OP_PTRADD, vir::Type::Ptr, 0, base,
+            virbuild_value_convert(e, offset, vir::Type::I64), 0);
     } else {
         addr = virbuild_constant_make(
-            e, vir::VIR_OP_SYMADDR, vir::VIR_TYPE_PTR,
+            e, vir::VIR_OP_SYMADDR, vir::Type::Ptr,
             CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_TLS_LE,
                                    CODEGEN_REFERENCE_INDEX(ref)),
             0, 0);
@@ -132,14 +132,14 @@ VPRIV codegen_value virbuild_frame(codegen_context *e, bool ret, uint32_t level)
     }
 
     virbuild_register_write(
-        e, r, virbuild_insn_append(e, op, vir::VIR_TYPE_PTR, 0, level, 0, 0));
+        e, r, virbuild_insn_append(e, op, vir::Type::Ptr, 0, level, 0, 0));
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)r);
 }
 /* alloca, VLAs and their scopes: the stack pointer as VIR's alloca, stacksave and stackrestore */
 VPRIV codegen_value virbuild_alloca(codegen_context *e, codegen_value n)
 {
-    uint32_t size = virbuild_walker_value_get(e, &n, vir::VIR_TYPE_I64);
+    uint32_t size = virbuild_walker_value_get(e, &n, vir::Type::I64);
     int r;
 
     if (n.kind == CODEGEN_VALUE_REGISTER)
@@ -147,7 +147,7 @@ VPRIV codegen_value virbuild_alloca(codegen_context *e, codegen_value n)
     r = virbuild_treg(e);
     virbuild_register_write(e, r,
                             virbuild_insn_append(e, vir::VIR_OP_ALLOCA,
-                                                 vir::VIR_TYPE_PTR, 0, size, 0,
+                                                 vir::Type::Ptr, 0, size, 0,
                                                  0));
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)r);
@@ -158,20 +158,19 @@ VPRIV int virbuild_spget(codegen_context *e)
 
     virbuild_register_write(e, r,
                             virbuild_insn_append(e, vir::VIR_OP_STACKSAVE,
-                                                 vir::VIR_TYPE_PTR, 0, 0, 0,
-                                                 0));
+                                                 vir::Type::Ptr, 0, 0, 0, 0));
     return r;
 }
 VPRIV void virbuild_spset(codegen_context *e, int r)
 {
-    virbuild_insn_append(e, vir::VIR_OP_STACKRESTORE, vir::VIR_TYPE_VOID, 0,
-                         virbuild_register_read(e, r, vir::VIR_TYPE_PTR), 0, 0);
+    virbuild_insn_append(e, vir::VIR_OP_STACKRESTORE, vir::Type::Void, 0,
+                         virbuild_register_read(e, r, vir::Type::Ptr), 0, 0);
     virbuild_tfree(e, r);
 }
 /* __builtin_setjmp, __builtin_longjmp: setjmp and longjmp */
 VPRIV codegen_value virbuild_setjmp(codegen_context *e, int rbuf)
 {
-    uint32_t p = virbuild_register_read(e, rbuf, vir::VIR_TYPE_PTR);
+    uint32_t p = virbuild_register_read(e, rbuf, vir::Type::Ptr);
     int r;
 
     virbuild_tfree(e, rbuf);
@@ -179,14 +178,13 @@ VPRIV codegen_value virbuild_setjmp(codegen_context *e, int rbuf)
     r = virbuild_treg(e);
     virbuild_register_write(e, r,
                             virbuild_insn_append(e, vir::VIR_OP_SETJMP,
-                                                 vir::VIR_TYPE_I32, 0, p, 0,
-                                                 0));
+                                                 vir::Type::I32, 0, p, 0, 0));
     return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
                        .register_number = (uint8_t)r);
 }
 VPRIV void virbuild_longjmp(codegen_context *e, int rbuf)
 {
-    uint32_t p = virbuild_register_read(e, rbuf, vir::VIR_TYPE_PTR);
+    uint32_t p = virbuild_register_read(e, rbuf, vir::Type::Ptr);
 
     virbuild_tfree(e, rbuf);
     virbuild_block_terminate(e, vir::VIR_OP_LONGJMP, p, 0, 0, 0);
@@ -297,7 +295,7 @@ bool virbuild_asm_barrier(codegen_context *e, const ast_asm_statement *a)
     }
     if (kind == vir::BarrierKind::Compiler && !memory)
         return true;
-    virbuild_insn_append(e, vir::VIR_OP_BARRIER, vir::VIR_TYPE_VOID,
+    virbuild_insn_append(e, vir::VIR_OP_BARRIER, vir::Type::Void,
                          std::to_underlying(kind), 0, 0, 0);
     virbuild_store_table_clear(e, true);
     return true;
@@ -319,13 +317,13 @@ VPRIV void virbuild_asm(codegen_context *e, uint32_t n)
     codegen_lvalue dest = virbuild_walk_lvalue_emit(e, out);
     codegen_value acc = virbuild_walk_lvalue_reload(e, &dest, N(out)->ty);
     codegen_value word = virbuild_walk_value_emit(e, a->ops[1].expr);
-    uint32_t seed = virbuild_walker_value_get(e, &acc, vir::VIR_TYPE_I64);
-    uint32_t data = virbuild_walker_value_get(e, &word, vir::VIR_TYPE_I64);
+    uint32_t seed = virbuild_walker_value_get(e, &acc, vir::Type::I64);
+    uint32_t data = virbuild_walker_value_get(e, &word, vir::Type::I64);
     int r = virbuild_result_register_pick(e, &acc, &word);
     virbuild_register_write(e, r,
                             virbuild_insn_append(e, vir::VIR_OP_CRC32C64,
-                                                 vir::VIR_TYPE_I64, 3, seed,
-                                                 data, 0));
+                                                 vir::Type::I64, 3, seed, data,
+                                                 0));
     virbuild_walk_lvalue_store_register(e, &dest, N(out)->ty, r);
     virbuild_tfree(e, r);
     if (dest.kind == CODEGEN_LVALUE_REGISTER)
@@ -343,10 +341,10 @@ static uint32_t virbuild_va_field_load(codegen_context *e, int rap,
                         .offset = offset};
     int r = virbuild_treg(e);
     uint32_t v;
-    uint32_t ty = vir::VIR_TYPE_I32;
+    vir::Type ty = vir::Type::I32;
 
     if (size == 8)
-        ty = vir::VIR_TYPE_PTR;
+        ty = vir::Type::Ptr;
     virbuild_load(e, r, &l, size, true);
     v = virbuild_register_read(e, r, ty);
     virbuild_tfree(e, r);
@@ -368,19 +366,21 @@ static void virbuild_va_field_store(codegen_context *e, int rap, int64_t offset,
 }
 
 /* v rounded up to a multiple of 16 (an i32 offset or a pointer) */
-static uint32_t virbuild_va_align16(codegen_context *e, uint32_t v, uint32_t ty)
+static uint32_t virbuild_va_align16(codegen_context *e, uint32_t v,
+                                    vir::Type ty)
 {
-    uint32_t it = ty, q = v;
+    vir::Type it = ty;
+    uint32_t q = v;
 
-    if (ty == vir::VIR_TYPE_PTR) {
-        it = vir::VIR_TYPE_I64;
+    if (ty == vir::Type::Ptr) {
+        it = vir::Type::I64;
         q = virbuild_insn_append(e, vir::VIR_OP_P2I, it, 0, v, 0, 0);
     }
     q = virbuild_insn_append(e, vir::VIR_OP_ADD, it, 0, q,
                              virbuild_constant_integer(e, it, 15), 0);
     q = virbuild_insn_append(e, vir::VIR_OP_AND, it, 0, q,
                              virbuild_constant_integer(e, it, -16), 0);
-    if (ty == vir::VIR_TYPE_PTR)
+    if (ty == vir::Type::Ptr)
         q = virbuild_insn_append(e, vir::VIR_OP_I2P, ty, 0, q, 0, 0);
     return q;
 }
@@ -408,10 +408,10 @@ static void virbuild_va_registers(codegen_context *e, int rap, int r,
 
     virbuild_va_branch(e, lex::LEX_TOKEN_GREATER_EQUAL, off, lstack);
     if (al16)
-        off = virbuild_va_align16(e, off, vir::VIR_TYPE_I32);
+        off = virbuild_va_align16(e, off, vir::Type::I32);
     next = virbuild_insn_append(
-        e, vir::VIR_OP_ADD, vir::VIR_TYPE_I32, 0, off,
-        virbuild_constant_integer(e, vir::VIR_TYPE_I32, bytes), 0);
+        e, vir::VIR_OP_ADD, vir::Type::I32, 0, off,
+        virbuild_constant_integer(e, vir::Type::I32, bytes), 0);
     virbuild_va_field_store(e, rap, field, 4, next);
     virbuild_va_branch(e, lex::LEX_TOKEN_GREATER, next, lstack);
     base = virbuild_va_field_load(e, rap, top, 8);
@@ -420,13 +420,13 @@ static void virbuild_va_registers(codegen_context *e, int rap, int r,
 
         virbuild_register_write(e, q, off);
         virbuild_ext(e, q, 4, true);
-        off = virbuild_register_read(e, q, vir::VIR_TYPE_I64);
+        off = virbuild_register_read(e, q, vir::Type::I64);
         virbuild_tfree(e, q);
     }
     virbuild_register_write(e, r,
                             virbuild_insn_append(e, vir::VIR_OP_PTRADD,
-                                                 vir::VIR_TYPE_PTR, 0, base,
-                                                 off, 0));
+                                                 vir::Type::Ptr, 0, base, off,
+                                                 0));
 }
 
 /* AAPCS64's va_arg (not Apple's), as va_arg_ in arch/a64/codegen/builtin.cpp: from the
@@ -480,8 +480,8 @@ VPRIV int virbuild_va_arg_aapcs64(codegen_context *e, int rap,
         virbuild_tfree(e, q);
         to.offset = sl;
         q = virbuild_laddr(e, &to);
-        virbuild_register_write(
-            e, r, virbuild_register_read(e, q, vir::VIR_TYPE_PTR));
+        virbuild_register_write(e, r,
+                                virbuild_register_read(e, q, vir::Type::Ptr));
         virbuild_tfree(e, q);
         nreg = static_cast<int64_t>((size + 7) / 8);
         big = false;
@@ -495,13 +495,13 @@ VPRIV int virbuild_va_arg_aapcs64(codegen_context *e, int rap,
         uint32_t p = virbuild_va_field_load(e, rap, 0, 8);
 
         if (al16)
-            p = virbuild_va_align16(e, p, vir::VIR_TYPE_PTR);
+            p = virbuild_va_align16(e, p, vir::Type::Ptr);
         virbuild_register_write(e, r, p);
         virbuild_va_field_store(
             e, rap, 0, 8,
             virbuild_insn_append(
-                e, vir::VIR_OP_PTRADD, vir::VIR_TYPE_PTR, 0, p,
-                virbuild_constant_integer(e, vir::VIR_TYPE_I64, nreg * 8), 0));
+                e, vir::VIR_OP_PTRADD, vir::Type::Ptr, 0, p,
+                virbuild_constant_integer(e, vir::Type::I64, nreg * 8), 0));
     }
     virbuild_label(e, ldone);
     if (big) {
@@ -559,8 +559,8 @@ VPRIV int virbuild_va_arg_sysv(codegen_context *e, int rap,
             virbuild_register_write(
                 e, pr,
                 virbuild_insn_append(
-                    e, vir::VIR_OP_PTRADD, vir::VIR_TYPE_PTR, 0, area,
-                    virbuild_register_read(e, x, vir::VIR_TYPE_I64), 0));
+                    e, vir::VIR_OP_PTRADD, vir::Type::Ptr, 0, area,
+                    virbuild_register_read(e, x, vir::Type::I64), 0));
             virbuild_tfree(e, x);
             codegen_lvalue from = {.kind = CODEGEN_LVALUE_REGISTER,
                                    .register_number = static_cast<uint8_t>(pr),
@@ -580,8 +580,8 @@ VPRIV int virbuild_va_arg_sysv(codegen_context *e, int rap,
             }
             virbuild_tfree(e, pr);
             *cursor = virbuild_insn_append(
-                e, vir::VIR_OP_ADD, vir::VIR_TYPE_I32, 0, *cursor,
-                virbuild_constant_integer(e, vir::VIR_TYPE_I32, step), 0);
+                e, vir::VIR_OP_ADD, vir::Type::I32, 0, *cursor,
+                virbuild_constant_integer(e, vir::Type::I32, step), 0);
         }
         virbuild_tfree(e, q);
         virbuild_va_field_store(e, rap, 0, 4, gp);
@@ -592,7 +592,7 @@ VPRIV int virbuild_va_arg_sysv(codegen_context *e, int rap,
             int ta = virbuild_laddr(e, &at);
 
             virbuild_register_write(
-                e, r, virbuild_register_read(e, ta, vir::VIR_TYPE_PTR));
+                e, r, virbuild_register_read(e, ta, vir::Type::Ptr));
             virbuild_tfree(e, ta);
         }
         virbuild_jump(e, ldone);
@@ -604,27 +604,27 @@ VPRIV int virbuild_va_arg_sysv(codegen_context *e, int rap,
         /* (an empty aggregate takes no room, nor alignment padding) */
         if (a.size && a.align > 8) {
             uint32_t i = virbuild_insn_append(e, vir::VIR_OP_P2I,
-                                              vir::VIR_TYPE_I64, 0, p, 0, 0);
+                                              vir::Type::I64, 0, p, 0, 0);
             i = virbuild_insn_append(
-                e, vir::VIR_OP_ADD, vir::VIR_TYPE_I64, 0, i,
-                virbuild_constant_integer(e, vir::VIR_TYPE_I64,
+                e, vir::VIR_OP_ADD, vir::Type::I64, 0, i,
+                virbuild_constant_integer(e, vir::Type::I64,
                                           static_cast<int64_t>(a.align) - 1),
                 0);
             i = virbuild_insn_append(
-                e, vir::VIR_OP_AND, vir::VIR_TYPE_I64, 0, i,
-                virbuild_constant_integer(e, vir::VIR_TYPE_I64,
+                e, vir::VIR_OP_AND, vir::Type::I64, 0, i,
+                virbuild_constant_integer(e, vir::Type::I64,
                                           -static_cast<int64_t>(a.align)),
                 0);
-            p = virbuild_insn_append(e, vir::VIR_OP_I2P, vir::VIR_TYPE_PTR, 0,
-                                     i, 0, 0);
+            p = virbuild_insn_append(e, vir::VIR_OP_I2P, vir::Type::Ptr, 0, i,
+                                     0, 0);
         }
         virbuild_register_write(e, r, p);
         virbuild_va_field_store(
             e, rap, 8, 8,
             virbuild_insn_append(
-                e, vir::VIR_OP_PTRADD, vir::VIR_TYPE_PTR, 0, p,
+                e, vir::VIR_OP_PTRADD, vir::Type::Ptr, 0, p,
                 virbuild_constant_integer(
-                    e, vir::VIR_TYPE_I64,
+                    e, vir::Type::I64,
                     static_cast<int64_t>((a.size + 7) &
                                          ~static_cast<uint64_t>(7))),
                 0));
@@ -643,9 +643,8 @@ VPRIV void virbuild_va_start(codegen_context *e, int rap)
     if (CODEGEN_IS_X64(e->compile_context) &&
         e->msabi != vir::signature_is_ms(V->extra[V->function_signature]))
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_start));
-    virbuild_insn_append(e, vir::VIR_OP_VA_START, vir::VIR_TYPE_VOID, 0,
-                         virbuild_register_read(e, rap, vir::VIR_TYPE_PTR), 0,
-                         0);
+    virbuild_insn_append(e, vir::VIR_OP_VA_START, vir::Type::Void, 0,
+                         virbuild_register_read(e, rap, vir::Type::Ptr), 0, 0);
     virbuild_store_table_clear(e, true);
 }
 /* the address of the next argument of va_list *rap, which moves past it (as va_arg_ in
@@ -672,10 +671,10 @@ __attribute__((noinline)) VPRIV int virbuild_va_arg(codegen_context *e, int rap,
         x64w_classify(e, t, &a, true);
         r = virbuild_treg(e);
         virbuild_load(e, r, &ap, 8, false);
-        p = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
+        p = virbuild_register_read(e, r, vir::Type::Ptr);
         q = virbuild_insn_append(
-            e, vir::VIR_OP_PTRADD, vir::VIR_TYPE_PTR, 0, p,
-            virbuild_constant_integer(e, vir::VIR_TYPE_I64, 8), 0);
+            e, vir::VIR_OP_PTRADD, vir::Type::Ptr, 0, p,
+            virbuild_constant_integer(e, vir::Type::I64, 8), 0);
         rn = virbuild_treg(e);
         virbuild_register_write(e, rn, q);
         virbuild_store(e, rn, &ap, 8);
@@ -694,17 +693,17 @@ __attribute__((noinline)) VPRIV int virbuild_va_arg(codegen_context *e, int rap,
         return codegen::virbuild_va_arg_aapcs64(e, rap, t);
     r = virbuild_treg(e);
     virbuild_load(e, r, &ap, 8, false);
-    p = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
+    p = virbuild_register_read(e, r, vir::Type::Ptr);
     if (size && !big && a64_abi_type_alignment(c, t) == 16) {
-        q = virbuild_insn_append(e, vir::VIR_OP_P2I, vir::VIR_TYPE_I64, 0, p, 0,
+        q = virbuild_insn_append(e, vir::VIR_OP_P2I, vir::Type::I64, 0, p, 0,
                                  0);
         q = virbuild_insn_append(
-            e, vir::VIR_OP_ADD, vir::VIR_TYPE_I64, 0, q,
-            virbuild_constant_integer(e, vir::VIR_TYPE_I64, 15), 0);
+            e, vir::VIR_OP_ADD, vir::Type::I64, 0, q,
+            virbuild_constant_integer(e, vir::Type::I64, 15), 0);
         q = virbuild_insn_append(
-            e, vir::VIR_OP_AND, vir::VIR_TYPE_I64, 0, q,
-            virbuild_constant_integer(e, vir::VIR_TYPE_I64, -16), 0);
-        p = virbuild_insn_append(e, vir::VIR_OP_I2P, vir::VIR_TYPE_PTR, 0, q, 0,
+            e, vir::VIR_OP_AND, vir::Type::I64, 0, q,
+            virbuild_constant_integer(e, vir::Type::I64, -16), 0);
+        p = virbuild_insn_append(e, vir::VIR_OP_I2P, vir::Type::Ptr, 0, q, 0,
                                  0);
     }
     int64_t selected;
@@ -714,8 +713,8 @@ __attribute__((noinline)) VPRIV int virbuild_va_arg(codegen_context *e, int rap,
         selected = static_cast<int64_t>((size + 7) & ~static_cast<uint64_t>(7));
     }
     q = virbuild_insn_append(
-        e, vir::VIR_OP_PTRADD, vir::VIR_TYPE_PTR, 0, p,
-        virbuild_constant_integer(e, vir::VIR_TYPE_I64, selected), 0);
+        e, vir::VIR_OP_PTRADD, vir::Type::Ptr, 0, p,
+        virbuild_constant_integer(e, vir::Type::I64, selected), 0);
     rn = virbuild_treg(e);
     virbuild_register_write(e, rn, q);
     virbuild_store(e, rn, &ap, 8);
@@ -744,14 +743,14 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
         virbuild_variable_write(e,
                                 static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE),
                                 e->vir_builder->current_block, v);
-        e->vir_builder->result_type = vir::VIR_TYPE_F64;
+        e->vir_builder->result_type = vir::Type::F64;
         q = -1;
     } else if (bool_kind == 4) {
         uint32_t v = codegen::virbuild_bool_vector_result_pack16(e, raddr);
         virbuild_variable_write(e,
                                 static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE),
                                 e->vir_builder->current_block, v);
-        e->vir_builder->result_type = vir::VIR_TYPE_I64X2;
+        e->vir_builder->result_type = vir::Type::I64x2;
         q = -1;
     } else if (bool_kind == 2) {
         for (uint32_t i = 0; i < lanes; i++)
@@ -770,11 +769,11 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
         e->vir_builder->result_type = virbuild_value_type(e, v);
         q = -1;
     } else if (!r->is_in_memory && r->is_vector && !r->is_record) {
-        uint32_t ty = vir::VIR_TYPE_I64X2;
+        vir::Type ty = vir::Type::I64x2;
         if (r->size == 32)
-            ty = vir::VIR_TYPE_I64X4;
+            ty = vir::Type::I64x4;
         else if (r->size == 64)
-            ty = vir::VIR_TYPE_I64X8;
+            ty = vir::Type::I64x8;
         uint32_t v = virbuild_vector_load(e, ty, 8, raddr, 0);
         virbuild_variable_write(e,
                                 static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE),
@@ -787,15 +786,15 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
         virbuild_copy(e, q, raddr, r->size);
     } else {
         for (int j = 0; j < r->eightbyte_count; j++) {
-            uint32_t ty;
+            vir::Type ty;
             if (r->piece_bytes >= 16) {
                 /* a q register's (binary128, a vector), or a ymm or zmm
                    register's (a split x86-64 vector) */
-                uint32_t piece_type = vir::VIR_TYPE_I64X2;
+                vir::Type piece_type = vir::Type::I64x2;
                 if (r->piece_bytes == 32)
-                    piece_type = vir::VIR_TYPE_I64X4;
+                    piece_type = vir::Type::I64x4;
                 else if (r->piece_bytes == 64)
-                    piece_type = vir::VIR_TYPE_I64X8;
+                    piece_type = vir::Type::I64x8;
                 uint32_t v = virbuild_vector_load(
                     e, piece_type, 8, raddr,
                     static_cast<int>(codegen::virbuild_piece_offset(r, j)));
@@ -816,13 +815,13 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
                 continue;
             }
             if (r->classes[j] == WALK_ARGUMENT_INTEGER) {
-                ty = vir::VIR_TYPE_I64;
+                ty = vir::Type::I64;
             } else if (r->size == 4 || r->piece_bytes == 4) {
-                ty = vir::VIR_TYPE_F32;
+                ty = vir::Type::F32;
             } else {
-                ty = vir::VIR_TYPE_F64;
+                ty = vir::Type::F64;
             }
-            if (ty == vir::VIR_TYPE_I64) {
+            if (ty == vir::Type::I64) {
                 q = virbuild_treg(e);
             } else {
                 q = virbuild_ftreg(e);
@@ -835,9 +834,9 @@ VPRIV void virbuild_retrec(codegen_context *e, int raddr,
 
             /* a piece of 1, 2 or 4 bytes: its own, as for an argument.  A word
              * would read past what was stored and stall */
-            if (ty == vir::VIR_TYPE_F32)
+            if (ty == vir::Type::F32)
                 bytes = 4;
-            else if (ty == vir::VIR_TYPE_I64 &&
+            else if (ty == vir::Type::I64 &&
                      (left == 1 || left == 2 || left == 4))
                 bytes = static_cast<int>(left);
             virbuild_load(e, q, &at, bytes, false);
@@ -871,17 +870,17 @@ VPRIV codegen_value virbuild_flt_rounds(codegen_context *e)
 {
     if (CODEGEN_IS_X64(e->compile_context))
         virbuild_fail(e, VIRBUILD_FAILURE(emitter_error));
-    uint32_t x = virbuild_insn_append(e, vir::VIR_OP_FPCONTROL,
-                                      vir::VIR_TYPE_I64, 0, 0, 0, 0);
+    uint32_t x = virbuild_insn_append(e, vir::VIR_OP_FPCONTROL, vir::Type::I64,
+                                      0, 0, 0, 0);
     x = virbuild_insn_append(
-        e, vir::VIR_OP_ADD, vir::VIR_TYPE_I64, 0, x,
-        virbuild_constant_integer(e, vir::VIR_TYPE_I64, 1 << 22), 0);
-    x = virbuild_insn_append(
-        e, vir::VIR_OP_LSHR, vir::VIR_TYPE_I64, 0, x,
-        virbuild_constant_integer(e, vir::VIR_TYPE_I64, 22), 0);
-    x = virbuild_value_convert(e, x, vir::VIR_TYPE_I32);
-    x = virbuild_insn_append(e, vir::VIR_OP_AND, vir::VIR_TYPE_I32, 0, x,
-                             virbuild_constant_integer(e, vir::VIR_TYPE_I32, 3),
+        e, vir::VIR_OP_ADD, vir::Type::I64, 0, x,
+        virbuild_constant_integer(e, vir::Type::I64, 1 << 22), 0);
+    x = virbuild_insn_append(e, vir::VIR_OP_LSHR, vir::Type::I64, 0, x,
+                             virbuild_constant_integer(e, vir::Type::I64, 22),
+                             0);
+    x = virbuild_value_convert(e, x, vir::Type::I32);
+    x = virbuild_insn_append(e, vir::VIR_OP_AND, vir::Type::I32, 0, x,
+                             virbuild_constant_integer(e, vir::Type::I32, 3),
                              0);
     int r = virbuild_treg(e);
     virbuild_register_write(e, r, x);
@@ -891,14 +890,13 @@ VPRIV codegen_value virbuild_flt_rounds(codegen_context *e)
 
 VPRIV void virbuild_hint(codegen_context *e, uint32_t word)
 {
-    virbuild_insn_append(e, vir::VIR_OP_HINT, vir::VIR_TYPE_VOID, 0, word, 0,
-                         0);
+    virbuild_insn_append(e, vir::VIR_OP_HINT, vir::Type::Void, 0, word, 0, 0);
     virbuild_store_table_clear(e, true);
 }
 
 VPRIV void virbuild_debugtrap(codegen_context *e, uint32_t immediate)
 {
-    virbuild_insn_append(e, vir::VIR_OP_DEBUGTRAP, vir::VIR_TYPE_VOID, 0,
+    virbuild_insn_append(e, vir::VIR_OP_DEBUGTRAP, vir::Type::Void, 0,
                          immediate, 0, 0);
     virbuild_store_table_clear(e, true);
 }
@@ -906,16 +904,15 @@ VPRIV void virbuild_debugtrap(codegen_context *e, uint32_t immediate)
 
 VPRIV void virbuild_prefetch(codegen_context *e, int r, int kind)
 {
-    uint32_t address = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
+    uint32_t address = virbuild_register_read(e, r, vir::Type::Ptr);
 
-    virbuild_insn_append(e, vir::VIR_OP_PREFETCH, vir::VIR_TYPE_VOID, 0,
-                         address, static_cast<uint32_t>(kind), 0);
+    virbuild_insn_append(e, vir::VIR_OP_PREFETCH, vir::Type::Void, 0, address,
+                         static_cast<uint32_t>(kind), 0);
 }
 
 VPRIV void virbuild_barrier(codegen_context *e)
 {
-    virbuild_insn_append(e, vir::VIR_OP_BARRIER, vir::VIR_TYPE_VOID, 0, 0, 0,
-                         0);
+    virbuild_insn_append(e, vir::VIR_OP_BARRIER, vir::Type::Void, 0, 0, 0, 0);
     virbuild_store_table_clear(e, true);
 }
 
@@ -931,7 +928,7 @@ VPRIV void virbuild_label(codegen_context *e, uint32_t l)
 
     e->is_reachable = true;
     V->blocks[V->current_block].terminator = virbuild_preir_insn_add(
-        e, vir::VIR_OP_BR, vir::VIR_TYPE_VOID, 0, b, 0, 0, V->current_block);
+        e, vir::VIR_OP_BR, vir::Type::Void, 0, b, 0, 0, V->current_block);
     V->current_block = b;
     V->store_count = 0;
     virbuild_walk_array_elements_clear(e, UINT32_MAX);
@@ -948,7 +945,7 @@ VPRIV void virbuild_jumpr(codegen_context *e, int r)
         virbuild_fail(e, VIRBUILD_FAILURE(computed_goto));
     if (V->indirect_dispatch == VIRBUILD_BLOCK_NONE)
         V->indirect_dispatch = virbuild_block_new(e);
-    uint32_t target = virbuild_register_read(e, r, vir::VIR_TYPE_PTR);
+    uint32_t target = virbuild_register_read(e, r, vir::Type::Ptr);
     virbuild_tfree(e, r);
     virbuild_variable_write(e, VIRBUILD_JUMP_VARIABLE, V->current_block,
                             target);

@@ -255,16 +255,16 @@ static void print_constant_append(vir::PrintState *p, const vir::Insn *c)
 
     switch (c->op) {
     case vir::VIR_OP_ICONST:
-        if (c->type == vir::VIR_TYPE_I32)
+        if (c->type == vir::Type::I32)
             vir::print_append_format(p, "%d", static_cast<int32_t>(c->b));
-        else if (c->type == vir::VIR_TYPE_PTR)
+        else if (c->type == vir::Type::Ptr)
             vir::print_append_format(p, "0x%llx",
                                      static_cast<unsigned long long>(v));
         else
             vir::print_append_format(p, "%lld", static_cast<long long>(v));
         break;
     case vir::VIR_OP_FCONST:
-        if (c->type == vir::VIR_TYPE_F32)
+        if (c->type == vir::Type::F32)
             vir::print_hexfloat_format(t, c->b, 8, 23);
         else
             vir::print_hexfloat_format(t, v, 11, 52);
@@ -294,10 +294,8 @@ static void print_value_append(vir::PrintState *p, uint32_t v, bool typed)
     } else if (vir::opcode_is_constant(f->insns[v].op)) {
         vir::print_constant_append(p, &f->insns[v]);
         if (typed)
-            vir::print_append_format(p, ":%s",
-                                     f->insns[v].type < vir::VIR_TYPE_COUNT
-                                         ? vir::type_names[f->insns[v].type]
-                                         : "?");
+            vir::print_append_format(
+                p, ":%s", vir::type_name_or_unknown(f->insns[v].type));
     } else if (p->names[v] == VIR_BLOCK_NONE) {
         vir::print_append_format(p, "v?%u", v);
     } else {
@@ -322,7 +320,7 @@ static bool print_type_is_needed(const vir::PrintState *p, const vir::Insn *in,
         other = in->a;
     }
 
-    if (vir::operand_type_fixed(in->op, in->type, k) != vir::VIR_TYPE_VOID)
+    if (vir::operand_type_fixed(in->op, in->type, k) != vir::Type::Void)
         return false;
     if ((in->op == vir::VIR_OP_ICMP || in->op == vir::VIR_OP_FCMP) &&
         !vir::print_value_is_constant(p, other))
@@ -490,10 +488,9 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         vir::print_append_format(p, "op%u", in->op);
         return;
     }
-    if (in->type != vir::VIR_TYPE_VOID && p->names[idx] != VIR_BLOCK_NONE)
-        vir::print_append_format(
-            p, "v%u:%s = ", p->names[idx],
-            in->type < vir::VIR_TYPE_COUNT ? vir::type_names[in->type] : "?");
+    if (in->type != vir::Type::Void && p->names[idx] != VIR_BLOCK_NONE)
+        vir::print_append_format(p, "v%u:%s = ", p->names[idx],
+                                 vir::type_name_or_unknown(in->type));
     switch (oi->form) {
     case vir::VIR_FORM_CC:
         vir::print_append_format(
@@ -519,7 +516,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
     case vir::VIR_FORM_LOAD:
         vir::print_append_format(p, "load.%u",
                                  1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
-        if (in->type == vir::VIR_TYPE_I32 || in->type == vir::VIR_TYPE_I64 ||
+        if (in->type == vir::Type::I32 || in->type == vir::Type::I64 ||
             (in->flags & vir::VIR_INSN_FLAG_MS))
             vir::print_append_format(
                 p, "%c", in->flags & vir::VIR_INSN_FLAG_MS ? 's' : 'u');
@@ -709,13 +706,14 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         if (n && static_cast<uint64_t>(in->c) + n <= ne) {
             vir::print_append(p, "(");
             for (uint32_t i = 0; i < n; i++) {
-                uint32_t v = f->extra[in->c + i],
-                         want = f->blocks[in->a].first + i < f->insn_count
-                                    ? f->insns[f->blocks[in->a].first + i].type
-                                    : 0;
-                bool typed = vir::print_value_is_constant(p, v) &&
-                             (!want || want >= vir::VIR_TYPE_COUNT ||
-                              f->insns[v].type != want);
+                uint32_t v = f->extra[in->c + i];
+                vir::Type want = vir::Type::Void;
+                if (f->blocks[in->a].first + i < f->insn_count)
+                    want = f->insns[f->blocks[in->a].first + i].type;
+                bool typed =
+                    vir::print_value_is_constant(p, v) &&
+                    (want == vir::Type::Void || !vir::type_is_valid(want) ||
+                     f->insns[v].type != want);
 
                 if (i)
                     vir::print_append(p, ", ");
@@ -726,8 +724,12 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         return;
     }
     case vir::VIR_FORM_SWITCH: {
-        uint32_t n = in->c < ne ? f->extra[in->c] : 0,
-                 ty = in->a < f->insn_count ? f->insns[in->a].type : 0;
+        uint32_t n = 0;
+        if (in->c < ne)
+            n = f->extra[in->c];
+        vir::Type ty = vir::Type::Void;
+        if (in->a < f->insn_count)
+            ty = f->insns[in->a].type;
         uint32_t st = vir::switch_stride(ty);
 
         if (static_cast<uint64_t>(in->c) + 1 + static_cast<uint64_t>(n) * st >
@@ -739,7 +741,7 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
         for (uint32_t i = 0; i < n; i++) {
             const uint32_t *w = &f->extra[in->c + 1 + i * st];
             uint64_t lo, hi;
-            bool wide = ty == vir::VIR_TYPE_I64;
+            bool wide = ty == vir::Type::I64;
 
             if (wide) {
                 lo = static_cast<uint64_t>(w[0]) | static_cast<uint64_t>(w[1])
@@ -894,8 +896,8 @@ static void print_function_append(vir::PrintState *p, const vir::Function *f)
                 break;
             vir::print_append(p, np++ ? ", " : "(");
             const char *selected;
-            if (f->insns[i].type < vir::VIR_TYPE_COUNT) {
-                selected = vir::type_names[f->insns[i].type];
+            if (vir::type_is_valid(f->insns[i].type)) {
+                selected = vir::type_name(f->insns[i].type);
             } else {
                 selected = "?";
             }
@@ -944,7 +946,7 @@ void print_function(common::Buffer *b, const vir::Unit *u,
         for (uint32_t i = block.first;
              i < block.first + block.insn_count && i < f->insn_count; i++)
             if (!vir::opcode_is_constant(f->insns[i].op) &&
-                f->insns[i].type != vir::VIR_TYPE_VOID)
+                f->insns[i].type != vir::Type::Void)
                 nm[i] = n++;
     vir::print_function_append(&p, f);
 }
@@ -968,30 +970,31 @@ static void print_items_append(vir::PrintState *p, const vir::Unit *u,
         } else if (it->type == 0xfe) {
             vir::print_append(p, "bytes ");
             vir::print_bytes_append(p, it->bytes, it->value);
-        } else if (it->type == vir::VIR_TYPE_I32) {
+        } else if (vir::item_type(it) == vir::Type::I32) {
             vir::print_append_format(p, "i32 %d",
                                      static_cast<int32_t>(it->value));
-        } else if (it->type == vir::VIR_TYPE_I64) {
+        } else if (vir::item_type(it) == vir::Type::I64) {
             vir::print_append_format(p, "i64 %lld",
                                      static_cast<long long>(it->value));
-        } else if (it->type == vir::VIR_TYPE_F32 ||
-                   it->type == vir::VIR_TYPE_F64) {
+        } else if (vir::item_type(it) == vir::Type::F32 ||
+                   vir::item_type(it) == vir::Type::F64) {
             char t[48];
 
             int ebits;
-            if (it->type == vir::VIR_TYPE_F32) {
+            if (vir::item_type(it) == vir::Type::F32) {
                 ebits = 8;
             } else {
                 ebits = 11;
             }
             int mbits;
-            if (it->type == vir::VIR_TYPE_F32) {
+            if (vir::item_type(it) == vir::Type::F32) {
                 mbits = 23;
             } else {
                 mbits = 52;
             }
             vir::print_hexfloat_format(t, it->value, ebits, mbits);
-            vir::print_append_format(p, "%s %s", vir::type_names[it->type], t);
+            vir::print_append_format(p, "%s %s",
+                                     vir::type_name(vir::item_type(it)), t);
         } else if (it->symbol) {
             vir::print_append(p, "ptr ");
             vir::print_symbol_append(p, it->symbol - 1,

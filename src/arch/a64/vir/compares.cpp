@@ -49,7 +49,7 @@ VPRIV int a64_vir_integer_compare_lower(
 
 VPRIV void a64_vir_float_compare_lower(a64_vir_context *L, const vir::Insn *in)
 {
-    int d = L->function->insns[in->a].type == vir::VIR_TYPE_F64;
+    int d = L->function->insns[in->a].type == vir::Type::F64;
 
     a64_record_emit_word(
         L->context,
@@ -81,7 +81,7 @@ VPRIV bool a64_vir_compare_chain_lower(a64_vir_context *L, uint32_t b,
         c = &f->insns[j], k = &f->insns[j + 1];
         if (c->op != vir::VIR_OP_ICMP ||
             (k->op != vir::VIR_OP_AND && k->op != vir::VIR_OP_OR) ||
-            k->type != vir::VIR_TYPE_I32 || k->a != v || k->b != j)
+            k->type != vir::Type::I32 || k->a != v || k->b != j)
             return false;
         v = j + 1, j += 2;
         if (f->insns[j].op == vir::VIR_OP_ICMP)
@@ -247,7 +247,7 @@ VPRIV bool a64_vir_test_branch_fold(a64_vir_context *L, uint32_t b, uint32_t i)
     const vir::Function *f = L->function;
     const vir::Insn *in = &f->insns[i];
     uint32_t j = i;
-    int x = in->type != vir::VIR_TYPE_I32, cc = A64_CONDITION_NE, k = 0;
+    int x = in->type != vir::Type::I32, cc = A64_CONDITION_NE, k = 0;
     uint64_t wm = x ? ~0ull : 0xffffffffull, m, tm = ~0ull;
 
     if (L->operand_registers[0] == vir::VIR_REGISTER_NONE ||
@@ -267,12 +267,12 @@ VPRIV bool a64_vir_test_branch_fold(a64_vir_context *L, uint32_t b, uint32_t i)
     }
     if (f->insns[j].op != vir::VIR_OP_AND ||
         !a64_vir_value_is_integer_constant(f, f->insns[j].b) ||
-        (f->insns[j].type != vir::VIR_TYPE_I32) != (x != 0))
+        (f->insns[j].type != vir::Type::I32) != (x != 0))
         return false;
     m = a64_vir_constant_logical_immediate(&f->insns[f->insns[j].b]) & wm;
     j++;
     if (f->insns[j].op == vir::VIR_OP_TRUNC &&
-        f->insns[j].type == vir::VIR_TYPE_I32 &&
+        f->insns[j].type == vir::Type::I32 &&
         a64_vir_value_is_used_by_next(L, b, j))
         tm = 0xffffffffull, j++;
     if (f->insns[j].op == vir::VIR_OP_ICMP && (f->insns[j].flags & 15) <= 1 &&

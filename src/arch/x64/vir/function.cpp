@@ -188,10 +188,10 @@ static bool x64_vir_high_vectors_check(vir::Function *f, const vir::AllocOut *o)
 
             vir::operand_iterator_init(&it, f, &in, false);
             while ((p = vir::operand_iterator_next(&it)))
-                if (f->insns[*p].type != vir::VIR_TYPE_MULTI)
+                if (f->insns[*p].type != vir::Type::Multi)
                     ok &= x64_vir_high_vector_fits(
                         f, o->operand_registers[at++], *p);
-            if (in.type != vir::VIR_TYPE_VOID && in.type != vir::VIR_TYPE_MULTI)
+            if (in.type != vir::Type::Void && in.type != vir::Type::Multi)
                 ok &=
                     x64_vir_high_vector_fits(f, o->operand_registers[at++], i);
         }
@@ -345,8 +345,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         regs.alloc[1] = 0;
         regs.callee[1] = 0;
         for (uint32_t i = 1; i < f->insn_count; i++) {
-            uint32_t ty = f->insns[i].type;
-            if (ty == vir::VIR_TYPE_F32 || ty == vir::VIR_TYPE_F64 ||
+            vir::Type ty = f->insns[i].type;
+            if (ty == vir::Type::F32 || ty == vir::Type::F64 ||
                 vir::type_is_vector(ty)) {
                 *why = VIRBUILD_FAILURE(x64_unsupported_target_option);
                 return false;
@@ -387,7 +387,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         } else if (!x64_vir_value_is_supported(f, i)) {
             snprintf(V->failure_detail, sizeof V->failure_detail, "%s.%s",
                      vir::opcode_table[f->insns[i].op].name,
-                     vir::type_names[f->insns[i].type]);
+                     vir::type_name(f->insns[i].type));
             *why = VIRBUILD_FAILURE(x64_unsupported_instruction);
             return false;
         }

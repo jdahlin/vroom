@@ -24,8 +24,8 @@ static uint32_t virbuild_to_vir_value(codegen_context *e, uint32_t v)
             s->final_slot = vir::slot_add(&V->f, s->size, s->align,
                                           s->exposed ? 0 : 0, s->off);
         return V->value_map[v] = vir::constant_add(
-                   &V->f, vir::VIR_OP_SLOTADDR, vir::VIR_TYPE_PTR,
-                   s->final_slot, q->insn.b, q->insn.c);
+                   &V->f, vir::VIR_OP_SLOTADDR, vir::Type::Ptr, s->final_slot,
+                   q->insn.b, q->insn.c);
     }
     return V->value_map[v] = vir::constant_add(&V->f, q->insn.op, q->insn.type,
                                                q->insn.a, q->insn.b, q->insn.c);

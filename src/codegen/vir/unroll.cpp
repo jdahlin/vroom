@@ -339,9 +339,9 @@ static bool virbuild_unroll_trips(virbuild_context *V, virbuild_unroll_loop *L,
                 V, virbuild_value_resolve(V, add.b), &L->step) ||
             !virbuild_value_integer_constant(V, first, &L->first))
             return false;
-        uint32_t type = V->insns[p].insn.type;
+        vir::Type type = V->insns[p].insn.type;
 
-        if (type != vir::VIR_TYPE_I32 && type != vir::VIR_TYPE_I64)
+        if (type != vir::Type::I32 && type != vir::Type::I64)
             return false;
         L->counter = i;
         int64_t v = L->first;
@@ -353,7 +353,7 @@ static bool virbuild_unroll_trips(virbuild_context *V, virbuild_unroll_loop *L,
                 return true;
             v = static_cast<int64_t>(static_cast<uint64_t>(v) +
                                      static_cast<uint64_t>(L->step));
-            if (type == vir::VIR_TYPE_I32)
+            if (type == vir::Type::I32)
                 v = static_cast<int32_t>(v);
         }
         return false;
@@ -503,8 +503,8 @@ uint32_t virbuild_unroll_side_exit(codegen_context *e, virbuild_unroll_loop *L,
     else
         branch.b = on;
     V->blocks[into].terminator = virbuild_preir_insn_add(
-        e, vir::VIR_OP_BRIF, vir::VIR_TYPE_VOID, branch.flags, branch.a,
-        branch.b, branch.c, into);
+        e, vir::VIR_OP_BRIF, vir::Type::Void, branch.flags, branch.a, branch.b,
+        branch.c, into);
     V->blocks[on].is_reachable = 1;
     *virbuild_unroll_predecessors_new(e, on, 1) = into;
     V->predecessors[V->blocks[x].predecessor_first + trip] = into;
@@ -520,7 +520,7 @@ static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
 {
     virbuild_context *V = e->vir_builder;
     uint32_t value[VIRBUILD_UNROLL_PARAMETERS];
-    uint32_t type = V->insns[L->parameter[L->counter]].insn.type;
+    vir::Type type = V->insns[L->parameter[L->counter]].insn.type;
     int64_t counter = L->first;
     /* the copies' code goes on in a new block after each early exit */
     uint32_t into = L->entry;
@@ -621,7 +621,7 @@ static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
         V->insns[V->blocks[L->entry].terminator].insn.a = L->exit;
     else
         V->blocks[into].terminator = virbuild_preir_insn_add(
-            e, vir::VIR_OP_BR, vir::VIR_TYPE_VOID, 0, L->exit, 0, 0, into);
+            e, vir::VIR_OP_BR, vir::Type::Void, 0, L->exit, 0, 0, into);
     /* what the loop defined is what its last copy did, for those after it */
     for (uint32_t i = 0; i < L->block_count; i++) {
         virbuild_preir_block *k = &V->blocks[L->block[i]];
@@ -635,7 +635,7 @@ static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
             uint32_t last = virbuild_unroll_value(V, L, q);
 
             V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP,
-                                           vir::VIR_TYPE_VOID, 0, 0, 0, 0);
+                                           vir::Type::Void, 0, 0, 0, 0);
             V->insns[q].slot_plus_one = 0;
             if (last != q)
                 V->forward[q] = last;

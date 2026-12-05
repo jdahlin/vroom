@@ -51,7 +51,7 @@ struct virbuild_lowering_target {
     bool
         edits_at_block_end; /* x86-64: the edits at pos = first + n run after the last instruction; arm64: none */
     bool
-        skip_multi_operands; /* arm64: a VIR_TYPE_MULTI operand has no register and instruction() reads them from ov/opr; x86-64 rejects such functions */
+        skip_multi_operands; /* arm64: a Type::Multi operand has no register and instruction() reads them from ov/opr; x86-64 rejects such functions */
 };
 
 /* the driver's inputs for one function; the target fills it, the driver reads it */

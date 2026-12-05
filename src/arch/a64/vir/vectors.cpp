@@ -24,9 +24,9 @@ VPRIV bool a64_vir_vector_lower(a64_vir_context *L, const vir::Insn *in,
     }
     /* two 64-bit lanes: the size bit of every lane-wise instruction used here */
     uint32_t D;
-    if (in->type == vir::VIR_TYPE_F64X2 || in->type == vir::VIR_TYPE_I64X2 ||
+    if (in->type == vir::Type::F64x2 || in->type == vir::Type::I64x2 ||
         (in->op == vir::VIR_OP_VREDUCE &&
-         f->insns[in->a].type == vir::VIR_TYPE_I64X2)) {
+         f->insns[in->a].type == vir::Type::I64x2)) {
         D = 0x00400000u;
     } else {
         D = 0;
@@ -128,7 +128,7 @@ VPRIV bool a64_vir_vector_lower(a64_vir_context *L, const vir::Insn *in,
 
         if (in->op == vir::VIR_OP_ADD || in->op == vir::VIR_OP_SUB) {
             word |= D;
-            if (in->type == vir::VIR_TYPE_I16X8)
+            if (in->type == vir::Type::I16x8)
                 word ^= 0x00c00000u; /* .4s to .8h */
         }
         A64_VIR_VECTOR_WORD3(word, a64_vir_operand_float_register(L, 1),
@@ -148,7 +148,7 @@ VPRIV bool a64_vir_vector_lower(a64_vir_context *L, const vir::Insn *in,
             return false;
         a64_vir_fail(L, VIRBUILD_FAILURE(vector_select));
     case vir::VIR_OP_VSPLAT:
-        if (in->type == vir::VIR_TYPE_I16X8) {
+        if (in->type == vir::Type::I16x8) {
             if (L->operand_registers[0] != vir::VIR_REGISTER_NONE &&
                 a64_vir_register_is_float(L->operand_registers[0]))
                 A64_VIR_VECTOR_WORD2(
@@ -277,7 +277,7 @@ VPRIV bool a64_vir_vector_lower(a64_vir_context *L, const vir::Insn *in,
         return true;
     case vir::VIR_OP_VINSERT: {
         uint32_t wide =
-            in->type == vir::VIR_TYPE_F64X2 || in->type == vir::VIR_TYPE_I64X2;
+            in->type == vir::Type::F64x2 || in->type == vir::Type::I64x2;
         uint32_t imm5 = (wide ? 8u : 4u) | (in->c << (wide ? 4 : 3));
         int a = a64_vir_operand_float_register(L, 0);
         bool fp = L->operand_registers[1] != vir::VIR_REGISTER_NONE &&
@@ -300,9 +300,9 @@ VPRIV bool a64_vir_vector_lower(a64_vir_context *L, const vir::Insn *in,
     }
     case vir::VIR_OP_VEXTRACT: {
         uint32_t wide =
-            in->type == vir::VIR_TYPE_F64 || in->type == vir::VIR_TYPE_I64;
+            in->type == vir::Type::F64 || in->type == vir::Type::I64;
         uint32_t imm5 = (wide ? 8u : 4u) | (in->b << (wide ? 4 : 3));
-        if (in->type == vir::VIR_TYPE_F32 || in->type == vir::VIR_TYPE_F64)
+        if (in->type == vir::Type::F32 || in->type == vir::Type::F64)
             A64_VIR_VECTOR_WORD2(0x5e000400u | imm5 << 16,
                                  a64_vir_operand_float_register(L, 0), vd);
         else

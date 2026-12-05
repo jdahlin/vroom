@@ -66,7 +66,7 @@ VPRIV bool a64_vir_chain_info_get(const a64_vir_context *L, uint32_t b,
 
     if ((in->op != vir::VIR_OP_PTRADD && in->op != vir::VIR_OP_ADD &&
          in->op != vir::VIR_OP_SUB) ||
-        in->type == vir::VIR_TYPE_I32 || a64_vir_value_is_constant(f, j) ||
+        in->type == vir::Type::I32 || a64_vir_value_is_constant(f, j) ||
         (a64_vir_value_is_constant(f, in->a) && in->op != vir::VIR_OP_PTRADD))
         return false;
     mem = in->op == vir::VIR_OP_PTRADD && c + 1 < end && m->a == c &&
@@ -101,7 +101,7 @@ VPRIV bool a64_vir_chain_info_get(const a64_vir_context *L, uint32_t b,
                    a64_vir_value_is_folded(L, q->a) &&
                    e->op == vir::VIR_OP_EXT &&
                    VIR_INSN_FLAG_WIDTH_LOG2(e->flags) == 2 &&
-                   e->type == vir::VIR_TYPE_I64 &&
+                   e->type == vir::Type::I64 &&
                    !a64_vir_value_is_constant(f, e->a) &&
                    ((e->flags & vir::VIR_INSN_FLAG_MS)
                         ? K >= INT32_MIN && K <= INT32_MAX
@@ -129,7 +129,7 @@ VPRIV bool a64_vir_chain_info_get(const a64_vir_context *L, uint32_t b,
     if (j + 1 == x->first && j >= lo && a64_vir_value_is_folded(L, j) &&
         f->insns[j].op == vir::VIR_OP_EXT &&
         VIR_INSN_FLAG_WIDTH_LOG2(f->insns[j].flags) == 2 &&
-        f->insns[j].type == vir::VIR_TYPE_I64 &&
+        f->insns[j].type == vir::Type::I64 &&
         !a64_vir_value_is_constant(f, f->insns[j].a) && (mem || kk <= 4)) {
         x->first = j, x->xv = f->insns[j].a,
         x->opt = f->insns[j].flags & vir::VIR_INSN_FLAG_MS ? 6 : 2;

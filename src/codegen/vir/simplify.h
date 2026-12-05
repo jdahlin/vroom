@@ -16,7 +16,9 @@
  * nothing uses any more goes at the end. */
 
 struct virbuild_value_entry {
-    uint32_t opcode, type, flags, a, b, c, generation, value;
+    uint32_t opcode;
+    vir::Type type;
+    uint32_t flags, a, b, c, generation, value;
 }; /* (key) -> value */
 
 struct virbuild_simplify_state {
@@ -38,7 +40,7 @@ struct virbuild_simplify_state {
 				 * blocks costs a register more often than it saves an instruction */
     uint32_t *immediate_dominators, *dominator_first_child,
         *dominator_next_sibling; /* the dominator tree */
-    uint32_t undefined_values[vir::VIR_TYPE_COUNT];
+    uint32_t undefined_values[vir::type_count];
     /* loads across blocks (virbuild_far_load_find): positions in reverse postorder, what may write, the loops */
     uint32_t *positions; /* per value below n0: its position (0: none) */
     uint32_t *writers,
@@ -73,7 +75,7 @@ VPRIV bool virbuild_value_integer_constant(const virbuild_context *V,
                                            uint32_t v, int64_t *k);
 VPRIV uint32_t virbuild_simplify_undefined_value(codegen_context *e,
                                                  virbuild_simplify_state *S,
-                                                 uint32_t ty);
+                                                 vir::Type ty);
 VPRIV bool virbuild_insn_simplify(codegen_context *e,
                                   virbuild_simplify_state *S, uint32_t q,
                                   uint32_t *r);

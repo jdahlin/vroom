@@ -10,7 +10,7 @@ VPRIV bool x64_vir_value_immediate(const vir::Function *f, uint32_t v,
     if (i->op != vir::VIR_OP_ICONST)
         return false;
     int64_t k;
-    if (i->type == vir::VIR_TYPE_I32) {
+    if (i->type == vir::Type::I32) {
         k = static_cast<int64_t>(static_cast<int32_t>(i->b));
     } else {
         k = x64_vir_constant_bits(i);
@@ -124,14 +124,14 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::VIR_OP_UMULHI:
         return true;
     case vir::VIR_OP_U2F:
-        return f->insns[i->a].type == vir::VIR_TYPE_I32 ||
-               i->type == vir::VIR_TYPE_F64;
+        return f->insns[i->a].type == vir::Type::I32 ||
+               i->type == vir::Type::F64;
     case vir::VIR_OP_F2U:
-        return i->type == vir::VIR_TYPE_I32;
+        return i->type == vir::Type::I32;
     case vir::VIR_OP_VICMP:
-        return i->type == vir::VIR_TYPE_I32X4 && (i->flags & 15) < 10;
+        return i->type == vir::Type::I32x4 && (i->flags & 15) < 10;
     case vir::VIR_OP_MUL:
-        return !vec || i->type == vir::VIR_TYPE_I32X4;
+        return !vec || i->type == vir::Type::I32x4;
     case vir::VIR_OP_FEXT:
     case vir::VIR_OP_FTRUNC:
         return true;
@@ -296,7 +296,7 @@ VPRIV bool x64_vir_memory_cast_fold(x64_vir_context *L, uint32_t b, uint32_t v)
 {
     const vir::Function *f = L->function;
     return f->insns[v].op == vir::VIR_OP_ADD &&
-           f->insns[v].type == vir::VIR_TYPE_I64 && L->uses[v] == 1 &&
+           f->insns[v].type == vir::Type::I64 && L->uses[v] == 1 &&
            L->allocation->slot[v] == VIR_BLOCK_NONE &&
            v + 2 < f->blocks[b].first + f->blocks[b].insn_count &&
            f->insns[v + 1].op == vir::VIR_OP_I2P && f->insns[v + 1].a == v &&
@@ -330,7 +330,7 @@ VPRIV unsigned x64_vir_big_endian_address_match(x64_vir_context *L, uint32_t b,
     uint32_t ptr = v, load = v + 1;
     if (L->allocation->slot[v] != VIR_BLOCK_NONE)
         return 0;
-    if (i->op == vir::VIR_OP_ADD && i->type == vir::VIR_TYPE_I64) {
+    if (i->op == vir::VIR_OP_ADD && i->type == vir::Type::I64) {
         if (L->uses[v] != 1 ||
             v + 2 >= f->blocks[b].first + f->blocks[b].insn_count ||
             f->insns[v + 1].op != vir::VIR_OP_I2P || f->insns[v + 1].a != v ||
@@ -375,7 +375,7 @@ VPRIV bool x64_vir_value_fits_unsigned(const vir::Function *f, uint32_t v,
     if (i->op == vir::VIR_OP_LOAD)
         return !(i->flags & (vir::VIR_INSN_FLAG_MS | vir::VIR_INSN_FLAG_VOL)) &&
                (1u << VIR_INSN_FLAG_WIDTH_LOG2(i->flags)) <= width &&
-               (i->type == vir::VIR_TYPE_I32 || i->type == vir::VIR_TYPE_I64);
+               (i->type == vir::Type::I32 || i->type == vir::Type::I64);
     if (i->op == vir::VIR_OP_AND && (x64_vir_value_immediate(f, i->b, &mask) ||
                                      x64_vir_value_immediate(f, i->a, &mask)))
         return mask >= 0 && mask < (INT64_C(1) << (width * 8));
@@ -387,7 +387,7 @@ VPRIV bool x64_vir_value_fits_unsigned(const vir::Function *f, uint32_t v,
 VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)
 {
     const vir::Insn *i = &f->insns[v];
-    if (i->type != vir::VIR_TYPE_I32)
+    if (i->type != vir::Type::I32)
         return false;
     switch (i->op) {
     case vir::VIR_OP_ICONST:
@@ -429,7 +429,7 @@ VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)
 VPRIV bool x64_vir_value_is_sign_extended(x64_vir_context *L, uint32_t v)
 {
     const vir::Insn *source = &L->function->insns[v];
-    if (source->type != vir::VIR_TYPE_I32)
+    if (source->type != vir::Type::I32)
         return false;
     if ((source->op == vir::VIR_OP_LOAD || source->op == vir::VIR_OP_EXT) &&
         (source->flags & vir::VIR_INSN_FLAG_MS) &&

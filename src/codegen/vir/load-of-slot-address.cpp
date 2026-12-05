@@ -204,7 +204,7 @@ static void virbuild_slot_load_sweep(codegen_context *e)
             if (V->forward[q] == q && !live[q] &&
                 virbuild_slot_load_passes_on(V->insns[q].insn.op))
                 V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP,
-                                               vir::VIR_TYPE_VOID, 0, 0, 0, 0);
+                                               vir::Type::Void, 0, 0, 0, 0);
     }
 }
 

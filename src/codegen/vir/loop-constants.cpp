@@ -58,7 +58,7 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                 }
                 V->forward[q] = splat_to[j];
                 V->insns[q].insn = VCC_LITERAL(vir::Insn, vir::VIR_OP_NOP,
-                                               vir::VIR_TYPE_VOID, 0, 0, 0, 0);
+                                               vir::Type::Void, 0, 0, 0, 0);
                 continue;
             }
             switch (in.op) {
@@ -84,8 +84,8 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                 m = 7;
                 break;
             case vir::VIR_OP_SELECT: {
-                if (V->insns[q].insn.type == vir::VIR_TYPE_F32 ||
-                    V->insns[q].insn.type == vir::VIR_TYPE_F64) {
+                if (V->insns[q].insn.type == vir::Type::F32 ||
+                    V->insns[q].insn.type == vir::Type::F64) {
                     m = 6;
                 } else {
                     m = 0;
@@ -117,7 +117,7 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                     vir::
                         VIR_OP_ICONST) { /* (a compare's bound: add and sub take 12 bits, or 12 shifted by 12) */
                     uint64_t u;
-                    if (c.type == vir::VIR_TYPE_I32) {
+                    if (c.type == vir::Type::I32) {
                         u = static_cast<uint64_t>(
                             static_cast<int64_t>(static_cast<int32_t>(c.b)));
                     } else {
@@ -131,9 +131,8 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                         a = u;
                     }
 
-                    if (in.op != vir::VIR_OP_ICMP ||
-                        c.type == vir::VIR_TYPE_PTR || !(a & ~0xfffull) ||
-                        !(a & ~0xfff000ull))
+                    if (in.op != vir::VIR_OP_ICMP || c.type == vir::Type::Ptr ||
+                        !(a & ~0xfffull) || !(a & ~0xfff000ull))
                         continue;
                 } else if (c.op == vir::VIR_OP_FCONST) {
                     if (!c.b && !c.c)
@@ -148,25 +147,23 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                         continue;
                     if (c.op == vir::VIR_OP_SYMADDR)
                         x = virbuild_block_insn_append(
-                            e, pre, vir::VIR_OP_PTRADD, vir::VIR_TYPE_PTR, 0, v,
-                            virbuild_constant_integer(e, vir::VIR_TYPE_I64, 0),
-                            0);
+                            e, pre, vir::VIR_OP_PTRADD, vir::Type::Ptr, 0, v,
+                            virbuild_constant_integer(e, vir::Type::I64, 0), 0);
                     else if (c.op == vir::VIR_OP_ICONST)
                         x = virbuild_block_insn_append(
                             e, pre, vir::VIR_OP_ADD, c.type, 0, v,
                             virbuild_constant_integer(e, c.type, 0), 0);
-                    else if (c.type == vir::VIR_TYPE_F32)
+                    else if (c.type == vir::Type::F32)
                         x = virbuild_block_insn_append(
-                            e, pre, vir::VIR_OP_BITCAST, vir::VIR_TYPE_F32, 0,
+                            e, pre, vir::VIR_OP_BITCAST, vir::Type::F32, 0,
                             virbuild_constant_integer(
-                                e, vir::VIR_TYPE_I32,
-                                static_cast<int32_t>(c.b)),
+                                e, vir::Type::I32, static_cast<int32_t>(c.b)),
                             0, 0);
                     else
                         x = virbuild_block_insn_append(
-                            e, pre, vir::VIR_OP_BITCAST, vir::VIR_TYPE_F64, 0,
+                            e, pre, vir::VIR_OP_BITCAST, vir::Type::F64, 0,
                             virbuild_constant_integer(
-                                e, vir::VIR_TYPE_I64,
+                                e, vir::Type::I64,
                                 static_cast<int64_t>(
                                     static_cast<uint64_t>(c.b) |
                                     static_cast<uint64_t>(c.c) << 32)),

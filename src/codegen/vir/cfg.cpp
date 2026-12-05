@@ -325,7 +325,7 @@ VPRIV void virbuild_critical_edges_split(codegen_context *e)
                 if (V->predecessors[V->blocks[t].predecessor_first + j] == b) {
                     eb = virbuild_block_new(e);
                     V->blocks[eb].terminator = virbuild_preir_insn_add(
-                        e, vir::VIR_OP_BR, vir::VIR_TYPE_VOID, 0, t, 0, 0, eb);
+                        e, vir::VIR_OP_BR, vir::Type::Void, 0, t, 0, 0, eb);
                     V->blocks[eb].is_reachable = 1;
                     VIRBUILD_ARRAY_GROW(V->predecessors, V->predecessor_count,
                                         V->predecessor_capacity, 1);

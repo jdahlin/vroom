@@ -248,10 +248,9 @@ uint8_t a64_vir_result_register(uint32_t w0, uint32_t j)
 }
 } // namespace
 
-static uint8_t a64_vir_return_register(uint32_t ty)
+static uint8_t a64_vir_return_register(vir::Type ty)
 {
-    if (ty == vir::VIR_TYPE_F32 || ty == vir::VIR_TYPE_F64 ||
-        vir::type_is_vector(ty))
+    if (ty == vir::Type::F32 || ty == vir::Type::F64 || vir::type_is_vector(ty))
         return VIR_REGISTER_MAKE(1, 0);
     return VIR_REGISTER_MAKE(0, 0);
 }
@@ -350,7 +349,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         x->clobbered[0] = A64_VIR_CALLER_SAVED_INTEGER;
         x->clobbered[1] = A64_VIR_ALLOCATABLE_FLOAT;
         /* (an invoke ends its block: its lowering moves the result where it goes, 8.8) */
-        if (in->type != vir::VIR_TYPE_VOID && in->type != vir::VIR_TYPE_MULTI &&
+        if (in->type != vir::Type::Void && in->type != vir::Type::Multi &&
             in->op == vir::VIR_OP_CALL)
             x->result = a64_vir_return_register(in->type);
         return;
@@ -417,7 +416,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->mem |= 2;
         return;
     case vir::VIR_OP_SELECT: /* (csel reads zero from wzr) */
-        if (in->type != vir::VIR_TYPE_F32 && in->type != vir::VIR_TYPE_F64) {
+        if (in->type != vir::Type::F32 && in->type != vir::Type::F64) {
             if (a64_vir_value_is_zero(f, in->b))
                 x->mem |= 2;
             if (a64_vir_value_is_zero(f, in->c))
@@ -430,7 +429,7 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         if (a64_vir_value_is_integer_constant(f, in->b) &&
             a64_logical_immediate_is_encodable(
                 a64_vir_constant_logical_immediate(&f->insns[in->b]),
-                in->type != vir::VIR_TYPE_I32))
+                in->type != vir::Type::I32))
             x->mem |= 2;
         return;
     case vir::VIR_OP_ICMP:

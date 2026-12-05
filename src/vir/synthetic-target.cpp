@@ -163,7 +163,7 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->mem |= 1;
         x->clobbered[0] = t->registers.alloc[0] & ~t->registers.callee[0];
         x->clobbered[1] = t->registers.alloc[1] & ~t->registers.callee[1];
-        if (in->type != vir::VIR_TYPE_VOID && in->type != vir::VIR_TYPE_MULTI)
+        if (in->type != vir::Type::Void && in->type != vir::Type::Multi)
             x->result = vir::synth_return_register(f, in->b, 0);
         return;
     }

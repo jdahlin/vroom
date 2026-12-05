@@ -6,7 +6,7 @@
 
 /* Keep baseline x86 population counts in SSA so the allocator can place the
  * intermediates and the optimizer can simplify constant and masked inputs. */
-static uint32_t virbuild_population_count(codegen_context *e, uint32_t ty,
+static uint32_t virbuild_population_count(codegen_context *e, vir::Type ty,
                                           uint32_t x)
 {
     if (!CODEGEN_IS_X64(e->compile_context) ||
@@ -35,7 +35,7 @@ static uint32_t virbuild_population_count(codegen_context *e, uint32_t ty,
     x = virbuild_insn_append(e, vir::VIR_OP_AND, ty, 0, x, m4, 0);
     x = virbuild_insn_append(e, vir::VIR_OP_MUL, ty, 0, x, ones, 0);
     int64_t selected;
-    if (ty == vir::VIR_TYPE_I32) {
+    if (ty == vir::Type::I32) {
         selected = 24;
     } else {
         selected = 56;
@@ -44,7 +44,7 @@ static uint32_t virbuild_population_count(codegen_context *e, uint32_t ty,
                                 virbuild_constant_integer(e, ty, selected), 0);
 }
 
-static uint32_t virbuild_population_parity(codegen_context *e, uint32_t ty,
+static uint32_t virbuild_population_parity(codegen_context *e, vir::Type ty,
                                            uint32_t x)
 {
     return virbuild_insn_append(e, vir::VIR_OP_AND, ty, 0,
@@ -52,31 +52,31 @@ static uint32_t virbuild_population_parity(codegen_context *e, uint32_t ty,
                                 virbuild_constant_integer(e, ty, 1), 0);
 }
 
-static uint32_t virbuild_bswap16(codegen_context *e, uint32_t, uint32_t x)
+static uint32_t virbuild_bswap16(codegen_context *e, vir::Type, uint32_t x)
 {
-    x = virbuild_insn_append(e, vir::VIR_OP_BSWAP, vir::VIR_TYPE_I32, 0,
-                             virbuild_value_convert(e, x, vir::VIR_TYPE_I32), 0,
+    x = virbuild_insn_append(e, vir::VIR_OP_BSWAP, vir::Type::I32, 0,
+                             virbuild_value_convert(e, x, vir::Type::I32), 0,
                              0);
     return virbuild_insn_append(
-        e, vir::VIR_OP_LSHR, vir::VIR_TYPE_I32, 0, x,
-        virbuild_constant_integer(e, vir::VIR_TYPE_I32, 16), 0);
+        e, vir::VIR_OP_LSHR, vir::Type::I32, 0, x,
+        virbuild_constant_integer(e, vir::Type::I32, 16), 0);
 }
 
-static uint32_t virbuild_count_leading_zeros(codegen_context *e, uint32_t ty,
+static uint32_t virbuild_count_leading_zeros(codegen_context *e, vir::Type ty,
                                              uint32_t x)
 {
     return virbuild_insn_append(e, vir::VIR_OP_CLZ, ty, vir::VIR_INSN_FLAG_NZ,
                                 x, 0, 0);
 }
 
-static uint32_t virbuild_count_trailing_zeros(codegen_context *e, uint32_t ty,
+static uint32_t virbuild_count_trailing_zeros(codegen_context *e, vir::Type ty,
                                               uint32_t x)
 {
     return virbuild_insn_append(e, vir::VIR_OP_CTZ, ty, vir::VIR_INSN_FLAG_NZ,
                                 x, 0, 0);
 }
 
-static uint32_t virbuild_bswap(codegen_context *e, uint32_t ty, uint32_t x)
+static uint32_t virbuild_bswap(codegen_context *e, vir::Type ty, uint32_t x)
 {
     return virbuild_insn_append(e, vir::VIR_OP_BSWAP, ty, 0, x, 0, 0);
 }
@@ -84,15 +84,15 @@ static uint32_t virbuild_bswap(codegen_context *e, uint32_t ty, uint32_t x)
 namespace codegen
 {
 /* ffs: 0 for 0, else one more than the trailing zeros */
-static uint32_t virbuild_find_first_set(codegen_context *e, uint32_t ty,
+static uint32_t virbuild_find_first_set(codegen_context *e, vir::Type ty,
                                         uint32_t x)
 {
     uint32_t zero = virbuild_constant_integer(e, ty, 0);
-    uint32_t nz = virbuild_insn_append(e, vir::VIR_OP_ICMP, vir::VIR_TYPE_I32,
-                                       1, x, zero, 0);
+    uint32_t nz = virbuild_insn_append(e, vir::VIR_OP_ICMP, vir::Type::I32, 1,
+                                       x, zero, 0);
     /* (the top bit set: never zero, and the lowest set bit of a nonzero x unchanged) */
     int64_t top = INT64_MIN;
-    if (ty == vir::VIR_TYPE_I32)
+    if (ty == vir::Type::I32)
         top = INT32_MIN;
     uint32_t t = virbuild_insn_append(
         e, vir::VIR_OP_CTZ, ty, vir::VIR_INSN_FLAG_NZ,
@@ -109,7 +109,7 @@ VPRIV codegen_value virbuild_bitop(codegen_context *e, int bi, int size,
                                    codegen_value a)
 {
     using lower_bit_builtin =
-        uint32_t (*)(codegen_context *, uint32_t, uint32_t);
+        uint32_t (*)(codegen_context *, vir::Type, uint32_t);
     static const struct {
         int id;
         lower_bit_builtin lower;
@@ -143,7 +143,7 @@ VPRIV codegen_value virbuild_bitop(codegen_context *e, int bi, int size,
     if (!lower)
         virbuild_fail(e, VIRBUILD_FAILURE(unsupported_builtin));
 
-    uint32_t ty = virbuild_integer_type(size);
+    vir::Type ty = virbuild_integer_type(size);
     uint32_t x = virbuild_walker_value_get(e, &a, ty);
     int r = virbuild_result_register_pick(e, &a, nullptr);
     virbuild_register_write(e, r, lower(e, ty, x));
