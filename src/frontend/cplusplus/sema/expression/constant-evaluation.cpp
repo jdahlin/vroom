@@ -2828,11 +2828,16 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             uint32_t inherited = 0;
             type::Kind mk =
                 type_table[entity_table[x.entity_b()].type.unqualified()].kind;
-            if (mk != type::Kind::lvalue_reference &&
-                mk != type::Kind::rvalue_reference &&
-                find_base_subobject(state, whole, x.entity_b(), inherited)) {
+            if (find_base_subobject(state, whole, x.entity_b(), inherited)) {
                 object = inherited;
-                return constness::constant;
+                if (mk != type::Kind::lvalue_reference &&
+                    mk != type::Kind::rvalue_reference)
+                    return constness::constant;
+                /* (a reference member designates what it is bound to) */
+                const constant_value r = place_value(state, object);
+                if (r.kind != constant_value::Kind::pointer || !r.count)
+                    return CONST_UNKNOWN;
+                return pointed_place(state, r, object);
             }
         }
         return CONST_UNKNOWN;
@@ -2863,6 +2868,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
         state.writing--;
         if (c != constness::constant)
             return c;
+        object = empty_base_target(state, semantics[x.a].type, object);
         uint32_t first = 0;
         if (state.zeroed)
             first = zero_fill;
@@ -3597,16 +3603,24 @@ bool semantic_analysis::initialized_static_object(
 uint32_t semantic_analysis::empty_base_target(constant_evaluation &state,
                                               qualified_type t, uint32_t place)
 {
-    if (!initialized_static_object(state, place))
-        return place;
     const struct type &r = type_table[t.unqualified()];
     if (r.kind != type::Kind::class_type || !is_class_entity(r.entity) ||
         !empty_class(r.entity))
         return place;
-    const struct type &whole =
-        type_table[entity_table[state.initialized_variable].type.unqualified()];
-    if (whole.kind != type::Kind::class_type || whole.entity == r.entity)
-        return place;
+    /* (an empty base of a class with members, which the object stands for:
+       base_subobject_place) */
+    const constant_value &held = place_value(state, place);
+    bool other_class = held.kind == constant_value::Kind::class_object &&
+                       held.designator && held.designator != r.entity;
+    if (!other_class) {
+        if (!initialized_static_object(state, place))
+            return place;
+        const struct type &whole =
+            type_table[entity_table[state.initialized_variable]
+                           .type.unqualified()];
+        if (whole.kind != type::Kind::class_type || whole.entity == r.entity)
+            return place;
+    }
     constant_evaluation::object scratch;
     place = static_cast<uint32_t>(state.objects.size());
     append_object(state, scratch);
@@ -3716,6 +3730,17 @@ constness semantic_analysis::base_subobject_place(
     }
     if (find_base_subobject(state, place, base, out))
         return constness::constant;
+    /* [intro.object]/9: an empty base of a class with members has no
+       member for it either: the object stands for it (nothing of it is read
+       or written; a class with two such bases tells them apart by their
+       wholes) */
+    const constant_value &whole = place_value(state, place);
+    if (whole.kind == constant_value::Kind::class_object &&
+        !entity_table[base].virtual_base &&
+        empty_class(type_table[entity_table[base].type.unqualified()].entity)) {
+        out = place;
+        return constness::constant;
+    }
     return CONST_UNKNOWN;
 }
 
@@ -3755,6 +3780,19 @@ semantic_analysis::derived_object_place(const constant_evaluation &state,
 {
     if (!base)
         return CONST_UNKNOWN;
+    /* [intro.object]/9: an empty base the object of its class stands for
+       (base_subobject_place) */
+    if (place < state.objects.size() || (place & element_place)) {
+        const constant_value &held = place_value(state, place);
+        if (held.kind == constant_value::Kind::class_object &&
+            held.designator &&
+            held.designator == entity_table[base].enclosing &&
+            empty_class(
+                type_table[entity_table[base].type.unqualified()].entity)) {
+            out = place;
+            return constness::constant;
+        }
+    }
     if (!(place & element_place)) {
         /* [expr.static.cast]/11: the object is not a subobject of the class
            it is cast to when it is a complete object of another class: the
