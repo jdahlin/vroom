@@ -1820,6 +1820,29 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
                 return c;
             return evaluate_construct(state, init, place);
         }
+        /* [dcl.init.general]/7: each element of an array of class type is
+           default-initialized, by the one construct node */
+        if (k == semantic_node::Kind::construct && !c_entity &&
+            !semantics[init].a && record.kind == type::Kind::array) {
+            auto first = static_cast<uint32_t>(state.elements.size());
+            for (uint32_t i = 0; i < count; i++) {
+                state.elements.append(constant_value());
+                state.element_read_only.append(read_only);
+            }
+            constant_value whole;
+            whole.kind = constant_value::Kind::array;
+            whole.first = first;
+            whole.count = count;
+            place_value(state, place) = whole;
+            for (uint32_t i = 0; i < count; i++) {
+                constness c = evaluate_initialization(
+                    state, record.operand, init, read_only,
+                    element_place | (first + i));
+                if (c != constness::constant)
+                    return c;
+            }
+            return constness::constant;
+        }
         if (k == semantic_node::Kind::string_literal && !c_entity) {
             /* [dcl.init.string]/1: "An array of ordinary character type
                ... may be initialized by an ordinary string-literal":
@@ -8973,13 +8996,20 @@ uint32_t semantic_analysis::static_subobject_tree(
         entity_index named = o.entity;
         if (!named && i == 0)
             named = state.initialized_variable;
-        if (o.frame || !named ||
-            o.value.kind != constant_value::Kind::class_object)
+        if (o.frame || !named)
             continue;
         const entity &x = entity_table[named];
         if (x.kind != entity::Kind::variable || x.automatic ||
             x.nonstatic_member || x.gnu_flags.has(GnuFlag::weak) ||
             x.c11_thread_local)
+            continue;
+        /* a class variable, or an array of classes, element by element (an
+           element evaluated by itself has no name here) */
+        const struct type whole = type_table[x.type.unqualified()];
+        bool elements = whole.kind == type::Kind::array &&
+                        o.value.kind == constant_value::Kind::array;
+        if (!elements && (whole.kind != type::Kind::class_type ||
+                          o.value.kind != constant_value::Kind::class_object))
             continue;
         expression_meaning em;
         em.type = x.type;
@@ -8987,9 +9017,57 @@ uint32_t semantic_analysis::static_subobject_tree(
         em.entity = named;
         uint32_t variable =
             expression_node(semantic_node::Kind::entity, em, at, named.index());
-        uint32_t found =
-            subobject_tree(state, o.value, x.type, variable, element,
-                           array_first, array_count, type, at, 0);
+        /* whether the value has the part sought, asked before any node is
+           made: an element that has not makes none */
+        auto has = [&](auto &self, const constant_value &value,
+                       uint32_t depth) -> bool {
+            if (element == UINT32_MAX &&
+                value.kind == constant_value::Kind::array &&
+                value.first == array_first && value.count == array_count)
+                return true;
+            if (depth > 64 ||
+                (value.kind != constant_value::Kind::array &&
+                 value.kind != constant_value::Kind::class_object))
+                return false;
+            if (element >= value.first && element - value.first < value.count)
+                return true;
+            for (uint32_t k = 0;
+                 k < value.count && value.first + k < state.elements.size();
+                 k++)
+                if (self(self, state.elements[value.first + k], depth + 1))
+                    return true;
+            return false;
+        };
+        /* (arrays of arrays: each element's lvalue in turn) */
+        auto search = [&](auto &self, const constant_value &value,
+                          qualified_type t, uint32_t object) -> uint32_t {
+            const struct type record = type_table[t.unqualified()];
+            if (record.kind != type::Kind::array)
+                return subobject_tree(state, value, t, object, element,
+                                      array_first, array_count, type, at, 0);
+            for (uint32_t k = 0;
+                 k < value.count && value.first + k < state.elements.size();
+                 k++) {
+                if (!has(has, state.elements[value.first + k], 0))
+                    continue;
+                expression_meaning pm;
+                pm.type = qualified_type::make(
+                    type_table.pointer_to(record.operand), cv_none);
+                pm.category = value_category::prvalue;
+                pm.evaluation = constness::unknown;
+                uint32_t pointer = array_element_pointer(pm, object, k, at);
+                expression_meaning lm;
+                lm.type = record.operand;
+                lm.category = value_category::lvalue;
+                uint32_t one = expression_node(semantic_node::Kind::indirection,
+                                               lm, at, pointer);
+                if (uint32_t found = self(self, state.elements[value.first + k],
+                                          record.operand, one))
+                    return found;
+            }
+            return 0;
+        };
+        uint32_t found = search(search, o.value, x.type, variable);
         if (found)
             return found;
     }

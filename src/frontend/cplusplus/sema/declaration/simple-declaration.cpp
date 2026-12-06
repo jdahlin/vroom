@@ -1196,6 +1196,11 @@ analysis_result semantic_analysis::default_initialize_variable(
             /* each element's value, an array's elements alike */
             if (c == constness::constant && data && !(object == type))
                 data = repeated_value(type, data, semantics[value.node].at);
+            /* an element that keeps its own address is not like the
+               others: no data of one element names it */
+            if (c == constness::constant && !data && !(object == type))
+                c = evaluate_variable(type, value.node,
+                                      semantics[value.node].at, data, e);
             if (c == constness::constant && data)
                 value.node = data;
             /* [dcl.constinit]/2: static initialization only if the
