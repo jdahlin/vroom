@@ -6159,6 +6159,8 @@ class semantic_analysis
     constness placement_target(const constant_evaluation &state,
                                const constant_value &where, uint32_t argument,
                                qualified_type made) const;
+    void mark_temporaries(constant_evaluation &state, size_t objects_before,
+                          uint32_t object, qualified_type referred) const;
     uint32_t allocation_owner(const constant_evaluation &state,
                               const constant_value &p) const;
     constness evaluate_memory_copy(constant_evaluation &state,

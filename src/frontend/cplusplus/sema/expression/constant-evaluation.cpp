@@ -4371,6 +4371,34 @@ constness semantic_analysis::first_element_pointer(constant_evaluation &state,
     return constness::constant;
 }
 
+/* [class.temporary]/2: object, made from objects_before on, is a
+   temporary of the type referred (a reference's, or a pointer's: the
+   object it points to), with the objects made on the way, which only it
+   reaches; one an inner binding or cast materialized keeps its type
+   ((A &)(const A &)A{1}, [expr.static.cast]/4) */
+void semantic_analysis::mark_temporaries(constant_evaluation &state,
+                                         size_t objects_before, uint32_t object,
+                                         qualified_type referred) const
+{
+    if ((object & element_place) || object < objects_before ||
+        object >= state.objects.size())
+        return;
+    const struct type &rt = type_table[referred.unqualified()];
+    if (rt.kind == type::Kind::lvalue_reference ||
+        rt.kind == type::Kind::rvalue_reference ||
+        rt.kind == type::Kind::pointer)
+        referred = rt.operand;
+    Qualifiers cv = cv_of(type_table, referred);
+    for (size_t i = objects_before; i < state.objects.size(); i++) {
+        constant_evaluation::object &t = state.objects[i];
+        if (t.entity || t.literal || t.heap || t.frame != state.frame ||
+            t.temporary)
+            continue;
+        t.temporary = true;
+        t.const_temporary = cv.has(cv_const) && !cv.has(cv_volatile);
+    }
+}
+
 /* [dcl.init.ref]/5.1: a reference bound to a glvalue refers to its object;
    to a prvalue ([dcl.init.ref]/5.2, a temporary) is not modelled */
 constness semantic_analysis::evaluate_binding(constant_evaluation &state,
@@ -4411,23 +4439,7 @@ constness semantic_analysis::evaluate_binding(constant_evaluation &state,
         return c;
     /* [class.temporary]/2: the object the binding materialized; its type
        is the reference's, cv-qualified as it is ([dcl.init.ref]/5) */
-    /* (with the objects made on the way, which only it reaches) */
-    if (!(object & element_place) && object >= objects_before &&
-        object < state.objects.size()) {
-        qualified_type referred = semantics[node].type;
-        const struct type &rt = type_table[referred.unqualified()];
-        if (rt.kind == type::Kind::lvalue_reference ||
-            rt.kind == type::Kind::rvalue_reference)
-            referred = rt.operand;
-        Qualifiers cv = cv_of(type_table, referred);
-        for (size_t i = objects_before; i < state.objects.size(); i++) {
-            constant_evaluation::object &t = state.objects[i];
-            if (t.entity || t.literal || t.heap || t.frame != state.frame)
-                continue;
-            t.temporary = true;
-            t.const_temporary = cv.has(cv_const) && !cv.has(cv_volatile);
-        }
-    }
+    mark_temporaries(state, objects_before, object, semantics[node].type);
     v = constant_value();
     v.kind = constant_value::Kind::pointer;
     v.count = 1;
@@ -5945,9 +5957,14 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                 operand.base < unknown_bound_base)
                 return CONST_UNKNOWN;
         }
+        size_t objects_before = state.objects.size();
         c = evaluate_object(state, x.a, object);
         if (c != constness::constant)
             return c;
+        /* (a prvalue's: the temporary a cast to a reference materialized,
+           [expr.static.cast]/4) */
+        if (semantics[x.a].category == value_category::prvalue)
+            mark_temporaries(state, objects_before, object, x.type);
         v = constant_value();
         v.kind = constant_value::Kind::pointer;
         v.first = object;

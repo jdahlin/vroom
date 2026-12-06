@@ -958,10 +958,12 @@ analysis_result semantic_analysis::reference_cast(SyntaxRef at,
        conversion": a reference to const or an rvalue reference, neither to
        a class, bound by [dcl.init.ref]/5 (reference_binding) to a prvalue
        or to a glvalue of another type, the temporary its prvalue
-       materializes ([conv.rval]) */
-    bool temporary = kinds.has(CastKind::static_) && scalars &&
-                     may_bind_temporary &&
-                     (m.category == value_category::prvalue || !same);
+       materializes ([conv.rval]); a class prvalue of the referenced class
+       binds to the temporary it materializes ([dcl.init.ref]/5.3.1) */
+    bool temporary =
+        kinds.has(CastKind::static_) && may_bind_temporary &&
+        ((scalars && (m.category == value_category::prvalue || !same)) ||
+         (!scalars && same && m.category == value_category::prvalue));
     bool by_function = false;
     if (!temporary && kinds.has(CastKind::static_) &&
         (kinds == CastKind::static_ || may_bind_temporary)) {
@@ -977,11 +979,12 @@ analysis_result semantic_analysis::reference_cast(SyntaxRef at,
                 "a prvalue cast to a reference without a temporary");
         /* [expr.reinterpret.cast]/11: "A glvalue of type T1 can be cast to
            the type 'reference to T2'", an xvalue too, whether the
-           reference is an lvalue reference or not */
+           reference is an lvalue reference or not (a cast-expression's
+           too, [expr.cast]/4.4) */
         bool xvalue_ok =
             m.category == value_category::xvalue &&
             (!lvalue_reference || (to_const && kinds.has(CastKind::static_)) ||
-             kinds == CastKind::reinterpret);
+             kinds.has(CastKind::reinterpret));
         if (lvalue_reference && m.category != value_category::lvalue &&
             !xvalue_ok) {
             if (kinds == CastKind::static_)

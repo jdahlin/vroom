@@ -1061,14 +1061,48 @@ uint32_t c_lowering::static_temporary(const semantic_node &n,
    temporary whose initializer is constant data ([class.temporary]/6: the
    temporary is constant-initialized too); one with a destructor is
    registered at start-up, so not this */
+/* [class.temporary]/6: the prvalue a glvalue designates the temporary of
+   through a cast to a reference ([expr.static.cast]/4: *(T *)&prvalue), or
+   0; materialized: the address of it, whose type is the cast's */
+uint32_t c_lowering::cast_temporary(uint32_t glvalue,
+                                    uint32_t &materialized) const
+{
+    if (node(glvalue).kind != semantic_node::Kind::indirection)
+        return 0;
+    uint32_t p = node(glvalue).a;
+    for (;;) {
+        const semantic_node &x = node(p);
+        if (x.kind == semantic_node::Kind::conversion && x.a &&
+            record(x.type).kind == type::Kind::pointer) {
+            p = x.a;
+            continue;
+        }
+        if (x.kind == semantic_node::Kind::address && x.a &&
+            node(x.a).kind == semantic_node::Kind::indirection) {
+            /* (a cast of a cast: (A &)(const A &)A{1}) */
+            p = node(x.a).a;
+            continue;
+        }
+        if (x.kind != semantic_node::Kind::address || !x.a ||
+            is_glvalue(node(x.a)))
+            return 0;
+        materialized = p;
+        return x.a;
+    }
+}
+
 bool c_lowering::constant_extended_temporary(uint32_t binding) const
 {
     const semantic_node &n = node(binding);
     if (n.kind != semantic_node::Kind::bind_reference || !n.a)
         return false;
-    const semantic_node &bound = node(n.a);
-    if (is_glvalue(bound))
+    uint32_t materialized = 0;
+    uint32_t prvalue = n.a;
+    if (is_glvalue(node(n.a)))
+        prvalue = cast_temporary(n.a, materialized);
+    if (!prvalue)
         return false;
+    const semantic_node &bound = node(prvalue);
     const struct type &r = record(bound.type);
     if (r.kind == type::Kind::class_type &&
         analysis.entity_table[r.entity].details().destructor)
@@ -1076,7 +1110,7 @@ bool c_lowering::constant_extended_temporary(uint32_t binding) const
     qualified_type element;
     if (r.kind == type::Kind::array && element_destructor(bound.type, element))
         return false;
-    return constant_initializer(n.a);
+    return constant_initializer(prvalue);
 }
 
 /* ... the temporary _ZGR<name>_ as data, of the type the reference refers
@@ -1085,11 +1119,18 @@ bool c_lowering::constant_extended_temporary(uint32_t binding) const
 uint32_t c_lowering::extended_temporary_data(entity_index e, uint32_t binding)
 {
     const semantic_node &n = node(binding);
-    const semantic_node &bound = node(n.a);
+    uint32_t prvalue = n.a, materialized = 0;
+    if (is_glvalue(node(n.a)))
+        prvalue = cast_temporary(n.a, materialized);
+    const semantic_node &bound = node(prvalue);
+    /* (the cast's type, of the first reference it was bound to) */
     qualified_type referred = n.type;
+    if (materialized)
+        referred = node(materialized).type;
     const struct type &rt = record(referred);
     if (rt.kind == type::Kind::lvalue_reference ||
-        rt.kind == type::Kind::rvalue_reference)
+        rt.kind == type::Kind::rvalue_reference ||
+        rt.kind == type::Kind::pointer)
         referred = rt.operand;
     cc::ast_qualified_type t = type(
         qualified_type::make(bound.type.unqualified(), referred.cv()), n.at);
@@ -1099,7 +1140,7 @@ uint32_t c_lowering::extended_temporary_data(entity_index e, uint32_t binding)
     uint32_t s = reference_temporary_symbol(t, n.at);
     uint32_t value = 0;
     if (s)
-        value = expression(n.a);
+        value = expression(prvalue);
     static_owner = {};
     static_root = 0;
     if (!value)

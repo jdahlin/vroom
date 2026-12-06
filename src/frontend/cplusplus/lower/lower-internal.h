@@ -976,6 +976,7 @@ class c_lowering
     bool static_glvalue = false;
     uint32_t static_temporary(const semantic_node &n,
                               cc::ast_qualified_type pointer);
+    uint32_t cast_temporary(uint32_t glvalue, uint32_t &materialized) const;
     bool constant_extended_temporary(uint32_t binding) const;
     uint32_t extended_temporary_data(entity_index e, uint32_t binding);
     uint32_t handed_on_argument(const semantic_node &item,
