@@ -185,11 +185,11 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
     uint64_t value = 0;
     if (pointer)
         m.evaluation = constness::NotConstant;
-    else if (m.evaluation == constness::constant &&
+    else if (m.evaluation == constness::Constant &&
              bit_cast_kept(tokens.files.behavior, fundamental_of(m.type),
                            fundamental_of(to), m.value, value))
         m.value = value;
-    else if (m.evaluation == constness::constant)
+    else if (m.evaluation == constness::Constant)
         m.evaluation = constness::Unknown;
     m.type = to;
     m.zero_literal = false;

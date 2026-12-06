@@ -81,18 +81,18 @@ enum class LanguageFeature : uint8_t {
 #define LANGUAGE_FEATURE(name, since, until, reference) name,
 #include "../../../frontend/cplusplus/diff/language-features.inc"
 #undef LANGUAGE_FEATURE
-    count
+    Count
 };
 const char *language_feature_name(LanguageFeature feature);
 
 /* [intro.compliance]/8: the extensions, by the implementation they come
    from (frontend/cplusplus/parser/ext/extensions.inc) */
-enum class ExtensionVendor : uint8_t { gnu, Clang, Microsoft, Vcc };
+enum class ExtensionVendor : uint8_t { Gnu, Clang, Microsoft, Vcc };
 enum class Extension : uint8_t {
 #define EXTENSION(name, vendor, reference) name,
 #include "../../../frontend/cplusplus/parser/ext/extensions.inc"
 #undef EXTENSION
-    count
+    Count
 };
 const char *extension_name(Extension e);
 ExtensionVendor extension_vendor_of(Extension e);
@@ -171,7 +171,7 @@ struct ImplementationDefinedBehavior {
     bool has(LanguageFeature feature) const;
     /* the vendors whose extensions are on (clang and GNU's always, as in
        clang; Microsoft's with -fms-extensions) */
-    uint8_t extension_vendors = 1 << static_cast<int>(ExtensionVendor::gnu) |
+    uint8_t extension_vendors = 1 << static_cast<int>(ExtensionVendor::Gnu) |
                                 1 << static_cast<int>(ExtensionVendor::Clang);
     /* whether an extension is on */
     bool has(Extension e) const;
@@ -232,11 +232,11 @@ enum class DiagnosticId : uint16_t {
 #include "../../../frontend/cplusplus/parser/diagnostic-messages.inc"
 #include "../../../frontend/cplusplus/sema/diagnostic-messages.inc"
 #undef DIAGNOSTIC
-    count
+    Count
 };
 
 enum class DiagnosticSeverity : uint8_t {
-    ignored,
+    Ignored,
     Note,
     Remark,
     Warning,
@@ -384,7 +384,7 @@ enum class PreprocessingTokenKind : uint8_t {
     PpNumber,
     CharacterLiteral,
     UserDefinedCharacterLiteral,
-    string_literal,
+    StringLiteral,
     UserDefinedStringLiteral,
     PreprocessingOpOrPunc,
     /* "each non-white-space character that cannot be one of the above" */
@@ -400,7 +400,7 @@ enum class PreprocessingTokenKind : uint8_t {
 };
 
 /* [lex.ccon]/1, [lex.string]: encoding-prefix */
-enum class EncodingPrefix : uint8_t { none, U8, u, U, L };
+enum class EncodingPrefix : uint8_t { None, U8, Utf16, U, L };
 template <>
 inline constexpr size_t enum_count<EncodingPrefix> =
     std::to_underlying(EncodingPrefix::L) + 1;
@@ -412,7 +412,7 @@ enum class preprocessing_op_or_punc : uint8_t {
 #define PREPROCESSING_OP_OR_PUNC(name, spelling, primary, clang_name) name,
 #include "../../../frontend/cplusplus/lexer/operator-or-punctuator.inc"
 #undef PREPROCESSING_OP_OR_PUNC
-    count
+    Count
 };
 
 struct PreprocessingToken {
@@ -431,8 +431,8 @@ struct PreprocessingToken {
        the macro being replaced: "no longer available for further
        replacement" */
     bool not_replaceable = false;
-    EncodingPrefix prefix = EncodingPrefix::none;
-    preprocessing_op_or_punc op_or_punc = preprocessing_op_or_punc::count;
+    EncodingPrefix prefix = EncodingPrefix::None;
+    preprocessing_op_or_punc op_or_punc = preprocessing_op_or_punc::Count;
     source_location location = 0; /* the first physical character */
     uint32_t extent = 0;          /* the number of physical characters */
     /* phase 4: where the macro invocation that produced the token is, the
@@ -466,7 +466,7 @@ enum class FundamentalType : uint8_t {
 #define FUNDAMENTAL_TYPE(name, spelling) name,
 #include "../../../frontend/cplusplus/parser/basic/fundamental-types.inc"
 #undef FUNDAMENTAL_TYPE
-    count
+    Count
 };
 
 const char *fundamental_type_name(FundamentalType type);
@@ -489,11 +489,11 @@ enum class TokenKind : uint8_t {
 
 /* [lex.literal.kinds]/1 */
 enum class LiteralKind : uint8_t {
-    none,
+    None,
     IntegerLiteral,
     CharacterLiteral,
     FloatingPointLiteral,
-    string_literal,
+    StringLiteral,
     BooleanLiteral,
     PointerLiteral,
     UserDefinedLiteral,
@@ -521,9 +521,9 @@ inline constexpr LiteralValue no_literal_value = {};
 
 struct Token {
     TokenKind kind = TokenKind::EndOfFile;
-    LiteralKind literal = LiteralKind::none;
+    LiteralKind literal = LiteralKind::None;
     FundamentalType type = FundamentalType::none; /* of a literal */
-    preprocessing_op_or_punc op_or_punc = preprocessing_op_or_punc::count;
+    preprocessing_op_or_punc op_or_punc = preprocessing_op_or_punc::Count;
     int16_t keyword = -1; /* index in the keyword table ([lex.key]) */
     /* the literal's value is the one lexer::value_of() gives */
     bool value_known : 1 = false;
@@ -536,7 +536,7 @@ struct Token {
     bool after_white_space : 1 = false;
     bool spelling_differs : 1 = false;
     bool raw : 1 = false;
-    EncodingPrefix prefix : 3 = EncodingPrefix::none;
+    EncodingPrefix prefix : 3 = EncodingPrefix::None;
     PreprocessingTokenKind preprocessing_kind : 5 =
         PreprocessingTokenKind::EndOfFile;
     source_location location = 0; /* the first physical character */
@@ -897,11 +897,11 @@ struct PreprocessorOptions {
    they are used ([cpp.predefined]/1 __FILE__, __LINE__, __DATE__, __TIME__),
    the operators that [cpp.cond]/7 treats as macro names, and clang's own */
 enum class DynamicMacro : uint8_t {
-    none,
+    None,
     File,
     Line,
     Date,
-    time,
+    Time,
     Counter,
     IncludeLevel,
     BaseFile,
@@ -954,7 +954,7 @@ struct MacroDefinition {
     /* GNU's named variable arguments: #define f(args...) */
     bool named_variadic = false;
     bool predefined = false;
-    DynamicMacro dynamic = DynamicMacro::none;
+    DynamicMacro dynamic = DynamicMacro::None;
     /* [cpp.rescan]/3: the macro is being replaced: its name is not */
     bool being_replaced = false;
     bool used = false;
@@ -975,13 +975,13 @@ enum class DirectiveKind : uint8_t {
     Error,
     Warning, /* C++23 ([cpp.error]) */
     Pragma,
-    if_,
+    If,
     Ifdef,
     Ifndef,
     Elif,
     Elifdef,  /* C++23 */
     Elifndef, /* C++23 */
-    else_,
+    Else,
     Endif,
     Ident, /* GNU, as #sccs */
     Embed, /* C23, an extension in C++ */

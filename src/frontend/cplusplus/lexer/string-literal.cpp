@@ -180,7 +180,7 @@ void Lexer::append_code_unit(uint32_t unit)
 void Lexer::append_encoded(uint32_t code_point, EncodingPrefix prefix)
 {
     switch (prefix) {
-    case EncodingPrefix::none:
+    case EncodingPrefix::None:
     case EncodingPrefix::U8:
         if (code_point < 0x80)
             append_code_unit(code_point);
@@ -204,7 +204,7 @@ void Lexer::append_encoded(uint32_t code_point, EncodingPrefix prefix)
             break;
         }
         [[fallthrough]];
-    case EncodingPrefix::u:
+    case EncodingPrefix::Utf16:
         if (code_point < 0x10000)
             append_code_unit(code_point);
         else {
@@ -252,7 +252,7 @@ bool Lexer::append_string_literal_piece(const char *spelling, size_t length,
                 decode_utf8(bytes_of(spelling + r),
                             static_cast<uint32_t>(close - r), &code_point);
             if (!n) {
-                if (prefix == EncodingPrefix::none)
+                if (prefix == EncodingPrefix::None)
                     diagnostics.issue(DiagnosticId::warn_bad_string_encoding,
                                       at);
                 else {
@@ -272,7 +272,7 @@ bool Lexer::append_string_literal_piece(const char *spelling, size_t length,
             CChar c = evaluate_c_char(spelling, end, &i, at, prefix);
             error |= c.error;
             if (c.invalid_encoding) {
-                if (prefix == EncodingPrefix::none)
+                if (prefix == EncodingPrefix::None)
                     diagnostics.issue(DiagnosticId::warn_bad_string_encoding,
                                       at);
                 else {
@@ -303,7 +303,7 @@ static FundamentalType element_type(const ImplementationDefinedBehavior &b,
         if (b.char8_t_keyword)
             return FundamentalType::char8_t_;
         return FundamentalType::char_;
-    case EncodingPrefix::u:
+    case EncodingPrefix::Utf16:
         return FundamentalType::char16_t_;
     case EncodingPrefix::U:
         return FundamentalType::char32_t_;
@@ -338,16 +338,16 @@ Token Lexer::convert_string_literals(const PreprocessingToken *pieces,
 {
     Token out;
     out.kind = TokenKind::Literal;
-    out.literal = LiteralKind::string_literal;
+    out.literal = LiteralKind::StringLiteral;
     out.take(pieces[0]);
 
-    EncodingPrefix prefix = EncodingPrefix::none;
+    EncodingPrefix prefix = EncodingPrefix::None;
     bool error = false;
     for (auto &entry : common::vspan(pieces, count)) {
         EncodingPrefix p = entry.prefix;
-        if (p == EncodingPrefix::none || p == prefix)
+        if (p == EncodingPrefix::None || p == prefix)
             continue;
-        if (prefix == EncodingPrefix::none)
+        if (prefix == EncodingPrefix::None)
             prefix = p;
         else if (!error) {
             diagnostics.issue(DiagnosticId::err_unsupported_string_concat,

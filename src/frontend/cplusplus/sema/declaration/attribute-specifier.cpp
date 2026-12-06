@@ -100,9 +100,9 @@ semantic_analysis::statement_attribute_at(token_index t) const
         StatementAttribute attribute;
     };
     static constexpr auto rows = std::to_array<Row>({
-        {.name = "likely", .attribute = StatementAttribute::likely},
-        {.name = "unlikely", .attribute = StatementAttribute::unlikely},
-        {.name = "fallthrough", .attribute = StatementAttribute::fallthrough},
+        {.name = "likely", .attribute = StatementAttribute::Likely},
+        {.name = "unlikely", .attribute = StatementAttribute::Unlikely},
+        {.name = "fallthrough", .attribute = StatementAttribute::Fallthrough},
         {.name = "code_align", .attribute = StatementAttribute::CodeAlign},
         {.name = "assume", .attribute = StatementAttribute::Assume},
         {.name = "musttail", .attribute = StatementAttribute::Musttail},
@@ -117,7 +117,7 @@ semantic_analysis::statement_attribute_at(token_index t) const
     for (const Row &r : rows)
         if (name_is(name, length, r.name))
             return r.attribute;
-    return StatementAttribute::other;
+    return StatementAttribute::Other;
 }
 
 /* [ext:gnu_attributes] clang::preserve_most and clang::preserve_all, the
@@ -199,7 +199,7 @@ bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
             size_t length;
             attribute_name(spelling, &name, &length);
             if (name_is(name, length, "noreturn")) {
-                flags |= GnuFlag::noreturn;
+                flags |= GnuFlag::Noreturn;
                 continue;
             }
             if (name_is(name, length, "no_unique_address")) {
@@ -255,7 +255,7 @@ bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
                 GnuFlags kept = preserve_flag(ns, ns_length, name, length);
                 if (name_is(ns, ns_length, "gnu") &&
                     name_is(name, length, "noreturn"))
-                    flags |= GnuFlag::noreturn;
+                    flags |= GnuFlag::Noreturn;
                 else if (kept)
                     flags |= kept;
                 else if (!ignorable(ns, ns_length, name, length))
@@ -291,7 +291,7 @@ bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
         attribute_name(spelling, &name, &length);
         if (name_is(ns, ns_length, "gnu") &&
             name_is(name, length, "noreturn")) {
-            flags |= GnuFlag::noreturn;
+            flags |= GnuFlag::Noreturn;
             continue;
         }
         if (GnuFlags kept = preserve_flag(ns, ns_length, name, length)) {
@@ -385,7 +385,7 @@ bool semantic_analysis::attribute_arguments_are_messages(SyntaxElement c) const
     for (token_index t = c.first_token(); t < c.end_token(); t++) {
         const Token &x = tokens[t];
         if (x.kind == TokenKind::Literal &&
-            x.literal == LiteralKind::string_literal)
+            x.literal == LiteralKind::StringLiteral)
             continue;
         if (x.kind != TokenKind::OperatorOrPunctuator)
             return false;
@@ -425,19 +425,19 @@ namespace
 const char *does_not_apply(AttributeSubject subject)
 {
     switch (subject) {
-    case AttributeSubject::variable:
+    case AttributeSubject::Variable:
         return "this attribute does not apply to a variable";
     case AttributeSubject::Function:
         return "this attribute does not apply to a function";
-    case AttributeSubject::class_:
+    case AttributeSubject::Class:
         return "this attribute does not apply to a class";
     case AttributeSubject::Enumeration:
         return "this attribute does not apply to an enumeration";
     case AttributeSubject::DataMember:
         return "this attribute does not apply to a data member";
-    case AttributeSubject::statement:
+    case AttributeSubject::Statement:
         return "this attribute does not apply to a statement";
-    case AttributeSubject::other:
+    case AttributeSubject::Other:
         break;
     }
     return "this attribute does not apply here";
@@ -467,9 +467,9 @@ void semantic_analysis::attribute_uses(SyntaxElement c,
         if (e.is(syntax_kind::alignment_specifier)) {
             use.rule.known = true;
             use.rule.subclause = "dcl.align";
-            use.rule.subjects = AttributeSubject::variable |
+            use.rule.subjects = AttributeSubject::Variable |
                                 AttributeSubject::DataMember |
-                                AttributeSubject::class_;
+                                AttributeSubject::Class;
             use.rule.flag = GnuFlag::Aligned;
             out.append(use);
             continue;

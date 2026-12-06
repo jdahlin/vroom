@@ -55,11 +55,11 @@ namespace cplusplus
 bool Parser::gnu_asm_string(const char *what)
 {
     bool ordinary = peek().kind == TokenKind::Literal &&
-                    peek().literal == LiteralKind::string_literal;
+                    peek().literal == LiteralKind::StringLiteral;
     size_t count = 0;
     const PreprocessingToken *piece = tokens.pieces(position, &count);
     for (size_t i = 0; ordinary && i < count; i++)
-        ordinary = piece[i].prefix == EncodingPrefix::none;
+        ordinary = piece[i].prefix == EncodingPrefix::None;
     if (!ordinary) {
         expected(what, "ext.gnu");
         return false;

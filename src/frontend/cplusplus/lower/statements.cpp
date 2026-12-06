@@ -384,7 +384,7 @@ uint32_t CLowering::constant_reference_referent(entity_index e) const
        to an object of static storage duration, is read as that object by
        another static initializer, as clang folds it (a reference is never
        rebound); the bound object is checked below */
-    if ((!x.constexpr_ || x.usable != constness::constant) &&
+    if ((!x.constexpr_ || x.usable != constness::Constant) &&
         (x.automatic || x.c11_thread_local || x.nonstatic_member))
         return 0;
     const SemanticNode &d = node(x.definition);
@@ -424,7 +424,7 @@ bool CLowering::static_lvalue(uint32_t n) const
     /* [expr.cond]/4: a glvalue conditional whose condition is a constant
        designates one operand, known statically when both are */
     case SemanticNode::Kind::conditional:
-        return node(x.a).evaluation == constness::constant &&
+        return node(x.a).evaluation == constness::Constant &&
                static_lvalue(x.b) && static_lvalue(x.c);
     default:
         return false;
@@ -536,7 +536,7 @@ bool CLowering::null_pointer(uint32_t n) const
     const SemanticNode &x = node(n);
     return x.kind == SemanticNode::Kind::conversion &&
            static_cast<ConversionKind>(x.op) == ConversionKind::NullPointer &&
-           node(x.a).evaluation == constness::constant;
+           node(x.a).evaluation == constness::Constant;
 }
 
 /* whether evaluating n reads or does something only the running program
@@ -662,7 +662,7 @@ bool CLowering::constant_initializer(uint32_t n) const
            constant (e.g. reinterpret_cast<uintptr_t>(&fn)) is emitted as
            constant data */
         if (record(x.type).kind == type::Kind::Pointer && x.a &&
-            node(x.a).evaluation == constness::constant &&
+            node(x.a).evaluation == constness::Constant &&
             record(node(x.a).type).kind == type::Kind::Fundamental)
             return true;
         if (record(x.type).kind == type::Kind::Fundamental && x.a &&
@@ -681,7 +681,7 @@ bool CLowering::constant_initializer(uint32_t n) const
             constant_initializer(x.a))
             return true;
         /* a read of a variable is code, unless read() folds it */
-        return x.evaluation == constness::constant &&
+        return x.evaluation == constness::Constant &&
                (static_cast<ConversionKind>(x.op) !=
                     ConversionKind::LvalueToRvalue ||
                 folded_read(node(x.a)));
@@ -690,7 +690,7 @@ bool CLowering::constant_initializer(uint32_t n) const
         /* a reference bound to an object of static storage duration */
         return static_lvalue(x.a);
     default:
-        return x.evaluation == constness::constant || address_constant(n);
+        return x.evaluation == constness::Constant || address_constant(n);
     }
 }
 

@@ -131,7 +131,7 @@ analysis_result semantic_analysis::operand_value(SyntaxRef at,
                that is usable in constant expressions" */
             const entity &e = entity_table[m.entity];
             read = e.usable;
-            if (e.usable == constness::constant)
+            if (e.usable == constness::Constant)
                 m.value = e.value;
             if (m.type.cv().has(cv_volatile))
                 read = constness::NotConstant;
@@ -432,7 +432,7 @@ void semantic_analysis::arithmetic_value(ExpressionMeaning &m,
     m.zero_literal = false;
     if (fundamental_type_is_floating(to) || to == FundamentalType::float128)
         m.beyond_integral_constant = true;
-    if (m.evaluation != constness::constant || from == to)
+    if (m.evaluation != constness::Constant || from == to)
         return;
     /* [ext:gnu_float128] its values are not kept */
     if (from == FundamentalType::float128 || to == FundamentalType::float128) {
@@ -594,7 +594,7 @@ bool semantic_analysis::constant_representable(const ExpressionMeaning &m,
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     exact = false;
-    if (m.evaluation != constness::constant)
+    if (m.evaluation != constness::Constant)
         return false;
     FundamentalType from = fundamental_of(m.type);
     if (fundamental_type_is_integral(from) &&
@@ -988,7 +988,7 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
                    enumeration, pointer, or pointer-to-member type can be
                    converted to a prvalue of type bool." */
                 m.type = to;
-                if (m.evaluation == constness::constant)
+                if (m.evaluation == constness::Constant)
                     m.evaluation = constness::Unknown;
                 converted(m, ConversionKind::Boolean);
                 return analysis_result::WellFormed;
@@ -1147,7 +1147,7 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
     /* [conv.ptr]/1: "A null pointer constant is an integer literal with
        value zero or a prvalue of type std::nullptr_t": a constant that is
        not zero is none, in any revision */
-    if (is_integral(m.type) && m.evaluation == constness::constant &&
+    if (is_integral(m.type) && m.evaluation == constness::Constant &&
         m.value != 0)
         return ill_formed(at, rule, "dcl.init");
     if (is_integral(m.type) && m.evaluation != constness::NotConstant)
@@ -1209,7 +1209,7 @@ void semantic_analysis::null_pointer_constant_to(ExpressionMeaning &m,
     if (kind == ConversionKind::NullMemberPointer)
         m.evaluation = constness::Unknown;
     else if (m.evaluation == constness::Unknown)
-        m.evaluation = constness::constant;
+        m.evaluation = constness::Constant;
     converted(m, kind);
 }
 

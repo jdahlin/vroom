@@ -517,7 +517,7 @@ uint32_t semantic_analysis::expression_structure(SyntaxElement e)
         }
         return expression_node_make(TagIdentifier, 0, identifier, 0);
     }
-    if (k.literal != LiteralKind::none) {
+    if (k.literal != LiteralKind::None) {
         const LiteralValue &v = tokens.files.value_of(k);
         uint32_t floating = 0;
         if (k.literal == LiteralKind::FloatingPointLiteral)
@@ -525,7 +525,7 @@ uint32_t semantic_analysis::expression_structure(SyntaxElement e)
                 TagFloating, v.floating_bits_low,
                 static_cast<uint32_t>(v.floating_bits_high),
                 static_cast<uint32_t>(v.floating_bits_high >> 32));
-        else if (k.literal == LiteralKind::string_literal ||
+        else if (k.literal == LiteralKind::StringLiteral ||
                  k.literal == LiteralKind::UserDefinedLiteral)
             floating = expression_node_make(TagToken, t.index(), 0, 0);
         return expression_node_make(
@@ -663,7 +663,7 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
     if (!constant && m.node && !depends_on_run_time_state(m.node)) {
         ConstantValue folded;
         fold = fold_constant(m.node, folded);
-        if (fold == constness::constant &&
+        if (fold == constness::Constant &&
             (!run_time_allowed || initialized_array)) {
             evaluated_meaning(m, folded);
             constant = true;
@@ -701,7 +701,7 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
                               "constant expression of type std::size_t",
                               "dcl.array");
         if (!run_time_allowed || !m.node ||
-            (!depends_on_run_time_state(m.node) && fold != constness::constant))
+            (!depends_on_run_time_state(m.node) && fold != constness::Constant))
             return not_supported_because(
                 at, "expr.const",
                 "a non-constant array bound where none may be variable");
@@ -2034,12 +2034,12 @@ void semantic_analysis::implicitly_non_throwing(DeclaratorMeaning &m,
                                                 qualified_type &type)
 {
     const struct type &f = type_table[type.unqualified()];
-    bool deallocation = m.allocation == AllocationFunction::delete_ ||
+    bool deallocation = m.allocation == AllocationFunction::Delete ||
                         m.allocation == AllocationFunction::DeleteArray;
     if (f.kind == type::Kind::Function &&
         m.exceptions.allows == ExceptionSpecification::Allowance::Implicit &&
         (deallocation || m.destructor || m.gnu_flags.has(GnuFlag::Nothrow)))
-        m.exceptions.allows = ExceptionSpecification::Allowance::none;
+        m.exceptions.allows = ExceptionSpecification::Allowance::None;
     if (f.kind == type::Kind::Function && !f.non_throwing &&
         !m.exceptions.written && (deallocation || m.destructor) &&
         tokens.files.behavior.has(

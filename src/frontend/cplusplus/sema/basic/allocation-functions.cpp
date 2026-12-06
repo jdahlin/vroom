@@ -48,17 +48,17 @@ void semantic_analysis::implicit_allocation_functions()
         bool sized;
     };
     const auto forms = std::to_array<const Form>({
-        {.kind = AllocationFunction::new_, .sized = false},
+        {.kind = AllocationFunction::New, .sized = false},
         {.kind = AllocationFunction::NewArray, .sized = false},
-        {.kind = AllocationFunction::delete_, .sized = false},
-        {.kind = AllocationFunction::delete_, .sized = true},
+        {.kind = AllocationFunction::Delete, .sized = false},
+        {.kind = AllocationFunction::Delete, .sized = true},
         {.kind = AllocationFunction::DeleteArray, .sized = false},
         {.kind = AllocationFunction::DeleteArray, .sized = true},
     });
     for (const Form &f : forms) {
         if (f.sized && !sized)
             continue;
-        bool allocation = f.kind == AllocationFunction::new_ ||
+        bool allocation = f.kind == AllocationFunction::New ||
                           f.kind == AllocationFunction::NewArray;
         std::array<qualified_type, 2> parameters = {pointer, size};
         qualified_type result = v;
@@ -79,8 +79,8 @@ void semantic_analysis::declare_implicit_allocation_function(
     AllocationFunction kind, qualified_type result,
     const qualified_type *parameters, uint32_t count)
 {
-    bool allocation = kind == AllocationFunction::new_ ||
-                      kind == AllocationFunction::NewArray;
+    bool allocation =
+        kind == AllocationFunction::New || kind == AllocationFunction::NewArray;
     uint32_t name = allocation_function_name(kind);
     entity_index e = entity_table.make(entity::Kind::Function, name, 0);
     entity &x = entity_table[e];
@@ -101,7 +101,7 @@ void semantic_analysis::declare_implicit_allocation_function(
        allocation function's (C++03's throw(std::bad_alloc)) is left
        unrecorded */
     if (!allocation)
-        x.exceptions.allows = ExceptionSpecification::Allowance::none;
+        x.exceptions.allows = ExceptionSpecification::Allowance::None;
     entity_index first = entity_table.find(0, name);
     if (!first) {
         entity_table.bind(0, name, e);
@@ -147,15 +147,15 @@ void semantic_analysis::implicit_aligned_allocation_functions()
     qualified_type pointer =
         qualified_type::make(type_table.pointer_to(v), cv_none);
     std::array<qualified_type, 2> new_parameters = {size, align};
-    declare_implicit_allocation_function(AllocationFunction::new_, pointer,
+    declare_implicit_allocation_function(AllocationFunction::New, pointer,
                                          new_parameters.data(), 2);
     std::array<qualified_type, 3> delete_parameters = {pointer, align, align};
-    declare_implicit_allocation_function(AllocationFunction::delete_, v,
+    declare_implicit_allocation_function(AllocationFunction::Delete, v,
                                          delete_parameters.data(), 2);
     if (tokens.files.behavior.has(LanguageFeature::sized_deallocation)) {
         delete_parameters[1] = size;
         delete_parameters[2] = align;
-        declare_implicit_allocation_function(AllocationFunction::delete_, v,
+        declare_implicit_allocation_function(AllocationFunction::Delete, v,
                                              delete_parameters.data(), 3);
     }
 }
@@ -191,9 +191,9 @@ entity_index semantic_analysis::allocation_builtin(uint32_t name)
     const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
     AllocationFunction kind;
     if (length == 22 && !memcmp(spelling, "__builtin_operator_new", 22))
-        kind = AllocationFunction::new_;
+        kind = AllocationFunction::New;
     else if (length == 25 && !memcmp(spelling, "__builtin_operator_delete", 25))
-        kind = AllocationFunction::delete_;
+        kind = AllocationFunction::Delete;
     else
         return 0;
     implicit_allocation_functions();
@@ -259,7 +259,7 @@ analysis_result
 semantic_analysis::allocation_function_declaration(SyntaxRef n, entity_index f)
 {
     entity &x = entity_table[f];
-    bool allocation = x.details().allocation == AllocationFunction::new_ ||
+    bool allocation = x.details().allocation == AllocationFunction::New ||
                       x.details().allocation == AllocationFunction::NewArray;
     const char *subclause = "basic.stc.dynamic.deallocation";
     if (allocation)
@@ -269,7 +269,7 @@ semantic_analysis::allocation_function_declaration(SyntaxRef n, entity_index f)
     if (member) {
         x.nonstatic_member = false;
         x.member_cv = cv_none;
-        x.member_ref = RefQualifier::none;
+        x.member_ref = RefQualifier::None;
     } else if (x.enclosing) {
         return ill_formed(n,
                           "an allocation or deallocation function shall be a "

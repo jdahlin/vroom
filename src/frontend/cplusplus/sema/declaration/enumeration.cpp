@@ -185,7 +185,7 @@ analysis_result Enum::add_enumerator(SyntaxRef n, token_index at,
                                   cv_none);
     y.value =
         integer_wrap(b, value_type, static_cast<unsigned __int128>(value));
-    y.usable = constness::constant;
+    y.usable = constness::Constant;
     if (value_unknown)
         y.usable = constness::Unknown;
     y.defined = true;
@@ -539,7 +539,7 @@ analysis_result semantic_analysis::enumerator_value(token_index t,
     VTRY(allowed, member_access_allowed(t, e));
     m.category = ValueCategory::Prvalue;
     m.type = x.type;
-    m.evaluation = constness::constant;
+    m.evaluation = constness::Constant;
     if (x.usable == constness::Unknown)
         /* after an enumerator whose initializer analysis refused: no value */
         m.evaluation = constness::Unknown;

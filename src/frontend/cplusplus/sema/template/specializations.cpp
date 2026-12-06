@@ -210,8 +210,8 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 gnu_attributes hints;
                 VTRY(a, gnu_attribute_specifier(inner[i], hints));
                 without = hints.flags &&
-                          !(hints.flags.without(GnuFlag::noinline |
-                                                GnuFlag::always_inline));
+                          !(hints.flags.without(GnuFlag::Noinline |
+                                                GnuFlag::AlwaysInline));
             }
         } else
             without = attributes_without_effect(inner[i]);
@@ -277,11 +277,11 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                 mr = decl_specifier_seq(tail[0], ms, false);
             }
             Qualifiers cv = cv_none;
-            RefQualifier ref = RefQualifier::none;
+            RefQualifier ref = RefQualifier::None;
             if (mr == analysis_result::WellFormed) {
                 if (conv_id) {
                     if (ms.has_type)
-                        mr = analysis_result::ill_formed;
+                        mr = analysis_result::IllFormed;
                     else
                         mr = qualified_conversion_type(inner, conv_id, type);
                 } else {
@@ -296,7 +296,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
             }
             if (mr == analysis_result::WellFormed) {
                 function_cv = cv_none;
-                function_ref = RefQualifier::none;
+                function_ref = RefQualifier::None;
                 function_parameters.clear();
                 declarator_template_id = true;
                 scoped_value<bool> of_specialization(specialization_declarator,
@@ -329,7 +329,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                                   "temp.expl.spec");
             if (mr == analysis_result::WellFormed &&
                 (m.has_id || m.conversion_function) && m.qualifier &&
-                !m.template_id && m.allocation == AllocationFunction::none &&
+                !m.template_id && m.allocation == AllocationFunction::None &&
                 !m.literal_operator && !defaults &&
                 entity_table[m.qualifier].kind == entity::Kind::ClassType &&
                 !explicitly_specialized_class(m.qualifier) &&
@@ -406,7 +406,7 @@ semantic_analysis::explicit_specialization(ExplicitSpecialization n)
                             gnu_visibility_flags);
                     entity_table[match].gnu_flags |=
                         (ms.gnu_flags | m.gnu_flags | lead_written.flags) &
-                        (GnuFlag::noinline | GnuFlag::always_inline);
+                        (GnuFlag::Noinline | GnuFlag::AlwaysInline);
                     /* the template's body, queued with the class, is no
                        longer this function's */
                     for (size_t k = 0; k < postponed_bodies.size(); k++)
@@ -1098,7 +1098,7 @@ analysis_result semantic_analysis::variable_explicit_instantiation(
                 internal = true;
     if (!(entity_table[e].type == s.type) || internal ||
         entity_table[e].details().explicitly_instantiated !=
-            EntityDetails::InstantiationKind::none ||
+            EntityDetails::InstantiationKind::None ||
         !namespace_encloses(current_scope,
                             entity_table[primary.entity].enclosing))
         return ill_formed(n,
@@ -1227,7 +1227,7 @@ analysis_result semantic_analysis::declared_template_matches(
     expressions.resize(expressions_before);
     name_uses.resize(uses_before);
     /* [temp.deduct]/8: a substitution failure is a deduction failure */
-    if (r == analysis_result::ill_formed)
+    if (r == analysis_result::IllFormed)
         return analysis_result::WellFormed;
     if (r != analysis_result::WellFormed)
         return r;
@@ -1262,7 +1262,7 @@ analysis_result semantic_analysis::declared_template_matches(
     if (!existed && r == analysis_result::WellFormed && e)
         instantiations.at_index(entity_table[e].instantiation.index()).probed =
             true;
-    if (r == analysis_result::ill_formed ||
+    if (r == analysis_result::IllFormed ||
         (r == analysis_result::WellFormed && !e)) {
         independent_errors = independent;
         dependent_errors = dependent;
@@ -1454,7 +1454,7 @@ analysis_result semantic_analysis::named_specialization(
         r = decl_specifier_seq(tail[0], s, false);
     }
     Qualifiers cv = cv_none;
-    RefQualifier ref = RefQualifier::none;
+    RefQualifier ref = RefQualifier::None;
     if (r == analysis_result::WellFormed) {
         type = s.type;
         /* [class.ctor]/4: no return type is written for a constructor,
@@ -1468,7 +1468,7 @@ analysis_result semantic_analysis::named_specialization(
     }
     if (r == analysis_result::WellFormed) {
         function_cv = cv_none;
-        function_ref = RefQualifier::none;
+        function_ref = RefQualifier::None;
         function_parameters.clear();
         declarator_template_id = true;
         scoped_value<bool> of_specialization(specialization_declarator,
@@ -1502,7 +1502,7 @@ analysis_result semantic_analysis::named_specialization(
        a namespace-qualified declarator-id */
     if (!m.has_id || (m.qualified_namespace && friend_of) ||
         m.literal_operator ||
-        (!m.qualifier && (cv || ref != RefQualifier::none)) || defaults ||
+        (!m.qualifier && (cv || ref != RefQualifier::None)) || defaults ||
         type_table[type.unqualified()].kind != type::Kind::Function)
         return not_supported_because(
             n, rule, "not a function with a named declarator-id");
@@ -1709,7 +1709,7 @@ analysis_result semantic_analysis::named_specialization(
             if (!x.explicit_specialization &&
                 (x.wanted_by || x.requested_by || x.defined || x.pending ||
                  entity_table[e].details().explicitly_instantiated !=
-                     EntityDetails::InstantiationKind::none))
+                     EntityDetails::InstantiationKind::None))
                 return ill_formed(
                     n,
                     "an explicit specialization shall be declared before the "
@@ -1987,7 +1987,7 @@ semantic_analysis::explicitly_instantiate_class(SyntaxRef n, entity_index c,
         require_complete(outer);
         if (!entity_table[outer].defined || entity_table[outer].union_ ||
             entity_table[outer].details().explicitly_instantiated !=
-                EntityDetails::InstantiationKind::none)
+                EntityDetails::InstantiationKind::None)
             return not_supported_because(n, "temp.explicit",
                                          "an instantiation of a member class "
                                          "of an unsuitable specialization");
@@ -2088,14 +2088,14 @@ analysis_result semantic_analysis::member_explicit_instantiation(
     if (has_specifiers)
         r = decl_specifier_seq(tail[0], s, false);
     Qualifiers cv = cv_none;
-    RefQualifier ref = RefQualifier::none;
+    RefQualifier ref = RefQualifier::None;
     if (r == analysis_result::WellFormed) {
         type = s.type;
         if (!has_specifiers)
             type = qualified_type::make(
                 type_table.fundamental(FundamentalType::void_), cv_none);
         function_cv = cv_none;
-        function_ref = RefQualifier::none;
+        function_ref = RefQualifier::None;
         function_parameters.clear();
         /* (a member template's template-id) */
         scoped_value<bool> with_arguments(declarator_template_id, true);
@@ -2402,7 +2402,7 @@ entity_index semantic_analysis::explicit_instantiation_target(
         return 0;
     }
     f = overload_of_type(f, type, cv, ref, true);
-    if (f && entity_table[f].special != entity::SpecialMember::none)
+    if (f && entity_table[f].special != entity::SpecialMember::None)
         return 0;
     return f;
 }
@@ -2414,20 +2414,20 @@ semantic_analysis::explicitly_instantiated(entity_index f) const
     if (x.kind == entity::Kind::variable)
         return x.details().explicitly_instantiated;
     if (x.kind != entity::Kind::Function)
-        return EntityDetails::InstantiationKind::none;
+        return EntityDetails::InstantiationKind::None;
     /* [ext:gnu_attributes] exclude_from_explicit_instantiation: a member
        an explicit instantiation of its class leaves implicit */
     if (x.gnu_flags.has(GnuFlag::ExcludeFromExplicitInstantiation))
-        return EntityDetails::InstantiationKind::none;
+        return EntityDetails::InstantiationKind::None;
     if (x.details().explicitly_instantiated !=
-        EntityDetails::InstantiationKind::none)
+        EntityDetails::InstantiationKind::None)
         return x.details().explicitly_instantiated;
     EntityDetails::InstantiationKind of_class =
         class_explicitly_instantiated(x);
     /* /12: an inline function is still implicitly instantiated */
     if (of_class == EntityDetails::InstantiationKind::Declaration &&
         x.inline_ && tokens.files.behavior.inline_under_explicit_declaration)
-        return EntityDetails::InstantiationKind::none;
+        return EntityDetails::InstantiationKind::None;
     return of_class;
 }
 
@@ -2438,11 +2438,11 @@ semantic_analysis::class_explicitly_instantiated(const entity &x) const
        among them (an implicitly-declared one is defined where used,
        [class.default.ctor]/4) */
     if (x.implicit)
-        return EntityDetails::InstantiationKind::none;
+        return EntityDetails::InstantiationKind::None;
     /* /10: a member template is not instantiated with its class, so its
        specializations are implicit ones */
     if (x.instantiation)
-        return EntityDetails::InstantiationKind::none;
+        return EntityDetails::InstantiationKind::None;
     for (entity_index c = x.enclosing;
          c && entity_table[c].kind == entity::Kind::ClassType;
          c = entity_table[c].enclosing) {
@@ -2452,17 +2452,17 @@ semantic_analysis::class_explicitly_instantiated(const entity &x) const
            members are emitted where they are used */
         if (entity_table[c].details().explicitly_instantiated ==
             EntityDetails::InstantiationKind::Specialization)
-            return EntityDetails::InstantiationKind::none;
+            return EntityDetails::InstantiationKind::None;
         if (entity_table[c].details().explicitly_instantiated !=
-            EntityDetails::InstantiationKind::none)
+            EntityDetails::InstantiationKind::None)
             return entity_table[c].details().explicitly_instantiated;
         /* /10: nor a member class template, so a member of its
            specialization (R<G>::Add<V>'s constructor under extern
            template struct R<G>) is implicitly instantiated */
         if (entity_table[c].instantiation)
-            return EntityDetails::InstantiationKind::none;
+            return EntityDetails::InstantiationKind::None;
     }
-    return EntityDetails::InstantiationKind::none;
+    return EntityDetails::InstantiationKind::None;
 }
 
 } // namespace cplusplus

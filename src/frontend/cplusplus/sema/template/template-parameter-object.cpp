@@ -31,14 +31,14 @@ bool semantic_analysis::structural_class(entity_index c) const
         return false;
     for (entity_index base_index : bases_of(k)) {
         const entity &b = entity_table[base_index];
-        if (b.access != Access::public_ || !structural_member_type(b.type))
+        if (b.access != Access::Public || !structural_member_type(b.type))
             return false;
     }
     for (entity_index member : members_of(k)) {
         const entity &m = entity_table[member];
         if (m.base_subobject)
             continue;
-        if (m.access != Access::public_ || m.mutable_member ||
+        if (m.access != Access::Public || m.mutable_member ||
             !structural_member_type(m.type))
             return false;
     }
@@ -86,7 +86,7 @@ analysis_result semantic_analysis::class_argument(SyntaxRef at,
                           "a template argument shall be a converted constant "
                           "expression of the type of the parameter",
                           "temp.arg.nontype");
-    if (c != constness::constant || state.heap_live)
+    if (c != constness::Constant || state.heap_live)
         return not_supported_because(
             at, "temp.arg.nontype",
             "a class argument the evaluator cannot evaluate");
@@ -121,7 +121,7 @@ semantic_analysis::parameter_object_node(const ConstantEvaluation &state,
     const struct type record = type_table[type.unqualified()];
     ExpressionMeaning m;
     m.type = qualified_type::make(type.unqualified(), cv_none);
-    m.evaluation = constness::constant;
+    m.evaluation = constness::Constant;
     if (record.kind == type::Kind::ClassType ||
         record.kind == type::Kind::array) {
         OwnedArray<uint32_t> items;
@@ -197,7 +197,7 @@ semantic_analysis::parameter_object_node(const ConstantEvaluation &state,
         ExpressionMeaning object;
         object.type = entity_table[target].type;
         object.category = ValueCategory::Lvalue;
-        object.evaluation = constness::constant;
+        object.evaluation = constness::Constant;
         object.node = expression_node(SemanticNode::Kind::entity, object, at,
                                       target.index());
         address_of_glvalue(at, object);

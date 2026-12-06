@@ -148,7 +148,7 @@ void semantic_analysis::record_target_features(SyntaxRef definition,
                     preprocessing_op_or_punc::LEFT_BRACKET;
         else if (k.kind == TokenKind::keyword)
             attributes = syntax_parser.extension_keyword_of(k) ==
-                         ExtensionKeyword::attribute;
+                         ExtensionKeyword::Attribute;
     }
     if (!pragma && !attributes)
         return;
@@ -197,7 +197,7 @@ void semantic_analysis::record_target_features(SyntaxRef definition,
         }
         if (!in_attribute) {
             in_attribute = syntax_parser.extension_keyword_of(tokens[i]) ==
-                           ExtensionKeyword::attribute;
+                           ExtensionKeyword::Attribute;
             continue;
         }
         if (punctuator(i, preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
@@ -263,7 +263,7 @@ analysis_result semantic_analysis::analyse_function_body(
         if (result == analysis_result::WellFormed)
             result = uses;
     }
-    if (result == analysis_result::unsupported && unsupported.size() > before &&
+    if (result == analysis_result::Unsupported && unsupported.size() > before &&
         f && !entity_table[f].details().held_because)
         entity_table.set(entity_table[f], &EntityDetails::held_because,
                          unsupported[before].subclause);
@@ -312,7 +312,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
         for (size_t k = 0; k < i; k++)
             if (function_state.labels[k].name ==
                     function_state.labels[i].name &&
-                result != analysis_result::ill_formed)
+                result != analysis_result::IllFormed)
                 result = ill_formed_at_token(
                     function_state.labels[i].point.at,
                     "labels shall not be redeclared within a function",
@@ -548,7 +548,7 @@ analysis_result semantic_analysis::analyse_function_body_of(
     }
     if (result == analysis_result::WellFormed && entity_table[f].constexpr_ &&
         !specialization &&
-        entity_table[f].special == entity::SpecialMember::none) {
+        entity_table[f].special == entity::SpecialMember::None) {
         const ImplementationDefinedBehavior &b = tokens.files.behavior;
         ConstexprBody found;
         walk_constexpr_body(semantics, block, found);

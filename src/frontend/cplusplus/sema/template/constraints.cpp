@@ -187,7 +187,7 @@ analysis_result semantic_analysis::type_constraint_satisfied(SyntaxElement q,
     } else if (rest != 1) {
         SubstitutionMark mark = mark_substitution();
         analysis_result r = template_id_arguments(q, ct, arguments);
-        if (r == analysis_result::ill_formed && undo_substitution(mark))
+        if (r == analysis_result::IllFormed && undo_substitution(mark))
             return analysis_result::WellFormed;
         if (r != analysis_result::WellFormed)
             return r;
@@ -267,7 +267,7 @@ analysis_result semantic_analysis::requirement_satisfied(SyntaxElement r,
         return not_supported_because(r, "expr.prim.req",
                                      "a requirement of an unknown kind");
     }
-    if (result == analysis_result::ill_formed && undo_substitution(mark)) {
+    if (result == analysis_result::IllFormed && undo_substitution(mark)) {
         satisfied = false;
         return analysis_result::WellFormed;
     }
@@ -326,7 +326,7 @@ analysis_result semantic_analysis::requires_expression(RequiresExpression n,
         result = function(list, type);
         if (result == analysis_result::WellFormed)
             open_parameter_scope();
-        else if (result == analysis_result::ill_formed &&
+        else if (result == analysis_result::IllFormed &&
                  undo_substitution(mark)) {
             satisfied = false;
             result = analysis_result::WellFormed;
@@ -507,7 +507,7 @@ analysis_result semantic_analysis::constraint_satisfied(SyntaxElement e,
             r = operand_value(at, value);
         substituting--;
     }
-    if (r == analysis_result::ill_formed && undo_substitution(mark))
+    if (r == analysis_result::IllFormed && undo_substitution(mark))
         return analysis_result::WellFormed;
     bool boolean = false;
     if (r == analysis_result::WellFormed) {
@@ -978,7 +978,7 @@ bool semantic_analysis::constraint_type_in(entity_index t,
             Specified spelled;
             r = decl_specifier_seq(written[0], spelled, false);
             if (r == analysis_result::WellFormed && !spelled.has_type)
-                r = analysis_result::unsupported;
+                r = analysis_result::Unsupported;
             if (r == analysis_result::WellFormed)
                 type = spelled.type;
         } else {
@@ -1498,7 +1498,7 @@ analysis_result semantic_analysis::template_constraints_satisfied(
         if (pr == analysis_result::WellFormed) {
             open_parameter_scope();
             constraint_scope = current_scope;
-        } else if (pr == analysis_result::ill_formed &&
+        } else if (pr == analysis_result::IllFormed &&
                    undo_substitution(mark)) {
             constraints_in_progress.resize(constraints_in_progress.size() - 1);
             satisfied = false;
@@ -1530,7 +1530,7 @@ analysis_result semantic_analysis::template_constraints_satisfied(
         if (pr == analysis_result::WellFormed) {
             open_parameter_scope();
             constraint_scope = current_scope;
-        } else if (pr == analysis_result::ill_formed &&
+        } else if (pr == analysis_result::IllFormed &&
                    undo_substitution(mark)) {
             constraints_in_progress.resize(constraints_in_progress.size() - 1);
             satisfied = false;

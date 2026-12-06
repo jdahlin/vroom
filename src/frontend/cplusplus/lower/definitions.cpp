@@ -248,7 +248,7 @@ bool CLowering::function_definition_or_drop(entity_index e)
     /* [ext:gnu_attributes] used, constructor and destructor: emitted
        though nothing refers to it */
     bool droppable = x.kind == entity::Kind::Function && x.definition &&
-                     !(x.gnu_flags & (GnuFlag::used | GnuFlag::Constructor |
+                     !(x.gnu_flags & (GnuFlag::Used | GnuFlag::Constructor |
                                       GnuFlag::Destructor)) &&
                      analysis.explicitly_instantiated(e) !=
                          EntityDetails::InstantiationKind::Definition &&
@@ -346,7 +346,7 @@ bool CLowering::function_definition(entity_index e)
         return false;
     /* (an explicit instantiation's is called from other units, as one not
        inline) */
-    if (x.special == entity::SpecialMember::none ||
+    if (x.special == entity::SpecialMember::None ||
         (x.inline_ && analysis.explicitly_instantiated(e) !=
                           EntityDetails::InstantiationKind::Definition))
         return true;
@@ -917,7 +917,7 @@ bool analysis_complete(const semantic_analysis &analysis, LoweringFailure &why)
     for (const AnalysedDeclaration &d : analysis.declarations)
         if (d.result != analysis_result::WellFormed) {
             why.at = d.node.first_token();
-            if (d.result == analysis_result::unsupported && d.has_unsupported) {
+            if (d.result == analysis_result::Unsupported && d.has_unsupported) {
                 const UnsupportedConstruct &u =
                     analysis.unsupported[d.first_unsupported];
                 why.subclause = u.subclause;

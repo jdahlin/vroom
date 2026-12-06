@@ -21,9 +21,9 @@ const char *analysis_result_name(analysis_result result)
     switch (result) {
     case analysis_result::WellFormed:
         return "well-formed";
-    case analysis_result::ill_formed:
+    case analysis_result::IllFormed:
         return "ill-formed";
-    case analysis_result::unsupported:
+    case analysis_result::Unsupported:
         return "unsupported";
     case analysis_result::NotParsed:
         return "not-parsed";
@@ -77,14 +77,14 @@ analysis_result semantic_analysis::not_supported(SyntaxRef n,
         }
     }
     unsupported.append(u);
-    return analysis_result::unsupported;
+    return analysis_result::Unsupported;
 }
 
 void semantic_analysis::name_lookup_detail(token_index t,
                                            const LookupResult &found)
 {
     if (found.unknown &&
-        found.unknown_by != EntityDetails::HeldCause::refused) {
+        found.unknown_by != EntityDetails::HeldCause::Refused) {
         name_held_detail(t, found.unknown_by);
         last_unsupported_held_by(found.unknown_entity);
     } else if (found.unknown_entity &&
@@ -113,7 +113,7 @@ void semantic_analysis::name_lookup_detail(token_index t,
 void semantic_analysis::name_held_detail(token_index t,
                                          EntityDetails::HeldCause by)
 {
-    if (by == EntityDetails::HeldCause::ill_formed)
+    if (by == EntityDetails::HeldCause::IllFormed)
         name_unsupported_detail(
             t, "is declared by a declaration that is ill-formed");
     else if (by == EntityDetails::HeldCause::NotParsed)
@@ -278,7 +278,7 @@ analysis_result semantic_analysis::ill_formed_at_token(token_index at,
     diagnostics.issue(DiagnosticId::sema_violation, tokens.location(at))
         << rule << subclause;
     count_error();
-    return analysis_result::ill_formed;
+    return analysis_result::IllFormed;
 }
 
 bool semantic_analysis::argument_bound_type(qualified_type t) const
@@ -319,7 +319,7 @@ analysis_result semantic_analysis::extension_used(DiagnosticId id,
     if (severity == DiagnosticSeverity::Error ||
         severity == DiagnosticSeverity::Fatal) {
         count_error();
-        return analysis_result::ill_formed;
+        return analysis_result::IllFormed;
     }
     return analysis_result::WellFormed;
 }
@@ -331,7 +331,7 @@ analysis_result semantic_analysis::recoverable_extension_used(DiagnosticId id,
                                                               token_index at)
 {
     analysis_result r = extension_used(id, at);
-    if (r == analysis_result::ill_formed) {
+    if (r == analysis_result::IllFormed) {
         record_recovered_error();
         return analysis_result::WellFormed;
     }
@@ -435,7 +435,7 @@ analysis_result semantic_analysis::declaration(SyntaxRef n)
         /* [temp.res]/6, [impl.clang]: an error clang reports in the template's
            definition makes it ill-formed, whatever the parser kept */
         if (unparsed_template_checks(n))
-            d.result = analysis_result::ill_formed;
+            d.result = analysis_result::IllFormed;
         /* what it declares is not known (a name it declares is no name
            "no scope has") */
         declaration_not_parsed_seen = true;
@@ -446,14 +446,14 @@ analysis_result semantic_analysis::declaration(SyntaxRef n)
        same (hold_names does not run) */
     bool declares = d.recovered && d.result == analysis_result::WellFormed;
     if (declares)
-        d.result = analysis_result::ill_formed;
+        d.result = analysis_result::IllFormed;
     bool refused_use =
         d.refused_instantiation && d.result == analysis_result::WellFormed;
     if (refused_use)
-        d.result = analysis_result::unsupported;
-    if (d.result == analysis_result::unsupported)
+        d.result = analysis_result::Unsupported;
+    if (d.result == analysis_result::Unsupported)
         d.first_unsupported = static_cast<uint32_t>(unsupported_before);
-    if (d.result == analysis_result::unsupported &&
+    if (d.result == analysis_result::Unsupported &&
         (tree[n].kind == syntax_kind::function_definition ||
          tree[n].kind == syntax_kind::template_declaration))
         definition_refused_seen = true;
@@ -467,16 +467,16 @@ analysis_result semantic_analysis::declaration(SyntaxRef n)
         tree[n].kind != syntax_kind::linkage_specification) {
         /* [basic.scope.declarative]: a function redeclared ill-formed is
            still the function its first declaration declared */
-        hold_ill_formed = d.result == analysis_result::ill_formed &&
+        hold_ill_formed = d.result == analysis_result::IllFormed &&
                           !d.has_unsupported &&
                           tree[n].kind != syntax_kind::function_definition;
         hold_names(n);
         hold_ill_formed = false;
     }
     /* the names a template-declaration held while it was refused say why */
-    EntityDetails::HeldCause cause = EntityDetails::HeldCause::refused;
-    if (!d.has_unsupported && d.result == analysis_result::ill_formed)
-        cause = EntityDetails::HeldCause::ill_formed;
+    EntityDetails::HeldCause cause = EntityDetails::HeldCause::Refused;
+    if (!d.has_unsupported && d.result == analysis_result::IllFormed)
+        cause = EntityDetails::HeldCause::IllFormed;
     else if (!d.has_unsupported && d.result == analysis_result::NotParsed)
         cause = EntityDetails::HeldCause::NotParsed;
     for (size_t i = held_before; i < held_pending.size(); i++) {
@@ -687,8 +687,8 @@ void semantic_analysis::check_late_undeclared_calls()
         for (AnalysedDeclaration &d : declarations) {
             bool contains =
                 d.node.first_token() <= c.at && c.at < d.node.end_token();
-            if (contains && d.result != analysis_result::ill_formed)
-                d.result = analysis_result::ill_formed;
+            if (contains && d.result != analysis_result::IllFormed)
+                d.result = analysis_result::IllFormed;
         }
     }
 }

@@ -154,7 +154,7 @@ bool Preprocessor::gnu_pragma(const PreprocessingToken *t, size_t count)
            it is newer than the current one; clang too, this does not) */
         OwnedBuffer header;
         if (count > 2 && is_string_literal(t[2]) &&
-            t[2].prefix == EncodingPrefix::none)
+            t[2].prefix == EncodingPrefix::None)
             files.spelling(t[2], header.get());
         else if (count > 2 &&
                  is_operator(t[2], preprocessing_op_or_punc::LESS)) {

@@ -138,7 +138,7 @@ semantic_analysis::conversion_function_member(entity_index c, SyntaxRef n,
         analysis_result r = decl_specifier_seq(seq, s, false);
         virtual_allowed = outer_virtual;
         explicit_allowed = outer_explicit;
-        declaration_access = Access::public_;
+        declaration_access = Access::Public;
         if (r != analysis_result::WellFormed)
             return r;
         if (s.has_type)
@@ -268,7 +268,7 @@ bool semantic_analysis::conversion_ignores_value_category(entity_index c) const
             return false;
     return std::ranges::none_of(
         overloads_of(own_conversion_functions(c)), [&](entity_index f) {
-            return entity_table[f].member_ref != RefQualifier::none;
+            return entity_table[f].member_ref != RefQualifier::None;
         });
 }
 
@@ -589,8 +589,7 @@ bool semantic_analysis::deduce_conversion_templates(
             if (dr != analysis_result::WellFormed) {
                 unevaluated--;
                 substituting--;
-                if (dr == analysis_result::ill_formed &&
-                    undo_substitution(mark))
+                if (dr == analysis_result::IllFormed && undo_substitution(mark))
                     continue;
                 return false;
             }
@@ -606,8 +605,7 @@ bool semantic_analysis::deduce_conversion_templates(
             if (cr != analysis_result::WellFormed) {
                 unevaluated--;
                 substituting--;
-                if (cr == analysis_result::ill_formed &&
-                    undo_substitution(mark))
+                if (cr == analysis_result::IllFormed && undo_substitution(mark))
                     continue;
                 return false;
             }
@@ -621,7 +619,7 @@ bool semantic_analysis::deduce_conversion_templates(
                             ft.parameter_count, spec);
             unevaluated--;
             substituting--;
-            if (r == analysis_result::ill_formed && undo_substitution(mark))
+            if (r == analysis_result::IllFormed && undo_substitution(mark))
                 continue;
             if (r != analysis_result::WellFormed || !spec)
                 return false;
@@ -704,7 +702,7 @@ bool semantic_analysis::conversion_template_explicit(template_ref g)
 {
     SyntaxRef d = function_templates[g].declaration;
     for (token_index t = d.first_token(); t + 1 < d.end_token(); t++) {
-        standard_keyword k = standard_keyword::none;
+        standard_keyword k = standard_keyword::None;
         if (tokens[t].kind == TokenKind::keyword)
             k = syntax_parser.keyword_of(tokens[t]);
         if (k == standard_keyword::operator_)
@@ -988,7 +986,7 @@ Analysed<bool> semantic_analysis::conversion_function_call(SyntaxRef at,
     ExpressionMeaning callee;
     callee.type = x.type;
     callee.category = ValueCategory::Lvalue;
-    callee.evaluation = constness::constant;
+    callee.evaluation = constness::Constant;
     callee.entity = f;
     used(t, f);
     if (!unevaluated)

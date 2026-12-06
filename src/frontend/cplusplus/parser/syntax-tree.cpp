@@ -31,14 +31,14 @@ constexpr EnumArray<syntax_kind, SyntaxKindDescription> syntax_kinds = {{
 /* (a reference to no node has kind count) */
 const char *syntax_kind_name(syntax_kind kind)
 {
-    if (kind >= syntax_kind::count)
+    if (kind >= syntax_kind::Count)
         return "no node";
     return syntax_kinds[kind].nonterminal;
 }
 
 const char *syntax_kind_subclause(syntax_kind kind)
 {
-    if (kind >= syntax_kind::count)
+    if (kind >= syntax_kind::Count)
         return "dcl.pre";
     return syntax_kinds[kind].subclause;
 }
@@ -90,7 +90,7 @@ SyntaxTree::SyntaxTree()
 {
     kind_counts = {};
     /* node 0 is no node */
-    nodes.append({.kind = syntax_kind::count,
+    nodes.append({.kind = syntax_kind::Count,
                   .first_child = 0,
                   .child_count = 0,
                   .first_token = 0,

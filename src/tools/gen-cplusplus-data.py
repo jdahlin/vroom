@@ -406,7 +406,7 @@ def feature_checks(clang='clang-23'):
              '   the modes whose bit is set (as preprocessor/predefined-macros.inc), sorted by kind',
              '   and operand */']
     for (kind, name, value), mask in sorted(rows.items()):
-        lines.append(f'FEATURE_CHECK({kind}, {c_string(name)}, {value}, 0x{mask:014x}ull)')
+        lines.append(f'FEATURE_CHECK({'Attribute' if kind == 'attribute' else kind}, {c_string(name)}, {value}, 0x{mask:014x}ull)')
     return '\n'.join(lines) + '\n'
 
 

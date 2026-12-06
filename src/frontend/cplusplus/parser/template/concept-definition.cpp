@@ -81,7 +81,7 @@ bool Parser::deduction_guide_follows()
     if (!at(preprocessing_op_or_punc::ARROW, after))
         return false;
     return names.lookup_unqualified(tokens.identifier(position + i)) ==
-           name_kind::template_name;
+           name_kind::TemplateName;
 }
 
 node_index Parser::deduction_guide()

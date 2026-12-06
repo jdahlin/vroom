@@ -948,7 +948,7 @@ analysis_result semantic_analysis::substitute_specialization(
     partial_arguments--;
     declaring_specializations--;
     substituting--;
-    if (r == analysis_result::ill_formed && undo_substitution(mark))
+    if (r == analysis_result::IllFormed && undo_substitution(mark))
         return analysis_result::WellFormed;
     if (r != analysis_result::WellFormed)
         return r;

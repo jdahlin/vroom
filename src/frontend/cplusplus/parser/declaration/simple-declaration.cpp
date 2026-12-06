@@ -297,7 +297,7 @@ node_index Parser::declaration_alternative()
             n = asm_declaration();
         else if (at(standard_keyword::extern_, after_attributes) &&
                  peek(after_attributes + 1).literal ==
-                     LiteralKind::string_literal)
+                     LiteralKind::StringLiteral)
             n = linkage_specification();
         else if (at(standard_keyword::using_, after_attributes))
             /* before a using-declaration or alias-declaration: clang's
@@ -324,7 +324,7 @@ node_index Parser::declaration_alternative()
     } else if (at(standard_keyword::asm_)) {
         n = asm_declaration();
     } else if (at(standard_keyword::extern_) &&
-               peek(1).literal == LiteralKind::string_literal) {
+               peek(1).literal == LiteralKind::StringLiteral) {
         n = linkage_specification();
     } else if (at_phase4_keyword(PreprocessingTokenKind::ImportKeyword)) {
         n = module_import_declaration();
@@ -526,7 +526,7 @@ node_index Parser::simple_declaration_rest(size_t mark, token_index first,
            in its declarator (f<int>(); of a function template f, clang's
            "a type specifier is required for all declarations") */
         if (!block_scope &&
-            names.kind_of(names.current()) == ScopeKind::namespace_)
+            names.kind_of(names.current()) == ScopeKind::Namespace)
             return violates_whatever_the_names(
                 "a decl-specifier-seq in a declaration at namespace scope",
                 "dcl.spec", first);
@@ -592,7 +592,7 @@ node_index Parser::static_assert_declaration()
     if (failed())
         return 0;
     if (accept(preprocessing_op_or_punc::COMMA)) {
-        if (peek().literal != LiteralKind::string_literal)
+        if (peek().literal != LiteralKind::StringLiteral)
             return expected("a string-literal", "dcl.pre");
         add_token();
     }
@@ -645,7 +645,7 @@ node_index Parser::alias_declaration()
     /* [dcl.typedef]/2: the typedef-name is a synonym of the type: of a
        class's, its members are found through it ([basic.lookup.qual]) */
     ScopeIndex region = 0;
-    if (facts.first == Derivation::none)
+    if (facts.first == Derivation::None)
         region = specifiers.type_region;
     /* [temp.alias]/2: an alias template's specializations are dependent by
        their arguments, not by its name: EL<int> in template<class T> using
@@ -657,7 +657,7 @@ node_index Parser::alias_declaration()
     name_kind alias_kind = declared_kind(name_kind::TypeName);
     names.declare(name, alias_kind, region,
                   specifiers.dependent &&
-                      !(alias_kind == name_kind::template_name && region) &&
+                      !(alias_kind == name_kind::TemplateName && region) &&
                       names.in_template());
     return finish_node(syntax_kind::alias_declaration, mark, first);
 }

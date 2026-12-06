@@ -163,7 +163,7 @@ struct TreeChecker {
             problem(n, "no type");
         switch (node.kind) {
         case SemanticNode::Kind::none:
-        case SemanticNode::Kind::count:
+        case SemanticNode::Kind::Count:
             problem(n, "a node of no kind");
             break;
         case SemanticNode::Kind::constant:
@@ -528,7 +528,7 @@ analysis_result declaration_result(const semantic_analysis &analysis,
     for (const AnalysedDeclaration &d : analysis.declarations)
         if (d.node == declaration)
             return d.result;
-    return analysis_result::unsupported;
+    return analysis_result::Unsupported;
 }
 
 size_t check_tree(const semantic_analysis &analysis, const SyntaxTree &tree,

@@ -63,8 +63,8 @@ bool Preprocessor::line_number(const PreprocessingToken &t, bool gnu_marker,
 bool Preprocessor::string_contents(const PreprocessingToken &t,
                                    OwnedBuffer &out)
 {
-    if (t.kind != PreprocessingTokenKind::string_literal ||
-        t.prefix != EncodingPrefix::none)
+    if (t.kind != PreprocessingTokenKind::StringLiteral ||
+        t.prefix != EncodingPrefix::None)
         return false;
     LiteralValue string = files.value_of(files.convert(t));
     const uint32_t *units = files.phase7().string_code_units();

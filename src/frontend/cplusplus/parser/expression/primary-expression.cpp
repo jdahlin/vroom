@@ -34,7 +34,7 @@ node_index Parser::primary_expression()
 {
     /* a literal ([lex.literal.kinds]; true, false and nullptr are keywords
        that are literals) */
-    if (peek().literal != LiteralKind::none || at(standard_keyword::this_)) {
+    if (peek().literal != LiteralKind::None || at(standard_keyword::this_)) {
         add_token();
         return 0;
     }
@@ -87,17 +87,17 @@ node_index Parser::primary_expression()
         return clang_type_trait_expression();
     if (at(ExtensionKeyword::Offsetof)) /* [ext.gnu] */
         return gnu_offsetof_expression();
-    if (at(ExtensionKeyword::va_arg_)) /* [ext.gnu] */
+    if (at(ExtensionKeyword::VaArg)) /* [ext.gnu] */
         return gnu_va_arg_expression();
     if (at(ExtensionKeyword::BitCast)) /* [ext.clang] */
         return clang_bit_cast_expression();
     if (at(ExtensionKeyword::Convertvector)) /* [ext.clang] */
         return clang_convertvector_expression();
-    if (at(ExtensionKeyword::predefined_name)) { /* [ext.clang] */
+    if (at(ExtensionKeyword::PredefinedName)) { /* [ext.clang] */
         add_token();
         return 0;
     }
-    if (at(ExtensionKeyword::source_location) || /* [ext.clang] */
+    if (at(ExtensionKeyword::SourceLocation) || /* [ext.clang] */
         at(ExtensionKeyword::SourceLocationValue))
         return clang_source_location_expression();
     switch (keyword_of(peek())) {

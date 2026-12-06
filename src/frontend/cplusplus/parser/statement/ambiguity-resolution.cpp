@@ -76,27 +76,27 @@ Parser::Reading Parser::reading_at(unsigned ahead)
        qualified ([dcl.meaning]/1), so this is an expression */
     if (at(preprocessing_op_or_punc::COLON_COLON, ahead) &&
         at(standard_keyword::operator_, ahead + 1))
-        return Reading::expression;
+        return Reading::Expression;
     if (at_identifier(ahead) ||
         at(preprocessing_op_or_punc::COLON_COLON, ahead)) {
         /* a '<' after a name is read by what the name is (id_expression,
            decl_specifier_seq) */
         unsigned length = 0;
         switch (classify_name(ahead, &length, false)) {
-        case NameClass::type:
+        case NameClass::Type:
             return Reading::Either;
         /* a concept-name: C<T> is an expression, C auto x a declaration */
-        case NameClass::concept_:
+        case NameClass::Concept:
             return Reading::Either;
         /* [temp.res]/2: a dependent name without typename is assumed not
            to name a type */
         case NameClass::Dependent:
         case NameClass::NotAType:
-        case NameClass::none:
-            return Reading::expression;
+        case NameClass::None:
+            return Reading::Expression;
         case NameClass::Unknown:
             if (call_of_undeclared_name(ahead))
-                return Reading::expression;
+                return Reading::Expression;
             /* a name declared nowhere names no type ([stmt.ambig]/1 needs
                a type-name to begin a declaration): as clang [impl.clang],
                the statement is a declaration with that unknown type name
@@ -112,14 +112,14 @@ Parser::Reading Parser::reading_at(unsigned ahead)
                          ahead + 1)) &&
                      at_identifier(ahead + 2)))
                     return Reading::Declaration;
-                return Reading::expression;
+                return Reading::Expression;
             }
             return Reading::Unknown;
         case NameClass::Constructor:
             return Reading::Unknown;
         }
     }
-    return Reading::expression;
+    return Reading::Expression;
 }
 
 /*

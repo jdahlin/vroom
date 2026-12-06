@@ -346,7 +346,7 @@ class SyntaxElement : public SyntaxRef
     standard_keyword keyword() const
     {
         if (!c.is_token())
-            return standard_keyword::none;
+            return standard_keyword::None;
         return syntax_ambient->p.keyword_of(
             syntax_ambient->tokens[token_index{c.index()}]);
     }
@@ -861,9 +861,9 @@ template <> struct SyntaxExtra<FunctionDefinition> : SyntaxExtraBase {
 struct SyntaxPatternItem {
     enum class What : uint8_t {
         Punctuator, /* value: preprocessing_op_or_punc */
-        keyword,    /* value: standard_keyword */
+        Keyword,    /* value: standard_keyword */
         Identifier,
-        string_literal,
+        StringLiteral,
         Nonterminal, /* accepts; token: what token may stand for it */
         /* one operator-or-punctuator token: a nonterminal of only
            punctuators, which makes no node (fold-operator, unary-operator) */
@@ -894,7 +894,7 @@ inline bool syntax_pattern_item_matches(const SyntaxPatternItem &p,
             c.is(preprocessing_op_or_punc::GREATER_GREATER))
             return true;
         return c.is(static_cast<preprocessing_op_or_punc>(p.value));
-    case SyntaxPatternItem::What::keyword:
+    case SyntaxPatternItem::What::Keyword:
         return c.is(static_cast<standard_keyword>(p.value));
     case SyntaxPatternItem::What::Identifier:
         return c.is_identifier();
@@ -904,7 +904,7 @@ inline bool syntax_pattern_item_matches(const SyntaxPatternItem &p,
     case SyntaxPatternItem::What::PunctuatorAny:
         return c.is_token() && syntax_ambient->tokens[c.token()].kind ==
                                    TokenKind::OperatorOrPunctuator;
-    case SyntaxPatternItem::What::string_literal:
+    case SyntaxPatternItem::What::StringLiteral:
         return c.is_token() &&
                syntax_ambient->tokens[c.token()].kind == TokenKind::Literal;
     case SyntaxPatternItem::What::Nonterminal:
@@ -1263,7 +1263,7 @@ struct DeclaratorParts {
  */
 struct InitializerParts {
     enum class SyntaxForm : uint8_t {
-        none,
+        None,
         /* = initializer-clause: copy-initialization ([dcl.init]/15) */
         Equals,
         /* ( expression-list_opt ): direct-initialization (/16) */
@@ -1271,7 +1271,7 @@ struct InitializerParts {
         /* braced-init-list: direct-list-initialization ([dcl.init.list]/1) */
         Braced,
     };
-    SyntaxForm form = SyntaxForm::none;
+    SyntaxForm form = SyntaxForm::None;
     /* equals: the initializer-clause (an expression or a braced-init-list);
        braced: the braced-init-list */
     SyntaxElement clause;
@@ -1323,7 +1323,7 @@ struct InitializerParts {
     }
     explicit operator bool() const
     {
-        return form != SyntaxForm::none;
+        return form != SyntaxForm::None;
     }
     /* [dcl.init]/17.1: list-initialization: a braced-init-list, or
        = braced-init-list; the braced-init-list, else {} */

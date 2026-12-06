@@ -65,7 +65,7 @@ bool CLowering::class_internal(entity_index k) const
     const entity &x = analysis.entity_table[k];
     return x.linkage_of_name == entity::Linkage::Internal ||
            analysis.unit_local(k) ||
-           (x.linkage_of_name == entity::Linkage::none &&
+           (x.linkage_of_name == entity::Linkage::None &&
             !visible_local_class(analysis.entity_table, k)) ||
            (x.instantiation &&
             analysis.type_without_external_linkage(x.type, true, true));
@@ -80,7 +80,7 @@ bool CLowering::typeinfo_internal(type_index t) const
     case type::Kind::Enumeration: {
         const entity &x = analysis.entity_table[r.entity];
         return x.linkage_of_name == entity::Linkage::Internal ||
-               x.linkage_of_name == entity::Linkage::none;
+               x.linkage_of_name == entity::Linkage::None;
     }
     case type::Kind::Pointer:
     case type::Kind::array:
@@ -175,7 +175,7 @@ uint32_t CLowering::typeinfo(type_index t, token_index at)
                         [analysis.class_bases[x.details().first_base]];
                 entity_index be = record(b.type).entity;
                 single =
-                    !b.virtual_base && b.access == Access::public_ &&
+                    !b.virtual_base && b.access == Access::Public &&
                     (analysis.empty_class(be) ||
                      (analysis.dynamic_of(be) != nullptr) == (d != nullptr));
             }
@@ -351,7 +351,7 @@ uint32_t CLowering::typeinfo(type_index t, token_index at)
                    ([abi:vtable-components]), a negative number of bytes */
                 auto offset = static_cast<int64_t>(b.details().offset);
                 uint64_t bits = 0;
-                if (b.access == Access::public_)
+                if (b.access == Access::Public)
                     bits |= base_public;
                 if (b.virtual_base) {
                     bits |= base_virtual;

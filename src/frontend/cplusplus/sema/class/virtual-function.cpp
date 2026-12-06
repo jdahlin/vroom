@@ -32,7 +32,7 @@ semantic_analysis::overrides_but_for_object(entity_index e,
     const struct type &gt = type_table[gx.type.unqualified()];
     const struct type &et = type_table[entity_table[e].type.unqualified()];
     bool same = gx.name == entity_table[e].name &&
-                gx.special == entity::SpecialMember::none &&
+                gx.special == entity::SpecialMember::None &&
                 gt.parameter_count + 1 == et.parameter_count &&
                 gt.variadic == et.variadic;
     for (uint32_t p = 0; same && p < gt.parameter_count; p++)
@@ -93,7 +93,7 @@ bool semantic_analysis::virtual_assignment_may_be_overridden_implicitly(
 bool semantic_analysis::base_step_accessible(entity_index step)
 {
     entity_index c = entity_table[step].enclosing;
-    return entity_table[step].access == Access::public_ ||
+    return entity_table[step].access == Access::Public ||
            current_class() == c || in_friend_of(c);
 }
 
@@ -895,7 +895,7 @@ analysis_result semantic_analysis::dynamic_class_record(entity_index c,
             d.deallocation_sized = false;
         }
         if (d.deallocation &&
-            (entity_table[d.deallocation].access != Access::public_ ||
+            (entity_table[d.deallocation].access != Access::Public ||
              entity_table[d.deallocation].deleted))
             /* [class.dtor]/6: the destructor is deleted when the lookup
                "results in an ambiguity or in a function that is deleted

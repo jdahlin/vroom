@@ -169,7 +169,7 @@ analysis_result semantic_analysis::placement_deallocation(
     bool array, entity_index &matched)
 {
     matched = entity_index();
-    AllocationFunction kind = AllocationFunction::delete_;
+    AllocationFunction kind = AllocationFunction::Delete;
     if (array)
         kind = AllocationFunction::DeleteArray;
     OwnedArray<entity_index> set;
@@ -552,7 +552,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                                          "an array new bound that is not of "
                                          "integral or enumeration type");
         if (listed_array) {
-            if (b.evaluation != constness::constant || !b.value)
+            if (b.evaluation != constness::Constant || !b.value)
                 return not_supported_because(
                     n, "expr.new",
                     "an array new with a braced list and a bound that is not "
@@ -560,13 +560,13 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             listed_bound = b.value;
         }
         bool negative = false;
-        if (b.evaluation == constness::constant &&
+        if (b.evaluation == constness::Constant &&
             bt.kind == type::Kind::Fundamental &&
             fundamental_type_is_signed(tokens.files.behavior, bt.fundamental) &&
             static_cast<int64_t>(b.value) < 0)
             negative = true;
         VTRY_SET(r, implicit_conversion(n, b, size_type, false));
-        if (b.evaluation == constness::constant) {
+        if (b.evaluation == constness::Constant) {
             /* "The expression is erroneous if: the expression is of
                non-class type and its value before converting to std::size_t
                is less than zero; ... its value is such that the size of the
@@ -632,7 +632,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
         VTRY_SET(r,
                  expression_list_meanings(placement[1], placement_arguments));
     }
-    AllocationFunction kind = AllocationFunction::new_;
+    AllocationFunction kind = AllocationFunction::New;
     if (array)
         kind = AllocationFunction::NewArray;
     OwnedArray<entity_index> set;
@@ -661,7 +661,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             ExpressionMeaning a;
             a.type = align_type;
             a.category = ValueCategory::Prvalue;
-            a.evaluation = constness::constant;
+            a.evaluation = constness::Constant;
             a.value = alignment;
             a.node = expression_node(SemanticNode::Kind::constant, a, at);
             arguments.append(a);
@@ -734,7 +734,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
             type_table.parameters(entity_table[function].type.unqualified());
         if (!at_type.variadic && at_type.parameter_count == 2 &&
             allocation_parameters[1] == size_type) {
-            AllocationFunction free_kind = AllocationFunction::delete_;
+            AllocationFunction free_kind = AllocationFunction::Delete;
             if (array)
                 free_kind = AllocationFunction::DeleteArray;
             OwnedArray<entity_index> deallocations;
@@ -924,7 +924,7 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
                 ExpressionMeaning zero;
                 zero.type = qualified_type::make(type.unqualified(), cv_none);
                 zero.category = ValueCategory::Prvalue;
-                zero.evaluation = constness::constant;
+                zero.evaluation = constness::Constant;
                 value.node =
                     expression_node(SemanticNode::Kind::zero, zero, at);
             }
@@ -1027,8 +1027,8 @@ analysis_result semantic_analysis::new_expression(NewExpression n,
            delete[]) */
         DeallocationLookup how =
             DeallocationLookup()
-                .with(Deallocation::global, global)
-                .with(Deallocation::array, array)
+                .with(Deallocation::Global, global)
+                .with(Deallocation::Array, array)
                 .with(Deallocation::Cookie, array && cookie != 0);
         VTRY_SET(r, usual_deallocation(n, c, how, deallocation, sized));
         /* (a class's operator delete[] defined as deleted is referred to

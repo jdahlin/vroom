@@ -7,11 +7,11 @@
 namespace cplusplus
 {
 
-/* The number of enumerators of E: E::count, or a specialisation next to an
+/* The number of enumerators of E: E::Count, or a specialisation next to an
    enum without that enumerator (its switches stay exhaustive), with a
    static_assert on its last enumerator. */
 template <typename E>
-inline constexpr size_t enum_count = static_cast<size_t>(E::count);
+inline constexpr size_t enum_count = static_cast<size_t>(E::Count);
 
 /* An array with one element per enumerator of E, indexed by the enumerator
    itself (llvm::EnumeratedArray): no cast at the subscript, and a table with

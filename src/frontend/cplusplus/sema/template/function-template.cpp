@@ -69,7 +69,7 @@ analysis_result semantic_analysis::function_template_declarator(
     if (r == analysis_result::WellFormed) {
         type = s.type;
         function_cv = cv_none;
-        function_ref = RefQualifier::none;
+        function_ref = RefQualifier::None;
         function_parameters.clear();
         /* [class.conv.fct]/1: a conversion function template's type is
            its conversion-type-id's, in the template-parameters' scope */
@@ -223,13 +223,13 @@ semantic_analysis::function_template_definition(SyntaxRef n,
        _Integer)) or a numeric literal operator template
        (template<char...> operator""_x(), [over.literal]/5) */
     if (!m.has_id || m.qualifier ||
-        (m.allocation != AllocationFunction::none && outer) ||
+        (m.allocation != AllocationFunction::None && outer) ||
         function_qualified() ||
         type_table[type.unqualified()].kind != type::Kind::Function)
         return not_supported_because(
             n, "temp.fct",
             "a function template declarator of an unhandled form");
-    if (m.allocation != AllocationFunction::none)
+    if (m.allocation != AllocationFunction::None)
         VTRY_SET(r, allocation_template_form(n, m, type, "temp.fct"));
     if (m.literal_operator) {
         entity_index tp = 0;

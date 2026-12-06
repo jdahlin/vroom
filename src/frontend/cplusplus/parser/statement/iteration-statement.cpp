@@ -53,7 +53,7 @@ node_index Parser::iteration_statement()
     }
     if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return expected("'('", "stmt.iter");
-    DeclarativeRegion statement_scope(names, ScopeKind::block);
+    DeclarativeRegion statement_scope(names, ScopeKind::Block);
     if (k == standard_keyword::while_) {
         condition(preprocessing_op_or_punc::RIGHT_PARENTHESIS);
         if (failed())
@@ -137,7 +137,7 @@ node_index Parser::for_range_declaration()
     if (failed())
         return 0;
     if (facts.name && !facts.qualified_id)
-        names.declare(facts.name, name_kind::other);
+        names.declare(facts.name, name_kind::Other);
     return finish_node(syntax_kind::for_range_declaration, mark, first);
 }
 

@@ -204,7 +204,7 @@ analysis_result semantic_analysis::assignment_of(
            type.  In all other cases, E1 shall have arithmetic type." */
         preprocessing_op_or_punc arithmetic_op =
             compound_assignment_operator(op);
-        if (arithmetic_op == preprocessing_op_or_punc::count)
+        if (arithmetic_op == preprocessing_op_or_punc::Count)
             return not_supported_because(
                 n, "expr.ass", "an unrecognised compound assignment operator");
         bool additive = arithmetic_op == preprocessing_op_or_punc::PLUS ||

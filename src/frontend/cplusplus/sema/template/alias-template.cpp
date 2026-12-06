@@ -57,7 +57,7 @@ semantic_analysis::alias_template_definition(SyntaxRef n,
        each use's arguments (alias_template_type), as it is anyway, and
        judged there.  Not where it names a template that has no declaration
        here and a declaration was not parsed: nothing is claimed about it. */
-    if (r == analysis_result::unsupported &&
+    if (r == analysis_result::Unsupported &&
         !(declaration_not_parsed_seen &&
           unsupported.size() > unsupported_before &&
           !strcmp(unsupported[unsupported_before].subclause, "temp.names"))) {
@@ -397,7 +397,7 @@ analysis_result semantic_analysis::alias_template_specialization(
         /* [impl.clang] clang reports the unsatisfied constraint at the use;
            while a candidate is substituted, a deduction failure */
         if (!satisfied && substituting)
-            return analysis_result::ill_formed;
+            return analysis_result::IllFormed;
         if (!satisfied)
             return ill_formed(
                 id, "an alias template-id whose constraints are not satisfied",
@@ -487,9 +487,9 @@ analysis_result semantic_analysis::alias_template_specialization(
     /* an argument that makes the type ill-formed: [impl.clang] clang reports it
        at the alias template, with a note at the use; while a candidate is
        substituted, [temp.alias]/3's deduction failure */
-    if (r == analysis_result::ill_formed && substituting)
+    if (r == analysis_result::IllFormed && substituting)
         return r;
-    if (r == analysis_result::ill_formed)
+    if (r == analysis_result::IllFormed)
         return not_supported_because(id, "temp.alias",
                                      "an alias template whose type-id is "
                                      "ill-formed for these arguments");

@@ -136,7 +136,7 @@ bool CLowering::folded_read(const SemanticNode &x) const
     return x.kind == SemanticNode::Kind::entity &&
            !analysis.entity_table[x.entity_a()].type.cv().has(cv_volatile) &&
            analysis.entity_table[x.entity_a()].kind == entity::Kind::variable &&
-           analysis.entity_table[x.entity_a()].usable == constness::constant &&
+           analysis.entity_table[x.entity_a()].usable == constness::Constant &&
            /* (a class object or a vector has no scalar value to fold: its
               definition is read) */
            record(x.type).kind != type::Kind::ClassType &&
@@ -168,7 +168,7 @@ uint32_t CLowering::read(uint32_t n)
     if (folded_read(x)) {
         SemanticNode value = x;
         value.value = analysis.entity_table[x.entity_a()].value;
-        value.evaluation = constness::constant;
+        value.evaluation = constness::Constant;
         return constant(value);
     }
     /* (one of a 128-bit value: the evaluator's, wide_variables) */
@@ -234,10 +234,10 @@ uint32_t CLowering::constant(const SemanticNode &n)
         return fail("a constant of this type", n.at);
     /* ([ext:gnu_float128] a binary128 constant the evaluator made,
        bit_cast's, holds a double's value) */
-    if (f == FundamentalType::float128 && n.evaluation == constness::constant)
+    if (f == FundamentalType::float128 && n.evaluation == constness::Constant)
         return cc::ast_builder_floating(c, t, floating_value(n.value));
     if (f == FundamentalType::long_double) {
-        if (n.evaluation == constness::constant)
+        if (n.evaluation == constness::Constant)
             return cc::ast_builder_floating(c, t, floating_value(n.value));
         OwnedBuffer sp;
         analysis.token_spelling(n.at, sp.get());
@@ -251,7 +251,7 @@ uint32_t CLowering::constant(const SemanticNode &n)
         }
         return fail("a floating constant of this type", n.at);
     }
-    if (n.evaluation != constness::constant)
+    if (n.evaluation != constness::Constant)
         return fail("a constant whose value analysis does not know", n.at);
     switch (f) {
     case FundamentalType::float_:
@@ -508,7 +508,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
                 SemanticNode value = object;
                 value.value = analysis.entity_table[object.entity_a()].value;
                 value.type = n.type;
-                value.evaluation = constness::constant;
+                value.evaluation = constness::Constant;
                 return constant(value);
             }
             return cast(read(n.a), t, cc::AstCastNop);
@@ -569,7 +569,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
         uint32_t zero = cc::ast_builder_integer(
             c, cc::ast_builder_type_basic(cc::AstTypeInt), 0);
         uint32_t null = cast(zero, t, cc::AstCastNullPointer);
-        if (node(n.a).evaluation == constness::constant)
+        if (node(n.a).evaluation == constness::Constant)
             return null;
         /* a prvalue of type std::nullptr_t that is no constant (a call's
            result) is evaluated, its value the null pointer ([conv.ptr]/1;
@@ -621,7 +621,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
             comma(result, bad, c_variable(c, found, result)), 0, 0);
         return comma(result, set, checked);
     }
-    case ConversionKind::dynamic_cast_: {
+    case ConversionKind::DynamicCast: {
         /* [abi:dynamic_cast]: void *__dynamic_cast(const void *sub,
            const __class_type_info *src, const __class_type_info *dst,
            ptrdiff_t src2dst_offset); null pointer yields null without calling

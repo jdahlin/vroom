@@ -21,7 +21,7 @@ namespace cplusplus
 bool semantic_analysis::plain_string_token(token_index t,
                                            OwnedBuffer &text) const
 {
-    if (tokens[t].literal != LiteralKind::string_literal)
+    if (tokens[t].literal != LiteralKind::StringLiteral)
         return false;
     tokens.spelling(t, text.get());
     return text.size() >= 2 && text.data()[0] == '"';

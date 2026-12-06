@@ -207,7 +207,7 @@ bool semantic_analysis::value_parameter_constructible(entity_index k, bool move,
         }
     }
     if (count != 1 || declared_deleted(chosen) ||
-        entity_table[chosen].access != Access::public_)
+        entity_table[chosen].access != Access::Public)
         return false;
     if (!type_table[entity_table[chosen].type.unqualified()].non_throwing)
         non_throwing = false;
@@ -343,7 +343,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
         } else if (r.kind == type::Kind::RvalueReference && of_k) {
             moving = overload;
             movings++;
-            if (x.access != Access::public_)
+            if (x.access != Access::Public)
                 nonpublic_move = true;
         } else if (r.kind == type::Kind::ClassType ||
                    (r.kind == type::Kind::LvalueReference &&
@@ -460,7 +460,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
         return AssignmentUse::Deleted;
     if (!type_table[f.type.unqualified()].non_throwing)
         non_throwing = false;
-    if (f.access == Access::private_) {
+    if (f.access == Access::Private) {
         if (grants(k, c))
             return AssignmentUse::Usable;
         return AssignmentUse::Deleted;
@@ -468,7 +468,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
     /* [class.protected]: a protected operator of a base is accessible to
        the derived class's implicit one; of a member's class it is not
        told apart from that here */
-    if (f.access == Access::protected_) {
+    if (f.access == Access::Protected) {
         bool ambiguous = false;
         bool member = false;
         const entity &derived = entity_table[c];
@@ -487,7 +487,7 @@ semantic_analysis::subobject_assignment(entity_index k, entity_index c,
             return AssignmentUse::Deleted;
         }
     }
-    if (f.access != Access::public_)
+    if (f.access != Access::Public)
         return AssignmentUse::Unknown;
     return AssignmentUse::Usable;
 }
@@ -500,9 +500,9 @@ analysis_result semantic_analysis::defaulted_assignment_access(entity_index c,
                                                                SyntaxRef n)
 {
     bool copy =
-        entity_table[c].details().defaulted_copy_access != Access::public_;
+        entity_table[c].details().defaulted_copy_access != Access::Public;
     bool move =
-        entity_table[c].details().defaulted_move_access != Access::public_;
+        entity_table[c].details().defaulted_move_access != Access::Public;
     if (!copy && !move)
         return analysis_result::WellFormed;
     entity_index head =
@@ -732,8 +732,8 @@ analysis_result semantic_analysis::implicit_assignments(entity_index c,
         !tokens.files.behavior.has(LanguageFeature::rvalue_references))
         return analysis_result::WellFormed;
     bool restricted = named ||
-                      x.details().defaulted_copy_access != Access::public_ ||
-                      x.details().defaulted_move_access != Access::public_;
+                      x.details().defaulted_copy_access != Access::Public ||
+                      x.details().defaulted_move_access != Access::Public;
     OwnedArray<entity_index> subobjects;
     subobject_classes(c, subobjects);
     for (entity_index k : subobjects)
@@ -950,7 +950,7 @@ semantic_analysis::implicit_assignment_definitions(entity_index c, SyntaxRef n)
            ill-formed is defined as deleted, an error only where it is used;
            what analysis does not follow is left undefined, and a use of it
            is a refusal (lowering), never code without what the body did */
-        if (r == analysis_result::ill_formed || unsupported.size() <= before)
+        if (r == analysis_result::IllFormed || unsupported.size() <= before)
             /* the refusal is recorded in unsupported and moved to body_failures below */
             (void)not_supported_because(n, "class.copy.assign",
                                         "an implicit assignment operator whose "

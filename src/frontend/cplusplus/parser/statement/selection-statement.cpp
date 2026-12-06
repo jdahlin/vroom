@@ -62,7 +62,7 @@ node_index Parser::selection_statement()
             return expected("'(' after if", "stmt.if");
         return expected("'(' after switch", "stmt.switch");
     }
-    DeclarativeRegion statement_scope(names, ScopeKind::block);
+    DeclarativeRegion statement_scope(names, ScopeKind::Block);
     if (scan_parenthesized(*this).semicolons) {
         if (!b.has(LanguageFeature::selection_init_statement))
             return beyond_this_step();

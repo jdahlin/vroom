@@ -2106,7 +2106,7 @@ analysis_result semantic_analysis::deduce_from_overload_set(
     Qualifiers wanted_cv = cv_none;
     if (member) {
         const struct type &tf = type_table[ft.unqualified()];
-        if (tf.function_ref != RefQualifier::none)
+        if (tf.function_ref != RefQualifier::None)
             return not_supported_because(
                 at, "temp.deduct.call",
                 "an overload set argument for a ref-qualified member function "
@@ -2114,7 +2114,7 @@ analysis_result semantic_analysis::deduce_from_overload_set(
         wanted_cv = tf.function_cv;
         compared = qualified_type::make(
             type_table.function_qualified(ft.unqualified(), cv_none,
-                                          RefQualifier::none),
+                                          RefQualifier::None),
             ft.cv());
     }
     for (entity_index f : members.functions) {
@@ -2140,7 +2140,7 @@ analysis_result semantic_analysis::deduce_from_overload_set(
                 qualified_type::make(referred.unqualified(), cv_none);
             qualified_type pointee = entity_table[f].type;
             if (entity_table[f].member_cv ||
-                entity_table[f].member_ref != RefQualifier::none)
+                entity_table[f].member_ref != RefQualifier::None)
                 pointee = qualified_type::make(
                     type_table.function_qualified(pointee.unqualified(),
                                                   entity_table[f].member_cv,

@@ -223,7 +223,7 @@ node_index Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
                                                        found_dependent);
         }
         bool in_class =
-            qualified && *known && names.kind_of(*scope) == ScopeKind::class_;
+            qualified && *known && names.kind_of(*scope) == ScopeKind::Class;
         size_t id_mark = begin_node();
         token_index id_first = position;
         add_token();
@@ -242,8 +242,8 @@ node_index Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
                the parser cannot look into it is unknown */
         } else if (kind == name_kind::NamespaceName && !arguments) {
             *scope = found;
-        } else if (kind == name_kind::template_name && arguments && found &&
-                   names.kind_of(found) == ScopeKind::class_) {
+        } else if (kind == name_kind::TemplateName && arguments && found &&
+                   names.kind_of(found) == ScopeKind::Class) {
             /* a specialization of a class template: its members are looked
                up in the primary template, whose members the parser knows
                (the current instantiation, [temp.dep.type]/1, in an
@@ -280,14 +280,14 @@ node_index Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
             if (loose_count == 1)
                 *scope = loose;
         } else if ((kind == name_kind::TypeName ||
-                    kind == name_kind::template_name) &&
-                   found && names.kind_of(found) == ScopeKind::class_ &&
+                    kind == name_kind::TemplateName) &&
+                   found && names.kind_of(found) == ScopeKind::Class &&
                    (!found_dependent || names.encloses_current(found))) {
             /* a class whose members the parser knows, or a class template's
                injected-class-name ([temp.local]/1) */
             *scope = found;
         } else if (kind == name_kind::TypeName ||
-                   kind == name_kind::template_name) {
+                   kind == name_kind::TemplateName) {
             *known = false; /* an enumeration, a typedef-name, a
                                specialization */
             if (found_dependent || arguments_dependent)
@@ -344,7 +344,7 @@ bool Parser::member_name_may_be_template(uint32_t name, bool qualified,
     }
     if (names.declared_as_member_template(name))
         return true;
-    return names.lookup_unqualified(name) == name_kind::template_name;
+    return names.lookup_unqualified(name) == name_kind::TemplateName;
 }
 
 /*
@@ -615,12 +615,12 @@ node_index Parser::declarator_id(DeclaratorFacts &facts)
        [namespace.memdef]/2); a friend declaration in a class still finds
        the class's names */
     if (qualifier && known &&
-        (names.kind_of(scope) == ScopeKind::class_ ||
-         (names.kind_of(scope) == ScopeKind::namespace_ &&
-          (names.kind_of(names.current()) == ScopeKind::namespace_ ||
+        (names.kind_of(scope) == ScopeKind::Class ||
+         (names.kind_of(scope) == ScopeKind::Namespace &&
+          (names.kind_of(names.current()) == ScopeKind::Namespace ||
            (names.kind_of(names.current()) == ScopeKind::TemplateParameter &&
             names.kind_of(names.nearest_namespace_or_block()) ==
-                ScopeKind::namespace_))))) {
+                ScopeKind::Namespace))))) {
         facts.has_member_of = true;
         facts.member_of = scope;
     }

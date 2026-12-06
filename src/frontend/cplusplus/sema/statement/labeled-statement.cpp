@@ -132,7 +132,7 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
         result = case_label(n, m[1], high, innermost, lo, hi);
         kind = SemanticNode::Kind::case_label;
     }
-    if (result != analysis_result::ill_formed &&
+    if (result != analysis_result::IllFormed &&
         jump_bypasses(function_state.switches[innermost].point, here))
         result = ill_formed(n,
                             "it is possible to transfer into a block, but not "

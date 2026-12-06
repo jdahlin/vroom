@@ -23,10 +23,10 @@ DIAGNOSTIC(sema_removed_register, ExtensionWarning, Error, "register",
            "ISO C++17 does not allow the '%0' storage class specifier ([dcl.stc])")
 DIAGNOSTIC(sema_deprecated_register, ExtensionWarning, Warning, "deprecated-register",
            "the '%0' storage class specifier is deprecated ([dcl.stc])")
-DIAGNOSTIC(sema_zero_length_array, EXTENSION, Ignore, "zero-length-array",
+DIAGNOSTIC(sema_zero_length_array, Extension, Ignore, "zero-length-array",
            "an array bound shall be greater than zero ([dcl.array]/1)")
 /* [ext:clang_vla] clang's -Wvla-cxx-extension, off unless asked */
-DIAGNOSTIC(sema_variable_length_array, EXTENSION, Ignore, "vla-cxx-extension",
+DIAGNOSTIC(sema_variable_length_array, Extension, Ignore, "vla-cxx-extension",
            "variable length arrays in C++ are a Clang extension")
 /* [ext:clang_vla] clang's folding of a bound that is no constant expression */
 DIAGNOSTIC(sema_folded_array_bound, ExtensionWarning, Warning, "gnu-folding-constant",

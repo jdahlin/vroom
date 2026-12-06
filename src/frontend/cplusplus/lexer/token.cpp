@@ -119,7 +119,7 @@ Token Lexer::convert(const PreprocessingToken &pp)
         convert_character_literal(spelling_buffer.data(),
                                   spelling_buffer.size(), out);
         break;
-    case PreprocessingTokenKind::string_literal:
+    case PreprocessingTokenKind::StringLiteral:
     case PreprocessingTokenKind::UserDefinedStringLiteral:
         /* a string literal on its own: a concatenation of one */
         /* (assigned, not returned: one return keeps out in place) */

@@ -269,7 +269,7 @@ entity_index semantic_analysis::preferred_pointer_conversion(
     for (entity_index f : functions) {
         if (entity_table[f].explicit_)
             continue;
-        if (entity_table[f].member_ref != RefQualifier::none)
+        if (entity_table[f].member_ref != RefQualifier::None)
             return 0;
         if (object_cv(entity_table[f].member_cv) != cv)
             continue;
@@ -1494,7 +1494,7 @@ analysis_result semantic_analysis::overloaded_operator(
             handled = true;
             return analysis_result::WellFormed;
         }
-        return analysis_result::ill_formed;
+        return analysis_result::IllFormed;
     };
     if (op == preprocessing_op_or_punc::EQUAL) {
         /* [over.match.viable]/3: a function whose constraints are not
@@ -1511,7 +1511,7 @@ analysis_result semantic_analysis::overloaded_operator(
         analysis_result br = builtin_via_conversion();
         if (builtin_ambiguous)
             return br;
-        if (br != analysis_result::ill_formed)
+        if (br != analysis_result::IllFormed)
             return br;
         return analysis_result::WellFormed;
     }
@@ -1687,7 +1687,7 @@ analysis_result semantic_analysis::overloaded_operator(
                     list_initialization(syntax[1], list_target, false, value);
                 substituting--;
                 undo_substitution(mark);
-                if (lr == analysis_result::ill_formed)
+                if (lr == analysis_result::IllFormed)
                     implicit_viable = false;
             } else if (implicit_viable && operands.size() == 2 &&
                        (type_table[operands[1].type.unqualified()].entity ==
@@ -2053,7 +2053,7 @@ analysis_result semantic_analysis::overloaded_operator(
         analysis_result br = builtin_via_conversion();
         if (builtin_ambiguous)
             return br;
-        if (br != analysis_result::ill_formed)
+        if (br != analysis_result::IllFormed)
             return br;
         return not_supported_because(n, "over.built",
                                      "no viable operator function while a "
@@ -2183,7 +2183,7 @@ analysis_result semantic_analysis::overloaded_operator(
            compound assignment (std::atomic's counter += victim.counter) */
         if (!beats_builtin &&
             compound_assignment_operator(op) !=
-                preprocessing_op_or_punc::count &&
+                preprocessing_op_or_punc::Count &&
             !arguments.empty() &&
             type_table[arguments[0].type.unqualified()].kind ==
                 type::Kind::ClassType)
@@ -2303,7 +2303,7 @@ analysis_result semantic_analysis::overloaded_operator(
        operator ([dcl.enum]/10): no built-in candidate competes (the
        comparisons of /16 do) */
     bool no_builtin =
-        compound_assignment_operator(op) != preprocessing_op_or_punc::count &&
+        compound_assignment_operator(op) != preprocessing_op_or_punc::Count &&
         type_table[operands[0].type.unqualified()].kind ==
             type::Kind::Enumeration;
     for (const ExpressionMeaning &operand : operands) {
@@ -2396,7 +2396,7 @@ analysis_result semantic_analysis::overloaded_operator(
     ExpressionMeaning callee;
     callee.type = x.type;
     callee.category = ValueCategory::Lvalue;
-    callee.evaluation = constness::constant;
+    callee.evaluation = constness::Constant;
     callee.entity = f;
     uint32_t object = 0;
     entity_index member = 0;
@@ -2548,7 +2548,7 @@ analysis_result semantic_analysis::binary_operator_function(
         overloaded_operator(n, at, op, false, syntax, operands, handled, m);
     if (r == analysis_result::WellFormed && !handled &&
         (op == preprocessing_op_or_punc::LEFT_BRACKET ||
-         compound_assignment_operator(op) != preprocessing_op_or_punc::count)) {
+         compound_assignment_operator(op) != preprocessing_op_or_punc::Count)) {
         /* a subscript's or compound assignment's operands converted for the
            built-in operator */
         left = operands[0];

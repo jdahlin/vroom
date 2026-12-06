@@ -43,7 +43,7 @@ namespace cplusplus
 /* the transformations: clang's rules for each (Language Extensions,
    "Type Trait Primitives"; libc++ spells <type_traits> with them) */
 enum class Transformation : uint8_t {
-    none,
+    None,
     RemoveCv,
     RemoveConst,
     RemoveVolatile,
@@ -98,7 +98,7 @@ static Transformation transformation_named(const char *s, size_t n)
     for (const auto &k : names)
         if (spelled(s, n, k.name))
             return k.which;
-    return Transformation::none;
+    return Transformation::None;
 }
 
 /* [ext:clang_type_traits] clang-type-transformation: the type it
@@ -113,7 +113,7 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
     OwnedBuffer written;
     tokens.spelling(keyword, written.get());
     Transformation which = transformation_named(written.data(), written.size());
-    if (which == Transformation::none)
+    if (which == Transformation::None)
         return not_supported_because(
             n, "ext.clang",
             "a type transformation builtin with an unknown name");
@@ -243,7 +243,7 @@ semantic_analysis::clang_type_transformation(ClangTypeTransformation n,
         type = qualified_type::make(type_table.fundamental(u), cv_none);
         break;
     }
-    case Transformation::none:
+    case Transformation::None:
         break;
     }
     return analysis_result::WellFormed;
@@ -585,7 +585,7 @@ bool semantic_analysis::copy_constructible_from(entity_index c,
     if (category != ValueCategory::Lvalue && !source_const &&
         entity_table[c].defaulted_move_constructor &&
         entity_table[c].details().defaulted_constructor_access ==
-            Access::public_ &&
+            Access::Public &&
         !(selected.constructor && selected.rvalue_reference))
         return true;
     /* [over.match]/4: a deleted function selected makes the
@@ -593,7 +593,7 @@ bool semantic_analysis::copy_constructible_from(entity_index c,
        one is no candidate the trait's context can use */
     if (selected.constructor)
         return !entity_table[selected.constructor].deleted &&
-               entity_table[selected.constructor].access == Access::public_;
+               entity_table[selected.constructor].access == Access::Public;
     /* X(const X&) = default, trivial: no entity, but declared, which a
        declared move constructor does not delete ([class.copy.ctor]/6) */
     if (entity_table[c].defaulted_copy_constructor)
@@ -655,13 +655,13 @@ bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
         return false;
     /* [meta.rel]/5: "Access checking is performed in a context unrelated
        to To and From": a converting function that is not public */
-    if (s.function && entity_table[s.function].access != Access::public_)
+    if (s.function && entity_table[s.function].access != Access::Public)
         return false;
     if (s.base_from && s.base_to) {
         OwnedArray<entity_index> steps;
         if (nonvirtual_path(s.base_from, s.base_to, steps)) {
             for (uint32_t i = 0; i < steps.size(); i++)
-                if (entity_table[steps[i]].access != Access::public_)
+                if (entity_table[steps[i]].access != Access::Public)
                     return false;
         }
     }
@@ -671,7 +671,7 @@ bool semantic_analysis::convertible_types(SyntaxRef n, qualified_type from,
     if (t.kind == type::Kind::ClassType) {
         entity_index d = entity_table[t.entity].details().destructor;
         if (d && (entity_table[d].deleted ||
-                  entity_table[d].access != Access::public_))
+                  entity_table[d].access != Access::Public))
             return false;
     }
     /* [dcl.init]/17.6.2: an object of the class or of a class derived from
@@ -858,7 +858,7 @@ analysis_result semantic_analysis::clang_synthesizes_from_spaceship(
             right, handled, result);
         unevaluated--;
         substituting--;
-        if (r == analysis_result::ill_formed) {
+        if (r == analysis_result::IllFormed) {
             if (!undo_substitution(mark))
                 return r;
         } else if (r != analysis_result::WellFormed) {
@@ -1329,11 +1329,11 @@ analysis_result semantic_analysis::builtin_common_type(SyntaxRef id,
         type = dependent_written_type(id);
         return analysis_result::WellFormed;
     }
-    CommonFound found = CommonFound::none;
+    CommonFound found = CommonFound::None;
     qualified_type c;
     VTRY_SET(r, common_type_of(id, templates[0], types.data(),
                                static_cast<uint32_t>(types.size()), found, c));
-    if (found == CommonFound::none) {
+    if (found == CommonFound::None) {
         if (empty.cv())
             return not_supported_because(
                 id, "ext.clang",
@@ -1627,7 +1627,7 @@ semantic_analysis::common_type_of(SyntaxRef id, entity_index base,
                                   const qualified_type *types, uint32_t count,
                                   CommonFound &found, qualified_type &out)
 {
-    found = CommonFound::none;
+    found = CommonFound::None;
     /* /3.1: "If sizeof...(T) is zero, there shall be no member type." */
     if (!count)
         return analysis_result::WellFormed;
@@ -1639,7 +1639,7 @@ semantic_analysis::common_type_of(SyntaxRef id, entity_index base,
         substituting++;
         analysis_result r = template_with_types(id, base, two, 2, t);
         substituting--;
-        if (r == analysis_result::ill_formed && undo_substitution(mark))
+        if (r == analysis_result::IllFormed && undo_substitution(mark))
             return analysis_result::WellFormed;
         if (r != analysis_result::WellFormed)
             return r;
@@ -1663,7 +1663,7 @@ semantic_analysis::common_type_of(SyntaxRef id, entity_index base,
             substituting++;
             analysis_result r = template_with_types(id, base, two, 2, t);
             substituting--;
-            if (r == analysis_result::ill_formed && undo_substitution(mark))
+            if (r == analysis_result::IllFormed && undo_substitution(mark))
                 return analysis_result::WellFormed;
             if (r != analysis_result::WellFormed)
                 return r;
@@ -1681,7 +1681,7 @@ semantic_analysis::common_type_pair(SyntaxRef id, entity_index base,
                                     qualified_type a, qualified_type b,
                                     CommonFound &found, qualified_type &out)
 {
-    found = CommonFound::none;
+    found = CommonFound::None;
     qualified_type d1 = decayed(a), d2 = decayed(b);
     /* /3.3.1: "If is_same_v<T1, D1> is false or is_same_v<T2, D2> is
        false, let C denote the same type, if any, as
@@ -1693,7 +1693,7 @@ semantic_analysis::common_type_pair(SyntaxRef id, entity_index base,
         substituting++;
         analysis_result r = template_with_types(id, base, two.data(), 2, t);
         substituting--;
-        if (r == analysis_result::ill_formed && undo_substitution(mark))
+        if (r == analysis_result::IllFormed && undo_substitution(mark))
             return analysis_result::WellFormed;
         if (r != analysis_result::WellFormed)
             return r;
@@ -1759,7 +1759,7 @@ analysis_result semantic_analysis::common_conditional(SyntaxRef id,
                                                       CommonFound &found,
                                                       qualified_type &out)
 {
-    found = CommonFound::none;
+    found = CommonFound::None;
     std::array<ExpressionMeaning, 2> e = {declval_meaning(a),
                                           declval_meaning(b)};
     /* [expr.cond]/2: both void: void; one: ill-formed (no throw) */
@@ -1775,7 +1775,7 @@ analysis_result semantic_analysis::common_conditional(SyntaxRef id,
     ExpressionMeaning condition;
     condition.type = qualified_type::make(
         type_table.fundamental(FundamentalType::bool_), cv_none);
-    condition.evaluation = constness::constant;
+    condition.evaluation = constness::Constant;
     ExpressionMeaning m;
     SubstitutionMark mark = mark_substitution();
     substituting++;
@@ -1783,7 +1783,7 @@ analysis_result semantic_analysis::common_conditional(SyntaxRef id,
     analysis_result r = conditional_operands(id, condition, e[0], e[1], m);
     unevaluated--;
     substituting--;
-    if (r == analysis_result::ill_formed && undo_substitution(mark))
+    if (r == analysis_result::IllFormed && undo_substitution(mark))
         return analysis_result::WellFormed;
     if (r != analysis_result::WellFormed)
         return r;

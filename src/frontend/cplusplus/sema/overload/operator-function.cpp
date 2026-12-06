@@ -63,7 +63,7 @@ semantic_analysis::allocation_function_name(AllocationFunction kind) const
     case AllocationFunction::NewArray:
         rest = " new[]";
         break;
-    case AllocationFunction::delete_:
+    case AllocationFunction::Delete:
         rest = " delete";
         break;
     case AllocationFunction::DeleteArray:
@@ -99,11 +99,11 @@ void semantic_analysis::name_operator_function(OperatorFunctionId f)
         f.symbol().is(standard_keyword::new_, standard_keyword::delete_)) {
         bool is_new = f.symbol().is(standard_keyword::new_);
         bool array = f.is_array_form();
-        AllocationFunction kind = AllocationFunction::delete_;
+        AllocationFunction kind = AllocationFunction::Delete;
         if (is_new && array)
             kind = AllocationFunction::NewArray;
         else if (is_new)
-            kind = AllocationFunction::new_;
+            kind = AllocationFunction::New;
         else if (array)
             kind = AllocationFunction::DeleteArray;
         tokens.name_token(f.operator_keyword().token(),
@@ -134,11 +134,11 @@ analysis_result semantic_analysis::operator_function_id(OperatorFunctionId id,
         id.symbol().is(standard_keyword::new_, standard_keyword::delete_)) {
         bool is_new = id.symbol().is(standard_keyword::new_);
         bool array = id.is_array_form();
-        AllocationFunction kind = AllocationFunction::delete_;
+        AllocationFunction kind = AllocationFunction::Delete;
         if (is_new && array)
             kind = AllocationFunction::NewArray;
         else if (is_new)
-            kind = AllocationFunction::new_;
+            kind = AllocationFunction::New;
         else if (array)
             kind = AllocationFunction::DeleteArray;
         /* a declaration of a global one redeclares the implicit
@@ -215,7 +215,7 @@ bool only_unary(preprocessing_op_or_punc op)
 analysis_result semantic_analysis::operator_function_declaration(SyntaxRef n,
                                                                  entity_index f)
 {
-    if (entity_table[f].details().allocation != AllocationFunction::none)
+    if (entity_table[f].details().allocation != AllocationFunction::None)
         return allocation_function_declaration(n, f);
     const entity &x = entity_table[f];
     preprocessing_op_or_punc op = x.details().implemented;
@@ -416,7 +416,7 @@ bool semantic_analysis::restricted_trivial_assignment(entity_index c)
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {
         const entity &x = entity_table[f];
-        if (x.trivial_assignment && (x.access != Access::public_ || x.deleted))
+        if (x.trivial_assignment && (x.access != Access::Public || x.deleted))
             return true;
     }
     return false;

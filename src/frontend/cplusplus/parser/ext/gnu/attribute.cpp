@@ -65,7 +65,7 @@ bool Parser::at_gnu_attribute(unsigned ahead)
     /* [ext:microsoft_declspec] clang takes __declspec where an
        attribute-specifier goes */
     ExtensionKeyword k = extension_keyword_of(peek(ahead));
-    return k == ExtensionKeyword::attribute || k == ExtensionKeyword::Declspec;
+    return k == ExtensionKeyword::Attribute || k == ExtensionKeyword::Declspec;
 }
 
 node_index Parser::gnu_attribute_specifier()
@@ -424,7 +424,7 @@ node_index Parser::clang_availability_arguments()
         if (!accept(preprocessing_op_or_punc::EQUAL))
             continue;
         if (peek().preprocessing_kind != PreprocessingTokenKind::PpNumber &&
-            peek().literal != LiteralKind::string_literal)
+            peek().literal != LiteralKind::StringLiteral)
             return expected("a version or a string-literal", "ext.clang");
         add_token();
     }

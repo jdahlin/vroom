@@ -65,7 +65,7 @@ node_index Parser::base_specifier(ScopeIndex derived)
         !at(preprocessing_op_or_punc::COLON_COLON, 1)) {
         ScopeIndex found = 0;
         if (names.lookup_unqualified(tokens.identifier(position), found) ==
-                name_kind::template_name &&
+                name_kind::TemplateName &&
             !(found && names.encloses_current(found)))
             return violates("a template-argument-list after a class "
                             "template's name in a base-specifier",
@@ -171,10 +171,10 @@ void Parser::add_argument_bases(ScopeIndex derived, token_index first,
             continue;
         }
         qualified = false;
-        if ((kind == name_kind::TypeName || kind == name_kind::template_name) &&
-            found && names.kind_of(found) == ScopeKind::class_) {
+        if ((kind == name_kind::TypeName || kind == name_kind::TemplateName) &&
+            found && names.kind_of(found) == ScopeKind::Class) {
             names.add_base(derived, found, concrete);
-            if (kind == name_kind::template_name && depth == searched &&
+            if (kind == name_kind::TemplateName && depth == searched &&
                 at(preprocessing_op_or_punc::LESS, 1) &&
                 names.has_unresolved_base(found))
                 searched = depth + 1;
@@ -231,8 +231,8 @@ node_index Parser::class_or_decltype(ScopeIndex *region)
             return 0;
         /* a specialization's members are the primary template's, as far
            as the parser knows them */
-        if (kind == name_kind::template_name && found &&
-            names.kind_of(found) == ScopeKind::class_) {
+        if (kind == name_kind::TemplateName && found &&
+            names.kind_of(found) == ScopeKind::Class) {
             *region = found;
             /* [temp.expl.spec]/7: an explicit specialization has its own
                members: those of the one these arguments name */
@@ -260,13 +260,13 @@ node_index Parser::class_or_decltype(ScopeIndex *region)
        for the semantic analysis, as after the nested-name-specifiers of an
        expression (nested_name_specifier) */
     bool in_class =
-        qualifier && known && names.kind_of(scope) == ScopeKind::class_;
+        qualifier && known && names.kind_of(scope) == ScopeKind::Class;
     if (kind == name_kind::NotDeclared && (!qualifier || known) && !in_class) {
         unknown_name = true;
         return expected("a class-name", "class.derived");
     }
-    if ((kind == name_kind::TypeName || kind == name_kind::template_name) &&
-        found && names.kind_of(found) == ScopeKind::class_)
+    if ((kind == name_kind::TypeName || kind == name_kind::TemplateName) &&
+        found && names.kind_of(found) == ScopeKind::Class)
         *region = found;
     if (!qualifier)
         return 0;

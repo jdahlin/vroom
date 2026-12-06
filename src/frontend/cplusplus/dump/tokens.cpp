@@ -97,7 +97,7 @@ static void dump_literal_claim(common::Buffer *out, const Lexer &l,
             static_cast<unsigned long long>(v.floating_bits_low));
         return;
     }
-    if (t.literal == LiteralKind::string_literal) {
+    if (t.literal == LiteralKind::StringLiteral) {
         common::buffer_format_append(
             out,
             "_Static_assert(__is_same(__decltype(%.*s), "
@@ -121,7 +121,7 @@ static void dump_literal_claim(common::Buffer *out, const Lexer &l,
 
 static bool dump_is_string(const PreprocessingToken &pp)
 {
-    return pp.kind == PreprocessingTokenKind::string_literal ||
+    return pp.kind == PreprocessingTokenKind::StringLiteral ||
            pp.kind == PreprocessingTokenKind::UserDefinedStringLiteral;
 }
 

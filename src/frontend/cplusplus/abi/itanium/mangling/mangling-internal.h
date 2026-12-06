@@ -46,10 +46,10 @@ inline ItaniumOperator operator_written(preprocessing_op_or_punc op,
     for (size_t i = 0;
          i < sizeof operator_encodings / sizeof *operator_encodings; i++)
         if (operator_encodings[i].token == op &&
-            operator_encodings[i].token != preprocessing_op_or_punc::count &&
+            operator_encodings[i].token != preprocessing_op_or_punc::Count &&
             operator_encodings[i].arity == arity)
             return static_cast<ItaniumOperator>(i);
-    return ItaniumOperator::none;
+    return ItaniumOperator::None;
 }
 
 /* the same for a token of the syntax tree (an alternative token is its
@@ -58,11 +58,11 @@ inline ItaniumOperator operator_written(SyntaxElement op, unsigned arity)
 {
     for (size_t i = 0;
          i < sizeof operator_encodings / sizeof *operator_encodings; i++)
-        if (operator_encodings[i].token != preprocessing_op_or_punc::count &&
+        if (operator_encodings[i].token != preprocessing_op_or_punc::Count &&
             operator_encodings[i].arity == arity &&
             op.is(operator_encodings[i].token))
             return static_cast<ItaniumOperator>(i);
-    return ItaniumOperator::none;
+    return ItaniumOperator::None;
 }
 
 /* the <unary operator-name> of a prefix operator of an expression:
@@ -72,7 +72,7 @@ inline ItaniumOperator prefix_operator(ItaniumOperator o)
 {
     if (o == ItaniumOperator::pp_increment ||
         o == ItaniumOperator::mm_decrement)
-        return ItaniumOperator::none;
+        return ItaniumOperator::None;
     return o;
 }
 
@@ -87,7 +87,7 @@ inline itanium::Builtin builtin_of(FundamentalType t)
 #include "frontend/itanium/builtin-types.inc"
 #undef ITANIUM_BUILTIN_TYPE
     default:
-        return itanium::Builtin::none;
+        return itanium::Builtin::None;
     }
 }
 
@@ -121,7 +121,7 @@ inline FundamentalType simple_type_keyword_alone(standard_keyword k)
         {.keyword = standard_keyword::double_,
          .type = FundamentalType::double_},
     };
-    if (k != standard_keyword::none)
+    if (k != standard_keyword::None)
         for (const auto &a : alone)
             if (k == a.keyword)
                 return a.type;
@@ -167,7 +167,7 @@ class ItaniumEncoder : public itanium::Writer
     bool builtin_type(FundamentalType t)
     {
         itanium::Builtin b = builtin_of(t);
-        if (b == itanium::Builtin::none)
+        if (b == itanium::Builtin::None)
             return false;
         write(b);
         return true;
@@ -632,7 +632,7 @@ class itanium_mangler
     bool template_args_of_written(SyntaxElement id, bool &dependent);
     bool expansion_of_written(SyntaxElement a, bool &expanded);
     enum class QualifierLevel : uint8_t {
-        none,
+        None,
         TemplateParam,
         Specialization,
         AliasTemplateId

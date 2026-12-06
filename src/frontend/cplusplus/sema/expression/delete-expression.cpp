@@ -174,7 +174,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
     if (c && !global && !array) {
         OwnedArray<entity_index> set;
         bool in_class = false;
-        VTRY_SET(r, allocation_functions(n, AllocationFunction::delete_, c, set,
+        VTRY_SET(r, allocation_functions(n, AllocationFunction::Delete, c, set,
                                          in_class));
         for (entity_index f : set) {
             const struct type &ft =
@@ -246,8 +246,8 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
     bool sized = false;
     DeallocationLookup how =
         DeallocationLookup()
-            .with(Deallocation::global, global || incomplete)
-            .with(Deallocation::array, array)
+            .with(Deallocation::Global, global || incomplete)
+            .with(Deallocation::Array, array)
             .with(Deallocation::Cookie, cookie != 0)
             .with(Deallocation::OverAligned, over_aligned)
             .with(Deallocation::UnsizedOnly, incomplete);
@@ -291,7 +291,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
             ExpressionMeaning a;
             a.type = align_type;
             a.category = ValueCategory::Prvalue;
-            a.evaluation = constness::constant;
+            a.evaluation = constness::Constant;
             a.value = alignment_of_type(object_type);
             a.node = expression_node(SemanticNode::Kind::constant, a, at);
             arguments.append(a);
@@ -381,20 +381,20 @@ analysis_result semantic_analysis::usual_deallocation(SyntaxRef n,
                                                       entity_index &function,
                                                       bool &is_sized)
 {
-    bool array = how.has(Deallocation::array);
+    bool array = how.has(Deallocation::Array);
     /* /9: "When the keyword delete in a delete-expression is preceded by
        the unary :: operator, the deallocation function's name is looked up
        in global scope.  Otherwise, the lookup considers class-specific
        deallocation functions ([class.free]).  If no class-specific
        deallocation function is found, the deallocation function's name is
        looked up in global scope." */
-    AllocationFunction kind = AllocationFunction::delete_;
+    AllocationFunction kind = AllocationFunction::Delete;
     if (array)
         kind = AllocationFunction::DeleteArray;
     OwnedArray<entity_index> set;
     bool in_class = false;
     entity_index scope = c;
-    if (how.has(Deallocation::global))
+    if (how.has(Deallocation::Global))
         scope = 0;
     VTRY(r, allocation_functions(n, kind, scope, set, in_class,
                                  how.has(Deallocation::ClassComplete)));

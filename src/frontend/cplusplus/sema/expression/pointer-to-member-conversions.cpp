@@ -150,7 +150,7 @@ analysis_result semantic_analysis::member_pointer_along_path(
     for (entity_index step : steps)
         offset += entity_table[step].details().offset;
     m.type = qualified_type::make(type.unqualified(), cv_none);
-    if (m.evaluation == constness::constant)
+    if (m.evaluation == constness::Constant)
         m.evaluation = constness::Unknown;
     ConversionKind kind = ConversionKind::MemberPointerToDerived;
     if (to_base)

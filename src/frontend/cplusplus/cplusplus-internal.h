@@ -190,7 +190,7 @@ inline source_location location_of(const PreprocessingToken *tokens,
 }
 inline bool is_string_literal(const PreprocessingToken &t)
 {
-    return t.kind == PreprocessingTokenKind::string_literal ||
+    return t.kind == PreprocessingTokenKind::StringLiteral ||
            t.kind == PreprocessingTokenKind::UserDefinedStringLiteral;
 }
 
@@ -353,7 +353,7 @@ inline preprocessing_op_or_punc closing_bracket(const Token &t)
         return preprocessing_op_or_punc::RIGHT_BRACKET;
     if (is_operator(t, preprocessing_op_or_punc::LEFT_BRACE))
         return preprocessing_op_or_punc::RIGHT_BRACE;
-    return preprocessing_op_or_punc::count;
+    return preprocessing_op_or_punc::Count;
 }
 
 /* whether t closes a bracket: ) ] or } */
@@ -391,7 +391,7 @@ compound_assignment_operator(preprocessing_op_or_punc o)
     case preprocessing_op_or_punc::BAR_EQUAL:
         return preprocessing_op_or_punc::BAR;
     default:
-        return preprocessing_op_or_punc::count;
+        return preprocessing_op_or_punc::Count;
     }
 }
 

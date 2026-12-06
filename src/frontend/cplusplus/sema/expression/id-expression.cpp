@@ -115,7 +115,7 @@ analysis_result semantic_analysis::id_expression(token_index t,
             fundamental_of(ue.type) == FundamentalType::std_nullptr_t) {
             m.type = qualified_type::make(ue.type.unqualified(), cv_none);
             m.category = ValueCategory::Prvalue;
-            m.evaluation = constness::constant;
+            m.evaluation = constness::Constant;
             m.value = 0;
             m.node = expression_node(SemanticNode::Kind::constant, m, t, 0);
             return analysis_result::WellFormed;
@@ -228,7 +228,7 @@ analysis_result semantic_analysis::address_parameter(token_index t,
     if (!e) {
         m.type = to;
         m.category = ValueCategory::Prvalue;
-        m.evaluation = constness::constant;
+        m.evaluation = constness::Constant;
         m.value = 0;
         m.node = expression_node(SemanticNode::Kind::constant, m, t, 0);
         return analysis_result::WellFormed;
@@ -241,7 +241,7 @@ analysis_result semantic_analysis::address_parameter(token_index t,
         m.type = record.operand;
     m.category = ValueCategory::Lvalue;
     m.entity = e;
-    m.evaluation = constness::constant;
+    m.evaluation = constness::Constant;
     m.node = expression_node(SemanticNode::Kind::entity, m, t, e.index());
     if (reference) {
         m.entity = 0;
@@ -350,7 +350,7 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
     m.entity = e;
     /* the address of an object or function with static storage duration
        is a constant ([expr.const]/11) */
-    m.evaluation = constness::constant;
+    m.evaluation = constness::Constant;
     /* a variable with automatic storage duration has no constant address;
        reading one usable in constant expressions is still a constant
        ([expr.const]/3) */
@@ -407,7 +407,7 @@ analysis_result semantic_analysis::named_entity(token_index t, entity_index e,
                    expressions of a fundamental or enumeration type whose
                    value is read is not odr-used: decided when the body
                    is analysed (resolve_not_odr_usable_uses) */
-                const bool known_constant = x.usable == constness::constant &&
+                const bool known_constant = x.usable == constness::Constant &&
                                             (kind == type::Kind::Fundamental ||
                                              kind == type::Kind::Enumeration);
                 if (!unevaluated && !forced_odr_use && known_constant) {
@@ -593,7 +593,7 @@ analysis_result semantic_analysis::qualified_id(QualifiedId n,
         VTRY(declared, named_assignment_operators(c, n));
     }
     LookupResult found = lookup_qualified(c, name, LookupFilter::Any);
-    Access introduced = Access::public_;
+    Access introduced = Access::Public;
     if (!is_namespace(c) && entity_table[c].kind == entity::Kind::ClassType &&
         entity_table.bound_by_using_access(c, name, introduced)) {
         UsingNamed x;
@@ -987,7 +987,7 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
        class P derived from N": not in a friend of P, unless P is the class
        the nested-name-specifier names (/5.4) */
     entity_index naming = {};
-    if (x.access == Access::protected_ && !using_naming_class(t) &&
+    if (x.access == Access::Protected && !using_naming_class(t) &&
         !overload_set_called(t, e) && x.enclosing &&
         entity_table[x.enclosing].kind == entity::Kind::ClassType)
         naming = qualified_naming_class(n);
@@ -1009,7 +1009,7 @@ analysis_result semantic_analysis::class_member_value(SyntaxRef n,
     m.category = ValueCategory::Lvalue;
     m.type = x.type;
     m.entity = e;
-    m.evaluation = constness::constant;
+    m.evaluation = constness::Constant;
     const struct type record = type_table[x.type.unqualified()];
     if (record.kind == type::Kind::LvalueReference ||
         record.kind == type::Kind::RvalueReference) {

@@ -203,7 +203,7 @@ semantic_analysis::standard_conversion_sequence(const ExpressionMeaning &a,
         fundamental_type_is_integral(ff) &&
         !tokens.files.behavior.has(LanguageFeature::list_initialization) &&
         a.evaluation != constness::NotConstant &&
-        (a.evaluation != constness::constant || a.value == 0);
+        (a.evaluation != constness::Constant || a.value == 0);
     if (tf == FundamentalType::std_nullptr_t) {
         /* [conv.ptr]/1: "A null pointer constant of integral type can be
            converted to a prvalue of type std::nullptr_t." */

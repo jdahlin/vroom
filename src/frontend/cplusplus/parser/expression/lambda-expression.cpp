@@ -74,7 +74,7 @@ node_index Parser::lambda_expression()
         return beyond_this_step();
     size_t mark = begin_node();
     token_index first = position;
-    DeclarativeRegion captures(names, ScopeKind::block);
+    DeclarativeRegion captures(names, ScopeKind::Block);
     lambda_introducer();
     if (failed())
         return 0;
@@ -250,7 +250,7 @@ node_index Parser::capture()
         initializer();
         if (failed())
             return 0;
-        names.declare(name, name_kind::other);
+        names.declare(name, name_kind::Other);
         return finish_node(syntax_kind::init_capture, mark, first);
     }
     if (!reference)

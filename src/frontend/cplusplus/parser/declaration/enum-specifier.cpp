@@ -336,9 +336,9 @@ node_index Parser::enumerator_list(bool scoped, ScopeIndex region)
             finish_node(syntax_kind::enumerator_definition, definition_mark,
                         definition_first);
         }
-        names.declare_in(region, name, name_kind::other);
+        names.declare_in(region, name, name_kind::Other);
         if (!scoped)
-            names.declare(name, name_kind::other);
+            names.declare(name, name_kind::Other);
         count++;
         if (at(preprocessing_op_or_punc::COMMA) &&
             at(preprocessing_op_or_punc::RIGHT_BRACE, 1))

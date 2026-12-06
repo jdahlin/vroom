@@ -94,7 +94,7 @@ static itanium::Builtin mangle_builtin(int k)
     case cc::AstTypeFloat128:
         return itanium::Builtin::float128;
     default:
-        return itanium::Builtin::none;
+        return itanium::Builtin::None;
     }
 }
 

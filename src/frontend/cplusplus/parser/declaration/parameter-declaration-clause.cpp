@@ -213,7 +213,7 @@ node_index Parser::parameter_declaration()
     if (failed())
         return 0;
     if (facts.name && !facts.qualified_id)
-        names.declare_in(names.current(), facts.name, name_kind::other);
+        names.declare_in(names.current(), facts.name, name_kind::Other);
     if (accept(preprocessing_op_or_punc::EQUAL)) {
         /* [temp.res]/5: not in a default argument */
         FlagSet implicit(parameters_implicit_typename, false);

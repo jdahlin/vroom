@@ -247,7 +247,7 @@ analysis_result semantic_analysis::friend_type(entity_index c, SyntaxRef n,
             /* [class.friend]/8 (and [dcl.stc]/1's storage-class-specifiers,
                typedef, inline, constexpr: no form of /3 has them) */
             standard_keyword k = syntax_parser.keyword_of(tokens[t]);
-            if (k != standard_keyword::none && k != standard_keyword::friend_ &&
+            if (k != standard_keyword::None && k != standard_keyword::friend_ &&
                 k != standard_keyword::typename_ && !is_simple_type_keyword(k))
                 return ill_formed_at_token(
                     t,
@@ -704,7 +704,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
     }
     DeclaratorMeaning m;
     function_cv = cv_none;
-    function_ref = RefQualifier::none;
+    function_ref = RefQualifier::None;
     function_parameters.clear();
     entity_index class_before = defining_class;
     friend_declarator = true;
@@ -724,7 +724,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
         /* (an operator function names its operator as a plain function
            its name: LLVM's friend raw_ostream &llvm::operator<<) */
         if (!m.has_id ||
-            (m.operator_function && m.allocation != AllocationFunction::none) ||
+            (m.operator_function && m.allocation != AllocationFunction::None) ||
             m.destructor || m.conversion_function || m.literal_operator ||
             m.aligned || m.gnu_flags || function_qualified() || c_language ||
             type_table[type.unqualified()].kind != type::Kind::Function)
@@ -742,7 +742,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
     /* an operator function ([over.oper]: its declaration's checks are
        operator_function_declaration's), not an allocation function */
     if (!m.has_id || m.qualifier || m.qualified_namespace ||
-        (m.operator_function && m.allocation != AllocationFunction::none) ||
+        (m.operator_function && m.allocation != AllocationFunction::None) ||
         m.literal_operator || m.destructor || m.aligned || m.gnu_flags ||
         function_qualified() || c_language ||
         type_table[type.unqualified()].kind != type::Kind::Function)
@@ -1033,15 +1033,15 @@ semantic_analysis::copy_parameter(entity_index k, qualified_type function) const
 {
     const struct type &f = type_table[function.unqualified()];
     if (f.kind != type::Kind::Function || f.parameter_count != 1 || f.variadic)
-        return CopyKind::none;
+        return CopyKind::None;
     qualified_type p = type_table.parameters(function.unqualified())[0];
     const struct type &r = type_table[p.unqualified()];
     if (r.kind != type::Kind::LvalueReference &&
         r.kind != type::Kind::RvalueReference)
-        return CopyKind::none;
+        return CopyKind::None;
     const struct type &object = type_table[r.operand.unqualified()];
     if (object.kind != type::Kind::ClassType || object.entity != k)
-        return CopyKind::none;
+        return CopyKind::None;
     if (r.kind == type::Kind::RvalueReference)
         return CopyKind::Move;
     return CopyKind::Copy;
@@ -1142,7 +1142,7 @@ analysis_result semantic_analysis::friend_member_function(
 {
     entity_index k = m.qualifier;
     uint32_t name = tokens.identifier(m.id);
-    if ((m.operator_function && m.allocation != AllocationFunction::none) ||
+    if ((m.operator_function && m.allocation != AllocationFunction::None) ||
         m.literal_operator || m.conversion_function || m.aligned ||
         m.gnu_flags || c_language ||
         entity_table[k].kind != entity::Kind::ClassType ||
@@ -1525,7 +1525,7 @@ analysis_result semantic_analysis::friend_function_body(
     DeclaratorMeaning m;
     if (r == analysis_result::WellFormed) {
         function_cv = cv_none;
-        function_ref = RefQualifier::none;
+        function_ref = RefQualifier::None;
         function_parameters.clear();
         r = declarator(definition, definition.declarator(), type, m);
         if (r == analysis_result::WellFormed)

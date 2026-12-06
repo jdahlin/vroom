@@ -162,7 +162,7 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
         }
         if (r == analysis_result::WellFormed && !lambda && !guide) {
             function_cv = cv_none;
-            function_ref = RefQualifier::none;
+            function_ref = RefQualifier::None;
             stage = DeclaratorStage;
             /* (a member function template's cv-qualifier-seq,
                [temp.mem]) */
@@ -230,7 +230,7 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
             /* one default that is ill-formed for these arguments (a
                lambda's `Compare comp = {}`) leaves the ones after it: a
                call that passes that argument takes them */
-            analysis_result checked = analysis_result::ill_formed;
+            analysis_result checked = analysis_result::IllFormed;
             for (size_t skip = 0; checked != analysis_result::WellFormed &&
                                   skip < function_parameters.size();
                  skip++) {
@@ -268,7 +268,7 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
             static_cast<OwnedArray<ParameterMeaning> &&>(saved_parameters);
         expressions.resize(expressions_before);
         drop_instantiation_uses(uses_before);
-        if (r == analysis_result::ill_formed && substituting) {
+        if (r == analysis_result::IllFormed && substituting) {
             /* [temp.deduct]/8: "If a substitution results in an invalid
                type or expression, type deduction fails." (the caller
                takes the diagnostics back) */
@@ -292,7 +292,7 @@ semantic_analysis::instantiate(SyntaxRef at, entity_index template_entity,
     }
     if (instantiations.at_index(index).substitution_failed) {
         if (substituting)
-            return analysis_result::ill_formed;
+            return analysis_result::IllFormed;
         return not_supported_because(
             at, "temp.deduct",
             "a use of a specialization whose substitution failed before");
@@ -414,7 +414,7 @@ void semantic_analysis::use_ill_formed(SyntaxRef d)
         if (x.result == analysis_result::WellFormed &&
             (x.node == d || (x.node.first_token() <= d.first_token() &&
                              d.end_token() <= x.node.end_token())))
-            x.result = analysis_result::ill_formed;
+            x.result = analysis_result::IllFormed;
 }
 
 /*
@@ -556,7 +556,7 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
         qualified_type type;
         DeclaratorMeaning m;
         function_cv = cv_none;
-        function_ref = RefQualifier::none;
+        function_ref = RefQualifier::None;
         function_parameters.clear();
         r = constructor_template_declarator(
             ft.definition, d_syntax[d_skip + specifiers], type, m);
@@ -622,8 +622,8 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
     }
     /* (one analysed where a substitution is tried is not diagnosed here) */
     instantiations.at_index(index).body_ill_formed =
-        r == analysis_result::ill_formed && !diagnostics.suppressed;
-    if (r == analysis_result::unsupported &&
+        r == analysis_result::IllFormed && !diagnostics.suppressed;
+    if (r == analysis_result::Unsupported &&
         unsupported.size() > unsupported_before) {
         /* a use of the specialization is refused when lowered (as an
            instantiated member function's, instantiated_member_body),
@@ -645,25 +645,25 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
     /* a generic lambda's specialization is no declaration of its own: an
        ill-formed body is the enclosing declaration's error (its use there
        instantiated it, [temp.point]; [impl.clang] reports it there) */
-    if (r == analysis_result::ill_formed &&
+    if (r == analysis_result::IllFormed &&
         ft.definition.is(syntax_kind::lambda_expression))
         lambda_error_in_enclosing(ft.definition);
-    if (r == analysis_result::ill_formed && dependent &&
+    if (r == analysis_result::IllFormed && dependent &&
         instantiations.at_index(index).wanted_by)
         use_ill_formed(instantiations.at_index(index).wanted_by);
     /* [impl.clang] a deleted function referred to by another template's
        declaration (a non-type parameter's type, substituted here) is
        reported there: not this pattern's error */
-    if (r == analysis_result::ill_formed &&
+    if (r == analysis_result::IllFormed &&
         deleted_references > deleted_before &&
         (deleted_reference_at < ft.declaration.first_token() ||
          deleted_reference_at >= ft.declaration.end_token()))
         return r;
     for (AnalysedDeclaration &d : declarations) {
-        if (d.node != ft.declaration || d.result == analysis_result::ill_formed)
+        if (d.node != ft.declaration || d.result == analysis_result::IllFormed)
             continue;
         d.result = r;
-        if (r == analysis_result::unsupported)
+        if (r == analysis_result::Unsupported)
             d.first_unsupported = static_cast<uint32_t>(unsupported_before);
         d.has_unsupported = unsupported.size() > unsupported_before;
     }
@@ -682,7 +682,7 @@ analysis_result semantic_analysis::instantiate_definition(SyntaxRef at,
         requester != ft.declaration &&
         requester.is(syntax_kind::explicit_instantiation))
         charge_requester(requester, unsupported_before);
-    if (r == analysis_result::unsupported &&
+    if (r == analysis_result::Unsupported &&
         unsupported.size() > unsupported_before &&
         horizon_hidden != hidden_before &&
         instantiations.at_index(index).requested_by != ft.declaration)
@@ -708,7 +708,7 @@ void semantic_analysis::charge_requester(SyntaxRef requester,
     for (AnalysedDeclaration &d : declarations) {
         if (d.node != requester || d.result != analysis_result::WellFormed)
             continue;
-        d.result = analysis_result::unsupported;
+        d.result = analysis_result::Unsupported;
         d.first_unsupported = static_cast<uint32_t>(first_refusal);
         d.has_unsupported = true;
     }
@@ -732,7 +732,7 @@ void semantic_analysis::lambda_error_in_enclosing(SyntaxRef lambda)
         return;
     }
     if (innermost && innermost->result == analysis_result::WellFormed)
-        innermost->result = analysis_result::ill_formed;
+        innermost->result = analysis_result::IllFormed;
 }
 
 /*
@@ -830,7 +830,7 @@ semantic_analysis::instantiate_class(SyntaxRef at, template_ref class_template,
                what went wrong there, not a refusal of its own */
             if (x.has_failure) {
                 unsupported.append(x.failure);
-                return analysis_result::unsupported;
+                return analysis_result::Unsupported;
             }
             return not_supported_because(
                 at, "temp.inst",
@@ -1322,7 +1322,7 @@ analysis_result semantic_analysis::define_class_outside(SyntaxRef at,
     });
     /* (one only refused has no error of its own to keep: the substitution's
        failures stay the substitution's) */
-    if (saved && r == analysis_result::ill_formed)
+    if (saved && r == analysis_result::IllFormed)
         definition_failures++;
     return r;
 }
@@ -1391,7 +1391,7 @@ analysis_result semantic_analysis::define_class_instantiation(SyntaxRef at,
     InstantiationContext context;
     enter_instantiation(context, entity_table[ft.entity].enclosing,
                         definition.declaration);
-    declaration_access = Access::public_;
+    declaration_access = Access::Public;
     instantiating = 0;
     class_instantiating = index + 1;
     postpone_member_bodies = context.defining_class != 0;
@@ -1428,7 +1428,7 @@ analysis_result semantic_analysis::define_class_instantiation(SyntaxRef at,
     c = 0;
     /* [temp.inst]: no rule was missing, so the class the template and its
        arguments make is ill-formed */
-    if (r == analysis_result::ill_formed &&
+    if (r == analysis_result::IllFormed &&
         !instantiations.at_index(index).has_failure) {
         instantiations.at_index(index).class_ill_formed = true;
         return ill_formed(
@@ -1583,7 +1583,7 @@ analysis_result semantic_analysis::define_member_enumeration(entity_index e)
         deferred_member_enums[i].outcome = r;
         /* [impl.clang] the error is the template's declaration's, as a
            member function body's */
-        if (r == analysis_result::ill_formed)
+        if (r == analysis_result::IllFormed)
             use_ill_formed(d.specifier);
         return r;
     }
@@ -1882,9 +1882,9 @@ void semantic_analysis::explicit_instantiation_verdict(entity_index e,
     if (r == analysis_result::WellFormed)
         return;
     for (ExplicitInstantiationUnit &x : explicit_instantiations) {
-        if (x.entity != e || x.verdict == analysis_result::ill_formed)
+        if (x.entity != e || x.verdict == analysis_result::IllFormed)
             continue;
-        if (r == analysis_result::ill_formed) {
+        if (r == analysis_result::IllFormed) {
             x.verdict = r;
             x.argument_dependent = argument_dependent;
             continue;
@@ -1919,9 +1919,9 @@ void semantic_analysis::explicit_instantiation_verdict(entity_index e,
 bool semantic_analysis::explicit_instantiation_takes_verdict(
     const ExplicitInstantiationUnit &x) const
 {
-    if (x.verdict == analysis_result::ill_formed)
+    if (x.verdict == analysis_result::IllFormed)
         return x.argument_dependent;
-    if (x.verdict != analysis_result::unsupported || !x.failure)
+    if (x.verdict != analysis_result::Unsupported || !x.failure)
         return false;
     const char *rule = body_failures[x.failure - 1].subclause;
     return !strncmp(rule, "stmt.return.coroutine", 21) ||
@@ -2183,7 +2183,7 @@ void semantic_analysis::instantiate_pending(bool at_end)
             if (explicit_)
                 explicit_instantiation_verdict(explicit_class, r, failure,
                                                dependent);
-            else if (r == analysis_result::ill_formed && dependent &&
+            else if (r == analysis_result::IllFormed && dependent &&
                      b.function &&
                      entity_table[b.function].details().member_needed_by)
                 use_ill_formed(
@@ -2218,14 +2218,14 @@ void semantic_analysis::instantiate_pending(bool at_end)
             continue;
         for (AnalysedDeclaration &d : declarations) {
             if (d.node != x.declaration ||
-                d.result == analysis_result::ill_formed)
+                d.result == analysis_result::IllFormed)
                 continue;
-            if (x.verdict == analysis_result::ill_formed) {
-                d.result = analysis_result::ill_formed;
+            if (x.verdict == analysis_result::IllFormed) {
+                d.result = analysis_result::IllFormed;
                 continue;
             }
             unsupported.append(body_failures[x.failure - 1]);
-            d.result = analysis_result::unsupported;
+            d.result = analysis_result::Unsupported;
             d.first_unsupported = static_cast<uint32_t>(unsupported.size() - 1);
             d.has_unsupported = true;
         }

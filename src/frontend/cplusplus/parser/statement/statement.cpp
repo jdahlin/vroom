@@ -73,7 +73,7 @@ bool type_specifiers_or_constexpr(Parser &p, token_index first, token_index end,
     unsigned depth = 0;
     for (token_index i = first; i < end; i++) {
         const Token &t = p.tokens[i];
-        if (closing_bracket(t) != preprocessing_op_or_punc::count) {
+        if (closing_bracket(t) != preprocessing_op_or_punc::Count) {
             depth++;
             continue;
         }
@@ -112,7 +112,7 @@ VPRIV ParenthesizedParts scan_parenthesized(Parser &p)
     unsigned depth = 0, conditionals = 0;
     for (unsigned i = 0; !p.tokens.at_end(p.position + i); i++) {
         const Token &t = p.peek(i);
-        if (closing_bracket(t) != preprocessing_op_or_punc::count) {
+        if (closing_bracket(t) != preprocessing_op_or_punc::Count) {
             depth++;
         } else if (is_closing_bracket(t)) {
             if (!depth)
@@ -303,7 +303,7 @@ node_index Parser::unparsed_statement(bool *ended)
             break;
         }
         preprocessing_op_or_punc closing = closing_bracket(t);
-        if (closing != preprocessing_op_or_punc::count) {
+        if (closing != preprocessing_op_or_punc::Count) {
             if (outside &&
                 is_operator(t, preprocessing_op_or_punc::LEFT_BRACE)) {
                 const Token &before = tokens[position - 1];
@@ -436,7 +436,7 @@ node_index Parser::condition(preprocessing_op_or_punc closing)
             if (failed())
                 return {};
             if (facts.name && !facts.qualified_id)
-                names.declare(facts.name, name_kind::other);
+                names.declare(facts.name, name_kind::Other);
             if (at(preprocessing_op_or_punc::EQUAL)) {
                 size_t initializer_mark = begin_node();
                 token_index initializer_first = position;
@@ -476,7 +476,7 @@ node_index Parser::condition(preprocessing_op_or_punc closing)
  */
 node_index Parser::substatement()
 {
-    DeclarativeRegion block(names, ScopeKind::block);
+    DeclarativeRegion block(names, ScopeKind::Block);
     return statement();
 }
 

@@ -174,7 +174,7 @@ qualified_type semantic_analysis::enclosing_capture_type(entity_index e,
         bool by_reference = l.default_capture == CaptureDefault::Reference;
         if (found)
             by_reference = found.value().by_reference;
-        else if (l.default_capture == CaptureDefault::none)
+        else if (l.default_capture == CaptureDefault::None)
             break;
         if (!by_reference) {
             if (found)
@@ -400,7 +400,7 @@ analysis_result semantic_analysis::variable_capture(SyntaxRef n,
        reports it on the capture whatever the body holds. */
     LambdaContext *outer = current_lambda();
     if (outer && owner != function_state.function &&
-        outer->default_capture == CaptureDefault::none &&
+        outer->default_capture == CaptureDefault::None &&
         !captured_by_name(e)) {
         analysis_result reported =
             ill_formed_at_token(name,
@@ -698,10 +698,10 @@ analysis_result semantic_analysis::captured_entity(token_index t,
     const struct type &variable_type =
         type_table[entity_table[e].type.unqualified()];
     if (entity_table[e].usable != constness::NotConstant && !forced_odr_use) {
-        if (entity_table[e].usable != constness::constant ||
+        if (entity_table[e].usable != constness::Constant ||
             (variable_type.kind != type::Kind::Fundamental &&
              variable_type.kind != type::Kind::Enumeration)) {
-            if (l.default_capture != CaptureDefault::none)
+            if (l.default_capture != CaptureDefault::None)
                 return capture_variable(l, t, e, m);
             /* (a pointer's or class object's reads, and a variable whose
                value is not known, are not tracked: whether it is odr-used
@@ -768,11 +768,11 @@ analysis_result semantic_analysis::capture_variable(LambdaContext &l,
                                    "default argument shall not capture any "
                                    "local entity",
                                    "expr.prim.lambda.capture");
-    if (l.sealed && l.default_capture != CaptureDefault::none)
+    if (l.sealed && l.default_capture != CaptureDefault::None)
         return not_supported_because(
             current_declaration, "expr.prim.lambda.capture",
             "a new implicit capture after the lambda's captures were fixed");
-    if (l.default_capture == CaptureDefault::none)
+    if (l.default_capture == CaptureDefault::None)
         return ill_formed_at_token(t,
                                    "a local entity odr-used in a declarative "
                                    "region in which it is not odr-usable (a "
@@ -820,7 +820,7 @@ analysis_result semantic_analysis::resolve_pending_uses(LambdaContext &l)
         }
         if (u.read) {
             /* lowering folds the read (c_lowering::folded_read) */
-            semantics[u.node].evaluation = constness::constant;
+            semantics[u.node].evaluation = constness::Constant;
             continue;
         }
         if (result != analysis_result::WellFormed)
@@ -868,7 +868,7 @@ analysis_result semantic_analysis::resolve_not_odr_usable_uses(entity_index f)
         }
         if (u.read) {
             /* lowering folds the read (c_lowering::folded_read) */
-            semantics[u.node].evaluation = constness::constant;
+            semantics[u.node].evaluation = constness::Constant;
             continue;
         }
         if (result == analysis_result::WellFormed)
@@ -944,7 +944,7 @@ analysis_result semantic_analysis::implicit_captures(
     SyntaxRef n, LambdaContext &l,
     const OwnedArray<ParameterMeaning> &parameters)
 {
-    if (l.default_capture == CaptureDefault::none)
+    if (l.default_capture == CaptureDefault::None)
         return analysis_result::WellFormed;
     SyntaxElement body = n[n.size() - 1];
     token_index first = body.first_token(), end = body.end_token();
@@ -1080,7 +1080,7 @@ analysis_result semantic_analysis::implicit_captures(
                 if (!reachable)
                     continue;
                 const struct type kind = type_table[x.type.unqualified()];
-                if (x.usable == constness::constant &&
+                if (x.usable == constness::Constant &&
                     (kind.kind == type::Kind::Fundamental ||
                      kind.kind == type::Kind::Enumeration) &&
                     !odr_use_in_statement(t, first, end, parameters))
@@ -1160,7 +1160,7 @@ analysis_result semantic_analysis::captured_this(token_index t,
             return not_supported_because(
                 current_declaration, "expr.prim.lambda.capture",
                 "a use of this in an unevaluated or already analysed lambda");
-        if (l.default_capture == CaptureDefault::none)
+        if (l.default_capture == CaptureDefault::None)
             return ill_formed_at_token(t,
                                        "*this odr-used in a declarative region "
                                        "in which it is not odr-usable (a "
@@ -1248,7 +1248,7 @@ semantic_analysis::closure_object(LambdaContext &l,
         analysis_result r = analysis_result::WellFormed;
         if (c.not_odr_usable) {
             /* reported by variable_capture: no member initialized */
-            r = analysis_result::ill_formed;
+            r = analysis_result::IllFormed;
         } else if (c.variable) {
             /* the capture odr-uses the entity (/15) */
             forced_odr_use = true;
@@ -1276,7 +1276,7 @@ semantic_analysis::closure_object(LambdaContext &l,
     m.node = expression_node(SemanticNode::Kind::initializer_list, m, at);
     semantics.set_list(m.node, {elements.data(), elements.size()});
     if (l.capture_ill_formed)
-        return analysis_result::ill_formed;
+        return analysis_result::IllFormed;
     return analysis_result::WellFormed;
 }
 

@@ -115,7 +115,7 @@ bool semantic_analysis::list_sequence_possible(SyntaxRef list,
             if (elements[i].is_token() &&
                 tokens[elements[i].token()].kind == TokenKind::Literal &&
                 tokens[elements[i].token()].literal ==
-                    LiteralKind::string_literal)
+                    LiteralKind::StringLiteral)
                 return false;
         return true;
     }
@@ -134,7 +134,7 @@ bool semantic_analysis::list_sequence_possible(SyntaxRef list,
         bool string =
             clauses[i].is_token() &&
             tokens[clauses[i].token()].kind == TokenKind::Literal &&
-            tokens[clauses[i].token()].literal == LiteralKind::string_literal;
+            tokens[clauses[i].token()].literal == LiteralKind::StringLiteral;
         if (!string)
             return false;
     }
@@ -365,7 +365,7 @@ semantic_analysis::ConversionSequence semantic_analysis::list_elements_sequence(
             analysis_result r = list_initialization(clause, to, false, value);
             substituting--;
             bool rolled_back = undo_substitution(mark);
-            if (r == analysis_result::ill_formed && rolled_back)
+            if (r == analysis_result::IllFormed && rolled_back)
                 return bad;
             if (r != analysis_result::WellFormed)
                 return unknown;
@@ -655,7 +655,7 @@ analysis_result semantic_analysis::best_viable_function(
                                 clauses, packs, element, true, argument);
                         SubstitutionMark mark = mark_substitution();
                         InitializedValue value;
-                        analysis_result r = analysis_result::ill_formed;
+                        analysis_result r = analysis_result::IllFormed;
                         bool rolled_back = true;
                         if (elements.kind != Sequence::Form::Bad) {
                             /* [over.best.ics]/1, [basic.def.odr]/4: forming
@@ -726,7 +726,7 @@ analysis_result semantic_analysis::best_viable_function(
                                 a.rvalue_reference =
                                     tr.kind == type::Kind::RvalueReference;
                             }
-                        } else if (r != analysis_result::ill_formed ||
+                        } else if (r != analysis_result::IllFormed ||
                                    !rolled_back) {
                             a.kind = Sequence::Form::Unknown;
                             a.user_defined_if_viable = true;
@@ -903,7 +903,7 @@ analysis_result semantic_analysis::best_viable_function(
                the same class's implicit object parameter, [temp.func.order]/3) */
             int order = function_template_order(
                 x.template_index, y.template_index, n - (x.member && y.member),
-                unknown, x.reversed, y.reversed, OrderingContext::call,
+                unknown, x.reversed, y.reversed, OrderingContext::Call,
                 object_inserted(x, y), object_inserted(y, x));
             if (x.reversed != y.reversed && unknown) {
                 order_unknown = true;
@@ -1095,7 +1095,7 @@ analysis_result semantic_analysis::best_viable_function(
         bool order_unknown2 = false;
         int order = function_template_order(
             x.template_index, y.template_index, n - (x.member && y.member),
-            order_unknown2, false, false, OrderingContext::call,
+            order_unknown2, false, false, OrderingContext::Call,
             object_inserted(x, y), object_inserted(y, x));
         if (order_unknown2 || order != 0 || !x.function || !y.function)
             return false;

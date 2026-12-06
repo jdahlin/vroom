@@ -79,8 +79,8 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
        callers, as if the body of the function is not available when
        optimizing callers and the callers are unavailable when optimizing
        the body" (no inlining, which is the one vcc does) */
-    {.name = "noinline", .flag = GnuFlag::noinline},
-    {.name = "noipa", .flag = GnuFlag::noinline},
+    {.name = "noinline", .flag = GnuFlag::Noinline},
+    {.name = "noipa", .flag = GnuFlag::Noinline},
     /* [ext:gnu_attributes] "preserve_most: On X86-64 and AArch64
        targets, this attribute changes the calling convention of a function"
        (the callee keeps more registers; preserve_all the vector ones too) */
@@ -89,19 +89,19 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
     /* "always_inline: Generally, functions are not inlined unless
        optimization is specified.  For functions declared inline, this
        attribute inlines the function independent of any restrictions" */
-    {.name = "always_inline", .flag = GnuFlag::always_inline},
+    {.name = "always_inline", .flag = GnuFlag::AlwaysInline},
     /* "gnu_inline: ... the definition is used only for inlining" (in C++
        whether or not it is declared extern; sema.h) */
     {.name = "gnu_inline", .flag = GnuFlag::InlineDefinition},
     /* "noreturn: ... cannot return" */
-    {.name = "noreturn", .flag = GnuFlag::noreturn},
+    {.name = "noreturn", .flag = GnuFlag::Noreturn},
     /* "weak: The weak attribute causes a declaration of an external symbol
        to be emitted as a weak symbol rather than a global." */
     {.name = "weak", .flag = GnuFlag::Weak},
     /* "used: This attribute, attached to a function, means that code must
        be emitted for the function even if it appears that the function is
        not referenced." */
-    {.name = "used", .flag = GnuFlag::used},
+    {.name = "used", .flag = GnuFlag::Used},
     /* "retain: This attribute, attached to a function or variable, prevents
        the linker from garbage-collecting its section." */
     {.name = "retain", .flag = {}},
@@ -112,14 +112,14 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
        additional sections" (its argument is taken below) */
     {.name = "section",
      .flag = GnuFlag::Section,
-     .subjects = AttributeSubject::Function | AttributeSubject::variable},
+     .subjects = AttributeSubject::Function | AttributeSubject::Variable},
     /* "packed: The packed attribute specifies that a structure member
        should have the smallest possible alignment—one bit for a bit-field
        and one byte otherwise, unless a larger value is specified with the
        aligned attribute." (ignored elsewhere, clang's warning) */
     {.name = "packed",
      .flag = GnuFlag::Packed,
-     .subjects = AttributeSubject::class_ | AttributeSubject::Enumeration |
+     .subjects = AttributeSubject::Class | AttributeSubject::Enumeration |
                  AttributeSubject::DataMember},
     /* clang: "enum_extensibility: ... whether an enum is open or closed",
        flag_enum: "the enumerators are flags": read for diagnostics only */
@@ -507,7 +507,7 @@ analysis_result semantic_analysis::add_gnu_abi_tag(SyntaxRef at,
                                                    token_index literal,
                                                    gnu_attributes &g)
 {
-    if (tokens[literal].literal != LiteralKind::string_literal)
+    if (tokens[literal].literal != LiteralKind::StringLiteral)
         return not_supported_because(
             at, "ext.gnu",
             "an abi_tag argument that is not an ordinary string literal");
@@ -849,7 +849,7 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
         if (rule->flag == GnuFlag::Section) {
             /* one ordinary string-literal: "section-name" */
             if (count != 4 || !a[2].is_token() ||
-                tokens[a[2].token()].literal != LiteralKind::string_literal)
+                tokens[a[2].token()].literal != LiteralKind::StringLiteral)
                 return not_supported_because(
                     at, "ext.gnu",
                     "a section attribute whose argument is not an ordinary "
@@ -909,7 +909,7 @@ analysis_result semantic_analysis::gnu_attribute_specifier(SyntaxRef n,
             /* at most one ordinary string-literal, the message */
             if (count > 1 && count != 3 &&
                 (count != 4 || !a[2].is_token() ||
-                 tokens[a[2].token()].literal != LiteralKind::string_literal))
+                 tokens[a[2].token()].literal != LiteralKind::StringLiteral))
                 return not_supported_because(
                     at, "ext.gnu",
                     "an unavailable attribute whose argument is not one string "
@@ -1232,7 +1232,7 @@ analysis_result semantic_analysis::enable_if_condition_terms(SyntaxElement e,
             term.kind = EnableIfTerm::Kind::External;
             term.entity = m.entity;
         } else if (m.category == ValueCategory::Prvalue &&
-                   m.evaluation == constness::constant &&
+                   m.evaluation == constness::Constant &&
                    (integral || enumeration)) {
             term.kind = EnableIfTerm::Kind::Literal;
             term.type = qualified_type::make(m.type.unqualified(), cv_none);
@@ -1402,7 +1402,7 @@ semantic_analysis::refuse_unapplied_attributes(SyntaxRef at, GnuFlags flags,
 {
     const GnuFlags unapplied =
         GnuFlag::PreserveMost | GnuFlag::PreserveAll | GnuFlag::Weak |
-        GnuFlag::used | GnuFlag::Section | GnuFlag::Packed | GnuFlag::Aligned |
+        GnuFlag::Used | GnuFlag::Section | GnuFlag::Packed | GnuFlag::Aligned |
         GnuFlag::Mode | GnuFlag::VectorSize | GnuFlag::Constructor |
         GnuFlag::Destructor | GnuFlag::Cleanup;
     if (flags.any(unapplied) || section)

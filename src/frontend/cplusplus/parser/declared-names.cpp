@@ -25,7 +25,7 @@ DeclaredNames::DeclaredNames()
     /* [basic.scope.namespace]/3: "The outermost declarative region of a
        translation unit is also a namespace, called the global namespace." */
     Scope &global = scopes.make();
-    global.kind = ScopeKind::namespace_;
+    global.kind = ScopeKind::Namespace;
     global.enclosing = global_namespace;
 }
 
@@ -84,10 +84,10 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
         if (d.name != name)
             continue;
         if (ignoring_non_types && d.kind != name_kind::TypeName &&
-            d.kind != name_kind::template_name)
+            d.kind != name_kind::TemplateName)
             continue;
         if (ignoring_non_scopes && d.kind != name_kind::TypeName &&
-            d.kind != name_kind::template_name &&
+            d.kind != name_kind::TemplateName &&
             d.kind != name_kind::NamespaceName)
             continue;
         /* [namespace.udir]/6, [temp.names]/2: a function found here is
@@ -109,7 +109,7 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
             continue;
         }
         if (hidden && d.kind != name_kind::Function &&
-            d.kind != name_kind::other && d.kind != name_kind::FunctionTemplate)
+            d.kind != name_kind::Other && d.kind != name_kind::FunctionTemplate)
             return &declarations[hidden - 1];
         return &d;
     }
@@ -126,7 +126,7 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
            names_only): a member of a class derived from it names them
            (llvm-strings' CharSet::MultiByteStateless : Base<UTF32> with
            CharT) */
-        if (!d && scopes[other.region].kind == ScopeKind::class_ &&
+        if (!d && scopes[other.region].kind == ScopeKind::Class &&
             scopes[other.region].complete)
             d = find(scopes[other.region].complete, name, depth + 1, concrete);
         if (d) {
@@ -203,7 +203,7 @@ ScopeIndex DeclaredNames::enter_namespace(uint32_t name, bool inline_)
         return again;
     }
     Scope &s = scopes.make();
-    s.kind = ScopeKind::namespace_;
+    s.kind = ScopeKind::Namespace;
     s.enclosing = enclosing;
     ScopeIndex made = ScopeIndex{static_cast<uint32_t>(scopes.size() - 1)};
     if (name) {
@@ -271,9 +271,9 @@ void DeclaredNames::declare_in(ScopeIndex in, uint32_t name, name_kind kind,
     scopes[in].declarations.append(
         {.name = name, .kind = kind, .scope = region, .dependent = dependent});
     journal.append(in.index());
-    if (scopes[in].kind == ScopeKind::class_ && is_template_kind(kind)) {
+    if (scopes[in].kind == ScopeKind::Class && is_template_kind(kind)) {
         assume_member_template(name, kind == name_kind::VariableTemplate);
-        if (kind == name_kind::template_name)
+        if (kind == name_kind::TemplateName)
             member_template_names[name] |= 4u;
         else
             member_template_names[name] |= 8u;
@@ -319,7 +319,7 @@ void DeclaredNames::declare_template_parameter(uint32_t name, name_kind kind)
        the scope of the template declaration"; a type or template parameter
        is a dependent type ([temp.dep.type]/7) */
     bool dependent =
-        kind == name_kind::TypeName || kind == name_kind::template_name;
+        kind == name_kind::TypeName || kind == name_kind::TemplateName;
     scopes[current_scope].declarations.append(
         {.name = name, .kind = kind, .scope = 0, .dependent = dependent});
     journal.append(current_scope.index());
@@ -362,7 +362,7 @@ bool DeclaredNames::within_class_template_member() const
     bool in_class = false;
     for (ScopeIndex s = current_scope; s != global_namespace;
          s = scopes[s].enclosing) {
-        if (scopes[s].kind == ScopeKind::class_)
+        if (scopes[s].kind == ScopeKind::Class)
             in_class = true;
         else if (scopes[s].kind == ScopeKind::TemplateParameter)
             return in_class;
@@ -383,8 +383,8 @@ bool DeclaredNames::encloses_current(ScopeIndex region) const
 ScopeIndex DeclaredNames::nearest_namespace_or_block() const
 {
     ScopeIndex s = current_scope;
-    while (scopes[s].kind != ScopeKind::namespace_ &&
-           scopes[s].kind != ScopeKind::block)
+    while (scopes[s].kind != ScopeKind::Namespace &&
+           scopes[s].kind != ScopeKind::Block)
         s = scopes[s].enclosing;
     return s;
 }
@@ -428,7 +428,7 @@ ScopeIndex DeclaredNames::snapshot(ScopeIndex region)
         /* the members of an anonymous union or struct of the region
            (add_base, decl-specifier.cpp): the first pass's rollback
            empties that region, so the copy has a copy of it too */
-        if (scopes[other.region].kind == ScopeKind::class_ &&
+        if (scopes[other.region].kind == ScopeKind::Class &&
             scopes[other.region].enclosing == region)
             other.region = snapshot(other.region);
         scopes[result].searched_with.append(other);
@@ -445,7 +445,7 @@ void DeclaredNames::define_class(ScopeIndex in, uint32_t name,
         if (d.name != name)
             continue;
         if ((d.kind == name_kind::TypeName ||
-             d.kind == name_kind::template_name) &&
+             d.kind == name_kind::TemplateName) &&
             d.scope && d.scope != region) {
             scopes[d.scope].searched_with.append(
                 {.region = region, .concrete = false});
@@ -511,7 +511,7 @@ name_kind DeclaredNames::lookup_unqualified(uint32_t name,
         /* [temp.local]/8: in the definition of a member of a class
            template outside the class, the template's parameters are found
            after the class's members and before the namespace's */
-        if (!parameters_searched && scopes[s].kind == ScopeKind::namespace_) {
+        if (!parameters_searched && scopes[s].kind == ScopeKind::Namespace) {
             parameters_searched = true;
             for (size_t i = template_parameters_in_effect.size();
                  !d && i-- > 0;)

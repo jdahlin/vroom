@@ -775,7 +775,7 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
         constness literal = literal_type(t);
         if (literal == constness::Unknown)
             return false;
-        answer = literal == constness::constant;
+        answer = literal == constness::Constant;
         return true;
     }
     /* [ext:clang_type_traits] __has_trivial_constructor, _copy, _assign:
@@ -1369,7 +1369,7 @@ bool semantic_analysis::selected_equality(entity_index c, entity_index &f)
     unevaluated--;
     substituting--;
     current_scope = outer_scope;
-    if (r == analysis_result::ill_formed)
+    if (r == analysis_result::IllFormed)
         return undo_substitution(mark);
     if (r != analysis_result::WellFormed || !handled) {
         unsupported.resize(unsupported_before);
@@ -2029,14 +2029,14 @@ bool semantic_analysis::passable_through_ellipsis(entity_index c) const
         return false;
     /* (a defaulted copy or move constructor of a trivial class is no entity:
        the access it was written with is kept in the class) */
-    if (x.details().defaulted_constructor_access != Access::public_ ||
+    if (x.details().defaulted_constructor_access != Access::Public ||
         x.defaulted_nonconst_copy_constructor)
         return false;
     for (entity_index k : constructors_of(x))
         /* (a private or protected one is accessed from the call's context,
            which is not decided here: not passed) */
         if ((entity_table[k].deleted ||
-             entity_table[k].access != Access::public_) &&
+             entity_table[k].access != Access::Public) &&
             copy_or_move_constructor(c, k))
             return false;
     return true;

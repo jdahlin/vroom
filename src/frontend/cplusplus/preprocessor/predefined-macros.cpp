@@ -110,7 +110,7 @@ void Preprocessor::define_dynamic_macros()
          .dynamic = DynamicMacro::Date,
          .function_like = false},
         {.name = "__TIME__",
-         .dynamic = DynamicMacro::time,
+         .dynamic = DynamicMacro::Time,
          .function_like = false},
         {.name = "_Pragma",
          .dynamic = DynamicMacro::PragmaOperator,
@@ -216,7 +216,7 @@ bool Preprocessor::feature_operand(const PreprocessingToken &name,
     }
     if (inside.size() == 1 &&
         (is_identifier(inside[0]) ||
-         inside[0].kind == PreprocessingTokenKind::string_literal)) {
+         inside[0].kind == PreprocessingTokenKind::StringLiteral)) {
         files.spelling(inside[0], operand.get());
         return true;
     }
@@ -253,7 +253,7 @@ bool Preprocessor::replace_dynamic(PreprocessingToken &name,
         break;
     }
     case DynamicMacro::Date:
-    case DynamicMacro::time:
+    case DynamicMacro::Time:
         /* [cpp.predefined]/1: "The date of translation of the source file",
            "The time of translation" */
         diagnostics.issue(DiagnosticId::warn_pp_date_time, name.location);
@@ -327,7 +327,7 @@ void Preprocessor::write_definitions(common::Buffer *out)
     for (int32_t index : definition_order) {
         const MacroDefinition &m = macros[static_cast<size_t>(index)];
         if (identifiers[m.name].macro != index ||
-            m.dynamic != DynamicMacro::none)
+            m.dynamic != DynamicMacro::None)
             continue;
         size_t n;
         const char *name = identifier_spelling(m.name, &n);

@@ -300,7 +300,7 @@ bool itanium_mangler::fold_of_written(SyntaxElement fold)
         return false;
     }
     ItaniumOperator code = operator_written(op, 2);
-    if (code == ItaniumOperator::none || pack_element != UINT32_MAX)
+    if (code == ItaniumOperator::None || pack_element != UINT32_MAX)
         return false;
     /* the elements of the packs bound (one pack, or packs of one size) */
     uint32_t count = 0;
@@ -464,10 +464,10 @@ itanium_mangler::unresolved_qualifier_form(SyntaxElement q,
             }
         }
         if (!found)
-            return QualifierLevel::none;
+            return QualifierLevel::None;
     } else if (!q.is_token() || !q.is_identifier() ||
                !type_of_written_operand(q, t, keyword_type)) {
-        return QualifierLevel::none;
+        return QualifierLevel::None;
     }
     const struct type &r = record(t);
     /* (an alias template's template-id naming a parameter is mangled as
@@ -482,7 +482,7 @@ itanium_mangler::unresolved_qualifier_form(SyntaxElement q,
         return QualifierLevel::Specialization;
     if (template_id_written(q) && template_id_written(q).name().is_identifier())
         return QualifierLevel::AliasTemplateId;
-    return QualifierLevel::none;
+    return QualifierLevel::None;
 }
 
 /* and writes it */
@@ -850,7 +850,7 @@ itanium_mangler::Form itanium_mangler::cast_of_written(SyntaxElement expression)
     SyntaxElement head = parenthesized.head;
     bool type_head =
         (head.is_token() &&
-         (head.is_identifier() || head.keyword() != standard_keyword::none)) ||
+         (head.is_identifier() || head.keyword() != standard_keyword::None)) ||
         head.is(syntax_kind::simple_template_id,
                 syntax_kind::simple_type_specifier);
     if (head && type_head && parenthesized.arguments) {
@@ -951,7 +951,7 @@ bool itanium_mangler::default_constructor_arguments(qualified_type t)
         for (uint32_t i = 0; i < ft.parameter_count; i++) {
             semantic_analysis::WrittenDefaultLiteral w =
                 analysis.default_argument_literal(k, i);
-            if (w.literal == LiteralKind::none)
+            if (w.literal == LiteralKind::None)
                 return refuse("a default constructor's default argument "
                               "other than a literal or a negated one");
             if (w.negated)
@@ -975,7 +975,7 @@ itanium_mangler::prefix_operator_of_written(SyntaxElement expression)
         prefix = UnaryOperation(expression).prefix();
     if (prefix) {
         ItaniumOperator o = prefix_operator(operator_written(prefix.op(), 1));
-        if (o != ItaniumOperator::none) {
+        if (o != ItaniumOperator::None) {
             enc.write(o);
             return written_form(expression_of_written(prefix.operand()));
         }
@@ -1019,7 +1019,7 @@ itanium_mangler::operator_of_written(SyntaxElement expression)
          expression.kind() == syntax_kind::logical_and_expression ||
          expression.kind() == syntax_kind::logical_or_expression)) {
         ItaniumOperator op = operator_written(binary.op, 2);
-        if (op == ItaniumOperator::none)
+        if (op == ItaniumOperator::None)
             return written_form(false);
         enc.write(op);
         return written_form(expression_of_written(binary.left) &&
@@ -1088,8 +1088,8 @@ itanium_mangler::unresolved_name_of_written(SyntaxElement expression)
             QualifierLevel level =
                 unresolved_qualifier_form(names[level_at], level_type);
             if (level == QualifierLevel::TemplateParam && names.size() > 1)
-                level = QualifierLevel::none;
-            if (level != QualifierLevel::none) {
+                level = QualifierLevel::None;
+            if (level != QualifierLevel::None) {
                 enc.write(Terminal::sr_unresolved_scope);
                 for (size_t i = 0; i < level_at; i++)
                     source_name(analysis.token_identifier(names[i].token()));
@@ -1437,8 +1437,8 @@ itanium_mangler::postfix_of_written(SyntaxElement expression)
             symbol.is(preprocessing_op_or_punc::LEFT_BRACKET))
             return Form::none;
         ItaniumOperator named = operator_written(symbol, 2);
-        if (named == ItaniumOperator::none ||
-            operator_written(symbol, 1) != ItaniumOperator::none)
+        if (named == ItaniumOperator::None ||
+            operator_written(symbol, 1) != ItaniumOperator::None)
             return written_form(false);
         member_access();
         if (!expression_of_written(access.object()))

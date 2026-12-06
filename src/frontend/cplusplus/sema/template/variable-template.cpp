@@ -88,7 +88,7 @@ semantic_analysis::variable_template_definition(SyntaxRef n,
     qualified_type type = s.type;
     if (r == analysis_result::WellFormed) {
         function_cv = cv_none;
-        function_ref = RefQualifier::none;
+        function_ref = RefQualifier::None;
         r = declarator(declaration, decl_part, type, m);
         if (r == analysis_result::WellFormed)
             r = misplaced_function_qualifiers(declaration, type, false);
@@ -274,7 +274,7 @@ semantic_analysis::instantiate_variable(SyntaxRef at, template_ref vt,
         bool satisfied = true;
         VTRY(s, template_constraints_satisfied(vt, values, satisfied));
         if (!satisfied && substituting)
-            return analysis_result::ill_formed;
+            return analysis_result::IllFormed;
         if (!satisfied)
             return ill_formed(at,
                               "the template's constraints are not satisfied",

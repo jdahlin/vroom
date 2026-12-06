@@ -196,7 +196,7 @@ static void dump_declaration_claims(const semantic_analysis &analysis,
            clang (void () __attribute__((noreturn))), which the types here
            do not say */
         if (d.entity && (analysis.entity_table[d.entity].gnu_flags &
-                         (GnuFlag::noreturn | GnuFlag::Nothrow)))
+                         (GnuFlag::Noreturn | GnuFlag::Nothrow)))
             continue;
         const SyntaxNode &node = tree[d.declaration];
         bool from_macro = false;
@@ -246,7 +246,7 @@ static bool dump_value_claim(const semantic_analysis &analysis,
 {
     const type &record = analysis.type_table[m.type.unqualified()];
     if (m.category != ValueCategory::Prvalue ||
-        m.evaluation != constness::constant ||
+        m.evaluation != constness::Constant ||
         record.kind != type::Kind::Fundamental)
         return false;
     FundamentalType t = record.fundamental;
@@ -299,7 +299,7 @@ static void dump_type_claims(const semantic_analysis &analysis,
         j = k;
         analysis_result result = analysis.declarations[j].result;
         if (result != analysis_result::WellFormed &&
-            result != analysis_result::unsupported)
+            result != analysis_result::Unsupported)
             continue;
         token_index first = x.at.token(), end = x.at.token() + 1;
         if (!x.at.is_token()) {
@@ -321,7 +321,7 @@ static void dump_type_claims(const semantic_analysis &analysis,
         /* a noreturn function's type (write_declaration_claims) */
         if (x.meaning.entity &&
             (analysis.entity_table[x.meaning.entity].gnu_flags &
-             (GnuFlag::noreturn | GnuFlag::Nothrow)))
+             (GnuFlag::Noreturn | GnuFlag::Nothrow)))
             continue;
         claim.clear();
         qualified_type claimed = x.meaning.type;
@@ -1258,7 +1258,7 @@ void dump_analysis(const DumpRequest &r, const semantic_analysis &analysis,
             out, "%s %s:%u:%u %s:%u:%u %s", syntax_kind_name(s.kind),
             first.file_name, first.line, first.column, end.file_name, end.line,
             end.column, analysis_result_name(d.result));
-        if (d.result == analysis_result::unsupported)
+        if (d.result == analysis_result::Unsupported)
             common::buffer_format_append(
                 out, "=[%s]",
                 analysis.unsupported[d.first_unsupported].subclause);
@@ -1312,8 +1312,8 @@ void dump_analysis(const DumpRequest &r, const semantic_analysis &analysis,
             "unsupported %zu\nnot-parsed %zu\ntypes %zu\nentities %zu\n",
             analysis.declarations.size(),
             by_result[analysis_result::WellFormed],
-            by_result[analysis_result::ill_formed],
-            by_result[analysis_result::unsupported],
+            by_result[analysis_result::IllFormed],
+            by_result[analysis_result::Unsupported],
             by_result[analysis_result::NotParsed],
             analysis.type_table.size() - 1, analysis.entity_table.size() - 1);
     }

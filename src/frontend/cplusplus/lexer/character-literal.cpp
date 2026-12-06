@@ -38,7 +38,7 @@ VPRIV uint32_t largest_code_unit(const ImplementationDefinedBehavior &b,
                                  EncodingPrefix prefix)
 {
     switch (prefix) {
-    case EncodingPrefix::u:
+    case EncodingPrefix::Utf16:
         return 0xFFFF;
     case EncodingPrefix::U:
         return 0xFFFFFFFF;
@@ -395,7 +395,7 @@ void Lexer::convert_character_literal(const char *spelling, size_t length,
     case EncodingPrefix::U8:
         largest = 0x7F;
         break;
-    case EncodingPrefix::u:
+    case EncodingPrefix::Utf16:
         largest = 0xFFFF;
         break;
     case EncodingPrefix::U:
@@ -422,7 +422,7 @@ void Lexer::convert_character_literal(const char *spelling, size_t length,
         CChar c = evaluate_c_char(spelling, end, &i, at, prefix);
         error |= c.error;
         if (c.invalid_encoding) {
-            if (prefix == EncodingPrefix::none)
+            if (prefix == EncodingPrefix::None)
                 diagnostics.issue(DiagnosticId::warn_bad_character_encoding,
                                   at);
             else {
@@ -452,7 +452,7 @@ void Lexer::convert_character_literal(const char *spelling, size_t length,
         else
             out.type = FundamentalType::char_;
         break;
-    case EncodingPrefix::u:
+    case EncodingPrefix::Utf16:
         out.type = FundamentalType::char16_t_;
         break;
     case EncodingPrefix::U:
@@ -470,7 +470,7 @@ void Lexer::convert_character_literal(const char *spelling, size_t length,
     }
 
     if (count > 1) {
-        if (prefix == EncodingPrefix::none) {
+        if (prefix == EncodingPrefix::None) {
             /* [lex.ccon]/1: "A multicharacter literal ... is
                conditionally-supported, has type int, and has an
                implementation-defined value": the code units one after the

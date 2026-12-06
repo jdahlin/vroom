@@ -134,7 +134,7 @@ constness combined_constness(constness a, constness b)
         return constness::NotConstant;
     if (a == constness::Unknown || b == constness::Unknown)
         return constness::Unknown;
-    return constness::constant;
+    return constness::Constant;
 }
 
 double floating_value(uint64_t kept)
@@ -221,7 +221,7 @@ analysis_result semantic_analysis::constant_expression(SyntaxRef at,
             evaluated_meaning(m, v);
         return r;
     }
-    constant = m.evaluation == constness::constant;
+    constant = m.evaluation == constness::Constant;
     if (m.evaluation == constness::NotConstant) {
         constant_stop = 1;
         /* the analysis folded it as not constant without saying by which

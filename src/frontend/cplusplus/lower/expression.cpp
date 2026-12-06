@@ -229,13 +229,13 @@ uint32_t CLowering::expression(uint32_t index)
     case SemanticNode::Kind::call:
         /* [expr.const]/13: an immediate invocation is its value (one of
            type void has none: nothing is left of it) */
-        if (n.evaluation == constness::constant &&
+        if (n.evaluation == constness::Constant &&
             record(n.type).kind == type::Kind::Fundamental &&
             record(n.type).fundamental == FundamentalType::void_)
             return cast(cc::ast_builder_integer(
                             c, cc::ast_builder_type_basic(cc::AstTypeInt), 0),
                         void_type, cc::AstCastVoid);
-        if (n.evaluation == constness::constant)
+        if (n.evaluation == constness::Constant)
             return constant(n);
         if (calls_immediate_function(n))
             return fail("an immediate invocation whose value is not kept "

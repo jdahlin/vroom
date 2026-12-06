@@ -92,7 +92,7 @@ node_index type_parameter_rest(Parser &p, size_t mark, token_index first,
                 !p.at(preprocessing_op_or_punc::LESS, 1)) {
                 name_kind found =
                     p.names.lookup_unqualified(p.tokens.identifier(p.position));
-                if (found != name_kind::template_name &&
+                if (found != name_kind::TemplateName &&
                     found != name_kind::NotDeclared)
                     return p.violates("a class template or alias template as "
                                       "a template template-parameter's "
@@ -141,7 +141,7 @@ node_index Parser::template_parameter()
                             "temp.param");
         }
         add_token();
-        return type_parameter_rest(*this, mark, first, name_kind::template_name,
+        return type_parameter_rest(*this, mark, first, name_kind::TemplateName,
                                    true);
     }
     if ((at(standard_keyword::class_) || at(standard_keyword::typename_)) &&
@@ -173,7 +173,7 @@ node_index Parser::template_parameter()
 
 bool Parser::type_constraint_follows(unsigned ahead, unsigned *length)
 {
-    return classify_name(ahead, length, false) == NameClass::concept_;
+    return classify_name(ahead, length, false) == NameClass::Concept;
 }
 
 node_index Parser::type_constraint()

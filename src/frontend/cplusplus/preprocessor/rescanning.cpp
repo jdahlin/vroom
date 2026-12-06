@@ -135,7 +135,7 @@ bool Preprocessor::replace_macro(PreprocessingToken &name, int32_t index)
         name.not_replaceable = true;
         return false;
     }
-    if (m.dynamic != DynamicMacro::none)
+    if (m.dynamic != DynamicMacro::None)
         return replace_dynamic(name, m);
 
     OwnedArray<PreprocessingToken> result;

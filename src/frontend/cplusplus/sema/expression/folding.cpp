@@ -142,7 +142,7 @@ constness fold_binary(const ImplementationDefinedBehavior &b,
             if (p != p || q != q)
                 return constness::Unknown;
             out = comparison_value(op, p < q, p == q);
-            return constness::constant;
+            return constness::Constant;
         }
         /* the rounding mode a pragma sets ([cfenv.syn], C's 7.6.1) */
         if (floating_point_pragma)
@@ -155,7 +155,7 @@ constness fold_binary(const ImplementationDefinedBehavior &b,
         if ((op == preprocessing_op_or_punc::SLASH && q == 0) || isnan(r))
             return constness::NotConstant;
         out = floating_kept(r);
-        return constness::constant;
+        return constness::Constant;
     }
     /* (a 128-bit operation is not evaluated here: integer_kept_exactly) */
     if (fundamental_type_width(b, t) >= 128)
@@ -164,7 +164,7 @@ constness fold_binary(const ImplementationDefinedBehavior &b,
     if (comparison) {
         __int128 q = integer_value(b, t, y);
         out = comparison_value(op, p < q, p == q);
-        return constness::constant;
+        return constness::Constant;
     }
     __int128 q = integer_value(b, right, y);
     bool is_signed = fundamental_type_is_signed(b, t);
@@ -244,7 +244,7 @@ constness fold_binary(const ImplementationDefinedBehavior &b,
     if (is_signed && !shift && !integer_holds(b, t, r))
         return constness::NotConstant;
     out = integer_wrap(b, t, static_cast<unsigned __int128>(r));
-    return constness::constant;
+    return constness::Constant;
 }
 
 /*
@@ -257,17 +257,17 @@ constness fold_unary(const ImplementationDefinedBehavior &b,
 {
     if (op == preprocessing_op_or_punc::PLUS) {
         out = x;
-        return constness::constant;
+        return constness::Constant;
     }
     if (op == preprocessing_op_or_punc::EXCLAMATION) {
         out = !x;
-        return constness::constant;
+        return constness::Constant;
     }
     if (fundamental_type_is_floating(t)) {
         if (op != preprocessing_op_or_punc::MINUS)
             return constness::Unknown;
         out = floating_kept(-floating_value(x));
-        return constness::constant;
+        return constness::Constant;
     }
     /* (a 128-bit operation is not evaluated here) */
     if (fundamental_type_width(b, t) >= 128)
@@ -275,7 +275,7 @@ constness fold_unary(const ImplementationDefinedBehavior &b,
     __int128 v = integer_value(b, t, x);
     if (op == preprocessing_op_or_punc::TILDE) {
         out = integer_wrap(b, t, ~static_cast<unsigned __int128>(v));
-        return constness::constant;
+        return constness::Constant;
     }
     if (op != preprocessing_op_or_punc::MINUS)
         return constness::Unknown;
@@ -285,7 +285,7 @@ constness fold_unary(const ImplementationDefinedBehavior &b,
     if (fundamental_type_is_signed(b, t) && !integer_holds(b, t, -v))
         return constness::NotConstant;
     out = integer_wrap(b, t, static_cast<unsigned __int128>(-v));
-    return constness::constant;
+    return constness::Constant;
 }
 
 } // namespace cplusplus

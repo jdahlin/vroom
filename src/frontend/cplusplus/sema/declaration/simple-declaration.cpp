@@ -601,7 +601,7 @@ bool semantic_analysis::postpone_inline_definition(SyntaxRef n, entity_index f)
         instantiation_depth || !is_namespace(x.enclosing) ||
         !is_namespace(current_scope) ||
         (x.gnu_flags &
-         (GnuFlag::used | GnuFlag::Constructor | GnuFlag::Destructor)) ||
+         (GnuFlag::Used | GnuFlag::Constructor | GnuFlag::Destructor)) ||
         in_main_file(n.first_token()) ||
         /* (a refactoring reads every body that is the project's) */
         (analyse_all_templates && !in_system_header(n.first_token())))
@@ -634,7 +634,7 @@ analysis_result semantic_analysis::defer_unsupported_body(SyntaxRef n,
                                                           size_t before,
                                                           analysis_result r)
 {
-    if (r != analysis_result::unsupported || unsupported.size() <= before)
+    if (r != analysis_result::Unsupported || unsupported.size() <= before)
         return r;
     const entity &x = entity_table[f];
     if (x.linkage_of_name != entity::Linkage::Internal && !x.inline_)
@@ -980,7 +980,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
             if (is_namespace(current_scope) ||
                 entity_table[current_scope].kind == entity::Kind::BlockScope)
                 return anonymous_union_member(current_scope, declaration, s,
-                                              Access::public_);
+                                              Access::Public);
             return not_supported_because(
                 declaration, "class.union.anon",
                 "an unnamed union outside a namespace, block or class");
@@ -1012,7 +1012,7 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
             entity_index deduced_c = 0;
             closure_reuse = entity_index{item.index().index() | 0x80000000u};
             r = deduced_class(item[1], deduced_template, deduced_c);
-            if (r == analysis_result::ill_formed)
+            if (r == analysis_result::IllFormed)
                 return r;
             if (r == analysis_result::WellFormed && deduced_c) {
                 s.type =
@@ -1030,9 +1030,9 @@ analysis_result semantic_analysis::init_declarators(SyntaxRef declaration,
             }
         }
         r = init_declarator(declaration, item, s, definition);
-        if (r == analysis_result::ill_formed)
+        if (r == analysis_result::IllFormed)
             result = r;
-        else if (r == analysis_result::unsupported &&
+        else if (r == analysis_result::Unsupported &&
                  result == analysis_result::WellFormed)
             result = r;
     }
@@ -1081,7 +1081,7 @@ analysis_result semantic_analysis::constant_initialized(SyntaxRef declaration,
                         element_kind == type::Kind::Pointer ||
                         element_kind == type::Kind::PointerToMember ||
                         element_kind == type::Kind::Complex;
-    if (value.evaluation != constness::constant && value.node) {
+    if (value.evaluation != constness::Constant && value.node) {
         /* (a reference stays as analysis left it: the evaluator takes one
            bound to what another reference names for constant) */
         if (object) {
@@ -1091,7 +1091,7 @@ analysis_result semantic_analysis::constant_initialized(SyntaxRef declaration,
             constness c = evaluate_variable(type, value.node,
                                             semantics[value.node].at, data);
             value.evaluation = c;
-            if (c == constness::constant && data)
+            if (c == constness::Constant && data)
                 value.node = data;
         } else if (value.evaluation == constness::Unknown &&
                    kind != type::Kind::LvalueReference &&
@@ -1106,14 +1106,14 @@ analysis_result semantic_analysis::constant_initialized(SyntaxRef declaration,
                 evaluated_meaning(folded, v);
                 value.node = expression_node(SemanticNode::Kind::constant,
                                              folded, semantics[value.node].at);
-                value.evaluation = constness::constant;
+                value.evaluation = constness::Constant;
                 value.value = folded.value;
             }
         }
     }
     if (value.evaluation == constness::NotConstant)
         return dynamic_constinit(declaration);
-    if (value.evaluation != constness::constant)
+    if (value.evaluation != constness::Constant)
         return not_supported_because(
             declaration, "dcl.constinit",
             "constinit initialization not known to be constant");
@@ -1196,19 +1196,19 @@ analysis_result semantic_analysis::default_initialize_variable(
                 c = evaluate_variable(object, value.node,
                                       semantics[value.node].at, data, e);
             /* each element's value, an array's elements alike */
-            if (c == constness::constant && data && !(object == type))
+            if (c == constness::Constant && data && !(object == type))
                 data = repeated_value(type, data, semantics[value.node].at);
-            if (c == constness::constant && data)
+            if (c == constness::Constant && data)
                 value.node = data;
             /* [dcl.constinit]/2: static initialization only if the
                evaluator ran the constructor */
             if (entity_table[e].constinit_ && c == constness::NotConstant)
                 return dynamic_constinit(declaration);
-            if (entity_table[e].constinit_ && c != constness::constant)
+            if (entity_table[e].constinit_ && c != constness::Constant)
                 return not_supported_because(
                     declaration, "dcl.constinit",
                     "constinit initialization not known to be constant");
-            if (c != constness::constant && constexpr_variable) {
+            if (c != constness::Constant && constexpr_variable) {
                 /* (a constexpr variable whose initialization is not
                    followed is not known to be unusable) */
                 entity_table[e].usable = constness::Unknown;
@@ -1242,7 +1242,7 @@ void semantic_analysis::constant_construction(entity_index variable,
                                               InitializedValue &value)
 {
     if (entity_table[variable].automatic || !value.node ||
-        value.evaluation == constness::constant)
+        value.evaluation == constness::Constant)
         return;
     /* one construction, or an array's list of them */
     const SemanticNode::Kind made = semantics[value.node].kind;
@@ -1258,11 +1258,11 @@ void semantic_analysis::constant_construction(entity_index variable,
         return;
     uint32_t data = 0;
     if (evaluate_variable(type, value.node, semantics[value.node].at, data,
-                          variable) != constness::constant ||
+                          variable) != constness::Constant ||
         !data)
         return;
     value.node = data;
-    value.evaluation = constness::constant;
+    value.evaluation = constness::Constant;
 }
 
 /*
@@ -1342,7 +1342,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     m.ext_vector.allowed = s.ext_vector.allowed;
     m.alignas_allowed = true;
     function_cv = cv_none;
-    function_ref = RefQualifier::none;
+    function_ref = RefQualifier::None;
     /* the parameters of this declarator's function declarator, if it has
        one (function sets them) */
     function_parameters.clear();
@@ -1524,22 +1524,22 @@ analysis_result semantic_analysis::declare_with_initializer(
        exclude_from_explicit_instantiation and noinline, which only mark
        the member) */
     GnuFlags others = gnu_flags.without(
-        GnuFlag::AbiTag | gnu_visibility_flags | GnuFlag::always_inline |
-        GnuFlag::ExcludeFromExplicitInstantiation | GnuFlag::noinline |
+        GnuFlag::AbiTag | gnu_visibility_flags | GnuFlag::AlwaysInline |
+        GnuFlag::ExcludeFromExplicitInstantiation | GnuFlag::Noinline |
         GnuFlag::PreserveMost | GnuFlag::PreserveAll |
         /* [dcl.attr.noreturn]/1: repeated from the member's first
            declaration */
-        GnuFlag::noreturn);
+        GnuFlag::Noreturn);
     /* (a static data member defined outside its class takes its section
        and used there) */
     GnuFlags qualified_others = others;
     if (!is_function_type && !s.typedef_ && m.qualifier)
-        qualified_others -= GnuFlag::Section | GnuFlag::used |
+        qualified_others -= GnuFlag::Section | GnuFlag::Used |
                             GnuFlag::RequireConstantInitialization;
     /* (noreturn repeated on a member function's definition:
        partition_alloc's [[noreturn]] void C::f()) */
     if (is_function_type && m.qualifier)
-        qualified_others -= GnuFlag::noreturn;
+        qualified_others -= GnuFlag::Noreturn;
     /* [dcl.align]/6: the defining declaration of a variable may have an
        alignment its other declarations have not (partition_alloc's static
        member); [ext:gnu_attributes] visibility on the definition of a
@@ -1556,9 +1556,9 @@ analysis_result semantic_analysis::declare_with_initializer(
         /* (noreturn repeated on the definition of a namespace's function:
            llvm-objdump's [[noreturn]] void objdump::reportError,
            [dcl.attr.noreturn]/1) */
-        qualified_ns_allowed = gnu_visibility_flags | GnuFlag::noinline |
-                               GnuFlag::always_inline | GnuFlag::Weak |
-                               GnuFlag::noreturn;
+        qualified_ns_allowed = gnu_visibility_flags | GnuFlag::Noinline |
+                               GnuFlag::AlwaysInline | GnuFlag::Weak |
+                               GnuFlag::Noreturn;
     if ((aligned && (s.typedef_ || is_function_type)) ||
         ((qualified_others || (aligned && !defines_variable)) &&
          (m.qualifier || m.qualified_namespace)) ||
@@ -1603,7 +1603,7 @@ analysis_result semantic_analysis::declare_with_initializer(
         if (redeclared == analysis_result::WellFormed && last_declared)
             entity_table[last_declared].gnu_flags |=
                 gnu_flags &
-                (GnuFlag::noinline | GnuFlag::always_inline |
+                (GnuFlag::Noinline | GnuFlag::AlwaysInline |
                  GnuFlag::PreserveMost | GnuFlag::PreserveAll | GnuFlag::Weak);
         if (redeclared != analysis_result::WellFormed ||
             !added_member_defaults || !last_declared)
@@ -1666,7 +1666,7 @@ analysis_result semantic_analysis::declare_with_initializer(
         return ill_formed_at_token(m.noreturn_suffix,
                                    "noreturn applies to a function only",
                                    "dcl.attr.noreturn");
-    if (gnu_flags.has(GnuFlag::noreturn) && kind != entity::Kind::Function)
+    if (gnu_flags.has(GnuFlag::Noreturn) && kind != entity::Kind::Function)
         return not_supported_because(declaration, "ext.gnu",
                                      "noreturn on something not a function");
     /* [ext:gnu_attributes] require_constant_initialization: on a variable
@@ -2283,14 +2283,14 @@ analysis_result semantic_analysis::declare_with_initializer(
         /* (bound through a comma: the object the evaluation found, as
            data, which lowering emits for the binding) */
         uint32_t bound = semantics[value.node].a;
-        if (value.evaluation == constness::constant &&
+        if (value.evaluation == constness::Constant &&
             semantics[value.node].kind == SemanticNode::Kind::bind_reference &&
             bound && semantics[bound].kind == SemanticNode::Kind::comma &&
             !entity_table[declared_entity].automatic) {
             uint32_t data = 0;
             if (evaluate_variable(type, value.node, semantics[value.node].at,
                                   data,
-                                  declared_entity) == constness::constant &&
+                                  declared_entity) == constness::Constant &&
                 data)
                 value.node = data;
         }
@@ -2306,14 +2306,14 @@ analysis_result semantic_analysis::declare_with_initializer(
         constness c = evaluate_value(value.node, v);
         if (c == constness::NotConstant) {
             value.evaluation = c;
-        } else if (c == constness::constant) {
+        } else if (c == constness::Constant) {
             ExpressionMeaning folded;
             folded.type = semantics[value.node].type;
             folded.category = ValueCategory::Prvalue;
             evaluated_meaning(folded, v);
             value.node = expression_node(SemanticNode::Kind::constant, folded,
                                          semantics[value.node].at);
-            value.evaluation = constness::constant;
+            value.evaluation = constness::Constant;
             value.value = folded.value;
         }
     }
@@ -2389,9 +2389,9 @@ analysis_result semantic_analysis::declare_with_initializer(
                    and the initialization stays dynamic, unproved) */
                 if (evaluate_variable(type, value.node,
                                       semantics[value.node].at, data,
-                                      declared_entity) == constness::constant &&
+                                      declared_entity) == constness::Constant &&
                     data) {
-                    value.evaluation = constness::constant;
+                    value.evaluation = constness::Constant;
                     value.node = data;
                 }
             } else if (address_constant && !s.constexpr_ && !constinit_here) {
@@ -2401,9 +2401,9 @@ analysis_result semantic_analysis::declare_with_initializer(
                 uint32_t data = 0;
                 if (evaluate_variable(type, value.node,
                                       semantics[value.node].at, data,
-                                      declared_entity) == constness::constant &&
+                                      declared_entity) == constness::Constant &&
                     data) {
-                    value.evaluation = constness::constant;
+                    value.evaluation = constness::Constant;
                     value.node = data;
                 }
             } else if (s.constexpr_ ||
@@ -2416,13 +2416,13 @@ analysis_result semantic_analysis::declare_with_initializer(
                 if (vector_constexpr) {
                     /* what the evaluator does not follow is left to the
                        check below */
-                    if (c != constness::constant || !data)
+                    if (c != constness::Constant || !data)
                         c = constness::NotConstant;
                     else
-                        value.evaluation = constness::constant;
+                        value.evaluation = constness::Constant;
                 }
-                if (c == constness::constant && !s.constexpr_)
-                    value.evaluation = constness::constant;
+                if (c == constness::Constant && !s.constexpr_)
+                    value.evaluation = constness::Constant;
                 if (c == constness::Unknown) {
                     analysis_result refused =
                         not_supported(declaration, expr_const_reason());
@@ -2452,7 +2452,7 @@ analysis_result semantic_analysis::declare_with_initializer(
             constness c =
                 evaluate_variable(type, value.node, semantics[value.node].at,
                                   data, declared_entity);
-            if (c == constness::constant && data) {
+            if (c == constness::Constant && data) {
                 value.evaluation = c;
                 value.node = data;
             }
@@ -2468,7 +2468,7 @@ analysis_result semantic_analysis::declare_with_initializer(
                 evaluated_meaning(folded, v);
                 value.node = expression_node(SemanticNode::Kind::constant,
                                              folded, semantics[value.node].at);
-                value.evaluation = constness::constant;
+                value.evaluation = constness::Constant;
                 value.value = folded.value;
             } else if (s.constexpr_) {
                 value.evaluation = constness::NotConstant;
@@ -2494,10 +2494,10 @@ analysis_result semantic_analysis::declare_with_initializer(
             entity_table[declared_entity].unusable_initializer =
                 refuted_by_rule(written);
             if (function_state.active ||
-                evaluate_value(written, v, false) != constness::constant)
+                evaluate_value(written, v, false) != constness::Constant)
                 v = ConstantValue();
         }
-        if ((c == constness::constant || c == constness::NotConstant) &&
+        if ((c == constness::Constant || c == constness::NotConstant) &&
             v.kind == ConstantValue::Kind::Integer) {
             ExpressionMeaning folded;
             folded.type = semantics[written].type;
@@ -2505,8 +2505,8 @@ analysis_result semantic_analysis::declare_with_initializer(
             evaluated_meaning(folded, v);
             value.node = expression_node(SemanticNode::Kind::constant, folded,
                                          semantics[written].at);
-            if (c == constness::constant) {
-                value.evaluation = constness::constant;
+            if (c == constness::Constant) {
+                value.evaluation = constness::Constant;
                 value.value = folded.value;
             }
         }
@@ -2549,7 +2549,7 @@ analysis_result semantic_analysis::declare_with_initializer(
     if (s.constexpr_ && value.evaluation == constness::NotConstant &&
         splat_call_value(declaration, value.node, type, lanes_value)) {
         value.node = lanes_value.node;
-        value.evaluation = constness::constant;
+        value.evaluation = constness::Constant;
         entity_table[declared_entity].definition = value.node;
     }
     if (s.constexpr_ && value.evaluation == constness::NotConstant) {
@@ -2610,7 +2610,7 @@ analysis_result semantic_analysis::declare_with_initializer(
         e.value = value.value;
         e.constexpr_ = s.constexpr_;
         /* (a constexpr one's too, whose initializer is still checked) */
-        if (e.gnu_flags.has(GnuFlag::Weak) && e.usable == constness::constant)
+        if (e.gnu_flags.has(GnuFlag::Weak) && e.usable == constness::Constant)
             e.usable = constness::NotConstant;
     }
     /* [expr.const]/3: a variable of reference type is potentially-constant

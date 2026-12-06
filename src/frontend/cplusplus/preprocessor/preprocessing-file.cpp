@@ -65,13 +65,13 @@ DirectiveKind find_directive(const ImplementationDefinedBehavior &b,
         {.name = "error", .kind = DirectiveKind::Error},
         {.name = "warning", .kind = DirectiveKind::Warning},
         {.name = "pragma", .kind = DirectiveKind::Pragma},
-        {.name = "if", .kind = DirectiveKind::if_},
+        {.name = "if", .kind = DirectiveKind::If},
         {.name = "ifdef", .kind = DirectiveKind::Ifdef},
         {.name = "ifndef", .kind = DirectiveKind::Ifndef},
         {.name = "elif", .kind = DirectiveKind::Elif},
         {.name = "elifdef", .kind = DirectiveKind::Elifdef},
         {.name = "elifndef", .kind = DirectiveKind::Elifndef},
-        {.name = "else", .kind = DirectiveKind::else_},
+        {.name = "else", .kind = DirectiveKind::Else},
         {.name = "endif", .kind = DirectiveKind::Endif},
     };
     for (const auto &d : names)
@@ -528,7 +528,7 @@ void Preprocessor::execute_directive(const PreprocessingToken &hash)
     case DirectiveKind::Pragma:
         directive_pragma(name);
         return;
-    case DirectiveKind::if_:
+    case DirectiveKind::If:
     case DirectiveKind::Ifdef:
     case DirectiveKind::Ifndef:
         directive_if(name, kind);
@@ -536,7 +536,7 @@ void Preprocessor::execute_directive(const PreprocessingToken &hash)
     case DirectiveKind::Elif:
     case DirectiveKind::Elifdef:
     case DirectiveKind::Elifndef:
-    case DirectiveKind::else_:
+    case DirectiveKind::Else:
         directive_elif_else(name, kind);
         return;
     case DirectiveKind::Endif:

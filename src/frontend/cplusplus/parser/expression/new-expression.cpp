@@ -137,7 +137,7 @@ node_index Parser::new_declarator()
         !tokens.files.behavior.has(LanguageFeature::rvalue_references))
         return 0;
     if (at_ptr_operator()) {
-        Derivation kind = Derivation::none;
+        Derivation kind = Derivation::None;
         ptr_operator(&kind);
         if (failed())
             return 0;

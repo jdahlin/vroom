@@ -624,7 +624,7 @@ bool CLowering::complete_variants()
 bool CLowering::with_virtual_bases(entity_index e) const
 {
     const entity &x = analysis.entity_table[e];
-    return x.special != entity::SpecialMember::none &&
+    return x.special != entity::SpecialMember::None &&
            analysis.entity_table[x.enclosing].details().virtual_base_count;
 }
 

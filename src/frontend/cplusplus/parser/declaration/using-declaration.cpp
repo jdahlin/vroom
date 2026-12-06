@@ -106,7 +106,7 @@ node_index Parser::using_declarator()
        constructor" declares its unqualified-id.  A template parameter, an
        alias or a class of that name keeps its meaning. */
     bool constructor = name && name == qualifier_name &&
-                       names.kind_of(names.current()) == ScopeKind::class_;
+                       names.kind_of(names.current()) == ScopeKind::Class;
     if (name && !constructor) {
         name_kind kind = name_kind::NotDeclared;
         ScopeIndex owned = 0;
@@ -123,26 +123,26 @@ node_index Parser::using_declarator()
                member is, the parser cannot tell, but it names no type
                without typename: it is declared as something that is no
                type, as a call of it in a member's body needs */
-            kind = name_kind::other;
+            kind = name_kind::Other;
             dependent = true;
             /* a member template the class's bases declare (the qualifier
                names one of them: LLVM's TrailingObjects, using
                ParentType::OverloadToken with ParentType an alias of its
                base) is a template-name, as its uses in a derived class
                need ([temp.names]/3) */
-            if (names.kind_of(names.current()) == ScopeKind::class_) {
+            if (names.kind_of(names.current()) == ScopeKind::Class) {
                 ScopeIndex in_base{};
                 bool base_dependent = false;
                 if (names.lookup_qualified(names.current(), name, in_base,
                                            base_dependent) ==
-                    name_kind::template_name) {
-                    kind = name_kind::template_name;
+                    name_kind::TemplateName) {
+                    kind = name_kind::TemplateName;
                     owned = in_base;
                 } else if (names.declared_only_as_member_type_template(name)) {
                     /* (a base the parser does not resolve, a partial
                        specialization's: every member template of the name
                        read is a class or alias template) */
-                    kind = name_kind::template_name;
+                    kind = name_kind::TemplateName;
                 }
             }
         }

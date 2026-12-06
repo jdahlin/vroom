@@ -157,7 +157,7 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
         const entity &x = entity_table[f];
         return x.kind == entity::Kind::Function &&
                !x.details().member_templates && !x.conversion_function &&
-               x.special == entity::SpecialMember::none;
+               x.special == entity::SpecialMember::None;
     };
     auto same_signature = [&](entity_index a, entity_index b) {
         return entity_table[a].same_qualifiers(entity_table[b]) &&
@@ -793,7 +793,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                     "declaration",
                     "namespace.udecl");
             if (kind == entity::Kind::Function &&
-                entity_table[e].special == entity::SpecialMember::none &&
+                entity_table[e].special == entity::SpecialMember::None &&
                 entity_table[own].kind == entity::Kind::none &&
                 member_function_template_of(own)) {
                 /* [namespace.udecl]/15, [temp.mem]/2: the class already has
@@ -846,9 +846,9 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                 return analysis_result::WellFormed;
             }
             if (kind != entity::Kind::Function ||
-                entity_table[e].special != entity::SpecialMember::none ||
+                entity_table[e].special != entity::SpecialMember::None ||
                 entity_table[own].kind != entity::Kind::Function ||
-                entity_table[own].special != entity::SpecialMember::none)
+                entity_table[own].special != entity::SpecialMember::None)
                 return not_supported_because(
                     n, "namespace.udecl",
                     "a using of a name the class declares that is no plain "

@@ -388,7 +388,7 @@ analysis_result semantic_analysis::destructor_call(SyntaxRef n,
         ExpressionMeaning named_function;
         named_function.type = entity_table[destructor].type;
         named_function.category = ValueCategory::Lvalue;
-        named_function.evaluation = constness::constant;
+        named_function.evaluation = constness::Constant;
         named_function.entity = destructor;
         uint32_t callee = expression_node(
             SemanticNode::Kind::entity, named_function, at, destructor.index());

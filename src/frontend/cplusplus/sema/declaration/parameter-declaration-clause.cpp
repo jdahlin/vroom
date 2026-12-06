@@ -181,7 +181,7 @@ analysis_result semantic_analysis::misplaced_function_qualifiers(
 {
     const struct type &f = type_table[type.unqualified()];
     if (f.kind != type::Kind::Function ||
-        (!f.function_cv && f.function_ref == RefQualifier::none))
+        (!f.function_cv && f.function_ref == RefQualifier::None))
         return analysis_result::WellFormed;
     if (member)
         return not_supported_because(
@@ -230,7 +230,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
     token_index clause_ellipsis = 0;
     OwnedArray<SyntaxElement> work;
     Qualifiers cv = cv_none, type_cv = cv_none;
-    RefQualifier ref = RefQualifier::none, type_ref = RefQualifier::none;
+    RefQualifier ref = RefQualifier::None, type_ref = RefQualifier::None;
     bool may_qualify = in_member_declarator;
     /* [except.spec]/1: the noexcept-specifier */
     bool specified_exceptions = false, non_throwing = false;
@@ -263,7 +263,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                 bool all = true;
                 Qualifiers added;
                 for (auto q : seq.elements()) {
-                    standard_keyword k = standard_keyword::none;
+                    standard_keyword k = standard_keyword::None;
                     if (q.is_token())
                         k = q.keyword();
                     if (k == standard_keyword::const_)
@@ -281,7 +281,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                     parameters, "dcl.fct",
                     "a misplaced cv-qualifier-seq in a function declarator");
             }
-            standard_keyword kw = standard_keyword::none;
+            standard_keyword kw = standard_keyword::None;
             if (c.is_token())
                 kw = c.keyword();
             if (kw == standard_keyword::const_ && !qualified->has(cv_const)) {
@@ -300,13 +300,13 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                 if (c.is(Punct::AMPERSAND))
                     written = RefQualifier::Lvalue;
                 if (may_qualify) {
-                    if (ref != RefQualifier::none)
+                    if (ref != RefQualifier::None)
                         return not_supported_because(parameters, "dcl.fct",
                                                      "a second ref-qualifier");
                     ref = written;
                     continue;
                 }
-                if (type_ref == RefQualifier::none) {
+                if (type_ref == RefQualifier::None) {
                     type_ref = written;
                     continue;
                 }
@@ -595,7 +595,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                after P0929R2: a substitution that makes a parameter of
                abstract class type fails */
             if (substituting)
-                return analysis_result::ill_formed;
+                return analysis_result::IllFormed;
             return not_supported_because(declarations2[k], "class.abstract",
                                          "a parameter of abstract class type");
         }
@@ -719,7 +719,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
             deferred_noexcept)
             value.allows = ExceptionSpecification::Allowance::Unknown;
         else if (non_throwing)
-            value.allows = ExceptionSpecification::Allowance::none;
+            value.allows = ExceptionSpecification::Allowance::None;
         else
             value.allows = ExceptionSpecification::Allowance::All;
     }

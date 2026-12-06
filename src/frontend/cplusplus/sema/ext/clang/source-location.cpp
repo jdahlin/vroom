@@ -153,7 +153,7 @@ analysis_result semantic_analysis::clang_source_location(SyntaxRef n,
         if (source_location_at)
             at = source_location_at;
         SourcePosition p = tokens.position(at);
-        m.evaluation = constness::constant;
+        m.evaluation = constness::Constant;
         m.value = p.line;
         if (which == SourceLocationBuiltin::Column)
             m.value = p.column;

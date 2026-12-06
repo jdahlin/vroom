@@ -255,7 +255,7 @@ bool Preprocessor::check_macro_name(const PreprocessingToken &name,
    predefined macros */
 bool Preprocessor::is_language_defined(const MacroDefinition &m) const
 {
-    if (m.dynamic != DynamicMacro::none)
+    if (m.dynamic != DynamicMacro::None)
         return true;
     if (!m.predefined)
         return false;
@@ -555,7 +555,7 @@ void Preprocessor::directive_define(const PreprocessingToken &directive)
         inclusions.back().file == main_file) {
         DiagnosticSeverity s =
             diagnostics.severity_now(DiagnosticId::pp_macro_not_used);
-        if (s != DiagnosticSeverity::ignored)
+        if (s != DiagnosticSeverity::Ignored)
             unused_candidates.append({.macro = index, .severity = s});
     }
 }

@@ -1538,7 +1538,7 @@ semantic_analysis::nested_name_specifier(NestedNameSpecifier n,
                                                  entity::Kind::ClassType;
                 if (substituting && !open && !member &&
                     !x.instantiation.number())
-                    return analysis_result::ill_formed;
+                    return analysis_result::IllFormed;
                 return not_supported_because(
                     n, "basic.lookup.qual",
                     "a member lookup in a class that is not yet defined");

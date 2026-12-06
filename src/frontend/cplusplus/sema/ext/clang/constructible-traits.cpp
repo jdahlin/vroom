@@ -28,7 +28,7 @@ bool semantic_analysis::declared_non_throwing(entity_index f) const
     if (tokens.files.behavior.has(
             LanguageFeature::exception_specification_in_type))
         return type_table[x.type.unqualified()].non_throwing;
-    return x.exceptions.allows == ExceptionSpecification::Allowance::none;
+    return x.exceptions.allows == ExceptionSpecification::Allowance::None;
 }
 
 /* [class.dtor]: whether an object of class c can be destroyed (its
@@ -238,7 +238,7 @@ semantic_analysis::try_initialization(SyntaxRef n, ExpressionMeaning &a,
     analysis_result r = initialize_with(n, a, type, form).into(made);
     unevaluated--;
     substituting--;
-    if (r == analysis_result::ill_formed && undo_substitution(mark))
+    if (r == analysis_result::IllFormed && undo_substitution(mark))
         return analysis_result::WellFormed;
     ok = r == analysis_result::WellFormed;
     return r;
@@ -535,7 +535,7 @@ semantic_analysis::constructible_types(SyntaxRef n, qualified_type t,
         r = class_direct_initialization(n, c, arguments, m);
         unevaluated--;
         substituting--;
-        if (r == analysis_result::ill_formed && undo_substitution(mark))
+        if (r == analysis_result::IllFormed && undo_substitution(mark))
             return analysis_result::WellFormed;
         ok = r == analysis_result::WellFormed;
     } else {

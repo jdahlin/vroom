@@ -165,7 +165,7 @@ analysis_result semantic_analysis::arithmetic(SyntaxRef n,
     m.beyond_integral_constant =
         left.beyond_integral_constant || right.beyond_integral_constant;
     m.evaluation = combined_constness(left.evaluation, right.evaluation);
-    if (m.evaluation != constness::constant)
+    if (m.evaluation != constness::Constant)
         return analysis_result::WellFormed;
     m.evaluation = fold_binary(b, floating_pragma_here(), op, t,
                                fundamental_of(right.type), left.value,
@@ -364,7 +364,7 @@ analysis_result semantic_analysis::composite_pointer_type(SyntaxRef at,
     analysis_result r = implicit_conversion(at, a, composite, false);
     if (r == analysis_result::WellFormed)
         r = implicit_conversion(at, b, composite, false);
-    if (r == analysis_result::ill_formed)
+    if (r == analysis_result::IllFormed)
         return not_supported_because(
             at, "expr.type",
             "an operand that does not convert to the composite pointer type");
@@ -411,7 +411,7 @@ analysis_result semantic_analysis::comparison(SyntaxRef n,
            if the specified relationship is true and false if it is false" */
         FundamentalType t = usual_arithmetic_conversions(left, right);
         m.evaluation = combined_constness(left.evaluation, right.evaluation);
-        if (m.evaluation != constness::constant)
+        if (m.evaluation != constness::Constant)
             return analysis_result::WellFormed;
         m.evaluation =
             fold_binary(b, false, op, t, t, left.value, right.value, m.value);
@@ -454,7 +454,7 @@ analysis_result semantic_analysis::comparison(SyntaxRef n,
     VTRY(r, composite_pointer_type(n, left, right));
     m.evaluation = combined_constness(left.evaluation, right.evaluation);
     if (fundamental_of(left.type) == FundamentalType::std_nullptr_t &&
-        m.evaluation == constness::constant) {
+        m.evaluation == constness::Constant) {
         /* [expr.eq]/5: "Two operands of type std::nullptr_t or one operand
            of type std::nullptr_t and the other a null pointer constant
            compare equal." */
@@ -462,7 +462,7 @@ analysis_result semantic_analysis::comparison(SyntaxRef n,
         return analysis_result::WellFormed;
     }
     /* addresses are not modelled */
-    if (m.evaluation == constness::constant)
+    if (m.evaluation == constness::Constant)
         m.evaluation = constness::Unknown;
     return analysis_result::WellFormed;
 }
@@ -659,9 +659,9 @@ analysis_result semantic_analysis::builtin_binary(SyntaxRef n, token_index at,
         m.category = ValueCategory::Prvalue;
         m.beyond_integral_constant =
             left.beyond_integral_constant || right.beyond_integral_constant;
-        if (left.evaluation == constness::constant &&
+        if (left.evaluation == constness::Constant &&
             (left.value != 0) != is_and) {
-            m.evaluation = constness::constant;
+            m.evaluation = constness::Constant;
             m.value = left.value;
         } else {
             m.evaluation =
@@ -748,7 +748,7 @@ analysis_result semantic_analysis::builtin_binary(SyntaxRef n, token_index at,
     m = ExpressionMeaning();
     m.category = ValueCategory::Prvalue;
     m.evaluation = combined_constness(left.evaluation, right.evaluation);
-    if (m.evaluation == constness::constant)
+    if (m.evaluation == constness::Constant)
         m.evaluation = constness::Unknown;
     if (lp && rp) {
         /* [expr.add]/2: "For subtraction, one of the following shall hold:
@@ -767,7 +767,7 @@ analysis_result semantic_analysis::builtin_binary(SyntaxRef n, token_index at,
                substitution, a deduction failure ([temp.deduct]/8) */
             if (substituting && incomplete_class_pointer(left) &&
                 incomplete_class_pointer(right))
-                return analysis_result::ill_formed;
+                return analysis_result::IllFormed;
             return not_supported_because(
                 n, "expr.add",
                 "pointer subtraction of pointees that have no rules");
@@ -888,7 +888,7 @@ analysis_result semantic_analysis::conditional_void_operand(
         kept_operand = &e3;
     const ExpressionMeaning &kept = *kept_operand;
     bool thrown_chosen = false;
-    if (c.evaluation == constness::constant) {
+    if (c.evaluation == constness::Constant) {
         thrown_chosen = throw3;
         if (c.value)
             thrown_chosen = throw2;
@@ -904,7 +904,7 @@ analysis_result semantic_analysis::conditional_void_operand(
        by a constant condition keeps the result's constness */
     if (void2 && void3) {
         m.evaluation = constness::NotConstant;
-    } else if (c.evaluation == constness::constant && !thrown_chosen) {
+    } else if (c.evaluation == constness::Constant && !thrown_chosen) {
         m.evaluation = kept.evaluation;
         m.entity = kept.entity;
         m.value = kept.value;
@@ -1205,7 +1205,7 @@ analysis_result semantic_analysis::conditional_operands(
         require_complete(e3.type);
         VTRY_SET(r, conditional_class_operands(n, e2, e3));
     }
-    bool chosen_known = c.evaluation == constness::constant;
+    bool chosen_known = c.evaluation == constness::Constant;
     ExpressionMeaning *chosen_operand = &e3;
     if (c.value)
         chosen_operand = &e2;
@@ -1404,7 +1404,7 @@ analysis_result semantic_analysis::conditional_operands(
  */
 analysis_result semantic_analysis::comma(SyntaxRef n, ExpressionMeaning &m)
 {
-    constness so_far = constness::constant;
+    constness so_far = constness::Constant;
     bool any = false;
     for (uint32_t i = 0; i < n.size(); i++) {
         if (n[i].is(preprocessing_op_or_punc::COMMA))
@@ -1454,7 +1454,7 @@ analysis_result semantic_analysis::comma(SyntaxRef n, ExpressionMeaning &m)
                                      "a comma expression with no operands");
     /* the left operands are evaluated: one that is no constant expression
        makes the whole none */
-    if (so_far != constness::constant) {
+    if (so_far != constness::Constant) {
         if (so_far == constness::NotConstant ||
             m.evaluation != constness::NotConstant)
             m.evaluation = so_far;

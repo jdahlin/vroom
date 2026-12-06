@@ -242,7 +242,7 @@ VPRIV bool keyword_is_alternative_representation(int keyword,
 {
     if (!keyword_descriptions[keyword].flags.has(KeywordFlag::OperatorName))
         return false;
-    for (int i = 0; i < static_cast<int>(preprocessing_op_or_punc::count); i++)
+    for (int i = 0; i < static_cast<int>(preprocessing_op_or_punc::Count); i++)
         if (!strcmp(preprocessing_op_or_punc_clang_name(
                         static_cast<preprocessing_op_or_punc>(i)),
                     keyword_descriptions[keyword].clang_name)) {

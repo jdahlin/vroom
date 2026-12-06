@@ -26,7 +26,7 @@ constness both(constness a, constness b)
         return constness::NotConstant;
     if (a == constness::Unknown || b == constness::Unknown)
         return constness::Unknown;
-    return constness::constant;
+    return constness::Constant;
 }
 
 } // namespace
@@ -55,7 +55,7 @@ constness semantic_analysis::literal_type(qualified_type t) const
         /* void, the scalar types ([basic.types]/9: arithmetic,
            enumeration, pointer, pointer-to-member, std::nullptr_t) and
            the references */
-        return constness::constant;
+        return constness::Constant;
     }
 }
 
@@ -81,7 +81,7 @@ constness semantic_analysis::implicit_default_constexpr(entity_index c) const
         return constness::NotConstant;
     bool uninitialized_allowed =
         tokens.files.behavior.has(LanguageFeature::constexpr_destructors);
-    constness result = constness::constant;
+    constness result = constness::Constant;
     auto subobject_class = [&](entity_index k) {
         if (is_aggregate(k)) {
             /* an aggregate's default initialization: as its implicit
@@ -99,7 +99,7 @@ constness semantic_analysis::implicit_default_constexpr(entity_index c) const
             if (!type_table[entity_table[f].type.unqualified()]
                      .parameter_count) {
                 if (entity_table[f].constexpr_)
-                    return constness::constant;
+                    return constness::Constant;
                 return constness::NotConstant;
             }
         }
@@ -133,7 +133,7 @@ constness semantic_analysis::implicit_default_constexpr(entity_index c) const
         if (mk.kind == type::Kind::ClassType) {
             constness k = subobject_class(mk.entity);
             if (x.union_) {
-                if (k == constness::constant)
+                if (k == constness::Constant)
                     union_initialized = true;
                 continue;
             }
@@ -157,7 +157,7 @@ constness semantic_analysis::literal_class(entity_index c) const
     /* "it has a constexpr destructor": before C++20 a trivial one
        ([dcl.constexpr]/3, C++17's [basic.types]/10.5.1); one with a body
        is constexpr only if declared so ([dcl.constexpr]/1) */
-    constness result = constness::constant;
+    constness result = constness::Constant;
     if (x.details().destructor &&
         !entity_table[x.details().destructor].implicit) {
         const entity &d = entity_table[x.details().destructor];
@@ -181,7 +181,7 @@ constness semantic_analysis::literal_class(entity_index c) const
                 constructor = constness::NotConstant;
         for (entity_index k : constructors_of(x))
             if (entity_table[k].constexpr_ && !copy_or_move_constructor(c, k))
-                constructor = constness::constant;
+                constructor = constness::Constant;
         /* no constructor declared: the implicit default constructor,
            constexpr when it would satisfy a constexpr constructor's
            requirements ([class.default.ctor]/4) */
@@ -190,13 +190,13 @@ constness semantic_analysis::literal_class(entity_index c) const
         for (entity_index k : constructors_of(x))
             if (!entity_table[k].implicit)
                 declared = true;
-        if (!declared && constructor != constness::constant) {
+        if (!declared && constructor != constness::Constant) {
             /* [impl.clang] a trivial default constructor makes the class
                literal too (clang's isLiteral: hasTrivialDefaultConstructor,
                whose X() leaves members uninitialized before C++20) */
             bool known = true;
             if (trivial_default_constructor(c, known) && known)
-                constructor = constness::constant;
+                constructor = constness::Constant;
             else if (known)
                 constructor = implicit_default_constexpr(c);
         }
@@ -212,7 +212,7 @@ constness semantic_analysis::literal_class(entity_index c) const
         /* "or constructor template", never a copy or move one: one not
            declared constexpr here is not decided */
         if (x.details().constructor_templates &&
-            constructor != constness::constant) {
+            constructor != constness::Constant) {
             constructor = constness::Unknown;
             /* the templates of that name, through the index of them by
                name (a scan of every template made this most of V8's
@@ -223,7 +223,7 @@ constness semantic_analysis::literal_class(entity_index c) const
                 const FunctionTemplate &f =
                     function_templates[template_ref::from_number(i)];
                 if (entity_table[f.entity].constexpr_)
-                    constructor = constness::constant;
+                    constructor = constness::Constant;
             }
         }
         result = both(result, constructor);
@@ -232,7 +232,7 @@ constness semantic_analysis::literal_class(entity_index c) const
        of them */
     /* (a union without members is literal for clang, which the rule's
        "at least one" does not say) */
-    constness members = constness::constant;
+    constness members = constness::Constant;
     /* before C++20 the destructor must be trivial: a union with a variant
        member of a class with a non-trivial one has it deleted, and is
        not literal (clang's __is_literal, llvm-project issue 85550) */
@@ -256,8 +256,8 @@ constness semantic_analysis::literal_class(entity_index c) const
             literal = literal_type(m);
         if (!x.union_)
             members = both(members, literal);
-        else if (literal == constness::constant)
-            members = constness::constant;
+        else if (literal == constness::Constant)
+            members = constness::Constant;
         else if (literal == constness::Unknown &&
                  members == constness::NotConstant)
             members = constness::Unknown;

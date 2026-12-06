@@ -329,7 +329,7 @@ analysis_result semantic_analysis::user_defined_literal(token_index t,
                 type_table.array_of(element, static_cast<uint64_t>(length) + 1),
                 cv_none);
             str.category = ValueCategory::Lvalue;
-            str.evaluation = constness::constant;
+            str.evaluation = constness::Constant;
             str.node = expression_node(
                 SemanticNode::Kind::predefined_name, str, t, 0, 0,
                 static_cast<uint8_t>(PredefinedNameForm::RawLiteral));
@@ -481,7 +481,7 @@ analysis_result semantic_analysis::floating_literal_call(token_index t,
     argument.type = qualified_type::make(
         type_table.fundamental(FundamentalType::long_double), cv_none);
     argument.category = ValueCategory::Prvalue;
-    argument.evaluation = constness::constant;
+    argument.evaluation = constness::Constant;
     argument.beyond_integral_constant = true;
     memcpy(&argument.value, &d, sizeof d);
     argument.node = expression_node(SemanticNode::Kind::constant, argument, t);

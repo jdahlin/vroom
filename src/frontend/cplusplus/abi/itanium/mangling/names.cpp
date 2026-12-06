@@ -292,12 +292,12 @@ bool itanium_mangler::enable_if_term_of(const EnableIfTerm &term)
         return expr_primary_external(term.entity);
     case EnableIfTerm::Kind::PrefixOperator:
     case EnableIfTerm::Kind::BinaryOperator: {
-        ItaniumOperator o = ItaniumOperator::none;
+        ItaniumOperator o = ItaniumOperator::None;
         if (term.kind == EnableIfTerm::Kind::PrefixOperator)
             o = prefix_operator(operator_written(term.op, 1));
         else
             o = operator_written(term.op, 2);
-        if (o == ItaniumOperator::none)
+        if (o == ItaniumOperator::None)
             return refuse("an operator in an enable_if condition");
         enc.write(o);
         return true;
@@ -466,7 +466,7 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
         !in_unnamed_namespace(e) && !x.unnamed_type_linkage &&
         !x.operator_function && !anonymous_union_variable(e))
         enc.write(Terminal::L_internal_linkage);
-    if (x.special != entity::SpecialMember::none) {
+    if (x.special != entity::SpecialMember::None) {
         /* [impl.clang] an inherited default constructor is named as
            the class's own */
         entity_index inherited = x.details().inherited_constructor;
@@ -686,13 +686,13 @@ bool itanium_mangler::source_name(uint32_t identifier)
 bool itanium_mangler::operator_name(const entity &x)
 {
     switch (x.details().allocation) {
-    case AllocationFunction::new_:
+    case AllocationFunction::New:
         enc.write(ItaniumOperator::nw_new_);
         return true;
     case AllocationFunction::NewArray:
         enc.write(ItaniumOperator::na_new_array);
         return true;
-    case AllocationFunction::delete_:
+    case AllocationFunction::Delete:
         enc.write(ItaniumOperator::dl_delete_);
         return true;
     case AllocationFunction::DeleteArray:
@@ -710,9 +710,9 @@ bool itanium_mangler::operator_name(const entity &x)
     if (operands == 1)
         arity = 1;
     ItaniumOperator o = operator_written(x.details().implemented, arity);
-    for (unsigned other = 0; o == ItaniumOperator::none && other < 4; other++)
+    for (unsigned other = 0; o == ItaniumOperator::None && other < 4; other++)
         o = operator_written(x.details().implemented, other);
-    if (o == ItaniumOperator::none)
+    if (o == ItaniumOperator::None)
         return false;
     enc.write(o);
     return true;

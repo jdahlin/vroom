@@ -215,7 +215,7 @@ namespace
 {
 
 enum class CheckKind : uint8_t {
-    attribute,
+    Attribute,
     Builtin,
     CAttribute,
     ConstexprBuiltin,
@@ -336,7 +336,7 @@ int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
     if (target_without_musttail(b, "musttail", name, length) ||
         convention_not_had(b, name, length))
         return 0;
-    return answer(b, CheckKind::attribute, name, length);
+    return answer(b, CheckKind::Attribute, name, length);
 }
 
 /* builtins clang has and this front end does not, which libc++ tests

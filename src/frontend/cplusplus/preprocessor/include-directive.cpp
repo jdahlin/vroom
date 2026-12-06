@@ -141,8 +141,8 @@ bool Preprocessor::header_name_from_tokens(const PreprocessingToken &first,
     }
     *at = expanded[0].location;
     size_t used = 1;
-    if (expanded[0].kind == PreprocessingTokenKind::string_literal &&
-        expanded[0].prefix == EncodingPrefix::none && !expanded[0].raw)
+    if (expanded[0].kind == PreprocessingTokenKind::StringLiteral &&
+        expanded[0].prefix == EncodingPrefix::None && !expanded[0].raw)
         files.spelling(expanded[0], header.get());
     else if (is_operator(expanded[0], preprocessing_op_or_punc::LESS)) {
         common::buffer_append(header.get(), "<", 1);

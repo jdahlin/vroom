@@ -28,7 +28,7 @@ namespace
 enum class DiagnosticClass : uint8_t {
     Error,
     Warning,
-    EXTENSION,
+    Extension,
     ExtensionWarning,
     Note,
     Remark
@@ -148,7 +148,7 @@ DiagnosticSeverity DiagnosticOptions::severity(DiagnosticId id) const
 
     switch (d.mapping) {
     case DefaultMapping::Ignore:
-        s = DiagnosticSeverity::ignored;
+        s = DiagnosticSeverity::Ignored;
         break;
     case DefaultMapping::Warning:
         s = DiagnosticSeverity::Warning;
@@ -161,7 +161,7 @@ DiagnosticSeverity DiagnosticOptions::severity(DiagnosticId id) const
         break;
     default:
         if (d.kind == DiagnosticClass::Remark)
-            return DiagnosticSeverity::ignored;
+            return DiagnosticSeverity::Ignored;
         return DiagnosticSeverity::Note;
     }
     if (d.kind == DiagnosticClass::Error)
@@ -182,14 +182,14 @@ DiagnosticSeverity DiagnosticOptions::severity(DiagnosticId id) const
                     if (group_settings[i].error) {
                         /* -Werror=x also enables x; -Wno-error=x only demotes */
                         error = group_settings[i].error;
-                        if (error > 0 && s == DiagnosticSeverity::ignored)
+                        if (error > 0 && s == DiagnosticSeverity::Ignored)
                             s = DiagnosticSeverity::Warning;
                         continue;
                     }
                     explicit_setting = true;
                     if (!group_settings[i].enabled)
-                        s = DiagnosticSeverity::ignored;
-                    else if (s == DiagnosticSeverity::ignored)
+                        s = DiagnosticSeverity::Ignored;
+                    else if (s == DiagnosticSeverity::Ignored)
                         s = DiagnosticSeverity::Warning;
                 }
         outcome =
@@ -201,15 +201,15 @@ DiagnosticSeverity DiagnosticOptions::severity(DiagnosticId id) const
     if (error < 0 && s == DiagnosticSeverity::Error &&
         d.mapping == DefaultMapping::Error)
         s = DiagnosticSeverity::Warning;
-    if (!explicit_setting && (d.kind == DiagnosticClass::EXTENSION ||
+    if (!explicit_setting && (d.kind == DiagnosticClass::Extension ||
                               d.kind == DiagnosticClass::ExtensionWarning)) {
         if (pedantic_errors)
             s = DiagnosticSeverity::Error;
-        else if (pedantic && s == DiagnosticSeverity::ignored)
+        else if (pedantic && s == DiagnosticSeverity::Ignored)
             s = DiagnosticSeverity::Warning;
     }
     if (s == DiagnosticSeverity::Warning && no_warnings)
-        s = DiagnosticSeverity::ignored;
+        s = DiagnosticSeverity::Ignored;
     if (s == DiagnosticSeverity::Warning &&
         (error > 0 || (warnings_as_errors && error == 0)))
         s = DiagnosticSeverity::Error;
@@ -295,7 +295,7 @@ DiagnosticSeverity DiagnosticConsumer::severity_now(DiagnosticId id) const
                 severity = mappings[i].severity;
                 if (severity == DiagnosticSeverity::Warning &&
                     options.no_warnings)
-                    severity = DiagnosticSeverity::ignored;
+                    severity = DiagnosticSeverity::Ignored;
                 break;
             }
     severity_found_at[id] = mappings_version;
@@ -321,7 +321,7 @@ DiagnosticMessage &DiagnosticConsumer::issue_as(DiagnosticId id,
                                                 DiagnosticSeverity severity)
 {
     /* clang: after a fatal error no diagnostic is issued */
-    if (suppressed || severity == DiagnosticSeverity::ignored || fatal_count) {
+    if (suppressed || severity == DiagnosticSeverity::Ignored || fatal_count) {
         discarded = DiagnosticMessage{};
         return discarded;
     }

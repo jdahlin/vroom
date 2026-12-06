@@ -168,7 +168,7 @@ analysis_result semantic_analysis::member_noexcept_specifiers(entity_index c)
             continue;
         entity &f = entity_table[p.function];
         if (non_throwing)
-            f.exceptions.allows = ExceptionSpecification::Allowance::none;
+            f.exceptions.allows = ExceptionSpecification::Allowance::None;
         else
             f.exceptions.allows = ExceptionSpecification::Allowance::All;
         if (!non_throwing)
@@ -549,11 +549,11 @@ semantic_analysis::dynamic_exception_value(SyntaxRef n,
 {
     ExceptionSpecification value;
     value.written = true;
-    value.allows = ExceptionSpecification::Allowance::none;
+    value.allows = ExceptionSpecification::Allowance::None;
     for (auto c : n.elements())
         if (c.is(preprocessing_op_or_punc::ELLIPSIS))
             value.allows = ExceptionSpecification::Allowance::All;
-    if (value.allows == ExceptionSpecification::Allowance::none &&
+    if (value.allows == ExceptionSpecification::Allowance::None &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus17)
         value.unexpected_on_violation = true;
     if (value.allows == ExceptionSpecification::Allowance::All || types.empty())
@@ -609,7 +609,7 @@ semantic_analysis::resolved_exceptions(ExceptionSpecification exceptions,
     exceptions.allows = ExceptionSpecification::Allowance::All;
     if ((f.kind == type::Kind::Function && f.non_throwing) ||
         gnu_flags.has(GnuFlag::Nothrow))
-        exceptions.allows = ExceptionSpecification::Allowance::none;
+        exceptions.allows = ExceptionSpecification::Allowance::None;
     return exceptions;
 }
 

@@ -26,13 +26,13 @@ namespace cplusplus
 void Parser::declare_declarator(const DeclSpecifierFacts &specifiers,
                                 const DeclaratorFacts &facts)
 {
-    name_kind kind = name_kind::other;
+    name_kind kind = name_kind::Other;
     if (facts.first == Derivation::Function)
         kind = name_kind::Function;
     ScopeIndex region = 0;
     if (specifiers.typedef_) {
         kind = name_kind::TypeName;
-        if (facts.first == Derivation::none)
+        if (facts.first == Derivation::None)
             region = specifiers.type_region;
     }
     names.declare(facts.name, declared_kind(kind), region,
@@ -178,7 +178,7 @@ node_index Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         return noptr_declarator(form, facts);
     size_t mark = begin_node();
     token_index first = position;
-    Derivation kind = Derivation::none;
+    Derivation kind = Derivation::None;
     ptr_operator(&kind);
     if (failed())
         return 0;
@@ -203,7 +203,7 @@ node_index Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         if (failed())
             return 0;
     }
-    if (facts.first == Derivation::none)
+    if (facts.first == Derivation::None)
         facts.first = kind;
     syntax_kind node = syntax_kind::ptr_declarator;
     if (!facts.has_id)
@@ -320,8 +320,8 @@ node_index Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
             attribute_specifier_seq(true);
             if (failed())
                 return 0;
-            if (facts.first == Derivation::none)
-                facts.first = Derivation::array;
+            if (facts.first == Derivation::None)
+                facts.first = Derivation::Array;
         } else if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
                    (head || suffixes || form != DeclaratorForm::Concrete)) {
             if (form != DeclaratorForm::Concrete) {
@@ -379,7 +379,7 @@ node_index Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                     break;
                 }
             }
-            if (facts.first == Derivation::none)
+            if (facts.first == Derivation::None)
                 facts.first = Derivation::Function;
         } else {
             break;
@@ -452,7 +452,7 @@ bool Parser::parenthesis_could_be_initializer()
     /* the type-name's tokens: one for an identifier, more for a
        simple-template-id ([temp.names]/1), whose ( or { follows its > */
     unsigned length = 0;
-    if (classify_name(1, &length) == NameClass::type &&
+    if (classify_name(1, &length) == NameClass::Type &&
         !nested_name_specifier_follows(1))
         return at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 1 + length) ||
                at(preprocessing_op_or_punc::LEFT_BRACE, 1 + length);
@@ -543,7 +543,7 @@ node_index Parser::ptr_operator(Derivation *kind)
             return 0;
         if (!accept(preprocessing_op_or_punc::STAR))
             return expected("'*' after the nested-name-specifier", "dcl.mptr");
-        *kind = Derivation::member_pointer;
+        *kind = Derivation::MemberPointer;
     }
     attribute_specifier_seq(true);
     if (failed())

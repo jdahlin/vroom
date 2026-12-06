@@ -71,7 +71,7 @@ analysis_result semantic_analysis::literal(token_index t, ExpressionMeaning &m)
                 current_declaration,
                 "an integer or character literal that no type represents",
                 "lex.icon");
-        m.evaluation = constness::constant;
+        m.evaluation = constness::Constant;
         m.value = integer_wrap(b, k.type, v.value);
         m.zero_literal =
             k.literal == LiteralKind::IntegerLiteral && v.value == 0;
@@ -91,12 +91,12 @@ analysis_result semantic_analysis::literal(token_index t, ExpressionMeaning &m)
         if (k.type == FundamentalType::long_double) {
             /* kept as a double, when a double holds it */
             if (v.long_double_in_double) {
-                m.evaluation = constness::constant;
+                m.evaluation = constness::Constant;
                 m.value = v.long_double_bits;
             }
             return analysis_result::WellFormed;
         }
-        m.evaluation = constness::constant;
+        m.evaluation = constness::Constant;
         if (k.type == FundamentalType::float_) {
             m.value = floating_kept(std::bit_cast<float>(
                 static_cast<uint32_t>(v.floating_bits_low)));
@@ -112,7 +112,7 @@ analysis_result semantic_analysis::literal(token_index t, ExpressionMeaning &m)
            true.  Such literals are prvalues and have type bool." */
         m.type = qualified_type::make(
             type_table.fundamental(FundamentalType::bool_), cv_none);
-        m.evaluation = constness::constant;
+        m.evaluation = constness::Constant;
         m.value = integer_wrap(b, FundamentalType::bool_, v.value);
         return analysis_result::WellFormed;
     case LiteralKind::PointerLiteral:
@@ -120,10 +120,10 @@ analysis_result semantic_analysis::literal(token_index t, ExpressionMeaning &m)
            It is a prvalue of type std::nullptr_t." */
         m.type = qualified_type::make(
             type_table.fundamental(FundamentalType::std_nullptr_t), cv_none);
-        m.evaluation = constness::constant;
+        m.evaluation = constness::Constant;
         m.value = 0;
         return analysis_result::WellFormed;
-    case LiteralKind::string_literal: {
+    case LiteralKind::StringLiteral: {
         /* [lex.string]/5: "An ordinary string literal has type "array of n
            const char" where n is the size of the string", and so on for
            u8, u, U and L ([lex.string]/6-10); /12: the size counts the
@@ -235,7 +235,7 @@ bool semantic_analysis::string_literal_meaning(token_index t,
             static_cast<uint64_t>(tokens.files.value_of(k).string_length) + 1),
         cv_none);
     m.category = ValueCategory::Lvalue;
-    m.evaluation = constness::constant;
+    m.evaluation = constness::Constant;
     m.string_literal = t;
     return true;
 }
@@ -247,7 +247,7 @@ ExpressionMeaning semantic_analysis::integer_constant(FundamentalType type,
     ExpressionMeaning c;
     c.type = qualified_type::make(type_table.fundamental(type), cv_none);
     c.category = ValueCategory::Prvalue;
-    c.evaluation = constness::constant;
+    c.evaluation = constness::Constant;
     c.value = value;
     c.node = expression_node(SemanticNode::Kind::constant, c, at);
     return c;

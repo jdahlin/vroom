@@ -41,9 +41,9 @@ struct StandardAttribute {
    a variable, a non-static data member, a function, ..., an enumeration,
    an enumerator" */
 constexpr AttributeSubjects declared_entities =
-    AttributeSubject::class_ | AttributeSubject::variable |
+    AttributeSubject::Class | AttributeSubject::Variable |
     AttributeSubject::DataMember | AttributeSubject::Function |
-    AttributeSubject::Enumeration | AttributeSubject::other;
+    AttributeSubject::Enumeration | AttributeSubject::Other;
 
 /*
  * "It shall appear at most once in each attribute-list", which each of
@@ -54,7 +54,7 @@ constexpr StandardAttribute standard_attributes[] = {
     {.token = "carries_dependency",
      .arguments = StandardArguments::None,
      .subclause = "dcl.attr.depend",
-     .subjects = AttributeSubject::Function | AttributeSubject::other},
+     .subjects = AttributeSubject::Function | AttributeSubject::Other},
     {.token = "deprecated",
      .arguments = StandardArguments::StringLiteral,
      .subclause = "dcl.attr.deprecated",
@@ -62,15 +62,15 @@ constexpr StandardAttribute standard_attributes[] = {
     {.token = "fallthrough",
      .arguments = StandardArguments::None,
      .subclause = "dcl.attr.fallthrough",
-     .subjects = AttributeSubject::statement},
+     .subjects = AttributeSubject::Statement},
     {.token = "likely",
      .arguments = StandardArguments::None,
      .subclause = "dcl.attr.likelihood",
-     .subjects = AttributeSubject::statement | AttributeSubject::other},
+     .subjects = AttributeSubject::Statement | AttributeSubject::Other},
     {.token = "unlikely",
      .arguments = StandardArguments::None,
      .subclause = "dcl.attr.likelihood",
-     .subjects = AttributeSubject::statement | AttributeSubject::other},
+     .subjects = AttributeSubject::Statement | AttributeSubject::Other},
     {.token = "maybe_unused",
      .arguments = StandardArguments::None,
      .subclause = "dcl.attr.unused",
@@ -78,7 +78,7 @@ constexpr StandardAttribute standard_attributes[] = {
     {.token = "nodiscard",
      .arguments = StandardArguments::StringLiteral,
      .subclause = "dcl.attr.nodiscard",
-     .subjects = AttributeSubject::Function | AttributeSubject::class_ |
+     .subjects = AttributeSubject::Function | AttributeSubject::Class |
                  AttributeSubject::Enumeration},
     {.token = "noreturn",
      .arguments = StandardArguments::None,

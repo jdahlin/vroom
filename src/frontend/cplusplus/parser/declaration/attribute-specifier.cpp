@@ -119,7 +119,7 @@ bool Parser::at_ignored_attribute_specifier()
 /* the same for __attribute__ ( ( ... ) ): parser_ignores' names only */
 bool Parser::at_ignored_gnu_attribute_specifier()
 {
-    if (extension_keyword_of(peek(0)) != ExtensionKeyword::attribute ||
+    if (extension_keyword_of(peek(0)) != ExtensionKeyword::Attribute ||
         !at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 1) ||
         !at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 2))
         return false;
@@ -169,14 +169,14 @@ unsigned Parser::attribute_specifier_seq_end(unsigned ahead)
         unsigned i = ahead;
         if (at(standard_keyword::alignas_, i) || at_gnu_attribute(i))
             i++;
-        if (closing_bracket(peek(i)) == preprocessing_op_or_punc::count)
+        if (closing_bracket(peek(i)) == preprocessing_op_or_punc::Count)
             return ahead;
         unsigned depth = 0;
         for (;; i++) {
             const Token &t = peek(i);
             if (t.kind == TokenKind::EndOfFile)
                 return ahead;
-            if (closing_bracket(t) != preprocessing_op_or_punc::count)
+            if (closing_bracket(t) != preprocessing_op_or_punc::Count)
                 depth++;
             else if (is_closing_bracket(t) && !--depth)
                 break;
@@ -466,7 +466,7 @@ node_index Parser::attribute(bool using_prefix, AttributeFacts &facts)
         return violates("no attribute-argument-clause for this attribute",
                         standard->subclause, clause);
     if (standard && standard->arguments == StandardArguments::StringLiteral &&
-        !(tokens[arguments].literal == LiteralKind::string_literal &&
+        !(tokens[arguments].literal == LiteralKind::StringLiteral &&
           is_operator(tokens[arguments + 1],
                       preprocessing_op_or_punc::RIGHT_PARENTHESIS)))
         return violates("an attribute-argument-clause of the form ( "
@@ -500,7 +500,7 @@ node_index Parser::balanced_token_seq(preprocessing_op_or_punc closing)
         if (at_end())
             return expected(closing_spelling(closing), "dcl.attr.grammar");
         preprocessing_op_or_punc inner = closing_bracket(t);
-        if (inner != preprocessing_op_or_punc::count) {
+        if (inner != preprocessing_op_or_punc::Count) {
             size_t group_mark = begin_node();
             token_index group_first = position;
             add_token();

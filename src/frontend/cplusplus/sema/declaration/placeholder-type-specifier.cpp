@@ -310,7 +310,7 @@ analysis_result semantic_analysis::placeholder_declaration(
          /* (an allocation function's return type is checked by
             allocation_function_declaration) */
          (m.operator_function && !in_member_template_declarator &&
-          m.allocation != AllocationFunction::none) ||
+          m.allocation != AllocationFunction::None) ||
          /* (an explicit specialization's name, [temp.expl.spec]) */
          (m.template_id && !specialization_declarator) || m.destructor))
         return ill_formed(declaration,
@@ -570,7 +570,7 @@ bool semantic_analysis::initializer_form(SyntaxElement init,
             !parts.clause[1].is(preprocessing_op_or_punc::RIGHT_BRACE))
             only = parts.clause[1];
         break;
-    case InitializerParts::SyntaxForm::none:
+    case InitializerParts::SyntaxForm::None:
         break;
     }
     if (!only ||

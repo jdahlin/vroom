@@ -22,7 +22,7 @@ node_index Parser::compound_statement()
     size_t mark = begin_node();
     token_index first = position;
     add_token(); /* { */
-    DeclarativeRegion block(names, ScopeKind::block);
+    DeclarativeRegion block(names, ScopeKind::Block);
     size_t sequence_mark = begin_node();
     token_index sequence_first = position;
     unsigned count = 0;

@@ -869,7 +869,7 @@ void semantic_analysis::collect_written_casts(SyntaxElement x,
             /* (a keyword or a name: a class's, which the mangler cannot
                look up where the signature is written) */
             if (inner.is_token() && !inner.is_identifier() &&
-                inner.keyword() == standard_keyword::none)
+                inner.keyword() == standard_keyword::None)
                 continue;
             size_t unsupported_before = unsupported.size();
             qualified_type t;

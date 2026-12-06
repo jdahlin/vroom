@@ -93,7 +93,7 @@ node_index Parser::operator_unqualified_id()
     token_index first = position;
     add_token(); /* operator */
     const Token &t = peek();
-    if (t.literal == LiteralKind::string_literal ||
+    if (t.literal == LiteralKind::StringLiteral ||
         (t.literal == LiteralKind::UserDefinedLiteral &&
          t.preprocessing_kind ==
              PreprocessingTokenKind::UserDefinedStringLiteral)) {

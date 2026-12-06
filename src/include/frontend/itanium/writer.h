@@ -31,7 +31,7 @@ enum class OperatorName : uint8_t {
 #define ITANIUM_OPERATOR(name, code, arity, token) name,
 #include "operators.inc"
 #undef ITANIUM_OPERATOR
-    none
+    None
 };
 
 /* the builtin types of builtin-types.inc, by the C++ front end's
@@ -40,7 +40,7 @@ enum class Builtin : uint8_t {
 #define ITANIUM_BUILTIN_TYPE(type, code) type,
 #include "builtin-types.inc"
 #undef ITANIUM_BUILTIN_TYPE
-    none
+    None
 };
 
 inline const char *code(Terminal t)

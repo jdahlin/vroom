@@ -36,7 +36,7 @@ analysis_result semantic_analysis::allocation_template_form(
        too, as is a dependent return type) and two or more parameters;
        /3 (deallocation) the same with void* first.  What is not
        exactly that is not judged here. */
-    bool allocation = m.allocation == AllocationFunction::new_ ||
+    bool allocation = m.allocation == AllocationFunction::New ||
                       m.allocation == AllocationFunction::NewArray;
     const struct type &fn = type_table[type.unqualified()];
     CheckedSpan<const qualified_type> ps =
@@ -194,7 +194,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
         return not_supported_because(n, "temp.mem",
                                      "a declarator that is "
                                      "no function");
-    if (m.allocation != AllocationFunction::none) {
+    if (m.allocation != AllocationFunction::None) {
         VTRY(form, allocation_template_form(n, m, type, "temp.mem"));
         /* its body is instantiated at a new-expression's use, and an error
            in it rejects neither the class that holds the template nor the
@@ -243,7 +243,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
         prior = entity_table.find(c, name);
     if (prior && entity_table[prior].enclosing == c &&
         entity_table[prior].kind == entity::Kind::Function &&
-        entity_table[prior].special == entity::SpecialMember::none) {
+        entity_table[prior].special == entity::SpecialMember::None) {
         entity_index head2 = prior;
         prior = entity_table[head2].details().member_templates;
         if (!prior) {
@@ -257,7 +257,7 @@ semantic_analysis::member_function_template(entity_index c, SyntaxRef n,
            member function templates join the overload set without mutating
            the base's bindings */
         if (entity_table[prior].kind == entity::Kind::Function &&
-            entity_table[prior].special == entity::SpecialMember::none) {
+            entity_table[prior].special == entity::SpecialMember::None) {
             entity copy = entity_table[prior];
             entity_table.set(copy, &EntityDetails::next_overload, 0);
             entity_table.set(copy, &EntityDetails::using_shadow_of, prior);
@@ -760,7 +760,7 @@ analysis_result semantic_analysis::member_template_call(
         /* [temp.deduct]/8: no specialization was formed; in an immediate
            context this is a substitution failure. */
         if (substituting)
-            return analysis_result::ill_formed;
+            return analysis_result::IllFormed;
         /* [over.match]/3: a deduction failed by an argument that does not
            convert to its non-dependent parameter, no other candidate */
         if (deduction_argument_failures != argument_failures &&
@@ -878,7 +878,7 @@ analysis_result semantic_analysis::static_member_call(
     ExpressionMeaning callee;
     callee.type = x.type;
     callee.category = ValueCategory::Lvalue;
-    callee.evaluation = constness::constant;
+    callee.evaluation = constness::Constant;
     callee.entity = f;
     callee.node =
         expression_node(SemanticNode::Kind::entity, callee, at, f.index());
@@ -896,7 +896,7 @@ bool semantic_analysis::has_this_object()
     if (LambdaContext *l = current_lambda()) {
         if (!l->enclosing_this.unqualified())
             return false;
-        if (l->default_capture != CaptureDefault::none)
+        if (l->default_capture != CaptureDefault::None)
             return true;
         for (size_t i = l->first_capture; i < lambda_captures.size(); i++)
             if (!lambda_captures[i].variable &&
@@ -939,7 +939,7 @@ semantic_analysis::bound_member_call(SyntaxRef n, entity_index f,
            access to the member through it was checked above (a public
            using-declaration of a private base's member template,
            googletest's FlatTuple::Get) */
-        Access using_access = Access::public_;
+        Access using_access = Access::Public;
         bool by_using =
             entity_table.bound_by_using_access(named_in, x.name, using_access);
         /* the using-declaration may be in a class between the object's and
@@ -955,7 +955,7 @@ semantic_analysis::bound_member_call(SyntaxRef n, entity_index f,
                     pending_classes[k], x.name, using_access);
             for (uint32_t i = 0; i < w.details().base_count && !by_using; i++) {
                 entity_index b = class_bases[w.details().first_base + i];
-                if (entity_table[b].access == Access::public_)
+                if (entity_table[b].access == Access::Public)
                     pending_classes.append(
                         type_table[entity_table[b].type.unqualified()].entity);
             }
@@ -972,7 +972,7 @@ semantic_analysis::bound_member_call(SyntaxRef n, entity_index f,
     ExpressionMeaning callee;
     callee.type = x.type;
     callee.category = ValueCategory::Lvalue;
-    callee.evaluation = constness::constant;
+    callee.evaluation = constness::Constant;
     callee.entity = f;
     ExpressionMeaning address;
     address.type = qualified_type::make(type_table.pointer_to(e.type), cv_none);

@@ -104,7 +104,7 @@ preprocessing_op_or_punc operator_of(const Preprocessor &p,
         return preprocessing_op_or_punc_primary(t.op_or_punc);
     if (alternative_token(p, t, &op))
         return op;
-    return preprocessing_op_or_punc::count;
+    return preprocessing_op_or_punc::Count;
 }
 
 /*
@@ -343,7 +343,7 @@ static bool evaluate_value(Preprocessor &p, Preprocessor::ExpressionReader &r,
             r.advance();
             return true;
         }
-        if (operator_of(p, t) != Op::count)
+        if (operator_of(p, t) != Op::Count)
             break;
         /* [cpp.cond]/11: "all remaining identifiers and keywords, except
            for true and false, are replaced with the pp-number 0" */
@@ -400,7 +400,7 @@ static bool evaluate_value(Preprocessor &p, Preprocessor::ExpressionReader &r,
         v.is_unsigned = !is_signed;
         /* clang: an ordinary literal, a multicharacter one too, is as
            signed as plain char */
-        if (t.prefix == EncodingPrefix::none)
+        if (t.prefix == EncodingPrefix::None)
             v.is_unsigned = !p.behavior.plain_char_is_signed;
         r.advance();
         return true;
@@ -888,7 +888,7 @@ static void diagnose_elifdef_edition(Preprocessor &p,
 static bool condition_holds(Preprocessor &p, const PreprocessingToken &name,
                             DirectiveKind kind)
 {
-    if (kind == DirectiveKind::if_ || kind == DirectiveKind::Elif)
+    if (kind == DirectiveKind::If || kind == DirectiveKind::Elif)
         return p.evaluate_condition(name.location);
     bool negated =
         kind == DirectiveKind::Ifndef || kind == DirectiveKind::Elifndef;
@@ -924,7 +924,7 @@ void Preprocessor::directive_elif_else(const PreprocessingToken &name,
                                        DirectiveKind kind)
 {
     int which = elif_select(kind);
-    bool is_else = kind == DirectiveKind::else_;
+    bool is_else = kind == DirectiveKind::Else;
     if (kind == DirectiveKind::Elifdef || kind == DirectiveKind::Elifndef)
         diagnose_elifdef_edition(*this, name, kind);
     if (conditionals.size() <= inclusions.back().conditional_depth) {
@@ -946,7 +946,7 @@ void Preprocessor::directive_elif_else(const PreprocessingToken &name,
             id = DiagnosticId::pp_err_else_after_else;
         diagnostics.issue(id, name.location) << which;
     }
-    if (kind == DirectiveKind::else_) {
+    if (kind == DirectiveKind::Else) {
         c.else_seen = true;
         expect_end_of_directive("else");
     } else
@@ -1013,7 +1013,7 @@ void Preprocessor::skip_group()
         conditional &c = conditionals[conditionals.size() - 1];
         int which = elif_select(kind);
         switch (kind) {
-        case DirectiveKind::if_:
+        case DirectiveKind::If:
         case DirectiveKind::Ifdef:
         case DirectiveKind::Ifndef:
             depth++;
@@ -1026,7 +1026,7 @@ void Preprocessor::skip_group()
             conditionals.resize(conditionals.size() - 1);
             expect_end_of_directive("endif");
             return;
-        case DirectiveKind::else_:
+        case DirectiveKind::Else:
             if (depth)
                 break;
             if (c.else_seen)
@@ -1112,7 +1112,7 @@ void Preprocessor::suggest_conditional_directive(const PreprocessingToken &name)
     if (first >= 'a' && first <= 'z' && first != 'i' && first != 'e')
         return;
     if (diagnostics.severity_now(DiagnosticId::warn_pp_invalid_directive) ==
-        DiagnosticSeverity::ignored)
+        DiagnosticSeverity::Ignored)
         return;
     static constexpr auto candidates =
         std::to_array<const char *>({"if", "ifdef", "ifndef", "elif", "else",

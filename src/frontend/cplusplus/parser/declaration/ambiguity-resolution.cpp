@@ -22,7 +22,7 @@ namespace cplusplus
 bool Parser::cast_expression_follows()
 {
     const Token &t = peek();
-    if (t.kind == TokenKind::Identifier || t.literal != LiteralKind::none)
+    if (t.kind == TokenKind::Identifier || t.literal != LiteralKind::None)
         return true;
     if (t.kind == TokenKind::keyword) {
         switch (keyword_of(t)) {

@@ -229,7 +229,7 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
     ExpressionMeaning callee;
     callee.type = function_type;
     callee.category = ValueCategory::Lvalue;
-    callee.evaluation = constness::constant;
+    callee.evaluation = constness::Constant;
     callee.entity = call;
     uint32_t callee_node =
         expression_node(SemanticNode::Kind::entity, callee, at, call.index());
@@ -263,7 +263,7 @@ semantic_analysis::closure_conversion(entity_index c, entity_index call,
     ExpressionMeaning named;
     named.type = function_type;
     named.category = ValueCategory::Lvalue;
-    named.evaluation = constness::constant;
+    named.evaluation = constness::Constant;
     named.entity = invoke;
     named.node =
         expression_node(SemanticNode::Kind::entity, named, at, invoke.index());
@@ -397,7 +397,7 @@ analysis_result semantic_analysis::generic_closure_conversion(
     ExpressionMeaning callee;
     callee.type = entity_table[conversion].type;
     callee.category = ValueCategory::Lvalue;
-    callee.evaluation = constness::constant;
+    callee.evaluation = constness::Constant;
     callee.entity = conversion;
     uint32_t callee_node = expression_node(SemanticNode::Kind::entity, callee,
                                            tok, conversion.index());

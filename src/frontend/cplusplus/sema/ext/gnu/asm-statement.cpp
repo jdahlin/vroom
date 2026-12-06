@@ -184,7 +184,7 @@ analysis_result semantic_analysis::gnu_asm_statement(GnuAsmStatement n,
             if (r != analysis_result::WellFormed) {
                 /* the operands after it are analysed: their errors too */
                 if (result == analysis_result::WellFormed ||
-                    r == analysis_result::ill_formed)
+                    r == analysis_result::IllFormed)
                     result = r;
                 continue;
             }

@@ -31,7 +31,7 @@ bool CLowering::tables_elsewhere(entity_index k) const
          e = analysis.entity_table[e].enclosing) {
         EntityDetails::InstantiationKind kind =
             analysis.entity_table[e].details().explicitly_instantiated;
-        if (kind != EntityDetails::InstantiationKind::none)
+        if (kind != EntityDetails::InstantiationKind::None)
             return kind == EntityDetails::InstantiationKind::Declaration;
     }
     return false;

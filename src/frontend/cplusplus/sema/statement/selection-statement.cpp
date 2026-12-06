@@ -176,11 +176,11 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
         /* [dcl.type.auto.deduct]/2: only a non-discarded return statement
            deduces; which substatement is discarded is not known when the
            condition is not analysed (or not constant yet): neither is */
-        if (result == analysis_result::unsupported && function_state.deducing) {
+        if (result == analysis_result::Unsupported && function_state.deducing) {
             current_scope = outer;
             built = statement_node(SemanticNode::Kind::if_statement, at, m.node,
                                    0, 0, init);
-            return worse(result, analysis_result::unsupported);
+            return worse(result, analysis_result::Unsupported);
         }
         bool taken = constant && value.value != 0;
         /* (no call of the conversion at run time: the declaration, then the
@@ -190,7 +190,7 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
             const uint32_t folded = expression_node(
                 SemanticNode::Kind::constant, value, semantics[m.node].at);
             semantics[folded].value = value.value;
-            semantics[folded].evaluation = constness::constant;
+            semantics[folded].evaluation = constness::Constant;
             semantics[m.node].b = folded;
         }
         /* "During the instantiation of an enclosing templated entity, if
@@ -220,7 +220,7 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
            is instantiated, so that a discarded one's errors are not
            reported in place of the refusal, LLVM's
            if constexpr (HasCachedHash<NodeTy>::value) N->recalculateHash()) */
-        if (!known && templated && result == analysis_result::unsupported) {
+        if (!known && templated && result == analysis_result::Unsupported) {
             current_scope = outer;
             built = statement_node(SemanticNode::Kind::if_statement, at, m.node,
                                    0, 0, init);
@@ -253,7 +253,7 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
         if (c == analysis_result::WellFormed &&
             result == analysis_result::WellFormed &&
             !parts.condition.is(syntax_kind::condition) &&
-            evaluate_value(m.node, v, false) == constness::constant &&
+            evaluate_value(m.node, v, false) == constness::Constant &&
             v.kind == ConstantValue::Kind::Integer) {
             semantics[built].op = 1;
             semantics[built].value = v.integer != 0;
@@ -288,7 +288,7 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
         if (parts.condition.is(syntax_kind::condition))
             condition_value = semantics[m.node].b;
         ConstantValue v;
-        if (evaluate_value(condition_value, v, false) == constness::constant &&
+        if (evaluate_value(condition_value, v, false) == constness::Constant &&
             v.kind == ConstantValue::Kind::Integer) {
             ExpressionMeaning value = m;
             value.node = condition_value;
@@ -297,7 +297,7 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
             const uint32_t folded = expression_node(
                 SemanticNode::Kind::constant, value, semantics[m.node].at);
             semantics[folded].value = value.value;
-            semantics[folded].evaluation = constness::constant;
+            semantics[folded].evaluation = constness::Constant;
             semantics[built].c = folded;
         }
     }

@@ -59,7 +59,7 @@ node_index Parser::conversion_type_id()
         if (at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND) &&
             !tokens.files.behavior.has(LanguageFeature::rvalue_references))
             break;
-        Derivation kind = Derivation::none;
+        Derivation kind = Derivation::None;
         ptr_operator(&kind);
         if (failed())
             return 0;

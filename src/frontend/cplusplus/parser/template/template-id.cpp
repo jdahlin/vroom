@@ -84,10 +84,10 @@ name_kind Parser::declared_kind(name_kind plain)
        component of the declarator-id shall not be a template-id." */
     switch (plain) {
     case name_kind::TypeName:
-        return name_kind::template_name;
+        return name_kind::TemplateName;
     case name_kind::Function:
         return name_kind::FunctionTemplate;
-    case name_kind::other:
+    case name_kind::Other:
         return name_kind::VariableTemplate;
     default:
         return plain;
@@ -120,7 +120,7 @@ bool Parser::less_than_operator(unsigned i)
          at(standard_keyword::template_, i - 2)))
         return false;
     uint32_t name = tokens.identifier(position + i - 1);
-    return names.lookup_unqualified(name) == name_kind::other &&
+    return names.lookup_unqualified(name) == name_kind::Other &&
            !names.declared_as_member_template(name) &&
            !names.declared_as_member_variable_template(name);
 }

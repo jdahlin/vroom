@@ -185,7 +185,7 @@ node_index Parser::function_body(const DeclaratorFacts &declarator, bool member)
             (b.has(LanguageFeature::deleted_function_message) ||
              b.has(Extension::clang_deleted_function_message))) {
             add_token();
-            if (peek().literal != LiteralKind::string_literal)
+            if (peek().literal != LiteralKind::StringLiteral)
                 return expected("a string-literal", "dcl.fct.def.delete");
             add_token();
             if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))

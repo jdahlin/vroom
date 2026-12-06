@@ -52,7 +52,7 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
 {
     SyntaxRef n = cast.node;
     standard_keyword keyword = cast.keyword().keyword();
-    CastKinds kinds = CastKind::static_;
+    CastKinds kinds = CastKind::Static;
     if (keyword == standard_keyword::dynamic_cast_) {
         placeholder_forbidden = "in a cast";
         VTRY_VALUE(to, type_id(cast.type_id()));
@@ -105,7 +105,7 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
                     "a dynamic_cast involving an incomplete class");
             bool ambiguous = false;
             if (src == dst || base_step(src, dst, ambiguous))
-                return explicit_conversion(n, to, m, CastKind::static_);
+                return explicit_conversion(n, to, m, CastKind::Static);
         }
         if (!polymorphic_class(src))
             return ill_formed(
@@ -114,11 +114,11 @@ analysis_result semantic_analysis::named_cast(PostfixOperationNamedCast cast,
         m.type = to;
         m.category = ValueCategory::Prvalue;
         m.evaluation = constness::NotConstant;
-        converted(m, ConversionKind::dynamic_cast_);
+        converted(m, ConversionKind::DynamicCast);
         return analysis_result::WellFormed;
     }
     if (keyword == standard_keyword::const_cast_)
-        kinds = CastKind::const_;
+        kinds = CastKind::Const;
     else if (keyword == standard_keyword::reinterpret_cast_)
         kinds = CastKind::Reinterpret;
     else if (keyword != standard_keyword::static_cast_)
@@ -177,7 +177,7 @@ semantic_analysis::dynamic_cast_to_reference(SyntaxRef n, qualified_type to,
             "a dynamic_cast involving an incomplete class");
     bool ambiguous = false;
     if (src == dst || base_step(src, dst, ambiguous))
-        return explicit_conversion(n, to, m, CastKind::static_);
+        return explicit_conversion(n, to, m, CastKind::Static);
     if (!polymorphic_class(src))
         return ill_formed(
             n, "the operand of a runtime dynamic_cast shall be polymorphic",
@@ -282,7 +282,7 @@ semantic_analysis::type_identification(PostfixOperationTypeidOperation syntax,
     m.type = entity_table[object].type;
     m.category = ValueCategory::Lvalue;
     m.entity = object;
-    m.evaluation = constness::constant;
+    m.evaluation = constness::Constant;
     m.node = expression_node(SemanticNode::Kind::entity, m, n.first_token(),
                              object.index());
     return analysis_result::WellFormed;
@@ -674,7 +674,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             m = ExpressionMeaning();
             m.type =
                 qualified_type::make(record.operand.unqualified(), cv_none);
-            m.evaluation = constness::constant;
+            m.evaluation = constness::Constant;
             m.value = 0;
             m.node = expression_node(SemanticNode::Kind::constant, m,
                                      n.first_token());
@@ -690,7 +690,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                constant of type void, which has no value */
             m = ExpressionMeaning();
             m.type = to;
-            m.evaluation = constness::constant;
+            m.evaluation = constness::Constant;
             m.value = 0;
             m.node = expression_node(SemanticNode::Kind::constant, m,
                                      n.first_token());
@@ -704,7 +704,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                     if (expanded.empty()) {
                         m = ExpressionMeaning();
                         m.type = to;
-                        m.evaluation = constness::constant;
+                        m.evaluation = constness::Constant;
                         m.value = 0;
                         m.node = expression_node(SemanticNode::Kind::constant,
                                                  m, n.first_token());
@@ -749,7 +749,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                a constant like T()'s (a zero node initializes an object, and
                is no operand) */
             if (m.node && semantics[m.node].kind == SemanticNode::Kind::zero &&
-                m.evaluation == constness::constant &&
+                m.evaluation == constness::Constant &&
                 (record.kind == type::Kind::Fundamental ||
                  record.kind == type::Kind::Enumeration ||
                  record.kind == type::Kind::Pointer))
@@ -889,7 +889,7 @@ analysis_result semantic_analysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         if (array_xvalue)
             m.category = ValueCategory::Xvalue;
         m.evaluation = evaluation;
-        if (m.evaluation == constness::constant)
+        if (m.evaluation == constness::Constant)
             m.evaluation = constness::Unknown;
         m.node = expression_node(SemanticNode::Kind::subscript, m,
                                  n.first_token(), base->node, index->node);
@@ -1520,7 +1520,7 @@ analysis_result semantic_analysis::deduced_class(SyntaxRef n, template_ref ct,
             current_scope = param_scope;
             defining_class = 0;
             function_cv = cv_none;
-            function_ref = RefQualifier::none;
+            function_ref = RefQualifier::None;
             function_parameters.clear();
             qualified_type ctor_type = qualified_type::make(
                 type_table.fundamental(FundamentalType::void_), cv_none);
@@ -2398,7 +2398,7 @@ analysis_result semantic_analysis::explicit_object_call(
     ExpressionMeaning named_callee;
     named_callee.type = entity_table[set[0]].type;
     named_callee.category = ValueCategory::Lvalue;
-    named_callee.evaluation = constness::constant;
+    named_callee.evaluation = constness::Constant;
     named_callee.entity = set[0];
     named_callee.node =
         expression_node(SemanticNode::Kind::entity, named_callee,
@@ -2998,7 +2998,7 @@ analysis_result semantic_analysis::template_candidates(
                 failed = true;
         }
         substituting--;
-        if (r == analysis_result::ill_formed && undo_substitution(mark))
+        if (r == analysis_result::IllFormed && undo_substitution(mark))
             continue;
         if (r != analysis_result::WellFormed)
             return r;
@@ -3370,7 +3370,7 @@ analysis_result semantic_analysis::template_call(
             /* [temp.deduct]/8: no viable candidate in an immediate context
                is a substitution failure */
             if (substituting)
-                return analysis_result::ill_formed;
+                return analysis_result::IllFormed;
             /* (deduction failed for each: no viable function, which
                [impl.clang] clang reports with each template's reason) */
             return not_supported_because(
@@ -3476,7 +3476,7 @@ analysis_result semantic_analysis::template_call(
                               "deduction fails for the only candidate",
                               "temp.over");
         if (failed)
-            return analysis_result::ill_formed;
+            return analysis_result::IllFormed;
         VTRY_SET(r,
                  instantiate(n, function_templates[function_template].entity,
                              &deduced[0], static_cast<uint32_t>(deduced.size()),
@@ -3548,7 +3548,7 @@ semantic_analysis::call_function(SyntaxRef n, token_index at, entity_index f,
     ExpressionMeaning callee;
     callee.type = x.type;
     callee.category = ValueCategory::Lvalue;
-    callee.evaluation = constness::constant;
+    callee.evaluation = constness::Constant;
     callee.entity = f;
     callee.node =
         expression_node(SemanticNode::Kind::entity, callee, at, f.index());
@@ -3810,7 +3810,7 @@ semantic_analysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         ExpressionMeaning named;
         named.type = function_type;
         named.category = ValueCategory::Lvalue;
-        named.evaluation = constness::constant;
+        named.evaluation = constness::Constant;
         named.entity = member;
         callee = expression_node(SemanticNode::Kind::entity, named,
                                  n.first_token(), member.index());
@@ -3951,7 +3951,7 @@ analysis_result semantic_analysis::immediate_invocation(SyntaxRef n,
             evaluate_variable(m.type, m.node, semantics[m.node].at, data);
         /* (not constant by itself may be so in the full-expression that
            reads it, *f().p of an allocation: not decided here) */
-        if (c != constness::constant)
+        if (c != constness::Constant)
             return not_supported_because(
                 n, "expr.const",
                 "an immediate call of class type that is not evaluated");
@@ -3973,9 +3973,9 @@ analysis_result semantic_analysis::immediate_invocation(SyntaxRef n,
             evaluator_stop_detail();
             return refused;
         }
-        constant = c == constness::constant;
+        constant = c == constness::Constant;
         if (constant) {
-            semantics[m.node].evaluation = constness::constant;
+            semantics[m.node].evaluation = constness::Constant;
             return analysis_result::WellFormed;
         }
     } else {

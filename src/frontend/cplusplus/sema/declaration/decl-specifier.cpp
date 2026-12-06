@@ -529,7 +529,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
             continue;
         }
         if (syntax_parser.extension_keyword_of(tok) ==
-            ExtensionKeyword::float128) {
+            ExtensionKeyword::Float128) {
             /* [ext:gnu_float128] */
             if (!k.first)
                 k.first = t;
@@ -537,21 +537,21 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
             continue;
         }
         if (syntax_parser.extension_keyword_of(tok) ==
-                ExtensionKeyword::float16 ||
+                ExtensionKeyword::Float16 ||
             syntax_parser.extension_keyword_of(tok) ==
-                ExtensionKeyword::bfloat16) {
+                ExtensionKeyword::Bfloat16) {
             /* [ext:clang_float16] */
             if (!k.first)
                 k.first = t;
             if (syntax_parser.extension_keyword_of(tok) ==
-                ExtensionKeyword::float16)
+                ExtensionKeyword::Float16)
                 k.float16++;
             else
                 k.bfloat16++;
             continue;
         }
         if (syntax_parser.extension_keyword_of(tok) ==
-            ExtensionKeyword::int128) {
+            ExtensionKeyword::Int128) {
             /* [ext:gnu_int128] */
             if (!k.first)
                 k.first = t;
@@ -1142,7 +1142,7 @@ semantic_analysis::named_member_type(SyntaxRef n, token_index t, entity_index e,
             n, citation, "a qualified name that finds no analysed type");
     /* [namespace.udecl]/19: named in the class whose using-declaration
        introduced it, with that declaration's access */
-    Access introduced = Access::public_;
+    Access introduced = Access::Public;
     entity_index through = 0;
     if (naming && entity_table.bound_by_using_access(
                       naming, entity_table[e].name, introduced))
@@ -1186,7 +1186,7 @@ semantic_analysis::base_member_type_access(token_index t, entity_index e,
     if (entity_table[e].kind == entity::Kind::ClassType &&
         (e == naming || base_step(naming, e, ambiguous))) {
         declared = e;
-        access = Access::public_;
+        access = Access::Public;
     }
     if (declared == naming ||
         entity_table[declared].kind != entity::Kind::ClassType ||

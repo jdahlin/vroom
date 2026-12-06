@@ -127,7 +127,7 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
         if (!b)
             return false;
         ItaniumOperator o = operator_written(b.op, 2);
-        if (o == ItaniumOperator::none)
+        if (o == ItaniumOperator::None)
             return false;
         enc.write(o);
         return expression_of_constraint(t, b.left) &&
@@ -183,7 +183,7 @@ bool itanium_mangler::expression_of_constraint(entity_index t, SyntaxElement c)
             return false;
         }
         ItaniumOperator o = operator_written(op, 2);
-        if (o == ItaniumOperator::none)
+        if (o == ItaniumOperator::None)
             return false;
         enc.write(o);
         return expression_of_constraint(t, pattern);

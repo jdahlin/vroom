@@ -1243,7 +1243,7 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
     InstantiationContext context;
     enter_instantiation(context, scope, o.declaration);
     template_member_scope = scope;
-    declaration_access = Access::public_;
+    declaration_access = Access::Public;
     instantiating = 0;
     class_instantiating = 0;
     /* [class.access]/6: the whole definition, its return type and
@@ -1309,14 +1309,14 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
             if (me && entity_table[me].kind == entity::Kind::Enumeration &&
                 entity_table[me].defined)
                 return r;
-            r = analysis_result::unsupported;
+            r = analysis_result::Unsupported;
         } else if (out_of_class_class_member(only, class_name)) {
             entity_index mc = entity_table.find(x.specialization,
                                                 tokens.identifier(class_name));
             if (mc && entity_table[mc].kind == entity::Kind::ClassType &&
                 entity_table[mc].defined)
                 return r;
-            r = analysis_result::unsupported;
+            r = analysis_result::Unsupported;
         } else {
             /* [temp.static]/1: the specialization's static data member */
             token_index name = 0;
@@ -1342,7 +1342,7 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
                 (declared_by(v, o.definition) || declared_by(v, o.declaration)))
                 defined = v;
             if (!defined)
-                r = analysis_result::unsupported;
+                r = analysis_result::Unsupported;
         }
     } else if (r == analysis_result::WellFormed) {
         token_index name = 0;
@@ -1376,7 +1376,7 @@ analysis_result semantic_analysis::define_template_member(uint32_t member,
                     defined = f;
         }
         if (!defined)
-            r = analysis_result::unsupported;
+            r = analysis_result::Unsupported;
     }
     if (r == analysis_result::WellFormed) {
         /* (a static data member of a class template is weak and emitted
@@ -1588,15 +1588,15 @@ analysis_result semantic_analysis::member_definition_unsupported(
         "an out-of-class member definition that fails for a specialization",
         refusals_before);
     if (!recorded)
-        return analysis_result::unsupported;
+        return analysis_result::Unsupported;
     for (AnalysedDeclaration &d : declarations) {
         if (d.node != declaration || d.result != analysis_result::WellFormed)
             continue;
-        d.result = analysis_result::unsupported;
+        d.result = analysis_result::Unsupported;
         d.first_unsupported = static_cast<uint32_t>(unsupported_before);
         d.has_unsupported = unsupported.size() > unsupported_before;
     }
-    return analysis_result::unsupported;
+    return analysis_result::Unsupported;
 }
 
 /*

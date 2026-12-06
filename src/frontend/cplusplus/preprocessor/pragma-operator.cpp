@@ -29,8 +29,8 @@ bool Preprocessor::pragma_operator(const PreprocessingToken &name)
         else if (i == 0)
             ok = is_operator(t[0], preprocessing_op_or_punc::LEFT_PARENTHESIS);
         else if (i == 1)
-            ok = t[1].kind == PreprocessingTokenKind::string_literal &&
-                 (t[1].prefix == EncodingPrefix::none ||
+            ok = t[1].kind == PreprocessingTokenKind::StringLiteral &&
+                 (t[1].prefix == EncodingPrefix::None ||
                   t[1].prefix == EncodingPrefix::L) &&
                  !t[1].raw;
         else

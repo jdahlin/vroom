@@ -127,7 +127,7 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
     if (k == type::Kind::Fundamental &&
         type_table[m.type.unqualified()].fundamental ==
             FundamentalType::float128 &&
-        m.evaluation == constness::constant)
+        m.evaluation == constness::Constant)
         m.evaluation = constness::Unknown;
     if ((k == type::Kind::Atomic &&
          (m.category == ValueCategory::Prvalue ||
@@ -210,12 +210,12 @@ analysis_result semantic_analysis::expression_kind(SyntaxElement e,
         /* true, false and nullptr are keywords that are literals */
         if (t.literal == LiteralKind::UserDefinedLiteral)
             return user_defined_literal(e.token(), m);
-        if (t.literal != LiteralKind::none) {
+        if (t.literal != LiteralKind::None) {
             /* the value of a literal analysis does not evaluate (a long
                double's) is the token's */
             analysis_result r = literal(e.token(), m);
             SemanticNode::Kind kind = SemanticNode::Kind::constant;
-            if (t.literal == LiteralKind::string_literal)
+            if (t.literal == LiteralKind::StringLiteral)
                 kind = SemanticNode::Kind::string_literal;
             if (r == analysis_result::WellFormed)
                 m.node = expression_node(kind, m, e.token());
@@ -228,7 +228,7 @@ analysis_result semantic_analysis::expression_kind(SyntaxElement e,
             return this_pointer(e.token(), m);
         if (t.kind == TokenKind::keyword &&
             syntax_parser.extension_keyword_of(t) ==
-                ExtensionKeyword::predefined_name)
+                ExtensionKeyword::PredefinedName)
             return predefined_name(e.token(), m);
         return not_supported_because(
             current_declaration, "expr.prim",

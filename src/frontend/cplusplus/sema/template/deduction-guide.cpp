@@ -75,7 +75,7 @@ analysis_result semantic_analysis::deduction_guide(TemplateDeclaration t,
     size_t unsupported_before = unsupported.size();
     scoped_value in_outer(current_scope);
     analysis_result r = deduction_guide_candidate(t, n);
-    if (r == analysis_result::unsupported) {
+    if (r == analysis_result::Unsupported) {
         unsupported.resize(unsupported_before);
         return analysis_result::WellFormed;
     }
@@ -170,7 +170,7 @@ analysis_result semantic_analysis::plain_deduction_guide(DeductionGuide n)
             function_templates.append(record);
         }
     }
-    if (r == analysis_result::unsupported) {
+    if (r == analysis_result::Unsupported) {
         unsupported.resize(unsupported_before);
         return analysis_result::WellFormed;
     }
@@ -185,7 +185,7 @@ analysis_result semantic_analysis::deduction_guide_type(SyntaxRef guide,
     VTRY(r, template_type(g.id, 0, false, returned));
     type = qualified_type::make(returned, cv_none);
     function_cv = cv_none;
-    function_ref = RefQualifier::none;
+    function_ref = RefQualifier::None;
     function_parameters.clear();
     return function(g.parameters, type);
 }
@@ -294,24 +294,24 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
     SyntaxElement decl = mem;
     if (mem.is(syntax_kind::template_declaration)) {
         if (mem.size() != 2 || !mem[0].is(syntax_kind::template_head))
-            return analysis_result::unsupported;
+            return analysis_result::Unsupported;
         OwnedArray<SyntaxRef> own;
         if (!template_head_list(mem[0], own))
-            return analysis_result::unsupported;
+            return analysis_result::Unsupported;
         for (SyntaxRef p : own)
             parameters.append(p);
         decl = mem[1];
     }
     if (!decl.is(syntax_kind::function_definition,
                  syntax_kind::member_declaration))
-        return analysis_result::unsupported;
+        return analysis_result::Unsupported;
     /* [over.match.class.deduct]/1.1: a guide has its constructor's
        associated constraints, which an implicit guide's record does not
        keep: no guide from a constrained constructor template only
        declared, rather than one that is viable regardless */
     if (mem.is(syntax_kind::template_declaration) &&
         decl.is(syntax_kind::member_declaration) && head_constraint(mem))
-        return analysis_result::unsupported;
+        return analysis_result::Unsupported;
     uint32_t at = leading_gnu_attributes(decl);
     bool is_explicit = false, is_conditional = false;
     if (at < decl.size() && decl[at].is(syntax_kind::decl_specifier_seq)) {
@@ -327,16 +327,16 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
         at++;
     }
     if (at >= decl.size())
-        return analysis_result::unsupported;
+        return analysis_result::Unsupported;
     DeclaratorParts ctor(decl[at]);
     if (!ctor.direct || !ctor.id.is_identifier() ||
         tokens.identifier(ctor.id.token()) != class_name || !ctor.parameters())
-        return analysis_result::unsupported;
+        return analysis_result::Unsupported;
     /* [dcl.fct]/22: an abbreviated constructor template's invented
        template-parameters follow */
     size_t written = parameters.size();
     if (!abbreviated_clause(SyntaxElement(ctor.parameters()), parameters))
-        return analysis_result::unsupported;
+        return analysis_result::Unsupported;
     bool abbreviated = parameters.size() != written;
     entity_index outer = entity_table[c.entity].enclosing;
     uint32_t index = 0, first = 0;
@@ -364,7 +364,7 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
     current_scope = scope;
     defining_class = 0;
     function_cv = cv_none;
-    function_ref = RefQualifier::none;
+    function_ref = RefQualifier::None;
     function_parameters.clear();
     bind_guide_member_types(c.definition, scope);
     VTRY(typed, function(ctor.parameters(), type));
@@ -412,7 +412,7 @@ semantic_analysis::implicit_guide_type(const FunctionTemplate &ft,
                               function_templates[ct].parameter_count, c));
     type = entity_table[c].type;
     function_cv = cv_none;
-    function_ref = RefQualifier::none;
+    function_ref = RefQualifier::None;
     function_parameters.clear();
     scoped_value saved_scope(current_scope);
     /* [over.match.class.deduct]/1.1: the guide is the primary template's

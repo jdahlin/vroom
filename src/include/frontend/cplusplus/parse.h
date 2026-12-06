@@ -159,7 +159,7 @@ enum class syntax_kind : uint16_t {
 #define SYNTAX_NODE(name, nonterminal, subclause) name,
 #include "../../../frontend/cplusplus/parser/syntax-kinds.inc"
 #undef SYNTAX_NODE
-    count
+    Count
 };
 /* the nonterminal as the standard spells it, and the subclause that defines
    it ("" for the scaffolding kinds) */
@@ -351,10 +351,10 @@ enum class name_kind : uint8_t {
     TypeName,
     /* a class template, an alias template or a template template
        parameter: its template-id names a type ([temp.names]/1) */
-    template_name,
+    TemplateName,
     NamespaceName,
     /* a variable, enumerator, ...: declared, and none of the above */
-    other,
+    Other,
     /* a function ([temp.names]/2 tells it from other) */
     Function,
     /* a function template, a variable template ([temp.names]/2: "an
@@ -370,15 +370,15 @@ enum class name_kind : uint8_t {
    function template") */
 inline bool is_template_kind(name_kind k)
 {
-    return k == name_kind::template_name || k == name_kind::FunctionTemplate ||
+    return k == name_kind::TemplateName || k == name_kind::FunctionTemplate ||
            k == name_kind::VariableTemplate || k == name_kind::ConceptName;
 }
 
 /* [basic.scope]: the declarative regions the syntax makes */
 enum class ScopeKind : uint8_t {
-    namespace_,
-    block,
-    class_,
+    Namespace,
+    Block,
+    Class,
     /* [basic.scope.enum]: an enumeration's enumerators, found by E::name
        ([basic.lookup.qual]/1) */
     Enumeration,
@@ -531,7 +531,7 @@ class DeclaredNames
     bool in_class_with_unresolved_base() const
     {
         for (ScopeIndex s = current_scope; s; s = scopes[s].enclosing) {
-            if (scopes[s].kind == ScopeKind::class_ &&
+            if (scopes[s].kind == ScopeKind::Class &&
                 (scopes[s].dependent_base || scopes[s].unknown_base))
                 return true;
             if (scopes[s].enclosing == s)
@@ -701,7 +701,7 @@ struct ParserStatistics {
 
 /* [lex.key] Table 5, as parse/keywords.inc names them */
 enum class standard_keyword : uint8_t {
-    none,
+    None,
 #define STANDARD_KEYWORD(name, spelling) name,
 #include "../../../frontend/cplusplus/parser/keywords.inc"
 #undef STANDARD_KEYWORD
@@ -720,31 +720,31 @@ inline bool is_class_key(standard_keyword k)
 /* the keywords of an extension's own grammar (ext/extension-keywords.inc),
    when the extension is on */
 enum class ExtensionKeyword : uint8_t {
-    none,
-    attribute,
+    None,
+    Attribute,
     Restrict,
     Extension,
     Real,
     Imag,
     TypeTrait,
     TypeTransformation,
-    int128,
-    float128,
-    float16,
-    bfloat16,
+    Int128,
+    Float128,
+    Float16,
+    Bfloat16,
     Complex,
     Nullability,
     Offsetof,
-    va_arg_,
+    VaArg,
     BitCast,
     Convertvector,
     Datasizeof,
     Atomic,
     BitInt,
-    source_location,
+    SourceLocation,
     SourceLocationValue,
     /* [dcl.fct.def.general]/8 __func__, __FUNCTION__, __PRETTY_FUNCTION__ */
-    predefined_name,
+    PredefinedName,
     Typeof,
     C11ThreadLocal,
     /* [ext:microsoft_declspec] __declspec, _declspec */
@@ -759,11 +759,11 @@ enum class ExtensionKeyword : uint8_t {
  * needs a declarator whose first derivation is a function ([dcl.fct.def.general]).
  */
 enum class Derivation : uint8_t {
-    none,
+    None,
     Pointer,
     Reference,
-    member_pointer,
-    array,
+    MemberPointer,
+    Array,
     Function
 };
 
@@ -775,7 +775,7 @@ struct DeclaratorFacts {
     /* the identifier the declarator declares, when it is one (0: none or
        qualified or an operator-function-id) */
     uint32_t name = 0;
-    Derivation first = Derivation::none;
+    Derivation first = Derivation::None;
     /* noptr-declarator parameters-and-qualifiers trailing-return-type */
     bool trailing_return = false;
     /* the function parameter scope of the declarator's last
@@ -844,13 +844,13 @@ struct DeclSpecifierFacts {
    appertain to some entity or statement": what each attribute may appertain
    to, one bit each */
 enum class AttributeSubject : uint16_t {
-    variable = 1,
+    Variable = 1,
     Function = 2,
-    class_ = 4,
+    Class = 4,
     Enumeration = 8,
     DataMember = 16,
-    statement = 32,
-    other = 64,
+    Statement = 32,
+    Other = 64,
 };
 /* a set of them */
 class AttributeSubjects
@@ -911,9 +911,9 @@ struct AttributeFacts {
 /* what a name at a place in the tokens is, to the grammar */
 enum class NameClass : uint8_t {
     /* no identifier there */
-    none,
+    None,
     /* a type-name: a type-specifier */
-    type,
+    Type,
     /* declared, not as a type: where a declarator would start, or an
        id-expression */
     NotAType,
@@ -931,7 +931,7 @@ enum class NameClass : uint8_t {
     Dependent,
     /* a concept-name, with its template arguments: the type-constraint of
        a placeholder-type-specifier ([dcl.spec.auto]) */
-    concept_,
+    Concept,
 };
 
 /* the forms a declarator can take */
@@ -1519,7 +1519,7 @@ class Parser
         /* nothing but a declaration starts so */
         Declaration,
         /* nothing but an expression */
-        expression,
+        Expression,
         /* a type-name or a type's keyword: either, a declaration if it can
            be ([stmt.ambig]/1, [stmt.pre]/7) */
         Either,

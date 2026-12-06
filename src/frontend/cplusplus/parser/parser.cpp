@@ -51,7 +51,7 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
     extension_kinds.resize(static_cast<size_t>(size));
     for (int i = 0; i < size; i++) {
         keyword_kinds[static_cast<size_t>(i)] = standard_keyword::Extension;
-        extension_kinds[static_cast<size_t>(i)] = ExtensionKeyword::none;
+        extension_kinds[static_cast<size_t>(i)] = ExtensionKeyword::None;
     }
     /* (each row found in the lexer's table by its spelling, in the rows'
        order: a later row of the same spelling wins, as before) */
@@ -107,19 +107,19 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
     for (const char *name : builtin_templates)
         names.declare_in(DeclaredNames::global_namespace,
                          tokens.pp.identifier(name, strlen(name)) + 1,
-                         name_kind::template_name);
+                         name_kind::TemplateName);
 }
 
 ExtensionKeyword Parser::extension_keyword_of(const Token &t) const
 {
     if (t.kind != TokenKind::keyword || t.keyword < 0 ||
         static_cast<size_t>(t.keyword) >= extension_kinds.size())
-        return ExtensionKeyword::none;
+        return ExtensionKeyword::None;
     /* __fp16 is a type of its own that promotes to float, which is not
        analysed: <f16cintrin.h> only casts bits to it, where _Float16 gives
        the same value, so only a system header has it */
     if (t.keyword == fp16_keyword && !tokens.files.in_system_header(t.location))
-        return ExtensionKeyword::none;
+        return ExtensionKeyword::None;
     return extension_kinds[static_cast<size_t>(t.keyword)];
 }
 
@@ -136,13 +136,13 @@ bool Parser::at_expression_extension_keyword()
     switch (extension_keyword_of(peek())) {
     case ExtensionKeyword::TypeTrait:
     case ExtensionKeyword::Offsetof:
-    case ExtensionKeyword::va_arg_:
+    case ExtensionKeyword::VaArg:
     case ExtensionKeyword::BitCast:
     case ExtensionKeyword::Convertvector:
     case ExtensionKeyword::Datasizeof:
-    case ExtensionKeyword::source_location:
+    case ExtensionKeyword::SourceLocation:
     case ExtensionKeyword::SourceLocationValue:
-    case ExtensionKeyword::predefined_name:
+    case ExtensionKeyword::PredefinedName:
         return true;
     default:
         return false;
@@ -153,7 +153,7 @@ standard_keyword Parser::keyword_of(const Token &t) const
 {
     if (t.kind != TokenKind::keyword || t.keyword < 0 ||
         static_cast<size_t>(t.keyword) >= keyword_kinds.size())
-        return standard_keyword::none;
+        return standard_keyword::None;
     return keyword_kinds[static_cast<size_t>(t.keyword)];
 }
 
@@ -398,14 +398,14 @@ preprocessing_op_or_punc opening_bracket(preprocessing_op_or_punc closing)
    bracket that closes it, or the end of the translation unit */
 unsigned Parser::group_end(unsigned ahead)
 {
-    if (closing_bracket(peek(ahead)) == preprocessing_op_or_punc::count)
+    if (closing_bracket(peek(ahead)) == preprocessing_op_or_punc::Count)
         return ahead;
     unsigned depth = 0;
     for (unsigned i = ahead;; i++) {
         const Token &t = peek(i);
         if (tokens.at_end(position + i))
             return i;
-        if (closing_bracket(t) != preprocessing_op_or_punc::count)
+        if (closing_bracket(t) != preprocessing_op_or_punc::Count)
             depth++;
         else if (is_closing_bracket(t) && !--depth)
             return i + 1;
@@ -484,7 +484,7 @@ node_index Parser::unparsed_declaration()
             break;
         }
         bool outside = open.empty();
-        if (closing_bracket(t) != preprocessing_op_or_punc::count) {
+        if (closing_bracket(t) != preprocessing_op_or_punc::Count) {
             if (outside &&
                 is_operator(t, preprocessing_op_or_punc::LEFT_BRACE)) {
                 const Token &before = tokens[position - 1];
@@ -687,7 +687,7 @@ node_index Parser::unparsed_declaration()
                        namespace X = Y; is an alias and has no body */
                     block_of_declarations = true;
             } else if (t.kind == TokenKind::Literal &&
-                       t.literal == LiteralKind::string_literal &&
+                       t.literal == LiteralKind::StringLiteral &&
                        position == first + 1 &&
                        keyword_of(tokens[first]) == standard_keyword::extern_ &&
                        at(preprocessing_op_or_punc::LEFT_BRACE, 1)) {
@@ -755,7 +755,7 @@ node_index Parser::unparsed_until(const preprocessing_op_or_punc *stops,
             angles.resize(angles.size() - 1);
             if (!angles.empty() && angles.back() == depth)
                 angles.resize(angles.size() - 1);
-        } else if (closing_bracket(t) != preprocessing_op_or_punc::count)
+        } else if (closing_bracket(t) != preprocessing_op_or_punc::Count)
             depth++;
         else if (is_closing_bracket(t)) {
             if (!depth)
@@ -781,7 +781,7 @@ node_index Parser::unparsed_group()
     do {
         const Token &t = peek();
         preprocessing_op_or_punc closing = closing_bracket(t);
-        if (closing != preprocessing_op_or_punc::count)
+        if (closing != preprocessing_op_or_punc::Count)
             closers.append(closing);
         else if (is_closing_bracket(t)) {
             if (preprocessing_op_or_punc_primary(t.op_or_punc) !=

@@ -401,13 +401,13 @@ analysis_result semantic_analysis::member_access(token_index at, entity_index e,
            through an object that is no constant as a constant (s->E in an
            array bound): not analysed */
         if (x.kind == entity::Kind::enumerator &&
-            object_evaluation != constness::constant &&
+            object_evaluation != constness::Constant &&
             tokens.files.behavior.microsoft_compatibility)
             return not_supported_because(current_declaration, "expr.ref",
                                          "an enumerator through a non-constant "
                                          "object in Microsoft mode");
         VTRY(r, named_entity(at, e, result));
-        if (object_evaluation != constness::constant &&
+        if (object_evaluation != constness::Constant &&
             result.evaluation != constness::NotConstant)
             result.evaluation = constness::Unknown;
         result.entity = 0;
@@ -507,7 +507,7 @@ analysis_result semantic_analysis::implicit_member_access(token_index at,
             if (static_fn) {
                 m.type = entity_table[static_fn].type;
                 m.category = ValueCategory::Lvalue;
-                m.evaluation = constness::constant;
+                m.evaluation = constness::Constant;
                 m.entity = static_fn;
                 m.node = expression_node(SemanticNode::Kind::entity, m, at,
                                          static_fn.index());

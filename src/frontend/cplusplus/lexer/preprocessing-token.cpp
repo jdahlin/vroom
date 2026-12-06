@@ -89,11 +89,11 @@ static bool find_literal_start(const Lexer &l, uint32_t at, LiteralStart *start)
     bool unicode_and_raw =
         l.behavior.has(LanguageFeature::unicode_and_raw_string_literals);
     int i = 0;
-    EncodingPrefix prefix = EncodingPrefix::none;
+    EncodingPrefix prefix = EncodingPrefix::None;
     if (letters[0] == 'u' && letters[1] == '8' && unicode_and_raw)
         prefix = EncodingPrefix::U8, i = 2;
     else if (letters[0] == 'u' && unicode_and_raw)
-        prefix = EncodingPrefix::u, i = 1;
+        prefix = EncodingPrefix::Utf16, i = 1;
     else if (letters[0] == 'U' && unicode_and_raw)
         prefix = EncodingPrefix::U, i = 1;
     else if (letters[0] == 'L')
@@ -123,7 +123,7 @@ static bool find_literal_start(const Lexer &l, uint32_t at, LiteralStart *start)
 static PreprocessingTokenKind quoted_literal_kind(unsigned char quote)
 {
     if (quote == '"')
-        return PreprocessingTokenKind::string_literal;
+        return PreprocessingTokenKind::StringLiteral;
     return PreprocessingTokenKind::CharacterLiteral;
 }
 
@@ -310,7 +310,7 @@ PreprocessingToken Lexer::lex(bool header_name_permitted)
             bool ok;
             end = scan_raw_string(literal.quote_at, token, &ok);
             if (ok)
-                token.kind = PreprocessingTokenKind::string_literal;
+                token.kind = PreprocessingTokenKind::StringLiteral;
             else {
                 token.kind = PreprocessingTokenKind::OtherCharacter;
                 token.raw = false;
@@ -400,7 +400,7 @@ PreprocessingToken Lexer::lex(bool header_name_permitted)
     /* [lex.ext]: a user-defined-character-literal or -string-literal is the
        literal followed by a ud-suffix */
     if (token.kind == PreprocessingTokenKind::CharacterLiteral ||
-        token.kind == PreprocessingTokenKind::string_literal) {
+        token.kind == PreprocessingTokenKind::StringLiteral) {
         uint32_t suffix_end = scan_ud_suffix(end, token);
         if (suffix_end != end) {
             token.ud_suffix_offset = end - start;
@@ -444,7 +444,7 @@ const char *clang_token_name(const Lexer &l, const PreprocessingToken &token)
     case PreprocessingTokenKind::CharacterLiteral:
     case PreprocessingTokenKind::UserDefinedCharacterLiteral:
         return character_literals[token.prefix];
-    case PreprocessingTokenKind::string_literal:
+    case PreprocessingTokenKind::StringLiteral:
     case PreprocessingTokenKind::UserDefinedStringLiteral:
         return string_literals[token.prefix];
     case PreprocessingTokenKind::PreprocessingOpOrPunc:

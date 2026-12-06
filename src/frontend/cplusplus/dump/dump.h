@@ -89,7 +89,7 @@ enum class DumpOutput : uint32_t {
 #define X(identifier, name, phase, what) identifier,
     CPLUSPLUS_DUMPS(X)
 #undef X
-        count
+        Count
 };
 
 /* the outputs asked for, and the options that change them */

@@ -71,7 +71,7 @@ bool itanium_mangler::expression_of_structure(uint32_t s)
         if (count == 5)
             return false;
         children[count] = ca;
-        ops[count] = preprocessing_op_or_punc::count;
+        ops[count] = preprocessing_op_or_punc::Count;
         uint32_t t = 0, ta = 0, tb = 0;
         uint64_t tw = 0;
         analysis.expression_structure_parts(ca, t, tw, ta, tb);
@@ -96,7 +96,7 @@ bool itanium_mangler::expression_of_structure(uint32_t s)
     }
     if (kind == syntax_kind::unary_expression && count == 2) {
         ItaniumOperator o = prefix_operator(operator_written(ops[0], 1));
-        if (o != ItaniumOperator::none) {
+        if (o != ItaniumOperator::None) {
             enc.write(o);
             return expression_of_structure(children[1]);
         }
@@ -113,7 +113,7 @@ bool itanium_mangler::expression_of_structure(uint32_t s)
                        kind == syntax_kind::logical_or_expression;
     if (binary_kind && count == 3) {
         ItaniumOperator o = operator_written(ops[1], 2);
-        if (o != ItaniumOperator::none) {
+        if (o != ItaniumOperator::None) {
             enc.write(o);
             return expression_of_structure(children[0]) &&
                    expression_of_structure(children[2]);

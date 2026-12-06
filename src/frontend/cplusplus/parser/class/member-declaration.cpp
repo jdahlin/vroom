@@ -231,9 +231,9 @@ node_index Parser::class_body(uint32_t name, ScopeIndex region,
        template-name, or a type-name without template arguments; a
        specialization's, O<true>, is the template's too */
     name_kind injected = name_kind::TypeName;
-    if (name && (specialization || declared_kind(name_kind::TypeName) ==
-                                       name_kind::template_name))
-        injected = name_kind::template_name;
+    if (name && (specialization ||
+                 declared_kind(name_kind::TypeName) == name_kind::TemplateName))
+        injected = name_kind::TemplateName;
     names.reenter(region);
     if (name)
         names.declare(name, injected, region);
@@ -445,7 +445,7 @@ node_index Parser::member_declarator(const DeclSpecifierFacts &specifiers,
         /* a bit-field */
         if (after_name) {
             if (!specifiers.friend_)
-                names.declare(tokens.identifier(position), name_kind::other);
+                names.declare(tokens.identifier(position), name_kind::Other);
             add_token();
             attribute_specifier_seq();
             if (failed())
@@ -563,7 +563,7 @@ node_index Parser::member_declarator(const DeclSpecifierFacts &specifiers,
         /* [dcl.array]/7: "An array bound may also be omitted when an
            object (but not a non-static data member) of array type is
            initialized": declarator-id [ ] */
-        if (!specifiers.static_ && facts.first == Derivation::array &&
+        if (!specifiers.static_ && facts.first == Derivation::Array &&
             facts.has_id &&
             is_operator(tokens[facts.id_last + 1],
                         preprocessing_op_or_punc::LEFT_BRACKET) &&

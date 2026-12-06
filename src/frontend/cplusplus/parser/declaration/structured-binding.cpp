@@ -77,7 +77,7 @@ node_index Parser::structured_binding_identifiers()
     for (;;) {
         if (!at_identifier())
             return expected("an identifier", "dcl.struct.bind");
-        names.declare(tokens.identifier(position), name_kind::other);
+        names.declare(tokens.identifier(position), name_kind::Other);
         add_token();
         count++;
         if (!accept(preprocessing_op_or_punc::COMMA))

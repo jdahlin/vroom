@@ -300,7 +300,7 @@ semantic_analysis::lambda_expression_analysed(LambdaExpression n,
     else
         r = lambda_call_type(n, declarator, l, type, parameters);
     if (r == analysis_result::WellFormed && generic && l.capture_ill_formed)
-        r = analysis_result::ill_formed;
+        r = analysis_result::IllFormed;
     if (generic && kept_key && r == analysis_result::WellFormed) {
         /* a generic lambda among a deduction's arguments is one closure for
            the deduction and the initialization too */
@@ -562,7 +562,7 @@ semantic_analysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                 specifiers.append(part);
             }
             for (SyntaxElement sp : specifiers) {
-                standard_keyword kw = standard_keyword::none;
+                standard_keyword kw = standard_keyword::None;
                 if (sp.is_token())
                     kw = sp.keyword();
                 if (kw == standard_keyword::mutable_)
@@ -740,7 +740,7 @@ semantic_analysis::lambda_body(SyntaxRef n, SyntaxElement body,
     unsigned outer_substituting = substituting;
     analysis_result r = with_value(
         substituting, 0, [&] { return analyse_function_body(n, body); });
-    if (outer_substituting && r == analysis_result::ill_formed)
+    if (outer_substituting && r == analysis_result::IllFormed)
         definition_failures++;
     if (r == analysis_result::WellFormed)
         r = resolve_pending_uses(lambdas.back());

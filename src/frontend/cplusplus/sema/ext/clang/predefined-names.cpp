@@ -58,7 +58,7 @@ static void unqualified_function_name(semantic_analysis &a, entity_index f,
     const entity &x = a.entity_table[f];
     if (x.special == entity::SpecialMember::Destructor)
         common::buffer_string_append(out.get(), "~");
-    if (x.special != entity::SpecialMember::none) {
+    if (x.special != entity::SpecialMember::None) {
         const entity &c = a.entity_table[x.enclosing];
         if (c.name)
             append_identifier(a, c.name, out);
@@ -991,7 +991,7 @@ static bool pretty_function(semantic_analysis &a, entity_index f,
         append(name, " &&");
     /* the return type: none for a constructor or destructor; a conversion
        function's is its target; a lambda's call operator's is auto */
-    if (x.special == entity::SpecialMember::none) {
+    if (x.special == entity::SpecialMember::None) {
         OwnedBuffer result;
         if (x.conversion_function || trailing) {
             OwnedBuffer none;

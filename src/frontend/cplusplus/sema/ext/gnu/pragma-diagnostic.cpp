@@ -44,7 +44,7 @@ void Preprocessor::gnu_pragma_diagnostic(const PreprocessingToken *t,
     }
     DiagnosticSeverity severity;
     if (spelled_as(files, kind, "ignored"))
-        severity = DiagnosticSeverity::ignored;
+        severity = DiagnosticSeverity::Ignored;
     else if (spelled_as(files, kind, "warning"))
         severity = DiagnosticSeverity::Warning;
     else if (spelled_as(files, kind, "error"))

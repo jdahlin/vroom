@@ -60,11 +60,11 @@
  * operator is written with (count: none, an allocation function or
  * co_await, a keyword).
  */
-ITANIUM_OPERATOR(nw_new_, "nw", 0, count)
-ITANIUM_OPERATOR(na_new_array, "na", 0, count)
-ITANIUM_OPERATOR(dl_delete_, "dl", 0, count)
-ITANIUM_OPERATOR(da_delete_array, "da", 0, count)
-ITANIUM_OPERATOR(aw_co_await_, "aw", 1, count)
+ITANIUM_OPERATOR(nw_new_, "nw", 0, Count)
+ITANIUM_OPERATOR(na_new_array, "na", 0, Count)
+ITANIUM_OPERATOR(dl_delete_, "dl", 0, Count)
+ITANIUM_OPERATOR(da_delete_array, "da", 0, Count)
+ITANIUM_OPERATOR(aw_co_await_, "aw", 1, Count)
 ITANIUM_OPERATOR(ps_unary_plus, "ps", 1, PLUS)
 ITANIUM_OPERATOR(ng_negate, "ng", 1, MINUS)
 ITANIUM_OPERATOR(ad_address_of, "ad", 1, AMPERSAND)

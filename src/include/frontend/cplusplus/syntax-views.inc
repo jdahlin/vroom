@@ -15517,7 +15517,7 @@ struct CompoundRequirementWritten : SyntaxAlternative<3> {
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_BRACE), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &Expression::accepts},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_BRACE), -1, nullptr},
-            {SyntaxPatternItem::What::keyword, true, false, static_cast<uint8_t>(standard_keyword::noexcept_), 1, nullptr},
+            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(standard_keyword::noexcept_), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, true, false, 0, 2, &ReturnTypeRequirement::accepts},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::SEMICOLON), -1, nullptr},
         };
@@ -15661,7 +15661,7 @@ struct DecltypeSpecifierWritten : SyntaxAlternative<1> {
     explicit DecltypeSpecifierWritten(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::decltype_), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::decltype_), -1, nullptr},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &Expression::accepts},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
@@ -15758,7 +15758,7 @@ struct ElaboratedClassSpecifierTemplated : SyntaxAlternative<4> {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 1, [](syntax_kind k) { return NestedNameSpecifier::accepts(k) || k == syntax_kind::alignment_specifier || k == syntax_kind::attribute_specifier || k == syntax_kind::attribute_specifier_seq || k == syntax_kind::gnu_attribute_specifier; }},
-            {SyntaxPatternItem::What::keyword, true, false, static_cast<uint8_t>(standard_keyword::template_), 2, nullptr},
+            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(standard_keyword::template_), 2, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 3, [](syntax_kind k) { return SimpleTemplateId::accepts(k) || k == syntax_kind::alignment_specifier || k == syntax_kind::attribute_specifier || k == syntax_kind::attribute_specifier_seq || k == syntax_kind::gnu_attribute_specifier; }},
         };
         static const SyntaxPatternItem a1[] = {
@@ -16345,13 +16345,13 @@ struct PostfixOperationMemberAccess : SyntaxAlternative<4> {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &PostfixExpression::accepts},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::DOT), 1, nullptr},
-            {SyntaxPatternItem::What::keyword, true, false, static_cast<uint8_t>(standard_keyword::template_), 2, nullptr},
+            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(standard_keyword::template_), 2, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 3, &IdExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &PostfixExpression::accepts},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::ARROW), 1, nullptr},
-            {SyntaxPatternItem::What::keyword, true, false, static_cast<uint8_t>(standard_keyword::template_), 2, nullptr},
+            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(standard_keyword::template_), 2, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 3, &IdExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
@@ -16388,7 +16388,7 @@ struct PostfixOperationNamedCast : SyntaxAlternative<3> {
     explicit PostfixOperationNamedCast(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::dynamic_cast_), 0, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::dynamic_cast_), 0, nullptr},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LESS), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &TypeId::accepts},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::GREATER), -1, nullptr},
@@ -16397,7 +16397,7 @@ struct PostfixOperationNamedCast : SyntaxAlternative<3> {
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::static_cast_), 0, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::static_cast_), 0, nullptr},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LESS), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &TypeId::accepts},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::GREATER), -1, nullptr},
@@ -16406,7 +16406,7 @@ struct PostfixOperationNamedCast : SyntaxAlternative<3> {
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
         };
         static const SyntaxPatternItem a2[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::reinterpret_cast_), 0, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::reinterpret_cast_), 0, nullptr},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LESS), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &TypeId::accepts},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::GREATER), -1, nullptr},
@@ -16415,7 +16415,7 @@ struct PostfixOperationNamedCast : SyntaxAlternative<3> {
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
         };
         static const SyntaxPatternItem a3[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::const_cast_), 0, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::const_cast_), 0, nullptr},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LESS), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &TypeId::accepts},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::GREATER), -1, nullptr},
@@ -16547,13 +16547,13 @@ struct PostfixOperationTypeidOperation : SyntaxAlternative<1> {
     explicit PostfixOperationTypeidOperation(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::typeid_), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::typeid_), -1, nullptr},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &TypeId::accepts},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::typeid_), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::typeid_), -1, nullptr},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &Expression::accepts},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
@@ -16581,7 +16581,7 @@ struct QualifiedIdWritten : SyntaxAlternative<3> {
     {
         static const SyntaxPatternItem a0[] = {
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, &NestedNameSpecifier::accepts},
-            {SyntaxPatternItem::What::keyword, true, false, static_cast<uint8_t>(standard_keyword::template_), 1, nullptr},
+            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(standard_keyword::template_), 1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, &UnqualifiedId::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -16689,7 +16689,7 @@ struct RequiresClauseClause : SyntaxAlternative<1> {
     explicit RequiresClauseClause(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::requires_), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::requires_), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &ConstraintLogicalOrExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
@@ -16714,7 +16714,7 @@ struct RequiresExpressionWritten : SyntaxAlternative<2> {
     explicit RequiresExpressionWritten(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::requires_), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::requires_), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, true, false, 0, 0, &RequirementParameterList::accepts},
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 1, &RequirementBody::accepts},
         };
@@ -16946,14 +16946,14 @@ struct TypenameSpecifierNamed : SyntaxAlternative<4> {
     explicit TypenameSpecifierNamed(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::typename_), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::typename_), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, &NestedNameSpecifier::accepts},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, nullptr},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::typename_), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::typename_), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, &NestedNameSpecifier::accepts},
-            {SyntaxPatternItem::What::keyword, true, false, static_cast<uint8_t>(standard_keyword::template_), 2, nullptr},
+            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(standard_keyword::template_), 2, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, false, 0, 3, &SimpleTemplateId::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
@@ -17062,11 +17062,11 @@ struct UnaryOperationOfExpression : SyntaxAlternative<2> {
     explicit UnaryOperationOfExpression(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::sizeof_), 0, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::sizeof_), 0, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &UnaryExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::alignof_), 0, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::alignof_), 0, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &UnaryExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
@@ -17095,13 +17095,13 @@ struct UnaryOperationOfType : SyntaxAlternative<2> {
     explicit UnaryOperationOfType(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::sizeof_), 0, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::sizeof_), 0, nullptr},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &TypeId::accepts},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::alignof_), 0, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::alignof_), 0, nullptr},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &TypeId::accepts},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::RIGHT_PARENTHESIS), -1, nullptr},
@@ -17168,7 +17168,7 @@ struct UnaryOperationSizeofPack : SyntaxAlternative<1> {
     explicit UnaryOperationSizeofPack(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::keyword, false, false, static_cast<uint8_t>(standard_keyword::sizeof_), -1, nullptr},
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(standard_keyword::sizeof_), -1, nullptr},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::ELLIPSIS), -1, nullptr},
             {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(preprocessing_op_or_punc::LEFT_PARENTHESIS), -1, nullptr},
             {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, nullptr},

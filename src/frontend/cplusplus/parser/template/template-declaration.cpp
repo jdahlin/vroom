@@ -276,7 +276,7 @@ node_index Parser::constraint_logical_or_expression()
         /* a dependent qualified name without typename names a value
            ([temp.res]/5), so T::v { is no braced-init-list of a type */
         bool type = at_identifier() &&
-                    classify_name(0, &length, false) == NameClass::type;
+                    classify_name(0, &length, false) == NameClass::Type;
         node_index n = primary_expression();
         if (failed())
             return 0;

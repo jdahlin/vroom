@@ -66,7 +66,7 @@ uint32_t Lexer::scan_ud_suffix(uint32_t at, PreprocessingToken &token)
            ([basic.string.literals]) and "sv" ([string.view.literals]) among
            the ones numeric literals use; at most three characters */
         bool library = false;
-        if (token.kind == PreprocessingTokenKind::string_literal &&
+        if (token.kind == PreprocessingTokenKind::StringLiteral &&
             behavior.has(LanguageFeature::library_ud_suffixes)) {
             std::array<char, 4> suffix;
             uint32_t length = 0, q = at;

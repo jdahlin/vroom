@@ -382,7 +382,7 @@ bool itanium_mangler::closure_type_name(entity_index c)
             semantic_analysis::TemplateParameterFormKind kind =
                 analysis.template_parameter_kind(call, i, pack, value_type);
             SyntaxRef q = analysis.parameter_type_constraint(call, i);
-            if (kind == semantic_analysis::TemplateParameterFormKind::template_)
+            if (kind == semantic_analysis::TemplateParameterFormKind::Template)
                 return false;
             if (pack)
                 enc.write(Terminal::Tp_pack_parameter_decl);
@@ -390,7 +390,7 @@ bool itanium_mangler::closure_type_name(entity_index c)
                 if (!constrained_parameter_decl(call, q))
                     return false;
             } else if (kind ==
-                       semantic_analysis::TemplateParameterFormKind::type) {
+                       semantic_analysis::TemplateParameterFormKind::Type) {
                 enc.write(Terminal::Ty_type_parameter_decl);
             } else {
                 enc.write(Terminal::Tn_non_type_parameter_decl);

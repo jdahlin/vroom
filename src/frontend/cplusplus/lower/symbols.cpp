@@ -136,7 +136,7 @@ void CLowering::qualified_entity_name(entity_index e, common::Buffer *out) const
         text = analysis.identifier_text(x.name, &length);
     if (!x.name && x.kind == entity::Kind::NamespaceEntity)
         common::buffer_string_append(out, "(anonymous namespace)");
-    else if (!x.name && x.special != entity::SpecialMember::none)
+    else if (!x.name && x.special != entity::SpecialMember::None)
         common::buffer_string_append(out, "(special member)");
     else if (!x.name)
         common::buffer_string_append(out, "(unnamed)");
@@ -160,7 +160,7 @@ void CLowering::describe_entity(entity_index e, const char *lead,
         kind = "function";
         if (x.special == entity::SpecialMember::Destructor)
             kind = "destructor";
-        else if (x.special != entity::SpecialMember::none)
+        else if (x.special != entity::SpecialMember::None)
             kind = "constructor";
         else if (x.conversion_function)
             kind = "conversion function";
@@ -253,7 +253,7 @@ uint32_t CLowering::symbol(entity_index e, token_index at, int variant)
        base is not an alias but the base object one itself (clang replaces
        a discardable symbol's uses, ItaniumCXXABI's RAUW): there is no C1
        or D1 symbol (function_definition) */
-    if (variant == 1 && x.special != entity::SpecialMember::none &&
+    if (variant == 1 && x.special != entity::SpecialMember::None &&
         !x.inline_ && target_id != pp::PpDarwin && target_id != pp::PpWin64 &&
         !PP_IS_WASM(target_id) && !with_virtual_bases(e)) {
         int storage = cc::AstStorageNone;
@@ -266,7 +266,7 @@ uint32_t CLowering::symbol(entity_index e, token_index at, int variant)
        write: what runs below (the type, the mangling) may have the
        analysis add entities, which grows the tables (cover_tables) */
     OwnedArray<uint32_t, entity_index> *table = &symbols;
-    if (x.special != entity::SpecialMember::none && variant == 1)
+    if (x.special != entity::SpecialMember::None && variant == 1)
         table = &complete_symbols;
     if (x.special == entity::SpecialMember::Destructor && variant == 0)
         table = &deleting_symbols;
@@ -575,7 +575,7 @@ static bool instantiation_visibility_decides(const semantic_analysis &a,
     if (x.kind != entity::Kind::ClassType)
         return false;
     if (x.details().explicitly_instantiated ==
-            EntityDetails::InstantiationKind::none &&
+            EntityDetails::InstantiationKind::None &&
         !a.is_explicit_specialization(k))
         return false;
     return flag_visibility(x.gnu_flags) >= 0 ||
@@ -610,7 +610,7 @@ void CLowering::symbol_visibility(entity_index e, uint32_t s)
     if (x.gnu_flags.has(GnuFlag::DefaultVisibility) &&
         x.gnu_flags.has(GnuFlag::HiddenVisibility) &&
         x.details().explicitly_instantiated !=
-            EntityDetails::InstantiationKind::none)
+            EntityDetails::InstantiationKind::None)
         v = stv_default;
     bool decided = v >= 0;
     if (!decided) {
@@ -628,7 +628,7 @@ void CLowering::symbol_visibility(entity_index e, uint32_t s)
                               analysis.entity_table[x.enclosing]
                                       .details()
                                       .explicitly_instantiated !=
-                                  EntityDetails::InstantiationKind::none &&
+                                  EntityDetails::InstantiationKind::None &&
                               attributed_visibility(x.enclosing, true) >= 0;
         /* [impl.clang]: not an inline gnu_inline function (glibc's
            <ctype.h> at -O): its symbol is the external definition's */
@@ -686,11 +686,11 @@ void CLowering::gnu_attributes(entity_index e, uint32_t s)
 {
     const entity &x = analysis.entity_table[e];
     uint32_t flags = 0;
-    if (x.gnu_flags.has(GnuFlag::noinline))
+    if (x.gnu_flags.has(GnuFlag::Noinline))
         flags |= cc::AstSymbolFlagNoinline;
-    if (x.gnu_flags.has(GnuFlag::always_inline))
+    if (x.gnu_flags.has(GnuFlag::AlwaysInline))
         flags |= cc::AstSymbolFlagAlwaysInline;
-    if (x.gnu_flags.has(GnuFlag::noreturn))
+    if (x.gnu_flags.has(GnuFlag::Noreturn))
         flags |= cc::AstSymbolFlagNoreturn;
     /* [except.spec]/1-2: no exception leaves a non-throwing function (one that reaches it there
        calls std::terminate, [except.terminate]/1): its calls need no landing pad, as clang's
@@ -711,7 +711,7 @@ void CLowering::gnu_attributes(entity_index e, uint32_t s)
         cc::ast_builder_symbol_preserve(c, s, AstPreserveAll);
     else if (x.gnu_flags.has(GnuFlag::PreserveMost))
         cc::ast_builder_symbol_preserve(c, s, AstPreserveMost);
-    if (x.gnu_flags.has(GnuFlag::used))
+    if (x.gnu_flags.has(GnuFlag::Used))
         cc::ast_builder_symbol_keep(c, s);
     /* [depr.static.constexpr]/1 [impl.clang]: the redundant redeclaration of
        an inline member at namespace scope is a definition clang emits
@@ -766,7 +766,7 @@ uint32_t CLowering::special_callee(entity_index e, token_index at)
     /* (an abstract class is constructed and destroyed as a base subobject
        alone, and clang makes no complete object variant of it) */
     bool abstract =
-        x.special != entity::SpecialMember::none &&
+        x.special != entity::SpecialMember::None &&
         analysis.abstract_class(analysis.entity_table[x.enclosing].type);
     if ((x.inline_ || abstract) && !with_virtual_bases(e))
         variant = 2;

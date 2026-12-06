@@ -71,7 +71,7 @@ constness semantic_analysis::evaluate_integer_builtin(ConstantEvaluation &state,
     std::array<ConstantValue, 2> x;
     for (uint32_t i = 0; i < call.count && i < 2; i++) {
         constness c = evaluate_node(state, items[i], x[i]);
-        if (c != constness::constant)
+        if (c != constness::Constant)
             return c;
         if (x[i].kind != ConstantValue::Kind::Integer)
             return constness::Unknown;
@@ -104,7 +104,7 @@ constness semantic_analysis::evaluate_integer_builtin(ConstantEvaluation &state,
     v = ConstantValue();
     v.kind = ConstantValue::Kind::Integer;
     v.integer = integer_wrap(tokens.files.behavior, r, result);
-    return constness::constant;
+    return constness::Constant;
 }
 
 /* a floating value of a float argument kept as the double it converts to */
@@ -114,7 +114,7 @@ static bool is_single(FundamentalType f)
 }
 
 /* the classes of fpclassify, in clang's order of its five arguments */
-enum class FpClass : uint8_t { Nan, Infinite, Normal, Subnormal, zero };
+enum class FpClass : uint8_t { Nan, Infinite, Normal, Subnormal, Zero };
 
 static FpClass classify_floating_value(double d, bool single)
 {
@@ -123,7 +123,7 @@ static FpClass classify_floating_value(double d, bool single)
     if (isinf(d))
         return FpClass::Infinite;
     if (d == 0)
-        return FpClass::zero;
+        return FpClass::Zero;
     double least = 2.2250738585072014e-308;
     if (single)
         least = 1.17549435082228750797e-38;
@@ -150,7 +150,7 @@ constness semantic_analysis::evaluate_floating_classification(
     bool single = true;
     for (uint32_t i = 0; i < operands; i++) {
         constness c = evaluate_node(state, items[first + i], x[i]);
-        if (c != constness::constant)
+        if (c != constness::Constant)
             return c;
         FundamentalType f = fundamental_of(semantics[items[first + i]].type);
         if (!fundamental_type_is_floating(f) &&
@@ -196,10 +196,10 @@ constness semantic_analysis::evaluate_floating_classification(
         ConstantValue chosen;
         constness c =
             evaluate_node(state, items[std::to_underlying(k)], chosen);
-        if (c != constness::constant)
+        if (c != constness::Constant)
             return c;
         v = chosen;
-        return constness::constant;
+        return constness::Constant;
     }
     case BuiltinFloatOp::isgreater:
         result = !unordered && a > c2;
@@ -220,7 +220,7 @@ constness semantic_analysis::evaluate_floating_classification(
         result = unordered;
         break;
     case BuiltinFloatOp::iszero:
-        result = k == FpClass::zero;
+        result = k == FpClass::Zero;
         break;
     case BuiltinFloatOp::issubnormal:
         result = k == FpClass::Subnormal;
@@ -253,7 +253,7 @@ constness semantic_analysis::evaluate_floating_classification(
             if (negative)
                 selected = 0x10;
             break;
-        case FpClass::zero:
+        case FpClass::Zero:
             selected = 0x40;
             if (negative)
                 selected = 0x20;
@@ -266,17 +266,17 @@ constness semantic_analysis::evaluate_floating_classification(
         v = ConstantValue();
         v.kind = ConstantValue::Kind::Floating;
         v.floating = fabs(a);
-        return constness::constant;
+        return constness::Constant;
     case BuiltinFloatOp::Copysign:
         v = ConstantValue();
         v.kind = ConstantValue::Kind::Floating;
         v.floating = copysign(a, c2);
-        return constness::constant;
+        return constness::Constant;
     }
     v = ConstantValue();
     v.kind = ConstantValue::Kind::Integer;
     v.integer = static_cast<unsigned __int128>(static_cast<__int128>(result));
-    return constness::constant;
+    return constness::Constant;
 }
 
 /*
@@ -306,7 +306,7 @@ constness semantic_analysis::evaluate_string_builtin(ConstantEvaluation &state,
                     ConversionKind::QualificationCast))
             nodes[i] = semantics[nodes[i]].a;
         constness c = evaluate_node(state, nodes[i], x[i]);
-        if (c != constness::constant)
+        if (c != constness::Constant)
             return c;
     }
     auto op = static_cast<BuiltinStringOp>(b.which);
@@ -360,7 +360,7 @@ constness semantic_analysis::evaluate_string_builtin(ConstantEvaluation &state,
                 break;
         }
         v.integer = n;
-        return constness::constant;
+        return constness::Constant;
     }
     if (op == BuiltinStringOp::Strcmp || op == BuiltinStringOp::Strncmp) {
         uint64_t limit = ~static_cast<uint64_t>(0);
@@ -376,13 +376,13 @@ constness semantic_analysis::evaluate_string_builtin(ConstantEvaluation &state,
                     sign = -1;
                 v.integer =
                     static_cast<unsigned __int128>(static_cast<__int128>(sign));
-                return constness::constant;
+                return constness::Constant;
             }
             if ((a & mask) == 0)
                 break;
         }
         v.integer = 0;
-        return constness::constant;
+        return constness::Constant;
     }
     if (op == BuiltinStringOp::Memcmp || op == BuiltinStringOp::Wmemcmp) {
         auto limit = static_cast<uint64_t>(x[2].integer);
@@ -397,11 +397,11 @@ constness semantic_analysis::evaluate_string_builtin(ConstantEvaluation &state,
                     sign = -1;
                 v.integer =
                     static_cast<unsigned __int128>(static_cast<__int128>(sign));
-                return constness::constant;
+                return constness::Constant;
             }
         }
         v.integer = 0;
-        return constness::constant;
+        return constness::Constant;
     }
     /* memchr, __builtin_char_memchr, wmemchr: the pointer to the first
        element equal to the value, null if none in the first n */
@@ -416,7 +416,7 @@ constness semantic_analysis::evaluate_string_builtin(ConstantEvaluation &state,
     }
     v = ConstantValue();
     v.kind = ConstantValue::Kind::Pointer;
-    return constness::constant;
+    return constness::Constant;
 }
 
 /*
@@ -469,7 +469,7 @@ semantic_analysis::evaluate_classify_type_builtin(const SemanticNode &call,
     v = ConstantValue();
     v.kind = ConstantValue::Kind::Integer;
     v.integer = static_cast<unsigned __int128>(number);
-    return constness::constant;
+    return constness::Constant;
 }
 
 /* whether evaluating the expression n changes nothing: names, constants
@@ -571,7 +571,7 @@ constness semantic_analysis::evaluate_object_size_builtin(
        2 and 3) */
     if (skipped && reads_a_value(node)) {
         constness t = evaluate_node(state, items[1], type);
-        if (t != constness::constant)
+        if (t != constness::Constant)
             return t;
         if (type.kind != ConstantValue::Kind::Integer)
             return constness::Unknown;
@@ -580,7 +580,7 @@ constness semantic_analysis::evaluate_object_size_builtin(
         v.integer = 0;
         if (type.integer < 2)
             v.integer = ~uint64_t{0};
-        return constness::constant;
+        return constness::Constant;
     }
     constness c = evaluate_node(state, node, pointer);
     /* (the pointer is not evaluated for its value, as clang's: a pointer
@@ -588,10 +588,10 @@ constness semantic_analysis::evaluate_object_size_builtin(
        not a program that is not constant) */
     if (c == constness::NotConstant)
         return constness::Unknown;
-    if (c != constness::constant)
+    if (c != constness::Constant)
         return c;
     c = evaluate_node(state, items[1], type);
-    if (c != constness::constant)
+    if (c != constness::Constant)
         return c;
     qualified_type from = semantics[node].type;
     if (pointer.kind != ConstantValue::Kind::Pointer ||
@@ -622,7 +622,7 @@ constness semantic_analysis::evaluate_object_size_builtin(
     v.kind = ConstantValue::Kind::Integer;
     if (end > offset)
         v.integer = end - offset;
-    return constness::constant;
+    return constness::Constant;
 }
 
 /*
@@ -641,7 +641,7 @@ constness semantic_analysis::evaluate_overflow_builtin(
     std::array<ConstantValue, 3> x;
     for (uint32_t i = 0; i < 3; i++) {
         constness c = evaluate_node(state, items[i], x[i]);
-        if (c != constness::constant)
+        if (c != constness::Constant)
             return c;
     }
     if (x[0].kind != ConstantValue::Kind::Integer ||
@@ -691,7 +691,7 @@ constness semantic_analysis::evaluate_overflow_builtin(
     v = ConstantValue();
     v.kind = ConstantValue::Kind::Integer;
     v.integer = stored != exact;
-    return constness::constant;
+    return constness::Constant;
 }
 
 /*
@@ -712,7 +712,7 @@ constness semantic_analysis::evaluate_carry_builtin(ConstantEvaluation &state,
     std::array<ConstantValue, 4> x;
     for (uint32_t i = 0; i < 4; i++) {
         constness c = evaluate_node(state, items[i], x[i]);
-        if (c != constness::constant)
+        if (c != constness::Constant)
             return c;
     }
     FundamentalType t = fundamental_of(call.type);
@@ -743,7 +743,7 @@ constness semantic_analysis::evaluate_carry_builtin(ConstantEvaluation &state,
         return constness::NotConstant;
     place_value(state, place) = value_of(t, static_cast<uint64_t>(carried));
     v = value_of(t, static_cast<uint64_t>(result));
-    return constness::constant;
+    return constness::Constant;
 }
 
 constness semantic_analysis::evaluate_builtin_fold(ConstantEvaluation &state,

@@ -331,7 +331,7 @@ node_index Parser::requirement()
             add_token();
             name_kind kind = name_kind::NotDeclared;
             if (!known)
-                kind = name_kind::template_name;
+                kind = name_kind::TemplateName;
             else if (scope == names.current())
                 kind = names.lookup_unqualified(name);
             else

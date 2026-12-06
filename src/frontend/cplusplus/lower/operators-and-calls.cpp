@@ -1249,7 +1249,7 @@ uint32_t CLowering::call(const SemanticNode &n)
             /* a class's object initialized by a braced-init-list
                ([dcl.init.list]/3.4): its value */
             a = compound_literal(items[i]);
-        else if (builtin && node(items[i]).evaluation == constness::constant &&
+        else if (builtin && node(items[i]).evaluation == constness::Constant &&
                  record(node(items[i]).type).kind == type::Kind::Fundamental &&
                  record(node(items[i]).type).fundamental ==
                      FundamentalType::int_)

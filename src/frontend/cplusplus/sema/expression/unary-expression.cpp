@@ -364,7 +364,7 @@ analysis_result semantic_analysis::size_of(SyntaxRef n, bool alignment,
     m.type = qualified_type::make(
         type_table.fundamental(FundamentalType::unsigned_long_int), cv_none);
     m.category = ValueCategory::Prvalue;
-    m.evaluation = constness::constant;
+    m.evaluation = constness::Constant;
     m.value = size;
     /* the operand is unevaluated ([expr.sizeof]/1): the constant alone */
     m.node = expression_node(SemanticNode::Kind::constant, m, n.first_token());
@@ -408,7 +408,7 @@ analysis_result semantic_analysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
     m.type = qualified_type::make(
         type_table.fundamental(FundamentalType::unsigned_long_int), cv_none);
     m.category = ValueCategory::Prvalue;
-    m.evaluation = constness::constant;
+    m.evaluation = constness::Constant;
     m.value = entity_table[pack].member_count;
     m.node = expression_node(SemanticNode::Kind::constant, m, n.first_token());
     return analysis_result::WellFormed;
@@ -787,7 +787,7 @@ analysis_result semantic_analysis::unary(SyntaxRef n, ExpressionMeaning &m)
            operands." */
         promote(m);
         FundamentalType t = fundamental_of(m.type);
-        if (m.evaluation != constness::constant ||
+        if (m.evaluation != constness::Constant ||
             o == preprocessing_op_or_punc::PLUS)
             break;
         m.evaluation = fold_unary(b, o, t, m.value, m.value);
@@ -868,7 +868,7 @@ void semantic_analysis::address_of_glvalue(token_index at, ExpressionMeaning &m)
 {
     m.type = qualified_type::make(type_table.pointer_to(m.type), cv_none);
     m.category = ValueCategory::Prvalue;
-    if (m.evaluation == constness::constant)
+    if (m.evaluation == constness::Constant)
         m.evaluation = constness::Unknown;
     m.entity = 0;
     m.string_literal = 0;
@@ -935,7 +935,7 @@ analysis_result semantic_analysis::member_pointer_constant(token_index t,
        as member_cv and member_ref) */
     qualified_type pointee = x.type;
     if (x.kind == entity::Kind::Function &&
-        (x.member_cv || x.member_ref != RefQualifier::none)) {
+        (x.member_cv || x.member_ref != RefQualifier::None)) {
         pointee = qualified_type::make(
             type_table.function_qualified(x.type.unqualified(),
                                           object_cv(x.member_cv), x.member_ref),
@@ -1163,7 +1163,7 @@ analysis_result semantic_analysis::potentially_throwing(SyntaxRef n, uint32_t x,
                         n, "expr.unary.noexcept",
                         "noexcept of a member call with no specification "
                         "written, before C++N");
-                quiet = allows == ExceptionSpecification::Allowance::none;
+                quiet = allows == ExceptionSpecification::Allowance::None;
             }
             if (nothrow && !quiet)
                 return not_supported_because(

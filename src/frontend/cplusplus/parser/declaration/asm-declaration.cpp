@@ -24,7 +24,7 @@ node_index Parser::asm_declaration()
         return expected("'asm'", "dcl.asm");
     if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return expected("'(' after asm", "dcl.asm");
-    if (peek().literal != LiteralKind::string_literal)
+    if (peek().literal != LiteralKind::StringLiteral)
         return expected("a string-literal", "dcl.asm");
     add_token();
     if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))

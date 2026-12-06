@@ -35,7 +35,7 @@ node_index Parser::declaration_or_expression(Reading r, Declaration declaration,
 {
     if (r == Reading::Declaration)
         return declaration();
-    if (r == Reading::expression)
+    if (r == Reading::Expression)
         return expression();
     FailureState as_declaration, as_expression;
     bool declaration_parses = false;

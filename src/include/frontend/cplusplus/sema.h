@@ -40,18 +40,18 @@ using type_index = TableIndex<struct TypeTag>;
    volatile-qualified version, and a const-volatile-qualified version";
    [ext:gnu_restrict]'s __restrict, on pointers only, a third */
 enum class Qualifier : uint8_t {
-    const_ = 1,
-    volatile_ = 2,
+    Const = 1,
+    Volatile = 2,
     Restrict = 4,
 };
 template <> inline constexpr bool is_flag_enum<Qualifier> = true;
 using Qualifiers = Flags<Qualifier>;
 inline constexpr Qualifiers cv_none = {};
-inline constexpr Qualifier cv_const = Qualifier::const_;
-inline constexpr Qualifier cv_volatile = Qualifier::volatile_;
+inline constexpr Qualifier cv_const = Qualifier::Const;
+inline constexpr Qualifier cv_volatile = Qualifier::Volatile;
 inline constexpr Qualifier cv_restrict = Qualifier::Restrict;
 /* [dcl.fct]/1: a non-static member function's ref-qualifier */
-enum class RefQualifier : uint8_t { none, Lvalue, Rvalue };
+enum class RefQualifier : uint8_t { None, Lvalue, Rvalue };
 
 /* the cv-qualifiers of a member function's cv-qualifier-seq and
    ref-qualifier: those that qualify `this` */
@@ -174,7 +174,7 @@ struct type {
        pointer to member
        refers to, a typedef-name's */
     Qualifiers function_cv;
-    RefQualifier function_ref = RefQualifier::none;
+    RefQualifier function_ref = RefQualifier::None;
     /* array: [dcl.array]/1 whether the constant-expression is present (if
        not, an "array of unknown bound of T") */
     bool bound_known = false;
@@ -236,7 +236,7 @@ class Types
                         CheckedSpan<const qualified_type> parameters,
                         bool variadic, bool non_throwing = false,
                         Qualifiers function_cv = cv_none,
-                        RefQualifier function_ref = RefQualifier::none);
+                        RefQualifier function_ref = RefQualifier::None);
     /* the function type f with the qualifiers of [dcl.fct]/6 */
     type_index function_qualified(type_index f, Qualifiers function_cv,
                                   RefQualifier function_ref);
@@ -320,14 +320,14 @@ struct PriorDeclaration;
  * same value, type, name and enclosing ([temp.over.link]).
  */
 enum class DependentValueForm : uint8_t {
-    none = 0,
+    None = 0,
     /* [!] Q<args>::name: type the dependent Q<args>, name the member's
        identifier, enclosing the namespace written before Q; with
        dependent_value_alias, Q an alias template's specialization as
        written (the alias's identifier in the upper half, its arguments
        dependent_value_arguments', type the class it denotes); else the
        upper half a member class's between Q<args> and name */
-    member = 1,
+    Member = 1,
     NegatedMember = 3,
     /* [!] [ns::] v<args>, a variable template's specialization: type it,
        enclosing ns */
@@ -335,8 +335,8 @@ enum class DependentValueForm : uint8_t {
     NegatedVariableSpecialization = 6,
     /* a binary operator (dependent_value_operators): its operands
        enclosing and name */
-    logical_and = 8,
-    logical_or = 9,
+    LogicalAnd = 8,
+    LogicalOr = 9,
     Greater = 10,
     /* sizeof(type): type it */
     SizeofType = 11,
@@ -386,9 +386,9 @@ inline constexpr struct {
     DependentValueForm form;
     preprocessing_op_or_punc op;
 } dependent_value_operators[] = {
-    {.form = DependentValueForm::logical_and,
+    {.form = DependentValueForm::LogicalAnd,
      .op = preprocessing_op_or_punc::AMPERSAND_AMPERSAND},
-    {.form = DependentValueForm::logical_or,
+    {.form = DependentValueForm::LogicalOr,
      .op = preprocessing_op_or_punc::BAR_BAR},
     {.form = DependentValueForm::Greater,
      .op = preprocessing_op_or_punc::GREATER},
@@ -405,31 +405,31 @@ inline constexpr struct {
 
 /* whether an evaluation is a constant expression ([expr.const]/11) with a
    value analysis knows, is not one, or analysis cannot tell */
-enum class constness : uint8_t { constant, NotConstant, Unknown };
+enum class constness : uint8_t { Constant, NotConstant, Unknown };
 
 /* [class.access]/1: a member's access; inaccessible: none, as a member of a
    class it reaches through a private base ([class.access.base]/1) */
-enum class Access : uint8_t { public_, protected_, private_, Inaccessible };
+enum class Access : uint8_t { Public, Protected, Private, Inaccessible };
 /* [temp.explicit]/2: "An explicit instantiation definition is an explicit
    instantiation that does not begin with the extern keyword" */
 /* [basic.stc.dynamic]/1: operator new, operator new[], operator delete
    and operator delete[] */
 enum class AllocationFunction : uint8_t {
-    none,
-    new_,
+    None,
+    New,
     NewArray,
-    delete_,
+    Delete,
     DeleteArray
 };
 
 /* [ext:gnu_attributes] the GNU attributes analysis has rules for, as a
    function's or variable's flags */
 enum class GnuFlag : uint64_t {
-    noinline = 1,
-    always_inline = 2,
-    noreturn = 4,
+    Noinline = 1,
+    AlwaysInline = 2,
+    Noreturn = 4,
     Weak = 8,
-    used = 16,
+    Used = 16,
     Section = 32,
     Aligned = 64,
     Packed = 128,
@@ -541,7 +541,7 @@ constexpr GnuFlags gnu_class_template_declaration_flags =
    lowering gives a member function or function template's specialization as a
    non-member's */
 constexpr GnuFlags gnu_inline_flags =
-    GnuFlag::noinline | GnuFlag::always_inline | GnuFlag::noreturn |
+    GnuFlag::Noinline | GnuFlag::AlwaysInline | GnuFlag::Noreturn |
     GnuFlag::PreserveMost | GnuFlag::PreserveAll;
 
 /* [ext:clang_ext_vector_type] ext_vector_type(N) taken where a declaration
@@ -574,7 +574,7 @@ struct ExceptionSpecification {
         /* every exception: noexcept(false), throw(...), none written */
         All,
         /* none: noexcept, noexcept(true), throw() */
-        none,
+        None,
         /* the types of a dynamic-exception-specification */
         Types,
     };
@@ -650,7 +650,7 @@ struct AttributeUse {
 struct EntityDetails {
     /* why a declaration that holds names was not analysed, when no rule is
        missing for it: an error in it, or the parser kept it as tokens */
-    enum class HeldCause : uint8_t { refused, ill_formed, NotParsed };
+    enum class HeldCause : uint8_t { Refused, IllFormed, NotParsed };
 
     /* [except.spec]/7: what is known of a default member initializer's
        exceptions */
@@ -663,7 +663,7 @@ struct EntityDetails {
     /* specialization: a member explicitly specialized ([temp.expl.spec]/1.3); a
        later explicit instantiation of it has no effect ([temp.explicit]/10) */
     enum class InstantiationKind : uint8_t {
-        none,
+        None,
         Declaration,
         Definition,
         Specialization
@@ -889,8 +889,8 @@ struct EntityDetails {
     uint16_t gnu_builtin_row = 0;
     /* with no held_because: why the declaration that held the name was
        not analysed, told in a refusal's detail */
-    HeldCause held_by = HeldCause::refused;
-    HeldCause unknown_by = HeldCause::refused;
+    HeldCause held_by = HeldCause::Refused;
+    HeldCause unknown_by = HeldCause::Refused;
     /* whether the default member initializer can throw
        ([except.spec]/7), once a constructor
        using it is defined (semantic_analysis::default_member_initializer) */
@@ -898,11 +898,11 @@ struct EntityDetails {
     /* the access of a defaulted copy or move assignment declared protected
        or private (defaulted_copy_assignment), which the
        entity declared at the class's end takes */
-    Access defaulted_copy_access = Access::public_,
-           defaulted_move_access = Access::public_;
+    Access defaulted_copy_access = Access::Public,
+           defaulted_move_access = Access::Public;
     /* the access of a defaulted copy or move constructor (no entity when
        trivial): the less accessible of them */
-    Access defaulted_constructor_access = Access::public_;
+    Access defaulted_constructor_access = Access::Public;
     /* [ext.clang] #pragma pack's value where the class was defined: no
        member's alignment exceeds it (0: none) */
     uint8_t max_field_alignment = 0;
@@ -910,7 +910,7 @@ struct EntityDetails {
     preprocessing_op_or_punc implemented = {};
     /* ... or one of the allocation and deallocation functions
        ([basic.stc.dynamic]/1) */
-    AllocationFunction allocation = AllocationFunction::none;
+    AllocationFunction allocation = AllocationFunction::None;
     /* an enumeration: its EnumProperties (sema::Enumeration's records)
        plus one, 0 before its first is published */
     uint32_t properties = 0;
@@ -918,7 +918,7 @@ struct EntityDetails {
        template's specialization or such a class: the subject of an
        explicit instantiation ([temp.explicit]/2) declaration (extern) or
        definition */
-    InstantiationKind explicitly_instantiated = InstantiationKind::none;
+    InstantiationKind explicitly_instantiated = InstantiationKind::None;
 };
 
 /* the defaults: what an entity without details reads */
@@ -977,13 +977,13 @@ class EntityDetailsPointer
 struct entity {
     /* [basic.link]/2 */
     enum class Linkage : uint8_t {
-        none,
+        None,
         Internal,
         External,
     };
 
     /* [special]: a member function a class's objects are made and ended by */
-    enum class SpecialMember : uint8_t { none, Constructor, Destructor };
+    enum class SpecialMember : uint8_t { None, Constructor, Destructor };
 
     enum class Kind : uint8_t {
         none,
@@ -1063,7 +1063,7 @@ struct entity {
        cv-qualifier-seq of its declarator, which qualifies `this`, and
        its ref-qualifier ([dcl.fct]/1) */
     Qualifiers member_cv;
-    RefQualifier member_ref = RefQualifier::none;
+    RefQualifier member_ref = RefQualifier::None;
     /* a member function: whether its qualifiers are cv and ref */
     bool has_qualifiers(Qualifiers cv, RefQualifier ref) const
     {
@@ -1098,17 +1098,17 @@ struct entity {
        plus one */
     template_ref template_record;
     Kind kind = Kind::none;
-    Linkage linkage_of_name = Linkage::none;
+    Linkage linkage_of_name = Linkage::None;
     /* [expr.const]/4: a variable usable in constant expressions: whether
        it is (constant, with its value as expression_meaning keeps one),
        is not, or analysis could not tell (unknown) */
     constness usable = constness::NotConstant;
     /* [class.access]: a member's access */
-    Access access = Access::public_;
+    Access access = Access::Public;
     /* a member function that is a constructor ([class.ctor]) or a
        destructor ([class.dtor]); named by its class's name, not bound in
        the class's scope */
-    SpecialMember special = SpecialMember::none;
+    SpecialMember special = SpecialMember::None;
     EntityDetailsPointer rest;
     const EntityDetails &details() const
     {
@@ -1492,7 +1492,7 @@ class Entities
     void give_c_linkage(entity_index e);
     void bind(entity_index scope, uint32_t name, entity_index e,
               bool by_using_declaration = false,
-              Access using_access = Access::public_);
+              Access using_access = Access::Public);
     /* whether the name is bound in the scope by a using-declaration
        ([namespace.udecl]) and not declared there */
     bool bound_by_using(entity_index scope, uint32_t name) const;
@@ -1548,7 +1548,7 @@ class Entities
         uint32_t name = 0;
         entity_index entity = 0;
         bool by_using_declaration = false;
-        Access using_access = Access::public_;
+        Access using_access = Access::Public;
     };
     OwnedArray<Binding> slots;
     size_t used = 0;
@@ -1705,9 +1705,9 @@ enum class [[nodiscard]] analysis_result : uint8_t {
     WellFormed,
     /* [intro.compliance]/2.2: it "contains a violation of [a] diagnosable
        rule": a diagnostic was issued */
-    ill_formed,
+    IllFormed,
     /* rules it needs are not written yet: nothing is concluded */
-    unsupported,
+    Unsupported,
     /* the parser's: it has an erroneous node, or one kept as tokens */
     NotParsed,
 };
@@ -1790,12 +1790,12 @@ template <typename T> class Analysed
    else unsupported if either is */
 inline analysis_result worse(analysis_result a, analysis_result b)
 {
-    if (a == analysis_result::ill_formed || b == analysis_result::ill_formed)
-        return analysis_result::ill_formed;
+    if (a == analysis_result::IllFormed || b == analysis_result::IllFormed)
+        return analysis_result::IllFormed;
     if (a == analysis_result::NotParsed || b == analysis_result::NotParsed)
         return analysis_result::NotParsed;
-    if (a == analysis_result::unsupported || b == analysis_result::unsupported)
-        return analysis_result::unsupported;
+    if (a == analysis_result::Unsupported || b == analysis_result::Unsupported)
+        return analysis_result::Unsupported;
     return analysis_result::WellFormed;
 }
 
@@ -1837,7 +1837,7 @@ struct UnsupportedConstruct {
 
 struct AnalysedDeclaration {
     SyntaxRef node = 0;
-    analysis_result result = analysis_result::unsupported;
+    analysis_result result = analysis_result::Unsupported;
     /* result unsupported: the first reason, an index into
        semantic_analysis::unsupported */
     uint32_t first_unsupported = 0;
@@ -2106,7 +2106,7 @@ enum class ConversionKind : uint8_t {
     QualificationCast,    /* [expr.const.cast]/3: the same address */
     PointerCast,          /* [expr.static.cast]/13, [expr.reinterpret.cast]/6,
                             /7, /8: the same address, another type */
-    dynamic_cast_,        /* [expr.dynamic.cast]: run-time __dynamic_cast */
+    DynamicCast,          /* [expr.dynamic.cast]: run-time __dynamic_cast */
     DynamicCastReference, /* the same for a reference's address:
                                std::bad_cast where it finds no object */
     PointerToIntegral,    /* [expr.reinterpret.cast]/4 */
@@ -2162,7 +2162,7 @@ struct SemanticNode {
 #define SEMANTIC_KIND(name) name,
 #include "../../../frontend/cplusplus/sema/semantic-kinds.inc"
 #undef SEMANTIC_KIND
-        count
+        Count
     };
 
     Kind kind = Kind::none;
@@ -2362,10 +2362,10 @@ class semantic_analysis
     /* the attributes of a statement that have rules there ([stmt.pre]/1):
        statement_attribute_at's answer for an attribute-token */
     enum class StatementAttribute : uint8_t {
-        other,
-        likely,
-        unlikely,
-        fallthrough,
+        Other,
+        Likely,
+        Unlikely,
+        Fallthrough,
         CodeAlign,
         Assume,
         Musttail,
@@ -2379,14 +2379,14 @@ class semantic_analysis
 
     /* [expr.cast]/4: the casts that may perform an explicit conversion */
     enum class CastKind : uint8_t {
-        const_ = 1,      /* [expr.const.cast] */
-        static_ = 2,     /* [expr.static.cast] */
+        Const = 1,       /* [expr.const.cast] */
+        Static = 2,      /* [expr.static.cast] */
         Reinterpret = 4, /* [expr.reinterpret.cast] */
     };
     using CastKinds = Flags<CastKind>;
     /* the cast notation: each, and static_cast or reinterpret_cast followed
        by a const_cast */
-    static constexpr CastKinds any_cast{CastKind::const_, CastKind::static_,
+    static constexpr CastKinds any_cast{CastKind::Const, CastKind::Static,
                                         CastKind::Reinterpret};
 
     /* the traits of one type-id: [meta.unary.cat], [meta.unary.comp],
@@ -2729,7 +2729,7 @@ class semantic_analysis
     standard_keyword leading_keyword(SyntaxRef n) const
     {
         if (!tree[n].child_count || !tree.children(n)[0].is_token())
-            return standard_keyword::none;
+            return standard_keyword::None;
         return syntax_parser.keyword_of(
             tokens[token_index{tree.children(n)[0].index()}]);
     }
@@ -3408,7 +3408,7 @@ class semantic_analysis
         /* the declarator-id is an operator-function-id ([over.oper]/1) */
         bool operator_function = false;
         preprocessing_op_or_punc implemented = {};
-        AllocationFunction allocation = AllocationFunction::none;
+        AllocationFunction allocation = AllocationFunction::None;
         /* the declarator-id is a literal-operator-id ([over.literal]) */
         bool literal_operator = false;
         /* ... or a conversion-function-id ([class.conv.fct]) */
@@ -3530,7 +3530,7 @@ class semantic_analysis
         /* unknown with no entity: the subclause whose rules would tell
            (an unknown scope's refused declaration, [temp.dep], ...) */
         const char *unknown_because = nullptr;
-        EntityDetails::HeldCause unknown_by = EntityDetails::HeldCause::refused;
+        EntityDetails::HeldCause unknown_by = EntityDetails::HeldCause::Refused;
         /* the functions found include ones declared after the template
            being instantiated, which the caller leaves out of what
            unqualified lookup found ([temp.res]/10; only for a caller that
@@ -3555,7 +3555,7 @@ class semantic_analysis
                                        const char *otherwise) const;
     void mark_unknown(
         LookupResult &r, const char *because,
-        EntityDetails::HeldCause by = EntityDetails::HeldCause::refused) const;
+        EntityDetails::HeldCause by = EntityDetails::HeldCause::Refused) const;
     /* the refusal at t names the name it could not resolve and why:
        held by a declaration ill-formed or not parsed, in a scope with
        names analysis did not follow, or in no scope */
@@ -3779,13 +3779,13 @@ class semantic_analysis
     struct UsingAccess {
         entity_index member = 0;
         entity_index c = 0;
-        Access access = Access::public_;
+        Access access = Access::Public;
     };
     OwnedArray<UsingAccess> using_accesses;
     /* function_template_definition: the function_templates index plus one
        of the template its last declaration declared or redeclared */
     template_ref last_function_template;
-    enum class CopyKind : uint8_t { none, Copy, Move };
+    enum class CopyKind : uint8_t { None, Copy, Move };
     CopyKind copy_parameter(entity_index k, qualified_type function) const;
     bool implicitly_declares(entity_index k, bool destructor, bool assignment,
                              qualified_type type);
@@ -4525,10 +4525,10 @@ class semantic_analysis
     /* the cv-qualifier-seq of the function declarator analysed last
        ([dcl.fct]/6: only a member function's) and its ref-qualifier */
     Qualifiers function_cv;
-    RefQualifier function_ref = RefQualifier::none;
+    RefQualifier function_ref = RefQualifier::None;
     bool function_qualified() const
     {
-        return function_cv || function_ref != RefQualifier::none;
+        return function_cv || function_ref != RefQualifier::None;
     }
     /* ... and whether its first parameter is an explicit object parameter */
     bool function_explicit_object = false;
@@ -4898,7 +4898,7 @@ class semantic_analysis
 
     /* ---- lambda expressions ([expr.prim.lambda], lambda-*.cpp,
        closure-type.cpp) */
-    enum class CaptureDefault : uint8_t { none, Copy, Reference };
+    enum class CaptureDefault : uint8_t { None, Copy, Reference };
     /* an entity a lambda captures ([expr.prim.lambda.capture]): a
        variable (0: this), by reference or not (*this: star_this), the
        closure's member for it, and an init-capture's initialization (its
@@ -4924,7 +4924,7 @@ class semantic_analysis
         /* with no enclosing function: the class of the default member
            initializer it appears in (function_context::this_class) */
         entity_index enclosing_class = 0;
-        CaptureDefault default_capture = CaptureDefault::none;
+        CaptureDefault default_capture = CaptureDefault::None;
         bool mutable_ = false, constexpr_ = false, immediate = false;
         /* [temp.variadic]/2: the name of a parameter pack of no elements */
         uint32_t empty_pack = 0;
@@ -5000,7 +5000,7 @@ class semantic_analysis
        the lambda-expression, and the captures it made */
     struct GenericClosure {
         entity_index closure = 0, enclosing_function = 0, enclosing_class = 0;
-        CaptureDefault default_capture = CaptureDefault::none;
+        CaptureDefault default_capture = CaptureDefault::None;
         bool mutable_ = false, static_ = false;
         qualified_type enclosing_this;
         uint32_t first_capture = 0, capture_count = 0;
@@ -7339,7 +7339,7 @@ class semantic_analysis
     GnuFlags trailing_class_flags;
     /* the access of the member-declaration analysed (an enumeration's and
        its enumerators' in a class) */
-    Access declaration_access = Access::public_;
+    Access declaration_access = Access::Public;
     /* [dcl.typedef] in a class: a member typedef-name */
     analysis_result member_typedef(entity_index c, SyntaxRef declaration,
                                    const TypedefMeaning &t, Access access);
@@ -7462,7 +7462,7 @@ class semantic_analysis
         qualified_type declaration_deduced;
         bool placeholder_group = false, in_condition = false;
         Qualifiers function_cv;
-        RefQualifier function_ref = RefQualifier::none;
+        RefQualifier function_ref = RefQualifier::None;
         uint32_t function_empty_pack = 0;
     };
     /* the invocations of constexpr functions analysed so far: an
@@ -7841,7 +7841,7 @@ class semantic_analysis
         SyntaxRef declaration = 0;
         token_index horizon = 0, callee = 0;
         Qualifiers function_cv;
-        RefQualifier function_ref = RefQualifier::none;
+        RefQualifier function_ref = RefQualifier::None;
         uint32_t instantiating = 0, class_instantiating = 0,
                  variable_instantiating = 0;
         unsigned unevaluated = 0, unevaluated_operator = 0;
@@ -7849,7 +7849,7 @@ class semantic_analysis
            for it: its uses are the specialization's) */
         unsigned default_argument_unevaluated = 0,
                  default_argument_substituting = 0;
-        Access access = Access::public_;
+        Access access = Access::Public;
         bool in_condition = false, claimable = false, expanding = false;
         FunctionContext function;
         OwnedArray<ParameterMeaning> parameters;
@@ -8133,7 +8133,7 @@ class semantic_analysis
                            const OwnedArray<SyntaxElement> &written,
                            const OwnedArray<bool> &expansion, size_t from,
                            OwnedArray<qualified_type> &types, bool &dependent);
-    enum class CommonFound : uint8_t { none, Found };
+    enum class CommonFound : uint8_t { None, Found };
     analysis_result common_type_of(SyntaxRef id, entity_index base,
                                    const qualified_type *types, uint32_t count,
                                    CommonFound &found, qualified_type &out);
@@ -8553,7 +8553,7 @@ class semantic_analysis
         entity_index enumeration{}, scope{}, defining_class{};
         SyntaxRef specifier{}, declaration{};
         uint32_t class_instantiating = 0;
-        Access access = Access::public_;
+        Access access = Access::Public;
         /* analysed: its verdict, which each use takes ([temp.inst]/1: an
            instantiation ill-formed for these arguments) */
         bool done = false;
@@ -8914,12 +8914,12 @@ class semantic_analysis
     /* [temp.deduct.partial]/3: the types that determine the ordering: a
        call's parameter types (/3.1), or the whole function type (/3.3, a
        declaration naming a specialization) */
-    enum class OrderingContext : uint8_t { call, FunctionType };
+    enum class OrderingContext : uint8_t { Call, FunctionType };
     int function_template_order(template_ref f, template_ref g,
                                 size_t arguments, bool &unknown,
                                 bool f_reversed = false,
                                 bool g_reversed = false,
-                                OrderingContext context = OrderingContext::call,
+                                OrderingContext context = OrderingContext::Call,
                                 bool f_object = false, bool g_object = false);
     void with_object_parameter(template_ref t,
                                CheckedSpan<const qualified_type> own,
@@ -8937,7 +8937,7 @@ class semantic_analysis
         qualified_type type;
         entity_index owner;
         Qualifiers cv;
-        RefQualifier ref = RefQualifier::none;
+        RefQualifier ref = RefQualifier::None;
     };
     analysis_result deduce_declared_template(
         SyntaxRef at, const OwnedArray<template_ref> &group,
@@ -9351,10 +9351,10 @@ class semantic_analysis
     /* the class template std::NAME, plus one (0: none declared) */
     analysis_result std_class_template(SyntaxRef n, const char *name,
                                        template_ref &template_index);
-    /* the variables binding_variable makes: entity::Linkage::none automatic,
+    /* the variables binding_variable makes: entity::Linkage::None automatic,
        else of static storage duration with this linkage (at namespace
        scope) */
-    entity::Linkage binding_storage = entity::Linkage::none;
+    entity::Linkage binding_storage = entity::Linkage::None;
     analysis_result jump_statement(JumpStatement n, uint32_t &built);
     analysis_result labeled_statement(LabeledStatement n, uint32_t &built);
     analysis_result case_value(SyntaxRef n, SyntaxElement value,
@@ -9541,7 +9541,7 @@ class semantic_analysis
     /* the form of template-parameter i of template entity t: a type
        parameter, a non-type one (of type value_type) or a template
        template one, and whether it is a pack */
-    enum class TemplateParameterFormKind { type, value, template_ };
+    enum class TemplateParameterFormKind { Type, Value, Template };
     TemplateParameterFormKind
     template_parameter_kind(entity_index t, uint32_t i, bool &pack,
                             qualified_type &value_type) const;
@@ -9781,7 +9781,7 @@ class semantic_analysis
        literal_kind, type, value and whether a - is written before it;
        literal_kind::none for any other (or none) */
     struct WrittenDefaultLiteral {
-        LiteralKind literal = LiteralKind::none;
+        LiteralKind literal = LiteralKind::None;
         FundamentalType type = FundamentalType::none;
         uint64_t value = 0;
         bool negated = false;
@@ -10434,7 +10434,7 @@ class semantic_analysis
        function type of the target): none, one (a function, or a function
        template and the arguments deduced, [temp.deduct.funcaddr]) or
        unknown (the reason, a subclause label, in why) */
-    enum class SetSelection : uint8_t { none, One, Unknown };
+    enum class SetSelection : uint8_t { None, One, Unknown };
     analysis_result select_for_target(SyntaxRef at, const FunctionSet &set,
                                       qualified_type ft, SetSelection &how,
                                       entity_index &function,
@@ -10556,8 +10556,8 @@ class semantic_analysis
        over-aligned type, a destructor's definition, an incomplete type
        (only the unsized function) */
     enum class Deallocation : uint8_t {
-        global = 1,
-        array = 2,
+        Global = 1,
+        Array = 2,
         ClassComplete = 4,
         Cookie = 8,
         OverAligned = 16,

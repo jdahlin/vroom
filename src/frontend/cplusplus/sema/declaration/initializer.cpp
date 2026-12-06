@@ -46,8 +46,7 @@ bool is_unparenthesized_string_literal(TokenStream &tokens, SyntaxChild c)
 {
     return c.is_token() &&
            tokens[token_index{c.index()}].kind == TokenKind::Literal &&
-           tokens[token_index{c.index()}].literal ==
-               LiteralKind::string_literal;
+           tokens[token_index{c.index()}].literal == LiteralKind::StringLiteral;
 }
 } // namespace
 
@@ -172,7 +171,7 @@ analysis_result semantic_analysis::narrowing(SyntaxRef at,
         fundamental_type_is_integral(f)) {
         ConstantValue v;
         constness k = evaluate_value(m.node, v);
-        if (k == constness::constant &&
+        if (k == constness::Constant &&
             v.kind == ConstantValue::Kind::Integer &&
             fundamental_type_width(b, f) <= 64) {
             m.evaluation = k;
@@ -183,7 +182,7 @@ analysis_result semantic_analysis::narrowing(SyntaxRef at,
         narrows = true;
         return analysis_result::WellFormed;
     }
-    if (m.evaluation == constness::constant &&
+    if (m.evaluation == constness::Constant &&
         fundamental_type_is_integral(f) && t == FundamentalType::long_double) {
         /* [dcl.init.list]/7.3: the integer's value is kept when the
            significant bits (from the highest set bit to the lowest) fit
@@ -221,7 +220,7 @@ analysis_result semantic_analysis::narrowing(SyntaxRef at,
         ExpressionMeaning back = converted;
         convert_arithmetic(back, f);
         narrows =
-            back.evaluation != constness::constant || back.value != m.value;
+            back.evaluation != constness::Constant || back.value != m.value;
         return analysis_result::WellFormed;
     }
     narrows = !integer_holds(b, t, integer_value(b, f, m.value));
@@ -727,7 +726,7 @@ analysis_result semantic_analysis::initialize_from(SyntaxRef at,
         if (is_unparenthesized_string_literal(tokens, inner) &&
             character_type(fundamental_of(target.operand))) {
             VTRY(r, expression(clause, m));
-            result.evaluation = constness::constant;
+            result.evaluation = constness::Constant;
             result.node = m.node;
             return string_initialization(at, m, type);
         }
@@ -891,7 +890,7 @@ analysis_result semantic_analysis::vector_splat(SyntaxRef at,
     m = ExpressionMeaning();
     m.type = qualified_type::make(to.unqualified(), cv_none);
     m.category = ValueCategory::Prvalue;
-    m.evaluation = constness::constant;
+    m.evaluation = constness::Constant;
     m.beyond_integral_constant = true;
     m.node = value.node;
     return r;
@@ -911,7 +910,7 @@ void semantic_analysis::splat_constant(SyntaxRef at, qualified_type to,
     OwnedArray<uint32_t> lanes;
     for (uint64_t i = 0; i < type_table[to.unqualified()].bound; i++)
         lanes.append(lane);
-    aggregate_value(at, to, constness::constant, lanes, result);
+    aggregate_value(at, to, constness::Constant, lanes, result);
 }
 
 /* m as a prvalue of the vector type to, by the conversion kind */
@@ -1703,7 +1702,7 @@ analysis_result semantic_analysis::scalar_list_initialization(
         /* (3.11) value-initialization; [dcl.init]/8: to value-initialize a scalar is to zero-initialize
            it: the value 0, a null pointer, a null member pointer (whose
            value analysis does not keep) */
-        result.evaluation = constness::constant;
+        result.evaluation = constness::Constant;
         if (target.kind == type::Kind::PointerToMember)
             result.evaluation = constness::Unknown;
         result.value = 0;
@@ -1980,7 +1979,7 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
         }
         return initialize_from(init, parts.list, type, InitForm::Direct,
                                result);
-    case InitializerParts::SyntaxForm::none:
+    case InitializerParts::SyntaxForm::None:
         break;
     }
     return not_supported_because(init, "dcl.init",
@@ -2127,14 +2126,14 @@ analysis_result semantic_analysis::class_list_initialization(
             ExpressionMeaning nullp;
             nullp.type = f0;
             nullp.category = ValueCategory::Prvalue;
-            nullp.evaluation = constness::constant;
+            nullp.evaluation = constness::Constant;
             nullp.value = 0;
             first_node =
                 expression_node(SemanticNode::Kind::constant, nullp, at);
             ExpressionMeaning zero;
             zero.type = f1;
             zero.category = ValueCategory::Prvalue;
-            zero.evaluation = constness::constant;
+            zero.evaluation = constness::Constant;
             zero.value = 0;
             second_node =
                 expression_node(SemanticNode::Kind::constant, zero, at);
@@ -2161,7 +2160,7 @@ analysis_result semantic_analysis::class_list_initialization(
                 ExpressionMeaning sz;
                 sz.type = f1;
                 sz.category = ValueCategory::Prvalue;
-                sz.evaluation = constness::constant;
+                sz.evaluation = constness::Constant;
                 sz.value =
                     static_cast<uint64_t>(static_cast<int64_t>(clauses.size()));
                 second_node =
@@ -2436,7 +2435,7 @@ analysis_result semantic_analysis::constructor_list_initialization(
             one.append(arg);
             return construct(list, type, one, 0, result, !direct);
         }
-        if (ir != analysis_result::ill_formed || !undo_substitution(mark))
+        if (ir != analysis_result::IllFormed || !undo_substitution(mark))
             return ir;
     }
     OwnedArray<ExpressionMeaning> arguments;
@@ -2630,7 +2629,7 @@ bool semantic_analysis::initializer_names_nothing(SyntaxRef init) const
         if (k.kind == TokenKind::OperatorOrPunctuator)
             continue;
         if (k.kind == TokenKind::Literal &&
-            k.literal != LiteralKind::string_literal &&
+            k.literal != LiteralKind::StringLiteral &&
             k.literal != LiteralKind::UserDefinedLiteral)
             continue;
         if (k.kind == TokenKind::keyword) {
@@ -2727,7 +2726,7 @@ analysis_result semantic_analysis::aggregate_elements(
         }
     }
     OwnedArray<uint32_t> elements;
-    constness all = constness::constant;
+    constness all = constness::Constant;
     for (uint64_t i = first_element; i < count || unknown_bound; i++) {
         if (unknown_bound && next == clauses.size())
             break;
@@ -2819,7 +2818,7 @@ analysis_result semantic_analysis::parenthesized_aggregate_initialization(
                           "initialization",
                           "dcl.init");
     OwnedArray<uint32_t> elements;
-    constness all = constness::constant;
+    constness all = constness::Constant;
     for (uint64_t i = 0; i < count; i++) {
         qualified_type element = members[i].type;
         InitializedValue one;
@@ -3203,8 +3202,8 @@ analysis_result semantic_analysis::omitted_element_value(
     }
     ExpressionMeaning zero;
     zero.type = qualified_type::make(element.unqualified(), cv_none);
-    zero.evaluation = constness::constant;
-    one.evaluation = constness::constant;
+    zero.evaluation = constness::Constant;
+    one.evaluation = constness::Constant;
     one.node =
         expression_node(SemanticNode::Kind::zero, zero, list.first_token());
     return analysis_result::WellFormed;
@@ -3517,7 +3516,7 @@ analysis_result semantic_analysis::designated_elements(
     OwnedArray<uint8_t> consumed;
     if (!items.empty())
         memset(consumed.extend(items.size()), 0, items.size());
-    constness all = constness::constant;
+    constness all = constness::Constant;
     uint64_t pos = 0, extent = 0;
     bool after_nested = false;
     /* a union's member the clauses so far initialize */
@@ -3633,7 +3632,7 @@ analysis_result semantic_analysis::designated_elements(
             i += next - 1;
             after_nested = false;
         }
-        if (last > first && one.evaluation != constness::constant)
+        if (last > first && one.evaluation != constness::Constant)
             /* [ext:gnu_designated_initializers]: a range's initializer is
                evaluated once; the list holds its node once per element, so
                only a constant (no side effect) is the same for each */

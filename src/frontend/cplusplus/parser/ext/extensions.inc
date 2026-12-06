@@ -17,79 +17,79 @@
  */
 
 /* GNU (GCC's preprocessor and compiler; clang has them too) */
-EXTENSION(gnu_line_marker, gnu,
+EXTENSION(gnu_line_marker, Gnu,
           "GNU cpp manual 9, Preprocessor Output: # linenum filename flags")
-EXTENSION(gnu_include_next, gnu, "GNU cpp manual 2.7, Wrapper Headers: #include_next")
-EXTENSION(gnu_named_variadic_macro, gnu, "GCC manual 6.21, Variadic Macros: #define f(args...)")
-EXTENSION(gnu_comma_paste, gnu,
+EXTENSION(gnu_include_next, Gnu, "GNU cpp manual 2.7, Wrapper Headers: #include_next")
+EXTENSION(gnu_named_variadic_macro, Gnu, "GCC manual 6.21, Variadic Macros: #define f(args...)")
+EXTENSION(gnu_comma_paste, Gnu,
           "GCC manual 6.21, Variadic Macros: , ## __VA_ARGS__ deletes the comma")
-EXTENSION(gnu_ident_directive, gnu, "GNU cpp manual 11, Other Directives: #ident, #sccs")
-EXTENSION(gnu_pragmas, gnu,
+EXTENSION(gnu_ident_directive, Gnu, "GNU cpp manual 11, Other Directives: #ident, #sccs")
+EXTENSION(gnu_pragmas, Gnu,
           "GNU cpp manual 7, Pragmas: GCC poison, GCC system_header, GCC warning, GCC error")
-EXTENSION(gnu_push_pop_macro, gnu,
+EXTENSION(gnu_push_pop_macro, Gnu,
           "GCC manual 6.62.13, Push/Pop Macro Pragmas (Microsoft's, in GCC too)")
-EXTENSION(gnu_pragma_message, gnu, "GCC manual 6.62.11, Diagnostic Pragmas: #pragma message")
-EXTENSION(gnu_common_predefined_macros, gnu,
+EXTENSION(gnu_pragma_message, Gnu, "GCC manual 6.62.11, Diagnostic Pragmas: #pragma message")
+EXTENSION(gnu_common_predefined_macros, Gnu,
           "GNU cpp manual 3.7.2: __COUNTER__, __INCLUDE_LEVEL__, __BASE_FILE__, __TIMESTAMP__")
 /* GNU's C++ (doc/PLAN-cxx-parse.md P9; ext/gnu/) */
-EXTENSION(gnu_alternate_keywords, gnu,
+EXTENSION(gnu_alternate_keywords, Gnu,
           "GCC manual 6.48, Alternate Keywords: __inline__, __const__, __signed__, "
           "__volatile__, __asm__, __alignof__ for inline, const, signed, volatile, asm, alignof")
-EXTENSION(gnu_thread_local, gnu,
+EXTENSION(gnu_thread_local, Gnu,
           "GCC manual, Thread-Local Storage: __thread as a storage-class specifier")
-EXTENSION(gnu_attributes, gnu,
+EXTENSION(gnu_attributes, Gnu,
           "GCC manual 6.39, Attribute Syntax: __attribute__ ((attribute-list))")
-EXTENSION(gnu_library_builtins, gnu,
+EXTENSION(gnu_library_builtins, Gnu,
           "GCC manual 6.63, Other Built-in Functions Provided by GCC: __builtin_ forms "
           "of the ISO C library functions")
-EXTENSION(gnu_asm_labels, gnu,
+EXTENSION(gnu_asm_labels, Gnu,
           "GCC manual 6.47.4, Controlling Names Used in Assembler Code: T x asm (\"name\")")
-EXTENSION(gnu_asm_statements, gnu,
+EXTENSION(gnu_asm_statements, Gnu,
           "GCC manual 6.47, Using Assembly Language with C: asm statements, basic and "
           "extended (asm volatile (\"...\" : outputs : inputs : clobbers))")
-EXTENSION(gnu_restrict, gnu,
+EXTENSION(gnu_restrict, Gnu,
           "GCC manual 7.3, Restricting Pointer Aliasing: __restrict__ as a cv-qualifier")
-EXTENSION(gnu_extension_keyword, gnu,
+EXTENSION(gnu_extension_keyword, Gnu,
           "GCC manual 6.48, Alternate Keywords: __extension__ before a declaration or expression")
-EXTENSION(gnu_int128, gnu,
+EXTENSION(gnu_int128, Gnu,
           "GCC manual 6.9, 128-bit Integers: __int128 and unsigned __int128, an extended "
           "integer type ([basic.fundamental]/2)")
-EXTENSION(gnu_float128, gnu,
+EXTENSION(gnu_float128, Gnu,
           "GCC manual 6.12, Additional Floating Types: __float128, IEEE binary128")
 EXTENSION(clang_float16, Clang,
           "clang Language Extensions, Half-Precision Floating Point: _Float16 and __bf16, "
           "types of 16 bits")
-EXTENSION(gnu_complex, gnu,
+EXTENSION(gnu_complex, Gnu,
           "GCC manual 6.12, Complex Numbers: _Complex, __complex__ and __complex with float, "
           "double and long double")
-EXTENSION(gnu_vector_size, gnu,
+EXTENSION(gnu_vector_size, Gnu,
           "GCC manual 6.37, Using Vector Instructions through Built-in Functions: "
           "__attribute__((vector_size(N))) on a typedef or variable, a vector of N bytes")
-EXTENSION(gnu_zero_length_array, gnu,
+EXTENSION(gnu_zero_length_array, Gnu,
           "GCC manual 6.18, Arrays of Length Zero: T[0], which clang's __is_array and "
           "__is_bounded_array do not count as an array")
-EXTENSION(gnu_typeof, gnu,
+EXTENSION(gnu_typeof, Gnu,
           "GCC manual 6.7, Referring to a Type with typeof: typeof, __typeof and __typeof__ "
           "(expression) or (type-id), a type-specifier (glibc's <math.h> casts through it)")
-EXTENSION(gnu_alignof_expression, gnu,
+EXTENSION(gnu_alignof_expression, Gnu,
           "GCC manual 6.46, Inquiring on Alignment of Types or Variables: alignof and "
           "__alignof__ of an expression, the alignment of its type")
-EXTENSION(gnu_labels_as_values, gnu,
+EXTENSION(gnu_labels_as_values, Gnu,
           "GCC manual 6.3, Labels as Values: &&label and goto *expression;")
-EXTENSION(gnu_conditional_omitted, gnu,
+EXTENSION(gnu_conditional_omitted, Gnu,
           "GCC manual 6.8, Conditionals with Omitted Operands: x ? : y, x evaluated once")
-EXTENSION(gnu_designated_initializers, gnu,
+EXTENSION(gnu_designated_initializers, Gnu,
           "GCC manual 6.29, Designated Initializers: C99's [index] =, .a.b =, a list that "
           "mixes clauses with designators, [first ... last] =, and the obsolete field:")
-EXTENSION(gnu_compound_literals, gnu,
+EXTENSION(gnu_compound_literals, Gnu,
           "GCC manual 6.30, Compound Literals: C99's (type-id) { initializer-list } in C++")
-EXTENSION(gnu_offsetof, gnu,
+EXTENSION(gnu_offsetof, Gnu,
           "GCC manual 6.53, Support for offsetof: __builtin_offsetof (type, member), "
           "<cstddef>'s offsetof ([support.types.layout]/1)")
-EXTENSION(gnu_va_arg, gnu,
+EXTENSION(gnu_va_arg, Gnu,
           "GCC manual 6.55 (Variable Arguments): __builtin_va_arg (va_list, type), "
           "<cstdarg>'s va_arg ([cstdarg.syn])")
-EXTENSION(gnu_statement_expressions, gnu,
+EXTENSION(gnu_statement_expressions, Gnu,
           "GCC manual 6.1, Statements and Declarations in Expressions: ({ ... })")
 
 /* clang */

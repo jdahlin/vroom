@@ -586,7 +586,7 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
         r = initializer(init, type, value);
     }
     entity_table[e].initializer_active = false;
-    if (r == analysis_result::ill_formed)
+    if (r == analysis_result::IllFormed)
         member_initializer_failed = true;
     if (r != analysis_result::WellFormed)
         return r;
@@ -923,7 +923,7 @@ analysis_result semantic_analysis::special_member_declarator(
         type_table.fundamental(FundamentalType::void_), cv_none);
     DeclaratorMeaning m;
     function_cv = cv_none;
-    function_ref = RefQualifier::none;
+    function_ref = RefQualifier::None;
     in_member_declarator = true;
     function_parameters.clear();
     scoped_value<bool> deferral(enable_if_deferral_allowed, true);
@@ -961,7 +961,7 @@ analysis_result semantic_analysis::special_member_declarator(
             has_defaults = true;
     }
     if (!m.has_id || m.qualifier || m.aligned ||
-        (m.gnu_flags & (GnuFlag::Packed | GnuFlag::used)))
+        (m.gnu_flags & (GnuFlag::Packed | GnuFlag::Used)))
         return not_supported_because(
             declaration, "class.ctor",
             "a constructor or destructor with a qualified or missing name, "
@@ -1203,7 +1203,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
         type_table.fundamental(FundamentalType::void_), cv_none);
     DeclaratorMeaning m;
     function_cv = cv_none;
-    function_ref = RefQualifier::none;
+    function_ref = RefQualifier::None;
     in_member_declarator = true;
     function_parameters.clear();
     analysis_result r = declarator(n, d, type, m);
@@ -1263,7 +1263,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
                 n, "class.mem", "a second defaulted default constructor");
         x.defaulted_default_constructor = true;
         x.explicit_default_constructor = explicit_specified;
-        if (access != Access::public_) {
+        if (access != Access::Public) {
             declare_implicit(c, ImplicitMember::DefaultConstructor);
             entity_index constructor =
                 entity_table[c].details().first_constructor;
@@ -1345,7 +1345,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
                     "copy constructor of the same form");
         }
         /* (the access of a trivial one has no entity to check) */
-        if (access != Access::public_ || x.defaulted_nonconst_copy_constructor)
+        if (access != Access::Public || x.defaulted_nonconst_copy_constructor)
             return not_supported_because(
                 n, "dcl.fct.def.default",
                 "a defaulted X(X&) that is not public or declared twice");
@@ -1388,7 +1388,7 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
     qualified_type type = s.type;
     DeclaratorMeaning m;
     function_cv = cv_none;
-    function_ref = RefQualifier::none;
+    function_ref = RefQualifier::None;
     in_member_declarator = true;
     function_parameters.clear();
     analysis_result r = declarator(n, d, type, m);
@@ -1668,7 +1668,7 @@ semantic_analysis::immediate_construction(SyntaxRef at, qualified_type type,
                                     "an immediate invocation shall be a "
                                     "constant expression",
                                     "expr.const");
-    if (c != constness::constant || !data)
+    if (c != constness::Constant || !data)
         return not_supported_because(
             at, "expr.const",
             "an immediate construction that is not evaluated");
@@ -1751,7 +1751,7 @@ analysis_result semantic_analysis::construct(
         zero.category = ValueCategory::Prvalue;
         result.node =
             expression_node(SemanticNode::Kind::zero, zero, at.first_token());
-        result.evaluation = constness::constant;
+        result.evaluation = constness::Constant;
         return analysis_result::WellFormed;
     }
     /* [temp.mem]/1: a constructor template only declared is a candidate
@@ -2653,7 +2653,7 @@ analysis_result semantic_analysis::ctor_initializer(
                members analysis has */
                 ExpressionMeaning zero;
                 zero.type = qualified_type::make(type.unqualified(), cv_none);
-                zero.evaluation = constness::constant;
+                zero.evaluation = constness::Constant;
                 value.node = expression_node(SemanticNode::Kind::zero, zero,
                                              first_token(item));
             } else if (written.list) {
@@ -2671,7 +2671,7 @@ analysis_result semantic_analysis::ctor_initializer(
                             ExpressionMeaning zero;
                             zero.type = qualified_type::make(type.unqualified(),
                                                              cv_none);
-                            zero.evaluation = constness::constant;
+                            zero.evaluation = constness::Constant;
                             value.node =
                                 expression_node(SemanticNode::Kind::zero, zero,
                                                 first_token(item));
@@ -3170,8 +3170,8 @@ bool semantic_analysis::subobject_destructor_inaccessible(entity_index c,
     if (!kd)
         return false;
     Access access = entity_table[kd].access;
-    if (access != Access::protected_) {
-        if (access == Access::public_)
+    if (access != Access::Protected) {
+        if (access == Access::Public)
             return false;
         /* [class.access.base]/1: a private member is accessible in the
            members and friends of its class ([class.friend]/2), and of a
@@ -3381,11 +3381,11 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                so a friend of k may call it; an aggregate initialization
                of c is checked where it is ([dcl.init.aggr]/4) */
             bool allowed =
-                entity_table[q].access == Access::public_ || grants(k, c);
+                entity_table[q].access == Access::Public || grants(k, c);
             /* [class.protected]/1, [class.access.base]: a protected one is the
                derived class's to call for its base subobject */
             if ((is_default || copy_or_move_constructor(k, q)) &&
-                entity_table[q].access == Access::protected_) {
+                entity_table[q].access == Access::Protected) {
                 bool ambiguous = false;
                 bool has_member = false;
                 for (entity_index member_index : members_of(x)) {
@@ -4274,7 +4274,7 @@ void semantic_analysis::declare_implicit(entity_index c, ImplicitMember kind,
        (its subobjects' are, of the classes analysed); /7's of the other
        special members is left unrecorded */
     if (destructor)
-        f.exceptions.allows = ExceptionSpecification::Allowance::none;
+        f.exceptions.allows = ExceptionSpecification::Allowance::None;
     f.inline_ = true;
     f.defined = true;
     f.implicit = true;
@@ -4410,12 +4410,12 @@ analysis_result semantic_analysis::define_defaulted_special_member(
         r = ctor_initializer(SyntaxElement(), members);
     finish_synthesized(sf, n, at, statement_node(SemanticNode::Kind::block, at),
                        members, destructions);
-    if (r == analysis_result::ill_formed && after_declaration)
+    if (r == analysis_result::IllFormed && after_declaration)
         return ill_formed(n,
                           "defaulting this function would delete it after "
                           "its first declaration",
                           "dcl.fct.def.default");
-    if (r == analysis_result::ill_formed) {
+    if (r == analysis_result::IllFormed) {
         /* [class.default.ctor]/2, [class.copy.ctor]/10: a defaulted
            special member that would be ill-formed is defined as
            deleted (an error only where it is used): not analysed */
@@ -4513,7 +4513,7 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
                                                     source_category));
             InitializedValue value;
             r = construct(n, et, arguments, dst_elem.node, value);
-            if (r == analysis_result::ill_formed)
+            if (r == analysis_result::IllFormed)
                 return not_supported_because(
                     n, "class.copy.ctor",
                     "an array element's copy is ill-formed");
@@ -4547,7 +4547,7 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
                deleted or inaccessible"; /7 gives X(X&) when a subobject's
                copy constructor takes a non-const reference: neither is
                analysed */
-            if (r == analysis_result::ill_formed)
+            if (r == analysis_result::IllFormed)
                 return ill_formed(n,
                                   "a subobject's copy is deleted, ambiguous or "
                                   "inaccessible (defined as deleted)",
@@ -4877,7 +4877,7 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
     VTRY(attributes, refuse_unapplied_leading_attributes(n));
     DeclaratorMeaning m;
     function_cv = cv_none;
-    function_ref = RefQualifier::none;
+    function_ref = RefQualifier::None;
     function_parameters.clear();
     /* [class.access]/6, as init_declarators */
     entity_index context = declarator_access_class(n);
@@ -4897,7 +4897,7 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
     VTRY_SET(r, refuse_unapplied_attributes(n, m.gnu_flags, m.section));
     entity_index c = m.qualifier;
     if (!c || !m.has_id || m.aligned ||
-        (m.gnu_flags & (GnuFlag::Packed | GnuFlag::used)))
+        (m.gnu_flags & (GnuFlag::Packed | GnuFlag::Used)))
         return not_supported_because(
             n, "dcl.fct.def.general",
             "an out-of-class special member with no class qualifier or name, "
@@ -5034,7 +5034,7 @@ static void class_prvalue(qualified_type type, constness evaluation,
     m.type = qualified_type::make(type.unqualified(), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = evaluation;
-    if (m.evaluation == constness::constant)
+    if (m.evaluation == constness::Constant)
         m.evaluation = constness::NotConstant;
     m.node = node;
 }

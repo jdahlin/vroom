@@ -127,7 +127,7 @@ bool itanium_mangler::expression_of_dependent_value(entity_index d)
     bool negated = x.value & dependent_value_negated;
     /* (the low half but the namespaces' number) */
     uint64_t low = x.value & 0xffff00ffu;
-    if (low == (dependent_value_alias | dependent_value_code(Form::member)) ||
+    if (low == (dependent_value_alias | dependent_value_code(Form::Member)) ||
         low == (dependent_value_alias |
                 dependent_value_code(Form::NegatedMember))) {
         /* [!] [ns::] A<args>::name, A an alias template: its name and

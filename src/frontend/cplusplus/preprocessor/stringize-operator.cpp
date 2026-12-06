@@ -43,7 +43,7 @@ PreprocessingToken Preprocessor::stringize(const PreprocessingToken *tokens,
         spelling.clear();
         files.spelling(t, spelling.get());
         bool literal =
-            t.kind == PreprocessingTokenKind::string_literal ||
+            t.kind == PreprocessingTokenKind::StringLiteral ||
             t.kind == PreprocessingTokenKind::UserDefinedStringLiteral ||
             t.kind == PreprocessingTokenKind::CharacterLiteral ||
             t.kind == PreprocessingTokenKind::UserDefinedCharacterLiteral;

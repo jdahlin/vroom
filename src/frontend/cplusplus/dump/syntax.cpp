@@ -69,21 +69,21 @@ bool dump_parsing_selftest(common::Buffer *out)
         ok &= parsing_check(out,
                             names.lookup_unqualified(T) == name_kind::TypeName,
                             "[basic.lookup.unqual]/1: the enclosing namespace");
-        names.declare(T, name_kind::other);
-        names.declare(x, name_kind::other);
+        names.declare(T, name_kind::Other);
+        names.declare(x, name_kind::Other);
         ok &=
-            parsing_check(out, names.lookup_unqualified(T) == name_kind::other,
+            parsing_check(out, names.lookup_unqualified(T) == name_kind::Other,
                           "the innermost declaration is found first");
         ScopeIndex m = names.enter_namespace(M, false);
         names.leave();
-        names.enter(ScopeKind::block);
+        names.enter(ScopeKind::Block);
         names.declare(x, name_kind::TypeName);
         ok &= parsing_check(out,
                             names.lookup_unqualified(x) == name_kind::TypeName,
                             "a block's declaration");
         names.leave();
         ok &=
-            parsing_check(out, names.lookup_unqualified(x) == name_kind::other,
+            parsing_check(out, names.lookup_unqualified(x) == name_kind::Other,
                           "leaving a block ends its declarations");
         names.leave();
         ok &= parsing_check(out,
@@ -103,7 +103,7 @@ bool dump_parsing_selftest(common::Buffer *out)
                 found == n,
             "[basic.lookup.qual]/1: a namespace-name and its region");
         ok &=
-            parsing_check(out, names.lookup_qualified(n, x) == name_kind::other,
+            parsing_check(out, names.lookup_qualified(n, x) == name_kind::Other,
                           "a qualified member");
         ok &= parsing_check(out,
                             names.lookup_qualified(n, M, found) ==
@@ -113,7 +113,7 @@ bool dump_parsing_selftest(common::Buffer *out)
         ok &= parsing_check(out, names.enter_namespace(N, false) == n,
                             "[namespace.def]/2: the namespace is extended");
         ok &= parsing_check(
-            out, names.lookup_unqualified(x) == name_kind::other,
+            out, names.lookup_unqualified(x) == name_kind::Other,
             "the extended namespace has the first part's members");
         names.leave();
         ok &= parsing_check(out,

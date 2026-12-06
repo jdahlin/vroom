@@ -105,7 +105,7 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
         if (function && pack &&
             analysis.template_parameter_kind(function, i, is_pack,
                                              value_type) ==
-                semantic_analysis::TemplateParameterFormKind::value) {
+                semantic_analysis::TemplateParameterFormKind::Value) {
             /* [impl.clang]: a non-type parameter pack's template-param-decl,
                "Tp" "Tn" and its type (a later revision of
                [abi:mangle.template-arg] than the one quoted here), when the
@@ -153,7 +153,7 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
         if (function && i < analysis.template_parameter_count(function) &&
             analysis.template_parameter_kind(function, i, inner_pack,
                                              value_type) ==
-                semantic_analysis::TemplateParameterFormKind::template_) {
+                semantic_analysis::TemplateParameterFormKind::Template) {
             entity_index named = 0;
             uint32_t own_parameter = 0;
             uint32_t element = 0;

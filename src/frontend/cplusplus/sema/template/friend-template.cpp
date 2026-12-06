@@ -62,7 +62,7 @@ analysis_result semantic_analysis::friend_class_template(entity_index c,
            typename has no rules here) */
         if (x.is_token() &&
             syntax_parser.keyword_of(tokens[x.token()]) !=
-                standard_keyword::none &&
+                standard_keyword::None &&
             !is_keyword(x, standard_keyword::typename_))
             return not_supported_because(
                 n, "temp.friend",
@@ -547,7 +547,7 @@ entity_index semantic_analysis::redeclared_member_function(SyntaxElement inner,
         return 0;
     DeclaratorMeaning m;
     function_cv = cv_none;
-    function_ref = RefQualifier::none;
+    function_ref = RefQualifier::None;
     function_parameters.clear();
     friend_declarator = true;
     analysis_result r = declarator(inner, inner[lead + 1], type, m);

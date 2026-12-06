@@ -150,11 +150,11 @@ bool semantic_analysis::global_function_set(SyntaxElement id,
     /* (named as operator_function_id names it, for id_expression) */
     bool is_new = function.symbol().is(standard_keyword::new_);
     bool array = function.is_array_form();
-    AllocationFunction kind = AllocationFunction::delete_;
+    AllocationFunction kind = AllocationFunction::Delete;
     if (is_new && array)
         kind = AllocationFunction::NewArray;
     else if (is_new)
-        kind = AllocationFunction::new_;
+        kind = AllocationFunction::New;
     else if (array)
         kind = AllocationFunction::DeleteArray;
     token_index keyword = function.operator_keyword().token();
@@ -334,7 +334,7 @@ analysis_result semantic_analysis::select_for_target(
     OwnedArray<TemplateArgument> &deduced, const char *&why,
     entity_index member_class)
 {
-    how = SetSelection::none;
+    how = SetSelection::None;
     function = 0;
     template_index = nullptr;
     why = "over.over";
@@ -350,11 +350,11 @@ analysis_result semantic_analysis::select_for_target(
     qualified_type member_target = ft;
     const struct type &target_type = type_table[ft.unqualified()];
     bool member_cv_target =
-        member_class && target_type.function_ref == RefQualifier::none;
+        member_class && target_type.function_ref == RefQualifier::None;
     if (member_cv_target)
         member_target = qualified_type::make(
             type_table.function_qualified(ft.unqualified(), cv_none,
-                                          RefQualifier::none),
+                                          RefQualifier::None),
             ft.cv());
     for (entity_index f : set.functions) {
         const entity &x = entity_table[f];
@@ -414,7 +414,7 @@ analysis_result semantic_analysis::select_for_target(
         qualified_type target = ft;
         const struct type &tf = type_table[ft.unqualified()];
         if (member_class && tf.function_cv &&
-            tf.function_ref == RefQualifier::none) {
+            tf.function_ref == RefQualifier::None) {
             /* [over.over]/3 (a pointer to member function): the template's
                member function has the target's cv-qualifier-seq, kept in
                the entity, not in its type */
@@ -422,7 +422,7 @@ analysis_result semantic_analysis::select_for_target(
                 continue;
             target = qualified_type::make(
                 type_table.function_qualified(ft.unqualified(), cv_none,
-                                              RefQualifier::none),
+                                              RefQualifier::None),
                 ft.cv());
         } else if (member_class && te.member_cv.any(cv_const | cv_volatile))
             continue;
@@ -469,7 +469,7 @@ analysis_result semantic_analysis::select_for_target(
                     static_cast<uint32_t>(arguments.size()), specialization);
             }
             unsupported.resize(unsupported_before);
-            if (inst == analysis_result::ill_formed)
+            if (inst == analysis_result::IllFormed)
                 continue;
             if (inst == analysis_result::WellFormed &&
                 specialization != entity_index{} &&
@@ -694,7 +694,7 @@ semantic_analysis::overload_set_sequence(const ExpressionMeaning &a,
        qualified name (&C::f); an unqualified one names no member pointer */
     if (!is_scope_operator_before(a.overload_name))
         member_class = 0;
-    SetSelection how = SetSelection::none;
+    SetSelection how = SetSelection::None;
     entity_index function = 0;
     template_ref template_index;
     OwnedArray<TemplateArgument> deduced;
@@ -705,7 +705,7 @@ semantic_analysis::overload_set_sequence(const ExpressionMeaning &a,
         s.kind = ConversionSequence::Form::Unknown;
         return s;
     }
-    if (how == SetSelection::none)
+    if (how == SetSelection::None)
         return s;
     /* [expr.unary.op]/3, [conv.mem]/2: &D::f is a pointer to member of the
        class that declares f, which converts to one of member_class only
@@ -784,7 +784,7 @@ analysis_result semantic_analysis::target_expression(SyntaxElement e,
     SyntaxRef at = current_declaration;
     if (without_parentheses(e).is_node())
         at = without_parentheses(e);
-    SetSelection how = SetSelection::none;
+    SetSelection how = SetSelection::None;
     entity_index chosen = 0;
     template_ref template_index;
     OwnedArray<TemplateArgument> deduced;
@@ -795,7 +795,7 @@ analysis_result semantic_analysis::target_expression(SyntaxElement e,
         return not_supported_because(current_declaration, why,
                                      "an overload set whose selection for the "
                                      "target type cannot be decided");
-    if (how == SetSelection::none)
+    if (how == SetSelection::None)
         return ill_formed_at_token(set.at,
                                    "no function of the overload set has the "
                                    "type of the target",

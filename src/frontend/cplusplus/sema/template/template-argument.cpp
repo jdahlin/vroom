@@ -352,8 +352,8 @@ entity_index semantic_analysis::argument_scope(
 static uint64_t dependent_comparison_value(SyntaxElement op)
 {
     for (const auto &x : dependent_value_operators)
-        if (x.form != DependentValueForm::logical_and &&
-            x.form != DependentValueForm::logical_or && op.is(x.op))
+        if (x.form != DependentValueForm::LogicalAnd &&
+            x.form != DependentValueForm::LogicalOr && op.is(x.op))
             return dependent_value_code(x.form);
     return 0;
 }
@@ -490,9 +490,9 @@ entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)
         written[3].is(preprocessing_op_or_punc::ELLIPSIS) &&
         (written[2].is(preprocessing_op_or_punc::AMPERSAND_AMPERSAND) ||
          written[2].is(preprocessing_op_or_punc::BAR_BAR))) {
-        uint64_t code = dependent_value_code(DependentValueForm::logical_and);
+        uint64_t code = dependent_value_code(DependentValueForm::LogicalAnd);
         if (written[2].is(preprocessing_op_or_punc::BAR_BAR))
-            code = dependent_value_code(DependentValueForm::logical_or);
+            code = dependent_value_code(DependentValueForm::LogicalOr);
         SyntaxElement pattern = written[1];
         uint32_t times = 0;
         bool own = false;
@@ -533,9 +533,9 @@ entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)
     uint64_t binary = 0;
     if (written.size() == 3) {
         if (written.is(syntax_kind::logical_and_expression))
-            binary = dependent_value_code(DependentValueForm::logical_and);
+            binary = dependent_value_code(DependentValueForm::LogicalAnd);
         else if (written.is(syntax_kind::logical_or_expression))
-            binary = dependent_value_code(DependentValueForm::logical_or);
+            binary = dependent_value_code(DependentValueForm::LogicalOr);
         else if (written.is(syntax_kind::relational_expression) ||
                  written.is(syntax_kind::equality_expression))
             binary = dependent_comparison_value(written[1]);
@@ -828,7 +828,7 @@ entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)
         qualified_type type = qualified_type::make(q, cv_none);
         uint32_t name = tokens.identifier(member.token());
         uint64_t value = dependent_value_alias |
-                         dependent_value_code(DependentValueForm::member);
+                         dependent_value_code(DependentValueForm::Member);
         if (negated)
             value |= dependent_value_negated;
         if (ns_depth > 1)
@@ -866,7 +866,7 @@ entity_index semantic_analysis::dependent_value_structure(SyntaxElement written)
         return e;
     qualified_type type = qualified_type::make(q, cv_none);
     uint32_t name = tokens.identifier(member.token());
-    uint64_t value = dependent_value_code(DependentValueForm::member);
+    uint64_t value = dependent_value_code(DependentValueForm::Member);
     if (negated)
         value |= dependent_value_negated;
     if (ns_depth > 1)
@@ -1888,7 +1888,7 @@ analysis_result semantic_analysis::address_argument(SyntaxRef at,
         token_index first = operand.token();
         if (!operand.is_token())
             first = operand.first_token();
-        if (tokens[first].literal == LiteralKind::string_literal)
+        if (tokens[first].literal == LiteralKind::StringLiteral)
             return ill_formed(at,
                               "a string literal object, or a subobject of "
                               "one, as the argument of a pointer or "
@@ -2419,7 +2419,7 @@ analysis_result semantic_analysis::default_template_arguments(
         }
         if (!form.has_default) {
             if (substituting)
-                return analysis_result::ill_formed;
+                return analysis_result::IllFormed;
             /* (a parameter the function's parameter list names may be
                deduced from a type the deduction here does not follow:
                void () noexcept(B)) */

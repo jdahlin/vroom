@@ -74,7 +74,7 @@ node_index Parser::handler()
     add_token(); /* catch */
     if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return expected("'(' after catch", "except.pre");
-    DeclarativeRegion scope(names, ScopeKind::block);
+    DeclarativeRegion scope(names, ScopeKind::Block);
     exception_declaration();
     if (failed())
         return 0;
@@ -117,7 +117,7 @@ node_index Parser::exception_declaration()
         if (failed())
             return 0;
         if (facts.name && !facts.qualified_id)
-            names.declare(facts.name, name_kind::other);
+            names.declare(facts.name, name_kind::Other);
     }
     return finish_node(syntax_kind::exception_declaration, mark, first);
 }

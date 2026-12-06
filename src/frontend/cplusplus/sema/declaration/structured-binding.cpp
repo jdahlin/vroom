@@ -77,7 +77,7 @@ analysis_result semantic_analysis::binding_variable(SyntaxRef n,
 {
     v = entity_table.make(entity::Kind::variable, 0, current_scope);
     entity_table[v].defined = true;
-    entity_table[v].automatic = binding_storage == entity::Linkage::none;
+    entity_table[v].automatic = binding_storage == entity::Linkage::None;
     if (is_namespace(current_scope))
         entity_table[v].linkage_of_name = binding_storage;
     InitializedValue value;
@@ -309,7 +309,7 @@ analysis_result semantic_analysis::tuple_size_of(SyntaxRef n,
     found = true;
     const entity &x = entity_table[v];
     if (x.kind != entity::Kind::variable || x.nonstatic_member ||
-        !is_integral(x.type) || x.usable != constness::constant)
+        !is_integral(x.type) || x.usable != constness::Constant)
         return not_supported_because(
             n, "dcl.struct.bind",
             "a trait value that is no constant integral static member");
@@ -575,7 +575,7 @@ analysis_result semantic_analysis::structured_binding_declaration(
             declaration, "dcl.link",
             "a static or namespace-scope structured binding in C");
     scoped_value<entity::Linkage> storage(binding_storage,
-                                          entity::Linkage::none);
+                                          entity::Linkage::None);
     if (!automatic)
         binding_storage = entity::Linkage::External;
     if (!automatic &&
@@ -797,7 +797,7 @@ analysis_result semantic_analysis::structured_binding_declaration(
         for (entity_index x : members_of(h)) {
             if (!binding_data_member(entity_table[x]))
                 continue;
-            if (!automatic && entity_table[x].access != Access::public_)
+            if (!automatic && entity_table[x].access != Access::Public)
                 return give_up(not_supported_because(
                     declaration, "dcl.struct.bind",
                     "static bindings of non-public members"));

@@ -228,7 +228,7 @@ static const FundamentalType signature_types[] = {
 };
 
 enum class FloatingBuiltin {
-    none,
+    None,
     Infinity,
     QuietNan,
     SignalingNan,
@@ -260,7 +260,7 @@ static FloatingBuiltin floating_builtin_kind(const char *spelling,
         if (strlen(builtin.name) == length &&
             !memcmp(spelling, builtin.name, length))
             return builtin.kind;
-    return FloatingBuiltin::none;
+    return FloatingBuiltin::None;
 }
 
 /* the type of a letter of the C front end's builtin signatures (frontend/c/
@@ -516,7 +516,7 @@ entity_index semantic_analysis::library_function_builtin(uint32_t name,
         {"abort", "exit", "_Exit", "quick_exit"});
     for (const char *f : noreturn_functions)
         if (strlen(f) == length - 10 && !memcmp(f, spelling + 10, length - 10))
-            flags |= GnuFlag::noreturn;
+            flags |= GnuFlag::Noreturn;
     /* (a row of the registry says how a constant expression folds it) */
     uint16_t row = 0;
     bool has_row = gnu_builtin_find(spelling, length, &row);
@@ -1184,7 +1184,7 @@ semantic_analysis::align_result(SyntaxRef n, entity_index called,
     /* a constant alignment is at least 1, a power of two and at most the
        operand type's top bit (clang's errors) */
     ConstantValue v;
-    if (evaluate_value(nodes[1], v) == constness::constant &&
+    if (evaluate_value(nodes[1], v) == constness::Constant &&
         v.kind == ConstantValue::Kind::Integer) {
         auto width = static_cast<unsigned>(size_of_type(t) * 8);
         if (integer)
@@ -1351,7 +1351,7 @@ constness semantic_analysis::evaluate_stdc_bits(ConstantEvaluation &state,
     std::array<ConstantValue, 2> x;
     for (uint32_t i = 0; i < call.count && i < 2; i++) {
         constness c = evaluate_node(state, items[i], x[i]);
-        if (c != constness::constant)
+        if (c != constness::Constant)
             return c;
         if (x[i].kind != ConstantValue::Kind::Integer)
             return constness::Unknown;
@@ -1376,7 +1376,7 @@ constness semantic_analysis::evaluate_stdc_bits(ConstantEvaluation &state,
     v.kind = ConstantValue::Kind::Integer;
     v.integer =
         evaluated_integer(tokens.files.behavior, fundamental_of(call.type), r);
-    return constness::constant;
+    return constness::Constant;
 }
 
 /*
@@ -1406,7 +1406,7 @@ constness semantic_analysis::evaluate_align(ConstantEvaluation &state,
     std::array<ConstantValue, 2> x;
     for (uint32_t i = 0; i < 2; i++) {
         constness c = evaluate_node(state, items[i], x[i]);
-        if (c != constness::constant)
+        if (c != constness::Constant)
             return c;
     }
     if (x[1].kind != ConstantValue::Kind::Integer)
@@ -1456,11 +1456,11 @@ constness semantic_analysis::evaluate_align(ConstantEvaluation &state,
             if (known < a && base < a)
                 return constness::NotConstant;
             v.integer = known >= a;
-            return constness::constant;
+            return constness::Constant;
         }
         if (known >= a) {
             v = x[0];
-            return constness::constant;
+            return constness::Constant;
         }
         if (base < a)
             return constness::NotConstant;
@@ -1483,7 +1483,7 @@ constness semantic_analysis::evaluate_align(ConstantEvaluation &state,
         } else {
             v = x[0];
         }
-        return constness::constant;
+        return constness::Constant;
     }
     if (pointer || x[0].kind != ConstantValue::Kind::Integer)
         return constness::Unknown;
@@ -1494,7 +1494,7 @@ constness semantic_analysis::evaluate_align(ConstantEvaluation &state,
     v.kind = ConstantValue::Kind::Integer;
     v.integer =
         evaluated_integer(tokens.files.behavior, fundamental_of(call.type), r);
-    return constness::constant;
+    return constness::Constant;
 }
 
 int semantic_analysis::query_builtin(entity_index e) const
@@ -1597,7 +1597,7 @@ constness semantic_analysis::evaluate_floating_builtin(
         ConstantValue argument;
         constness r =
             evaluate_node(state, semantics.items(call.first)[0], argument);
-        if (r != constness::constant)
+        if (r != constness::Constant)
             return r;
         if (argument.kind != ConstantValue::Kind::Floating)
             return constness::Unknown;
@@ -1610,7 +1610,7 @@ constness semantic_analysis::evaluate_floating_builtin(
             v.integer = 1;
         else if (bits == UINT64_C(0xfff0000000000000))
             v.integer = static_cast<unsigned __int128>(-1);
-        return constness::constant;
+        return constness::Constant;
     }
     double number = std::numeric_limits<double>::infinity();
     if (call.count) {
@@ -1640,7 +1640,7 @@ constness semantic_analysis::evaluate_floating_builtin(
     v = ConstantValue();
     v.kind = ConstantValue::Kind::Floating;
     v.floating = number;
-    return constness::constant;
+    return constness::Constant;
 }
 
 /* the value of a query when its operands are constants: __builtin_constant_p
@@ -1674,7 +1674,7 @@ constness semantic_analysis::evaluate_query_builtin(ConstantEvaluation &state,
     state.folding = outer_folding;
     /* (its temporaries' destructors run within it: a destructor that is
        not constexpr makes it 0, as clang's evaluation of the operand) */
-    if (which == 1 && c == constness::constant &&
+    if (which == 1 && c == constness::Constant &&
         (x.kind == ConstantValue::Kind::Integer ||
          x.kind == ConstantValue::Kind::Floating))
         c = end_full_expression(state, destructions, c, x);
@@ -1696,9 +1696,9 @@ constness semantic_analysis::evaluate_query_builtin(ConstantEvaluation &state,
         v = ConstantValue();
         v.kind = ConstantValue::Kind::Integer;
         v.integer = 0;
-        return constness::constant;
+        return constness::Constant;
     }
-    if (c != constness::constant)
+    if (c != constness::Constant)
         return constness::Unknown;
     if (which == 1) {
         /* [impl.clang] a pointer is constant when it is null, the start
@@ -1723,7 +1723,7 @@ constness semantic_analysis::evaluate_query_builtin(ConstantEvaluation &state,
         v.integer = 1;
         if (x.kind == ConstantValue::Kind::Pointer && !constant_pointer)
             v.integer = 0;
-        return constness::constant;
+        return constness::Constant;
     }
     bool free = false;
     if (x.kind != ConstantValue::Kind::Integer ||
@@ -1740,7 +1740,7 @@ constness semantic_analysis::evaluate_query_builtin(ConstantEvaluation &state,
         if (pointer.kind == SemanticNode::Kind::constant &&
             fundamental_of(pointer.type) == FundamentalType::std_nullptr_t) {
             p.kind = ConstantValue::Kind::Pointer;
-            c = constness::constant;
+            c = constness::Constant;
         } else {
             c = evaluate_node(state, items[1], p);
         }
@@ -1748,13 +1748,13 @@ constness semantic_analysis::evaluate_query_builtin(ConstantEvaluation &state,
             (p.kind == ConstantValue::Kind::Integer && p.integer == 0) ||
             (p.kind == ConstantValue::Kind::Pointer && !p.designator &&
              p.offset == 0);
-        if (c != constness::constant || !null)
+        if (c != constness::Constant || !null)
             return constness::Unknown;
     }
     v = ConstantValue();
     v.kind = ConstantValue::Kind::Integer;
     v.integer = free;
-    return constness::constant;
+    return constness::Constant;
 }
 
 int semantic_analysis::bit_count_builtin(entity_index e) const
@@ -1833,9 +1833,9 @@ constness semantic_analysis::evaluate_bit_count(ConstantEvaluation &state,
     CheckedSpan<const uint32_t> items = semantics.items(call.first);
     ConstantValue x;
     constness c = evaluate_node(state, items[0], x);
-    if (c == constness::constant && x.kind != ConstantValue::Kind::Integer)
+    if (c == constness::Constant && x.kind != ConstantValue::Kind::Integer)
         return constness::Unknown;
-    if (c != constness::constant)
+    if (c != constness::Constant)
         return c;
     unsigned width = fundamental_type_width(
         tokens.files.behavior, fundamental_of(semantics[items[0]].type));
@@ -1846,7 +1846,7 @@ constness semantic_analysis::evaluate_bit_count(ConstantEvaluation &state,
         v = ConstantValue();
         v.kind = ConstantValue::Kind::Integer;
         v.integer = width;
-        return constness::constant;
+        return constness::Constant;
     }
     if (bits == 0 && which != 1 && which != 4) {
         if (call.count < 2)
@@ -1864,7 +1864,7 @@ constness semantic_analysis::evaluate_bit_count(ConstantEvaluation &state,
     v = ConstantValue();
     v.kind = ConstantValue::Kind::Integer;
     v.integer = count;
-    return constness::constant;
+    return constness::Constant;
 }
 
 /* the value of __builtin_bswapg's argument with its bytes reversed, as the
@@ -1875,7 +1875,7 @@ constness semantic_analysis::evaluate_bswap(ConstantEvaluation &state,
 {
     ConstantValue x;
     constness c = evaluate_node(state, semantics.items(call.first)[0], x);
-    if (c != constness::constant)
+    if (c != constness::Constant)
         return c;
     if (x.kind != ConstantValue::Kind::Integer)
         return constness::Unknown;
@@ -1891,7 +1891,7 @@ constness semantic_analysis::evaluate_bswap(ConstantEvaluation &state,
     v = ConstantValue();
     v.kind = ConstantValue::Kind::Integer;
     v.integer = evaluated_integer(tokens.files.behavior, f, swapped);
-    return constness::constant;
+    return constness::Constant;
 }
 
 /* clang's T *__builtin_addressof(T &) (Builtins.td, custom type checking):

@@ -1727,7 +1727,7 @@ analysis_result semantic_analysis::template_type(SyntaxRef id,
         bool satisfied = true;
         VTRY(s, template_constraints_satisfied(ct, arguments, satisfied));
         if (!satisfied && substituting)
-            return analysis_result::ill_formed;
+            return analysis_result::IllFormed;
         if (!satisfied)
             return ill_formed(id,
                               "the template's constraints are not satisfied",
@@ -2034,7 +2034,7 @@ analysis_result semantic_analysis::template_id_arguments_scoped(
                 analysis_result r = analysis_result::WellFormed;
                 SubstitutionMark mark = mark_substitution();
                 if (failed && mentions_invalid_parameter(a))
-                    r = analysis_result::ill_formed;
+                    r = analysis_result::IllFormed;
                 else {
                     ExpansionScope scope(*this, expansion[w], k, true);
                     uint32_t pack_element = 0;
@@ -2043,7 +2043,7 @@ analysis_result semantic_analysis::template_id_arguments_scoped(
                     r = template_argument_for(
                         id, ct, position, a, arguments.data(), v, pack_element);
                 }
-                if (failed && r == analysis_result::ill_formed &&
+                if (failed && r == analysis_result::IllFormed &&
                     position < pack && undo_substitution(mark)) {
                     /* [temp.constr.atomic]/3: this one only */
                     while (failed->size() < count)
@@ -2080,7 +2080,7 @@ analysis_result semantic_analysis::template_id_arguments_scoped(
        the default, "in instantiation of default argument" the use; neither
        declaration is judged */
     analysis_result r = default_template_arguments(id, ct, arguments, set);
-    if (r == analysis_result::ill_formed) {
+    if (r == analysis_result::IllFormed) {
         if (substituting)
             return r;
         return ill_formed(id,

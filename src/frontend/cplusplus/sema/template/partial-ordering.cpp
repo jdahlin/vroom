@@ -606,7 +606,7 @@ void semantic_analysis::with_object_parameter(
     qualified_type x = qualified_type::make(
         entity_table[m.enclosing].type.unqualified(), object_cv(m.member_cv));
     bool rvalue = m.member_ref == RefQualifier::Rvalue;
-    if (m.member_ref == RefQualifier::none && other.size() &&
+    if (m.member_ref == RefQualifier::None && other.size() &&
         type_table[other[0].unqualified()].kind == type::Kind::RvalueReference)
         rvalue = true;
     type_index object = type_table.lvalue_reference_to(x);

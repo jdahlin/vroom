@@ -160,7 +160,7 @@ analysis_result semantic_analysis::clang_assignable_trait(SyntaxRef n,
             SyntaxElement{}, SyntaxElement{}, left, right, result);
         unevaluated--;
         substituting--;
-        if (r == analysis_result::ill_formed) {
+        if (r == analysis_result::IllFormed) {
             if (!undo_substitution(mark))
                 return r;
         } else if (r == analysis_result::WellFormed) {

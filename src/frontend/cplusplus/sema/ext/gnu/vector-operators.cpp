@@ -87,7 +87,7 @@ bool semantic_analysis::vector_scalar_fits(const ExpressionMeaning &scalar,
     FundamentalType e = fundamental_of(element),
                     s = fundamental_of(scalar.type);
     if (is_integral(element) && is_integral(scalar.type)) {
-        if (scalar.evaluation != constness::constant)
+        if (scalar.evaluation != constness::Constant)
             return false;
         unsigned bits = static_cast<unsigned>(size_of_type(element)) * 8;
         if (bits >= 127)
@@ -100,7 +100,7 @@ bool semantic_analysis::vector_scalar_fits(const ExpressionMeaning &scalar,
     }
     if (!fundamental_type_is_floating(e))
         return false;
-    if (scalar.evaluation == constness::constant)
+    if (scalar.evaluation == constness::Constant)
         return constant_representable(scalar, e, fits);
     if (scalar.evaluation != constness::NotConstant)
         return false;
@@ -151,7 +151,7 @@ analysis_result semantic_analysis::vector_against_zero(
     zero.type = qualified_type::make(
         type_table.fundamental(FundamentalType::int_), cv_none);
     zero.category = ValueCategory::Prvalue;
-    zero.evaluation = constness::constant;
+    zero.evaluation = constness::Constant;
     zero.node = expression_node(SemanticNode::Kind::constant, zero, at);
     return vector_binary(n, at, op, v, zero, m);
 }

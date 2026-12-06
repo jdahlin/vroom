@@ -279,7 +279,7 @@ bool semantic_analysis::type_without_external_linkage(qualified_type t,
         if (x.kind != entity::Kind::ClassType &&
             x.kind != entity::Kind::Enumeration)
             return false;
-        if (visible && x.linkage_of_name == entity::Linkage::none &&
+        if (visible && x.linkage_of_name == entity::Linkage::None &&
             visible_local_class(entity_table, record.entity) &&
             !unit_local(record.entity))
             return false;
@@ -958,7 +958,7 @@ analysis_result semantic_analysis::declare(
        linkage" */
     entity::Linkage implied = entity::Linkage::External;
     if (kind == entity::Kind::TypedefName)
-        implied = entity::Linkage::none;
+        implied = entity::Linkage::None;
     else if (s.static_)
         implied = entity::Linkage::Internal;
     Qualifiers cv = cv_of(type_table, type);
@@ -1104,7 +1104,7 @@ analysis_result semantic_analysis::declare(
         if (e.kind == entity::Kind::none) {
             analysis_result refused =
                 not_supported(declaration, "basic.scope.declarative");
-            if (e.details().held_by == EntityDetails::HeldCause::refused)
+            if (e.details().held_by == EntityDetails::HeldCause::Refused)
                 name_unsupported_detail(id, "is declared by a declaration "
                                             "with no rules yet");
             else
@@ -1894,7 +1894,7 @@ analysis_result semantic_analysis::declare_local(
     entity_table[e].type = type;
     entity_table[e].argument_bound =
         argument_named && argument_bound_type(type);
-    entity_table[e].linkage_of_name = entity::Linkage::none;
+    entity_table[e].linkage_of_name = entity::Linkage::None;
     entity_table[e].defined = kind == entity::Kind::variable;
     /* [basic.stc.auto]/1: "Variables that belong to a block or parameter
        scope and are not explicitly declared static, thread_local, or

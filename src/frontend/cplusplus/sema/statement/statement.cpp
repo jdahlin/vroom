@@ -131,7 +131,7 @@ bool semantic_analysis::fallthrough_statement(SyntaxElement s) const
     for (token_index t = s.first_token(); t < inner.first_token(); t++) {
         if (tokens[t].kind == TokenKind::OperatorOrPunctuator)
             continue;
-        if (statement_attribute_at(t) == StatementAttribute::fallthrough)
+        if (statement_attribute_at(t) == StatementAttribute::Fallthrough)
             return true;
     }
     return false;
@@ -339,15 +339,15 @@ analysis_result semantic_analysis::attributed_statement(Statement n,
                 analysis_result r = assume_argument(n, c, t, assumed);
                 if (r != analysis_result::WellFormed)
                     return r;
-            } else if (a == StatementAttribute::fallthrough) {
+            } else if (a == StatementAttribute::Fallthrough) {
                 if (!inner.is(syntax_kind::expression_statement) ||
                     inner.size() != 1 || function_state.switches.empty())
                     return not_supported_because(
                         n, "dcl.attr.fallthrough",
                         "a fallthrough attribute not on an empty statement in "
                         "a switch");
-            } else if (a != StatementAttribute::likely &&
-                       a != StatementAttribute::unlikely &&
+            } else if (a != StatementAttribute::Likely &&
+                       a != StatementAttribute::Unlikely &&
                        a != StatementAttribute::Inlining && !wrapper) {
                 return not_supported_because(
                     n, "dcl.attr", "an attribute that changes the program");
@@ -449,7 +449,7 @@ analysis_result semantic_analysis::musttail_return(Statement n, uint32_t built)
        entity keeps one flag for both */
     if (semantics[named].kind == SemanticNode::Kind::entity &&
         entity_table[semantics[named].entity_a()].gnu_flags.has(
-            GnuFlag::noreturn))
+            GnuFlag::Noreturn))
         return not_supported_because(n, "dcl.attr",
                                      "a musttail call of a noreturn function");
     if (!musttail_similar(x.operand, y.operand))

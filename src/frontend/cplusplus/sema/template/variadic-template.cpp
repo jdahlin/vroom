@@ -202,11 +202,11 @@ semantic_analysis::template_parameter_kind(entity_index t, uint32_t i,
     entity_index e = template_parameter_entities[index];
     value_type = qualified_type();
     if (entity_table[e].kind == entity::Kind::TypedefName)
-        return TemplateParameterFormKind::type;
+        return TemplateParameterFormKind::Type;
     if (entity_table[e].kind == entity::Kind::TemplateEntity)
-        return TemplateParameterFormKind::template_;
+        return TemplateParameterFormKind::Template;
     value_type = entity_table[e].type;
-    return TemplateParameterFormKind::value;
+    return TemplateParameterFormKind::Value;
 }
 
 bool semantic_analysis::template_argument_declaration(
@@ -230,7 +230,7 @@ bool semantic_analysis::template_argument_declaration(
         qualified_type value_type;
         TemplateParameterFormKind kind =
             template_parameter_kind(parameter, k, pack, value_type);
-        types_only = types_only && kind == TemplateParameterFormKind::type;
+        types_only = types_only && kind == TemplateParameterFormKind::Type;
         if (!same || k >= template_parameter_count(named))
             continue;
         bool other_pack = false;
@@ -238,8 +238,8 @@ bool semantic_analysis::template_argument_declaration(
         TemplateParameterFormKind other =
             template_parameter_kind(named, k, other_pack, other_type);
         same = kind == other && pack == other_pack &&
-               (kind == TemplateParameterFormKind::type ||
-                (kind == TemplateParameterFormKind::value &&
+               (kind == TemplateParameterFormKind::Type ||
+                (kind == TemplateParameterFormKind::Value &&
                  value_type == other_type));
     }
     if (same)
@@ -459,7 +459,7 @@ bool semantic_analysis::expansion_count(token_index first, token_index end,
             !token_is(tokens, before, preprocessing_op_or_punc::GREATER))
             return false;
         if (tokens[before].kind == TokenKind::Identifier &&
-            syntax_parser.keyword_of(tokens[before]) != standard_keyword::none)
+            syntax_parser.keyword_of(tokens[before]) != standard_keyword::None)
             return false;
         inner.append(inner_pattern_start(tokens, first, t));
         inner.append(t);
@@ -727,7 +727,7 @@ analysis_result semantic_analysis::fold(SyntaxRef n, ExpressionMeaning &m)
        those by default) */
     bool as_binary =
         !comma &&
-        compound_assignment_operator(op) == preprocessing_op_or_punc::count &&
+        compound_assignment_operator(op) == preprocessing_op_or_punc::Count &&
         op != preprocessing_op_or_punc::EQUAL &&
         op != preprocessing_op_or_punc::EQUAL_EQUAL &&
         op != preprocessing_op_or_punc::EXCLAMATION_EQUAL &&
@@ -764,7 +764,7 @@ analysis_result semantic_analysis::fold(SyntaxRef n, ExpressionMeaning &m)
             m.type = qualified_type::make(
                 type_table.fundamental(FundamentalType::void_), cv_none);
             m.category = ValueCategory::Prvalue;
-            m.evaluation = constness::constant;
+            m.evaluation = constness::Constant;
             m.value = 0;
             m.node = expression_node(SemanticNode::Kind::constant, m, at);
             return analysis_result::WellFormed;
@@ -796,7 +796,7 @@ analysis_result semantic_analysis::fold(SyntaxRef n, ExpressionMeaning &m)
             return analysis_result::WellFormed;
         if (!unevaluated &&
             (in_constexpr_function() ||
-             rhs.evaluation == constness::constant) &&
+             rhs.evaluation == constness::Constant) &&
             destroyed_temporary(lhs))
             return not_supported_because(n, "class.temporary",
                                          "a comma whose discarded left operand "
@@ -805,13 +805,13 @@ analysis_result semantic_analysis::fold(SyntaxRef n, ExpressionMeaning &m)
         /* [expr.comma]/1: "the lhs expression is a discarded-value
            expression"; the result is the rhs operand's */
         out = rhs;
-        if (lhs.evaluation != constness::constant &&
+        if (lhs.evaluation != constness::Constant &&
             (lhs.evaluation == constness::NotConstant ||
              rhs.evaluation != constness::NotConstant)) {
             out.evaluation = lhs.evaluation;
             out.entity = 0;
         }
-        if (lhs.evaluation != constness::constant)
+        if (lhs.evaluation != constness::Constant)
             out.entity = 0;
         out.beyond_integral_constant = true;
         out.zero_literal = false;

@@ -43,7 +43,7 @@ analysis_result semantic_analysis::iteration_statement(IterationStatement n,
                                                        uint32_t &built)
 {
     standard_keyword k = leading_keyword(n);
-    if (k == standard_keyword::none)
+    if (k == standard_keyword::None)
         return not_supported_because(
             n, "stmt.iter", "an iteration statement with no leading keyword");
     entity_index outer = current_scope, statement_scope = 0;
