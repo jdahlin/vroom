@@ -43,14 +43,14 @@ VPRIV bool virbuild_parameters_trivial_remove(codegen_context *e)
         return false;
     /* per value: its first user edge (0 none) and its last; per edge: the parameter reading
 	 * the value, the next edge; the worklist and who is on it */
-    uint32_t *head = static_cast<uint32_t *>(
+    auto *head = static_cast<uint32_t *>(
         calloc(static_cast<size_t>(np) * 3 + static_cast<size_t>(nedge) * 2 + 2,
-               sizeof *head));
+               sizeof(uint32_t)));
     if (!head)
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
     uint32_t *tail = head + np, *work = tail + np, *user = work + np,
              *next = user + nedge + 1;
-    uint8_t *queued = static_cast<uint8_t *>(calloc(np, 1));
+    auto *queued = static_cast<uint8_t *>(calloc(np, 1));
     if (!queued) {
         free(head);
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));

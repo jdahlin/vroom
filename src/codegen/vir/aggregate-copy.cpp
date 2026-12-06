@@ -110,8 +110,8 @@ struct virbuild_copy_slot {
 static virbuild_copy_slot *virbuild_slot_operand_counts(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
-    virbuild_copy_slot *uses =
-        static_cast<virbuild_copy_slot *>(calloc(V->slot_count, sizeof *uses));
+    auto *uses = static_cast<virbuild_copy_slot *>(
+        calloc(V->slot_count, sizeof(virbuild_copy_slot)));
     bool returns_twice = false;
     if (!uses)
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
@@ -355,7 +355,11 @@ static bool virbuild_temporary_retarget(codegen_context *e,
         static_cast<uint64_t>(bytes) > V->slots[source->a].size ||
         uses[source->a].escaped)
         return false;
-    virbuild_retarget r = {source->a, VIRBUILD_BLOCK_NONE, to, 0, 1};
+    virbuild_retarget r = {.slot = source->a,
+                           .to = VIRBUILD_BLOCK_NONE,
+                           .destination = to,
+                           .base = 0,
+                           .align = 1};
 
     if (dst.op == vir::Op::Slotaddr) {
         r.to = dst.a;
@@ -470,14 +474,14 @@ static bool virbuild_temporary_retarget(codegen_context *e,
 VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
-    virbuild_record_init init = {0};
+    virbuild_record_init init = {.zero = 0};
     uint32_t call = 0;
     virbuild_copy_slot *slot_uses = nullptr;
     uint32_t slot = 0, successor = VIRBUILD_BLOCK_NONE;
     int64_t size = 0;
     bool changed = false;
-    VAUTOFREE uint32_t *chain = static_cast<uint32_t *>(
-        malloc(V->block_order_count * sizeof *chain + 1));
+    VAUTOFREE auto *chain = static_cast<uint32_t *>(
+        malloc(V->block_order_count * sizeof(uint32_t) + 1));
     uint32_t chained = 0;
 
     if (!chain)
@@ -509,8 +513,8 @@ VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e)
                     vir::Op::Slotaddr) {
                 if (!slot_uses)
                     slot_uses = virbuild_slot_operand_counts(e);
-                if (virbuild_temporary_retarget(e, {chain, chained}, q,
-                                                slot_uses)) {
+                if (virbuild_temporary_retarget(
+                        e, {.blocks = chain, .count = chained}, q, slot_uses)) {
                     changed = true;
                     init.zero = 0;
                     call = 0;

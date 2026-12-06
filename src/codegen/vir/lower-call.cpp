@@ -547,7 +547,7 @@ VPRIV bool virbuild_small_vector_result(codegen_context *e,
     if (CODEGEN_IS_X64(c) || !codegen_type_is_vector(c, t) ||
         codegen_type_is_bool_vector(c, t) || codegen_type_size(c, t) > 4)
         return false;
-    uint32_t size = static_cast<uint32_t>(codegen_type_size(c, t));
+    auto size = static_cast<uint32_t>(codegen_type_size(c, t));
     *n = T(c, t)->n;
     *es = size;
     *stride = 0;
@@ -1996,7 +1996,7 @@ VPRIV void virbuild_ret(codegen_context *e, codegen_value *v,
             bool sgn = virbuild_walk_type_is_signed(c, t);
 
             if (v->kind == CODEGEN_VALUE_CONSTANT) {
-                int64_t k = static_cast<int64_t>(v->integer);
+                auto k = static_cast<int64_t>(v->integer);
 
                 if (size < 8) {
                     if (sgn) {

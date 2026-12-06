@@ -108,75 +108,220 @@ static bool virbuild_pass_canon(codegen_context *e)
 /* one row per step of the pipeline, in its order (quality-vir-build.md 3.1); the file is the pass's */
 static const virbuild_pass virbuild_passes[] = {
     /* name                 run                    needs   makes  keeps      flags, vir (the registry entry of a VIR pass's row: none yet) */
-    {"thread", virbuild_pass_thread, 0, 0, 0, U, nullptr}, /* cfg.c */
-    {"rpo", virbuild_pass_rpo, 0, O, O, U | VIRBUILD_PASS_FLAG_REQUIRED,
-     nullptr}, /* cfg.c */
-    {"preds", virbuild_pass_preds, O, P, O | P, U | VIRBUILD_PASS_FLAG_REQUIRED,
-     nullptr}, /* cfg.c */
-    {"seal", virbuild_pass_seal, O | P, 0, O | P | D,
-     U | VIRBUILD_PASS_FLAG_REQUIRED, nullptr}, /* pipeline.c */
-    {"promote", virbuild_slots_promote, O | P, 0, O | P | D, 0,
-     nullptr}, /* slot-promotion.c */
-    {"trivial", virbuild_parameters_trivial_remove, P, 0, O | P | D,
-     VIRBUILD_PASS_FLAG_FIXED_POINT, nullptr}, /* block-parameters.c */
-    {"dead-params", virbuild_pass_dead_params, O, 0, O | P | D, U,
-     nullptr}, /* block-parameters.c */
-    {"unroll", virbuild_loops_unroll, O | P, 0, O | P, 0,
-     nullptr}, /* unroll.c */
-    {"simplify", virbuild_pass_simplify, O | P, 0, O | P | D, U,
-     nullptr}, /* simplify.c */
+    {.name = "thread",
+     .run = virbuild_pass_thread,
+     .needs = 0,
+     .makes = 0,
+     .keeps = 0,
+     .flags = U,
+     .vir = nullptr}, /* cfg.c */
+    {.name = "rpo",
+     .run = virbuild_pass_rpo,
+     .needs = 0,
+     .makes = O,
+     .keeps = O,
+     .flags = U | VIRBUILD_PASS_FLAG_REQUIRED,
+     .vir = nullptr}, /* cfg.c */
+    {.name = "preds",
+     .run = virbuild_pass_preds,
+     .needs = O,
+     .makes = P,
+     .keeps = O | P,
+     .flags = U | VIRBUILD_PASS_FLAG_REQUIRED,
+     .vir = nullptr}, /* cfg.c */
+    {.name = "seal",
+     .run = virbuild_pass_seal,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = U | VIRBUILD_PASS_FLAG_REQUIRED,
+     .vir = nullptr}, /* pipeline.c */
+    {.name = "promote",
+     .run = virbuild_slots_promote,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = 0,
+     .vir = nullptr}, /* slot-promotion.c */
+    {.name = "trivial",
+     .run = virbuild_parameters_trivial_remove,
+     .needs = P,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VIRBUILD_PASS_FLAG_FIXED_POINT,
+     .vir = nullptr}, /* block-parameters.c */
+    {.name = "dead-params",
+     .run = virbuild_pass_dead_params,
+     .needs = O,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = U,
+     .vir = nullptr}, /* block-parameters.c */
+    {.name = "unroll",
+     .run = virbuild_loops_unroll,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P,
+     .flags = 0,
+     .vir = nullptr}, /* unroll.c */
+    {.name = "simplify",
+     .run = virbuild_pass_simplify,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = U,
+     .vir = nullptr}, /* simplify.c */
     /* simplifying can free a slot's address (an inlined call's pointer argument parked as an
 	   integer comes back as i2p(p2i $slot)): promote again, then simplify what it forwards */
-    {"aggregate-copy", virbuild_aggregate_copies_forward, O | P, 0, O | P | D,
-     0, nullptr},
-    {"vector-elements", virbuild_vectors_from_elements, O | P, 0, O | P | D, 0,
-     nullptr}, /* vector-from-elements.c */
-    {"slot-address-loads", virbuild_slot_address_loads_split, O | P, 0,
-     O | P | D, 0, nullptr}, /* load-of-slot-address.c */
-    {"promote-again", virbuild_slots_promote, O | P, 0, O | P | D, 0,
-     nullptr}, /* slot-promotion.c */
-    {"trivial-again", virbuild_parameters_trivial_remove, P, 0, O | P | D,
-     VIRBUILD_PASS_FLAG_FIXED_POINT | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED,
-     nullptr},
-    {"dead-params-again", virbuild_pass_dead_params, O, 0, O | P | D,
-     U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED, nullptr},
-    {"simplify-again", virbuild_pass_simplify, O | P, 0, O | P | D,
-     U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED, nullptr},
-    {"condition-merge", virbuild_conditions_merge, O | P, 0, O | P,
-     VIRBUILD_PASS_FLAG_THEN_TRIVIAL, nullptr}, /* condition-merge.c */
+    {.name = "aggregate-copy",
+     .run = virbuild_aggregate_copies_forward,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = 0,
+     .vir = nullptr},
+    {.name = "vector-elements",
+     .run = virbuild_vectors_from_elements,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = 0,
+     .vir = nullptr}, /* vector-from-elements.c */
+    {.name = "slot-address-loads",
+     .run = virbuild_slot_address_loads_split,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = 0,
+     .vir = nullptr}, /* load-of-slot-address.c */
+    {.name = "promote-again",
+     .run = virbuild_slots_promote,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = 0,
+     .vir = nullptr}, /* slot-promotion.c */
+    {.name = "trivial-again",
+     .run = virbuild_parameters_trivial_remove,
+     .needs = P,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VIRBUILD_PASS_FLAG_FIXED_POINT |
+              VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED,
+     .vir = nullptr},
+    {.name = "dead-params-again",
+     .run = virbuild_pass_dead_params,
+     .needs = O,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED,
+     .vir = nullptr},
+    {.name = "simplify-again",
+     .run = virbuild_pass_simplify,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED,
+     .vir = nullptr},
+    {.name = "condition-merge",
+     .run = virbuild_conditions_merge,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P,
+     .flags = VIRBUILD_PASS_FLAG_THEN_TRIVIAL,
+     .vir = nullptr}, /* condition-merge.c */
     /* a merged or threaded condition can leave constants for the simplifier (xor $1 of a
        known flag, a branch on a constant) */
-    {"simplify-merged", virbuild_pass_simplify, O | P, 0, O | P | D,
-     U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED, nullptr},
-    {"if-conversion", virbuild_if_convert, O | P, 0, O | P,
-     VIRBUILD_PASS_FLAG_THEN_TRIVIAL, nullptr}, /* if-conversion.c */
+    {.name = "simplify-merged",
+     .run = virbuild_pass_simplify,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED,
+     .vir = nullptr},
+    {.name = "if-conversion",
+     .run = virbuild_if_convert,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P,
+     .flags = VIRBUILD_PASS_FLAG_THEN_TRIVIAL,
+     .vir = nullptr}, /* if-conversion.c */
     /* a loop whose branches if-conversion made selects is straight-line
        now: unrolled as the others (clang unrolls before simplifying its
        control flow; a selection loop over a 3-entry cluster) */
-    {"unroll-converted", virbuild_loops_unroll, O | P, 0, O | P, 0, nullptr},
-    {"simplify-unrolled", virbuild_pass_simplify, O | P, 0, O | P | D,
-     U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED, nullptr},
+    {.name = "unroll-converted",
+     .run = virbuild_loops_unroll,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P,
+     .flags = 0,
+     .vir = nullptr},
+    {.name = "simplify-unrolled",
+     .run = virbuild_pass_simplify,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED,
+     .vir = nullptr},
     /* (loop-constants, virbuild_loop_constants_pin, runs inside vectorize, per loop: a row of its own needs vectorize.c) */
-    {"vectorize", virbuild_pass_vectorize, O | P, 0, O | P,
-     U | VIRBUILD_PASS_FLAG_VECTOR_GATE, nullptr}, /* vectorize.c */
-    {"join-blocks", virbuild_straight_blocks_join, O | P, 0, O | P, 0,
-     nullptr}, /* cfg.c */
-    {"address-clone", virbuild_addresses_clone, O | P, 0, O | P, 0,
-     nullptr}, /* address-clone.c */
-    {"carry-placement", virbuild_carries_place, O | P, 0, O | P, 0,
-     nullptr}, /* carry-placement.c */
+    {.name = "vectorize",
+     .run = virbuild_pass_vectorize,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P,
+     .flags = U | VIRBUILD_PASS_FLAG_VECTOR_GATE,
+     .vir = nullptr}, /* vectorize.c */
+    {.name = "join-blocks",
+     .run = virbuild_straight_blocks_join,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P,
+     .flags = 0,
+     .vir = nullptr}, /* cfg.c */
+    {.name = "address-clone",
+     .run = virbuild_addresses_clone,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P,
+     .flags = 0,
+     .vir = nullptr}, /* address-clone.c */
+    {.name = "carry-placement",
+     .run = virbuild_carries_place,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P,
+     .flags = 0,
+     .vir = nullptr}, /* carry-placement.c */
     /* required: VIR's block parameters take no critical edges (left out, the verifier rejects 10 741
 	   functions of the suites and 31 vcc tests miscompile, as -O2 does not verify) */
-    {"split", virbuild_pass_split, O | P, 0, O | P,
-     U | VIRBUILD_PASS_FLAG_REQUIRED, nullptr}, /* cfg.c */
-    {"slot-uses", virbuild_pass_slot_uses, O, 0, O | P | D,
-     U | VIRBUILD_PASS_FLAG_REQUIRED, nullptr}, /* pipeline.c */
-    {"to-vir", virbuild_pass_to_vir, O, 0, O | P | D,
-     VIRBUILD_PASS_FLAG_REQUIRED | VIRBUILD_PASS_FLAG_ON_VIR,
-     nullptr}, /* pipeline.c, to-vir.c */
-    {"canon", virbuild_pass_canon, 0, 0, O | P | D,
-     VIRBUILD_PASS_FLAG_REQUIRED | VIRBUILD_PASS_FLAG_ON_VIR,
-     nullptr}, /* vir/vir.cpp */
+    {.name = "split",
+     .run = virbuild_pass_split,
+     .needs = O | P,
+     .makes = 0,
+     .keeps = O | P,
+     .flags = U | VIRBUILD_PASS_FLAG_REQUIRED,
+     .vir = nullptr}, /* cfg.c */
+    {.name = "slot-uses",
+     .run = virbuild_pass_slot_uses,
+     .needs = O,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = U | VIRBUILD_PASS_FLAG_REQUIRED,
+     .vir = nullptr}, /* pipeline.c */
+    {.name = "to-vir",
+     .run = virbuild_pass_to_vir,
+     .needs = O,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VIRBUILD_PASS_FLAG_REQUIRED | VIRBUILD_PASS_FLAG_ON_VIR,
+     .vir = nullptr}, /* pipeline.c, to-vir.c */
+    {.name = "canon",
+     .run = virbuild_pass_canon,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VIRBUILD_PASS_FLAG_REQUIRED | VIRBUILD_PASS_FLAG_ON_VIR,
+     .vir = nullptr}, /* vir/vir.cpp */
 };
 #define VIRBUILD_PASS_COUNT                                                    \
     ((uint32_t)(sizeof virbuild_passes / sizeof *virbuild_passes))
@@ -207,7 +352,7 @@ static __attribute__((noreturn)) void
 virbuild_pass_switch_error(const char *what, const char *s, size_t n)
 {
     char msg[1024];
-    size_t k = static_cast<size_t>(
+    auto k = static_cast<size_t>(
         snprintf(msg, sizeof msg, "-fvir-passes: %s %.*s (passes:", what,
                  static_cast<int>(n), s));
 
@@ -258,7 +403,7 @@ static const char *virbuild_fact_name(uint32_t f)
 }
 
 /* what two reads of the counters cost, taken off every pass's count */
-static void virbuild_pass_read_cost_measure(void)
+static void virbuild_pass_read_cost_measure()
 {
     uint64_t best = UINT64_MAX;
 
@@ -454,8 +599,8 @@ static virbuild_pass_tu *virbuild_pass_counts_find(codegen_unit *E)
         } else {
             nc = 8;
         }
-        virbuild_pass_tu *t = static_cast<virbuild_pass_tu *>(
-            realloc(virbuild_pass_count_units, nc * sizeof *t));
+        auto *t = static_cast<virbuild_pass_tu *>(
+            realloc(virbuild_pass_count_units, nc * sizeof(virbuild_pass_tu)));
 
         if (!t)
             return nullptr;
@@ -528,7 +673,7 @@ VPRIV bool virbuild_pass_step_instrumented(codegen_context *e, uint32_t i,
     const virbuild_pass_switch *w = &e->unit->vir_pass_switch;
     bool count = w->time && e->unit->vir_statistics, check = w->verify >> i & 1,
          changed;
-    port::Perf t0 = {0, 0}, t1 = {0, 0};
+    port::Perf t0 = {.ins = 0, .cyc = 0}, t1 = {.ins = 0, .cyc = 0};
 
     if (count)
         t0 = port::performance_now();
@@ -556,7 +701,7 @@ VPRIV bool virbuild_pass_step_instrumented(codegen_context *e, uint32_t i,
         const char *bad;
 
         if (p->flags & VIRBUILD_PASS_FLAG_ON_VIR) {
-            common::Buffer b = {nullptr};
+            common::Buffer b = {.p = nullptr};
             uint32_t nerr = vir::verify(&e->vir_builder->f, nullptr, &b, 1);
             size_t k = 0;
 

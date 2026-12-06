@@ -573,7 +573,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
             v = t;
         }
         uint64_t mask = (uint64_t{1} << (8 * bytes)) - 1;
-        int64_t keep = static_cast<int64_t>(~mask);
+        auto keep = static_cast<int64_t>(~mask);
         if (f->type == vir::Type::I32)
             keep = static_cast<int32_t>(static_cast<uint32_t>(~mask));
         uint32_t x =

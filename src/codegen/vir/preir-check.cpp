@@ -197,7 +197,7 @@ static bool virbuild_preir_check_successors_are_ok(virbuild_preir_checker *k,
 static void virbuild_preir_check_order(virbuild_preir_checker *k)
 {
     virbuild_context *V = k->context;
-    uint8_t *reach = static_cast<uint8_t *>(
+    auto *reach = static_cast<uint8_t *>(
         calloc(static_cast<size_t>(V->block_count) + 1, 1));
     uint32_t *stk = static_cast<uint32_t *>(malloc(
                  (static_cast<size_t>(V->block_count) + 1) * sizeof *stk)),

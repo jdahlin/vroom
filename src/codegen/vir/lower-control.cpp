@@ -222,10 +222,10 @@ struct AsmBarrierKind {
     vir::BarrierKind kind;
 };
 constexpr AsmBarrierKind asm_barrier_kinds[] = {
-    {"int3", vir::BarrierKind::Int3},
-    {"ud2", vir::BarrierKind::Ud2},
-    {"pause", vir::BarrierKind::Pause},
-    {"nop", vir::BarrierKind::Nop},
+    {.text = "int3", .kind = vir::BarrierKind::Int3},
+    {.text = "ud2", .kind = vir::BarrierKind::Ud2},
+    {.text = "pause", .kind = vir::BarrierKind::Pause},
+    {.text = "nop", .kind = vir::BarrierKind::Nop},
 };
 
 /* t without leading and trailing blanks and one trailing ';' */
@@ -437,7 +437,7 @@ VPRIV int virbuild_va_arg_aapcs64(codegen_context *e, int rap,
     uint64_t size = codegen_type_size(c, t);
     bool big = codegen_type_is_record_like(c, t) && size > 16;
     bool al16 = size != 0 && !big && a64_abi_type_alignment(c, t) == 16;
-    int64_t nreg = static_cast<int64_t>((size + 7) / 8);
+    auto nreg = static_cast<int64_t>((size + 7) / 8);
     uint32_t lstack = virbuild_walk_label_new(e),
              ldone = virbuild_walk_label_new(e);
     int r = virbuild_treg(e), hn = 0, hb;

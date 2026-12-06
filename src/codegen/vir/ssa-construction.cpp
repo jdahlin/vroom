@@ -34,9 +34,9 @@ VPRIV uint32_t *virbuild_variable_slot(codegen_context *e, uint32_t b,
 		 * function probes is as large as it needs, not as the largest one seen needed */
         uint32_t oc = V->variable_entry_capacity,
                  nc = oc ? oc * 2 : VIRBUILD_VARIABLE_TABLE_INITIAL, n = 0;
-        virbuild_variable_entry *live = static_cast<virbuild_variable_entry *>(
+        auto *live = static_cast<virbuild_variable_entry *>(
             malloc((static_cast<size_t>(V->variable_entry_count) + 1) *
-                   sizeof *live));
+                   sizeof(virbuild_variable_entry)));
 
         if (!live)
             virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));

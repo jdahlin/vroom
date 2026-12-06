@@ -162,8 +162,8 @@ static void virbuild_slot_load_sweep(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
     uint32_t count = V->insn_count, n = 0;
-    uint32_t *live = static_cast<uint32_t *>(virbuild_pass_scratch_get(
-        e, static_cast<uint64_t>(count) * 2 * sizeof *live));
+    auto *live = static_cast<uint32_t *>(virbuild_pass_scratch_get(
+        e, static_cast<uint64_t>(count) * 2 * sizeof(uint32_t)));
     uint32_t *stack = live + count;
 
     memset(live, 0, static_cast<size_t>(count) * sizeof *live);

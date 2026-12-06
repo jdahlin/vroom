@@ -78,9 +78,9 @@ VPRIV void WALK_LOWER(brz)(codegen_context *e, codegen_value a, int size,
                            uint32_t lbl); /* to lbl if (a != 0) == nz */
 /* floating point: float and double values in the CPU's float registers; long double as
    WALK_LOWER(ldmem) says (true: by address, a 16-byte object, as records) */
-VPRIV bool WALK_LOWER(ldmem)(void);
+VPRIV bool WALK_LOWER(ldmem)();
 /* __int128: by address too when WALK_LOWER(i128mem) */
-VPRIV bool WALK_LOWER(i128mem)(void);
+VPRIV bool WALK_LOWER(i128mem)();
 VPRIV codegen_value WALK_LOWER(wconst)(codegen_context *e, i128 v);
 VPRIV codegen_value WALK_LOWER(wbitint)(codegen_context *e, codegen_value v,
                                         unsigned bits, bool sgn);

@@ -207,7 +207,8 @@ static bool virbuild_vectorize_insn_classify(virbuild_vectorize_state *S,
     vir::Insn in = V->insns[q].insn;
     const vir::OpcodeInfo *oi = &vir::opcode_info(in.op);
     uint32_t w[3] = {in.a, in.b, in.c};
-    virbuild_vectorize_info *o[3] = {nullptr, nullptr, nullptr}, r = {0};
+    virbuild_vectorize_info *o[3] = {nullptr, nullptr, nullptr},
+                            r = {.kind = 0};
     bool allinv = true;
     uint32_t no = 0;
 
@@ -1755,7 +1756,7 @@ static bool virbuild_vectorize_loop(virbuild_vectorize_state *S)
         uint32_t init, nx, budget = 256;
         vir::Type ty = V->insns[p].insn.type;
         vir::Insn N;
-        virbuild_vectorize_info *x, r = {0};
+        virbuild_vectorize_info *x, r = {.kind = 0};
         int64_t K = 0;
         bool kb;
 

@@ -52,8 +52,14 @@ struct AsmLetters {
 AsmLetters asm_letters(bool x64)
 {
     if (x64)
-        return {"rqRQgabcdSDA", "mogV", "xv", "inIJKLMNOeZsg"};
-    return {"rpg", "mQog", "wxy", "iInJKLMNsg"};
+        return {.reg = "rqRQgabcdSDA",
+                .mem = "mogV",
+                .vector = "xv",
+                .immediate = "inIJKLMNOeZsg"};
+    return {.reg = "rpg",
+            .mem = "mQog",
+            .vector = "wxy",
+            .immediate = "iInJKLMNsg"};
 }
 
 /* x86-64: the register a constraint letter fixes (a b c d S D), -1 none */
@@ -63,8 +69,10 @@ int asm_fixed_letter(bool x64, const char *cs)
         char letter;
         uint8_t reg;
     } fixed[] = {
-        {'a', RAX}, {'b', RBX}, {'c', RCX}, {'d', RDX},
-        {'S', RSI}, {'D', RDI}, {'A', RAX}}; /* ("A": rax for 8 bytes or less, as clang) */
+        {.letter = 'a', .reg = RAX}, {.letter = 'b', .reg = RBX},
+        {.letter = 'c', .reg = RCX}, {.letter = 'd', .reg = RDX},
+        {.letter = 'S', .reg = RSI}, {.letter = 'D', .reg = RDI},
+        {.letter = 'A', .reg = RAX}}; /* ("A": rax for 8 bytes or less, as clang) */
 
     if (!x64)
         return -1;
@@ -726,7 +734,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
             virbuild_walk_parameter_constant_get(e, N(a->ops[i].expr)->a,
                                                  &bound[i]))
             bound_mask |= 1ull << i;
-    AsmPlan *plan = VALLOCA(AsmPlan, nops + 1);
+    auto *plan = VALLOCA(AsmPlan, nops + 1);
     memset(plan, 0, (nops + 1) * sizeof(AsmPlan));
     /* the register variables' and fixed letters' registers first, so no
        other operand takes one */
@@ -1199,8 +1207,8 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
     }
     if (nin > VIR_REGISTER_CONSTRAINT_MAX)
         asm_fail(e, "more input operands than the allocator's constraint has");
-    uint32_t *words = VALLOCA(uint32_t, 4 + nreg + nin);
-    uint32_t *values = VALLOCA(uint32_t, 3 + nin + a->nlabel);
+    auto *words = VALLOCA(uint32_t, 4 + nreg + nin);
+    auto *values = VALLOCA(uint32_t, 3 + nin + a->nlabel);
     uint32_t nw = 0, nv = 0;
     words[nw++] = nreg;
     words[nw++] = nin;
@@ -1256,7 +1264,7 @@ VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index)
     virbuild_store_table_clear(e, true);
     /* the results (the projs right after the asm), then into their outputs */
     uint32_t k = 0;
-    uint32_t *results = VALLOCA(uint32_t, nreg + 1);
+    auto *results = VALLOCA(uint32_t, nreg + 1);
     for (uint32_t i = 0; i < a->nout; i++) {
         if (!asm_is_result(&plan[i]))
             continue;

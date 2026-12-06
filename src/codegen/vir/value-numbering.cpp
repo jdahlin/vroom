@@ -157,14 +157,15 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
                 !virbuild_value_table_lookup(S, &key)->value) {
                 /* the value a store of this width left: truncated or extended to the load's */
                 virbuild_value_entry sk = {
-                    vir::Op::Store,
-                    vir::Type::Void,
-                    static_cast<uint32_t>(VIR_INSN_FLAG_WIDTH_LOG2(in.flags)),
-                    in.a,
-                    0,
-                    0,
-                    S->memory_generation,
-                    0};
+                    .opcode = vir::Op::Store,
+                    .type = vir::Type::Void,
+                    .flags = static_cast<uint32_t>(
+                        VIR_INSN_FLAG_WIDTH_LOG2(in.flags)),
+                    .a = in.a,
+                    .b = 0,
+                    .c = 0,
+                    .generation = S->memory_generation,
+                    .value = 0};
                 uint32_t v = virbuild_value_table_lookup(S, &sk)->value,
                          w = VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
                 vir::Type vt;

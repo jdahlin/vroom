@@ -161,7 +161,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
     bool
         timed; /* -fvir-passes=time: the build and the lowering are rows of its statistic */
     uint32_t npass;
-    port::Perf t0 = {0, 0};
+    port::Perf t0 = {.ins = 0, .cyc = 0};
 
     e->vir_try = true;
     e->vir_failure_reason = nullptr;
@@ -214,7 +214,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
     }
     {
         virbuild_context *V = e->vir_builder;
-        common::Buffer b = {nullptr};
+        common::Buffer b = {.p = nullptr};
         uint32_t nerr = 0;
 
         if (m & VIRBUILD_MODE_VERIFY) {

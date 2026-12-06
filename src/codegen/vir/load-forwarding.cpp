@@ -168,16 +168,16 @@ virbuild_far_load_find(virbuild_context *V, virbuild_simplify_state *S,
 {
     const vir::Insn *in = &V->insns[q].insn;
     virbuild_value_entry key = {
-        vir::Op::Load,
-        in->type,
-        static_cast<uint32_t>((in->flags & (3 | vir::VIR_INSN_FLAG_MS)) |
-                              (A->slot ? 0x100 : 0)),
-        A->base,
-        static_cast<uint32_t>(static_cast<uint64_t>(A->off)),
-        static_cast<uint32_t>(static_cast<uint64_t>(A->off) >> 32),
-        0,
-        0,
-        true};
+        .opcode = vir::Op::Load,
+        .type = in->type,
+        .flags = static_cast<uint32_t>(
+            (in->flags & (3 | vir::VIR_INSN_FLAG_MS)) | (A->slot ? 0x100 : 0)),
+        .a = A->base,
+        .b = static_cast<uint32_t>(static_cast<uint64_t>(A->off)),
+        .c = static_cast<uint32_t>(static_cast<uint64_t>(A->off) >> 32),
+        .generation = 0,
+        .value = 0,
+        .far_load = true};
     virbuild_value_entry *t = virbuild_value_table_lookup(S, &key);
     uint32_t l1 = t->value, hi = S->positions[q], ia;
 

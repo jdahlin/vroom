@@ -315,7 +315,7 @@ static bool virbuild_minmax_simplify(virbuild_context *V,
 VPRIV bool virbuild_compare_constants(uint32_t cc, vir::Type ty, int64_t a,
                                       int64_t b)
 {
-    uint64_t x = static_cast<uint64_t>(a), y = static_cast<uint64_t>(b);
+    auto x = static_cast<uint64_t>(a), y = static_cast<uint64_t>(b);
 
     if (ty == vir::Type::I32)
         x = static_cast<uint32_t>(x), y = static_cast<uint32_t>(y);
@@ -758,7 +758,7 @@ VPRIV bool virbuild_insn_simplify(codegen_context *e,
             V->insns[in.a].block == VIRBUILD_BLOCK_NONE) {
             uint64_t bits = static_cast<uint64_t>(V->insns[in.a].insn.b) |
                             static_cast<uint64_t>(V->insns[in.a].insn.c) << 32;
-            uint32_t fb = static_cast<uint32_t>(bits);
+            auto fb = static_cast<uint32_t>(bits);
             double d;
             float f;
 

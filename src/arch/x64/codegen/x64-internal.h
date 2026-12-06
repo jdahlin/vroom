@@ -283,7 +283,7 @@ VPRIV void
 x64_dead_budget(codegen_context *e,
                 uint32_t budget); /* internal bounded-fallback contracts */
 /* effects.c: logical records before or after two-address expansion. */
-VPRIV const uint8_t *x64_flow_table(void);
+VPRIV const uint8_t *x64_flow_table();
 /* Prepared for shared copy/liveness passes; also exercised by contract tests. */
 VPRIV __attribute__((unused)) record_effects
 x64_record_effects(const codegen_context *e, const record *i);

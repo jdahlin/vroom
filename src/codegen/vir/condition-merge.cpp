@@ -84,12 +84,12 @@ static void virbuild_predecessors_rebuild_preserving_bparams(
 {
     virbuild_context *V = e->vir_builder;
     uint32_t nb = V->block_count, old_pc = V->predecessor_count;
-    uint32_t *old_preds = static_cast<uint32_t *>(
-        malloc((static_cast<size_t>(old_pc) + 1) * sizeof *old_preds));
-    uint32_t *old_first = static_cast<uint32_t *>(
-        malloc((static_cast<size_t>(nb) + 1) * sizeof *old_first));
-    uint32_t *old_count = static_cast<uint32_t *>(
-        malloc((static_cast<size_t>(nb) + 1) * sizeof *old_count));
+    auto *old_preds = static_cast<uint32_t *>(
+        malloc((static_cast<size_t>(old_pc) + 1) * sizeof(uint32_t)));
+    auto *old_first = static_cast<uint32_t *>(
+        malloc((static_cast<size_t>(nb) + 1) * sizeof(uint32_t)));
+    auto *old_count = static_cast<uint32_t *>(
+        malloc((static_cast<size_t>(nb) + 1) * sizeof(uint32_t)));
     if (!old_preds || !old_first || !old_count) {
         free(old_preds);
         free(old_first);
@@ -160,10 +160,9 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
     /* the use counts, then the threaded edges (at most one per predecessor edge) */
     uint64_t nedge_max = static_cast<uint64_t>(V->predecessor_count) + 1;
     ncnt += ncnt & 1; /* the edges 8-aligned */
-    uint32_t *cnt = static_cast<uint32_t *>(virbuild_pass_scratch_get(
-        e, ncnt * sizeof *cnt + nedge_max * sizeof(ThreadedEdge)));
-    ThreadedEdge *edges =
-        static_cast<ThreadedEdge *>(static_cast<void *>(cnt + ncnt));
+    auto *cnt = static_cast<uint32_t *>(virbuild_pass_scratch_get(
+        e, ncnt * sizeof(uint32_t) + nedge_max * sizeof(ThreadedEdge)));
+    auto *edges = static_cast<ThreadedEdge *>(static_cast<void *>(cnt + ncnt));
     uint32_t nedges = 0;
     bool any = false, again = true;
 

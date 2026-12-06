@@ -325,7 +325,7 @@ static size_t virbuild_simplify_layout(codegen_context *e,
 VPRIV void virbuild_function_simplify(codegen_context *e)
 {
     virbuild_context *V = e->vir_builder;
-    virbuild_simplify_state S = {nullptr};
+    virbuild_simplify_state S = {.stack = nullptr};
     uint32_t *stk, ns = 0;
     bool has_memcmp = false;
 

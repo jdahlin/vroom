@@ -1087,7 +1087,7 @@ VPRIV bool wswitch_values(codegen_context *e, uint32_t n);
 #endif
 /* tu.c */
 VPRIV void *codegen_memory_reserve(size_t n);
-VPRIV double codegen_clock_seconds(void);
+VPRIV double codegen_clock_seconds();
 /* unit-emit.cpp: a definition emitted whether or not anything refers to it */
 VPRIV bool codegen_symbol_is_root(cc::Context *c, uint32_t s);
 /* psabi-warnings.cpp: -Wpsabi; the number that -Werror made errors */
@@ -1374,8 +1374,8 @@ static inline int codegen_memory_function_kind(codegen_context *e, uint32_t s,
         !(y->flags & cc::AST_SYMBOL_FLAG_GLOBAL) ||
         codegen_symbol_attributes(c, s)->asmname)
         return 0;
-    for (unsigned i = 0; i < cc::CC_DISABLED_BUILTIN_WORDS; i++)
-        if (e->unit->options->disabled_builtins[i])
+    for (unsigned long disabled_builtin : e->unit->options->disabled_builtins)
+        if (disabled_builtin)
             return 0;
     return CODEGEN_IDENTIFIER_IS(y->name, "memcpy") ? cc::CC_LIBRARY_KIND_MEMCPY
            : CODEGEN_IDENTIFIER_IS(y->name, "memmove")
@@ -1468,7 +1468,7 @@ VPRIV void a64_record_slot_tag(codegen_context *e, a64_record *i, int64_t off,
 static inline codegen_value codegen_value_constant(i128 i);
 static inline codegen_value codegen_value_register(int r);
 static inline codegen_value codegen_value_address(uint32_t ref, i128 off);
-static inline codegen_value codegen_value_none(void);
+static inline codegen_value codegen_value_none();
 VPRIV void a64_reference_address_emit(codegen_context *e, int rd, uint32_t ref,
                                       int64_t off);
 VPRIV int toreg(codegen_context *e, codegen_value *v);
@@ -1961,7 +1961,7 @@ static inline bool codegen_reference_is_weak(const cc::Context *c, uint32_t ref)
                  : (y->flags & (cc::AST_SYMBOL_FLAG_DEFINED |
                                 cc::AST_SYMBOL_FLAG_TENTATIVE)));
 }
-static inline codegen_value codegen_value_none(void)
+static inline codegen_value codegen_value_none()
 {
     codegen_value v = {.kind = CODEGEN_VALUE_NONE};
     return v;

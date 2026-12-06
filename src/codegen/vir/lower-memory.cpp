@@ -944,7 +944,7 @@ VPRIV void virbuild_copy(codegen_context *e, int rdst, int rsrc, uint64_t n)
 
         /* (every part is read before any is written: the two may overlap) */
         uint32_t part[8];
-        uint32_t count = static_cast<uint32_t>(n / chunk);
+        auto count = static_cast<uint32_t>(n / chunk);
 
         for (uint32_t k = 0; k < count; k++) {
             uint32_t from = s;

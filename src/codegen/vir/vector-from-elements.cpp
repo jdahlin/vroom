@@ -421,7 +421,8 @@ VPRIV bool virbuild_vectors_from_elements(codegen_context *e)
                     virbuild_elements_slot(V, in.a, &offset) != E.slot ||
                     offset || (in.flags & vir::VIR_INSN_FLAG_VOL))
                     continue;
-                virbuild_elements_at W = {e, b, &prev};
+                virbuild_elements_at W = {
+                    .context = e, .block = b, .prev = &prev};
                 if (zeroed == E.slot)
                     virbuild_elements_zero_half(e, &E);
                 uint32_t value = virbuild_elements_vector(&W, &E, in.type);

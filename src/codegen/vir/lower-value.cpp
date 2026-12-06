@@ -676,8 +676,8 @@ VPRIV void virbuild_switch_bitset(codegen_context *e, int r, int size,
 
 static int virbuild_switch_case_compare(const void *a, const void *b)
 {
-    const uint64_t *x = static_cast<const uint64_t *>(a),
-                   *y = static_cast<const uint64_t *>(b);
+    const auto *x = static_cast<const uint64_t *>(a),
+               *y = static_cast<const uint64_t *>(b);
 
     if (x[0] < y[0]) {
         return -1;
@@ -697,7 +697,7 @@ VPRIV void virbuild_switch_table(codegen_context *e, int r, int size,
         st = 5;
     uint64_t mask = size == 8 ? ~0ull : 0xffffffffull,
              *c3 = static_cast<uint64_t *>(
-                 malloc(static_cast<size_t>(2 * n + 1) * 3 * sizeof *c3));
+                 malloc(static_cast<size_t>(2 * n + 1) * 3 * sizeof(uint64_t)));
     uint32_t o;
 
     if (!c3)
@@ -739,11 +739,11 @@ VPRIV void virbuild_switch_table(codegen_context *e, int r, int size,
 }
 
 /* __int128 and _BitInt: not in 1.0 (SPEC 19) */
-VPRIV bool virbuild_ldmem(void)
+VPRIV bool virbuild_ldmem()
 {
     return true;
 }
-VPRIV bool virbuild_i128mem(void)
+VPRIV bool virbuild_i128mem()
 {
     return true;
 }
@@ -1439,7 +1439,7 @@ static bool virbuild_vector_planned(codegen_context *e, int op,
     cc::Context *c = e->compile_context;
     X64VectorPlan p;
     const vir::Type T2 = vir::Type::I64x2;
-    unsigned size = static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
+    auto size = static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
 
     if (!x64_vector_plan_get(e, op, vt, a_vector, b_vector, unary, &p))
         return false;
@@ -1469,7 +1469,7 @@ static bool virbuild_vector_planned(codegen_context *e, int op,
     x = operand(a_vector, ra);
     y = operand(b_vector, rb);
     if (p.bias) {
-        int64_t sign = static_cast<int64_t>(0x8080808080808080);
+        auto sign = static_cast<int64_t>(0x8080808080808080);
 
         if (size == 2)
             sign = static_cast<int64_t>(0x8000800080008000);
@@ -1532,7 +1532,7 @@ static bool virbuild_vector_lanes(codegen_context *e, int op,
     }
     uint32_t code = 0;
     bool swapped = false;
-    unsigned size = static_cast<unsigned>(
+    auto size = static_cast<unsigned>(
         codegen_type_size(e->compile_context, T(e->compile_context, vt)->base));
     if (unary && op == lex::LEX_TOKEN_TILDE &&
         !codegen_type_is_float(e->compile_context,
@@ -1605,7 +1605,7 @@ static bool virbuild_vector_lanes(codegen_context *e, int op,
         codegen_type_is_float(e->compile_context,
                               T(e->compile_context, vt)->base)) {
         /* -a: the sign bit flipped */
-        int64_t sign_bits = static_cast<int64_t>(0x8000000000000000);
+        auto sign_bits = static_cast<int64_t>(0x8000000000000000);
 
         if (size == 4)
             sign_bits = static_cast<int64_t>(0x8000000080000000);
@@ -1743,7 +1743,7 @@ VPRIV bool virbuild_vector_convert(codegen_context *e, int ra,
         for (uint64_t at = 0; at < bytes; at += 64) {
             codegen_lvalue part = *d;
 
-            int64_t result_at = static_cast<int64_t>(at);
+            auto result_at = static_cast<int64_t>(at);
 
             if (to_float)
                 result_at = static_cast<int64_t>(at / 2);
@@ -1954,8 +1954,7 @@ static bool virbuild_vector_operation_part(codegen_context *e, int op,
         else if (op == lex::LEX_TOKEN_LESS_EQUAL ||
                  op == lex::LEX_TOKEN_GREATER_EQUAL)
             predicate = 2;
-        unsigned size =
-            static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
+        auto size = static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
         const char *mnemonic = "cmpps";
 
         if (size == 8)
@@ -1988,7 +1987,7 @@ static bool virbuild_vector_operation_part(codegen_context *e, int op,
     if (wide != vir::Type::Void && unary && op == lex::LEX_TOKEN_MINUS &&
         codegen_type_is_float(c, T(c, vt)->base)) {
         /* -a on a wide float vector: the sign bit flipped */
-        int64_t sign_bits = static_cast<int64_t>(0x8000000000000000);
+        auto sign_bits = static_cast<int64_t>(0x8000000000000000);
 
         if (codegen_type_size(c, T(c, vt)->base) == 4)
             sign_bits = static_cast<int64_t>(0x8000000080000000);
@@ -2038,8 +2037,7 @@ static bool virbuild_vector_operation_part(codegen_context *e, int op,
         uint32_t code = 0;
         bool swapped = false, shift = op == lex::LEX_TOKEN_LESS_LESS ||
                                       op == lex::LEX_TOKEN_GREATER_GREATER;
-        unsigned size =
-            static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
+        auto size = static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
         bool known;
 
         if (shift)
