@@ -6751,6 +6751,15 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             c = pointed_place(state, where, place);
             if (c != constness::constant)
                 return c;
+            /* [expr.const]/5.16: as an assignment's, the storage of an
+               object whose lifetime did not begin within the evaluation is
+               not reused */
+            if (place_unmodifiable(state, place)) {
+                if (state.potential)
+                    return CONST_NOT_CONSTANT;
+                return CONST_NOT_CONSTANT_NOTE(
+                    rule_note::modify_outside_object);
+            }
             /* [basic.life]/1.5: the object there ends as the storage is
                reused, before the new one's initialization */
             place_value(state, place) = constant_value();
