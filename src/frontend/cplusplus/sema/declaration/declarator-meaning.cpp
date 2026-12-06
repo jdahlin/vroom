@@ -103,6 +103,10 @@ analysis_result semantic_analysis::pointer_qualifier(SyntaxRef op,
 type_index semantic_analysis::array_with_element(const struct type &array,
                                                  qualified_type element)
 {
+    /* [ext:clang_vla] (a variable bound keeps its expression) */
+    if (array.variable_bound)
+        return type_table.array_of_variable_bound(element,
+                                                  array.variable_bound);
     if (array.bound_known)
         return type_table.array_of(element, array.bound);
     return type_table.array_of_unknown_bound_of(element);

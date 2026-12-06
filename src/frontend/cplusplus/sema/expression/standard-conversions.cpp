@@ -853,7 +853,8 @@ bool semantic_analysis::qualification_convertible(qualified_type from,
                    pt.kind == type::Kind::array) {
             if (pf.bound_known && pt.bound_known && pf.bound != pt.bound)
                 return false;
-            if (pf.variable_bound || pt.variable_bound)
+            /* [ext:clang_vla] (one variable bound: the same array) */
+            if (pf.variable_bound != pt.variable_bound)
                 return false;
             if (!pf.bound_known && pt.bound_known)
                 return false;
