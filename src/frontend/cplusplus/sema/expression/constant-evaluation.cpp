@@ -7244,31 +7244,45 @@ constness semantic_analysis::evaluate_call(constant_evaluation &state,
         if (semantics[callee].kind ==
             semantic_node::Kind::member_pointer_access) {
             /* (an element of a static array whose value is not loaded) */
+            bool element_is_self = false;
             if (self.base >= opaque_array_base &&
                 self.base < unknown_bound_base &&
                 self.base - opaque_array_base < state.objects.size()) {
                 const entity &array =
                     entity_table[state.objects[self.base - opaque_array_base]
                                      .entity];
-                c = complete_object_has_member(
-                    type_table[array.type.unqualified()].operand,
-                    entity_table[called].enclosing);
+                qualified_type element =
+                    type_table[array.type.unqualified()].operand;
+                c = complete_object_has_member(element,
+                                               entity_table[called].enclosing);
                 if (c != constness::constant)
                     return c;
+                /* (a member of the element's own class: `this` is the
+                   element's pointer, which has no place to follow) */
+                const struct type &element_record =
+                    type_table[element.unqualified()];
+                element_is_self =
+                    element_record.kind == type::Kind::class_type &&
+                    element_record.entity == entity_table[called].enclosing;
             }
             uint32_t place = 0;
-            c = pointed_place(state, self, place);
+            if (element_is_self)
+                c = constness::constant;
+            else
+                c = pointed_place(state, self, place);
             if (c != constness::constant)
                 return c;
-            c = member_class_place(state, place, called, place);
-            if (c != constness::constant)
-                return c;
-            self = constant_value();
-            self.kind = constant_value::Kind::pointer;
-            self.count = 1;
-            self.first = place;
-            if (!(place & element_place))
-                self.stamp = state.objects[place].serial;
+            if (!element_is_self) {
+                c = member_class_place(state, place, called, place);
+                if (c != constness::constant)
+                    return c;
+                self = constant_value();
+                self.kind = constant_value::Kind::pointer;
+                self.count = 1;
+                self.first = place;
+                if (!(place & element_place))
+                    self.stamp = state.objects[place].serial;
+            }
         }
     }
     entity_index function = called;
