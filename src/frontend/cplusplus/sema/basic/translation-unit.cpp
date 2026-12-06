@@ -652,8 +652,8 @@ analysis_result semantic_analysis::declare(
         /* [basic.scope.declarative]/4: a variable or function beside the
            enumerator a using-declaration introduced: not the same entity,
            not all functions */
-        if (entity_table[prior].kind == entity_kind::enumerator &&
-            (kind == entity_kind::variable || kind == entity_kind::function))
+        if (entity_table[prior].kind == entity::Kind::enumerator &&
+            (kind == entity::Kind::variable || kind == entity::Kind::function))
             return ill_formed_at_token(id,
                                        "a declaration conflicts with the "
                                        "target of a using-declaration in its "

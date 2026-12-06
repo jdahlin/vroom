@@ -234,7 +234,7 @@ analysis_result Enum::introduce_enumerators(SyntaxRef n,
            name what the scope already declares (the enumeration's own scope
            or an earlier using enum of it, CWG2877) */
         if (prior && prior == en) {
-            if (entity_table[scope].kind != entity_kind::class_type)
+            if (entity_table[scope].kind != entity::Kind::class_type)
                 any = true;
             continue;
         }
@@ -452,19 +452,20 @@ analysis_result semantic_analysis::elaborated_enum_type(SyntaxRef n,
            elaborated-type-specifier shall agree in kind with the declaration
            to which the name in the elaborated-type-specifier refers"; a
            typedef-name (of no enumeration) is ill-formed too, /2 */
-        entity_kind kind = entity_table[e].kind;
-        bool known = kind == entity_kind::class_type ||
-                     kind == entity_kind::template_entity;
-        if (kind == entity_kind::typedef_name) {
-            type_kind named =
+        entity::Kind kind = entity_table[e].kind;
+        bool known = kind == entity::Kind::class_type ||
+                     kind == entity::Kind::template_entity;
+        if (kind == entity::Kind::typedef_name) {
+            type::Kind named =
                 type_table[entity_table[e].type.unqualified()].kind;
-            known = named == type_kind::fundamental ||
-                    named == type_kind::class_type ||
-                    named == type_kind::pointer || named == type_kind::array ||
-                    named == type_kind::function ||
-                    named == type_kind::lvalue_reference ||
-                    named == type_kind::rvalue_reference ||
-                    named == type_kind::pointer_to_member;
+            known = named == type::Kind::fundamental ||
+                    named == type::Kind::class_type ||
+                    named == type::Kind::pointer ||
+                    named == type::Kind::array ||
+                    named == type::Kind::function ||
+                    named == type::Kind::lvalue_reference ||
+                    named == type::Kind::rvalue_reference ||
+                    named == type::Kind::pointer_to_member;
         }
         if (e && known)
             return ill_formed(

@@ -291,10 +291,10 @@ analysis_result semantic_analysis::enum_specifier_rules(SyntaxRef n,
                enumerators or functions (which hide it); a class, namespace,
                template or alias of that name makes the program ill-formed
                (a typedef-name naming this enumeration is [dcl.typedef]'s) */
-            entity_kind other = entity_table[prior.other_entity].kind;
-            if (other != entity_kind::class_type &&
-                other != entity_kind::namespace_entity &&
-                other != entity_kind::template_entity)
+            entity::Kind other = entity_table[prior.other_entity].kind;
+            if (other != entity::Kind::class_type &&
+                other != entity::Kind::namespace_entity &&
+                other != entity::Kind::template_entity)
                 return not_supported_because(
                     n, "basic.scope.declarative",
                     "an enum definition whose name is a typedef-name or "
