@@ -5272,8 +5272,21 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             v = constant_value();
             return c;
         }
-        if (k == conversion_kind::array_to_pointer)
+        if (k == conversion_kind::array_to_pointer) {
+            /* [impl.clang] the array of a variable length array type, or
+               a member without a known bound (a flexible array member),
+               has no elements the evaluator knows: "array-to-pointer decay
+               of array member without known bound is not supported",
+               "indexing of array without known bound" */
+            const struct type &array =
+                type_table[semantics[x.a].type.unqualified()];
+            if (array.kind == type::Kind::array &&
+                (array.variable_bound ||
+                 (!array.bound_known &&
+                  semantics[x.a].kind == semantic_node::Kind::member)))
+                return CONST_NOT_CONSTANT_RULE;
             return evaluate_array_pointer(state, x.a, v);
+        }
         /* [conv.mem]/1: the null member pointer value; [conv.qual]: the
            same member.  A conversion between a base's and a derived
            class's ([conv.mem]/2) is not followed */
