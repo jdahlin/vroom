@@ -140,6 +140,24 @@ void c_lowering::initialized_declaration(const semantic_node &n,
                                             type(declared.type, n.at),
                                             cc::AST_STORAGE_TYPEDEF, 0, 1);
         out.append(c_declare(c, s));
+        /* (a pointer to member is an offset or a function pair in C, which
+           keeps no array type: the bounds of its member's are evaluated
+           apart) */
+        qualified_type t = declared.type;
+        while (record(t).kind == type::Kind::pointer ||
+               record(t).kind == type::Kind::array ||
+               record(t).kind == type::Kind::lvalue_reference ||
+               record(t).kind == type::Kind::rvalue_reference)
+            t = record(t).operand;
+        if (record(t).kind == type::Kind::pointer_to_member &&
+            analysis.has_variable_bound(record(t).operand)) {
+            cc::ast_qualified_type int_t =
+                cc::ast_builder_type_basic(cc::AST_TYPE_INT);
+            out.append(
+                c_statement(c, cc::ast_builder_vla_bounds_evaluated(
+                                   c, type(record(t).operand, n.at),
+                                   cc::ast_builder_integer(c, int_t, 0))));
+        }
         return;
     }
     entity_index outer_declaring = declaring;
