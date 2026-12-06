@@ -158,6 +158,10 @@ VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f,
 VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *L, uint32_t v);
 VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
                                       int dst, int src);
+namespace codegen
+{
+VPRIV bool x64_vir_flags_are_of_and(X64VirContext *L, int reg, int size);
+} // namespace codegen
 VPRIV uint8_t x64_vir_condition_lower(X64VirContext *L, uint32_t b, uint32_t v,
                                       uint32_t value, int reg);
 VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,

@@ -1687,9 +1687,11 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         } else if (p[1] == vir::VirRegisterNone) {
             int64_t k;
             x64_vir_value_immediate(L->function, i->b, &k);
-            x64_vir_constant_compare_emit(
-                L, a, x64_vir_type_size(L->function->insns[i->a].type),
-                static_cast<uint64_t>(k));
+            int size = x64_vir_type_size(L->function->insns[i->a].type);
+
+            if (k || !codegen::x64_vir_flags_are_of_and(L, a, size))
+                x64_vir_constant_compare_emit(L, a, size,
+                                              static_cast<uint64_t>(k));
         } else
             x64_record_emit_three_registers(
                 e, X64OpCmp, x64_vir_type_size(L->function->insns[i->a].type),
