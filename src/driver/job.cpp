@@ -307,6 +307,8 @@ struct CxxBoundary {
     pp::Context *p;
     int delta_argc;
     char **delta_argv;
+    cc::Options
+        *options; /* the code generator's, whose -g file name is the unit's */
 };
 
 /* the unit's own command line after a precompiled header's prefix: the job
@@ -390,6 +392,7 @@ static void cxx_boundary_reached(void *context, const char **path)
     if (strcmp(f.main_file, b->job->main_file))
         pp::dependency_main_set(b->p, f.main_file);
     b->job->main_file = f.main_file;
+    b->options->dbg_name = f.main_file;
     b->job->output_file = f.output_file;
     b->job->depfile = f.depfile;
     b->job->depfile_target = f.depfile_target;
@@ -403,7 +406,7 @@ static void cxx_boundary_reached(void *context, const char **path)
    diagnostics */
 static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
                                  const driver::Environment *env,
-                                 const cc::Options *co)
+                                 cc::Options *co)
 {
 #ifdef __cplusplus
     const char *main = job->main_file;
@@ -431,10 +434,11 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
         o.preprocessed_input = (l > 2 && !strcmp(main + l - 2, ".i")) ||
                                (l > 3 && !strcmp(main + l - 3, ".ii"));
     }
-    driver::CxxBoundary boundary = {.job = job, .env = env, .p = p};
+    driver::CxxBoundary boundary = {
+        .job = job, .env = env, .p = p, .options = co};
     o.probe = env->cxx_probe;
     o.probe_context = env->cxx_probe_context;
-    if (env->cxx_boundary && !job->debug) {
+    if (env->cxx_boundary) {
         o.boundary = driver::cxx_boundary_reached;
         o.boundary_context = &boundary;
         o.delta = driver::cxx_delta;

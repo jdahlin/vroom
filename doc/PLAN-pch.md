@@ -20,7 +20,7 @@ the small flags, P7 a C image.  Order: P0, P1, P2 and P4, P3, P5, P6, P7.
 | P0 experiments | E1, E2, E3 done (below); E4-E10 not done |
 | P1 recipe PCH | **done** (2026-12-06) except the per-flag audit of deltas (needs the boundary work of P2) and a libFuzzer target (a truncation sweep is in `bench/vcc-pch.py`) |
 | P2 worker by recipe | **done for the include path, warnings and macros** (2026-12-06); `-f` options that differ per unit still make a worker of their own (E6 not done); LRU/more than 4 workers, `-g`, `-S` not done |
-| P4 `-g` across boundary | not started |
+| P4 `-g` across boundary | **done** (2026-12-06): E4's answer below |
 | P3 image | not started |
 | P5 | not started |
 | P6 | not started |
@@ -133,3 +133,17 @@ vccd).
   mapping 19/33, memcpy 49/52 ms.  A mapped image costs 20-35 ms against the
   0.35-0.5 s the prefix costs now: viable.
 - E4-E10 not done.
+
+## P4: `-g` across the boundary (E4)
+
+The boundary was off under `-g` (`job.cpp`: `!job->debug`) only because the
+code generator's options captured the main file's name before the stop
+(`cc::Options::dbg_name`, the DWARF CU name and file table): a forked child for
+`b.cpp` wrote `a.cpp`.  The boundary now sets `dbg_name` with the new file;
+`-g` jobs go through workers and through the PCH prefix path.  Tests: the
+`-g` cases of `bench/vccd-pch.py` (objects byte-identical to vpp alone;
+`llvm-dwarfdump --verify`: no errors), the old `-fcxx-prefix=` jobs of
+`bench/stockfish/vccd-prefix.py` (still all by a worker).  Found on the way
+and fixed: a `-fcxx-prefix=` job through a worker would have crashed in the
+delta hook (a null search path) once delta existed; vccd's log now says why a
+worker's job failed (`VCC_LOG=1`).

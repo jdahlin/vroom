@@ -672,7 +672,7 @@ bool pch_prefix_open(const char *cwd, int argc, char **wrapped, PchPrefix *out)
             pch = argv[++i];
         else if (!strcmp(a, "-c"))
             compile = true;
-        else if (!strncmp(a, "-g", 2) || !strcmp(a, "-E") || !strcmp(a, "-S") ||
+        else if (!strcmp(a, "-E") || !strcmp(a, "-S") ||
                  !strcmp(a, "-fsyntax-only") || !strncmp(a, "-fcxx-", 6) ||
                  !strcmp(a, "-")) {
             free(argv);

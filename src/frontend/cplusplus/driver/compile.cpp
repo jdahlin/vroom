@@ -280,17 +280,20 @@ static int analyse_translation_unit(
             CplusplusDelta d = {};
             if (!o->delta(o->delta_context, &d))
                 return 1;
-            pp_options.include_directories.clear();
-            compile_search_path(d.search, pp_options);
-            diagnostic_options changed;
-            for (auto argument : common::vspan(d.arguments, d.argument_count))
-                changed.parse(argument);
-            settings = changed;
-            diagnostics.messages.clear();
-            diagnostics.error_count = diagnostics.warning_count =
-                diagnostics.fatal_count = 0;
-            if (d.defines_length)
-                tokens.pp.define_after_prefix(d.defines, d.defines_length);
+            if (d.search) {
+                pp_options.include_directories.clear();
+                compile_search_path(d.search, pp_options);
+                diagnostic_options changed;
+                for (auto argument :
+                     common::vspan(d.arguments, d.argument_count))
+                    changed.parse(argument);
+                settings = changed;
+                diagnostics.messages.clear();
+                diagnostics.error_count = diagnostics.warning_count =
+                    diagnostics.fatal_count = 0;
+                if (d.defines_length)
+                    tokens.pp.define_after_prefix(d.defines, d.defines_length);
+            }
         }
         if (!tokens.pp.enter_main(path)) {
             dprintf(o->errfd, "vcc: error: cannot read %s\n", path);

@@ -365,11 +365,10 @@ static bool cxx_prefix_job_read(int argc, char **argv, cxx_prefix_job *j)
             prefix = true;
         } else if (!strcmp(a, "-c"))
             compile = true;
-        else if (!strncmp(a, "-g", 2) || !strcmp(a, "-E") || !strcmp(a, "-S") ||
-                 !strcmp(a, "-M") || !strcmp(a, "-MM") ||
-                 !strcmp(a, "-fsyntax-only") || !strncmp(a, "-Wp,", 4) ||
-                 !strcmp(a, "-MQ") || !strcmp(a, "-") ||
-                 !strncmp(a, "-fcxx-dump", 10))
+        else if (!strcmp(a, "-E") || !strcmp(a, "-S") || !strcmp(a, "-M") ||
+                 !strcmp(a, "-MM") || !strcmp(a, "-fsyntax-only") ||
+                 !strncmp(a, "-Wp,", 4) || !strcmp(a, "-MQ") ||
+                 !strcmp(a, "-") || !strncmp(a, "-fcxx-dump", 10))
             return false;
         else if (!strcmp(a, "-MD") || !strcmp(a, "-MMD"))
             dependencies = true;
@@ -794,6 +793,20 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
                 at += k;
             }
             result = 0;
+        }
+        if (diagnostics && status != vccd::CXX_PREFIX_OK &&
+            vccd::log_requests) {
+            /* what the child said before it failed (the job is compiled
+               again the normal way, which says it to the user) */
+            char buffer[2048];
+            ssize_t k =
+                pread(fileno(diagnostics), buffer, sizeof buffer - 1, 0);
+
+            if (k > 0) {
+                buffer[k] = 0;
+                fprintf(stderr, "vccd cxx-prefix: worker job failed (%c): %s\n",
+                        status, buffer);
+            }
         }
         if (diagnostics)
             fclose(diagnostics);

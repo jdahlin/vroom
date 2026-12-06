@@ -45,6 +45,8 @@ def main():
         ('d.cpp', ['-Iinc1', '-Wall']),
         ('d.cpp', ['-Iinc1', '-Wno-unused-variable', '-Werror']),
         ('a.cpp', ['-Iinc1', '-DBASE=2']),
+        ('b.cpp', ['-Iinc2', '-g']),
+        ('a.cpp', ['-Iinc1', '-g', '-O2']),
     ]
     try:
         for i, (src, extra) in enumerate(cases):
