@@ -2324,6 +2324,24 @@ semantic_analysis::member_class_place(const constant_evaluation &state,
         return complete_object_has_member(
             entity_table[state.objects[place].entity].type, target);
     }
+    /* (a base subobject of such a variable: the member is in the complete
+       object, [expr.mptr.oper]/4's dynamic type) */
+    if (!(place & element_place) && state.objects[place].static_part) {
+        uint32_t root = place;
+        while (state.objects[root].static_part)
+            root = state.objects[root].part_of;
+        entity_index variable = state.objects[root].entity;
+        if (variable) {
+            const struct type &k =
+                type_table[entity_table[variable].type.unqualified()];
+            if (k.kind == type::Kind::class_type &&
+                (k.entity == target ||
+                 base_subobjects(k.entity, target) == 1)) {
+                out = root;
+                return constness::constant;
+            }
+        }
+    }
     /* (a base of such an object, &t converted: the class of the pointer
        its tree makes) */
     if (!(place & element_place) && state.objects[place].opaque &&
