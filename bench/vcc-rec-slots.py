@@ -10,6 +10,8 @@ from hostenv import R, llvm
 SOURCE = r'''
 #include <assert.h>
 #include "codegen/rec/slots.cpp"
+/* the file alone: the job's failure path is not linked */
+namespace common { void out_of_memory() { __builtin_trap(); } }
 typedef struct { uint32_t id; int64_t off; uint32_t size; } test_access;
 static uint32_t seed = 0x11223344;
 static unsigned next(void) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }

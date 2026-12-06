@@ -10,6 +10,8 @@ from hostenv import R, llvm
 SOURCE = r'''
 #include <assert.h>
 #include "codegen/rec/slot-values.cpp"
+/* the file alone: the job's failure path is not linked */
+namespace common { void out_of_memory() { __builtin_trap(); } }
 
 static void block_boundaries(record_slot_values *s)
 {
