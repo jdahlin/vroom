@@ -3005,6 +3005,30 @@ class semantic_analysis
     /* why constant_expression answered no (1: analysis folded it as not
        constant, 2: no node, 3: the evaluator applied a rule of [expr.const]/5), for evaluator_stop_detail */
     uint8_t constant_stop = 0;
+    /* where the evaluator last gave up or refused, for the detail of the
+       refusal that follows */
+    struct EvaluationTrace {
+        /* the line of the last answer "no rules" (nearest the node the
+           evaluation started from), 0 if none */
+        uint32_t unknown_line{};
+        /* with it: the declaration whose unknown value stopped the
+           evaluation (entity::holder) */
+        node_index unknown_holder{};
+        /* the line of the last "not a constant expression" answer, and
+           whether a rule of [expr.const]/5 gave it */
+        uint32_t not_constant_line{};
+        bool not_constant_certain{};
+        /* the message of the rule the last certain answer applied */
+        const char *rule_note{};
+        /* a new evaluation: nothing refuted yet */
+        void forget_refusal()
+        {
+            not_constant_line = 0;
+            not_constant_certain = false;
+            rule_note = {};
+        }
+    };
+    mutable EvaluationTrace evaluation_trace;
     __attribute__((noinline, cold)) void
     evaluation_detail(uint32_t node, bool gave_up, const constant_value &v);
     analysis_result not_supported(SyntaxRef n, const char *subclause,

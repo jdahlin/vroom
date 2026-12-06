@@ -50,42 +50,22 @@ namespace
 
 enum : uint8_t { jump_none, jump_break, jump_continue };
 
-/* the line of the last answer "no rules" (the one nearest the node the
-   evaluation started from): the detail of the refusal that follows, read
-   only when an evaluation answers unknown */
-thread_local uint32_t last_unknown_line = 0;
-/* with last_unknown_line: the declaration of the variable or object whose
-   unknown value made the evaluation stop (entity::holder), 0 if none */
-thread_local node_index last_unknown_holder;
-
-/* the line of the last answer "not a constant expression" (a rule of
-   [expr.const]/5), for the detail of the refusal that follows when the
-   analysis could not decide */
-thread_local uint32_t last_not_constant_line = 0;
-thread_local bool last_not_constant_certain = false;
-/* the message of the rule the last certain answer applied, or null */
-thread_local const char *last_rule_note = nullptr;
-/* a new evaluation: nothing refused or refuted yet */
-void reset_evaluation_trace()
-{
-    last_not_constant_line = 0;
-    last_not_constant_certain = false;
-    last_rule_note = nullptr;
-}
 #define CONST_NOT_CONSTANT                                                     \
-    (last_not_constant_line = __LINE__, last_not_constant_certain = false,     \
-     constness::not_constant)
+    (evaluation_trace.not_constant_line = __LINE__,                            \
+     evaluation_trace.not_constant_certain = false, constness::not_constant)
 /* the same for a rule of [expr.const]/5 that clang applies as it is: the
    declaration that needs a constant expression is ill-formed (not one the
    analysis merely cannot follow) */
 #define CONST_NOT_CONSTANT_RULE                                                \
-    (last_rule_note = nullptr, last_not_constant_line = __LINE__,              \
-     last_not_constant_certain = true, constness::not_constant)
+    (evaluation_trace.rule_note = nullptr,                                     \
+     evaluation_trace.not_constant_line = __LINE__,                            \
+     evaluation_trace.not_constant_certain = true, constness::not_constant)
 /* ... with the text of clang's note for it (the diagnostic of a static
    assertion that is not constant says which rule) */
 #define CONST_NOT_CONSTANT_NOTE(text)                                          \
-    (last_rule_note = text, last_not_constant_line = __LINE__,                 \
-     last_not_constant_certain = true, constness::not_constant)
+    (evaluation_trace.rule_note = text,                                        \
+     evaluation_trace.not_constant_line = __LINE__,                            \
+     evaluation_trace.not_constant_certain = true, constness::not_constant)
 
 /* the texts of clang's notes for the rules the evaluator applies (a static
    assertion that is not constant says which; static_assert_declaration adds
@@ -145,7 +125,7 @@ constexpr const char read_inactive_union_member[] =
 /* CONST_UNKNOWN for a read of the entity E whose value is unknown because
    of its own declaration: the refusal names that declaration */
 #define CONST_UNKNOWN_HELD(e)                                                  \
-    (CONST_UNKNOWN, last_unknown_holder = (e).holder.index(),                  \
+    (CONST_UNKNOWN, evaluation_trace.unknown_holder = (e).holder.index(),      \
      constness::unknown)
 
 /* The answer "the evaluator has no rules for this": normally just
@@ -157,15 +137,15 @@ constexpr const char read_inactive_union_member[] =
 constness trace_unknown(int line)
 {
     fprintf(stderr, "CXXUNK %d\n", line);
-    last_unknown_line = static_cast<uint32_t>(line);
-    last_unknown_holder = node_index();
+    evaluation_trace.unknown_line = static_cast<uint32_t>(line);
+    evaluation_trace.unknown_holder = node_index();
     return constness::unknown;
 }
 #define CONST_UNKNOWN trace_unknown(__LINE__)
 #else
 #define CONST_UNKNOWN                                                          \
-    (last_unknown_line = __LINE__, last_unknown_holder = node_index(),         \
-     constness::unknown)
+    (evaluation_trace.unknown_line = __LINE__,                                 \
+     evaluation_trace.unknown_holder = node_index(), constness::unknown)
 #endif
 
 /* a class or union object (not an array): the values whose members are
@@ -191,8 +171,9 @@ bool unusable_object_read(const State &state, const Object &o)
    [expr.const]/5.8, /5.16 make it not constant when the object began its
    life outside the evaluation, unknown otherwise (a parameter of the body a
    potential-constant check looks at) */
-template <class State, class Object>
-constness opaque_access(const State &state, const Object &o)
+template <class Trace, class State, class Object>
+constness opaque_access(Trace &evaluation_trace, const State &state,
+                        const Object &o)
 {
     if (o.outside && unusable_object_read(state, o))
         return CONST_NOT_CONSTANT_NOTE(rule_note::read_non_constexpr_variable);
@@ -236,7 +217,8 @@ constexpr uint64_t opaque_array_limit = 0x10000000u;
    object ([expr.const]/5.8): not constant, but the check of a body for a
    potential constant expression does not count it, [impl.clang] as clang does
    not */
-template <class state_type> constness undefined_value(const state_type &state)
+template <class Trace, class state_type>
+constness undefined_value(Trace &evaluation_trace, const state_type &state)
 {
     if (state.potential)
         return CONST_UNKNOWN;
@@ -926,15 +908,17 @@ void semantic_analysis::evaluator_stop_detail()
         snprintf(text, sizeof text, "analysis folded it as not constant");
     else if (constant_stop == 2)
         snprintf(text, sizeof text, "no semantic node for the evaluator");
-    else if (last_unknown_line)
-        snprintf(text, sizeof text, "evaluator met L%u", last_unknown_line);
-    else if (last_not_constant_line)
+    else if (evaluation_trace.unknown_line)
+        snprintf(text, sizeof text, "evaluator met L%u",
+                 evaluation_trace.unknown_line);
+    else if (evaluation_trace.not_constant_line)
         snprintf(text, sizeof text, "evaluator not_constant L%u",
-                 last_not_constant_line);
+                 evaluation_trace.not_constant_line);
     last_unsupported_detail(text, strlen(text));
-    if (last_unknown_line && last_unknown_holder != node_index())
+    if (evaluation_trace.unknown_line &&
+        evaluation_trace.unknown_holder != node_index())
         unsupported[unsupported.size() - 1].holder =
-            SyntaxRef(last_unknown_holder);
+            SyntaxRef(evaluation_trace.unknown_holder);
 }
 
 void semantic_analysis::evaluation_detail(uint32_t node, bool gave_up,
@@ -948,13 +932,14 @@ void semantic_analysis::evaluation_detail(uint32_t node, bool gave_up,
                  semantic_kind_name(semantics[node].kind),
                  static_cast<int>(v.kind));
     } else {
-        snprintf(text, sizeof text, "evaluator met L%u (%s)", last_unknown_line,
+        snprintf(text, sizeof text, "evaluator met L%u (%s)",
+                 evaluation_trace.unknown_line,
                  semantic_kind_name(semantics[node].kind));
     }
     last_unsupported_detail(text, strlen(text));
-    if (gave_up && last_unknown_holder != node_index())
+    if (gave_up && evaluation_trace.unknown_holder != node_index())
         unsupported[unsupported.size() - 1].holder =
-            SyntaxRef(last_unknown_holder);
+            SyntaxRef(evaluation_trace.unknown_holder);
 }
 
 /* [expr.const]/5.8: the read of a variable that is not usable in constant
@@ -983,17 +968,17 @@ constness semantic_analysis::unusable_variable_read(const entity &e,
 
 bool semantic_analysis::evaluation_rule_applied() const
 {
-    return last_not_constant_certain;
+    return evaluation_trace.not_constant_certain;
 }
 
 const char *semantic_analysis::evaluation_rule_note() const
 {
-    return last_rule_note;
+    return evaluation_trace.rule_note;
 }
 
 bool semantic_analysis::evaluation_read_inactive_member() const
 {
-    return last_rule_note == rule_note::read_inactive_union_member;
+    return evaluation_trace.rule_note == rule_note::read_inactive_union_member;
 }
 
 /* the node the analysis folded as not constant without saying by which
@@ -1020,7 +1005,7 @@ bool semantic_analysis::splat_call_value(SyntaxRef at, uint32_t node,
         return false;
     constant_evaluation state;
     state.splats = true;
-    reset_evaluation_trace();
+    evaluation_trace.forget_refusal();
     constant_value v;
     if (evaluate_node(state, node, v) != constness::constant ||
         state.heap_live || !v.splat || !is_value(v) ||
@@ -1050,7 +1035,7 @@ constness semantic_analysis::evaluate_value(uint32_t node, constant_value &v,
         return CONST_NOT_CONSTANT;
     constant_evaluation state;
     state.not_manifest = !manifestly_constant_evaluated;
-    reset_evaluation_trace();
+    evaluation_trace.forget_refusal();
     constness c = evaluate_node(state, node, v);
     /* [expr.const]/5.18: an allocation not deallocated in the evaluation:
        whether this expression is the whole of the constant expression is
@@ -1084,7 +1069,7 @@ semantic_analysis::evaluate_object_initializer(constant_evaluation &state,
 {
     constant_evaluation::object o;
     append_object(state, o);
-    reset_evaluation_trace();
+    evaluation_trace.forget_refusal();
     return evaluate_initialization(state, t, init, false, 0);
 }
 
@@ -1101,7 +1086,7 @@ bool semantic_analysis::keep_wide_value(entity_index e, uint32_t node)
     if (!node || !wide_integer(evaluated_type(entity_table[e].type)))
         return false;
     constant_evaluation state;
-    reset_evaluation_trace();
+    evaluation_trace.forget_refusal();
     constant_value v;
     if (evaluate_node(state, node, v) != constness::constant ||
         state.heap_live || v.kind != constant_value::Kind::integer ||
@@ -1188,7 +1173,7 @@ constness semantic_analysis::evaluate_reference_binding(uint32_t node)
     /* the evaluation: a glvalue designating an object of static storage
        duration, a constant ([expr.const]/13) */
     constant_evaluation state;
-    reset_evaluation_trace();
+    evaluation_trace.forget_refusal();
     constant_value v;
     constness c = evaluate_node(state, node, v);
     if (c != constness::constant)
@@ -1204,7 +1189,7 @@ analysis_result semantic_analysis::evaluate_constant(SyntaxRef at,
                                                      bool &constant)
 {
     constant = false;
-    last_unknown_line = 0;
+    evaluation_trace.unknown_line = 0;
     evaluation_failed_body = 0;
     whole_constant_expression = true;
     constness c = evaluate_value(node, v);
@@ -1221,11 +1206,11 @@ analysis_result semantic_analysis::evaluate_constant(SyntaxRef at,
                 at, reason, "a call of a function whose body was not analysed",
                 body_failures[evaluation_failed_body - 1]);
         analysis_result refused = not_supported(at, reason);
-        evaluation_detail(node, last_unknown_line != 0, v);
+        evaluation_detail(node, evaluation_trace.unknown_line != 0, v);
         return refused;
     }
     constant = c == constness::constant;
-    if (c == constness::not_constant && last_not_constant_certain)
+    if (c == constness::not_constant && evaluation_trace.not_constant_certain)
         constant_stop = 3;
     return analysis_result::well_formed;
 }
@@ -2676,7 +2661,7 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 return CONST_UNKNOWN;
             const constant_value old = place_value(state, target);
             if (old.kind != constant_value::Kind::pointer)
-                return undefined_value(state);
+                return undefined_value(evaluation_trace, state);
             __int128 n;
             if (!pointer_offset_count(semantics[x.b].type, y, n))
                 return CONST_NOT_CONSTANT;
@@ -2730,10 +2715,11 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 right == fundamental_type::none)
                 return CONST_UNKNOWN;
             if (!(target & element_place) && state.objects[target].opaque)
-                return opaque_access(state, state.objects[target]);
+                return opaque_access(evaluation_trace, state,
+                                     state.objects[target]);
             constant_value old = place_value(state, target);
             if (old.kind == constant_value::Kind::none)
-                return undefined_value(state);
+                return undefined_value(evaluation_trace, state);
             c = evaluate_conversion(old, t, computation);
             if (c != constness::constant)
                 return c;
@@ -2962,7 +2948,7 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
     }
     if (x.type.cv().has(cv_volatile))
         /* [expr.const]/5.8: "a non-volatile glvalue" */
-        return undefined_value(state);
+        return undefined_value(evaluation_trace, state);
     /* (a member of a volatile object is volatile, [basic.type.qualifier]/5:
        `r.i` for a reference r to a volatile class) */
     uint32_t chain = node;
@@ -2993,7 +2979,7 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
             !state.potential)
             return CONST_NOT_CONSTANT_NOTE(rule_note::read_volatile_object);
         if (semantics[m].type.cv().has(cv_volatile))
-            return undefined_value(state);
+            return undefined_value(evaluation_trace, state);
         if (semantics[m].kind == semantic_node::Kind::entity &&
             semantics[m].a) {
             const struct type &rt =
@@ -3002,7 +2988,7 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
             if ((rt.kind == type::Kind::lvalue_reference ||
                  rt.kind == type::Kind::rvalue_reference) &&
                 rt.operand.cv().has(cv_volatile))
-                return undefined_value(state);
+                return undefined_value(evaluation_trace, state);
         }
     }
     type::Kind tk = type_table[x.type.unqualified()].kind;
@@ -3113,7 +3099,7 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
     if (c != constness::constant)
         return c;
     if (!(object & element_place) && state.objects[object].opaque)
-        return opaque_access(state, state.objects[object]);
+        return opaque_access(evaluation_trace, state, state.objects[object]);
     /* [expr.const]/5.8: a variable that is not usable in constant
        expressions, read through a pointer or a reference */
     if (!(object & element_place) && state.objects[object].unusable) {
@@ -3133,7 +3119,7 @@ constness semantic_analysis::evaluate_read(constant_evaluation &state,
     /* [expr.const]/5.8: the object's value must be one it was given; an
        indeterminate value is undefined behavior ([basic.indet]/2) */
     if (v.kind == constant_value::Kind::none)
-        return undefined_value(state);
+        return undefined_value(evaluation_trace, state);
     /* [class.copy.ctor]/14: the implicit copy of a class object, member
        by member */
     if (is_object_value(v)) {
@@ -4981,10 +4967,11 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         if (place_read_only(state, object))
             return CONST_NOT_CONSTANT;
         if (!(object & element_place) && state.objects[object].opaque)
-            return opaque_access(state, state.objects[object]);
+            return opaque_access(evaluation_trace, state,
+                                 state.objects[object]);
         constant_value old = place_value(state, object);
         if (old.kind == constant_value::Kind::none)
-            return undefined_value(state);
+            return undefined_value(evaluation_trace, state);
         state.incremented = object;
         increment_kind k = static_cast<increment_kind>(x.op);
         if (pointer) {
@@ -7678,7 +7665,7 @@ semantic_analysis::ConditionAnswer semantic_analysis::condition_with_arguments(
     const uint32_t *arguments)
 {
     constant_evaluation state;
-    reset_evaluation_trace();
+    evaluation_trace.forget_refusal();
     owned_array<constant_value> values;
     owned_array<uint8_t> known;
     owned_array<uint8_t> not_constant;
