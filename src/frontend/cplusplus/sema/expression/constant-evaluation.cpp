@@ -1711,10 +1711,16 @@ constness semantic_analysis::evaluate_initialization(constant_evaluation &state,
             return CONST_UNKNOWN;
         count = static_cast<uint32_t>(record.bound);
     } else if (record.kind == type::Kind::array) {
-        if (!record.bound_known ||
+        /* (a flexible array member, clang's and GCC's, initialized by
+           nothing: no element; one read is past the end, clang's "array
+           member without known bound") */
+        bool flexible = !record.bound_known && (!init || zero);
+        if ((!record.bound_known && !flexible) ||
             record.bound > constant_full_expression_limit)
             return CONST_UNKNOWN;
         count = static_cast<uint32_t>(record.bound);
+        if (flexible)
+            count = 0;
     } else {
         c_entity = evaluated_class(t);
         if (!c_entity)
