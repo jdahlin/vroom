@@ -1,6 +1,6 @@
 # PLAN-modernize: clang-tidy's modernize checks on vcc
 
-Status: stage 0 (measurement) done 2026-12-06; modules migrating.
+Status: all modules migrated 2026-12-06; avoid-c-arrays by hand next.
 
 Goal: vcc's own C++ passes a fixed list of clang-tidy's `modernize-*`
 checks, migrated module by module with no change in behaviour.  An
@@ -172,5 +172,64 @@ Per module (the generated tables apart):
 
 ## Progress
 
-| stage | module | findings before | after | net lines | commit |
+All modules done 2026-12-06 (on main 9369734ac), one commit each, made by
+`src/tools/refactor/modernize.sh` and checked by `refactor.py check`
+(unity build, `cplusplus-check`, defined symbols, `vcc-same.py` 7032/7032
+outputs identical in c0, c2, x2, `vcc-ctests.py --suite vcc`); the C++
+front end's steps also `cxx-run.py` -O0123, the linker's `vlink-opts.py`,
+`vlink-dyn.py`, `vlink-pe.py`.  Hand fixes, each named in its commit: a
+shadowing range-for variable (sema), `std::atomic_ref` for the lexer's
+dispatch table, two of use-auto's self-referencing initializers (ld).  One
+symbol disappeared by design: `token_end_find`'s `ops` table, folded into
+its loop.
+
+| module | files | added | removed | net lines | commit |
 |---|---|---|---|---|---|
+| vir | 12 | 203 | 160 | +43 | 8789bbc0c |
+| codegen/vir | 24 | 332 | 175 | +157 | bc800a169 |
+| arch/*/vir | 17 | 81 | 62 | +19 | c7c20f249 |
+| frontend/cplusplus/abi | 8 | 66 | 48 | +18 | e881228eb |
+| frontend/cplusplus/diff | 1 | 1 | 1 | +0 | 769cba339 |
+| frontend/cplusplus/driver | 1 | 1 | 1 | +0 | 47adea64a |
+| frontend/cplusplus/dump | 6 | 17 | 12 | +5 | 2e58da202 |
+| frontend/cplusplus/lexer | 11 | 117 | 52 | +65 | 0df441124 |
+| frontend/cplusplus/preprocessor | 7 | 212 | 111 | +101 | 7b3aed4d0 |
+| frontend/cplusplus/parser | 7 | 127 | 79 | +48 | 4f251e5bd |
+| frontend/cplusplus/sema | 61 | 598 | 517 | +81 | 5109cd8d8 |
+| frontend/cplusplus/lower | 15 | 52 | 50 | +2 | 57a4720f1 |
+| frontend/cplusplus | 4 | 47 | 42 | +5 | 78934538e |
+| frontend/lex | 2 | 110 | 106 | +4 | 383d6a9a7 |
+| frontend/pp, diag | 34 | 371 | 283 | +88 | 7fc744051 |
+| frontend/c | 47 | 2030 | 806 | +1224 | 6245e42ea |
+| as, arch/*/as | 22 | 4761 | 1544 | +3217 | 92b1ee24f |
+| obj, platform | 11 | 191 | 147 | +44 | e369febe1 |
+| ld | 45 | 233 | 247 | -14 | 72c4b0f69 |
+| codegen | 23 | 179 | 145 | +34 | fc45a0987 |
+| arch/*/codegen | 18 | 78 | 81 | -3 | bc10af91b |
+| driver, server, utils | 24 | 253 | 208 | +45 | ba5394a54 |
+| bin | 7 | 247 | 94 | +153 | 9c96e8f16 |
+| platform/win: the PE linker's parts, clang-tidy's modernize fix-its | 6 | 264 | 210 | +54 | 46a8e4de4 |
+| the rest of src | 26 | 101 | 105 | -4 | 75e6903b8 |
+| **total** | | 10672 | 5286 | **+5386** | |
+
+| check | left in code | left in generated .inc |
+|---|---|---|
+| avoid-c-arrays | 1939 | 427 |
+| avoid-c-style-cast | 32 | 0 |
+| loop-convert | 2 | 3 |
+| return-braced-init-list | 0 | 11 |
+| use-auto | 2 | 1 |
+| use-designated-initializers | 0 | 19501 |
+| use-nullptr | 1820 | 0 |
+| use-using | 2 | 0 |
+
+The net is +5,386 lines, nearly all from `use-designated-initializers` in
+hand-written tables (`as` +3,217, `frontend/c` +1,224): each positional
+entry became one with field names, often split over lines by clang-format.
+
+What is left is counted by `bench/cxx-lint-baseline.json` (none may be
+added, CI's `cxx-lint`): `avoid-c-arrays` has no fix-it (1,939 by hand,
+`std::array` or a NOLINT with the reason); `use-nullptr` in the C++ front
+end stays (its own `cxx-nullptr.py` rule); the generated tables keep their
+designator-free form (19,501); the rest, a few dozen, had fix-its that
+would not apply (macros, conflicting edits).

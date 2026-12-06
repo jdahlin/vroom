@@ -102,6 +102,8 @@ relative to it); `TODO.md` stays at the top.
 - `PLAN-cxx-style.md` (steps C0-C8, a proposal): the C++ style (LLVM's guide,
   CamelCase types in a namespace per module), the clang-tidy and Transformer
   rewrites that migrate the tree, the baseline check that keeps it there.
+- `PLAN-modernize.md`: clang-tidy's modernize checks on vcc, migrated module by
+  module (`src/tools/refactor/modernize.sh`), what is left and why some stay off.
 - `RESEARCH-refactoring-tools.md`: the tools for those rewrites, tried here
   (clang-tidy -fix, Transformer, ast-grep, ...), what to write, the frame
   every rewrite runs in.
@@ -693,6 +695,13 @@ input in `regress/lex` or `regress/pp`.
   banned; `std::sort` gets a comparator (libc++ keeps the plain one in its
   dylib); `std::atomic` only of lock-free sizes.  Reasons and measurements:
   `doc/RESEARCH-std-freestanding.md`; CI runs the check.
+- Modern C++ (doc/PLAN-modernize.md): `.clang-tidy` enables clang-tidy's
+  modernize checks by name (`auto`, range-`for`, designated initializers,
+  named casts, `= default`, `override`, structured bindings, ...);
+  `bench/cxx-lint.py` (CI, and the pre-commit hook) holds them against
+  `bench/cxx-lint-baseline.json`, so new code meets them.  Readable, modern
+  code wins over the older style where they disagree.  The checks left out,
+  each with its reason, are listed in `.clang-tidy`.
 - Clang is the reference: when behaviour is unclear, test it against clang
   on a small file before implementing.
 - Measure before and after performance work; report numbers in the plan.

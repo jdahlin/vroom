@@ -1,6 +1,9 @@
 # Plan: a C++ style for vcc, the rewrites that get the tree there, and the checks that keep it there
 
-Status: decisions taken 2026-11-28 (section 5); C0 next: STYLE.md.  Background and the rule candidates are in
+Status: decisions taken 2026-11-28 (section 5); C0 next: STYLE.md.  Since
+2026-12-06 doc/PLAN-modernize.md's clang-tidy modernize checks hold too;
+where a rule here disagrees with one of them (rule 14's `auto`), the check
+wins.  Background and the rule candidates are in
 `RESEARCH-cxx-style.md`; the file, name and comment rules today are
 `STYLE.md`.  Steps C0-C8 below; update a step's status here.
 
