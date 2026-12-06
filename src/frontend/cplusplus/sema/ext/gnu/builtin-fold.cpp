@@ -594,7 +594,7 @@ constness semantic_analysis::evaluate_overflow_builtin(
 }
 
 /*
- * [ext:clang_builtins] __builtin_addc (a, b, carry_in, &carry_out) and
+ * [ext:clang_builtin_functions] __builtin_addc (a, b, carry_in, &carry_out) and
  * __builtin_subc, of unsigned operands of one type: the sum a + b +
  * carry_in (the difference a - b - carry_in) modulo 2^N, and carry_out 1
  * when either step carried (borrowed).  A constant expression writes the
