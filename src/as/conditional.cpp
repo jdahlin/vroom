@@ -50,7 +50,7 @@ static as::Text condition_string_parse(const char **pp, const char *e)
         const char *s = ++p;
         while (p < e && *p != '"')
             p++;
-        as::Text r = {s, static_cast<uint32_t>(p - s)};
+        as::Text r = {.text = s, .length = static_cast<uint32_t>(p - s)};
         if (p < e)
             p++;
         *pp = p;
@@ -122,7 +122,7 @@ VPRIV int directive_conditional(as::Context *a, as::Text w, const char *p,
     }
     if (memcmp(w.text, ".if", 3))
         return 0;
-    as::Text k = {w.text + 3, w.length - 3};
+    as::Text k = {.text = w.text + 3, .length = w.length - 3};
     if (as::condition_is_ignored(a)) { /* any .if* nests */
         if (k.length == 0 || as::text_equals(k, "ne") ||
             as::text_equals(k, "eq") || as::text_equals(k, "gt") ||

@@ -35,8 +35,10 @@ static int x64_intel_size_parse(const char **pp, const char *e)
         const char *word;
         int bytes;
     } sizes[] = {
-        {"byte", 1},     {"word", 2},     {"dword", 4},    {"qword", 8},
-        {"xmmword", 16}, {"ymmword", 32}, {"zmmword", 64},
+        {.word = "byte", .bytes = 1},     {.word = "word", .bytes = 2},
+        {.word = "dword", .bytes = 4},    {.word = "qword", .bytes = 8},
+        {.word = "xmmword", .bytes = 16}, {.word = "ymmword", .bytes = 32},
+        {.word = "zmmword", .bytes = 64},
     };
     const char *p = *pp, *q = x64_intel_word_end(p, e);
 
@@ -156,7 +158,7 @@ static int x64_intel_address(as::Context *a, const char *p, const char *e,
             if (x64_intel_register_add(a, o, &reg, scale))
                 return -1;
         } else {
-            size_t n = static_cast<size_t>(end - p);
+            auto n = static_cast<size_t>(end - p);
 
             if (length + n + 1 > sizeof expression)
                 return as::error_report(a, "address expression too long");

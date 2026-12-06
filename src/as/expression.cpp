@@ -193,7 +193,7 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
                 return 0;
             }
             if (as::value_is_deferred_symbol(a, v)) {
-                as::Value z = {0, 0, 0}, y = *v;
+                as::Value z = {.add = 0, .sub = 0, .c = 0}, y = *v;
                 *v = z;
                 as::value_defer_operation(a, '-', v, &y);
                 return 0;
@@ -205,7 +205,7 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
         }
         if (as::value_is_deferred_symbol(a, v) ||
             (v->add && v->sub)) { /* ~x = x ^ -1, !x = x == 0 */
-            as::Value k = {0, 0, c == '~' ? -1 : 0};
+            as::Value k = {.add = 0, .sub = 0, .c = c == '~' ? -1 : 0};
             int selected;
             if (c == '~') {
                 selected = '^';
@@ -214,7 +214,7 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
             }
             as::value_defer_operation(a, selected, v, &k);
             if (c == '!') {
-                as::Value one = {0, 0, 0};
+                as::Value one = {.add = 0, .sub = 0, .c = 0};
                 as::Value m = *v;
                 *v = one;
                 as::value_defer_operation(a, '-', v, &m);
@@ -465,7 +465,8 @@ static int operator_apply(as::Context *a, int op, as::Value *x, as::Value *y)
         }
         if ((x->add && r.add) || (x->sub && r.sub)) {
             /* try to cancel: x.add - r.sub etc. handled by fold below */
-            as::Value t = {x->add, r.sub, 0}, u = {r.add, x->sub, 0};
+            as::Value t = {.add = x->add, .sub = r.sub, .c = 0},
+                      u = {.add = r.add, .sub = x->sub, .c = 0};
             as::value_fold(a, &t);
             as::value_fold(a, &u);
             if (t.add && t.sub && u.add && u.sub) {
@@ -477,7 +478,7 @@ static int operator_apply(as::Context *a, int op, as::Value *x, as::Value *y)
                 return as::error_report(
                     a, "expression too complex for a relocation");
             }
-            as::Value res = {0, 0, x->c + r.c + t.c + u.c};
+            as::Value res = {.add = 0, .sub = 0, .c = x->c + r.c + t.c + u.c};
             if (t.add)
                 res.add = t.add;
             if (t.sub)
@@ -635,7 +636,7 @@ static int expression_parse(as::ExpressionReader *l, as::Value *v)
 VPRIV int expression_absolute_parse(as::Context *a, const char **pp,
                                     const char *e, int64_t *out)
 {
-    as::ExpressionReader l = {a, *pp, e};
+    as::ExpressionReader l = {.context = a, .cursor = *pp, .end = e};
     as::Value v;
     if (as::expression_parse(&l, &v))
         return -1;
@@ -649,7 +650,7 @@ VPRIV int expression_absolute_parse(as::Context *a, const char **pp,
 VPRIV int expression_value_parse(as::Context *a, const char **pp, const char *e,
                                  as::Value *v)
 {
-    as::ExpressionReader l = {a, *pp, e};
+    as::ExpressionReader l = {.context = a, .cursor = *pp, .end = e};
     if (as::expression_parse(&l, v))
         return -1;
     *pp = l.cursor;

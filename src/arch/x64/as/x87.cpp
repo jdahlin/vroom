@@ -22,16 +22,34 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
             const char *n;
             uint8_t op, d;
         } fm[] = {
-            {"fldt", 0xdb, 5},     {"fstpt", 0xdb, 7},  {"fldl", 0xdd, 0},
-            {"flds", 0xd9, 0},     {"fstpl", 0xdd, 3},  {"fstps", 0xd9, 3},
-            {"fstl", 0xdd, 2},     {"fsts", 0xd9, 2},   {"fildll", 0xdf, 5},
-            {"fildq", 0xdf, 5},    {"fildl", 0xdb, 0},  {"filds", 0xdf, 0},
-            {"fistpll", 0xdf, 7},  {"fistpq", 0xdf, 7}, {"fistpl", 0xdb, 3},
-            {"fistps", 0xdf, 3},   {"fnstcw", 0xd9, 7}, {"fldcw", 0xd9, 5},
-            {"fisttpll", 0xdd, 1}, {"fadds", 0xd8, 0},  {"faddl", 0xdc, 0},
-            {"fmuls", 0xd8, 1},    {"fmull", 0xdc, 1},  {"fsubs", 0xd8, 4},
-            {"fsubl", 0xdc, 4},    {"fdivs", 0xd8, 6},  {"fdivl", 0xdc, 6},
-            {"fnstsw", 0xdd, 7},
+            {.n = "fldt", .op = 0xdb, .d = 5},
+            {.n = "fstpt", .op = 0xdb, .d = 7},
+            {.n = "fldl", .op = 0xdd, .d = 0},
+            {.n = "flds", .op = 0xd9, .d = 0},
+            {.n = "fstpl", .op = 0xdd, .d = 3},
+            {.n = "fstps", .op = 0xd9, .d = 3},
+            {.n = "fstl", .op = 0xdd, .d = 2},
+            {.n = "fsts", .op = 0xd9, .d = 2},
+            {.n = "fildll", .op = 0xdf, .d = 5},
+            {.n = "fildq", .op = 0xdf, .d = 5},
+            {.n = "fildl", .op = 0xdb, .d = 0},
+            {.n = "filds", .op = 0xdf, .d = 0},
+            {.n = "fistpll", .op = 0xdf, .d = 7},
+            {.n = "fistpq", .op = 0xdf, .d = 7},
+            {.n = "fistpl", .op = 0xdb, .d = 3},
+            {.n = "fistps", .op = 0xdf, .d = 3},
+            {.n = "fnstcw", .op = 0xd9, .d = 7},
+            {.n = "fldcw", .op = 0xd9, .d = 5},
+            {.n = "fisttpll", .op = 0xdd, .d = 1},
+            {.n = "fadds", .op = 0xd8, .d = 0},
+            {.n = "faddl", .op = 0xdc, .d = 0},
+            {.n = "fmuls", .op = 0xd8, .d = 1},
+            {.n = "fmull", .op = 0xdc, .d = 1},
+            {.n = "fsubs", .op = 0xd8, .d = 4},
+            {.n = "fsubl", .op = 0xdc, .d = 4},
+            {.n = "fdivs", .op = 0xd8, .d = 6},
+            {.n = "fdivl", .op = 0xdc, .d = 6},
+            {.n = "fnstsw", .op = 0xdd, .d = 7},
         };
 
         if (nops == 1 && o[0].kind != as::XK_REG) {
@@ -82,9 +100,12 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
                     const char *n;
                     uint8_t op, base;
                 } fp2[] = {
-                    {"faddp", 0xde, 0xc0}, {"fmulp", 0xde, 0xc8},
-                    {"fsubp", 0xde, 0xe0}, {"fsubrp", 0xde, 0xe8},
-                    {"fdivp", 0xde, 0xf0}, {"fdivrp", 0xde, 0xf8},
+                    {.n = "faddp", .op = 0xde, .base = 0xc0},
+                    {.n = "fmulp", .op = 0xde, .base = 0xc8},
+                    {.n = "fsubp", .op = 0xde, .base = 0xe0},
+                    {.n = "fsubrp", .op = 0xde, .base = 0xe8},
+                    {.n = "fdivp", .op = 0xde, .base = 0xf0},
+                    {.n = "fdivrp", .op = 0xde, .base = 0xf8},
                 };
 
                 for (auto entry : fp2)
@@ -133,17 +154,28 @@ VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
                 const char *n;
                 uint8_t op, d;
             } im[] = {
-                {"fiaddl", 0xda, 0},  {"fimull", 0xda, 1},
-                {"fisubl", 0xda, 4},  {"fisubrl", 0xda, 5},
-                {"fidivl", 0xda, 6},  {"fidivrl", 0xda, 7},
-                {"fiadds", 0xde, 0},  {"fimuls", 0xde, 1},
-                {"fisubs", 0xde, 4},  {"fidivs", 0xde, 6},
-                {"fsubrs", 0xd8, 5},  {"fsubrl", 0xdc, 5},
-                {"fdivrs", 0xd8, 7},  {"fdivrl", 0xdc, 7},
-                {"fcoms", 0xd8, 2},   {"fcoml", 0xdc, 2},
-                {"fcomps", 0xd8, 3},  {"fcompl", 0xdc, 3},
-                {"fisttpl", 0xdb, 1}, {"fisttps", 0xdf, 1},
-                {"fnstenv", 0xd9, 6}, {"fldenv", 0xd9, 4},
+                {.n = "fiaddl", .op = 0xda, .d = 0},
+                {.n = "fimull", .op = 0xda, .d = 1},
+                {.n = "fisubl", .op = 0xda, .d = 4},
+                {.n = "fisubrl", .op = 0xda, .d = 5},
+                {.n = "fidivl", .op = 0xda, .d = 6},
+                {.n = "fidivrl", .op = 0xda, .d = 7},
+                {.n = "fiadds", .op = 0xde, .d = 0},
+                {.n = "fimuls", .op = 0xde, .d = 1},
+                {.n = "fisubs", .op = 0xde, .d = 4},
+                {.n = "fidivs", .op = 0xde, .d = 6},
+                {.n = "fsubrs", .op = 0xd8, .d = 5},
+                {.n = "fsubrl", .op = 0xdc, .d = 5},
+                {.n = "fdivrs", .op = 0xd8, .d = 7},
+                {.n = "fdivrl", .op = 0xdc, .d = 7},
+                {.n = "fcoms", .op = 0xd8, .d = 2},
+                {.n = "fcoml", .op = 0xdc, .d = 2},
+                {.n = "fcomps", .op = 0xd8, .d = 3},
+                {.n = "fcompl", .op = 0xdc, .d = 3},
+                {.n = "fisttpl", .op = 0xdb, .d = 1},
+                {.n = "fisttps", .op = 0xdf, .d = 1},
+                {.n = "fnstenv", .op = 0xd9, .d = 6},
+                {.n = "fldenv", .op = 0xd9, .d = 4},
             };
 
             if (nops == 1 && o[0].kind != as::XK_REG) {
@@ -159,9 +191,14 @@ VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
                 const char *n;
                 uint8_t op, base;
             } cm[] = {
-                {"b", 0xda, 0xc0},   {"e", 0xda, 0xc8},  {"be", 0xda, 0xd0},
-                {"u", 0xda, 0xd8},   {"nb", 0xdb, 0xc0}, {"ne", 0xdb, 0xc8},
-                {"nbe", 0xdb, 0xd0}, {"nu", 0xdb, 0xd8},
+                {.n = "b", .op = 0xda, .base = 0xc0},
+                {.n = "e", .op = 0xda, .base = 0xc8},
+                {.n = "be", .op = 0xda, .base = 0xd0},
+                {.n = "u", .op = 0xda, .base = 0xd8},
+                {.n = "nb", .op = 0xdb, .base = 0xc0},
+                {.n = "ne", .op = 0xdb, .base = 0xc8},
+                {.n = "nbe", .op = 0xdb, .base = 0xd0},
+                {.n = "nu", .op = 0xdb, .base = 0xd8},
             };
 
             for (auto entry : cm)

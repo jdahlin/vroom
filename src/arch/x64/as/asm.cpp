@@ -361,12 +361,17 @@ static int x64_expr(as::Context *a, const char **pp, const char *e,
             const char *n;
             uint8_t m;
         } mods[] = {
-            {"plt", as::XM_PLT},         {"gotpcrel", as::XM_GOTPCREL},
-            {"tpoff", as::XM_TPOFF},     {"gottpoff", as::XM_GOTTPOFF},
-            {"tlsgd", as::XM_TLSGD},     {"tlsld", as::XM_TLSLD},
-            {"dtpoff", as::XM_DTPOFF},   {"gotoff", as::XM_GOTOFF},
-            {"got", as::XM_GOT},         {"imgrel", as::XM_IMGREL},
-            {"secrel32", as::XM_SECREL},
+            {.n = "plt", .m = as::XM_PLT},
+            {.n = "gotpcrel", .m = as::XM_GOTPCREL},
+            {.n = "tpoff", .m = as::XM_TPOFF},
+            {.n = "gottpoff", .m = as::XM_GOTTPOFF},
+            {.n = "tlsgd", .m = as::XM_TLSGD},
+            {.n = "tlsld", .m = as::XM_TLSLD},
+            {.n = "dtpoff", .m = as::XM_DTPOFF},
+            {.n = "gotoff", .m = as::XM_GOTOFF},
+            {.n = "got", .m = as::XM_GOT},
+            {.n = "imgrel", .m = as::XM_IMGREL},
+            {.n = "secrel32", .m = as::XM_SECREL},
         };
         const char *m = at + 1, *me = m;
         const char *x = p;
@@ -426,7 +431,7 @@ static int x64_operand(as::Context *a, const char **pp, const char *e,
         return 0;
     }
     if (p < e && *p == '%') {
-        as::XOp r = {0};
+        as::XOp r = {.kind = 0};
         const char *q = x64_reg(a, p + 1, e, &r);
 
         if (!q)
@@ -959,7 +964,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
 
     /* All lengths are now known. Write the displacement and immediate straight
 	 * into the fragment, at the same offsets used by the relocations. */
-    size_t head = static_cast<size_t>(out - p);
+    auto head = static_cast<size_t>(out - p);
     size_t length =
         head + static_cast<size_t>(dispsz) + static_cast<size_t>(f->isz);
     if (direct) {
@@ -1138,7 +1143,7 @@ VPRIV int x64_alu(as::Context *a, int n, int sz, as::XOp *o, int nops)
                                              : 4,
                             .immv = f.immv, .immsym = f.immsym, .immsgn = 1,
                             .immmod = f.immmod);
-            uint8_t op = static_cast<uint8_t>(n * 8 + (b ? 4 : 5));
+            auto op = static_cast<uint8_t>(n * 8 + (b ? 4 : 5));
 
             g.op = &op;
             return as::x64_emit(a, &g);
@@ -1152,14 +1157,14 @@ VPRIV int x64_alu(as::Context *a, int n, int sz, as::XOp *o, int nops)
         return as::x64_emit(a, &f);
     }
     if (s->kind == as::XK_REG) {
-        uint8_t op = static_cast<uint8_t>(n * 8 + (b ? 0 : 1));
+        auto op = static_cast<uint8_t>(n * 8 + (b ? 0 : 1));
 
         return as::x64_emit_form(a, F(.w = w, .opsz16 = p16, .op = &op,
                                       .nop = 1, .reg = s->reg, .rm = d,
                                       .rex8 = as::rex8(s) || as::rex8(d)));
     }
     if (d->kind == as::XK_REG) {
-        uint8_t op = static_cast<uint8_t>(n * 8 + (b ? 2 : 3));
+        auto op = static_cast<uint8_t>(n * 8 + (b ? 2 : 3));
 
         /* (a load form relaxes GOTPCRELX, MC's list: adc add and cmp or sbb sub xor) */
         return as::x64_emit_form(a, F(.w = w, .opsz16 = p16, .op = &op,
@@ -1207,7 +1212,7 @@ VPRIV int x64_sse(as::Context *a, int pfx, int op, int w, int reg,
 /* x87 with a memory operand: op /digit */
 VPRIV int x64_x87m(as::Context *a, int op, int digit, const as::XOp *m)
 {
-    uint8_t b = static_cast<uint8_t>(op);
+    auto b = static_cast<uint8_t>(op);
 
     return as::x64_emit_form(a, F(.op = &b, .nop = 1, .reg = digit, .rm = m));
 }

@@ -21,9 +21,13 @@ static int x64_short_branch(as::Context *a, const char *mn, as::Value target)
         const char *name;
         uint8_t address32, opcode;
     } branches[] = {
-        {"jrcxz", 0, 0xe3},  {"jecxz", 1, 0xe3}, {"loop", 0, 0xe2},
-        {"loope", 0, 0xe1},  {"loopz", 0, 0xe1}, {"loopne", 0, 0xe0},
-        {"loopnz", 0, 0xe0},
+        {.name = "jrcxz", .address32 = 0, .opcode = 0xe3},
+        {.name = "jecxz", .address32 = 1, .opcode = 0xe3},
+        {.name = "loop", .address32 = 0, .opcode = 0xe2},
+        {.name = "loope", .address32 = 0, .opcode = 0xe1},
+        {.name = "loopz", .address32 = 0, .opcode = 0xe1},
+        {.name = "loopne", .address32 = 0, .opcode = 0xe0},
+        {.name = "loopnz", .address32 = 0, .opcode = 0xe0},
     };
 
     for (const auto &branch : branches) {
@@ -227,9 +231,12 @@ VPRIV int x64_i_bits(as::Context *a, char *mn, as::XOp *o, int nops)
                 const char *n;
                 uint8_t op, d;
             } pf[] = {
-                {"prefetchnta", 0x18, 0}, {"prefetcht0", 0x18, 1},
-                {"prefetcht1", 0x18, 2},  {"prefetcht2", 0x18, 3},
-                {"prefetchw", 0x0d, 1},   {"prefetch", 0x0d, 0},
+                {.n = "prefetchnta", .op = 0x18, .d = 0},
+                {.n = "prefetcht0", .op = 0x18, .d = 1},
+                {.n = "prefetcht1", .op = 0x18, .d = 2},
+                {.n = "prefetcht2", .op = 0x18, .d = 3},
+                {.n = "prefetchw", .op = 0x0d, .d = 1},
+                {.n = "prefetch", .op = 0x0d, .d = 0},
             };
 
             if (o[0].kind == as::XK_EXPR)
@@ -555,7 +562,9 @@ VPRIV int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                     const char *n;
                     uint8_t d;
                 } un[] = {
-                    {"not", 2}, {"neg", 3}, {"mul", 4}, {"div", 6}, {"idiv", 7},
+                    {.n = "not", .d = 2},  {.n = "neg", .d = 3},
+                    {.n = "mul", .d = 4},  {.n = "div", .d = 6},
+                    {.n = "idiv", .d = 7},
                 };
 
                 for (auto entry : un)
@@ -863,8 +872,8 @@ int x64_mov_immediate(as::Context *a, int reg, int size, int64_t value)
     bool sign_extend = size != 4 && as::fits32(value);
     bool imm64 =
         size != 4 && !sign_extend && static_cast<uint64_t>(value) > UINT32_MAX;
-    uint8_t rex = static_cast<uint8_t>(0x40 | ((sign_extend || imm64) ? 8 : 0) |
-                                       (reg >> 3));
+    auto rex = static_cast<uint8_t>(0x40 | ((sign_extend || imm64) ? 8 : 0) |
+                                    (reg >> 3));
     uint32_t frag = a->fragment_current;
     obj::elf_code(a->object, frag);
     size_t length = (rex != 0x40) + 1 + sign_extend + (imm64 ? 8 : 4);
@@ -921,19 +930,84 @@ struct X64Bmi {
 };
 
 static const struct X64Bmi x64_bmi_instructions[] = {
-    {"andn", as::X64_BMI_SOURCES, 0x38, 0, 0xf2, 0},
-    {"mulx", as::X64_BMI_SOURCES, 0x38, 0xf2, 0xf6, 0},
-    {"pdep", as::X64_BMI_SOURCES, 0x38, 0xf2, 0xf5, 0},
-    {"pext", as::X64_BMI_SOURCES, 0x38, 0xf3, 0xf5, 0},
-    {"bzhi", as::X64_BMI_COUNT, 0x38, 0, 0xf5, 0},
-    {"bextr", as::X64_BMI_COUNT, 0x38, 0, 0xf7, 0},
-    {"shlx", as::X64_BMI_COUNT, 0x38, 0x66, 0xf7, 0},
-    {"sarx", as::X64_BMI_COUNT, 0x38, 0xf3, 0xf7, 0},
-    {"shrx", as::X64_BMI_COUNT, 0x38, 0xf2, 0xf7, 0},
-    {"blsr", as::X64_BMI_GROUP, 0x38, 0, 0xf3, 1},
-    {"blsmsk", as::X64_BMI_GROUP, 0x38, 0, 0xf3, 2},
-    {"blsi", as::X64_BMI_GROUP, 0x38, 0, 0xf3, 3},
-    {"rorx", as::X64_BMI_IMMEDIATE, 0x3a, 0xf2, 0xf0, 0},
+    {.name = "andn",
+     .form = as::X64_BMI_SOURCES,
+     .map = 0x38,
+     .prefix = 0,
+     .opcode = 0xf2,
+     .digit = 0},
+    {.name = "mulx",
+     .form = as::X64_BMI_SOURCES,
+     .map = 0x38,
+     .prefix = 0xf2,
+     .opcode = 0xf6,
+     .digit = 0},
+    {.name = "pdep",
+     .form = as::X64_BMI_SOURCES,
+     .map = 0x38,
+     .prefix = 0xf2,
+     .opcode = 0xf5,
+     .digit = 0},
+    {.name = "pext",
+     .form = as::X64_BMI_SOURCES,
+     .map = 0x38,
+     .prefix = 0xf3,
+     .opcode = 0xf5,
+     .digit = 0},
+    {.name = "bzhi",
+     .form = as::X64_BMI_COUNT,
+     .map = 0x38,
+     .prefix = 0,
+     .opcode = 0xf5,
+     .digit = 0},
+    {.name = "bextr",
+     .form = as::X64_BMI_COUNT,
+     .map = 0x38,
+     .prefix = 0,
+     .opcode = 0xf7,
+     .digit = 0},
+    {.name = "shlx",
+     .form = as::X64_BMI_COUNT,
+     .map = 0x38,
+     .prefix = 0x66,
+     .opcode = 0xf7,
+     .digit = 0},
+    {.name = "sarx",
+     .form = as::X64_BMI_COUNT,
+     .map = 0x38,
+     .prefix = 0xf3,
+     .opcode = 0xf7,
+     .digit = 0},
+    {.name = "shrx",
+     .form = as::X64_BMI_COUNT,
+     .map = 0x38,
+     .prefix = 0xf2,
+     .opcode = 0xf7,
+     .digit = 0},
+    {.name = "blsr",
+     .form = as::X64_BMI_GROUP,
+     .map = 0x38,
+     .prefix = 0,
+     .opcode = 0xf3,
+     .digit = 1},
+    {.name = "blsmsk",
+     .form = as::X64_BMI_GROUP,
+     .map = 0x38,
+     .prefix = 0,
+     .opcode = 0xf3,
+     .digit = 2},
+    {.name = "blsi",
+     .form = as::X64_BMI_GROUP,
+     .map = 0x38,
+     .prefix = 0,
+     .opcode = 0xf3,
+     .digit = 3},
+    {.name = "rorx",
+     .form = as::X64_BMI_IMMEDIATE,
+     .map = 0x3a,
+     .prefix = 0xf2,
+     .opcode = 0xf0,
+     .digit = 0},
 };
 
 /* mn is name, with no suffix or the one of a 32- or 64-bit operation: that

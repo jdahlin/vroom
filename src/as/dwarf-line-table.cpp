@@ -64,8 +64,8 @@ static uint32_t dwarf_directory_find_from(as::Context *a, as::Text d,
         } else {
             nc = 16;
         }
-        as::Text *t = static_cast<as::Text *>(
-            as::region_alloc(&a->definitions, sizeof *t * nc));
+        auto *t = static_cast<as::Text *>(
+            as::region_alloc(&a->definitions, sizeof(as::Text) * nc));
         if (a->dwarf_directory_count)
             memcpy(t, a->dwarf_directories,
                    sizeof *t * a->dwarf_directory_count);
@@ -173,8 +173,8 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
         }
         while (nc <= n)
             nc *= 2;
-        as::DwarfFile *t = static_cast<as::DwarfFile *>(
-            as::region_alloc(&a->definitions, sizeof *t * nc));
+        auto *t = static_cast<as::DwarfFile *>(
+            as::region_alloc(&a->definitions, sizeof(as::DwarfFile) * nc));
         memset(t, 0, sizeof *t * nc);
         if (a->dwarf_file_count)
             memcpy(t, a->dwarf_files, sizeof *t * a->dwarf_file_count);
@@ -315,8 +315,8 @@ static as::DwarfRow *dwarf_row_new(as::Context *a)
         } else {
             nc = 256;
         }
-        as::DwarfRow *t = static_cast<as::DwarfRow *>(
-            as::region_alloc(&a->definitions, sizeof *t * nc));
+        auto *t = static_cast<as::DwarfRow *>(
+            as::region_alloc(&a->definitions, sizeof(as::DwarfRow) * nc));
         if (a->dwarf_row_count)
             memcpy(t, a->dwarf_rows, sizeof *t * a->dwarf_row_count);
         a->dwarf_rows = t;
@@ -352,7 +352,7 @@ static void dwarf_advance_encode(as::ByteSpan *b, int64_t ld, uint64_t ad,
         return;
     }
     int copy = 0;
-    uint64_t t = static_cast<uint64_t>(ld - BASE);
+    auto t = static_cast<uint64_t>(ld - BASE);
     if (t >= RANGE) {
         b->p[b->n++] = 3;
         as::leb128_signed_append(b, ld);
@@ -482,8 +482,9 @@ VPRIV void dwarf_line_finish(as::Context *a)
             cap += a->dwarf_files[i].name.length;
     }
     as::ByteSpan b = {
-        static_cast<uint8_t *>(as::region_alloc(&a->definitions, cap)), 0};
-    uint32_t *sfix = static_cast<uint32_t *>(as::region_alloc(
+        .p = static_cast<uint8_t *>(as::region_alloc(&a->definitions, cap)),
+        .n = 0};
+    auto *sfix = static_cast<uint32_t *>(as::region_alloc(
         &a->definitions,
         sizeof(uint32_t) * 2 *
             (a->dwarf_file_count + a->dwarf_directory_count + 1)));
@@ -563,14 +564,14 @@ VPRIV void dwarf_line_finish(as::Context *a)
         }
     }
 program:;
-    uint32_t hlen = static_cast<uint32_t>(b.n - hl - 4);
+    auto hlen = static_cast<uint32_t>(b.n - hl - 4);
     memcpy(b.p + hl, &hlen, 4);
     /* sequences: one per section, in order of first row */
     as::fragment_offsets_cache(o);
-    uint32_t *afix = static_cast<uint32_t *>(as::region_alloc(
+    auto *afix = static_cast<uint32_t *>(as::region_alloc(
         &a->definitions, sizeof(uint32_t) * 2 * (a->dwarf_row_count + 1)));
     uint32_t nafix = 0;
-    uint8_t *done = static_cast<uint8_t *>(
+    auto *done = static_cast<uint8_t *>(
         as::region_alloc(&a->definitions, a->dwarf_row_count + 1));
     memset(done, 0, a->dwarf_row_count + 1);
     for (uint32_t s = 0; s < a->dwarf_row_count; s++) {
@@ -603,7 +604,7 @@ program:;
             }
             if (disc != l->discriminator) {
                 disc = l->discriminator;
-                as::ByteSpan t = {b.p + b.n + 2, 0};
+                as::ByteSpan t = {.p = b.p + b.n + 2, .n = 0};
                 as::leb128_unsigned_append(&t, disc);
                 b.p[b.n++] = 0;
                 b.p[b.n++] = static_cast<uint8_t>(t.n + 1);
@@ -648,7 +649,7 @@ program:;
             send += obj::elf_frag(o, f)->size;
         as::dwarf_advance_encode(&b, 0, send - last, 1);
     }
-    uint32_t len = static_cast<uint32_t>(b.n - 4);
+    auto len = static_cast<uint32_t>(b.n - 4);
     memcpy(b.p, &len, 4);
     uint64_t at = obj::elf_frag(o, sec)->size;
     uint8_t *q = obj::elf_grow(o, sec, b.n);
@@ -807,10 +808,9 @@ static void gen_dwarf_section_push(as::Context *a, uint32_t sec)
         } else {
             nc = 8;
         }
-        uint32_t *t = static_cast<uint32_t *>(
-            as::region_alloc(&a->definitions, sizeof *t * nc));
-        uint8_t *c =
-            static_cast<uint8_t *>(as::region_alloc(&a->definitions, nc));
+        auto *t = static_cast<uint32_t *>(
+            as::region_alloc(&a->definitions, sizeof(uint32_t) * nc));
+        auto *c = static_cast<uint8_t *>(as::region_alloc(&a->definitions, nc));
         if (a->gen_section_count)
             memcpy(t, a->gen_sections, sizeof *t * a->gen_section_count),
                 memcpy(c, a->gen_section_code, a->gen_section_count);
@@ -923,8 +923,8 @@ VPRIV int gen_dwarf_instruction(as::Context *a)
         if (i == a->gen_name_count) {
             if (a->gen_name_count == a->gen_name_capacity) {
                 uint32_t nc = 2 * a->gen_name_capacity;
-                as::GenName *t = static_cast<as::GenName *>(
-                    as::region_alloc(&a->definitions, sizeof *t * nc));
+                auto *t = static_cast<as::GenName *>(as::region_alloc(
+                    &a->definitions, sizeof(as::GenName) * nc));
                 memcpy(t, a->gen_names, sizeof *t * a->gen_name_count);
                 a->gen_names = t;
                 a->gen_name_capacity = nc;
@@ -988,8 +988,8 @@ VPRIV void gen_dwarf_label(as::Context *a, const char *s, size_t n)
         } else {
             nc = 64;
         }
-        as::GenLabel *t = static_cast<as::GenLabel *>(
-            as::region_alloc(&a->definitions, sizeof *t * nc));
+        auto *t = static_cast<as::GenLabel *>(
+            as::region_alloc(&a->definitions, sizeof(as::GenLabel) * nc));
         if (a->gen_label_count)
             memcpy(t, a->gen_labels, sizeof *t * a->gen_label_count);
         a->gen_labels = t;
@@ -1128,10 +1128,12 @@ VPRIV void gen_dwarf_finish(as::Context *a)
                  32 * static_cast<size_t>(a->gen_label_count) + name_len +
                  strlen(producer) + strlen(cdir) + root->name.length + dl;
     as::ByteSpan b = {
-        static_cast<uint8_t *>(as::region_alloc(&a->definitions, cap)), 0};
-    as::GenFixup *fx = static_cast<as::GenFixup *>(as::region_alloc(
+        .p = static_cast<uint8_t *>(as::region_alloc(&a->definitions, cap)),
+        .n = 0};
+    auto *fx = static_cast<as::GenFixup *>(as::region_alloc(
         &a->definitions,
-        sizeof *fx * (8 + 2 * static_cast<size_t>(ns) + a->gen_label_count)));
+        sizeof(as::GenFixup) *
+            (8 + 2 * static_cast<size_t>(ns) + a->gen_label_count)));
     uint32_t nfx = 0;
     /* .debug_aranges: version 2, the unit's offset, address size 8, padded to 16; (start, length) per section */
     as::gen_put(&b, 0, 4);

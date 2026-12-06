@@ -305,52 +305,52 @@ static int mod_kind(const char *s, size_t n)
         const char *n;
         int k;
     } t[] = {
-        {"lo12", A64_MOD_LO12},
-        {"pg_hi21", A64_MOD_PG_HI21},
-        {"pg_hi21_nc", A64_MOD_PG_HI21_NC},
-        {"abs_g0", A64_MOD_ABS_G0},
-        {"abs_g0_nc", A64_MOD_ABS_G0_NC},
-        {"abs_g1", A64_MOD_ABS_G1},
-        {"abs_g1_nc", A64_MOD_ABS_G1_NC},
-        {"abs_g2", A64_MOD_ABS_G2},
-        {"abs_g2_nc", A64_MOD_ABS_G2_NC},
-        {"abs_g3", A64_MOD_ABS_G3},
-        {"got", A64_MOD_GOT},
-        {"got_lo12", A64_MOD_GOT_LO12},
-        {"abs_g0_s", A64_MOD_ABS_G0_S},
-        {"abs_g1_s", A64_MOD_ABS_G1_S},
-        {"abs_g2_s", A64_MOD_ABS_G2_S},
-        {"tlsdesc", A64_MOD_TLSDESC},
-        {"tlsdesc_lo12", A64_MOD_TLSDESC_LO12},
-        {"gottprel", A64_MOD_GOTTPREL},
-        {"gottprel_lo12", A64_MOD_GOTTPREL_LO12_NC},
-        {"gottprel_g1", A64_MOD_GOTTPREL_G1},
-        {"gottprel_g0_nc", A64_MOD_GOTTPREL_G0_NC},
-        {"tprel_g2", A64_MOD_TPREL_G2},
-        {"tprel_g1", A64_MOD_TPREL_G1},
-        {"tprel_g1_nc", A64_MOD_TPREL_G1_NC},
-        {"tprel_g0", A64_MOD_TPREL_G0},
-        {"tprel_g0_nc", A64_MOD_TPREL_G0_NC},
-        {"tprel_hi12", A64_MOD_TPREL_HI12},
-        {"tprel_lo12", A64_MOD_TPREL_LO12},
-        {"tprel_lo12_nc", A64_MOD_TPREL_LO12_NC},
-        {"dtprel_g2", A64_MOD_DTPREL_G2},
-        {"dtprel_g1", A64_MOD_DTPREL_G1},
-        {"dtprel_g1_nc", A64_MOD_DTPREL_G1_NC},
-        {"dtprel_g0", A64_MOD_DTPREL_G0},
-        {"dtprel_g0_nc", A64_MOD_DTPREL_G0_NC},
-        {"dtprel_hi12", A64_MOD_DTPREL_HI12},
-        {"dtprel_lo12", A64_MOD_DTPREL_LO12},
-        {"dtprel_lo12_nc", A64_MOD_DTPREL_LO12_NC},
-        {"prel_g3", A64_MOD_PREL_G3},
-        {"prel_g2", A64_MOD_PREL_G2},
-        {"prel_g2_nc", A64_MOD_PREL_G2_NC},
-        {"prel_g1", A64_MOD_PREL_G1},
-        {"prel_g1_nc", A64_MOD_PREL_G1_NC},
-        {"prel_g0", A64_MOD_PREL_G0},
-        {"prel_g0_nc", A64_MOD_PREL_G0_NC},
-        {"vcc_tlvp", A64_MOD_TLVP},
-        {"vcc_tlvp_lo12", A64_MOD_TLVP_LO12},
+        {.n = "lo12", .k = A64_MOD_LO12},
+        {.n = "pg_hi21", .k = A64_MOD_PG_HI21},
+        {.n = "pg_hi21_nc", .k = A64_MOD_PG_HI21_NC},
+        {.n = "abs_g0", .k = A64_MOD_ABS_G0},
+        {.n = "abs_g0_nc", .k = A64_MOD_ABS_G0_NC},
+        {.n = "abs_g1", .k = A64_MOD_ABS_G1},
+        {.n = "abs_g1_nc", .k = A64_MOD_ABS_G1_NC},
+        {.n = "abs_g2", .k = A64_MOD_ABS_G2},
+        {.n = "abs_g2_nc", .k = A64_MOD_ABS_G2_NC},
+        {.n = "abs_g3", .k = A64_MOD_ABS_G3},
+        {.n = "got", .k = A64_MOD_GOT},
+        {.n = "got_lo12", .k = A64_MOD_GOT_LO12},
+        {.n = "abs_g0_s", .k = A64_MOD_ABS_G0_S},
+        {.n = "abs_g1_s", .k = A64_MOD_ABS_G1_S},
+        {.n = "abs_g2_s", .k = A64_MOD_ABS_G2_S},
+        {.n = "tlsdesc", .k = A64_MOD_TLSDESC},
+        {.n = "tlsdesc_lo12", .k = A64_MOD_TLSDESC_LO12},
+        {.n = "gottprel", .k = A64_MOD_GOTTPREL},
+        {.n = "gottprel_lo12", .k = A64_MOD_GOTTPREL_LO12_NC},
+        {.n = "gottprel_g1", .k = A64_MOD_GOTTPREL_G1},
+        {.n = "gottprel_g0_nc", .k = A64_MOD_GOTTPREL_G0_NC},
+        {.n = "tprel_g2", .k = A64_MOD_TPREL_G2},
+        {.n = "tprel_g1", .k = A64_MOD_TPREL_G1},
+        {.n = "tprel_g1_nc", .k = A64_MOD_TPREL_G1_NC},
+        {.n = "tprel_g0", .k = A64_MOD_TPREL_G0},
+        {.n = "tprel_g0_nc", .k = A64_MOD_TPREL_G0_NC},
+        {.n = "tprel_hi12", .k = A64_MOD_TPREL_HI12},
+        {.n = "tprel_lo12", .k = A64_MOD_TPREL_LO12},
+        {.n = "tprel_lo12_nc", .k = A64_MOD_TPREL_LO12_NC},
+        {.n = "dtprel_g2", .k = A64_MOD_DTPREL_G2},
+        {.n = "dtprel_g1", .k = A64_MOD_DTPREL_G1},
+        {.n = "dtprel_g1_nc", .k = A64_MOD_DTPREL_G1_NC},
+        {.n = "dtprel_g0", .k = A64_MOD_DTPREL_G0},
+        {.n = "dtprel_g0_nc", .k = A64_MOD_DTPREL_G0_NC},
+        {.n = "dtprel_hi12", .k = A64_MOD_DTPREL_HI12},
+        {.n = "dtprel_lo12", .k = A64_MOD_DTPREL_LO12},
+        {.n = "dtprel_lo12_nc", .k = A64_MOD_DTPREL_LO12_NC},
+        {.n = "prel_g3", .k = A64_MOD_PREL_G3},
+        {.n = "prel_g2", .k = A64_MOD_PREL_G2},
+        {.n = "prel_g2_nc", .k = A64_MOD_PREL_G2_NC},
+        {.n = "prel_g1", .k = A64_MOD_PREL_G1},
+        {.n = "prel_g1_nc", .k = A64_MOD_PREL_G1_NC},
+        {.n = "prel_g0", .k = A64_MOD_PREL_G0},
+        {.n = "prel_g0_nc", .k = A64_MOD_PREL_G0_NC},
+        {.n = "vcc_tlvp", .k = A64_MOD_TLVP},
+        {.n = "vcc_tlvp_lo12", .k = A64_MOD_TLVP_LO12},
     };
     for (auto entry : t)
         if (as::text_equals_ignore_case(s, n, entry.n))
@@ -576,11 +576,11 @@ static int names_ops(const char *m, size_t n)
 #undef N
 }
 
-typedef struct PoolS {
+using Pool = struct PoolS {
     uint32_t sec, label;
     as::Value v;
     uint32_t size;
-} Pool;
+};
 
 static uint32_t pool_entry(as::Context *a, as::Value v, uint32_t size)
 {
@@ -810,7 +810,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
             while (p < e &&
                    as::char_is_identifier(static_cast<unsigned char>(*p)))
                 p++;
-            size_t tn = static_cast<size_t>(p - t);
+            auto tn = static_cast<size_t>(p - t);
             int k;
             const char *q = as::whitespace_skip(p, e);
             if (parse_reg(a, t, tn, op, 0) && label_pos(mn, mlen, nop, op)) {
@@ -917,7 +917,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
         !strcmp(mn, "ldr") && ops[0].kind == A64O_REG) {
         int x = ops[0].cls == A64_X;
         if (!ops[1].hassym) {
-            uint64_t imm = static_cast<uint64_t>(ops[1].imm);
+            auto imm = static_cast<uint64_t>(ops[1].imm);
             unsigned sh = 0, maxsh = x ? 48 : 16;
             while (imm > 0xffff && std::countr_zero(imm) >= 16) {
                 sh += 16;

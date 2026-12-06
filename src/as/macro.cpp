@@ -297,9 +297,10 @@ template_compile(as::Context *a, common::Region *r, as::Text body,
                                  q, '\\', static_cast<size_t>(b + n - q))));
          q++)
         nbs++;
-    as::Template t = {static_cast<as::TemplatePiece *>(as::region_alloc(
-                          r, sizeof(as::TemplatePiece) * (nbs + 1))),
-                      0};
+    as::Template t = {
+        .pieces = static_cast<as::TemplatePiece *>(
+            as::region_alloc(r, sizeof(as::TemplatePiece) * (nbs + 1))),
+        .count = 0};
     size_t lit = 0, i = 0;
     while (i < n) {
         const char *q = static_cast<const char *>(memchr(b + i, '\\', n - i));
@@ -352,9 +353,10 @@ template_compile_altmacro(common::Region *r, as::Text body,
 {
     const char *b = body.text;
     size_t n = body.length;
-    as::Template t = {static_cast<as::TemplatePiece *>(as::region_alloc(
-                          r, sizeof(as::TemplatePiece) * (n / 2 + 2))),
-                      0};
+    as::Template t = {
+        .pieces = static_cast<as::TemplatePiece *>(
+            as::region_alloc(r, sizeof(as::TemplatePiece) * (n / 2 + 2))),
+        .count = 0};
     size_t lit = 0, i = 0;
     while (i < n) {
         size_t st = i;
@@ -522,7 +524,7 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
             while (p < e &&
                    as::char_is_identifier(static_cast<unsigned char>(*p)))
                 p++;
-            as::Text qq = {s, static_cast<uint32_t>(p - s)};
+            as::Text qq = {.text = s, .length = static_cast<uint32_t>(p - s)};
             if (as::text_equals(qq, "req"))
                 q->is_required = 1;
             else if (as::text_equals(qq, "vararg"))
@@ -547,8 +549,8 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
     as::Text body;
     if (as::macro_body_collect(a, 1, &body))
         return -1;
-    as::Macro *m =
-        static_cast<as::Macro *>(as::region_alloc(&a->definitions, sizeof *m));
+    auto *m = static_cast<as::Macro *>(
+        as::region_alloc(&a->definitions, sizeof(as::Macro)));
     m->name = name;
     m->params = static_cast<as::MacroParameter *>(as::region_alloc(
         &a->definitions, sizeof(as::MacroParameter) * (np ? np : 1)));
@@ -562,8 +564,8 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
     m->asm_template = VCC_LITERAL(as::Template, 0, 0);
     if (a->macro_count * 2 >= a->macro_mask) {
         uint32_t nm = a->macro_mask * 2 + 1;
-        as::Macro **t = static_cast<as::Macro **>(
-            as::region_alloc(&a->definitions, sizeof *t * (nm + 1)));
+        auto **t = static_cast<as::Macro **>(
+            as::region_alloc(&a->definitions, sizeof(as::Macro *) * (nm + 1)));
         memset(t, 0, sizeof *t * (nm + 1));
         for (uint32_t i = 0; i <= a->macro_mask; i++)
             for (as::Macro *x = a->macro_table[i], *nx; x; x = nx) {

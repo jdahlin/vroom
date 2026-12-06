@@ -192,7 +192,7 @@ static __attribute__((noinline)) size_t statement_next_copy(as::Context *a,
             } else {
                 q = as::statement_stop_find(p + 1, e);
             }
-            size_t k = static_cast<size_t>(q - p);
+            auto k = static_cast<size_t>(q - p);
             if (k > cap - n)
                 k = cap - n;
             memcpy(o + n, p, k);
@@ -492,8 +492,8 @@ directive_dispatch(as::Context *a, as::Text w, const char *p, const char *e)
                 } else {
                     nc = 64;
                 }
-                uint32_t *t = static_cast<uint32_t *>(
-                    as::region_alloc(&a->definitions, sizeof *t * nc));
+                auto *t = static_cast<uint32_t *>(
+                    as::region_alloc(&a->definitions, sizeof(uint32_t) * nc));
                 if (a->addrsig_symbol_count)
                     memcpy(t, a->addrsig_symbols,
                            sizeof *t * a->addrsig_symbol_count);
@@ -1013,8 +1013,8 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
             } else {
                 nc = 64;
             }
-            as::RegisterAlias *t = static_cast<as::RegisterAlias *>(
-                as::region_alloc(&a->definitions, sizeof *t * nc));
+            auto *t = static_cast<as::RegisterAlias *>(as::region_alloc(
+                &a->definitions, sizeof(as::RegisterAlias) * nc));
             if (a->alias_count)
                 memcpy(t, a->aliases, sizeof *t * a->alias_count);
             a->aliases = t;
@@ -1054,9 +1054,10 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
 
 /* ---------------------------------------------------------------- driver */
 
-as::Context *as_new(void)
+as::Context *as_new()
 {
-    as::Context *a = static_cast<as::Context *>(as::region_reserve(sizeof *a));
+    auto *a =
+        static_cast<as::Context *>(as::region_reserve(sizeof(as::Context)));
     a->expansion_text.base = static_cast<uint8_t *>(
         as::region_reserve(static_cast<size_t>(1) << 32));
     a->expansion_text.cap = static_cast<size_t>(1) << 32;

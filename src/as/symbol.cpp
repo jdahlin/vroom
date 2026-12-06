@@ -44,8 +44,8 @@ VPRIV as::NumericLabel *numeric_label_find(as::Context *a, uint32_t num)
 {
     if (a->numeric_label_count * 2 >= a->numeric_label_mask) {
         uint32_t nm = a->numeric_label_mask * 2 + 1;
-        as::NumericLabel *t = static_cast<as::NumericLabel *>(
-            as::region_alloc(&a->definitions, sizeof *t * (nm + 1)));
+        auto *t = static_cast<as::NumericLabel *>(as::region_alloc(
+            &a->definitions, sizeof(as::NumericLabel) * (nm + 1)));
         memset(t, 0, sizeof *t * (nm + 1));
         for (uint32_t i = 0; i <= a->numeric_label_mask; i++) {
             if (!a->numeric_labels[i].current && !a->numeric_labels[i].forward)
@@ -73,8 +73,8 @@ VPRIV as::Variable *variable_slot_find(as::Context *a, uint32_t y, int create)
 {
     if (create && a->variable_count * 2 >= a->variable_mask) {
         uint32_t nm = a->variable_mask * 2 + 1;
-        as::Variable *t = static_cast<as::Variable *>(
-            as::region_alloc(&a->definitions, sizeof *t * (nm + 1)));
+        auto *t = static_cast<as::Variable *>(
+            as::region_alloc(&a->definitions, sizeof(as::Variable) * (nm + 1)));
         memset(t, 0, sizeof *t * (nm + 1));
         for (uint32_t i = 0; i <= a->variable_mask; i++) {
             if (!a->variables[i].symbol)
@@ -125,7 +125,7 @@ VPRIV int directive_symbol_attribute(as::Context *a, const char *p,
             break;
         case 'h':
             obj::elf_vis(a->object, y, obj::STV_HIDDEN);
-            if (!(s->flags & obj::ESYM_BINDSET) && 0) {
+            if (!(s->flags & obj::ESYM_BINDSET) && false) {
             }
             break;
         case 'p':
@@ -162,7 +162,7 @@ VPRIV int directive_type(as::Context *a, const char *p, const char *e)
     const char *s = p;
     while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)))
         p++;
-    as::Text t = {s, static_cast<uint32_t>(p - s)};
+    as::Text t = {.text = s, .length = static_cast<uint32_t>(p - s)};
     int ty;
     if (as::text_equals(t, "function") || as::text_equals(t, "STT_FUNC"))
         ty = obj::STT_FUNC;
@@ -298,7 +298,7 @@ VPRIV void symver_finish(as::Context *a)
             /* only referenced through the alias: weak */
             if (!t->reg && !(t->flags & obj::ESYM_BINDSET))
                 t->bind = obj::STB_WEAK;
-            obj::ElfFix *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+            auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
             for (uint32_t k = 0; k < o->nfix; k++) {
                 if (fx[k].v.add == yo) {
                     fx[k].v.add = yv;
@@ -320,7 +320,7 @@ VPRIV void symver_finish(as::Context *a)
         if (at && t->len - static_cast<size_t>(at - t->name) >= 3 &&
             !memcmp(at, "@@@", 3)) {
             /* name@@@v: @@ when defined here, @ otherwise */
-            size_t k = static_cast<size_t>(at - t->name);
+            auto k = static_cast<size_t>(at - t->name);
             char *n =
                 static_cast<char *>(as::region_alloc(&a->definitions, t->len));
             memcpy(n, t->name, k + 1);
@@ -352,7 +352,7 @@ VPRIV void symver_finish(as::Context *a)
         }
         if (!def || rm) {
             /* references go to the versioned name; the original disappears */
-            obj::ElfFix *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+            auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
             for (auto &elffix : common::vspan(fx, o->nfix)) {
                 if (elffix.v.add == yo)
                     elffix.v.add = yv;

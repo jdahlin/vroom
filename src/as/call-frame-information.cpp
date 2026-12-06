@@ -76,7 +76,7 @@ static int cfi_register_parse(as::Context *a, const char **pp, const char *e,
     }
     while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)))
         p++;
-    size_t n = static_cast<size_t>(p - s);
+    auto n = static_cast<size_t>(p - s);
     if (!n)
         return as::error_report(a, "expected register");
     *pp = p;
@@ -117,7 +117,7 @@ static int cfi_register_parse(as::Context *a, const char **pp, const char *e,
     if (n >= 2 && n <= 3 && strchr("xwvbhsdq", c) &&
         as::char_is_digit(static_cast<unsigned char>(s[1])) &&
         (n == 2 || as::char_is_digit(static_cast<unsigned char>(s[2])))) {
-        uint32_t v = static_cast<uint32_t>(s[1] - '0');
+        auto v = static_cast<uint32_t>(s[1] - '0');
         if (n == 3)
             v = v * 10 + static_cast<uint32_t>(s[2] - '0');
         if ((c == 'x' || c == 'w') ? v > 30 : v > 31)
@@ -141,8 +141,8 @@ static as::CfiInstruction *cfi_instruction_push(as::Context *a, uint8_t op)
         } else {
             nc = 256;
         }
-        as::CfiInstruction *t = static_cast<as::CfiInstruction *>(
-            as::region_alloc(&a->definitions, sizeof *t * nc));
+        auto *t = static_cast<as::CfiInstruction *>(
+            as::region_alloc(&a->definitions, sizeof(as::CfiInstruction) * nc));
         if (a->cfi_instruction_count)
             memcpy(t, a->cfi_instructions,
                    sizeof *t * a->cfi_instruction_count);
@@ -169,7 +169,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
             const char *s = p;
             while (p < e && *p != ',' && *p != ' ' && *p != '\t')
                 p++;
-            as::Text t = {s, static_cast<uint32_t>(p - s)};
+            as::Text t = {.text = s, .length = static_cast<uint32_t>(p - s)};
             if (as::text_equals(t, ".eh_frame"))
                 eh = 1;
             else if (as::text_equals(t, ".debug_frame"))
@@ -194,8 +194,8 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
             } else {
                 nc = 64;
             }
-            as::FrameDescription *t = static_cast<as::FrameDescription *>(
-                as::region_alloc(&a->definitions, sizeof *t * nc));
+            auto *t = static_cast<as::FrameDescription *>(as::region_alloc(
+                &a->definitions, sizeof(as::FrameDescription) * nc));
             if (a->frame_description_count)
                 memcpy(t, a->frame_descriptions,
                        sizeof *t * a->frame_description_count);
@@ -283,7 +283,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         return 0;
     }
     if (AS_CFI_DIRECTIVE_IS("cfi_escape")) {
-        uint8_t *b = static_cast<uint8_t *>(
+        auto *b = static_cast<uint8_t *>(
             as::region_alloc(&a->definitions, static_cast<size_t>(e - p) + 1));
         uint32_t n = 0;
         while (p < e) {
@@ -417,16 +417,17 @@ VPRIV void cfi_frame_emit(as::Context *a)
         if (cfi_instruction.operation == as::AS_CFI_ESCAPE)
             cap += static_cast<size_t>(cfi_instruction.offset);
     as::ByteSpan b = {
-        static_cast<uint8_t *>(as::region_alloc(&a->definitions, cap)), 0};
-    size_t *pcbs = static_cast<size_t *>(as::region_alloc(
+        .p = static_cast<uint8_t *>(as::region_alloc(&a->definitions, cap)),
+        .n = 0};
+    auto *pcbs = static_cast<size_t *>(as::region_alloc(
         &a->definitions, sizeof(size_t) * a->frame_description_count));
     /* MC stable-sorts the FDEs by CIE key: personality (none first), its
        encoding, the LSDA's encoding, signal frame, simple, RA column, B key.
        MC orders two personalities by symbol address; here they keep the
        order they first appear in */
-    uint32_t *ord = static_cast<uint32_t *>(as::region_alloc(
+    auto *ord = static_cast<uint32_t *>(as::region_alloc(
         &a->definitions, sizeof(uint32_t) * a->frame_description_count));
-    uint64_t *rank = static_cast<uint64_t *>(as::region_alloc(
+    auto *rank = static_cast<uint64_t *>(as::region_alloc(
         &a->definitions, sizeof(uint64_t) * a->frame_description_count));
     __typeof__(a->frame_descriptions[0].personality.add) personalities[8];
     uint32_t npersonalities = 0;
@@ -537,12 +538,12 @@ VPRIV void cfi_frame_emit(as::Context *a)
             }
             while ((b.n - st) & 3)
                 b.p[b.n++] = 0;
-            uint32_t len = static_cast<uint32_t>(b.n - st - 4);
+            auto len = static_cast<uint32_t>(b.n - st - 4);
             memcpy(b.p + st, &len, 4);
         }
         size_t st = b.n;
         b.n += 4;
-        uint32_t cptr = static_cast<uint32_t>(b.n - cies[ci].off);
+        auto cptr = static_cast<uint32_t>(b.n - cies[ci].off);
         memcpy(b.p + b.n, &cptr, 4);
         b.n += 4;
         size_t pcb = b.n;
@@ -607,7 +608,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
                     b.p[b.n++] = static_cast<uint8_t>(d >> 8);
                 } else {
                     b.p[b.n++] = 4;
-                    uint32_t d4 = static_cast<uint32_t>(d);
+                    auto d4 = static_cast<uint32_t>(d);
                     memcpy(b.p + b.n, &d4, 4);
                     b.n += 4;
                 }
@@ -702,7 +703,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
         if (oi == a->frame_description_count - 1)
             while (b.n & 7)
                 b.p[b.n++] = 0; /* the section ends 8-aligned (MC) */
-        uint32_t len = static_cast<uint32_t>(b.n - st - 4);
+        auto len = static_cast<uint32_t>(b.n - st - 4);
         memcpy(b.p + st, &len, 4);
         pcbs[i] = pcb;
     }

@@ -142,7 +142,7 @@ static void reloc_fixup_add(obj::ElfObj *o, uint32_t f, uint64_t off,
                             uint8_t *at, uint32_t type, as::Value v)
 {
     obj::elf_fixup(o, f, off, at, type, v);
-    obj::ElfFix *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
+    auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
     obj::ElfFrag *fr = obj::elf_frag(o, f);
     uint32_t id = o->nfix - 1;
     if (fr->fix_head == id)
@@ -173,19 +173,19 @@ VPRIV int directive_reloc(as::Context *a, const char *p, const char *e)
         const char *n;
         uint32_t t;
     } types[] = {
-        {"R_AARCH64_ABS64", R_AARCH64_ABS64},
-        {"R_AARCH64_ABS32", R_AARCH64_ABS32},
-        {"R_AARCH64_ABS16", R_AARCH64_ABS16},
-        {"R_AARCH64_PREL64", R_AARCH64_PREL64},
-        {"R_AARCH64_PREL32", R_AARCH64_PREL32},
-        {"R_AARCH64_PREL16", R_AARCH64_PREL16},
-        {"R_AARCH64_NONE", R_AARCH64_NONE},
-        {"R_AARCH64_TLSDESC_CALL", R_AARCH64_TLSDESC_CALL},
-        {"R_AARCH64_TLS_DTPREL64", R_AARCH64_TLS_DTPREL64},
-        {"BFD_RELOC_NONE", R_AARCH64_NONE},
-        {"BFD_RELOC_64", R_AARCH64_ABS64},
-        {"BFD_RELOC_32", R_AARCH64_ABS32},
-        {"BFD_RELOC_16", R_AARCH64_ABS16},
+        {.n = "R_AARCH64_ABS64", .t = R_AARCH64_ABS64},
+        {.n = "R_AARCH64_ABS32", .t = R_AARCH64_ABS32},
+        {.n = "R_AARCH64_ABS16", .t = R_AARCH64_ABS16},
+        {.n = "R_AARCH64_PREL64", .t = R_AARCH64_PREL64},
+        {.n = "R_AARCH64_PREL32", .t = R_AARCH64_PREL32},
+        {.n = "R_AARCH64_PREL16", .t = R_AARCH64_PREL16},
+        {.n = "R_AARCH64_NONE", .t = R_AARCH64_NONE},
+        {.n = "R_AARCH64_TLSDESC_CALL", .t = R_AARCH64_TLSDESC_CALL},
+        {.n = "R_AARCH64_TLS_DTPREL64", .t = R_AARCH64_TLS_DTPREL64},
+        {.n = "BFD_RELOC_NONE", .t = R_AARCH64_NONE},
+        {.n = "BFD_RELOC_64", .t = R_AARCH64_ABS64},
+        {.n = "BFD_RELOC_32", .t = R_AARCH64_ABS32},
+        {.n = "BFD_RELOC_16", .t = R_AARCH64_ABS16},
     };
     obj::ElfObj *o = a->object;
     as::Value ov;
@@ -214,7 +214,7 @@ VPRIV int directive_reloc(as::Context *a, const char *p, const char *e)
         size = 2;
     }
     p = as::whitespace_skip(nm.text + nm.length, e);
-    as::Value v = {0, 0, 0};
+    as::Value v = {.add = 0, .sub = 0, .c = 0};
     if (p < e && *p == ',') {
         p++;
         if (as::expression_value_parse(a, &p, e, &v))
@@ -296,7 +296,7 @@ VPRIV int directive_data(as::Context *a, const char *p, const char *e, int size)
             while (p < e &&
                    as::char_is_identifier(static_cast<unsigned char>(*p)))
                 p++;
-            as::Text w = {m, static_cast<uint32_t>(p - m)};
+            as::Text w = {.text = m, .length = static_cast<uint32_t>(p - m)};
             if (as::text_equals(w, "DTPOFF")) {
                 if (size == 8) {
                     as::data_relocation_type = R_X86_64_DTPOFF64;
@@ -526,7 +526,7 @@ VPRIV int directive_float(as::Context *a, const char *p, const char *e,
                 d = -d;
             memcpy(&bits, &d, 8);
         }
-        as::Value v = {0, 0, static_cast<int64_t>(bits)};
+        as::Value v = {.add = 0, .sub = 0, .c = static_cast<int64_t>(bits)};
         if (as::value_emit(a, size, &v))
             return -1;
         p = as::whitespace_skip(q, e);
@@ -788,7 +788,7 @@ VPRIV int directive_leb128(as::Context *a, const char *p, const char *e,
                 a->object,
                 a->fragment_current); /* MC: a relaxable LEB gets no mapping symbol */
             uint8_t t[16];
-            as::ByteSpan b = {t, 0};
+            as::ByteSpan b = {.p = t, .n = 0};
             if (sgn)
                 as::leb128_signed_append(&b, v);
             else
@@ -973,7 +973,7 @@ VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
         return as::error_report(a, "Could not find incbin file '%s'", path);
     struct stat st;
     fstat(fd, &st);
-    size_t sz = static_cast<size_t>(st.st_size);
+    auto sz = static_cast<size_t>(st.st_size);
     if (static_cast<uint64_t>(skip) > sz)
         skip = static_cast<int64_t>(sz);
     size_t len = sz - static_cast<size_t>(skip);

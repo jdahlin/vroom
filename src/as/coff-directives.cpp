@@ -232,7 +232,7 @@ static int coff_section(as::Context *a, const char *p, const char *e, int push)
             p++;
             if (as::expression_absolute_parse(a, &p, e, &unique_id))
                 return -1;
-            if (unique_id < 0 || unique_id >= (int64_t)UINT32_MAX)
+            if (unique_id < 0 || unique_id >= static_cast<int64_t> UINT32_MAX)
                 return as::error_report(a, "unique id must be positive");
         }
     }
@@ -355,14 +355,15 @@ static int coff_symbol_reference(as::Context *a, const char *p, const char *e,
     if (offset_allowed && p < e && *p == '+') {
         if (as::expression_absolute_parse(a, &p, e, &off))
             return -1;
-        if (off < 0 || off > (int64_t)UINT32_MAX)
+        if (off < 0 || off > static_cast<int64_t> UINT32_MAX)
             return as::error_report(
                 a, "invalid '.secrel32' directive offset, can't be less than "
                    "zero or greater than std::numeric_limits<uint32_t>::max()");
     }
     if (as::coff_end_check(a, p, e))
         return -1;
-    as::Value v = {as::symbol_intern(a, n.text, n.length), 0, off};
+    as::Value v = {
+        .add = as::symbol_intern(a, n.text, n.length), .sub = 0, .c = off};
     obj::elf_reg(a->object, v.add);
     return as::value_emit_relocation(a, size, &v, type);
 }
@@ -384,7 +385,8 @@ static int coff_rva(as::Context *a, const char *p, const char *e)
                     a, "invalid '.rva' directive offset, can't be less than "
                        "-2147483648 or greater than 2147483647");
         }
-        as::Value v = {as::symbol_intern(a, n.text, n.length), 0, off};
+        as::Value v = {
+            .add = as::symbol_intern(a, n.text, n.length), .sub = 0, .c = off};
         obj::elf_reg(a->object, v.add);
         if (as::value_emit_relocation(a, 4, &v, R_VCC_COFF_IMGREL32))
             return -1;

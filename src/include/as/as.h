@@ -15,7 +15,7 @@ namespace as
 
 struct Context;
 
-as::Context *as_new(void);
+as::Context *as_new();
 void as_free(as::Context *a);
 /* Assemble preprocessed text (no NUL needed) into o, which is reset first.
  * name is used for messages; dir resolves relative .incbin paths (NULL =

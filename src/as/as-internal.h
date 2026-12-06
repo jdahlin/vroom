@@ -435,11 +435,11 @@ static inline int at_is_specifier(const char *p, const char *e)
     while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)) &&
            *p != '.' && *p != '$')
         p++;
-    size_t n = static_cast<size_t>(p - s);
+    auto n = static_cast<size_t>(p - s);
     if (p < e && (*p == '@' || *p == '.' || *p == '$'))
         return 0;
-    for (size_t i = 0; i < sizeof names / sizeof *names; i++)
-        if (as::text_equals_ignore_case(s, n, names[i]))
+    for (auto name : names)
+        if (as::text_equals_ignore_case(s, n, name))
             return 1;
     return 0;
 }

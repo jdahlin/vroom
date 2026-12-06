@@ -202,7 +202,7 @@ static int value_fits_int8(int64_t v)
 static int leb128_length(int64_t v, int sgn)
 {
     uint8_t t[16];
-    as::ByteSpan b = {t, 0};
+    as::ByteSpan b = {.p = t, .n = 0};
     if (sgn)
         as::leb128_signed_append(&b, v);
     else
@@ -291,7 +291,7 @@ VPRIV void variable_items_finish(as::Context *a)
                                ? a->variable_items[p->aux - 1].size
                                : 0));
         }
-    uint64_t *prev = static_cast<uint64_t *>(as::region_alloc(
+    auto *prev = static_cast<uint64_t *>(as::region_alloc(
         &a->definitions, sizeof(uint64_t) * (a->variable_item_count + 1)));
     /* pass -1 lays out the items with every jump short (MC's first layout); then each pass
 	   relaxes the jumps against the previous pass's layout and lays the rest out again */
@@ -347,7 +347,7 @@ VPRIV void variable_items_finish(as::Context *a)
                 if (v->kind == as::AS_VARIABLE_ITEM_PREFALIGN) {
                     obj::ElfSec *s =
                         obj::elf_sec(o, obj::elf_frag(o, v->fragment)->sec);
-                    unsigned lg = static_cast<unsigned>(std::countr_zero(al));
+                    auto lg = static_cast<unsigned>(std::countr_zero(al));
                     if (lg > s->align)
                         s->align = lg;
                 }
@@ -485,7 +485,7 @@ VPRIV void variable_items_finish(as::Context *a)
             int64_t x;
             as::variable_item_evaluate(a, v, &x);
             uint8_t t[16];
-            as::ByteSpan b = {t, 0};
+            as::ByteSpan b = {.p = t, .n = 0};
             if (v->kind == as::AS_VARIABLE_ITEM_SLEB)
                 as::leb128_signed_append(&b, x);
             else

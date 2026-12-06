@@ -54,7 +54,7 @@ VPRIV void fragment_switch(as::Context *a, uint32_t frag)
 
 VPRIV uint32_t section_standard_find(as::Context *a, const char *name)
 {
-    as::Text n = {name, static_cast<uint32_t>(strlen(name))};
+    as::Text n = {.text = name, .length = static_cast<uint32_t>(strlen(name))};
     if (a->object->format == obj::OBJ_COFF) {
         uint32_t c;
         if (as::text_equals(n, ".text")) {
@@ -178,7 +178,8 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
                     while (p < e && as::char_is_identifier(
                                         static_cast<unsigned char>(*p)))
                         p++;
-                    as::Text t = {s, static_cast<uint32_t>(p - s)};
+                    as::Text t = {.text = s,
+                                  .length = static_cast<uint32_t>(p - s)};
                     if (as::text_equals(t, "progbits"))
                         type = obj::SHT_PROGBITS;
                     else if (as::text_equals(t, "nobits"))
