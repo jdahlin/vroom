@@ -309,7 +309,32 @@ struct CxxBoundary {
     char **delta_argv;
     cc::Options
         *options; /* the code generator's, whose -g file name is the unit's */
+    /* the unit's own command line parsed again (cxx_delta), until the
+       translation unit is compiled */
+    driver::Job *delta_job;
+    port::JobRegion *delta_regions;
+    char *defines; /* the macros of the delta (cxx_delta) */
+    static constexpr size_t defines_capacity = 1 << 16;
 };
+
+static void cxx_delta_release(driver::CxxBoundary *b)
+{
+    if (!b->delta_regions)
+        return;
+    driver::Job *j = b->delta_job;
+    if (j) {
+        driver::buffer_free(&j->predefines);
+        driver::buffer_free(&j->command_line_defines);
+        driver::buffer_free(&j->include_text);
+        driver::buffer_free(&j->include_macros_text);
+        free(j);
+    }
+    free(b->defines);
+    b->defines = nullptr;
+    port::job_region_pool_give(&driver::buffer_pool, b->delta_regions);
+    b->delta_job = nullptr;
+    b->delta_regions = nullptr;
+}
 
 /* the unit's own command line after a precompiled header's prefix: the job
    it describes is parsed once more, checked against the PCH as at the start
@@ -320,11 +345,18 @@ static int cxx_delta(void *context, CplusplusDelta *out)
     auto *b = static_cast<driver::CxxBoundary *>(context);
     if (!b->delta_argc)
         return 1;
-    static driver::Job job2; /* (a forked child's, once) */
-    port::JobRegion *br2 = port::job_region_pool_take(&driver::buffer_pool);
-    driver::Job *j = &job2;
-
-    driver::job_init(j, br2, b->env);
+    driver::cxx_delta_release(b); /* (once per unit) */
+    /* the job lives until the unit is compiled (the path and arguments
+       given out are in it): cxx_delta_release, after cplusplus_compile */
+    auto *j = static_cast<driver::Job *>(calloc(1, sizeof(driver::Job)));
+    b->delta_regions = port::job_region_pool_take(&driver::buffer_pool);
+    b->delta_job = j;
+    b->defines = static_cast<char *>(malloc(b->defines_capacity));
+    if (!j || !b->defines) {
+        dprintf(b->job->errfd, "vcc: error: out of memory\n");
+        return 0;
+    }
+    driver::job_init(j, b->delta_regions, b->env);
     j->pch_cwd = b->env->cwd;
     driver::searchpath_alloc(j, b->delta_argc, b->env);
     if (driver::cmdline_parse(j, b->delta_argc, b->delta_argv) ||
@@ -339,40 +371,20 @@ static int cxx_delta(void *context, CplusplusDelta *out)
     out->search = &j->pp_options;
     out->arguments = j->cxx_arguments;
     out->argument_count = j->cxx_argument_count;
-    /* the macros of the unit's command line that the prefix's did not
-       have, whole lines in the order given */
-    static std::array<char, 1 << 16> defines;
-    size_t n = 0;
-    const char *t = j->command_line_defines.data;
-    const char *te = t;
-    if (t)
-        te = t + j->command_line_defines.length;
-    while (t < te) {
-        const char *e = static_cast<const char *>(
-            memchr(t, 0x0a, static_cast<size_t>(te - t)));
-        if (!e)
-            break;
-        auto l = static_cast<size_t>(e + 1 - t);
-        const char *u = b->job->command_line_defines.data;
-        const char *ue = u;
-        bool known = false;
-        if (u)
-            ue = u + b->job->command_line_defines.length;
-        for (const char *x = u; x && x < ue && !known;) {
-            const char *y = static_cast<const char *>(
-                memchr(x, 0x0a, static_cast<size_t>(ue - x)));
-            if (!y)
-                break;
-            known = static_cast<size_t>(y + 1 - x) == l && !memcmp(x, t, l);
-            x = y + 1;
-        }
-        if (!known && n + l < defines.size()) {
-            memcpy(defines.data() + n, t, l);
-            n += l;
-        }
-        t = e + 1;
+    /* what the unit's command line defines that the prefix's does not,
+       whole lines (a macro's last) in the order given */
+    size_t n = defines_delta(
+        b->job->command_line_defines.data, b->job->command_line_defines.length,
+        j->command_line_defines.data, j->command_line_defines.length,
+        b->defines, b->defines_capacity);
+    if (n == SIZE_MAX) {
+        dprintf(b->job->errfd,
+                "vcc: error: the macros of the command line are more than %zu "
+                "bytes\n",
+                b->defines_capacity);
+        return 0;
     }
-    out->defines = defines.data();
+    out->defines = b->defines;
     out->defines_length = n;
     return 1;
 }
@@ -444,11 +456,9 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
         o.delta = driver::cxx_delta;
         o.delta_context = &boundary;
     }
-    if (cplusplus_compile(&o, p, co) || pp::error_count(p)) {
-        return 1;
-    } else {
-        return 0;
-    }
+    int failed = cplusplus_compile(&o, p, co) || pp::error_count(p);
+    driver::cxx_delta_release(&boundary);
+    return failed;
 #else
     (void)job, (void)p, (void)env, (void)co;
     return 1;
@@ -888,8 +898,14 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
     if (driver::input_read(job, env))
         goto out;
     if (job->pch_build && !job->output_file) {
-        snprintf(job->object_name_buffer, sizeof job->object_name_buffer,
-                 "%s.gch", job->main_file);
+        if (snprintf(job->object_name_buffer, sizeof job->object_name_buffer,
+                     "%s.gch", job->main_file) >=
+            static_cast<int>(sizeof job->object_name_buffer)) {
+            dprintf(job->errfd, "vcc: error: the name of %s.gch is too long\n",
+                    job->main_file);
+            job->status = 1;
+            goto out;
+        }
         job->output_file = job->object_name_buffer;
     }
     if (job->emit_assembly == 1 && !job->object_mode && !job->output_file &&

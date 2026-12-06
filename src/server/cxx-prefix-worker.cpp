@@ -236,7 +236,13 @@ static void cxx_prefix_serve(void *context, driver::Files *files)
             int delta = atoi(cxx_prefix_get(&s->message, &at));
             static std::array<char *, 4096> delta_argv;
 
-            if (delta > 0 && delta < 4095) {
+            if (delta >= static_cast<int>(delta_argv.size()) - 1) {
+                /* more arguments than the child can take: the job is not
+                   run as a delta with some of them dropped */
+                cxx_prefix_answer(fd[2], vccd::CXX_PREFIX_FAILED);
+                _exit(0);
+            }
+            if (delta > 0) {
                 for (int i = 0; i < delta; i++)
                     delta_argv[static_cast<size_t>(i)] =
                         const_cast<char *>(cxx_prefix_get(&s->message, &at));

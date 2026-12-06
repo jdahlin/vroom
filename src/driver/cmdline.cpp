@@ -672,6 +672,7 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             continue;
         }
         if (!strcmp(a, "-emit-pch")) {
+            job->pch_emit = 1;
             job->pch_build = 1;
             continue;
         }
@@ -806,8 +807,10 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
         else if (!strcmp(a, "-x") && i + 1 < argc) {
             i++;
             job->asm_mode = !strcmp(argv[i], "assembler-with-cpp");
-            if (!strcmp(argv[i], "c-header") || !strcmp(argv[i], "c++-header"))
-                job->pch_build = 1;
+            /* the last -x decides, as clang's: -x c++-header -x c++ is a
+               compile (unless -emit-pch asked for the PCH) */
+            job->pch_build = job->pch_emit || !strcmp(argv[i], "c-header") ||
+                             !strcmp(argv[i], "c++-header");
             if (!strcmp(argv[i], "c++") || !strcmp(argv[i], "c++-header") ||
                 !strcmp(argv[i], "c++-cpp-output")) {
                 if (!(job->cxx)) {

@@ -32,7 +32,7 @@ def main():
     r = subprocess.run([B + '/vpp'] + base + ['-x', 'c++-header', '-include', 'pre.h',
                        'empty.cxx', '-o', 'pre.pch'], cwd=T, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
-    server = subprocess.Popen([B + '/vccd', '--sock', sock, '-j', '4'], stderr=log,
+    server = subprocess.Popen([B + '/vccd', '--sock', sock, '-j', '4'], stderr=log, cwd='/',
                               env=dict(os.environ, VCC_LOG='1'))
     while not os.path.exists(sock):
         time.sleep(0.02)
@@ -67,6 +67,30 @@ def main():
                     print('FAIL case %d (%s %s): %s differs' % (i, src, extra, part))
                     if part == 'diagnostics':
                         print(res[0][1][:300], '|', res[1][1][:300])
+        # a recipe built through vccd names the client's files, not the
+        # server's directory's: header and inputs resolved against the
+        # client's cwd (the shim sends it); -UM -DM=1 after -DM=1 in the
+        # recipe keeps M defined in a worker
+        sub = os.path.join(T, 'sub')
+        os.makedirs(sub)
+        open(os.path.join(sub, 'h2.hh'), 'w').write('#pragma once\ntemplate<class T> T thrice(T x){return x+x+x;}\n')
+        open(os.path.join(sub, 'm.cpp'), 'w').write(
+            '#ifndef M\n#error M is not defined\n#endif\nint fm(){return thrice(M);}\n')
+        env = dict(os.environ, VCC_SOCK=sock)
+        r = subprocess.run([B + '/vcc', '-std=c++17', '-DM=1', '-c', '-x', 'c++-header', 'h2.hh', '-o', 'h2.pch'],
+                           cwd=sub, capture_output=True, text=True, env=env)
+        recipe = open(os.path.join(sub, 'h2.pch')).read() if r.returncode == 0 else ''
+        sub_real = os.path.realpath(sub)
+        if 'header %s/h2.hh\n' % sub_real not in recipe or 'input' not in recipe or \
+                any(l.split(' ', 4)[-1][:1] != '/' for l in recipe.splitlines() if l.startswith('input ')):
+            failed.append('recipe through vccd')
+            print('FAIL recipe through vccd', r.stderr[:200], recipe[:300])
+        for flags in (['-UM', '-DM=1'], ['-DM=1']):
+            r = subprocess.run([B + '/vcc', '-std=c++17', '-include-pch', 'h2.pch'] + flags + ['-c', 'm.cpp', '-o', 'm.o'],
+                               cwd=sub, capture_output=True, text=True, env=env)
+            if r.returncode != 0:
+                failed.append('unit %s' % flags)
+                print('FAIL unit', flags, r.stderr[:300])
         time.sleep(0.2)
         text = open(os.path.join(T, 'log')).read()
         by = text.count('compiled by a worker')

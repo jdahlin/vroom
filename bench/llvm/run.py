@@ -168,7 +168,12 @@ def main():
         s = os.stat(os.path.join(BUILD, src))
         key = json.dumps([args, s.st_size, s.st_mtime, st.st_size,
                           st.st_mtime])
-        if not a.force and cache.get(src, {}).get('key') == key:
+        # a PCH that was deleted is built again, whatever the cache says
+        made = None
+        if '-emit-pch' in args and '-o' in args:
+            made = os.path.join(BUILD, args[args.index('-o') + 1])
+        if (not a.force and cache.get(src, {}).get('key') == key and
+                (made is None or os.path.exists(made))):
             results[src] = cache[src]['result']
         else:
             todo.append((src, args, key))

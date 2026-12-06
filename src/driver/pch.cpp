@@ -28,23 +28,114 @@ static void pch_options_text(const Job *job, char *out, size_t cap)
              job->fast_math);
 }
 
-/* "#define N V" lines: the name of one, and where its value starts */
-static bool define_split(const char *line, size_t n, char *name, size_t cap,
-                         const char **value, size_t *value_length)
+/* the "#define N V" and "#undef N" lines of a command line's macros: one
+   line parsed.  The name ends at a space or '(' (a function-like macro's
+   parameters belong to its value). */
+struct DefineLine {
+    const char *start, *end; /* the line, without its new-line */
+    const char *name;
+    size_t name_length;
+    bool defined;
+    const char *value; /* after the name: " V", "(x) V" or "" */
+    size_t value_length;
+};
+
+static bool define_line_parse(const char *p, const char *limit, DefineLine *out)
 {
-    if (n < 9 || strncmp(line, "#define ", 8))
+    const char *e = static_cast<const char *>(
+        memchr(p, 0x0a, static_cast<size_t>(limit - p)));
+    if (!e)
+        e = limit;
+    bool define = e - p > 8 && !strncmp(p, "#define ", 8);
+    bool undef = e - p > 7 && !strncmp(p, "#undef ", 7);
+    if (!define && !undef)
         return false;
-    size_t k = 0;
-    const char *s = line + 8;
-    const char *end = line + n;
-    while (s + k < end && s[k] != ' ' && k + 1 < cap) {
-        name[k] = s[k];
-        k++;
-    }
-    name[k] = 0;
-    *value = s + k + (s + k < end);
-    *value_length = static_cast<size_t>(end - *value);
+    const char *n = p + 7;
+    if (define)
+        n = p + 8;
+    const char *x = n;
+    while (x < e && *x != ' ' && *x != '(')
+        x++;
+    out->start = p;
+    out->end = e;
+    out->name = n;
+    out->name_length = static_cast<size_t>(x - n);
+    out->defined = define;
+    out->value = x;
+    out->value_length = static_cast<size_t>(e - x);
     return true;
+}
+
+/* the last line of `text` that names `name`: 0 none, 1 defined, 2 undefined */
+static int define_state(const char *text, size_t length, const char *name,
+                        size_t name_length, DefineLine *last)
+{
+    int state = 0;
+    for (const char *p = text, *limit = text + length; p < limit;) {
+        DefineLine l;
+        if (define_line_parse(p, limit, &l)) {
+            if (l.name_length == name_length &&
+                !memcmp(l.name, name, name_length)) {
+                state = 2;
+                if (l.defined)
+                    state = 1;
+                *last = l;
+            }
+            p = l.end + 1;
+        } else {
+            const char *e = static_cast<const char *>(
+                memchr(p, 0x0a, static_cast<size_t>(limit - p)));
+            if (!e)
+                break;
+            p = e + 1;
+        }
+    }
+    return state;
+}
+
+static bool define_same(const DefineLine &a, const DefineLine &b)
+{
+    return a.value_length == b.value_length &&
+           !memcmp(a.value, b.value, a.value_length);
+}
+
+/* the macro lines of `unit` that the state after `prefix` lacks, one per
+   macro (its last), in the order the unit gives them; the length written, or
+   SIZE_MAX when `cap` is too small.  What the two command lines end up
+   defining is compared, not their lines: -UM -DM=1 after -DM=1 is nothing. */
+VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
+                           const char *unit, size_t unit_length, char *out,
+                           size_t cap)
+{
+    size_t n = 0;
+    for (const char *p = unit, *limit = unit + unit_length; p < limit;) {
+        DefineLine l, was, mine;
+        if (!define_line_parse(p, limit, &l)) {
+            const char *e = static_cast<const char *>(
+                memchr(p, 0x0a, static_cast<size_t>(limit - p)));
+            if (!e)
+                break;
+            p = e + 1;
+            continue;
+        }
+        p = l.end + 1;
+        define_state(unit, unit_length, l.name, l.name_length, &mine);
+        if (mine.start != l.start)
+            continue; /* a later line of the unit decides this macro */
+        int before =
+            define_state(prefix, prefix_length, l.name, l.name_length, &was);
+        bool known = (before == 1 && l.defined && define_same(l, was)) ||
+                     (before == 2 && !l.defined);
+        if (known)
+            continue;
+        size_t line = static_cast<size_t>(l.end - l.start) + 1;
+        if (n + line > cap)
+            return SIZE_MAX;
+        memcpy(out + n, l.start, line - 1);
+        out[n + line - 1] = 0x0a;
+        n += line;
+    }
+    return n;
 }
 
 /* The file's text up to its end, or nullptr */
@@ -96,7 +187,8 @@ static void pch_arguments(Buffer *b, int argc, char **argv)
         if (skip || a[0] != '-' || !strcmp(a, "-c") || !strcmp(a, "-MD") ||
             !strcmp(a, "-MMD") || !strcmp(a, "-emit-pch") ||
             !strncmp(a, "-fpch-", 6) || !strcmp(a, "-fno-pch-timestamp") ||
-            !strcmp(a, "-Winvalid-pch") || strchr(a, 0x0a))
+            !strcmp(a, "-Winvalid-pch") || strchr(a, 0x0a) ||
+            !strncmp(a, "-include", 8) || !strncmp(a, "-imacros", 8))
             continue;
         driver::buffer_append_string(b, "arg ");
         driver::buffer_append_string(b, a);
@@ -112,10 +204,24 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     size_t n;
     std::array<char, 4096> real;
     std::array<char, 512> text;
+    /* the text is built in the region of include_macros_text, which is
+       read first */
+    size_t macros_length = job->include_macros_text.length;
+    char *macros = nullptr;
+    if (macros_length) {
+        macros = static_cast<char *>(malloc(macros_length));
+        if (!macros)
+            return 1;
+        memcpy(macros, job->include_macros_text.data, macros_length);
+    }
     Buffer b = {.region = &driver::buffer_region[3]};
 
-    if (!realpath(job->main_file, real.data()))
-        snprintf(real.data(), real.size(), "%s", job->main_file);
+    std::array<char, 4096> where;
+    /* relative to the job's directory (vccd's own is not the client's) */
+    const char *main_path =
+        driver::path_resolve(cwd, job->main_file, where.data(), where.size());
+    if (!realpath(main_path, real.data()))
+        snprintf(real.data(), real.size(), "%s", main_path);
     while (!names || (n = pp::file_names(p, names, cap, 0)) == cap) {
         free(names);
         if (cap)
@@ -129,10 +235,12 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     driver::buffer_append_string(&b, text.data());
     /* the build's own -include files, after a chained parent's text: the
        header the TU includes may be the main file's alone (CMake) */
-    size_t pre = strlen(job->pch_header.data()) + job->include_text.length;
+    size_t pre = strlen(job->pch_header.data()) + job->include_text.length +
+                 job->include_macros_text.length;
     if (pre) {
         snprintf(text.data(), text.size(), "parent %zu\n", pre);
         driver::buffer_append_string(&b, text.data());
+        driver::buffer_append(&b, macros, macros_length);
         driver::buffer_append_string(&b, job->pch_header.data());
         driver::buffer_append(&b, job->include_text.data,
                               job->include_text.length);
@@ -149,9 +257,11 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
         struct stat st;
         std::array<char, 4096> path;
         const char *f = names[i];
+        std::array<char, 4096> joined;
 
         if (!strcmp(f, "<stdin>"))
             continue;
+        f = driver::path_resolve(cwd, f, joined.data(), joined.size());
         if (!realpath(f, path.data()))
             snprintf(path.data(), path.size(), "%s", f);
         if (stat(path.data(), &st))
@@ -175,7 +285,10 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     pch_arguments(&b, argc, argv);
     driver::buffer_append_string(&b,
                                  "end\n"); /* a truncated file is not a PCH */
-    return driver::output_file_write(cwd, output, b.data, b.length, job->errfd);
+    int written =
+        driver::output_file_write(cwd, output, b.data, b.length, job->errfd);
+    free(macros);
+    return written;
 }
 
 /* -include-pch: validate PCH against the job's options (parsed in full) and
@@ -219,6 +332,8 @@ VPRIV int pch_use(Job *job)
     int status = 0;
     const char *header = nullptr;
     size_t header_length = 0;
+    const char *recipe_defines = nullptr;
+    size_t recipe_defines_length = 0;
 
     /* options */
     {
@@ -254,6 +369,12 @@ VPRIV int pch_use(Job *job)
                     "'%s' vs. current file\n1 error generated.\n",
                     abs.data());
             status = 1;
+        } else if (pic != job->pic) {
+            dprintf(fd,
+                    "error: __PIC__ level differs in precompiled file '%s' vs. "
+                    "current file\n1 error generated.\n",
+                    abs.data());
+            status = 1;
         } else if (pie != job->pie) {
             dprintf(fd,
                     "error: is pie differs in precompiled file '%s' vs. "
@@ -280,9 +401,16 @@ VPRIV int pch_use(Job *job)
             return 1;
         }
         d++;
-        if (pl < parents.size())
-            snprintf(parents.data(), parents.size(), "%.*s",
-                     static_cast<int>(pl), d);
+        if (pl >= parents.size()) {
+            dprintf(fd,
+                    "error: the include lines of precompiled file '%s' are "
+                    "too long (%zu bytes)\n1 error generated.\n",
+                    abs.data(), pl);
+            free(s);
+            return 1;
+        }
+        snprintf(parents.data(), parents.size(), "%.*s", static_cast<int>(pl),
+                 d);
         q = d + pl;
     }
     if (!status && !strncmp(q, "header ", 7)) {
@@ -312,44 +440,66 @@ VPRIV int pch_use(Job *job)
         d++;
         const char *de = d + dl;
         q = de;
-        while (d < de) {
-            const char *e = static_cast<const char *>(
-                memchr(d, 0x0a, static_cast<size_t>(de - d)));
-            std::array<char, 256> name;
-            const char *v;
-            size_t vl;
-            if (!e)
-                break;
-            if (define_split(d, static_cast<size_t>(e - d), name.data(),
-                             name.size(), &v, &vl)) {
-                const char *t = job->command_line_defines.data;
-                const char *te = t + job->command_line_defines.length;
-                while (t < te) {
-                    const char *f = static_cast<const char *>(
-                        memchr(t, 0x0a, static_cast<size_t>(te - t)));
-                    std::array<char, 256> n2;
-                    const char *v2;
-                    size_t vl2;
-                    if (!f)
-                        break;
-                    if (define_split(t, static_cast<size_t>(f - t), n2.data(),
-                                     n2.size(), &v2, &vl2) &&
-                        !strcmp(name.data(), n2.data()) &&
-                        (vl != vl2 || memcmp(v, v2, vl))) {
-                        dprintf(
-                            fd,
-                            "error: definition of macro '%s' differs "
-                            "between the precompiled file '%s' ('%.*s') and "
-                            "the command line ('%.*s')\n1 error generated.\n",
-                            name.data(), abs.data(), static_cast<int>(vl), v,
-                            static_cast<int>(vl2), v2);
-                        status = 1;
-                    }
-                    t = f + 1;
-                }
+        const char *tu = job->command_line_defines.data;
+        size_t tu_length = job->command_line_defines.length;
+        if (!tu)
+            tu_length = 0;
+        /* what each command line ends up defining ("-DM=1 -UM -DM=2" is 2) */
+        for (const char *x = d; x < de;) {
+            DefineLine l, last, other;
+            if (!define_line_parse(x, de, &l)) {
+                const char *e = static_cast<const char *>(
+                    memchr(x, 0x0a, static_cast<size_t>(de - x)));
+                if (!e)
+                    break;
+                x = e + 1;
+                continue;
             }
-            d = e + 1;
+            x = l.end + 1;
+            define_state(d, dl, l.name, l.name_length, &last);
+            if (last.start != l.start)
+                continue;
+            int there =
+                define_state(tu, tu_length, l.name, l.name_length, &other);
+            if (!there || (there == 2 && !l.defined) ||
+                (there == 1 && l.defined && define_same(l, other)))
+                continue;
+            std::array<char, 256> name;
+            snprintf(name.data(), name.size(), "%.*s",
+                     static_cast<int>(l.name_length), l.name);
+            const char *none = "(undefined)";
+            /* (a value starts after the space that follows the name) */
+            const char *v = l.value;
+            size_t vl = l.value_length;
+            const char *v2 = other.value;
+            size_t vl2 = other.value_length;
+            if (vl) {
+                v++;
+                vl--;
+            }
+            if (vl2) {
+                v2++;
+                vl2--;
+            }
+            if (!l.defined) {
+                v = none;
+                vl = strlen(none);
+            }
+            if (there == 2) {
+                v2 = none;
+                vl2 = strlen(none);
+            }
+            dprintf(fd,
+                    "error: definition of macro '%s' differs between the "
+                    "precompiled file '%s' ('%.*s') and the command line "
+                    "('%.*s')\n1 error generated.\n",
+                    name.data(), abs.data(), static_cast<int>(vl), v,
+                    static_cast<int>(vl2), v2);
+            status = 1;
+            break;
         }
+        recipe_defines = d;
+        recipe_defines_length = dl;
     }
     /* input files */
     while (!status && !strncmp(q, "input ", 6)) {
@@ -428,6 +578,23 @@ VPRIV int pch_use(Job *job)
         snprintf(job->pch_header.data(), job->pch_header.size(),
                  "%s#include \"%.*s\"\n", parents.data(),
                  static_cast<int>(header_length), header);
+    if (!status && recipe_defines_length) {
+        /* the PCH's -D come before the unit's own, as on the command line it
+           was built with (the C replay includes the header in this job) */
+        Buffer &c = job->command_line_defines;
+        size_t own = c.length;
+        char *saved = nullptr;
+        if (own && c.data) {
+            saved = static_cast<char *>(malloc(own));
+            if (saved)
+                memcpy(saved, c.data, own);
+        }
+        c.length = 0;
+        driver::buffer_append(&c, recipe_defines, recipe_defines_length);
+        if (saved)
+            driver::buffer_append(&c, saved, own);
+        free(saved);
+    }
     free(s);
     return status;
 }
@@ -514,6 +681,8 @@ struct PchRecipe {
     int argument_count;
     std::array<char *, 16> includes;
     int include_count;
+    std::array<char *, 16> imacros;
+    int imacros_count;
 };
 
 static bool pch_recipe_read(const char *path, const char *cwd, PchRecipe *r)
@@ -545,7 +714,7 @@ static bool pch_recipe_read(const char *path, const char *cwd, PchRecipe *r)
              static_cast<unsigned long long>(
                  common::digest_xxh3(r->text, r->length)));
     char *q = r->text;
-    bool cplusplus = false, header = false;
+    bool cplusplus = false, header = false, ended = false;
 
     if (strncmp(q, "VCCPCH 1\n", 9))
         return false;
@@ -560,6 +729,8 @@ static bool pch_recipe_read(const char *path, const char *cwd, PchRecipe *r)
         } else if (!strncmp(q, "header ", 7)) {
             snprintf(r->header.data(), r->header.size(), "%s", q + 7);
             header = true;
+        } else if (!strcmp(q, "end")) {
+            ended = true;
         } else if (!strncmp(q, "arg ", 4)) {
             if (r->argument_count >= 511)
                 return false;
@@ -582,12 +753,22 @@ static bool pch_recipe_read(const char *path, const char *cwd, PchRecipe *r)
                     if (!f)
                         return false;
                     *f = 0;
-                    if (strncmp(t, "#include \"", 10) || f[-1] != 0x22 ||
-                        r->include_count >= 16)
+                    if (!strcmp(t, "##")) { /* -imacros: where its tokens end */
+                        t = f + 1;
+                        continue;
+                    }
+                    bool macros = !strncmp(t, "#__include_macros \"", 19);
+                    if ((!macros && strncmp(t, "#include \"", 10)) ||
+                        f[-1] != 0x22 || r->include_count >= 16 ||
+                        r->imacros_count >= 16)
                         return false;
                     f[-1] = 0;
-                    r->includes[static_cast<size_t>(r->include_count++)] =
-                        t + 10;
+                    if (macros)
+                        r->imacros[static_cast<size_t>(r->imacros_count++)] =
+                            t + 19;
+                    else
+                        r->includes[static_cast<size_t>(r->include_count++)] =
+                            t + 10;
                     t = f + 1;
                 }
             }
@@ -596,7 +777,7 @@ static bool pch_recipe_read(const char *path, const char *cwd, PchRecipe *r)
         }
         q = e + 1;
     }
-    return cplusplus && header;
+    return cplusplus && header && ended;
 }
 
 /* the line the worker analyses the prefix with: the recipe's options and
@@ -606,10 +787,11 @@ static bool pch_recipe_read(const char *path, const char *cwd, PchRecipe *r)
 static bool pch_prefix_line(int argc, char **argv, const PchRecipe *r,
                             int *argc2, char ***argv2)
 {
-    char **v = static_cast<char **>(calloc(
-        static_cast<size_t>(argc + r->argument_count + 2 * r->include_count) +
-            4,
-        sizeof *v));
+    char **v = static_cast<char **>(
+        calloc(static_cast<size_t>(argc + r->argument_count +
+                                   2 * (r->include_count + r->imacros_count)) +
+                   4,
+               sizeof *v));
     int n = 0;
 
     if (!v)
@@ -617,6 +799,10 @@ static bool pch_prefix_line(int argc, char **argv, const PchRecipe *r,
     v[n++] = argv[0];
     for (int i = 0; i < r->argument_count; i++)
         v[n++] = r->arguments[static_cast<size_t>(i)];
+    for (int i = 0; i < r->imacros_count; i++) {
+        v[n++] = const_cast<char *>("-imacros");
+        v[n++] = r->imacros[static_cast<size_t>(i)];
+    }
     for (int i = 0; i < r->include_count; i++) {
         v[n++] = const_cast<char *>("-include");
         v[n++] = r->includes[static_cast<size_t>(i)];
@@ -628,6 +814,19 @@ static bool pch_prefix_line(int argc, char **argv, const PchRecipe *r,
                      !strcmp(a, "-D") || !strcmp(a, "-U") ||
                      !strcmp(a, "-include-pch");
 
+        if (!strcmp(a, "-imacros") && i + 1 < argc) {
+            bool known = false;
+
+            for (int k = 0; k < r->imacros_count; k++)
+                known |=
+                    !strcmp(argv[i + 1], r->imacros[static_cast<size_t>(k)]);
+            if (!known) {
+                free(v);
+                return false; /* a file the prefix does not have: not ours */
+            }
+            i++;
+            continue;
+        }
         if (!strcmp(a, "-include") && i + 1 < argc) {
             bool known = false;
 
@@ -684,7 +883,10 @@ bool pch_prefix_open(const char *cwd, int argc, char **wrapped, PchPrefix *out)
 
         if (!strcmp(a, "-include-pch") && i + 1 < argc)
             pch = argv[++i];
-        else if (!strcmp(a, "-c"))
+        else if (!strcmp(a, "-ignore-pch")) {
+            free(argv);
+            return false; /* clang: the PCH is not used */
+        } else if (!strcmp(a, "-c"))
             compile = true;
         else if (!strcmp(a, "-E") || !strcmp(a, "-S") ||
                  !strcmp(a, "-fsyntax-only") || !strncmp(a, "-fcxx-", 6) ||

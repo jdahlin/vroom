@@ -21,6 +21,8 @@
 namespace cplusplus
 {
 
+static bool compile_write(int fd, const owned_buffer &b);
+
 /* the implementation's choices for the target the driver compiles for */
 static implementation_defined_behavior
 compile_behavior(const cplusplus_compile_options *o, const cc::Options *co)
@@ -287,7 +289,18 @@ static int analyse_translation_unit(
                 for (auto argument :
                      common::vspan(d.arguments, d.argument_count))
                     changed.parse(argument);
+                /* an error of the prefix (a header changed under
+                   -fno-validate-pch) is the unit's: its warnings only stay
+                   with the build of the prefix */
+                if (diagnostics.error_count || diagnostics.fatal_count) {
+                    owned_buffer text;
+                    for (const diagnostic_message &m : diagnostics.messages)
+                        diagnostics.render(m, text.get());
+                    compile_write(o->errfd, text);
+                    return 1;
+                }
                 settings = changed;
+                diagnostics.settings_replaced();
                 diagnostics.messages.clear();
                 diagnostics.error_count = diagnostics.warning_count =
                     diagnostics.fatal_count = 0;

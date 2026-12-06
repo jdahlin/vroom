@@ -330,6 +330,12 @@ class diagnostic_consumer
        met (clang's -Wunused-macros, decided at the #define) */
     diagnostic_message &issue_as(diagnostic_id id, source_location location,
                                  diagnostic_severity severity);
+    /* the options it was made with were replaced (a PCH's use: the unit's
+       warnings): the severities found so far are stale */
+    void settings_replaced()
+    {
+        mappings_version++;
+    }
     void push_mappings();
     bool pop_mappings();
     /* the messages from the first count on taken back, as if never

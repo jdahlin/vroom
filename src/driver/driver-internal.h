@@ -92,7 +92,8 @@ struct Job {
         *pch_cwd; /* pch_cwd: the job's directory (NULL: the process's) */
     std::array<char, 8192>
         pch_header; /* #include lines of the PCH's header and its parents */
-    int pch_build, pch_no_validate, pch_ignore, pch_content, include_file_count;
+    int pch_build, pch_emit, pch_no_validate, pch_ignore, pch_content,
+        include_file_count; /* pch_emit: -emit-pch (pch_build: also a header language) */
     const char *
         include_first; /* the first -include: F.pch / F.gch beside it is an implicit PCH */
     std::array<const char *, 16>
@@ -239,6 +240,9 @@ VPRIV int optimization_level(const char *s);
 VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
                     const char *output, int argc, char **argv);
 VPRIV int pch_use(Job *job);
+VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
+                           const char *unit, size_t unit_length, char *out,
+                           size_t cap);
 VPRIV void pch_implicit(Job *job);
 VPRIV bool optimization_option(driver::Job *job, const char *a);
 VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job);

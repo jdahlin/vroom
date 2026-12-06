@@ -167,12 +167,59 @@ bool preprocessor::start(const char *path)
        before the main file's, not executed and dropped.  Without an
        #include it only defines macros: executed now. */
     source_files::entry *command_line_file = nullptr;
-    if (!options.command_line.empty()) {
-        source_files::entry &command_line =
-            files.add_text("<command line>", options.command_line.data(),
-                           options.command_line.size(), false);
-        if (memmem(options.command_line.data(), options.command_line.size(),
-                   "#include", 8))
+    const char *command_text = options.command_line.data();
+    size_t command_length = options.command_line.size();
+    /* -imacros FILE: the driver's `#__include_macros "FILE"` line and a
+       `##` line after it (clang's own form, where the file's tokens end).
+       What -D and -U came before it is executed first, then the file as an
+       #include whose tokens are dropped: only its macros stay */
+    for (const char *line = command_text, *end = command_text + command_length;
+         line < end;) {
+        static constexpr const char *directive = "#__include_macros \"";
+        static constexpr size_t directive_length = 19;
+        const char *eol = static_cast<const char *>(
+            memchr(line, '\n', static_cast<size_t>(end - line)));
+        const char *next = end;
+        if (eol)
+            next = eol + 1;
+        if (static_cast<size_t>(end - line) <= directive_length ||
+            memcmp(line, directive, directive_length)) {
+            line = next;
+            continue;
+        }
+        if (line > command_text) {
+            source_files::entry &before =
+                files.add_text("<command line>", command_text,
+                               static_cast<size_t>(line - command_text), false);
+            execute_definitions(before);
+        }
+        std::array<char, 4200> include;
+        int quoted = static_cast<int>(
+            (next - line) - static_cast<ptrdiff_t>(
+                                directive_length)); /* (up to the new-line) */
+        int length = snprintf(include.data(), include.size(), "#include %.*s\n",
+                              quoted, line + directive_length - 1);
+        source_files::entry &imacros =
+            files.add_text("<command line>", include.data(),
+                           static_cast<size_t>(length), false);
+        execute_definitions(imacros);
+        if (next < end && !strncmp(next, "##", 2) && next + 2 <= end) {
+            const char *after = static_cast<const char *>(
+                memchr(next, '\n', static_cast<size_t>(end - next)));
+            next = end;
+            if (after)
+                next = after + 1;
+        }
+        command_text = next;
+        line = next;
+    }
+    command_length =
+        static_cast<size_t>(options.command_line.data() +
+                            options.command_line.size() - command_text);
+    if (command_length) {
+        source_files::entry &command_line = files.add_text(
+            "<command line>", command_text, command_length, false);
+        if (memmem(command_text, command_length, "#include", 8))
             command_line_file = &command_line;
         else
             execute_definitions(command_line);
