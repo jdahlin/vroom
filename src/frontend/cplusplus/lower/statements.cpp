@@ -386,6 +386,11 @@ bool c_lowering::static_lvalue(uint32_t n) const
         return address_constant(x.a) && constant_offset(x.b);
     case semantic_node::Kind::indirection:
         return address_constant(x.a);
+    /* [expr.cond]/4: a glvalue conditional whose condition is a constant
+       designates one operand, known statically when both are */
+    case semantic_node::Kind::conditional:
+        return node(x.a).evaluation == constness::constant &&
+               static_lvalue(x.b) && static_lvalue(x.c);
     default:
         return false;
     }

@@ -101,6 +101,8 @@ constexpr const char read_volatile_object[] =
 constexpr const char assumption_false[] = "assumption evaluated to false";
 constexpr const char variable_initializer[] =
     "initializer of variable is not a constant expression";
+constexpr const char unknown_initializer[] =
+    "initializer of variable is unknown";
 constexpr const char read_non_const_variable[] =
     "read of non-const variable is not allowed in a constant "
     "expression";
@@ -2125,8 +2127,19 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
            duration or a local one read outside its function's
            evaluation) is usable in constant expressions: it designates
            the glvalue its initializer bound it to ([expr.type]/1) */
-        if (x.a && e.kind == entity::Kind::variable && e.constexpr_ &&
-            e.definition &&
+        /* (C++11 on, [expr.const]/3: a reference of static storage
+           duration is potentially-constant whether constexpr or not, and
+           usable when its initializer is a constant expression) */
+        /* (a member of a class template's specialization is left out: its
+           initializer is instantiated later) */
+        bool static_reference =
+            !e.automatic && !e.constexpr_ &&
+            tokens.files.behavior.has(
+                language_feature::generalized_constant_expressions) &&
+            !(entity_table[e.enclosing].kind == entity::Kind::class_type &&
+              entity_table[e.enclosing].instantiation);
+        if (x.a && e.kind == entity::Kind::variable &&
+            (e.constexpr_ || static_reference) && e.definition &&
             (tk == type::Kind::lvalue_reference ||
              tk == type::Kind::rvalue_reference)) {
             uint32_t reference = no_frame_object;
@@ -2147,8 +2160,26 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                 c = evaluate_initialization(state, e.type, e.definition, false,
                                             reference);
                 state.reading = outer_reading;
+                /* [expr.const]/2: one whose initializer is not a constant
+                   expression is not constant-initialized, so not usable
+                   (a constexpr one's declaration was ill-formed) */
+                if (c == constness::not_constant && !e.constexpr_) {
+                    if (evaluation_trace.not_constant_certain && !state.potential)
+                        return CONST_NOT_CONSTANT_NOTE(
+                            rule_note::variable_initializer);
+                    return CONST_NOT_CONSTANT;
+                }
                 if (c != constness::constant)
                     return CONST_UNKNOWN;
+                /* [expr.const]/4: a temporary it extends is usable only when
+                   of const-qualified type, which the evaluator's objects do
+                   not keep: not followed */
+                if (!e.constexpr_)
+                    for (size_t i = reference + 1; i < state.objects.size();
+                         i++)
+                        if (!state.objects[i].entity &&
+                            !state.objects[i].literal)
+                            return CONST_UNKNOWN;
                 pin_objects(state);
             }
             const constant_evaluation::object &r = state.objects[reference];
@@ -2158,6 +2189,19 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             if (opaque_element_place(state, node, r.value, object))
                 return constness::constant;
             return pointed_place(state, r.value, object);
+        }
+        /* [expr.const]/5.12 (before P2280R4): a reference with no preceding
+           initialization (extern, defined later) is not usable (a
+           specialization's may be instantiated later: not known) */
+        if (x.a && e.kind == entity::Kind::variable && static_reference &&
+            !e.defined && !e.instantiation &&
+            !tokens.files.behavior.has(
+                language_feature::unknown_references_in_constant_expressions) &&
+            (tk == type::Kind::lvalue_reference ||
+             tk == type::Kind::rvalue_reference)) {
+            if (state.potential)
+                return CONST_NOT_CONSTANT;
+            return CONST_NOT_CONSTANT_NOTE(rule_note::unknown_initializer);
         }
         if (x.a && e.kind == entity::Kind::variable &&
             (!e.automatic || e.constexpr_) &&
