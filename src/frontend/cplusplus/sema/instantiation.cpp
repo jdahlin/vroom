@@ -1953,11 +1953,25 @@ bool semantic_analysis::deleting_destructor_needs(entity_index c)
 bool semantic_analysis::emitted_functions_needed()
 {
     bool marked = false;
-    for (entity_index f{1}; f.index() < entity_table.size(); f++) {
+    /* OPTIMIZATION: the functions and variables made since the last call
+       join the candidates; a function marked needed leaves them (each
+       round of instantiate_pending walked every entity) */
+    for (uint32_t i = emitted_scanned; i < entity_table.size(); i++) {
+        entity::Kind k = entity_table[entity_index{i}].kind;
+        if (k == entity::Kind::function || k == entity::Kind::variable)
+            emitted_candidates.append(entity_index{i});
+    }
+    if (emitted_scanned < entity_table.size())
+        emitted_scanned = static_cast<uint32_t>(entity_table.size());
+    size_t kept = 0;
+    for (size_t c = 0; c < emitted_candidates.size(); c++) {
+        entity_index f = emitted_candidates[c];
         /* (the walk waits on memory: entities are large) */
-        if (f.index() + 16 < entity_table.size())
-            port::prefetch(&entity_table[f + 16]);
+        if (c + 16 < emitted_candidates.size())
+            port::prefetch(&entity_table[emitted_candidates[c + 16]]);
         entity &x = entity_table[f];
+        if (x.kind != entity::Kind::function || !x.member_definition_needed)
+            emitted_candidates[kept++] = f;
         if (x.kind == entity::Kind::variable && x.defined &&
             !x.nonstatic_member && !x.automatic && x.enclosing &&
             entity_table[x.enclosing].kind == entity::Kind::class_type) {
@@ -1979,6 +1993,7 @@ bool semantic_analysis::emitted_functions_needed()
         x.member_definition_needed = true;
         marked = true;
     }
+    emitted_candidates.resize(kept);
     return marked;
 }
 

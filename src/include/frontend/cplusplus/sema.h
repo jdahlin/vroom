@@ -8958,6 +8958,10 @@ class semantic_analysis
         uint32_t first_parameter = 0, parameter_count = 0;
     };
     owned_array<parameter_meaning> postponed_parameters;
+    /* emitted_functions_needed's functions and variables not yet needed,
+       and the entities it has looked at */
+    owned_array<entity_index> emitted_candidates;
+    uint32_t emitted_scanned = 1;
     owned_array<postponed_body> postponed_bodies;
     /* postponed_bodies by the entity a use finds them by
        (postponed_body_key): analyse_postponed_body's candidates for a
