@@ -58,8 +58,7 @@ static inline uint32_t symsec(obj::ElfObj *o, obj::ElfSym *y)
 }
 static inline int insec(obj::ElfSym *y)
 {
-    return (y->flags & (obj::ESYM_DEFINED | obj::ESYM_ABS)) ==
-           obj::ESYM_DEFINED;
+    return (y->flags & (obj::EsymDefined | obj::EsymAbs)) == obj::EsymDefined;
 }
 static inline void put(uint8_t *p, uint64_t v, int n)
 {

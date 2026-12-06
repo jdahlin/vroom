@@ -60,18 +60,17 @@
 namespace cplusplus
 {
 
-bool parser::at_gnu_attribute(unsigned ahead)
+bool Parser::at_gnu_attribute(unsigned ahead)
 {
     /* [ext:microsoft_declspec] clang takes __declspec where an
        attribute-specifier goes */
-    extension_keyword k = extension_keyword_of(peek(ahead));
-    return k == extension_keyword::attribute ||
-           k == extension_keyword::declspec;
+    ExtensionKeyword k = extension_keyword_of(peek(ahead));
+    return k == ExtensionKeyword::attribute || k == ExtensionKeyword::Declspec;
 }
 
-node_index parser::gnu_attribute_specifier()
+node_index Parser::gnu_attribute_specifier()
 {
-    if (at(extension_keyword::declspec))
+    if (at(ExtensionKeyword::Declspec))
         return microsoft_declspec();
     size_t mark = begin_node();
     token_index first = position;
@@ -118,7 +117,7 @@ node_index parser::gnu_attribute_specifier()
  *
  * An identifier alone is its token in the list; with arguments it is a node.
  */
-node_index parser::gnu_attribute()
+node_index Parser::gnu_attribute()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -127,7 +126,7 @@ node_index parser::gnu_attribute()
     if (!at(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return 0;
     add_token();
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     bool more =
         !availability && !at(preprocessing_op_or_punc::RIGHT_PARENTHESIS);
     if (availability) {
@@ -178,7 +177,7 @@ node_index parser::gnu_attribute()
  * statements' (fallthrough, musttail) do not make a specifier one: the
  * standard syntax's rules have them.
  */
-bool parser::at_gnu_scoped_attributes()
+bool Parser::at_gnu_scoped_attributes()
 {
     if (!at(preprocessing_op_or_punc::LEFT_BRACKET) ||
         !at(preprocessing_op_or_punc::LEFT_BRACKET, 1))
@@ -210,7 +209,7 @@ bool parser::at_gnu_scoped_attributes()
     return false;
 }
 
-node_index parser::gnu_scoped_attribute_specifier()
+node_index Parser::gnu_scoped_attribute_specifier()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -228,7 +227,7 @@ node_index parser::gnu_scoped_attribute_specifier()
         finish_node(syntax_kind::attribute_using_prefix, prefix_mark,
                     prefix_first);
     }
-    attribute_facts facts;
+    AttributeFacts facts;
     for (;;) {
         if (at_attribute_identifier()) {
             bool scoped = at(preprocessing_op_or_punc::COLON_COLON, 1);
@@ -280,7 +279,7 @@ node_index parser::gnu_scoped_attribute_specifier()
  * whose first token is the keyword __declspec (extension_keyword::declspec),
  * so the analysis of the attributes (gnu_attribute_rules) is shared.
  */
-node_index parser::microsoft_declspec()
+node_index Parser::microsoft_declspec()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -297,7 +296,7 @@ node_index parser::microsoft_declspec()
         add_token();
         if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
             add_token();
-            flag_set greater(greater_is_operator, true);
+            FlagSet greater(greater_is_operator, true);
             if (!at(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
                 expression_list();
                 if (failed())
@@ -316,7 +315,7 @@ node_index parser::microsoft_declspec()
 
 /* attribute-specifier ... in the places only GCC's syntax has: 0 when
    there is none */
-node_index parser::gnu_attributes_opt()
+node_index Parser::gnu_attributes_opt()
 {
     node_index last = 0;
     while (at_gnu_attribute()) {
@@ -328,9 +327,9 @@ node_index parser::gnu_attributes_opt()
 }
 
 /* whether the token ahead is the attribute-namespace gnu or __gnu__ */
-bool parser::is_gnu_namespace(unsigned ahead)
+bool Parser::is_gnu_namespace(unsigned ahead)
 {
-    owned_buffer spelling;
+    OwnedBuffer spelling;
     size_t n = tokens.spelling(position + ahead, spelling.get());
     return (n == 3 && !memcmp(spelling.data(), "gnu", 3)) ||
            (n == 7 && !memcmp(spelling.data(), "__gnu__", 7));
@@ -341,11 +340,11 @@ bool parser::is_gnu_namespace(unsigned ahead)
    clang's always_inline, noinline, exclude_from_explicit_instantiation and
    require_constant_initialization by clang:: too (the third is how a newer
    libc++ spells it, the last LLVM's LLVM_REQUIRE_CONSTANT_INITIALIZATION) */
-bool parser::has_gnu_meaning(unsigned scope, unsigned name)
+bool Parser::has_gnu_meaning(unsigned scope, unsigned name)
 {
     if (is_gnu_namespace(scope))
         return true;
-    owned_buffer space, spelling;
+    OwnedBuffer space, spelling;
     size_t n = tokens.spelling(position + scope, space.get());
     if (n != 5 || memcmp(space.data(), "clang", 5))
         return false;
@@ -360,30 +359,30 @@ bool parser::has_gnu_meaning(unsigned scope, unsigned name)
 }
 
 /* whether analysis has a rule for the attribute named by the token ahead */
-bool parser::gnu_attribute_known(unsigned ahead)
+bool Parser::gnu_attribute_known(unsigned ahead)
 {
-    owned_buffer spelling;
+    OwnedBuffer spelling;
     size_t n = tokens.spelling(position + ahead, spelling.get());
     return gnu_attribute_has_rule(spelling.data(), n);
 }
 
 /* ... and it is not one the standard syntax's rules take already */
-bool parser::gnu_attribute_has_effect(unsigned ahead)
+bool Parser::gnu_attribute_has_effect(unsigned ahead)
 {
-    owned_buffer spelling;
+    OwnedBuffer spelling;
     size_t n = tokens.spelling(position + ahead, spelling.get());
     return gnu_attribute_rule_has_effect(spelling.data(), n);
 }
 
 /* [ext:clang_availability] the attribute at the token is clang's
    availability (or __availability__) */
-bool parser::at_availability()
+bool Parser::at_availability()
 {
-    if (!tokens.files.behavior.has(extension::clang_availability))
+    if (!tokens.files.behavior.has(Extension::clang_availability))
         return false;
     /* (by identifier number: availability or __availability__, the rule
        lookup's two spellings of it) */
-    if (peek().kind != token_kind::identifier)
+    if (peek().kind != TokenKind::Identifier)
         return false;
     uint32_t id = tokens.identifier(position);
     return id == tokens.pp.identifier("availability", 12) + 1 ||
@@ -413,7 +412,7 @@ bool parser::at_availability()
  *         identifier = pp-number
  *         identifier = string-literal
  */
-node_index parser::clang_availability_arguments()
+node_index Parser::clang_availability_arguments()
 {
     if (!at_identifier())
         return expected("a platform name", "ext.clang");
@@ -424,8 +423,8 @@ node_index parser::clang_availability_arguments()
         add_token();
         if (!accept(preprocessing_op_or_punc::EQUAL))
             continue;
-        if (peek().preprocessing_kind != preprocessing_token_kind::pp_number &&
-            peek().literal != literal_kind::string_literal)
+        if (peek().preprocessing_kind != PreprocessingTokenKind::PpNumber &&
+            peek().literal != LiteralKind::string_literal)
             return expected("a version or a string-literal", "ext.clang");
         add_token();
     }

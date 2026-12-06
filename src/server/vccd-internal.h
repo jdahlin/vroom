@@ -101,11 +101,11 @@ struct Worker {
 #endif
 
 enum {
-    VCCD_PROBE_NONE,
-    VCCD_PROBE_CC,
-    VCCD_PROBE_AS,
-    VCCD_PROBE_SOURCE,
-    VCCD_PROBE_LINK
+    VccdProbeNone,
+    VccdProbeCc,
+    VccdProbeAs,
+    VccdProbeSource,
+    VccdProbeLink
 };
 
 /* shared state */

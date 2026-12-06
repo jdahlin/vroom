@@ -150,11 +150,11 @@ VPRIV void predef_build(driver::Job *job)
 		   the C base is clang's gnu17, so __STDC_VERSION__ is replaced, not appended */
         int t;
         if (job->darwin) {
-            t = pp::PP_DARWIN;
+            t = pp::PpDarwin;
         } else if (job->target_x64) {
-            t = pp::PP_LINUX_X86_64;
+            t = pp::PpLinuxX8664;
         } else {
-            t = pp::PP_LINUX_AARCH64;
+            t = pp::PpLinuxAarch64;
         }
 
         driver::buffer_append_string(
@@ -225,17 +225,17 @@ VPRIV void predef_build(driver::Job *job)
         driver::buffer_append_string(&job->predefines,
                                      "#define __EXCEPTIONS 1\n");
     if (job->darwin) {
-        job->pp_options.target = pp::PP_DARWIN;
+        job->pp_options.target = pp::PpDarwin;
     } else if (job->wasm_bits == 64) {
-        job->pp_options.target = pp::PP_WASM64;
+        job->pp_options.target = pp::PpWasm64;
     } else if (job->wasm_bits) {
-        job->pp_options.target = pp::PP_WASM32;
+        job->pp_options.target = pp::PpWasm32;
     } else if (job->target_win64) {
-        job->pp_options.target = pp::PP_WIN64;
+        job->pp_options.target = pp::PpWin64;
     } else if (job->target_x64) {
-        job->pp_options.target = pp::PP_LINUX_X86_64;
+        job->pp_options.target = pp::PpLinuxX8664;
     } else {
-        job->pp_options.target = pp::PP_LINUX_AARCH64;
+        job->pp_options.target = pp::PpLinuxAarch64;
     }
     if (job->optimize == 0 && !job->undefine_predefined)
         driver::buffer_append_string(

@@ -10,7 +10,7 @@
 
 #define VIRBUILD_PROMOTE_NO_CONVERSION vir::Op::Nop
 
-struct virbuild_promote_field {
+struct VirbuildPromoteField {
     uint32_t slot;
     int64_t relative_offset;
     uint32_t size;
@@ -34,7 +34,7 @@ static bool virbuild_promote_load_conversion(vir::Type st, vir::Type ty,
         return vir::type_is_vector(st) && vir::type_is_vector(ty);
     }
     /* A narrow load, or an i32 field read into i64, extends its stored bits. */
-    if (w < 2 || (fl & vir::VIR_INSN_FLAG_MS) ||
+    if (w < 2 || (fl & vir::VirInsnFlagMs) ||
         (w == 2 && st == vir::Type::I32 && ty == vir::Type::I64)) {
         *op = vir::Op::Ext;
         return st == vir::Type::I32 &&
@@ -56,27 +56,27 @@ static bool virbuild_promote_load_conversion(vir::Type st, vir::Type ty,
     return true;
 }
 
-static int64_t virbuild_promote_relative_offset(const virbuild_preir_insn *a)
+static int64_t virbuild_promote_relative_offset(const VirbuildPreirInsn *a)
 {
     return static_cast<int64_t>(static_cast<uint64_t>(a->insn.b) |
                                 static_cast<uint64_t>(a->insn.c) << 32);
 }
 
-static void virbuild_promote_escape_mark(virbuild_context *V, uint8_t *bad,
+static void virbuild_promote_escape_mark(VirbuildContext *V, uint8_t *bad,
                                          uint32_t v)
 {
-    const virbuild_preir_insn *q = &V->insns[virbuild_value_resolve(V, v)];
+    const VirbuildPreirInsn *q = &V->insns[virbuild_value_resolve(V, v)];
 
     if (q->insn.op == vir::Op::Slotaddr && q->block == VIRBUILD_BLOCK_NONE)
         bad[q->insn.a] = 1;
 }
 
 /* var's value on entry to b (b's own definitions come later in it) */
-static uint32_t virbuild_promote_variable_entry(codegen_context *e,
-                                                uint32_t var, uint32_t b,
-                                                vir::Type ty, bool defs)
+static uint32_t virbuild_promote_variable_entry(CodegenContext *e, uint32_t var,
+                                                uint32_t b, vir::Type ty,
+                                                bool defs)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint32_t *d, p;
 
     if (!defs)
@@ -97,7 +97,7 @@ static uint32_t virbuild_promote_variable_entry(codegen_context *e,
 
 /* a vector has no constant: a splat of 0 at the start of the entry block, which dominates
    every use */
-static uint32_t virbuild_promote_zero_vector(codegen_context *e, vir::Type ty)
+static uint32_t virbuild_promote_zero_vector(CodegenContext *e, vir::Type ty)
 {
     uint32_t entry = e->vir_builder->block_order[0];
     uint32_t prev = 0;
@@ -127,7 +127,7 @@ static uint32_t virbuild_promote_zero_vector(codegen_context *e, vir::Type ty)
     return virbuild_preir_insn_insert(e, entry, &prev, cast);
 }
 
-static uint32_t virbuild_promote_zero_constant(codegen_context *e, vir::Type ty)
+static uint32_t virbuild_promote_zero_constant(CodegenContext *e, vir::Type ty)
 {
     if (vir::type_is_vector(ty))
         return virbuild_promote_zero_vector(e, ty);
@@ -139,7 +139,7 @@ static uint32_t virbuild_promote_zero_constant(codegen_context *e, vir::Type ty)
 }
 
 /* memset q, of a constant length with 0: the bytes (len) it zeroes */
-static bool virbuild_promote_memset_zero_length(virbuild_context *V, uint32_t q,
+static bool virbuild_promote_memset_zero_length(VirbuildContext *V, uint32_t q,
                                                 int64_t *len)
 {
     int64_t z;
@@ -153,14 +153,14 @@ static bool virbuild_promote_memset_zero_length(virbuild_context *V, uint32_t q,
            *len > 0;
 }
 
-struct virbuild_promote_memset {
+struct VirbuildPromoteMemset {
     uint32_t insn, slot;
     int64_t relative_offset, length;
 }; /* a memset of a slot with 0 */
 
 static bool
-virbuild_promote_memset_covers(const struct virbuild_promote_memset *m,
-                               const virbuild_promote_field *f)
+virbuild_promote_memset_covers(const struct VirbuildPromoteMemset *m,
+                               const VirbuildPromoteField *f)
 {
     return f->slot == m->slot && m->relative_offset <= f->relative_offset &&
            f->relative_offset + static_cast<int64_t>(f->size) <=
@@ -168,9 +168,9 @@ virbuild_promote_memset_covers(const struct virbuild_promote_memset *m,
 }
 
 /* a store the promotion made dead (a memset of a promoted slot too) */
-VPRIV bool virbuild_promote_store_is_dead(const virbuild_context *V, uint32_t q)
+VPRIV bool virbuild_promote_store_is_dead(const VirbuildContext *V, uint32_t q)
 {
-    const virbuild_preir_insn *x = &V->insns[q];
+    const VirbuildPreirInsn *x = &V->insns[q];
 
     return (x->insn.op == vir::Op::Store || x->insn.op == vir::Op::Memset) &&
            x->slot_plus_one && V->slots[x->slot_plus_one - 1].is_promoted;
@@ -182,12 +182,12 @@ namespace
 /* a mixed field's carrier: i64 when an access is 8 bytes, else i32; one
    holding a pointer or a float, or overlapping another field, is not
    promoted */
-void virbuild_promote_mixed_settle(virbuild_promote_field *fd, uint32_t nf,
+void virbuild_promote_mixed_settle(VirbuildPromoteField *fd, uint32_t nf,
                                    const uint32_t *sf, const uint32_t *fnx,
                                    uint8_t *bad)
 {
     for (uint32_t k = 0; k < nf; k++) {
-        virbuild_promote_field *f = &fd[k];
+        VirbuildPromoteField *f = &fd[k];
 
         if (!f->mixed || bad[f->slot])
             continue;
@@ -201,7 +201,7 @@ void virbuild_promote_mixed_settle(virbuild_promote_field *fd, uint32_t nf,
         else
             f->type = vir::Type::I32;
         for (uint32_t j = sf[f->slot] - 1; j != UINT32_MAX; j = fnx[j] - 1) {
-            const virbuild_promote_field *g = &fd[j];
+            const VirbuildPromoteField *g = &fd[j];
 
             if (j != k &&
                 g->relative_offset <
@@ -215,7 +215,7 @@ void virbuild_promote_mixed_settle(virbuild_promote_field *fd, uint32_t nf,
 
 /* the value a load of a mixed i64 field narrower than 8 bytes converts:
    the field truncated to i32 */
-vir::Type virbuild_promote_load_carrier(const virbuild_promote_field *f,
+vir::Type virbuild_promote_load_carrier(const VirbuildPromoteField *f,
                                         const vir::Insn *insn)
 {
     if (f->mixed && f->type == vir::Type::I64 &&
@@ -225,7 +225,7 @@ vir::Type virbuild_promote_load_carrier(const virbuild_promote_field *f,
 }
 
 /* p into i's block's list after i */
-void virbuild_promote_insert_after(virbuild_context *V, uint32_t i, uint32_t p)
+void virbuild_promote_insert_after(VirbuildContext *V, uint32_t i, uint32_t p)
 {
     uint32_t b = V->insns[i].block;
 
@@ -240,10 +240,10 @@ void virbuild_promote_insert_after(virbuild_context *V, uint32_t i, uint32_t p)
 /* a slot whose address does not escape, read and written only as fields (offset, size) that
  * do not overlap, becomes one variable per field: its loads read the value the field holds
  * (Braun, as the walker's locals), its stores go */
-VPRIV bool virbuild_slots_promote(codegen_context *e)
+VPRIV bool virbuild_slots_promote(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
-    virbuild_promote_field *fd = nullptr;
+    VirbuildContext *V = e->vir_builder;
+    VirbuildPromoteField *fd = nullptr;
     uint32_t nf = 0, cf = 0, *fof, *cur, *cst, np0 = V->insn_count, var0;
     uint32_t *merge = nullptr;
     uint32_t *sf,
@@ -253,7 +253,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     uint32_t *pad_work;
     bool done = false;
     int64_t rel;
-    virbuild_promote_memset *ms = nullptr; /* the memsets of slots with 0 */
+    VirbuildPromoteMemset *ms = nullptr; /* the memsets of slots with 0 */
     uint32_t nms = 0, cms = 0;
 
     if (!V->slot_count)
@@ -273,7 +273,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     /* a slot escapes when its address is anything but the address of a load or store (the
 	 * walker's exposed flag is set by any address taken, *(T *)&x too) */
     for (uint32_t i = 0; i < np0; i++) {
-        const virbuild_preir_insn *q = &V->insns[i];
+        const VirbuildPreirInsn *q = &V->insns[i];
         const vir::OpcodeInfo *oi = &vir::opcode_info(q->insn.op);
 
         if (q->block == VIRBUILD_BLOCK_NONE ||
@@ -328,7 +328,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
             }
         }
         for (uint32_t i = 0; i < np0; i++) {
-            const virbuild_preir_insn *q = &V->insns[i];
+            const VirbuildPreirInsn *q = &V->insns[i];
             uint32_t a;
 
             if (q->insn.op != vir::Op::Load ||
@@ -342,7 +342,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     }
     /* the fields, and what rules a slot out */
     for (uint32_t i = 0; i < np0; i++) {
-        virbuild_preir_insn *q = &V->insns[i];
+        VirbuildPreirInsn *q = &V->insns[i];
         uint32_t s, size, k, a;
         vir::Type ty;
         int64_t len;
@@ -371,12 +371,12 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
             }
             VIRBUILD_ARRAY_GROW(ms, nms, cms, 1);
             ms[nms] = VCC_LITERAL(
-                struct virbuild_promote_memset, i, s,
+                struct VirbuildPromoteMemset, i, s,
                 virbuild_promote_relative_offset(&V->insns[a]), len);
             fof[i] = UINT32_MAX - nms++; /* (a memset: its index in ms) */
             continue;
         }
-        if (q->insn.flags & vir::VIR_INSN_FLAG_VOL) {
+        if (q->insn.flags & vir::VirInsnFlagVol) {
             bad[s] = 1;
             continue;
         }
@@ -394,7 +394,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
             ty = vir::Type::I32;
         for (k = sf[s] - 1; k != UINT32_MAX;
              k = fnx[k] - 1) { /* (the slot's own fields only) */
-            virbuild_promote_field *f = &fd[k];
+            VirbuildPromoteField *f = &fd[k];
 
             if (f->relative_offset == rel && f->size == size)
                 break;
@@ -419,7 +419,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
             VIRBUILD_ARRAY_GROW(fnx, nf, cfnx, 1);
             fnx[nf] = sf[s];
             sf[s] = nf + 1;
-            fd[nf++] = VCC_LITERAL(virbuild_promote_field, s, rel, size,
+            fd[nf++] = VCC_LITERAL(VirbuildPromoteField, s, rel, size,
                                    vir::Type::Void, false);
         }
         /* a vector field takes the type first stored; others are bitcast to and from it */
@@ -451,7 +451,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     /* a memset covers each field of its slot whole or not at all */
     for (const auto &entry : common::vspan(ms, nms))
         for (uint32_t k = sf[entry.slot] - 1; k != UINT32_MAX; k = fnx[k] - 1) {
-            const virbuild_promote_field *f = &fd[k];
+            const VirbuildPromoteField *f = &fd[k];
             int64_t lo = entry.relative_offset,
                     hi = entry.relative_offset + entry.length;
 
@@ -464,12 +464,12 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
     virbuild_promote_mixed_settle(fd, nf, sf, fnx, bad);
     /* every load must take the field's stored type with one conversion at most */
     for (uint32_t i = 0; i < V->insn_count; i++) {
-        virbuild_preir_insn *q = &V->insns[i];
+        VirbuildPreirInsn *q = &V->insns[i];
         vir::Op op;
 
         if (!fof[i] || q->insn.op != vir::Op::Load || bad[q->slot_plus_one - 1])
             continue;
-        virbuild_promote_field *f = &fd[fof[i] - 1];
+        VirbuildPromoteField *f = &fd[fof[i] - 1];
 
         if (f->size >= 16) {
             /* only a memset writes it: zero, of the type the load reads */
@@ -487,7 +487,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
         if (f->type ==
             vir::Type::Void) /* never stored: as the first load reads it */
             f->type = VIR_INSN_FLAG_WIDTH_LOG2(q->insn.flags) < 2 ||
-                              (q->insn.flags & vir::VIR_INSN_FLAG_MS)
+                              (q->insn.flags & vir::VirInsnFlagMs)
                           ? vir::Type::I32
                           : q->insn.type;
         if (!virbuild_promote_load_conversion(
@@ -557,7 +557,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
             bad[V->insns[i].slot_plus_one - 1] ||
             virbuild_value_resolve(V, i) != i)
             continue;
-        const virbuild_promote_field *f = &fd[fof[i] - 1];
+        const VirbuildPromoteField *f = &fd[fof[i] - 1];
         uint32_t bytes = virbuild_access_bytes(V, &V->insns[i].insn);
         if (!f->mixed || bytes >= f->size)
             continue;
@@ -640,7 +640,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
 
         for (uint32_t q = V->blocks[b].first_insn, prev = 0; q;
              prev = q, q = V->insns[q].next) {
-            virbuild_preir_insn *x = &V->insns[q];
+            VirbuildPreirInsn *x = &V->insns[q];
             uint32_t k, var, v;
             vir::Op op;
 
@@ -648,7 +648,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
                 virbuild_value_resolve(V, q) != q)
                 continue;
             if (x->insn.op == vir::Op::Memset) {
-                const struct virbuild_promote_memset *m =
+                const struct VirbuildPromoteMemset *m =
                     &ms[UINT32_MAX - fof[q]];
 
                 for (k = sf[m->slot] - 1; k != UINT32_MAX; k = fnx[k] - 1)
@@ -707,7 +707,7 @@ VPRIV bool virbuild_slots_promote(codegen_context *e)
                 x->insn.op = op;
                 if (op == vir::Op::Ext) {
                     x->insn.flags = static_cast<uint16_t>(
-                        (x->insn.flags & (3 | vir::VIR_INSN_FLAG_MS)));
+                        (x->insn.flags & (3 | vir::VirInsnFlagMs)));
                 } else {
                     x->insn.flags = 0;
                 }

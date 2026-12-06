@@ -15,7 +15,7 @@
  * address and type).  Constants are numbered first: the walker makes one per use.  What
  * nothing uses any more goes at the end. */
 
-struct virbuild_value_entry {
+struct VirbuildValueEntry {
     vir::Op opcode;
     vir::Type type;
     uint32_t flags, a, b, c, generation, value;
@@ -23,7 +23,7 @@ struct virbuild_value_entry {
         far_load; /* virbuild_far_load_find's key for the bytes at an address */
 }; /* (key) -> value */
 
-struct virbuild_simplify_state {
+struct VirbuildSimplifyState {
     uint32_t *
         stack; /* shared by passes over loops, dominators and dead instructions */
     uint32_t *use_counts,
@@ -31,13 +31,13 @@ struct virbuild_simplify_state {
     uint32_t *value_table; /* pure instructions and loads of the dominators, by
                               content: an entry's index + 1 (0: empty) */
     uint32_t value_table_mask;
-    virbuild_value_entry *value_entries; /* the entries, in the order they were
+    VirbuildValueEntry *value_entries; /* the entries, in the order they were
                                             added (removed last first) */
     uint32_t value_entry_count,
         value_pending_slot; /* a missed lookup's slot, until it is added */
 
     /* adds t, the entry the last lookup missed with, logged to be undone */
-    void value_add(const virbuild_value_entry *t)
+    void value_add(const VirbuildValueEntry *t)
     {
         if (t != &value_entries[value_entry_count])
             VBUG("value_add: not the entry of the last miss");
@@ -70,7 +70,7 @@ struct virbuild_simplify_state {
         *loop_is_merged; /* ... made of retreating edges to different blocks */
 };
 
-struct virbuild_address {
+struct VirbuildAddress {
     uint32_t base;
     bool slot;
     int64_t off;
@@ -82,42 +82,39 @@ inline constexpr auto VIRBUILD_FAR_LOAD_WRITERS_MAX =
     32; /* writers looked at per load */
 
 /* rules.c */
-VPRIV void virbuild_use_count_increment(virbuild_context *V,
-                                        virbuild_simplify_state *S, uint32_t v);
-VPRIV void virbuild_use_count_decrement(virbuild_context *V,
-                                        virbuild_simplify_state *S, uint32_t v);
-VPRIV bool virbuild_value_integer_constant(const virbuild_context *V,
-                                           uint32_t v, int64_t *k);
-VPRIV uint32_t virbuild_simplify_undefined_value(codegen_context *e,
-                                                 virbuild_simplify_state *S,
+VPRIV void virbuild_use_count_increment(VirbuildContext *V,
+                                        VirbuildSimplifyState *S, uint32_t v);
+VPRIV void virbuild_use_count_decrement(VirbuildContext *V,
+                                        VirbuildSimplifyState *S, uint32_t v);
+VPRIV bool virbuild_value_integer_constant(const VirbuildContext *V, uint32_t v,
+                                           int64_t *k);
+VPRIV uint32_t virbuild_simplify_undefined_value(CodegenContext *e,
+                                                 VirbuildSimplifyState *S,
                                                  vir::Type ty);
-VPRIV bool virbuild_insn_simplify(codegen_context *e,
-                                  virbuild_simplify_state *S, uint32_t q,
-                                  uint32_t *r);
+VPRIV bool virbuild_insn_simplify(CodegenContext *e, VirbuildSimplifyState *S,
+                                  uint32_t q, uint32_t *r);
 VPRIV bool virbuild_opcode_is_commutative(vir::Op op);
 
 /* value-numbering.c */
-VPRIV virbuild_value_entry *
-virbuild_value_table_lookup(virbuild_simplify_state *S,
-                            const virbuild_value_entry *x);
-VPRIV void virbuild_block_values_number(codegen_context *e,
-                                        virbuild_simplify_state *S_,
-                                        uint32_t b);
+VPRIV VirbuildValueEntry *
+virbuild_value_table_lookup(VirbuildSimplifyState *S,
+                            const VirbuildValueEntry *x);
+VPRIV void virbuild_block_values_number(CodegenContext *e,
+                                        VirbuildSimplifyState *S_, uint32_t b);
 
 /* load-forwarding.c */
-VPRIV void virbuild_address_decompose(virbuild_context *V, uint32_t a,
-                                      virbuild_address *A);
-VPRIV void virbuild_far_load_init(codegen_context *e,
-                                  virbuild_simplify_state *S);
-VPRIV virbuild_value_entry *
-virbuild_far_load_find(virbuild_context *V, virbuild_simplify_state *S,
-                       uint32_t q, const virbuild_address *A, bool *ok);
+VPRIV void virbuild_address_decompose(VirbuildContext *V, uint32_t a,
+                                      VirbuildAddress *A);
+VPRIV void virbuild_far_load_init(CodegenContext *e, VirbuildSimplifyState *S);
+VPRIV VirbuildValueEntry *
+virbuild_far_load_find(VirbuildContext *V, VirbuildSimplifyState *S, uint32_t q,
+                       const VirbuildAddress *A, bool *ok);
 
 /* cfg.c */
-VPRIV void virbuild_block_dominators_compute(codegen_context *e,
-                                             virbuild_simplify_state *S);
+VPRIV void virbuild_block_dominators_compute(CodegenContext *e,
+                                             VirbuildSimplifyState *S);
 
 /* simplify.c */
-VPRIV void virbuild_function_simplify(codegen_context *e);
+VPRIV void virbuild_function_simplify(CodegenContext *e);
 
 #endif

@@ -118,33 +118,33 @@ static int parse_reg(as::Context *a, const char *s, size_t n, A64Op *op,
         case 'x':
         case 'w':
             if ((r = parse_regnum(s + 1, n - 1, 30)) >= 0) {
-                op->kind = A64O_REG;
+                op->kind = A64oReg;
                 if (c == 'x') {
-                    op->cls = A64_X;
+                    op->cls = A64X;
                 } else {
-                    op->cls = A64_W;
+                    op->cls = A64W;
                 }
                 op->reg = static_cast<uint8_t>(r);
                 return 1;
             }
             break;
         case 'q':
-            cl = A64_Q;
+            cl = A64Q;
             goto fpr;
         case 'd':
-            cl = A64_D;
+            cl = A64D;
             goto fpr;
         case 's':
-            cl = A64_S;
+            cl = A64S;
             goto fpr;
         case 'h':
-            cl = A64_H;
+            cl = A64H;
             goto fpr;
         case 'b':
-            cl = A64_B;
+            cl = A64B;
         fpr:
             if ((r = parse_regnum(s + 1, n - 1, 31)) >= 0) {
-                op->kind = A64O_REG;
+                op->kind = A64oReg;
                 op->cls = static_cast<uint8_t>(cl);
                 op->reg = static_cast<uint8_t>(r);
                 return 1;
@@ -152,18 +152,18 @@ static int parse_reg(as::Context *a, const char *s, size_t n, A64Op *op,
             break;
         case 'v':
             if ((r = parse_regnum(s + 1, n - 1, 31)) >= 0) {
-                op->kind = A64O_VREG;
-                op->cls = A64_V;
+                op->kind = A64oVreg;
+                op->cls = A64V;
                 op->reg = static_cast<uint8_t>(r);
-                op->arr = A64_ARR_NONE;
+                op->arr = A64ArrNone;
                 return 1;
             }
             break;
         case 'z':
         case 'p':
             if ((r = parse_regnum(s + 1, n - 1, c == 'z' ? 31 : 15)) >= 0) {
-                op->kind = A64O_REG;
-                op->cls = c == 'z' ? A64_Z : A64_P;
+                op->kind = A64oReg;
+                op->cls = c == 'z' ? A64Z : A64P;
                 op->reg = static_cast<uint8_t>(r);
                 return 1;
             }
@@ -180,35 +180,35 @@ static int parse_reg(as::Context *a, const char *s, size_t n, A64Op *op,
 #define K3(x, y, z) ((uint32_t)(x) << 16 | (uint32_t)(y) << 8 | (uint32_t)(z))
             switch (k) {
             case K3('s', 'p', 0):
-                op->kind = A64O_REG;
-                op->cls = A64_X;
+                op->kind = A64oReg;
+                op->cls = A64X;
                 op->reg = 31;
                 op->sp = 1;
                 return 1;
             case K3('w', 's', 'p'):
-                op->kind = A64O_REG;
-                op->cls = A64_W;
+                op->kind = A64oReg;
+                op->cls = A64W;
                 op->reg = 31;
                 op->sp = 1;
                 return 1;
             case K3('x', 'z', 'r'):
-                op->kind = A64O_REG;
-                op->cls = A64_X;
+                op->kind = A64oReg;
+                op->cls = A64X;
                 op->reg = 31;
                 return 1;
             case K3('w', 'z', 'r'):
-                op->kind = A64O_REG;
-                op->cls = A64_W;
+                op->kind = A64oReg;
+                op->cls = A64W;
                 op->reg = 31;
                 return 1;
             case K3('f', 'p', 0):
-                op->kind = A64O_REG;
-                op->cls = A64_X;
+                op->kind = A64oReg;
+                op->cls = A64X;
                 op->reg = 29;
                 return 1;
             case K3('l', 'r', 0):
-                op->kind = A64O_REG;
-                op->cls = A64_X;
+                op->kind = A64oReg;
+                op->cls = A64X;
                 op->reg = 30;
                 return 1;
             }
@@ -230,13 +230,13 @@ static int parse_reg(as::Context *a, const char *s, size_t n, A64Op *op,
         } else {
             ar = arrangement(dot + 1, n - bn - 1);
         }
-        if (ar < A64_ELB || ar > A64_ELQ)
+        if (ar < A64Elb || ar > A64Elq)
             return 0;
-        op->kind = A64O_REG;
+        op->kind = A64oReg;
         if (c == 'z') {
-            op->cls = A64_Z;
+            op->cls = A64Z;
         } else {
-            op->cls = A64_P;
+            op->cls = A64P;
         }
         op->reg = static_cast<uint8_t>(r);
         op->arr = static_cast<uint8_t>(ar);
@@ -250,8 +250,8 @@ static int parse_reg(as::Context *a, const char *s, size_t n, A64Op *op,
     int ar = arrangement(dot + 1, n - bn - 1);
     if (ar < 0)
         return 0;
-    op->kind = A64O_VREG;
-    op->cls = A64_V;
+    op->kind = A64oVreg;
+    op->cls = A64V;
     op->reg = static_cast<uint8_t>(r);
     op->arr = static_cast<uint8_t>(ar);
     return 1;
@@ -307,52 +307,52 @@ static int mod_kind(const char *s, size_t n)
         const char *n;
         int k;
     } t[] = {
-        {.n = "lo12", .k = A64_MOD_LO12},
-        {.n = "pg_hi21", .k = A64_MOD_PG_HI21},
-        {.n = "pg_hi21_nc", .k = A64_MOD_PG_HI21_NC},
-        {.n = "abs_g0", .k = A64_MOD_ABS_G0},
-        {.n = "abs_g0_nc", .k = A64_MOD_ABS_G0_NC},
-        {.n = "abs_g1", .k = A64_MOD_ABS_G1},
-        {.n = "abs_g1_nc", .k = A64_MOD_ABS_G1_NC},
-        {.n = "abs_g2", .k = A64_MOD_ABS_G2},
-        {.n = "abs_g2_nc", .k = A64_MOD_ABS_G2_NC},
-        {.n = "abs_g3", .k = A64_MOD_ABS_G3},
-        {.n = "got", .k = A64_MOD_GOT},
-        {.n = "got_lo12", .k = A64_MOD_GOT_LO12},
-        {.n = "abs_g0_s", .k = A64_MOD_ABS_G0_S},
-        {.n = "abs_g1_s", .k = A64_MOD_ABS_G1_S},
-        {.n = "abs_g2_s", .k = A64_MOD_ABS_G2_S},
-        {.n = "tlsdesc", .k = A64_MOD_TLSDESC},
-        {.n = "tlsdesc_lo12", .k = A64_MOD_TLSDESC_LO12},
-        {.n = "gottprel", .k = A64_MOD_GOTTPREL},
-        {.n = "gottprel_lo12", .k = A64_MOD_GOTTPREL_LO12_NC},
-        {.n = "gottprel_g1", .k = A64_MOD_GOTTPREL_G1},
-        {.n = "gottprel_g0_nc", .k = A64_MOD_GOTTPREL_G0_NC},
-        {.n = "tprel_g2", .k = A64_MOD_TPREL_G2},
-        {.n = "tprel_g1", .k = A64_MOD_TPREL_G1},
-        {.n = "tprel_g1_nc", .k = A64_MOD_TPREL_G1_NC},
-        {.n = "tprel_g0", .k = A64_MOD_TPREL_G0},
-        {.n = "tprel_g0_nc", .k = A64_MOD_TPREL_G0_NC},
-        {.n = "tprel_hi12", .k = A64_MOD_TPREL_HI12},
-        {.n = "tprel_lo12", .k = A64_MOD_TPREL_LO12},
-        {.n = "tprel_lo12_nc", .k = A64_MOD_TPREL_LO12_NC},
-        {.n = "dtprel_g2", .k = A64_MOD_DTPREL_G2},
-        {.n = "dtprel_g1", .k = A64_MOD_DTPREL_G1},
-        {.n = "dtprel_g1_nc", .k = A64_MOD_DTPREL_G1_NC},
-        {.n = "dtprel_g0", .k = A64_MOD_DTPREL_G0},
-        {.n = "dtprel_g0_nc", .k = A64_MOD_DTPREL_G0_NC},
-        {.n = "dtprel_hi12", .k = A64_MOD_DTPREL_HI12},
-        {.n = "dtprel_lo12", .k = A64_MOD_DTPREL_LO12},
-        {.n = "dtprel_lo12_nc", .k = A64_MOD_DTPREL_LO12_NC},
-        {.n = "prel_g3", .k = A64_MOD_PREL_G3},
-        {.n = "prel_g2", .k = A64_MOD_PREL_G2},
-        {.n = "prel_g2_nc", .k = A64_MOD_PREL_G2_NC},
-        {.n = "prel_g1", .k = A64_MOD_PREL_G1},
-        {.n = "prel_g1_nc", .k = A64_MOD_PREL_G1_NC},
-        {.n = "prel_g0", .k = A64_MOD_PREL_G0},
-        {.n = "prel_g0_nc", .k = A64_MOD_PREL_G0_NC},
-        {.n = "vcc_tlvp", .k = A64_MOD_TLVP},
-        {.n = "vcc_tlvp_lo12", .k = A64_MOD_TLVP_LO12},
+        {.n = "lo12", .k = A64ModLo12},
+        {.n = "pg_hi21", .k = A64ModPgHi21},
+        {.n = "pg_hi21_nc", .k = A64ModPgHi21Nc},
+        {.n = "abs_g0", .k = A64ModAbsG0},
+        {.n = "abs_g0_nc", .k = A64ModAbsG0Nc},
+        {.n = "abs_g1", .k = A64ModAbsG1},
+        {.n = "abs_g1_nc", .k = A64ModAbsG1Nc},
+        {.n = "abs_g2", .k = A64ModAbsG2},
+        {.n = "abs_g2_nc", .k = A64ModAbsG2Nc},
+        {.n = "abs_g3", .k = A64ModAbsG3},
+        {.n = "got", .k = A64ModGot},
+        {.n = "got_lo12", .k = A64ModGotLo12},
+        {.n = "abs_g0_s", .k = A64ModAbsG0S},
+        {.n = "abs_g1_s", .k = A64ModAbsG1S},
+        {.n = "abs_g2_s", .k = A64ModAbsG2S},
+        {.n = "tlsdesc", .k = A64ModTlsdesc},
+        {.n = "tlsdesc_lo12", .k = A64ModTlsdescLo12},
+        {.n = "gottprel", .k = A64ModGottprel},
+        {.n = "gottprel_lo12", .k = A64ModGottprelLo12Nc},
+        {.n = "gottprel_g1", .k = A64ModGottprelG1},
+        {.n = "gottprel_g0_nc", .k = A64ModGottprelG0Nc},
+        {.n = "tprel_g2", .k = A64ModTprelG2},
+        {.n = "tprel_g1", .k = A64ModTprelG1},
+        {.n = "tprel_g1_nc", .k = A64ModTprelG1Nc},
+        {.n = "tprel_g0", .k = A64ModTprelG0},
+        {.n = "tprel_g0_nc", .k = A64ModTprelG0Nc},
+        {.n = "tprel_hi12", .k = A64ModTprelHi12},
+        {.n = "tprel_lo12", .k = A64ModTprelLo12},
+        {.n = "tprel_lo12_nc", .k = A64ModTprelLo12Nc},
+        {.n = "dtprel_g2", .k = A64ModDtprelG2},
+        {.n = "dtprel_g1", .k = A64ModDtprelG1},
+        {.n = "dtprel_g1_nc", .k = A64ModDtprelG1Nc},
+        {.n = "dtprel_g0", .k = A64ModDtprelG0},
+        {.n = "dtprel_g0_nc", .k = A64ModDtprelG0Nc},
+        {.n = "dtprel_hi12", .k = A64ModDtprelHi12},
+        {.n = "dtprel_lo12", .k = A64ModDtprelLo12},
+        {.n = "dtprel_lo12_nc", .k = A64ModDtprelLo12Nc},
+        {.n = "prel_g3", .k = A64ModPrelG3},
+        {.n = "prel_g2", .k = A64ModPrelG2},
+        {.n = "prel_g2_nc", .k = A64ModPrelG2Nc},
+        {.n = "prel_g1", .k = A64ModPrelG1},
+        {.n = "prel_g1_nc", .k = A64ModPrelG1Nc},
+        {.n = "prel_g0", .k = A64ModPrelG0},
+        {.n = "prel_g0_nc", .k = A64ModPrelG0Nc},
+        {.n = "vcc_tlvp", .k = A64ModTlvp},
+        {.n = "vcc_tlvp_lo12", .k = A64ModTlvpLo12},
     };
     for (auto entry : t)
         if (as::text_equals_ignore_case(s, n, entry.n))
@@ -364,7 +364,7 @@ static int mod_kind(const char *s, size_t n)
 static int parse_imm(as::Context *a, const char **pp, const char *e, A64Op *op)
 {
     const char *p = as::whitespace_skip(*pp, e);
-    op->kind = A64O_IMM;
+    op->kind = A64oImm;
     if (p < e && *p == '#') {
         op->hash = 1;
         p = as::whitespace_skip(p + 1, e);
@@ -402,7 +402,7 @@ static int parse_imm(as::Context *a, const char **pp, const char *e, A64Op *op)
                 tmp[k] = 0;
                 char *end;
                 op->fimm = strtod(tmp, &end);
-                op->kind = A64O_FIMM;
+                op->kind = A64oFimm;
                 *pp = p + (end - tmp);
                 return 0;
             }
@@ -440,14 +440,14 @@ static int parse_mem(as::Context *a, const char **pp, const char *e, A64Op *op)
         p++;
     A64Op r;
     if (!parse_reg(a, s, static_cast<size_t>(p - s), &r, 0) ||
-        r.kind != A64O_REG || (r.cls != A64_X && !(r.cls == A64_Z && r.arr)))
+        r.kind != A64oReg || (r.cls != A64X && !(r.cls == A64Z && r.arr)))
         return as::error_report(a, "invalid operand for instruction");
     memset(op, 0, sizeof *op);
-    op->kind = A64O_MEM;
+    op->kind = A64oMem;
     op->reg = r.reg;
-    op->mode = A64M_OFF;
-    if (r.cls == A64_Z) {
-        op->cls = A64_Z;
+    op->mode = A64mOff;
+    if (r.cls == A64Z) {
+        op->cls = A64Z;
         op->arr = r.arr;
     } /* SVE [Zn.T{, #imm}] */
     p = as::whitespace_skip(p, e);
@@ -457,12 +457,12 @@ static int parse_mem(as::Context *a, const char **pp, const char *e, A64Op *op)
         while (p < e && as::char_is_identifier(static_cast<unsigned char>(*p)))
             p++;
         if (p > s && parse_reg(a, s, static_cast<size_t>(p - s), &r, 0) &&
-            r.kind == A64O_REG) {
-            op->mode = A64M_REG;
+            r.kind == A64oReg) {
+            op->mode = A64mReg;
             op->index = r.reg;
             op->idxcls = r.cls;
-            op->shift = A64_LSL;
-            if (r.cls == A64_Z)
+            op->shift = A64Lsl;
+            if (r.cls == A64Z)
                 op->idx = r.arr; /* SVE [Xn, Zm.T{, ext}] */
             p = as::whitespace_skip(p, e);
             if (p < e && *p == ',') {
@@ -515,7 +515,7 @@ static int parse_mem(as::Context *a, const char **pp, const char *e, A64Op *op)
         return as::error_report(a, "expected ']'");
     p = as::whitespace_skip(p + 1, e);
     if (p < e && *p == '!') {
-        op->mode = A64M_PRE;
+        op->mode = A64mPre;
         p++;
     }
     *pp = p;
@@ -743,7 +743,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                 return -1;
         } else if (c == '{') {
             p = as::whitespace_skip(p + 1, e);
-            op->kind = A64O_LIST;
+            op->kind = A64oList;
             int first = 1;
             for (;;) {
                 const char *t = p;
@@ -752,16 +752,16 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                     p++;
                 A64Op r;
                 if (!parse_reg(a, t, static_cast<size_t>(p - t), &r, 0) ||
-                    !(r.kind == A64O_VREG ||
-                      (r.kind == A64O_REG && r.cls == A64_Z && r.arr)))
+                    !(r.kind == A64oVreg ||
+                      (r.kind == A64oReg && r.cls == A64Z && r.arr)))
                     return as::error_report(a, "vector register expected");
                 if (first) {
                     op->reg = r.reg;
                     op->arr = r.arr;
-                    if (r.kind == A64O_REG) {
-                        op->cls = A64_Z;
+                    if (r.kind == A64oReg) {
+                        op->cls = A64Z;
                     } else {
-                        op->cls = A64_V;
+                        op->cls = A64V;
                     }
                     op->nregs = 1;
                     first = 0;
@@ -776,7 +776,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                         p++;
                     A64Op r2;
                     if (!parse_reg(a, t, static_cast<size_t>(p - t), &r2, 0) ||
-                        r2.kind != (op->cls == A64_Z ? A64O_REG : A64O_VREG))
+                        r2.kind != (op->cls == A64Z ? A64oReg : A64oVreg))
                         return as::error_report(a, "vector register expected");
                     op->nregs =
                         static_cast<uint8_t>(((r2.reg - op->reg) & 31) + 1);
@@ -804,7 +804,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                 op->hasidx = 1;
             }
         } else if (as::char_class[static_cast<uint8_t>(c)] &
-                   as::AS_CHAR_OPERAND_START) { /* # : ( - + ~ digit */
+                   as::AsCharOperandStart) { /* # : ( - + ~ digit */
             if (parse_imm(a, &p, e, op))
                 return -1;
         } else if (as::char_is_identifier_start(
@@ -826,10 +826,10 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                 if (parse_imm(a, &p, e, op))
                     return -1;
             } else if (op->kind) {
-                if (op->kind == A64O_REG && q < e && *q == '!') {
+                if (op->kind == A64oReg && q < e && *q == '!') {
                     op->wb = 1;
                     p = q + 1;
-                } else if (op->kind == A64O_REG && op->cls == A64_P &&
+                } else if (op->kind == A64oReg && op->cls == A64P &&
                            q + 1 < e && *q == '/' &&
                            ((q[1] | 32) == 'z' || (q[1] | 32) == 'm')) {
                     if ((q[1] | 32) == 'z') {
@@ -838,8 +838,8 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                         op->pq = 2;
                     }
                     p = q + 2;
-                } else if (op->kind == A64O_REG && op->cls == A64_Z &&
-                           op->arr && q < e && *q == '[') { /* SVE Zn.T[i] */
+                } else if (op->kind == A64oReg && op->cls == A64Z && op->arr &&
+                           q < e && *q == '[') { /* SVE Zn.T[i] */
                     int64_t ix;
                     q++;
                     if (as::expression_absolute_parse(a, &q, e, &ix))
@@ -850,7 +850,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                     op->idx = static_cast<uint8_t>(ix);
                     op->hasidx = 1;
                     p = q + 1;
-                } else if (op->kind == A64O_VREG && q < e && *q == '[') {
+                } else if (op->kind == A64oVreg && q < e && *q == '[') {
                     int64_t ix;
                     q++;
                     if (as::expression_absolute_parse(a, &q, e, &ix))
@@ -858,7 +858,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                     q = as::whitespace_skip(q, e);
                     if (q >= e || *q != ']')
                         return as::error_report(a, "']' expected");
-                    op->kind = A64O_VELEM;
+                    op->kind = A64oVelem;
                     op->idx = static_cast<uint8_t>(ix);
                     op->hasidx = 1;
                     p = q + 1;
@@ -866,7 +866,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
             } else if ((k = shift_kind(t, tn)) >= 0 &&
                        (q >= e || *q == '#' || *q == ',' || *q == '(' ||
                         as::char_is_digit(static_cast<unsigned char>(*q)))) {
-                op->kind = A64O_SHIFT;
+                op->kind = A64oShift;
                 op->shift = static_cast<uint8_t>(k);
                 p = q;
                 if (p < e && *p != ',') {
@@ -884,13 +884,13 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                 p = q + 1;
                 if (as::expression_absolute_parse(a, &p, e, &amt))
                     return -1;
-                op->kind = A64O_SHIFT;
-                op->shift = A64_MUL;
+                op->kind = A64oShift;
+                op->shift = A64Mul;
                 op->imm = amt;
                 op->hasamt = 1;
             } else if ((names || (nop >= 2 && a64_svepat(t, tn) >= 0)) &&
                        (q >= e || *q == ',')) {
-                op->kind = A64O_NAME;
+                op->kind = A64oName;
                 op->name = t;
                 op->nlen = static_cast<uint32_t>(tn);
             } else {
@@ -902,7 +902,7 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
             p++;
             if (parse_imm(a, &p, e, op))
                 return -1;
-            op->kind = A64O_IMM;
+            op->kind = A64oImm;
             op->hash = 2; /* =expr */
         } else if (c == '"' || c == '.') {
             if (parse_imm(a, &p, e, op))
@@ -917,9 +917,9 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
         p = as::whitespace_skip(p + 1, e);
     }
     /* ldr Rt, =expr: movz if it fits, else a constant-pool entry */
-    if (nop == 2 && ops[1].kind == A64O_IMM && ops[1].hash == 2 &&
-        !strcmp(mn.data(), "ldr") && ops[0].kind == A64O_REG) {
-        int x = ops[0].cls == A64_X;
+    if (nop == 2 && ops[1].kind == A64oImm && ops[1].hash == 2 &&
+        !strcmp(mn.data(), "ldr") && ops[0].kind == A64oReg) {
+        int x = ops[0].cls == A64X;
         if (!ops[1].hassym) {
             auto imm = static_cast<uint64_t>(ops[1].imm);
             unsigned sh = 0, maxsh = x ? 48 : 16;
@@ -935,8 +935,8 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
                 ops[1].hash = 1;
                 if (sh) {
                     memset(&ops[2], 0, sizeof ops[2]);
-                    ops[2].kind = A64O_SHIFT;
-                    ops[2].shift = A64_LSL;
+                    ops[2].kind = A64oShift;
+                    ops[2].shift = A64Lsl;
                     ops[2].imm = sh;
                     ops[2].hasamt = 1;
                     nop = 3;

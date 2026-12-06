@@ -27,49 +27,49 @@
 namespace
 {
 
-enum class tree_sort { expression, initializer, statement };
+enum class TreeSort { expression, initializer, statement };
 
-struct tree_checker {
+struct TreeChecker {
     const semantic_analysis &analysis;
-    token_stream &tokens;
+    TokenStream &tokens;
     common::Buffer *out;
     size_t problems = 0;
 
     void problem(uint32_t n, const char *what)
     {
-        const semantic_node &node = analysis.semantics[n];
-        source_position at = tokens.position(node.at);
+        const SemanticNode &node = analysis.semantics[n];
+        SourcePosition at = tokens.position(node.at);
         common::buffer_format_append(out, "tree %s:%u:%u: %s: %s\n",
                                      at.file_name, at.line, at.column,
                                      semantic_kind_name(node.kind), what);
         problems++;
     }
 
-    static bool is_expression(semantic_node::Kind k)
+    static bool is_expression(SemanticNode::Kind k)
     {
-        return (k >= semantic_node::Kind::constant &&
-                k <= semantic_node::Kind::member_pointer_access) ||
-               k == semantic_node::Kind::condition_declaration ||
+        return (k >= SemanticNode::Kind::constant &&
+                k <= SemanticNode::Kind::member_pointer_access) ||
+               k == SemanticNode::Kind::condition_declaration ||
                /* [ext:gnu_statement_expressions] ({ ... }) */
-               k == semantic_node::Kind::statement_expression ||
+               k == SemanticNode::Kind::statement_expression ||
                /* T(args), a prvalue of class type ([expr.type.conv]/2) */
-               k == semantic_node::Kind::construct ||
-               (k >= semantic_node::Kind::new_object &&
-                k <= semantic_node::Kind::variable_size);
+               k == SemanticNode::Kind::construct ||
+               (k >= SemanticNode::Kind::new_object &&
+                k <= SemanticNode::Kind::variable_size);
     }
-    static bool is_initializer(semantic_node::Kind k)
+    static bool is_initializer(SemanticNode::Kind k)
     {
-        return is_expression(k) || k == semantic_node::Kind::zero ||
-               k == semantic_node::Kind::initializer_list ||
-               k == semantic_node::Kind::default_member_initializer ||
-               k == semantic_node::Kind::bind_reference ||
-               k == semantic_node::Kind::construct ||
-               k == semantic_node::Kind::destroy;
+        return is_expression(k) || k == SemanticNode::Kind::zero ||
+               k == SemanticNode::Kind::initializer_list ||
+               k == SemanticNode::Kind::default_member_initializer ||
+               k == SemanticNode::Kind::bind_reference ||
+               k == SemanticNode::Kind::construct ||
+               k == SemanticNode::Kind::destroy;
     }
-    static bool is_statement(semantic_node::Kind k)
+    static bool is_statement(SemanticNode::Kind k)
     {
-        return k >= semantic_node::Kind::block &&
-               k <= semantic_node::Kind::null_statement;
+        return k >= SemanticNode::Kind::block &&
+               k <= SemanticNode::Kind::null_statement;
     }
 
     /* a class prvalue an initializer list builds where an expression is
@@ -78,25 +78,25 @@ struct tree_checker {
        ([dcl.init.ref]/5.4: held in a temporary) (class_object) */
     bool class_object(uint32_t c) const
     {
-        const semantic_node &node = analysis.semantics[c];
-        if (node.kind != semantic_node::Kind::initializer_list)
+        const SemanticNode &node = analysis.semantics[c];
+        if (node.kind != SemanticNode::Kind::initializer_list)
             return false;
         const struct type &record =
             analysis.type_table[node.type.unqualified()];
         /* (an array's list temporary too) */
-        return record.kind == type::Kind::class_type ||
+        return record.kind == type::Kind::ClassType ||
                record.kind == type::Kind::array;
     }
 
     bool is_bool(qualified_type t) const
     {
         const struct type &record = analysis.type_table[t.unqualified()];
-        return record.kind == type::Kind::fundamental &&
-               record.fundamental == fundamental_type::bool_;
+        return record.kind == type::Kind::Fundamental &&
+               record.fundamental == FundamentalType::bool_;
     }
 
     /* the child of parent in field what, of sort, 0 allowed if optional */
-    void child(uint32_t parent, uint32_t c, tree_sort sort, bool optional,
+    void child(uint32_t parent, uint32_t c, TreeSort sort, bool optional,
                const char *what)
     {
         if (!c) {
@@ -111,11 +111,11 @@ struct tree_checker {
             problem(parent, "a child out of the tree");
             return;
         }
-        semantic_node::Kind k = analysis.semantics[c].kind;
+        SemanticNode::Kind k = analysis.semantics[c].kind;
         bool right = is_statement(k);
-        if (sort == tree_sort::expression)
+        if (sort == TreeSort::expression)
             right = is_expression(k) || class_object(c);
-        else if (sort == tree_sort::initializer)
+        else if (sort == TreeSort::initializer)
             right = is_initializer(k);
         if (!right) {
             char message[96];
@@ -131,7 +131,7 @@ struct tree_checker {
     {
         if (!c || c >= analysis.semantics.size())
             return;
-        if (analysis.semantics[c].category != value_category::prvalue) {
+        if (analysis.semantics[c].category != ValueCategory::Prvalue) {
             char message[64];
             snprintf(message, sizeof message, "the %s is not a prvalue", what);
             problem(parent, message);
@@ -147,10 +147,10 @@ struct tree_checker {
             problem(parent, "the condition is not a bool");
     }
 
-    void list(uint32_t parent, tree_sort sort, const char *what)
+    void list(uint32_t parent, TreeSort sort, const char *what)
     {
-        const semantic_node &node = analysis.semantics[parent];
-        checked_span<const uint32_t> items =
+        const SemanticNode &node = analysis.semantics[parent];
+        CheckedSpan<const uint32_t> items =
             analysis.semantics.items(node.first);
         for (uint32_t i = 0; i < node.count; i++)
             child(parent, items[i], sort, false, what);
@@ -158,51 +158,51 @@ struct tree_checker {
 
     void walk(uint32_t n)
     {
-        const semantic_node &node = analysis.semantics[n];
+        const SemanticNode &node = analysis.semantics[n];
         if (is_expression(node.kind) && !node.type.unqualified())
             problem(n, "no type");
         switch (node.kind) {
-        case semantic_node::Kind::none:
-        case semantic_node::Kind::count:
+        case SemanticNode::Kind::none:
+        case SemanticNode::Kind::count:
             problem(n, "a node of no kind");
             break;
-        case semantic_node::Kind::constant:
-        case semantic_node::Kind::string_literal:
-        case semantic_node::Kind::zero:
+        case SemanticNode::Kind::constant:
+        case SemanticNode::Kind::string_literal:
+        case SemanticNode::Kind::zero:
             break;
-        case semantic_node::Kind::statement_expression:
-            child(n, node.a, tree_sort::statement, false, "block");
-            child(n, node.b, tree_sort::expression, true, "result");
+        case SemanticNode::Kind::statement_expression:
+            child(n, node.a, TreeSort::statement, false, "block");
+            child(n, node.b, TreeSort::expression, true, "result");
             break;
-        case semantic_node::Kind::complex_value:
-            child(n, node.a, tree_sort::expression, false, "real");
-            child(n, node.b, tree_sort::expression, false, "imag");
+        case SemanticNode::Kind::complex_value:
+            child(n, node.a, TreeSort::expression, false, "real");
+            child(n, node.b, TreeSort::expression, false, "imag");
             break;
-        case semantic_node::Kind::complex_part:
-            child(n, node.a, tree_sort::expression, false, "operand");
+        case SemanticNode::Kind::complex_part:
+            child(n, node.a, TreeSort::expression, false, "operand");
             break;
-        case semantic_node::Kind::entity:
+        case SemanticNode::Kind::entity:
             if (!node.a)
                 problem(n, "no entity");
             break;
-        case semantic_node::Kind::conversion: {
+        case SemanticNode::Kind::conversion: {
             /* (a discarded int{} is its zero) */
-            tree_sort operand = tree_sort::expression;
-            if (node.op == static_cast<uint8_t>(conversion_kind::to_void))
-                operand = tree_sort::initializer;
+            TreeSort operand = TreeSort::expression;
+            if (node.op == static_cast<uint8_t>(ConversionKind::ToVoid))
+                operand = TreeSort::initializer;
             child(n, node.a, operand, false, "operand");
-            if (node.category != value_category::prvalue)
+            if (node.category != ValueCategory::Prvalue)
                 problem(n, "a conversion's value is not a prvalue");
             if (node.op ==
-                    static_cast<uint8_t>(conversion_kind::lvalue_to_rvalue) &&
+                    static_cast<uint8_t>(ConversionKind::LvalueToRvalue) &&
                 node.a &&
-                analysis.semantics[node.a].category == value_category::prvalue)
+                analysis.semantics[node.a].category == ValueCategory::Prvalue)
                 problem(n, "the operand of an lvalue-to-rvalue conversion is "
                            "a prvalue");
             if ((node.op ==
-                     static_cast<uint8_t>(conversion_kind::derived_to_base) ||
+                     static_cast<uint8_t>(ConversionKind::DerivedToBase) ||
                  node.op ==
-                     static_cast<uint8_t>(conversion_kind::base_to_derived)) &&
+                     static_cast<uint8_t>(ConversionKind::BaseToDerived)) &&
                 (!node.b ||
                  !analysis.entity_table[node.entity_b()].base_subobject))
                 problem(n, "no base subobject");
@@ -210,43 +210,43 @@ struct tree_checker {
                value ([expr.static.cast]/6); [ext:clang_bit_cast] an array
                operand is its object */
             bool array_bit_cast =
-                node.op == static_cast<uint8_t>(conversion_kind::bit_cast) &&
+                node.op == static_cast<uint8_t>(ConversionKind::BitCast) &&
                 node.a && node.a < analysis.semantics.size() &&
                 analysis.type_table[analysis.semantics[node.a]
                                         .type.unqualified()]
                         .kind == type::Kind::array;
             if (!array_bit_cast &&
                 node.op !=
-                    static_cast<uint8_t>(conversion_kind::lvalue_to_rvalue) &&
+                    static_cast<uint8_t>(ConversionKind::LvalueToRvalue) &&
                 node.op !=
-                    static_cast<uint8_t>(conversion_kind::array_to_pointer) &&
-                node.op != static_cast<uint8_t>(
-                               conversion_kind::function_to_pointer) &&
-                node.op != static_cast<uint8_t>(conversion_kind::to_void))
+                    static_cast<uint8_t>(ConversionKind::ArrayToPointer) &&
+                node.op !=
+                    static_cast<uint8_t>(ConversionKind::FunctionToPointer) &&
+                node.op != static_cast<uint8_t>(ConversionKind::ToVoid))
                 prvalue(n, node.a, "operand");
             break;
         }
-        case semantic_node::Kind::unary:
-            child(n, node.a, tree_sort::expression, false, "operand");
+        case SemanticNode::Kind::unary:
+            child(n, node.a, TreeSort::expression, false, "operand");
             prvalue(n, node.a, "operand");
             break;
-        case semantic_node::Kind::address:
-        case semantic_node::Kind::increment:
-            child(n, node.a, tree_sort::expression, false, "operand");
+        case SemanticNode::Kind::address:
+        case SemanticNode::Kind::increment:
+            child(n, node.a, TreeSort::expression, false, "operand");
             break;
-        case semantic_node::Kind::indirection:
-            child(n, node.a, tree_sort::expression, false, "operand");
+        case SemanticNode::Kind::indirection:
+            child(n, node.a, TreeSort::expression, false, "operand");
             prvalue(n, node.a, "operand");
             break;
-        case semantic_node::Kind::binary:
-            child(n, node.a, tree_sort::expression, false, "left operand");
-            child(n, node.b, tree_sort::expression, false, "right operand");
+        case SemanticNode::Kind::binary:
+            child(n, node.a, TreeSort::expression, false, "left operand");
+            child(n, node.b, TreeSort::expression, false, "right operand");
             prvalue(n, node.a, "left operand");
             prvalue(n, node.b, "right operand");
             break;
-        case semantic_node::Kind::subscript:
-            child(n, node.a, tree_sort::expression, false, "left operand");
-            child(n, node.b, tree_sort::expression, false, "right operand");
+        case SemanticNode::Kind::subscript:
+            child(n, node.a, TreeSort::expression, false, "left operand");
+            child(n, node.b, TreeSort::expression, false, "right operand");
             /* [ext:gnu_vector_size]: a lane of a vector object is an lvalue
                of that object, which the vector operand is */
             if (node.a >= analysis.semantics.size() ||
@@ -257,259 +257,258 @@ struct tree_checker {
                 prvalue(n, node.a, "left operand");
             prvalue(n, node.b, "right operand");
             break;
-        case semantic_node::Kind::logical_and:
-        case semantic_node::Kind::logical_or:
-            child(n, node.a, tree_sort::expression, false, "left operand");
-            child(n, node.b, tree_sort::expression, false, "right operand");
+        case SemanticNode::Kind::logical_and:
+        case SemanticNode::Kind::logical_or:
+            child(n, node.a, TreeSort::expression, false, "left operand");
+            child(n, node.b, TreeSort::expression, false, "right operand");
             condition(n, node.a);
             condition(n, node.b);
             break;
-        case semantic_node::Kind::assignment:
-            child(n, node.a, tree_sort::expression, false, "left operand");
+        case SemanticNode::Kind::assignment:
+            child(n, node.a, TreeSort::expression, false, "left operand");
             {
                 /* a member's initialization (c) may be a zero: a() */
-                tree_sort stored = tree_sort::expression;
+                TreeSort stored = TreeSort::expression;
                 if (node.c)
-                    stored = tree_sort::initializer;
+                    stored = TreeSort::initializer;
                 child(n, node.b, stored, false, "right operand");
             }
             if (node.a &&
-                analysis.semantics[node.a].category != value_category::lvalue)
+                analysis.semantics[node.a].category != ValueCategory::Lvalue)
                 problem(n, "the left operand is not an lvalue");
             prvalue(n, node.b, "right operand");
             break;
-        case semantic_node::Kind::conditional:
-            child(n, node.a, tree_sort::expression, false, "condition");
-            child(n, node.b, tree_sort::expression, !!node.d, "second operand");
+        case SemanticNode::Kind::conditional:
+            child(n, node.a, TreeSort::expression, false, "condition");
+            child(n, node.b, TreeSort::expression, !!node.d, "second operand");
             /* [ext:gnu_conditional_omitted] its value */
-            child(n, node.d, tree_sort::expression, !!node.b, "first operand");
-            child(n, node.c, tree_sort::expression, false, "third operand");
+            child(n, node.d, TreeSort::expression, !!node.b, "first operand");
+            child(n, node.c, TreeSort::expression, false, "third operand");
             condition(n, node.a);
             break;
-        case semantic_node::Kind::comma:
-            child(n, node.a, tree_sort::expression, false, "left operand");
-            child(n, node.b, tree_sort::expression, false, "right operand");
+        case SemanticNode::Kind::comma:
+            child(n, node.a, TreeSort::expression, false, "left operand");
+            child(n, node.b, TreeSort::expression, false, "right operand");
             break;
-        case semantic_node::Kind::call:
-            child(n, node.a, tree_sort::expression, false, "function");
-            child(n, node.b, tree_sort::expression, true, "object address");
+        case SemanticNode::Kind::call:
+            child(n, node.a, TreeSort::expression, false, "function");
+            child(n, node.b, TreeSort::expression, true, "object address");
             if (node.b)
                 prvalue(n, node.b, "object address");
-            list(n, tree_sort::initializer, "argument");
+            list(n, TreeSort::initializer, "argument");
             break;
-        case semantic_node::Kind::member:
-            child(n, node.a, tree_sort::expression, false, "object");
+        case SemanticNode::Kind::member:
+            child(n, node.a, TreeSort::expression, false, "object");
             if (!node.b)
                 problem(n, "no member");
             break;
-        case semantic_node::Kind::member_pointer:
+        case SemanticNode::Kind::member_pointer:
             if (!node.a ||
                 !analysis.entity_table[node.entity_a()].nonstatic_member)
                 problem(n, "no non-static member");
             break;
-        case semantic_node::Kind::member_pointer_access:
-            child(n, node.a, tree_sort::expression, false, "object address");
+        case SemanticNode::Kind::member_pointer_access:
+            child(n, node.a, TreeSort::expression, false, "object address");
             prvalue(n, node.a, "object address");
-            child(n, node.b, tree_sort::expression, false, "pointer to member");
+            child(n, node.b, TreeSort::expression, false, "pointer to member");
             prvalue(n, node.b, "pointer to member");
             break;
-        case semantic_node::Kind::bound_member_function:
+        case SemanticNode::Kind::bound_member_function:
             /* only a call's function, which the call replaces */
             problem(n, "a bound member function outside a call");
             break;
-        case semantic_node::Kind::compound_literal:
-            child(n, node.a, tree_sort::initializer, false, "initializer");
+        case SemanticNode::Kind::compound_literal:
+            child(n, node.a, TreeSort::initializer, false, "initializer");
             break;
-        case semantic_node::Kind::vector_shuffle:
-            child(n, node.a, tree_sort::expression, false, "first vector");
-            child(n, node.b, tree_sort::expression, false, "second vector");
-            list(n, tree_sort::expression, "index");
+        case SemanticNode::Kind::vector_shuffle:
+            child(n, node.a, TreeSort::expression, false, "first vector");
+            child(n, node.b, TreeSort::expression, false, "second vector");
+            list(n, TreeSort::expression, "index");
             break;
-        case semantic_node::Kind::initializer_list:
-            list(n, tree_sort::initializer, "element");
+        case SemanticNode::Kind::initializer_list:
+            list(n, TreeSort::initializer, "element");
             break;
-        case semantic_node::Kind::default_member_initializer:
-            child(n, node.a, tree_sort::initializer, false, "initializer");
+        case SemanticNode::Kind::default_member_initializer:
+            child(n, node.a, TreeSort::initializer, false, "initializer");
             break;
-        case semantic_node::Kind::bind_reference:
+        case SemanticNode::Kind::bind_reference:
             /* a reference initialized from {}: the temporary is the value
                initialization of its type, a zero ([dcl.init.list]/3.10,
                /3.11) */
             if (node.a &&
-                analysis.semantics[node.a].kind == semantic_node::Kind::zero)
+                analysis.semantics[node.a].kind == SemanticNode::Kind::zero)
                 break;
-            child(n, node.a, tree_sort::expression, false, "referent");
+            child(n, node.a, TreeSort::expression, false, "referent");
             break;
-        case semantic_node::Kind::construct:
-            child(n, node.a, tree_sort::expression, true, "object");
+        case SemanticNode::Kind::construct:
+            child(n, node.a, TreeSort::expression, true, "object");
             if (!node.b || analysis.entity_table[node.entity_b()].special !=
-                               entity::SpecialMember::constructor)
+                               entity::SpecialMember::Constructor)
                 problem(n, "no constructor");
-            list(n, tree_sort::initializer, "argument");
+            list(n, TreeSort::initializer, "argument");
             break;
-        case semantic_node::Kind::va_arg_:
-            child(n, node.a, tree_sort::expression, false, "va_list");
+        case SemanticNode::Kind::va_arg_:
+            child(n, node.a, TreeSort::expression, false, "va_list");
             break;
-        case semantic_node::Kind::gnu_asm_operand:
-            child(n, node.a, tree_sort::expression, false, "expression");
+        case SemanticNode::Kind::gnu_asm_operand:
+            child(n, node.a, TreeSort::expression, false, "expression");
             if (node.value && node.a && node.a < analysis.semantics.size() &&
-                analysis.semantics[node.a].category != value_category::lvalue)
+                analysis.semantics[node.a].category != ValueCategory::Lvalue)
                 problem(n, "an asm output is not an lvalue");
             break;
-        case semantic_node::Kind::source_location:
-        case semantic_node::Kind::predefined_name:
-        case semantic_node::Kind::label_address:
-        case semantic_node::Kind::variable_size:
+        case SemanticNode::Kind::source_location:
+        case SemanticNode::Kind::predefined_name:
+        case SemanticNode::Kind::label_address:
+        case SemanticNode::Kind::variable_size:
             break;
-        case semantic_node::Kind::default_argument:
-            child(n, node.a, tree_sort::initializer, false, "argument");
+        case SemanticNode::Kind::default_argument:
+            child(n, node.a, TreeSort::initializer, false, "argument");
             break;
-        case semantic_node::Kind::vtable_pointer_store:
-            child(n, node.a, tree_sort::expression, false, "object address");
+        case SemanticNode::Kind::vtable_pointer_store:
+            child(n, node.a, TreeSort::expression, false, "object address");
             prvalue(n, node.a, "object address");
             if (!node.b ||
                 !analysis.entity_table[node.entity_b()].details().dynamic)
                 problem(n, "no dynamic class");
             break;
-        case semantic_node::Kind::destroy:
-            child(n, node.a, tree_sort::expression, false, "object");
+        case SemanticNode::Kind::destroy:
+            child(n, node.a, TreeSort::expression, false, "object");
             if (!node.b || analysis.entity_table[node.entity_b()].special !=
-                               entity::SpecialMember::destructor)
+                               entity::SpecialMember::Destructor)
                 problem(n, "no destructor");
             break;
-        case semantic_node::Kind::new_object:
-            child(n, node.a, tree_sort::expression, false, "allocation");
-            child(n, node.b, tree_sort::initializer, true, "initialization");
-            child(n, node.d, tree_sort::expression, true, "count");
-            child(n, node.first, tree_sort::expression, true, "deallocation");
+        case SemanticNode::Kind::new_object:
+            child(n, node.a, TreeSort::expression, false, "allocation");
+            child(n, node.b, TreeSort::initializer, true, "initialization");
+            child(n, node.d, TreeSort::expression, true, "count");
+            child(n, node.first, TreeSort::expression, true, "deallocation");
             prvalue(n, node.a, "allocation");
             break;
-        case semantic_node::Kind::allocated:
-        case semantic_node::Kind::array_count:
-        case semantic_node::Kind::array_index:
+        case SemanticNode::Kind::allocated:
+        case SemanticNode::Kind::array_count:
+        case SemanticNode::Kind::array_index:
             break;
-        case semantic_node::Kind::array_size:
-            child(n, node.a, tree_sort::expression, false, "count");
+        case SemanticNode::Kind::array_size:
+            child(n, node.a, TreeSort::expression, false, "count");
             prvalue(n, node.a, "count");
             break;
-        case semantic_node::Kind::delete_object:
-            child(n, node.a, tree_sort::expression, false, "operand");
-            child(n, node.b, tree_sort::initializer, true, "destruction");
-            child(n, node.c, tree_sort::expression, false, "deallocation");
+        case SemanticNode::Kind::delete_object:
+            child(n, node.a, TreeSort::expression, false, "operand");
+            child(n, node.b, TreeSort::initializer, true, "destruction");
+            child(n, node.c, TreeSort::expression, false, "deallocation");
             prvalue(n, node.a, "operand");
             break;
-        case semantic_node::Kind::throw_exception:
-            child(n, node.a, tree_sort::initializer, true, "initialization");
+        case SemanticNode::Kind::throw_exception:
+            child(n, node.a, TreeSort::initializer, true, "initialization");
             break;
-        case semantic_node::Kind::exception_object:
+        case SemanticNode::Kind::exception_object:
             break;
-        case semantic_node::Kind::try_statement:
+        case SemanticNode::Kind::try_statement:
             /* (a function-try-block's: the function_body's a) */
-            child(n, node.a, tree_sort::statement, function_handlers(n),
+            child(n, node.a, TreeSort::statement, function_handlers(n),
                   "compound-statement");
-            list(n, tree_sort::statement, "handler");
+            list(n, TreeSort::statement, "handler");
             break;
-        case semantic_node::Kind::handler:
-            child(n, node.a, tree_sort::statement, true, "declaration");
-            child(n, node.c, tree_sort::statement, false, "compound-statement");
+        case SemanticNode::Kind::handler:
+            child(n, node.a, TreeSort::statement, true, "declaration");
+            child(n, node.c, TreeSort::statement, false, "compound-statement");
             break;
-        case semantic_node::Kind::block:
-        case semantic_node::Kind::declarations:
-            list(n, tree_sort::statement, "statement");
+        case SemanticNode::Kind::block:
+        case SemanticNode::Kind::declarations:
+            list(n, TreeSort::statement, "statement");
             break;
-        case semantic_node::Kind::expression_statement:
+        case SemanticNode::Kind::expression_statement:
             /* a destructor's call of a subobject's destructor
                ([class.dtor]/13) is a statement of its own */
             if (node.a && node.a < analysis.semantics.size() &&
-                analysis.semantics[node.a].kind == semantic_node::Kind::destroy)
-                child(n, node.a, tree_sort::initializer, false, "expression");
+                analysis.semantics[node.a].kind == SemanticNode::Kind::destroy)
+                child(n, node.a, TreeSort::initializer, false, "expression");
             else
-                child(n, node.a, tree_sort::expression, false, "expression");
+                child(n, node.a, TreeSort::expression, false, "expression");
             break;
-        case semantic_node::Kind::declaration_statement:
+        case SemanticNode::Kind::declaration_statement:
             if (!node.a)
                 problem(n, "no variable");
-            child(n, node.b, tree_sort::initializer, true, "initializer");
+            child(n, node.b, TreeSort::initializer, true, "initializer");
             break;
-        case semantic_node::Kind::if_statement:
-            child(n, node.d, tree_sort::statement, true, "init-statement");
+        case SemanticNode::Kind::if_statement:
+            child(n, node.d, TreeSort::statement, true, "init-statement");
             /* (op 2: if consteval, no condition, either substatement may
                be absent) */
             if (node.op != 2) {
-                child(n, node.a, tree_sort::expression, false, "condition");
+                child(n, node.a, TreeSort::expression, false, "condition");
                 condition(n, node.a);
             }
-            child(n, node.b, tree_sort::statement, node.op == 2,
-                  "substatement");
-            child(n, node.c, tree_sort::statement, true, "else");
+            child(n, node.b, TreeSort::statement, node.op == 2, "substatement");
+            child(n, node.c, TreeSort::statement, true, "else");
             break;
-        case semantic_node::Kind::while_statement:
-            child(n, node.a, tree_sort::expression, false, "condition");
+        case SemanticNode::Kind::while_statement:
+            child(n, node.a, TreeSort::expression, false, "condition");
             condition(n, node.a);
-            child(n, node.b, tree_sort::statement, false, "substatement");
+            child(n, node.b, TreeSort::statement, false, "substatement");
             break;
-        case semantic_node::Kind::do_statement:
-            child(n, node.a, tree_sort::statement, false, "substatement");
-            child(n, node.b, tree_sort::expression, false, "condition");
+        case SemanticNode::Kind::do_statement:
+            child(n, node.a, TreeSort::statement, false, "substatement");
+            child(n, node.b, TreeSort::expression, false, "condition");
             condition(n, node.b);
             break;
-        case semantic_node::Kind::array_loop:
-            child(n, node.a, tree_sort::statement, false, "substatement");
+        case SemanticNode::Kind::array_loop:
+            child(n, node.a, TreeSort::statement, false, "substatement");
             break;
-        case semantic_node::Kind::for_statement:
+        case SemanticNode::Kind::for_statement:
             /* none in the loop [stmt.ranged]/1 expands to: its declarations
                precede it in a block */
-            child(n, node.a, tree_sort::statement, true, "init-statement");
-            child(n, node.b, tree_sort::expression, true, "condition");
+            child(n, node.a, TreeSort::statement, true, "init-statement");
+            child(n, node.b, TreeSort::expression, true, "condition");
             condition(n, node.b);
-            child(n, node.c, tree_sort::expression, true, "expression");
-            child(n, node.d, tree_sort::statement, false, "substatement");
+            child(n, node.c, TreeSort::expression, true, "expression");
+            child(n, node.d, TreeSort::statement, false, "substatement");
             break;
-        case semantic_node::Kind::switch_statement:
-            child(n, node.d, tree_sort::statement, true, "init-statement");
-            child(n, node.a, tree_sort::expression, false, "condition");
+        case SemanticNode::Kind::switch_statement:
+            child(n, node.d, TreeSort::statement, true, "init-statement");
+            child(n, node.a, TreeSort::expression, false, "condition");
             prvalue(n, node.a, "condition");
-            child(n, node.b, tree_sort::statement, false, "substatement");
+            child(n, node.b, TreeSort::statement, false, "substatement");
             break;
-        case semantic_node::Kind::case_label:
-        case semantic_node::Kind::default_label:
-        case semantic_node::Kind::identifier_label:
-            child(n, node.a, tree_sort::statement, false, "statement");
+        case SemanticNode::Kind::case_label:
+        case SemanticNode::Kind::default_label:
+        case SemanticNode::Kind::identifier_label:
+            child(n, node.a, TreeSort::statement, false, "statement");
             break;
-        case semantic_node::Kind::return_statement:
-            child(n, node.a, tree_sort::initializer, true, "operand");
+        case SemanticNode::Kind::return_statement:
+            child(n, node.a, TreeSort::initializer, true, "operand");
             break;
-        case semantic_node::Kind::indirect_goto_statement:
-            child(n, node.a, tree_sort::expression, false, "address");
+        case SemanticNode::Kind::indirect_goto_statement:
+            child(n, node.a, TreeSort::expression, false, "address");
             prvalue(n, node.a, "address");
             break;
-        case semantic_node::Kind::goto_statement:
-        case semantic_node::Kind::break_statement:
-        case semantic_node::Kind::continue_statement:
-        case semantic_node::Kind::null_statement:
+        case SemanticNode::Kind::goto_statement:
+        case SemanticNode::Kind::break_statement:
+        case SemanticNode::Kind::continue_statement:
+        case SemanticNode::Kind::null_statement:
             break;
-        case semantic_node::Kind::assume_statement:
-            child(n, node.a, tree_sort::expression, false, "condition");
+        case SemanticNode::Kind::assume_statement:
+            child(n, node.a, TreeSort::expression, false, "condition");
             prvalue(n, node.a, "condition");
             break;
-        case semantic_node::Kind::gnu_asm_statement:
-            list(n, tree_sort::expression, "operand");
+        case SemanticNode::Kind::gnu_asm_statement:
+            list(n, TreeSort::expression, "operand");
             break;
-        case semantic_node::Kind::condition_declaration:
-            child(n, node.a, tree_sort::statement, false, "declaration");
-            child(n, node.b, tree_sort::expression, false, "value");
+        case SemanticNode::Kind::condition_declaration:
+            child(n, node.a, TreeSort::statement, false, "declaration");
+            child(n, node.b, TreeSort::expression, false, "value");
             break;
-        case semantic_node::Kind::function_body:
+        case SemanticNode::Kind::function_body:
             if (!node.a ||
-                analysis.semantics[node.a].kind != semantic_node::Kind::block)
+                analysis.semantics[node.a].kind != SemanticNode::Kind::block)
                 problem(n, "no outermost block");
             else
                 walk(node.a);
-            child(n, node.b, tree_sort::statement, true,
+            child(n, node.b, TreeSort::statement, true,
                   "member initializations");
-            child(n, node.c, tree_sort::statement, true,
+            child(n, node.c, TreeSort::statement, true,
                   "subobject destructions");
-            child(n, node.d, tree_sort::statement, true,
+            child(n, node.d, TreeSort::statement, true,
                   "function-try-block handlers");
             break;
         }
@@ -517,8 +516,8 @@ struct tree_checker {
     /* whether try_statement n is a function_body's d */
     bool function_handlers(uint32_t n) const
     {
-        const semantic_node &t = analysis.semantics[n];
-        return t.kind == semantic_node::Kind::try_statement && !t.a;
+        const SemanticNode &t = analysis.semantics[n];
+        return t.kind == SemanticNode::Kind::try_statement && !t.a;
     }
 };
 
@@ -526,31 +525,31 @@ struct tree_checker {
 analysis_result declaration_result(const semantic_analysis &analysis,
                                    node_index declaration)
 {
-    for (const analysed_declaration &d : analysis.declarations)
+    for (const AnalysedDeclaration &d : analysis.declarations)
         if (d.node == declaration)
             return d.result;
     return analysis_result::unsupported;
 }
 
-size_t check_tree(const semantic_analysis &analysis, const syntax_tree &tree,
-                  token_stream &tokens, common::Buffer *out)
+size_t check_tree(const semantic_analysis &analysis, const SyntaxTree &tree,
+                  TokenStream &tokens, common::Buffer *out)
 {
-    tree_checker checker{.analysis = analysis, .tokens = tokens, .out = out};
+    TreeChecker checker{.analysis = analysis, .tokens = tokens, .out = out};
     size_t j = 0;
-    for (const analysed_expression &x : analysis.expressions) {
+    for (const AnalysedExpression &x : analysis.expressions) {
         while (j < analysis.declarations.size() &&
                analysis.declarations[j].node != x.declaration)
             j++;
         if (j == analysis.declarations.size())
             break;
-        if (analysis.declarations[j].result != analysis_result::well_formed)
+        if (analysis.declarations[j].result != analysis_result::WellFormed)
             continue;
         uint32_t n = x.meaning.node;
         if (!n) {
             token_index at = x.at.token();
             if (!x.at.is_token())
                 at = tree[x.at.index()].first_token;
-            source_position p = tokens.position(at);
+            SourcePosition p = tokens.position(at);
             common::buffer_format_append(out,
                                          "tree %s:%u:%u: an expression without "
                                          "a node\n",
@@ -558,16 +557,16 @@ size_t check_tree(const semantic_analysis &analysis, const syntax_tree &tree,
             checker.problems++;
             continue;
         }
-        const semantic_node &node = analysis.semantics[n];
+        const SemanticNode &node = analysis.semantics[n];
         if (!(node.type == x.meaning.type))
             checker.problem(n, "the node's type is not the expression's");
         if (node.category != x.meaning.category)
             checker.problem(n, "the node's value category is not the "
                                "expression's");
     }
-    for (const semantic_analysis::definition_record &d : analysis.definitions) {
+    for (const semantic_analysis::DefinitionRecord &d : analysis.definitions) {
         if (declaration_result(analysis, d.declaration) !=
-            analysis_result::well_formed)
+            analysis_result::WellFormed)
             continue;
         /* a system header's inline function whose body is not supported
            is left undefined (defer_unsupported_body): its tree is partial */
@@ -575,8 +574,7 @@ size_t check_tree(const semantic_analysis &analysis, const syntax_tree &tree,
             continue;
         uint32_t root = analysis.entity_table[d.entity].definition;
         if (!root) {
-            source_position p =
-                tokens.position(tree[d.declaration].first_token);
+            SourcePosition p = tokens.position(tree[d.declaration].first_token);
             common::buffer_format_append(out,
                                          "tree %s:%u:%u: a definition without "
                                          "a tree\n",
@@ -596,38 +594,38 @@ size_t check_tree(const semantic_analysis &analysis, const syntax_tree &tree,
  *
  * with the type in the claims' encoding (type-claims.h).
  */
-void dump_node(const semantic_analysis &analysis, token_stream &tokens,
+void dump_node(const semantic_analysis &analysis, TokenStream &tokens,
                uint32_t n, unsigned depth, common::Buffer *out)
 {
-    const semantic_node &node = analysis.semantics[n];
+    const SemanticNode &node = analysis.semantics[n];
     for (unsigned i = 0; i < depth; i++)
         common::buffer_string_append(out, "  ");
-    source_position at = tokens.position(node.at);
+    SourcePosition at = tokens.position(node.at);
     common::buffer_format_append(out, "%s", semantic_kind_name(node.kind));
     if (node.op)
         common::buffer_format_append(out, "/%u", node.op);
     common::buffer_format_append(out, " %u:%u", at.line, at.column);
-    bool expression = tree_checker::is_initializer(node.kind);
+    bool expression = TreeChecker::is_initializer(node.kind);
     if (expression) {
         common::buffer_string_append(out, " ");
         if (!write_expression_claim(analysis.type_table, node.type,
                                     node.category, out))
             common::buffer_string_append(out, "?");
     }
-    if (node.kind == semantic_node::Kind::constant ||
-        node.kind == semantic_node::Kind::case_label)
+    if (node.kind == SemanticNode::Kind::constant ||
+        node.kind == SemanticNode::Kind::case_label)
         common::buffer_format_append(
             out, " =%llu", static_cast<unsigned long long>(node.value));
-    bool a_is_entity = node.kind == semantic_node::Kind::entity ||
-                       node.kind == semantic_node::Kind::member_pointer ||
-                       node.kind == semantic_node::Kind::declaration_statement;
+    bool a_is_entity = node.kind == SemanticNode::Kind::entity ||
+                       node.kind == SemanticNode::Kind::member_pointer ||
+                       node.kind == SemanticNode::Kind::declaration_statement;
     if (a_is_entity)
         common::buffer_format_append(out, " entity #%u", node.a);
     common::buffer_string_append(out, "\n");
     uint32_t children[4] = {node.a, node.b, node.c, node.d};
     /* a member's and a constructor call's b is an entity */
-    if (node.kind == semantic_node::Kind::member ||
-        node.kind == semantic_node::Kind::construct)
+    if (node.kind == SemanticNode::Kind::member ||
+        node.kind == SemanticNode::Kind::construct)
         children[1] = 0;
     for (unsigned i = 0; i < 4; i++) {
         if (i == 0 && a_is_entity)
@@ -635,7 +633,7 @@ void dump_node(const semantic_analysis &analysis, token_stream &tokens,
         if (children[i] && children[i] < analysis.semantics.size())
             dump_node(analysis, tokens, children[i], depth + 1, out);
     }
-    if (node.kind == semantic_node::Kind::function_body) {
+    if (node.kind == SemanticNode::Kind::function_body) {
         for (unsigned i = 0; i <= depth; i++)
             common::buffer_string_append(out, "  ");
         common::buffer_string_append(out, "parameters");
@@ -650,10 +648,10 @@ void dump_node(const semantic_analysis &analysis, token_stream &tokens,
                   depth + 1, out);
 }
 
-void dump_tree(const semantic_analysis &analysis, token_stream &tokens,
+void dump_tree(const semantic_analysis &analysis, TokenStream &tokens,
                common::Buffer *out)
 {
-    for (const semantic_analysis::definition_record &d : analysis.definitions) {
+    for (const semantic_analysis::DefinitionRecord &d : analysis.definitions) {
         uint32_t root = analysis.entity_table[d.entity].definition;
         common::buffer_format_append(out, "definition of entity #%u\n",
                                      d.entity.index());

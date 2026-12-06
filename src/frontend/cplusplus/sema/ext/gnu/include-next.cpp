@@ -20,16 +20,16 @@ namespace cplusplus
 /* the place in the search after which #include_next looks (-1: the whole
    search, with clang's warning, in the main file or for a file not found
    in the search) */
-int32_t preprocessor::include_next_start(const preprocessing_token &name)
+int32_t Preprocessor::include_next_start(const PreprocessingToken &name)
 {
     if (inclusions.size() <= 1) {
-        diagnostics.issue(diagnostic_id::pp_include_next_in_primary,
+        diagnostics.issue(DiagnosticId::pp_include_next_in_primary,
                           name.location);
         return -1;
     }
     int32_t d = inclusions.back().directory;
     if (d < 0)
-        diagnostics.issue(diagnostic_id::pp_include_next_absolute_path,
+        diagnostics.issue(DiagnosticId::pp_include_next_absolute_path,
                           name.location);
     return d;
 }

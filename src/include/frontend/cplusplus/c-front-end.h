@@ -15,8 +15,8 @@
 namespace cplusplus
 {
 /* cc.h's AST_QUALIFIED_TYPE_UNQUALIFIED, which expands to a C-style cast */
-inline constexpr cc::ast_qualified_type
-ast_unqualified_type(cc::ast_qualified_type t)
+inline constexpr cc::AstQualifiedType
+ast_unqualified_type(cc::AstQualifiedType t)
 {
     return AST_QUALIFIED_TYPE_UNQUALIFIED(t);
 }

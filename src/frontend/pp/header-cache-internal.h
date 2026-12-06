@@ -100,9 +100,9 @@ struct HeaderCacheToken {
 };
 inline constexpr auto PP_HEADER_CACHE_TOKEN_ESCAPE = 128;
 
-static inline void header_cache_token_load(pp::ptok *t,
+static inline void header_cache_token_load(pp::Ptok *t,
                                            const pp::HeaderCacheToken *h,
-                                           const pp::ptok *xtk,
+                                           const pp::Ptok *xtk,
                                            const char *sbase, uint32_t base)
 {
     if (h->flags & PP_HEADER_CACHE_TOKEN_ESCAPE) [[unlikely]] {
@@ -112,7 +112,7 @@ static inline void header_cache_token_load(pp::ptok *t,
         t->flags = h->flags;
         t->len = h->len;
         t->ctr = 0;
-        if (h->kind == lex::LEX_TOKEN_IDENTIFIER) {
+        if (h->kind == lex::LexTokenIdentifier) {
             t->id = h->spelling;
             t->s = common::intern_ents[h->spelling].s;
         } else {
@@ -195,7 +195,7 @@ struct HeaderCacheEntry {
     const pp::HeaderCacheFile *files;
     const char *own_text;                   /* own text */
     const pp::HeaderCacheToken *own_tokens; /* token entries: own tokens */
-    const pp::ptok
+    const pp::Ptok
         *escape_tokens; /* their escapes (PP_HEADER_CACHE_TOKEN_ESCAPE) */
     const pp::HeaderCacheCounterRun *counter_runs;
     const pp::HeaderCacheCounterNameRead *counter_name_reads;
@@ -243,10 +243,10 @@ struct HeaderCacheKey {
 
 /* recording, per TU */
 enum {
-    PP_HEADER_CACHE_TOUCH_READ = 1,
-    PP_HEADER_CACHE_TOUCH_WRITE = 2,
-    PP_HEADER_CACHE_TOUCH_GUARD = 4 /* the read was an include guard check */,
-    PP_HEADER_CACHE_TOUCH_OWN =
+    PpHeaderCacheTouchRead = 1,
+    PpHeaderCacheTouchWrite = 2,
+    PpHeaderCacheTouchGuard = 4 /* the read was an include guard check */,
+    PpHeaderCacheTouchOwn =
         8 /* the last write was the level's own (not a child entry's) */
 };
 

@@ -5,11 +5,11 @@
 #include <stdbool.h>
 #include <string.h>
 inline constexpr auto X86_FEATURE_WORDS = 3;
-struct x86_features {
+struct X86Features {
     uint64_t bits[X86_FEATURE_WORDS];
 };
 #include "arch/x64/x86features-data.inc"
-static inline bool x86_feature_has(x86_features f, unsigned bit)
+static inline bool x86_feature_has(X86Features f, unsigned bit)
 {
     return (f.bits[bit / 64] >> (bit % 64)) & 1;
 }
@@ -20,7 +20,7 @@ static inline int x86_feature_find(const char *name)
             return static_cast<int>(i);
     return -1;
 }
-static inline bool x86_cpu_features(const char *name, x86_features *out)
+static inline bool x86_cpu_features(const char *name, X86Features *out)
 {
     for (const auto &x86_cpu : x86_cpus)
         if (!strcmp(name, x86_cpu.name)) {
@@ -33,7 +33,7 @@ static inline bool x86_cpu_features(const char *name, x86_features *out)
         }
     return false;
 }
-static inline bool x86_features_subset(x86_features need, x86_features have)
+static inline bool x86_features_subset(X86Features need, X86Features have)
 {
     for (unsigned i = 0; i < X86_FEATURE_WORDS; i++)
         if (need.bits[i] & ~have.bits[i])
@@ -41,9 +41,9 @@ static inline bool x86_features_subset(x86_features need, x86_features have)
     return true;
 }
 /* Frontend aliases expand as ordered primitive feature changes. */
-static inline x86_features x86_feature_change(unsigned bit, bool enable)
+static inline X86Features x86_feature_change(unsigned bit, bool enable)
 {
-    x86_features change = x86_feature_deps[bit][enable];
+    X86Features change = x86_feature_deps[bit][enable];
     if (bit == X86_FEATURE_APXF) {
         const unsigned sub[] = {X86_FEATURE_EGPR, X86_FEATURE_PUSH2POP2,
                                 X86_FEATURE_PPX,  X86_FEATURE_NDD,
@@ -55,9 +55,9 @@ static inline x86_features x86_feature_change(unsigned bit, bool enable)
     }
     return change;
 }
-static inline void x86_feature_apply(x86_features *f, unsigned bit, bool enable)
+static inline void x86_feature_apply(X86Features *f, unsigned bit, bool enable)
 {
-    x86_features change = x86_feature_change(bit, enable);
+    X86Features change = x86_feature_change(bit, enable);
     for (unsigned i = 0; i < X86_FEATURE_WORDS; i++) {
         if (enable)
             f->bits[i] |= change.bits[i];
@@ -66,7 +66,7 @@ static inline void x86_feature_apply(x86_features *f, unsigned bit, bool enable)
     }
 }
 /* Frontend-only weak implications, applied after explicit options and strong dependencies. */
-static inline void x86_features_finish(x86_features *f, x86_features disabled)
+static inline void x86_features_finish(X86Features *f, X86Features disabled)
 {
     static const unsigned weak[][2] = {{X86_FEATURE_SSE42, X86_FEATURE_POPCNT},
                                        {X86_FEATURE_SSE42, X86_FEATURE_CRC32},

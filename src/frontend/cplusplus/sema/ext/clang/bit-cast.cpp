@@ -62,31 +62,31 @@ uint64_t half_kept(uint32_t bits)
            floating_kept(ldexp(significand, static_cast<int>(exponent) - 25));
 }
 
-bool bit_cast_kept(const implementation_defined_behavior &behavior,
-                   fundamental_type from, fundamental_type to, uint64_t kept,
+bool bit_cast_kept(const ImplementationDefinedBehavior &behavior,
+                   FundamentalType from, FundamentalType to, uint64_t kept,
                    uint64_t &result)
 {
     /* the object representation of from's value */
     uint64_t bits = kept;
-    if (from == fundamental_type::float_) {
+    if (from == FundamentalType::float_) {
         bits = float_storage_bits(kept);
-    } else if (from == fundamental_type::bfloat16) {
+    } else if (from == FundamentalType::bfloat16) {
         /* __bf16 is a float's upper half */
         bits = float_storage_bits(kept) >> 16;
-    } else if (from == fundamental_type::float16) {
+    } else if (from == FundamentalType::float16) {
         bits = half_storage_bits(kept);
-    } else if (from != fundamental_type::double_ &&
+    } else if (from != FundamentalType::double_ &&
                (!fundamental_type_is_integral(from) ||
                 fundamental_type_width(behavior, from) > 64)) {
         return false;
     }
-    if (to == fundamental_type::float16) {
+    if (to == FundamentalType::float16) {
         result = half_kept(static_cast<uint32_t>(bits));
         return true;
     }
-    if (to == fundamental_type::float_ || to == fundamental_type::bfloat16) {
+    if (to == FundamentalType::float_ || to == FundamentalType::bfloat16) {
         auto b32 = static_cast<uint32_t>(bits);
-        if (to == fundamental_type::bfloat16)
+        if (to == FundamentalType::bfloat16)
             b32 <<= 16;
         uint32_t fraction = b32 & UINT32_C(0x007fffff);
         if ((b32 & UINT32_C(0x7f800000)) == UINT32_C(0x7f800000) && fraction) {
@@ -98,7 +98,7 @@ bool bit_cast_kept(const implementation_defined_behavior &behavior,
         result = floating_kept(std::bit_cast<float>(b32));
         return true;
     }
-    if (to == fundamental_type::double_) {
+    if (to == FundamentalType::double_) {
         result = bits;
         return true;
     }
@@ -107,7 +107,7 @@ bool bit_cast_kept(const implementation_defined_behavior &behavior,
         return false;
     /* [bit.cast]/2: a value representation that is no value of bool is
        undefined: not a constant */
-    if (to == fundamental_type::bool_ && bits > 1)
+    if (to == FundamentalType::bool_ && bits > 1)
         return false;
     unsigned width = fundamental_type_width(behavior, to);
     if (width < 64)
@@ -122,7 +122,7 @@ bool bit_cast_kept(const implementation_defined_behavior &behavior,
    folded).  [bit.cast]/3: a constant expression unless a type is a pointer
    type (among others); folded here for arithmetic types up to 64 bits */
 analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
-                                                  expression_meaning &m)
+                                                  ExpressionMeaning &m)
 {
     VTRY_VALUE(to, type_id(n[2]));
     VTRY(r, expression(n[4], m));
@@ -152,12 +152,12 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
         /* ([basic.types]/9: an enumeration is a scalar type,
            trivially copyable: std::bit_cast of a V8 enum class) */
         if (is_arithmetic(t) || is_pointer(t) || is_vector_kind(x.kind) ||
-            x.kind == type::Kind::enumeration ||
-            (x.kind == type::Kind::fundamental &&
-             x.fundamental == fundamental_type::bfloat16))
+            x.kind == type::Kind::Enumeration ||
+            (x.kind == type::Kind::Fundamental &&
+             x.fundamental == FundamentalType::bfloat16))
             continue;
-        if (x.kind != type::Kind::class_type ||
-            entity_table[x.entity].kind != entity::Kind::class_type)
+        if (x.kind != type::Kind::ClassType ||
+            entity_table[x.entity].kind != entity::Kind::ClassType)
             return not_supported_because(n, "bit.cast",
                                          "__builtin_bit_cast of this type");
         require_complete(x.entity);
@@ -184,19 +184,19 @@ analysis_result semantic_analysis::clang_bit_cast(SyntaxRef n,
         VTRY_SET(r, operand_value(n, m));
     uint64_t value = 0;
     if (pointer)
-        m.evaluation = constness::not_constant;
+        m.evaluation = constness::NotConstant;
     else if (m.evaluation == constness::constant &&
              bit_cast_kept(tokens.files.behavior, fundamental_of(m.type),
                            fundamental_of(to), m.value, value))
         m.value = value;
     else if (m.evaluation == constness::constant)
-        m.evaluation = constness::unknown;
+        m.evaluation = constness::Unknown;
     m.type = to;
     m.zero_literal = false;
     /* ([expr.prim]: the result is a prvalue, of an array operand too) */
-    m.category = value_category::prvalue;
-    converted(m, conversion_kind::bit_cast);
-    return analysis_result::well_formed;
+    m.category = ValueCategory::Prvalue;
+    converted(m, ConversionKind::BitCast);
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

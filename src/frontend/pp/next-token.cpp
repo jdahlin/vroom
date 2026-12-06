@@ -37,7 +37,7 @@ VPRIV void header_cache_mode_set(pp::Context *p, int mode)
 }
 
 static __attribute__((noinline)) void token_next_slow(pp::Context *p,
-                                                      pp::ptok *t)
+                                                      pp::Ptok *t)
 {
     if (!p->output_mode) [[unlikely]]
         pp::header_cache_mode_set(p, 2);
@@ -50,7 +50,7 @@ static __attribute__((noinline)) void token_next_slow(pp::Context *p,
 
 /* t names a macro (entry e): pp_token_next's expansion path (not recording) */
 static __attribute__((noinline)) void token_next_macro(pp::Context *p,
-                                                       pp::ptok *t, uintptr_t e)
+                                                       pp::Ptok *t, uintptr_t e)
 {
     pp::token_expanded_next_slow(p, t, e);
     p->tokens_delivered++;
@@ -61,12 +61,12 @@ void temporary_hold(pp::Context *p, int on)
     p->temporary_held = on != 0;
 }
 
-void token_next(pp::Context *p, pp::ptok *t)
+void token_next(pp::Context *p, pp::Ptok *t)
 {
-    pp::pp_context *c = &p->contexts[p->context_depth - 1];
+    pp::PpContext *c = &p->contexts[p->context_depth - 1];
 
     /* a cached header's tokens: straight out, unless a child or __COUNTER__ digits come next */
-    if (c->type == pp::PP_CONTEXT_SERVED && c->index < c->count) {
+    if (c->type == pp::PpContextServed && c->index < c->count) {
         const pp::HeaderCacheEntry *e = c->entry;
 
         if ((c->next_segment >= e->segment_count ||
@@ -76,8 +76,8 @@ void token_next(pp::Context *p, pp::ptok *t)
             p->tokens_delivered++;
             pp::header_cache_token_load(t, &c->stored_tokens[c->index++],
                                         c->tokens, c->source, c->location);
-            if (t->kind == lex::LEX_TOKEN_IDENTIFIER)
-                t->flags |= pp::PP_TOKEN_FLAG_NO_EXPAND;
+            if (t->kind == lex::LexTokenIdentifier)
+                t->flags |= pp::PpTokenFlagNoExpand;
             if (p->recording.on && !c->unrecorded) [[unlikely]]
                 pp::header_cache_token_record(p, t);
             return;
@@ -88,9 +88,9 @@ void token_next(pp::Context *p, pp::ptok *t)
         !(c->first_flags | p->owed_spacing)) [[likely]] {
         uintptr_t m;
 
-        if (c->type == pp::PP_CONTEXT_TOKENS) {
+        if (c->type == pp::PpContextTokens) {
             *t = c->tokens[c->index++];
-        } else if (c->type == pp::PP_CONTEXT_LEXED) {
+        } else if (c->type == pp::PpContextLexed) {
             const lex::Token *v = &c->lexed_tokens[c->index++];
 
             uint32_t selected;
@@ -100,10 +100,10 @@ void token_next(pp::Context *p, pp::ptok *t)
                 selected = c->location;
             }
             pp::token_fill_from_lexer(t, v, c->source, selected);
-        } else if (c->type == pp::PP_CONTEXT_FILE &&
+        } else if (c->type == pp::PpContextFile &&
                    !((c->lexed_tokens[c->index].flags &
-                      lex::LEX_TOKEN_FLAG_LINE_START) &&
-                     c->lexed_tokens[c->index].kind == lex::LEX_TOKEN_HASH)) {
+                      lex::LexTokenFlagLineStart) &&
+                     c->lexed_tokens[c->index].kind == lex::LexTokenHash)) {
             const lex::Token *v = &c->lexed_tokens[c->index++];
 
             if (p->context_depth == p->file_context_count &&
@@ -116,8 +116,8 @@ void token_next(pp::Context *p, pp::ptok *t)
             pp::token_next_slow(p, t);
             return;
         }
-        if (t->kind == lex::LEX_TOKEN_IDENTIFIER &&
-            !(t->flags & pp::PP_TOKEN_FLAG_NO_EXPAND) &&
+        if (t->kind == lex::LexTokenIdentifier &&
+            !(t->flags & pp::PpTokenFlagNoExpand) &&
             (m = pp::macro_table_get(p, t->id))) {
             pp::token_next_macro(p, t, m);
             return;

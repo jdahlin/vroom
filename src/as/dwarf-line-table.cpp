@@ -229,7 +229,7 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
     /* (version 4: the compilation directory is no entry of MC's list, a directory equal to it gets one) */
     if (n == 0 || !dir.length) {
         f->directory = 0;
-    } else if ((split && a->object->machine == obj::EM_X86_64) || !v5) {
+    } else if ((split && a->object->machine == obj::EmX8664) || !v5) {
         f->directory = as::dwarf_directory_find_from(a, dir, 1);
     } else {
         f->directory = as::dwarf_directory_find(a, dir);
@@ -339,9 +339,9 @@ VPRIV void dwarf_row_emit(as::Context *a)
 static void dwarf_advance_encode(as::ByteSpan *b, int64_t ld, uint64_t ad,
                                  int end)
 {
-    enum { BASE = -5, RANGE = 14, OPB = 13, MAXSP = (255 - OPB) / RANGE };
+    enum { Base = -5, Range = 14, OPB = 13, Maxsp = (255 - OPB) / Range };
     if (end) {
-        if (ad == MAXSP)
+        if (ad == Maxsp)
             b->p[b->n++] = 8;
         else if (ad) {
             b->p[b->n++] = 2;
@@ -353,12 +353,12 @@ static void dwarf_advance_encode(as::ByteSpan *b, int64_t ld, uint64_t ad,
         return;
     }
     int copy = 0;
-    auto t = static_cast<uint64_t>(ld - BASE);
-    if (t >= RANGE) {
+    auto t = static_cast<uint64_t>(ld - Base);
+    if (t >= Range) {
         b->p[b->n++] = 3;
         as::leb128_signed_append(b, ld);
         ld = 0;
-        t = static_cast<uint64_t>(-BASE);
+        t = static_cast<uint64_t>(-Base);
         copy = 1;
     }
     if (!ld && !ad) {
@@ -366,13 +366,13 @@ static void dwarf_advance_encode(as::ByteSpan *b, int64_t ld, uint64_t ad,
         return;
     }
     t += OPB;
-    if (ad < 256 + MAXSP) {
-        uint64_t op = t + ad * RANGE;
+    if (ad < 256 + Maxsp) {
+        uint64_t op = t + ad * Range;
         if (op <= 255) {
             b->p[b->n++] = static_cast<uint8_t>(op);
             return;
         }
-        op = t + (ad - MAXSP) * RANGE;
+        op = t + (ad - Maxsp) * Range;
         if (op <= 255) {
             b->p[b->n++] = 8;
             b->p[b->n++] = static_cast<uint8_t>(op);
@@ -413,7 +413,7 @@ static uint32_t dwarf_string_add(obj::ElfObj *o, uint32_t ls, as::Text s)
 VPRIV void dwarf_line_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
-    int v5 = a->dwarf_version >= 5, coff = o->format == obj::OBJ_COFF;
+    int v5 = a->dwarf_version >= 5, coff = o->format == obj::ObjCoff;
     if (a->dwarf_row_is_pending)
         a->dwarf_row_is_pending = 0;
     if (v5 && (!a->dwarf_file_count || !a->dwarf_files[0].is_set)) {
@@ -438,16 +438,15 @@ VPRIV void dwarf_line_finish(as::Context *a)
         }
     /* (COFF: MC's "dr" sections, 1-aligned) */
     enum {
-        COFF_DEBUG = obj::COFF_SCN_INIT_DATA | obj::COFF_SCN_READ |
-        obj::COFF_SCN_DISCARDABLE
+        CoffDebug = obj::CoffScnInitData | obj::CoffScnRead |
+        obj::CoffScnDiscardable
     };
     int declared = coff && obj::elf_find_section(o, ".debug_line", 11, 0);
     uint32_t sec;
     if (coff) {
-        sec = obj::coff_section(o, ".debug_line", 11, COFF_DEBUG, 0, 0);
+        sec = obj::coff_section(o, ".debug_line", 11, CoffDebug, 0, 0);
     } else {
-        sec =
-            obj::elf_section(o, ".debug_line", 11, obj::SHT_PROGBITS, 0, 0, 0);
+        sec = obj::elf_section(o, ".debug_line", 11, obj::ShtProgbits, 0, 0, 0);
     }
     if (coff && !declared)
         obj::coff_section_late(
@@ -458,10 +457,10 @@ VPRIV void dwarf_line_finish(as::Context *a)
         int str_declared =
             coff && obj::elf_find_section(o, ".debug_line_str", 15, 0);
         if (coff) {
-            ls = obj::coff_section(o, ".debug_line_str", 15, COFF_DEBUG, 0, 0);
+            ls = obj::coff_section(o, ".debug_line_str", 15, CoffDebug, 0, 0);
         } else {
-            ls = obj::elf_section(o, ".debug_line_str", 15, obj::SHT_PROGBITS,
-                                  obj::SHF_MERGE | obj::SHF_STRINGS, 1, 0);
+            ls = obj::elf_section(o, ".debug_line_str", 15, obj::ShtProgbits,
+                                  obj::ShfMerge | obj::ShfStrings, 1, 0);
         }
         if (coff && !str_declared)
             obj::coff_section_late(o, ls);
@@ -665,20 +664,20 @@ program:;
          i++) /* (COFF: section-relative, MC's emitCOFFSecRel32) */
         obj::elf_fixup(
             o, sec, at + sfix[2 * i], q + sfix[2 * i],
-            coff                           ? R_VCC_COFF_SECREL32
-            : o->machine == obj::EM_X86_64 ? R_X86_64_32
-                                           : R_AARCH64_ABS32,
+            coff                         ? RVccCoffSecrel32
+            : o->machine == obj::EmX8664 ? RX866432
+                                         : RAarch64Abs32,
             VCC_LITERAL(as::Value, lsym, 0, (int64_t)sfix[2 * i + 1]));
     for (uint32_t i = 0; i < nafix; i++) {
         as::DwarfRow *l = &a->dwarf_rows[afix[2 * i + 1]];
         uint32_t y = obj::elf_sym_anon(o, ".Ltmp", 5);
-        obj::elf_symp(o, y)->flags |= obj::ESYM_TEMP;
+        obj::elf_symp(o, y)->flags |= obj::EsymTemp;
         obj::elf_define(o, y, l->fragment, l->offset);
         uint32_t type;
-        if (o->machine == obj::EM_X86_64) {
-            type = R_X86_64_64;
+        if (o->machine == obj::EmX8664) {
+            type = RX866464;
         } else {
-            type = R_AARCH64_ABS64;
+            type = RAarch64Abs64;
         }
         obj::elf_fixup(o, sec, at + afix[2 * i], q + afix[2 * i], type,
                        VCC_LITERAL(as::Value, y, 0, 0));
@@ -890,7 +889,7 @@ static int gen_dwarf_in_section(as::Context *a)
 
 VPRIV void gen_dwarf_section(as::Context *a, uint32_t sec)
 {
-    if (a->gen_dwarf == 1 && a->object->format != obj::OBJ_COFF)
+    if (a->gen_dwarf == 1 && a->object->format != obj::ObjCoff)
         as::gen_dwarf_section_push(a, sec);
 }
 
@@ -898,7 +897,7 @@ VPRIV void gen_dwarf_section(as::Context *a, uint32_t sec)
 static uint32_t gen_dwarf_line(as::Context *a)
 {
     int k = a->frame_count - 1;
-    while (k >= 0 && a->frames[k].kind != as::AS_FRAME_FILE)
+    while (k >= 0 && a->frames[k].kind != as::AsFrameFile)
         k--;
     if (k < 0)
         return a->end_line;
@@ -1006,13 +1005,13 @@ VPRIV void gen_dwarf_label(as::Context *a, const char *s, size_t n)
         s++, n--;
     obj::ElfObj *o = a->object;
     uint32_t y = obj::elf_sym_anon(o, ".Ltmp", 5);
-    obj::elf_symp(o, y)->flags |= obj::ESYM_TEMP;
+    obj::elf_symp(o, y)->flags |= obj::EsymTemp;
     obj::elf_define(o, y, a->fragment_current,
                     obj::elf_frag(o, a->fragment_current)->size);
     /* (the label's own line: in a macro's body, that body's; in the file, before any cpp marker's renumbering) */
     as::Frame *top = &a->frames[a->frame_count - 1];
     uint32_t line;
-    if (top->kind == as::AS_FRAME_FILE) {
+    if (top->kind == as::AsFrameFile) {
         line = static_cast<uint32_t>(static_cast<int64_t>(top->statement_line) +
                                      a->cpp_line_delta);
     } else {
@@ -1029,7 +1028,7 @@ static uint32_t gen_dwarf_section_end(obj::ElfObj *o, uint32_t sec)
     while (obj::elf_frag(o, f)->next)
         f = obj::elf_frag(o, f)->next;
     uint32_t y = obj::elf_sym_anon(o, ".Ltmp", 5);
-    obj::elf_symp(o, y)->flags |= obj::ESYM_TEMP;
+    obj::elf_symp(o, y)->flags |= obj::EsymTemp;
     obj::elf_define(o, y, f, obj::elf_frag(o, f)->size);
     return y;
 }
@@ -1045,17 +1044,17 @@ static uint64_t gen_dwarf_section_size(obj::ElfObj *o, uint32_t sec)
 static uint32_t gen_dwarf_section_new(obj::ElfObj *o, const char *name)
 {
     uint32_t len = static_cast<uint32_t>(strlen(name)), s;
-    if (o->format == obj::OBJ_COFF) {
+    if (o->format == obj::ObjCoff) {
         int declared = obj::elf_find_section(o, name, len, 0) != 0;
         s = obj::coff_section(o, name, len,
-                              obj::COFF_SCN_INIT_DATA | obj::COFF_SCN_READ |
-                                  obj::COFF_SCN_DISCARDABLE,
+                              obj::CoffScnInitData | obj::CoffScnRead |
+                                  obj::CoffScnDiscardable,
                               0, 0);
         if (!declared)
             obj::coff_section_late(
                 o, s); /* (MC: after .pdata and .llvm_addrsig) */
     } else
-        s = obj::elf_section(o, name, len, obj::SHT_PROGBITS, 0, 0, 0);
+        s = obj::elf_section(o, name, len, obj::ShtProgbits, 0, 0, 0);
     return s;
 }
 
@@ -1092,12 +1091,12 @@ static void gen_string(as::ByteSpan *b, const char *s, size_t n)
 VPRIV void gen_dwarf_finish(as::Context *a)
 {
     obj::ElfObj *o = a->object;
-    int coff = o->format == obj::OBJ_COFF, x86 = o->machine == obj::EM_X86_64,
+    int coff = o->format == obj::ObjCoff, x86 = o->machine == obj::EmX8664,
         v = a->dwarf_version;
-    uint32_t off32 = coff  ? R_VCC_COFF_SECREL32
-                     : x86 ? R_X86_64_32
-                           : R_AARCH64_ABS32,
-             addr64 = x86 ? R_X86_64_64 : R_AARCH64_ABS64;
+    uint32_t off32 = coff  ? RVccCoffSecrel32
+                     : x86 ? RX866432
+                           : RAarch64Abs32,
+             addr64 = x86 ? RX866464 : RAarch64Abs64;
     if (a->gen_dwarf != 1 || !a->dwarf_row_count)
         return; /* (2: no input at all; MC: no line entries, no unit) */
     uint32_t kept =

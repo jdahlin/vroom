@@ -35,11 +35,11 @@ struct PassContext {
         check_analyses; /* -fvir-passes=analyses: vir_pass_run checks the pass's `keeps` (checked asks for it too) */
 };
 
-enum { VIR_PASS_BUDGET = 4 };
+enum { VirPassBudget = 4 };
 
 /* flags of a registry row */
 enum {
-    VIR_PASS_TARGET_FACTS =
+    VirPassTargetFacts =
         1 /* reads vir_target_facts_get (there is no such table yet) */
 };
 

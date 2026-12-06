@@ -38,12 +38,12 @@ analysis_result semantic_analysis::base_class_name(SyntaxElement name,
         type_index t = 0;
         VTRY(r, template_type(name, 0, false, t));
         id = name.first_token();
-        if (type_table[t].kind != type::Kind::class_type)
+        if (type_table[t].kind != type::Kind::ClassType)
             return not_supported_because(
                 n, "class.derived",
                 "a base simple-template-id that does not name a class type");
         base = type_table[t].entity;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (name.is(syntax_kind::class_or_decltype) &&
         ((name.size() == 2 && name[0].is(syntax_kind::nested_name_specifier) &&
@@ -55,19 +55,19 @@ analysis_result semantic_analysis::base_class_name(SyntaxElement name,
         Qualifiers cv = cv_none;
         VTRY(r, qualified_type_name(name, t, cv));
         id = name[name.size() - 1].first_token();
-        if (type_table[t].kind != type::Kind::class_type)
+        if (type_table[t].kind != type::Kind::ClassType)
             return not_supported_because(
                 n, "class.derived",
                 "a qualified base template-id that does not name a class type");
         base = type_table[t].entity;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     /* [class.derived]: class-or-decltype's decltype-specifier */
     if (name.is(syntax_kind::decltype_specifier)) {
         qualified_type t;
         VTRY(r, decltype_type(name, t));
         id = name.first_token();
-        if (type_table[t.unqualified()].kind != type::Kind::class_type)
+        if (type_table[t.unqualified()].kind != type::Kind::ClassType)
             return not_supported_because(
                 n, "class.derived",
                 "a base decltype-specifier that does not denote a class type");
@@ -77,7 +77,7 @@ analysis_result semantic_analysis::base_class_name(SyntaxElement name,
         if (!entity_table[base].name)
             return not_supported_because(n, "class.derived",
                                          "a base that is an unnamed class");
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (!name.is_token() && !name.is(syntax_kind::class_or_decltype))
         return not_supported_because(
@@ -87,14 +87,14 @@ analysis_result semantic_analysis::base_class_name(SyntaxElement name,
     analysis_result named = named_class(name, n, base, id);
     if (named == analysis_result::ill_formed)
         return named;
-    if (named != analysis_result::well_formed) {
+    if (named != analysis_result::WellFormed) {
         /* a class whose definition was not analysed, a name not found */
         unsupported.resize(before);
         /* a base a refused declaration held: that declaration's reason */
         if (name.is_token() &&
-            tokens[name.token()].kind == token_kind::identifier) {
-            lookup_result found = lookup_unqualified(
-                tokens.identifier(name.token()), lookup_filter::types);
+            tokens[name.token()].kind == TokenKind::Identifier) {
+            LookupResult found = lookup_unqualified(
+                tokens.identifier(name.token()), LookupFilter::Types);
             if (found.unknown) {
                 analysis_result held = not_supported(
                     n, unknown_name_subclause(found, "class.derived"));
@@ -106,7 +106,7 @@ analysis_result semantic_analysis::base_class_name(SyntaxElement name,
             n, "class.derived",
             "a base name for which no analysed class was found");
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -137,13 +137,13 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
                                                standard_keyword key)
 {
     /* [temp.spec]/6: a base-clause is checked */
-    flag_set checked(explicit_declaration_names, false);
+    FlagSet checked(explicit_declaration_names, false);
     /* [temp.variadic]/5.3: "In a base-specifier-list; the pattern is a
        base-specifier": a base-specifier followed by an ellipsis is one
        base per element of the packs it names (an instantiation's; in a
        template's own definition they are not known) */
-    owned_array<SyntaxElement> listed;
-    owned_array<bool> expanded;
+    OwnedArray<SyntaxElement> listed;
+    OwnedArray<bool> expanded;
     for (auto item : n.elements(1)) {
         if (!item.is(syntax_kind::base_specifier_list)) {
             listed.append(item);
@@ -165,12 +165,12 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
             expanded.append(false);
         }
     }
-    owned_array<SyntaxElement> specifiers;
+    OwnedArray<SyntaxElement> specifiers;
     /* each specifier's pack element, UINT32_MAX for none */
-    owned_array<uint32_t> elements;
+    OwnedArray<uint32_t> elements;
     /* the base class of a specifier that expands __builtin_dedup_pack,
        else none */
-    owned_array<qualified_type> deduplicated;
+    OwnedArray<qualified_type> deduplicated;
     for (size_t i = 0; i < listed.size(); i++) {
         if (!expanded[i]) {
             specifiers.append(listed[i]);
@@ -180,7 +180,7 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
         }
         /* [ext:clang_builtin_templates] one base per type */
         if (SyntaxElement dedup = dedup_pack_pattern(listed[i])) {
-            owned_array<qualified_type> types;
+            OwnedArray<qualified_type> types;
             bool dependent = false;
             VTRY(r, dedup_pack_types(dedup, types, dependent));
             if (dependent)
@@ -188,7 +188,7 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
                                              "a base-specifier pack expansion "
                                              "whose length is not known");
             for (qualified_type t : types) {
-                if (type_table[t.unqualified()].kind != type::Kind::class_type)
+                if (type_table[t.unqualified()].kind != type::Kind::ClassType)
                     return not_supported_because(
                         n, "class.derived",
                         "a base of __builtin_dedup_pack that is no class");
@@ -220,24 +220,24 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
        ignored" (base_class_name).  All named first: a specialization
        instantiated here lists its own bases in class_bases, which must
        come before this class's range */
-    owned_array<entity_index> named_bases;
-    owned_array<token_index> named_ids;
+    OwnedArray<entity_index> named_bases;
+    OwnedArray<token_index> named_ids;
     for (size_t si = 0; si < specifiers.size(); si++) {
         SyntaxElement name = specifiers[si];
         if (name.is(syntax_kind::base_specifier))
             name = name[name.size() - 1];
         token_index id = 0;
         entity_index base = 0;
-        analysis_result named = analysis_result::well_formed;
+        analysis_result named = analysis_result::WellFormed;
         if (deduplicated[si].bits) {
             base = type_table[deduplicated[si].unqualified()].entity;
             id = name.first_token();
         } else {
-            expansion_scope scope(*this, elements[si] != UINT32_MAX,
-                                  elements[si]);
+            ExpansionScope scope(*this, elements[si] != UINT32_MAX,
+                                 elements[si]);
             named = base_class_name(name, n, base, id);
         }
-        if (named != analysis_result::well_formed)
+        if (named != analysis_result::WellFormed)
             return named;
         /* [class.derived]/2: complete each base before recording this class's
            first_base, since completing a base specialization appends its own
@@ -254,9 +254,9 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
         named_bases.append(base);
         named_ids.append(id);
     }
-    entity_table.set(entity_table[c], &entity_details::first_base,
+    entity_table.set(entity_table[c], &EntityDetails::first_base,
                      static_cast<uint32_t>(class_bases.size()));
-    entity_table.set(entity_table[c], &entity_details::base_count, 0);
+    entity_table.set(entity_table[c], &EntityDetails::base_count, 0);
     for (size_t si = 0; si < specifiers.size(); si++) {
         SyntaxElement specifier = specifiers[si];
         Access access = Access::public_;
@@ -300,7 +300,7 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
         const entity &bx = entity_table[base];
         /* (a class whose definition the analysis could not follow: not
            known to be incomplete) */
-        if (!bx.details().size && bx.kind != entity::Kind::class_type)
+        if (!bx.details().size && bx.kind != entity::Kind::ClassType)
             return not_supported_because(
                 specifier, "class.derived",
                 "a base that names no class type and has no size");
@@ -355,8 +355,8 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
        appear on a depth-first left-to-right traversal of the directed
        acyclic graph of base classes": each base's own virtual bases, then
        the base if it is virtual, each class once */
-    owned_array<entity_index> order;
-    owned_array<entity_index> direct;
+    OwnedArray<entity_index> order;
+    OwnedArray<entity_index> direct;
     const entity &x = entity_table[c];
     for (entity_index b : bases_of(x)) {
         entity_index of = type_table[entity_table[b].type.unqualified()].entity;
@@ -402,11 +402,11 @@ analysis_result semantic_analysis::base_clause(entity_index c, BaseClause n,
         }
         class_virtual_bases.append(v);
     }
-    entity_table.set(entity_table[c], &entity_details::first_virtual_base,
+    entity_table.set(entity_table[c], &EntityDetails::first_virtual_base,
                      first);
-    entity_table.set(entity_table[c], &entity_details::virtual_base_count,
+    entity_table.set(entity_table[c], &EntityDetails::virtual_base_count,
                      static_cast<uint32_t>(order.size()));
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 entity_index semantic_analysis::virtual_base_of(entity_index c,
@@ -425,7 +425,7 @@ entity_index semantic_analysis::virtual_base_of(entity_index c,
 /* [abi:class-types] III "in inheritance graph order": each direct base in
    declaration order, a virtual one before its own virtual bases */
 void semantic_analysis::virtual_bases_in_graph_order(
-    entity_index c, owned_array<entity_index> &out) const
+    entity_index c, OwnedArray<entity_index> &out) const
 {
     const entity &x = entity_table[c];
     for (entity_index b : bases_of(x)) {
@@ -499,11 +499,11 @@ bool semantic_analysis::dependent_base_specifier(entity_index c,
         end = name.end_token();
     }
     for (token_index t = first; t < end; t++) {
-        if (tokens[t].kind != token_kind::identifier)
+        if (tokens[t].kind != TokenKind::Identifier)
             continue;
         /* (a name after :: is a member's, not the parameter's) */
         if (t > first &&
-            tokens[t - 1].kind == token_kind::operator_or_punctuator &&
+            tokens[t - 1].kind == TokenKind::OperatorOrPunctuator &&
             preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
                 preprocessing_op_or_punc::COLON_COLON)
             continue;
@@ -592,12 +592,12 @@ bool semantic_analysis::names_template_argument(entity_index c, uint32_t name,
         return false;
     if (!entity_table[e].argument_bound && entity_table[e].enclosing == c)
         return false;
-    const instantiation_record &record =
+    const InstantiationRecord &record =
         instantiations[entity_table[c].instantiation];
     template_ref of = entity_table[record.template_entity].template_record;
     if (record.pattern)
         of = template_ref::from_number(record.pattern);
-    const function_template &t = function_templates[of];
+    const FunctionTemplate &t = function_templates[of];
     for (uint32_t i = 0; i < t.parameter_count; i++)
         if (entity_table[template_parameter_entities[t.first_parameter + i]]
                 .name == name)
@@ -608,7 +608,7 @@ bool semantic_analysis::names_template_argument(entity_index c, uint32_t name,
 entity_index semantic_analysis::class_member_lookup(entity_index c,
                                                     uint32_t name,
                                                     bool &ambiguous,
-                                                    lookup_filter filter) const
+                                                    LookupFilter filter) const
 {
     require_complete(c);
     if (entity_index e = declared_in(c, name, filter))
@@ -620,7 +620,7 @@ entity_index semantic_analysis::class_member_lookup(entity_index c,
 entity_index semantic_analysis::base_member_lookup(entity_index c,
                                                    uint32_t name,
                                                    bool &ambiguous,
-                                                   lookup_filter filter) const
+                                                   LookupFilter filter) const
 {
     bool merged_ambiguous = false;
     entity_index found = base_member_merge(c, name, merged_ambiguous, filter);
@@ -629,7 +629,7 @@ entity_index semantic_analysis::base_member_lookup(entity_index c,
        ambiguous ([class.member.lookup]/6.1, Example 1's S(x,F)) */
     if (merged_ambiguous) {
         bool proven = false;
-        if (filter == lookup_filter::any)
+        if (filter == LookupFilter::Any)
             if (entity_index one = dominant_member(c, name, proven))
                 return one;
         ambiguous = true;
@@ -654,11 +654,11 @@ entity_index semantic_analysis::base_member_lookup(entity_index c,
  * base class however many classes have it
  */
 void semantic_analysis::subobject_graph(entity_index c,
-                                        owned_array<SubobjectNode> &nodes,
-                                        owned_array<uint32_t> &edges) const
+                                        OwnedArray<SubobjectNode> &nodes,
+                                        OwnedArray<uint32_t> &edges) const
 {
-    owned_array<entity_index> virtual_classes;
-    owned_array<uint32_t> virtual_nodes, work;
+    OwnedArray<entity_index> virtual_classes;
+    OwnedArray<uint32_t> virtual_nodes, work;
     nodes.clear();
     edges.clear();
     nodes.append(SubobjectNode{
@@ -704,11 +704,11 @@ void semantic_analysis::subobject_graph(entity_index c,
 
 /* whether node to is a base class subobject of node from (or it) */
 bool semantic_analysis::subobject_reaches(
-    const owned_array<SubobjectNode> &nodes, const owned_array<uint32_t> &edges,
+    const OwnedArray<SubobjectNode> &nodes, const OwnedArray<uint32_t> &edges,
     uint32_t from, uint32_t to) const
 {
-    owned_array<uint8_t> seen;
-    owned_array<uint32_t> work;
+    OwnedArray<uint8_t> seen;
+    OwnedArray<uint32_t> work;
     seen.resize(nodes.size());
     for (size_t k = 0; k < seen.size(); k++)
         seen[k] = 0;
@@ -730,12 +730,12 @@ bool semantic_analysis::subobject_reaches(
 entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
                                                 bool &proven) const
 {
-    owned_array<SubobjectNode> nodes;
-    owned_array<uint32_t> edges;
+    OwnedArray<SubobjectNode> nodes;
+    OwnedArray<uint32_t> edges;
     subobject_graph(c, nodes, edges);
     /* the declaration of name each subobject's class has (c's own left
        out: base_member_lookup's is of the bases) */
-    owned_array<entity_index> declares;
+    OwnedArray<entity_index> declares;
     declares.resize(nodes.size());
     for (size_t i = 0; i < nodes.size(); i++) {
         entity_index of = nodes[i].of;
@@ -750,7 +750,7 @@ entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
         /* (a base's injected-class-name is a member of it, [class.pre]/2,
            as base_member_merge has it) */
         const entity &bx = entity_table[of];
-        if (bx.name == name && bx.kind == entity::Kind::class_type &&
+        if (bx.name == name && bx.kind == entity::Kind::ClassType &&
             !bx.instantiation)
             declares[i] = of;
     }
@@ -779,8 +779,8 @@ entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
         bool own_template = d.kind == entity::Kind::none && !designated &&
                             member_function_template_of(e);
         if (designated || (d.kind == entity::Kind::none && !own_template) ||
-            d.kind == entity::Kind::typedef_name ||
-            (d.kind == entity::Kind::class_type && d.instantiation))
+            d.kind == entity::Kind::TypedefName ||
+            (d.kind == entity::Kind::ClassType && d.instantiation))
             unsure = true;
         if (found && found != e)
             several = true;
@@ -795,7 +795,7 @@ entity_index semantic_analysis::dominant_member(entity_index c, uint32_t name,
 
 entity_index semantic_analysis::base_member_merge(entity_index c, uint32_t name,
                                                   bool &ambiguous,
-                                                  lookup_filter filter) const
+                                                  LookupFilter filter) const
 {
     require_complete(c);
     const entity &x = entity_table[c];
@@ -811,7 +811,7 @@ entity_index semantic_analysis::base_member_merge(entity_index c, uint32_t name,
            (not of a specialization's here: before '<' it is the
            template's, [temp.local]/1) */
         const entity &b = entity_table[of];
-        if (!one && b.name == name && b.kind == entity::Kind::class_type &&
+        if (!one && b.name == name && b.kind == entity::Kind::ClassType &&
             !b.instantiation)
             one = of;
         /* [temp.local]/1: the injected-class-names of two specializations
@@ -820,8 +820,8 @@ entity_index semantic_analysis::base_member_merge(entity_index c, uint32_t name,
            do not differ): call<X>, call<Y> bases, `using call<X>::f` */
         bool same_template =
             one && found && one != found &&
-            entity_table[one].kind == entity::Kind::class_type &&
-            entity_table[found].kind == entity::Kind::class_type &&
+            entity_table[one].kind == entity::Kind::ClassType &&
+            entity_table[found].kind == entity::Kind::ClassType &&
             entity_table[one].name == name &&
             entity_table[found].name == name && class_template_of(one) &&
             class_template_of(one) == class_template_of(found);
@@ -855,7 +855,7 @@ entity_index semantic_analysis::base_member_merge(entity_index c, uint32_t name,
        bound in C's table; without such a base the enclosing scope finds
        the class) */
     if (found && found != c && x.name == name &&
-        x.kind == entity::Kind::class_type && !x.instantiation) {
+        x.kind == entity::Kind::ClassType && !x.instantiation) {
         ambiguous = false;
         return c;
     }
@@ -873,14 +873,14 @@ entity_index semantic_analysis::base_member_merge(entity_index c, uint32_t name,
  * analysed).
  */
 analysis_result semantic_analysis::to_base(token_index at, entity_index base,
-                                           expression_meaning &m,
+                                           ExpressionMeaning &m,
                                            bool check_access,
                                            bool ambiguity_error)
 {
     for (;;) {
         entity_index c = type_table[m.type.unqualified()].entity;
         if (c == base)
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         bool ambiguous = false;
         entity_index step = base_step(c, base, ambiguous);
         if (!step)
@@ -952,7 +952,7 @@ analysis_result semantic_analysis::to_base(token_index at, entity_index base,
  */
 analysis_result semantic_analysis::base_subobject_of(token_index at,
                                                      entity_index e,
-                                                     expression_meaning &m)
+                                                     ExpressionMeaning &m)
 {
     entity_index c = type_table[m.type.unqualified()].entity;
     if (entity_table[e].virtual_base)
@@ -964,62 +964,62 @@ analysis_result semantic_analysis::base_subobject_of(token_index at,
 /* [expr.ref]/6.2: m, of class c, as its direct non-virtual base class
    subobject step */
 analysis_result semantic_analysis::nonvirtual_base_subobject(
-    token_index at, entity_index c, entity_index step, expression_meaning &m)
+    token_index at, entity_index c, entity_index step, ExpressionMeaning &m)
 {
     {
-        expression_meaning result;
+        ExpressionMeaning result;
         result.type = qualified_type::make(
             entity_table[step].type.unqualified(), m.type.cv());
         /* [expr.ref]/6.2: "If E1 is an lvalue, then E1.E2 is an lvalue;
            otherwise E1.E2 is an xvalue" */
-        result.category = value_category::xvalue;
-        if (m.category == value_category::lvalue)
-            result.category = value_category::lvalue;
+        result.category = ValueCategory::Xvalue;
+        if (m.category == ValueCategory::Lvalue)
+            result.category = ValueCategory::Lvalue;
         result.evaluation = m.evaluation;
         if (result.evaluation == constness::constant)
-            result.evaluation = constness::unknown;
+            result.evaluation = constness::Unknown;
         if (entity_table[step].field != UINT32_MAX) {
-            result.node = expression_node(semantic_node::Kind::member, result,
+            result.node = expression_node(SemanticNode::Kind::member, result,
                                           at, m.node, step.index());
         } else {
             /* an empty base, at the object's address: *(B *)&object (an
                xvalue's object, or a prvalue's temporary materialized by
                [conv.rval]) */
-            if (m.category == value_category::prvalue &&
+            if (m.category == ValueCategory::Prvalue &&
                 (aggregate_prvalue(m) ||
                  entity_table[c].details().destructor)) {
                 /* [basic.lval]/7, [class.temporary]/4: an aggregate's
                    prvalue or one with a destructor is held in a temporary
                    as a reference bound to it holds it: the glvalue the
                    reference refers to */
-                expression_meaning bound = m;
+                ExpressionMeaning bound = m;
                 VTRY(r,
                      reference_binding(
                          current_declaration, bound,
                          qualified_type::make(
                              type_table.rvalue_reference_to(m.type), cv_none)));
-                m.category = value_category::xvalue;
-                m.evaluation = constness::not_constant;
-                m.node = expression_node(semantic_node::Kind::indirection, m,
-                                         at, bound.node);
+                m.category = ValueCategory::Xvalue;
+                m.evaluation = constness::NotConstant;
+                m.node = expression_node(SemanticNode::Kind::indirection, m, at,
+                                         bound.node);
             }
-            expression_meaning address;
+            ExpressionMeaning address;
             address.type =
                 qualified_type::make(type_table.pointer_to(m.type), cv_none);
-            address.category = value_category::prvalue;
-            address.evaluation = constness::not_constant;
-            address.node = expression_node(semantic_node::Kind::address,
-                                           address, at, m.node);
+            address.category = ValueCategory::Prvalue;
+            address.evaluation = constness::NotConstant;
+            address.node = expression_node(SemanticNode::Kind::address, address,
+                                           at, m.node);
             address.type = qualified_type::make(
                 type_table.pointer_to(result.type), cv_none);
-            converted(address, conversion_kind::derived_to_base);
+            converted(address, ConversionKind::DerivedToBase);
             semantics[address.node].set_entity_b(step);
-            result.node = expression_node(semantic_node::Kind::indirection,
+            result.node = expression_node(SemanticNode::Kind::indirection,
                                           result, at, address.node);
         }
         m = result;
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -1036,7 +1036,7 @@ analysis_result semantic_analysis::pointer_to_base(token_index at,
                                                    entity_index from,
                                                    entity_index to,
                                                    qualified_type type,
-                                                   expression_meaning &m)
+                                                   ExpressionMeaning &m)
 {
     bool ambiguous = false;
     if (!base_step(from, to, ambiguous))
@@ -1047,10 +1047,10 @@ analysis_result semantic_analysis::pointer_to_base(token_index at,
         if (entity_index step = direct_base_by_microsoft_extension(from, to)) {
             /* the direct base subobject itself, one step */
             m.type = type;
-            converted(m, conversion_kind::derived_to_base);
+            converted(m, ConversionKind::DerivedToBase);
             if (m.node)
                 semantics[m.node].set_entity_b(step);
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
     if (ambiguous)
         return ill_formed_at_token(
@@ -1081,10 +1081,10 @@ analysis_result semantic_analysis::pointer_to_base(token_index at,
         }
         if (v == to) {
             m.type = type;
-            converted(m, conversion_kind::derived_to_base);
+            converted(m, ConversionKind::DerivedToBase);
             if (m.node)
                 semantics[m.node].set_entity_b(virtual_base_of(from, v));
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         /* a base inside the virtual base: to the virtual base first, then
            the non-virtual path from it */
@@ -1093,7 +1093,7 @@ analysis_result semantic_analysis::pointer_to_base(token_index at,
                 entity_table[v].type.unqualified(),
                 type_table[type.unqualified()].operand.cv())),
             cv_none);
-        converted(m, conversion_kind::derived_to_base);
+        converted(m, ConversionKind::DerivedToBase);
         if (m.node)
             semantics[m.node].set_entity_b(virtual_base_of(from, v));
         return pointer_to_base(at, v, to, type, m);
@@ -1138,7 +1138,7 @@ analysis_result semantic_analysis::base_pointer_access(token_index at,
 {
     if (entity_table[step].access == Access::public_ || current_class() == c ||
         in_friend_of(c))
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     if (current_class())
         return not_supported_because(current_declaration, "class.access.base",
                                      "a pointer conversion in a member of some "
@@ -1166,7 +1166,7 @@ analysis_result semantic_analysis::pointer_to_derived(token_index at,
                                                       entity_index from,
                                                       entity_index to,
                                                       qualified_type type,
-                                                      expression_meaning &m)
+                                                      ExpressionMeaning &m)
 {
     /* "or if no valid standard conversion from "pointer to D" to "pointer
        to B" exists" ([conv.ptr]/3: "If B is an inaccessible or ambiguous
@@ -1201,13 +1201,13 @@ analysis_result semantic_analysis::pointer_to_derived(token_index at,
  */
 analysis_result semantic_analysis::pointer_along_path(
     token_index at, entity_index derived, entity_index base,
-    qualified_type type, bool to_derived, bool access, expression_meaning &m)
+    qualified_type type, bool to_derived, bool access, ExpressionMeaning &m)
 {
-    owned_array<entity_index> steps;
+    OwnedArray<entity_index> steps;
     VTRY(r, accessible_path(at, derived, base, access, "conv.ptr", steps));
     /* the steps at a nonzero offset in the order the pointer passes
        them */
-    owned_array<size_t> shifts;
+    OwnedArray<size_t> shifts;
     for (size_t k = 0; k < steps.size(); k++) {
         size_t i = k;
         if (to_derived)
@@ -1215,18 +1215,18 @@ analysis_result semantic_analysis::pointer_along_path(
         if (entity_table[steps[i]].details().offset)
             shifts.append(i);
     }
-    conversion_kind kind = conversion_kind::derived_to_base;
+    ConversionKind kind = ConversionKind::DerivedToBase;
     if (to_derived)
-        kind = conversion_kind::base_to_derived;
+        kind = ConversionKind::BaseToDerived;
     Qualifiers cv = type_table[type.unqualified()].operand.cv();
     if (shifts.empty()) {
         m.type = type;
         if (to_derived && m.evaluation == constness::constant)
-            m.evaluation = constness::unknown;
+            m.evaluation = constness::Unknown;
         converted(m, kind);
         if (m.node)
             semantics[m.node].set_entity_b(steps[0]);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     for (size_t k = 0; k < shifts.size(); k++) {
         m.type = type;
@@ -1244,12 +1244,12 @@ analysis_result semantic_analysis::pointer_along_path(
                 cv_none);
         }
         if (to_derived && m.evaluation == constness::constant)
-            m.evaluation = constness::unknown;
+            m.evaluation = constness::Unknown;
         converted(m, kind);
         if (m.node)
             semantics[m.node].set_entity_b(steps[shifts[k]]);
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* the non-virtual path from class derived to its base (unsupported, as
@@ -1257,7 +1257,7 @@ analysis_result semantic_analysis::pointer_along_path(
    ([conv.ptr]/3, [conv.mem]/2) if access */
 analysis_result semantic_analysis::accessible_path(
     token_index at, entity_index derived, entity_index base, bool access,
-    const char *label, owned_array<entity_index> &steps)
+    const char *label, OwnedArray<entity_index> &steps)
 {
     if (!nonvirtual_path(derived, base, steps))
         return not_supported_because(
@@ -1267,14 +1267,14 @@ analysis_result semantic_analysis::accessible_path(
         VTRY(r, base_pointer_access(at, entity_table[steps[i]].enclosing,
                                     steps[i]));
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* the direct non-virtual bases on the way from class c to its base, each
    the base of the class before it, outermost first; false if base is not
    a non-virtual base of c */
 bool semantic_analysis::nonvirtual_path(entity_index c, entity_index base,
-                                        owned_array<entity_index> &steps) const
+                                        OwnedArray<entity_index> &steps) const
 {
     while (c != base) {
         entity_index step = nonvirtual_step(c, base);
@@ -1291,7 +1291,7 @@ bool semantic_analysis::nonvirtual_path(entity_index c, entity_index base,
 bool semantic_analysis::single_nonvirtual_path(entity_index c,
                                                entity_index base) const
 {
-    owned_array<entity_index> steps;
+    OwnedArray<entity_index> steps;
     return base_subobjects(c, base) == 1 && nonvirtual_path(c, base, steps);
 }
 
@@ -1375,7 +1375,7 @@ bool semantic_analysis::public_path_to(entity_index c, entity_index v) const
 analysis_result semantic_analysis::to_virtual_base(token_index at,
                                                    entity_index c,
                                                    entity_index v,
-                                                   expression_meaning &m)
+                                                   ExpressionMeaning &m)
 {
     /* (an xvalue is an object with an address as an lvalue is: libc++'s
        operator<<(basic_ostream&&, ...) on std::move(stream); a prvalue
@@ -1383,20 +1383,19 @@ analysis_result semantic_analysis::to_virtual_base(token_index at,
     /* [basic.lval]/7, [conv.rval]: a prvalue is materialized first, held
        as a reference bound to it holds it, and is then an xvalue
        (std::ofstream(f) << ...: a temporary stream's basic_ios) */
-    if (m.category == value_category::prvalue) {
-        expression_meaning bound = m;
+    if (m.category == ValueCategory::Prvalue) {
+        ExpressionMeaning bound = m;
         VTRY(r, reference_binding(
                     current_declaration, bound,
                     qualified_type::make(type_table.rvalue_reference_to(m.type),
                                          cv_none)));
-        m.category = value_category::xvalue;
-        m.evaluation = constness::not_constant;
-        m.node = expression_node(semantic_node::Kind::indirection, m, at,
-                                 bound.node);
+        m.category = ValueCategory::Xvalue;
+        m.evaluation = constness::NotConstant;
+        m.node =
+            expression_node(SemanticNode::Kind::indirection, m, at, bound.node);
     }
-    value_category category = m.category;
-    if (category != value_category::lvalue &&
-        category != value_category::xvalue)
+    ValueCategory category = m.category;
+    if (category != ValueCategory::Lvalue && category != ValueCategory::Xvalue)
         return not_supported_because(
             current_declaration, "class.temporary",
             "a conversion of a non-glvalue to a virtual base");
@@ -1411,25 +1410,25 @@ analysis_result semantic_analysis::to_virtual_base(token_index at,
                                    "invented public member of it is",
                                    "class.access.base");
     }
-    expression_meaning result;
+    ExpressionMeaning result;
     result.type =
         qualified_type::make(entity_table[v].type.unqualified(), m.type.cv());
     result.category = category;
-    result.evaluation = constness::not_constant;
-    expression_meaning address;
+    result.evaluation = constness::NotConstant;
+    ExpressionMeaning address;
     address.type = qualified_type::make(type_table.pointer_to(m.type), cv_none);
-    address.category = value_category::prvalue;
-    address.evaluation = constness::not_constant;
+    address.category = ValueCategory::Prvalue;
+    address.evaluation = constness::NotConstant;
     address.node =
-        expression_node(semantic_node::Kind::address, address, at, m.node);
+        expression_node(SemanticNode::Kind::address, address, at, m.node);
     address.type =
         qualified_type::make(type_table.pointer_to(result.type), cv_none);
-    converted(address, conversion_kind::derived_to_base);
+    converted(address, ConversionKind::DerivedToBase);
     semantics[address.node].set_entity_b(virtual_base_of(c, v));
-    result.node = expression_node(semantic_node::Kind::indirection, result, at,
+    result.node = expression_node(SemanticNode::Kind::indirection, result, at,
                                   address.node);
     m = result;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

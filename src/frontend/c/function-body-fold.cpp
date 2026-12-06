@@ -14,35 +14,32 @@ CC_PRIVATE void function_object_size_locals(cc::Context *c, uint32_t sym0,
 {
     for (uint32_t n = node0; n < c->nnode; n++) {
         int op = AST_NODE(n)->op;
-        if (op == cc::AST_NODE_LABEL || op == cc::AST_NODE_CASE ||
-            op == cc::AST_NODE_DEFAULT || op == cc::AST_NODE_GOTO ||
-            op == cc::AST_NODE_GOTO_INDIRECT || op == cc::AST_NODE_ASM)
+        if (op == cc::AstNodeLabel || op == cc::AstNodeCase ||
+            op == cc::AstNodeDefault || op == cc::AstNodeGoto ||
+            op == cc::AstNodeGotoIndirect || op == cc::AstNodeAsm)
             return;
     }
     for (uint32_t i = sym0; i < c->nsym; i++) {
-        cc::sym *s = &c->syms[i];
-        if (s->kind == cc::AST_SYMBOL_VARIABLE &&
-            cc::type_is_pointer(c, s->ty) && s->body &&
+        cc::Sym *s = &c->syms[i];
+        if (s->kind == cc::AstSymbolVariable && cc::type_is_pointer(c, s->ty) &&
+            s->body &&
             !(s->flags &
-              (cc::AST_SYMBOL_FLAG_GLOBAL | cc::AST_SYMBOL_FLAG_PARAMETER |
-               cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN |
-               cc::AST_SYMBOL_FLAG_INVALID)) &&
-            s->sc != cc::AST_STORAGE_STATIC && !s->asmname &&
-            !(AST_QUALIFIED_TYPE_QUALIFIERS(s->ty) &
-              cc::AST_QUALIFIER_VOLATILE))
-            s->flags |= cc::AST_SYMBOL_FLAG_OBJECT_SIZE_INITIALIZER;
+              (cc::AstSymbolFlagGlobal | cc::AstSymbolFlagParameter |
+               cc::AstSymbolFlagAddressTaken | cc::AstSymbolFlagInvalid)) &&
+            s->sc != cc::AstStorageStatic && !s->asmname &&
+            !(AST_QUALIFIED_TYPE_QUALIFIERS(s->ty) & cc::AstQualifierVolatile))
+            s->flags |= cc::AstSymbolFlagObjectSizeInitializer;
     }
     for (uint32_t n = node0; n < c->nnode; n++) {
-        const cc::node *x = AST_NODE(n);
-        if (x->op == cc::AST_NODE_ASSIGN ||
-            x->op == cc::AST_NODE_PRE_INCREMENT ||
-            x->op == cc::AST_NODE_PRE_DECREMENT ||
-            x->op == cc::AST_NODE_POST_INCREMENT ||
-            x->op == cc::AST_NODE_POST_DECREMENT) {
-            const cc::node *a = AST_NODE(x->a);
-            if (a->op == cc::AST_NODE_VARIABLE)
+        const cc::Node *x = AST_NODE(n);
+        if (x->op == cc::AstNodeAssign || x->op == cc::AstNodePreIncrement ||
+            x->op == cc::AstNodePreDecrement ||
+            x->op == cc::AstNodePostIncrement ||
+            x->op == cc::AstNodePostDecrement) {
+            const cc::Node *a = AST_NODE(x->a);
+            if (a->op == cc::AstNodeVariable)
                 c->syms[a->a].flags &= static_cast<uint32_t>(
-                    ~cc::AST_SYMBOL_FLAG_OBJECT_SIZE_INITIALIZER);
+                    ~cc::AstSymbolFlagObjectSizeInitializer);
         }
     }
 }
@@ -58,38 +55,38 @@ static bool function_local_is_constant(cc::Context *c, uint32_t n,
     if (!n || depth > 64 || !*budget)
         return false;
     --*budget;
-    cc::node x = *AST_NODE(n);
-    if ((AST_QUALIFIED_TYPE_QUALIFIERS(x.ty) & cc::AST_QUALIFIER_VOLATILE) ||
-        (AST_TYPE(c, x.ty)->flags & cc::AST_TYPE_FLAG_ATOMIC))
+    cc::Node x = *AST_NODE(n);
+    if ((AST_QUALIFIED_TYPE_QUALIFIERS(x.ty) & cc::AstQualifierVolatile) ||
+        (AST_TYPE(c, x.ty)->flags & cc::AstTypeFlagAtomic))
         return false;
     switch (x.op) {
-    case cc::AST_NODE_NUMBER:
-    case cc::AST_NODE_FLOAT_NUMBER:
-    case cc::AST_NODE_ZERO:
-        return cc::eval(c, n, v) && (v->kind == cc::CC_VALUE_INTEGER ||
-                                     (v->kind == cc::CC_VALUE_FLOAT && !v->ld));
-    case cc::AST_NODE_VARIABLE:
+    case cc::AstNodeNumber:
+    case cc::AstNodeFloatNumber:
+    case cc::AstNodeZero:
+        return cc::eval(c, n, v) && (v->kind == cc::CcValueInteger ||
+                                     (v->kind == cc::CcValueFloat && !v->ld));
+    case cc::AstNodeVariable:
         return x.a < nsym && stable[x.a] && c->syms[x.a].body < n &&
                cc::function_local_is_constant(c, c->syms[x.a].body, stable,
                                               nsym, depth + 1, budget, v);
-    case cc::AST_NODE_CAST:
-    case cc::AST_NODE_UNARY:
-    case cc::AST_NODE_BINARY: {
+    case cc::AstNodeCast:
+    case cc::AstNodeUnary:
+    case cc::AstNodeBinary: {
         cc::Value a = {.kind = 0}, b = {.kind = 0};
         if (!cc::function_local_is_constant(c, x.a, stable, nsym, depth + 1,
                                             budget, &a))
             return false;
-        if (x.op == cc::AST_NODE_BINARY &&
+        if (x.op == cc::AstNodeBinary &&
             !cc::function_local_is_constant(c, x.b, stable, nsym, depth + 1,
                                             budget, &b))
             return false;
-        if (a.kind == cc::CC_VALUE_INTEGER) {
+        if (a.kind == cc::CcValueInteger) {
             x.a = cc::node_integer_new(c, a.i, AST_NODE(x.a)->ty, x.loc);
         } else {
             x.a = cc::node_float_new(c, a.f, AST_NODE(x.a)->ty, x.loc);
         }
-        if (x.op == cc::AST_NODE_BINARY) {
-            if (b.kind == cc::CC_VALUE_INTEGER) {
+        if (x.op == cc::AstNodeBinary) {
+            if (b.kind == cc::CcValueInteger) {
                 x.b = cc::node_integer_new(c, b.i, AST_NODE(x.b)->ty, x.loc);
             } else {
                 x.b = cc::node_float_new(c, b.f, AST_NODE(x.b)->ty, x.loc);
@@ -97,18 +94,17 @@ static bool function_local_is_constant(cc::Context *c, uint32_t n,
         }
         uint32_t tmp = cc::node_new(c, x.op, x.ty, x.loc);
         *AST_NODE(tmp) = x;
-        return cc::eval(c, tmp, v) &&
-               (v->kind == cc::CC_VALUE_INTEGER ||
-                (v->kind == cc::CC_VALUE_FLOAT && !v->ld));
+        return cc::eval(c, tmp, v) && (v->kind == cc::CcValueInteger ||
+                                       (v->kind == cc::CcValueFloat && !v->ld));
     }
-    case cc::AST_NODE_CALL: {
-        if (!c->o->fast_math || AST_TYPE_KIND(c, x.ty) != cc::AST_TYPE_DOUBLE)
+    case cc::AstNodeCall: {
+        if (!c->o->fast_math || AST_TYPE_KIND(c, x.ty) != cc::AstTypeDouble)
             return false;
         uint32_t f = x.a;
-        while (AST_NODE(f)->op == cc::AST_NODE_CAST)
+        while (AST_NODE(f)->op == cc::AstNodeCast)
             f = AST_NODE(f)->a;
-        if (AST_NODE(f)->op != cc::AST_NODE_VARIABLE ||
-            c->syms[AST_NODE(f)->a].kind != cc::AST_SYMBOL_BUILTIN)
+        if (AST_NODE(f)->op != cc::AstNodeVariable ||
+            c->syms[AST_NODE(f)->a].kind != cc::AstSymbolBuiltin)
             return false;
         const char *name = cc::builtin_name_get(c->syms[AST_NODE(f)->a].val);
         bool logarithm = !strcmp(name, "__builtin_log2") && x.c == 1;
@@ -118,13 +114,13 @@ static bool function_local_is_constant(cc::Context *c, uint32_t n,
         cc::Value a = {.kind = 0}, b = {.kind = 0};
         if (!cc::function_local_is_constant(c, c->lists[x.b], stable, nsym,
                                             depth + 1, budget, &a) ||
-            a.kind != cc::CC_VALUE_FLOAT)
+            a.kind != cc::CcValueFloat)
             return false;
         union {
             double f;
             uint64_t u;
         } bits = {.f = a.f};
-        v->kind = cc::CC_VALUE_FLOAT;
+        v->kind = cc::CcValueFloat;
         v->ld = false;
         v->ice = false;
         if (logarithm) {
@@ -139,7 +135,7 @@ static bool function_local_is_constant(cc::Context *c, uint32_t n,
         if (a.f != 2.0 ||
             !cc::function_local_is_constant(c, c->lists[x.b + 1], stable, nsym,
                                             depth + 1, budget, &b) ||
-            b.kind != cc::CC_VALUE_FLOAT || !(b.f >= -1022 && b.f <= 1023) ||
+            b.kind != cc::CcValueFloat || !(b.f >= -1022 && b.f <= 1023) ||
             b.f != static_cast<int>(b.f))
             return false;
         bits.u = static_cast<uint64_t>(static_cast<int>(b.f) + 1023) << 52;
@@ -159,15 +155,14 @@ CC_PRIVATE void function_body_fold(cc::Context *c, uint32_t sym0,
     uint32_t end = c->nnode, nsym = c->nsym;
     bool query = false;
     for (uint32_t n = node0; n < end; n++) {
-        const cc::node *x = AST_NODE(n);
+        const cc::Node *x = AST_NODE(n);
         /* Such edges can bypass initializers; asm can hide writes. */
-        if (x->op == cc::AST_NODE_LABEL || x->op == cc::AST_NODE_CASE ||
-            x->op == cc::AST_NODE_DEFAULT || x->op == cc::AST_NODE_GOTO ||
-            x->op == cc::AST_NODE_GOTO_INDIRECT || x->op == cc::AST_NODE_ASM)
+        if (x->op == cc::AstNodeLabel || x->op == cc::AstNodeCase ||
+            x->op == cc::AstNodeDefault || x->op == cc::AstNodeGoto ||
+            x->op == cc::AstNodeGotoIndirect || x->op == cc::AstNodeAsm)
             return;
-        if ((x->op == cc::AST_NODE_BUILTIN &&
-             x->aux == cc::CC_BUILTIN_CONSTANT_P) ||
-            (c->o->fast_math && x->op == cc::AST_NODE_CALL))
+        if ((x->op == cc::AstNodeBuiltin && x->aux == cc::CcBuiltinConstantP) ||
+            (c->o->fast_math && x->op == cc::AstNodeCall))
             query = true;
     }
     if (!query)
@@ -176,39 +171,37 @@ CC_PRIVATE void function_body_fold(cc::Context *c, uint32_t sym0,
     if (!stable)
         return;
     for (uint32_t i = sym0; i < nsym; i++) {
-        const cc::sym *s = &c->syms[i];
-        if (s->kind == cc::AST_SYMBOL_VARIABLE &&
+        const cc::Sym *s = &c->syms[i];
+        if (s->kind == cc::AstSymbolVariable &&
             (cc::type_is_integer(c, s->ty) ||
-             AST_TYPE_KIND(c, s->ty) == cc::AST_TYPE_DOUBLE ||
-             AST_TYPE_KIND(c, s->ty) == cc::AST_TYPE_FLOAT) &&
+             AST_TYPE_KIND(c, s->ty) == cc::AstTypeDouble ||
+             AST_TYPE_KIND(c, s->ty) == cc::AstTypeFloat) &&
             s->body &&
             !(s->flags &
-              (cc::AST_SYMBOL_FLAG_GLOBAL | cc::AST_SYMBOL_FLAG_PARAMETER |
-               cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN |
-               cc::AST_SYMBOL_FLAG_INVALID)) &&
-            s->sc != cc::AST_STORAGE_STATIC && !s->asmname &&
+              (cc::AstSymbolFlagGlobal | cc::AstSymbolFlagParameter |
+               cc::AstSymbolFlagAddressTaken | cc::AstSymbolFlagInvalid)) &&
+            s->sc != cc::AstStorageStatic && !s->asmname &&
             !(AST_QUALIFIED_TYPE_QUALIFIERS(s->ty) &
-              cc::AST_QUALIFIER_VOLATILE) &&
-            !(AST_TYPE(c, s->ty)->flags & cc::AST_TYPE_FLAG_ATOMIC))
+              cc::AstQualifierVolatile) &&
+            !(AST_TYPE(c, s->ty)->flags & cc::AstTypeFlagAtomic))
             stable[i] = 1;
     }
     for (uint32_t n = node0; n < end; n++) {
-        const cc::node *x = AST_NODE(n);
-        if (x->op == cc::AST_NODE_ASSIGN ||
-            x->op == cc::AST_NODE_PRE_INCREMENT ||
-            x->op == cc::AST_NODE_PRE_DECREMENT ||
-            x->op == cc::AST_NODE_POST_INCREMENT ||
-            x->op == cc::AST_NODE_POST_DECREMENT) {
-            const cc::node *a = AST_NODE(x->a);
-            if (a->op == cc::AST_NODE_VARIABLE && a->a < nsym)
+        const cc::Node *x = AST_NODE(n);
+        if (x->op == cc::AstNodeAssign || x->op == cc::AstNodePreIncrement ||
+            x->op == cc::AstNodePreDecrement ||
+            x->op == cc::AstNodePostIncrement ||
+            x->op == cc::AstNodePostDecrement) {
+            const cc::Node *a = AST_NODE(x->a);
+            if (a->op == cc::AstNodeVariable && a->a < nsym)
                 stable[a->a] = 0;
         }
     }
     for (uint32_t n = node0; n < end; n++) {
-        cc::node x = *AST_NODE(n);
-        bool constant_p = x.op == cc::AST_NODE_BUILTIN &&
-                          x.aux == cc::CC_BUILTIN_CONSTANT_P && x.c == 1;
-        if (!constant_p && x.op != cc::AST_NODE_CALL)
+        cc::Node x = *AST_NODE(n);
+        bool constant_p = x.op == cc::AstNodeBuiltin &&
+                          x.aux == cc::CcBuiltinConstantP && x.c == 1;
+        if (!constant_p && x.op != cc::AstNodeCall)
             continue;
         cc::Value v = {.kind = 0};
         unsigned budget = 512;

@@ -3,8 +3,8 @@ namespace ld
 {
 /* Internal dynamic executable APIs. */
 VPRIV uint32_t xstr_add(ld::Context *ctx, const char *str);
-VPRIV const ld::elf_symbol *g_dsosym(ld::Context *ctx,
-                                     const ld::GlobalSymbol *s);
+VPRIV const ld::ElfSymbol *g_dsosym(ld::Context *ctx,
+                                    const ld::GlobalSymbol *s);
 VPRIV void dyn_add_sections(ld::Context *ctx);
 VPRIV void dyn_add_gotplt(ld::Context *ctx);
 VPRIV void define_reserved(ld::Context *ctx);
@@ -13,16 +13,15 @@ VPRIV void patch_reserved(ld::Context *ctx);
 VPRIV ld::GlobalSymbol *dyn_imported(ld::Context *ctx, const ld::Object *o,
                                      uint32_t symi);
 VPRIV void reloc_where(ld::Context *ctx, const ld::Object *o,
-                       const ld::InputSection *is, const ld::elf_rela *rl,
+                       const ld::InputSection *is, const ld::ElfRela *rl,
                        char *buf, size_t n);
 VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
-                              const ld::InputSection *is,
-                              const ld::elf_rela *rl,
+                              const ld::InputSection *is, const ld::ElfRela *rl,
                               const ld::RelocationTarget *t);
 VPRIV void dyn_reloc64(ld::Context *ctx, const ld::Object *o,
-                       const ld::InputSection *is, const ld::elf_rela *rl,
+                       const ld::InputSection *is, const ld::ElfRela *rl,
                        const ld::RelocationTarget *t, uint64_t P,
-                       ld::elf_rela *dyn, uint32_t *nd);
+                       ld::ElfRela *dyn, uint32_t *nd);
 VPRIV uint64_t dyn_plt_va(ld::Context *ctx, const ld::GlobalSymbol *s);
 VPRIV void drop_isec(ld::Context *ctx, uint32_t si);
 VPRIV void dyn_localize(ld::Context *ctx);

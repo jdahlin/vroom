@@ -21,7 +21,7 @@
 namespace cplusplus
 {
 
-node_index parser::ctor_initializer()
+node_index Parser::ctor_initializer()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -41,11 +41,11 @@ node_index parser::ctor_initializer()
  *         class-or-decltype
  *         identifier
  */
-node_index parser::mem_initializer()
+node_index Parser::mem_initializer()
 {
     size_t mark = begin_node();
     token_index first = position;
-    scope_index base = 0;
+    ScopeIndex base = 0;
     class_or_decltype(&base);
     if (failed())
         return 0;

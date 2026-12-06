@@ -18,20 +18,20 @@ namespace as
 /* ---------------------------------------------------------------- CFI */
 
 enum {
-    AS_CFI_DEF_CFA,
-    AS_CFI_DEF_CFA_OFFSET,
-    AS_CFI_DEF_CFA_REGISTER,
-    AS_CFI_ADJUST,
-    AS_CFI_OFFSET,
-    AS_CFI_REL_OFFSET,
-    AS_CFI_RESTORE,
-    AS_CFI_UNDEFINED,
-    AS_CFI_SAME,
-    AS_CFI_REGISTER,
-    AS_CFI_REMEMBER,
-    AS_CFI_RESTORE_STATE,
-    AS_CFI_ESCAPE,
-    AS_CFI_NEGATE_RA
+    AsCfiDefCfa,
+    AsCfiDefCfaOffset,
+    AsCfiDefCfaRegister,
+    AsCfiAdjust,
+    AsCfiOffset,
+    AsCfiRelOffset,
+    AsCfiRestore,
+    AsCfiUndefined,
+    AsCfiSame,
+    AsCfiRegister,
+    AsCfiRemember,
+    AsCfiRestoreState,
+    AsCfiEscape,
+    AsCfiNegateRa
 };
 
 /* a DWARF register: x0-x30/w0-w30, sp/wsp, fp, lr, v/b/h/s/d/q 0-31 (64+), or a number */
@@ -63,7 +63,7 @@ static int cfi_register_parse(as::Context *a, const char **pp, const char *e,
                               uint32_t *r)
 {
     const char *p = as::whitespace_skip(*pp, e), *s = p;
-    if (a->object->machine == obj::EM_X86_64 && p < e && *p == '%') {
+    if (a->object->machine == obj::EmX8664 && p < e && *p == '%') {
         int k;
         s = ++p;
         while (p < e &&
@@ -83,7 +83,7 @@ static int cfi_register_parse(as::Context *a, const char **pp, const char *e,
         return as::error_report(a, "expected register");
     *pp = p;
     /* x86-64: a register's name may come without its % */
-    if (a->object->machine == obj::EM_X86_64 &&
+    if (a->object->machine == obj::EmX8664 &&
         !as::char_is_digit(static_cast<unsigned char>(s[0]))) {
         int k = as::cfi_register_x64_parse(s, n);
 
@@ -215,7 +215,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         }
         f->start = as::label_temporary_define(a);
         f->first_instruction = a->cfi_instruction_count;
-        if (a->object->machine == obj::EM_X86_64) {
+        if (a->object->machine == obj::EmX8664) {
             f->return_register = 16;
         } else {
             f->return_register = 30;
@@ -272,16 +272,16 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
     if (AS_CFI_DIRECTIVE_IS("cfi_return_column"))
         return as::cfi_register_parse(a, &p, e, &f->return_register);
     if (AS_CFI_DIRECTIVE_IS("cfi_remember_state")) {
-        as::cfi_instruction_push(a, as::AS_CFI_REMEMBER);
+        as::cfi_instruction_push(a, as::AsCfiRemember);
         return 0;
     }
     if (AS_CFI_DIRECTIVE_IS("cfi_restore_state")) {
-        as::cfi_instruction_push(a, as::AS_CFI_RESTORE_STATE);
+        as::cfi_instruction_push(a, as::AsCfiRestoreState);
         return 0;
     }
     if (AS_CFI_DIRECTIVE_IS("cfi_negate_ra_state") ||
         AS_CFI_DIRECTIVE_IS("cfi_window_save")) {
-        as::cfi_instruction_push(a, as::AS_CFI_NEGATE_RA);
+        as::cfi_instruction_push(a, as::AsCfiNegateRa);
         return 0;
     }
     if (AS_CFI_DIRECTIVE_IS("cfi_escape")) {
@@ -297,7 +297,7 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
             if (p < e && *p == ',')
                 p = as::whitespace_skip(p + 1, e);
         }
-        as::CfiInstruction *c = as::cfi_instruction_push(a, as::AS_CFI_ESCAPE);
+        as::CfiInstruction *c = as::cfi_instruction_push(a, as::AsCfiEscape);
         c->escape_bytes = b;
         c->offset = n;
         return 0;
@@ -310,8 +310,8 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         if (as::expression_absolute_parse(a, &p, e, &off))
             return -1;
         op = AS_CFI_DIRECTIVE_IS("cfi_adjust_cfa_offset")
-                 ? as::AS_CFI_ADJUST
-                 : as::AS_CFI_DEF_CFA_OFFSET;
+                 ? as::AsCfiAdjust
+                 : as::AsCfiDefCfaOffset;
     } else if (AS_CFI_DIRECTIVE_IS("cfi_def_cfa_register") ||
                AS_CFI_DIRECTIVE_IS("cfi_restore") ||
                AS_CFI_DIRECTIVE_IS("cfi_undefined") ||
@@ -319,10 +319,10 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         if (as::cfi_register_parse(a, &p, e, &r1))
             return -1;
         op = AS_CFI_DIRECTIVE_IS("cfi_def_cfa_register")
-                 ? as::AS_CFI_DEF_CFA_REGISTER
-             : AS_CFI_DIRECTIVE_IS("cfi_restore")   ? as::AS_CFI_RESTORE
-             : AS_CFI_DIRECTIVE_IS("cfi_undefined") ? as::AS_CFI_UNDEFINED
-                                                    : as::AS_CFI_SAME;
+                 ? as::AsCfiDefCfaRegister
+             : AS_CFI_DIRECTIVE_IS("cfi_restore")   ? as::AsCfiRestore
+             : AS_CFI_DIRECTIVE_IS("cfi_undefined") ? as::AsCfiUndefined
+                                                    : as::AsCfiSame;
     } else if (AS_CFI_DIRECTIVE_IS("cfi_def_cfa") ||
                AS_CFI_DIRECTIVE_IS("cfi_offset") ||
                AS_CFI_DIRECTIVE_IS("cfi_rel_offset") ||
@@ -336,13 +336,13 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
         if (AS_CFI_DIRECTIVE_IS("cfi_register")) {
             if (as::cfi_register_parse(a, &p, e, &r2))
                 return -1;
-            op = as::AS_CFI_REGISTER;
+            op = as::AsCfiRegister;
         } else {
             if (as::expression_absolute_parse(a, &p, e, &off))
                 return -1;
-            op = AS_CFI_DIRECTIVE_IS("cfi_def_cfa")  ? as::AS_CFI_DEF_CFA
-                 : AS_CFI_DIRECTIVE_IS("cfi_offset") ? as::AS_CFI_OFFSET
-                                                     : as::AS_CFI_REL_OFFSET;
+            op = AS_CFI_DIRECTIVE_IS("cfi_def_cfa")  ? as::AsCfiDefCfa
+                 : AS_CFI_DIRECTIVE_IS("cfi_offset") ? as::AsCfiOffset
+                                                     : as::AsCfiRelOffset;
         }
     } else
         return as::error_report(a, "unknown directive '.%.*s'",
@@ -366,7 +366,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
     }
     if (!a->frame_description_count || a->cfi_eh_frame_selected)
         return;
-    int x86 = o->machine == obj::EM_X86_64, coff = o->format == obj::OBJ_COFF;
+    int x86 = o->machine == obj::EmX8664, coff = o->format == obj::ObjCoff;
     /* COFF (MC for x86_64-w64-mingw32): a data alignment factor of -4 and absolute 8-byte FDE addresses */
     int daf;
     if (x86 && !coff) {
@@ -377,13 +377,12 @@ VPRIV void cfi_frame_emit(as::Context *a)
     uint32_t sec;
     if (coff) {
         sec = obj::coff_section(o, ".eh_frame", 9,
-                                obj::COFF_SCN_INIT_DATA | obj::COFF_SCN_READ, 0,
-                                0);
+                                obj::CoffScnInitData | obj::CoffScnRead, 0, 0);
     } else {
         sec = obj::elf_section(
             o, ".eh_frame", 9,
-            x86 ? 0x70000001u /* SHT_X86_64_UNWIND */ : obj::SHT_PROGBITS,
-            obj::SHF_ALLOC, 0, 0);
+            x86 ? 0x70000001u /* SHT_X86_64_UNWIND */ : obj::ShtProgbits,
+            obj::ShfAlloc, 0, 0);
     }
     uint32_t fr = sec;
     if (obj::elf_sec(o, sec)->align < 3)
@@ -416,7 +415,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
     }
     for (const auto &cfi_instruction :
          common::vspan(a->cfi_instructions, a->cfi_instruction_count))
-        if (cfi_instruction.operation == as::AS_CFI_ESCAPE)
+        if (cfi_instruction.operation == as::AsCfiEscape)
             cap += static_cast<size_t>(cfi_instruction.offset);
     as::ByteSpan b = {
         .p = static_cast<uint8_t *>(as::region_alloc(&a->definitions, cap)),
@@ -617,15 +616,15 @@ VPRIV void cfi_frame_emit(as::Context *a)
                 base = c->label;
             }
             switch (c->operation) {
-            case as::AS_CFI_DEF_CFA:
+            case as::AsCfiDefCfa:
                 b.p[b.n++] = 0x0c;
                 as::leb128_unsigned_append(&b, c->register_first);
                 cfa = c->offset;
                 as::leb128_unsigned_append(&b, static_cast<uint64_t>(cfa));
                 break;
-            case as::AS_CFI_DEF_CFA_OFFSET:
-            case as::AS_CFI_ADJUST: {
-                if (c->operation == as::AS_CFI_ADJUST) {
+            case as::AsCfiDefCfaOffset:
+            case as::AsCfiAdjust: {
+                if (c->operation == as::AsCfiAdjust) {
                     cfa =
                         static_cast<int64_t>(static_cast<uint64_t>(cfa) +
                                              static_cast<uint64_t>(c->offset));
@@ -636,14 +635,14 @@ VPRIV void cfi_frame_emit(as::Context *a)
                 b.p[b.n++] = 0x0e;
                 as::leb128_unsigned_append(&b, static_cast<uint64_t>(cfa));
                 break;
-            case as::AS_CFI_DEF_CFA_REGISTER:
+            case as::AsCfiDefCfaRegister:
                 b.p[b.n++] = 0x0d;
                 as::leb128_unsigned_append(&b, c->register_first);
                 break;
-            case as::AS_CFI_OFFSET:
-            case as::AS_CFI_REL_OFFSET: {
+            case as::AsCfiOffset:
+            case as::AsCfiRelOffset: {
                 int64_t v = c->offset;
-                if (c->operation == as::AS_CFI_REL_OFFSET)
+                if (c->operation == as::AsCfiRelOffset)
                     v = static_cast<int64_t>(
                         static_cast<uint64_t>(v) -
                         static_cast<uint64_t>(
@@ -663,7 +662,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
                 }
                 break;
             }
-            case as::AS_CFI_RESTORE:
+            case as::AsCfiRestore:
                 if (c->register_first < 64)
                     b.p[b.n++] = static_cast<uint8_t>(0xc0 | c->register_first);
                 else {
@@ -671,29 +670,29 @@ VPRIV void cfi_frame_emit(as::Context *a)
                     as::leb128_unsigned_append(&b, c->register_first);
                 }
                 break;
-            case as::AS_CFI_UNDEFINED:
+            case as::AsCfiUndefined:
                 b.p[b.n++] = 0x07;
                 as::leb128_unsigned_append(&b, c->register_first);
                 break;
-            case as::AS_CFI_SAME:
+            case as::AsCfiSame:
                 b.p[b.n++] = 0x08;
                 as::leb128_unsigned_append(&b, c->register_first);
                 break;
-            case as::AS_CFI_REGISTER:
+            case as::AsCfiRegister:
                 b.p[b.n++] = 0x09;
                 as::leb128_unsigned_append(&b, c->register_first);
                 as::leb128_unsigned_append(&b, c->register_second);
                 break;
-            case as::AS_CFI_REMEMBER:
+            case as::AsCfiRemember:
                 b.p[b.n++] = 0x0a;
                 break;
-            case as::AS_CFI_RESTORE_STATE:
+            case as::AsCfiRestoreState:
                 b.p[b.n++] = 0x0b;
                 break;
-            case as::AS_CFI_NEGATE_RA:
+            case as::AsCfiNegateRa:
                 b.p[b.n++] = 0x2d;
                 break;
-            case as::AS_CFI_ESCAPE:
+            case as::AsCfiEscape:
                 memcpy(b.p + b.n, c->escape_bytes,
                        static_cast<size_t>(c->offset));
                 b.n += static_cast<size_t>(c->offset);
@@ -716,10 +715,9 @@ VPRIV void cfi_frame_emit(as::Context *a)
         for (auto entry : common::vspan(ord, a->frame_description_count)) {
             uint32_t i = entry;
             as::FrameDescription *f = &a->frame_descriptions[i];
-            obj::elf_fixup(o, fr, at + pcbs[i], q + pcbs[i], R_X86_64_64,
+            obj::elf_fixup(o, fr, at + pcbs[i], q + pcbs[i], RX866464,
                            VCC_LITERAL(as::Value, f->start, 0, 0));
-            obj::elf_fixup(o, fr, at + pcbs[i] + 8, q + pcbs[i] + 8,
-                           R_X86_64_64,
+            obj::elf_fixup(o, fr, at + pcbs[i] + 8, q + pcbs[i] + 8, RX866464,
                            VCC_LITERAL(as::Value, f->end, f->start, 0));
         }
         return;
@@ -739,16 +737,15 @@ VPRIV void cfi_frame_emit(as::Context *a)
         for (uint32_t i = 0; i < a->frame_description_count; i++) {
             as::FrameDescription *f = &a->frame_descriptions[i];
             fix[n].off = pcbs[i],
-            fix[n].type = x86 ? R_X86_64_PC32 : R_AARCH64_PREL32,
+            fix[n].type = x86 ? RX8664Pc32 : RAarch64Prel32,
             fix[n++].v = VCC_LITERAL(as::Value, f->start, 0, 0);
             fix[n].off = pcbs[i] + 4,
-            fix[n].type = x86 ? R_X86_64_32 : R_AARCH64_ABS32,
+            fix[n].type = x86 ? RX866432 : RAarch64Abs32,
             fix[n++].v = VCC_LITERAL(as::Value, f->end, f->start, 0);
         }
         for (const auto &ptr : common::vspan(ptrs, nptrs))
             fix[n].off = ptr.off,
-            fix[n].type = x86 ? R_X86_64_PC32 : R_AARCH64_PREL32,
-            fix[n++].v = ptr.v;
+            fix[n].type = x86 ? RX8664Pc32 : RAarch64Prel32, fix[n++].v = ptr.v;
         for (uint32_t i = 1; i < n; i++) {
             uint32_t k = i;
             t = fix[i];

@@ -16,17 +16,17 @@
 #include "frontend/c/cc.h"
 #include "common/span.h"
 
-using i128 = __int128;
-using u128 = unsigned __int128;
+using I128 = __int128;
+using U128 = unsigned __int128;
 
-struct cstr {      /* a string literal */
+struct Cstr {      /* a string literal */
     const char *s; /* bytes, element size each, zero terminated */
     uint32_t n;    /* elements, terminator included */
     uint8_t esz;   /* element size: 1, 2, 4 */
     uint8_t kind;  /* LEX_TOKEN_STRING / LEX_TOKEN_WIDE_STRING / ... */
 };
 
-struct label {
+struct Label {
     uint32_t name, loc;
     uint32_t defined; /* node of the AST_NODE_LABEL, 0 if only referenced */
     uint32_t shadow;  /* __label__ scoping */
@@ -37,10 +37,10 @@ struct label {
 
 /* Call-site restrictions kept with declaration attributes, including redeclarations. */
 enum {
-    CC_ATTRIBUTE_FLAG_TAIL_RETURNS_TWICE = 1u << 0,
-    CC_ATTRIBUTE_FLAG_TAIL_DISABLE = 1u << 1,
-    CC_ATTRIBUTE_FLAG_TAIL_NOT_CALLED = 1u << 2,
-    CC_ATTRIBUTE_FLAG_OPTNONE = 1u
+    CcAttributeFlagTailReturnsTwice = 1u << 0,
+    CcAttributeFlagTailDisable = 1u << 1,
+    CcAttributeFlagTailNotCalled = 1u << 2,
+    CcAttributeFlagOptnone = 1u
         << 3, /* currently prevents the new sibling-call transformation */
 };
 
@@ -52,17 +52,17 @@ enum {
  * the function's definition differs: a caller that expects less is correct.
  */
 enum {
-    AST_PRESERVE_NOTHING,
-    AST_PRESERVE_MOST,
-    AST_PRESERVE_ALL,
+    AstPreserveNothing,
+    AstPreserveMost,
+    AstPreserveAll,
 };
-using ast_preserve = uint8_t; /* an AST_PRESERVE_* (C has no enum base) */
+using AstPreserve = uint8_t; /* an AST_PRESERVE_* (C has no enum base) */
 
 /* a catch scope's handler type that is a filter (attrs::catch_list) */
 constexpr uint32_t AST_CATCH_FILTER = 0x80000000u;
 
-struct attrs { /* the attributes of one declaration */
-    x86_features x86_features;
+struct Attrs { /* the attributes of one declaration */
+    X86Features x86_features;
     uint32_t x86_target; /* effective function target features are present */
     uint32_t aligned;    /* bytes; 0: none */
     uint32_t section, alias, asmname; /* string index + 1, 0: none */
@@ -83,10 +83,10 @@ struct attrs { /* the attributes of one declaration */
         fmt; /* format(printf, i, j): 1 << 16 | i << 8 | j, 0: none or not printf */
     uint32_t
         ifunc; /* ifunc("resolver"): alias is the resolver, an STT_GNU_IFUNC symbol */
-    uint32_t counted_by;   /* identifier id */
-    uint32_t errmsg;       /* error("..."): string index + 1, 0: none */
-    uint32_t interrupt;    /* x86 interrupt calling convention */
-    ast_preserve preserve; /* clang's preserve_most and preserve_all */
+    uint32_t counted_by;  /* identifier id */
+    uint32_t errmsg;      /* error("..."): string index + 1, 0: none */
+    uint32_t interrupt;   /* x86 interrupt calling convention */
+    AstPreserve preserve; /* clang's preserve_most and preserve_all */
     uint32_t ms_struct; /* Microsoft record layout: the attribute's location */
     uint32_t
         gcc_struct; /* gcc_struct: GCC's record layout even under -mms-bitfields; its location */
@@ -120,18 +120,18 @@ struct attrs { /* the attributes of one declaration */
     uint32_t debug_owner; /* a static local: its function's symbol, for -g */
 };
 
-struct ast_asm_operand {
+struct AstAsmOperand {
     uint32_t name;       /* [name] id, 0 */
     uint32_t constraint; /* string index */
     uint32_t expr;       /* node */
 };
 
-struct ast_asm_statement {
+struct AstAsmStatement {
     uint32_t tmpl; /* string index */
     uint32_t nout, nin, nclob, nlabel;
-    ast_asm_operand *ops; /* outputs then inputs */
-    uint32_t *clob;       /* string indices */
-    uint32_t *labels;     /* label indices */
+    AstAsmOperand *ops; /* outputs then inputs */
+    uint32_t *clob;     /* string indices */
+    uint32_t *labels;   /* label indices */
     uint8_t vol, go, inl, extended;
 
     /* the nlabel elements at labels */
@@ -155,32 +155,32 @@ struct ast_asm_statement {
 #define AST_FIELDS                                                                              \
     pp::Context *p; /* diagnostics */                                                           \
     const cc::Options *o;                                                                       \
-    cc::ctype *ty;                                                                              \
+    cc::Ctype *ty;                                                                              \
     uint32_t nty;                                                                               \
-    cc::ast_qualified_type *params;                                                             \
+    cc::AstQualifiedType *params;                                                               \
     uint32_t nparams;                                                                           \
-    cc::tag *tags;                                                                              \
+    cc::Tag *tags;                                                                              \
     uint32_t ntag;                                                                              \
-    cc::sym *syms;                                                                              \
+    cc::Sym *syms;                                                                              \
     uint32_t nsym;                                                                              \
-    cc::node *nodes;                                                                            \
+    cc::Node *nodes;                                                                            \
     uint32_t nnode;                                                                             \
     uint32_t *lists;                                                                            \
     uint32_t nlist;                                                                             \
-    i128 *ipool;                                                                                \
+    I128 *ipool;                                                                                \
     uint32_t nipool;                                                                            \
     double *                                                                                    \
         fpool; /* a 16-byte long double: its double, then its binary128 bits in the next two */ \
     uint32_t nfpool;                                                                            \
-    cstr *strs;                                                                                 \
+    Cstr *strs;                                                                                 \
     uint32_t nstr;                                                                              \
-    label *labels;                                                                              \
+    Label *labels;                                                                              \
     uint32_t nlabel;                                                                            \
-    attrs *attr;                                                                                \
+    Attrs *attr;                                                                                \
     uint32_t nattr;                                                                             \
-    ast_asm_statement *asms;                                                                    \
+    AstAsmStatement *asms;                                                                      \
     uint32_t nasm;                                                                              \
-    cc::ast_qualified_type t_size, t_ptrdiff, t_wchar, t_char16, t_char32,                      \
+    cc::AstQualifiedType t_size, t_ptrdiff, t_wchar, t_char16, t_char32,                        \
         t_valist; /* the TU's builtin types */                                                  \
     uint32_t ntoplevel;                                                                         \
     uint32_t *toplevel; /* file-scope syms in declaration order */                              \
@@ -188,7 +188,7 @@ struct ast_asm_statement {
         *tlasm; /* file-scope asm("...") statements (AST_NODE_ASM nodes) */                     \
     uint32_t ntlasm;
 
-struct ast {
+struct Ast {
     AST_FIELDS
 };
 #endif

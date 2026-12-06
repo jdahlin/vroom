@@ -42,7 +42,7 @@ analysis_result
 semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
 {
     entity_index outer = current_scope;
-    owned_array<SyntaxRef> parameters;
+    OwnedArray<SyntaxRef> parameters;
     /* class-head: class-key identifier base-clause_opt */
     if (!specifier.size() || !specifier[0].is(syntax_kind::class_head))
         return not_supported_because(n, "temp.class",
@@ -60,12 +60,12 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
         specialization = true;
     uint32_t called = 0;
     if (!specialization && head_name && head_name.is_token() &&
-        tokens[head_name.token()].kind == token_kind::identifier)
+        tokens[head_name.token()].kind == TokenKind::Identifier)
         called = tokens.identifier(head_name.token());
     /* [class.friend]/2: while its template-head and parameters are
        analysed, a friend class template of its name is the befriended
        entity (restored after: a head may hold another) */
-    scoped_value<class_head_context> head_context(
+    scoped_value<ClassHeadContext> head_context(
         friend_head, {.scope = outer, .name = called});
     VTRY(r, template_head_parameters(n, parameters, true, true, specialization,
                                      true));
@@ -90,7 +90,7 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
         head_name = qualified.identifier();
     }
     if (!head_name.is_token() ||
-        tokens[head_name.token()].kind != token_kind::identifier)
+        tokens[head_name.token()].kind != TokenKind::Identifier)
         return not_supported_because(
             n, "temp.class",
             "a class template head whose name is not an identifier");
@@ -123,11 +123,11 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
        there), whatever the arguments; the members are analysed per
        specialization */
     if (!tokens.files.behavior.has(
-            language_feature::dynamic_exception_specifications)) {
+            LanguageFeature::dynamic_exception_specifications)) {
         token_index dynamic = first_dynamic_specification(specifier);
         if (dynamic != token_index{UINT32_MAX}) {
             VTRY(dr, recoverable_extension_used(
-                         diagnostic_id::sema_dynamic_exception_specification,
+                         DiagnosticId::sema_dynamic_exception_specification,
                          dynamic));
         }
     }
@@ -159,7 +159,7 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
             if (!nested_name_specifier.is(syntax_kind::nested_name_specifier))
                 continue;
             token_index leading = nested_name_specifier.first_token();
-            if (tokens[leading].kind != token_kind::identifier)
+            if (tokens[leading].kind != TokenKind::Identifier)
                 continue;
             uint32_t leading_name = tokens.identifier(leading);
             for (uint32_t i = 0; i < parameters.size(); i++)
@@ -177,7 +177,7 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
     if (prior && declared && function_templates[declared].name == prior &&
         !function_templates[declared].definition &&
         !function_templates[declared].primary) {
-        const function_template d = function_templates[declared];
+        const FunctionTemplate d = function_templates[declared];
         /* [temp.over.link]/6: the same template-head, its requires-clause
            equivalent (/7) */
         if (entity_table[d.entity].enclosing != outer ||
@@ -205,17 +205,17 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
                                              d.parameter_count, true));
         for (uint32_t i = 0; i < d.parameter_count; i++)
             if (entity_table[template_parameter_entities[first + i]].kind !=
-                entity::Kind::template_entity)
+                entity::Kind::TemplateEntity)
                 entity_table[template_parameter_entities[first + i]]
                     .template_record = declared;
-        function_template &record = function_templates[declared];
+        FunctionTemplate &record = function_templates[declared];
         record.declaration = n;
         record.definition = specifier;
         record.first_parameter = first;
         entity_table[d.entity].defined = true;
         entity_table.add_declaration(d.entity, n);
         declared_at(head_name.token(), d.entity);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     /* [temp.param]/14: "If a template-parameter of a class template ...
        has a default template-argument, each subsequent template-parameter
@@ -237,7 +237,7 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
             n, "temp.inst",
             "an exception specification that needs itself through its own "
             "template");
-    function_template record = new_template(
+    FunctionTemplate record = new_template(
         name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
     entity_index t = record.entity;
     entity_table[t].defined = true;
@@ -251,7 +251,7 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
         entity_table[held].kind = entity::Kind::none;
         note_held(held);
         entity_table[held].held_by_template = true;
-        for (function_template &other : function_templates)
+        for (FunctionTemplate &other : function_templates)
             if (other.name == held)
                 other.unusable = true;
     } else {
@@ -261,7 +261,7 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
     record.name = held;
     function_templates.append(record);
     declared_at(head_name.token(), t);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -273,7 +273,7 @@ semantic_analysis::class_template_definition(SyntaxRef n, SyntaxRef specifier)
  * declarations."  /14 on the merged set.
  */
 analysis_result semantic_analysis::redeclared_template_defaults(
-    SyntaxRef n, const function_template &d, uint32_t first, bool defined,
+    SyntaxRef n, const FunctionTemplate &d, uint32_t first, bool defined,
     bool trailing)
 {
     bool any = false;
@@ -291,7 +291,7 @@ analysis_result semantic_analysis::redeclared_template_defaults(
         any = true;
     }
     if (!any)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     if (defined)
         return not_supported_because(n, "temp.param",
                                      "a default template argument in a "
@@ -314,7 +314,7 @@ analysis_result semantic_analysis::redeclared_template_defaults(
             return not_supported_because(n, "temp.param",
                                          "merged defaults with a parameter "
                                          "lacking one after a defaulted one");
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -353,7 +353,7 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
             return not_supported_because(
                 n, "temp.class.spec",
                 "a partial specialization declaration of a union or enum");
-        owned_array<SyntaxRef> list;
+        OwnedArray<SyntaxRef> list;
         VTRY(r, template_head_parameters(n, list, true, true, true, true));
         return class_specialization_definition(n, elaborated, list);
     }
@@ -423,11 +423,11 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
         return not_supported_because(
             n, "temp.class",
             "a class template declaration with an unhandled class-key");
-    owned_array<SyntaxRef> parameters;
+    OwnedArray<SyntaxRef> parameters;
     /* [temp.pre]/9: a requires-clause in its template-head */
     uint32_t name = tokens.identifier(elaborated[at].token());
-    scoped_value<class_head_context> head_context(
-        friend_head, {.scope = outer, .name = name});
+    scoped_value<ClassHeadContext> head_context(friend_head,
+                                                {.scope = outer, .name = name});
     VTRY(r, template_head_parameters(n, parameters, true, true, false, true));
     uint32_t index = 0, first = 0;
     entity_index scope = 0;
@@ -453,7 +453,7 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
                               "a class template declaration of a "
                               "name declared as something else",
                               "temp.class");
-        const function_template d = function_templates[ct];
+        const FunctionTemplate d = function_templates[ct];
         if (entity_table[d.entity].enclosing != outer ||
             d.parameter_count != parameters.size() ||
             !same_template_parameters(first, d.first_parameter,
@@ -468,7 +468,7 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
             function_templates[ct].alignas_declared = true;
         entity_table.add_declaration(d.entity, n);
         bind_used(elaborated[at].token(), d.entity);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     /* [temp.param]/14 (a later declaration may not supply the defaults
        before) */
@@ -476,13 +476,13 @@ semantic_analysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
         return not_supported_because(
             n, "temp.param",
             "a class template parameter with no default after a defaulted one");
-    function_template record = new_template(
+    FunctionTemplate record = new_template(
         name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
     record.is_class = true;
     record.alignas_declared = alignment_declared;
     bind_declared(elaborated[at].token(), record.entity);
     hold_template_name(record, name, outer);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

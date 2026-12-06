@@ -54,10 +54,10 @@ bool is_comparison(preprocessing_op_or_punc op)
 
 /* the pointer type a comparison's operand of type t has (an array's
    element pointer, [conv.array]); none for another type */
-qualified_type compared_pointer_type(types &table, qualified_type t)
+qualified_type compared_pointer_type(Types &table, qualified_type t)
 {
     const struct type r = table[t.unqualified()];
-    if (r.kind == type::Kind::pointer)
+    if (r.kind == type::Kind::Pointer)
         return qualified_type::make(t.unqualified(), cv_none);
     if (r.kind == type::Kind::array)
         return qualified_type::make(table.pointer_to(r.operand), cv_none);
@@ -72,30 +72,30 @@ qualified_type compared_pointer_type(types &table, qualified_type t)
    exact match, and none has the parameter-type-list (T, T)
    ([over.match.oper]/3.3.4) */
 bool semantic_analysis::builtin_comparison_beats_all(
-    const owned_array<expression_meaning> &operands,
-    const owned_array<overload_candidate> &candidates)
+    const OwnedArray<ExpressionMeaning> &operands,
+    const OwnedArray<OverloadCandidate> &candidates)
 {
     type_index enumeration = operands[0].type.unqualified();
-    if (type_table[enumeration].kind != type::Kind::enumeration ||
+    if (type_table[enumeration].kind != type::Kind::Enumeration ||
         operands[1].type.unqualified() != enumeration || candidates.empty())
         return false;
-    for (const overload_candidate &k : candidates) {
+    for (const OverloadCandidate &k : candidates) {
         const struct type &f = type_table[k.type.unqualified()];
-        if (k.member || k.template_index || f.kind != type::Kind::function ||
+        if (k.member || k.template_index || f.kind != type::Kind::Function ||
             f.parameter_count != 2)
             return false;
-        checked_span<const qualified_type> parameters =
+        CheckedSpan<const qualified_type> parameters =
             type_table.parameters(k.type.unqualified());
         bool exact = true;
         for (size_t i = 0; i < 2; i++) {
             size_t argument = i;
             if (k.reversed)
                 argument = 1 - i;
-            conversion_sequence s = implicit_conversion_sequence(
+            ConversionSequence s = implicit_conversion_sequence(
                 operands[argument], parameters[i], true);
-            if (s.kind == conversion_sequence::form::unknown)
+            if (s.kind == ConversionSequence::Form::Unknown)
                 return false;
-            exact = exact && s.kind == conversion_sequence::form::standard &&
+            exact = exact && s.kind == ConversionSequence::Form::Standard &&
                     s.rank == 0;
         }
         if (exact)
@@ -114,7 +114,7 @@ bool semantic_analysis::builtin_comparison_beats_all(
 bool semantic_analysis::converts_to_non_class(entity_index c,
                                               bool explicit_counts)
 {
-    if (entity_table[c].kind != entity::Kind::class_type)
+    if (entity_table[c].kind != entity::Kind::ClassType)
         return true;
     /* [class.conv.fct]/1, [class.member.lookup]: the conversion functions of
        a base class are the derived class's; each base's are looked at the
@@ -135,7 +135,7 @@ bool semantic_analysis::converts_to_non_class(entity_index c,
         if (entity_table[overload].explicit_ && !explicit_counts)
             continue;
         qualified_type to = conversion_function_result(overload).type;
-        if (type_table[to.unqualified()].kind != type::Kind::class_type)
+        if (type_table[to.unqualified()].kind != type::Kind::ClassType)
             return true;
     }
     return false;
@@ -143,8 +143,9 @@ bool semantic_analysis::converts_to_non_class(entity_index c,
 
 /* the scoped enumeration type of other, if a non-explicit conversion
    function of fns yields it; none (0) otherwise */
-qualified_type semantic_analysis::scoped_enumeration_among(
-    const owned_array<entity_index> &fns, qualified_type other)
+qualified_type
+semantic_analysis::scoped_enumeration_among(const OwnedArray<entity_index> &fns,
+                                            qualified_type other)
 {
     if (!scoped_enumeration(other))
         return {};
@@ -166,23 +167,23 @@ qualified_type semantic_analysis::scoped_enumeration_among(
    assumes it does): a built-in candidate with a parameter of type `to` may
    be viable through it */
 bool semantic_analysis::class_operands_convert_to(
-    const owned_array<expression_meaning> &arguments, qualified_type to)
+    const OwnedArray<ExpressionMeaning> &arguments, qualified_type to)
 {
-    for (const expression_meaning &a : arguments) {
+    for (const ExpressionMeaning &a : arguments) {
         const struct type &t = type_table[a.type.unqualified()];
-        if (t.kind != type::Kind::class_type)
+        if (t.kind != type::Kind::ClassType)
             continue;
-        owned_array<entity_index> fns, templates;
+        OwnedArray<entity_index> fns, templates;
         if (!visible_conversion_functions(t.entity, fns, templates) ||
             !templates.empty())
             return true;
         for (entity_index f : fns) {
             if (entity_table[f].explicit_)
                 continue;
-            conversion_sequence seq = implicit_conversion_sequence(
+            ConversionSequence seq = implicit_conversion_sequence(
                 conversion_function_result(f), to, false);
-            if (seq.kind == conversion_sequence::form::standard ||
-                seq.kind == conversion_sequence::form::unknown)
+            if (seq.kind == ConversionSequence::Form::Standard ||
+                seq.kind == ConversionSequence::Form::Unknown)
                 return true;
         }
     }
@@ -195,17 +196,17 @@ bool semantic_analysis::class_operands_convert_to(
    function); empty otherwise */
 qualified_type semantic_analysis::sole_surrogate_target(entity_index c)
 {
-    owned_array<entity_index> fns, templates;
+    OwnedArray<entity_index> fns, templates;
     if (!visible_conversion_functions(c, fns, templates) || !templates.empty())
         return {};
     qualified_type found;
     for (entity_index f : fns) {
         if (entity_table[f].explicit_)
             continue;
-        expression_meaning result = conversion_function_result(f);
+        ExpressionMeaning result = conversion_function_result(f);
         const struct type &t = type_table[result.type.unqualified()];
-        if (t.kind != type::Kind::pointer ||
-            type_table[t.operand.unqualified()].kind != type::Kind::function)
+        if (t.kind != type::Kind::Pointer ||
+            type_table[t.operand.unqualified()].kind != type::Kind::Function)
             return {};
         if (found.unqualified())
             return {};
@@ -220,7 +221,7 @@ qualified_type semantic_analysis::sole_surrogate_target(entity_index c)
 bool semantic_analysis::converts_to_callable(entity_index c) const
 {
     const entity &x = entity_table[c];
-    if (x.kind != entity::Kind::class_type)
+    if (x.kind != entity::Kind::ClassType)
         return true;
     for (entity_index base : bases_of(x))
         if (converts_to_callable(
@@ -240,13 +241,13 @@ bool semantic_analysis::converts_to_callable(entity_index c) const
         }
         if (entity_table[overload].explicit_)
             continue;
-        expression_meaning value = conversion_function_result(overload);
+        ExpressionMeaning value = conversion_function_result(overload);
         const struct type &to = type_table[value.type.unqualified()];
-        if (to.kind == type::Kind::function &&
-            value.category != value_category::prvalue)
+        if (to.kind == type::Kind::Function &&
+            value.category != ValueCategory::Prvalue)
             return true;
-        if (to.kind == type::Kind::pointer &&
-            type_table[to.operand.unqualified()].kind == type::Kind::function)
+        if (to.kind == type::Kind::Pointer &&
+            type_table[to.operand.unqualified()].kind == type::Kind::Function)
             return true;
     }
     return false;
@@ -261,7 +262,7 @@ bool semantic_analysis::converts_to_callable(entity_index c) const
  * shape.
  */
 entity_index semantic_analysis::preferred_pointer_conversion(
-    const owned_array<entity_index> &functions, Qualifiers object)
+    const OwnedArray<entity_index> &functions, Qualifiers object)
 {
     Qualifiers cv = object_cv(object);
     entity_index preferred = 0;
@@ -280,7 +281,7 @@ entity_index semantic_analysis::preferred_pointer_conversion(
         return 0;
     const struct type best =
         type_table[conversion_function_result(preferred).type.unqualified()];
-    if (best.kind != type::Kind::pointer)
+    if (best.kind != type::Kind::Pointer)
         return 0;
     for (entity_index f : functions) {
         if (entity_table[f].explicit_ || f == preferred)
@@ -290,7 +291,7 @@ entity_index semantic_analysis::preferred_pointer_conversion(
             continue;
         const struct type &r =
             type_table[conversion_function_result(f).type.unqualified()];
-        if (r.kind != type::Kind::pointer ||
+        if (r.kind != type::Kind::Pointer ||
             r.operand.unqualified() != best.operand.unqualified() ||
             best.operand.cv().without(r.operand.cv()))
             return 0;
@@ -305,9 +306,9 @@ entity_index semantic_analysis::preferred_pointer_conversion(
 bool semantic_analysis::converts_to_vectors_only(qualified_type object)
 {
     const struct type &o = type_table[object.unqualified()];
-    if (o.kind != type::Kind::class_type)
+    if (o.kind != type::Kind::ClassType)
         return false;
-    owned_array<entity_index> functions, templates;
+    OwnedArray<entity_index> functions, templates;
     if (!visible_conversion_functions(o.entity, functions, templates) ||
         !templates.empty())
         return false;
@@ -319,7 +320,7 @@ bool semantic_analysis::converts_to_vectors_only(qualified_type object)
             type_table[conversion_function_result(f).type.unqualified()].kind;
         if (is_vector_kind(k))
             vector = true;
-        else if (k != type::Kind::class_type)
+        else if (k != type::Kind::ClassType)
             return false;
     }
     return vector;
@@ -330,11 +331,11 @@ bool semantic_analysis::converts_to_vectors_only(qualified_type object)
 bool semantic_analysis::converts_to_no_arithmetic(qualified_type object)
 {
     const struct type &o = type_table[object.unqualified()];
-    if (o.kind != type::Kind::class_type || !o.entity ||
-        entity_table[o.entity].kind != entity::Kind::class_type ||
+    if (o.kind != type::Kind::ClassType || !o.entity ||
+        entity_table[o.entity].kind != entity::Kind::ClassType ||
         !entity_table[o.entity].details().size)
         return false;
-    owned_array<entity_index> functions, templates;
+    OwnedArray<entity_index> functions, templates;
     if (!visible_conversion_functions(o.entity, functions, templates) ||
         !templates.empty())
         return false;
@@ -343,8 +344,8 @@ bool semantic_analysis::converts_to_no_arithmetic(qualified_type object)
             continue;
         type::Kind k =
             type_table[conversion_function_result(f).type.unqualified()].kind;
-        if (k != type::Kind::pointer && k != type::Kind::pointer_to_member &&
-            k != type::Kind::class_type)
+        if (k != type::Kind::Pointer && k != type::Kind::PointerToMember &&
+            k != type::Kind::ClassType)
             return false;
     }
     return true;
@@ -355,17 +356,17 @@ bool semantic_analysis::subscript_has_no_builtin(qualified_type object,
 {
     const struct type &o = type_table[object.unqualified()];
     type::Kind other = type_table[index.unqualified()].kind;
-    if (o.kind != type::Kind::class_type || other == type::Kind::class_type ||
-        other == type::Kind::pointer || other == type::Kind::array)
+    if (o.kind != type::Kind::ClassType || other == type::Kind::ClassType ||
+        other == type::Kind::Pointer || other == type::Kind::array)
         return false;
-    owned_array<entity_index> functions, templates;
+    OwnedArray<entity_index> functions, templates;
     if (!visible_conversion_functions(o.entity, functions, templates))
         return false;
     for (entity_index f : functions) {
         type::Kind k =
             type_table[conversion_function_result(f).type.unqualified()].kind;
         if (!entity_table[f].explicit_ &&
-            (k == type::Kind::pointer || k == type::Kind::array))
+            (k == type::Kind::Pointer || k == type::Kind::array))
             return false;
     }
     return true;
@@ -382,10 +383,10 @@ bool semantic_analysis::subscript_has_no_builtin(qualified_type object,
  * (the candidates of c's operator()), no surrogate is the better candidate.
  */
 bool semantic_analysis::call_surrogates_lose(
-    entity_index c, const owned_array<entity_index> &calls) const
+    entity_index c, const OwnedArray<entity_index> &calls) const
 {
     const entity &x = entity_table[c];
-    if (x.kind != entity::Kind::class_type)
+    if (x.kind != entity::Kind::ClassType)
         return false;
     for (entity_index base_index : bases_of(x))
         if (!call_surrogates_lose(
@@ -409,7 +410,7 @@ bool semantic_analysis::call_surrogates_lose(
 
 bool semantic_analysis::converts_to_lvalue_reference(entity_index c) const
 {
-    if (entity_table[c].kind != entity::Kind::class_type)
+    if (entity_table[c].kind != entity::Kind::ClassType)
         return true;
     for (entity_index base : bases_of(c))
         if (converts_to_lvalue_reference(
@@ -419,7 +420,7 @@ bool semantic_analysis::converts_to_lvalue_reference(entity_index c) const
         if (!entity_table[f].conversion_function)
             return true;
         /* (the result's type is the referenced type, its category lvalue) */
-        if (conversion_function_result(f).category == value_category::lvalue)
+        if (conversion_function_result(f).category == ValueCategory::Lvalue)
             return true;
     }
     return false;
@@ -432,7 +433,7 @@ bool semantic_analysis::declares_assignment_of_itself(entity_index head) const
 {
     for (entity_index f : overloads_of(head)) {
         entity_index c = entity_table[f].enclosing;
-        if (entity_table[f].kind == entity::Kind::function &&
+        if (entity_table[f].kind == entity::Kind::Function &&
             (copy_assignment_operator(f, c) || move_assignment_operator(f, c)))
             return true;
     }
@@ -442,14 +443,14 @@ bool semantic_analysis::declares_assignment_of_itself(entity_index head) const
 /* whether an unqualified lookup is unknown only because it found functions
    of several namespaces (declared: what it collected) */
 bool semantic_analysis::functions_of_several_namespaces(
-    const lookup_result &found, const owned_array<entity_index> &declared) const
+    const LookupResult &found, const OwnedArray<entity_index> &declared) const
 {
     if (!found.unknown || found.ambiguous || found.unknown_entity ||
         declared.empty())
         return false;
     bool apart = false;
     for (entity_index d : declared) {
-        if (entity_table[d].kind != entity::Kind::function ||
+        if (entity_table[d].kind != entity::Kind::Function ||
             !is_namespace(entity_table[d].enclosing))
             return false;
         apart = apart || entity_table[d].enclosing !=
@@ -460,21 +461,21 @@ bool semantic_analysis::functions_of_several_namespaces(
 
 analysis_result semantic_analysis::overloaded_operator(
     SyntaxRef n, token_index at, preprocessing_op_or_punc op, bool postfix,
-    const owned_array<SyntaxElement> &syntax,
-    owned_array<expression_meaning> &operands, bool &handled,
-    expression_meaning &m)
+    const OwnedArray<SyntaxElement> &syntax,
+    OwnedArray<ExpressionMeaning> &operands, bool &handled,
+    ExpressionMeaning &m)
 {
     handled = false;
     bool any_class = false, any_enumeration = false;
-    for (const expression_meaning &e : operands) {
+    for (const ExpressionMeaning &e : operands) {
         type::Kind k = type_table[e.type.unqualified()].kind;
-        if (k == type::Kind::class_type)
+        if (k == type::Kind::ClassType)
             any_class = true;
-        if (k == type::Kind::enumeration)
+        if (k == type::Kind::Enumeration)
             any_enumeration = true;
     }
     if (!any_class && !any_enumeration)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     /* ([impl.clang] clang reports "exceeded maximum depth" for a default
        template argument whose operator needs the template's own candidates:
        SemaTemplate/stack-exhaustion.cpp) */
@@ -482,20 +483,20 @@ analysis_result semantic_analysis::overloaded_operator(
         return not_supported_because(
             n, "over.match.oper",
             "overloaded operators nested 64 deep or more in their candidates");
-    struct depth_guard {
+    struct DepthGuard {
         unsigned &depth;
-        explicit depth_guard(unsigned &d) : depth(d)
+        explicit DepthGuard(unsigned &d) : depth(d)
         {
             depth++;
         }
-        ~depth_guard()
+        ~DepthGuard()
         {
             depth--;
         }
     } guard(overloaded_operator_depth);
     /* [temp.inst]/2: the members the candidates come from: a specialization
        named only is defined here */
-    for (const expression_meaning &e : operands)
+    for (const ExpressionMeaning &e : operands)
         require_complete(e.type);
     /* an operand of a class with conversion functions: built-in candidates
        ([over.built]) may be viable, which are not formed.  ! && || go on
@@ -510,12 +511,12 @@ analysis_result semantic_analysis::overloaded_operator(
     bool converts = false;
     if (op == preprocessing_op_or_punc::LEFT_PARENTHESIS) {
         const struct type &t = type_table[operands[0].type.unqualified()];
-        if (t.kind == type::Kind::class_type)
+        if (t.kind == type::Kind::ClassType)
             converts = converts_to_callable(t.entity);
     } else {
-        for (const expression_meaning &e : operands) {
+        for (const ExpressionMeaning &e : operands) {
             const struct type &t = type_table[e.type.unqualified()];
-            if (t.kind == type::Kind::class_type &&
+            if (t.kind == type::Kind::ClassType &&
                 converts_to_non_class(t.entity, logical))
                 converts = true;
         }
@@ -527,7 +528,7 @@ analysis_result semantic_analysis::overloaded_operator(
        better candidate */
     if (converts && op == preprocessing_op_or_punc::LEFT_PARENTHESIS) {
         const struct type &t = type_table[operands[0].type.unqualified()];
-        if (t.kind == type::Kind::class_type &&
+        if (t.kind == type::Kind::ClassType &&
             entity_table[t.entity].details().lambda &&
             (entity_table[entity_table[t.entity].details().call_operator]
                      .member_cv == cv_const ||
@@ -535,15 +536,15 @@ analysis_result semantic_analysis::overloaded_operator(
                   .nonstatic_member)) {
             /* (a static function call operator, P1169R4, has no object) */
             converts = false;
-        } else if (t.kind == type::Kind::class_type &&
-                   entity_table[t.entity].kind == entity::Kind::class_type) {
+        } else if (t.kind == type::Kind::ClassType &&
+                   entity_table[t.entity].kind == entity::Kind::ClassType) {
             /* a class derived from closure types (the "overloaded"
                visitor): the same for each, when the class's function call
                operators include theirs */
-            lookup_result found = lookup_qualified(t.entity, operator_name(op),
-                                                   lookup_filter::any);
+            LookupResult found = lookup_qualified(t.entity, operator_name(op),
+                                                  LookupFilter::Any);
             if (found.entity && !found.ambiguous && !found.unknown) {
-                owned_array<entity_index> calls;
+                OwnedArray<entity_index> calls;
                 overload_set(found.entity, calls);
                 if (call_surrogates_lose(t.entity, calls))
                     converts = false;
@@ -553,10 +554,10 @@ analysis_result semantic_analysis::overloaded_operator(
                 /* the same where the class also has member templates (a
                    generic closure's): the functions beside them are the
                    held name's */
-                owned_array<entity_index> calls;
+                OwnedArray<entity_index> calls;
                 entity_index own =
                     entity_table.find(t.entity, operator_name(op));
-                for (const template_name_function &x : template_name_functions)
+                for (const TemplateNameFunction &x : template_name_functions)
                     if (own && x.name == own)
                         calls.append(x.function);
                 if (!calls.empty() && call_surrogates_lose(t.entity, calls))
@@ -570,7 +571,7 @@ analysis_result semantic_analysis::overloaded_operator(
        [over.ics.ref]), so none is viable */
     if (converts && op == preprocessing_op_or_punc::EQUAL &&
         type_table[operands[0].type.unqualified()].kind ==
-            type::Kind::class_type)
+            type::Kind::ClassType)
         converts = false;
     /* [over.built]/3-4, /18-19: ++ -- and the compound assignments'
        built-in candidates take their left operand by L VQ &: a class
@@ -578,7 +579,7 @@ analysis_result semantic_analysis::overloaded_operator(
        to none, so only the right operand can make one viable */
     if (converts && !logical &&
         type_table[operands[0].type.unqualified()].kind ==
-            type::Kind::class_type) {
+            type::Kind::ClassType) {
         switch (op) {
         case preprocessing_op_or_punc::PLUS_PLUS:
         case preprocessing_op_or_punc::MINUS_MINUS:
@@ -598,7 +599,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 for (size_t i = 1; i < operands.size(); i++) {
                     const struct type &t =
                         type_table[operands[i].type.unqualified()];
-                    if (t.kind == type::Kind::class_type &&
+                    if (t.kind == type::Kind::ClassType &&
                         converts_to_non_class(t.entity, false))
                         converts = true;
                 }
@@ -614,9 +615,9 @@ analysis_result semantic_analysis::overloaded_operator(
     if (converts && operands.size() == 2 &&
         op != preprocessing_op_or_punc::COMMA &&
         op != preprocessing_op_or_punc::ARROW_STAR) {
-        for (const expression_meaning &operand : operands) {
+        for (const ExpressionMeaning &operand : operands) {
             const struct type &t = type_table[operand.type.unqualified()];
-            if (t.kind == type::Kind::class_type &&
+            if (t.kind == type::Kind::ClassType &&
                 !converts_to_non_class(t.entity, logical)) {
                 converts = false;
                 break;
@@ -658,8 +659,8 @@ analysis_result semantic_analysis::overloaded_operator(
     }
     if (op == preprocessing_op_or_punc::EQUAL &&
         type_table[operands[0].type.unqualified()].kind !=
-            type::Kind::class_type)
-        return analysis_result::well_formed;
+            type::Kind::ClassType)
+        return analysis_result::WellFormed;
     /* [over.call.object]/2-3: a call on an object whose class converts to
        a function pointer has surrogate call functions besides its
        operator()s: decided below, once the operator()s are known */
@@ -675,14 +676,14 @@ analysis_result semantic_analysis::overloaded_operator(
                                      "or non-binary built-in operator");
     if (member_only && !(subscript && converts) &&
         type_table[operands[0].type.unqualified()].kind !=
-            type::Kind::class_type)
-        return analysis_result::well_formed;
+            type::Kind::ClassType)
+        return analysis_result::WellFormed;
     if (operators_held) {
         /* (the detail names the first declaration not analysed that may
            declare an operator function: --why follows it) */
         char at2[256] = "a declaration not analysed";
         if (operators_held_at) {
-            source_position where = tokens.position(operators_held_at);
+            SourcePosition where = tokens.position(operators_held_at);
             snprintf(at2, sizeof at2,
                      "an operator function may be declared by the "
                      "declaration at %s:%u:%u, not analysed",
@@ -693,11 +694,11 @@ analysis_result semantic_analysis::overloaded_operator(
         unsupported[unsupported.size() - 1].holder = operators_holder;
         return refused;
     }
-    owned_array<overload_candidate> candidates;
+    OwnedArray<OverloadCandidate> candidates;
     auto stripped = [&](qualified_type t) {
         const struct type &r = type_table[t.unqualified()];
-        if (r.kind == type::Kind::lvalue_reference ||
-            r.kind == type::Kind::rvalue_reference)
+        if (r.kind == type::Kind::LvalueReference ||
+            r.kind == type::Kind::RvalueReference)
             t = r.operand;
         return t.unqualified();
     };
@@ -706,7 +707,7 @@ analysis_result semantic_analysis::overloaded_operator(
     auto collect = [&](uint32_t name, bool rewritten,
                        bool reversed) -> analysis_result {
         size_t count = operands.size();
-        auto operand = [&](size_t i) -> const expression_meaning & {
+        auto operand = [&](size_t i) -> const ExpressionMeaning & {
             if (reversed)
                 return operands[count - 1 - i];
             return operands[i];
@@ -715,27 +716,27 @@ analysis_result semantic_analysis::overloaded_operator(
            defined, the set of member candidates is the result of the
            qualified lookup of T1::operator@ ([over.call.func]); otherwise,
            the set of member candidates is empty." */
-        owned_array<entity_index> members, others;
+        OwnedArray<entity_index> members, others;
         bool explicit_object_members = false;
         const struct type &t1 = type_table[operand(0).type.unqualified()];
-        bool members_looked_up = t1.kind == type::Kind::class_type;
+        bool members_looked_up = t1.kind == type::Kind::ClassType;
         if (members_looked_up) {
             entity_index c = t1.entity;
             require_complete(c);
             /* (incomplete and not being defined: no member candidates) */
-            if (entity_table[c].kind == entity::Kind::class_type &&
+            if (entity_table[c].kind == entity::Kind::ClassType &&
                 !entity_table[c].defined && !entity_table[c].details().size)
                 members_looked_up = false;
         }
         if (members_looked_up) {
             entity_index c = t1.entity;
-            if (entity_table[c].kind != entity::Kind::class_type ||
+            if (entity_table[c].kind != entity::Kind::ClassType ||
                 !entity_table[c].details().size)
                 return not_supported_because(
                     n, "over.match.oper",
                     "an operator on a left operand class that is incomplete or "
                     "not a plain class");
-            lookup_result found = lookup_qualified(c, name, lookup_filter::any);
+            LookupResult found = lookup_qualified(c, name, LookupFilter::Any);
             /* [class.copy.assign]/2, /5, [class.member.lookup]: a class has
                a copy assignment operator, declared or implicit, which hides
                its bases' operator= (but for one a using-declaration brings
@@ -745,7 +746,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 found.found_in != c && !entity_table.find(c, name) &&
                 (!declares_assignment_of_itself(found.entity) ||
                  assigned_bitwise(c)))
-                found = lookup_result{};
+                found = LookupResult{};
             entity_index templates = 0;
             if (found.unknown && !found.ambiguous && !found.entity &&
                 member_function_template_of(found.unknown_entity))
@@ -757,7 +758,7 @@ analysis_result semantic_analysis::overloaded_operator(
                argument, as non-member candidates do */
             bool explicit_members = false, implicit_members = false;
             if (templates) {
-                owned_array<template_ref> group;
+                OwnedArray<template_ref> group;
                 function_template_overloads(templates, group);
                 for (template_ref g : group) {
                     if (entity_table[function_templates[g].entity]
@@ -783,15 +784,14 @@ analysis_result semantic_analysis::overloaded_operator(
                 /* [temp.mem]/1: member operator function templates, their
                    specializations deduced from the other operands
                    ([temp.over]/1) member candidates */
-                owned_array<expression_meaning> rest;
+                OwnedArray<ExpressionMeaning> rest;
                 size_t first_operand = 1;
                 if (explicit_members)
                     first_operand = 0;
                 for (size_t i = first_operand; i < count; i++)
                     rest.append(operand(i));
                 if (postfix)
-                    rest.append(
-                        integer_constant(fundamental_type::int_, 0, at));
+                    rest.append(integer_constant(FundamentalType::int_, 0, at));
                 size_t first = candidates.size();
                 VTRY(r, member_template_candidates(
                             n, templates, !explicit_members,
@@ -810,12 +810,12 @@ analysis_result semantic_analysis::overloaded_operator(
                    (a base's a using-declaration introduced beside the
                    templates of another base) are on its record of them */
                 entity_index own = entity_table.find(c, name);
-                for (const template_name_function &x : template_name_functions)
+                for (const TemplateNameFunction &x : template_name_functions)
                     if (x.name == own && own)
                         members.append(x.function);
             }
             if (found.entity) {
-                if (entity_table[found.entity].kind != entity::Kind::function ||
+                if (entity_table[found.entity].kind != entity::Kind::Function ||
                     (!entity_table[found.entity].nonstatic_member &&
                      !entity_table[found.entity].explicit_object &&
                      op != preprocessing_op_or_punc::LEFT_PARENTHESIS &&
@@ -846,32 +846,31 @@ analysis_result semantic_analysis::overloaded_operator(
            functions are ignored." */
         if (member_only) {
             function_candidates(members, !explicit_object_members, candidates);
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         /* /3.2's condition on a non-member candidate's type when no operand
            has a class type (quoted below) */
         auto takes_enumeration = [&](qualified_type function) {
             const struct type &f = type_table[function.unqualified()];
-            checked_span<const qualified_type> parameters =
+            CheckedSpan<const qualified_type> parameters =
                 type_table.parameters(function.unqualified());
             for (size_t i = 0; i < count && i < f.parameter_count; i++)
                 if (type_table[operand(i).type.unqualified()].kind ==
-                        type::Kind::enumeration &&
+                        type::Kind::Enumeration &&
                     stripped(parameters[i]) == operand(i).type.unqualified())
                     return true;
             return false;
         };
-        owned_array<entity_index> declared;
+        OwnedArray<entity_index> declared;
         collected_names = &declared;
-        lookup_result found =
-            lookup_unqualified(name, lookup_filter::non_members);
+        LookupResult found = lookup_unqualified(name, LookupFilter::NonMembers);
         collected_names = nullptr;
         /* [namespace.udir]/6: functions of several namespaces are one
            overload set */
         bool several = functions_of_several_namespaces(found, declared);
         /* [temp.over]/1: operator function templates by that name, whose
            specializations deduced from the operands are candidates too */
-        owned_array<entity_index> held_names;
+        OwnedArray<entity_index> held_names;
         if (found.unknown && !found.ambiguous &&
             function_template_of(found.unknown_entity))
             held_names.append(found.unknown_entity);
@@ -883,7 +882,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 last_unsupported_held_by(found.unknown_entity);
             return refused;
         }
-        owned_array<entity_index> set;
+        OwnedArray<entity_index> set;
         if (several) {
             for (entity_index d : declared) {
                 bool present = false;
@@ -901,9 +900,9 @@ analysis_result semantic_analysis::overloaded_operator(
                using ::operator<<) */
             bool block_using =
                 !is_namespace(found.found_in) &&
-                entity_table[found.found_in].kind != entity::Kind::class_type &&
+                entity_table[found.found_in].kind != entity::Kind::ClassType &&
                 entity_table.bound_by_using(found.found_in, name);
-            if (x.kind != entity::Kind::function ||
+            if (x.kind != entity::Kind::Function ||
                 !is_namespace(x.enclosing) ||
                 (!is_namespace(found.found_in) && !block_using))
                 return not_supported_because(
@@ -918,7 +917,7 @@ analysis_result semantic_analysis::overloaded_operator(
            the functions it collected are candidates too */
         if (!held_names.empty()) {
             for (entity_index d : declared) {
-                if (entity_table[d].kind != entity::Kind::function ||
+                if (entity_table[d].kind != entity::Kind::Function ||
                     !is_namespace(entity_table[d].enclosing))
                     continue;
                 bool present = false;
@@ -928,19 +927,19 @@ analysis_result semantic_analysis::overloaded_operator(
                     set.append(d);
             }
         }
-        owned_array<qualified_type> types;
-        for (const expression_meaning &e : operands) {
+        OwnedArray<qualified_type> types;
+        for (const ExpressionMeaning &e : operands) {
             /* [basic.lookup.argdep]/3: an overload set named with a
                template-id: the function templates' parameter types are
                not looked at, only the template-arguments' */
             if (e.entity &&
-                entity_table[e.entity].kind == entity::Kind::function &&
+                entity_table[e.entity].kind == entity::Kind::Function &&
                 entity_table[e.entity].instantiation) {
-                const instantiation_record &q =
+                const InstantiationRecord &q =
                     instantiations[entity_table[e.entity].instantiation];
                 for (uint32_t i = 0; i < q.argument_count; i++)
                     if (template_arguments[q.first_argument + i].kind ==
-                        template_argument::kind_t::type)
+                        TemplateArgument::KindT::type)
                         types.append(
                             template_arguments[q.first_argument + i].type);
                 continue;
@@ -961,8 +960,8 @@ analysis_result semantic_analysis::overloaded_operator(
             return refused;
         }
         if (!held_names.empty()) {
-            owned_array<template_ref> group;
-            owned_array<entity_index> associated_classes, associated_spaces;
+            OwnedArray<template_ref> group;
+            OwnedArray<entity_index> associated_classes, associated_spaces;
             if (!associated_namespaces(types, associated_classes,
                                        associated_spaces))
                 return not_supported_because(
@@ -970,10 +969,10 @@ analysis_result semantic_analysis::overloaded_operator(
                     "an operator whose associated namespaces could not be "
                     "determined");
             for (entity_index held : held_names) {
-                owned_array<template_ref> one;
+                OwnedArray<template_ref> one;
                 function_template_overloads(held, one);
                 for (template_ref t : one) {
-                    const function_template &entry = function_templates[t];
+                    const FunctionTemplate &entry = function_templates[t];
                     bool visible = !entry.hidden_friend;
                     if (entry.hidden_friend)
                         for (entity_index cls : associated_classes)
@@ -984,12 +983,11 @@ analysis_result semantic_analysis::overloaded_operator(
                 }
                 inline_set_functions(held, set);
             }
-            owned_array<expression_meaning> in_order;
+            OwnedArray<ExpressionMeaning> in_order;
             for (size_t i = 0; i < count; i++)
                 in_order.append(operand(i));
             if (postfix)
-                in_order.append(
-                    integer_constant(fundamental_type::int_, 0, at));
+                in_order.append(integer_constant(FundamentalType::int_, 0, at));
             size_t first = candidates.size();
             VTRY(r, template_candidates(n, group,
                                         {in_order.data(), in_order.size()},
@@ -1017,9 +1015,9 @@ analysis_result semantic_analysis::overloaded_operator(
            known here: one of an associated namespace is a candidate marked
            late, which overload resolution takes only where no other
            function is viable */
-        owned_array<entity_index> late;
+        OwnedArray<entity_index> late;
         if (found.past_horizon) {
-            owned_array<entity_index> associated_classes, associated_spaces;
+            OwnedArray<entity_index> associated_classes, associated_spaces;
             if (!associated_namespaces(types, associated_classes,
                                        associated_spaces))
                 return not_supported_because(
@@ -1067,7 +1065,7 @@ analysis_result semantic_analysis::overloaded_operator(
                     for (size_t k = 0; k < count; k++) {
                         const type &t =
                             type_table[operand(k).type.unqualified()];
-                        if (t.kind != type::Kind::class_type)
+                        if (t.kind != type::Kind::ClassType)
                             continue;
                         uint32_t first =
                             entity_table[t.entity].first_declaration;
@@ -1100,7 +1098,7 @@ analysis_result semantic_analysis::overloaded_operator(
             const entity &x = entity_table[e];
             if (!any_class && !takes_enumeration(x.type))
                 continue;
-            overload_candidate c;
+            OverloadCandidate c;
             c.function = e;
             c.type = x.type;
             c.rewritten = rewritten;
@@ -1108,7 +1106,7 @@ analysis_result semantic_analysis::overloaded_operator(
             candidates.append(c);
         }
         for (entity_index e : late) {
-            overload_candidate c;
+            OverloadCandidate c;
             c.function = e;
             c.type = entity_table[e].type;
             c.rewritten = rewritten;
@@ -1116,7 +1114,7 @@ analysis_result semantic_analysis::overloaded_operator(
             c.late = true;
             candidates.append(c);
         }
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     };
     analysis_result r = collect(operator_name(op), false, false);
     /* /3.4: "For the != operator ([expr.eq]), the rewritten candidates
@@ -1125,14 +1123,14 @@ analysis_result semantic_analysis::overloaded_operator(
        synthesized candidate, with the order of the two parameters reversed,
        for each non-rewritten candidate for the expression y == x." */
     bool rewrites = tokens.files.behavior.has(
-                        language_feature::three_way_comparison_operator) &&
+                        LanguageFeature::three_way_comparison_operator) &&
                     (op == preprocessing_op_or_punc::EQUAL_EQUAL ||
                      op == preprocessing_op_or_punc::EXCLAMATION_EQUAL);
     uint32_t equality = operator_name(preprocessing_op_or_punc::EQUAL_EQUAL);
-    if (r == analysis_result::well_formed && rewrites &&
+    if (r == analysis_result::WellFormed && rewrites &&
         op == preprocessing_op_or_punc::EXCLAMATION_EQUAL)
         r = collect(equality, true, false);
-    if (r == analysis_result::well_formed && rewrites)
+    if (r == analysis_result::WellFormed && rewrites)
         r = collect(equality, true, true);
     /* "For the relational ([expr.rel]) operators, the rewritten candidates
        include all non-rewritten candidates for the expression x <=> y.  For
@@ -1142,23 +1140,23 @@ analysis_result semantic_analysis::overloaded_operator(
        non-rewritten candidate for the expression y <=> x." */
     bool three_way =
         tokens.files.behavior.has(
-            language_feature::three_way_comparison_operator) &&
+            LanguageFeature::three_way_comparison_operator) &&
         (op == preprocessing_op_or_punc::SPACESHIP ||
          (is_comparison(op) && op != preprocessing_op_or_punc::EQUAL_EQUAL &&
           op != preprocessing_op_or_punc::EXCLAMATION_EQUAL));
     uint32_t spaceship = operator_name(preprocessing_op_or_punc::SPACESHIP);
-    if (r == analysis_result::well_formed && three_way &&
+    if (r == analysis_result::WellFormed && three_way &&
         op != preprocessing_op_or_punc::SPACESHIP)
         r = collect(spaceship, true, false);
-    if (r == analysis_result::well_formed && three_way)
+    if (r == analysis_result::WellFormed && three_way)
         VTRY_SET(r, collect(spaceship, true, true));
     /* [over.match.oper] (P2468R2, C++23's /4; clang applies it to C++20):
        a rewritten operator== candidate is one only where it is a rewrite
        target with its first operand */
-    if (r == analysis_result::well_formed && rewrites) {
+    if (r == analysis_result::WellFormed && rewrites) {
         size_t kept = 0;
         for (size_t i = 0; i < candidates.size(); i++) {
-            const overload_candidate &c = candidates[i];
+            const OverloadCandidate &c = candidates[i];
             size_t first = 0;
             if (c.reversed)
                 first = operands.size() - 1;
@@ -1175,32 +1173,32 @@ analysis_result semantic_analysis::overloaded_operator(
        is an exact match for each argument and binds the object without
        the user-defined conversion a surrogate's first parameter needs: no
        surrogate is as good.  Otherwise surrogates are not formed */
-    if (r == analysis_result::well_formed && surrogates) {
-        owned_array<expression_meaning> trial;
-        for (const expression_meaning &e : operands)
+    if (r == analysis_result::WellFormed && surrogates) {
+        OwnedArray<ExpressionMeaning> trial;
+        for (const ExpressionMeaning &e : operands)
             trial.append(e);
         size_t chosen = 0;
         bool none = false;
         size_t unsupported_before = unsupported.size();
-        analysis_result t = analysis_result::well_formed;
+        analysis_result t = analysis_result::WellFormed;
         {
-            diagnostics_suppressed_if hush(diagnostics, true);
+            DiagnosticsSuppressedIf hush(diagnostics, true);
             if (!candidates.empty())
                 t = best_viable_function(n, candidates, none_value, trial,
                                          chosen, none);
         }
         unsupported.resize(unsupported_before);
-        bool exact = t == analysis_result::well_formed && !none &&
+        bool exact = t == analysis_result::WellFormed && !none &&
                      !candidates.empty() && candidates[chosen].member;
         if (exact) {
-            checked_span<const qualified_type> ps =
+            CheckedSpan<const qualified_type> ps =
                 type_table.parameters(candidates[chosen].type.unqualified());
             if (ps.size() + 1 != operands.size())
                 exact = false;
             for (size_t i = 0; exact && i < ps.size(); i++) {
                 const struct type &p = type_table[ps[i].unqualified()];
-                if (p.kind != type::Kind::lvalue_reference &&
-                    p.kind != type::Kind::rvalue_reference) {
+                if (p.kind != type::Kind::LvalueReference &&
+                    p.kind != type::Kind::RvalueReference) {
                     exact = false;
                     break;
                 }
@@ -1216,7 +1214,7 @@ analysis_result semantic_analysis::overloaded_operator(
             sole_surrogate_target(
                 type_table[operands[0].type.unqualified()].entity)
                 .unqualified())
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         if (!exact)
             return not_supported_because(
                 n, "over.built",
@@ -1227,24 +1225,24 @@ analysis_result semantic_analysis::overloaded_operator(
        operator that modifies no operand, the built-in candidates are left
        (doctest's int == Expression_lhs): as with no function at all.  (Not
        where C++20's rewritten candidates take part) */
-    if (r == analysis_result::well_formed && converts && !rewrites &&
+    if (r == analysis_result::WellFormed && converts && !rewrites &&
         !three_way && operands.size() == 2 && !candidates.empty() &&
         (is_comparison(op) || op == preprocessing_op_or_punc::PLUS ||
          op == preprocessing_op_or_punc::MINUS)) {
-        owned_array<expression_meaning> trial;
-        for (const expression_meaning &e : operands)
+        OwnedArray<ExpressionMeaning> trial;
+        for (const ExpressionMeaning &e : operands)
             trial.append(e);
         size_t ignored = 0;
         bool none = false;
         size_t unsupported_before = unsupported.size();
-        analysis_result t = analysis_result::well_formed;
+        analysis_result t = analysis_result::WellFormed;
         {
-            diagnostics_suppressed_if hush(diagnostics, true);
+            DiagnosticsSuppressedIf hush(diagnostics, true);
             t = best_viable_function(n, candidates, none_value, trial, ignored,
                                      none);
         }
         unsupported.resize(unsupported_before);
-        if (t == analysis_result::well_formed && none)
+        if (t == analysis_result::WellFormed && none)
             candidates.clear();
     }
     /* set once builtin_via_conversion has reported an ambiguity */
@@ -1276,12 +1274,12 @@ analysis_result semantic_analysis::overloaded_operator(
                converted operand in result) */
             bool left_of_modifying = false;
             auto convert_operand =
-                [&](expression_meaning &op_val,
-                    const expression_meaning *other) -> analysis_result {
+                [&](ExpressionMeaning &op_val,
+                    const ExpressionMeaning *other) -> analysis_result {
                 const struct type &ot = type_table[op_val.type.unqualified()];
-                if (ot.kind != type::Kind::class_type)
-                    return analysis_result::well_formed;
-                owned_array<entity_index> fns, templates;
+                if (ot.kind != type::Kind::ClassType)
+                    return analysis_result::WellFormed;
+                OwnedArray<entity_index> fns, templates;
                 if (!visible_conversion_functions(ot.entity, fns, templates))
                     return not_supported_because(
                         n, "over.built",
@@ -1298,7 +1296,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 for (entity_index f : fns)
                     implicit = implicit || !entity_table[f].explicit_;
                 if (!implicit && (!fns.empty() || !templates.empty()))
-                    return analysis_result::well_formed;
+                    return analysis_result::WellFormed;
                 /* [temp.deduct.conv]: conversion function templates alone
                    convert to the pointer type of a comparison's other
                    operand, whose built-in candidate is then exact */
@@ -1317,7 +1315,7 @@ analysis_result semantic_analysis::overloaded_operator(
                                      .into(converted));
                     }
                     if (converted)
-                        return analysis_result::well_formed;
+                        return analysis_result::WellFormed;
                 }
                 /* [class.conv.fct]/2: an explicit conversion function
                    converts only in direct-initialization, so explicit
@@ -1331,7 +1329,7 @@ analysis_result semantic_analysis::overloaded_operator(
                    as a plain conversion function */
                 bool open_templates = false;
                 for (entity_index held : templates) {
-                    owned_array<template_ref> group;
+                    OwnedArray<template_ref> group;
                     function_template_overloads(held, group);
                     for (template_ref g : group) {
                         if (conversion_template_explicit(g))
@@ -1345,7 +1343,7 @@ analysis_result semantic_analysis::overloaded_operator(
                             open_templates = true;
                             continue;
                         }
-                        owned_array<entity_index> one;
+                        OwnedArray<entity_index> one;
                         one.append(held);
                         size_t before = fns.size();
                         if (!deduce_conversion_templates(one, ret, fns, true))
@@ -1391,7 +1389,7 @@ analysis_result semantic_analysis::overloaded_operator(
                    StackSlot - uintptr_t) */
                 if (other && !scoped.unqualified() && fns.size() > 1 &&
                     type_table[other->type.unqualified()].kind ==
-                        type::Kind::fundamental) {
+                        type::Kind::Fundamental) {
                     size_t exact = 0;
                     qualified_type arithmetic_type;
                     bool arithmetic_differ = false;
@@ -1404,7 +1402,7 @@ analysis_result semantic_analysis::overloaded_operator(
                         qualified_type plain =
                             qualified_type::make(rt.unqualified(), cv_none);
                         if (type_table[rt.unqualified()].kind ==
-                            type::Kind::fundamental) {
+                            type::Kind::Fundamental) {
                             if (!arithmetic_type.unqualified())
                                 arithmetic_type = plain;
                             else if (arithmetic_type != plain)
@@ -1437,15 +1435,15 @@ analysis_result semantic_analysis::overloaded_operator(
                     if (entity_table[f].explicit_ ||
                         (preferred && f != preferred))
                         continue;
-                    expression_meaning result = conversion_function_result(f);
+                    ExpressionMeaning result = conversion_function_result(f);
                     qualified_type rt = result.type;
                     if (left_of_modifying &&
-                        result.category != value_category::lvalue)
+                        result.category != ValueCategory::Lvalue)
                         /* a modified operand binds to a function that
                            returns an lvalue reference alone */
                         continue;
                     const struct type &rtr = type_table[rt.unqualified()];
-                    if (rtr.kind == type::Kind::class_type)
+                    if (rtr.kind == type::Kind::ClassType)
                         continue;
                     qualified_type unq =
                         qualified_type::make(rt.unqualified(), cv_none);
@@ -1471,16 +1469,16 @@ analysis_result semantic_analysis::overloaded_operator(
                         n, "over.built",
                         "a built-in operator whose class operand conversion "
                         "could not be formed");
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             };
-            expression_meaning lhs = operands[0];
+            ExpressionMeaning lhs = operands[0];
             left_of_modifying = modifying;
             if (unary_builtin) {
                 VTRY(ur, convert_operand(lhs, nullptr));
                 m = lhs;
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             }
-            expression_meaning rhs = operands[1];
+            ExpressionMeaning rhs = operands[1];
             VTRY(lr, convert_operand(lhs, &operands[1]));
             left_of_modifying = false;
             VTRY(rr, convert_operand(rhs, &operands[0]));
@@ -1490,11 +1488,11 @@ analysis_result semantic_analysis::overloaded_operator(
                    takes the converted operands */
                 operands[0] = lhs;
                 operands[1] = rhs;
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             }
             VTRY(br, builtin_binary(n, at, op, lhs, rhs, m));
             handled = true;
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         return analysis_result::ill_formed;
     };
@@ -1515,7 +1513,7 @@ analysis_result semantic_analysis::overloaded_operator(
             return br;
         if (br != analysis_result::ill_formed)
             return br;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (converts && candidates.empty())
         return not_supported_because(
@@ -1531,11 +1529,11 @@ analysis_result semantic_analysis::overloaded_operator(
         /* (a template specialization is none, [class.copy.assign]/1; where
            the implicit one is not deleted, one taking c is taken to be the
            better candidate and no implicit one is weighed against it) */
-        for (const overload_candidate &k : candidates) {
+        for (const OverloadCandidate &k : candidates) {
             if (copy_assignment_operator(k.function, c))
                 copy = true;
             const struct type &ft = type_table[k.type.unqualified()];
-            if (k.template_index && ft.kind == type::Kind::function &&
+            if (k.template_index && ft.kind == type::Kind::Function &&
                 ft.parameter_count == 1 &&
                 stripped(type_table.parameters(k.type.unqualified())[0]) ==
                     entity_table[c].type.unqualified() &&
@@ -1558,13 +1556,13 @@ analysis_result semantic_analysis::overloaded_operator(
                       !entity_table[x.details().destructor].implicit);
                 bool rvalue_operand =
                     operands.size() == 2 &&
-                    operands[1].category != value_category::lvalue &&
+                    operands[1].category != ValueCategory::Lvalue &&
                     operands[1].type.unqualified() ==
                         operands[0].type.unqualified();
-                if ((ref.kind == type::Kind::rvalue_reference &&
+                if ((ref.kind == type::Kind::RvalueReference &&
                      !(implicit_move && rvalue_operand &&
                        assigned_bitwise(c))) ||
-                    (ref.kind == type::Kind::lvalue_reference &&
+                    (ref.kind == type::Kind::LvalueReference &&
                      !ref.operand.cv().has(cv_const)) ||
                     !assigned_bitwise(c))
                     copy = true;
@@ -1576,11 +1574,11 @@ analysis_result semantic_analysis::overloaded_operator(
            better candidate for an rvalue of the class ([over.ics.rank]
            /3.2.3): the built-in copy */
         if (copy && operands.size() == 2 &&
-            operands[1].category != value_category::lvalue &&
+            operands[1].category != ValueCategory::Lvalue &&
             operands[1].type.unqualified() == operands[0].type.unqualified() &&
             !operands[1].type.cv().any(cv_const | cv_volatile) &&
             !restricted_trivial_assignment(c) && moved_bitwise(c))
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         if (!copy) {
             /* [class.copy.assign]/2: a class that declares a move assignment
                operator and no copy assignment operator has its implicit copy
@@ -1588,7 +1586,7 @@ analysis_result semantic_analysis::overloaded_operator(
                ([over.match.funcs]) taking const X&, which is settled below
                for a right operand of the class's own type */
             bool declares_move = false;
-            for (const overload_candidate &k : candidates)
+            for (const OverloadCandidate &k : candidates)
                 if (!k.rewritten && !k.reversed &&
                     move_assignment_operator(k.function, c))
                     declares_move = true;
@@ -1614,11 +1612,11 @@ analysis_result semantic_analysis::overloaded_operator(
                ones, whose const C& and C&& are no initializer_list */
             if (implicit_viable && syntax.size() == 2 &&
                 syntax[1].is(syntax_kind::braced_init_list)) {
-                owned_array<overload_candidate> listed;
-                for (const overload_candidate &k : candidates) {
+                OwnedArray<OverloadCandidate> listed;
+                for (const OverloadCandidate &k : candidates) {
                     const struct type &made = type_table[k.type.unqualified()];
                     if (k.rewritten || k.reversed ||
-                        made.kind != type::Kind::function ||
+                        made.kind != type::Kind::Function ||
                         made.parameter_count != 1)
                         continue;
                     qualified_type p =
@@ -1627,20 +1625,20 @@ analysis_result semantic_analysis::overloaded_operator(
                         listed.append(k);
                 }
                 if (!listed.empty()) {
-                    owned_array<expression_meaning> trial;
-                    for (const expression_meaning &e : operands)
+                    OwnedArray<ExpressionMeaning> trial;
+                    for (const ExpressionMeaning &e : operands)
                         trial.append(e);
                     size_t ignored = 0;
                     bool none = false;
                     size_t unsupported_before = unsupported.size();
-                    analysis_result t = analysis_result::well_formed;
+                    analysis_result t = analysis_result::WellFormed;
                     {
-                        diagnostics_suppressed_if hush(diagnostics, true);
+                        DiagnosticsSuppressedIf hush(diagnostics, true);
                         t = best_viable_function(n, listed, none_value, trial,
                                                  ignored, none, true, syntax);
                     }
                     unsupported.resize(unsupported_before);
-                    if (t == analysis_result::well_formed && !none)
+                    if (t == analysis_result::WellFormed && !none)
                         implicit_viable = false;
                 }
             }
@@ -1651,27 +1649,27 @@ analysis_result semantic_analysis::overloaded_operator(
                conversion to const X& decides as for one of no class) */
             bool other_class =
                 operands.size() == 2 &&
-                right_record.kind == type::Kind::class_type &&
+                right_record.kind == type::Kind::ClassType &&
                 right_record.entity != c &&
                 entity_table[right_record.entity].kind ==
-                    entity::Kind::class_type &&
+                    entity::Kind::ClassType &&
                 entity_table[right_record.entity].details().size &&
                 !base_step(right_record.entity, c, ambiguous_base) &&
                 !ambiguous_base;
             /* (an enumeration has an entity, and converts to a class by
                a user-defined conversion only, as other non-class types) */
             bool enumeration_right =
-                right_record.kind == type::Kind::enumeration;
+                right_record.kind == type::Kind::Enumeration;
             /* (a right operand of a class derived from c: the implicit
                copy assignment binds const X& to it by a derived-to-base
                conversion, [over.ics.ref]/1, a Conversion rank) */
             bool ambiguous_derived = false;
             bool derived_right =
                 operands.size() == 2 &&
-                right_record.kind == type::Kind::class_type &&
+                right_record.kind == type::Kind::ClassType &&
                 right_record.entity != c &&
                 entity_table[right_record.entity].kind ==
-                    entity::Kind::class_type &&
+                    entity::Kind::ClassType &&
                 entity_table[right_record.entity].details().size &&
                 base_step(right_record.entity, c, ambiguous_derived) &&
                 !ambiguous_derived;
@@ -1680,10 +1678,10 @@ analysis_result semantic_analysis::overloaded_operator(
                 /* [over.match.viable]/4, [over.ics.list]: the implicit or
                    defaulted X& operator=(const X&) (and X&&) is no candidate
                    when the braced right operand cannot copy-list-initialize X */
-                substitution_mark mark = mark_substitution();
+                SubstitutionMark mark = mark_substitution();
                 qualified_type list_target = qualified_type::make(
                     entity_table[c].type.unqualified(), cv_none);
-                initialized_value value;
+                InitializedValue value;
                 substituting++;
                 analysis_result lr =
                     list_initialization(syntax[1], list_target, false, value);
@@ -1705,9 +1703,9 @@ analysis_result semantic_analysis::overloaded_operator(
                     type_table.lvalue_reference_to(qualified_type::make(
                         entity_table[c].type.unqualified(), cv_const)),
                     cv_none);
-                conversion_sequence s =
+                ConversionSequence s =
                     implicit_conversion_sequence(operands[1], parameter, true);
-                if (s.kind == conversion_sequence::form::bad)
+                if (s.kind == ConversionSequence::Form::Bad)
                     implicit_viable = false;
             }
             /* [class.copy.assign]/2, /9: the implicit copy assignment of
@@ -1730,38 +1728,38 @@ analysis_result semantic_analysis::overloaded_operator(
                 /* (a specialization taking C by value or const C& converts
                    no better and loses to a non-template,
                    [over.match.best]/2.4) */
-                owned_array<overload_candidate> others;
-                for (const overload_candidate &k : candidates) {
+                OwnedArray<OverloadCandidate> others;
+                for (const OverloadCandidate &k : candidates) {
                     const struct type &made = type_table[k.type.unqualified()];
-                    if (k.template_index && made.kind == type::Kind::function &&
+                    if (k.template_index && made.kind == type::Kind::Function &&
                         made.parameter_count == 1) {
                         qualified_type p =
                             type_table.parameters(k.type.unqualified())[0];
                         const struct type &ref = type_table[p.unqualified()];
                         if (p.unqualified() == operands[0].type.unqualified() ||
-                            (ref.kind == type::Kind::lvalue_reference &&
+                            (ref.kind == type::Kind::LvalueReference &&
                              ref.operand.unqualified() ==
                                  operands[0].type.unqualified() &&
                              ref.operand.cv() == cv_const))
                             continue;
                         /* (an rvalue: the implicit C&& is as good as a
                            forwarding reference's C&&, and no template) */
-                        if (ref.kind == type::Kind::rvalue_reference &&
+                        if (ref.kind == type::Kind::RvalueReference &&
                             ref.operand.unqualified() ==
                                 operands[0].type.unqualified() &&
                             ref.operand.cv() == cv_none &&
-                            operands[1].category != value_category::lvalue)
+                            operands[1].category != ValueCategory::Lvalue)
                             continue;
                     }
                     others.append(k);
                     const entity &ke = entity_table[k.function];
                     const struct type &ft = type_table[ke.type.unqualified()];
-                    if (ft.kind != type::Kind::function ||
+                    if (ft.kind != type::Kind::Function ||
                         ft.parameter_count != 1) {
                         same_type_candidate = true;
                         break;
                     }
-                    checked_span<const qualified_type> params =
+                    CheckedSpan<const qualified_type> params =
                         type_table.parameters(ke.type.unqualified());
                     if (stripped(params[0]) == operands[0].type.unqualified()) {
                         same_type_candidate = true;
@@ -1769,16 +1767,16 @@ analysis_result semantic_analysis::overloaded_operator(
                     }
                 }
                 if (!same_type_candidate)
-                    return analysis_result::well_formed;
-                owned_array<expression_meaning> trial;
-                for (const expression_meaning &e : operands)
+                    return analysis_result::WellFormed;
+                OwnedArray<ExpressionMeaning> trial;
+                for (const ExpressionMeaning &e : operands)
                     trial.append(e);
                 size_t ignored = 0;
                 bool none = false;
                 size_t unsupported_before = unsupported.size();
-                analysis_result t = analysis_result::well_formed;
+                analysis_result t = analysis_result::WellFormed;
                 {
-                    diagnostics_suppressed_if hush(diagnostics, true);
+                    DiagnosticsSuppressedIf hush(diagnostics, true);
                     if (others.empty())
                         none = true;
                     else
@@ -1786,8 +1784,8 @@ analysis_result semantic_analysis::overloaded_operator(
                                                  ignored, none);
                 }
                 unsupported.resize(unsupported_before);
-                if (t == analysis_result::well_formed && none)
-                    return analysis_result::well_formed;
+                if (t == analysis_result::WellFormed && none)
+                    return analysis_result::WellFormed;
             }
             bool derived_right_wins = true;
             if (implicit_viable && operands.size() == 2 &&
@@ -1798,22 +1796,22 @@ analysis_result semantic_analysis::overloaded_operator(
                    of an unrelated type; a non-const member operator= with a
                    standard conversion sequence for the right operand is
                    strictly better and the implicit operator cannot win */
-                for (const overload_candidate &k : candidates) {
+                for (const OverloadCandidate &k : candidates) {
                     if (!k.function)
                         continue;
                     const entity &ke = entity_table[k.function];
                     const struct type &ft = type_table[ke.type.unqualified()];
-                    if (ft.kind != type::Kind::function ||
+                    if (ft.kind != type::Kind::Function ||
                         ft.parameter_count != 1 || ke.member_cv.has(cv_const))
                         continue;
-                    checked_span<const qualified_type> params =
+                    CheckedSpan<const qualified_type> params =
                         type_table.parameters(ke.type.unqualified());
-                    conversion_sequence cs = implicit_conversion_sequence(
+                    ConversionSequence cs = implicit_conversion_sequence(
                         operands[1], params[0], true);
                     /* (an exact match beats a derived-to-base conversion,
                        [over.ics.rank]/4.4: a derived right operand needs
                        the better rank) */
-                    if (cs.kind == conversion_sequence::form::standard &&
+                    if (cs.kind == ConversionSequence::Form::Standard &&
                         (!derived_right || cs.rank == 0)) {
                         implicit_viable = false;
                         break;
@@ -1823,7 +1821,7 @@ analysis_result semantic_analysis::overloaded_operator(
                        of c (a declared operator=(Base) of c's base): the
                        implicit one wins that */
                     if (derived_right &&
-                        cs.kind == conversion_sequence::form::standard) {
+                        cs.kind == ConversionSequence::Form::Standard) {
                         entity_index parameter_class =
                             type_table[referenced_type(params[0]).unqualified()]
                                 .entity;
@@ -1841,7 +1839,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 !declares_move && !copy_assignment_deleted(c) &&
                 operands.size() == 2 && !operands[0].type.cv().has(cv_const) &&
                 assigned_bitwise(c))
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             /* [over.match.viable]/2: where no declared operator= is viable
                (e.g. std::optional<E> = e, whose operator=(U&&) is constrained
                away, or Local<T> = LocalUnchecked<T>), the implicit ones
@@ -1849,21 +1847,21 @@ analysis_result semantic_analysis::overloaded_operator(
             if (implicit_viable && !declares_move &&
                 !copy_assignment_deleted(c) && operands.size() == 2 &&
                 !operands[0].type.cv().has(cv_const) && assigned_bitwise(c)) {
-                owned_array<expression_meaning> trial;
-                for (const expression_meaning &e : operands)
+                OwnedArray<ExpressionMeaning> trial;
+                for (const ExpressionMeaning &e : operands)
                     trial.append(e);
                 size_t ignored = 0;
                 bool none = false;
                 size_t unsupported_before = unsupported.size();
-                analysis_result t = analysis_result::well_formed;
+                analysis_result t = analysis_result::WellFormed;
                 {
-                    diagnostics_suppressed_if hush(diagnostics, true);
+                    DiagnosticsSuppressedIf hush(diagnostics, true);
                     t = best_viable_function(n, candidates, none_value, trial,
                                              ignored, none, true, syntax);
                 }
                 unsupported.resize(unsupported_before);
-                if (t == analysis_result::well_formed && none)
-                    return analysis_result::well_formed;
+                if (t == analysis_result::WellFormed && none)
+                    return analysis_result::WellFormed;
             }
             /* [over.ics.list]/7, [over.match.best]/2: `optional = {}`: an
                empty braced right operand value-initializes a temporary X
@@ -1874,12 +1872,12 @@ analysis_result semantic_analysis::overloaded_operator(
                 syntax.size() == 2 &&
                 syntax[1].is(syntax_kind::braced_init_list) &&
                 !operands[0].type.cv().has(cv_const) && assigned_bitwise(c)) {
-                owned_array<SyntaxElement> list_items;
-                owned_array<uint32_t> list_packs;
+                OwnedArray<SyntaxElement> list_items;
+                OwnedArray<uint32_t> list_packs;
                 if (list_clauses(syntax[1], list_items, list_packs) ==
-                        analysis_result::well_formed &&
+                        analysis_result::WellFormed &&
                     list_items.size() == 0)
-                    return analysis_result::well_formed;
+                    return analysis_result::WellFormed;
             }
             /* [class.copy.assign]/2, /9, [over.ics.rank]/3.2.3: a copy
                assignment operator declared defaulted is no entity; where
@@ -1887,7 +1885,7 @@ analysis_result semantic_analysis::overloaded_operator(
                which a declared move assignment operator's X&& does not
                bind, is copied by it: the built-in copy (class_assignment) */
             bool only_moves = true;
-            for (const overload_candidate &k : candidates)
+            for (const OverloadCandidate &k : candidates)
                 if (k.rewritten || k.reversed || k.template_index ||
                     !move_assignment_operator(k.function, c))
                     only_moves = false;
@@ -1896,10 +1894,10 @@ analysis_result semantic_analysis::overloaded_operator(
                 operands.size() == 2 &&
                 operands[1].type.unqualified() ==
                     operands[0].type.unqualified() &&
-                (operands[1].category == value_category::lvalue ||
+                (operands[1].category == ValueCategory::Lvalue ||
                  operands[1].type.cv().has(cv_const)) &&
                 copied_bitwise(c))
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             /* (a non-const rvalue of the class is bound better by the
                declared move assignment operator's X&&, [over.ics.rank]
                /3.2.3, than by the defaulted copy's const X&: that one is
@@ -1909,7 +1907,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 operands.size() == 2 &&
                 operands[1].type.unqualified() ==
                     operands[0].type.unqualified() &&
-                operands[1].category != value_category::lvalue &&
+                operands[1].category != ValueCategory::Lvalue &&
                 !operands[1].type.cv().has(cv_const))
                 implicit_viable = false;
             /* (a right operand of no class type converts to X by a
@@ -1954,15 +1952,15 @@ analysis_result semantic_analysis::overloaded_operator(
        so it is no candidate that matters ([over.match.best]/2) */
     if (!any_class && operands.size() == 2 && is_comparison(op) &&
         type_table[operands[0].type.unqualified()].kind ==
-            type::Kind::enumeration &&
+            type::Kind::Enumeration &&
         operands[0].type.unqualified() == operands[1].type.unqualified()) {
         size_t kept = 0;
         for (size_t i = 0; i < candidates.size(); i++) {
-            const overload_candidate &k = candidates[i];
+            const OverloadCandidate &k = candidates[i];
             bool converts_by_user = false;
             const struct type &kt = type_table[k.type.unqualified()];
             if (!k.template_index && !k.member && kt.parameter_count == 2) {
-                checked_span<const qualified_type> params =
+                CheckedSpan<const qualified_type> params =
                     type_table.parameters(k.type.unqualified());
                 for (size_t a = 0; a < 2; a++) {
                     size_t pi = a;
@@ -1970,7 +1968,7 @@ analysis_result semantic_analysis::overloaded_operator(
                         pi = 1 - a;
                     if (implicit_conversion_sequence(operands[a], params[pi],
                                                      true)
-                            .kind == conversion_sequence::form::user_defined)
+                            .kind == ConversionSequence::Form::UserDefined)
                         converts_by_user = true;
                 }
             }
@@ -1981,27 +1979,26 @@ analysis_result semantic_analysis::overloaded_operator(
     }
     /* [over.match.oper]/2, Table 15: a@ is "(a).operator@ (0)" or
        "operator@(a, 0)" */
-    owned_array<expression_meaning> arguments;
-    owned_array<SyntaxElement> argument_syntax;
+    OwnedArray<ExpressionMeaning> arguments;
+    OwnedArray<SyntaxElement> argument_syntax;
     for (size_t i = 0; i < operands.size(); i++) {
         arguments.append(operands[i]);
         argument_syntax.append(syntax[i]);
     }
     if (postfix) {
-        expression_meaning zero =
-            integer_constant(fundamental_type::int_, 0, at);
+        ExpressionMeaning zero = integer_constant(FundamentalType::int_, 0, at);
         arguments.append(zero);
         argument_syntax.append(SyntaxElement{});
     }
-    if (r == analysis_result::well_formed && is_comparison(op) &&
+    if (r == analysis_result::WellFormed && is_comparison(op) &&
         operands.size() == 2 &&
         builtin_comparison_beats_all(operands, candidates))
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     size_t chosen = 0;
     bool none_viable = false;
     r = best_viable_function(n, candidates, none_value, arguments, chosen,
                              none_viable, true, argument_syntax);
-    if (r == analysis_result::well_formed && deleted_copy) {
+    if (r == analysis_result::WellFormed && deleted_copy) {
         /* the deleted copy assignment operator, const X&, is viable for the
            left operand and the class's own type on the right: it is selected,
            or the call ambiguous, or a non-template preferred to a template
@@ -2010,11 +2007,11 @@ analysis_result semantic_analysis::overloaded_operator(
            cv-qualified than const X& ([over.ics.rank]/3.2.6); a non-const
            rvalue is bound better by an rvalue reference (/3.2.3), which any
            choice but X by value is taken to be */
-        bool movable = operands[1].category != value_category::lvalue &&
+        bool movable = operands[1].category != ValueCategory::Lvalue &&
                        !operands[1].type.cv().has(cv_const);
         bool better = false;
         if (!none_viable && !operands[0].type.cv().has(cv_const)) {
-            const overload_candidate &win = candidates[chosen];
+            const OverloadCandidate &win = candidates[chosen];
             const struct type &ft = type_table[win.type.unqualified()];
             better = movable;
             if (ft.parameter_count == 1) {
@@ -2027,7 +2024,7 @@ analysis_result semantic_analysis::overloaded_operator(
                              operands[1].type.unqualified();
                 else
                     better = !operands[1].type.cv().has(cv_const) &&
-                             reference.kind == type::Kind::lvalue_reference &&
+                             reference.kind == type::Kind::LvalueReference &&
                              reference.operand.unqualified() ==
                                  operands[1].type.unqualified() &&
                              !reference.operand.cv().has(cv_const);
@@ -2044,14 +2041,14 @@ analysis_result semantic_analysis::overloaded_operator(
        then the operator is assumed to be the built-in operator": no
        conversion takes part */
     bool address_of = unary_prefix && op == preprocessing_op_or_punc::AMPERSAND;
-    if (r == analysis_result::well_formed && none_viable && converts &&
+    if (r == analysis_result::WellFormed && none_viable && converts &&
         !address_of) {
         /* [over.built]/26: operator!(bool), operator&&(bool, bool) and
            operator||(bool, bool): with no viable operator function the
            built-in operator is selected, and the caller converts the
            operands contextually to bool ([over.match.oper]/10) */
         if (logical)
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         /* a built-in candidate may be viable through the conversion */
         analysis_result br = builtin_via_conversion();
         if (builtin_ambiguous)
@@ -2062,7 +2059,7 @@ analysis_result semantic_analysis::overloaded_operator(
                                      "no viable operator function while a "
                                      "conversion may allow a built-in one");
     }
-    if (r == analysis_result::well_formed && !none_viable && converts &&
+    if (r == analysis_result::WellFormed && !none_viable && converts &&
         !unary_prefix) {
         /* [over.ics.rank]/2: a viable operator function that binds every
            operand with an exact-match standard conversion sequence beats
@@ -2070,9 +2067,9 @@ analysis_result semantic_analysis::overloaded_operator(
            does one binding a class operand with any standard conversion
            sequence (derived-to-base: operator==(Base, Base) for two of a
            derived class), the built-in's being user-defined (/3.3) */
-        const overload_candidate &win = candidates[chosen];
+        const OverloadCandidate &win = candidates[chosen];
         const struct type &ft = type_table[win.type.unqualified()];
-        checked_span<const qualified_type> params =
+        CheckedSpan<const qualified_type> params =
             type_table.parameters(win.type.unqualified());
         bool beats_builtin = true;
         for (size_t i = 0; i < arguments.size() && beats_builtin; i++) {
@@ -2090,30 +2087,30 @@ analysis_result semantic_analysis::overloaded_operator(
                 beats_builtin = false;
                 break;
             }
-            conversion_sequence seq =
+            ConversionSequence seq =
                 implicit_conversion_sequence(arguments[ai], params[pi], false);
             bool class_operand =
                 type_table[arguments[ai].type.unqualified()].kind ==
-                type::Kind::class_type;
+                type::Kind::ClassType;
             /* [over.ics.rank]/4: a non-class operand the function takes by
                a promotion is converted no worse than by any built-in
                candidate, whose best parameter for it is its promoted type
                (llvm's MCRegister == X86::SPL, operator==(unsigned) with
                an enumeration of underlying type unsigned) */
             bool no_worse = false;
-            if (seq.kind == conversion_sequence::form::standard &&
+            if (seq.kind == ConversionSequence::Form::Standard &&
                 seq.rank != 0 && !class_operand) {
-                fundamental_type promoted = integral_promotion(arguments[ai]);
+                FundamentalType promoted = integral_promotion(arguments[ai]);
                 if (auto enumeration = enumeration_of(arguments[ai].type))
                     promoted = enumeration->properties().promoted;
-                if (promoted != fundamental_type::none) {
-                    conversion_sequence builtin = implicit_conversion_sequence(
+                if (promoted != FundamentalType::none) {
+                    ConversionSequence builtin = implicit_conversion_sequence(
                         arguments[ai],
                         qualified_type::make(type_table.fundamental(promoted),
                                              cv_none),
                         false);
                     no_worse =
-                        builtin.kind == conversion_sequence::form::standard &&
+                        builtin.kind == ConversionSequence::Form::Standard &&
                         seq.rank <= builtin.rank;
                 }
             }
@@ -2126,12 +2123,12 @@ analysis_result semantic_analysis::overloaded_operator(
                function binds the class operand better (a standard sequence
                for the built-in's user-defined one) and beats it (LLVM's
                SCEVUse != const SCEVAddRecExpr *) */
-            if (!no_worse && seq.kind == conversion_sequence::form::standard &&
+            if (!no_worse && seq.kind == ConversionSequence::Form::Standard &&
                 seq.rank != 0 && !class_operand &&
                 is_pointer(arguments[ai].type) &&
                 !class_operands_convert_to(arguments, arguments[ai].type))
                 no_worse = true;
-            if (seq.kind != conversion_sequence::form::standard ||
+            if (seq.kind != ConversionSequence::Form::Standard ||
                 (seq.rank != 0 && !class_operand && !no_worse))
                 beats_builtin = false;
         }
@@ -2151,7 +2148,7 @@ analysis_result semantic_analysis::overloaded_operator(
             (win.member ||
              (ft.parameter_count &&
               type_table[params[0].unqualified()].kind ==
-                  type::Kind::class_type &&
+                  type::Kind::ClassType &&
               params[0].unqualified() == arguments[0].type.unqualified())) &&
             op != preprocessing_op_or_punc::LEFT_BRACKET &&
             is_arithmetic(arguments[1].type) &&
@@ -2167,15 +2164,14 @@ analysis_result semantic_analysis::overloaded_operator(
         }
         if (!beats_builtin && op == preprocessing_op_or_punc::LEFT_BRACKET &&
             win.member && ft.parameter_count == 1 && index) {
-            conversion_sequence seq =
+            ConversionSequence seq =
                 implicit_conversion_sequence(arguments[1], params[0], false);
-            conversion_sequence builtin = implicit_conversion_sequence(
+            ConversionSequence builtin = implicit_conversion_sequence(
                 arguments[1],
                 qualified_type::make(
-                    type_table.fundamental(fundamental_type::long_int),
-                    cv_none),
+                    type_table.fundamental(FundamentalType::long_int), cv_none),
                 false);
-            beats_builtin = seq.kind == conversion_sequence::form::standard &&
+            beats_builtin = seq.kind == ConversionSequence::Form::Standard &&
                             builtin.kind == seq.kind &&
                             seq.rank <= builtin.rank;
         }
@@ -2190,7 +2186,7 @@ analysis_result semantic_analysis::overloaded_operator(
                 preprocessing_op_or_punc::count &&
             !arguments.empty() &&
             type_table[arguments[0].type.unqualified()].kind ==
-                type::Kind::class_type)
+                type::Kind::ClassType)
             beats_builtin = true;
         /* [over.built]/13, /17, /18: the built-in *, /, %, <<, >>, &, ^
            and | take arithmetic or integral operands; an operand of a
@@ -2221,7 +2217,7 @@ analysis_result semantic_analysis::overloaded_operator(
        conversion functions to function pointers or references */
     if (op == preprocessing_op_or_punc::LEFT_PARENTHESIS)
         may_convert = converts;
-    if (r == analysis_result::well_formed && none_viable && may_convert)
+    if (r == analysis_result::WellFormed && none_viable && may_convert)
         /* [over.match.oper]/3.3, [over.built]: a conversion may make a
            built-in subscript or a surrogate call viable.  Assignment's
            built-in candidates require a non-class left operand without a
@@ -2229,7 +2225,7 @@ analysis_result semantic_analysis::overloaded_operator(
         return not_supported_because(
             n, "over.match.oper",
             "no viable member operator on a class with conversion functions");
-    if (r == analysis_result::well_formed && none_viable &&
+    if (r == analysis_result::WellFormed && none_viable &&
         op == preprocessing_op_or_punc::EQUAL &&
         operands[0].type.cv().has(cv_const))
         /* the copy assignment operator was found above, so the class
@@ -2240,11 +2236,11 @@ analysis_result semantic_analysis::overloaded_operator(
            left operand */
         return ill_formed(n, "no viable overloaded operator= for the operands",
                           "over.match.oper");
-    if (r != analysis_result::well_formed || none_viable)
+    if (r != analysis_result::WellFormed || none_viable)
         /* /9: none viable, the built-in operator's meaning (whose rules
            reject an operand of class type) */
         return r;
-    const overload_candidate &c = candidates[chosen];
+    const OverloadCandidate &c = candidates[chosen];
     entity_index f = c.function;
     if (converts && !c.member && unary_prefix) {
         /* [over.match.best]/2: a non-member's parameter reached by a
@@ -2254,10 +2250,10 @@ analysis_result semantic_analysis::overloaded_operator(
                 n, "over.built",
                 "a unary operator template chosen against built-in conversion "
                 "candidates");
-        conversion_sequence s = implicit_conversion_sequence(
+        ConversionSequence s = implicit_conversion_sequence(
             arguments[0],
             type_table.parameters(entity_table[f].type.unqualified())[0], true);
-        if (s.kind != conversion_sequence::form::standard)
+        if (s.kind != ConversionSequence::Form::Standard)
             return not_supported_because(n, "over.built",
                                          "a unary non-member operator reached "
                                          "by a user-defined conversion");
@@ -2266,8 +2262,8 @@ analysis_result semantic_analysis::overloaded_operator(
         /* [temp.inst]/4: the specialization chosen is referenced: its
            definition is instantiated (a candidate's declaration only was,
            in an unevaluated context) */
-        owned_array<template_argument> deduced;
-        owned_array<expression_meaning> in_order;
+        OwnedArray<TemplateArgument> deduced;
+        OwnedArray<ExpressionMeaning> in_order;
         for (size_t i = 0; i < arguments.size(); i++) {
             if (c.reversed)
                 in_order.append(arguments[arguments.size() - 1 - i]);
@@ -2280,7 +2276,7 @@ analysis_result semantic_analysis::overloaded_operator(
                              {in_order.data() + skip,
                               static_cast<uint32_t>(in_order.size() - skip)},
                              deduced);
-        if (r == analysis_result::well_formed)
+        if (r == analysis_result::WellFormed)
             VTRY_SET(r,
                      instantiate(n, function_templates[c.template_index].entity,
                                  deduced.data(),
@@ -2288,12 +2284,12 @@ analysis_result semantic_analysis::overloaded_operator(
     }
     const entity &x = entity_table[f];
     const struct type &type = type_table[x.type.unqualified()];
-    checked_span<const qualified_type> parameters =
+    CheckedSpan<const qualified_type> parameters =
         type_table.parameters(x.type.unqualified());
     /* the arguments in the order of the function's parameters: y, x for a
        synthesized candidate (/9: "y == x") */
-    owned_array<expression_meaning> ordered;
-    owned_array<SyntaxElement> ordered_syntax;
+    OwnedArray<ExpressionMeaning> ordered;
+    OwnedArray<SyntaxElement> ordered_syntax;
     for (size_t i = 0; i < arguments.size(); i++) {
         size_t k = i;
         if (c.reversed)
@@ -2309,8 +2305,8 @@ analysis_result semantic_analysis::overloaded_operator(
     bool no_builtin =
         compound_assignment_operator(op) != preprocessing_op_or_punc::count &&
         type_table[operands[0].type.unqualified()].kind ==
-            type::Kind::enumeration;
-    for (const expression_meaning &operand : operands) {
+            type::Kind::Enumeration;
+    for (const ExpressionMeaning &operand : operands) {
         if (!is_comparison(op) && scoped_enumeration(operand.type))
             no_builtin = true;
     }
@@ -2322,9 +2318,9 @@ analysis_result semantic_analysis::overloaded_operator(
            same parameter-type-list as any non-member candidate": chosen
            only when better than any of them */
         for (size_t i = 0; i < ordered.size(); i++) {
-            conversion_sequence s =
+            ConversionSequence s =
                 implicit_conversion_sequence(ordered[i], parameters[i], true);
-            if (s.kind != conversion_sequence::form::standard || s.rank != 0)
+            if (s.kind != ConversionSequence::Form::Standard || s.rank != 0)
                 return not_supported_because(
                     n, "over.built",
                     "a built-in candidate chosen without exact match on every "
@@ -2365,7 +2361,7 @@ analysis_result semantic_analysis::overloaded_operator(
         bool accepted_extension =
             !substituting &&
             (is_integral(result) || (result_enum && !result_enum->scoped()));
-        if (fundamental_of(result) != fundamental_type::bool_ &&
+        if (fundamental_of(result) != FundamentalType::bool_ &&
             !accepted_extension)
             return ill_formed(n,
                               "a rewritten operator== candidate selected by "
@@ -2389,17 +2385,17 @@ analysis_result semantic_analysis::overloaded_operator(
     VTRY_SET(r, deleted_use(at, f));
     if (c.member && x.trivial_assignment &&
         op == preprocessing_op_or_punc::EQUAL && operands.size() == 2 &&
-        operands[0].category == value_category::lvalue &&
+        operands[0].category == ValueCategory::Lvalue &&
         !operands[0].type.cv().any(cv_const | cv_volatile) &&
         !operands[1].type.cv().has(cv_volatile) &&
         operands[0].type.unqualified() == operands[1].type.unqualified())
         /* [class.copy.assign]/9: selected and accessible, a trivial one
            copies the bytes: the built-in assignment's meaning, as for a
            trivial one that is no entity (class_assignment) */
-        return analysis_result::well_formed;
-    expression_meaning callee;
+        return analysis_result::WellFormed;
+    ExpressionMeaning callee;
     callee.type = x.type;
-    callee.category = value_category::lvalue;
+    callee.category = ValueCategory::Lvalue;
     callee.evaluation = constness::constant;
     callee.entity = f;
     uint32_t object = 0;
@@ -2407,14 +2403,14 @@ analysis_result semantic_analysis::overloaded_operator(
     if (c.member) {
         /* [over.binary]/1: "If a member function is selected, the expression
            is interpreted as x . operator @ ( y )" */
-        expression_meaning &e = ordered[0];
-        expression_meaning address;
+        ExpressionMeaning &e = ordered[0];
+        ExpressionMeaning address;
         address.type =
             qualified_type::make(type_table.pointer_to(e.type), cv_none);
-        address.category = value_category::prvalue;
-        address.evaluation = constness::not_constant;
+        address.category = ValueCategory::Prvalue;
+        address.evaluation = constness::NotConstant;
         address.node =
-            expression_node(semantic_node::Kind::address, address, at, e.node);
+            expression_node(SemanticNode::Kind::address, address, at, e.node);
         if (x.nonstatic_member && x.enclosing != object_class) {
             /* [over.match.funcs]/4: the implicit object argument
                designates the selected function's base class subobject. */
@@ -2430,10 +2426,10 @@ analysis_result semantic_analysis::overloaded_operator(
         if (!x.nonstatic_member) {
             /* [over.match.funcs]/4: a static member function: the object
                expression is evaluated and discarded */
-            callee.node = expression_node(semantic_node::Kind::entity, callee,
+            callee.node = expression_node(SemanticNode::Kind::entity, callee,
                                           at, f.index());
-            callee.node = expression_node(semantic_node::Kind::comma, callee,
-                                          at, e.node, callee.node);
+            callee.node = expression_node(SemanticNode::Kind::comma, callee, at,
+                                          e.node, callee.node);
             object = 0;
             member = 0;
         }
@@ -2441,11 +2437,11 @@ analysis_result semantic_analysis::overloaded_operator(
         /* "Otherwise, if a non-member function is selected, the expression
            is interpreted as operator @ ( x , y )" */
         callee.node =
-            expression_node(semantic_node::Kind::entity, callee, at, f.index());
+            expression_node(SemanticNode::Kind::entity, callee, at, f.index());
     }
     /* the arguments for the parameters: a member's object is not one */
-    owned_array<expression_meaning> call_arguments;
-    owned_array<SyntaxElement> call_syntax;
+    OwnedArray<ExpressionMeaning> call_arguments;
+    OwnedArray<SyntaxElement> call_syntax;
     for (size_t i = 0; i < ordered.size(); i++) {
         if (c.member && i == 0)
             continue;
@@ -2467,18 +2463,17 @@ analysis_result semantic_analysis::overloaded_operator(
            x) if the selected candidate is a synthesized candidate with
            reversed order of parameters, or (x <=> y) @ 0 otherwise, using
            the selected rewritten operator<=> candidate." */
-        expression_meaning zero =
-            integer_constant(fundamental_type::int_, 0, at);
+        ExpressionMeaning zero = integer_constant(FundamentalType::int_, 0, at);
         zero.zero_literal = true;
-        expression_meaning three = m;
-        expression_meaning *left = &three, *right = &zero;
+        ExpressionMeaning three = m;
+        ExpressionMeaning *left = &three, *right = &zero;
         if (c.reversed) {
             left = &zero;
             right = &three;
         }
-        if (fundamental_of(three.type) == fundamental_type::none) {
-            owned_array<expression_meaning> cmp_ops;
-            owned_array<SyntaxElement> cmp_syn;
+        if (fundamental_of(three.type) == FundamentalType::none) {
+            OwnedArray<ExpressionMeaning> cmp_ops;
+            OwnedArray<SyntaxElement> cmp_syn;
             cmp_ops.append(*left);
             cmp_ops.append(*right);
             cmp_syn.append(SyntaxElement{});
@@ -2492,66 +2487,66 @@ analysis_result semantic_analysis::overloaded_operator(
                     "a comparison rewritten through operator<=> with no "
                     "handled operator");
             handled = true;
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         r = operand_value(n, *left);
-        if (r == analysis_result::well_formed)
+        if (r == analysis_result::WellFormed)
             r = operand_value(n, *right);
-        if (r == analysis_result::well_formed)
+        if (r == analysis_result::WellFormed)
             r = comparison(n, op, *left, *right, m);
         VTRY_SET(r, binary_built(r, at, op, *left, *right, m));
     }
     if (c.rewritten && op == preprocessing_op_or_punc::EXCLAMATION_EQUAL) {
         /* /9: x != y is "!(x == y)", or "!(y == x)" */
         VTRY_SET(r, contextual_bool(n, m));
-        expression_meaning negated;
+        ExpressionMeaning negated;
         negated.type = qualified_type::make(
-            type_table.fundamental(fundamental_type::bool_), cv_none);
-        negated.category = value_category::prvalue;
+            type_table.fundamental(FundamentalType::bool_), cv_none);
+        negated.category = ValueCategory::Prvalue;
         /* a constant expression where the call is one ([expr.const]) */
         negated.evaluation = m.evaluation;
         negated.node = expression_node(
-            semantic_node::Kind::unary, negated, at, m.node, 0,
+            SemanticNode::Kind::unary, negated, at, m.node, 0,
             static_cast<uint8_t>(preprocessing_op_or_punc::EXCLAMATION));
         m = negated;
     }
     handled = true;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 analysis_result semantic_analysis::unary_operator_function(
     SyntaxRef n, token_index at, preprocessing_op_or_punc op, bool postfix,
-    SyntaxElement s, expression_meaning &operand, bool &handled)
+    SyntaxElement s, ExpressionMeaning &operand, bool &handled)
 {
-    owned_array<SyntaxElement> syntax;
-    owned_array<expression_meaning> operands;
+    OwnedArray<SyntaxElement> syntax;
+    OwnedArray<ExpressionMeaning> operands;
     syntax.append(s);
     operands.append(operand);
-    expression_meaning result;
+    ExpressionMeaning result;
     analysis_result r = overloaded_operator(n, at, op, postfix, syntax,
                                             operands, handled, result);
     /* not handled with a result: the operand converted for the built-in
        operator ([over.built]) */
-    if (r == analysis_result::well_formed && (handled || result.node))
+    if (r == analysis_result::WellFormed && (handled || result.node))
         operand = result;
     return r;
 }
 
 analysis_result semantic_analysis::binary_operator_function(
     SyntaxRef n, token_index at, preprocessing_op_or_punc op,
-    SyntaxElement left_syntax, expression_meaning &left,
-    SyntaxElement right_syntax, expression_meaning &right, bool &handled,
-    expression_meaning &m)
+    SyntaxElement left_syntax, ExpressionMeaning &left,
+    SyntaxElement right_syntax, ExpressionMeaning &right, bool &handled,
+    ExpressionMeaning &m)
 {
-    owned_array<SyntaxElement> syntax;
-    owned_array<expression_meaning> operands;
+    OwnedArray<SyntaxElement> syntax;
+    OwnedArray<ExpressionMeaning> operands;
     syntax.append(left_syntax);
     operands.append(left);
     syntax.append(right_syntax);
     operands.append(right);
     analysis_result r =
         overloaded_operator(n, at, op, false, syntax, operands, handled, m);
-    if (r == analysis_result::well_formed && !handled &&
+    if (r == analysis_result::WellFormed && !handled &&
         (op == preprocessing_op_or_punc::LEFT_BRACKET ||
          compound_assignment_operator(op) != preprocessing_op_or_punc::count)) {
         /* a subscript's or compound assignment's operands converted for the
@@ -2568,7 +2563,7 @@ analysis_result semantic_analysis::binary_operator_function(
    base's others are hidden too; they are left, standing in for the
    implicit operators that call them) */
 void semantic_analysis::remove_hidden_assignments(
-    entity_index c, owned_array<entity_index> &members) const
+    entity_index c, OwnedArray<entity_index> &members) const
 {
     type_index self = entity_table[c].type.unqualified();
     size_t kept = 0;
@@ -2577,8 +2572,8 @@ void semantic_analysis::remove_hidden_assignments(
         if (type_table[function].parameter_count == 1) {
             qualified_type p = type_table.parameters(function)[0];
             const struct type &t = type_table[p.unqualified()];
-            if (t.kind == type::Kind::lvalue_reference ||
-                t.kind == type::Kind::rvalue_reference)
+            if (t.kind == type::Kind::LvalueReference ||
+                t.kind == type::Kind::RvalueReference)
                 p = t.operand;
             if (p.unqualified() == self)
                 continue;
@@ -2598,7 +2593,7 @@ void semantic_analysis::remove_hidden_assignments(
  * namespace F is a member of (not one a using-declaration named it in).
  * A search is of S alone: no inline namespace, no base.
  */
-bool semantic_analysis::rewrite_target(const overload_candidate &c,
+bool semantic_analysis::rewrite_target(const OverloadCandidate &c,
                                        qualified_type first_operand)
 {
     entity_index f = c.function;
@@ -2607,10 +2602,10 @@ bool semantic_analysis::rewrite_target(const overload_candidate &c,
     entity_index scope = entity_table[f].enclosing;
     if (c.member) {
         const struct type *o = &type_table[first_operand.unqualified()];
-        if (o->kind == type::Kind::lvalue_reference ||
-            o->kind == type::Kind::rvalue_reference)
+        if (o->kind == type::Kind::LvalueReference ||
+            o->kind == type::Kind::RvalueReference)
             o = &type_table[o->operand.unqualified()];
-        if (o->kind != type::Kind::class_type)
+        if (o->kind != type::Kind::ClassType)
             return true;
         scope = o->entity;
     } else {
@@ -2623,15 +2618,15 @@ bool semantic_analysis::rewrite_target(const overload_candidate &c,
         return true;
     const struct type &fp = type_table[entity_table[f].type.unqualified()];
     if (c.template_index) {
-        const function_template &own = function_templates[c.template_index];
+        const FunctionTemplate &own = function_templates[c.template_index];
         /* (the templates g, or one it shadows, holds: not
            function_template_overloads', which adds the inline
            namespaces') */
-        const record_chains &chains = held_templates();
+        const RecordChains &chains = held_templates();
         for (entity_index h = g; h;
              h = entity_table[h].details().using_shadow_of)
             for (uint32_t i = chains.first(h); i; i = chains.after(i)) {
-                const function_template &other =
+                const FunctionTemplate &other =
                     function_templates[template_ref::from_number(i)];
                 if (other.unusable || other.is_class || other.is_alias ||
                     other.is_variable)
@@ -2643,16 +2638,16 @@ bool semantic_analysis::rewrite_target(const overload_candidate &c,
             }
         return true;
     }
-    owned_array<entity_index> functions;
-    if (entity_table[g].kind == entity::Kind::function)
+    OwnedArray<entity_index> functions;
+    if (entity_table[g].kind == entity::Kind::Function)
         overload_set(g, functions);
-    for (const template_name_function &named : template_name_functions)
+    for (const TemplateNameFunction &named : template_name_functions)
         if (named.name == g)
             functions.append(named.function);
     for (entity_index other : functions) {
         const struct type &gp =
             type_table[entity_table[other].type.unqualified()];
-        if (entity_table[other].kind == entity::Kind::function &&
+        if (entity_table[other].kind == entity::Kind::Function &&
             same_parameters(type_table, entity_table[f].type.unqualified(),
                             entity_table[other].type.unqualified()) &&
             fp.function_cv == gp.function_cv &&

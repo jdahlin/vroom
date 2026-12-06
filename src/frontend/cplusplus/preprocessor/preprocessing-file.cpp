@@ -30,7 +30,7 @@
 namespace cplusplus
 {
 
-preprocessor::preprocessor(source_files &f, const preprocessor_options &o)
+Preprocessor::Preprocessor(SourceFiles &f, const PreprocessorOptions &o)
     : files(f), options(o), behavior(f.behavior), diagnostics(f.diagnostics),
       condition_behavior(f.behavior),
       condition_lexer(condition_file, condition_behavior, f.diagnostics)
@@ -51,28 +51,28 @@ preprocessor::preprocessor(source_files &f, const preprocessor_options &o)
    elifdef, elifndef and warning are C++23's (P2334R1, P2437R1), whose use
    in earlier editions clang accepts with a warning
    ([ext:clang_later_edition_features], directive_elif_else) */
-directive_kind find_directive(const implementation_defined_behavior &b,
-                              const char *s, size_t n)
+DirectiveKind find_directive(const ImplementationDefinedBehavior &b,
+                             const char *s, size_t n)
 {
     static constexpr struct {
         const char *name;
-        directive_kind kind;
+        DirectiveKind kind;
     } names[] = {
-        {.name = "include", .kind = directive_kind::include},
-        {.name = "define", .kind = directive_kind::define},
-        {.name = "undef", .kind = directive_kind::undef},
-        {.name = "line", .kind = directive_kind::line},
-        {.name = "error", .kind = directive_kind::error},
-        {.name = "warning", .kind = directive_kind::warning},
-        {.name = "pragma", .kind = directive_kind::pragma},
-        {.name = "if", .kind = directive_kind::if_},
-        {.name = "ifdef", .kind = directive_kind::ifdef},
-        {.name = "ifndef", .kind = directive_kind::ifndef},
-        {.name = "elif", .kind = directive_kind::elif},
-        {.name = "elifdef", .kind = directive_kind::elifdef},
-        {.name = "elifndef", .kind = directive_kind::elifndef},
-        {.name = "else", .kind = directive_kind::else_},
-        {.name = "endif", .kind = directive_kind::endif},
+        {.name = "include", .kind = DirectiveKind::Include},
+        {.name = "define", .kind = DirectiveKind::Define},
+        {.name = "undef", .kind = DirectiveKind::Undef},
+        {.name = "line", .kind = DirectiveKind::Line},
+        {.name = "error", .kind = DirectiveKind::Error},
+        {.name = "warning", .kind = DirectiveKind::Warning},
+        {.name = "pragma", .kind = DirectiveKind::Pragma},
+        {.name = "if", .kind = DirectiveKind::if_},
+        {.name = "ifdef", .kind = DirectiveKind::Ifdef},
+        {.name = "ifndef", .kind = DirectiveKind::Ifndef},
+        {.name = "elif", .kind = DirectiveKind::Elif},
+        {.name = "elifdef", .kind = DirectiveKind::Elifdef},
+        {.name = "elifndef", .kind = DirectiveKind::Elifndef},
+        {.name = "else", .kind = DirectiveKind::else_},
+        {.name = "endif", .kind = DirectiveKind::Endif},
     };
     for (const auto &d : names)
         if (strlen(d.name) == n && !memcmp(d.name, s, n))
@@ -81,34 +81,34 @@ directive_kind find_directive(const implementation_defined_behavior &b,
        (ext/) */
     static constexpr struct {
         const char *name;
-        directive_kind kind;
-        extension e;
+        DirectiveKind kind;
+        Extension e;
     } extended[] = {
         {.name = "include_next",
-         .kind = directive_kind::include_next,
-         .e = extension::gnu_include_next},
+         .kind = DirectiveKind::IncludeNext,
+         .e = Extension::gnu_include_next},
         {.name = "ident",
-         .kind = directive_kind::ident,
-         .e = extension::gnu_ident_directive},
+         .kind = DirectiveKind::Ident,
+         .e = Extension::gnu_ident_directive},
         {.name = "sccs",
-         .kind = directive_kind::ident,
-         .e = extension::gnu_ident_directive},
+         .kind = DirectiveKind::Ident,
+         .e = Extension::gnu_ident_directive},
         {.name = "import",
-         .kind = directive_kind::import,
-         .e = extension::clang_import_directive},
+         .kind = DirectiveKind::Import,
+         .e = Extension::clang_import_directive},
         {.name = "embed",
-         .kind = directive_kind::embed,
-         .e = extension::clang_embed},
+         .kind = DirectiveKind::Embed,
+         .e = Extension::clang_embed},
     };
     for (const auto &d : extended)
         if (strlen(d.name) == n && !memcmp(d.name, s, n) && b.has(d.e))
             return d.kind;
-    return directive_kind::unknown;
+    return DirectiveKind::Unknown;
 }
 
 /* the text of a file of directives (the predefined macros, the command
    line's) executed before the main file: it has no text-lines */
-void preprocessor::execute_definitions(source_files::entry &file)
+void Preprocessor::execute_definitions(SourceFiles::Entry &file)
 {
     inclusions.clear();
     inclusions.append({.file = &file,
@@ -117,22 +117,22 @@ void preprocessor::execute_definitions(source_files::entry &file)
                        .included_at = 0,
                        .system_header = false,
                        .has_lookahead = false,
-                       .lookahead = preprocessing_token()});
-    for (preprocessing_token t = next();
-         t.kind != preprocessing_token_kind::end_of_file; t = next())
+                       .lookahead = PreprocessingToken()});
+    for (PreprocessingToken t = next();
+         t.kind != PreprocessingTokenKind::EndOfFile; t = next())
         ;
     inclusions.clear();
     contexts.clear();
     context_tokens.clear();
 }
 
-bool preprocessor::system_header_at(source_location location) const
+bool Preprocessor::system_header_at(source_location location) const
 {
-    const source_files::entry *e = files.find(location);
+    const SourceFiles::Entry *e = files.find(location);
     return e && e->system_header;
 }
 
-void preprocessor::set_translation_time()
+void Preprocessor::set_translation_time()
 {
     /* [cpp.predefined]/1: "The date of translation of the source file" */
     time_t now = ::time(nullptr);
@@ -148,16 +148,16 @@ void preprocessor::set_translation_time()
              local.tm_hour, local.tm_min, local.tm_sec);
 }
 
-bool preprocessor::start(const char *path)
+bool Preprocessor::start(const char *path)
 {
     define_dynamic_macros();
     /* [cpp.predefined]/1-2 and clang's own, as clang's "<built-in>" file */
-    owned_buffer text;
+    OwnedBuffer text;
     write_predefined_macros(text.get());
     if (!options.built_in.empty())
         common::buffer_append(text.get(), options.built_in.data(),
                               options.built_in.size());
-    source_files::entry &built_in =
+    SourceFiles::Entry &built_in =
         files.add_text("<built-in>", text.data(), text.size(), false);
     predefines_file = built_in.index;
     execute_definitions(built_in);
@@ -166,7 +166,7 @@ bool preprocessor::start(const char *path)
        parser declares its names); the command line's text is then read
        before the main file's, not executed and dropped.  Without an
        #include it only defines macros: executed now. */
-    source_files::entry *command_line_file = nullptr;
+    SourceFiles::Entry *command_line_file = nullptr;
     const char *command_text = options.command_line.data();
     size_t command_length = options.command_line.size();
     /* -imacros FILE: the driver's `#__include_macros "FILE"` line and a
@@ -188,7 +188,7 @@ bool preprocessor::start(const char *path)
             continue;
         }
         if (line > command_text) {
-            source_files::entry &before =
+            SourceFiles::Entry &before =
                 files.add_text("<command line>", command_text,
                                static_cast<size_t>(line - command_text), false);
             execute_definitions(before);
@@ -199,7 +199,7 @@ bool preprocessor::start(const char *path)
                                 directive_length)); /* (up to the new-line) */
         int length = snprintf(include.data(), include.size(), "#include %.*s\n",
                               quoted, line + directive_length - 1);
-        source_files::entry &imacros =
+        SourceFiles::Entry &imacros =
             files.add_text("<command line>", include.data(),
                            static_cast<size_t>(length), false);
         execute_definitions(imacros);
@@ -217,7 +217,7 @@ bool preprocessor::start(const char *path)
         static_cast<size_t>(options.command_line.data() +
                             options.command_line.size() - command_text);
     if (command_length) {
-        source_files::entry &command_line = files.add_text(
+        SourceFiles::Entry &command_line = files.add_text(
             "<command line>", command_text, command_length, false);
         if (memmem(command_text, command_length, "#include", 8))
             command_line_file = &command_line;
@@ -226,7 +226,7 @@ bool preprocessor::start(const char *path)
     }
     if (options.stop_before_main) {
         /* the main file's place on the stack: include depths are the same */
-        source_files::entry &pending =
+        SourceFiles::Entry &pending =
             files.add_text("<main file pending>", "", 0, false);
         inclusions.append({.file = &pending,
                            .directory = -1,
@@ -234,7 +234,7 @@ bool preprocessor::start(const char *path)
                            .included_at = 0,
                            .system_header = false,
                            .has_lookahead = false,
-                           .lookahead = preprocessing_token()});
+                           .lookahead = PreprocessingToken()});
         main_pending = true;
     } else {
         inclusions.append({.file = nullptr,
@@ -243,7 +243,7 @@ bool preprocessor::start(const char *path)
                            .included_at = 0,
                            .system_header = false,
                            .has_lookahead = false,
-                           .lookahead = preprocessing_token()});
+                           .lookahead = PreprocessingToken()});
         if (!enter_main(path))
             return false;
     }
@@ -254,20 +254,20 @@ bool preprocessor::start(const char *path)
                            .included_at = 0,
                            .system_header = false,
                            .has_lookahead = false,
-                           .lookahead = preprocessing_token()});
+                           .lookahead = PreprocessingToken()});
 
     set_translation_time();
     started = true;
     return true;
 }
 
-void preprocessor::define_after_prefix(const char *text, size_t length)
+void Preprocessor::define_after_prefix(const char *text, size_t length)
 {
-    source_files::entry &file =
+    SourceFiles::Entry &file =
         files.add_text("<command line>", text, length, false);
     execute_definitions(file);
     /* the main file's place on the stack, as start() leaves it */
-    source_files::entry &pending =
+    SourceFiles::Entry &pending =
         files.add_text("<main file pending>", "", 0, false);
     inclusions.append({.file = &pending,
                        .directory = -1,
@@ -275,11 +275,11 @@ void preprocessor::define_after_prefix(const char *text, size_t length)
                        .included_at = 0,
                        .system_header = false,
                        .has_lookahead = false,
-                       .lookahead = preprocessing_token()});
+                       .lookahead = PreprocessingToken()});
     main_pending = true;
 }
 
-bool preprocessor::enter_main(const char *path)
+bool Preprocessor::enter_main(const char *path)
 {
     main_file = files.open(path);
     if (!main_file)
@@ -295,7 +295,7 @@ bool preprocessor::enter_main(const char *path)
                      .included_at = 0,
                      .system_header = false,
                      .has_lookahead = false,
-                     .lookahead = preprocessing_token()};
+                     .lookahead = PreprocessingToken()};
     if (main_pending) /* (a server's stop may be long ago) */
         set_translation_time();
     main_pending = false;
@@ -311,7 +311,7 @@ bool preprocessor::enter_main(const char *path)
  * token read from a source file can be one ([cpp.rescan]/4: a replacement
  * "is not processed as a preprocessing directive even if it resembles one").
  */
-bool preprocessor::at_directive(const preprocessing_token &t)
+bool Preprocessor::at_directive(const PreprocessingToken &t)
 {
     return t.at_start_of_line && is_operator(t, preprocessing_op_or_punc::HASH);
 }
@@ -322,11 +322,11 @@ bool preprocessor::at_directive(const preprocessing_token &t)
  * an included file, the includer's next ([cpp.include]/2: the directive is
  * replaced "by the entire contents of the header").
  */
-preprocessing_token preprocessor::read_file_token(bool header_name_permitted)
+PreprocessingToken Preprocessor::read_file_token(bool header_name_permitted)
 {
     for (;;) {
-        inclusion &in = inclusions.back();
-        preprocessing_token t;
+        Inclusion &in = inclusions.back();
+        PreprocessingToken t;
         if (in.has_lookahead) {
             t = in.lookahead;
             in.has_lookahead = false;
@@ -335,8 +335,8 @@ preprocessing_token preprocessor::read_file_token(bool header_name_permitted)
             /* (its number, once: preprocessing_token::identifier; read
                where it is in the file when phases 1 and 2 left it as
                written and it has no universal-character-name) */
-            if (t.kind == preprocessing_token_kind::identifier) {
-                const source_files::entry &e = *in.file;
+            if (t.kind == PreprocessingTokenKind::Identifier) {
+                const SourceFiles::Entry &e = *in.file;
                 if (!t.spelling_differs && !e.scratch) {
                     /* (the file's bytes, unsigned char, read as char) */
                     const char *s = static_cast<const char *>(
@@ -356,28 +356,28 @@ preprocessing_token preprocessor::read_file_token(bool header_name_permitted)
                as preprocessing directives, the behavior is undefined"; as
                [impl.clang] they act as directives */
             if (collecting_arguments)
-                diagnostics.issue(diagnostic_id::ext_embedded_directive,
+                diagnostics.issue(DiagnosticId::ext_embedded_directive,
                                   t.location);
             size_t depth = contexts.size();
             execute_directive(t);
             /* a directive that made tokens (#embed): they are read first */
             if (contexts.size() > depth) {
-                preprocessing_token none;
-                none.kind = preprocessing_token_kind::placemarker;
+                PreprocessingToken none;
+                none.kind = PreprocessingTokenKind::Placemarker;
                 return none;
             }
             continue;
         }
-        if (t.kind != preprocessing_token_kind::end_of_file)
+        if (t.kind != PreprocessingTokenKind::EndOfFile)
             guard_token(); /* OPTIMIZATION: the multiple-include guard */
-        if (t.kind == preprocessing_token_kind::end_of_file) {
+        if (t.kind == PreprocessingTokenKind::EndOfFile) {
             if (stop_at_file_end && inclusions.size() > 1) {
                 unread_file_token(t);
                 return t;
             }
             if (main_pending && inclusions.size() == 1)
                 return t;
-            source_files::entry *left = in.file;
+            SourceFiles::Entry *left = in.file;
             leave_file();
             if (!inclusions.empty())
                 continue;
@@ -396,20 +396,20 @@ preprocessing_token preprocessor::read_file_token(bool header_name_permitted)
     }
 }
 
-void preprocessor::unread_file_token(const preprocessing_token &t)
+void Preprocessor::unread_file_token(const PreprocessingToken &t)
 {
-    inclusion &in = inclusions.back();
+    Inclusion &in = inclusions.back();
     in.lookahead = t;
     in.has_lookahead = true;
 }
 
 /* the end of a source file: [cpp.pre]'s if-section ends with its endif-line
    in the same file */
-void preprocessor::leave_file()
+void Preprocessor::leave_file()
 {
-    inclusion &in = inclusions.back();
+    Inclusion &in = inclusions.back();
     while (conditionals.size() > in.conditional_depth) {
-        diagnostics.issue(diagnostic_id::err_pp_unterminated_conditional,
+        diagnostics.issue(DiagnosticId::err_pp_unterminated_conditional,
                           conditionals[conditionals.size() - 1].location);
         conditionals.resize(conditionals.size() - 1);
     }
@@ -423,20 +423,20 @@ void preprocessor::leave_file()
  * sequence that is immediately followed by whitespace containing a new-line
  * character."  The token after the end is kept for read_file_token.
  */
-preprocessing_token preprocessor::directive_token(bool header_name_permitted)
+PreprocessingToken Preprocessor::directive_token(bool header_name_permitted)
 {
-    inclusion &in = inclusions.back();
-    preprocessing_token t;
+    Inclusion &in = inclusions.back();
+    PreprocessingToken t;
     if (in.has_lookahead) {
         t = in.lookahead;
         in.has_lookahead = false;
     } else
         t = files.next(*in.file, header_name_permitted);
-    if (t.at_start_of_line || t.kind == preprocessing_token_kind::end_of_file) {
+    if (t.at_start_of_line || t.kind == PreprocessingTokenKind::EndOfFile) {
         in.lookahead = t;
         in.has_lookahead = true;
-        preprocessing_token end;
-        end.kind = preprocessing_token_kind::end_of_file;
+        PreprocessingToken end;
+        end.kind = PreprocessingTokenKind::EndOfFile;
         end.location = directive_end;
         return end;
     }
@@ -444,7 +444,7 @@ preprocessing_token preprocessor::directive_token(bool header_name_permitted)
     return t;
 }
 
-void preprocessor::skip_rest_of_directive()
+void Preprocessor::skip_rest_of_directive()
 {
     while (!is_end(directive_token()))
         ;
@@ -453,12 +453,12 @@ void preprocessor::skip_rest_of_directive()
 /* footnote 2 of [cpp.cond]: "a preprocessing token shall not follow a #else
    or #endif directive before the terminating new-line character"; [impl.clang] clang
    warns of the extra tokens there and after other directives' operands */
-void preprocessor::expect_end_of_directive(const char *directive)
+void Preprocessor::expect_end_of_directive(const char *directive)
 {
-    preprocessing_token t = directive_token();
+    PreprocessingToken t = directive_token();
     if (is_end(t))
         return;
-    diagnostics.issue(diagnostic_id::ext_pp_extra_tokens_at_eol, t.location)
+    diagnostics.issue(DiagnosticId::ext_pp_extra_tokens_at_eol, t.location)
         << directive;
     skip_rest_of_directive();
 }
@@ -473,23 +473,23 @@ void preprocessor::expect_end_of_directive(const char *directive)
  * occurs lexically at the point at which a preprocessing directive could
  * begin, the identifier is not subject to macro replacement."
  */
-void preprocessor::execute_directive(const preprocessing_token &hash)
+void Preprocessor::execute_directive(const PreprocessingToken &hash)
 {
     directive_end = hash.location + hash.extent;
-    preprocessing_token name = directive_token();
+    PreprocessingToken name = directive_token();
     /* [cpp.null]/1: "A preprocessing directive of the form # new-line has
        no effect." */
     if (is_end(name))
         return;
     /* [ext:gnu_line_marker]: # digit-sequence "s-char-sequence" flags */
-    if (name.kind == preprocessing_token_kind::pp_number &&
-        behavior.has(extension::gnu_line_marker)) {
-        guard_directive(directive_kind::line); /* OPTIMIZATION: the guard */
+    if (name.kind == PreprocessingTokenKind::PpNumber &&
+        behavior.has(Extension::gnu_line_marker)) {
+        guard_directive(DirectiveKind::Line); /* OPTIMIZATION: the guard */
         gnu_line_marker(name);
         return;
     }
-    directive_kind kind = directive_kind::unknown;
-    owned_buffer spelling;
+    DirectiveKind kind = DirectiveKind::Unknown;
+    OwnedBuffer spelling;
     if (is_identifier(name)) {
         files.spelling(name, spelling.get());
         kind = find_directive(behavior, spelling.data(), spelling.size());
@@ -497,10 +497,9 @@ void preprocessor::execute_directive(const preprocessing_token &hash)
     /* [cpp.replace]/13's undefined behavior: [impl.clang] #include and
        #pragma in a macro's arguments are errors, the others are executed */
     if (collecting_arguments &&
-        (kind == directive_kind::include ||
-         kind == directive_kind::include_next ||
-         kind == directive_kind::import || kind == directive_kind::pragma)) {
-        (diagnostics.issue(diagnostic_id::err_embedded_directive, name.location)
+        (kind == DirectiveKind::Include || kind == DirectiveKind::IncludeNext ||
+         kind == DirectiveKind::Import || kind == DirectiveKind::Pragma)) {
+        (diagnostics.issue(DiagnosticId::err_embedded_directive, name.location)
          << 1)
             .text(spelling.data(), spelling.size());
         skip_rest_of_directive();
@@ -508,53 +507,52 @@ void preprocessor::execute_directive(const preprocessing_token &hash)
     }
     guard_directive(kind); /* OPTIMIZATION: the multiple-include guard */
     switch (kind) {
-    case directive_kind::include:
-    case directive_kind::include_next:
-    case directive_kind::import:
+    case DirectiveKind::Include:
+    case DirectiveKind::IncludeNext:
+    case DirectiveKind::Import:
         directive_include(name, kind);
         return;
-    case directive_kind::define:
+    case DirectiveKind::Define:
         directive_define(name);
         return;
-    case directive_kind::undef:
+    case DirectiveKind::Undef:
         directive_undef(name);
         return;
-    case directive_kind::line:
+    case DirectiveKind::Line:
         directive_line(name);
         return;
-    case directive_kind::error:
-    case directive_kind::warning:
-        directive_error(name, kind == directive_kind::warning);
+    case DirectiveKind::Error:
+    case DirectiveKind::Warning:
+        directive_error(name, kind == DirectiveKind::Warning);
         return;
-    case directive_kind::pragma:
+    case DirectiveKind::Pragma:
         directive_pragma(name);
         return;
-    case directive_kind::if_:
-    case directive_kind::ifdef:
-    case directive_kind::ifndef:
+    case DirectiveKind::if_:
+    case DirectiveKind::Ifdef:
+    case DirectiveKind::Ifndef:
         directive_if(name, kind);
         return;
-    case directive_kind::elif:
-    case directive_kind::elifdef:
-    case directive_kind::elifndef:
-    case directive_kind::else_:
+    case DirectiveKind::Elif:
+    case DirectiveKind::Elifdef:
+    case DirectiveKind::Elifndef:
+    case DirectiveKind::else_:
         directive_elif_else(name, kind);
         return;
-    case directive_kind::endif:
+    case DirectiveKind::Endif:
         directive_endif(name);
         return;
-    case directive_kind::ident: /* [ext.gnu] */
+    case DirectiveKind::Ident: /* [ext.gnu] */
         gnu_ident_directive(name);
         return;
-    case directive_kind::embed: /* [ext.clang] */
+    case DirectiveKind::Embed: /* [ext.clang] */
         clang_embed_directive(name);
         return;
     default:
         /* [cpp.pre]/2: "A conditionally-supported-directive is
            conditionally-supported with implementation-defined semantics":
            [impl.clang] none is supported, as in clang */
-        diagnostics.issue(diagnostic_id::err_pp_invalid_directive,
-                          name.location)
+        diagnostics.issue(DiagnosticId::err_pp_invalid_directive, name.location)
             << 0;
         skip_rest_of_directive();
         return;
@@ -562,9 +560,9 @@ void preprocessor::execute_directive(const preprocessing_token &hash)
 }
 
 /* [lex.phases]/1.4: phase 4's output */
-preprocessing_token preprocessor::next()
+PreprocessingToken Preprocessor::next()
 {
-    preprocessing_token t;
+    PreprocessingToken t;
     for (;;) {
         read_unexpanded(t);
         if (embed_continues_line && read_from_file) {
@@ -580,9 +578,9 @@ preprocessing_token preprocessor::next()
             }
             pending_flags = false;
         }
-        if (t.kind == preprocessing_token_kind::identifier) {
+        if (t.kind == PreprocessingTokenKind::Identifier) {
             if (!t.expansion && t.at_start_of_line &&
-                behavior.has(language_feature::modules) &&
+                behavior.has(LanguageFeature::modules) &&
                 module_or_import_directive(t))
                 break;
             if (t.not_replaceable)
@@ -590,7 +588,7 @@ preprocessing_token preprocessor::next()
             uint32_t id = identifier(t);
             /* [impl.clang] only as written in a source file */
             if (identifiers[id].poisoned && !t.expansion)
-                diagnostics.issue(diagnostic_id::err_pp_used_poisoned_id,
+                diagnostics.issue(DiagnosticId::err_pp_used_poisoned_id,
                                   t.location);
             int32_t m = identifiers[id].macro;
             if (m >= 0 && replace_macro(t, m))

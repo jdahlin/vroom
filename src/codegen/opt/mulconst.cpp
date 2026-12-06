@@ -7,7 +7,7 @@
  */
 #include "../codegen-internal.h"
 
-VPRIV unsigned em_mulconst(unsigned bits, i128 rhs)
+VPRIV unsigned em_mulconst(unsigned bits, I128 rhs)
 {
     if (bits != 32 && bits != 64)
         return 0;

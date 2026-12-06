@@ -11,20 +11,20 @@
  */
 #include "codegen-internal.h"
 
-VPRIV void codegen_reference_note(codegen_context *e, uint32_t ref)
+VPRIV void codegen_reference_note(CodegenContext *e, uint32_t ref)
 {
     if (!e->is_reachable || e->dry_run_depth)
         return;
     codegen_reference_claim(e, ref);
 }
 
-VPRIV void codegen_reference_claim(codegen_context *e, uint32_t ref)
+VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
 {
-    codegen_unit *E = e->unit;
+    CodegenUnit *E = e->unit;
     cc::Context *c = e->compile_context;
 
-    codegen_log_append(e, CODEGEN_LOG_REFERENCE, ref);
-    if (CODEGEN_REFERENCE_KIND(ref) == CODEGEN_REFERENCE_STRING) {
+    codegen_log_append(e, CodegenLogReference, ref);
+    if (CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceString) {
         uint32_t i = CODEGEN_REFERENCE_INDEX(ref);
 
         if (!std::atomic_load_explicit(&E->strings_done[i],
@@ -33,17 +33,17 @@ VPRIV void codegen_reference_claim(codegen_context *e, uint32_t ref)
             codegen_work_enqueue(E, 0x80000000u | i);
         return;
     }
-    if (CODEGEN_REFERENCE_KIND(ref) != CODEGEN_REFERENCE_SYMBOL)
+    if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
         return;
     {
         uint32_t s = codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref));
-        const cc::sym *y = &c->syms[s];
+        const cc::Sym *y = &c->syms[s];
 
         /* an undefined symbol the tail names: .weak, or an explicit .hidden/.protected (clang
            marks the undefined symbol so; a definition's header says it otherwise) */
-        if (!(y->flags & cc::AST_SYMBOL_FLAG_DEFINED) &&
-            ((y->flags & cc::AST_SYMBOL_FLAG_WEAK) ||
-             (!(y->flags & cc::AST_SYMBOL_FLAG_TENTATIVE) &&
+        if (!(y->flags & cc::AstSymbolFlagDefined) &&
+            ((y->flags & cc::AstSymbolFlagWeak) ||
+             (!(y->flags & cc::AstSymbolFlagTentative) &&
               codegen_symbol_attributes(c, s)->visibility)) &&
             !std::atomic_load_explicit(&E->symbol_referenced[s],
                                        std::memory_order_relaxed) &&
@@ -52,27 +52,27 @@ VPRIV void codegen_reference_claim(codegen_context *e, uint32_t ref)
         if (std::atomic_load_explicit(&E->claimed[s],
                                       std::memory_order_relaxed))
             return;
-        if (y->kind == cc::AST_SYMBOL_FUNCTION) {
-            if (y->flags & cc::AST_SYMBOL_FLAG_LAZY) [[unlikely]]
+        if (y->kind == cc::AstSymbolFunction) {
+            if (y->flags & cc::AstSymbolFlagLazy) [[unlikely]]
                 codegen_fatal_report(e, y->loc,
                                      "internal error: '%s' is referenced but "
                                      "its body was never parsed",
                                      common::intern_ents[y->name].s);
-            if (!(y->flags & cc::AST_SYMBOL_FLAG_DEFINED) || !y->body ||
-                (y->sc != cc::AST_STORAGE_STATIC &&
-                 !(y->flags & cc::AST_SYMBOL_FLAG_LINKONCE) &&
+            if (!(y->flags & cc::AstSymbolFlagDefined) || !y->body ||
+                (y->sc != cc::AstStorageStatic &&
+                 !(y->flags & cc::AstSymbolFlagLinkonce) &&
                  !(WASM(c) && codegen_symbol_is_inline_only(y))))
                 return;
-        } else if (y->kind == cc::AST_SYMBOL_VARIABLE) {
-            bool local_static = y->depth > 0 && y->sc == cc::AST_STORAGE_STATIC;
+        } else if (y->kind == cc::AstSymbolVariable) {
+            bool local_static = y->depth > 0 && y->sc == cc::AstStorageStatic;
             bool file_static =
-                y->depth == 0 && (y->sc == cc::AST_STORAGE_STATIC ||
-                                  (y->flags & cc::AST_SYMBOL_FLAG_LINKONCE));
+                y->depth == 0 && (y->sc == cc::AstStorageStatic ||
+                                  (y->flags & cc::AstSymbolFlagLinkonce));
 
             if (!(local_static || file_static || !y->name))
                 return;
-            if (!(y->flags & (cc::AST_SYMBOL_FLAG_DEFINED |
-                              cc::AST_SYMBOL_FLAG_TENTATIVE)) &&
+            if (!(y->flags &
+                  (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)) &&
                 !local_static && y->name)
                 return;
         } else {
@@ -85,8 +85,8 @@ VPRIV void codegen_reference_claim(codegen_context *e, uint32_t ref)
     }
 }
 
-VPRIV void codegen_function_prepass_request(codegen_context *e, uint32_t s)
+VPRIV void codegen_function_prepass_request(CodegenContext *e, uint32_t s)
 {
-    codegen_log_append(e, CODEGEN_LOG_WALK, s);
+    codegen_log_append(e, CodegenLogWalk, s);
     codegen_function_walk_ensure(e->unit, e->compile_context, s);
 }

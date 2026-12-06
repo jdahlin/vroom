@@ -24,7 +24,7 @@
 namespace cplusplus
 {
 
-node_index parser::concept_definition()
+node_index Parser::concept_definition()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -35,7 +35,7 @@ node_index parser::concept_definition()
     add_token();
     if (!accept(preprocessing_op_or_punc::EQUAL))
         return expected("'=' after the concept-name", "temp.concept");
-    names.declare(name, name_kind::concept_name);
+    names.declare(name, name_kind::ConceptName);
     binary_expression(0); /* logical-or-expression */
     if (failed())
         return 0;
@@ -66,7 +66,7 @@ node_index parser::concept_definition()
  *     deduction-guide:
  *         attribute-specifier-seq explicit-specifier_opt template-name ( parameter-declaration-clause ) -> simple-template-id ;
  */
-bool parser::deduction_guide_follows()
+bool Parser::deduction_guide_follows()
 {
     unsigned i = attribute_specifier_seq_end(0);
     if (at(standard_keyword::explicit_, i)) {
@@ -84,9 +84,9 @@ bool parser::deduction_guide_follows()
            name_kind::template_name;
 }
 
-node_index parser::deduction_guide()
+node_index Parser::deduction_guide()
 {
-    if (!tokens.files.behavior.has(language_feature::deduction_guides))
+    if (!tokens.files.behavior.has(LanguageFeature::deduction_guides))
         return beyond_this_step();
     size_t mark = begin_node();
     token_index first = position;

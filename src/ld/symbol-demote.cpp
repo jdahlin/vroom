@@ -10,10 +10,10 @@ VPRIV void symbols_demote(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
-    if (s->state == ld::LD_SYMBOL_STATE_OBJECT && s->input_section != LD_NONE) {
+    if (s->state == ld::LdSymbolStateObject && s->input_section != LD_NONE) {
         uint32_t os = ld::input_section_output_section(ctx, s->input_section);
         if (ctx->inputs.sections.v[s->input_section].kind ==
-                ld::LD_SECTION_KIND_NONE ||
+                ld::LdSectionKindNone ||
             os == LD_NONE || os == LD_OUTPUT_SECTION_DISCARD)
             s->demoted = 1;
     }
@@ -32,24 +32,23 @@ VPRIV void start_stop_symbols_define(ld::Context *ctx)
         ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
         const char *n = ld::global_name(ctx, ctx->symbols.order.v[i]), *x;
 
-        if (s->state != ld::LD_SYMBOL_STATE_UNDEFINED ||
+        if (s->state != ld::LdSymbolStateUndefined ||
             !(x = ld::start_stop_section_name(n)))
             continue;
         for (uint32_t k = 0; k < ctx->script.commands.n; k++) {
-            if (ctx->script.commands.v[k].kind !=
-                    ld::LD_COMMAND_OUTPUT_SECTION ||
+            if (ctx->script.commands.v[k].kind != ld::LdCommandOutputSection ||
                 strcmp(ctx->script.sections.v[ctx->script.commands.v[k].index]
                            .name,
                        x) ||
                 ctx->script.sections.v[ctx->script.commands.v[k].index].discard)
                 continue;
-            s->state = ld::LD_SYMBOL_STATE_SCRIPT;
+            s->state = ld::LdSymbolStateScript;
             s->expression_value = VCC_LITERAL(
-                ld::ExpressionValue, .kind = ld::LD_VALUE_KIND_OUTPUT_SECTION,
+                ld::ExpressionValue, .kind = ld::LdValueKindOutputSection,
                 .index = ctx->script.commands.v[k].index, .alignment = 1);
-            s->visibility = ld::STV_PROTECTED;
-            s->binding = ld::STB_GLOBAL;
-            s->type = ld::STT_NOTYPE;
+            s->visibility = ld::StvProtected;
+            s->binding = ld::StbGlobal;
+            s->type = ld::SttNotype;
             if (n[2] == 's' && n[3] == 't' && n[4] == 'o')
                 VVEC_PUSH(ctx->symbols.stop_symbols, ctx->symbols.order.v[i],
                           ld::region_alloc);

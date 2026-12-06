@@ -37,19 +37,19 @@
 namespace cplusplus
 {
 
-node_index parser::clang_type_trait_expression()
+node_index Parser::clang_type_trait_expression()
 {
     size_t mark = begin_node();
     token_index first = position;
     add_token(); /* the trait */
     if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return expected("'(' after the type trait", "ext.clang");
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     if (!at(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
         for (;;) {
             bool type = false;
             {
-                tentative_parse attempt(*this);
+                TentativeParse attempt(*this);
                 type_id();
                 if (!failed() &&
                     (at(preprocessing_op_or_punc::COMMA) ||
@@ -74,14 +74,14 @@ node_index parser::clang_type_trait_expression()
     return finish_node(syntax_kind::clang_type_trait_expression, mark, first);
 }
 
-node_index parser::clang_type_transformation()
+node_index Parser::clang_type_transformation()
 {
     size_t mark = begin_node();
     token_index first = position;
     add_token(); /* the transformation */
     if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return expected("'(' after the type transformation", "ext.clang");
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
         return 0;

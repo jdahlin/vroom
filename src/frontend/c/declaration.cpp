@@ -12,11 +12,11 @@ static void declaration_vla_initializer_skip(cc::Context *c)
     int depth = 0;
 
     do {
-        if (cc::token_is(c, lex::LEX_TOKEN_LEFT_BRACE))
+        if (cc::token_is(c, lex::LexTokenLeftBrace))
             depth++;
-        else if (cc::token_is(c, lex::LEX_TOKEN_RIGHT_BRACE))
+        else if (cc::token_is(c, lex::LexTokenRightBrace))
             depth--;
-        else if (cc::token_is(c, lex::LEX_TOKEN_EOF))
+        else if (cc::token_is(c, lex::LexTokenEof))
             cc::report_fatal(c, cc::tok(c)->loc, "expected '}'");
         cc::next(c);
     } while (depth > 0);
@@ -24,7 +24,7 @@ static void declaration_vla_initializer_skip(cc::Context *c)
 
 /* ---------------- declarations ---------------- */
 
-CC_PRIVATE uint32_t attribute_new(cc::Context *c, const attrs *a)
+CC_PRIVATE uint32_t attribute_new(cc::Context *c, const Attrs *a)
 {
     uint32_t i = c->nattr++;
 
@@ -35,7 +35,7 @@ CC_PRIVATE uint32_t attribute_new(cc::Context *c, const attrs *a)
 /* clang's -Wdeprecated-declarations for a use at loc of name, a: the record */
 CC_PRIVATE __attribute__((noinline, cold)) void
 deprecated_use_report(cc::Context *c, uint32_t loc, uint32_t name,
-                      const attrs *a, uint32_t dloc)
+                      const Attrs *a, uint32_t dloc)
 {
     if (a->unavail)
         [[unlikely]] { /* clang: an error, also inside an unavailable function */
@@ -50,7 +50,7 @@ deprecated_use_report(cc::Context *c, uint32_t loc, uint32_t name,
                         CC_IDENTIFIER(name)); /* (clang: the declaration) */
         return;
     }
-    if (c->fn && (c->syms[c->fn].flags & cc::AST_SYMBOL_FLAG_DEPRECATED) &&
+    if (c->fn && (c->syms[c->fn].flags & cc::AstSymbolFlagDeprecated) &&
         !c->attr[c->syms[c->fn].attrs].unavail)
         return; /* clang: not inside a deprecated function */
     if (a->deprmsg)
@@ -67,49 +67,49 @@ deprecated_use_report(cc::Context *c, uint32_t loc, uint32_t name,
 }
 
 /* a deprecated tag: its record */
-CC_PRIVATE void tag_deprecate(cc::Context *c, uint32_t ti, const attrs *a)
+CC_PRIVATE void tag_deprecate(cc::Context *c, uint32_t ti, const Attrs *a)
 {
     if (a->depr && !c->tags[ti].depr)
         c->tags[ti].depr = cc::attribute_new(c, a);
 }
 
-CC_PRIVATE void attribute_apply_symbol(cc::Context *c, cc::sym *s,
-                                       const attrs *a)
+CC_PRIVATE void attribute_apply_symbol(cc::Context *c, cc::Sym *s,
+                                       const Attrs *a)
 {
     if (cc::attribute_is_empty(a))
         return; /* (no record: sym_attrs() in emit.c reads attrs 0 as none) */
     if (a->interrupt) {
-        const cc::ctype *ft = AST_TYPE(c, s->ty);
+        const cc::Ctype *ft = AST_TYPE(c, s->ty);
         if (!CC_X86_64(c))
             cc::report_error(c, s->loc,
                              "interrupt calling convention is supported only "
                              "for x86-64 Linux");
-        else if (s->kind != cc::AST_SYMBOL_FUNCTION ||
-                 ft->kind != cc::AST_TYPE_FUNCTION)
+        else if (s->kind != cc::AstSymbolFunction ||
+                 ft->kind != cc::AstTypeFunction)
             cc::report_error(c, s->loc,
                              "'interrupt' attribute only applies to functions");
-        else if (AST_TYPE_KIND(c, ft->base) != cc::AST_TYPE_VOID)
+        else if (AST_TYPE_KIND(c, ft->base) != cc::AstTypeVoid)
             cc::report_error(c, s->loc, "interrupt function must return void");
-        else if ((ft->flags & cc::AST_TYPE_FLAG_NO_PROTOTYPE) || ft->n < 1 ||
+        else if ((ft->flags & cc::AstTypeFlagNoPrototype) || ft->n < 1 ||
                  ft->n > 2 || !cc::type_is_pointer(c, c->params[ft->aux]))
             cc::report_error(c, s->loc,
                              "interrupt function requires a pointer parameter "
                              "optionally followed by an unsigned long");
         else if (ft->n == 2 &&
                  AST_TYPE_KIND(c, c->params[ft->aux + 1]) !=
-                     cc::AST_TYPE_UNSIGNED_LONG &&
+                     cc::AstTypeUnsignedLong &&
                  AST_TYPE_KIND(c, c->params[ft->aux + 1]) !=
-                     cc::AST_TYPE_UNSIGNED_LONG_LONG)
+                     cc::AstTypeUnsignedLongLong)
             cc::report_error(c, s->loc,
                              "interrupt function second parameter must have "
                              "unsigned long type");
     }
-    if (a->tlsmodel && (s->kind != cc::AST_SYMBOL_VARIABLE ||
-                        !(s->flags & cc::AST_SYMBOL_FLAG_THREAD)))
+    if (a->tlsmodel && (s->kind != cc::AstSymbolVariable ||
+                        !(s->flags & cc::AstSymbolFlagThread)))
         cc::report_error(
             c, a->tlsloc,
             "'tls_model' attribute only applies to thread-local variables");
-    if ((a->dll == cc::CC_DLLIMPORT) && s->sc == cc::AST_STORAGE_STATIC)
+    if ((a->dll == cc::CcDllimport) && s->sc == cc::AstStorageStatic)
         [[unlikely]]
         cc::report_error(
             c, s->loc,
@@ -122,32 +122,32 @@ CC_PRIVATE void attribute_apply_symbol(cc::Context *c, cc::sym *s,
     if (a->aligned > s->align)
         s->align = a->aligned;
     if (a->weak)
-        s->flags |= cc::AST_SYMBOL_FLAG_WEAK;
+        s->flags |= cc::AstSymbolFlagWeak;
     if (a->depr)
-        s->flags |= cc::AST_SYMBOL_FLAG_DEPRECATED;
+        s->flags |= cc::AstSymbolFlagDeprecated;
     if (a->wur)
-        s->flags |= cc::AST_SYMBOL_FLAG_WARN_UNUSED_RESULT;
+        s->flags |= cc::AstSymbolFlagWarnUnusedResult;
     if (a->noreturn)
-        s->flags |= cc::AST_SYMBOL_FLAG_NORETURN;
+        s->flags |= cc::AstSymbolFlagNoreturn;
     if (a->always_inline)
-        s->flags |= cc::AST_SYMBOL_FLAG_ALWAYS_INLINE;
+        s->flags |= cc::AstSymbolFlagAlwaysInline;
     if (a->noinline)
-        s->flags |= cc::AST_SYMBOL_FLAG_NOINLINE;
+        s->flags |= cc::AstSymbolFlagNoinline;
     if (a->noinstr)
-        s->flags |= cc::AST_SYMBOL_FLAG_NO_INSTRUMENT;
+        s->flags |= cc::AstSymbolFlagNoInstrument;
     if (a->gnu_inline)
-        s->flags |= cc::AST_SYMBOL_FLAG_GNU_INLINE;
+        s->flags |= cc::AstSymbolFlagGnuInline;
     if (a->used)
-        s->flags |= cc::AST_SYMBOL_FLAG_ATTRIBUTE_USED;
+        s->flags |= cc::AstSymbolFlagAttributeUsed;
     if (a->overloadable)
-        s->flags |= cc::AST_SYMBOL_FLAG_OVERLOAD;
+        s->flags |= cc::AstSymbolFlagOverload;
 }
 
 /* -g: the static local s is function fn's (debug-unit.cpp lists it there); a
    record of its own, as another symbol may share s's */
 static void debug_owner_note(cc::Context *c, uint32_t s, uint32_t fn)
 {
-    attrs a = {};
+    Attrs a = {};
 
     if (c->syms[s].attrs)
         a = c->attr[c->syms[s].attrs];
@@ -179,10 +179,10 @@ uint32_t symbol_global_find(cc::Context *c, const char *s)
 
 CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
                                      const cc::DeclarationSpecifiers *ds,
-                                     cc::Declarator *d,
-                                     cc::ast_qualified_type t, bool file)
+                                     cc::Declarator *d, cc::AstQualifiedType t,
+                                     bool file)
 {
-    attrs at = d->at;
+    Attrs at = d->at;
     uint32_t s, prev;
     int kind;
     bool inherit_type = true;
@@ -205,12 +205,12 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
     if (at.fnabi) [[unlikely]] {
         /* ms_abi / sysv_abi: on the function type (through pointers), the target's own as 0 */
         int conv;
-        if (at.fnabi == (CC_WIN64(c) ? cc::CC_FNABI_MS : cc::CC_FNABI_SYSV)) {
-            conv = cc::CC_FNABI_DEFAULT;
+        if (at.fnabi == (CC_WIN64(c) ? cc::CcFnabiMs : cc::CcFnabiSysv)) {
+            conv = cc::CcFnabiDefault;
         } else {
             conv = static_cast<int>(at.fnabi);
         }
-        cc::ast_qualified_type ft = cc::ty_fnabi(c, t, conv);
+        cc::AstQualifiedType ft = cc::ty_fnabi(c, t, conv);
 
         if (ft)
             t = ft;
@@ -219,18 +219,18 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
                 c, "ignored-attributes", true, nullptr, at.fnabi_loc, nullptr,
                 0, nullptr, 0,
                 "'%s' only applies to function types; type here is '%s'",
-                at.fnabi == cc::CC_FNABI_MS ? "ms_abi" : "sysv_abi",
+                at.fnabi == cc::CcFnabiMs ? "ms_abi" : "sysv_abi",
                 cc::tyname(c, t));
     }
-    if (at.extvec && ds->sc == cc::AST_STORAGE_TYPEDEF &&
+    if (at.extvec && ds->sc == cc::AstStorageTypedef &&
         cc::type_is_bitint(c, t))
         cc::report_error(
             c, d->loc,
             "vector integer elements wider than 128 bits are not supported");
-    else if (at.extvec && ds->sc == cc::AST_STORAGE_TYPEDEF &&
+    else if (at.extvec && ds->sc == cc::AstStorageTypedef &&
              cc::type_is_arithmetic(c, t) && !cc::type_is_complex(c, t)) {
         /* clang: n elements, the size rounded up to a power of 2 (float3: 16) */
-        uint64_t sz = AST_TYPE_KIND(c, t) == cc::AST_TYPE_BOOL
+        uint64_t sz = AST_TYPE_KIND(c, t) == cc::AstTypeBool
                           ? (at.extvec + 7) / 8
                           : static_cast<uint64_t>(at.extvec) *
                                 cc::type_size(c, t),
@@ -239,10 +239,10 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         while (p < sz)
             p <<= 1;
         {
-            cc::ctype v = *AST_TYPE(c, cc::type_vector(c, t, (uint32_t)p));
+            cc::Ctype v = *AST_TYPE(c, cc::type_vector(c, t, (uint32_t)p));
 
             v.ext = static_cast<uint16_t>(at.extvec);
-            if (AST_TYPE_KIND(c, t) == cc::AST_TYPE_BOOL) {
+            if (AST_TYPE_KIND(c, t) == cc::AstTypeBool) {
                 v.n = at.extvec;
                 if (CC_X86_64(c))
                     v.align = static_cast<uint32_t>(p);
@@ -252,17 +252,17 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
                 0); /* (the element's qualifiers are not the vector's, as clang) */
         }
     }
-    if (ds->sc == cc::AST_STORAGE_TYPEDEF) {
+    if (ds->sc == cc::AstStorageTypedef) {
         if (at.aligned)
             t = cc::type_aligned(c, t, at.aligned);
-        if (at.transparent && AST_TYPE_KIND(c, t) == cc::AST_TYPE_UNION) {
+        if (at.transparent && AST_TYPE_KIND(c, t) == cc::AstTypeUnion) {
             CC_REPLAY_TAG_WRITE_LOG(c, AST_TYPE(c, t)->aux);
             c->ty[AST_QUALIFIED_TYPE_INDEX(t)].flags |=
-                cc::AST_TYPE_FLAG_TRANSPARENT;
+                cc::AstTypeFlagTransparent;
         }
         prev = cc::symbol_lookup(c, d->name);
         if (prev && c->syms[prev].depth == c->depth &&
-            c->syms[prev].kind == cc::AST_SYMBOL_TYPEDEF) {
+            c->syms[prev].kind == cc::AstSymbolTypedef) {
             if (!cc::type_is_compatible(c, c->syms[prev].ty, t) ||
                 AST_QUALIFIED_TYPE_QUALIFIERS(c->syms[prev].ty) !=
                     AST_QUALIFIED_TYPE_QUALIFIERS(t))
@@ -270,8 +270,8 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
                                  "typedef redefinition with different types");
             return prev;
         }
-        s = cc::symbol_new(c, cc::AST_SYMBOL_TYPEDEF, d->name, t, d->loc);
-        c->syms[s].sc = cc::AST_STORAGE_TYPEDEF;
+        s = cc::symbol_new(c, cc::AstSymbolTypedef, d->name, t, d->loc);
+        c->syms[s].sc = cc::AstStorageTypedef;
         if (ds->tdef && AST_QUALIFIED_TYPE_UNQUALIFIED(t) ==
                             AST_QUALIFIED_TYPE_UNQUALIFIED(ds->ty)) {
             c->syms[s].tdef = ds->tdef;
@@ -279,15 +279,15 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             c->syms[s].tdef = 0;
         }
         if (at.depr) [[unlikely]] { /* only what a typedef's use needs */
-            attrs da = {.x86_features.bits[0] = 0};
+            Attrs da = {.x86_features.bits[0] = 0};
 
             da.depr = at.depr, da.deprmsg = at.deprmsg;
             cc::attribute_apply_symbol(c, &c->syms[s], &da);
         }
         cc::symbol_bind(c, s);
         if (cc::type_is_record(c, t) ||
-            AST_TYPE_KIND(c, t) == cc::AST_TYPE_ENUM) {
-            cc::tag *r = &c->tags[AST_TYPE(c, t)->aux];
+            AST_TYPE_KIND(c, t) == cc::AstTypeEnum) {
+            cc::Tag *r = &c->tags[AST_TYPE(c, t)->aux];
 
             if (!r->name && !r->typedef_name && file) {
                 CC_REPLAY_TAG_WRITE_LOG(c, AST_TYPE(c, t)->aux);
@@ -299,12 +299,12 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         return s;
     }
     if (cc::type_is_function(c, t)) {
-        kind = cc::AST_SYMBOL_FUNCTION;
+        kind = cc::AstSymbolFunction;
     } else {
-        kind = cc::AST_SYMBOL_VARIABLE;
+        kind = cc::AstSymbolVariable;
     }
-    if (kind == cc::AST_SYMBOL_VARIABLE && cc::type_is_void(c, t) &&
-        ds->sc != cc::AST_STORAGE_EXTERN) {
+    if (kind == cc::AstSymbolVariable && cc::type_is_void(c, t) &&
+        ds->sc != cc::AstStorageExtern) {
         cc::report_error(c, d->loc, "variable has incomplete type 'void'");
         d->invalid = true;
     }
@@ -313,19 +313,19 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
     {
         uint32_t p = cc::symbol_lookup(c, d->name);
         bool same = p && c->syms[p].depth == c->depth;
-        bool linkage = file || ds->sc == cc::AST_STORAGE_EXTERN ||
-                       kind == cc::AST_SYMBOL_FUNCTION;
+        bool linkage = file || ds->sc == cc::AstStorageExtern ||
+                       kind == cc::AstSymbolFunction;
 
         if (same && linkage) {
             prev = p;
-        } else if (same && c->syms[p].kind != cc::AST_SYMBOL_TYPEDEF) {
+        } else if (same && c->syms[p].kind != cc::AstSymbolTypedef) {
             cc::report_error(c, d->loc, "redefinition of '%.*s'",
                              CC_IDENTIFIER(d->name));
             cc::report_note(c, c->syms[p].loc, "previous definition is here");
         } else if (!file && linkage) {
             /* An extern declaration inherits the nearest visible declaration
 			   with linkage, including one in an enclosing block. */
-            inherit_type = p && (c->syms[p].flags & cc::AST_SYMBOL_FLAG_GLOBAL);
+            inherit_type = p && (c->syms[p].flags & cc::AstSymbolFlagGlobal);
             if (inherit_type) {
                 prev = p;
             } else {
@@ -333,10 +333,10 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             }
         }
     }
-    if (prev && kind == cc::AST_SYMBOL_FUNCTION &&
-        c->syms[prev].kind == cc::AST_SYMBOL_FUNCTION &&
+    if (prev && kind == cc::AstSymbolFunction &&
+        c->syms[prev].kind == cc::AstSymbolFunction &&
         (at.overloadable ||
-         (c->syms[prev].flags & cc::AST_SYMBOL_FLAG_OVERLOAD))) {
+         (c->syms[prev].flags & cc::AstSymbolFlagOverload))) {
         /* overloadable: redeclare the member with this type, or add one to the set */
         uint32_t head = prev, q;
 
@@ -346,21 +346,21 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         if (q) {
             prev = q;
         } else if (at.overloadable &&
-                   (c->syms[head].flags & cc::AST_SYMBOL_FLAG_OVERLOAD)) {
-            cc::sym *y;
+                   (c->syms[head].flags & cc::AstSymbolFlagOverload)) {
+            cc::Sym *y;
 
             s = cc::symbol_new(c, kind, d->name, t, d->loc);
             y = &c->syms[s];
             y->sc = static_cast<uint8_t>(ds->sc);
             y->depth = c->syms[head].depth;
-            y->flags |= cc::AST_SYMBOL_FLAG_GLOBAL;
+            y->flags |= cc::AstSymbolFlagGlobal;
             if (ds->inline_)
-                y->flags |= cc::AST_SYMBOL_FLAG_INLINE |
-                            (ds->sc != cc::AST_STORAGE_EXTERN
-                                 ? cc::AST_SYMBOL_FLAG_INLINE_WITHOUT_EXTERN
+                y->flags |= cc::AstSymbolFlagInline |
+                            (ds->sc != cc::AstStorageExtern
+                                 ? cc::AstSymbolFlagInlineWithoutExtern
                                  : 0);
             if (ds->noreturn)
-                y->flags |= cc::AST_SYMBOL_FLAG_NORETURN;
+                y->flags |= cc::AstSymbolFlagNoreturn;
             cc::attribute_apply_symbol(c, y, &at);
             for (q = head; c->syms[q].ovl; q = c->syms[q].ovl)
                 ;
@@ -380,11 +380,11 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             return head;
         }
     }
-    if (prev && (c->syms[prev].flags & cc::AST_SYMBOL_FLAG_INVALID) &&
+    if (prev && (c->syms[prev].flags & cc::AstSymbolFlagInvalid) &&
         c->syms[prev].kind != kind) [[unlikely]]
         prev =
             0; /* a placeholder left by parser recovery (cc_recovery_restore): replaced */
-    if ((prev && kind == cc::AST_SYMBOL_FUNCTION &&
+    if ((prev && kind == cc::AstSymbolFunction &&
          cc::type_is_function(c, c->syms[prev].ty) &&
          cc::type_is_function(c, t)) &&
         AST_TYPE(c, c->syms[prev].ty)->ext != AST_TYPE(c, t)->ext)
@@ -393,18 +393,18 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         if (!AST_TYPE(c, t)->ext)
             t = cc::ty_fnabi(c, t, AST_TYPE(c, c->syms[prev].ty)->ext);
         else if (!AST_TYPE(c, c->syms[prev].ty)->ext) {
-            cc::report_error(
-                c, d->loc,
-                "function declared '%s' here was previously "
-                "declared without calling convention",
-                AST_TYPE(c, t)->ext == cc::CC_FNABI_MS ? "ms_abi" : "sysv_abi");
+            cc::report_error(c, d->loc,
+                             "function declared '%s' here was previously "
+                             "declared without calling convention",
+                             AST_TYPE(c, t)->ext == cc::CcFnabiMs ? "ms_abi"
+                                                                  : "sysv_abi");
             cc::report_note(c, c->syms[prev].loc,
                             "previous declaration is here");
             t = cc::ty_fnabi(c, t, 0);
         }
     }
     if (prev) {
-        cc::sym *y = &c->syms[prev];
+        cc::Sym *y = &c->syms[prev];
 
         if (y->kind != kind) {
             cc::report_error(
@@ -414,14 +414,14 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         } else if (!cc::type_is_compatible(c, y->ty, t)) {
             cc::report_error(c, d->loc, "conflicting types for '%.*s'",
                              CC_IDENTIFIER(d->name));
-            if (kind == cc::AST_SYMBOL_FUNCTION &&
-                (y->flags & cc::AST_SYMBOL_FLAG_DEFINED) &&
+            if (kind == cc::AstSymbolFunction &&
+                (y->flags & cc::AstSymbolFlagDefined) &&
                 y->defloc) /* (clang: a defined function's definition) */
                 cc::report_note(c, y->defloc, "previous definition is here");
             else
                 cc::report_note(c, y->loc, "previous declaration is here");
         } else {
-            cc::ast_qualified_type merged;
+            cc::AstQualifiedType merged;
             if (inherit_type) {
                 merged = AST_QUALIFIED_TYPE(
                     AST_QUALIFIED_TYPE_INDEX(cc::type_composite(c, y->ty, t)),
@@ -435,22 +435,21 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
 			   completing an inner extern must not complete its outer binding. */
             if (!inner)
                 y->ty = merged;
-            if (ds->sc == cc::AST_STORAGE_STATIC &&
-                kind == cc::AST_SYMBOL_FUNCTION)
-                y->sc = cc::AST_STORAGE_STATIC;
+            if (ds->sc == cc::AstStorageStatic && kind == cc::AstSymbolFunction)
+                y->sc = cc::AstStorageStatic;
             if (ds->inline_)
-                y->flags |= cc::AST_SYMBOL_FLAG_INLINE |
-                            (ds->sc != cc::AST_STORAGE_EXTERN
-                                 ? cc::AST_SYMBOL_FLAG_INLINE_WITHOUT_EXTERN
+                y->flags |= cc::AstSymbolFlagInline |
+                            (ds->sc != cc::AstStorageExtern
+                                 ? cc::AstSymbolFlagInlineWithoutExtern
                                  : 0);
-            if (kind == cc::AST_SYMBOL_FUNCTION && file &&
-                (!ds->inline_ || ds->sc == cc::AST_STORAGE_EXTERN))
-                y->flags |= cc::AST_SYMBOL_FLAG_EXTERNAL_DECLARATION;
+            if (kind == cc::AstSymbolFunction && file &&
+                (!ds->inline_ || ds->sc == cc::AstStorageExtern))
+                y->flags |= cc::AstSymbolFlagExternalDeclaration;
             cc::attribute_apply_symbol(c, y, &at);
             if (inner) {
                 /* block-scope extern: a local type, linked to the same entity */
                 s = cc::symbol_new(c, kind, d->name, merged, d->loc);
-                c->syms[s].sc = cc::AST_STORAGE_EXTERN;
+                c->syms[s].sc = cc::AstStorageExtern;
                 c->syms[s].next = prev;
                 c->syms[s].flags = y->flags;
                 cc::symbol_bind(c, s);
@@ -461,46 +460,45 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
     }
     s = cc::symbol_new(c, kind, d->name, t, d->loc);
     {
-        cc::sym *y = &c->syms[s];
+        cc::Sym *y = &c->syms[s];
 
         y->tdef = cc::typedef_sugar_declared(c, ds->tdef, ds->ty, t);
         uint8_t selected;
-        if (ds->sc == cc::AST_STORAGE_TYPEDEF) {
-            selected = cc::AST_STORAGE_NONE;
+        if (ds->sc == cc::AstStorageTypedef) {
+            selected = cc::AstStorageNone;
         } else {
             selected = static_cast<uint8_t>(ds->sc);
         }
         y->sc = static_cast<uint8_t>(selected);
-        if (file || ds->sc == cc::AST_STORAGE_EXTERN ||
-            kind == cc::AST_SYMBOL_FUNCTION)
-            y->flags |= cc::AST_SYMBOL_FLAG_GLOBAL;
+        if (file || ds->sc == cc::AstStorageExtern ||
+            kind == cc::AstSymbolFunction)
+            y->flags |= cc::AstSymbolFlagGlobal;
         if (ds->inline_)
-            y->flags |= cc::AST_SYMBOL_FLAG_INLINE |
-                        (ds->sc != cc::AST_STORAGE_EXTERN
-                             ? cc::AST_SYMBOL_FLAG_INLINE_WITHOUT_EXTERN
+            y->flags |= cc::AstSymbolFlagInline |
+                        (ds->sc != cc::AstStorageExtern
+                             ? cc::AstSymbolFlagInlineWithoutExtern
                              : 0);
-        if (kind == cc::AST_SYMBOL_FUNCTION && file &&
-            (!ds->inline_ || ds->sc == cc::AST_STORAGE_EXTERN))
-            y->flags |= cc::AST_SYMBOL_FLAG_EXTERNAL_DECLARATION;
+        if (kind == cc::AstSymbolFunction && file &&
+            (!ds->inline_ || ds->sc == cc::AstStorageExtern))
+            y->flags |= cc::AstSymbolFlagExternalDeclaration;
         if (ds->noreturn)
-            y->flags |= cc::AST_SYMBOL_FLAG_NORETURN;
+            y->flags |= cc::AstSymbolFlagNoreturn;
         if (ds->thread)
-            y->flags |= cc::AST_SYMBOL_FLAG_THREAD;
+            y->flags |= cc::AstSymbolFlagThread;
         cc::attribute_apply_symbol(c, y, &at);
-        if (!file && kind == cc::AST_SYMBOL_VARIABLE &&
-            ds->sc != cc::AST_STORAGE_EXTERN &&
-            ds->sc != cc::AST_STORAGE_STATIC && !y->sc)
-            y->sc = cc::AST_STORAGE_AUTO;
+        if (!file && kind == cc::AstSymbolVariable &&
+            ds->sc != cc::AstStorageExtern && ds->sc != cc::AstStorageStatic &&
+            !y->sc)
+            y->sc = cc::AstStorageAuto;
         if (!file && prev == 0 &&
-            (ds->sc == cc::AST_STORAGE_EXTERN ||
-             kind == cc::AST_SYMBOL_FUNCTION)) {
+            (ds->sc == cc::AstStorageExtern || kind == cc::AstSymbolFunction)) {
             /* first declaration of a global from block scope: also the file-scope entity */
         }
     }
     cc::symbol_bind(c, s);
     if (file)
         c->toplevel[c->ntoplevel++] = s;
-    if (kind == cc::AST_SYMBOL_FUNCTION && at.overloadable)
+    if (kind == cc::AstSymbolFunction && at.overloadable)
         cc::mangle_overload_name_set(c, s);
     if (c->npweak) [[unlikely]]
         cc::pragma_weak_declared(c, s);
@@ -515,11 +513,11 @@ static void declaration_kr_parameters_parse(cc::Context *c,
     /* tags declared here belong to the function, not the file (approximation: not seen by the body) */
     cc::scope_open(c);
     c->in_proto++;
-    while (!cc::token_is(c, lex::LEX_TOKEN_LEFT_BRACE)) {
+    while (!cc::token_is(c, lex::LexTokenLeftBrace)) {
         cc::DeclarationSpecifiers ds;
 
         if (!cc::declaration_specifiers_parse(c, &ds, true)) {
-            if (!cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) ||
+            if (!cc::token_is(c, lex::LexTokenIdentifier) ||
                 cc::token_keyword(cc::tok(c)))
                 cc::report_fatal(c, cc::tok(c)->loc,
                                  "expected ';' after top level declarator");
@@ -528,7 +526,7 @@ static void declaration_kr_parameters_parse(cc::Context *c,
         for (;;) {
             cc::Declarator d;
             uint32_t first, nops, i;
-            cc::ast_qualified_type t;
+            cc::AstQualifiedType t;
 
             cc::declarator_parse(c, &d, false, &first, &nops);
             cc::attribute_list_parse(c, &d.at);
@@ -545,7 +543,7 @@ static void declaration_kr_parameters_parse(cc::Context *c,
                 cc::report_error(c, d.loc, "parameter named '%.*s' is missing",
                                  CC_IDENTIFIER(d.name));
             } else {
-                cc::sym *y = &c->syms[c->lists[fd->psyms + i]];
+                cc::Sym *y = &c->syms[c->lists[fd->psyms + i]];
 
                 if (i < sizeof(seen) && seen[i]++)
                     cc::report_error(c, d.loc,
@@ -553,10 +551,10 @@ static void declaration_kr_parameters_parse(cc::Context *c,
                                      CC_IDENTIFIER(d.name));
                 y->ty = t;
                 y->loc = d.loc;
-                if (ds.sc == cc::AST_STORAGE_REGISTER)
-                    y->sc = cc::AST_STORAGE_REGISTER;
+                if (ds.sc == cc::AstStorageRegister)
+                    y->sc = cc::AstStorageRegister;
             }
-            if (!cc::token_accept(c, lex::LEX_TOKEN_COMMA))
+            if (!cc::token_accept(c, lex::LexTokenComma))
                 break;
         }
         cc::token_expect_semicolon(c, "at end of declaration");
@@ -566,7 +564,7 @@ static void declaration_kr_parameters_parse(cc::Context *c,
     if (!c->o->implicit_int)
         for (uint32_t i = 0; i < fd->npsyms && i < sizeof(seen); i++)
             if (!seen[i]) {
-                const cc::sym *y = &c->syms[c->lists[fd->psyms + i]];
+                const cc::Sym *y = &c->syms[c->lists[fd->psyms + i]];
 
                 cc::report_error(
                     c, y->loc,
@@ -581,7 +579,7 @@ static void declaration_kr_parameters_parse(cc::Context *c,
    declaration starts here, the rest is skipped through the next ';' */
 static void declaration_semicolon_expect(cc::Context *c, bool file)
 {
-    if (cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON)) [[likely]]
+    if (cc::token_accept(c, lex::LexTokenSemicolon)) [[likely]]
         return;
     if (cc::token_expect_semicolon(c, file ? "after top level declarator"
                                            : "at end of declaration") &&
@@ -604,7 +602,7 @@ CC_PRIVATE void psabi_site_note(cc::Context *c, int kind, uint32_t key,
 static void wide_return_note(cc::Context *c, uint32_t s,
                              const cc::DeclarationSpecifiers *ds)
 {
-    cc::ast_qualified_type result = AST_TYPE(c, c->syms[s].ty)->base;
+    cc::AstQualifiedType result = AST_TYPE(c, c->syms[s].ty)->base;
 
     if (!cc::type_is_vector(c, result) || cc::type_size(c, result) <= 16)
         [[likely]]
@@ -613,35 +611,35 @@ static void wide_return_note(cc::Context *c, uint32_t s,
 
     if (ds->tdef)
         loc = ds->tdef_loc;
-    cc::psabi_site_note(c, cc::AST_BUILDER_PSABI_RESULT, s, loc);
+    cc::psabi_site_note(c, cc::AstBuilderPsabiResult, s, loc);
 }
 
 CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
 {
     cc::DeclarationSpecifiers ds;
     uint32_t dbeg = cc::tok(c)->loc;
-    bool attr_decl = cc::token_is(c, lex::LEX_TOKEN_LEFT_SQUARE) &&
-                     cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_LEFT_SQUARE;
+    bool attr_decl = cc::token_is(c, lex::LexTokenLeftSquare) &&
+                     cc::token_peek(c, 1)->kind == lex::LexTokenLeftSquare;
 
     if (cc::token_is_keyword(c, cc::KW__Static_assert)) {
         cc::static_assert_parse(c);
         return;
     }
     if (!cc::declaration_specifiers_parse(c, &ds, true)) {
-        if (attr_decl && cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON))
+        if (attr_decl && cc::token_accept(c, lex::LexTokenSemicolon))
             return;
         int k = cc::token_peek(c, 1)->kind;
 
         if (file &&
-            ((cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+            ((cc::token_is(c, lex::LexTokenIdentifier) &&
               !cc::token_keyword(cc::tok(c)) &&
-              (k == lex::LEX_TOKEN_LEFT_PAREN ||
-               k == lex::LEX_TOKEN_SEMICOLON || k == lex::LEX_TOKEN_COMMA ||
-               k == lex::LEX_TOKEN_EQUAL || k == lex::LEX_TOKEN_LEFT_SQUARE)) ||
-             cc::token_is(c, lex::LEX_TOKEN_STAR))) {
+              (k == lex::LexTokenLeftParen || k == lex::LexTokenSemicolon ||
+               k == lex::LexTokenComma || k == lex::LexTokenEqual ||
+               k == lex::LexTokenLeftSquare)) ||
+             cc::token_is(c, lex::LexTokenStar))) {
             /* C89 implicit int: "f(x) { ... }", "x;" at file scope */
             memset(&ds, 0, sizeof(ds));
-            ds.ty = cc::type_basic(cc::AST_TYPE_INT);
+            ds.ty = cc::type_basic(cc::AstTypeInt);
             ds.loc = cc::tok(c)->loc;
             if (!c->o->implicit_int) {
                 uint32_t i = 0;
@@ -650,26 +648,25 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                 while (
                     i < 3 &&
                     cc::token_peek(c, static_cast<int>(i))->kind ==
-                        lex::
-                            LEX_TOKEN_STAR) /* clang: at the name in "*p = 1;" */
+                        lex::LexTokenStar) /* clang: at the name in "*p = 1;" */
                     i++;
                 cc::report_error(
                     c,
                     cc::token_peek(c, static_cast<int>(i))->kind ==
-                            lex::LEX_TOKEN_IDENTIFIER
+                            lex::LexTokenIdentifier
                         ? cc::token_peek(c, static_cast<int>(i))->loc
                         : ds.loc,
                     "type specifier missing, defaults to 'int'; ISO C99 and "
                     "later do not support implicit int [-Wimplicit-int]");
             }
-        } else if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+        } else if (cc::token_is(c, lex::LexTokenIdentifier) &&
                    !cc::token_keyword(cc::tok(c))) {
             cc::declaration_specifiers_unknown_type_report(c, &ds, true);
         } else {
             cc::report_fatal(c, cc::tok(c)->loc, "expected identifier or '('");
         }
     }
-    if (cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON)) {
+    if (cc::token_accept(c, lex::LexTokenSemicolon)) {
         if (ds.constexpr_)
             cc::report_error(
                 c, ds.loc,
@@ -679,18 +676,18 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
     for (;;) {
         cc::Declarator d;
         uint32_t first, nops, s;
-        cc::ast_qualified_type t;
+        cc::AstQualifiedType t;
 
         cc::declarator_parse(c, &d, false, &first, &nops);
         t = cc::declarator_apply(c, ds.ty, first, nops);
         if (ds.constexpr_ && !cc::type_is_function(c, t))
-            t = cc::type_qualify(c, t, cc::AST_QUALIFIER_CONST);
+            t = cc::type_qualify(c, t, cc::AstQualifierConst);
         if (file) {
-            cc::ast_qualified_type vm = t;
+            cc::AstQualifiedType vm = t;
 
             while (cc::type_is_array(c, vm) ||
-                   AST_TYPE_KIND(c, vm) == cc::AST_TYPE_POINTER) {
-                if (AST_TYPE(c, vm)->flags & cc::AST_TYPE_FLAG_VLA) {
+                   AST_TYPE_KIND(c, vm) == cc::AstTypePointer) {
+                if (AST_TYPE(c, vm)->flags & cc::AstTypeFlagVla) {
                     cc::report_error(c, d.loc,
                                      "variably modified type declaration not "
                                      "allowed at file scope");
@@ -703,12 +700,12 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
         c->ndops = first;
         uint32_t label_loc = cc::asm_label_parse(c, &d.at);
         /* (clang: a register variable's register must be one the target has) */
-        if (ds.sc == cc::AST_STORAGE_REGISTER && d.at.asmname &&
+        if (ds.sc == cc::AstStorageRegister && d.at.asmname &&
             !cc::asm_register_name_is_known(c, c->strs[d.at.asmname - 1].s))
             cc::report_error(c, label_loc, "unknown register name '%s' in asm",
                              c->strs[d.at.asmname - 1].s);
-        if ((file && (ds.sc == cc::AST_STORAGE_AUTO ||
-                      (ds.sc == cc::AST_STORAGE_REGISTER && !d.at.asmname))) &&
+        if ((file && (ds.sc == cc::AstStorageAuto ||
+                      (ds.sc == cc::AstStorageRegister && !d.at.asmname))) &&
             d.name) [[unlikely]] {
             /* (GNU: a global register variable, "register AST_TYPE x asm("reg")", is fine) */
             /* (clang: the declaration is invalid; a function's at the declaration's start) */
@@ -723,7 +720,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
         if (ds.auto_type) {
             uint32_t v;
 
-            if (!cc::token_is(c, lex::LEX_TOKEN_EQUAL) && c->o->std == 23 &&
+            if (!cc::token_is(c, lex::LexTokenEqual) && c->o->std == 23 &&
                 d.name) {
                 /* clang's text for C23 'auto' (vcc cannot tell it from __auto_type here) */
                 cc::DeclarationSpecifiers d2 = ds;
@@ -733,23 +730,23 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                                  "type 'auto' requires an initializer",
                                  CC_IDENTIFIER(d.name));
                 d2.auto_type = false, d2.invalid = true,
-                d2.ty = cc::type_basic(cc::AST_TYPE_INT);
+                d2.ty = cc::type_basic(cc::AstTypeInt);
                 cc::declaration_bind(
                     c, &d2, &d, d2.ty,
                     file); /* (invalid: its uses say nothing more) */
-                if (cc::token_accept(c, lex::LEX_TOKEN_COMMA))
+                if (cc::token_accept(c, lex::LexTokenComma))
                     continue;
                 cc::declaration_semicolon_expect(c, file);
                 return;
             }
-            cc::token_expect(c, lex::LEX_TOKEN_EQUAL,
+            cc::token_expect(c, lex::LexTokenEqual,
                              "'=' (__auto_type requires an initializer)");
             v = cc::conversion_decay(c, cc::assignment_parse(c));
             t = AST_QUALIFIED_TYPE(
                 AST_QUALIFIED_TYPE_INDEX(
                     AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(v)->ty)),
                 AST_QUALIFIED_TYPE_QUALIFIERS(ds.ty) |
-                    (ds.constexpr_ ? cc::AST_QUALIFIER_CONST : 0));
+                    (ds.constexpr_ ? cc::AstQualifierConst : 0));
             {
                 cc::DeclarationSpecifiers d2 = ds;
 
@@ -757,7 +754,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                 s = cc::declaration_bind(c, &d2, &d, t, file);
             }
             if (ds.constexpr_) {
-                c->syms[s].flags |= cc::AST_SYMBOL_FLAG_CONSTEXPR;
+                c->syms[s].flags |= cc::AstSymbolFlagConstexpr;
                 if (!cc::constexpr_type_is_valid(c, t))
                     cc::report_error(c, d.loc,
                                      "constexpr variable cannot have type '%s'",
@@ -770,11 +767,11 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                                      CC_IDENTIFIER(d.name));
             }
             c->syms[s].body = v;
-            c->syms[s].flags |= cc::AST_SYMBOL_FLAG_DEFINED;
+            c->syms[s].flags |= cc::AstSymbolFlagDefined;
             if (out) {
                 uint32_t n = cc::node_new_operands(
-                    c, cc::AST_NODE_DECLARATION,
-                    cc::type_basic(cc::AST_TYPE_VOID), d.loc, s, v);
+                    c, cc::AstNodeDeclaration, cc::type_basic(cc::AstTypeVoid),
+                    d.loc, s, v);
 
                 AST_NODE(n)->aux =
                     1; /* inferred type: its bounds are evaluated by the initializer */
@@ -782,61 +779,61 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             }
             if (cc::declaration_comma_typo(c))
                 return;
-            if (cc::token_accept(c, lex::LEX_TOKEN_COMMA))
+            if (cc::token_accept(c, lex::LexTokenComma))
                 continue;
             cc::declaration_semicolon_expect(c, file);
             return;
         }
         if (file && d.kr && cc::type_is_function(c, t) &&
-            !cc::token_is(c, lex::LEX_TOKEN_SEMICOLON) &&
-            !cc::token_is(c, lex::LEX_TOKEN_COMMA) &&
-            !cc::token_is(c, lex::LEX_TOKEN_EQUAL))
+            !cc::token_is(c, lex::LexTokenSemicolon) &&
+            !cc::token_is(c, lex::LexTokenComma) &&
+            !cc::token_is(c, lex::LexTokenEqual))
             cc::declaration_kr_parameters_parse(c, &d);
         else if (d.kr)
             cc::report_error(
                 c, d.plb,
                 "a parameter list without types is only allowed in "
                 "a function definition");
-        if (AST_TYPE_KIND(c, t) == cc::AST_TYPE_SVE_BUILTIN &&
-            ds.sc != cc::AST_STORAGE_TYPEDEF &&
-            (file || ds.sc == cc::AST_STORAGE_STATIC ||
-             ds.sc == cc::AST_STORAGE_EXTERN || ds.thread)) {
+        if (AST_TYPE_KIND(c, t) == cc::AstTypeSveBuiltin &&
+            ds.sc != cc::AstStorageTypedef &&
+            (file || ds.sc == cc::AstStorageStatic ||
+             ds.sc == cc::AstStorageExtern || ds.thread)) {
             cc::report_error(c, d.loc,
                              "non-local variable with sizeless type '%s'",
                              cc::tyname(c, t));
             ds.invalid = true;
         }
         s = cc::declaration_bind(c, &ds, &d, t, file);
-        if (c->o->debug && !file && c->fn && ds.sc == cc::AST_STORAGE_STATIC &&
-            c->syms[s].kind == cc::AST_SYMBOL_VARIABLE) [[unlikely]]
+        if (c->o->debug && !file && c->fn && ds.sc == cc::AstStorageStatic &&
+            c->syms[s].kind == cc::AstSymbolVariable) [[unlikely]]
             cc::debug_owner_note(c, s, c->fn);
         if (ds.constexpr_) {
-            if (c->syms[s].kind != cc::AST_SYMBOL_VARIABLE)
+            if (c->syms[s].kind != cc::AstSymbolVariable)
                 cc::report_error(
                     c, d.loc,
                     "constexpr can only be used in variable declarations");
             else {
-                c->syms[s].flags |= cc::AST_SYMBOL_FLAG_CONSTEXPR;
+                c->syms[s].flags |= cc::AstSymbolFlagConstexpr;
                 if (file)
                     c->syms[s].sc = cc::
-                        AST_STORAGE_STATIC; /* C23: file-scope constexpr has internal linkage */
+                        AstStorageStatic; /* C23: file-scope constexpr has internal linkage */
                 if (!cc::constexpr_type_is_valid(c, t))
                     cc::report_error(c, d.loc,
                                      "constexpr variable cannot have type '%s'",
                                      cc::tyname(c, t));
             }
-            if (ds.sc == cc::AST_STORAGE_EXTERN || ds.thread)
+            if (ds.sc == cc::AstStorageExtern || ds.thread)
                 cc::report_error(c, d.loc,
                                  "constexpr cannot be combined with extern or "
                                  "thread-local storage");
         }
         if (ds.invalid | d.invalid) [[unlikely]] {
             c->syms[s].flags |= cc::
-                AST_SYMBOL_FLAG_INVALID; /* its type was an error: uses say nothing more */
+                AstSymbolFlagInvalid; /* its type was an error: uses say nothing more */
             cc::report_delayed_bug(c, d.loc,
                                    "an invalid declaration without an error");
         }
-        if (d.has_func && c->syms[s].kind == cc::AST_SYMBOL_FUNCTION &&
+        if (d.has_func && c->syms[s].kind == cc::AstSymbolFunction &&
             cc::type_is_function(c, c->syms[s].ty) &&
             d.npsyms == AST_TYPE(c, c->syms[s].ty)->n) {
             c->syms[s].psyms = d.psyms + 1, c->syms[s].plb = d.plb,
@@ -844,20 +841,20 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             for (uint32_t i = 0; (c->nnparam) && i < d.npsyms;
                  i++) /* a nonnull parameter: checked at calls */
                 if (c->syms[c->lists[d.psyms + i]].flags &
-                    cc::AST_SYMBOL_FLAG_NONNULL)
-                    c->syms[s].flags |= cc::AST_SYMBOL_FLAG_NONNULL;
+                    cc::AstSymbolFlagNonnull)
+                    c->syms[s].flags |= cc::AstSymbolFlagNonnull;
         }
         if (d.at.vecsize || ds.at.vecsize || d.at.mode || ds.at.mode ||
             d.at.fnabi || ds.at.fnabi)
             t = c->syms[s]
                     .ty; /* declare made it a vector / applied mode or ms_abi/sysv_abi: initialize that */
         if (cc::type_is_function(c, t) &&
-            cc::token_is(c, lex::LEX_TOKEN_LEFT_BRACE)) {
+            cc::token_is(c, lex::LexTokenLeftBrace)) {
             if (!file)
                 cc::report_fatal(c, cc::tok(c)->loc,
                                  "function definition is not allowed here");
             if ((c->syms[s].attrs &&
-                 c->attr[c->syms[s].attrs].dll == cc::CC_DLLIMPORT) &&
+                 c->attr[c->syms[s].attrs].dll == cc::CcDllimport) &&
                 !ds.inline_) [[unlikely]]
                 cc::report_error(c, d.loc,
                                  "dllimport cannot be applied to non-inline "
@@ -870,9 +867,9 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             return;
         }
         if ((file && d.has_func) && cc::type_is_function(c, t) &&
-            !cc::token_is(c, lex::LEX_TOKEN_SEMICOLON) &&
-            !cc::token_is(c, lex::LEX_TOKEN_COMMA) &&
-            !cc::token_is(c, lex::LEX_TOKEN_EQUAL) && !cc::token_at_asm(c) &&
+            !cc::token_is(c, lex::LexTokenSemicolon) &&
+            !cc::token_is(c, lex::LexTokenComma) &&
+            !cc::token_is(c, lex::LexTokenEqual) && !cc::token_at_asm(c) &&
             !cc::token_is_keyword(c, cc::KW___attribute__) &&
             !cc::token_is_keyword(c, cc::KW___attribute) &&
             !cc::token_is_declaration_start(c, cc::tok(c)))
@@ -884,41 +881,41 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             cc::recovery_skip_statement(c, true);
             return;
         }
-        if (cc::token_accept(c, lex::LEX_TOKEN_EQUAL)) {
-            cc::sym *y = &c->syms[s];
+        if (cc::token_accept(c, lex::LexTokenEqual)) {
+            cc::Sym *y = &c->syms[s];
             /* int a[]: the size of an earlier declaration (the composite type), if it had one */
-            cc::ast_qualified_type it;
+            cc::AstQualifiedType it;
             if (cc::type_is_array(c, t) &&
-                (AST_TYPE(c, t)->flags & cc::AST_TYPE_FLAG_INCOMPLETE) &&
+                (AST_TYPE(c, t)->flags & cc::AstTypeFlagIncomplete) &&
                 cc::type_is_array(c, y->ty) &&
                 !(AST_TYPE(c, y->ty)->flags &
-                  (cc::AST_TYPE_FLAG_INCOMPLETE | cc::AST_TYPE_FLAG_VLA))) {
+                  (cc::AstTypeFlagIncomplete | cc::AstTypeFlagVla))) {
                 it = AST_QUALIFIED_TYPE(AST_QUALIFIED_TYPE_INDEX(y->ty),
                                         AST_QUALIFIED_TYPE_QUALIFIERS(t));
             } else {
                 it = t;
             }
-            bool st = file || ds.sc == cc::AST_STORAGE_STATIC;
+            bool st = file || ds.sc == cc::AstStorageStatic;
             uint32_t v;
             int nerr = c->errors;
             uint32_t nconv0 = c->nconv;
 
-            if (ds.sc == cc::AST_STORAGE_TYPEDEF || cc::type_is_function(c, t))
+            if (ds.sc == cc::AstStorageTypedef || cc::type_is_function(c, t))
                 cc::report_error(c, d.loc, "illegal initializer");
-            else if (y->attrs && c->attr[y->attrs].dll == cc::CC_DLLIMPORT)
+            else if (y->attrs && c->attr[y->attrs].dll == cc::CcDllimport)
                 [[unlikely]]
                 cc::report_error(c, d.loc, "definition of dllimport data");
-            if (!file && ds.sc == cc::AST_STORAGE_EXTERN)
+            if (!file && ds.sc == cc::AstStorageExtern)
                 cc::report_error(c, d.loc,
                                  "declaration of block scope identifier with "
                                  "linkage cannot have an initializer");
-            if (AST_TYPE(c, t)->flags & cc::AST_TYPE_FLAG_VLA) [[unlikely]] {
+            if (AST_TYPE(c, t)->flags & cc::AstTypeFlagVla) [[unlikely]] {
                 /* only = {} (C23, a GNU extension before): zero it at run time (emit gen_vla_decl) */
-                if (cc::token_is(c, lex::LEX_TOKEN_LEFT_BRACE) &&
-                    cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_RIGHT_BRACE) {
+                if (cc::token_is(c, lex::LexTokenLeftBrace) &&
+                    cc::token_peek(c, 1)->kind == lex::LexTokenRightBrace) {
                     cc::next(c), cc::next(c);
-                    v = cc::node_new(c, cc::AST_NODE_ZERO, t, d.loc);
-                } else if (cc::token_is(c, lex::LEX_TOKEN_LEFT_BRACE)) {
+                    v = cc::node_new(c, cc::AstNodeZero, t, d.loc);
+                } else if (cc::token_is(c, lex::LexTokenLeftBrace)) {
                     /* clang: at the outermost size, no range */
                     cc::report_error(
                         c, AST_NODE(AST_TYPE(c, t)->n)->loc,
@@ -927,27 +924,26 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                     v = 0;
                 } else {
                     /* clang: at the name, the initializer underlined */
-                    pp::diag_span r =
-                        cc::node_range(c, cc::assignment_parse(c));
+                    pp::DiagSpan r = cc::node_range(c, cc::assignment_parse(c));
 
                     cc::report(c, "error", d.loc, &r, 1, nullptr, 0,
                                "variable-sized object may not be initialized");
                     v = 0;
                 }
-            } else if (!file && ds.sc != cc::AST_STORAGE_EXTERN &&
-                       ds.sc != cc::AST_STORAGE_TYPEDEF &&
+            } else if (!file && ds.sc != cc::AstStorageExtern &&
+                       ds.sc != cc::AstStorageTypedef &&
                        !cc::type_is_function(c, t) &&
                        !cc::type_is_array(c, t) && !cc::type_complete(c, t)) {
                 /* clang: the variable is invalid, its initializer not checked */
                 cc::report_error(c, d.loc, "variable has incomplete type '%s'",
                                  cc::tyname(c, t));
-                c->syms[s].flags |= cc::AST_SYMBOL_FLAG_INVALID;
+                c->syms[s].flags |= cc::AstSymbolFlagInvalid;
                 if (cc::type_is_record(c, t) ||
-                    AST_TYPE_KIND(c, t) == cc::AST_TYPE_ENUM)
+                    AST_TYPE_KIND(c, t) == cc::AstTypeEnum)
                     cc::report_note(c, c->tags[AST_TYPE(c, t)->aux].loc,
                                     "forward declaration of '%s'",
                                     cc::tyname(c, t));
-                if (cc::token_is(c, lex::LEX_TOKEN_LEFT_BRACE))
+                if (cc::token_is(c, lex::LexTokenLeftBrace))
                     cc::declaration_vla_initializer_skip(c);
                 else
                     (void)cc::assignment_parse(c);
@@ -956,7 +952,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                 uint8_t sw = c->cv_what;
                 uint32_t sl = c->cv_loc;
 
-                c->cv_what = cc::CC_CONVERSION_CONTEXT_INITIALIZER,
+                c->cv_what = cc::CcConversionContextInitializer,
                 c->cv_loc = d.loc;
                 c->syms[s].defloc = d.loc;
                 uint16_t nr0 = c->syms[s].nref;
@@ -986,7 +982,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             if (cc::type_is_record(c, it) && !cc::type_complete(c, it))
                 [[unlikely]] {
                 y->flags |= cc::
-                    AST_SYMBOL_FLAG_INVALID; /* initializer said so: its uses are silent */
+                    AstSymbolFlagInvalid; /* initializer said so: its uses are silent */
                 cc::report_delayed_bug(
                     c, d.loc, "an incomplete initializer without an error");
             }
@@ -996,7 +992,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                 cc::report_note(c, y->loc, "previous definition is here");
             }
             y->body = v;
-            y->flags |= cc::AST_SYMBOL_FLAG_DEFINED;
+            y->flags |= cc::AstSymbolFlagDefined;
             if (ds.constexpr_ && c->errors == nerr &&
                 !cc::constexpr_initializer_is_ok(c, v))
                 cc::report_error(
@@ -1019,7 +1015,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                     c->sie = false;
                 }
                 if (!ok) {
-                    pp::diag_span r = cc::node_range(c, bad);
+                    pp::DiagSpan r = cc::node_range(c, bad);
 
                     cc::report(
                         c, "error", cc::expression_location(c, bad), &r, 1,
@@ -1038,34 +1034,34 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
             y = &c->syms[s];
             if (out && !st) {
                 uint32_t n = cc::node_new_operands(
-                    c, cc::AST_NODE_DECLARATION,
-                    cc::type_basic(cc::AST_TYPE_VOID), d.loc, s, v);
+                    c, cc::AstNodeDeclaration, cc::type_basic(cc::AstTypeVoid),
+                    d.loc, s, v);
 
                 cc::id_list_append(c, out, n);
             }
         } else {
-            cc::sym *y = &c->syms[s];
+            cc::Sym *y = &c->syms[s];
 
-            if (ds.constexpr_ && y->kind == cc::AST_SYMBOL_VARIABLE)
+            if (ds.constexpr_ && y->kind == cc::AstSymbolVariable)
                 cc::report_error(
                     c, d.loc,
                     "constexpr variable '%.*s' must be initialized "
                     "by a constant expression",
                     CC_IDENTIFIER(d.name));
-            if (y->kind == cc::AST_SYMBOL_VARIABLE &&
-                ds.sc != cc::AST_STORAGE_EXTERN &&
-                ds.sc != cc::AST_STORAGE_TYPEDEF) {
+            if (y->kind == cc::AstSymbolVariable &&
+                ds.sc != cc::AstStorageExtern &&
+                ds.sc != cc::AstStorageTypedef) {
                 if (file &&
-                    (y->attrs && c->attr[y->attrs].dll == cc::CC_DLLIMPORT &&
-                     !(y->flags & cc::AST_SYMBOL_FLAG_DEFINED))) [[unlikely]] {
-                    if (y->sc == cc::AST_STORAGE_NONE) {
-                        y->sc = cc::AST_STORAGE_EXTERN;
+                    (y->attrs && c->attr[y->attrs].dll == cc::CcDllimport &&
+                     !(y->flags & cc::AstSymbolFlagDefined))) [[unlikely]] {
+                    if (y->sc == cc::AstStorageNone) {
+                        y->sc = cc::AstStorageExtern;
                     }
                 } /* Windows: dllimport int x; declares, as extern */
                 else if (file)
-                    y->flags |= cc::AST_SYMBOL_FLAG_TENTATIVE;
+                    y->flags |= cc::AstSymbolFlagTentative;
                 else if (!cc::type_complete(c, y->ty) &&
-                         ds.sc != cc::AST_STORAGE_STATIC) {
+                         ds.sc != cc::AstStorageStatic) {
                     if (cc::type_is_array(c, y->ty))
                         cc::report_error(
                             c, d.loc,
@@ -1078,43 +1074,43 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                                          cc::tyname(c, y->ty));
                         cc::report_forward_note(c, y->ty);
                     }
-                    y->flags |= cc::AST_SYMBOL_FLAG_INVALID;
+                    y->flags |= cc::AstSymbolFlagInvalid;
                 }
-                if (out && (y->sc == cc::AST_STORAGE_AUTO ||
-                            y->sc == cc::AST_STORAGE_REGISTER)) {
+                if (out && (y->sc == cc::AstStorageAuto ||
+                            y->sc == cc::AstStorageRegister)) {
                     uint32_t n = cc::node_new_operands(
-                        c, cc::AST_NODE_DECLARATION,
-                        cc::type_basic(cc::AST_TYPE_VOID), d.loc, s, 0);
+                        c, cc::AstNodeDeclaration,
+                        cc::type_basic(cc::AstTypeVoid), d.loc, s, 0);
 
                     cc::id_list_append(c, out, n);
                     if (cc::uninitialized_is_tracked(c, y->ty)) {
                         c->uv_any |= 1;
-                        y->flags |= cc::AST_SYMBOL_FLAG_UNINITIALIZED_PENDING;
+                        y->flags |= cc::AstSymbolFlagUninitializedPending;
                         if (c->nuv < 64)
                             c->uvc[c->nuv] = c->cnd, c->uv[c->nuv++] = s;
                     }
                 }
             }
         }
-        if (out && ds.sc == cc::AST_STORAGE_TYPEDEF) {
-            for (cc::ast_qualified_type vm = t;
+        if (out && ds.sc == cc::AstStorageTypedef) {
+            for (cc::AstQualifiedType vm = t;
                  cc::type_is_array(c, vm) || cc::type_is_pointer(c, vm);
                  vm = AST_TYPE(c, vm)->base)
-                if (AST_TYPE(c, vm)->flags & cc::AST_TYPE_FLAG_VLA) {
+                if (AST_TYPE(c, vm)->flags & cc::AstTypeFlagVla) {
                     cc::id_list_append(
                         c, out,
-                        cc::node_new_operands(c, cc::AST_NODE_DECLARATION,
-                                              cc::type_basic(cc::AST_TYPE_VOID),
+                        cc::node_new_operands(c, cc::AstNodeDeclaration,
+                                              cc::type_basic(cc::AstTypeVoid),
                                               d.loc, s, 0));
                     break;
                 }
         }
         if (c->syms[s].kind ==
-            cc::AST_SYMBOL_VARIABLE) /* the declaration's range, for notes */
+            cc::AstSymbolVariable) /* the declaration's range, for notes */
             c->syms[s].plb = dbeg, c->syms[s].ple = c->prevloc;
         if (cc::declaration_comma_typo(c))
             return;
-        if (cc::token_accept(c, lex::LEX_TOKEN_COMMA))
+        if (cc::token_accept(c, lex::LexTokenComma))
             continue;
         cc::declaration_semicolon_expect(c, file);
         return;

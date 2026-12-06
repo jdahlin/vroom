@@ -64,32 +64,31 @@
 namespace cplusplus
 {
 
-node_index parser::lambda_expression()
+node_index Parser::lambda_expression()
 {
     /* [temp.names]/3: a > in brackets nested in a template-argument-list
        is an operator */
-    flag_set greater(greater_is_operator, true);
-    const implementation_defined_behavior &b = tokens.files.behavior;
-    if (!b.has(language_feature::lambda_expressions))
+    FlagSet greater(greater_is_operator, true);
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
+    if (!b.has(LanguageFeature::lambda_expressions))
         return beyond_this_step();
     size_t mark = begin_node();
     token_index first = position;
-    declarative_region captures(names, scope_kind::block);
+    DeclarativeRegion captures(names, ScopeKind::block);
     lambda_introducer();
     if (failed())
         return 0;
     /* lambda-introducer < template-parameter-list > requires-clause_opt
        lambda-declarator compound-statement (P0428R2, C++20) */
-    declarative_region template_parameters(names,
-                                           scope_kind::template_parameter);
+    DeclarativeRegion template_parameters(names, ScopeKind::TemplateParameter);
     if (at(preprocessing_op_or_punc::LESS)) {
         /* [ext:clang_lambda_template_parameters] */
-        if (!b.has(language_feature::lambda_template_parameters) &&
-            !b.has(extension::clang_lambda_template_parameters))
+        if (!b.has(LanguageFeature::lambda_template_parameters) &&
+            !b.has(Extension::clang_lambda_template_parameters))
             return beyond_this_step();
         add_token();
         {
-            flag_set closing(greater_is_operator, false);
+            FlagSet closing(greater_is_operator, false);
             if (at_closing_angle())
                 return expected("a template-parameter", "expr.prim.lambda");
             template_parameter_list();
@@ -105,7 +104,7 @@ node_index parser::lambda_expression()
                 return 0;
         }
     }
-    scope_index enclosing = names.current();
+    ScopeIndex enclosing = names.current();
     /* [ext:clang_lambda_attributes] P2173R1: attributes before the
        lambda-declarator or compound-statement appertain to the function
        call operator */
@@ -113,7 +112,7 @@ node_index parser::lambda_expression()
     if (failed())
         return 0;
     if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
-        scope_index parameters = 0;
+        ScopeIndex parameters = 0;
         lambda_declarator(&parameters);
         if (failed())
             return 0;
@@ -126,7 +125,7 @@ node_index parser::lambda_expression()
                at(preprocessing_op_or_punc::ARROW)) {
         /* P1102R2 (C++23): decl-specifiers, a noexcept-specifier or a
            trailing-return-type with no parameters */
-        scope_index parameters = 0;
+        ScopeIndex parameters = 0;
         lambda_declarator(&parameters);
         if (failed())
             return 0;
@@ -147,7 +146,7 @@ node_index parser::lambda_expression()
     return finish_node(syntax_kind::lambda_expression, mark, first);
 }
 
-node_index parser::lambda_introducer()
+node_index Parser::lambda_introducer()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -167,7 +166,7 @@ node_index parser::lambda_introducer()
  * simple-capture's or init-capture's.  One capture alone passes through,
  * and so does a capture-list alone.
  */
-node_index parser::lambda_capture()
+node_index Parser::lambda_capture()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -204,9 +203,9 @@ node_index parser::lambda_capture()
  * identifier, then an initializer for an init-capture (=, ( or {).  An
  * identifier alone passes through.
  */
-node_index parser::capture()
+node_index Parser::capture()
 {
-    const implementation_defined_behavior &b = tokens.files.behavior;
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
     size_t mark = begin_node();
     token_index first = position;
     if (at(standard_keyword::this_)) {
@@ -214,7 +213,7 @@ node_index parser::capture()
         return 0;
     }
     if (at(preprocessing_op_or_punc::STAR) && at(standard_keyword::this_, 1)) {
-        if (!b.has(language_feature::star_this_capture))
+        if (!b.has(LanguageFeature::star_this_capture))
             return beyond_this_step();
         add_token();
         add_token();
@@ -224,7 +223,7 @@ node_index parser::capture()
     /* init-capture: &_opt ... identifier initializer (P0780R2, C++20) */
     bool init_pack = false;
     if (at(preprocessing_op_or_punc::ELLIPSIS)) {
-        if (!b.has(language_feature::init_capture_packs))
+        if (!b.has(LanguageFeature::init_capture_packs))
             return beyond_this_step();
         add_token();
         init_pack = true;
@@ -246,7 +245,7 @@ node_index parser::capture()
     if (at(preprocessing_op_or_punc::EQUAL) ||
         at(preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
         at(preprocessing_op_or_punc::LEFT_BRACE)) {
-        if (!b.has(language_feature::init_captures))
+        if (!b.has(LanguageFeature::init_captures))
             return beyond_this_step();
         initializer();
         if (failed())
@@ -267,20 +266,20 @@ node_index parser::capture()
  * (noexcept-specifier.cpp reads both).  *parameters: the function parameter
  * scope, which the compound-statement continues.
  */
-node_index parser::lambda_declarator(scope_index *parameters)
+node_index Parser::lambda_declarator(ScopeIndex *parameters)
 {
-    const implementation_defined_behavior &b = tokens.files.behavior;
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
     size_t mark = begin_node();
     token_index first = position;
-    scope_index enclosing = names.current();
-    *parameters = names.enter(scope_kind::function_prototype);
+    ScopeIndex enclosing = names.current();
+    *parameters = names.enter(ScopeKind::FunctionPrototype);
     /* P1102R2 (C++23): the parentheses may be left out when no
        parameter-declaration-clause follows */
     if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
         add_token(); /* ( */
         {
             /* [temp.res]/5: a parameter-declaration in a lambda-declarator */
-            flag_set implicit(parameters_implicit_typename, true);
+            FlagSet implicit(parameters_implicit_typename, true);
             parameter_declaration_clause();
         }
         if (failed())
@@ -307,7 +306,7 @@ node_index parser::lambda_declarator(scope_index *parameters)
         } else if (at(standard_keyword::consteval_)) {
             seen = &seen_consteval;
         } else if (at(standard_keyword::constexpr_)) {
-            if (!b.has(language_feature::constexpr_lambdas))
+            if (!b.has(LanguageFeature::constexpr_lambdas))
                 return beyond_this_step();
             seen = &seen_constexpr;
         } else if (at(standard_keyword::static_)) {

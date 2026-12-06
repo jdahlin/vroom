@@ -11,17 +11,17 @@ namespace cplusplus
 namespace
 {
 
-struct language_feature_description {
+struct LanguageFeatureDescription {
     const char *name;
-    standard_edition since;
-    standard_edition until; /* never: still in the language */
+    StandardEdition since;
+    StandardEdition until; /* never: still in the language */
     const char *reference;
 };
 
-constexpr EnumArray<language_feature, language_feature_description>
+constexpr EnumArray<LanguageFeature, LanguageFeatureDescription>
     language_features = {{
 #define LANGUAGE_FEATURE(name, since, until, reference)                        \
-    {#name, standard_edition::since, standard_edition::until, reference},
+    {#name, StandardEdition::since, StandardEdition::until, reference},
 #include "language-features.inc"
 #undef LANGUAGE_FEATURE
     }};
@@ -29,18 +29,18 @@ constexpr EnumArray<language_feature, language_feature_description>
 } // namespace
 
 /* whether the edition in effect has the feature */
-bool implementation_defined_behavior::has(language_feature feature) const
+bool ImplementationDefinedBehavior::has(LanguageFeature feature) const
 {
-    const language_feature_description &f = language_features[feature];
+    const LanguageFeatureDescription &f = language_features[feature];
     return edition >= f.since && edition < f.until;
 }
 
-const char *language_feature_name(language_feature feature)
+const char *language_feature_name(LanguageFeature feature)
 {
     return language_features[feature].name;
 }
 
-const char *language_feature_reference(language_feature feature)
+const char *language_feature_reference(LanguageFeature feature)
 {
     return language_features[feature].reference;
 }
@@ -53,40 +53,40 @@ namespace cplusplus
 namespace
 {
 
-struct extension_description {
+struct ExtensionDescription {
     const char *name;
-    extension_vendor vendor;
+    ExtensionVendor vendor;
     const char *reference;
 };
 
-constexpr EnumArray<extension, extension_description> extensions = {{
+constexpr EnumArray<Extension, ExtensionDescription> extensions = {{
 #define EXTENSION(name, vendor, reference)                                     \
-    {#name, extension_vendor::vendor, reference},
+    {#name, ExtensionVendor::vendor, reference},
 #include "../parser/ext/extensions.inc"
 #undef EXTENSION
 }};
 
 } // namespace
 
-bool implementation_defined_behavior::has(extension e) const
+bool ImplementationDefinedBehavior::has(Extension e) const
 {
     auto vendor = static_cast<unsigned>(extensions[e].vendor);
-    if (vendor == static_cast<unsigned>(extension_vendor::microsoft))
+    if (vendor == static_cast<unsigned>(ExtensionVendor::Microsoft))
         return microsoft_extensions;
     return extension_vendors >> vendor & 1;
 }
 
-const char *extension_name(extension e)
+const char *extension_name(Extension e)
 {
     return extensions[e].name;
 }
 
-extension_vendor extension_vendor_of(extension e)
+ExtensionVendor extension_vendor_of(Extension e)
 {
     return extensions[e].vendor;
 }
 
-const char *extension_reference(extension e)
+const char *extension_reference(Extension e)
 {
     return extensions[e].reference;
 }

@@ -6,23 +6,23 @@
 #include "preir.h"
 #include "simplify.h"
 
-VPRIV void virbuild_use_count_increment(virbuild_context *V,
-                                        virbuild_simplify_state *S, uint32_t v)
+VPRIV void virbuild_use_count_increment(VirbuildContext *V,
+                                        VirbuildSimplifyState *S, uint32_t v)
 {
     if (v < S->constant_start && V->insns[v].block != VIRBUILD_BLOCK_NONE)
         S->use_counts[v]++;
 }
 
-VPRIV void virbuild_use_count_decrement(virbuild_context *V,
-                                        virbuild_simplify_state *S, uint32_t v)
+VPRIV void virbuild_use_count_decrement(VirbuildContext *V,
+                                        VirbuildSimplifyState *S, uint32_t v)
 {
     if (v < S->constant_start && V->insns[v].block != VIRBUILD_BLOCK_NONE &&
         S->use_counts[v])
         S->use_counts[v]--;
 }
 
-VPRIV bool virbuild_value_integer_constant(const virbuild_context *V,
-                                           uint32_t v, int64_t *k)
+VPRIV bool virbuild_value_integer_constant(const VirbuildContext *V, uint32_t v,
+                                           int64_t *k)
 {
     const vir::Insn *in = &V->insns[v].insn;
 
@@ -39,14 +39,14 @@ VPRIV bool virbuild_value_integer_constant(const virbuild_context *V,
 
 /* v is 0 or 1: a comparison, those constants, or what only chooses between
  * or combines such values (depth bounds the search, round a loop too) */
-VPRIV bool virbuild_value_is_boolean(const virbuild_context *V, uint32_t v,
+VPRIV bool virbuild_value_is_boolean(const VirbuildContext *V, uint32_t v,
                                      unsigned depth)
 {
     uint32_t at = v;
 
     while (V->forward[at] != at)
         at = V->forward[at];
-    const virbuild_preir_insn *x = &V->insns[at];
+    const VirbuildPreirInsn *x = &V->insns[at];
     const vir::Insn *in = &x->insn;
     int64_t k;
 
@@ -86,7 +86,7 @@ VPRIV bool virbuild_value_is_boolean(const virbuild_context *V, uint32_t v,
 }
 
 /* bytes v is zero-extended from (its type's size: nothing known) */
-static uint32_t virbuild_value_zero_extended_bytes(const virbuild_context *V,
+static uint32_t virbuild_value_zero_extended_bytes(const VirbuildContext *V,
                                                    uint32_t v)
 {
     const vir::Insn *in = &V->insns[v].insn;
@@ -97,7 +97,7 @@ static uint32_t virbuild_value_zero_extended_bytes(const virbuild_context *V,
     case vir::Op::Load:
         if (vir::type_is_vector(in->type))
             return sz;
-        if ((in->flags & vir::VIR_INSN_FLAG_MS)) {
+        if ((in->flags & vir::VirInsnFlagMs)) {
             return sz;
         } else if (1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags) < sz) {
             return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
@@ -105,7 +105,7 @@ static uint32_t virbuild_value_zero_extended_bytes(const virbuild_context *V,
             return sz;
         }
     case vir::Op::Ext:
-        return (in->flags & vir::VIR_INSN_FLAG_MS)
+        return (in->flags & vir::VirInsnFlagMs)
                    ? sz
                    : 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
     case vir::Op::Icmp:
@@ -139,14 +139,14 @@ static uint32_t virbuild_value_zero_extended_bytes(const virbuild_context *V,
 }
 
 /* bytes v is sign-extended from */
-static uint32_t virbuild_value_sign_extended_bytes(const virbuild_context *V,
+static uint32_t virbuild_value_sign_extended_bytes(const VirbuildContext *V,
                                                    uint32_t v)
 {
     const vir::Insn *in = &V->insns[v].insn;
     uint32_t sz = vir::type_size(in->type), z;
 
     if ((in->op == vir::Op::Load || in->op == vir::Op::Ext) &&
-        (in->flags & vir::VIR_INSN_FLAG_MS)) {
+        (in->flags & vir::VirInsnFlagMs)) {
         if (1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags) < sz) {
             return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
         } else {
@@ -161,8 +161,8 @@ static uint32_t virbuild_value_sign_extended_bytes(const virbuild_context *V,
     } /* (zero-extended from z bytes: a signed 2z-byte value) */
 }
 
-VPRIV uint32_t virbuild_simplify_undefined_value(codegen_context *e,
-                                                 virbuild_simplify_state *S,
+VPRIV uint32_t virbuild_simplify_undefined_value(CodegenContext *e,
+                                                 VirbuildSimplifyState *S,
                                                  vir::Type ty)
 {
     uint32_t *slot = &S->undefined_values[std::to_underlying(ty)];
@@ -173,10 +173,10 @@ VPRIV uint32_t virbuild_simplify_undefined_value(codegen_context *e,
 
 /* q rewritten in place (true), or the value that replaces it in *r */
 /* v's instruction when it is the x86 operator named, in a block; else NULL */
-static const vir::Insn *virbuild_x86_operator(virbuild_context *V, uint32_t v,
+static const vir::Insn *virbuild_x86_operator(VirbuildContext *V, uint32_t v,
                                               const char *named)
 {
-    const virbuild_preir_insn *x = &V->insns[virbuild_value_resolve(V, v)];
+    const VirbuildPreirInsn *x = &V->insns[virbuild_value_resolve(V, v)];
 
     if (x->insn.op != vir::Op::X86 || x->block == VIRBUILD_BLOCK_NONE ||
         !x64_x86_operator_is(x->insn.c, named))
@@ -194,8 +194,8 @@ namespace
  * registers) then fits in the 16 vector registers.  The difference, used only here, becomes
  * the sum in place; x must be defined before it.
  */
-bool virbuild_vector_add_reassociate(virbuild_context *V,
-                                     virbuild_simplify_state *S, uint32_t q)
+bool virbuild_vector_add_reassociate(VirbuildContext *V,
+                                     VirbuildSimplifyState *S, uint32_t q)
 {
     static const auto adds =
         std::to_array<const char *const>({"paddb", "paddw", "paddd", "paddq"});
@@ -216,7 +216,7 @@ bool virbuild_vector_add_reassociate(virbuild_context *V,
             d = virbuild_value_resolve(V, in.a);
             x = virbuild_value_resolve(V, in.b);
         }
-        virbuild_preir_insn *difference = &V->insns[d];
+        VirbuildPreirInsn *difference = &V->insns[d];
 
         if (difference->insn.op != vir::Op::X86 ||
             !x64_x86_operator_is(difference->insn.c,
@@ -248,10 +248,10 @@ bool virbuild_vector_add_reassociate(virbuild_context *V,
            touches memory) */
         uint32_t zl = virbuild_value_resolve(V, z);
         if (V->insns[zl].insn.op == vir::Op::Load &&
-            !(V->insns[zl].insn.flags & vir::VIR_INSN_FLAG_VOL) &&
+            !(V->insns[zl].insn.flags & vir::VirInsnFlagVol) &&
             S->use_counts[zl] == 1 && V->insns[zl].next == d &&
             difference->next == q) {
-            virbuild_preir_block *k = &V->blocks[difference->block];
+            VirbuildPreirBlock *k = &V->blocks[difference->block];
             uint32_t previous = 0;
             for (uint32_t i = k->first_insn; i && i != zl; i = V->insns[i].next)
                 previous = i;
@@ -273,8 +273,8 @@ bool virbuild_vector_add_reassociate(virbuild_context *V,
  * y ^ ((x ^ y) & (a > b)), words, {a, b} = {x, y}: the front end's elementwise max or min
  * (__builtin_elementwise_max: _mm_max_epi16), one instruction on x86-64.
  */
-static bool virbuild_minmax_simplify(virbuild_context *V,
-                                     virbuild_simplify_state *S, uint32_t q)
+static bool virbuild_minmax_simplify(VirbuildContext *V,
+                                     VirbuildSimplifyState *S, uint32_t q)
 {
     vir::Insn in = V->insns[q].insn;
 
@@ -349,11 +349,10 @@ VPRIV bool virbuild_compare_constants(uint32_t cc, vir::Type ty, int64_t a,
     }
 }
 
-VPRIV bool virbuild_insn_simplify(codegen_context *e,
-                                  virbuild_simplify_state *S, uint32_t q,
-                                  uint32_t *r)
+VPRIV bool virbuild_insn_simplify(CodegenContext *e, VirbuildSimplifyState *S,
+                                  uint32_t q, uint32_t *r)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     vir::Insn in = V->insns[q].insn;
     int64_t k, k2;
 
@@ -538,7 +537,7 @@ VPRIV bool virbuild_insn_simplify(codegen_context *e,
     case vir::Op::Ext: {
         uint32_t x = in.a, K = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags),
                  ts = vir::type_size(in.type);
-        bool s = in.flags & vir::VIR_INSN_FLAG_MS;
+        bool s = in.flags & vir::VirInsnFlagMs;
         vir::Insn xi = V->insns[x].insn;
         uint32_t xs = vir::type_size(xi.type);
 
@@ -576,9 +575,8 @@ VPRIV bool virbuild_insn_simplify(codegen_context *e,
                 V->insns[q].insn.a = xi.a;
                 return true;
             }
-            if (s == !!(xi.flags & vir::VIR_INSN_FLAG_MS) ||
-                !(xi.flags &
-                  vir::VIR_INSN_FLAG_MS)) { /* x's extension is q's */
+            if (s == !!(xi.flags & vir::VirInsnFlagMs) ||
+                !(xi.flags & vir::VirInsnFlagMs)) { /* x's extension is q's */
                 virbuild_use_count_decrement(V, S, x),
                     virbuild_use_count_increment(V, S, xi.a);
                 V->insns[q].insn.a = xi.a;
@@ -587,13 +585,13 @@ VPRIV bool virbuild_insn_simplify(codegen_context *e,
             }
         }
         /* a load only q reads: the load extends */
-        if (xi.op == vir::Op::Load && !(xi.flags & vir::VIR_INSN_FLAG_VOL) &&
+        if (xi.op == vir::Op::Load && !(xi.flags & vir::VirInsnFlagVol) &&
             S->use_counts[x] == 1 &&
             (1u << VIR_INSN_FLAG_WIDTH_LOG2(xi.flags)) == K) {
             V->insns[x].insn.type = in.type;
             V->insns[x].insn.flags =
-                static_cast<uint16_t>((xi.flags & ~vir::VIR_INSN_FLAG_MS) |
-                                      (s ? vir::VIR_INSN_FLAG_MS : 0));
+                static_cast<uint16_t>((xi.flags & ~vir::VirInsnFlagMs) |
+                                      (s ? vir::VirInsnFlagMs : 0));
             *r = x;
             return false;
         }
@@ -602,10 +600,10 @@ VPRIV bool virbuild_insn_simplify(codegen_context *e,
            bytes past x's with its sign, where a zero-extending q has
            zeros; int16_t -1 as unsigned, then uint64_t, is 0xffffffff,
            LLVM's hexDigitValue) */
-        if (xi.op == vir::Op::Load && !(xi.flags & vir::VIR_INSN_FLAG_VOL) &&
+        if (xi.op == vir::Op::Load && !(xi.flags & vir::VirInsnFlagVol) &&
             S->use_counts[x] == 1 &&
             (1u << VIR_INSN_FLAG_WIDTH_LOG2(xi.flags)) < K &&
-            (s || !(xi.flags & vir::VIR_INSN_FLAG_MS)) &&
+            (s || !(xi.flags & vir::VirInsnFlagMs)) &&
             (s ? virbuild_value_sign_extended_bytes(V, x) <= K
                : virbuild_value_zero_extended_bytes(V, x) <= K)) {
             V->insns[x].insn.type = in.type;
@@ -647,12 +645,12 @@ VPRIV bool virbuild_insn_simplify(codegen_context *e,
             V->insns[q].insn.a = xi.a;
             return true;
         }
-        if (xi.op == vir::Op::Load && !(xi.flags & vir::VIR_INSN_FLAG_VOL) &&
+        if (xi.op == vir::Op::Load && !(xi.flags & vir::VirInsnFlagVol) &&
             S->use_counts[x] == 1 && VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) <= 2) {
             V->insns[x].insn.type = vir::Type::I32;
             if (VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) == 2)
                 V->insns[x].insn.flags &=
-                    static_cast<uint16_t>(~vir::VIR_INSN_FLAG_MS);
+                    static_cast<uint16_t>(~vir::VirInsnFlagMs);
             *r = x;
             return false;
         }

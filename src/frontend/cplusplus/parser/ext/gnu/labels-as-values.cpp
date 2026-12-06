@@ -24,7 +24,7 @@
 namespace cplusplus
 {
 
-node_index parser::gnu_label_address()
+node_index Parser::gnu_label_address()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -34,7 +34,7 @@ node_index parser::gnu_label_address()
 }
 
 /* after goto, at the '*' */
-node_index parser::gnu_computed_goto(size_t mark, token_index first)
+node_index Parser::gnu_computed_goto(size_t mark, token_index first)
 {
     add_token(); /* * */
     expression();

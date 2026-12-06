@@ -9,141 +9,141 @@ namespace cc
 /* ---------------- attributes ---------------- */
 
 enum {
-    CC_ATTRIBUTE_NONE,
-    CC_ATTRIBUTE_INTERRUPT,
-    CC_ATTRIBUTE_MS_STRUCT,
-    CC_ATTRIBUTE_ALIGNED,
-    CC_ATTRIBUTE_PACKED,
-    CC_ATTRIBUTE_SECTION,
-    CC_ATTRIBUTE_MODE,
-    CC_ATTRIBUTE_CLEANUP,
-    CC_ATTRIBUTE_VCC_CATCH,
-    CC_ATTRIBUTE_ALIAS,
-    CC_ATTRIBUTE_WEAK,
-    CC_ATTRIBUTE_USED,
-    CC_ATTRIBUTE_UNUSED,
-    CC_ATTRIBUTE_NORETURN,
-    CC_ATTRIBUTE_ALWAYS_INLINE,
-    CC_ATTRIBUTE_NOINLINE,
-    CC_ATTRIBUTE_GNU_INLINE,
-    CC_ATTRIBUTE_TRANSPARENT_UNION,
-    CC_ATTRIBUTE_VISIBILITY,
-    CC_ATTRIBUTE_CONSTRUCTOR,
-    CC_ATTRIBUTE_DESTRUCTOR,
-    CC_ATTRIBUTE_COUNTED_BY,
-    CC_ATTRIBUTE_VECTOR_SIZE,
-    CC_ATTRIBUTE_COLD,
-    CC_ATTRIBUTE_NONSTRING,
-    CC_ATTRIBUTE_MAY_ALIAS,
-    CC_ATTRIBUTE_WEAKREF,
-    CC_ATTRIBUTE_NAKED,
-    CC_ATTRIBUTE_NOCF,
-    CC_ATTRIBUTE_ERROR,
-    CC_ATTRIBUTE_OVERLOADABLE,
-    CC_ATTRIBUTE_NOINSTR,
-    CC_ATTRIBUTE_TLS_MODEL,
-    CC_ATTRIBUTE_EXT_VECTOR,
-    CC_ATTRIBUTE_DEPRECATED,
-    CC_ATTRIBUTE_WUR,
-    CC_ATTRIBUTE_NODISCARD,
-    CC_ATTRIBUTE_IFUNC,
-    CC_ATTRIBUTE_NONNULL,
-    CC_ATTRIBUTE_FORMAT,
-    CC_ATTRIBUTE_FORMAT_ARG,
-    CC_ATTRIBUTE_PURE,
-    CC_ATTRIBUTE_CONST,
-    CC_ATTRIBUTE_UNAVAILABLE,
-    CC_ATTRIBUTE_TARGET,
-    CC_ATTRIBUTE_RETURNS_TWICE,
-    CC_ATTRIBUTE_DISABLE_TAIL_CALLS,
-    CC_ATTRIBUTE_NOT_TAIL_CALLED,
-    CC_ATTRIBUTE_OPTNONE,
-    CC_ATTRIBUTE_PRESERVE_MOST,
-    CC_ATTRIBUTE_PRESERVE_ALL,
-    CC_ATTRIBUTE_PRESERVE_NONE,
+    CcAttributeNone,
+    CcAttributeInterrupt,
+    CcAttributeMsStruct,
+    CcAttributeAligned,
+    CcAttributePacked,
+    CcAttributeSection,
+    CcAttributeMode,
+    CcAttributeCleanup,
+    CcAttributeVccCatch,
+    CcAttributeAlias,
+    CcAttributeWeak,
+    CcAttributeUsed,
+    CcAttributeUnused,
+    CcAttributeNoreturn,
+    CcAttributeAlwaysInline,
+    CcAttributeNoinline,
+    CcAttributeGnuInline,
+    CcAttributeTransparentUnion,
+    CcAttributeVisibility,
+    CcAttributeConstructor,
+    CcAttributeDestructor,
+    CcAttributeCountedBy,
+    CcAttributeVectorSize,
+    CcAttributeCold,
+    CcAttributeNonstring,
+    CcAttributeMayAlias,
+    CcAttributeWeakref,
+    CcAttributeNaked,
+    CcAttributeNocf,
+    CcAttributeError,
+    CcAttributeOverloadable,
+    CcAttributeNoinstr,
+    CcAttributeTlsModel,
+    CcAttributeExtVector,
+    CcAttributeDeprecated,
+    CcAttributeWur,
+    CcAttributeNodiscard,
+    CcAttributeIfunc,
+    CcAttributeNonnull,
+    CcAttributeFormat,
+    CcAttributeFormatArg,
+    CcAttributePure,
+    CcAttributeConst,
+    CcAttributeUnavailable,
+    CcAttributeTarget,
+    CcAttributeReturnsTwice,
+    CcAttributeDisableTailCalls,
+    CcAttributeNotTailCalled,
+    CcAttributeOptnone,
+    CcAttributePreserveMost,
+    CcAttributePreserveAll,
+    CcAttributePreserveNone,
     /* from here on only where clang knows them for the target (cc_attribute_is_known): else "unknown attribute" */
-    CC_ATTRIBUTE_GCC_STRUCT,
-    CC_ATTRIBUTE_MS_ABI,
-    CC_ATTRIBUTE_SYSV_ABI,
-    CC_ATTRIBUTE_DLLIMPORT,
-    CC_ATTRIBUTE_DLLEXPORT,
-    CC_ATTRIBUTE_CDECL,
-    CC_ATTRIBUTE_STDCALL,
-    CC_ATTRIBUTE_FASTCALL,
-    CC_ATTRIBUTE_THISCALL,
-    CC_ATTRIBUTE_VECTORCALL,
-    CC_ATTRIBUTE_PASCAL,
-    CC_ATTRIBUTE_REGCALL,
-    CC_ATTRIBUTE_MUSTTAIL,
-    CC_ATTRIBUTE_COUNT
+    CcAttributeGccStruct,
+    CcAttributeMsAbi,
+    CcAttributeSysvAbi,
+    CcAttributeDllimport,
+    CcAttributeDllexport,
+    CcAttributeCdecl,
+    CcAttributeStdcall,
+    CcAttributeFastcall,
+    CcAttributeThiscall,
+    CcAttributeVectorcall,
+    CcAttributePascal,
+    CcAttributeRegcall,
+    CcAttributeMusttail,
+    CcAttributeCount
 };
 
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-static const char *const attribute_names[cc::CC_ATTRIBUTE_COUNT] = {
-    [cc::CC_ATTRIBUTE_INTERRUPT] = "interrupt",
-    [cc::CC_ATTRIBUTE_MS_STRUCT] = "ms_struct",
-    [cc::CC_ATTRIBUTE_ALIGNED] = "aligned",
-    [cc::CC_ATTRIBUTE_PACKED] = "packed",
-    [cc::CC_ATTRIBUTE_SECTION] = "section",
-    [cc::CC_ATTRIBUTE_MODE] = "mode",
-    [cc::CC_ATTRIBUTE_CLEANUP] = "cleanup",
-    [cc::CC_ATTRIBUTE_VCC_CATCH] = "vcc_catch",
-    [cc::CC_ATTRIBUTE_ALIAS] = "alias",
-    [cc::CC_ATTRIBUTE_WEAK] = "weak",
-    [cc::CC_ATTRIBUTE_USED] = "used",
-    [cc::CC_ATTRIBUTE_UNUSED] = "unused",
-    [cc::CC_ATTRIBUTE_NORETURN] = "noreturn",
-    [cc::CC_ATTRIBUTE_ALWAYS_INLINE] = "always_inline",
-    [cc::CC_ATTRIBUTE_NOINLINE] = "noinline",
-    [cc::CC_ATTRIBUTE_GNU_INLINE] = "gnu_inline",
-    [cc::CC_ATTRIBUTE_TRANSPARENT_UNION] = "transparent_union",
-    [cc::CC_ATTRIBUTE_VISIBILITY] = "visibility",
-    [cc::CC_ATTRIBUTE_CONSTRUCTOR] = "constructor",
-    [cc::CC_ATTRIBUTE_DESTRUCTOR] = "destructor",
-    [cc::CC_ATTRIBUTE_COUNTED_BY] = "counted_by",
-    [cc::CC_ATTRIBUTE_VECTOR_SIZE] = "vector_size",
-    [cc::CC_ATTRIBUTE_COLD] = "cold",
-    [cc::CC_ATTRIBUTE_NONSTRING] = "nonstring",
-    [cc::CC_ATTRIBUTE_MAY_ALIAS] = "may_alias",
-    [cc::CC_ATTRIBUTE_WEAKREF] = "weakref",
-    [cc::CC_ATTRIBUTE_NOINSTR] = "no_instrument_function",
-    [cc::CC_ATTRIBUTE_NAKED] = "naked",
-    [cc::CC_ATTRIBUTE_NOCF] = "nocf_check",
-    [cc::CC_ATTRIBUTE_ERROR] = "error",
-    [cc::CC_ATTRIBUTE_OVERLOADABLE] = "overloadable",
-    [cc::CC_ATTRIBUTE_TLS_MODEL] = "tls_model",
-    [cc::CC_ATTRIBUTE_EXT_VECTOR] = "ext_vector_type",
-    [cc::CC_ATTRIBUTE_TARGET] = "target",
-    [cc::CC_ATTRIBUTE_PURE] = "pure",
-    [cc::CC_ATTRIBUTE_CONST] = "const",
-    [cc::CC_ATTRIBUTE_UNAVAILABLE] = "unavailable",
-    [cc::CC_ATTRIBUTE_RETURNS_TWICE] = "returns_twice",
-    [cc::CC_ATTRIBUTE_DISABLE_TAIL_CALLS] = "disable_tail_calls",
-    [cc::CC_ATTRIBUTE_NOT_TAIL_CALLED] = "not_tail_called",
-    [cc::CC_ATTRIBUTE_OPTNONE] = "optnone",
-    [cc::CC_ATTRIBUTE_PRESERVE_MOST] = "preserve_most",
-    [cc::CC_ATTRIBUTE_PRESERVE_ALL] = "preserve_all",
-    [cc::CC_ATTRIBUTE_PRESERVE_NONE] = "preserve_none",
-    [cc::CC_ATTRIBUTE_GCC_STRUCT] = "gcc_struct",
-    [cc::CC_ATTRIBUTE_MS_ABI] = "ms_abi",
-    [cc::CC_ATTRIBUTE_SYSV_ABI] = "sysv_abi",
-    [cc::CC_ATTRIBUTE_DLLIMPORT] = "dllimport",
-    [cc::CC_ATTRIBUTE_DLLEXPORT] = "dllexport",
-    [cc::CC_ATTRIBUTE_CDECL] = "cdecl",
-    [cc::CC_ATTRIBUTE_STDCALL] = "stdcall",
-    [cc::CC_ATTRIBUTE_FASTCALL] = "fastcall",
-    [cc::CC_ATTRIBUTE_THISCALL] = "thiscall",
-    [cc::CC_ATTRIBUTE_VECTORCALL] = "vectorcall",
-    [cc::CC_ATTRIBUTE_PASCAL] = "pascal",
-    [cc::CC_ATTRIBUTE_REGCALL] = "regcall",
-    [cc::CC_ATTRIBUTE_MUSTTAIL] = "musttail",
-    [cc::CC_ATTRIBUTE_DEPRECATED] = "deprecated",
-    [cc::CC_ATTRIBUTE_WUR] = "warn_unused_result",
-    [cc::CC_ATTRIBUTE_NODISCARD] = "nodiscard",
-    [cc::CC_ATTRIBUTE_IFUNC] = "ifunc",
-    [cc::CC_ATTRIBUTE_NONNULL] = "nonnull",
-    [cc::CC_ATTRIBUTE_FORMAT] = "format",
-    [cc::CC_ATTRIBUTE_FORMAT_ARG] = "format_arg",
+static const char *const attribute_names[cc::CcAttributeCount] = {
+    [cc::CcAttributeInterrupt] = "interrupt",
+    [cc::CcAttributeMsStruct] = "ms_struct",
+    [cc::CcAttributeAligned] = "aligned",
+    [cc::CcAttributePacked] = "packed",
+    [cc::CcAttributeSection] = "section",
+    [cc::CcAttributeMode] = "mode",
+    [cc::CcAttributeCleanup] = "cleanup",
+    [cc::CcAttributeVccCatch] = "vcc_catch",
+    [cc::CcAttributeAlias] = "alias",
+    [cc::CcAttributeWeak] = "weak",
+    [cc::CcAttributeUsed] = "used",
+    [cc::CcAttributeUnused] = "unused",
+    [cc::CcAttributeNoreturn] = "noreturn",
+    [cc::CcAttributeAlwaysInline] = "always_inline",
+    [cc::CcAttributeNoinline] = "noinline",
+    [cc::CcAttributeGnuInline] = "gnu_inline",
+    [cc::CcAttributeTransparentUnion] = "transparent_union",
+    [cc::CcAttributeVisibility] = "visibility",
+    [cc::CcAttributeConstructor] = "constructor",
+    [cc::CcAttributeDestructor] = "destructor",
+    [cc::CcAttributeCountedBy] = "counted_by",
+    [cc::CcAttributeVectorSize] = "vector_size",
+    [cc::CcAttributeCold] = "cold",
+    [cc::CcAttributeNonstring] = "nonstring",
+    [cc::CcAttributeMayAlias] = "may_alias",
+    [cc::CcAttributeWeakref] = "weakref",
+    [cc::CcAttributeNoinstr] = "no_instrument_function",
+    [cc::CcAttributeNaked] = "naked",
+    [cc::CcAttributeNocf] = "nocf_check",
+    [cc::CcAttributeError] = "error",
+    [cc::CcAttributeOverloadable] = "overloadable",
+    [cc::CcAttributeTlsModel] = "tls_model",
+    [cc::CcAttributeExtVector] = "ext_vector_type",
+    [cc::CcAttributeTarget] = "target",
+    [cc::CcAttributePure] = "pure",
+    [cc::CcAttributeConst] = "const",
+    [cc::CcAttributeUnavailable] = "unavailable",
+    [cc::CcAttributeReturnsTwice] = "returns_twice",
+    [cc::CcAttributeDisableTailCalls] = "disable_tail_calls",
+    [cc::CcAttributeNotTailCalled] = "not_tail_called",
+    [cc::CcAttributeOptnone] = "optnone",
+    [cc::CcAttributePreserveMost] = "preserve_most",
+    [cc::CcAttributePreserveAll] = "preserve_all",
+    [cc::CcAttributePreserveNone] = "preserve_none",
+    [cc::CcAttributeGccStruct] = "gcc_struct",
+    [cc::CcAttributeMsAbi] = "ms_abi",
+    [cc::CcAttributeSysvAbi] = "sysv_abi",
+    [cc::CcAttributeDllimport] = "dllimport",
+    [cc::CcAttributeDllexport] = "dllexport",
+    [cc::CcAttributeCdecl] = "cdecl",
+    [cc::CcAttributeStdcall] = "stdcall",
+    [cc::CcAttributeFastcall] = "fastcall",
+    [cc::CcAttributeThiscall] = "thiscall",
+    [cc::CcAttributeVectorcall] = "vectorcall",
+    [cc::CcAttributePascal] = "pascal",
+    [cc::CcAttributeRegcall] = "regcall",
+    [cc::CcAttributeMusttail] = "musttail",
+    [cc::CcAttributeDeprecated] = "deprecated",
+    [cc::CcAttributeWur] = "warn_unused_result",
+    [cc::CcAttributeNodiscard] = "nodiscard",
+    [cc::CcAttributeIfunc] = "ifunc",
+    [cc::CcAttributeNonnull] = "nonnull",
+    [cc::CcAttributeFormat] = "format",
+    [cc::CcAttributeFormatArg] = "format_arg",
 };
 
 static std::array<uint32_t *, CC_DIRECTORY_COUNT> attribute_directory;
@@ -154,7 +154,7 @@ CC_PRIVATE void attribute_table_init()
 
     if (__atomic_load_n(&done, __ATOMIC_ACQUIRE))
         return;
-    for (int i = 1; i < cc::CC_ATTRIBUTE_COUNT; i++) {
+    for (int i = 1; i < cc::CcAttributeCount; i++) {
         char b[2][64];
         size_t l = strlen(cc::attribute_names[static_cast<size_t>(i)]);
 
@@ -204,14 +204,13 @@ CC_PRIVATE uint32_t token_skip_balanced(cc::Context *c)
         int k = cc::tok(c)->kind;
 
         last = cc::tok(c)->loc;
-        if (k == lex::LEX_TOKEN_LEFT_PAREN || k == lex::LEX_TOKEN_LEFT_SQUARE ||
-            k == lex::LEX_TOKEN_LEFT_BRACE)
+        if (k == lex::LexTokenLeftParen || k == lex::LexTokenLeftSquare ||
+            k == lex::LexTokenLeftBrace)
             depth++;
-        else if (k == lex::LEX_TOKEN_RIGHT_PAREN ||
-                 k == lex::LEX_TOKEN_RIGHT_SQUARE ||
-                 k == lex::LEX_TOKEN_RIGHT_BRACE)
+        else if (k == lex::LexTokenRightParen ||
+                 k == lex::LexTokenRightSquare || k == lex::LexTokenRightBrace)
             depth--;
-        else if (cc::token_is(c, lex::LEX_TOKEN_EOF))
+        else if (cc::token_is(c, lex::LexTokenEof))
             cc::report_fatal(c, cc::tok(c)->loc,
                              "unexpected end of file in attribute");
         cc::next(c);
@@ -235,12 +234,12 @@ CC_PRIVATE uint32_t attribute_string_parse(cc::Context *c, uint32_t attr)
                 c, cc::tok(c)->loc,
                 "expected string literal as argument of '%.*s' attribute", l,
                 s);
-            for (int d = 0; !cc::token_is(c, lex::LEX_TOKEN_EOF) &&
-                            !cc::token_is(c, lex::LEX_TOKEN_SEMICOLON) &&
-                            (d || !cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN));
+            for (int d = 0; !cc::token_is(c, lex::LexTokenEof) &&
+                            !cc::token_is(c, lex::LexTokenSemicolon) &&
+                            (d || !cc::token_is(c, lex::LexTokenRightParen));
                  cc::next(c))
-                d += cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN) -
-                     cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN);
+                d += cc::token_is(c, lex::LexTokenLeftParen) -
+                     cc::token_is(c, lex::LexTokenRightParen);
         } else {
             cc::report_error(c, cc::tok(c)->loc, "expected string literal");
         }
@@ -263,28 +262,28 @@ CC_PRIVATE int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn)
     memcpy(b.data(), s, static_cast<size_t>(l));
     (void)c;
     if (!strcmp(b.data(), "SF"))
-        return cc::AST_TYPE_FLOAT;
+        return cc::AstTypeFloat;
     if (!strcmp(b.data(), "DF"))
-        return cc::AST_TYPE_DOUBLE;
+        return cc::AstTypeDouble;
     if (!strcmp(b.data(), "QI")) {
         if (sgn) {
-            return cc::AST_TYPE_SIGNED_CHAR;
+            return cc::AstTypeSignedChar;
         } else {
-            return cc::AST_TYPE_UNSIGNED_CHAR;
+            return cc::AstTypeUnsignedChar;
         }
     }
     if (!strcmp(b.data(), "HI")) {
         if (sgn) {
-            return cc::AST_TYPE_SHORT;
+            return cc::AstTypeShort;
         } else {
-            return cc::AST_TYPE_UNSIGNED_SHORT;
+            return cc::AstTypeUnsignedShort;
         }
     }
     if (!strcmp(b.data(), "SI")) {
         if (sgn) {
-            return cc::AST_TYPE_INT;
+            return cc::AstTypeInt;
         } else {
-            return cc::AST_TYPE_UNSIGNED_INT;
+            return cc::AstTypeUnsignedInt;
         }
     }
     if (!strcmp(b.data(), "DI"))
@@ -293,9 +292,9 @@ CC_PRIVATE int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn)
         return CC_INTPTR(c, !sgn); /* the pointer's width */
     if (!strcmp(b.data(), "TI")) {
         if (sgn) {
-            return cc::AST_TYPE_INT128;
+            return cc::AstTypeInt128;
         } else {
-            return cc::AST_TYPE_UINT128;
+            return cc::AstTypeUint128;
         }
     }
     return 0;
@@ -346,8 +345,7 @@ static const auto attribute_scopes =
 static bool attribute_is_known(cc::Context *c, int scope, const char *s,
                                size_t n)
 {
-    int bit =
-        1 << (c->o->target == pp::PP_WASM32 ? pp::PP_WASM64 : c->o->target);
+    int bit = 1 << (c->o->target == pp::PpWasm32 ? pp::PpWasm64 : c->o->target);
     size_t lo = 0, hi = scope < 0 ? sizeof(cc_attribute_gnu_names) /
                                         sizeof(cc_attribute_gnu_names[0])
                                   : sizeof(cc_attribute_c_names) /
@@ -470,15 +468,15 @@ static const char *attribute_name_correction(cc::Context *c, int scope,
 
 /* GNU __attribute__((...)) and C23 [[...]] (gnu::name is the GNU attribute) */
 __attribute__((noinline)) CC_PRIVATE void
-attribute_list_parse_slow(cc::Context *c, attrs *a)
+attribute_list_parse_slow(cc::Context *c, Attrs *a)
 {
     for (;;) {
         bool std = cc::token_at_standard_attribute(c);
         int close;
         if (std) {
-            close = lex::LEX_TOKEN_RIGHT_SQUARE;
+            close = lex::LexTokenRightSquare;
         } else {
-            close = lex::LEX_TOKEN_RIGHT_PAREN;
+            close = lex::LexTokenRightParen;
         }
         const char *cs;
         if (std) {
@@ -491,64 +489,60 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
             !cc::token_is_keyword(c, cc::KW___attribute))
             break;
         bool srcbr =
-            std &&
-            !(cc::tok(c)->flags &
-              pp::PP_TOKEN_FLAG_FROM_MACRO); /* [[ written in the source */
+            std && !(cc::tok(c)->flags &
+                     pp::PpTokenFlagFromMacro); /* [[ written in the source */
 
         cc::next(c);
         if (std) {
             cc::next(c);
         } else {
-            cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
-            cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+            cc::token_expect(c, lex::LexTokenLeftParen, "'('");
+            cc::token_expect(c, lex::LexTokenLeftParen, "'('");
         }
         while (!cc::token_is(c, close)) {
-            pp::ptok *t = cc::tok(c);
+            pp::Ptok *t = cc::tok(c);
             int an,
                 scope =
                     std ? 0
                         : -1; /* cc_attribute_scopes index; -1: GNU syntax */
             uint32_t loc = t->loc, sloc = t->loc, sid = 0, aid;
 
-            if (cc::token_accept(c, lex::LEX_TOKEN_COMMA))
+            if (cc::token_accept(c, lex::LexTokenComma))
                 continue;
-            if (std && t->kind == lex::LEX_TOKEN_NUMBER && t->len == 1 &&
-                t->s[0] == '1' && (t->flags & pp::PP_TOKEN_FLAG_FROM_MACRO) &&
-                cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_COLON_COLON &&
+            if (std && t->kind == lex::LexTokenNumber && t->len == 1 &&
+                t->s[0] == '1' && (t->flags & pp::PpTokenFlagFromMacro) &&
+                cc::token_peek(c, 1)->kind == lex::LexTokenColonColon &&
                 srcbr && pp::location_spells(c->p, loc, "__clang__", 9)) {
                 /* [[__clang__::x]] as written (not through a macro): clang warns and takes it as clang:: */
-                pp::diag_span r = {.b = loc,
-                                   .e = pp::token_end_find(c->p, loc)};
-                pp::diag_fixit fx = {
+                pp::DiagSpan r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
+                pp::DiagFixit fx = {
                     .b = loc,
                     .e = pp::token_end_find(c->p, loc),
                     .s = "_Clang",
                     .app = DIAG_APPLICABILITY_NAME}; /* (__clang__ itself) */
 
-                pp::diag_info d = {.what = "warning",
-                                   .loc = loc,
-                                   .r = &r,
-                                   .nr = 1,
-                                   .fx = &fx,
-                                   .nfx = 1,
-                                   .ms = "1",
-                                   .mlen =
-                                       1}; /* the note at the macro's body */
+                pp::DiagInfo d = {.what = "warning",
+                                  .loc = loc,
+                                  .r = &r,
+                                  .nr = 1,
+                                  .fx = &fx,
+                                  .nfx = 1,
+                                  .ms = "1",
+                                  .mlen = 1}; /* the note at the macro's body */
 
                 pp::diag_warning_report(
                     c->p, "ignored-attributes", true, nullptr, &d,
                     "'__clang__' is a predefined macro name, not an attribute "
                     "scope specifier; did you mean '_Clang' instead?");
-                t->kind = lex::LEX_TOKEN_IDENTIFIER,
+                t->kind = lex::LexTokenIdentifier,
                 t->id = common::intern_cstr("_Clang");
             }
-            if (t->kind != lex::LEX_TOKEN_IDENTIFIER &&
+            if (t->kind != lex::LexTokenIdentifier &&
                 !(std && cc::token_keyword(t)))
                 cc::token_expect(c, close, cs); /* clang: expected ']' or ')' */
-            if (std &&
-                cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_COLON_COLON) {
+            if (std && cc::token_peek(c, 1)->kind == lex::LexTokenColonColon) {
                 /* vendor::name: gnu and clang name GNU attributes, others are ignored */
-                const common::vident *ns = &common::intern_ents[t->id];
+                const common::Vident *ns = &common::intern_ents[t->id];
                 bool cl = (ns->len == 5 && !memcmp(ns->s, "clang", 5)) ||
                           (ns->len == 6 && !memcmp(ns->s, "_Clang", 6));
                 bool gnu = (ns->len == 3 && !memcmp(ns->s, "gnu", 3)) ||
@@ -567,20 +561,19 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                 cc::next(c);
                 t = cc::tok(c);
                 loc = t->loc;
-                if (t->kind != lex::LEX_TOKEN_IDENTIFIER &&
-                    !cc::token_keyword(t))
+                if (t->kind != lex::LexTokenIdentifier && !cc::token_keyword(t))
                     cc::report_fatal(c, loc, "expected attribute name");
                 if (!gnu) { /* other vendors: ignored, with clang's warning */
                     uint32_t end = t->loc;
-                    const common::vident *sn = &common::intern_ents[sid],
+                    const common::Vident *sn = &common::intern_ents[sid],
                                          *nm = &common::intern_ents[t->id];
 
                     cc::next(c);
-                    if (cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN))
+                    if (cc::token_is(c, lex::LexTokenLeftParen))
                         end = cc::token_skip_balanced(c);
                     {
-                        pp::diag_span r = {.b = sloc,
-                                           .e = pp::token_end_find(c->p, end)};
+                        pp::DiagSpan r = {.b = sloc,
+                                          .e = pp::token_end_find(c->p, end)};
 
                         cc::report_warning(
                             c, "unknown-attributes", true, nullptr, sloc, &r, 1,
@@ -595,23 +588,23 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
             aid = t->id; /* t is gone after next() */
             an = cc::attribute_lookup(aid);
             if (!an && cc::token_keyword(t) == cc::KW_const)
-                an = cc::CC_ATTRIBUTE_NONE;
+                an = cc::CcAttributeNone;
             const uint32_t tid =
                 t->id; /* t is the queue head: stale after next() */
 
-            if (an >= cc::CC_ATTRIBUTE_GCC_STRUCT &&
+            if (an >= cc::CcAttributeGccStruct &&
                 !cc::attribute_is_known(c, scope, common::intern_ents[tid].s,
                                         common::intern_ents[tid].len))
                 an = cc::
-                    CC_ATTRIBUTE_NONE; /* (dllimport on Linux, ms_abi on arm64: clang's unknown attribute) */
+                    CcAttributeNone; /* (dllimport on Linux, ms_abi on arm64: clang's unknown attribute) */
             cc::next(c);
             switch (an) {
-            case cc::CC_ATTRIBUTE_ALIGNED:
-                if (cc::token_accept(c, lex::LEX_TOKEN_LEFT_PAREN)) {
-                    i128 v;
+            case cc::CcAttributeAligned:
+                if (cc::token_accept(c, lex::LexTokenLeftParen)) {
+                    I128 v;
 
                     cc::constant_expression_parse(c, &v, nullptr);
-                    cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                    cc::token_expect(c, lex::LexTokenRightParen, "')'");
                     if (v <= 0 || (v & (v - 1)))
                         cc::report_error(
                             c, loc, "requested alignment is not a power of 2");
@@ -621,27 +614,27 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                     a->aligned = 16;
                 }
                 continue;
-            case cc::CC_ATTRIBUTE_TARGET: {
-                cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+            case cc::CcAttributeTarget: {
+                cc::token_expect(c, lex::LexTokenLeftParen, "'('");
                 uint32_t ts = cc::attribute_string_parse(c, aid);
-                cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 cc::x86_target_attribute_parse(c, a, ts, loc);
                 continue;
             }
-            case cc::CC_ATTRIBUTE_IFUNC:
+            case cc::CcAttributeIfunc:
                 a->ifunc = 1;
-                an = cc::CC_ATTRIBUTE_ALIAS;
+                an = cc::CcAttributeAlias;
                 __attribute__((fallthrough));
-            case cc::CC_ATTRIBUTE_SECTION:
-            case cc::CC_ATTRIBUTE_ALIAS:
-            case cc::CC_ATTRIBUTE_VISIBILITY:
-                cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+            case cc::CcAttributeSection:
+            case cc::CcAttributeAlias:
+            case cc::CcAttributeVisibility:
+                cc::token_expect(c, lex::LexTokenLeftParen, "'('");
                 {
                     uint32_t sloc2 = cc::tok(c)->loc;
                     uint32_t s = cc::attribute_string_parse(c, aid);
 
-                    if (an == cc::CC_ATTRIBUTE_SECTION &&
-                        c->o->target == pp::PP_DARWIN && s &&
+                    if (an == cc::CcAttributeSection &&
+                        c->o->target == pp::PpDarwin && s &&
                         !strchr(c->strs[s - 1].s, ','))
                         cc::report_error(
                             c, sloc2,
@@ -649,33 +642,33 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                             "this target: "
                             "mach-o section specifier requires a segment and "
                             "section separated by a comma");
-                    if (an == cc::CC_ATTRIBUTE_SECTION)
+                    if (an == cc::CcAttributeSection)
                         a->section = s;
-                    else if (an == cc::CC_ATTRIBUTE_ALIAS)
+                    else if (an == cc::CcAttributeAlias)
                         a->alias = s;
                     else
                         a->visibility = s;
                 }
-                cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 continue;
-            case cc::CC_ATTRIBUTE_TLS_MODEL: {
-                if (!cc::token_accept(c, lex::LEX_TOKEN_LEFT_PAREN)) {
+            case cc::CcAttributeTlsModel: {
+                if (!cc::token_accept(c, lex::LexTokenLeftParen)) {
                     cc::report_error(
                         c, loc, "'tls_model' attribute takes one argument");
                     continue;
                 }
                 uint32_t argloc = cc::tok(c)->loc, si = 0;
-                bool empty = cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN);
+                bool empty = cc::token_is(c, lex::LexTokenRightParen);
 
                 if (!empty)
                     si = cc::attribute_string_parse(c, aid);
-                if (empty || cc::token_is(c, lex::LEX_TOKEN_COMMA)) {
+                if (empty || cc::token_is(c, lex::LexTokenComma)) {
                     cc::report_error(
                         c, loc, "'tls_model' attribute takes one argument");
-                    while (!cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN) &&
-                           !cc::token_is(c, lex::LEX_TOKEN_EOF) &&
-                           !cc::token_is(c, lex::LEX_TOKEN_SEMICOLON)) {
-                        if (cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN))
+                    while (!cc::token_is(c, lex::LexTokenRightParen) &&
+                           !cc::token_is(c, lex::LexTokenEof) &&
+                           !cc::token_is(c, lex::LexTokenSemicolon)) {
+                        if (cc::token_is(c, lex::LexTokenLeftParen))
                             cc::token_skip_balanced(c);
                         else
                             cc::next(c);
@@ -693,35 +686,35 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                     else
                         a->tlsmodel = model, a->tlsloc = loc;
                 }
-                cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 continue;
             }
-            case cc::CC_ATTRIBUTE_MODE:
-                cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
-                if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER))
+            case cc::CcAttributeMode:
+                cc::token_expect(c, lex::LexTokenLeftParen, "'('");
+                if (cc::token_is(c, lex::LexTokenIdentifier))
                     a->mode = cc::tok(c)->id;
                 cc::next(c);
-                cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 continue;
-            case cc::CC_ATTRIBUTE_CLEANUP:
-                cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
-                if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER)) {
+            case cc::CcAttributeCleanup:
+                cc::token_expect(c, lex::LexTokenLeftParen, "'('");
+                if (cc::token_is(c, lex::LexTokenIdentifier)) {
                     uint32_t s = cc::symbol_lookup(c, cc::tok(c)->id);
 
-                    if (!s || c->syms[s].kind != cc::AST_SYMBOL_FUNCTION)
+                    if (!s || c->syms[s].kind != cc::AstSymbolFunction)
                         cc::report_error(
                             c, cc::tok(c)->loc,
                             "'cleanup' argument is not a function");
                     a->cleanup = s;
                     cc::ast_builder_exceptions_ready(c, false);
                     if (s)
-                        c->syms[s].flags |= cc::AST_SYMBOL_FLAG_REFERENCED |
-                                            cc::AST_SYMBOL_FLAG_USED;
+                        c->syms[s].flags |=
+                            cc::AstSymbolFlagReferenced | cc::AstSymbolFlagUsed;
                 }
                 cc::next(c);
-                cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 continue;
-            case cc::CC_ATTRIBUTE_VCC_CATCH: {
+            case cc::CcAttributeVccCatch: {
                 /* vcc_catch(exception, type, &&label, ...): a try block's catch scope (doc/PLAN-vir-eh.md E3), the
                    test hook for ast_builder_try: the scope of the variable this is on; an unwinding exception
                    whose type matches `type` (a _ZTI symbol, 0: any) continues at the label with the exception
@@ -729,41 +722,41 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                 std::array<uint32_t, 1 + 2 * 16> items;
                 uint32_t n = 0;
 
-                cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+                cc::token_expect(c, lex::LexTokenLeftParen, "'('");
                 items[n++] = cc::symbol_lookup(c, cc::tok(c)->id);
                 cc::next(c);
-                while (cc::token_accept(c, lex::LEX_TOKEN_COMMA) &&
+                while (cc::token_accept(c, lex::LexTokenComma) &&
                        n + 2 <= 1 + 2 * 16) {
                     uint32_t ty = 0;
 
-                    if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER))
+                    if (cc::token_is(c, lex::LexTokenIdentifier))
                         ty = cc::symbol_lookup(c, cc::tok(c)->id);
                     cc::next(c);
-                    cc::token_expect(c, lex::LEX_TOKEN_COMMA, "','");
-                    cc::token_expect(c, lex::LEX_TOKEN_AMPERSAND_AMPERSAND,
+                    cc::token_expect(c, lex::LexTokenComma, "','");
+                    cc::token_expect(c, lex::LexTokenAmpersandAmpersand,
                                      "'&&'");
                     items[n++] = ty;
                     items[n++] =
                         cc::label_reference(c, cc::tok(c)->id, cc::tok(c)->loc);
                     cc::next(c);
                 }
-                cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 a->catch_list = cc::ast_builder_list(c, items.data(), n);
                 a->catch_count = (n - 1) / 2;
                 a->cleanup = items[0];
                 c->syms[items[0]].flags |= cc::
-                    AST_SYMBOL_FLAG_ADDRESS_TAKEN; /* (the landing pad stores it) */
+                    AstSymbolFlagAddressTaken; /* (the landing pad stores it) */
                 cc::ast_builder_exceptions_ready(c, true);
                 continue;
             }
-            case cc::CC_ATTRIBUTE_COUNTED_BY:
-                cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
-                if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER))
+            case cc::CcAttributeCountedBy:
+                cc::token_expect(c, lex::LexTokenLeftParen, "'('");
+                if (cc::token_is(c, lex::LexTokenIdentifier))
                     a->counted_by = cc::tok(c)->id;
                 cc::next(c);
-                cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 continue;
-            case cc::CC_ATTRIBUTE_MUSTTAIL:
+            case cc::CcAttributeMusttail:
                 if (scope == 1) { /* gnu::musttail: unknown to clang */
                     cc::report_warning(c, "unknown-attributes", true, nullptr,
                                        loc, nullptr, 0, nullptr, 0,
@@ -771,29 +764,28 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                                        "ignored");
                     break;
                 }
-                if (cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) {
+                if (cc::token_is(c, lex::LexTokenLeftParen)) {
                     cc::report_error(c, loc,
                                      "'musttail' attribute takes no arguments");
                     cc::token_skip_balanced(c);
                 }
                 a->musttail = loc;
                 continue;
-            case cc::CC_ATTRIBUTE_PURE:
-            case cc::
-                CC_ATTRIBUTE_CONST: /* (-Wunused-value: a discarded call) */
+            case cc::CcAttributePure:
+            case cc::CcAttributeConst: /* (-Wunused-value: a discarded call) */
             {
-                if (an == cc::CC_ATTRIBUTE_PURE) {
+                if (an == cc::CcAttributePure) {
                     a->pure = 1;
                 } else {
                     a->pure = 2;
                 }
             } break;
-            case cc::CC_ATTRIBUTE_VECTOR_SIZE: {
-                i128 v;
+            case cc::CcAttributeVectorSize: {
+                I128 v;
 
-                cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+                cc::token_expect(c, lex::LexTokenLeftParen, "'('");
                 cc::constant_expression_parse(c, &v, nullptr);
-                cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 if (v <= 0 || (v & (v - 1)) || v > 1024)
                     cc::report_error(c, loc, "invalid vector size");
                 else
@@ -801,52 +793,52 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                 continue;
             }
             case cc::
-                CC_ATTRIBUTE_DEPRECATED: /* deprecated or deprecated("msg"[, "replacement"]) */
+                CcAttributeDeprecated: /* deprecated or deprecated("msg"[, "replacement"]) */
             case cc::
-                CC_ATTRIBUTE_UNAVAILABLE: /* unavailable or unavailable("msg") */
+                CcAttributeUnavailable: /* unavailable or unavailable("msg") */
                 a->depr = loc, a->deprmsg = 0,
-                a->unavail = an == cc::CC_ATTRIBUTE_UNAVAILABLE;
-                if (cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN) &&
+                a->unavail = an == cc::CcAttributeUnavailable;
+                if (cc::token_is(c, lex::LexTokenLeftParen) &&
                     cc::token_kind_is_string(cc::token_peek(c, 1)->kind)) {
                     cc::next(c);
                     a->deprmsg = cc::attribute_string_parse(c, aid);
-                    if (cc::token_accept(c, lex::LEX_TOKEN_COMMA) &&
+                    if (cc::token_accept(c, lex::LexTokenComma) &&
                         cc::token_kind_is_string(cc::tok(c)->kind))
                         cc::attribute_string_parse(
                             c, aid); /* (the replacement, for a fix-it) */
-                    cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                    cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 }
                 break;
-            case cc::CC_ATTRIBUTE_WUR:
+            case cc::CcAttributeWur:
                 a->wur = 1;
                 break;
-            case cc::CC_ATTRIBUTE_NONNULL: /* nonnull or nonnull(i, ...) */
-                if (!cc::token_accept(c, lex::LEX_TOKEN_LEFT_PAREN)) {
+            case cc::CcAttributeNonnull: /* nonnull or nonnull(i, ...) */
+                if (!cc::token_accept(c, lex::LexTokenLeftParen)) {
                     a->nonnull |= 1;
                     continue;
                 }
-                if (cc::token_accept(c, lex::LEX_TOKEN_RIGHT_PAREN)) {
+                if (cc::token_accept(c, lex::LexTokenRightParen)) {
                     a->nonnull |= 1;
                     continue;
                 }
                 for (;;) {
-                    i128 v;
+                    I128 v;
 
                     cc::constant_expression_parse(c, &v, nullptr);
                     if (v >= 1 && v <= 31)
                         a->nonnull |= 1u << v;
-                    if (!cc::token_accept(c, lex::LEX_TOKEN_COMMA))
+                    if (!cc::token_accept(c, lex::LexTokenComma))
                         break;
                 }
-                cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 continue;
             case cc::
-                CC_ATTRIBUTE_FORMAT_ARG: { /* format_arg(i): the call returns its i-th argument's format */
-                i128 v = 0;
+                CcAttributeFormatArg: { /* format_arg(i): the call returns its i-th argument's format */
+                I128 v = 0;
 
-                cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+                cc::token_expect(c, lex::LexTokenLeftParen, "'('");
                 cc::constant_expression_parse(c, &v, nullptr);
-                cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 if (v >= 1 && v <= 255) {
                     a->fmtarg = static_cast<uint8_t>(v);
                 } else {
@@ -855,12 +847,12 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                 continue;
             }
             case cc::
-                CC_ATTRIBUTE_FORMAT: { /* format(archetype, fmt, first): printf checked by -Wformat */
+                CcAttributeFormat: { /* format(archetype, fmt, first): printf checked by -Wformat */
                 uint32_t arch = 0;
-                i128 fi = 0, fa = 0;
+                I128 fi = 0, fa = 0;
 
-                cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
-                if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER)) {
+                cc::token_expect(c, lex::LexTokenLeftParen, "'('");
+                if (cc::token_is(c, lex::LexTokenIdentifier)) {
                     auto l = static_cast<size_t>(
                         cc::identifier_length(cc::tok(c)->id));
                     const char *n = cc::identifier_string(cc::tok(c)->id);
@@ -872,12 +864,12 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                         arch = 1;
                     cc::next(c);
                 }
-                if (cc::token_accept(c, lex::LEX_TOKEN_COMMA)) {
+                if (cc::token_accept(c, lex::LexTokenComma)) {
                     cc::constant_expression_parse(c, &fi, nullptr);
-                    if (cc::token_accept(c, lex::LEX_TOKEN_COMMA))
+                    if (cc::token_accept(c, lex::LexTokenComma))
                         cc::constant_expression_parse(c, &fa, nullptr);
                 }
-                cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 if (arch && fi >= 1 && fi <= 255 && fa >= 0 && fa <= 255) {
                     a->fmt = arch << 16 | static_cast<uint32_t>(fi) << 8 |
                              static_cast<uint32_t>(fa);
@@ -886,65 +878,65 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                 }
                 continue;
             }
-            case cc::CC_ATTRIBUTE_NODISCARD:
+            case cc::CcAttributeNodiscard:
                 a->wur = 2;
                 break;
             case cc::
-                CC_ATTRIBUTE_EXT_VECTOR: { /* ext_vector_type(AST_NODE): AST_NODE elements (typedefs only) */
-                i128 v;
+                CcAttributeExtVector: { /* ext_vector_type(AST_NODE): AST_NODE elements (typedefs only) */
+                I128 v;
 
-                cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+                cc::token_expect(c, lex::LexTokenLeftParen, "'('");
                 cc::constant_expression_parse(c, &v, nullptr);
-                cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 if (v <= 0 || v > 4096)
                     cc::report_error(c, loc, "invalid vector size");
                 else
                     a->extvec = static_cast<uint32_t>(v);
                 continue;
             }
-            case cc::CC_ATTRIBUTE_MS_STRUCT:
-            case cc::CC_ATTRIBUTE_GCC_STRUCT:
-                if (an == cc::CC_ATTRIBUTE_MS_STRUCT ? a->gcc_struct
-                                                     : a->ms_struct) {
+            case cc::CcAttributeMsStruct:
+            case cc::CcAttributeGccStruct:
+                if (an == cc::CcAttributeMsStruct ? a->gcc_struct
+                                                  : a->ms_struct) {
                     cc::report_error(
                         c, loc, "'%s' and '%s' attributes are not compatible",
-                        an == cc::CC_ATTRIBUTE_MS_STRUCT ? "ms_struct"
-                                                         : "gcc_struct",
-                        an == cc::CC_ATTRIBUTE_MS_STRUCT ? "gcc_struct"
-                                                         : "ms_struct");
+                        an == cc::CcAttributeMsStruct ? "ms_struct"
+                                                      : "gcc_struct",
+                        an == cc::CcAttributeMsStruct ? "gcc_struct"
+                                                      : "ms_struct");
                     cc::report_note(c,
-                                    an == cc::CC_ATTRIBUTE_MS_STRUCT
+                                    an == cc::CcAttributeMsStruct
                                         ? a->gcc_struct
                                         : a->ms_struct,
                                     "conflicting attribute is here");
-                } else if (an == cc::CC_ATTRIBUTE_MS_STRUCT) {
+                } else if (an == cc::CcAttributeMsStruct) {
                     a->ms_struct = loc;
                 } else {
                     a->gcc_struct = loc;
                 }
                 break;
-            case cc::CC_ATTRIBUTE_MS_ABI:
-            case cc::CC_ATTRIBUTE_SYSV_ABI:
-                a->fnabi = an == cc::CC_ATTRIBUTE_MS_ABI ? cc::CC_FNABI_MS
-                                                         : cc::CC_FNABI_SYSV,
+            case cc::CcAttributeMsAbi:
+            case cc::CcAttributeSysvAbi:
+                a->fnabi = an == cc::CcAttributeMsAbi ? cc::CcFnabiMs
+                                                      : cc::CcFnabiSysv,
                 a->fnabi_loc = loc;
                 break;
-            case cc::CC_ATTRIBUTE_DLLIMPORT:
-                if (a->dll != cc::CC_DLLEXPORT)
-                    a->dll = cc::CC_DLLIMPORT;
+            case cc::CcAttributeDllimport:
+                if (a->dll != cc::CcDllexport)
+                    a->dll = cc::CcDllimport;
                 break; /* (dllexport wins, as clang) */
-            case cc::CC_ATTRIBUTE_DLLEXPORT:
-                a->dll = cc::CC_DLLEXPORT;
+            case cc::CcAttributeDllexport:
+                a->dll = cc::CcDllexport;
                 break;
-            case cc::CC_ATTRIBUTE_STDCALL:
-            case cc::CC_ATTRIBUTE_FASTCALL:
-            case cc::CC_ATTRIBUTE_THISCALL:
-            case cc::CC_ATTRIBUTE_PASCAL:
+            case cc::CcAttributeStdcall:
+            case cc::CcAttributeFastcall:
+            case cc::CcAttributeThiscall:
+            case cc::CcAttributePascal:
                 /* x86-64: 32-bit conventions; Windows ignores all but pascal silently (clang) */
-                if (an == cc::CC_ATTRIBUTE_PASCAL || !CC_WIN64(c)) {
-                    const common::vident *nm = &common::intern_ents[tid];
-                    pp::diag_span r = {.b = loc,
-                                       .e = pp::token_end_find(c->p, loc)};
+                if (an == cc::CcAttributePascal || !CC_WIN64(c)) {
+                    const common::Vident *nm = &common::intern_ents[tid];
+                    pp::DiagSpan r = {.b = loc,
+                                      .e = pp::token_end_find(c->p, loc)};
 
                     cc::report_warning(c, "ignored-attributes", true, nullptr,
                                        loc, &r, 1, nullptr, 0,
@@ -953,115 +945,115 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                                        static_cast<int>(nm->len), nm->s);
                 }
                 break;
-            case cc::CC_ATTRIBUTE_CDECL:
-            case cc::CC_ATTRIBUTE_VECTORCALL:
-            case cc::CC_ATTRIBUTE_REGCALL:
+            case cc::CcAttributeCdecl:
+            case cc::CcAttributeVectorcall:
+            case cc::CcAttributeRegcall:
                 break; /* x86-64: the target's own convention */
-            case cc::CC_ATTRIBUTE_PACKED:
+            case cc::CcAttributePacked:
                 a->packed = 1;
                 break;
-            case cc::CC_ATTRIBUTE_WEAK:
+            case cc::CcAttributeWeak:
                 a->weak = 1;
                 break;
-            case cc::CC_ATTRIBUTE_USED:
+            case cc::CcAttributeUsed:
                 a->used = 1;
                 break;
-            case cc::CC_ATTRIBUTE_UNUSED:
+            case cc::CcAttributeUnused:
                 a->unused = 1;
                 break;
-            case cc::CC_ATTRIBUTE_NORETURN:
+            case cc::CcAttributeNoreturn:
                 a->noreturn = 1;
                 break;
-            case cc::CC_ATTRIBUTE_ALWAYS_INLINE:
+            case cc::CcAttributeAlwaysInline:
                 a->always_inline = 1;
                 break;
-            case cc::CC_ATTRIBUTE_INTERRUPT:
+            case cc::CcAttributeInterrupt:
                 a->interrupt = 1;
                 a->noinline = 1;
                 break;
-            case cc::CC_ATTRIBUTE_NOINLINE:
+            case cc::CcAttributeNoinline:
                 a->noinline = 1;
                 break;
-            case cc::CC_ATTRIBUTE_PRESERVE_MOST:
-            case cc::CC_ATTRIBUTE_PRESERVE_ALL:
-                if (CC_WIN64(c) || c->o->target == pp::PP_WASM64) {
+            case cc::CcAttributePreserveMost:
+            case cc::CcAttributePreserveAll:
+                if (CC_WIN64(c) || c->o->target == pp::PpWasm64) {
                     cc::report_error(
                         c, loc, "'%s' is not supported for this target",
                         cc::attribute_names[static_cast<size_t>(an)]);
-                } else if (an == cc::CC_ATTRIBUTE_PRESERVE_ALL) {
-                    a->preserve = AST_PRESERVE_ALL;
-                } else if (a->preserve != AST_PRESERVE_ALL) {
-                    a->preserve = AST_PRESERVE_MOST;
+                } else if (an == cc::CcAttributePreserveAll) {
+                    a->preserve = AstPreserveAll;
+                } else if (a->preserve != AstPreserveAll) {
+                    a->preserve = AstPreserveMost;
                 }
                 break;
-            case cc::CC_ATTRIBUTE_PRESERVE_NONE:
+            case cc::CcAttributePreserveNone:
                 /* its arguments travel in other registers: a call or a
                    definition compiled as the C convention's is wrong */
                 cc::report_error(c, loc, "'preserve_none' is not supported");
                 break;
-            case cc::CC_ATTRIBUTE_NOINSTR:
+            case cc::CcAttributeNoinstr:
                 a->noinstr = 1;
                 break;
-            case cc::CC_ATTRIBUTE_RETURNS_TWICE:
-                a->flags |= CC_ATTRIBUTE_FLAG_TAIL_RETURNS_TWICE;
+            case cc::CcAttributeReturnsTwice:
+                a->flags |= CcAttributeFlagTailReturnsTwice;
                 break;
-            case cc::CC_ATTRIBUTE_DISABLE_TAIL_CALLS:
-                a->flags |= CC_ATTRIBUTE_FLAG_TAIL_DISABLE;
+            case cc::CcAttributeDisableTailCalls:
+                a->flags |= CcAttributeFlagTailDisable;
                 break;
-            case cc::CC_ATTRIBUTE_NOT_TAIL_CALLED:
-                a->flags |= CC_ATTRIBUTE_FLAG_TAIL_NOT_CALLED;
+            case cc::CcAttributeNotTailCalled:
+                a->flags |= CcAttributeFlagTailNotCalled;
                 break;
-            case cc::CC_ATTRIBUTE_OPTNONE:
-                a->flags |= CC_ATTRIBUTE_FLAG_OPTNONE;
+            case cc::CcAttributeOptnone:
+                a->flags |= CcAttributeFlagOptnone;
                 break;
-            case cc::CC_ATTRIBUTE_OVERLOADABLE:
+            case cc::CcAttributeOverloadable:
                 a->overloadable = 1;
                 break;
-            case cc::CC_ATTRIBUTE_GNU_INLINE:
+            case cc::CcAttributeGnuInline:
                 a->gnu_inline = 1;
                 break;
-            case cc::CC_ATTRIBUTE_TRANSPARENT_UNION:
+            case cc::CcAttributeTransparentUnion:
                 a->transparent = 1;
                 break;
-            case cc::CC_ATTRIBUTE_CONSTRUCTOR:
-            case cc::CC_ATTRIBUTE_DESTRUCTOR:
-                if (an == cc::CC_ATTRIBUTE_CONSTRUCTOR)
+            case cc::CcAttributeConstructor:
+            case cc::CcAttributeDestructor:
+                if (an == cc::CcAttributeConstructor)
                     a->constructor = 1;
                 else
                     a->destructor = 1;
-                if (cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) {
+                if (cc::token_is(c, lex::LexTokenLeftParen)) {
                     /* the priority: lower runs first */
-                    i128 v;
+                    I128 v;
 
                     cc::next(c);
                     cc::constant_expression_parse(c, &v, nullptr);
-                    cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                    cc::token_expect(c, lex::LexTokenRightParen, "')'");
                     if (v < 0 || v > 65535)
                         cc::report_error(c, loc, "'%s' priority out of range",
-                                         an == cc::CC_ATTRIBUTE_CONSTRUCTOR
+                                         an == cc::CcAttributeConstructor
                                              ? "constructor"
                                              : "destructor");
                     else
                         a->prio = static_cast<uint16_t>(v);
                 }
                 continue;
-            case cc::CC_ATTRIBUTE_COLD:
+            case cc::CcAttributeCold:
                 a->cold = 1;
                 break;
-            case cc::CC_ATTRIBUTE_NONSTRING:
+            case cc::CcAttributeNonstring:
                 a->nonstring = 1;
                 break;
-            case cc::CC_ATTRIBUTE_MAY_ALIAS:
+            case cc::CcAttributeMayAlias:
                 a->may_alias = 1;
                 break;
             case cc::
-                CC_ATTRIBUTE_ERROR: /* a call left after folding is a build error */
+                CcAttributeError: /* a call left after folding is a build error */
                 a->error_fn = 1;
-                if (cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN) &&
+                if (cc::token_is(c, lex::LexTokenLeftParen) &&
                     cc::token_kind_is_string(cc::token_peek(c, 1)->kind)) {
                     cc::next(c);
                     a->errmsg = cc::attribute_string_parse(c, aid);
-                    cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+                    cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 }
                 break;
             default:
@@ -1069,11 +1061,11 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
             }
             {
                 uint32_t end = loc;
-                const common::vident *nm = &common::intern_ents[tid];
+                const common::Vident *nm = &common::intern_ents[tid];
 
-                if (cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN))
+                if (cc::token_is(c, lex::LexTokenLeftParen))
                     end = cc::token_skip_balanced(c);
-                if (an == cc::CC_ATTRIBUTE_NONE &&
+                if (an == cc::CcAttributeNone &&
                     !cc::attribute_is_known(c, scope, nm->s, nm->len)) {
                     /* [[gnu::x]]: from the scope, printed as gnu:: (also for __gnu__::) */
                     const char *sp;
@@ -1082,8 +1074,8 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
                     } else {
                         sp = "";
                     }
-                    pp::diag_span r = {.b = sloc,
-                                       .e = pp::token_end_find(c->p, end)};
+                    pp::DiagSpan r = {.b = sloc,
+                                      .e = pp::token_end_find(c->p, end)};
                     const char *fix =
                         cc::attribute_name_correction(c, scope, nm->s, nm->len);
                     const char *ns = nm->s;
@@ -1095,10 +1087,10 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
 
                     if (fix) {
                         std::array<char, 160> fb;
-                        pp::diag_fixit fx = {.b = sloc,
-                                             .e = pp::token_end_find(c->p, loc),
-                                             .s = fb.data(),
-                                             .app = 0};
+                        pp::DiagFixit fx = {.b = sloc,
+                                            .e = pp::token_end_find(c->p, loc),
+                                            .s = fb.data(),
+                                            .app = 0};
 
                         snprintf(fb.data(), sizeof(fb), "%s%s", sp, fix);
                         cc::report_warning(
@@ -1122,13 +1114,13 @@ attribute_list_parse_slow(cc::Context *c, attrs *a)
 }
 
 /* the 0/1 flags packed .. noinstr are 18 contiguous bytes after the u32 fields */
-_Static_assert(offsetof(attrs, packed) % sizeof(uint32_t) == 0 &&
-                   offsetof(attrs, noinstr) == offsetof(attrs, packed) + 17 &&
-                   offsetof(attrs, pure) == offsetof(attrs, noinstr) + 1 &&
-                   offsetof(attrs, unavail) == offsetof(attrs, pure) + 1,
+_Static_assert(offsetof(Attrs, packed) % sizeof(uint32_t) == 0 &&
+                   offsetof(Attrs, noinstr) == offsetof(Attrs, packed) + 17 &&
+                   offsetof(Attrs, pure) == offsetof(Attrs, noinstr) + 1 &&
+                   offsetof(Attrs, unavail) == offsetof(Attrs, pure) + 1,
                "attrs layout");
 
-CC_PRIVATE void attribute_merge(attrs *to, const attrs *from)
+CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from)
 {
     if (cc::attribute_is_empty(from))
         return;
@@ -1204,7 +1196,7 @@ CC_PRIVATE void attribute_merge(attrs *to, const attrs *from)
 
 /* GNU asm("label") after a declarator: the location of the label's string,
    0 none */
-CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, attrs *a)
+CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, Attrs *a)
 {
     int kw = cc::token_keyword(cc::tok(c));
 
@@ -1215,11 +1207,11 @@ CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, attrs *a)
                                       cc::warning_group_pedantic,
                                       cc::tok(c)->loc, "extension used");
     cc::next(c);
-    cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+    cc::token_expect(c, lex::LexTokenLeftParen, "'('");
     uint32_t loc = cc::tok(c)->loc;
 
     a->asmname = cc::attribute_string_parse(c, 0);
-    cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+    cc::token_expect(c, lex::LexTokenRightParen, "')'");
     return loc;
 }
 

@@ -63,7 +63,7 @@ bool parser_ignores(const char *name, size_t length)
  * The standard's attributes are kept for their rules, and musttail, which
  * is never ignored.
  */
-bool parser::at_ignored_attribute_specifier()
+bool Parser::at_ignored_attribute_specifier()
 {
     if (!at(preprocessing_op_or_punc::LEFT_BRACKET) ||
         !at(preprocessing_op_or_punc::LEFT_BRACKET, 1) ||
@@ -72,7 +72,7 @@ bool parser::at_ignored_attribute_specifier()
     unsigned i = 2;
     bool any = false;
     while (at_attribute_identifier(i)) {
-        owned_buffer first, second;
+        OwnedBuffer first, second;
         tokens.spelling(position + i, first.get());
         const char *ns = nullptr, *name;
         size_t ns_length = 0, length;
@@ -117,16 +117,16 @@ bool parser::at_ignored_attribute_specifier()
 }
 
 /* the same for __attribute__ ( ( ... ) ): parser_ignores' names only */
-bool parser::at_ignored_gnu_attribute_specifier()
+bool Parser::at_ignored_gnu_attribute_specifier()
 {
-    if (extension_keyword_of(peek(0)) != extension_keyword::attribute ||
+    if (extension_keyword_of(peek(0)) != ExtensionKeyword::attribute ||
         !at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 1) ||
         !at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 2))
         return false;
     unsigned i = 3;
     bool any = false;
     while (at_attribute_identifier(i)) {
-        owned_buffer spelling;
+        OwnedBuffer spelling;
         tokens.spelling(position + i, spelling.get());
         const char *name;
         size_t length;
@@ -155,7 +155,7 @@ bool parser::at_ignored_gnu_attribute_specifier()
  *         [ [ attribute-using-prefix_opt attribute-list ] ]
  *         alignment-specifier
  */
-bool parser::at_attribute_specifier(unsigned ahead)
+bool Parser::at_attribute_specifier(unsigned ahead)
 {
     return (at(preprocessing_op_or_punc::LEFT_BRACKET, ahead) &&
             at(preprocessing_op_or_punc::LEFT_BRACKET, ahead + 1)) ||
@@ -163,7 +163,7 @@ bool parser::at_attribute_specifier(unsigned ahead)
            at_gnu_attribute(ahead); /* [ext.gnu] */
 }
 
-unsigned parser::attribute_specifier_seq_end(unsigned ahead)
+unsigned Parser::attribute_specifier_seq_end(unsigned ahead)
 {
     while (at_attribute_specifier(ahead)) {
         unsigned i = ahead;
@@ -173,8 +173,8 @@ unsigned parser::attribute_specifier_seq_end(unsigned ahead)
             return ahead;
         unsigned depth = 0;
         for (;; i++) {
-            const token &t = peek(i);
-            if (t.kind == token_kind::end_of_file)
+            const Token &t = peek(i);
+            if (t.kind == TokenKind::EndOfFile)
                 return ahead;
             if (closing_bracket(t) != preprocessing_op_or_punc::count)
                 depth++;
@@ -202,11 +202,11 @@ unsigned parser::attribute_specifier_seq_end(unsigned ahead)
  * an alignment-specifier ([dcl.align]/1: "a variable or ... a class data
  * member", and a class or enumeration).
  */
-node_index parser::attribute_specifier_seq(bool appertains_to_type)
+node_index Parser::attribute_specifier_seq(bool appertains_to_type)
 {
     size_t mark = begin_node();
     token_index first = position;
-    attribute_facts facts;
+    AttributeFacts facts;
     unsigned count = 0;
     node_index last = 0;
     bool gnu = false;
@@ -264,7 +264,7 @@ node_index parser::attribute_specifier_seq(bool appertains_to_type)
  * attribute-using-prefix, the attribute-list following that
  * attribute-using-prefix shall not contain an attribute-scoped-token".
  */
-node_index parser::attribute_specifier(attribute_facts &facts)
+node_index Parser::attribute_specifier(AttributeFacts &facts)
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -359,15 +359,15 @@ node_index parser::attribute_specifier(attribute_facts &facts)
  * identifier ([lex.name]) is contained in an attribute-token, it is
  * considered an identifier."
  */
-bool parser::at_attribute_identifier(unsigned ahead)
+bool Parser::at_attribute_identifier(unsigned ahead)
 {
-    const token &t = peek(ahead);
-    if (t.kind == token_kind::identifier)
+    const Token &t = peek(ahead);
+    if (t.kind == TokenKind::Identifier)
         return true;
-    if (t.kind != token_kind::keyword && t.kind != token_kind::literal &&
-        t.kind != token_kind::operator_or_punctuator)
+    if (t.kind != TokenKind::keyword && t.kind != TokenKind::Literal &&
+        t.kind != TokenKind::OperatorOrPunctuator)
         return false;
-    owned_buffer spelling;
+    OwnedBuffer spelling;
     tokens.spelling(position + ahead, spelling.get());
     const char *s = spelling.data();
     size_t n = spelling.size();
@@ -402,11 +402,11 @@ bool parser::at_attribute_identifier(unsigned ahead)
  * attribute-tokens' are checked here.  An attribute-token with an
  * attribute-using-prefix is scoped ([dcl.attr.grammar]/2), so none of them.
  */
-node_index parser::attribute(bool using_prefix, attribute_facts &facts)
+node_index Parser::attribute(bool using_prefix, AttributeFacts &facts)
 {
     size_t mark = begin_node();
     token_index first = position;
-    const standard_attribute *standard = nullptr;
+    const StandardAttribute *standard = nullptr;
     if (at(preprocessing_op_or_punc::COLON_COLON, 1)) {
         if (using_prefix)
             return violates("no attribute-scoped-token after an "
@@ -420,7 +420,7 @@ node_index parser::attribute(bool using_prefix, attribute_facts &facts)
         finish_node(syntax_kind::attribute_scoped_token, mark, first);
     } else {
         if (!using_prefix) {
-            owned_buffer spelling;
+            OwnedBuffer spelling;
             tokens.spelling(position, spelling.get());
             standard =
                 find_standard_attribute(spelling.data(), spelling.size());
@@ -446,7 +446,7 @@ node_index parser::attribute(bool using_prefix, attribute_facts &facts)
        clang has in C++11 on): the attribute-argument-clause of assume is
        ( conditional-expression ), not a balanced-token-seq; an
        assignment-expression is read, as clang's parser does */
-    owned_buffer name_spelling;
+    OwnedBuffer name_spelling;
     tokens.spelling(arguments - 2, name_spelling.get());
     const char *attribute_text;
     size_t attribute_length;
@@ -462,11 +462,11 @@ node_index parser::attribute(bool using_prefix, attribute_facts &facts)
         return expected("')' to end the attribute-argument-clause",
                         "dcl.attr.grammar");
     finish_node(syntax_kind::attribute_argument_clause, clause_mark, clause);
-    if (standard && standard->arguments == standard_arguments::none)
+    if (standard && standard->arguments == StandardArguments::none)
         return violates("no attribute-argument-clause for this attribute",
                         standard->subclause, clause);
-    if (standard && standard->arguments == standard_arguments::string_literal &&
-        !(tokens[arguments].literal == literal_kind::string_literal &&
+    if (standard && standard->arguments == StandardArguments::string_literal &&
+        !(tokens[arguments].literal == LiteralKind::string_literal &&
           is_operator(tokens[arguments + 1],
                       preprocessing_op_or_punc::RIGHT_PARENTHESIS)))
         return violates("an attribute-argument-clause of the form ( "
@@ -489,14 +489,14 @@ node_index parser::attribute(bool using_prefix, attribute_facts &facts)
  * Up to (not including) closing; nothing when it is there at once.  A
  * token passes through; a bracketed balanced-token is a node.
  */
-node_index parser::balanced_token_seq(preprocessing_op_or_punc closing)
+node_index Parser::balanced_token_seq(preprocessing_op_or_punc closing)
 {
     size_t mark = begin_node();
     token_index first = position;
     unsigned count = 0;
     node_index last = 0;
     while (!at(closing)) {
-        const token &t = peek();
+        const Token &t = peek();
         if (at_end())
             return expected(closing_spelling(closing), "dcl.attr.grammar");
         preprocessing_op_or_punc inner = closing_bracket(t);
@@ -529,7 +529,7 @@ node_index parser::balanced_token_seq(preprocessing_op_or_punc closing)
  * appear only when introducing an attribute-specifier or within the
  * balanced-token-seq of an attribute-argument-clause."
  */
-node_index parser::misplaced_attribute_brackets()
+node_index Parser::misplaced_attribute_brackets()
 {
     return violates("'[[' only where an attribute-specifier can be",
                     "dcl.attr.grammar", position);

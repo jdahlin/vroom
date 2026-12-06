@@ -28,8 +28,8 @@ VPRIV void inputs_load(ld::Context *ctx)
         const char *p = ctx->options.inputs.v[i].path;
         size_t n = ctx->options.inputs.v[i].size;
         const uint8_t *b = ctx->options.inputs.v[i].buf;
-        if (n >= sizeof(ld::elf_file_header) && !memcmp(b, "\177ELF\2\1", 6) &&
-            (reinterpret_cast<const ld::elf_file_header *>(b))->e_type == 3 &&
+        if (n >= sizeof(ld::ElfFileHeader) && !memcmp(b, "\177ELF\2\1", 6) &&
+            (reinterpret_cast<const ld::ElfFileHeader *>(b))->e_type == 3 &&
             !ctx->options.relocatable) {
             uint32_t before = ctx->dso.dsos.n;
             ld::dso_add(ctx, p, b, n, ctx->options.inputs.v[i].as_needed);
@@ -42,8 +42,7 @@ VPRIV void inputs_load(ld::Context *ctx)
                           ld::region_alloc);
             continue;
         }
-        if (common::archive_format_detect(b, n) !=
-            common::VARCHIVE_FORMAT_NONE) {
+        if (common::archive_format_detect(b, n) != common::VarchiveFormatNone) {
             if (lazy && !ctx->options.inputs.v[i].whole) {
                 uint32_t before = ctx->inputs.pending.n,
                          c0 = ctx->inputs.lazy_candidates.n;

@@ -9,12 +9,12 @@
 #include <bit>
 #include "../codegen-internal.h"
 
-VPRIV bool em_divpow2(cc::Context *c, cc::ast_qualified_type ty, int *op,
-                      i128 *rhs)
+VPRIV bool em_divpow2(cc::Context *c, cc::AstQualifiedType ty, int *op,
+                      I128 *rhs)
 {
     uint64_t d;
 
-    if ((*op != lex::LEX_TOKEN_SLASH && *op != lex::LEX_TOKEN_PERCENT) ||
+    if ((*op != lex::LexTokenSlash && *op != lex::LexTokenPercent) ||
         !codegen_type_is_integer(c, ty) || codegen_type_is_signed(c, ty) ||
         codegen_type_is_bitint(c, ty) || !codegen_type_size(c, ty) ||
         codegen_type_size(c, ty) > 8)
@@ -22,11 +22,11 @@ VPRIV bool em_divpow2(cc::Context *c, cc::ast_qualified_type ty, int *op,
     d = static_cast<uint64_t>(codegen_integer_truncate(c, *rhs, ty));
     if (!d || (d & (d - 1)))
         return false;
-    if (*op == lex::LEX_TOKEN_SLASH) {
-        *op = lex::LEX_TOKEN_GREATER_GREATER;
+    if (*op == lex::LexTokenSlash) {
+        *op = lex::LexTokenGreaterGreater;
         *rhs = std::countr_zero(d);
     } else {
-        *op = lex::LEX_TOKEN_AMPERSAND;
+        *op = lex::LexTokenAmpersand;
         *rhs = d - 1;
     }
     return true;

@@ -33,21 +33,21 @@ inline constexpr size_t STABLE_ARRAY_BYTES = size_t{1} << 32;
 inline port::JobRegionPool stable_array_regions = VJOB_REGION_POOL_INIT(1);
 
 /* Index: the type operator[] takes */
-template <typename T, typename Index = size_t> class stable_array
+template <typename T, typename Index = size_t> class StableArray
 {
     /* the elements are never destroyed */
     static_assert(relocatable_record<T> && __is_trivially_destructible(T),
                   "stable_array<T>: T is not trivially copyable");
 
   public:
-    stable_array() : set(port::job_region_pool_take(&stable_array_regions))
+    StableArray() : set(port::job_region_pool_take(&stable_array_regions))
     {
         void *base =
             port::job_region_acquire(set, STABLE_ARRAY_BYTES, "stable array");
         common::region_init(&region, base, STABLE_ARRAY_BYTES);
         elements = static_cast<T *>(base);
     }
-    ~stable_array()
+    ~StableArray()
     {
         vregion_unpoison(&region);
         /* the elements are written before they are read, so a region goes
@@ -58,8 +58,8 @@ template <typename T, typename Index = size_t> class stable_array
         port::job_region_release(set, dirty);
         port::job_region_pool_give(&stable_array_regions, set);
     }
-    stable_array(const stable_array &) = delete;
-    stable_array &operator=(const stable_array &) = delete;
+    StableArray(const StableArray &) = delete;
+    StableArray &operator=(const StableArray &) = delete;
 
     T &append(const T &value)
     {
@@ -132,7 +132,7 @@ template <typename T, typename Index = size_t> class stable_array
    position, so a position is asked for by name (at_index).  The templates
    and instantiations are made while analysis holds references to others,
    so they never move either. */
-template <typename T, typename Ref> class record_table : public stable_array<T>
+template <typename T, typename Ref> class RecordTable : public StableArray<T>
 {
   public:
     T &operator[](size_t) = delete;
@@ -147,11 +147,11 @@ template <typename T, typename Ref> class record_table : public stable_array<T>
     }
     T &at_index(size_t i)
     {
-        return stable_array<T>::operator[](i);
+        return StableArray<T>::operator[](i);
     }
     const T &at_index(size_t i) const
     {
-        return stable_array<T>::operator[](i);
+        return StableArray<T>::operator[](i);
     }
 };
 

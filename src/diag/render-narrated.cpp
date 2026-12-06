@@ -23,7 +23,7 @@ static void diag_narrated_place_say(pp::Context *p, common::Buffer *b,
 }
 
 VPRIV void diag_narrated_record_render(pp::Context *p, common::Buffer *b,
-                                       const pp::diag_record *d)
+                                       const pp::DiagRecord *d)
 {
     const pp::FileEntry *e;
 
@@ -52,7 +52,7 @@ VPRIV void diag_narrated_record_render(pp::Context *p, common::Buffer *b,
         }
     }
     for (uint32_t i = 0; i < d->nfix; i++) {
-        const pp::diag_record_fixit *f = &d->fix[i];
+        const pp::DiagRecordFixit *f = &d->fix[i];
 
         common::buffer_string_append(b, "  fix: ");
         if (f->b == f->e)
@@ -72,7 +72,7 @@ VPRIV void diag_narrated_record_render(pp::Context *p, common::Buffer *b,
 /* the pending record (and its notes) to the error stream */
 
 VPRIV void diag_narrated_render(pp::Context *p, common::Buffer *b,
-                                pp::diag_record *d)
+                                pp::DiagRecord *d)
 {
     pp::diag_narrated_record_render(p, b, d);
 }

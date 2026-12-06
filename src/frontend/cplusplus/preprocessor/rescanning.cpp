@@ -29,11 +29,11 @@
 namespace cplusplus
 {
 
-void preprocessor::push_tokens(const preprocessing_token *tokens, size_t count,
+void Preprocessor::push_tokens(const PreprocessingToken *tokens, size_t count,
                                int32_t macro, bool barrier)
 {
     auto begin = static_cast<uint32_t>(context_tokens.size());
-    preprocessing_token *to = context_tokens.extend(count);
+    PreprocessingToken *to = context_tokens.extend(count);
     for (size_t i = 0; i < count; i++)
         to[i] = tokens[i];
     contexts.append({.begin = begin,
@@ -46,9 +46,9 @@ void preprocessor::push_tokens(const preprocessing_token *tokens, size_t count,
         macros[static_cast<size_t>(macro)].being_replaced = true;
 }
 
-void preprocessor::pop_context()
+void Preprocessor::pop_context()
 {
-    token_context c = contexts[contexts.size() - 1];
+    TokenContext c = contexts[contexts.size() - 1];
     if (c.macro >= 0)
         macros[static_cast<size_t>(c.macro)].being_replaced = false;
     if (c.trailing_space && !c.barrier) {
@@ -61,10 +61,10 @@ void preprocessor::pop_context()
 
 /* the next preprocessing token, no macro replaced: from the innermost
    context, or from the source file; false at a barrier's end */
-bool preprocessor::read_unexpanded(preprocessing_token &t)
+bool Preprocessor::read_unexpanded(PreprocessingToken &t)
 {
     while (!contexts.empty()) {
-        token_context &c = contexts[contexts.size() - 1];
+        TokenContext &c = contexts[contexts.size() - 1];
         if (c.next < c.end) {
             t = context_tokens[c.next++];
             read_from_file = false;
@@ -80,14 +80,14 @@ bool preprocessor::read_unexpanded(preprocessing_token &t)
         pop_context();
     }
     t = read_file_token();
-    if (t.kind == preprocessing_token_kind::placemarker)
+    if (t.kind == PreprocessingTokenKind::Placemarker)
         return read_unexpanded(t); /* a directive made tokens to read */
     read_from_file = true;
     return true;
 }
 
 /* the same, macros replaced */
-bool preprocessor::read_expanded(preprocessing_token &t)
+bool Preprocessor::read_expanded(PreprocessingToken &t)
 {
     for (;;) {
         if (!read_unexpanded(t))
@@ -103,9 +103,9 @@ bool preprocessor::read_expanded(preprocessing_token &t)
 
 /* [cpp.replace]/12: "followed by a ( as the next preprocessing token"; a
    token that is not one is read again next */
-bool preprocessor::peek_left_parenthesis()
+bool Preprocessor::peek_left_parenthesis()
 {
-    preprocessing_token t;
+    PreprocessingToken t;
     /* [impl.clang] the ( is not looked for past the end of an included
        file */
     stop_at_file_end = true;
@@ -128,28 +128,28 @@ bool preprocessor::peek_left_parenthesis()
  * replacement list"; false if the name is not replaced (a function-like
  * macro's name without a ( after it).
  */
-bool preprocessor::replace_macro(preprocessing_token &name, int32_t index)
+bool Preprocessor::replace_macro(PreprocessingToken &name, int32_t index)
 {
-    const macro_definition m = macros[static_cast<size_t>(index)];
+    const MacroDefinition m = macros[static_cast<size_t>(index)];
     if (m.being_replaced) {
         name.not_replaceable = true;
         return false;
     }
-    if (m.dynamic != dynamic_macro::none)
+    if (m.dynamic != DynamicMacro::none)
         return replace_dynamic(name, m);
 
-    owned_array<preprocessing_token> result;
+    OwnedArray<PreprocessingToken> result;
     trailing_space = false;
     if (!m.function_like) {
-        owned_array<argument> none;
-        owned_array<preprocessing_token> no_tokens;
+        OwnedArray<Argument> none;
+        OwnedArray<PreprocessingToken> no_tokens;
         substitute(name, m, none, no_tokens, result);
     } else {
         if (!peek_left_parenthesis())
             return false;
-        owned_array<argument> arguments;
-        owned_array<preprocessing_token> argument_tokens;
-        preprocessing_token right_parenthesis;
+        OwnedArray<Argument> arguments;
+        OwnedArray<PreprocessingToken> argument_tokens;
+        PreprocessingToken right_parenthesis;
         /* [impl.clang] after an invocation that is in error, the name is
            left as it is and the arguments read are dropped */
         if (!collect_arguments(name, m, arguments, argument_tokens,
@@ -170,8 +170,8 @@ bool preprocessor::replace_macro(preprocessing_token &name, int32_t index)
 /* the replacement takes the place of the invocation: its first token the
    name's line start and white space, every token the invocation's place
    (clang's expansion location) */
-void preprocessor::finish_replacement(const preprocessing_token &name,
-                                      owned_array<preprocessing_token> &result)
+void Preprocessor::finish_replacement(const PreprocessingToken &name,
+                                      OwnedArray<PreprocessingToken> &result)
 {
     source_location expansion = name.location;
     if (name.expansion)
@@ -180,14 +180,14 @@ void preprocessor::finish_replacement(const preprocessing_token &name,
     for (size_t i = 0; i < result.size(); i++) {
         /* [cpp.rescan]/1: "all placemarker preprocessing tokens are
            removed" */
-        if (result[i].kind == preprocessing_token_kind::placemarker)
+        if (result[i].kind == PreprocessingTokenKind::Placemarker)
             continue;
-        preprocessing_token t = result[i];
+        PreprocessingToken t = result[i];
         t.expansion = expansion;
         /* [cpp.concat]/5 Example 2: a ## that a replacement produces "is not
            the ## operator" (nor a token of phase 7: clang's unknown) */
         if (is_operator(t, preprocessing_op_or_punc::HASH_HASH))
-            t.kind = preprocessing_token_kind::other_character;
+            t.kind = PreprocessingTokenKind::OtherCharacter;
         result[kept++] = t;
     }
     result.resize(kept);

@@ -156,24 +156,23 @@ static const char *verify_signature_check(const vir::Function *f, uint32_t off)
         uint32_t w0 = f->extra[off + 1 + 2 * g], w1 = f->extra[off + 2 + 2 * g],
                  k = VIR_GROUP_KIND(w0), n = VIR_GROUP_PIECE_COUNT(w0);
 
-        if (k == vir::VIR_GROUP_REG) {
+        if (k == vir::VirGroupReg) {
             /* (none: an empty record of size 0) */
             if (n > 8 || (n < 1 && VIR_GROUP_SIZE(w1)))
                 return "a register group has 1 to 8 pieces";
             for (uint32_t i = 0; i < 4; i++)
-                if ((i < n) !=
-                        (VIR_GROUP_CLASS(w0, i) != vir::VIR_CLASS_NONE) ||
-                    VIR_GROUP_CLASS(w0, i) > vir::VIR_CLASS_V512)
+                if ((i < n) != (VIR_GROUP_CLASS(w0, i) != vir::VirClassNone) ||
+                    VIR_GROUP_CLASS(w0, i) > vir::VirClassV512)
                     return "the piece classes do not match the piece count";
-        } else if (k == vir::VIR_GROUP_MEM) {
+        } else if (k == vir::VirGroupMem) {
             if (n || VIR_GROUP_SIZE(w1) == 0)
                 return "a memory group has a size and no pieces";
-        } else if (k != vir::VIR_GROUP_NONE && k != vir::VIR_GROUP_SRET) {
+        } else if (k != vir::VirGroupNone && k != vir::VirGroupSret) {
             return "unknown group kind";
         }
-        if (k == vir::VIR_GROUP_SRET && g > 0)
+        if (k == vir::VirGroupSret && g > 0)
             return "sret is only the result group";
-        if (g == 0 && k == vir::VIR_GROUP_MEM)
+        if (g == 0 && k == vir::VirGroupMem)
             return "a result is not a memory group";
     }
     return nullptr;
@@ -186,15 +185,15 @@ constexpr vir::Type verify_full_register = static_cast<vir::Type>(0xfe);
 static vir::Type verify_class_type(uint32_t cl, vir::Type integer)
 {
     switch (cl) {
-    case vir::VIR_CLASS_F32:
+    case vir::VirClassF32:
         return vir::Type::F32;
-    case vir::VIR_CLASS_F64:
+    case vir::VirClassF64:
         return vir::Type::F64;
-    case vir::VIR_CLASS_V128:
+    case vir::VirClassV128:
         return vir::Type::I64x2;
-    case vir::VIR_CLASS_V256:
+    case vir::VirClassV256:
         return vir::Type::I64x4;
-    case vir::VIR_CLASS_V512:
+    case vir::VirClassV512:
         return vir::Type::I64x8;
     default:
         return integer;
@@ -207,15 +206,15 @@ static uint32_t verify_group_types(uint32_t w0, vir::Type *ty, bool sret_first)
     uint32_t n = 0;
 
     switch (VIR_GROUP_KIND(w0)) {
-    case vir::VIR_GROUP_REG:
+    case vir::VirGroupReg:
         for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(w0); i++)
             ty[n++] =
                 verify_class_type(VIR_GROUP_CLASS(w0, i), verify_full_register);
         break;
-    case vir::VIR_GROUP_MEM:
+    case vir::VirGroupMem:
         ty[n++] = vir::Type::Ptr;
         break;
-    case vir::VIR_GROUP_SRET:
+    case vir::VirGroupSret:
         if (sret_first)
             ty[n++] = vir::Type::Ptr;
         break;
@@ -226,7 +225,7 @@ static uint32_t verify_group_types(uint32_t w0, vir::Type *ty, bool sret_first)
 /* does a value of type ty fit a piece of class cl? */
 static bool verify_piece_type_is_ok(uint32_t cl, vir::Type ty)
 {
-    if (cl == vir::VIR_CLASS_INT)
+    if (cl == vir::VirClassInt)
         return ty == vir::Type::I64 || ty == vir::Type::Ptr;
     return ty == verify_class_type(cl, vir::Type::Void);
 }
@@ -277,48 +276,48 @@ VPRIV int verify_exposure_use(vir::Function *f, const vir::Insn *x,
     case vir::Op::VaArg:
     case vir::Op::Memset: {
         if (pos == 0) {
-            return vir::VIR_VERIFY_EXPOSURE_SAFE;
+            return vir::VirVerifyExposureSafe;
         } else {
-            return vir::VIR_VERIFY_EXPOSURE_SINK;
+            return vir::VirVerifyExposureSink;
         }
     }
     case vir::Op::Store: {
         if (pos == 1) {
-            return vir::VIR_VERIFY_EXPOSURE_SINK;
+            return vir::VirVerifyExposureSink;
         } else {
-            return vir::VIR_VERIFY_EXPOSURE_SAFE;
+            return vir::VirVerifyExposureSafe;
         }
     }
     case vir::Op::Memcpy:
     case vir::Op::Psub:
     case vir::Op::Icmp: {
         if (pos > 1) {
-            return vir::VIR_VERIFY_EXPOSURE_SINK;
+            return vir::VirVerifyExposureSink;
         } else {
-            return vir::VIR_VERIFY_EXPOSURE_SAFE;
+            return vir::VirVerifyExposureSafe;
         }
     }
     case vir::Op::Ptradd:
         if (pos != 0)
-            return vir::VIR_VERIFY_EXPOSURE_SAFE;
+            return vir::VirVerifyExposureSafe;
         *out = ins;
-        return vir::VIR_VERIFY_EXPOSURE_FLOW;
+        return vir::VirVerifyExposureFlow;
     case vir::Op::Select:
         if (pos == 0)
-            return vir::VIR_VERIFY_EXPOSURE_SINK;
+            return vir::VirVerifyExposureSink;
         *out = ins;
-        return vir::VIR_VERIFY_EXPOSURE_FLOW;
+        return vir::VirVerifyExposureFlow;
     case vir::Op::Br:
         if (x->a >= f->block_count || pos >= f->blocks[x->a].parameter_count)
-            return vir::VIR_VERIFY_EXPOSURE_SAFE;
+            return vir::VirVerifyExposureSafe;
         *out = f->blocks[x->a].first + pos;
         if (*out < f->insn_count) {
-            return vir::VIR_VERIFY_EXPOSURE_FLOW;
+            return vir::VirVerifyExposureFlow;
         } else {
-            return vir::VIR_VERIFY_EXPOSURE_SAFE;
+            return vir::VirVerifyExposureSafe;
         }
     default:
-        return vir::VIR_VERIFY_EXPOSURE_SINK;
+        return vir::VirVerifyExposureSink;
     }
 }
 
@@ -358,7 +357,7 @@ static bool verify_exposure_build(vir::Function *f, uint8_t *mark,
             }
             if (*p < f->insn_count &&
                 vir::verify_exposure_use(f, &x, i, pos, &out) ==
-                    vir::VIR_VERIFY_EXPOSURE_FLOW &&
+                    vir::VirVerifyExposureFlow &&
                 ++nedges >= UINT32_MAX)
                 return false;
         }
@@ -399,9 +398,9 @@ static bool verify_exposure_build(vir::Function *f, uint8_t *mark,
             if (v >= f->insn_count)
                 continue;
             kind = vir::verify_exposure_use(f, &x, i, pos, &out);
-            if (kind == vir::VIR_VERIFY_EXPOSURE_SINK)
+            if (kind == vir::VirVerifyExposureSink)
                 vir::verify_exposure_enqueue(mark, g->queue, &last, v);
-            else if (kind == vir::VIR_VERIFY_EXPOSURE_FLOW) {
+            else if (kind == vir::VirVerifyExposureFlow) {
                 g->edge[at] =
                     VCC_LITERAL(vir::VerifyExposureEdge, v, g->head[out]);
                 g->head[out] = at++;
@@ -668,7 +667,7 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                                  oi->name, w, vir::verify_type_name(vt));
                 return;
             }
-            if (op == vir::Op::Load && (in->flags & vir::VIR_INSN_FLAG_MS) &&
+            if (op == vir::Op::Load && (in->flags & vir::VirInsnFlagMs) &&
                 (vt == vir::Type::F32 || vt == vir::Type::F64 ||
                  vt == vir::Type::Ptr || vir::type_is_vector(vt))) {
                 vir::verify_fail(v, "T4", b, i, "load: sign extension of %s",
@@ -841,9 +840,9 @@ static bool verify_result_type_is_ok(uint32_t w0, vir::Type ty)
 {
     uint32_t k = VIR_GROUP_KIND(w0), np = VIR_GROUP_PIECE_COUNT(w0);
 
-    if (k == vir::VIR_GROUP_REG && np == 1)
+    if (k == vir::VirGroupReg && np == 1)
         return verify_piece_type_is_ok(VIR_GROUP_CLASS(w0, 0), ty);
-    if (k == vir::VIR_GROUP_REG && np) /* (none: an empty record, void) */
+    if (k == vir::VirGroupReg && np) /* (none: an empty record, void) */
         return ty == vir::Type::Multi;
     return ty == vir::Type::Void;
 }
@@ -869,7 +868,7 @@ static void verify_call_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             vir::verify_type_name(in->type));
         return;
     }
-    if (VIR_GROUP_KIND(f->extra[off + 1]) == vir::VIR_GROUP_SRET)
+    if (VIR_GROUP_KIND(f->extra[off + 1]) == vir::VirGroupSret)
         want[expect++] = vir::Type::Ptr;
     for (uint32_t g = 0; g < ng; g++) {
         std::array<vir::Type, 8> pt;
@@ -976,11 +975,11 @@ static uint32_t verify_invoke_target(const vir::Function *f,
 static void verify_exceptions_check(vir::VerifyState *v)
 {
     vir::Function *f = v->function;
-    bool eh = (f->flags & vir::VIR_FUNCTION_FLAG_EH) != 0;
+    bool eh = (f->flags & vir::VirFunctionFlagEh) != 0;
 
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *k = &f->blocks[b];
-        bool lpad = (k->flags & vir::VIR_BLOCK_FLAG_LPAD) != 0, first = true;
+        bool lpad = (k->flags & vir::VirBlockFlagLpad) != 0, first = true;
 
         if (lpad && !eh)
             vir::verify_fail(v, "E1", b, VIR_BLOCK_NONE,
@@ -1028,12 +1027,12 @@ static void verify_exceptions_check(vir::VerifyState *v)
 
                 if (normal >= f->block_count || unwind >= f->block_count)
                     continue;
-                if (!(f->blocks[unwind].flags & vir::VIR_BLOCK_FLAG_LPAD))
+                if (!(f->blocks[unwind].flags & vir::VirBlockFlagLpad))
                     vir::verify_fail(v, "E2", b, i,
                                      "invoke unwinds to b%u, which is not a "
                                      "landing pad",
                                      unwind);
-                if (f->blocks[normal].flags & vir::VIR_BLOCK_FLAG_LPAD)
+                if (f->blocks[normal].flags & vir::VirBlockFlagLpad)
                     vir::verify_fail(v, "E2", b, i,
                                      "invoke continues normally in b%u, a "
                                      "landing pad",
@@ -1206,7 +1205,7 @@ static void verify_graph_check(vir::VerifyState *v)
                     uint32_t t = f->extra[x.c + 1 + j];
 
                     mark[t] = vir_alloc_stamp_next;
-                    if (!(f->blocks[t].flags & vir::VIR_BLOCK_FLAG_ADDR)) {
+                    if (!(f->blocks[t].flags & vir::VirBlockFlagAddr)) {
                         vir::verify_fail(v, "C6", b, i,
                                          "ibr lists b%u, which has no VB_ADDR",
                                          t);
@@ -1215,7 +1214,7 @@ static void verify_graph_check(vir::VerifyState *v)
                 }
                 for (uint32_t j = 0;
                      j < f->block_count && !vir_alloc_check_failure_add; j++)
-                    if ((f->blocks[j].flags & vir::VIR_BLOCK_FLAG_ADDR) &&
+                    if ((f->blocks[j].flags & vir::VirBlockFlagAddr) &&
                         mark[j] != vir_alloc_stamp_next) {
                         vir::verify_fail(
                             v, "C6", b, i,
@@ -1242,13 +1241,13 @@ static void verify_graph_check(vir::VerifyState *v)
             }
             /* A3, A4, D1 */
             if (x.op == vir::Op::Call &&
-                (x.flags & vir::VIR_INSN_FLAG_CALL_NORETURN) &&
+                (x.flags & vir::VirInsnFlagCallNoreturn) &&
                 (i + 1 >= k->insn_count ||
                  f->insns[idx + 1].op != vir::Op::Trap))
                 vir::verify_fail(v, "A3", b, i,
                                  "a noreturn call is not followed by trap");
             if (x.op == vir::Op::Invoke &&
-                (x.flags & vir::VIR_INSN_FLAG_CALL_NORETURN)) {
+                (x.flags & vir::VirInsnFlagCallNoreturn)) {
                 uint32_t normal = vir::verify_invoke_target(f, &x, 0);
 
                 if (normal < f->block_count &&
@@ -1279,7 +1278,7 @@ static void verify_misc_check(vir::VerifyState *v)
     auto *mark = reinterpret_cast<uint8_t *>(c->auxiliary);
 
     /* F1 */
-    if (f->flags & vir::VIR_FUNCTION_FLAG_NOFP)
+    if (f->flags & vir::VirFunctionFlagNofp)
         for (uint32_t b = 0; b < f->block_count; b++)
             for (uint32_t i = 0; i < f->blocks[b].insn_count; i++) {
                 const vir::Insn *x = &f->insns[f->blocks[b].first + i];
@@ -1293,14 +1292,14 @@ static void verify_misc_check(vir::VerifyState *v)
                 }
             }
     for (uint32_t i = 1;
-         i < f->constant_count && (f->flags & vir::VIR_FUNCTION_FLAG_NOFP); i++)
+         i < f->constant_count && (f->flags & vir::VirFunctionFlagNofp); i++)
         if (f->insns[i].op == vir::Op::Fconst) {
             vir::verify_fail(v, "F1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
                              "fconst in a nofp function");
             break;
         }
     /* F2 */
-    if (!(f->flags & vir::VIR_FUNCTION_FLAG_VARIADIC))
+    if (!(f->flags & vir::VirFunctionFlagVariadic))
         for (uint32_t b = 0; b < f->block_count; b++)
             for (uint32_t i = 0; i < f->blocks[b].insn_count; i++)
                 if (f->insns[f->blocks[b].first + i].op == vir::Op::VaStart) {
@@ -1319,7 +1318,7 @@ static void verify_slots_check(vir::VerifyState *v)
     vir::VerifyExposureGraph graph = {.memory_values = nullptr};
     bool have_slotaddr = false;
 
-    if ((f->flags & vir::VIR_FUNCTION_FLAG_EXPOSURE) && f->slot_count)
+    if ((f->flags & vir::VirFunctionFlagExposure) && f->slot_count)
         for (uint32_t i = 1; i < f->constant_count; i++)
             if (f->insns[i].op == vir::Op::Slotaddr) {
                 have_slotaddr = true;
@@ -1346,9 +1345,9 @@ static void verify_slots_check(vir::VerifyState *v)
                              static_cast<unsigned long long>(sl->size));
             continue;
         }
-        if (f->flags & vir::VIR_FUNCTION_FLAG_EXPOSURE) {
+        if (f->flags & vir::VirFunctionFlagExposure) {
             bool e = have_slotaddr && graph.slots[s],
-                 claim = (sl->flags & vir::VIR_SLOT_FLAG_EXPOSED) != 0;
+                 claim = (sl->flags & vir::VirSlotFlagExposed) != 0;
 
             if (e != claim)
                 vir::verify_fail(
@@ -1492,7 +1491,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                 why = "labeladdr has type ptr";
             else if (c->a >= f->block_count)
                 why = "the block does not exist";
-            else if (!(f->blocks[c->a].flags & vir::VIR_BLOCK_FLAG_ADDR))
+            else if (!(f->blocks[c->a].flags & vir::VirBlockFlagAddr))
                 why = "the block has no VB_ADDR";
             else if (c->b || c->c)
                 why = "labeladdr has b and c 0";
@@ -1615,8 +1614,8 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                 ng = VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]);
                 if (x->a == VIR_GROUP_RESULT) {
                     w0 = f->extra[f->signature + 1];
-                    ok = VIR_GROUP_KIND(w0) == vir::VIR_GROUP_SRET &&
-                         x->b == 0 && x->type == vir::Type::Ptr;
+                    ok = VIR_GROUP_KIND(w0) == vir::VirGroupSret && x->b == 0 &&
+                         x->type == vir::Type::Ptr;
                     if (!ok)
                         vir::verify_fail(
                             &v, "S5", b, i,
@@ -1632,7 +1631,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                     w0 = f->extra[f->signature + 3 + 2 * x->a];
                     w1 = f->extra[f->signature + 4 + 2 * x->a];
                     (void)w1;
-                    if (VIR_GROUP_KIND(w0) == vir::VIR_GROUP_REG) {
+                    if (VIR_GROUP_KIND(w0) == vir::VirGroupReg) {
                         if (x->b < VIR_GROUP_PIECE_COUNT(w0)) {
                             cl = VIR_GROUP_CLASS(w0, x->b);
                         } else {
@@ -1645,7 +1644,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                                              "exist or has type %s",
                                              x->b, x->a,
                                              vir::verify_type_name(x->type));
-                    } else if (VIR_GROUP_KIND(w0) == vir::VIR_GROUP_MEM) {
+                    } else if (VIR_GROUP_KIND(w0) == vir::VirGroupMem) {
                         ok = x->b == 0 && x->type == vir::Type::Ptr;
                         if (!ok)
                             vir::verify_fail(

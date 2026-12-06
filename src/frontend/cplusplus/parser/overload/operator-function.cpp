@@ -31,9 +31,9 @@ namespace
 {
 
 /* [over.oper]/1's operator, the tokens that are one */
-bool is_overloadable_operator(const token &t)
+bool is_overloadable_operator(const Token &t)
 {
-    if (t.kind != token_kind::operator_or_punctuator)
+    if (t.kind != TokenKind::OperatorOrPunctuator)
         return false;
     switch (preprocessing_op_or_punc_primary(t.op_or_punc)) {
     case preprocessing_op_or_punc::ARROW:
@@ -87,27 +87,27 @@ bool is_overloadable_operator(const token &t)
  * encoding-prefix and shall contain no characters other than the implicit
  * terminating '\0'."  User-defined literals are C++11's (N2765).
  */
-node_index parser::operator_unqualified_id()
+node_index Parser::operator_unqualified_id()
 {
     size_t mark = begin_node();
     token_index first = position;
     add_token(); /* operator */
-    const token &t = peek();
-    if (t.literal == literal_kind::string_literal ||
-        (t.literal == literal_kind::user_defined_literal &&
+    const Token &t = peek();
+    if (t.literal == LiteralKind::string_literal ||
+        (t.literal == LiteralKind::UserDefinedLiteral &&
          t.preprocessing_kind ==
-             preprocessing_token_kind::user_defined_string_literal)) {
-        if (!tokens.files.behavior.has(language_feature::user_defined_literals))
+             PreprocessingTokenKind::UserDefinedStringLiteral)) {
+        if (!tokens.files.behavior.has(LanguageFeature::user_defined_literals))
             return beyond_this_step();
         /* [lex.phases]/1.6: the token is the concatenation of adjacent
            string-literals; each of them has to be empty and without
            encoding-prefix (R is none, [lex.string]/1), the last may be the
            user-defined one */
-        bool suffixed = t.literal == literal_kind::user_defined_literal;
+        bool suffixed = t.literal == LiteralKind::UserDefinedLiteral;
         size_t count = 0;
-        const preprocessing_token *pieces = tokens.pieces(position, &count);
+        const PreprocessingToken *pieces = tokens.pieces(position, &count);
         for (auto &piece : common::vspan(pieces, count)) {
-            owned_buffer spelling;
+            OwnedBuffer spelling;
             tokens.files.spelling(piece, spelling.get());
             const char *text = spelling.data();
             bool prefixed =

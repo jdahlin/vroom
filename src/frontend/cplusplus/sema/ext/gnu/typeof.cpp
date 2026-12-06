@@ -42,21 +42,21 @@ analysis_result semantic_analysis::gnu_typeof_type(SyntaxRef n,
                 "typeof of a dependent expression during instantiation or "
                 "substitution");
         type = qualified_type::make(dependent_written_type(n), cv_none);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
-    expression_meaning m;
+    ExpressionMeaning m;
     unevaluated++;
     /* only the type of a binary128 object is used */
     analysis_result r = passed_expression(operand, m);
     unevaluated--;
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     if (m.bit_field_width)
         return not_supported_because(n, "class.bit", "typeof of a bit-field");
     const struct type record = type_table[m.type.unqualified()];
     if (record.kind == type::Kind::none ||
-        record.kind == type::Kind::placeholder ||
-        record.kind == type::Kind::dependent)
+        record.kind == type::Kind::Placeholder ||
+        record.kind == type::Kind::Dependent)
         return not_supported_because(n, "ext.gnu",
                                      "typeof of an operand with no type, a "
                                      "placeholder or a dependent type");
@@ -65,7 +65,7 @@ analysis_result semantic_analysis::gnu_typeof_type(SyntaxRef n,
         return not_supported_because(
             n, "dcl.array", "typeof of a type with a variable array bound");
     type = m.type;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

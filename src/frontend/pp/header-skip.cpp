@@ -58,8 +58,7 @@ VPRIV void coverage_hit_begin(pp::Context *p, int d0)
     if (!p->hit_regions)
         p->hit_regions = static_cast<pp::Hitreg *>(common::arena_alloc(
             &p->permanent_region, PP_COVERAGE_HIT_MAX * sizeof(pp::Hitreg)));
-    if (p->context_depth > d0 &&
-        p->contexts[d0].type == pp::PP_CONTEXT_SERVED &&
+    if (p->context_depth > d0 && p->contexts[d0].type == pp::PpContextServed &&
         p->contexts[d0].entry == p->header_cache_last_entry) {
         if (p->open_hit_count < 64) {
             p->open_hits[p->open_hit_count].pos = p->tokens_delivered,
@@ -99,7 +98,7 @@ int top_region_skip(pp::Context *p)
     if (!s || s->end || !s->hit || s->pos + 1 != p->tokens_delivered)
         return 0;
     for (int d = p->context_depth - 1; d >= 0; d--)
-        if (p->contexts[d].type == pp::PP_CONTEXT_SERVED &&
+        if (p->contexts[d].type == pp::PpContextServed &&
             p->contexts[d].top_level == 2) {
             d0 = d;
             break;
@@ -107,7 +106,7 @@ int top_region_skip(pp::Context *p)
     if (d0 < 0 || p->contexts[d0].entry != s->e)
         return 0;
     for (int d = d0 + 1; d < p->context_depth; d++)
-        if (p->contexts[d].type != pp::PP_CONTEXT_SERVED)
+        if (p->contexts[d].type != pp::PpContextServed)
             return 0;
     p->tokens_skipped += p->contexts[d0].entry->total_length;
     while (p->open_hit_count && p->open_hits[p->open_hit_count - 1].depth > d0)
@@ -131,11 +130,11 @@ int hit_skip(pp::Context *p, int dry)
         p->open_hits[p->open_hit_count - 1].pos + 1 != p->tokens_delivered)
         return 0;
     d0 = p->open_hits[p->open_hit_count - 1].depth - 1;
-    if (d0 < 0 || p->contexts[d0].type != pp::PP_CONTEXT_SERVED ||
+    if (d0 < 0 || p->contexts[d0].type != pp::PpContextServed ||
         p->contexts[d0].entry != p->open_hits[p->open_hit_count - 1].he)
         return 0;
     for (int d = d0 + 1; d < p->context_depth; d++)
-        if (p->contexts[d].type != pp::PP_CONTEXT_SERVED)
+        if (p->contexts[d].type != pp::PpContextServed)
             return 0;
     if (p->recording.on && !p->contexts[d0].unrecorded)
         return 0; /* an enclosing header is being recorded: it needs the tokens */

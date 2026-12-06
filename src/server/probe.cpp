@@ -50,14 +50,14 @@ VPRIV int probe_kind_classify(const struct vccd::Request *r)
         if (!strcmp(a, "-c") || !strcmp(a, "-S"))
             compile = true;
         if (!strcmp(a, "-E"))
-            return vccd::VCCD_PROBE_NONE;
+            return vccd::VccdProbeNone;
         if (!strcmp(a, "--param") || !strcmp(a, "-mllvm")) {
             i++; /* its value is not an input; vccd_probe_cc_answer rejects the option */
             continue;
         }
         if (!strcmp(a, "-")) {
             if (in_stdin)
-                return vccd::VCCD_PROBE_NONE;
+                return vccd::VccdProbeNone;
             in_stdin = true;
             continue;
         }
@@ -67,7 +67,7 @@ VPRIV int probe_kind_classify(const struct vccd::Request *r)
         }
         if (a[0] != '-') {
             if (strcmp(a, "/dev/null"))
-                return vccd::VCCD_PROBE_NONE;
+                return vccd::VccdProbeNone;
             devnull = true;
             continue;
         }
@@ -87,18 +87,18 @@ VPRIV int probe_kind_classify(const struct vccd::Request *r)
         }
     }
     if (devnull && !in_stdin && compile && !strcmp(lang, "c"))
-        return vccd::VCCD_PROBE_CC;
+        return vccd::VccdProbeCc;
     if (in_stdin && !devnull && compile &&
         !strcmp(lang, "assembler-with-cpp") &&
         vccd::probe_output_is_discard(out))
-        return vccd::VCCD_PROBE_AS;
+        return vccd::VccdProbeAs;
     if (in_stdin && !devnull && compile && !strcmp(lang, "c") &&
         vccd::probe_output_is_discard(out))
-        return vccd::VCCD_PROBE_SOURCE;
+        return vccd::VccdProbeSource;
     if (in_stdin && !devnull && !compile && !strcmp(lang, "c") && out &&
         !strcmp(out, "/dev/null"))
-        return vccd::VCCD_PROBE_LINK;
-    return vccd::VCCD_PROBE_NONE;
+        return vccd::VccdProbeLink;
+    return vccd::VccdProbeNone;
 }
 
 /* the probe's stdin, up to sizeof(buf); -1 if it is larger or unreadable */
@@ -178,7 +178,7 @@ VPRIV int probe_cc_answer(const struct vccd::Request *r, int kind)
     bool werror = false;
     int i, n;
 
-    if (kind == vccd::VCCD_PROBE_LINK) {
+    if (kind == vccd::VccdProbeLink) {
         if (!vccd::capabilities_can_link) {
             vccd::request_message_write(r, "%s: error: %s\n",
                                         "cannot link user-space programs");
@@ -219,7 +219,7 @@ VPRIV int probe_cc_answer(const struct vccd::Request *r, int kind)
             i++;
         }
     }
-    if (kind == vccd::VCCD_PROBE_AS || kind == vccd::VCCD_PROBE_SOURCE) {
+    if (kind == vccd::VccdProbeAs || kind == vccd::VccdProbeSource) {
         std::array<char, 4096> src;
         ssize_t len = vccd::probe_stdin_read(r, src.data(), sizeof(src));
         int ok;
@@ -229,7 +229,7 @@ VPRIV int probe_cc_answer(const struct vccd::Request *r, int kind)
                                         "probe input too large");
             return 1;
         }
-        if (kind == vccd::VCCD_PROBE_AS) {
+        if (kind == vccd::VccdProbeAs) {
             ok = vccd::capabilities_as_source_probe(src.data(),
                                                     static_cast<size_t>(len));
         } else {

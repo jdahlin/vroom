@@ -9,95 +9,95 @@
 namespace cplusplus
 {
 
-parser::parser(token_stream &tokens, syntax_tree &tree, declared_names &names,
-               diagnostic_consumer &diagnostics)
+Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
+               DiagnosticConsumer &diagnostics)
     : tokens(tokens), tree(tree), names(names), diagnostics(diagnostics)
 {
     /* each entry of the lexer's keyword table as the standard's keyword it
        is, or an extension's */
-    struct named {
+    struct Named {
         const char *spelling;
         standard_keyword keyword;
     };
-    static constexpr auto standard = std::to_array<named>({
+    static constexpr auto standard = std::to_array<Named>({
 #define STANDARD_KEYWORD(name, spelling) {spelling, standard_keyword::name},
 #include "keywords.inc"
 #undef STANDARD_KEYWORD
     });
     /* ... and an extension's keywords, when the extension is on */
-    struct alternate {
+    struct Alternate {
         const char *spelling;
         standard_keyword keyword;
-        extension from;
+        Extension from;
     };
-    static constexpr auto alternates = std::to_array<alternate>({
+    static constexpr auto alternates = std::to_array<Alternate>({
 #define ALTERNATE_KEYWORD(spelling, keyword, extension_)                       \
-    {spelling, standard_keyword::keyword, extension::extension_},
+    {spelling, standard_keyword::keyword, Extension::extension_},
 #include "ext/extension-keywords.inc"
     });
-    struct own {
+    struct Own {
         const char *spelling;
-        extension_keyword keyword;
-        extension from;
+        ExtensionKeyword keyword;
+        Extension from;
     };
-    static constexpr auto owns = std::to_array<own>({
+    static constexpr auto owns = std::to_array<Own>({
 #define EXTENSION_KEYWORD(name, spelling, extension_)                          \
-    {spelling, extension_keyword::name, extension::extension_},
+    {spelling, ExtensionKeyword::name, Extension::extension_},
 #include "ext/extension-keywords.inc"
     });
-    const implementation_defined_behavior &behavior = tokens.files.behavior;
+    const ImplementationDefinedBehavior &behavior = tokens.files.behavior;
     int size = keyword_table_size();
     keyword_kinds.resize(static_cast<size_t>(size));
     extension_kinds.resize(static_cast<size_t>(size));
     for (int i = 0; i < size; i++) {
-        keyword_kinds[static_cast<size_t>(i)] = standard_keyword::extension;
-        extension_kinds[static_cast<size_t>(i)] = extension_keyword::none;
+        keyword_kinds[static_cast<size_t>(i)] = standard_keyword::Extension;
+        extension_kinds[static_cast<size_t>(i)] = ExtensionKeyword::none;
     }
     /* (each row found in the lexer's table by its spelling, in the rows'
        order: a later row of the same spelling wins, as before) */
-    for (const named &n : standard) {
+    for (const Named &n : standard) {
         int i = keyword_of_spelling(n.spelling);
         if (i >= 0)
             keyword_kinds[static_cast<size_t>(i)] = n.keyword;
     }
-    for (const alternate &a : alternates) {
+    for (const Alternate &a : alternates) {
         int i = keyword_of_spelling(a.spelling);
         if (i >= 0 && behavior.has(a.from))
             keyword_kinds[static_cast<size_t>(i)] = a.keyword;
     }
     fp16_keyword = keyword_of_spelling("__fp16");
-    for (const own &o : owns) {
+    for (const Own &o : owns) {
         int i = keyword_of_spelling(o.spelling);
         if (i >= 0 && behavior.has(o.from))
             extension_kinds[static_cast<size_t>(i)] = o.keyword;
     }
     /* [ext:clang_type_trait_names]: the token stream makes a trait's
        keyword an identifier when no '(' follows */
-    if (behavior.has(extension::clang_type_trait_names)) {
+    if (behavior.has(Extension::clang_type_trait_names)) {
         tokens.revertible_keywords.resize(static_cast<size_t>(size));
         for (int i = 0; i < size; i++)
             tokens.revertible_keywords[static_cast<size_t>(i)] =
                 extension_kinds[static_cast<size_t>(i)] ==
-                    extension_keyword::type_trait ||
+                    ExtensionKeyword::TypeTrait ||
                 extension_kinds[static_cast<size_t>(i)] ==
-                    extension_keyword::type_transformation;
+                    ExtensionKeyword::TypeTransformation;
     }
     /* [impl.clang] a typedef-name every translation unit starts with, as
        clang's predeclared builtin type: <stdarg.h> declares va_list with
        it (the token stream's identifiers are the preprocessor's plus 1) */
     static const char va_list_name[] = "__builtin_va_list";
     names.declare_in(
-        declared_names::global_namespace,
+        DeclaredNames::global_namespace,
         tokens.pp.identifier(va_list_name, sizeof va_list_name - 1) + 1,
-        name_kind::type_name);
+        name_kind::TypeName);
     /* [impl.clang] clang's predeclared typedef-names of __int128 and
        unsigned __int128 (<mach/arm/_structs.h> uses __uint128_t) */
     static const auto int128_names =
         std::to_array<const char *const>({"__int128_t", "__uint128_t"});
     for (const char *name : int128_names)
-        names.declare_in(declared_names::global_namespace,
+        names.declare_in(DeclaredNames::global_namespace,
                          tokens.pp.identifier(name, strlen(name)) + 1,
-                         name_kind::type_name);
+                         name_kind::TypeName);
     /* [ext:clang_builtin_templates] clang's predeclared templates
        (libc++'s common_type derives from the first, tuple_element uses the
        second, integer_sequence the third; V8's unions the fourth) */
@@ -105,25 +105,25 @@ parser::parser(token_stream &tokens, syntax_tree &tree, declared_names &names,
         {"__builtin_common_type", "__type_pack_element", "__make_integer_seq",
          "__builtin_dedup_pack"});
     for (const char *name : builtin_templates)
-        names.declare_in(declared_names::global_namespace,
+        names.declare_in(DeclaredNames::global_namespace,
                          tokens.pp.identifier(name, strlen(name)) + 1,
                          name_kind::template_name);
 }
 
-extension_keyword parser::extension_keyword_of(const token &t) const
+ExtensionKeyword Parser::extension_keyword_of(const Token &t) const
 {
-    if (t.kind != token_kind::keyword || t.keyword < 0 ||
+    if (t.kind != TokenKind::keyword || t.keyword < 0 ||
         static_cast<size_t>(t.keyword) >= extension_kinds.size())
-        return extension_keyword::none;
+        return ExtensionKeyword::none;
     /* __fp16 is a type of its own that promotes to float, which is not
        analysed: <f16cintrin.h> only casts bits to it, where _Float16 gives
        the same value, so only a system header has it */
     if (t.keyword == fp16_keyword && !tokens.files.in_system_header(t.location))
-        return extension_keyword::none;
+        return ExtensionKeyword::none;
     return extension_kinds[static_cast<size_t>(t.keyword)];
 }
 
-bool parser::at(extension_keyword k, unsigned ahead)
+bool Parser::at(ExtensionKeyword k, unsigned ahead)
 {
     return extension_keyword_of(peek(ahead)) == k;
 }
@@ -131,48 +131,48 @@ bool parser::at(extension_keyword k, unsigned ahead)
 /* whether the current token is an extension's keyword that only an
    expression begins ([ext:gnu_offsetof], [ext:gnu_va_arg], the clang
    builtins and type traits as expressions): no decl-specifier is one */
-bool parser::at_expression_extension_keyword()
+bool Parser::at_expression_extension_keyword()
 {
     switch (extension_keyword_of(peek())) {
-    case extension_keyword::type_trait:
-    case extension_keyword::offsetof_:
-    case extension_keyword::va_arg_:
-    case extension_keyword::bit_cast:
-    case extension_keyword::convertvector:
-    case extension_keyword::datasizeof_:
-    case extension_keyword::source_location:
-    case extension_keyword::source_location_value:
-    case extension_keyword::predefined_name:
+    case ExtensionKeyword::TypeTrait:
+    case ExtensionKeyword::Offsetof:
+    case ExtensionKeyword::va_arg_:
+    case ExtensionKeyword::BitCast:
+    case ExtensionKeyword::Convertvector:
+    case ExtensionKeyword::Datasizeof:
+    case ExtensionKeyword::source_location:
+    case ExtensionKeyword::SourceLocationValue:
+    case ExtensionKeyword::predefined_name:
         return true;
     default:
         return false;
     }
 }
 
-standard_keyword parser::keyword_of(const token &t) const
+standard_keyword Parser::keyword_of(const Token &t) const
 {
-    if (t.kind != token_kind::keyword || t.keyword < 0 ||
+    if (t.kind != TokenKind::keyword || t.keyword < 0 ||
         static_cast<size_t>(t.keyword) >= keyword_kinds.size())
         return standard_keyword::none;
     return keyword_kinds[static_cast<size_t>(t.keyword)];
 }
 
-bool parser::at(preprocessing_op_or_punc op, unsigned ahead)
+bool Parser::at(preprocessing_op_or_punc op, unsigned ahead)
 {
     return is_operator(peek(ahead), op);
 }
 
-bool parser::at(standard_keyword k, unsigned ahead)
+bool Parser::at(standard_keyword k, unsigned ahead)
 {
     return keyword_of(peek(ahead)) == k;
 }
 
-bool parser::at_identifier(unsigned ahead)
+bool Parser::at_identifier(unsigned ahead)
 {
-    return peek(ahead).kind == token_kind::identifier;
+    return peek(ahead).kind == TokenKind::Identifier;
 }
 
-bool parser::accept(preprocessing_op_or_punc op)
+bool Parser::accept(preprocessing_op_or_punc op)
 {
     if (!at(op))
         return false;
@@ -180,7 +180,7 @@ bool parser::accept(preprocessing_op_or_punc op)
     return true;
 }
 
-bool parser::accept(extension_keyword k)
+bool Parser::accept(ExtensionKeyword k)
 {
     if (!at(k))
         return false;
@@ -188,7 +188,7 @@ bool parser::accept(extension_keyword k)
     return true;
 }
 
-bool parser::accept(standard_keyword k)
+bool Parser::accept(standard_keyword k)
 {
     if (!at(k))
         return false;
@@ -196,7 +196,7 @@ bool parser::accept(standard_keyword k)
     return true;
 }
 
-node_index parser::expected(const char *what, const char *subclause)
+node_index Parser::expected(const char *what, const char *subclause)
 {
     if (!failure.failed) {
         failure.failed = true;
@@ -207,7 +207,7 @@ node_index parser::expected(const char *what, const char *subclause)
     return 0;
 }
 
-node_index parser::violates(const char *rule, const char *subclause,
+node_index Parser::violates(const char *rule, const char *subclause,
                             token_index at)
 {
     if (!failure.failed) {
@@ -215,12 +215,12 @@ node_index parser::violates(const char *rule, const char *subclause,
         failure.at = at;
         failure.expected = rule;
         failure.subclause = subclause;
-        failure.id = diagnostic_id::parse_violation;
+        failure.id = DiagnosticId::parse_violation;
     }
     return 0;
 }
 
-node_index parser::violates_whatever_the_names(const char *rule,
+node_index Parser::violates_whatever_the_names(const char *rule,
                                                const char *subclause,
                                                token_index at)
 {
@@ -243,7 +243,7 @@ node_index parser::violates_whatever_the_names(const char *rule,
  * Microsoft compatibility, which declares names of its own (size_t) and
  * looks up more [impl.clang].
  */
-bool parser::undeclared_for_certain(uint32_t name, bool in_template)
+bool Parser::undeclared_for_certain(uint32_t name, bool in_template)
 {
     if (tree.count(syntax_kind::unparsed) || collecting_members ||
         lookup_in_member_scope || names.within_class_template_member() ||
@@ -254,10 +254,10 @@ bool parser::undeclared_for_certain(uint32_t name, bool in_template)
     for (uint32_t declared : friend_names)
         if (declared == name)
             return false;
-    scope_index found = {};
+    ScopeIndex found = {};
     bool dependent = false;
     return names.lookup_unqualified(name, found, dependent) ==
-           name_kind::not_declared;
+           name_kind::NotDeclared;
 }
 
 /*
@@ -270,7 +270,7 @@ bool parser::undeclared_for_certain(uint32_t name, bool in_template)
  * that the parser's own recursion is bounded.  A tentative parse does not
  * undo having passed it: the declaration is ill-formed for it.
  */
-bool parser::nesting_within_limit(const char *what)
+bool Parser::nesting_within_limit(const char *what)
 {
     if (nesting <= nesting_limit && !nesting_limit_exceeded)
         return true;
@@ -284,7 +284,7 @@ bool parser::nesting_within_limit(const char *what)
 
 /* (where: the parsing function that met it, which -fcxx-debug-fallbacks
    names) */
-node_index parser::beyond_this_step(const char *where)
+node_index Parser::beyond_this_step(const char *where)
 {
     if (!failure.failed)
         failure.beyond_where = where;
@@ -292,20 +292,20 @@ node_index parser::beyond_this_step(const char *where)
     return expected("grammar of a later step", "");
 }
 
-node_index parser::finish_node(syntax_kind kind, size_t mark,
+node_index Parser::finish_node(syntax_kind kind, size_t mark,
                                token_index first_token)
 {
     node_index n =
         tree.make(kind, {pending.data() + mark, pending.size() - mark},
                   first_token, position);
     pending.resize(mark);
-    pending.append(syntax_child::node(n));
+    pending.append(SyntaxChild::node(n));
     return n;
 }
 
-parser_statistics parser::statistics()
+ParserStatistics Parser::statistics()
 {
-    parser_statistics s = counters;
+    ParserStatistics s = counters;
     s.tokens = tokens.made();
     s.nodes = tree.size() - 1;
     s.lookups = names.lookups.size();
@@ -314,7 +314,7 @@ parser_statistics parser::statistics()
     return s;
 }
 
-parser::tentative_parse::tentative_parse(parser &p)
+Parser::TentativeParse::TentativeParse(Parser &p)
     : p(p), position(p.position), pending(p.pending.size()),
       nodes(p.tree.size()), messages(p.diagnostics.messages.size()),
       errors(p.diagnostics.error_count), lookups(p.names.lookups.size()),
@@ -334,7 +334,7 @@ parser::tentative_parse::tentative_parse(parser &p)
     }
 }
 
-parser::tentative_parse::~tentative_parse()
+Parser::TentativeParse::~TentativeParse()
 {
     p.speculation--;
     if (committed)
@@ -354,7 +354,7 @@ parser::tentative_parse::~tentative_parse()
     p.failure = failure;
 }
 
-void parser::tentative_parse::commit()
+void Parser::TentativeParse::commit()
 {
     committed = true;
 }
@@ -396,13 +396,13 @@ preprocessing_op_or_punc opening_bracket(preprocessing_op_or_punc closing)
 
 /* the lookahead after the bracketed group at tokens[ahead]: after the
    bracket that closes it, or the end of the translation unit */
-unsigned parser::group_end(unsigned ahead)
+unsigned Parser::group_end(unsigned ahead)
 {
     if (closing_bracket(peek(ahead)) == preprocessing_op_or_punc::count)
         return ahead;
     unsigned depth = 0;
     for (unsigned i = ahead;; i++) {
-        const token &t = peek(i);
+        const Token &t = peek(i);
         if (tokens.at_end(position + i))
             return i;
         if (closing_bracket(t) != preprocessing_op_or_punc::count)
@@ -435,12 +435,12 @@ unsigned parser::group_end(unsigned ahead)
  * grammar that decides is not written yet.  Each step replaces the guess
  * for its productions with the parse.
  */
-node_index parser::unparsed_declaration()
+node_index Parser::unparsed_declaration()
 {
     token_index first = position;
     bool erroneous = false;
     /* the open brackets, innermost last, and how many of them are '{' */
-    owned_array<token_index> open;
+    OwnedArray<token_index> open;
     unsigned open_braces = 0;
     /* outside all brackets: */
     bool equal = false;            /* an '=' was seen: an initializer follows */
@@ -461,14 +461,14 @@ node_index parser::unparsed_declaration()
         (at(standard_keyword::inline_) && at(standard_keyword::namespace_, 1));
 
     for (;;) {
-        const token &t = peek();
+        const Token &t = peek();
         if (at_end()) {
             if (erroneous) {
                 /* [intro.compliance]/2.2: "at least one diagnostic
                    message": the declaration has its one */
             } else if (!open.empty()) {
-                const token &opener = tokens[open.back()];
-                diagnostics.issue(diagnostic_id::parse_expected_closing,
+                const Token &opener = tokens[open.back()];
+                diagnostics.issue(DiagnosticId::parse_expected_closing,
                                   tokens.location(position))
                     << bracket_spelling(closing_bracket(opener))
                     << bracket_spelling(
@@ -477,7 +477,7 @@ node_index parser::unparsed_declaration()
                 erroneous = true;
             } else if (position > first) {
                 diagnostics.issue(
-                    diagnostic_id::parse_expected_end_of_declaration,
+                    DiagnosticId::parse_expected_end_of_declaration,
                     tokens.location(position));
                 erroneous = true;
             }
@@ -487,7 +487,7 @@ node_index parser::unparsed_declaration()
         if (closing_bracket(t) != preprocessing_op_or_punc::count) {
             if (outside &&
                 is_operator(t, preprocessing_op_or_punc::LEFT_BRACE)) {
-                const token &before = tokens[position - 1];
+                const Token &before = tokens[position - 1];
                 bool after_requires =
                     position > first &&
                     keyword_of(before) == standard_keyword::requires_;
@@ -535,7 +535,7 @@ node_index parser::unparsed_declaration()
                    the declaration is in: the declaration ended before it */
                 if (position > first && !erroneous) {
                     diagnostics.issue(
-                        diagnostic_id::parse_expected_end_of_declaration,
+                        DiagnosticId::parse_expected_end_of_declaration,
                         tokens.location(position));
                     erroneous = true;
                 }
@@ -545,7 +545,7 @@ node_index parser::unparsed_declaration()
                 /* the '}' of an enclosing region is not this declaration's:
                    nothing encloses a declaration of the translation unit */
                 if (!erroneous)
-                    diagnostics.issue(diagnostic_id::parse_unmatched_closing,
+                    diagnostics.issue(DiagnosticId::parse_unmatched_closing,
                                       tokens.location(position))
                         << bracket_spelling(closing)
                         << bracket_spelling(opening_bracket(closing));
@@ -568,9 +568,9 @@ node_index parser::unparsed_declaration()
                         match = i;
                         break;
                     }
-                const token &opener = tokens[open.back()];
+                const Token &opener = tokens[open.back()];
                 if (!erroneous)
-                    diagnostics.issue(diagnostic_id::parse_expected_closing,
+                    diagnostics.issue(DiagnosticId::parse_expected_closing,
                                       tokens.location(position))
                         << bracket_spelling(closing_bracket(opener))
                         << bracket_spelling(preprocessing_op_or_punc_primary(
@@ -623,8 +623,8 @@ node_index parser::unparsed_declaration()
                has one there, so the bracket was not closed and the
                declaration ends here */
             if (!erroneous) {
-                const token &opener = tokens[open.back()];
-                diagnostics.issue(diagnostic_id::parse_expected_closing,
+                const Token &opener = tokens[open.back()];
+                diagnostics.issue(DiagnosticId::parse_expected_closing,
                                   tokens.location(position))
                     << bracket_spelling(closing_bracket(opener))
                     << bracket_spelling(
@@ -674,7 +674,7 @@ node_index parser::unparsed_declaration()
             } else if (is_operator(t, preprocessing_op_or_punc::COLON)) {
                 if (parameters && !equal)
                     mem_initializers = true;
-            } else if (t.kind == token_kind::keyword) {
+            } else if (t.kind == TokenKind::keyword) {
                 if (keyword_of(t) == standard_keyword::class_ ||
                     keyword_of(t) == standard_keyword::struct_ ||
                     keyword_of(t) == standard_keyword::union_ ||
@@ -686,8 +686,8 @@ node_index parser::unparsed_declaration()
                        after export ([module.interface]) or attributes;
                        namespace X = Y; is an alias and has no body */
                     block_of_declarations = true;
-            } else if (t.kind == token_kind::literal &&
-                       t.literal == literal_kind::string_literal &&
+            } else if (t.kind == TokenKind::Literal &&
+                       t.literal == LiteralKind::string_literal &&
                        position == first + 1 &&
                        keyword_of(tokens[first]) == standard_keyword::extern_ &&
                        at(preprocessing_op_or_punc::LEFT_BRACE, 1)) {
@@ -705,7 +705,7 @@ node_index parser::unparsed_declaration()
        known: any name in it may be one
        (declared_names::declared_as_member_template) */
     for (token_index i = first; i < position; i++)
-        if (tokens[i].kind == token_kind::identifier)
+        if (tokens[i].kind == TokenKind::Identifier)
             names.assume_member_template(tokens.identifier(i));
     syntax_kind kind = syntax_kind::unparsed;
     if (erroneous)
@@ -721,7 +721,7 @@ node_index parser::unparsed_declaration()
  * stops outside all brackets.  A closing bracket outside all brackets ends
  * it too: it is the enclosing production's.
  */
-node_index parser::unparsed_until(const preprocessing_op_or_punc *stops,
+node_index Parser::unparsed_until(const preprocessing_op_or_punc *stops,
                                   size_t stop_count)
 {
     token_index first = position;
@@ -729,9 +729,9 @@ node_index parser::unparsed_until(const preprocessing_op_or_punc *stops,
     /* [temp.names]/3: a '<' after a name lookup finds a template opens a
        template-argument-list, whose ',' is no stop: the bracket depth at
        each open one, innermost last */
-    owned_array<unsigned> angles;
+    OwnedArray<unsigned> angles;
     while (!at_end()) {
-        const token &t = peek();
+        const Token &t = peek();
         if (!depth && angles.empty()) {
             bool stop = is_closing_bracket(t);
             for (size_t i = 0; i < stop_count && !stop; i++)
@@ -741,7 +741,7 @@ node_index parser::unparsed_until(const preprocessing_op_or_punc *stops,
         }
         if (is_operator(t, preprocessing_op_or_punc::LESS) &&
             position > first &&
-            tokens[position - 1].kind == token_kind::identifier &&
+            tokens[position - 1].kind == TokenKind::Identifier &&
             (is_template_kind(
                  names.lookup_unqualified(tokens.identifier(position - 1))) ||
              names.declared_as_member_template(
@@ -774,12 +774,12 @@ node_index parser::unparsed_until(const preprocessing_op_or_punc *stops,
 }
 
 /* ( ... ), [ ... ] or { ... } at the current token, kept as its tokens */
-node_index parser::unparsed_group()
+node_index Parser::unparsed_group()
 {
     token_index first = position;
-    owned_array<preprocessing_op_or_punc> closers;
+    OwnedArray<preprocessing_op_or_punc> closers;
     do {
-        const token &t = peek();
+        const Token &t = peek();
         preprocessing_op_or_punc closing = closing_bracket(t);
         if (closing != preprocessing_op_or_punc::count)
             closers.append(closing);

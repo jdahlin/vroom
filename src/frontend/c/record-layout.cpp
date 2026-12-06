@@ -36,7 +36,7 @@ static void layout_update(cc::RecordLayout *l, uint64_t a, uint64_t ua)
 
 /* field attrs: aligned (bytes), packed */
 static void layout_bitfield_place(cc::Context *c, cc::RecordLayout *l,
-                                  cc::field *f, uint32_t fattr_align,
+                                  cc::Field *f, uint32_t fattr_align,
                                   bool fpacked)
 {
     bool packed = l->packed || fpacked;
@@ -141,14 +141,14 @@ static void layout_bitfield_place(cc::Context *c, cc::RecordLayout *l,
     }
     if (l->data_size > l->size)
         l->size = l->data_size;
-    if (!l->ms_struct && c->o->target != pp::PP_LINUX_AARCH64 && !f->name)
+    if (!l->ms_struct && c->o->target != pp::PpLinuxAarch64 && !f->name)
         falign = ufalign =
             8; /* Apple, wasm (no useZeroLengthBitfieldAlignment): unnamed bit-fields leave the record's alignment */
     cc::layout_update(l, falign, ufalign);
 }
 
 static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
-                               cc::field *f, uint32_t fattr_align, bool fpacked)
+                               cc::Field *f, uint32_t fattr_align, bool fpacked)
 {
     uint64_t off, fsize, falign, ualign, palign = 8;
     bool packed;
@@ -169,15 +169,15 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
         /* ms_struct (MinGW's default): a builtin scalar type, arrays and typedefs resolved, is
 		   aligned to its size when that is a power of 2, whatever a typedef says (clang: not an
 		   enum, pointer, _BitInt, _Atomic or record) */
-        cc::ast_qualified_type b = f->ty;
+        cc::AstQualifiedType b = f->ty;
         int k;
 
         while (cc::type_is_array(c, b))
             b = AST_TYPE(c, b)->base;
         k = AST_TYPE_KIND(c, b);
-        if (k >= cc::AST_TYPE_BOOL && k <= cc::AST_TYPE_FLOAT128 &&
+        if (k >= cc::AstTypeBool && k <= cc::AstTypeFloat128 &&
             !AST_TYPE(c, b)->n &&
-            !(AST_TYPE(c, b)->flags & cc::AST_TYPE_FLAG_ATOMIC)) {
+            !(AST_TYPE(c, b)->flags & cc::AstTypeFlagAtomic)) {
             uint64_t sz = cc::type_size(c, b) * 8u;
 
             if (sz > falign && std::has_single_bit(sz))
@@ -185,7 +185,7 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
         }
     }
     if (cc::type_is_array(c, f->ty) &&
-        (AST_TYPE(c, f->ty)->flags & cc::AST_TYPE_FLAG_INCOMPLETE)) {
+        (AST_TYPE(c, f->ty)->flags & cc::AstTypeFlagIncomplete)) {
         fsize = 0;
     } else {
         fsize = cc::type_size(c, f->ty) * 8;
@@ -232,20 +232,18 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
 }
 
 /* fa[i]/fp[i]: per-field aligned() and packed attributes */
-CC_PRIVATE void layout_record(cc::Context *c, cc::tag *r, const uint32_t *fa,
+CC_PRIVATE void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
                               const uint8_t *fp)
 {
     /* clang's RecordDecl::isMsStruct: ms_struct, #pragma ms_struct on or -mms-bitfields (Windows'
 	   default), unless gcc_struct */
-    bool ms =
-        !(r->flags & cc::AST_RECORD_FLAG_GCC_STRUCT) &&
-        ((r->flags & cc::AST_RECORD_FLAG_MS_STRUCT) || c->o->ms_bitfields);
-    cc::RecordLayout l = {
-        .is_union = (r->flags & cc::AST_RECORD_FLAG_UNION) != 0,
-        .packed = (r->flags & cc::AST_RECORD_FLAG_PACKED) != 0,
-        .ms_struct = ms,
-        .align = 8,
-        .unpacked_align = 8};
+    bool ms = !(r->flags & cc::AstRecordFlagGccStruct) &&
+              ((r->flags & cc::AstRecordFlagMsStruct) || c->o->ms_bitfields);
+    cc::RecordLayout l = {.is_union = (r->flags & cc::AstRecordFlagUnion) != 0,
+                          .packed = (r->flags & cc::AstRecordFlagPacked) != 0,
+                          .ms_struct = ms,
+                          .align = 8,
+                          .unpacked_align = 8};
 
     if (c->npack && c->pack[c->npack - 1])
         l.max_field_align = static_cast<uint64_t>(c->pack[c->npack - 1]) * 8;

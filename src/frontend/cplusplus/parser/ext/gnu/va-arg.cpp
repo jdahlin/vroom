@@ -15,14 +15,14 @@
 namespace cplusplus
 {
 
-node_index parser::gnu_va_arg_expression()
+node_index Parser::gnu_va_arg_expression()
 {
     size_t mark = begin_node();
     token_index first = position;
     add_token(); /* __builtin_va_arg */
     if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return expected("'(' after __builtin_va_arg", "ext.gnu");
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     assignment_expression();
     if (failed())
         return 0;

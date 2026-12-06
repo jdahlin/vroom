@@ -15,7 +15,7 @@ bool itanium_mangler::is_std_class_of_char(qualified_type t, const char *name,
                                            size_t n) const
 {
     const struct type &r = record(t);
-    if (t.cv() || r.kind != type::Kind::class_type)
+    if (t.cv() || r.kind != type::Kind::ClassType)
         return false;
     entity_index c = r.entity;
     const entity &x = analysis.entity_table[c];
@@ -30,38 +30,38 @@ bool itanium_mangler::is_std_class_of_char(qualified_type t, const char *name,
         return false;
     qualified_type a = analysis.specialization_argument(c, 0);
     const struct type &ar = record(a);
-    return !a.cv() && ar.kind == type::Kind::fundamental &&
-           ar.fundamental == fundamental_type::char_;
+    return !a.cv() && ar.kind == type::Kind::Fundamental &&
+           ar.fundamental == FundamentalType::char_;
 }
 
 /* [abi:mangling-compression]'s abbreviation of class c, a specialization
    of ::std (no inline namespace) as a whole: Ss, Si, So or Sd; end for
    another */
-terminal itanium_mangler::std_substitution(entity_index c) const
+Terminal itanium_mangler::std_substitution(entity_index c) const
 {
     const entity &x = analysis.entity_table[c];
     if (!is_class_entity(c) || !x.instantiation || !x.name ||
         !is_std(x.enclosing) || in_inline_namespace(c))
-        return terminal::E_end;
+        return Terminal::E_end;
     size_t length = 0;
     const char *identifier = spelling(x.name, &length);
     static const struct {
         const char *name;
         uint32_t arguments;
-        terminal code;
+        Terminal code;
     } whole[] = {
         {.name = "basic_string",
          .arguments = 3,
-         .code = terminal::Ss_std_string},
+         .code = Terminal::Ss_std_string},
         {.name = "basic_istream",
          .arguments = 2,
-         .code = terminal::Si_std_istream},
+         .code = Terminal::Si_std_istream},
         {.name = "basic_ostream",
          .arguments = 2,
-         .code = terminal::So_std_ostream},
+         .code = Terminal::So_std_ostream},
         {.name = "basic_iostream",
          .arguments = 2,
-         .code = terminal::Sd_std_iostream},
+         .code = Terminal::Sd_std_iostream},
     };
     for (const auto &w : whole) {
         if (length != strlen(w.name) || memcmp(identifier, w.name, length) ||
@@ -69,20 +69,20 @@ terminal itanium_mangler::std_substitution(entity_index c) const
             continue;
         for (uint32_t i = 0; i < w.arguments; i++)
             if (analysis.specialization_pack(c, i))
-                return terminal::E_end;
+                return Terminal::E_end;
         qualified_type first = analysis.specialization_argument(c, 0);
         const struct type &fr = record(first);
-        if (first.cv() || fr.kind != type::Kind::fundamental ||
-            fr.fundamental != fundamental_type::char_ ||
+        if (first.cv() || fr.kind != type::Kind::Fundamental ||
+            fr.fundamental != FundamentalType::char_ ||
             !is_std_class_of_char(analysis.specialization_argument(c, 1),
                                   "char_traits", 11) ||
             (w.arguments == 3 &&
              !is_std_class_of_char(analysis.specialization_argument(c, 2),
                                    "allocator", 9)))
-            return terminal::E_end;
+            return Terminal::E_end;
         return w.code;
     }
-    return terminal::E_end;
+    return Terminal::E_end;
 }
 
 /*
@@ -104,7 +104,7 @@ bool itanium_mangler::substitution(qualified_type t, entity_index member_class)
             ((!enc.candidate_at(i).expansion &&
               same_candidate(enc.candidate_at(i).type, t)) ||
              (enc.candidate_at(i).expansion && !t.cv() &&
-              record(t).kind == type::Kind::pack_expansion &&
+              record(t).kind == type::Kind::PackExpansion &&
               same_candidate(enc.candidate_at(i).type, record(t).operand)))) {
             enc.substitution(i);
             return true;
@@ -127,7 +127,7 @@ bool itanium_mangler::same_candidate(qualified_type a, qualified_type b) const
         if (a.cv() != b.cv() || x.kind != y.kind)
             return false;
         switch (x.kind) {
-        case type::Kind::template_parameter:
+        case type::Kind::TemplateParameter:
             /* (the stand-in for a substituted pack is at no position) */
             if (a.unqualified() == analysis.substituted_pack_type ||
                 b.unqualified() == analysis.substituted_pack_type)
@@ -139,10 +139,10 @@ bool itanium_mangler::same_candidate(qualified_type a, qualified_type b) const
                        analysis.entity_table[y.entity].value &&
                    analysis.template_parameter_pack(x.entity) ==
                        analysis.template_parameter_pack(y.entity);
-        case type::Kind::pointer:
-        case type::Kind::lvalue_reference:
-        case type::Kind::rvalue_reference:
-        case type::Kind::pack_expansion:
+        case type::Kind::Pointer:
+        case type::Kind::LvalueReference:
+        case type::Kind::RvalueReference:
+        case type::Kind::PackExpansion:
             a = x.operand;
             b = y.operand;
             continue;

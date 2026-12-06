@@ -10,18 +10,18 @@
 #include "x64-internal.h"
 
 enum {
-    X64_VEX_SAME,  /* the same operands */
-    X64_VEX_THREE, /* the destination also the first source */
-    X64_VEX_MERGE  /* THREE between registers (movss) or on a load (movlps) */
+    X64VexSame,  /* the same operands */
+    X64VexThree, /* the destination also the first source */
+    X64VexMerge  /* THREE between registers (movss) or on a load (movlps) */
 };
 
 static const struct {
     const char *name;
     int form;
 } x64_vex_forms[] = {
-#define VEX_SAME(n) {n, X64_VEX_SAME},
-#define VEX_THREE(n) {n, X64_VEX_THREE},
-#define VEX_MERGE(n) {n, X64_VEX_MERGE},
+#define VEX_SAME(n) {n, X64VexSame},
+#define VEX_THREE(n) {n, X64VexThree},
+#define VEX_MERGE(n) {n, X64VexMerge},
 #include "arch/x64/vexforms.h"
 #undef VEX_SAME
 #undef VEX_THREE
@@ -30,7 +30,7 @@ static const struct {
 
 /* one line [line, end) appended to b, rewritten when it is an SSE instruction
    on xmm registers */
-static void x64_vex_line(common::tbuf *b, const char *line, const char *end)
+static void x64_vex_line(common::Tbuf *b, const char *line, const char *end)
 {
     const char *name = line, *stop = end;
 
@@ -81,7 +81,7 @@ static void x64_vex_line(common::tbuf *b, const char *line, const char *end)
     }
     while (last < stop && (*last == ' ' || *last == '\t'))
         last++;
-    if (form == X64_VEX_MERGE) {
+    if (form == X64VexMerge) {
         /* between registers, or a load into half a register */
         bool registers =
             !memory &&
@@ -89,19 +89,19 @@ static void x64_vex_line(common::tbuf *b, const char *line, const char *end)
         bool load = memory && last < stop && *last == '%';
         bool half = name[3] == 'l' || name[3] == 'h';
 
-        form = X64_VEX_SAME;
+        form = X64VexSame;
         if (count == 2 && ((registers && !half) || (load && half)))
-            form = X64_VEX_THREE;
+            form = X64VexThree;
     }
     /* (two operands, or three with an immediate first) */
-    if (form == X64_VEX_THREE && count != 2u + immediate) {
+    if (form == X64VexThree && count != 2u + immediate) {
         common::vtext_append(b, line, static_cast<size_t>(end - line));
         return;
     }
     common::vtext_append(b, line, static_cast<size_t>(name - line));
     common::vtext_char_append(b, 'v');
     common::vtext_append(b, name, static_cast<size_t>(stop - name));
-    if (form == X64_VEX_THREE) {
+    if (form == X64VexThree) {
         common::vtext_string_append(b, ", ");
         common::vtext_append(b, last, static_cast<size_t>(stop - last));
     }
@@ -109,7 +109,7 @@ static void x64_vex_line(common::tbuf *b, const char *line, const char *end)
 }
 
 /* the assembly b holds from `from`, in VEX forms */
-VPRIV void x64_vex_rewrite(common::tbuf *b, size_t from)
+VPRIV void x64_vex_rewrite(common::Tbuf *b, size_t from)
 {
     size_t length = b->n - from;
 

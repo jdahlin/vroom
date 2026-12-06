@@ -45,31 +45,31 @@ namespace cplusplus
  * and GCC read it.  A complex integer type (_Complex int) is not analysed.
  */
 analysis_result semantic_analysis::complex_type(SyntaxRef seq,
-                                                const simple_type_keywords &k,
+                                                const SimpleTypeKeywords &k,
                                                 unsigned keywords,
                                                 type_index &type)
 {
     if (k.complex > 1)
         return ill_formed(seq, "_Complex appears at most once", "ext.gnu");
-    fundamental_type t = fundamental_type::double_;
+    FundamentalType t = FundamentalType::double_;
     if (k.double_ && k.long_ == 1 && keywords == 2)
-        t = fundamental_type::long_double;
+        t = FundamentalType::long_double;
     else if (k.double_ && keywords == 1)
-        t = fundamental_type::double_;
+        t = FundamentalType::double_;
     else if (k.alone && keywords == 1 &&
-             k.alone_type == fundamental_type::float_)
-        t = fundamental_type::float_;
+             k.alone_type == FundamentalType::float_)
+        t = FundamentalType::float_;
     else if (k.float128 == 1 && keywords == 1)
-        t = fundamental_type::float128;
+        t = FundamentalType::float128;
     else if (k.float16 == 1 && keywords == 1)
-        t = fundamental_type::float16;
+        t = FundamentalType::float16;
     else if (keywords != 0)
         return not_supported_because(
             seq, "ext.gnu",
             "_Complex with this combination of type specifiers");
     type = type_table.complex_of(
         qualified_type::make(type_table.fundamental(t), cv_none));
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -82,7 +82,7 @@ analysis_result semantic_analysis::complex_type(SyntaxRef seq,
  *   - long can be combined with long."
  */
 analysis_result semantic_analysis::simple_type(SyntaxRef seq,
-                                               const simple_type_keywords &k,
+                                               const SimpleTypeKeywords &k,
                                                type_index &type)
 {
     const char *rule = "at most one defining-type-specifier is allowed in the "
@@ -99,7 +99,7 @@ analysis_result semantic_analysis::simple_type(SyntaxRef seq,
                           "ext.gnu");
     if (k.complex)
         return complex_type(seq, k, keywords, type);
-    fundamental_type t = fundamental_type::none;
+    FundamentalType t = FundamentalType::none;
     if (k.float16 || k.bfloat16) {
         /* [ext:clang_float16] each alone */
         if (k.float16 + k.bfloat16 != 1 || keywords != 1)
@@ -107,11 +107,11 @@ analysis_result semantic_analysis::simple_type(SyntaxRef seq,
                               "_Float16 and __bf16 are not combined with "
                               "other type specifiers",
                               "ext.clang");
-        fundamental_type half = fundamental_type::bfloat16;
+        FundamentalType half = FundamentalType::bfloat16;
         if (k.float16)
-            half = fundamental_type::float16;
+            half = FundamentalType::float16;
         type = type_table.fundamental(half);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (k.float128) {
         /* [ext:gnu_float128] (GCC manual 6.12): the type alone */
@@ -120,7 +120,7 @@ analysis_result semantic_analysis::simple_type(SyntaxRef seq,
                               "__float128 is not combined with other "
                               "type specifiers",
                               "ext.gnu");
-        t = fundamental_type::float128;
+        t = FundamentalType::float128;
     } else if (k.int128) {
         /* [ext:gnu_int128] (GCC manual 6.9): "__int128 for signed 128-bit
            integers, and unsigned __int128 for unsigned 128-bit integers" */
@@ -130,9 +130,9 @@ analysis_result semantic_analysis::simple_type(SyntaxRef seq,
                               "__int128 combined only with signed or "
                               "unsigned",
                               "ext.gnu");
-        t = fundamental_type::int128;
+        t = FundamentalType::int128;
         if (k.unsigned_)
-            t = fundamental_type::unsigned_int128;
+            t = FundamentalType::unsigned_int128;
     } else if (k.alone) {
         /* bool, float, void, wchar_t, char8_t, char16_t, char32_t: a row of
            their own */
@@ -148,37 +148,37 @@ analysis_result semantic_analysis::simple_type(SyntaxRef seq,
     } else if (k.double_) {
         if (k.signed_ || k.unsigned_)
             return ill_formed(seq, rule, "dcl.type");
-        t = fundamental_type::double_;
+        t = FundamentalType::double_;
         if (k.long_)
-            t = fundamental_type::long_double;
+            t = FundamentalType::long_double;
     } else if (k.char_) {
         /* char, unsigned char and signed char are three distinct types
            ([basic.fundamental]/7) */
-        t = fundamental_type::char_;
+        t = FundamentalType::char_;
         if (k.signed_)
-            t = fundamental_type::signed_char;
+            t = FundamentalType::signed_char;
         if (k.unsigned_)
-            t = fundamental_type::unsigned_char;
+            t = FundamentalType::unsigned_char;
     } else if (k.short_) {
-        t = fundamental_type::short_int;
+        t = FundamentalType::short_int;
         if (k.unsigned_)
-            t = fundamental_type::unsigned_short_int;
+            t = FundamentalType::unsigned_short_int;
     } else if (k.long_ == 2) {
-        t = fundamental_type::long_long_int;
+        t = FundamentalType::long_long_int;
         if (k.unsigned_)
-            t = fundamental_type::unsigned_long_long_int;
+            t = FundamentalType::unsigned_long_long_int;
     } else if (k.long_ == 1) {
-        t = fundamental_type::long_int;
+        t = FundamentalType::long_int;
         if (k.unsigned_)
-            t = fundamental_type::unsigned_long_int;
+            t = FundamentalType::unsigned_long_int;
     } else {
         /* int, signed, unsigned, with or without int */
-        t = fundamental_type::int_;
+        t = FundamentalType::int_;
         if (k.unsigned_)
-            t = fundamental_type::unsigned_int;
+            t = FundamentalType::unsigned_int;
     }
     type = type_table.fundamental(t);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

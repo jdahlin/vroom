@@ -25,7 +25,7 @@ namespace
 
 /* enum-key: one token passes through; *scoped when it is enum class or
    enum struct */
-void enum_key(parser &p, bool *scoped)
+void enum_key(Parser &p, bool *scoped)
 {
     size_t mark = p.begin_node();
     token_index first = p.position;
@@ -43,13 +43,13 @@ void enum_key(parser &p, bool *scoped)
  * An identifier alone passes through.  *name is the identifier when there
  * is no nested-name-specifier.  Nothing when there is no identifier.
  */
-node_index enum_head_name(parser &p, uint32_t *name, bool *qualified)
+node_index enum_head_name(Parser &p, uint32_t *name, bool *qualified)
 {
     size_t mark = p.begin_node();
     token_index first = p.position;
     *name = 0;
     *qualified = false;
-    scope_index scope = 0;
+    ScopeIndex scope = 0;
     bool known = false;
     node_index qualifier;
     if (p.nested_name_specifier_follows(0)) {
@@ -82,12 +82,12 @@ node_index enum_head_name(parser &p, uint32_t *name, bool *qualified)
  *     enum-base:
  *         : type-specifier-seq
  */
-node_index enum_base(parser &p)
+node_index enum_base(Parser &p)
 {
     size_t mark = p.begin_node();
     token_index first = p.position;
     p.add_token();
-    decl_specifier_facts base;
+    DeclSpecifierFacts base;
     base.type_specifier_seq = true;
     p.decl_specifier_seq(base, true);
     if (p.failed())
@@ -111,7 +111,7 @@ node_index enum_base(parser &p)
  * then ';', or an enum-base that ends with ';' (a type-specifier-seq has no
  * braces).  Otherwise the enum begins a decl-specifier-seq.
  */
-bool parser::opaque_enum_declaration_follows()
+bool Parser::opaque_enum_declaration_follows()
 {
     unsigned i = 1;
     if (at(standard_keyword::class_, i) || at(standard_keyword::struct_, i))
@@ -143,8 +143,8 @@ bool parser::opaque_enum_declaration_follows()
         return false;
     unsigned depth = 0;
     for (i++;; i++) {
-        const token &t = peek(i);
-        if (t.kind == token_kind::end_of_file)
+        const Token &t = peek(i);
+        if (t.kind == TokenKind::EndOfFile)
             return false;
         if (is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
             is_operator(t, preprocessing_op_or_punc::LEFT_BRACKET))
@@ -167,7 +167,7 @@ bool parser::opaque_enum_declaration_follows()
  * opaque-enum-declaration declaring an unscoped enumeration shall not omit
  * the enum-base."
  */
-node_index parser::opaque_enum_declaration()
+node_index Parser::opaque_enum_declaration()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -202,7 +202,7 @@ node_index parser::opaque_enum_declaration()
         return expected("';' after the opaque-enum-declaration", "dcl.enum");
     /* [dcl.enum]/3: a redeclaration; the definition's enumerators stay */
     if (name && !names.declares_here(name))
-        names.declare(name, name_kind::type_name);
+        names.declare(name, name_kind::TypeName);
     return finish_node(syntax_kind::opaque_enum_declaration, mark, first);
 }
 
@@ -226,7 +226,7 @@ node_index parser::opaque_enum_declaration()
  * scoped enumeration."  [basic.scope.pdecl]/3: the enum-name is declared
  * "immediately after the identifier ... in its enum-head".
  */
-node_index parser::enum_specifier_or_elaborated(decl_specifier_facts &facts)
+node_index Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -268,8 +268,8 @@ node_index parser::enum_specifier_or_elaborated(decl_specifier_facts &facts)
            an enumeration"; a name not declared yet is the semantic
            analysis's error, and declared here so that the rest of the
            declaration parses */
-        if (name && names.lookup_elaborated(name) != name_kind::type_name)
-            names.declare(name, name_kind::type_name);
+        if (name && names.lookup_elaborated(name) != name_kind::TypeName)
+            names.declare(name, name_kind::TypeName);
         facts.elaborated = true;
         facts.elaborated_at = first;
         return finish_node(syntax_kind::elaborated_enum_specifier, mark, first);
@@ -281,10 +281,10 @@ node_index parser::enum_specifier_or_elaborated(decl_specifier_facts &facts)
     if (pending.size() - mark > 1)
         finish_node(syntax_kind::enum_head, mark, first);
     /* [basic.scope.enum]/1: the enumerators' region */
-    scope_index region = names.enter(scope_kind::enumeration);
+    ScopeIndex region = names.enter(ScopeKind::Enumeration);
     names.leave();
     if (name)
-        names.declare(name, name_kind::type_name, region);
+        names.declare(name, name_kind::TypeName, region);
     add_token(); /* { */
     enumerator_list(scoped, region);
     if (failed())
@@ -310,7 +310,7 @@ node_index parser::enum_specifier_or_elaborated(decl_specifier_facts &facts)
  * declaration for an enumerator is immediately after its
  * enumerator-definition."
  */
-node_index parser::enumerator_list(bool scoped, scope_index region)
+node_index Parser::enumerator_list(bool scoped, ScopeIndex region)
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -365,7 +365,7 @@ node_index parser::enumerator_list(bool scoped, scope_index region)
  * not types, and declared_names does not keep an enumeration's
  * enumerators, so nothing is declared.
  */
-node_index parser::using_enum_declaration()
+node_index Parser::using_enum_declaration()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -377,7 +377,7 @@ node_index parser::using_enum_declaration()
         return expected("a nested-name-specifier or identifier after 'enum' "
                         "(an elaborated-enum-specifier has no 'class')",
                         "dcl.type.elab");
-    scope_index scope = 0;
+    ScopeIndex scope = 0;
     bool known = false;
     nested_name_specifier(&scope, &known);
     if (failed())

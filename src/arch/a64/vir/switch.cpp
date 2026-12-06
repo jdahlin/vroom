@@ -3,13 +3,13 @@
 #include "common/literal.h"
 #include "lowering-internal.h"
 
-VPRIV void a64_vir_switch_lower(a64_vir_context *L, uint32_t b,
+VPRIV void a64_vir_switch_lower(A64VirContext *L, uint32_t b,
                                 const vir::Insn *in)
 {
-    codegen_context *e = L->context;
+    CodegenContext *e = L->context;
     const vir::Function *f = L->function;
     int x = a64_vir_value_is_64_bit(f, in->a),
-        r = a64_vir_operand_general_register(L, 0, R_X16);
+        r = a64_vir_operand_general_register(L, 0, RX16);
     uint32_t n = vir::switch_count(f, in);
     uint32_t dl = a64_vir_successor_label(L, b, 0, in->b);
     uint64_t span, lo;
@@ -22,18 +22,18 @@ VPRIV void a64_vir_switch_lower(a64_vir_context *L, uint32_t b,
         /* the index: the selector itself from 0 (a word through uxtw), else x17; never x16,
 		 * which a64_jump_tables_expand' adr writes first, nor zr */
         if (lo)
-            a64_record_emit_immediate(e, A64_OP_SUBI, x, ix = R_X17, r,
+            a64_record_emit_immediate(e, A64OpSubi, x, ix = RX17, r,
                                       static_cast<int64_t>(lo));
-        else if (r == R_X16 || r >= 31)
-            a64_record_emit_three_registers(e, A64_OP_MOV, x, ix = R_X17, r, 0);
-        a64_record_emit_immediate(e, A64_OP_SUBSI, x, ZR, ix,
+        else if (r == RX16 || r >= 31)
+            a64_record_emit_three_registers(e, A64OpMov, x, ix = RX17, r, 0);
+        a64_record_emit_immediate(e, A64OpSubsi, x, Zr, ix,
                                   static_cast<int64_t>(span));
-        a64_branch_condition_emit(e, A64_CONDITION_HI, dl);
+        a64_branch_condition_emit(e, A64ConditionHi, dl);
         e->jump_table_labels = static_cast<uint32_t *>(common::vector_reserve(
             e->jump_table_labels, &e->jump_table_label_capacity,
             static_cast<size_t>(e->jump_table_label_count) + span + 1,
             sizeof *e->jump_table_labels));
-        e->jump_tables = static_cast<codegen_jump_table *>(
+        e->jump_tables = static_cast<CodegenJumpTable *>(
             common::vector_reserve(e->jump_tables, &e->jump_table_capacity,
                                    static_cast<size_t>(e->jump_table_count) + 1,
                                    sizeof *e->jump_tables));
@@ -58,11 +58,11 @@ VPRIV void a64_vir_switch_lower(a64_vir_context *L, uint32_t b,
                 e->label_reference_counts[t] |= CODEGEN_LABEL_EXTERNAL;
             }
         }
-        e->jump_tables[e->jump_table_count++] = VCC_LITERAL(
-            struct codegen_jump_table, tab, off, (uint32_t)span + 1);
-        a64_record *i = a64_record_emit(e, A64_OP_JT);
+        e->jump_tables[e->jump_table_count++] =
+            VCC_LITERAL(struct CodegenJumpTable, tab, off, (uint32_t)span + 1);
+        A64Record *i = a64_record_emit(e, A64OpJt);
         i->rd = static_cast<uint8_t>(ix);
-        if (ix != R_X17 && !x) {
+        if (ix != RX17 && !x) {
             i->condition = 2;
         } else {
             i->condition = 0;
@@ -83,16 +83,16 @@ VPRIV void a64_vir_switch_lower(a64_vir_context *L, uint32_t b,
             } else {
                 selected = static_cast<int64_t>(static_cast<int32_t>(a));
             }
-            a64_record_emit_immediate(e, A64_OP_SUBSI, x, ZR, r, selected);
-            a64_branch_condition_emit(e, A64_CONDITION_EQ, t);
+            a64_record_emit_immediate(e, A64OpSubsi, x, Zr, r, selected);
+            a64_branch_condition_emit(e, A64ConditionEq, t);
         } else {
-            if (r == R_X17)
+            if (r == RX17)
                 a64_vir_fail(L, VIRBUILD_FAILURE(switch_lowering));
-            a64_record_emit_immediate(e, A64_OP_SUBI, x, R_X17, r,
+            a64_record_emit_immediate(e, A64OpSubi, x, RX17, r,
                                       static_cast<int64_t>(a));
-            a64_record_emit_immediate(e, A64_OP_SUBSI, x, ZR, R_X17,
+            a64_record_emit_immediate(e, A64OpSubsi, x, Zr, RX17,
                                       static_cast<int64_t>(h - a));
-            a64_branch_condition_emit(e, A64_CONDITION_LS, t);
+            a64_branch_condition_emit(e, A64ConditionLs, t);
         }
     }
     a64_jump_emit(e, dl);

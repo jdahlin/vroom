@@ -1,7 +1,7 @@
 /* Monotone backward may-liveness with explicit edge/work budget. */
 #include "../codegen-internal.h"
 
-static bool em_flow_live_grow(em_flow_live *live, uint32_t blocks)
+static bool em_flow_live_grow(EmFlowLive *live, uint32_t blocks)
 {
     if (blocks <= live->capacity)
         return true;
@@ -46,8 +46,8 @@ static bool em_flow_live_grow(em_flow_live *live, uint32_t blocks)
     return true;
 }
 
-VPRIV bool em_flow_liveness(const em_flow_graph *g, const em_flow_transfer *t,
-                            em_flow_live *live, uint32_t budget)
+VPRIV bool em_flow_liveness(const EmFlowGraph *g, const EmFlowTransfer *t,
+                            EmFlowLive *live, uint32_t budget)
 {
     live->valid = false;
     live->work = 0;
@@ -106,7 +106,7 @@ VPRIV bool em_flow_liveness(const em_flow_graph *g, const em_flow_transfer *t,
     return true;
 }
 
-VPRIV void em_flow_live_free(em_flow_live *live)
+VPRIV void em_flow_live_free(EmFlowLive *live)
 {
     free(live->in);
     free(live->out);

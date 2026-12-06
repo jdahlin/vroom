@@ -10,12 +10,12 @@ namespace ld
  * directory, the .dll.a forms only under -Bdynamic).
  */
 
-struct pe_input_arg {
+struct PeInputArg {
     const char *path;
     bool whole_archive;
 };
 
-static pe_input_arg *pe_inputs;
+static PeInputArg *pe_inputs;
 static uint32_t pe_input_count, pe_input_capacity;
 static const char **pe_search_dirs;
 static uint32_t pe_search_dir_count, pe_search_dir_capacity;
@@ -192,11 +192,11 @@ static const char *pe_library_search(const char *name, bool bstatic)
 
 static void pe_input_add(const char *path, bool whole)
 {
-    pe_input_arg a = {.path = path, .whole_archive = whole};
+    PeInputArg a = {.path = path, .whole_archive = whole};
     PE_PUSH(pe_inputs, pe_input_count, pe_input_capacity, a);
 }
 
-static void pe_export_add(const ld::pe_export *e)
+static void pe_export_add(const ld::PeExport *e)
 {
     PE_PUSH(cfg.exports, cfg.nexports, cfg.export_capacity, *e);
 }
@@ -204,7 +204,7 @@ static void pe_export_add(const ld::pe_export *e)
 /* "NAME[,data]" or "NAME=OTHER[,data]" as in a .def file or -export: (lld parseExport) */
 static void pe_export_parse(const char *spec, bool from_directive)
 {
-    ld::pe_export e = {.name = nullptr};
+    ld::PeExport e = {.name = nullptr};
     e.from_directive = from_directive;
     const char *comma = strchr(spec, ',');
     size_t selected;
@@ -328,7 +328,7 @@ static void pe_def_file_read(const char *path)
             pe_error("%s: unknown directive: %s", path, tok[0]);
             continue;
         }
-        ld::pe_export e = {.name = nullptr};
+        ld::PeExport e = {.name = nullptr};
         e.name = e.symbol_name = tok[0];
         int k = 1;
         if (k + 1 < nt && !strcmp(tok[k], "=")) {
@@ -428,19 +428,18 @@ static bool pe_subsystem_parse(const char *s)
         const char *name;
         uint16_t v;
     } tab[] = {
-        {.name = "windows", .v = IMAGE_SUBSYSTEM_WINDOWS_GUI},
-        {.name = "console", .v = IMAGE_SUBSYSTEM_WINDOWS_CUI},
-        {.name = "native", .v = IMAGE_SUBSYSTEM_NATIVE},
-        {.name = "posix", .v = IMAGE_SUBSYSTEM_POSIX_CUI},
-        {.name = "wince", .v = IMAGE_SUBSYSTEM_WINDOWS_CE_GUI},
-        {.name = "efi_application", .v = IMAGE_SUBSYSTEM_EFI_APPLICATION},
+        {.name = "windows", .v = ImageSubsystemWindowsGui},
+        {.name = "console", .v = ImageSubsystemWindowsCui},
+        {.name = "native", .v = ImageSubsystemNative},
+        {.name = "posix", .v = ImageSubsystemPosixCui},
+        {.name = "wince", .v = ImageSubsystemWindowsCeGui},
+        {.name = "efi_application", .v = ImageSubsystemEfiApplication},
         {.name = "efi_boot_service_driver",
-         .v = IMAGE_SUBSYSTEM_EFI_BOOT_SERVICE_DRIVER},
-        {.name = "efi_rom", .v = IMAGE_SUBSYSTEM_EFI_ROM},
-        {.name = "efi_runtime_driver", .v = IMAGE_SUBSYSTEM_EFI_RUNTIME_DRIVER},
-        {.name = "boot_application",
-         .v = IMAGE_SUBSYSTEM_WINDOWS_BOOT_APPLICATION},
-        {.name = "xbox", .v = IMAGE_SUBSYSTEM_XBOX},
+         .v = ImageSubsystemEfiBootServiceDriver},
+        {.name = "efi_rom", .v = ImageSubsystemEfiRom},
+        {.name = "efi_runtime_driver", .v = ImageSubsystemEfiRuntimeDriver},
+        {.name = "boot_application", .v = ImageSubsystemWindowsBootApplication},
+        {.name = "xbox", .v = ImageSubsystemXbox},
     };
     for (char *c = n; *c; c++)
         *c = static_cast<char>(tolower(static_cast<unsigned char>(*c)));
@@ -537,7 +536,7 @@ static bool pe_bool_option(const char *a)
 static bool pe_options_parse(int argc, char **argv)
 {
     cfg.output = nullptr;
-    cfg.subsystem = IMAGE_SUBSYSTEM_UNKNOWN;
+    cfg.subsystem = ImageSubsystemUnknown;
     cfg.major_subsystem = 6;
     cfg.major_os = 6;
     cfg.stack_reserve = 1 << 20;

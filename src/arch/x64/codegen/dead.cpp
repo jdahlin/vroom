@@ -12,10 +12,10 @@ constexpr auto X_DEAD_RECORDS = 65536;
 #define X_DEAD_DELETED UINT8_C(0xff)
 
 static _Thread_local struct {
-    em_flow_graph graph;
-    em_flow_live live;
-    em_flow_edge edges[X_DEAD_EDGES];
-    em_flow_transfer transfer[X_DEAD_BLOCKS];
+    EmFlowGraph graph;
+    EmFlowLive live;
+    EmFlowEdge edges[X_DEAD_EDGES];
+    EmFlowTransfer transfer[X_DEAD_BLOCKS];
     uint32_t start[X_DEAD_BLOCKS + 1];
     struct {
         uint32_t label, block;
@@ -29,38 +29,37 @@ static _Thread_local struct {
  */
 static uint64_t x64_dead_exit()
 {
-    return X_DEAD_BIT(RAX) | X_DEAD_BIT(RDX) | X_DEAD_BIT(XMM0) |
-           X_DEAD_BIT(XMM0 + 1) | X_DEAD_BIT(RSP) | X_DEAD_BIT(RBP) |
-           X_DEAD_BIT(R12) | X_DEAD_BIT(RBX) | X_DEAD_BIT(R13) |
+    return X_DEAD_BIT(Rax) | X_DEAD_BIT(Rdx) | X_DEAD_BIT(Xmm0) |
+           X_DEAD_BIT(Xmm0 + 1) | X_DEAD_BIT(Rsp) | X_DEAD_BIT(Rbp) |
+           X_DEAD_BIT(R12) | X_DEAD_BIT(Rbx) | X_DEAD_BIT(R13) |
            X_DEAD_BIT(R14) | X_DEAD_BIT(R15);
 }
 
-static uint64_t x64_dead_use(record_effects f)
+static uint64_t x64_dead_use(RecordEffects f)
 {
-    return f.used | ((f.flags & RECORD_EFFECT_READS_FLAGS) ? X_DEAD_FLAGS : 0);
+    return f.used | ((f.flags & RecordEffectReadsFlags) ? X_DEAD_FLAGS : 0);
 }
 
-static uint64_t x64_dead_def(record_effects f)
+static uint64_t x64_dead_def(RecordEffects f)
 {
-    return f.defines |
-           ((f.flags & RECORD_EFFECT_WRITES_FLAGS) ? X_DEAD_FLAGS : 0);
+    return f.defines | ((f.flags & RecordEffectWritesFlags) ? X_DEAD_FLAGS : 0);
 }
 
-static bool x64_dead_removable(record_effects f)
+static bool x64_dead_removable(RecordEffects f)
 {
-    return (f.flags & RECORD_EFFECT_PURE) &&
+    return (f.flags & RecordEffectPure) &&
            !(f.flags &
-             (RECORD_EFFECT_LOAD | RECORD_EFFECT_STORE | RECORD_EFFECT_TRAP |
-              RECORD_EFFECT_FLOAT | RECORD_EFFECT_CALL | RECORD_EFFECT_BARRIER |
-              RECORD_EFFECT_LABEL)) &&
-           f.branch == RECORD_BRANCH_NONE;
+             (RecordEffectLoad | RecordEffectStore | RecordEffectTrap |
+              RecordEffectFloat | RecordEffectCall | RecordEffectBarrier |
+              RecordEffectLabel)) &&
+           f.branch == RecordBranchNone;
 }
 
 static bool x64_dead_edge(uint32_t from, uint32_t to, uint32_t *count)
 {
     if (*count == X_DEAD_EDGES)
         return false;
-    x64_dead_work.edges[(*count)++] = VCC_LITERAL(em_flow_edge, from, to);
+    x64_dead_work.edges[(*count)++] = VCC_LITERAL(EmFlowEdge, from, to);
     return true;
 }
 
@@ -75,12 +74,12 @@ static bool x64_dead_target(uint32_t label, uint32_t labels, uint32_t *target)
     return false;
 }
 
-VPRIV void x64_dead_budget(codegen_context *e, uint32_t budget)
+VPRIV void x64_dead_budget(CodegenContext *e, uint32_t budget)
 {
-    x64_lowering_context *x = e->x64_context;
+    X64LoweringContext *x = e->x64_context;
     uint32_t n = x->record_count, blocks = 1, labels = 0, edges = 0;
     uint32_t *start = x64_dead_work.start;
-    em_flow_transfer *transfer = x64_dead_work.transfer;
+    EmFlowTransfer *transfer = x64_dead_work.transfer;
 
     /* The normal epilogue contract below does not cover interrupt returns.
 	 * Opaque asm (including valid naked bodies) is rejected by the scan.
@@ -88,28 +87,28 @@ VPRIV void x64_dead_budget(codegen_context *e, uint32_t budget)
     if (x->interrupt ||
         (e->compile_context && e->walk_state->function_symbol &&
          (e->compile_context->syms[e->walk_state->function_symbol].flags &
-          cc::AST_SYMBOL_FLAG_NORETURN)) ||
+          cc::AstSymbolFlagNoreturn)) ||
         n < 2 || n > X_DEAD_RECORDS)
         return;
     start[0] = 0;
     for (uint32_t k = 0; k < n; k++) {
-        const record *i = &x->records[k];
+        const Record *i = &x->records[k];
 
         /* An opaque record or escaped label could add unrepresented entries
 		 * or edges. Decline the whole function without modifying any record.
 		 */
-        if (i->opcode >= X64_OP_COUNT || i->opcode == X64_OP_RAW ||
-            i->opcode == X64_OP_NAMED || i->opcode == X64_OP_EHMARK ||
-            i->opcode == X64_OP_JMPR || i->opcode == X64_OP_LEAL)
+        if (i->opcode >= X64OpCount || i->opcode == X64OpRaw ||
+            i->opcode == X64OpNamed || i->opcode == X64OpEhmark ||
+            i->opcode == X64OpJmpr || i->opcode == X64OpLeal)
             return;
-        if (k && (i->opcode == X64_OP_LABEL ||
-                  x->records[k - 1].opcode == X64_OP_JMP ||
-                  x->records[k - 1].opcode == X64_OP_JCC)) {
+        if (k &&
+            (i->opcode == X64OpLabel || x->records[k - 1].opcode == X64OpJmp ||
+             x->records[k - 1].opcode == X64OpJcc)) {
             if (blocks == X_DEAD_BLOCKS)
                 return;
             start[blocks++] = k;
         }
-        if (i->opcode == X64_OP_LABEL) {
+        if (i->opcode == X64OpLabel) {
             uint32_t previous;
 
             if (labels == X_DEAD_BLOCKS ||
@@ -121,15 +120,15 @@ VPRIV void x64_dead_budget(codegen_context *e, uint32_t budget)
     }
     start[blocks] = n;
     for (uint32_t b = 0; b < blocks; b++) {
-        em_flow_transfer t = {.use = 0};
+        EmFlowTransfer t = {.use = 0};
 
         for (uint32_t k = start[b]; k < start[b + 1]; k++) {
-            record_effects f = x64_record_effects(e, &x->records[k]);
+            RecordEffects f = x64_record_effects(e, &x->records[k]);
             uint64_t use = x64_dead_use(f);
 
-            if (f.branch != RECORD_BRANCH_NONE &&
-                x->records[k].opcode != X64_OP_JMP &&
-                x->records[k].opcode != X64_OP_JCC)
+            if (f.branch != RecordBranchNone &&
+                x->records[k].opcode != X64OpJmp &&
+                x->records[k].opcode != X64OpJcc)
                 return;
             t.use |= use & ~t.def;
             /* RECORD_EFFECT_WRITES_FLAGS describes an output, not necessarily a complete
@@ -138,15 +137,15 @@ VPRIV void x64_dead_budget(codegen_context *e, uint32_t budget)
 			 */
             t.def |= f.defines;
         }
-        const record *last = &x->records[start[b + 1] - 1];
-        if (last->opcode == X64_OP_JMP || last->opcode == X64_OP_JCC) {
+        const Record *last = &x->records[start[b + 1] - 1];
+        if (last->opcode == X64OpJmp || last->opcode == X64OpJcc) {
             uint32_t target;
 
             if (!x64_dead_target(last->label, labels, &target) ||
                 !x64_dead_edge(b, target, &edges))
                 return;
         }
-        if (last->opcode != X64_OP_JMP) {
+        if (last->opcode != X64OpJmp) {
             if (b + 1 < blocks) {
                 if (!x64_dead_edge(b, b + 1, &edges))
                     return;
@@ -174,7 +173,7 @@ VPRIV void x64_dead_budget(codegen_context *e, uint32_t budget)
         uint64_t live = x64_dead_work.live.out[b];
 
         for (uint32_t k = start[b + 1]; k-- > start[b];) {
-            record_effects f = x64_record_effects(e, &x->records[k]);
+            RecordEffects f = x64_record_effects(e, &x->records[k]);
             uint64_t def = x64_dead_def(f);
 
             if (def && !(def & live) && x64_dead_removable(f)) {
@@ -199,7 +198,7 @@ VPRIV void x64_dead_budget(codegen_context *e, uint32_t budget)
     x->record_count = out;
 }
 
-VPRIV void x64_dead(codegen_context *e)
+VPRIV void x64_dead(CodegenContext *e)
 {
     if (e->discarded_scalar)
         x64_dead_budget(e, UINT32_MAX);

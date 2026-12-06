@@ -46,55 +46,55 @@ static double vasm_clock_seconds()
     return t.tv_sec + t.tv_nsec * 1e-9;
 }
 
-enum vasm_option {
-    OPT_BENCH = 1,
-    OPT_TRACE,
-    OPT_TRACE_ALL,
-    OPT_OUTPUT,
-    OPT_DEBUG,
-    OPT_PRODUCER,
-    OPT_DWARF,
-    OPT_TARGET
+enum VasmOption {
+    OptBench = 1,
+    OptTrace,
+    OptTraceAll,
+    OptOutput,
+    OptDebug,
+    OptProducer,
+    OptDwarf,
+    OptTarget
 };
 
-static const common::cmdlib_option vasm_options[] = {
-    {.id = OPT_BENCH,
+static const common::CmdlibOption vasm_options[] = {
+    {.id = OptBench,
      .spelling = "--bench",
      .metavar = "N",
      .description = "As the first option, assemble the remaining files N times "
                     "and report throughput and a hash.",
      .attached = false},
-    {.id = OPT_TRACE,
+    {.id = OptTrace,
      .spelling = "--trace",
      .metavar = nullptr,
      .description = "As the first option, enable assembler tracing.",
      .attached = false},
-    {.id = OPT_TRACE_ALL,
+    {.id = OptTraceAll,
      .spelling = "--trace-all",
      .metavar = nullptr,
      .description = "As the first option, enable full assembler tracing.",
      .attached = false},
-    {.id = OPT_OUTPUT,
+    {.id = OptOutput,
      .spelling = "-o",
      .metavar = "FILE",
      .description = "Write the object to FILE (default: a.out).",
      .attached = false},
-    {.id = OPT_DEBUG,
+    {.id = OptDebug,
      .spelling = "-g",
      .metavar = nullptr,
      .description = "Record the compilation directory for debug information.",
      .attached = false},
-    {.id = OPT_PRODUCER,
+    {.id = OptProducer,
      .spelling = "-dwarf-debug-producer",
      .metavar = "TEXT",
      .description = "Set the DWARF producer string.",
      .attached = false},
-    {.id = OPT_DWARF,
+    {.id = OptDwarf,
      .spelling = "-gdwarf-",
      .metavar = "N",
      .description = "Select DWARF version 2, 3, 4, or 5.",
      .attached = true},
-    {.id = OPT_TARGET,
+    {.id = OptTarget,
      .spelling = "--target=",
      .metavar = "TRIPLE",
      .description = "Select arm64 ELF (default), x86-64 ELF, x86-64 Windows "
@@ -184,13 +184,13 @@ int main(int argc, char **argv)
     const char *out = "a.out", *in = nullptr, *value;
     static std::array<char, 4096> debug_directory;
     int mode = common::cmdlib_match(vasm_options, argc - 1, argv + 1, &value);
-    if (mode == OPT_BENCH) {
+    if (mode == OptBench) {
         int repetitions = atoi(value);
         if (repetitions)
             return vasm_run_benchmark(repetitions, argc - 3, argv + 3);
     }
-    if (mode == OPT_TRACE || mode == OPT_TRACE_ALL) {
-        if (mode == OPT_TRACE) {
+    if (mode == OptTrace || mode == OptTraceAll) {
+        if (mode == OptTrace) {
             as::trace_level = 1;
         } else {
             as::trace_level = 2;
@@ -209,29 +209,29 @@ int main(int argc, char **argv)
                 "Usage: vasm [OPTIONS] INPUT\n       vasm --bench N FILE...",
                 vasm_options);
             return 0;
-        } else if (option == OPT_OUTPUT)
+        } else if (option == OptOutput)
             out = argv[++i];
-        else if (option == OPT_DEBUG)
+        else if (option == OptDebug)
             as::debug_directory_set(
                 a, getcwd(debug_directory.data(), sizeof debug_directory));
-        else if (option == OPT_PRODUCER)
+        else if (option == OptProducer)
             as::dwarf_producer_set(a, argv[++i]);
-        else if (option == OPT_DWARF && value[0] >= '2' && value[0] <= '5' &&
+        else if (option == OptDwarf && value[0] >= '2' && value[0] <= '5' &&
                  !value[1])
             as::dwarf_version_set(a, value[0] - '0');
-        else if (option == OPT_TARGET && !strncmp(value, "wasm", 4)) {
+        else if (option == OptTarget && !strncmp(value, "wasm", 4)) {
             if (strncmp(value + 4, "32", 2)) {
                 wasm = 64;
             } else {
                 wasm = 32;
             }
-        } else if (option == OPT_TARGET && !strncmp(value, "x86_64", 6)) {
-            obj::elf_set_machine(o, obj::EM_X86_64);
+        } else if (option == OptTarget && !strncmp(value, "x86_64", 6)) {
+            obj::elf_set_machine(o, obj::EmX8664);
             if (strstr(argv[i], "mingw") ||
                 strstr(argv[i],
                        "windows")) /* x86_64-w64-mingw32: a COFF object */
-                obj::set_format(o, obj::OBJ_COFF);
-        } else if (option == OPT_TARGET &&
+                obj::set_format(o, obj::ObjCoff);
+        } else if (option == OptTarget &&
                    (strstr(argv[i], "darwin") || strstr(argv[i], "apple") ||
                     strstr(argv[i], "macos")))
             macho = 1;

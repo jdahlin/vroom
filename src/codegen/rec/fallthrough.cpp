@@ -4,7 +4,7 @@
 #include "../codegen-internal.h"
 
 VPRIV uint32_t record_fallthrough_drop(
-    void *records, uint32_t count, const record_layout *layout,
+    void *records, uint32_t count, const RecordLayout *layout,
     void (*remap)(void *, uint32_t, uint32_t), void *ctx)
 {
     auto *base = static_cast<unsigned char *>(records);

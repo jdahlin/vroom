@@ -30,7 +30,7 @@ VPRIV int value_emit(as::Context *a, int size, as::Value *v)
     obj::ElfObj *o = a->object;
     obj::elf_data(o, a->fragment_current);
     if (obj::elf_sec(o, obj::elf_frag(o, a->fragment_current)->sec)->type ==
-        obj::SHT_NOBITS) { /* zeros only (MC) */
+        obj::ShtNobits) { /* zeros only (MC) */
         as::value_fold(a, v);
         if (v->add || v->sub || v->c)
             return as::error_report(
@@ -57,25 +57,25 @@ VPRIV int value_emit(as::Context *a, int size, as::Value *v)
     memset(p, 0, static_cast<size_t>(size));
     uint32_t t;
     if (size == 8) {
-        t = R_AARCH64_ABS64;
+        t = RAarch64Abs64;
     } else if (size == 4) {
-        t = R_AARCH64_ABS32;
+        t = RAarch64Abs32;
     } else if (size == 2) {
-        t = R_AARCH64_ABS16;
+        t = RAarch64Abs16;
     } else {
-        t = R_VCC_ABS8;
+        t = RVccAbs8;
     }
-    if (o->machine == obj::EM_X86_64) {
+    if (o->machine == obj::EmX8664) {
         if (as::data_relocation_type) {
             t = as::data_relocation_type;
         } else if (size == 8) {
-            t = R_X86_64_64;
+            t = RX866464;
         } else if (size == 4) {
-            t = R_X86_64_32;
+            t = RX866432;
         } else if (size == 2) {
-            t = R_X86_64_16;
+            t = RX866416;
         } else {
-            t = R_X86_64_8;
+            t = RX86648;
         }
     }
     obj::elf_fixup(o, a->fragment_current, off, p, t, *v);
@@ -174,19 +174,19 @@ VPRIV int directive_reloc(as::Context *a, const char *p, const char *e)
         const char *n;
         uint32_t t;
     } types[] = {
-        {.n = "R_AARCH64_ABS64", .t = R_AARCH64_ABS64},
-        {.n = "R_AARCH64_ABS32", .t = R_AARCH64_ABS32},
-        {.n = "R_AARCH64_ABS16", .t = R_AARCH64_ABS16},
-        {.n = "R_AARCH64_PREL64", .t = R_AARCH64_PREL64},
-        {.n = "R_AARCH64_PREL32", .t = R_AARCH64_PREL32},
-        {.n = "R_AARCH64_PREL16", .t = R_AARCH64_PREL16},
-        {.n = "R_AARCH64_NONE", .t = R_AARCH64_NONE},
-        {.n = "R_AARCH64_TLSDESC_CALL", .t = R_AARCH64_TLSDESC_CALL},
-        {.n = "R_AARCH64_TLS_DTPREL64", .t = R_AARCH64_TLS_DTPREL64},
-        {.n = "BFD_RELOC_NONE", .t = R_AARCH64_NONE},
-        {.n = "BFD_RELOC_64", .t = R_AARCH64_ABS64},
-        {.n = "BFD_RELOC_32", .t = R_AARCH64_ABS32},
-        {.n = "BFD_RELOC_16", .t = R_AARCH64_ABS16},
+        {.n = "R_AARCH64_ABS64", .t = RAarch64Abs64},
+        {.n = "R_AARCH64_ABS32", .t = RAarch64Abs32},
+        {.n = "R_AARCH64_ABS16", .t = RAarch64Abs16},
+        {.n = "R_AARCH64_PREL64", .t = RAarch64Prel64},
+        {.n = "R_AARCH64_PREL32", .t = RAarch64Prel32},
+        {.n = "R_AARCH64_PREL16", .t = RAarch64Prel16},
+        {.n = "R_AARCH64_NONE", .t = RAarch64None},
+        {.n = "R_AARCH64_TLSDESC_CALL", .t = RAarch64TlsdescCall},
+        {.n = "R_AARCH64_TLS_DTPREL64", .t = RAarch64TlsDtprel64},
+        {.n = "BFD_RELOC_NONE", .t = RAarch64None},
+        {.n = "BFD_RELOC_64", .t = RAarch64Abs64},
+        {.n = "BFD_RELOC_32", .t = RAarch64Abs32},
+        {.n = "BFD_RELOC_16", .t = RAarch64Abs16},
     };
     obj::ElfObj *o = a->object;
     as::Value ov;
@@ -204,12 +204,12 @@ VPRIV int directive_reloc(as::Context *a, const char *p, const char *e)
             type = entry.t;
     if (type == static_cast<uint32_t>(-1))
         return as::error_report(a, "unknown relocation name");
-    if (type == R_AARCH64_NONE || type == R_AARCH64_TLSDESC_CALL) {
+    if (type == RAarch64None || type == RAarch64TlsdescCall) {
         size = 0;
-    } else if (type == R_AARCH64_ABS64 || type == R_AARCH64_PREL64 ||
-               type == R_AARCH64_TLS_DTPREL64) {
+    } else if (type == RAarch64Abs64 || type == RAarch64Prel64 ||
+               type == RAarch64TlsDtprel64) {
         size = 8;
-    } else if (type == R_AARCH64_ABS32 || type == R_AARCH64_PREL32) {
+    } else if (type == RAarch64Abs32 || type == RAarch64Prel32) {
         size = 4;
     } else {
         size = 2;
@@ -233,7 +233,7 @@ VPRIV int directive_reloc(as::Context *a, const char *p, const char *e)
         } else {
             t = nullptr;
         }
-        if (!t || !(t->flags & obj::ESYM_DEFINED) || (t->flags & obj::ESYM_ABS))
+        if (!t || !(t->flags & obj::EsymDefined) || (t->flags & obj::EsymAbs))
             return as::error_report(a,
                                     ".reloc offset is not absolute or a label");
         if (!size) {
@@ -291,7 +291,7 @@ VPRIV int directive_data(as::Context *a, const char *p, const char *e, int size)
         if (as::expression_value_parse(a, &p, e, &v))
             return -1;
         p = as::whitespace_skip(p, e);
-        if (a->object->machine == obj::EM_X86_64 && p < e && *p == '@') {
+        if (a->object->machine == obj::EmX8664 && p < e && *p == '@') {
             /* sym@DTPOFF, @TPOFF, @GOTOFF, @GOTPCREL, @PLT (debug info of TLS, tables) */
             const char *m = ++p;
             while (p < e &&
@@ -300,26 +300,26 @@ VPRIV int directive_data(as::Context *a, const char *p, const char *e, int size)
             as::Text w = {.text = m, .length = static_cast<uint32_t>(p - m)};
             if (as::text_equals(w, "DTPOFF")) {
                 if (size == 8) {
-                    as::data_relocation_type = R_X86_64_DTPOFF64;
+                    as::data_relocation_type = RX8664Dtpoff64;
                 } else {
-                    as::data_relocation_type = R_X86_64_DTPOFF32;
+                    as::data_relocation_type = RX8664Dtpoff32;
                 }
             } else if (as::text_equals(w, "TPOFF")) {
                 if (size == 8) {
-                    as::data_relocation_type = R_X86_64_TPOFF64;
+                    as::data_relocation_type = RX8664Tpoff64;
                 } else {
-                    as::data_relocation_type = R_X86_64_TPOFF32;
+                    as::data_relocation_type = RX8664Tpoff32;
                 }
             } else if (as::text_equals(w, "GOTOFF")) {
-                as::data_relocation_type = R_X86_64_GOTOFF64;
+                as::data_relocation_type = RX8664Gotoff64;
             } else if (as::text_equals(w, "GOTPCREL")) {
-                as::data_relocation_type = R_X86_64_GOTPCREL;
+                as::data_relocation_type = RX8664Gotpcrel;
             } else if (as::text_equals(w, "PLT")) {
-                as::data_relocation_type = R_X86_64_PLT32;
+                as::data_relocation_type = RX8664Plt32;
             } else {
                 as::data_relocation_type = 0;
             }
-            if (a->object->format == obj::OBJ_COFF) {
+            if (a->object->format == obj::ObjCoff) {
                 /* (MC: only @IMGREL and @SECREL32 change a 4-byte field's relocation; the rest is ignored) */
                 int k;
                 if (as::text_equals(w, "IMGREL")) {
@@ -330,17 +330,17 @@ VPRIV int directive_data(as::Context *a, const char *p, const char *e, int size)
                     k = 0;
                 }
                 if (size == 8) {
-                    as::data_relocation_type = R_X86_64_64;
+                    as::data_relocation_type = RX866464;
                 } else if (size == 2) {
-                    as::data_relocation_type = R_X86_64_16;
+                    as::data_relocation_type = RX866416;
                 } else if (size == 1) {
-                    as::data_relocation_type = R_X86_64_8;
+                    as::data_relocation_type = RX86648;
                 } else if (k == 1) {
-                    as::data_relocation_type = R_VCC_COFF_IMGREL32;
+                    as::data_relocation_type = RVccCoffImgrel32;
                 } else if (k == 2) {
-                    as::data_relocation_type = R_VCC_COFF_SECREL32;
+                    as::data_relocation_type = RVccCoffSecrel32;
                 } else {
-                    as::data_relocation_type = R_X86_64_32;
+                    as::data_relocation_type = RX866432;
                 }
                 if (!k && !as::at_is_specifier(m, e))
                     as::data_relocation_type = 0;
@@ -594,8 +594,8 @@ static int section_is_code(as::Context *a)
     return (obj::elf_sec(a->object,
                          obj::elf_frag(a->object, a->fragment_current)->sec)
                 ->flags &
-            (a->object->format == obj::OBJ_COFF ? obj::COFF_SCN_CODE
-                                                : obj::SHF_EXECINSTR)) != 0;
+            (a->object->format == obj::ObjCoff ? obj::CoffScnCode
+                                               : obj::ShfExecinstr)) != 0;
 }
 
 /* .align/.p2align (p2 = 1) or .balign (p2 = 0); .balignw/.p2alignl..: a
@@ -642,7 +642,7 @@ VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
         if (obj::elf_frag(a->object, a->fragment_current)->split &&
             obj::elf_sec(a->object,
                          obj::elf_frag(a->object, a->fragment_current)->sec)
-                    ->type != obj::SHT_NOBITS) {
+                    ->type != obj::ShtNobits) {
             /* its frag's start is not known yet (after .prefalign/.uleb128): a variable item */
             obj::ElfSec *sc = obj::elf_sec(
                 a->object, obj::elf_frag(a->object, a->fragment_current)->sec);
@@ -650,7 +650,7 @@ VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
                 sc->align = l2;
             int code = !hasfill && as::section_is_code(a);
             as::VariableItem *v =
-                as::variable_item_add(a, as::AS_VARIABLE_ITEM_ALIGN);
+                as::variable_item_add(a, as::AsVariableItemAlign);
             v->log2_alignment = static_cast<uint8_t>(l2);
             v->code = static_cast<uint8_t>(code);
             v->fill = static_cast<uint8_t>(fill);
@@ -666,7 +666,7 @@ VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
     uint64_t al = static_cast<uint64_t>(1) << l2,
              pad = (al - (f->size & (al - 1))) & (al - 1);
     obj::ElfSec *sc = obj::elf_sec(a->object, f->sec);
-    if (!hasfill || sc->type == obj::SHT_NOBITS) {
+    if (!hasfill || sc->type == obj::ShtNobits) {
         obj::elf_align(a->object, a->fragment_current, l2,
                        !hasfill && as::section_is_code(a), 0,
                        static_cast<uint64_t>(max));
@@ -710,7 +710,7 @@ VPRIV int directive_comm(as::Context *a, const char *p, const char *e,
     if (size < 0)
         return as::error_report(a,
                                 "invalid '.comm' or '.lcomm' directive size");
-    int coff = a->object->format == obj::OBJ_COFF;
+    int coff = a->object->format == obj::ObjCoff;
     if (coff &&
         !local) { /* COFF: .comm's alignment is a power of two's exponent */
         if (al < 0)
@@ -724,13 +724,12 @@ VPRIV int directive_comm(as::Context *a, const char *p, const char *e,
         return as::error_report(a, "alignment must be a power of 2");
     uint32_t y = as::symbol_intern(a, nm.text, nm.length);
     obj::ElfSym *s = obj::elf_symp(a->object, y);
-    if (s->flags & obj::ESYM_DEFINED)
+    if (s->flags & obj::EsymDefined)
         return as::error_report(a, "invalid symbol redefinition");
     obj::elf_reg(a->object, y);
-    s->type = obj::STT_OBJECT;
+    s->type = obj::SttObject;
     s->size = static_cast<uint64_t>(size);
-    if (local ||
-        ((s->flags & obj::ESYM_BINDSET) && s->bind == obj::STB_LOCAL)) {
+    if (local || ((s->flags & obj::EsymBindset) && s->bind == obj::StbLocal)) {
         uint32_t f = as::section_standard_find(a, ".bss");
         if (al > 1)
             obj::elf_align(
@@ -777,9 +776,9 @@ VPRIV int directive_leb128(as::Context *a, const char *p, const char *e,
                 return as::error_report(a, "expected absolute expression");
             int kind;
             if (sgn) {
-                kind = as::AS_VARIABLE_ITEM_SLEB;
+                kind = as::AsVariableItemSleb;
             } else {
-                kind = as::AS_VARIABLE_ITEM_ULEB;
+                kind = as::AsVariableItemUleb;
             }
             as::VariableItem *vi = as::variable_item_add(a, kind);
             vi->value = x;
@@ -826,7 +825,7 @@ VPRIV int directive_space(as::Context *a, const char *p, const char *e)
             }
             obj::elf_data(a->object, a->fragment_current);
             as::VariableItem *it =
-                as::variable_item_add(a, as::AS_VARIABLE_ITEM_SKIP);
+                as::variable_item_add(a, as::AsVariableItemSkip);
             it->value = v;
             it->fill = static_cast<uint8_t>(fill);
             return 0;
@@ -875,7 +874,7 @@ VPRIV int directive_fill(as::Context *a, const char *p, const char *e)
                 return as::error_report(a, "expected absolute expression");
             obj::elf_data(a->object, a->fragment_current);
             as::VariableItem *it =
-                as::variable_item_add(a, as::AS_VARIABLE_ITEM_SKIP);
+                as::variable_item_add(a, as::AsVariableItemSkip);
             it->value = v;
             it->fill = static_cast<uint8_t>(fv);
             return 0;
@@ -923,7 +922,7 @@ VPRIV int directive_org(as::Context *a, const char *p, const char *e)
     int64_t target;
     if (v.add && !v.sub) {
         obj::ElfSym *y = obj::elf_symp(a->object, v.add);
-        if (!(y->flags & obj::ESYM_DEFINED) || y->frag != a->fragment_current)
+        if (!(y->flags & obj::EsymDefined) || y->frag != a->fragment_current)
             return as::error_report(a, "unsupported .org target");
         target = static_cast<int64_t>(y->value) + v.c;
     } else if (!v.add && !v.sub) {

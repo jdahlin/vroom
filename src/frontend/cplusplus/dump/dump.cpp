@@ -13,14 +13,14 @@ namespace cplusplus
 namespace
 {
 
-struct dump_description {
+struct DumpDescription {
     const char *name;
-    dump_phase phase;
+    DumpPhase phase;
     const char *what;
 };
 
-constexpr dump_description dump_descriptions[] = {
-#define X(identifier, name, phase, what) {name, dump_phase::phase, what},
+constexpr DumpDescription dump_descriptions[] = {
+#define X(identifier, name, phase, what) {name, DumpPhase::phase, what},
     CPLUSPLUS_DUMPS(X)
 #undef X
 };
@@ -30,16 +30,16 @@ constexpr size_t dump_description_count =
 
 } // namespace
 
-dump_phase dump_request::phase() const
+DumpPhase DumpRequest::phase() const
 {
-    dump_phase deepest = dump_phase::none;
+    DumpPhase deepest = DumpPhase::none;
     for (size_t i = 0; i < dump_description_count; i++)
         if ((outputs & (1u << i)) && dump_descriptions[i].phase > deepest)
             deepest = dump_descriptions[i].phase;
     return deepest;
 }
 
-bool dump_request_parse(const char *list, dump_request &r, const char **bad)
+bool dump_request_parse(const char *list, DumpRequest &r, const char **bad)
 {
     const char *s = list;
     for (;;) {

@@ -44,8 +44,8 @@ bool itanium_mangler::expression_of_dependent_value(entity_index d)
     const entity &x = analysis.entity_table[d];
     if (!x.value)
         return false;
-    using form = dependent_value_form;
-    auto is = [&](dependent_value_form f) {
+    using Form = DependentValueForm;
+    auto is = [&](DependentValueForm f) {
         return x.value == dependent_value_code(f);
     };
     for (const auto &b : dependent_value_operators)
@@ -54,41 +54,41 @@ bool itanium_mangler::expression_of_dependent_value(entity_index d)
             return expression_of_dependent_value(x.enclosing) &&
                    expression_of_dependent_value(entity_index_in(x.name));
         }
-    if (is(form::sizeof_type)) {
+    if (is(Form::SizeofType)) {
         /* [abi:expressions]: of a type that is not instantiation-dependent
            (one an alias template's instantiation bound), the size as an
            integer literal */
         if (!analysis.type_depends_on_template_parameter(x.type))
             if (uint64_t bytes = analysis.size_of_type(x.type))
-                return expr_primary_value(fundamental_type::unsigned_long_int,
+                return expr_primary_value(FundamentalType::unsigned_long_int,
                                           false, bytes);
-        enc.write(terminal::st_sizeof_type);
+        enc.write(Terminal::st_sizeof_type);
         return type(x.type);
     }
-    if (is(form::integer_literal)) {
-        expr_primary_value(fundamental_type::int_, false, x.name);
+    if (is(Form::IntegerLiteral)) {
+        expr_primary_value(FundamentalType::int_, false, x.name);
         return true;
     }
-    if (is(form::member_call)) {
-        enc.write(itanium_operator::cl_call);
-        enc.write(terminal::sr_unresolved_scope);
+    if (is(Form::MemberCall)) {
+        enc.write(ItaniumOperator::cl_call);
+        enc.write(Terminal::sr_unresolved_scope);
         if (!type(x.type) || !source_name(x.name))
             return false;
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
         return true;
     }
-    if (is(form::static_member)) {
+    if (is(Form::StaticMember)) {
         /* a static data member: an external name, L_Z <encoding> E */
         if (!expr_primary_external(entity_index_in(x.name)))
             return false;
         return true;
     }
-    if (is(form::logical_not)) {
-        enc.write(itanium_operator::nt_logical_not);
+    if (is(Form::LogicalNot)) {
+        enc.write(ItaniumOperator::nt_logical_not);
         return expression_of_dependent_value(x.enclosing);
     }
     auto written_arguments = [&]() {
-        enc.write(terminal::I_template_args);
+        enc.write(Terminal::I_template_args);
         for (uint32_t i = 0; i < x.member_count; i++) {
             /* (a class or alias template's name: its template template
                argument's form) */
@@ -102,10 +102,10 @@ bool itanium_mangler::expression_of_dependent_value(entity_index d)
             if (!type(analysis.dependent_value_arguments[x.first_member + i]))
                 return false;
         }
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
         return true;
     };
-    if (is(form::member_template_call)) {
+    if (is(Form::MemberTemplateCall)) {
         /* [abi:expressions] Q::template f<args>(), Q a class template's
            specialization:
 
@@ -113,49 +113,49 @@ bool itanium_mangler::expression_of_dependent_value(entity_index d)
                <unresolved-name> ::= [gs] sr <unresolved-qualifier-level>+ E <base-unresolved-name>
          */
         entity_index c = record(x.type).entity;
-        enc.write(itanium_operator::cl_call);
-        enc.write(terminal::sr_unresolved_scope);
+        enc.write(ItaniumOperator::cl_call);
+        enc.write(Terminal::sr_unresolved_scope);
         if (!source_name(analysis.entity_table[c].name) ||
             !template_args(c, 0, false))
             return false;
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
         if (!source_name(x.name) || !written_arguments())
             return false;
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
         return true;
     }
     bool negated = x.value & dependent_value_negated;
     /* (the low half but the namespaces' number) */
     uint64_t low = x.value & 0xffff00ffu;
-    if (low == (dependent_value_alias | dependent_value_code(form::member)) ||
+    if (low == (dependent_value_alias | dependent_value_code(Form::member)) ||
         low == (dependent_value_alias |
-                dependent_value_code(form::negated_member))) {
+                dependent_value_code(Form::NegatedMember))) {
         /* [!] [ns::] A<args>::name, A an alias template: its name and
            arguments as written (clang) */
         if (negated)
-            enc.write(itanium_operator::nt_logical_not);
-        enc.write(terminal::sr_unresolved_scope);
+            enc.write(ItaniumOperator::nt_logical_not);
+        enc.write(Terminal::sr_unresolved_scope);
         if (x.enclosing && !namespace_levels(x.enclosing, x.value))
             return false;
         if (!source_name(dependent_value_identifier(x.value) - 1) ||
             !written_arguments())
             return false;
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
         return source_name(x.name);
     }
     entity_index q = record(x.type).entity;
     const entity &spec = analysis.entity_table[q];
-    if (is(form::variable_specialization) ||
-        is(form::negated_variable_specialization)) {
+    if (is(Form::VariableSpecialization) ||
+        is(Form::NegatedVariableSpecialization)) {
         /* a variable template's specialization, [!] [ns::] v<args>:
            [abi:expressions]' unresolved-name */
         if (negated)
-            enc.write(itanium_operator::nt_logical_not);
+            enc.write(ItaniumOperator::nt_logical_not);
         if (x.enclosing) {
-            enc.write(terminal::sr_unresolved_scope);
+            enc.write(Terminal::sr_unresolved_scope);
             if (!source_name(analysis.entity_table[x.enclosing].name))
                 return false;
-            enc.write(terminal::E_end);
+            enc.write(Terminal::E_end);
         }
         return source_name(spec.name) && template_args(q, 0, false);
     }
@@ -167,13 +167,13 @@ bool itanium_mangler::expression_of_dependent_value(entity_index d)
            spells the qualifier as an <unresolved-type>, sr T_ I <args> E
            name, with no E closing a level */
         if (negated)
-            enc.write(itanium_operator::nt_logical_not);
-        enc.write(terminal::sr_unresolved_scope);
+            enc.write(ItaniumOperator::nt_logical_not);
+        enc.write(Terminal::sr_unresolved_scope);
         return class_enum_type(x.type) && source_name(x.name);
     }
     if (negated)
-        enc.write(itanium_operator::nt_logical_not);
-    enc.write(terminal::sr_unresolved_scope);
+        enc.write(ItaniumOperator::nt_logical_not);
+    enc.write(Terminal::sr_unresolved_scope);
     if (x.enclosing && !namespace_levels(x.enclosing, x.value))
         return false;
     /* (clang flattens a pack expansion written among the arguments: the
@@ -187,7 +187,7 @@ bool itanium_mangler::expression_of_dependent_value(entity_index d)
     if (uint32_t member_class = dependent_value_identifier(x.value))
         if (!source_name(member_class - 1))
             return false;
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
     return source_name(x.name);
 }
 

@@ -12,44 +12,44 @@ constexpr auto X_ZERO_SCAN = 24;
 /* the flags are dead after record k: the next record to touch them writes them, with no read
  * before it, within X_ZERO_SCAN records; a label is passed (the path that falls through to
  * it is the one that counts), any other branch, a read or a long scan says no */
-static bool x64_zero_flags_dead(const codegen_context *e, uint32_t k)
+static bool x64_zero_flags_dead(const CodegenContext *e, uint32_t k)
 {
-    const x64_lowering_context *x = e->x64_context;
+    const X64LoweringContext *x = e->x64_context;
 
     for (uint32_t j = k + 1; j < x->record_count && j <= k + X_ZERO_SCAN; j++) {
-        const record *i = &x->records[j];
-        record_effects f;
+        const Record *i = &x->records[j];
+        RecordEffects f;
 
-        if (i->opcode == X64_OP_LABEL)
+        if (i->opcode == X64OpLabel)
             continue;
-        if (i->opcode >= X64_OP_COUNT || i->opcode == X64_OP_RAW ||
-            i->opcode == X64_OP_NAMED || i->opcode == X64_OP_EHMARK)
+        if (i->opcode >= X64OpCount || i->opcode == X64OpRaw ||
+            i->opcode == X64OpNamed || i->opcode == X64OpEhmark)
             return false;
         f = x64_record_effects(e, i);
-        if (f.flags & RECORD_EFFECT_READS_FLAGS)
+        if (f.flags & RecordEffectReadsFlags)
             return false;
-        if (f.flags & RECORD_EFFECT_WRITES_FLAGS)
+        if (f.flags & RecordEffectWritesFlags)
             return true;
-        if (f.branch != RECORD_BRANCH_NONE)
+        if (f.branch != RecordBranchNone)
             return false;
     }
     return false;
 }
 
-VPRIV void x64_zero_idioms(codegen_context *e)
+VPRIV void x64_zero_idioms(CodegenContext *e)
 {
-    x64_lowering_context *x = e->x64_context;
+    X64LoweringContext *x = e->x64_context;
 
     for (uint32_t k = 0; k < x->record_count; k++) {
-        record *i = &x->records[k];
+        Record *i = &x->records[k];
 
-        if (i->opcode == X64_OP_CMPI && i->immediate == 0 &&
-            i->registers[1] < XMM0) {
-            i->opcode = X64_OP_TEST;
-        } else if (i->opcode == X64_OP_MOVI && i->immediate == 0 &&
-                   (i->size == 4 || i->size == 8) && i->registers[0] < XMM0 &&
+        if (i->opcode == X64OpCmpi && i->immediate == 0 &&
+            i->registers[1] < Xmm0) {
+            i->opcode = X64OpTest;
+        } else if (i->opcode == X64OpMovi && i->immediate == 0 &&
+                   (i->size == 4 || i->size == 8) && i->registers[0] < Xmm0 &&
                    x64_zero_flags_dead(e, k)) {
-            i->opcode = X64_OP_XOR;
+            i->opcode = X64OpXor;
             i->size = 4;
             i->registers[1] = i->registers[0];
             i->registers[2] = i->registers[0];

@@ -10,26 +10,26 @@ namespace ld
 
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 const uint8_t script_character_classes[256] = {
-    [0] = ld::LD_CHARACTER_NAME_END | ld::LD_CHARACTER_PATTERN_END |
-          ld::LD_CHARACTER_IDENTIFIER,
-    [' '] = ld::LD_CHARACTER_NAME_END | ld::LD_CHARACTER_PATTERN_END,
-    ['\t'] = ld::LD_CHARACTER_NAME_END | ld::LD_CHARACTER_PATTERN_END,
-    ['\r'] = ld::LD_CHARACTER_NAME_END | ld::LD_CHARACTER_PATTERN_END,
-    ['\n'] = ld::LD_CHARACTER_NAME_END | ld::LD_CHARACTER_PATTERN_END,
-    ['('] = ld::LD_CHARACTER_NAME_END | ld::LD_CHARACTER_PATTERN_END,
-    [')'] = ld::LD_CHARACTER_NAME_END | ld::LD_CHARACTER_PATTERN_END,
-    ['{'] = ld::LD_CHARACTER_NAME_END,
-    ['}'] = ld::LD_CHARACTER_NAME_END,
-    [':'] = ld::LD_CHARACTER_NAME_END,
-    [';'] = ld::LD_CHARACTER_NAME_END,
-    [','] = ld::LD_CHARACTER_NAME_END,
-    ['='] = ld::LD_CHARACTER_NAME_END,
+    [0] = ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd |
+          ld::LdCharacterIdentifier,
+    [' '] = ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd,
+    ['\t'] = ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd,
+    ['\r'] = ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd,
+    ['\n'] = ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd,
+    ['('] = ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd,
+    [')'] = ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd,
+    ['{'] = ld::LdCharacterNameEnd,
+    ['}'] = ld::LdCharacterNameEnd,
+    [':'] = ld::LdCharacterNameEnd,
+    [';'] = ld::LdCharacterNameEnd,
+    [','] = ld::LdCharacterNameEnd,
+    ['='] = ld::LdCharacterNameEnd,
     ['0' ... '9'] = LD_CHARACTER_ALPHANUMERIC,
     ['A' ... 'Z'] = LD_CHARACTER_ALPHANUMERIC,
     ['a' ... 'z'] = LD_CHARACTER_ALPHANUMERIC,
     ['_'] = LD_CHARACTER_ALPHANUMERIC,
     ['.'] = LD_CHARACTER_ALPHANUMERIC,
-    ['$'] = ld::LD_CHARACTER_IDENTIFIER,
+    ['$'] = ld::LdCharacterIdentifier,
 };
 
 VPRIV void script_whitespace_skip(ld::Context *ctx)
@@ -115,7 +115,7 @@ VPRIV char *script_name_parse(ld::Context *ctx)
     while (ctx->script.cursor < ctx->script.end &&
            !(ld::script_character_classes[static_cast<unsigned char>(
                  *ctx->script.cursor)] &
-             ld::LD_CHARACTER_NAME_END))
+             ld::LdCharacterNameEnd))
         ctx->script.cursor++;
     return ld::script_text_duplicate(b, ctx->script.cursor);
 }
@@ -127,7 +127,7 @@ VPRIV char *script_pattern_name_parse(ld::Context *ctx)
     while (ctx->script.cursor < ctx->script.end &&
            !(ld::script_character_classes[static_cast<unsigned char>(
                  *ctx->script.cursor)] &
-             ld::LD_CHARACTER_PATTERN_END))
+             ld::LdCharacterPatternEnd))
         ctx->script.cursor++;
     return ld::script_text_duplicate(b, ctx->script.cursor);
 }

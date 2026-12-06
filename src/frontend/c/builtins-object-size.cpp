@@ -8,28 +8,29 @@ namespace cc
 /* Object-size queries never evaluate their pointer operand. Track an address's
    enclosing allocation and nearest subobject independently, so modes 0/2 and
    1/3 retain their distinct bounds through casts and pointer arithmetic. */
-static uint64_t builtin_object_size_initializer_extent(
-    cc::Context *c, cc::ast_qualified_type ty, uint32_t init, unsigned depth)
+static uint64_t builtin_object_size_initializer_extent(cc::Context *c,
+                                                       cc::AstQualifiedType ty,
+                                                       uint32_t init,
+                                                       unsigned depth)
 {
     uint64_t size = cc::type_size(c, ty);
     if (!init || depth > 64)
         return size;
-    const cc::node *x = AST_NODE(init);
-    if (cc::type_is_array(c, ty) && x->op == cc::AST_NODE_STRING) {
-        const cstr *s = &c->strs[x->a];
+    const cc::Node *x = AST_NODE(init);
+    if (cc::type_is_array(c, ty) && x->op == cc::AstNodeString) {
+        const Cstr *s = &c->strs[x->a];
         uint64_t n = static_cast<uint64_t>(s->n) * s->esz;
-        if ((AST_TYPE(c, ty)->flags & cc::AST_TYPE_FLAG_INCOMPLETE) &&
-            n > size) {
+        if ((AST_TYPE(c, ty)->flags & cc::AstTypeFlagIncomplete) && n > size) {
             return n;
         } else {
             return size;
         }
     }
-    if (x->op != cc::AST_NODE_INITIALIZER)
+    if (x->op != cc::AstNodeInitializer)
         return size;
     const uint32_t *v = &c->lists[x->b];
     if (x->aux == 1) {
-        if (!(AST_TYPE(c, ty)->flags & cc::AST_TYPE_FLAG_INCOMPLETE))
+        if (!(AST_TYPE(c, ty)->flags & cc::AstTypeFlagIncomplete))
             return size;
         uint64_t es = cc::type_size(c, AST_TYPE(c, ty)->base);
         for (uint32_t i = 0; i < x->c; i++) {
@@ -38,9 +39,9 @@ static uint64_t builtin_object_size_initializer_extent(
                 size = end;
         }
     } else if (cc::type_is_record(c, ty)) {
-        const cc::tag *r = &c->tags[AST_TYPE(c, ty)->aux];
+        const cc::Tag *r = &c->tags[AST_TYPE(c, ty)->aux];
         for (uint32_t i = 0; i < x->c && i < r->nfield; i++) {
-            const cc::field *f = &r->f[i];
+            const cc::Field *f = &r->f[i];
             if (!v[i] || f->bitfield || (x->aux == 2 && i != x->a))
                 continue;
             uint64_t end =
@@ -55,12 +56,12 @@ static uint64_t builtin_object_size_initializer_extent(
 
 /* Only the last array member can use the historical struct-hack bound. */
 static bool builtin_object_size_is_flexible_member(cc::Context *c,
-                                                   const cc::node *x)
+                                                   const cc::Node *x)
 {
-    cc::ast_qualified_type t = cc::node_member_field(c, x)->ty;
+    cc::AstQualifiedType t = cc::node_member_field(c, x)->ty;
     if (!cc::type_is_array(c, t) || x->c + 1 != c->tags[x->b].nfield)
         return false;
-    if (AST_TYPE(c, t)->flags & cc::AST_TYPE_FLAG_INCOMPLETE)
+    if (AST_TYPE(c, t)->flags & cc::AstTypeFlagIncomplete)
         return true;
     uint64_t n = cc::type_array_length(c, t);
     return c->o->strict_flex_arrays == 0 ||
@@ -74,22 +75,22 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
 {
     if (!n || depth > 64)
         return false;
-    const cc::node *x = AST_NODE(n);
+    const cc::Node *x = AST_NODE(n);
     cc::Value index;
     switch (x->op) {
-    case cc::AST_NODE_VARIABLE:
-    case cc::AST_NODE_COMPOUND_LITERAL: {
+    case cc::AstNodeVariable:
+    case cc::AstNodeCompoundLiteral: {
         uint32_t selected;
-        if (x->op == cc::AST_NODE_VARIABLE) {
+        if (x->op == cc::AstNodeVariable) {
             selected = x->a;
         } else {
             selected = x->b;
         }
-        const cc::sym *s = &c->syms[selected];
-        if (s->kind != cc::AST_SYMBOL_VARIABLE ||
+        const cc::Sym *s = &c->syms[selected];
+        if (s->kind != cc::AstSymbolVariable ||
             (cc::type_is_array(c, s->ty) &&
-             ((AST_TYPE(c, s->ty)->flags & cc::AST_TYPE_FLAG_VLA) ||
-              ((AST_TYPE(c, s->ty)->flags & cc::AST_TYPE_FLAG_INCOMPLETE) &&
+             ((AST_TYPE(c, s->ty)->flags & cc::AstTypeFlagVla) ||
+              ((AST_TYPE(c, s->ty)->flags & cc::AstTypeFlagIncomplete) &&
                !s->body))))
             return false;
         *b = VCC_LITERAL(cc::ObjectBound,
@@ -99,13 +100,13 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
         b->sub = b->whole;
         return true;
     }
-    case cc::AST_NODE_STRING:
+    case cc::AstNodeString:
         *b = VCC_LITERAL(cc::ObjectBound, .whole = (uint64_t)c->strs[x->a].n *
                                                    c->strs[x->a].esz);
         b->sub = b->whole;
         return true;
-    case cc::AST_NODE_MEMBER: {
-        const cc::field *f = cc::node_member_field(c, x);
+    case cc::AstNodeMember: {
+        const cc::Field *f = cc::node_member_field(c, x);
         if (f->bitfield)
             return false;
         bool flexible = cc::builtin_object_size_is_flexible_member(c, x);
@@ -114,7 +115,7 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
             /* The array's declared subobject bound is independent of the
 			   unknown enclosing allocation. Do not invent a whole bound. */
             if (!cc::type_is_array(c, f->ty) ||
-                (AST_TYPE(c, f->ty)->flags & cc::AST_TYPE_FLAG_INCOMPLETE) ||
+                (AST_TYPE(c, f->ty)->flags & cc::AstTypeFlagIncomplete) ||
                 (flexible && mode != 3))
                 return false;
             *b = VCC_LITERAL(cc::ObjectBound, .whole = -1,
@@ -130,16 +131,16 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
 		   Raw allocations/reinterpreted storage still permit the struct hack. */
         if (mode == 3 || !flexible ||
             (b->storage &&
-             !(AST_TYPE(c, f->ty)->flags & cc::AST_TYPE_FLAG_INCOMPLETE)))
+             !(AST_TYPE(c, f->ty)->flags & cc::AstTypeFlagIncomplete)))
             b->sub = b->offset + cc::type_size(c, f->ty);
         b->storage = f->ty;
         return true;
     }
-    case cc::AST_NODE_INDEX:
+    case cc::AstNodeIndex:
         if (!cc::builtin_object_size_pointer_bound(c, x->a, b, depth + 1,
                                                    mode) ||
             !cc::constant_eval(c, x->b, &index) ||
-            index.kind != cc::CC_VALUE_INTEGER)
+            index.kind != cc::CcValueInteger)
             return false;
         b->offset += index.i * cc::pointer_element_size(c, AST_NODE(x->a)->ty);
         if (cc::type_is_record(c, x->ty) && b->storage &&
@@ -152,7 +153,7 @@ static bool builtin_object_size_lvalue_bound(cc::Context *c, uint32_t n,
         if (b->storage && cc::type_is_array(c, b->storage))
             b->storage = AST_TYPE(c, b->storage)->base;
         return true;
-    case cc::AST_NODE_DEREFERENCE:
+    case cc::AstNodeDereference:
         return cc::builtin_object_size_pointer_bound(c, x->a, b, depth + 1,
                                                      mode);
     default:
@@ -166,23 +167,23 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
 {
     if (!n || depth > 64)
         return false;
-    const cc::node *x = AST_NODE(n);
+    const cc::Node *x = AST_NODE(n);
     cc::Value index;
-    if (x->op == cc::AST_NODE_VARIABLE &&
-        (c->syms[x->a].flags & cc::AST_SYMBOL_FLAG_OBJECT_SIZE_INITIALIZER))
+    if (x->op == cc::AstNodeVariable &&
+        (c->syms[x->a].flags & cc::AstSymbolFlagObjectSizeInitializer))
         return cc::builtin_object_size_pointer_bound(c, c->syms[x->a].body, b,
                                                      depth + 1, mode);
-    if (x->op == cc::AST_NODE_CALL && !c->o->no_builtin) {
+    if (x->op == cc::AstNodeCall && !c->o->no_builtin) {
         uint32_t callee = x->a;
-        while (AST_NODE(callee)->op == cc::AST_NODE_CAST ||
-               AST_NODE(callee)->op == cc::AST_NODE_ADDRESS)
+        while (AST_NODE(callee)->op == cc::AstNodeCast ||
+               AST_NODE(callee)->op == cc::AstNodeAddress)
             callee = AST_NODE(callee)->a;
-        if (AST_NODE(callee)->op != cc::AST_NODE_VARIABLE)
+        if (AST_NODE(callee)->op != cc::AstNodeVariable)
             return false;
-        const cc::sym *s = &c->syms[AST_NODE(callee)->a];
-        if (s->kind != cc::AST_SYMBOL_FUNCTION ||
-            !(s->flags & cc::AST_SYMBOL_FLAG_GLOBAL) ||
-            s->sc == cc::AST_STORAGE_STATIC || s->asmname ||
+        const cc::Sym *s = &c->syms[AST_NODE(callee)->a];
+        if (s->kind != cc::AstSymbolFunction ||
+            !(s->flags & cc::AstSymbolFlagGlobal) ||
+            s->sc == cc::AstStorageStatic || s->asmname ||
             cc::library_builtin_is_disabled(
                 c->o, cc::identifier_string(s->name),
                 static_cast<size_t>(cc::identifier_length(s->name))))
@@ -199,22 +200,22 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
             ai = 1;
         else
             return false;
-        const cc::ctype *ft = AST_TYPE(c, s->ty);
+        const cc::Ctype *ft = AST_TYPE(c, s->ty);
         uint32_t nargs;
         if (multiply || ai) {
             nargs = 2;
         } else {
             nargs = 1;
         }
-        if (ft->kind != cc::AST_TYPE_FUNCTION ||
+        if (ft->kind != cc::AstTypeFunction ||
             (ft->flags &
-             (cc::AST_TYPE_FLAG_NO_PROTOTYPE | cc::AST_TYPE_FLAG_VARIADIC)) ||
+             (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) ||
             ft->n != nargs || x->c != nargs ||
             !cc::type_is_pointer(c, ft->base) ||
             !cc::type_is_void(c, AST_TYPE(c, ft->base)->base))
             return false;
         for (uint32_t i = 0; i < nargs; i++) {
-            cc::ast_qualified_type p = c->params[ft->aux + i];
+            cc::AstQualifiedType p = c->params[ft->aux + i];
             if (ai && i == 0 ? (!cc::type_is_pointer(c, p) ||
                                 !cc::type_is_void(c, AST_TYPE(c, p)->base))
                              : AST_QUALIFIED_TYPE_UNQUALIFIED(p) !=
@@ -222,32 +223,32 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
                 return false;
         }
         if (!cc::constant_eval(c, c->lists[x->b + ai], &index) ||
-            index.kind != cc::CC_VALUE_INTEGER || index.i < 0)
+            index.kind != cc::CcValueInteger || index.i < 0)
             return false;
-        u128 size = static_cast<u128>(index.i);
+        U128 size = static_cast<U128>(index.i);
         if (multiply) {
             if (!cc::constant_eval(c, c->lists[x->b + 1], &index) ||
-                index.kind != cc::CC_VALUE_INTEGER || index.i < 0)
+                index.kind != cc::CcValueInteger || index.i < 0)
                 return false;
-            size *= static_cast<u128>(index.i);
+            size *= static_cast<U128>(index.i);
         }
         if (size > (cc::type_size(c, c->t_size) == 4 ? UINT32_MAX : UINT64_MAX))
             return false;
-        *b = VCC_LITERAL(cc::ObjectBound, .whole = (i128)size,
-                         .sub = (i128)size);
+        *b = VCC_LITERAL(cc::ObjectBound, .whole = (I128)size,
+                         .sub = (I128)size);
         return true;
     }
-    if (x->op == cc::AST_NODE_ADDRESS ||
-        (x->op == cc::AST_NODE_CAST && x->aux == cc::AST_CAST_ARRAY_DECAY))
+    if (x->op == cc::AstNodeAddress ||
+        (x->op == cc::AstNodeCast && x->aux == cc::AstCastArrayDecay))
         return cc::builtin_object_size_lvalue_bound(c, x->a, b, depth + 1,
                                                     mode);
-    if (x->op == cc::AST_NODE_CAST &&
+    if (x->op == cc::AstNodeCast &&
         cc::type_is_pointer(c, AST_NODE(x->a)->ty)) {
         if (!cc::builtin_object_size_pointer_bound(c, x->a, b, depth + 1, mode))
             return false;
         if (cc::type_is_pointer(c, x->ty) &&
             cc::type_is_record(c, AST_TYPE(c, x->ty)->base)) {
-            cc::ast_qualified_type base = AST_TYPE(c, x->ty)->base;
+            cc::AstQualifiedType base = AST_TYPE(c, x->ty)->base;
             if (!b->storage || (AST_QUALIFIED_TYPE_UNQUALIFIED(b->storage) !=
                                     AST_QUALIFIED_TYPE_UNQUALIFIED(base) &&
                                 !(cc::type_is_array(c, b->storage) &&
@@ -262,18 +263,18 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
     }
     if (cc::type_is_array(c, x->ty))
         return cc::builtin_object_size_lvalue_bound(c, n, b, depth + 1, mode);
-    if (x->op == cc::AST_NODE_BINARY &&
-        (x->aux == lex::LEX_TOKEN_PLUS || x->aux == lex::LEX_TOKEN_MINUS)) {
+    if (x->op == cc::AstNodeBinary &&
+        (x->aux == lex::LexTokenPlus || x->aux == lex::LexTokenMinus)) {
         uint32_t p = x->a, i = x->b;
         if (!cc::type_is_pointer(c, AST_NODE(p)->ty) &&
-            x->aux == lex::LEX_TOKEN_PLUS)
+            x->aux == lex::LexTokenPlus)
             p = x->b, i = x->a;
         if (!cc::type_is_pointer(c, AST_NODE(p)->ty) ||
             !cc::builtin_object_size_pointer_bound(c, p, b, depth + 1, mode) ||
             !cc::constant_eval(c, i, &index) ||
-            index.kind != cc::CC_VALUE_INTEGER)
+            index.kind != cc::CcValueInteger)
             return false;
-        b->offset += (x->aux == lex::LEX_TOKEN_MINUS ? -index.i : index.i) *
+        b->offset += (x->aux == lex::LexTokenMinus ? -index.i : index.i) *
                      cc::pointer_element_size(c, AST_NODE(p)->ty);
         return true;
     }
@@ -281,13 +282,13 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
 }
 
 bool builtin_object_size(cc::Context *c, uint32_t pointer, unsigned mode,
-                         i128 *size)
+                         I128 *size)
 {
     cc::ObjectBound b;
     if (mode > 3 ||
         !cc::builtin_object_size_pointer_bound(c, pointer, &b, 0, mode))
         return false;
-    i128 end;
+    I128 end;
     if ((mode & 1) && (b.whole < 0 || b.sub < b.whole)) {
         end = b.sub;
     } else {

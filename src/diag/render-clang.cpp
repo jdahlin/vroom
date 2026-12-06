@@ -99,7 +99,7 @@ static uint32_t diag_snippet_line_start(const char *s, uint32_t o)
    caret; the marker line only when it has a mark (clang) */
 static void diag_snippet_line_render(pp::Context *p, common::Buffer *b,
                                      const pp::FileEntry *e,
-                                     const pp::diag_record *d, uint32_t ls,
+                                     const pp::DiagRecord *d, uint32_t ls,
                                      uint32_t le, uint32_t line, uint32_t width,
                                      bool caret, uint32_t off,
                                      common::Buffer *cl)
@@ -217,8 +217,7 @@ static void diag_snippet_line_render(pp::Context *p, common::Buffer *b,
 }
 
 static void diag_snippet_render(pp::Context *p, common::Buffer *b,
-                                const pp::FileEntry *e,
-                                const pp::diag_record *d)
+                                const pp::FileEntry *e, const pp::DiagRecord *d)
 {
     const char *s = e->lex_file->src;
     uint32_t off = d->loc - e->location_base, size = e->lex_file->size, ls, le,
@@ -331,7 +330,7 @@ static void diag_snippet_render(pp::Context *p, common::Buffer *b,
 
 /* a record's first line (clang's, in every style); true and *ep when it has a source line */
 VPRIV bool diag_head_render(pp::Context *p, common::Buffer *b,
-                            const pp::diag_record *d, const pp::FileEntry **ep)
+                            const pp::DiagRecord *d, const pp::FileEntry **ep)
 {
     const char *name, *what = pp::diag_level_name(d->level);
     uint32_t nl, line, col;
@@ -339,7 +338,7 @@ VPRIV bool diag_head_render(pp::Context *p, common::Buffer *b,
     bool has =
         d->loc != UINT32_MAX &&
         pp::location_is_valid(p, d->loc, &e); /* UINT32_MAX: no location */
-    bool note = d->level == pp::DIAG_LEVEL_NOTE;
+    bool note = d->level == pp::DiagLevelNote;
 
     if (has && !note &&
         static_cast<uint32_t>(e - p->files) + 1 != p->diagnostic_last_file)
@@ -362,7 +361,7 @@ VPRIV bool diag_head_render(pp::Context *p, common::Buffer *b,
     if (p->diagnostic_color)
         common::buffer_string_append(
             b, note ? DIAG_COLOR_RESET : DIAG_COLOR_RESET DIAG_COLOR_BOLD);
-    if (p->diagnostic_color && p->options->diag_style != pp::DIAG_STYLE_CLANG)
+    if (p->diagnostic_color && p->options->diag_style != pp::DiagStyleClang)
         pp::diag_type_diff_render(
             b, d, note ? DIAG_COLOR_RESET : DIAG_COLOR_RESET DIAG_COLOR_BOLD);
     else
@@ -425,7 +424,7 @@ static void esc(common::Buffer *b, const char *s, size_t n)
 }
 
 VPRIV void diag_fixits_parseable_render(pp::Context *p, common::Buffer *b,
-                                        const pp::diag_record *d)
+                                        const pp::DiagRecord *d)
 {
     if (!p->options->diag_parseable) [[likely]]
         return;
@@ -447,15 +446,15 @@ VPRIV void diag_fixits_parseable_render(pp::Context *p, common::Buffer *b,
 
 /* one record in clang's text format */
 VPRIV void diag_clang_record_render(pp::Context *p, common::Buffer *b,
-                                    const pp::diag_record *d)
+                                    const pp::DiagRecord *d)
 {
     const pp::FileEntry *e;
     /* clang (DiagnosticRenderer): no snippet again for a record at the previous one's
 	   location without ranges or fix-its, unless it follows a note and is no note */
     bool same = d->loc + 1 == p->diagnostic_previous_location && !d->nspan &&
                 !d->nfix &&
-                !(p->diagnostic_previous_level == pp::DIAG_LEVEL_NOTE &&
-                  d->level != pp::DIAG_LEVEL_NOTE);
+                !(p->diagnostic_previous_level == pp::DiagLevelNote &&
+                  d->level != pp::DiagLevelNote);
 
     p->diagnostic_previous_location = d->loc + 1,
     p->diagnostic_previous_level = d->level;
@@ -466,7 +465,7 @@ VPRIV void diag_clang_record_render(pp::Context *p, common::Buffer *b,
 }
 
 VPRIV void diag_clang_render(pp::Context *p, common::Buffer *b,
-                             pp::diag_record *d)
+                             pp::DiagRecord *d)
 {
     pp::diag_clang_record_render(p, b, d);
 }

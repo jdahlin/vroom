@@ -96,10 +96,10 @@ VPRIV void diag_html_page_write(pp::Context *p, common::Buffer *b)
         main = "";
     }
 
-    for (const pp::diag_record *d = p->diagnostic_head; d; d = d->next)
+    for (const pp::DiagRecord *d = p->diagnostic_head; d; d = d->next)
         if (!d->dup)
-            ne += d->level >= pp::DIAG_LEVEL_ERROR,
-                nw += d->level == pp::DIAG_LEVEL_WARNING;
+            ne += d->level >= pp::DiagLevelError,
+                nw += d->level == pp::DiagLevelWarning;
     common::buffer_string_append(
         b, "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n"
            "<meta name=\"viewport\" content=\"width=device-width, "
@@ -150,16 +150,16 @@ VPRIV void diag_html_page_write(pp::Context *p, common::Buffer *b)
     common::buffer_format_append(
         b, "</h1>\n<p class=\"sum\">%u error%s, %u warning%s</p>\n", ne,
         selected, nw, selected_2);
-    for (pp::diag_record *d = p->diagnostic_head; d; d = d->next) {
+    for (pp::DiagRecord *d = p->diagnostic_head; d; d = d->next) {
         common::Buffer r = {.p = nullptr};
 
         if (d->dup)
             continue;
         pp::diag_record_render_color(p, &r, d);
         const char *selected_3;
-        if (d->level >= pp::DIAG_LEVEL_ERROR) {
+        if (d->level >= pp::DiagLevelError) {
             selected_3 = "error";
-        } else if (d->level == pp::DIAG_LEVEL_WARNING) {
+        } else if (d->level == pp::DiagLevelWarning) {
             selected_3 = "warning";
         } else {
             selected_3 = "note";

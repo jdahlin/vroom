@@ -188,7 +188,7 @@ static ld::Expression *script_expression_climb(ld::Context *ctx,
         ctx->script.cursor += n;
         if (!strcmp(op1.data(), "?")) {
             ld::Expression *t =
-                ld::script_expression_create(ld::LD_EXPRESSION_TERNARY);
+                ld::script_expression_create(ld::LdExpressionTernary);
             t->first_operand = lhs;
             t->second_operand = ld::script_expression_parse(ctx);
             ld::script_character_expect(ctx, ':');
@@ -211,7 +211,7 @@ static ld::Expression *script_expression_climb(ld::Context *ctx,
                 ctx, rhs, ld::script_operator_precedence(op2.data()));
         }
         ld::Expression *b =
-            ld::script_expression_create(ld::LD_EXPRESSION_BINARY);
+            ld::script_expression_create(ld::LdExpressionBinary);
         strcpy(b->binary_operator, op1.data());
         b->first_operand = lhs;
         b->second_operand = rhs;
@@ -247,19 +247,19 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
         return ld::script_parenthesized_expression_parse(ctx);
     if (ld::script_character_consume(ctx, '~')) {
         ld::Expression *e =
-            ld::script_expression_create(ld::LD_EXPRESSION_BITWISE_NOT);
+            ld::script_expression_create(ld::LdExpressionBitwiseNot);
         e->first_operand = ld::script_primary_expression_parse(ctx);
         return e;
     }
     if (ld::script_character_consume(ctx, '!')) {
         ld::Expression *e =
-            ld::script_expression_create(ld::LD_EXPRESSION_LOGICAL_NOT);
+            ld::script_expression_create(ld::LdExpressionLogicalNot);
         e->first_operand = ld::script_primary_expression_parse(ctx);
         return e;
     }
     if (ld::script_character_consume(ctx, '-')) {
         ld::Expression *e =
-            ld::script_expression_create(ld::LD_EXPRESSION_NEGATE);
+            ld::script_expression_create(ld::LdExpressionNegate);
         e->first_operand = ld::script_primary_expression_parse(ctx);
         return e;
     }
@@ -272,26 +272,26 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
         uint32_t g = ld::global_name_intern(ctx, n);
         ld::script_symbol_reference_note(ctx, g);
         ld::Expression *e =
-            ld::script_expression_create(ld::LD_EXPRESSION_SYMBOL);
+            ld::script_expression_create(ld::LdExpressionSymbol);
         e->symbol = g;
         return e;
     }
     while (ctx->script.cursor < ctx->script.end &&
            (ld::script_character_classes[static_cast<unsigned char>(
                 *ctx->script.cursor)] &
-            ld::LD_CHARACTER_IDENTIFIER))
+            ld::LdCharacterIdentifier))
         ctx->script.cursor++;
     if (ctx->script.cursor == b) {
         ld::script_error_report(ctx, "expected expression");
         ctx->script.cursor = ctx->script.end;
-        return ld::script_expression_create(ld::LD_EXPRESSION_NUMBER);
+        return ld::script_expression_create(ld::LdExpressionNumber);
     }
     char *tok = ld::script_text_duplicate(b, ctx->script.cursor);
     if (!strcmp(tok, "."))
-        return ld::script_expression_create(ld::LD_EXPRESSION_DOT);
+        return ld::script_expression_create(ld::LdExpressionDot);
     if (isdigit(static_cast<unsigned char>(tok[0]))) {
         ld::Expression *e =
-            ld::script_expression_create(ld::LD_EXPRESSION_NUMBER);
+            ld::script_expression_create(ld::LdExpressionNumber);
         char *end;
         uint64_t v;
         size_t n = strlen(tok);
@@ -317,45 +317,44 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
     }
     ld::Expression *e;
     if (!strcmp(tok, "ABSOLUTE")) {
-        e = ld::script_expression_create(ld::LD_EXPRESSION_ABSOLUTE);
+        e = ld::script_expression_create(ld::LdExpressionAbsolute);
         e->first_operand = ld::script_parenthesized_expression_parse(ctx);
         return e;
     }
     if (!strcmp(tok, "ADDR")) {
-        e = ld::script_expression_create(ld::LD_EXPRESSION_ADDRESS);
+        e = ld::script_expression_create(ld::LdExpressionAddress);
         e->symbol = ld::script_parenthesized_output_section_parse(ctx);
         ctx->script.sections.v[e->symbol].used_in_expression = true;
         return e;
     }
     if (!strcmp(tok, "LOADADDR")) {
-        e = ld::script_expression_create(ld::LD_EXPRESSION_LOAD_ADDRESS);
+        e = ld::script_expression_create(ld::LdExpressionLoadAddress);
         e->symbol = ld::script_parenthesized_output_section_parse(ctx);
         ctx->script.sections.v[e->symbol].used_in_expression = true;
         return e;
     }
     if (!strcmp(tok, "SIZEOF")) {
-        e = ld::script_expression_create(ld::LD_EXPRESSION_SIZEOF);
+        e = ld::script_expression_create(ld::LdExpressionSizeof);
         e->symbol = ld::script_parenthesized_output_section_parse(ctx);
         return e;
     }
     if (!strcmp(tok, "ALIGNOF")) {
-        e = ld::script_expression_create(ld::LD_EXPRESSION_ALIGNOF);
+        e = ld::script_expression_create(ld::LdExpressionAlignof);
         e->symbol = ld::script_parenthesized_output_section_parse(ctx);
         return e;
     }
     if (!strcmp(tok, "SIZEOF_HEADERS"))
-        return ld::script_expression_create(ld::LD_EXPRESSION_SIZEOF_HEADERS);
+        return ld::script_expression_create(ld::LdExpressionSizeofHeaders);
     if (!strcmp(tok, "ALIGN")) {
         ld::script_character_expect(ctx, '(');
         ld::Expression *a = ld::script_expression_parse(ctx);
         if (ld::script_character_consume(ctx, ')')) {
-            e = ld::script_expression_create(
-                ld::LD_EXPRESSION_ALIGN_ONE_ARGUMENT);
+            e = ld::script_expression_create(ld::LdExpressionAlignOneArgument);
             e->first_operand = a;
             return e;
         }
         ld::script_character_expect(ctx, ',');
-        e = ld::script_expression_create(ld::LD_EXPRESSION_ALIGN_TWO_ARGUMENTS);
+        e = ld::script_expression_create(ld::LdExpressionAlignTwoArguments);
         e->first_operand = a;
         e->second_operand = ld::script_expression_parse(ctx);
         ld::script_character_expect(ctx, ')');
@@ -363,7 +362,7 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
     }
     if (!strcmp(tok, "ASSERT")) {
         ld::script_character_expect(ctx, '(');
-        e = ld::script_expression_create(ld::LD_EXPRESSION_ASSERT);
+        e = ld::script_expression_create(ld::LdExpressionAssert);
         e->first_operand = ld::script_expression_parse(ctx);
         ld::script_character_expect(ctx, ',');
         e->message = ld::script_name_parse(ctx);
@@ -372,7 +371,7 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
     }
     if (!strcmp(tok, "DEFINED")) {
         ld::script_character_expect(ctx, '(');
-        e = ld::script_expression_create(ld::LD_EXPRESSION_DEFINED);
+        e = ld::script_expression_create(ld::LdExpressionDefined);
         e->symbol =
             ld::global_name_intern(ctx, ld::script_pattern_name_parse(ctx));
         ld::script_character_expect(ctx, ')');
@@ -381,9 +380,9 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
     if (!strcmp(tok, "MAX") || !strcmp(tok, "MIN")) {
         uint8_t selected;
         if (tok[1] == 'A') {
-            selected = ld::LD_EXPRESSION_MAX;
+            selected = ld::LdExpressionMax;
         } else {
-            selected = ld::LD_EXPRESSION_MIN;
+            selected = ld::LdExpressionMin;
         }
         e = ld::script_expression_create(selected);
         ld::script_character_expect(ctx, '(');
@@ -394,7 +393,7 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
         return e;
     }
     if (!strcmp(tok, "LOG2CEIL")) {
-        e = ld::script_expression_create(ld::LD_EXPRESSION_LOG2CEIL);
+        e = ld::script_expression_create(ld::LdExpressionLog2ceil);
         e->first_operand = ld::script_parenthesized_expression_parse(ctx);
         return e;
     }
@@ -402,7 +401,7 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
         ld::script_character_expect(ctx, '(');
         char *n = ld::script_pattern_name_parse(ctx);
         ld::script_character_expect(ctx, ')');
-        e = ld::script_expression_create(ld::LD_EXPRESSION_NUMBER);
+        e = ld::script_expression_create(ld::LdExpressionNumber);
         if (!strcmp(n, "MAXPAGESIZE")) {
             e->number = ctx->options.max_page_size;
         } else {
@@ -412,7 +411,7 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
     }
     uint32_t g = ld::global_name_intern(ctx, tok);
     ld::script_symbol_reference_note(ctx, g);
-    e = ld::script_expression_create(ld::LD_EXPRESSION_SYMBOL);
+    e = ld::script_expression_create(ld::LdExpressionSymbol);
     e->symbol = g;
     return e;
 }

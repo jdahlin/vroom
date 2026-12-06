@@ -17,15 +17,15 @@ int a64_svepat(const char *s, size_t n)
 	return -1;
 }
 
-static int sz_(const A64Op *o) { if (o->arr >= A64_ELB && o->arr <= A64_ELQ) {
-return static_cast<int>(o->arr - A64_ELB);
+static int sz_(const A64Op *o) { if (o->arr >= A64Elb && o->arr <= A64Elq) {
+return static_cast<int>(o->arr - A64Elb);
 } else {
 return -1;
 } }
-static int isz(const A64Op *o) { return o->kind == A64O_REG && o->cls == A64_Z && o->arr; }	/* Zn.T */
-static int iszb(const A64Op *o) { return o->kind == A64O_REG && o->cls == A64_Z && !o->arr; }	/* Zn */
-static int isp(const A64Op *o) { return o->kind == A64O_REG && o->cls == A64_P && o->arr; }	/* Pn.T */
-static int ispg(const A64Op *o, int q) { return o->kind == A64O_REG && o->cls == A64_P && !o->arr && o->pq == q; }	/* Pg[/z|/m] */
+static int isz(const A64Op *o) { return o->kind == A64oReg && o->cls == A64Z && o->arr; }	/* Zn.T */
+static int iszb(const A64Op *o) { return o->kind == A64oReg && o->cls == A64Z && !o->arr; }	/* Zn */
+static int isp(const A64Op *o) { return o->kind == A64oReg && o->cls == A64P && o->arr; }	/* Pn.T */
+static int ispg(const A64Op *o, int q) { return o->kind == A64oReg && o->cls == A64P && !o->arr && o->pq == q; }	/* Pg[/z|/m] */
 static int zsame(const A64Op *a, const A64Op *b) { return a->arr == b->arr; }
 
 /* shift immediates: tsz:imm3 as a 7-bit value */
@@ -62,7 +62,7 @@ static int sve_dupimm(int esz, int64_t v, const A64Op *shop)
 {
 	int es = 8 << esz;
 	if (shop) {
-		if (shop->shift != A64_LSL || (shop->imm != 0 && shop->imm != 8) || (shop->imm == 8 && esz == 0)) return -1;
+		if (shop->shift != A64Lsl || (shop->imm != 0 && shop->imm != 8) || (shop->imm == 8 && esz == 0)) return -1;
 		if (v < -128 || v > 255) return -1;
 		int selected;
 if (shop->imm) {
@@ -93,7 +93,7 @@ return -1;
 static int sve_addimm(int esz, int64_t v, const A64Op *shop)
 {
 	if (shop) {
-		if (shop->shift != A64_LSL || (shop->imm != 0 && shop->imm != 8) || (shop->imm == 8 && esz == 0)) return -1;
+		if (shop->shift != A64Lsl || (shop->imm != 0 && shop->imm != 8) || (shop->imm == 8 && esz == 0)) return -1;
 		if (v < 0 || v > 255) return -1;
 		int selected;
 if (shop->imm) {
@@ -110,8 +110,8 @@ return static_cast<int>(selected) | static_cast<int>(v);
 
 static int fimmv(const A64Op *o, double *d)
 {
-	if (o->kind == A64O_FIMM) { *d = o->fimm; return 1; }
-	if (o->kind == A64O_IMM && !o->hassym && !o->mod) { *d = static_cast<double>(o->imm); return 1; }
+	if (o->kind == A64oFimm) { *d = o->fimm; return 1; }
+	if (o->kind == A64oImm && !o->hassym && !o->mod) { *d = static_cast<double>(o->imm); return 1; }
 	return 0;
 }
 
@@ -150,12 +150,12 @@ static int sve_ldst(Ctx *c, const char *mn, size_t n)
 	if (load && *p == 's') { sgn = 1; p++; }
 	switch (*p++) { case 'b': msz = 0; break; case 'h': msz = 1; break; case 'w': msz = 2; break; case 'd': msz = 3; break; default: return 1; }
 	if (p != mn + n) return 1;
-	if (c->n != 3 || o[0].kind != A64O_LIST || o[0].cls != A64_Z) return 1;
-	if (o[0].nregs != nr || (load ? !ispg(&o[1], 1) : !ispg(&o[1], 0)) || o[2].kind != A64O_MEM) BADOPS;
+	if (c->n != 3 || o[0].kind != A64oList || o[0].cls != A64Z) return 1;
+	if (o[0].nregs != nr || (load ? !ispg(&o[1], 1) : !ispg(&o[1], 0)) || o[2].kind != A64oMem) BADOPS;
 	const A64Op *mm = &o[2];
 	int esz = sz_(&o[0]);
 	unsigned zt = R(&o[0]), pg = R(&o[1]), rn = mm->reg;
-	if (mm->mode == A64M_OFF) {
+	if (mm->mode == A64mOff) {
 		if (mm->hassym || mm->mod) BADOPS;
 		int64_t im = mm->imm;
 		if (rep) {
@@ -182,8 +182,8 @@ static int sve_ldst(Ctx *c, const char *mn, size_t n)
 		}
 		return 0;
 	}
-	if (mm->mode != A64M_REG || rep || mm->idxcls != A64_X || mm->index == 31) BADOPS;
-	if (msz ? !(mm->hasamt == 3 && mm->shift == A64_LSL && mm->imm == msz) : mm->hasamt != 0) BADOPS;
+	if (mm->mode != A64mReg || rep || mm->idxcls != A64X || mm->index == 31) BADOPS;
+	if (msz ? !(mm->hasamt == 3 && mm->shift == A64Lsl && mm->imm == msz) : mm->hasamt != 0) BADOPS;
 	unsigned rm = mm->index;
 	if (nr == 1) {
 		if (load) {
@@ -222,7 +222,7 @@ msz = 3;
 msz = -1;
 }
 		if (n != 4 || msz < 0) return 1;
-		if (c->n != 3 || o[0].kind != A64O_NAME || !ispg(&o[1], 0) || o[2].kind != A64O_MEM || o[2].cls == A64_Z) BADOPS;
+		if (c->n != 3 || o[0].kind != A64oName || !ispg(&o[1], 0) || o[2].kind != A64oMem || o[2].cls == A64Z) BADOPS;
 		static const char *const ops[] = { "pldl1keep", "pldl1strm", "pldl2keep", "pldl2strm", "pldl3keep", "pldl3strm", nullptr, nullptr,
 						   "pstl1keep", "pstl1strm", "pstl2keep", "pstl2strm", "pstl3keep", "pstl3strm" };
 		unsigned op = 16;
@@ -230,12 +230,12 @@ msz = -1;
 		if (op == 16) BADOPS;
 		const A64Op *mm = &o[2];
 		unsigned f = R(&o[1]) << 10 | static_cast<unsigned>(mm->reg) << 5 | op;
-		if (mm->mode == A64M_OFF) {
+		if (mm->mode == A64mOff) {
 			if (mm->hassym || mm->mod || (mm->imm && !mm->mulvl) || mm->imm < -32 || mm->imm > 31) BADOPS;
 			OUT2(0x85c00000u | ((unsigned)mm->imm & 0x3f) << 16 | (unsigned)msz << 13 | f);
 		}
-		if (mm->mode != A64M_REG || mm->idxcls != A64_X || mm->index == 31) BADOPS;
-		if (msz ? !(mm->hasamt == 3 && mm->shift == A64_LSL && mm->imm == msz) : mm->hasamt != 0) BADOPS;
+		if (mm->mode != A64mReg || mm->idxcls != A64X || mm->index == 31) BADOPS;
+		if (msz ? !(mm->hasamt == 3 && mm->shift == A64Lsl && mm->imm == msz) : mm->hasamt != 0) BADOPS;
 		OUT2(0x8400c000u | (unsigned)msz << 23 | (unsigned)mm->index << 16 | f);
 	}
 	if (n < 4 || (memcmp(mn, "ld", 2) && memcmp(mn, "st", 2))) return 1;
@@ -249,9 +249,9 @@ msz = -1;
 	if (load && *p == 's' && !nt && !rq) { sgn = 1; p++; }
 	switch (*p++) { case 'b': msz = 0; break; case 'h': msz = 1; break; case 'w': msz = 2; break; case 'd': msz = 3; break; default: return 1; }
 	if (p != mn + n) return 1;
-	if (c->n != 3 || o[0].kind != A64O_LIST || o[0].cls != A64_Z || o[0].nregs != 1 || o[2].kind != A64O_MEM) return 1;
+	if (c->n != 3 || o[0].kind != A64oList || o[0].cls != A64Z || o[0].nregs != 1 || o[2].kind != A64oMem) return 1;
 	const A64Op *mm = &o[2];
-	int gather = mm->cls == A64_Z || (mm->mode == A64M_REG && mm->idxcls == A64_Z);
+	int gather = mm->cls == A64Z || (mm->mode == A64mReg && mm->idxcls == A64Z);
 	if (!gather && !ff && !nf && !nt && !rq) return 1;	/* plain contiguous: sve_ldst */
 	if (load ? !ispg(&o[1], 1) : !ispg(&o[1], 0)) BADOPS;
 	int esz = sz_(&o[0]);
@@ -261,8 +261,8 @@ msz = -1;
 		if (esz != 2 && esz != 3) BADOPS;
 		if (msz > esz || (sgn && msz == esz)) BADOPS;
 		unsigned u = load && !sgn, d = esz == 3;
-		if (mm->cls == A64_Z) {	/* [Zn.T{, #imm}] */
-			if (mm->arr != o[0].arr || mm->mode != A64M_OFF || mm->hassym || mm->mod || mm->mulvl) BADOPS;
+		if (mm->cls == A64Z) {	/* [Zn.T{, #imm}] */
+			if (mm->arr != o[0].arr || mm->mode != A64mOff || mm->hassym || mm->mod || mm->mulvl) BADOPS;
 			int64_t im = mm->imm;
 			if (im < 0 || im % (1 << msz) || (im >> msz) > 31) BADOPS;
 			unsigned i5 = static_cast<unsigned>(im >> msz) << 16;
@@ -273,10 +273,10 @@ msz = -1;
 		if (mm->idx != o[0].arr) BADOPS;
 		unsigned zm = static_cast<unsigned>(mm->index) << 16, sc = 0, xs = 0, ext = 0;
 		if (mm->hasamt >= 2) {
-			if (mm->shift == A64_UXTW || mm->shift == A64_SXTW) { ext = 1; xs = mm->shift == A64_SXTW; }
-			else if (mm->shift != A64_LSL || !d) BADOPS;
+			if (mm->shift == A64Uxtw || mm->shift == A64Sxtw) { ext = 1; xs = mm->shift == A64Sxtw; }
+			else if (mm->shift != A64Lsl || !d) BADOPS;
 			if (mm->hasamt == 3) { if (mm->imm != msz || !msz) BADOPS; sc = 1; }
-			else if (mm->shift == A64_LSL) BADOPS;
+			else if (mm->shift == A64Lsl) BADOPS;
 		}
 		if (!d && !ext) BADOPS;
 		if (load) {
@@ -301,7 +301,7 @@ b = 0xe400a000u;
 		OUT2(b | (unsigned)msz << 23 | sc << 21 | zm | (ext ? xs << 14 : 0) | f);
 	}
 	/* contiguous variants */
-	if (mm->cls == A64_Z) BADOPS;
+	if (mm->cls == A64Z) BADOPS;
 	int dt;
 if (sgn || (!nt && !rq)) {
 dt = ld_dtype(msz, esz, sgn);
@@ -310,7 +310,7 @@ dt = -1;
 }
 	if ((nt || rq) && esz != msz) BADOPS;
 	if (!nt && !rq && dt < 0) BADOPS;
-	if (mm->mode == A64M_OFF) {
+	if (mm->mode == A64mOff) {
 		if (mm->hassym || mm->mod) BADOPS;
 		int64_t im = mm->imm;
 		if (rq) {
@@ -327,8 +327,8 @@ dt = -1;
 		}
 		BADOPS;
 	}
-	if (nf || mm->mode != A64M_REG || mm->idxcls != A64_X || (mm->index == 31 && !ff)) BADOPS;
-	if (msz ? !(mm->hasamt == 3 && mm->shift == A64_LSL && mm->imm == msz) : mm->hasamt != 0) BADOPS;
+	if (nf || mm->mode != A64mReg || mm->idxcls != A64X || (mm->index == 31 && !ff)) BADOPS;
+	if (msz ? !(mm->hasamt == 3 && mm->shift == A64Lsl && mm->imm == msz) : mm->hasamt != 0) BADOPS;
 	unsigned rm = static_cast<unsigned>(mm->index) << 16;
 	if (rq) OUT2(0xa4000000u | (unsigned)msz << 23 | rm | f);
 	if (nt) OUT2((load ? 0xa400c000u : 0xe4006000u) | (unsigned)msz << 23 | rm | f);
@@ -343,10 +343,10 @@ static int k_sve(Ctx *c, const char *mn, size_t n)
 	uint32_t b;
 #define MN(s) (n == sizeof s - 1 && !memcmp(mn, s, sizeof s - 1))
 #define OUT(v) do { *c->out = (v); return 0; } while (0)
-	if ((k && o[0].kind == A64O_LIST && o[0].cls == A64_Z) || (n == 4 && mn[0] == 'p')) {
+	if ((k && o[0].kind == A64oList && o[0].cls == A64Z) || (n == 4 && mn[0] == 'p')) {
 		int r = sve_ldst2(c, mn, n);
 		if (r != 1) return r;
-		if (k && o[0].kind == A64O_LIST) return sve_ldst(c, mn, n);
+		if (k && o[0].kind == A64oList) return sve_ldst(c, mn, n);
 	}
 
 	/* element counts: cnt[bhwd] / inc / dec (scalar or vector), pattern, mul #imm */
@@ -363,8 +363,8 @@ es = 3;
 }
 		int pat = 31, mul = 1, i = 1;
 		if (k < 1 || k > 3) BADOPS;
-		if (i < k && o[i].kind == A64O_NAME) { if ((pat = a64_svepat(o[i].name, o[i].nlen)) < 0) BADOPS; i++; }
-		if (i < k && o[i].kind == A64O_SHIFT && o[i].shift == A64_MUL) { mul = static_cast<int>(o[i].imm); i++; }
+		if (i < k && o[i].kind == A64oName) { if ((pat = a64_svepat(o[i].name, o[i].nlen)) < 0) BADOPS; i++; }
+		if (i < k && o[i].kind == A64oShift && o[i].shift == A64Mul) { mul = static_cast<int>(o[i].imm); i++; }
 		if (i != k || mul < 1 || mul > 16) BADOPS;
 		unsigned f = static_cast<unsigned>(es) << 22 | static_cast<unsigned>(mul - 1) << 16 | static_cast<unsigned>(pat) << 5 | R(&o[0]);
 		if (isx(&o[0]) && !o[0].sp) {
@@ -383,7 +383,7 @@ es = 3;
 	if (MN("ptrue") || MN("ptrues")) {
 		int pat = 31;
 		if (k < 1 || k > 2 || !isp(&o[0]) || sz_(&o[0]) > 3) BADOPS;
-		if (k == 2) { if (o[1].kind != A64O_NAME || (pat = a64_svepat(o[1].name, o[1].nlen)) < 0) BADOPS; }
+		if (k == 2) { if (o[1].kind != A64oName || (pat = a64_svepat(o[1].name, o[1].nlen)) < 0) BADOPS; }
 		OUT((MN("ptrue") ? 0x2518e000u : 0x2519e000u) | (unsigned)sz_(&o[0]) << 22 | (unsigned)pat << 5 | R(&o[0]));
 	}
 	static const SveOp whiles[] = {
@@ -392,7 +392,7 @@ es = 3;
 	};
 	if (SVEOP(whiles)) {
 		if (k != 3 || !isp(&o[0]) || sz_(&o[0]) > 3 || !gpr_nosp(&o[1]) || !gpr_nosp(&o[2]) || o[1].cls != o[2].cls) BADOPS;
-		OUT(b | (unsigned)sz_(&o[0]) << 22 | R(&o[2]) << 16 | (o[1].cls == A64_X ? 1u << 12 : 0) | R(&o[1]) << 5 | R(&o[0]));
+		OUT(b | (unsigned)sz_(&o[0]) << 22 | R(&o[2]) << 16 | (o[1].cls == A64X ? 1u << 12 : 0) | R(&o[1]) << 5 | R(&o[0]));
 	}
 	if (MN("index")) {
 		if (k != 3 || !isz(&o[0]) || sz_(&o[0]) > 3) BADOPS;
@@ -400,9 +400,9 @@ es = 3;
 		unsigned f = static_cast<unsigned>(es) << 22 | R(&o[0]);
 		int rc;
 if (es == 3) {
-rc = A64_X;
+rc = A64X;
 } else {
-rc = A64_W;
+rc = A64W;
 }
 		int i1 = iscimm(&o[1]), i2 = iscimm(&o[2]);
 		if (i1 && (o[1].imm < -16 || o[1].imm > 15)) BADOPS;
@@ -422,7 +422,7 @@ rc = A64_W;
 	}
 	if (MN("movprfx")) {
 		if (k == 2 && iszb(&o[0]) && iszb(&o[1])) OUT(0x0420bc00u | R(&o[1]) << 5 | R(&o[0]));
-		if (k == 3 && isz(&o[0]) && o[1].kind == A64O_REG && o[1].cls == A64_P && !o[1].arr && o[1].pq && isz(&o[2]) && zsame(&o[0], &o[2]) && sz_(&o[0]) <= 3)
+		if (k == 3 && isz(&o[0]) && o[1].kind == A64oReg && o[1].cls == A64P && !o[1].arr && o[1].pq && isz(&o[2]) && zsame(&o[0], &o[2]) && sz_(&o[0]) <= 3)
 			OUT(0x04102000u | (unsigned)sz_(&o[0]) << 22 | (o[1].pq == 2 ? 1u << 16 : 0) | R(&o[1]) << 10 | R(&o[2]) << 5 | R(&o[0]));
 		BADOPS;
 	}
@@ -493,7 +493,7 @@ rc = A64_W;
 			OUT(b | R(&o[3]) << 16 | R(&o[1]) << 10 | R(&o[2]) << 5 | R(&o[0]));
 		}
 		static const SveOp brk[] = { { "brka", 0x25104000 }, { "brkb", 0x25904000 }, { "brkas", 0x25504000 }, { "brkbs", 0x25d04000 } };
-		if (es == 0 && k == 3 && o[1].kind == A64O_REG && o[1].cls == A64_P && !o[1].arr && o[1].pq && isp(&o[2]) && !sz_(&o[2]) && SVEOP(brk)) {
+		if (es == 0 && k == 3 && o[1].kind == A64oReg && o[1].cls == A64P && !o[1].arr && o[1].pq && isp(&o[2]) && !sz_(&o[2]) && SVEOP(brk)) {
 			if (o[1].pq == 2 && n == 5) BADOPS;	/* brkas/brkbs: zeroing only */
 			OUT(b | R(&o[1]) << 10 | R(&o[2]) << 5 | (o[1].pq == 2 ? 0x10u : 0) | R(&o[0]));
 		}
@@ -510,7 +510,7 @@ s = 0;
 			if (es) BADOPS;
 			if (MN("mov") && k == 2 && isp(&o[1]) && !sz_(&o[1]))	/* orr Pd, Pn/z, Pn, Pn */
 				OUT(0x25804000u | R(&o[1]) << 16 | R(&o[1]) << 10 | R(&o[1]) << 5 | R(&o[0]));
-			if (k == 3 && isp(&o[2]) && !sz_(&o[2]) && o[1].kind == A64O_REG && o[1].cls == A64_P && !o[1].arr) {
+			if (k == 3 && isp(&o[2]) && !sz_(&o[2]) && o[1].kind == A64oReg && o[1].cls == A64P && !o[1].arr) {
 				if (mn[0] == 'n' && o[1].pq == 1) OUT(0x25004200u | (unsigned)s | R(&o[1]) << 16 | R(&o[1]) << 10 | R(&o[2]) << 5 | R(&o[0]));
 				if (mn[0] == 'm' && o[1].pq == 1) OUT(0x25004000u | (unsigned)s | R(&o[2]) << 16 | R(&o[1]) << 10 | R(&o[2]) << 5 | R(&o[0]));
 				if (MN("mov") && o[1].pq == 2) OUT(0x25004210u | R(&o[0]) << 16 | R(&o[1]) << 10 | R(&o[2]) << 5 | R(&o[0]));
@@ -529,11 +529,11 @@ s = 0;
 				      { "fmaxv", 0x65062000 }, { "fminv", 0x65072000 } };
 	if (k == 3 && ispg(&o[1], 0) && isz(&o[2]) && sz_(&o[2]) >= 1 && sz_(&o[2]) <= 3 && SVEOP(fred)) {
 		int es = sz_(&o[2]);
-		if (!isreg(&o[0]) || o[0].cls != (es == 1 ? A64_H : es == 2 ? A64_S : A64_D)) BADOPS;
+		if (!isreg(&o[0]) || o[0].cls != (es == 1 ? A64H : es == 2 ? A64S : A64D)) BADOPS;
 		OUT(b | (unsigned)es << 22 | R(&o[1]) << 10 | R(&o[2]) << 5 | R(&o[0]));
 	}
 	if (MN("fadda") && k == 4 && ispg(&o[1], 0) && isz(&o[3]) && sz_(&o[3]) >= 1 && sz_(&o[3]) <= 3) {
-		int es = sz_(&o[3]), want = es == 1 ? A64_H : es == 2 ? A64_S : A64_D;
+		int es = sz_(&o[3]), want = es == 1 ? A64H : es == 2 ? A64S : A64D;
 		if (!isreg(&o[0]) || o[0].cls != want || !isreg(&o[2]) || o[2].cls != want || R(&o[0]) != R(&o[2])) BADOPS;
 		OUT(0x65182000u | (unsigned)es << 22 | R(&o[1]) << 10 | R(&o[3]) << 5 | R(&o[0]));
 	}
@@ -545,22 +545,22 @@ s = 0;
 	if (k == 3 && ispg(&o[1], 0) && isz(&o[2]) && sz_(&o[2]) <= 3) {
 		int es = sz_(&o[2]);
 		if (SVEOP(red)) {
-			int want = MN("saddv") || MN("uaddv") ? A64_D : es == 0 ? A64_B : es == 1 ? A64_H : es == 2 ? A64_S : A64_D;
+			int want = MN("saddv") || MN("uaddv") ? A64D : es == 0 ? A64B : es == 1 ? A64H : es == 2 ? A64S : A64D;
 			if (!isreg(&o[0]) || o[0].cls != want) BADOPS;
 			OUT(b | (unsigned)es << 22 | R(&o[1]) << 10 | R(&o[2]) << 5 | R(&o[0]));
 		}
 		if (MN("lasta") || MN("lastb")) {
-			if (gpr_nosp(&o[0]) && o[0].cls == (es == 3 ? A64_X : A64_W))
+			if (gpr_nosp(&o[0]) && o[0].cls == (es == 3 ? A64X : A64W))
 				OUT((MN("lasta") ? 0x0520a000u : 0x0521a000u) | (unsigned)es << 22 | R(&o[1]) << 10 | R(&o[2]) << 5 | R(&o[0]));
 			int want;
 if (es == 0) {
-want = A64_B;
+want = A64B;
 } else if (es == 1) {
-want = A64_H;
+want = A64H;
 } else if (es == 2) {
-want = A64_S;
+want = A64S;
 } else {
-want = A64_D;
+want = A64D;
 }
 			if (isreg(&o[0]) && o[0].cls == want)
 				OUT((MN("lasta") ? 0x05228000u : 0x05238000u) | (unsigned)es << 22 | R(&o[1]) << 10 | R(&o[2]) << 5 | R(&o[0]));
@@ -661,7 +661,7 @@ i1 = -1;
 	/* by element: Zd.T, Zn.T, Zm.T[i] (fmla/fmls/fmul, mla/mls/mul), and sdot/udot */
 	static const SveOp byel[] = { { "fmla", 0x64200000 }, { "fmls", 0x64200400 }, { "fmul", 0x64202000 },
 				      { "mla", 0x44200800 }, { "mls", 0x44200c00 }, { "mul", 0x4420f800 } };
-	if (k == 3 && isz(&o[1]) && zsame(&o[0], &o[1]) && o[2].kind == A64O_REG && o[2].cls == A64_Z && o[2].hasidx &&
+	if (k == 3 && isz(&o[1]) && zsame(&o[0], &o[1]) && o[2].kind == A64oReg && o[2].cls == A64Z && o[2].hasidx &&
 	    o[2].arr == o[0].arr && es >= 1 && es <= 3 && SVEOP(byel)) {
 		unsigned i = o[2].idx, zm = R(&o[2]);
 		if (es == 1) { if (i > 7 || zm > 7) BADOPS; OUT(b | (i >> 2) << 22 | (i & 3) << 19 | zm << 16 | R(&o[1]) << 5 | zd); }
@@ -670,7 +670,7 @@ i1 = -1;
 		OUT(b | 0xc00000u | i << 20 | zm << 16 | R(&o[1]) << 5 | zd);
 	}
 	if ((MN("sdot") || MN("udot")) && k == 3 && (es == 2 || es == 3) && isz(&o[1]) && sz_(&o[1]) == es - 2 &&
-	    o[2].kind == A64O_REG && o[2].cls == A64_Z && o[2].arr == o[1].arr) {
+	    o[2].kind == A64oReg && o[2].cls == A64Z && o[2].arr == o[1].arr) {
 		unsigned u = MN("udot") ? 0x400u : 0, d = es == 3, zm = R(&o[2]), i = o[2].idx;
 		if (!o[2].hasidx) OUT(0x44800000u | d << 22 | zm << 16 | u | R(&o[1]) << 5 | zd);
 		if (d ? (i > 1 || zm > 15) : (i > 3 || zm > 7)) BADOPS;
@@ -678,8 +678,8 @@ i1 = -1;
 	}
 	/* mov Zd.T, Vn | Zn.T[i]: dup (indexed) */
 	if ((MN("mov") || MN("dup")) && k == 2 && es <= 4 &&
-	    ((isreg(&o[1]) && o[1].cls == (es == 0 ? A64_B : es == 1 ? A64_H : es == 2 ? A64_S : es == 3 ? A64_D : A64_Q) && MN("mov")) ||
-	     (o[1].kind == A64O_REG && o[1].cls == A64_Z && o[1].hasidx && o[1].arr == o[0].arr))) {
+	    ((isreg(&o[1]) && o[1].cls == (es == 0 ? A64B : es == 1 ? A64H : es == 2 ? A64S : es == 3 ? A64D : A64Q) && MN("mov")) ||
+	     (o[1].kind == A64oReg && o[1].cls == A64Z && o[1].hasidx && o[1].arr == o[0].arr))) {
 		unsigned i;
 if (o[1].hasidx) {
 i = o[1].idx;
@@ -759,7 +759,7 @@ i = 0;
 			OUT(b | (unsigned)es << 22 | R(&o[2]) << 16 | R(&o[1]) << 5 | zd);
 		if (SVEOP(v3d)) OUT(b | R(&o[2]) << 16 | R(&o[1]) << 5 | zd);
 	}
-	if (MN("tbl") && k == 3 && o[1].kind == A64O_LIST && o[1].cls == A64_Z && o[1].nregs == 1 && o[1].arr == o[0].arr &&
+	if (MN("tbl") && k == 3 && o[1].kind == A64oList && o[1].cls == A64Z && o[1].nregs == 1 && o[1].arr == o[0].arr &&
 	    isz(&o[2]) && zsame(&o[0], &o[2]) && es <= 3)
 		OUT(0x05203000u | (unsigned)es << 22 | R(&o[2]) << 16 | R(&o[1]) << 5 | zd);
 	static const SveOp v4d[] = { { "eor3", 0x04203800 }, { "bcax", 0x04603800 }, { "bsl", 0x04203c00 },
@@ -786,7 +786,7 @@ shop = &o[3];
 } else {
 shop = nullptr;
 }
-		if (shop && shop->kind != A64O_SHIFT) BADOPS;
+		if (shop && shop->kind != A64oShift) BADOPS;
 		int64_t v = o[2].imm;
 		unsigned sv;
 		if (!shop && SVEOP(shi)) { if (sh7(es, v, !MN("lsl"), &sv)) BADOPS; OUT(b | (sv >> 5) << 22 | (sv & 31) << 16 | R(&o[1]) << 5 | zd); }
@@ -818,7 +818,7 @@ shop = nullptr;
 		OUT(0x05c00000u | (unsigned)e << 5 | zd);
 	}
 	if ((MN("mov") || MN("dup")) && es <= 3) {
-		if (k == 2 && isgpr(&o[1]) && o[1].cls == (es == 3 ? A64_X : A64_W))	/* dup Zd, Rn|SP */
+		if (k == 2 && isgpr(&o[1]) && o[1].cls == (es == 3 ? A64X : A64W))	/* dup Zd, Rn|SP */
 			OUT(0x05203800u | (unsigned)es << 22 | R(&o[1]) << 5 | zd);
 		if ((k == 2 || k == 3) && iscimm(&o[1])) {
 			const A64Op *shop;
@@ -827,7 +827,7 @@ shop = &o[2];
 } else {
 shop = nullptr;
 }
-			if (shop && shop->kind != A64O_SHIFT) BADOPS;
+			if (shop && shop->kind != A64oShift) BADOPS;
 			int e = sve_dupimm(es, o[1].imm, shop);
 			if (e >= 0) OUT(0x2538c000u | (unsigned)es << 22 | (unsigned)(e >> 8) << 13 | (unsigned)(e & 0xff) << 5 | zd);
 			if (MN("mov") && !shop && (e = sve_logimm(es, o[1].imm)) >= 0) OUT(0x05c00000u | (unsigned)e << 5 | zd);
@@ -835,10 +835,10 @@ shop = nullptr;
 		}
 		if (MN("mov") && k == 2 && isz(&o[1]) && zsame(&o[0], &o[1]))	/* orr Zd.d, Zn.d, Zn.d */
 			OUT(0x04603000u | R(&o[1]) << 16 | R(&o[1]) << 5 | zd);
-		if (MN("mov") && (k == 3 || k == 4) && o[1].kind == A64O_REG && o[1].cls == A64_P && !o[1].arr && o[1].pq) {
+		if (MN("mov") && (k == 3 || k == 4) && o[1].kind == A64oReg && o[1].cls == A64P && !o[1].arr && o[1].pq) {
 			if (isz(&o[2]) && zsame(&o[0], &o[2]) && o[1].pq == 2 && k == 3)	/* sel Zd, Pg, Zn, Zd */
 				OUT(0x0520c000u | (unsigned)es << 22 | zd << 16 | R(&o[1]) << 10 | R(&o[2]) << 5 | zd);
-			if (isgpr(&o[2]) && o[1].pq == 2 && k == 3 && o[2].cls == (es == 3 ? A64_X : A64_W))	/* cpy Zd, Pg/m, Rn|SP */
+			if (isgpr(&o[2]) && o[1].pq == 2 && k == 3 && o[2].cls == (es == 3 ? A64X : A64W))	/* cpy Zd, Pg/m, Rn|SP */
 				OUT(0x0528a000u | (unsigned)es << 22 | R(&o[1]) << 10 | R(&o[2]) << 5 | zd);
 			if (iscimm(&o[2])) {	/* cpy Zd, Pg/zm, #imm */
 				const A64Op *shop;
@@ -847,7 +847,7 @@ shop = &o[3];
 } else {
 shop = nullptr;
 }
-				if (shop && shop->kind != A64O_SHIFT) BADOPS;
+				if (shop && shop->kind != A64oShift) BADOPS;
 				int e = sve_dupimm(es, o[2].imm, shop);
 				if (e < 0) BADOPS;
 				OUT(0x05100000u | (unsigned)es << 22 | R(&o[1]) << 16 | (o[1].pq == 2 ? 1u << 14 : 0) |
@@ -865,8 +865,8 @@ shop = nullptr;
 static int sve_insn(const char *mn, size_t n, const A64Op *op, int nop)
 {
 	for (int i = 0; i < nop && i < 2; i++)	/* an SVE form has its Z/P operand first or second */
-		if ((op[i].kind == A64O_REG || op[i].kind == A64O_LIST) && (op[i].cls == A64_Z || op[i].cls == A64_P)) return 1;
-	return (n == 4 && !memcmp(mn, "prf", 3) && nop == 3 && op[0].kind == A64O_NAME && op[2].kind == A64O_MEM && op[1].kind == A64O_REG && op[1].cls == A64_P) ||
+		if ((op[i].kind == A64oReg || op[i].kind == A64oList) && (op[i].cls == A64Z || op[i].cls == A64P)) return 1;
+	return (n == 4 && !memcmp(mn, "prf", 3) && nop == 3 && op[0].kind == A64oName && op[2].kind == A64oMem && op[1].kind == A64oReg && op[1].cls == A64P) ||
 	       (n == 5 && (!memcmp(mn, "addvl", 5) || !memcmp(mn, "addpl", 5))) ||
 	       (n == 4 && (!memcmp(mn, "cnt", 3) || !memcmp(mn, "inc", 3) || !memcmp(mn, "dec", 3)) && strchr("bhwd", mn[3]));
 }

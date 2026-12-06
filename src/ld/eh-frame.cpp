@@ -12,8 +12,8 @@ namespace ld
 
 VPRIV bool eh_frame_is_input(ld::Context *ctx, const ld::InputSection *is)
 {
-    return is->kind == ld::LD_SECTION_KIND_NORMAL && is->object != LD_NONE &&
-           (is->flags & ld::SHF_ALLOC) && !strcmp(is->name, ".eh_frame") &&
+    return is->kind == ld::LdSectionKindNormal && is->object != LD_NONE &&
+           (is->flags & ld::ShfAlloc) && !strcmp(is->name, ".eh_frame") &&
            !ctx->options.relocatable;
 }
 
@@ -96,7 +96,7 @@ VPRIV uint32_t relocation_symbol_input_section(ld::Context *ctx,
         const ld::GlobalSymbol *g =
             &ctx->symbols.globals[o->global_slots[y - o->first_global_index]];
 
-        if (g->state == ld::LD_SYMBOL_STATE_OBJECT) {
+        if (g->state == ld::LdSymbolStateObject) {
             return g->input_section;
         } else {
             return LD_NONE;
@@ -112,7 +112,7 @@ VPRIV uint32_t relocation_symbol_input_section(ld::Context *ctx,
 static bool eh_frame_piece_is_live(ld::Context *ctx, uint32_t s)
 {
     return s != LD_NONE &&
-           ctx->inputs.sections.v[s].kind != ld::LD_SECTION_KIND_NONE &&
+           ctx->inputs.sections.v[s].kind != ld::LdSectionKindNone &&
            !ctx->inputs.sections.v[s].dropped &&
            ctx->inputs.sections.v[s].output_section !=
                LD_OUTPUT_SECTION_DISCARD;
@@ -134,8 +134,8 @@ static bool eh_frame_cie_is_same(ld::Context *ctx, uint32_t sa,
         memcmp(x->data + a->offset, y->data + b->offset, a->size))
         return false;
     for (uint32_t k = 0; k < a->end_relocation - a->first_relocation; k++) {
-        const ld::elf_rela *p = &x->rela[a->first_relocation + k],
-                           *q = &y->rela[b->first_relocation + k];
+        const ld::ElfRela *p = &x->rela[a->first_relocation + k],
+                          *q = &y->rela[b->first_relocation + k];
         uint32_t py = p->r_info >> 32, qy = q->r_info >> 32;
 
         if (static_cast<uint32_t>(p->r_info) !=
@@ -162,12 +162,12 @@ static uint32_t eh_frame_record_section_make(ld::Context *ctx, uint32_t si,
 {
     ld::InputSection src = ctx->inputs.sections.v[si];
     uint32_t p = ld::input_section_create(
-        ctx, src.name, ld::LD_SECTION_KIND_NORMAL, src.type, src.flags, 1);
+        ctx, src.name, ld::LdSectionKindNormal, src.type, src.flags, 1);
     ld::InputSection *is = &ctx->inputs.sections.v[p];
-    auto *rl = static_cast<ld::elf_rela *>(
+    auto *rl = static_cast<ld::ElfRela *>(
         e->end_relocation > e->first_relocation
             ? ld::region_alloc((e->end_relocation - e->first_relocation) *
-                               sizeof(ld::elf_rela))
+                               sizeof(ld::ElfRela))
             : nullptr);
 
     for (uint32_t k = e->first_relocation; k < e->end_relocation; k++) {
@@ -223,7 +223,7 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
             ld::EhFrameRecord *rec = ld::eh_frame_records_split(ctx, si, &nrec);
 
             if (!rec) {
-                ctx->inputs.sections.v[si].kind = ld::LD_SECTION_KIND_NONE;
+                ctx->inputs.sections.v[si].kind = ld::LdSectionKindNone;
                 continue;
             }
             const ld::Object *o =
@@ -286,7 +286,7 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
             }
             free(rec);
             ctx->inputs.sections.v[si].kind =
-                ld::LD_SECTION_KIND_NONE; /* replaced by its records */
+                ld::LdSectionKindNone; /* replaced by its records */
         }
         /* the records in place of the first .eh_frame input */
         VVEC(uint32_t) out = {.v = nullptr};

@@ -32,7 +32,7 @@ enum { /* a row's index */
 static const struct {
     const char *name;
     int level;
-} optimizations[cc::CC_OPTIMIZATION_COUNT] = {
+} optimizations[cc::CcOptimizationCount] = {
 #define X(field, name, level) {name, level},
     CC_OPTIMIZATIONS(X)
 #undef X
@@ -60,7 +60,7 @@ VPRIV int optimization_level(const char *s)
 
 static int optimization_find(const char *name)
 {
-    for (int i = 0; i < cc::CC_OPTIMIZATION_COUNT; i++)
+    for (int i = 0; i < cc::CcOptimizationCount; i++)
         if (!strcmp(name, driver::optimizations[i].name))
             return i;
     for (auto alias : driver::optimization_aliases)
@@ -99,13 +99,13 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
         const char *m = name + 9;
 
         if (!strcmp(m, "all")) {
-            v->ccmp = cc::CC_CCMP_ALL;
+            v->ccmp = cc::CcCcmpAll;
         } else if (!strcmp(m, "none")) {
-            v->ccmp = cc::CC_CCMP_NONE;
+            v->ccmp = cc::CcCcmpNone;
         } else {
-            v->ccmp = cc::CC_CCMP_SELECT;
+            v->ccmp = cc::CcCcmpSelect;
         }
-        if (v->ccmp == cc::CC_CCMP_SELECT && strcmp(m, "select"))
+        if (v->ccmp == cc::CcCcmpSelect && strcmp(m, "select"))
             job->bad_value_option = a;
     } else if (!no && !strncmp(name, "vir-probe=", 10)) {
         char *end;
@@ -134,8 +134,8 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
 /* what the job's level and options turn on */
 VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job)
 {
-    std::array<bool, cc::CC_OPTIMIZATION_COUNT> on;
-    for (int i = 0; i < cc::CC_OPTIMIZATION_COUNT; i++) {
+    std::array<bool, cc::CcOptimizationCount> on;
+    for (int i = 0; i < cc::CcOptimizationCount; i++) {
         if (job->optimization[i]) {
             on[static_cast<size_t>(i)] =
                 job->optimization[static_cast<size_t>(i)] > 0;

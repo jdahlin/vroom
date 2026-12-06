@@ -21,11 +21,11 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
 
     if (!n)
         return 1; /* for (;;) */
-    if (cc::eval(c, n, &cv) && cv.kind == cc::CC_VALUE_INTEGER)
+    if (cc::eval(c, n, &cv) && cv.kind == cc::CcValueInteger)
         return cv.i != 0;
     /* clang's tryEvaluateBool: && and || with one known side, !, a const variable's initializer */
     switch (AST_NODE(n)->op) {
-    case cc::AST_NODE_LOGICAL_OR: {
+    case cc::AstNodeLogicalOr: {
         int a = cc::reach_condition_constant(f, AST_NODE(n)->a), b;
 
         if (a == 1)
@@ -39,7 +39,7 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
             return -1;
         }
     }
-    case cc::AST_NODE_LOGICAL_AND: {
+    case cc::AstNodeLogicalAnd: {
         int a = cc::reach_condition_constant(f, AST_NODE(n)->a), b;
 
         if (a == 0)
@@ -53,8 +53,8 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
             return -1;
         }
     }
-    case cc::AST_NODE_UNARY:
-        if (AST_NODE(n)->aux == lex::LEX_TOKEN_EXCLAMATION) {
+    case cc::AstNodeUnary:
+        if (AST_NODE(n)->aux == lex::LexTokenExclamation) {
             int a = cc::reach_condition_constant(f, AST_NODE(n)->a);
 
             if (a < 0) {
@@ -64,21 +64,21 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
             }
         }
         return -1;
-    case cc::AST_NODE_CAST:
-        return AST_NODE(n)->aux == cc::AST_CAST_BOOL ||
-                       AST_NODE(n)->aux == cc::AST_CAST_INTEGER ||
-                       AST_NODE(n)->aux == cc::AST_CAST_NOP
+    case cc::AstNodeCast:
+        return AST_NODE(n)->aux == cc::AstCastBool ||
+                       AST_NODE(n)->aux == cc::AstCastInteger ||
+                       AST_NODE(n)->aux == cc::AstCastNop
                    ? cc::reach_condition_constant(f, AST_NODE(n)->a)
                    : -1;
-    case cc::AST_NODE_VARIABLE: {
-        const cc::sym *y = &c->syms[AST_NODE(n)->a];
+    case cc::AstNodeVariable: {
+        const cc::Sym *y = &c->syms[AST_NODE(n)->a];
 
-        if (y->kind == cc::AST_SYMBOL_VARIABLE &&
-            (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AST_QUALIFIER_CONST) &&
+        if (y->kind == cc::AstSymbolVariable &&
+            (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AstQualifierConst) &&
             !(AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) &
-              cc::AST_QUALIFIER_VOLATILE) &&
+              cc::AstQualifierVolatile) &&
             y->body && cc::type_is_integer(c, y->ty) &&
-            cc::eval(c, y->body, &cv) && cv.kind == cc::CC_VALUE_INTEGER)
+            cc::eval(c, y->body, &cv) && cv.kind == cc::CcValueInteger)
             return cv.i != 0;
         return -1;
     }
@@ -92,23 +92,23 @@ CC_PRIVATE bool reach_is_noreturn(cc::ReachState *f, uint32_t e)
 {
     cc::Context *c = f->c;
 
-    while (e && AST_NODE(e)->op == cc::AST_NODE_CAST)
+    while (e && AST_NODE(e)->op == cc::AstNodeCast)
         e = AST_NODE(e)->a;
     if (!e)
         return false;
-    if (AST_NODE(e)->op == cc::AST_NODE_COMMA)
+    if (AST_NODE(e)->op == cc::AstNodeComma)
         return cc::reach_is_noreturn(f, AST_NODE(e)->a) ||
                cc::reach_is_noreturn(f, AST_NODE(e)->b);
-    if (AST_NODE(e)->op == cc::AST_NODE_BUILTIN)
-        return AST_NODE(e)->aux == cc::CC_BUILTIN_UNREACHABLE ||
-               AST_NODE(e)->aux == cc::CC_BUILTIN_TRAP;
-    if (AST_NODE(e)->op == cc::AST_NODE_CALL) {
+    if (AST_NODE(e)->op == cc::AstNodeBuiltin)
+        return AST_NODE(e)->aux == cc::CcBuiltinUnreachable ||
+               AST_NODE(e)->aux == cc::CcBuiltinTrap;
+    if (AST_NODE(e)->op == cc::AstNodeCall) {
         uint32_t fn = AST_NODE(e)->a;
 
-        while (AST_NODE(fn)->op == cc::AST_NODE_CAST)
+        while (AST_NODE(fn)->op == cc::AstNodeCast)
             fn = AST_NODE(fn)->a;
-        if (AST_NODE(fn)->op == cc::AST_NODE_VARIABLE &&
-            (c->syms[AST_NODE(fn)->a].flags & cc::AST_SYMBOL_FLAG_NORETURN))
+        if (AST_NODE(fn)->op == cc::AstNodeVariable &&
+            (c->syms[AST_NODE(fn)->a].flags & cc::AstSymbolFlagNoreturn))
             return true;
         /* a call through a pointer to a noreturn function type is not tracked */
     }
@@ -119,34 +119,34 @@ CC_PRIVATE bool reach_is_noreturn(cc::ReachState *f, uint32_t e)
 static bool reach_has_noreturn(cc::ReachState *f, uint32_t e)
 {
     cc::Context *c = f->c;
-    const cc::node *x;
+    const cc::Node *x;
 
     if (!e)
         return false;
     x = AST_NODE(e);
     switch (x->op) {
-    case cc::AST_NODE_CALL:
+    case cc::AstNodeCall:
         if (cc::reach_is_noreturn(f, e))
             return true;
         for (uint32_t i = 0; i < x->c; i++)
             if (cc::reach_has_noreturn(f, c->lists[x->b + i]))
                 return true;
         return false;
-    case cc::AST_NODE_BUILTIN:
+    case cc::AstNodeBuiltin:
         return cc::reach_is_noreturn(f, e);
-    case cc::AST_NODE_CONDITIONAL:
+    case cc::AstNodeConditional:
         return cc::reach_has_noreturn(f, x->a) ||
                cc::reach_has_noreturn(f, x->b) ||
                cc::reach_has_noreturn(f, x->c);
-    case cc::AST_NODE_LOGICAL_AND:
-    case cc::AST_NODE_LOGICAL_OR:
-    case cc::AST_NODE_COMMA:
-    case cc::AST_NODE_BINARY:
-    case cc::AST_NODE_ASSIGN:
+    case cc::AstNodeLogicalAnd:
+    case cc::AstNodeLogicalOr:
+    case cc::AstNodeComma:
+    case cc::AstNodeBinary:
+    case cc::AstNodeAssign:
         return cc::reach_has_noreturn(f, x->a) ||
                cc::reach_has_noreturn(f, x->b);
-    case cc::AST_NODE_CAST:
-    case cc::AST_NODE_UNARY:
+    case cc::AstNodeCast:
+    case cc::AstNodeUnary:
         return cc::reach_has_noreturn(f, x->a);
     default:
         return false;
@@ -162,33 +162,33 @@ static void reach_label_mark(cc::ReachState *f, uint32_t l)
 }
 
 /* the switch body's own case labels (not a nested switch's): one matches v / a default */
-CC_PRIVATE bool reach_case_matches(cc::ReachState *f, uint32_t n, i128 v)
+CC_PRIVATE bool reach_case_matches(cc::ReachState *f, uint32_t n, I128 v)
 {
     cc::Context *c = f->c;
-    const cc::node *x;
+    const cc::Node *x;
 
     if (!n)
         return false;
     x = AST_NODE(n);
     switch (x->op) {
-    case cc::AST_NODE_BLOCK:
+    case cc::AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)
             if (cc::reach_case_matches(f, c->lists[x->b + i], v))
                 return true;
         return false;
-    case cc::AST_NODE_CASE:
+    case cc::AstNodeCase:
         return (v >= c->ipool[x->a] && v <= c->ipool[x->b]) ||
                cc::reach_case_matches(f, x->c, v);
-    case cc::AST_NODE_DEFAULT:
-    case cc::AST_NODE_LABEL:
+    case cc::AstNodeDefault:
+    case cc::AstNodeLabel:
         return cc::reach_case_matches(f, x->c, v);
-    case cc::AST_NODE_IF:
+    case cc::AstNodeIf:
         return cc::reach_case_matches(f, x->b, v) ||
                cc::reach_case_matches(f, x->c, v);
-    case cc::AST_NODE_WHILE:
-    case cc::AST_NODE_DO:
+    case cc::AstNodeWhile:
+    case cc::AstNodeDo:
         return cc::reach_case_matches(f, x->b, v);
-    case cc::AST_NODE_FOR:
+    case cc::AstNodeFor:
         return cc::reach_case_matches(f, c->lists[x->c + 1], v);
     default:
         return false;
@@ -198,28 +198,28 @@ CC_PRIVATE bool reach_case_matches(cc::ReachState *f, uint32_t n, i128 v)
 CC_PRIVATE bool reach_has_default(cc::ReachState *f, uint32_t n)
 {
     cc::Context *c = f->c;
-    const cc::node *x;
+    const cc::Node *x;
 
     if (!n)
         return false;
     x = AST_NODE(n);
     switch (x->op) {
-    case cc::AST_NODE_BLOCK:
+    case cc::AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)
             if (cc::reach_has_default(f, c->lists[x->b + i]))
                 return true;
         return false;
-    case cc::AST_NODE_DEFAULT:
+    case cc::AstNodeDefault:
         return true;
-    case cc::AST_NODE_CASE:
-    case cc::AST_NODE_LABEL:
+    case cc::AstNodeCase:
+    case cc::AstNodeLabel:
         return cc::reach_has_default(f, x->c);
-    case cc::AST_NODE_IF:
+    case cc::AstNodeIf:
         return cc::reach_has_default(f, x->b) || cc::reach_has_default(f, x->c);
-    case cc::AST_NODE_WHILE:
-    case cc::AST_NODE_DO:
+    case cc::AstNodeWhile:
+    case cc::AstNodeDo:
         return cc::reach_has_default(f, x->b);
-    case cc::AST_NODE_FOR:
+    case cc::AstNodeFor:
         return cc::reach_has_default(f, c->lists[x->c + 1]);
     default:
         return false;
@@ -243,19 +243,18 @@ static bool reach_loop_body(cc::ReachState *f, uint32_t body, bool in,
 static bool reach_statement(cc::ReachState *f, uint32_t n, bool in)
 {
     cc::Context *c = f->c;
-    const cc::node *x;
+    const cc::Node *x;
 
     if (!n)
         return in;
     x = AST_NODE(n);
     switch (x->op) {
-    case cc::AST_NODE_BLOCK:
+    case cc::AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)
             in = cc::reach_statement(f, c->lists[x->b + i], in);
         return in;
-    case cc::AST_NODE_EXPRESSION:
-        if (in && x->a &&
-            AST_NODE(x->a)->op == cc::AST_NODE_STATEMENT_EXPRESSION)
+    case cc::AstNodeExpression:
+        if (in && x->a && AST_NODE(x->a)->op == cc::AstNodeStatementExpression)
             return cc::reach_statement(f, AST_NODE(x->a)->a, in);
         if (in && cc::reach_is_noreturn(f, x->a)) {
             f->fake = true;
@@ -265,33 +264,33 @@ static bool reach_statement(cc::ReachState *f, uint32_t n, bool in)
             f->fake =
                 true; /* (a noreturn call on some path through the expression) */
         return in;
-    case cc::AST_NODE_DECLARATION:
+    case cc::AstNodeDeclaration:
         return in;
-    case cc::AST_NODE_RETURN:
+    case cc::AstNodeReturn:
         if (in)
             f->live_ret = true;
         return false;
-    case cc::AST_NODE_IF: {
+    case cc::AstNodeIf: {
         int k = cc::reach_condition_constant(f, x->a);
         bool t = cc::reach_statement(f, x->b, in && k != 0),
              e = cc::reach_statement(f, x->c, in && k != 1);
 
         return t || e;
     }
-    case cc::AST_NODE_WHILE: {
+    case cc::AstNodeWhile: {
         int k = cc::reach_condition_constant(f, x->a);
         bool brk, cont,
             end = cc::reach_loop_body(f, x->b, in && k != 0, &brk, &cont);
 
         return brk || ((in || end || cont) && k != 1);
     }
-    case cc::AST_NODE_DO: {
+    case cc::AstNodeDo: {
         int k = cc::reach_condition_constant(f, x->a);
         bool brk, cont, end = cc::reach_loop_body(f, x->b, in, &brk, &cont);
 
         return brk || ((end || cont) && k != 1);
     }
-    case cc::AST_NODE_FOR: {
+    case cc::AstNodeFor: {
         uint32_t step = c->lists[x->c], body = c->lists[x->c + 1];
         int k;
         bool brk, cont, end;
@@ -299,7 +298,7 @@ static bool reach_statement(cc::ReachState *f, uint32_t n, bool in)
         in = cc::reach_statement(f, x->a, in);
         k = cc::reach_condition_constant(f, x->b);
         end = cc::reach_loop_body(f, body, in && k != 0, &brk, &cont);
-        if (step && AST_NODE(step)->op == cc::AST_NODE_STATEMENT_EXPRESSION) {
+        if (step && AST_NODE(step)->op == cc::AstNodeStatementExpression) {
             /* a statement expression step (the kernel's scoped_guard: ({ goto l; })) */
             bool back = cc::reach_statement(f, AST_NODE(step)->a, end || cont);
 
@@ -307,15 +306,15 @@ static bool reach_statement(cc::ReachState *f, uint32_t n, bool in)
         }
         return brk || ((in || end || cont) && k != 1);
     }
-    case cc::AST_NODE_SWITCH: {
+    case cc::AstNodeSwitch: {
         bool sb = f->brk, sc = f->cont, si = f->sw_in, sk = f->sw_const,
              sh = f->sw_hit, out, def = false;
-        i128 sv = f->sw_val;
+        I128 sv = f->sw_val;
         cc::Value cv;
 
         f->brk = false;
         f->sw_in = in;
-        f->sw_const = cc::eval(c, x->a, &cv) && cv.kind == cc::CC_VALUE_INTEGER;
+        f->sw_const = cc::eval(c, x->a, &cv) && cv.kind == cc::CcValueInteger;
         if (f->sw_const) {
             f->sw_val = cv.i;
         } else {
@@ -334,47 +333,47 @@ static bool reach_statement(cc::ReachState *f, uint32_t n, bool in)
         f->sw_hit = sh;
         return out;
     }
-    case cc::AST_NODE_CASE: {
+    case cc::AstNodeCase: {
         bool here = f->sw_in;
 
         if (f->sw_const) {
-            i128 lo = c->ipool[x->a], hi = c->ipool[x->b];
+            I128 lo = c->ipool[x->a], hi = c->ipool[x->b];
 
             here = here && f->sw_val >= lo && f->sw_val <= hi;
         }
         return cc::reach_statement(f, x->c, in || here);
     }
-    case cc::AST_NODE_DEFAULT: {
+    case cc::AstNodeDefault: {
         /* a constant switch reaches default only when no case matches */
         bool here = f->sw_in && !(f->sw_const && f->sw_hit);
 
         return cc::reach_statement(f, x->c, in || here);
     }
-    case cc::AST_NODE_LABEL:
+    case cc::AstNodeLabel:
         return cc::reach_statement(f, x->c,
                                    in || (x->a >= f->first &&
                                           x->a - f->first < f->nlab &&
                                           f->lab[x->a - f->first]));
-    case cc::AST_NODE_GOTO:
+    case cc::AstNodeGoto:
         if (in)
             cc::reach_label_mark(f, x->a);
         return false;
-    case cc::AST_NODE_GOTO_INDIRECT:
+    case cc::AstNodeGotoIndirect:
         if (in)
             for (uint32_t l = f->first; l < f->first + f->nlab; l++)
                 if (c->labels[l].addr_taken)
                     cc::reach_label_mark(f, l);
         return false;
-    case cc::AST_NODE_BREAK:
+    case cc::AstNodeBreak:
         if (in)
             f->brk = true;
         return false;
-    case cc::AST_NODE_CONTINUE:
+    case cc::AstNodeContinue:
         if (in)
             f->cont = true;
         return false;
-    case cc::AST_NODE_ASM: {
-        const ast_asm_statement *a = &c->asms[x->a];
+    case cc::AstNodeAsm: {
+        const AstAsmStatement *a = &c->asms[x->a];
 
         if (in)
             for (auto entry : a->labels_range())

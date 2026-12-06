@@ -6,9 +6,9 @@
 namespace cc
 {
 
-uint8_t keyword_class[cc::KW_END];
-uint16_t keyword_map_gnu[cc::KW_END], keyword_map_c23[cc::KW_END],
-    keyword_map_iso[cc::KW_END];
+uint8_t keyword_class[cc::KwEnd];
+uint16_t keyword_map_gnu[cc::KwEnd], keyword_map_c23[cc::KwEnd],
+    keyword_map_iso[cc::KwEnd];
 _Thread_local const uint16_t *keyword_map = cc::keyword_map_gnu;
 
 CC_PRIVATE void keyword_table_init()
@@ -46,7 +46,7 @@ CC_PRIVATE void keyword_table_init()
     });
 
     for (int i = cc::KW_auto; i <= cc::KW_thread_local; i++)
-        cc::keyword_class[i] = cc::CC_KEYWORD_CLASS_KEYWORD;
+        cc::keyword_class[i] = cc::CcKeywordClassKeyword;
     /* C23 keywords that are plain identifiers in gnu11 */
     cc::keyword_class[cc::KW_bool] = cc::keyword_class[cc::KW_true] =
         cc::keyword_class[cc::KW_false] = 0;
@@ -57,13 +57,13 @@ CC_PRIVATE void keyword_table_init()
     cc::keyword_class[cc::KW_typeof_unqual] =
         cc::keyword_class[cc::KW_constexpr] = 0;
     for (auto type : types)
-        cc::keyword_class[type] |= cc::CC_KEYWORD_CLASS_STARTS_TYPE |
-                                   cc::CC_KEYWORD_CLASS_STARTS_DECLARATION;
+        cc::keyword_class[type] |=
+            cc::CcKeywordClassStartsType | cc::CcKeywordClassStartsDeclaration;
     for (auto decl : decls)
-        cc::keyword_class[decl] |= cc::CC_KEYWORD_CLASS_STARTS_DECLARATION;
-    for (int i = 0; i < cc::KW_END; i++)
+        cc::keyword_class[decl] |= cc::CcKeywordClassStartsDeclaration;
+    for (int i = 0; i < cc::KwEnd; i++)
         cc::keyword_map_gnu[i] = cc::keyword_map_c23[i] =
-            (cc::keyword_class[i] & cc::CC_KEYWORD_CLASS_KEYWORD)
+            (cc::keyword_class[i] & cc::CcKeywordClassKeyword)
                 ? static_cast<uint16_t>(i)
                 : 0;
     /* Legacy Clang spelling is the same type in every language mode. */
@@ -81,10 +81,10 @@ CC_PRIVATE void keyword_table_init()
     cc::keyword_map_c23[cc::KW_nullptr] = cc::KW_nullptr;
     cc::keyword_map_c23[cc::KW_constexpr] = cc::KW_constexpr;
     cc::keyword_class[cc::KW_constexpr] =
-        cc::CC_KEYWORD_CLASS_KEYWORD |
-        cc::CC_KEYWORD_CLASS_STARTS_DECLARATION; /* (reached only through cc_keyword_map_c23) */
+        cc::CcKeywordClassKeyword |
+        cc::CcKeywordClassStartsDeclaration; /* (reached only through cc_keyword_map_c23) */
     cc::keyword_class[cc::KW_true] = cc::keyword_class[cc::KW_false] =
-        cc::keyword_class[cc::KW_nullptr] = cc::CC_KEYWORD_CLASS_KEYWORD;
+        cc::keyword_class[cc::KW_nullptr] = cc::CcKeywordClassKeyword;
     /* -std=c89..c17: GNU's own spellings are identifiers (clang: typeof, asm) */
     memcpy(cc::keyword_map_iso, cc::keyword_map_gnu,
            sizeof(cc::keyword_map_iso));
@@ -92,7 +92,7 @@ CC_PRIVATE void keyword_table_init()
 }
 
 CC_PRIVATE __attribute__((noinline)) void token_fetch_directive(cc::Context *c,
-                                                                pp::ptok *t)
+                                                                pp::Ptok *t)
 {
     do {
         if (driver::declaration_cache_is_stale(c)) [[unlikely]]
@@ -103,12 +103,12 @@ CC_PRIVATE __attribute__((noinline)) void token_fetch_directive(cc::Context *c,
             cc::token_fetch_lazy(c, t);
         else
             pp::token_next(c->p, t);
-    } while (t->kind == pp::PP_TOKEN_KIND_DIRECTIVE_LINE);
+    } while (t->kind == pp::PpTokenKindDirectiveLine);
 }
 
 /* a lazy body's next token (lazy.c), LEX_TOKEN_EOF after its '}' */
 CC_PRIVATE __attribute__((noinline)) void token_fetch_lazy(cc::Context *c,
-                                                           pp::ptok *t)
+                                                           pp::Ptok *t)
 {
     const cc::LazyToken *z;
 
@@ -119,14 +119,14 @@ CC_PRIVATE __attribute__((noinline)) void token_fetch_lazy(cc::Context *c,
     }
     if (c->lz_hc) {
         memset(t, 0, sizeof(*t));
-        t->kind = lex::LEX_TOKEN_EOF;
+        t->kind = lex::LexTokenEof;
         t->s = "";
         t->loc = c->lze;
         return;
     }
     if (c->lzc >= c->lze) {
         memset(t, 0, sizeof(*t));
-        t->kind = lex::LEX_TOKEN_EOF;
+        t->kind = lex::LexTokenEof;
         t->s = "";
         if (c->lze) {
             t->loc = c->lzt[c->lze - 1].loc;
@@ -141,7 +141,7 @@ CC_PRIVATE __attribute__((noinline)) void token_fetch_lazy(cc::Context *c,
     t->loc = z->loc;
     t->ctr = 0;
     t->len = z->len;
-    if (z->kind == lex::LEX_TOKEN_IDENTIFIER) {
+    if (z->kind == lex::LexTokenIdentifier) {
         t->id = z->v;
         t->s = common::intern_ents[z->v].s;
     } else {
@@ -150,12 +150,12 @@ CC_PRIVATE __attribute__((noinline)) void token_fetch_lazy(cc::Context *c,
     }
 }
 
-void token_fetch_out_of_line(cc::Context *c, pp::ptok *t)
+void token_fetch_out_of_line(cc::Context *c, pp::Ptok *t)
 {
     cc::token_fetch(c, t);
 }
 
-CC_PRIVATE pp::ptok *token_peek(cc::Context *c, int k)
+CC_PRIVATE pp::Ptok *token_peek(cc::Context *c, int k)
 {
     /* tk[0..ntk) may point into pp's tmp arena: keep it while looking ahead */
     if (c->ntk <= k) {
@@ -179,13 +179,13 @@ CC_PRIVATE __attribute__((noinline)) void token_next_shift(cc::Context *c)
     c->ntk--;
 }
 
-CC_PRIVATE const char *token_spelling(const pp::ptok *t, char *buf, size_t cap)
+CC_PRIVATE const char *token_spelling(const pp::Ptok *t, char *buf, size_t cap)
 {
     size_t n;
     char tmp[t->len + 1];
     const char *s;
 
-    if (t->kind == lex::LEX_TOKEN_EOF)
+    if (t->kind == lex::LexTokenEof)
         return "end of file";
     s = pp::token_spell(t, tmp, &n);
     if (n >= cap)
@@ -205,11 +205,11 @@ token_expect_fail(cc::Context *c, const char *what)
     size_t n = strlen(what);
 
     if (n >= 3 && n <= 5 && what[0] == '\'' && what[n - 1] == '\'' &&
-        c->prevloc && !(c->prevflags & pp::PP_TOKEN_FLAG_FROM_MACRO)) {
+        c->prevloc && !(c->prevflags & pp::PpTokenFlagFromMacro)) {
         uint32_t e = pp::token_end_find(c->p, c->prevloc);
         char *s = static_cast<char *>(cc::heap_allocate(c, n - 1));
-        pp::diag_fixit fx = {
-            .b = e, .e = e, .s = s, .app = pp::DIAG_APPLICABILITY_MAYBE};
+        pp::DiagFixit fx = {
+            .b = e, .e = e, .s = s, .app = pp::DiagApplicabilityMaybe};
 
         memcpy(s, what + 1, n - 2), s[n - 2] = 0;
         cc::report(c, "error", e, nullptr, 0, &fx, 1, "expected %s", what);
@@ -243,41 +243,41 @@ token_expect_left_paren_fail(cc::Context *c, const char *kw)
    ("struct s a b", "int fint x)": the mutation corpus, D6) */
 CC_PRIVATE int token_semicolon_approximate(cc::Context *c)
 {
-    if ((c->tk[0].flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
-        c->tk[0].kind != lex::LEX_TOKEN_LEFT_BRACE) {
-        return pp::DIAG_APPLICABILITY_MACHINE;
+    if ((c->tk[0].flags & lex::LexTokenFlagLineStart) &&
+        c->tk[0].kind != lex::LexTokenLeftBrace) {
+        return pp::DiagApplicabilityMachine;
     } else {
-        return pp::DIAG_APPLICABILITY_MAYBE;
+        return pp::DiagApplicabilityMaybe;
     }
 }
 
 CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
 {
     uint32_t e;
-    pp::diag_fixit fx;
+    pp::DiagFixit fx;
 
-    if (c->tk[0].kind == lex::LEX_TOKEN_SEMICOLON) [[likely]] {
+    if (c->tk[0].kind == lex::LexTokenSemicolon) [[likely]] {
         cc::next(c);
         return false;
     }
-    if ((c->tk[0].kind == lex::LEX_TOKEN_RIGHT_PAREN ||
-         c->tk[0].kind == lex::LEX_TOKEN_RIGHT_SQUARE) &&
-        cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_SEMICOLON) {
+    if ((c->tk[0].kind == lex::LexTokenRightParen ||
+         c->tk[0].kind == lex::LexTokenRightSquare) &&
+        cc::token_peek(c, 1)->kind == lex::LexTokenSemicolon) {
         /* clang: "f);": the stray ')' (or ']') and the ';' are consumed */
-        pp::diag_fixit fx2 = {
+        pp::DiagFixit fx2 = {
             .b = c->tk[0].loc,
             .e = c->tk[0].loc + 1,
             .s = "",
-            .app = pp::DIAG_APPLICABILITY_MAYBE}; /* (or a '(' was lost) */
+            .app = pp::DiagApplicabilityMaybe}; /* (or a '(' was lost) */
 
         const char *selected;
-        if (c->tk[0].kind == lex::LEX_TOKEN_RIGHT_PAREN) {
+        if (c->tk[0].kind == lex::LexTokenRightParen) {
             selected = ")";
         } else {
             selected = "]";
         }
         cc::report(c, "error", c->tk[0].loc, nullptr, 0, &fx2,
-                   !(c->tk[0].flags & pp::PP_TOKEN_FLAG_FROM_MACRO),
+                   !(c->tk[0].flags & pp::PpTokenFlagFromMacro),
                    "extraneous '%s' before ';'", selected);
         cc::next(c), cc::next(c);
         return false;
@@ -288,18 +288,18 @@ CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
                    "expected ';' in 'for' statement specifier");
         return false;
     }
-    if (c->tk[0].kind == lex::LEX_TOKEN_COMMA ||
-        c->tk[0].kind == lex::LEX_TOKEN_COLON) {
+    if (c->tk[0].kind == lex::LexTokenComma ||
+        c->tk[0].kind == lex::LexTokenColon) {
         /* clang's common typo: ',' or ':' for ';', replaced; parsing goes on after it */
         e = c->tk[0].loc;
-        fx = VCC_LITERAL(pp::diag_fixit, e, pp::token_end_find(c->p, e), ";",
-                         pp::DIAG_APPLICABILITY_MACHINE);
+        fx = VCC_LITERAL(pp::DiagFixit, e, pp::token_end_find(c->p, e), ";",
+                         pp::DiagApplicabilityMachine);
         cc::report(c, "error", e, nullptr, 0, &fx, 1, "expected ';' %s", after);
         cc::next(c);
         return false;
     }
     e = pp::token_end_find(c->p, c->prevloc);
-    fx = VCC_LITERAL(pp::diag_fixit, e, e, ";",
+    fx = VCC_LITERAL(pp::DiagFixit, e, e, ";",
                      (uint8_t)(cc::token_semicolon_approximate(c)));
     cc::report(c, "error", e, nullptr, 0, &fx, 1, "expected ';' %s", after);
     return true;
@@ -307,14 +307,13 @@ CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
 
 /* clang's isNotExpressionStart: after a ',' this ends the expression, the ',' being a
    typo for ';' (cc_token_expect_semicolon reports it) */
-CC_PRIVATE bool token_is_not_expression_start(cc::Context *c, const pp::ptok *t)
+CC_PRIVATE bool token_is_not_expression_start(cc::Context *c, const pp::Ptok *t)
 {
     int kw;
 
-    if (t->kind == lex::LEX_TOKEN_LEFT_BRACE ||
-        t->kind == lex::LEX_TOKEN_RIGHT_BRACE)
+    if (t->kind == lex::LexTokenLeftBrace || t->kind == lex::LexTokenRightBrace)
         return true;
-    if (t->kind != lex::LEX_TOKEN_IDENTIFIER)
+    if (t->kind != lex::LexTokenIdentifier)
         return false;
     kw = cc::token_keyword(t);
     if (kw == cc::KW_for || kw == cc::KW_while || kw == cc::KW_if ||
@@ -327,15 +326,14 @@ CC_PRIVATE bool token_is_not_expression_start(cc::Context *c, const pp::ptok *t)
 }
 
 /* could t start a declarator after a ',' in a declaration (clang's MightBeDeclarator) */
-static bool token_might_be_declarator(cc::Context *c, const pp::ptok *t)
+static bool token_might_be_declarator(cc::Context *c, const pp::Ptok *t)
 {
     int kw;
 
-    if (t->kind == lex::LEX_TOKEN_STAR ||
-        t->kind == lex::LEX_TOKEN_LEFT_PAREN ||
-        t->kind == lex::LEX_TOKEN_LEFT_SQUARE)
+    if (t->kind == lex::LexTokenStar || t->kind == lex::LexTokenLeftParen ||
+        t->kind == lex::LexTokenLeftSquare)
         return true;
-    if (t->kind != lex::LEX_TOKEN_IDENTIFIER)
+    if (t->kind != lex::LexTokenIdentifier)
         return false;
     kw = cc::token_keyword(t);
     if (kw == cc::KW___attribute__ || kw == cc::KW___attribute)
@@ -348,17 +346,17 @@ static bool token_might_be_declarator(cc::Context *c, const pp::ptok *t)
 CC_PRIVATE bool declaration_comma_typo(cc::Context *c)
 {
     uint32_t l = c->tk[0].loc;
-    const pp::ptok *t;
-    pp::diag_fixit fx;
+    const pp::Ptok *t;
+    pp::DiagFixit fx;
 
-    if (c->tk[0].kind != lex::LEX_TOKEN_COMMA)
+    if (c->tk[0].kind != lex::LexTokenComma)
         return false;
     t = cc::token_peek(c, 1);
-    if (!(t->flags & lex::LEX_TOKEN_FLAG_LINE_START) ||
+    if (!(t->flags & lex::LexTokenFlagLineStart) ||
         cc::token_might_be_declarator(c, t))
         return false;
-    fx = VCC_LITERAL(pp::diag_fixit, l, pp::token_end_find(c->p, l), ";",
-                     pp::DIAG_APPLICABILITY_MACHINE);
+    fx = VCC_LITERAL(pp::DiagFixit, l, pp::token_end_find(c->p, l), ";",
+                     pp::DiagApplicabilityMachine);
     cc::report(c, "error", l, nullptr, 0, &fx, 1,
                "expected ';' at end of declaration");
     cc::next(c);

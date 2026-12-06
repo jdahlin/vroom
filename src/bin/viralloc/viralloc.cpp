@@ -156,52 +156,52 @@ static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
 }
 
 enum {
-    OPT_REGS = 1,
-    OPT_X86,
-    OPT_SWEEP,
-    OPT_BLESS,
-    OPT_QUIET,
-    OPT_POOL,
-    OPT_MUTATE,
-    OPT_TIME
+    OptRegs = 1,
+    OptX86,
+    OptSweep,
+    OptBless,
+    OptQuiet,
+    OptPool,
+    OptMutate,
+    OptTime
 };
-static const auto viralloc_options = std::to_array<const common::cmdlib_option>(
-    {{.id = OPT_REGS,
+static const auto viralloc_options = std::to_array<const common::CmdlibOption>(
+    {{.id = OptRegs,
       .spelling = "--regs",
       .metavar = "N,M[,C,D]",
       .description = "Set register counts.",
       .attached = false},
-     {.id = OPT_X86,
+     {.id = OptX86,
       .spelling = "--x86",
       .metavar = nullptr,
       .description = "Use the x86 register set.",
       .attached = false},
-     {.id = OPT_SWEEP,
+     {.id = OptSweep,
       .spelling = "--sweep",
       .metavar = nullptr,
       .description = "Check each register count.",
       .attached = false},
-     {.id = OPT_BLESS,
+     {.id = OptBless,
       .spelling = "--bless",
       .metavar = nullptr,
       .description = "Update the expected dump.",
       .attached = false},
-     {.id = OPT_QUIET,
+     {.id = OptQuiet,
       .spelling = "--quiet",
       .metavar = nullptr,
       .description = "Suppress the allocation dump.",
       .attached = false},
-     {.id = OPT_POOL,
+     {.id = OptPool,
       .spelling = "--pool",
       .metavar = "W",
       .description = "Set the allocation pool size.",
       .attached = false},
-     {.id = OPT_MUTATE,
+     {.id = OptMutate,
       .spelling = "--mutate",
       .metavar = "N",
       .description = "Run checker mutations.",
       .attached = false},
-     {.id = OPT_TIME,
+     {.id = OptTime,
       .spelling = "--time",
       .metavar = "N",
       .description = "Time repeated allocations.",
@@ -237,22 +237,22 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         int option = common::cmdlib_match(viralloc_options.data(), argc - i,
                                           argv + i, nullptr);
-        if (option == OPT_REGS) {
+        if (option == OptRegs) {
             if (!viralloc_registers_parse(argv[++i], regs.data()))
                 goto usage;
-        } else if (option == OPT_X86) {
+        } else if (option == OptX86) {
             x86 = true;
-        } else if (option == OPT_SWEEP) {
+        } else if (option == OptSweep) {
             sweep = true;
-        } else if (option == OPT_BLESS) {
+        } else if (option == OptBless) {
             bless = true;
-        } else if (option == OPT_QUIET) {
+        } else if (option == OptQuiet) {
             quiet = true;
-        } else if (option == OPT_POOL) {
+        } else if (option == OptPool) {
             pool = strtoull(argv[++i], nullptr, 0);
-        } else if (option == OPT_MUTATE) {
+        } else if (option == OptMutate) {
             mut = static_cast<uint32_t>(atoi(argv[++i]));
-        } else if (option == OPT_TIME) {
+        } else if (option == OptTime) {
             rep = static_cast<uint32_t>(atoi(argv[++i]));
         } else if (argv[i][0] == '-' || path) {
             goto usage;
@@ -375,7 +375,7 @@ int main(int argc, char **argv)
                     uint32_t x = VIRALLOC_RANDOM() % o.operand_register_count;
                     uint8_t r = o.operand_registers[x];
 
-                    if (r == vir::VIR_REGISTER_NONE || r >= 128)
+                    if (r == vir::VirRegisterNone || r >= 128)
                         continue;
                     o.operand_registers[x] = VIR_REGISTER_MAKE(
                         VIR_REGISTER_CLASS(r),
@@ -386,11 +386,11 @@ int main(int argc, char **argv)
                 } else if (what == 1 && o.edit_count) {
                     vir::Edit *e = &o.edit[VIRALLOC_RANDOM() % o.edit_count];
 
-                    if (e->kind == vir::VIR_EDIT_SWAP)
+                    if (e->kind == vir::VirEditSwap)
                         continue;
                     if (e->kind ==
                         vir::
-                            VIR_EDIT_STORE) /* (its dst is unused: the register it stores from) */
+                            VirEditStore) /* (its dst is unused: the register it stores from) */
                         e->src = VIR_REGISTER_MAKE(
                             VIR_REGISTER_CLASS(e->src),
                             (VIR_REGISTER_NUMBER(e->src) + 1) %

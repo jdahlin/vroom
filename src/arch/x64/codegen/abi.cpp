@@ -9,47 +9,47 @@
 /* ---------------- classification (System V 3.2.3) ---------------- */
 
 enum {
-    X64_ABI_CLASS_NONE,
-    X64_ABI_CLASS_INTEGER,
-    X64_ABI_CLASS_SSE,
-    X64_ABI_CLASS_MEMORY,
-    X64_ABI_CLASS_SSE_UP,
-    X64_ABI_CLASS_X87,
-    X64_ABI_CLASS_X87_UP
+    X64AbiClassNone,
+    X64AbiClassInteger,
+    X64AbiClassSse,
+    X64AbiClassMemory,
+    X64AbiClassSseUp,
+    X64AbiClassX87,
+    X64AbiClassX87Up
 };
 
 static int x64_abi_class_merge(int a, int b)
 {
-    if (a == b || b == X64_ABI_CLASS_NONE)
+    if (a == b || b == X64AbiClassNone)
         return a;
-    if (a == X64_ABI_CLASS_NONE)
+    if (a == X64AbiClassNone)
         return b;
-    if (a == X64_ABI_CLASS_MEMORY || b == X64_ABI_CLASS_MEMORY)
-        return X64_ABI_CLASS_MEMORY;
-    if (a == X64_ABI_CLASS_INTEGER || b == X64_ABI_CLASS_INTEGER)
-        return X64_ABI_CLASS_INTEGER;
-    if (a == X64_ABI_CLASS_X87 || a == X64_ABI_CLASS_X87_UP ||
-        b == X64_ABI_CLASS_X87 || b == X64_ABI_CLASS_X87_UP)
-        return X64_ABI_CLASS_MEMORY;
-    return X64_ABI_CLASS_SSE;
+    if (a == X64AbiClassMemory || b == X64AbiClassMemory)
+        return X64AbiClassMemory;
+    if (a == X64AbiClassInteger || b == X64AbiClassInteger)
+        return X64AbiClassInteger;
+    if (a == X64AbiClassX87 || a == X64AbiClassX87Up || b == X64AbiClassX87 ||
+        b == X64AbiClassX87Up)
+        return X64AbiClassMemory;
+    return X64AbiClassSse;
 }
 
 /* the classes of the eightbytes of t at byte offset off; false: memory */
-static bool x64_abi_classes_find(cc::Context *c, cc::ast_qualified_type t,
+static bool x64_abi_classes_find(cc::Context *c, cc::AstQualifiedType t,
                                  uint64_t off, int cls[2])
 {
-    const cc::ctype *x = T(c, t);
+    const cc::Ctype *x = T(c, t);
     int k = x->kind;
 
-    if (k == cc::AST_TYPE_STRUCT || k == cc::AST_TYPE_UNION) {
-        const cc::tag *r = &c->tags[x->aux];
+    if (k == cc::AstTypeStruct || k == cc::AstTypeUnion) {
+        const cc::Tag *r = &c->tags[x->aux];
 
         /* [abi:calls] and the psABI: an empty class, a field or base too,
            gives its eightbyte no class */
-        if (r->flags & cc::AST_RECORD_FLAG_NO_DATA)
+        if (r->flags & cc::AstRecordFlagNoData)
             return true;
         for (const auto &entry : r->fields_range()) {
-            const cc::field *f = &entry;
+            const cc::Field *f = &entry;
             uint64_t fo = off + f->off / 8;
 
             if (f->bitfield) {
@@ -57,10 +57,10 @@ static bool x64_abi_classes_find(cc::Context *c, cc::ast_qualified_type t,
                     continue;
                 /* the eightbytes its first and last bytes are in */
                 cls[fo / 8] =
-                    x64_abi_class_merge(cls[fo / 8], X64_ABI_CLASS_INTEGER);
+                    x64_abi_class_merge(cls[fo / 8], X64AbiClassInteger);
                 fo += (f->off % 8 + f->width - 1) / 8;
                 cls[fo / 8] =
-                    x64_abi_class_merge(cls[fo / 8], X64_ABI_CLASS_INTEGER);
+                    x64_abi_class_merge(cls[fo / 8], X64AbiClassInteger);
                 continue;
             }
             if (!x64_abi_classes_find(c, f->ty, fo, cls))
@@ -73,7 +73,7 @@ static bool x64_abi_classes_find(cc::Context *c, cc::ast_qualified_type t,
     uint32_t align = c->ty[x->canon].align;
     if (align && off % align)
         return false;
-    if (k == cc::AST_TYPE_ARRAY) {
+    if (k == cc::AstTypeArray) {
         uint64_t es = codegen_type_size(c, x->base),
                  n = es ? codegen_type_size(c, t) / es : 0;
 
@@ -82,7 +82,7 @@ static bool x64_abi_classes_find(cc::Context *c, cc::ast_qualified_type t,
                 return false;
         return true;
     }
-    if (k == cc::AST_TYPE_VECTOR) {
+    if (k == cc::AstTypeVector) {
         /* clang's classes for vectors: up to 4 bytes INTEGER; 8 bytes SSE (<1 x double>
 		   memory, <1 x i64> SSE); 16 bytes SSE + SSEUP; larger: memory (no AVX) */
         uint64_t sz = codegen_type_size(c, t),
@@ -90,46 +90,45 @@ static bool x64_abi_classes_find(cc::Context *c, cc::ast_qualified_type t,
 
         if (sz <= 4) {
             cls[off / 8] =
-                x64_abi_class_merge(cls[off / 8], X64_ABI_CLASS_INTEGER);
+                x64_abi_class_merge(cls[off / 8], X64AbiClassInteger);
             return (off % 8) + sz <= 8;
         }
         if (sz == 8 && off % 8 == 0) {
             if (es == 8 && codegen_type_is_float(c, x->base))
                 return false;
-            cls[off / 8] = x64_abi_class_merge(cls[off / 8], X64_ABI_CLASS_SSE);
+            cls[off / 8] = x64_abi_class_merge(cls[off / 8], X64AbiClassSse);
             return true;
         }
         if (codegen_type_is_bool_vector(c, t) && sz == 16 && off == 0) {
-            cls[0] = x64_abi_class_merge(cls[0], X64_ABI_CLASS_SSE);
-            cls[1] = x64_abi_class_merge(cls[1], X64_ABI_CLASS_SSE_UP);
+            cls[0] = x64_abi_class_merge(cls[0], X64AbiClassSse);
+            cls[1] = x64_abi_class_merge(cls[1], X64AbiClassSseUp);
             return true;
         }
-        if (sz == 16 && off == 0 && cls[0] == X64_ABI_CLASS_NONE &&
-            cls[1] == X64_ABI_CLASS_NONE) {
-            cls[0] = X64_ABI_CLASS_SSE, cls[1] = X64_ABI_CLASS_SSE_UP;
+        if (sz == 16 && off == 0 && cls[0] == X64AbiClassNone &&
+            cls[1] == X64AbiClassNone) {
+            cls[0] = X64AbiClassSse, cls[1] = X64AbiClassSseUp;
             return true;
         }
         return false; /* (a 32-byte vector alone: see x64_classify) */
     }
-    if (k == cc::AST_TYPE_FLOAT128) {
-        if (off % 16 || cls[off / 8] != X64_ABI_CLASS_NONE)
+    if (k == cc::AstTypeFloat128) {
+        if (off % 16 || cls[off / 8] != X64AbiClassNone)
             return false;
-        cls[off / 8] = X64_ABI_CLASS_SSE,
-                  cls[off / 8 + 1] = X64_ABI_CLASS_SSE_UP;
+        cls[off / 8] = X64AbiClassSse, cls[off / 8 + 1] = X64AbiClassSseUp;
         return true;
     }
-    if (k == cc::AST_TYPE_LONG_DOUBLE && off == 0) {
-        cls[0] = x64_abi_class_merge(cls[0], X64_ABI_CLASS_X87);
-        cls[1] = x64_abi_class_merge(cls[1], X64_ABI_CLASS_X87_UP);
+    if (k == cc::AstTypeLongDouble && off == 0) {
+        cls[0] = x64_abi_class_merge(cls[0], X64AbiClassX87);
+        cls[1] = x64_abi_class_merge(cls[1], X64AbiClassX87Up);
         return true;
     }
-    if (k == cc::AST_TYPE_LONG_DOUBLE || k == cc::AST_TYPE_INT128 ||
-        k == cc::AST_TYPE_UINT128) {
-        if (k == cc::AST_TYPE_INT128 || k == cc::AST_TYPE_UINT128) {
-            return (cls[off / 8] = x64_abi_class_merge(cls[off / 8],
-                                                       X64_ABI_CLASS_INTEGER),
-                    cls[off / 8 + 1] = x64_abi_class_merge(
-                        cls[off / 8 + 1], X64_ABI_CLASS_INTEGER),
+    if (k == cc::AstTypeLongDouble || k == cc::AstTypeInt128 ||
+        k == cc::AstTypeUint128) {
+        if (k == cc::AstTypeInt128 || k == cc::AstTypeUint128) {
+            return (cls[off / 8] =
+                        x64_abi_class_merge(cls[off / 8], X64AbiClassInteger),
+                    cls[off / 8 + 1] = x64_abi_class_merge(cls[off / 8 + 1],
+                                                           X64AbiClassInteger),
                     true);
         } else {
             return false;
@@ -137,43 +136,43 @@ static bool x64_abi_classes_find(cc::Context *c, cc::ast_qualified_type t,
     }
     if (codegen_type_size(c, t) == 0)
         return true;
-    cls[off / 8] = x64_abi_class_merge(
-        cls[off / 8], codegen_type_is_float(c, t) ? X64_ABI_CLASS_SSE
-                                                  : X64_ABI_CLASS_INTEGER);
+    cls[off / 8] = x64_abi_class_merge(cls[off / 8], codegen_type_is_float(c, t)
+                                                         ? X64AbiClassSse
+                                                         : X64AbiClassInteger);
     return true;
 }
 
 /* clang passes and returns a vector of several __int128 in memory, whatever
    the features */
-static bool x64_abi_vector_of_int128(cc::Context *c, cc::ast_qualified_type t)
+static bool x64_abi_vector_of_int128(cc::Context *c, cc::AstQualifiedType t)
 {
     int element = KIND(c, T(c, t)->base);
 
-    return element == cc::AST_TYPE_INT128 || element == cc::AST_TYPE_UINT128;
+    return element == cc::AstTypeInt128 || element == cc::AstTypeUint128;
 }
 
 /* Wide records use AVX registers only for SSE followed entirely by SSEUP.
    Track all eightbytes, including union merges and padding, without changing
    the existing two-eightbyte transport classifier. */
-static bool x64_abi_wide_classes_find(cc::Context *c, cc::ast_qualified_type t,
+static bool x64_abi_wide_classes_find(cc::Context *c, cc::AstQualifiedType t,
                                       uint64_t off, int cls[8])
 {
-    const cc::ctype *x = T(c, t);
+    const cc::Ctype *x = T(c, t);
     uint64_t size = codegen_type_size(c, t);
 
     if (off + size > 64)
         return false;
-    if (x->kind == cc::AST_TYPE_STRUCT || x->kind == cc::AST_TYPE_UNION) {
-        const cc::tag *r = &c->tags[x->aux];
+    if (x->kind == cc::AstTypeStruct || x->kind == cc::AstTypeUnion) {
+        const cc::Tag *r = &c->tags[x->aux];
         std::array<int, 8> fields = {0};
 
         for (const auto &entry : r->fields_range()) {
-            const cc::field *f = &entry;
+            const cc::Field *f = &entry;
             uint64_t fo = off + f->off / 8;
 
             if (f->bitfield && !f->name)
                 continue;
-            if (size > 16 && x->kind != cc::AST_TYPE_UNION &&
+            if (size > 16 && x->kind != cc::AstTypeUnion &&
                 codegen_type_size(c, f->ty) != size)
                 return false;
             if (f->bitfield) {
@@ -183,17 +182,17 @@ static bool x64_abi_wide_classes_find(cc::Context *c, cc::ast_qualified_type t,
                     if (last >= 64)
                         return false;
                     for (uint64_t j = fo / 8; j <= last / 8; j++)
-                        fields[j] = x64_abi_class_merge(fields[j],
-                                                        X64_ABI_CLASS_INTEGER);
+                        fields[j] =
+                            x64_abi_class_merge(fields[j], X64AbiClassInteger);
                 }
             } else if (!x64_abi_wide_classes_find(c, f->ty, fo, fields.data()))
                 return false;
         }
         if (size > 16) {
-            if (fields[off / 8] != X64_ABI_CLASS_SSE)
+            if (fields[off / 8] != X64AbiClassSse)
                 return false;
             for (uint64_t i = 1; i < size / 8; i++)
-                if (fields[off / 8 + i] != X64_ABI_CLASS_SSE_UP)
+                if (fields[off / 8 + i] != X64AbiClassSseUp)
                     return false;
         }
         for (unsigned i = 0; i < 8; i++)
@@ -203,7 +202,7 @@ static bool x64_abi_wide_classes_find(cc::Context *c, cc::ast_qualified_type t,
     uint32_t align = c->ty[x->canon].align;
     if (align && off % align)
         return false;
-    if (x->kind == cc::AST_TYPE_ARRAY) {
+    if (x->kind == cc::AstTypeArray) {
         uint64_t es = codegen_type_size(c, x->base);
 
         /* Clang's wide-array early exit leaves NoClass after resetting
@@ -218,17 +217,17 @@ static bool x64_abi_wide_classes_find(cc::Context *c, cc::ast_qualified_type t,
     }
     if (!size)
         return true;
-    if (x->kind == cc::AST_TYPE_VECTOR && size >= 16) {
+    if (x->kind == cc::AstTypeVector && size >= 16) {
         if (size > 16 && x64_abi_vector_of_int128(c, t))
             return false;
         if (off % 8 || size % 8)
             return false;
         for (uint64_t i = 0; i < size / 8; i++)
             cls[off / 8 + i] = x64_abi_class_merge(
-                cls[off / 8 + i], i ? X64_ABI_CLASS_SSE_UP : X64_ABI_CLASS_SSE);
+                cls[off / 8 + i], i ? X64AbiClassSseUp : X64AbiClassSse);
         return true;
     }
-    std::array<int, 2> leaf = {X64_ABI_CLASS_NONE, X64_ABI_CLASS_NONE};
+    std::array<int, 2> leaf = {X64AbiClassNone, X64AbiClassNone};
     if (size > 16 || !x64_abi_classes_find(c, t, off % 8, leaf.data()))
         return false;
     for (unsigned i = 0; i < 2 && off / 8 + i < 8; i++)
@@ -236,74 +235,72 @@ static bool x64_abi_wide_classes_find(cc::Context *c, cc::ast_qualified_type t,
     return true;
 }
 
-static bool x64_abi_type_is_wide_record(cc::Context *c,
-                                        cc::ast_qualified_type t)
+static bool x64_abi_type_is_wide_record(cc::Context *c, cc::AstQualifiedType t)
 {
     uint64_t size = codegen_type_size(c, t);
     std::array<int, 8> cls = {0};
 
     if (!codegen_type_is_record(c, t) || (size != 32 && size != 64) ||
         !x64_abi_wide_classes_find(c, t, 0, cls.data()) ||
-        cls[0] != X64_ABI_CLASS_SSE)
+        cls[0] != X64AbiClassSse)
         return false;
     for (unsigned i = 1; i < size / 8; i++)
-        if (cls[i] != X64_ABI_CLASS_SSE_UP)
+        if (cls[i] != X64AbiClassSseUp)
             return false;
     return true;
 }
 
 /* the registers (bit = register) a System V result of type t is returned in;
    none for a result in memory or on the x87 stack */
-VPRIV uint32_t x64_abi_result_registers(codegen_context *e,
-                                        cc::ast_qualified_type t)
+VPRIV uint32_t x64_abi_result_registers(CodegenContext *e,
+                                        cc::AstQualifiedType t)
 {
     cc::Context *c = e->compile_context;
 
-    if (KIND(c, t) == cc::AST_TYPE_VOID)
+    if (KIND(c, t) == cc::AstTypeVoid)
         return 0;
     uint64_t size = codegen_type_size(c, t);
 
     if (size > 16) {
         /* wide vectors, in up to four registers */
         if (codegen_type_is_vector(c, t))
-            return UINT32_C(0xf) << XMM0;
+            return UINT32_C(0xf) << Xmm0;
         if (x64_abi_type_is_wide_record(c, t))
-            return UINT32_C(1) << XMM0;
+            return UINT32_C(1) << Xmm0;
         return 0;
     }
-    std::array<int, 2> cls = {X64_ABI_CLASS_NONE, X64_ABI_CLASS_NONE};
+    std::array<int, 2> cls = {X64AbiClassNone, X64AbiClassNone};
 
     if (!x64_abi_classes_find(c, t, 0, cls.data()))
         return 0;
-    static std::array<const uint8_t, 2> general_results = {RAX, RDX};
+    static std::array<const uint8_t, 2> general_results = {Rax, Rdx};
     uint32_t registers = 0;
     int general = 0, vector = 0;
 
     for (int word : cls) {
-        if (word == X64_ABI_CLASS_INTEGER)
+        if (word == X64AbiClassInteger)
             registers |= UINT32_C(1)
                          << general_results[static_cast<size_t>(general++)];
-        else if (word == X64_ABI_CLASS_SSE)
-            registers |= UINT32_C(1) << (XMM0 + vector++);
+        else if (word == X64AbiClassSse)
+            registers |= UINT32_C(1) << (Xmm0 + vector++);
     }
     return registers;
 }
 
 /* Clang retains the i1-vector ABI through singleton aggregate wrappers. */
-static uint32_t x64_abi_bool_lane_count(cc::Context *c,
-                                        cc::ast_qualified_type t)
+static uint32_t x64_abi_bool_lane_count(cc::Context *c, cc::AstQualifiedType t)
 {
-    const cc::ctype *ty = T(c, t);
+    const cc::Ctype *ty = T(c, t);
     if (codegen_type_is_bool_vector(c, t))
         return ty->n;
     if (codegen_type_is_array(c, t) &&
         codegen_type_size(c, t) == codegen_type_size(c, ty->base))
         return x64_abi_bool_lane_count(c, ty->base);
     if (codegen_type_is_record(c, t)) {
-        const cc::tag *r = &c->tags[ty->aux];
-        const cc::field *only = nullptr;
+        const cc::Tag *r = &c->tags[ty->aux];
+        const cc::Field *only = nullptr;
         for (const auto &entry : r->fields_range()) {
-            const cc::field *f = &entry;
+            const cc::Field *f = &entry;
             if (!codegen_type_size(c, f->ty) || (f->bitfield && !f->width))
                 continue;
             if (only || f->off || f->bitfield)
@@ -316,14 +313,14 @@ static uint32_t x64_abi_bool_lane_count(cc::Context *c,
     return 0;
 }
 
-VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
-                                  walk_argument *a);
-VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
-                                  walk_argument *a)
+VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
+                                  WalkArgument *a);
+VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
+                                  WalkArgument *a)
 {
     cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
-    std::array<int, 2> cls = {X64_ABI_CLASS_NONE, X64_ABI_CLASS_NONE};
+    std::array<int, 2> cls = {X64AbiClassNone, X64AbiClassNone};
 
     memset(a, 0, sizeof *a);
     a->size = size;
@@ -353,14 +350,13 @@ VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
         } else {
             a->eightbyte_count = 1;
         }
-        a->classes[0] = a->classes[1] = codegen_type_is_float(c, t)
-                                            ? WALK_ARGUMENT_SSE
-                                            : WALK_ARGUMENT_INTEGER;
-        if (KIND(c, t) == cc::AST_TYPE_LONG_DOUBLE)
+        a->classes[0] = a->classes[1] =
+            codegen_type_is_float(c, t) ? WalkArgumentSse : WalkArgumentInteger;
+        if (KIND(c, t) == cc::AstTypeLongDouble)
             a->is_in_memory = true, a->eightbyte_count = 0,
             a->is_x87 = true; /* passed in memory, returned in st(0) */
-        if (KIND(c, t) == cc::AST_TYPE_FLOAT128)
-            a->eightbyte_count = 1, a->classes[0] = WALK_ARGUMENT_SSE,
+        if (KIND(c, t) == cc::AstTypeFloat128)
+            a->eightbyte_count = 1, a->classes[0] = WalkArgumentSse,
             a->is_sse_up = true; /* SSE + SSEUP: one xmm register */
         return;
     }
@@ -388,46 +384,46 @@ VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
         return;
     }
     if (codegen_type_is_record(c, t) &&
-        (c->tags[T(c, t)->aux].flags & cc::AST_RECORD_FLAG_COMPLEX) &&
-        KIND(c, c->tags[T(c, t)->aux].f[0].ty) == cc::AST_TYPE_LONG_DOUBLE) {
+        (c->tags[T(c, t)->aux].flags & cc::AstRecordFlagComplex) &&
+        KIND(c, c->tags[T(c, t)->aux].f[0].ty) == cc::AstTypeLongDouble) {
         a->is_in_memory = true,
         a->is_x87 =
             true; /* COMPLEX_X87: passed in memory, returned in st(0) (real), st(1) */
         return;
     }
     if (size > 16 || !x64_abi_classes_find(c, t, 0, cls.data()) ||
-        cls[0] == X64_ABI_CLASS_MEMORY || cls[1] == X64_ABI_CLASS_MEMORY) {
+        cls[0] == X64AbiClassMemory || cls[1] == X64AbiClassMemory) {
         a->is_in_memory = true;
         return;
     }
-    if (cls[0] == X64_ABI_CLASS_X87 && cls[1] == X64_ABI_CLASS_X87_UP) {
+    if (cls[0] == X64AbiClassX87 && cls[1] == X64AbiClassX87Up) {
         a->is_in_memory = true, a->is_x87 = true;
         return;
     }
-    if (cls[0] == X64_ABI_CLASS_X87 || cls[1] == X64_ABI_CLASS_X87_UP) {
+    if (cls[0] == X64AbiClassX87 || cls[1] == X64AbiClassX87Up) {
         a->is_in_memory = true;
         return;
     }
     /* An orphan SSEUP eightbyte (e.g. vector/integer union) is SSE. */
-    if (cls[1] == X64_ABI_CLASS_SSE_UP && cls[0] != X64_ABI_CLASS_SSE)
-        cls[1] = X64_ABI_CLASS_SSE;
-    if (cls[1] == X64_ABI_CLASS_SSE_UP) {
-        a->eightbyte_count = 1, a->classes[0] = WALK_ARGUMENT_SSE,
+    if (cls[1] == X64AbiClassSseUp && cls[0] != X64AbiClassSse)
+        cls[1] = X64AbiClassSse;
+    if (cls[1] == X64AbiClassSseUp) {
+        a->eightbyte_count = 1, a->classes[0] = WalkArgumentSse,
         a->is_sse_up = true; /* one xmm register */
         return;
     }
-    if (cls[1] != X64_ABI_CLASS_NONE) {
+    if (cls[1] != X64AbiClassNone) {
         a->eightbyte_count = 2;
-    } else if (cls[0] != X64_ABI_CLASS_NONE) {
+    } else if (cls[0] != X64AbiClassNone) {
         a->eightbyte_count = 1;
     } else {
         a->eightbyte_count = 0;
     }
     for (int i = 0; i < a->eightbyte_count; i++) {
-        if (cls[static_cast<size_t>(i)] == X64_ABI_CLASS_SSE) {
-            a->classes[i] = WALK_ARGUMENT_SSE;
+        if (cls[static_cast<size_t>(i)] == X64AbiClassSse) {
+            a->classes[i] = WalkArgumentSse;
         } else {
-            a->classes[i] = WALK_ARGUMENT_INTEGER;
+            a->classes[i] = WalkArgumentInteger;
         }
     }
 }
@@ -436,14 +432,14 @@ VPRIV void x64_abi_classify_named(codegen_context *e, cc::ast_qualified_type t,
 
 /* ---------------- calls ---------------- */
 
-VPRIV codegen_lvalue x64_fr(int64_t off)
+VPRIV CodegenLvalue x64_fr(int64_t off)
 {
-    return VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_FRAME, .align = 8,
+    return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueFrame, .align = 8,
                        .offset = off);
 }
 
 /* the bytes of the widest vector register the features give */
-static uint64_t x64_abi_vector_register_bytes(x86_features features)
+static uint64_t x64_abi_vector_register_bytes(X86Features features)
 {
     if (x86_feature_has(features, X86_FEATURE_AVX512F))
         return 64;
@@ -472,7 +468,7 @@ static uint64_t x64_abi_result_split(uint64_t size, uint64_t width)
 
 /* whether caller and callee, with vector registers of these widths, would
    place a value differently */
-static bool x64_abi_widths_differ(const walk_argument *a, bool result,
+static bool x64_abi_widths_differ(const WalkArgument *a, bool result,
                                   uint64_t caller, uint64_t callee)
 {
     if (!a->is_vector && !a->is_wide_record)
@@ -487,8 +483,8 @@ static bool x64_abi_widths_differ(const walk_argument *a, bool result,
 }
 
 /* LLVM's transport of a vector of more than 256 packed bools is not done */
-static void x64_abi_bool_vector_check(codegen_context *e, uint64_t size,
-                                      bool bool_vector, x86_features features)
+static void x64_abi_bool_vector_check(CodegenContext *e, uint64_t size,
+                                      bool bool_vector, X86Features features)
 {
     if (bool_vector && size > 32 && x86_feature_has(features, X86_FEATURE_AVX))
         codegen_fatal_report(e, e->current_location,
@@ -499,13 +495,13 @@ static void x64_abi_bool_vector_check(codegen_context *e, uint64_t size,
 /* a wide vector's registers depend on the features: a direct call's caller
    and callee must agree (as clang).  VIR's records in one ymm or zmm piece
    (piece_bytes) are wide records here. */
-VPRIV void x64_abi_features_check(codegen_context *e, uint32_t ref,
-                                  const walk_argument *a, int n, bool variadic,
-                                  cc::ast_qualified_type rt)
+VPRIV void x64_abi_features_check(CodegenContext *e, uint32_t ref,
+                                  const WalkArgument *a, int n, bool variadic,
+                                  cc::AstQualifiedType rt)
 {
     cc::Context *c = e->compile_context;
-    if (CODEGEN_REFERENCE_KIND(ref) == CODEGEN_REFERENCE_SYMBOL) {
-        x86_features features =
+    if (CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceSymbol) {
+        X86Features features =
             cc::x86_features_get(c, CODEGEN_REFERENCE_INDEX(ref));
         uint32_t caller = e->walk_state->function_symbol;
         if (e->walk_state->inline_call)
@@ -515,7 +511,7 @@ VPRIV void x64_abi_features_check(codegen_context *e, uint32_t ref,
         uint64_t ours = x64_abi_vector_register_bytes(
                      cc::x86_features_get(c, caller)),
                  theirs = x64_abi_vector_register_bytes(features);
-        walk_argument result = {};
+        WalkArgument result = {};
         result.size = codegen_type_size(c, rt);
         result.is_vector = codegen_type_is_vector(c, rt);
         result.is_wide_record = x64_abi_type_is_wide_record(c, rt);
@@ -528,7 +524,7 @@ VPRIV void x64_abi_features_check(codegen_context *e, uint32_t ref,
             x64_abi_bool_vector_check(
                 e, argument.size,
                 argument.is_vector && argument.bool_lane_count, features);
-            walk_argument seen = argument;
+            WalkArgument seen = argument;
             if (seen.piece_bytes >= 32)
                 seen.is_wide_record = true;
             if (!variadic && x64_abi_widths_differ(&seen, false, ours, theirs))

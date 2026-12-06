@@ -3,17 +3,17 @@
 #include "x64-internal.h"
 
 /* an x87 instruction, with its memory operand l (NULL: none) */
-VPRIV void x64_x87(codegen_context *e, int xf, const codegen_lvalue *l, int sz)
+VPRIV void x64_x87(CodegenContext *e, int xf, const CodegenLvalue *l, int sz)
 {
     x64_nofp(e);
     if (l && (l->offset < INT32_MIN || l->offset > INT32_MAX)) {
         uint32_t live = e->x64_context->temporaries_in_use;
-        if (l->kind == CODEGEN_LVALUE_REGISTER && l->register_number < 32)
+        if (l->kind == CodegenLvalueRegister && l->register_number < 32)
             e->x64_context->temporaries_in_use |= 1u << l->register_number;
         int address = x64_treg(e);
-        x64_record_emit_memory(e, X64_OP_LEA, 8, address, l, false);
-        codegen_lvalue at = {.kind = CODEGEN_LVALUE_REGISTER,
-                             .register_number = static_cast<uint8_t>(address)};
+        x64_record_emit_memory(e, X64OpLea, 8, address, l, false);
+        CodegenLvalue at = {.kind = CodegenLvalueRegister,
+                            .register_number = static_cast<uint8_t>(address)};
         x64_x87(e, xf, &at, sz);
         e->x64_context->temporaries_in_use = live;
         return;
@@ -25,7 +25,7 @@ VPRIV void x64_x87(codegen_context *e, int xf, const codegen_lvalue *l, int sz)
     } else {
         base = 0;
     }
-    record *i = x64_record_emit(e, X64_OP_X87);
+    Record *i = x64_record_emit(e, X64OpX87);
 
     i->condition = static_cast<uint8_t>(xf);
     i->size = static_cast<uint8_t>(sz);

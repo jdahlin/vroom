@@ -67,8 +67,8 @@ uint32_t end_of_line_length(const unsigned char *p)
  * read are issued, so the lexer calls it with false while it looks ahead and
  * with true once for each character it consumes.
  */
-static lexer::translation_character translate(const lexer &l, uint32_t at,
-                                              bool issue)
+static Lexer::TranslationCharacter translate(const Lexer &l, uint32_t at,
+                                             bool issue)
 {
     const unsigned char *p = l.file.physical_characters;
     uint32_t start = at;
@@ -82,13 +82,13 @@ static lexer::translation_character translate(const lexer &l, uint32_t at,
         if (c == '?' && p[at + 1] == '?' && trigraph_replacement(p[at + 2])) {
             if (!l.behavior.trigraphs) {
                 if (issue)
-                    l.diagnostics.issue(diagnostic_id::trigraph_ignored, at);
+                    l.diagnostics.issue(DiagnosticId::trigraph_ignored, at);
                 return {.character = '?', .extent = at + 1 - start};
             }
             c = trigraph_replacement(p[at + 2]);
             length = 3;
             if (issue && c != '\\')
-                l.diagnostics.issue(diagnostic_id::trigraph_converted, at)
+                l.diagnostics.issue(DiagnosticId::trigraph_converted, at)
                     .text(chars_of(&c), 1);
         }
         if (c != '\\')
@@ -110,15 +110,15 @@ static lexer::translation_character translate(const lexer &l, uint32_t at,
             eol = end_of_line_length(p + after);
         if (!eol) {
             if (issue && length == 3)
-                l.diagnostics.issue(diagnostic_id::trigraph_converted, at)
+                l.diagnostics.issue(DiagnosticId::trigraph_converted, at)
                     .text("\\", 1);
             return {.character = '\\', .extent = at + length - start};
         }
         if (issue && after != at + length)
-            l.diagnostics.issue(diagnostic_id::backslash_newline_space,
+            l.diagnostics.issue(DiagnosticId::backslash_newline_space,
                                 at + length);
         if (issue && length == 3)
-            l.diagnostics.issue(diagnostic_id::trigraph_converted, at)
+            l.diagnostics.issue(DiagnosticId::trigraph_converted, at)
                 .text("\\", 1);
         at = after + eol;
     }
@@ -127,15 +127,15 @@ static lexer::translation_character translate(const lexer &l, uint32_t at,
 /* A trigraph that phase 1 does not replace (C++17 removed them,
    [diff.cpp14.lex]/1) still gets clang's warning where a token is formed of
    it: the caller has read a '?' at `at` as itself. */
-void lexer::diagnose_ignored_trigraph(uint32_t at)
+void Lexer::diagnose_ignored_trigraph(uint32_t at)
 {
     const unsigned char *p = file.physical_characters;
     if (!behavior.trigraphs && p[at] == '?' && p[at + 1] == '?' &&
         trigraph_replacement(p[at + 2]))
-        diagnostics.issue(diagnostic_id::trigraph_ignored, at);
+        diagnostics.issue(DiagnosticId::trigraph_ignored, at);
 }
 
-lexer::translation_character lexer::peek(uint32_t at) const
+Lexer::TranslationCharacter Lexer::peek(uint32_t at) const
 {
     unsigned char c = file.physical_characters[at];
     if (c != '\\' && c != '?' && at < file.size)
@@ -143,7 +143,7 @@ lexer::translation_character lexer::peek(uint32_t at) const
     return translate(*this, at, false);
 }
 
-lexer::translation_character lexer::read(uint32_t at)
+Lexer::TranslationCharacter Lexer::read(uint32_t at)
 {
     unsigned char c = file.physical_characters[at];
     if (c != '\\' && c != '?' && at < file.size)
@@ -156,7 +156,7 @@ lexer::translation_character lexer::read(uint32_t at)
  * that [lex.pptoken]/3.1 reverts phases 1 and 2 "between the initial and
  * final double quote characters" of a raw string literal.
  */
-size_t lexer::spelling(const preprocessing_token &token,
+size_t Lexer::spelling(const PreprocessingToken &token,
                        common::Buffer *out) const
 {
     if (files)
@@ -164,7 +164,7 @@ size_t lexer::spelling(const preprocessing_token &token,
     return spelling_in_file(token, out);
 }
 
-size_t lexer::spelling_in_file(const preprocessing_token &token,
+size_t Lexer::spelling_in_file(const PreprocessingToken &token,
                                common::Buffer *out) const
 {
     const unsigned char *p = file.physical_characters;
@@ -174,7 +174,7 @@ size_t lexer::spelling_in_file(const preprocessing_token &token,
     } else {
         uint32_t end = token.location + token.extent;
         for (uint32_t at = token.location; at < end;) {
-            translation_character t = peek(at);
+            TranslationCharacter t = peek(at);
             if (!t.extent)
                 break;
             common::buffer_append(out, &t.character, 1);

@@ -42,13 +42,13 @@ namespace cc
 {
 
 enum {
-    KW_NONE,
+    KwNone,
 #define X(k) KW_##k,
     KEYWORDS(X)
 #undef X
-        KW_VA_ARGS, /* __VA_ARGS__ */
-    KW_VA_OPT,      /* __VA_OPT__ */
-    KW_END
+        KwVaArgs, /* __VA_ARGS__ */
+    KwVaOpt,      /* __VA_OPT__ */
+    KwEnd
 };
 #define KW_COUNT (cc::KW_END - 1)
 

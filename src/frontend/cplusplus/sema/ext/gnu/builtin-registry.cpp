@@ -22,54 +22,54 @@ namespace cplusplus
 {
 
 #define ROW(n, f, w, k)                                                        \
-    {n,       builtin_form::f, w, builtin_fold::k, builtin_lowering::node,     \
+    {n,       BuiltinForm::f, w, BuiltinFold::k, BuiltinLowering::node,        \
      nullptr, nullptr}
 /* a builtin of the C++ front end alone: its lowering, prototype and library
    function */
 #define ROWL(n, f, w, k, l, p, s)                                              \
-    {n, builtin_form::f, w, builtin_fold::k, builtin_lowering::l, p, s}
+    {n, BuiltinForm::f, w, BuiltinFold::k, BuiltinLowering::l, p, s}
 
 /* the rows, in no order: gnu_builtin_find searches them */
-static const auto builtin_registry = std::to_array<const gnu_builtin>({
+static const auto builtin_registry = std::to_array<const GnuBuiltin>({
     /* the atomic builtins: any name ast_builder_atomic_shape knows, found by
        gnu_builtin_find (one row stands for all) */
-    ROW("__atomic_", atomic, 0, none),
+    ROW("__atomic_", Atomic, 0, none),
     /* a builtin of the C front end whose signature this front end has no
        types for (gnu_builtin_unsupported_row) */
     ROW("", unsupported, 0, none),
     /* the builtins of the C front end's table that are calls of the C
        library function (library-builtins.cpp, library_function_builtin) */
     /* clang's builtins of no C front end node */
-    ROWL("__builtin_verbose_trap", signature, 0, none, trap, "vSS", nullptr),
-    ROWL("__builtin_assume_dereferenceable", signature, 0, none, discard, "vPz",
+    ROWL("__builtin_verbose_trap", Signature, 0, none, Trap, "vSS", nullptr),
+    ROWL("__builtin_assume_dereferenceable", Signature, 0, none, Discard, "vPz",
          nullptr),
-    ROWL("__builtin_memcpy_inline", library_alias, 0, none, node, "vpPz",
+    ROWL("__builtin_memcpy_inline", LibraryAlias, 0, none, node, "vpPz",
          "memcpy"),
-    ROWL("__builtin_char_memchr", library_alias, 4, string, node, "sSiz",
+    ROWL("__builtin_char_memchr", LibraryAlias, 4, String, node, "sSiz",
          "memchr"),
-    ROWL("__builtin_launder", launder, 0, identity, identity, nullptr, nullptr),
-    ROWL("__builtin_clear_padding", clear_padding, 0, none, clear_padding,
+    ROWL("__builtin_launder", Launder, 0, Identity, Identity, nullptr, nullptr),
+    ROWL("__builtin_clear_padding", ClearPadding, 0, none, ClearPadding,
          nullptr, nullptr),
-    ROW("__builtin_addcb", carry, 1, carry),
-    ROW("__builtin_addcs", carry, 1, carry),
-    ROW("__builtin_addc", carry, 1, carry),
-    ROW("__builtin_addcl", carry, 1, carry),
-    ROW("__builtin_addcll", carry, 1, carry),
-    ROW("__builtin_subcb", carry, 2, carry),
-    ROW("__builtin_subcs", carry, 2, carry),
-    ROW("__builtin_subc", carry, 2, carry),
-    ROW("__builtin_subcl", carry, 2, carry),
-    ROW("__builtin_subcll", carry, 2, carry),
-    ROW("__builtin_complex", complex, 0, none),
+    ROW("__builtin_addcb", Carry, 1, Carry),
+    ROW("__builtin_addcs", Carry, 1, Carry),
+    ROW("__builtin_addc", Carry, 1, Carry),
+    ROW("__builtin_addcl", Carry, 1, Carry),
+    ROW("__builtin_addcll", Carry, 1, Carry),
+    ROW("__builtin_subcb", Carry, 2, Carry),
+    ROW("__builtin_subcs", Carry, 2, Carry),
+    ROW("__builtin_subc", Carry, 2, Carry),
+    ROW("__builtin_subcl", Carry, 2, Carry),
+    ROW("__builtin_subcll", Carry, 2, Carry),
+    ROW("__builtin_complex", Complex, 0, none),
     ROW("__builtin_creal", complex_part, 0, none),
     ROW("__builtin_crealf", complex_part, 0, none),
     ROW("__builtin_creall", complex_part, 0, none),
     ROW("__builtin_cimag", complex_part, 0, none),
     ROW("__builtin_cimagf", complex_part, 0, none),
     ROW("__builtin_cimagl", complex_part, 0, none),
-    ROW("__builtin_conj", complex_conjugate, 0, none),
-    ROW("__builtin_conjf", complex_conjugate, 0, none),
-    ROW("__builtin_conjl", complex_conjugate, 0, none),
+    ROW("__builtin_conj", ComplexConjugate, 0, none),
+    ROW("__builtin_conjf", ComplexConjugate, 0, none),
+    ROW("__builtin_conjl", ComplexConjugate, 0, none),
 /* the builtins of clang's records the C++ front end type checks itself,
        generated (cxx-builtins.inc): the alignment builtins (a call outside
        a constant expression of a pointer is refused when lowered),
@@ -78,45 +78,44 @@ static const auto builtin_registry = std::to_array<const gnu_builtin>({
     ROWL(name, form, which, fold, lowering, nullptr, nullptr),
 #include "frontend/cxx-builtins.inc"
 #undef CXX_BUILTIN
-    ROWL("__builtin_bswapg", bswapg, 0, bswap, bswap, nullptr, nullptr),
+    ROWL("__builtin_bswapg", Bswapg, 0, Bswap, Bswap, nullptr, nullptr),
 /* the builtins a constant expression folds: the integer operations,
        the floating ones, the string functions; a `library` row is a call
        of the C library function (library_function_builtin) */
 #define INTEGER_BUILTIN(name, id, flags, prototype, fold)                      \
-    ROW(name, signature, static_cast<uint8_t>(builtin_integer_op::fold),       \
-        integer),
+    ROW(name, Signature, static_cast<uint8_t>(BuiltinIntegerOp::fold), Integer),
 #include "frontend/integer-builtins.inc"
 #undef INTEGER_BUILTIN
-    ROW("__builtin_ffsl", signature, 3, integer),
-    ROW("__builtin_ffsll", signature, 3, integer),
-    ROW("__builtin_ffs", library, 3, integer),
-    ROW("__builtin_eh_return_data_regno", signature, 11, integer),
-    ROW("__builtin_expect", signature, 11, integer),
-    ROW("__builtin_assume", signature, 0, assume),
-    ROW("__builtin_expect_with_probability", signature, 11, integer),
-    ROW("__builtin_abs", library, 10, integer),
-    ROW("__builtin_labs", library, 10, integer),
-    ROW("__builtin_llabs", library, 10, integer),
-    ROW("__builtin_fabs", library, 13, floating),
-    ROW("__builtin_fabsf", library, 13, floating),
-    ROW("__builtin_fabsl", library, 13, floating),
-    ROW("__builtin_copysign", library, 14, floating),
-    ROW("__builtin_copysignf", library, 14, floating),
-    ROW("__builtin_copysignl", library, 14, floating),
-    ROW("__builtin_strlen", library, 0, string),
-    ROW("__builtin_strcmp", library, 1, string),
-    ROW("__builtin_strncmp", library, 2, string),
-    ROW("__builtin_memcmp", library, 3, string),
-    ROW("__builtin_memchr", library, 4, string),
-    ROW("__builtin_wcslen", library, 5, string),
-    ROW("__builtin_wmemcmp", library, 6, string),
-    ROW("__builtin_wmemchr", library, 7, string),
-    ROW("__builtin_classify_type", generic, 0, classify_type),
+    ROW("__builtin_ffsl", Signature, 3, Integer),
+    ROW("__builtin_ffsll", Signature, 3, Integer),
+    ROW("__builtin_ffs", Library, 3, Integer),
+    ROW("__builtin_eh_return_data_regno", Signature, 11, Integer),
+    ROW("__builtin_expect", Signature, 11, Integer),
+    ROW("__builtin_assume", Signature, 0, Assume),
+    ROW("__builtin_expect_with_probability", Signature, 11, Integer),
+    ROW("__builtin_abs", Library, 10, Integer),
+    ROW("__builtin_labs", Library, 10, Integer),
+    ROW("__builtin_llabs", Library, 10, Integer),
+    ROW("__builtin_fabs", Library, 13, Floating),
+    ROW("__builtin_fabsf", Library, 13, Floating),
+    ROW("__builtin_fabsl", Library, 13, Floating),
+    ROW("__builtin_copysign", Library, 14, Floating),
+    ROW("__builtin_copysignf", Library, 14, Floating),
+    ROW("__builtin_copysignl", Library, 14, Floating),
+    ROW("__builtin_strlen", Library, 0, String),
+    ROW("__builtin_strcmp", Library, 1, String),
+    ROW("__builtin_strncmp", Library, 2, String),
+    ROW("__builtin_memcmp", Library, 3, String),
+    ROW("__builtin_memchr", Library, 4, String),
+    ROW("__builtin_wcslen", Library, 5, String),
+    ROW("__builtin_wmemcmp", Library, 6, String),
+    ROW("__builtin_wmemchr", Library, 7, String),
+    ROW("__builtin_classify_type", Generic, 0, ClassifyType),
 /* AArch64's spellings of integer operations: the C front end's table
        maps them to its nodes of the operation */
 #define ARM_INTEGER_BUILTIN(name, operation)                                   \
-    ROW(name, signature, static_cast<uint8_t>(builtin_integer_op::operation),  \
-        integer),
+    ROW(name, Signature, static_cast<uint8_t>(BuiltinIntegerOp::operation),    \
+        Integer),
     ARM_INTEGER_BUILTIN("__builtin_arm_clz",
                         clz) ARM_INTEGER_BUILTIN("__builtin_arm_clz64", clz)
         ARM_INTEGER_BUILTIN("__builtin_arm_cls", clrsb)
@@ -124,111 +123,111 @@ static const auto builtin_registry = std::to_array<const gnu_builtin>({
                 ARM_INTEGER_BUILTIN("__builtin_arm_rbit", bitreverse)
                     ARM_INTEGER_BUILTIN("__builtin_arm_rbit64", bitreverse)
 #undef ARM_INTEGER_BUILTIN
-                        ROW("__builtin_object_size", signature, 0, object_size),
-    ROW("__builtin_dynamic_object_size", signature, 0, object_size),
+                        ROW("__builtin_object_size", Signature, 0, ObjectSize),
+    ROW("__builtin_dynamic_object_size", Signature, 0, ObjectSize),
     /* int __builtin_constant_p(...), and the lock-free queries */
-    ROW("__builtin_constant_p", query, 1, constant_p),
-    ROW("__atomic_always_lock_free", query, 2, lock_free),
-    ROW("__atomic_is_lock_free", query, 3, lock_free),
-    ROW("__c11_atomic_is_lock_free", query, 4, lock_free),
+    ROW("__builtin_constant_p", Query, 1, ConstantP),
+    ROW("__atomic_always_lock_free", Query, 2, LockFree),
+    ROW("__atomic_is_lock_free", Query, 3, LockFree),
+    ROW("__c11_atomic_is_lock_free", Query, 4, LockFree),
     /* the va_list builtins: start, c23 start, end, copy, Microsoft's */
-    ROW("__builtin_va_start", va_list, 1, none),
-    ROW("__builtin_c23_va_start", va_list, 2, none),
-    ROW("__builtin_va_end", va_list, 3, none),
-    ROW("__builtin_va_copy", va_list, 4, none),
-    ROW("__builtin_ms_va_start", va_list, 5, none),
-    ROW("__builtin_ms_va_end", va_list, 5, none),
-    ROW("__builtin_ms_va_copy", va_list, 5, none),
+    ROW("__builtin_va_start", VaList, 1, none),
+    ROW("__builtin_c23_va_start", VaList, 2, none),
+    ROW("__builtin_va_end", VaList, 3, none),
+    ROW("__builtin_va_copy", VaList, 4, none),
+    ROW("__builtin_ms_va_start", VaList, 5, none),
+    ROW("__builtin_ms_va_end", VaList, 5, none),
+    ROW("__builtin_ms_va_copy", VaList, 5, none),
     /* the overflow builtins and their typed forms */
-    ROW("__builtin_add_overflow", overflow, 1, overflow),
-    ROW("__builtin_sub_overflow", overflow, 2, overflow),
-    ROW("__builtin_mul_overflow", overflow, 3, overflow),
-    ROW("__builtin_sadd_overflow", overflow, 1, overflow),
-    ROW("__builtin_saddl_overflow", overflow, 1, overflow),
-    ROW("__builtin_saddll_overflow", overflow, 1, overflow),
-    ROW("__builtin_uadd_overflow", overflow, 1, overflow),
-    ROW("__builtin_uaddl_overflow", overflow, 1, overflow),
-    ROW("__builtin_uaddll_overflow", overflow, 1, overflow),
-    ROW("__builtin_ssub_overflow", overflow, 2, overflow),
-    ROW("__builtin_ssubl_overflow", overflow, 2, overflow),
-    ROW("__builtin_ssubll_overflow", overflow, 2, overflow),
-    ROW("__builtin_usub_overflow", overflow, 2, overflow),
-    ROW("__builtin_usubl_overflow", overflow, 2, overflow),
-    ROW("__builtin_usubll_overflow", overflow, 2, overflow),
-    ROW("__builtin_smul_overflow", overflow, 3, overflow),
-    ROW("__builtin_smull_overflow", overflow, 3, overflow),
-    ROW("__builtin_smulll_overflow", overflow, 3, overflow),
-    ROW("__builtin_umul_overflow", overflow, 3, overflow),
-    ROW("__builtin_umull_overflow", overflow, 3, overflow),
-    ROW("__builtin_umulll_overflow", overflow, 3, overflow),
+    ROW("__builtin_add_overflow", Overflow, 1, Overflow),
+    ROW("__builtin_sub_overflow", Overflow, 2, Overflow),
+    ROW("__builtin_mul_overflow", Overflow, 3, Overflow),
+    ROW("__builtin_sadd_overflow", Overflow, 1, Overflow),
+    ROW("__builtin_saddl_overflow", Overflow, 1, Overflow),
+    ROW("__builtin_saddll_overflow", Overflow, 1, Overflow),
+    ROW("__builtin_uadd_overflow", Overflow, 1, Overflow),
+    ROW("__builtin_uaddl_overflow", Overflow, 1, Overflow),
+    ROW("__builtin_uaddll_overflow", Overflow, 1, Overflow),
+    ROW("__builtin_ssub_overflow", Overflow, 2, Overflow),
+    ROW("__builtin_ssubl_overflow", Overflow, 2, Overflow),
+    ROW("__builtin_ssubll_overflow", Overflow, 2, Overflow),
+    ROW("__builtin_usub_overflow", Overflow, 2, Overflow),
+    ROW("__builtin_usubl_overflow", Overflow, 2, Overflow),
+    ROW("__builtin_usubll_overflow", Overflow, 2, Overflow),
+    ROW("__builtin_smul_overflow", Overflow, 3, Overflow),
+    ROW("__builtin_smull_overflow", Overflow, 3, Overflow),
+    ROW("__builtin_smulll_overflow", Overflow, 3, Overflow),
+    ROW("__builtin_umul_overflow", Overflow, 3, Overflow),
+    ROW("__builtin_umull_overflow", Overflow, 3, Overflow),
+    ROW("__builtin_umulll_overflow", Overflow, 3, Overflow),
     /* the type-generic bit counts: popcountg, clzg, ctzg */
-    ROW("__builtin_popcountg", bit_count, 1, bit_count),
-    ROW("__builtin_clzg", bit_count, 2, bit_count),
-    ROW("__builtin_ctzg", bit_count, 3, bit_count),
+    ROW("__builtin_popcountg", BitCount, 1, BitCount),
+    ROW("__builtin_clzg", BitCount, 2, BitCount),
+    ROW("__builtin_ctzg", BitCount, 3, BitCount),
     /* C23's <stdbit.h> counts, as the C front end's table spells them: the
        result is the table's unsigned int, a zero value has no fallback */
-    ROW("__builtin_stdc_count_ones", bit_count, 4, bit_count),
-    ROW("__builtin_stdc_trailing_zeros", bit_count, 5, bit_count),
+    ROW("__builtin_stdc_count_ones", BitCount, 4, BitCount),
+    ROW("__builtin_stdc_trailing_zeros", BitCount, 5, BitCount),
 /* C23's <stdbit.h> functions and __builtin_bitreverseg, generated from
        clang's records (stdc-builtins.inc), one rule for the family: the
        rotations are the C front end's nodes, the others are lowered through
        its bit counts; the counts are the rows above */
 #define STDC_NODE(name, op, id, flags, signature)                              \
-    ROWL(name, stdc_bits, static_cast<uint8_t>(builtin_stdc_op::op),           \
-         stdc_bits, node, nullptr, nullptr),
+    ROWL(name, StdcBits, static_cast<uint8_t>(BuiltinStdcOp::op), StdcBits,    \
+         node, nullptr, nullptr),
 #define STDC_BODY(name, op, flags, signature)
 #define STDC_OP(name, op)                                                      \
-    ROWL(name, stdc_bits, static_cast<uint8_t>(builtin_stdc_op::op),           \
-         stdc_bits, stdc_bits, nullptr, nullptr),
+    ROWL(name, StdcBits, static_cast<uint8_t>(BuiltinStdcOp::op), StdcBits,    \
+         StdcBits, nullptr, nullptr),
 #include "frontend/stdc-builtins.inc"
 #undef STDC_NODE
 #undef STDC_BODY
 #undef STDC_OP
     /* the type-generic classifications and comparisons of <math.h> (C17
        7.12.3, 7.12.14): the arguments as they are, unpromoted */
-    ROW("__builtin_fpclassify", generic, 6, floating),
-    ROW("__builtin_isfinite", generic, 2, floating),
-    ROW("__builtin_isgreater", generic, 7, floating),
-    ROW("__builtin_isgreaterequal", generic, 8, floating),
-    ROW("__builtin_isinf", generic, 1, floating),
-    ROW("__builtin_isinf_sign", generic, 5, floating),
-    ROW("__builtin_isless", generic, 9, floating),
-    ROW("__builtin_islessequal", generic, 10, floating),
-    ROW("__builtin_islessgreater", generic, 11, floating),
-    ROW("__builtin_isnan", generic, 0, floating),
-    ROW("__builtin_isnormal", generic, 3, floating),
-    ROW("__builtin_issignaling", generic, 0, floating_constant),
-    ROW("__builtin_isunordered", generic, 12, floating),
-    ROW("__builtin_iszero", generic, 15, floating),
-    ROW("__builtin_issubnormal", generic, 16, floating),
-    ROW("__builtin_isfpclass", generic, 17, floating),
-    ROW("__builtin_signbit", generic, 4, floating),
+    ROW("__builtin_fpclassify", Generic, 6, Floating),
+    ROW("__builtin_isfinite", Generic, 2, Floating),
+    ROW("__builtin_isgreater", Generic, 7, Floating),
+    ROW("__builtin_isgreaterequal", Generic, 8, Floating),
+    ROW("__builtin_isinf", Generic, 1, Floating),
+    ROW("__builtin_isinf_sign", Generic, 5, Floating),
+    ROW("__builtin_isless", Generic, 9, Floating),
+    ROW("__builtin_islessequal", Generic, 10, Floating),
+    ROW("__builtin_islessgreater", Generic, 11, Floating),
+    ROW("__builtin_isnan", Generic, 0, Floating),
+    ROW("__builtin_isnormal", Generic, 3, Floating),
+    ROW("__builtin_issignaling", Generic, 0, FloatingConstant),
+    ROW("__builtin_isunordered", Generic, 12, Floating),
+    ROW("__builtin_iszero", Generic, 15, Floating),
+    ROW("__builtin_issubnormal", Generic, 16, Floating),
+    ROW("__builtin_isfpclass", Generic, 17, Floating),
+    ROW("__builtin_signbit", Generic, 4, Floating),
     /* the floating constants: infinity and quiet or signalling NaNs */
-    ROW("__builtin_huge_val", floating_constant, 0, floating_constant),
-    ROW("__builtin_huge_valf", floating_constant, 0, floating_constant),
-    ROW("__builtin_huge_vall", floating_constant, 0, floating_constant),
-    ROW("__builtin_inf", floating_constant, 0, floating_constant),
-    ROW("__builtin_inff", floating_constant, 0, floating_constant),
-    ROW("__builtin_infl", floating_constant, 0, floating_constant),
-    ROW("__builtin_nan", floating_constant, 0, floating_constant),
-    ROW("__builtin_nanf", floating_constant, 0, floating_constant),
-    ROW("__builtin_nanl", floating_constant, 0, floating_constant),
-    ROW("__builtin_nans", floating_constant, 0, floating_constant),
-    ROW("__builtin_nansf", floating_constant, 0, floating_constant),
-    ROW("__builtin_nansl", floating_constant, 0, floating_constant),
+    ROW("__builtin_huge_val", FloatingConstant, 0, FloatingConstant),
+    ROW("__builtin_huge_valf", FloatingConstant, 0, FloatingConstant),
+    ROW("__builtin_huge_vall", FloatingConstant, 0, FloatingConstant),
+    ROW("__builtin_inf", FloatingConstant, 0, FloatingConstant),
+    ROW("__builtin_inff", FloatingConstant, 0, FloatingConstant),
+    ROW("__builtin_infl", FloatingConstant, 0, FloatingConstant),
+    ROW("__builtin_nan", FloatingConstant, 0, FloatingConstant),
+    ROW("__builtin_nanf", FloatingConstant, 0, FloatingConstant),
+    ROW("__builtin_nanl", FloatingConstant, 0, FloatingConstant),
+    ROW("__builtin_nans", FloatingConstant, 0, FloatingConstant),
+    ROW("__builtin_nansf", FloatingConstant, 0, FloatingConstant),
+    ROW("__builtin_nansl", FloatingConstant, 0, FloatingConstant),
 });
 
 #undef ROW
 #undef ROWL
 
-const gnu_builtin *gnu_builtin_find(const char *spelling, size_t length,
-                                    uint16_t *row)
+const GnuBuiltin *gnu_builtin_find(const char *spelling, size_t length,
+                                   uint16_t *row)
 {
     const size_t count = sizeof builtin_registry / sizeof builtin_registry[0];
     /* (row 0 is the atomic builtins' own) */
     int written = 0, shape = 0;
     for (size_t i = 2; i < count; i++) {
-        const gnu_builtin &b = builtin_registry[i];
+        const GnuBuiltin &b = builtin_registry[i];
         if (strlen(b.name) == length && !memcmp(b.name, spelling, length)) {
             *row = static_cast<uint16_t>(i + 1);
             return &b;
@@ -241,12 +240,12 @@ const gnu_builtin *gnu_builtin_find(const char *spelling, size_t length,
     return nullptr;
 }
 
-const gnu_builtin &gnu_builtin_at(uint16_t row)
+const GnuBuiltin &gnu_builtin_at(uint16_t row)
 {
     return builtin_registry[row - 1];
 }
 
-bool gnu_builtin_folds(const gnu_builtin &b)
+bool gnu_builtin_folds(const GnuBuiltin &b)
 {
     return vfold_in_language(vfold_find(b.name, strlen(b.name)), 1);
 }
@@ -254,20 +253,20 @@ bool gnu_builtin_folds(const gnu_builtin &b)
 bool gnu_builtin_untyped(uint16_t row)
 {
     switch (gnu_builtin_at(row).form) {
-    case builtin_form::query:
-    case builtin_form::va_list:
-    case builtin_form::overflow:
-    case builtin_form::atomic:
-    case builtin_form::complex:
-    case builtin_form::launder:
-    case builtin_form::clear_padding:
-    case builtin_form::bswapg:
-    case builtin_form::align:
-    case builtin_form::vtable_pointer:
-    case builtin_form::within_lifetime:
-    case builtin_form::stdc_bits:
-    case builtin_form::invoke:
-    case builtin_form::unsupported:
+    case BuiltinForm::Query:
+    case BuiltinForm::VaList:
+    case BuiltinForm::Overflow:
+    case BuiltinForm::Atomic:
+    case BuiltinForm::Complex:
+    case BuiltinForm::Launder:
+    case BuiltinForm::ClearPadding:
+    case BuiltinForm::Bswapg:
+    case BuiltinForm::align:
+    case BuiltinForm::vtable_pointer:
+    case BuiltinForm::within_lifetime:
+    case BuiltinForm::StdcBits:
+    case BuiltinForm::invoke:
+    case BuiltinForm::unsupported:
         return true;
     default:
         return false;

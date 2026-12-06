@@ -20,21 +20,21 @@ namespace cplusplus
 constexpr uint32_t source_file_padding = 64;
 
 /* the characters (already followed by the padding) become the file's */
-void source_file::take(owned_array<char> text, size_t length)
+void SourceFile::take(OwnedArray<char> text, size_t length)
 {
-    characters = static_cast<owned_array<char> &&>(text);
+    characters = static_cast<OwnedArray<char> &&>(text);
     physical_characters = bytes_of(characters.data());
     size = static_cast<uint32_t>(length);
     index_lines();
 }
 
 /* cplusplus_source_overlay_set (compile.h) */
-static cplusplus_source_overlay overlay_hook;
+static CplusplusSourceOverlay overlay_hook;
 static void *overlay_context;
 
 } // namespace cplusplus
 
-void cplusplus_source_overlay_set(cplusplus_source_overlay hook, void *context)
+void cplusplus_source_overlay_set(CplusplusSourceOverlay hook, void *context)
 {
     cplusplus::overlay_hook = hook;
     cplusplus::overlay_context = context;
@@ -43,7 +43,7 @@ void cplusplus_source_overlay_set(cplusplus_source_overlay hook, void *context)
 namespace cplusplus
 {
 
-bool source_file::open(const char *path)
+bool SourceFile::open(const char *path)
 {
     if (overlay_hook) {
         size_t n = 0;
@@ -62,7 +62,7 @@ bool source_file::open(const char *path)
     struct stat st;
     if (fstat(fileno(f), &st) == 0 && S_ISREG(st.st_mode))
         chunk = static_cast<size_t>(st.st_size) + source_file_padding;
-    owned_array<char> text;
+    OwnedArray<char> text;
     size_t length = 0;
     for (;;) {
         size_t n = fread(text.extend(chunk), 1, chunk, f);
@@ -77,35 +77,35 @@ bool source_file::open(const char *path)
     text.resize(length + source_file_padding);
     memset(text.data() + length, 0, source_file_padding);
     name = path;
-    take(static_cast<owned_array<char> &&>(text), length);
+    take(static_cast<OwnedArray<char> &&>(text), length);
     return true;
 }
 
-void source_file::from_memory(const char *file_name, const char *text,
-                              size_t length)
+void SourceFile::from_memory(const char *file_name, const char *text,
+                             size_t length)
 {
-    owned_array<char> copy;
+    OwnedArray<char> copy;
     char *p = copy.extend(length + source_file_padding);
     memcpy(p, text, length);
     memset(p + length, 0, source_file_padding);
     name = file_name;
-    take(static_cast<owned_array<char> &&>(copy), length);
+    take(static_cast<OwnedArray<char> &&>(copy), length);
 }
 
-void source_file::reserve(const char *file_name, uint32_t capacity)
+void SourceFile::reserve(const char *file_name, uint32_t capacity)
 {
-    owned_array<char> zeros;
+    OwnedArray<char> zeros;
     char *p = zeros.extend(capacity + source_file_padding);
     memset(p, 0, capacity + source_file_padding);
     name = file_name;
-    characters = static_cast<owned_array<char> &&>(zeros);
+    characters = static_cast<OwnedArray<char> &&>(zeros);
     physical_characters = bytes_of(characters.data());
     size = 0;
     physical_line_starts.clear();
     physical_line_starts.append(0);
 }
 
-uint32_t source_file::append(const char *text, size_t length)
+uint32_t SourceFile::append(const char *text, size_t length)
 {
     uint32_t at = size;
     if (at) {
@@ -120,14 +120,14 @@ uint32_t source_file::append(const char *text, size_t length)
 
 /* [lex.phases]/1.1: "introducing new-line characters for end-of-line
    indicators": an end-of-line indicator is LF, CR LF or a lone CR */
-void source_file::index_lines()
+void SourceFile::index_lines()
 {
     physical_line_starts.clear();
     physical_line_starts.append(0);
     /* OPTIMIZATION: from one end of line to the next (simd-search.h) */
     const unsigned char *p = physical_characters;
-    for (uint32_t i = lex_search(lex_stop::line_end, p, 0); i < size;
-         i = lex_search(lex_stop::line_end, p, i + 1)) {
+    for (uint32_t i = lex_search(LexStop::LineEnd, p, 0); i < size;
+         i = lex_search(LexStop::LineEnd, p, i + 1)) {
         unsigned char c = physical_characters[i];
         if (c != '\n' && c != '\r')
             continue;
@@ -137,8 +137,8 @@ void source_file::index_lines()
     }
 }
 
-void source_file::add_line_directive(source_location next_line, uint32_t line,
-                                     const char *presumed_name, size_t length)
+void SourceFile::add_line_directive(source_location next_line, uint32_t line,
+                                    const char *presumed_name, size_t length)
 {
     uint32_t lo = 0, hi = static_cast<uint32_t>(physical_line_starts.size());
     while (hi - lo > 1) {
@@ -163,7 +163,7 @@ void source_file::add_line_directive(source_location next_line, uint32_t line,
  * as specified by the digit sequence" and [cpp.line]/4 "the presumed name of
  * the source file".
  */
-source_position source_file::position(source_location location) const
+SourcePosition SourceFile::position(source_location location) const
 {
     uint32_t lo = 0, hi = static_cast<uint32_t>(physical_line_starts.size());
     while (hi - lo > 1) {
@@ -173,9 +173,9 @@ source_position source_file::position(source_location location) const
         else
             hi = mid;
     }
-    source_position p = {.file_name = name,
-                         .line = lo + 1,
-                         .column = location - physical_line_starts[lo] + 1};
+    SourcePosition p = {.file_name = name,
+                        .line = lo + 1,
+                        .column = location - physical_line_starts[lo] + 1};
     for (size_t i = presumed_lines.size(); i-- > 0;)
         if (presumed_lines[i].physical_line <= lo) {
             p.line = presumed_lines[i].presumed_line +
@@ -197,15 +197,15 @@ namespace
 {
 
 /* while a file's lexer runs, the locations it issues are offsets in it */
-struct lexing_in {
-    diagnostic_consumer &diagnostics;
+struct LexingIn {
+    DiagnosticConsumer &diagnostics;
     source_location saved;
-    lexing_in(diagnostic_consumer &d, source_location base)
+    LexingIn(DiagnosticConsumer &d, source_location base)
         : diagnostics(d), saved(d.location_base)
     {
         diagnostics.location_base = base;
     }
-    ~lexing_in()
+    ~LexingIn()
     {
         diagnostics.location_base = saved;
     }
@@ -213,16 +213,16 @@ struct lexing_in {
 
 } // namespace
 
-source_files::source_files(const implementation_defined_behavior &b,
-                           diagnostic_consumer &d)
-    : behavior(b), diagnostics(d), conversion(b, d, lexer_options())
+SourceFiles::SourceFiles(const ImplementationDefinedBehavior &b,
+                         DiagnosticConsumer &d)
+    : behavior(b), diagnostics(d), conversion(b, d, LexerOptions())
 {
     conversion.file.from_memory("", "", 0);
     conversion.lex.files = this;
     conversion.lex.rounded_literals = &rounded_literals;
 }
 
-void source_files::place(entry &e)
+void SourceFiles::place(Entry &e)
 {
     e.base = next_base;
     bases.append(next_base);
@@ -232,7 +232,7 @@ void source_files::place(entry &e)
     next_base += e.file.size + 1;
 }
 
-const char *source_files::on_disk(const char *path, owned_buffer &storage) const
+const char *SourceFiles::on_disk(const char *path, OwnedBuffer &storage) const
 {
     if (!directory || path[0] == '/')
         return path;
@@ -242,26 +242,26 @@ const char *source_files::on_disk(const char *path, owned_buffer &storage) const
     return storage.data();
 }
 
-source_files::entry *source_files::open(const char *path)
+SourceFiles::Entry *SourceFiles::open(const char *path)
 {
     return open(path, file_options);
 }
 
-source_files::entry *source_files::open(const char *path, lexer_options o)
+SourceFiles::Entry *SourceFiles::open(const char *path, LexerOptions o)
 {
-    source_file read;
-    owned_buffer storage;
+    SourceFile read;
+    OwnedBuffer storage;
     if (!read.open(on_disk(path, storage)))
         return nullptr;
-    entry &e = files.make(behavior, diagnostics, o);
+    Entry &e = files.make(behavior, diagnostics, o);
     e.file = std::move(read);
-    e.name = owned_string(path, strlen(path));
+    e.name = OwnedString(path, strlen(path));
     e.file.name = e.name.c_str();
     place(e);
     return &e;
 }
 
-source_files::entry &source_files::scratch_text(const char *text, size_t length)
+SourceFiles::Entry &SourceFiles::scratch_text(const char *text, size_t length)
 {
     /* (a new-line before the text, and the size of a location) */
     size_t needed = length + 1;
@@ -270,8 +270,8 @@ source_files::entry &source_files::scratch_text(const char *text, size_t length)
         uint32_t capacity = 64 * 1024;
         if (needed > capacity)
             capacity = static_cast<uint32_t>(needed);
-        entry &e = files.make(behavior, diagnostics, file_options);
-        e.name = owned_string("<scratch space>", 15);
+        Entry &e = files.make(behavior, diagnostics, file_options);
+        e.name = OwnedString("<scratch space>", 15);
         e.file.reserve(e.name.c_str(), capacity);
         e.scratch = true;
         /* (its whole capacity a range of locations) */
@@ -283,27 +283,27 @@ source_files::entry &source_files::scratch_text(const char *text, size_t length)
         scratch_space = files.size();
         scratch_capacity = capacity;
     }
-    entry &e = files[scratch_space - 1];
+    Entry &e = files[scratch_space - 1];
     e.lex.restart(e.file.append(text, length));
     return e;
 }
 
-source_files::entry &source_files::add_text(const char *name, const char *text,
-                                            size_t length, bool scratch,
-                                            lexer_options o)
+SourceFiles::Entry &SourceFiles::add_text(const char *name, const char *text,
+                                          size_t length, bool scratch,
+                                          LexerOptions o)
 {
-    entry &e = files.make(behavior, diagnostics, o);
-    e.name = owned_string(name, strlen(name));
+    Entry &e = files.make(behavior, diagnostics, o);
+    e.name = OwnedString(name, strlen(name));
     e.file.from_memory(e.name.c_str(), text, length);
     e.scratch = scratch;
     place(e);
     return e;
 }
 
-preprocessing_token source_files::next(entry &e, bool header_name_permitted)
+PreprocessingToken SourceFiles::next(Entry &e, bool header_name_permitted)
 {
-    lexing_in in(diagnostics, e.base);
-    preprocessing_token t;
+    LexingIn in(diagnostics, e.base);
+    PreprocessingToken t;
     if (header_name_permitted)
         t = e.lex.next_allowing_header_name();
     else
@@ -312,17 +312,17 @@ preprocessing_token source_files::next(entry &e, bool header_name_permitted)
     return t;
 }
 
-void source_files::mark_system_header(source_location location, bool system)
+void SourceFiles::mark_system_header(source_location location, bool system)
 {
-    system_marker m;
+    SystemMarker m;
     m.from = location;
     m.system = system;
     system_markers.append(m);
 }
 
-bool source_files::in_system_header(source_location location) const
+bool SourceFiles::in_system_header(source_location location) const
 {
-    const entry *e = find(location);
+    const Entry *e = find(location);
     if (!e)
         return false;
     /* the last line marker before location in its file */
@@ -333,7 +333,7 @@ bool source_files::in_system_header(source_location location) const
     return e->system_header;
 }
 
-const source_files::entry *source_files::find(source_location location) const
+const SourceFiles::Entry *SourceFiles::find(source_location location) const
 {
     size_t lo = 0, hi = bases.size();
     if (!hi || location < bases[0])
@@ -353,50 +353,50 @@ const source_files::entry *source_files::find(source_location location) const
     return &files[lo];
 }
 
-bool source_files::is_scratch(source_location location) const
+bool SourceFiles::is_scratch(source_location location) const
 {
-    const entry *e = find(location);
+    const Entry *e = find(location);
     return e && e->scratch;
 }
 
-source_position source_files::position(source_location location) const
+SourcePosition SourceFiles::position(source_location location) const
 {
-    const entry *e = find(location);
+    const Entry *e = find(location);
     if (!e)
         return {.file_name = "<unknown>", .line = 0, .column = 0};
     return e->file.position(location - e->base);
 }
 
 source_location
-source_files::first_character(const preprocessing_token &token) const
+SourceFiles::first_character(const PreprocessingToken &token) const
 {
-    const entry *e = find(token.location);
+    const Entry *e = find(token.location);
     if (!e || e->scratch)
         return token.location;
-    lexer::translation_character c = e->lex.peek(token.location - e->base);
+    Lexer::TranslationCharacter c = e->lex.peek(token.location - e->base);
     if (!c.extent)
         return token.location;
     return token.location + c.extent - 1;
 }
 
-size_t source_files::spelling(const preprocessing_token &token,
-                              common::Buffer *out) const
+size_t SourceFiles::spelling(const PreprocessingToken &token,
+                             common::Buffer *out) const
 {
-    const entry *e = find(token.location);
+    const Entry *e = find(token.location);
     if (!e)
         return 0;
-    preprocessing_token local = token;
+    PreprocessingToken local = token;
     local.location -= e->base;
     return e->lex.spelling_in_file(local, out);
 }
 
-token source_files::convert(const preprocessing_token &token)
+Token SourceFiles::convert(const PreprocessingToken &token)
 {
     return conversion.lex.convert(token);
 }
 
-token source_files::convert_string_literals(const preprocessing_token *pieces,
-                                            size_t count)
+Token SourceFiles::convert_string_literals(const PreprocessingToken *pieces,
+                                           size_t count)
 {
     return conversion.lex.convert_string_literals(pieces, count);
 }

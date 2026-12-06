@@ -290,7 +290,7 @@ static int macro_argument_parse(as::Context *a, const char **pp, const char *e,
  * expansion is copies. */
 static as::Template
 template_compile(as::Context *a, common::Region *r, as::Text body,
-                 common::vspan_range<const as::MacroParameter> ps, int at)
+                 common::VspanRange<const as::MacroParameter> ps, int at)
 {
     const char *b = body.text;
     size_t n = body.length, nbs = 0;
@@ -350,7 +350,7 @@ template_compile(as::Context *a, common::Region *r, as::Text body,
  * identifier, with or without the backslash */
 static as::Template
 template_compile_altmacro(common::Region *r, as::Text body,
-                          common::vspan_range<const as::MacroParameter> ps)
+                          common::VspanRange<const as::MacroParameter> ps)
 {
     const char *b = body.text;
     size_t n = body.length;
@@ -476,7 +476,7 @@ static size_t template_expand(as::Context *a, char *o, const char *b,
 }
 
 static size_t template_expand_bound(as::Text body,
-                                    common::vspan_range<const as::Text> args)
+                                    common::VspanRange<const as::Text> args)
 {
     size_t m = 0;
     for (auto &arg : args)
@@ -490,7 +490,7 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
     as::Text name;
     /* names from file text (not a->statement_buffer) stay valid; others are copied */
     int keep =
-        a->frames[a->frame_count - 1].kind == as::AS_FRAME_FILE &&
+        a->frames[a->frame_count - 1].kind == as::AsFrameFile &&
         !(reinterpret_cast<const uint8_t *>(p) >= a->statement_buffer.base &&
           reinterpret_cast<const uint8_t *>(p) <
               a->statement_buffer.base + a->statement_buffer.cap);
@@ -560,7 +560,7 @@ VPRIV int directive_macro(as::Context *a, const char *p, const char *e)
     memcpy(m->params, ps.data(), sizeof(as::MacroParameter) * np);
     m->parameter_count = np;
     /* file text outlives the macro (as_snippet_assemble's contract); expansions do not */
-    m->body = a->frames[a->frame_count - 1].kind == as::AS_FRAME_FILE
+    m->body = a->frames[a->frame_count - 1].kind == as::AsFrameFile
                   ? body
                   : as::text_duplicate(a, body.text, body.length);
     m->invocation_count = 0;
@@ -719,7 +719,7 @@ VPRIV int macro_invoke(as::Context *a, as::Macro *m, const char *p,
                      (size_t)((uint8_t *)o - a->expansion_text.base) + n);
     a->macro_instance_count++;
     m->invocation_count++;
-    return as::frame_push(a, o, n, as::AS_FRAME_MACRO, mark);
+    return as::frame_push(a, o, n, as::AsFrameMacro, mark);
 }
 
 VPRIV int directive_rept(as::Context *a, const char *p, const char *e)
@@ -748,7 +748,7 @@ VPRIV int directive_rept(as::Context *a, const char *p, const char *e)
         n += as::template_expand(a, o + n, body.text, t, nullptr, 0);
     vregion_truncate(&a->expansion_text,
                      (size_t)((uint8_t *)o - a->expansion_text.base) + n);
-    if (as::frame_push(a, o, n, as::AS_FRAME_LOOP, mark))
+    if (as::frame_push(a, o, n, as::AsFrameLoop, mark))
         return -1;
     a->frames[a->frame_count - 1].caller_line = at;
     return 0;
@@ -814,7 +814,7 @@ VPRIV int directive_irp(as::Context *a, const char *p, const char *e, int chars)
         n += as::template_expand(a, o + n, body.text, t, &val, 0);
     vregion_truncate(&a->expansion_text,
                      (size_t)((uint8_t *)o - a->expansion_text.base) + n);
-    if (as::frame_push(a, o, n, as::AS_FRAME_LOOP, mark))
+    if (as::frame_push(a, o, n, as::AsFrameLoop, mark))
         return -1;
     a->frames[a->frame_count - 1].caller_line = at;
     return 0;
@@ -823,7 +823,7 @@ VPRIV int directive_irp(as::Context *a, const char *p, const char *e, int chars)
 VPRIV int directive_exitm(as::Context *a)
 {
     for (int i = a->frame_count - 1; i >= 0; i--) {
-        if (a->frames[i].kind == as::AS_FRAME_MACRO) {
+        if (a->frames[i].kind == as::AsFrameMacro) {
             a->condition_count = static_cast<int>(a->frames[i].condition_count);
             while (a->frame_count > i)
                 as::frame_pop(a);

@@ -19,14 +19,14 @@ analysis_result semantic_analysis::expression_statement(ExpressionStatement n,
                                                         uint32_t &built)
 {
     if (n.size() == 1) {
-        built = statement_node(semantic_node::Kind::null_statement,
-                               n.first_token());
-        return analysis_result::well_formed;
+        built =
+            statement_node(SemanticNode::Kind::null_statement, n.first_token());
+        return analysis_result::WellFormed;
     }
     if (n.size() != 2)
         return not_supported_because(
             n, "stmt.expr", "an expression statement of unexpected shape");
-    expression_meaning m;
+    ExpressionMeaning m;
     analysis_result r = expression(n[0], m);
     /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function, then
        that result can be used only as the operand for the function call
@@ -35,20 +35,20 @@ analysis_result semantic_analysis::expression_statement(ExpressionStatement n,
     while (operand.is(syntax_kind::primary_expression) && operand.size() == 3 &&
            operand[0].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         operand = operand[1];
-    if (r == analysis_result::well_formed &&
+    if (r == analysis_result::WellFormed &&
         operand.is(syntax_kind::pm_expression) &&
-        type_table[m.type.unqualified()].kind == type::Kind::function)
+        type_table[m.type.unqualified()].kind == type::Kind::Function)
         return ill_formed(n,
                           "a bound member function can be used only as the "
                           "operand of a call",
                           "expr.mptr.oper");
-    if (r == analysis_result::well_formed && in_constexpr_function() &&
+    if (r == analysis_result::WellFormed && in_constexpr_function() &&
         destroyed_temporary(m))
         return not_supported_because(
             n, "class.temporary",
             "a discarded temporary that needs destruction in a constexpr "
             "function");
-    built = statement_node(semantic_node::Kind::expression_statement,
+    built = statement_node(SemanticNode::Kind::expression_statement,
                            n.first_token(), m.node);
     /* as written: its value is discarded (the lowering materializes a
        class prvalue), unlike a statement that initializes a subobject */

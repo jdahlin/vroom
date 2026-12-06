@@ -30,17 +30,17 @@ namespace cplusplus
 {
 
 template <class Declaration, class Expression>
-node_index parser::declaration_or_expression(reading r, Declaration declaration,
+node_index Parser::declaration_or_expression(Reading r, Declaration declaration,
                                              Expression expression)
 {
-    if (r == reading::declaration)
+    if (r == Reading::Declaration)
         return declaration();
-    if (r == reading::expression)
+    if (r == Reading::expression)
         return expression();
-    failure_state as_declaration, as_expression;
+    FailureState as_declaration, as_expression;
     bool declaration_parses = false;
-    if (r == reading::either) {
-        tentative_parse attempt(*this);
+    if (r == Reading::Either) {
+        TentativeParse attempt(*this);
         node_index n = declaration();
         if (!failed()) {
             attempt.commit();
@@ -48,14 +48,14 @@ node_index parser::declaration_or_expression(reading r, Declaration declaration,
         }
         as_declaration = failure;
     } else {
-        tentative_parse attempt(*this);
-        flag_set as_types(unknown_names_are_types, true);
+        TentativeParse attempt(*this);
+        FlagSet as_types(unknown_names_are_types, true);
         declaration();
         declaration_parses = !failed();
         as_declaration = failure;
     }
     {
-        tentative_parse attempt(*this);
+        TentativeParse attempt(*this);
         node_index n = expression();
         if (!failed() && !declaration_parses) {
             attempt.commit();
@@ -63,7 +63,7 @@ node_index parser::declaration_or_expression(reading r, Declaration declaration,
         }
         as_expression = failure;
     }
-    if (r == reading::unknown)
+    if (r == Reading::Unknown)
         unknown_name = true;
     if (declaration_parses || as_declaration.beyond_step ||
         as_expression.beyond_step)

@@ -37,7 +37,7 @@ analysis_result semantic_analysis::compound_statement(CompoundStatement n,
    expressions just after it */
 analysis_result semantic_analysis::block_items(SyntaxRef n, uint32_t &built)
 {
-    owned_array<SyntaxElement> items;
+    OwnedArray<SyntaxElement> items;
     for (auto c : n.elements()) {
         if (c.is(preprocessing_op_or_punc::LEFT_BRACE,
                  preprocessing_op_or_punc::RIGHT_BRACE))
@@ -49,12 +49,12 @@ analysis_result semantic_analysis::block_items(SyntaxRef n, uint32_t &built)
         }
         items.append(c);
     }
-    analysis_result result = analysis_result::well_formed;
+    analysis_result result = analysis_result::WellFormed;
     scoped_value<entity_index> defaults_scope(block_defaults_scope,
                                               current_scope);
     scoped_value place(claim_place);
     scoped_value place_scope(claim_scope);
-    owned_array<uint32_t> statements;
+    OwnedArray<uint32_t> statements;
     for (size_t i = 0; i < items.size(); i++) {
         SyntaxElement s = items[i];
         claim_place = s.token();

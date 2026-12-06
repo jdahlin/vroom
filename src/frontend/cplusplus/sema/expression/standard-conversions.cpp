@@ -17,11 +17,11 @@
 namespace cplusplus
 {
 
-fundamental_type semantic_analysis::fundamental_of(qualified_type t) const
+FundamentalType semantic_analysis::fundamental_of(qualified_type t) const
 {
     const struct type record = type_table[t.unqualified()];
-    if (record.kind != type::Kind::fundamental)
-        return fundamental_type::none;
+    if (record.kind != type::Kind::Fundamental)
+        return FundamentalType::none;
     return record.fundamental;
 }
 
@@ -34,8 +34,8 @@ bool semantic_analysis::is_floating(qualified_type t) const
 {
     /* [ext:gnu_float128] a floating-point type too (its values are not
        folded: fold_binary, expression) */
-    fundamental_type f = fundamental_of(t);
-    return fundamental_type_is_floating(f) || f == fundamental_type::float128;
+    FundamentalType f = fundamental_of(t);
+    return fundamental_type_is_floating(f) || f == FundamentalType::float128;
 }
 
 bool semantic_analysis::is_arithmetic(qualified_type t) const
@@ -47,7 +47,7 @@ bool semantic_analysis::is_arithmetic(qualified_type t) const
 
 bool semantic_analysis::is_pointer(qualified_type t) const
 {
-    return type_table[t.unqualified()].kind == type::Kind::pointer;
+    return type_table[t.unqualified()].kind == type::Kind::Pointer;
 }
 
 bool semantic_analysis::is_object_pointer(qualified_type t) const
@@ -56,9 +56,9 @@ bool semantic_analysis::is_object_pointer(qualified_type t) const
         return false;
     qualified_type pointee = type_table[t.unqualified()].operand;
     const struct type record = type_table[pointee.unqualified()];
-    return record.kind != type::Kind::function &&
-           !(record.kind == type::Kind::fundamental &&
-             record.fundamental == fundamental_type::void_);
+    return record.kind != type::Kind::Function &&
+           !(record.kind == type::Kind::Fundamental &&
+             record.fundamental == FundamentalType::void_);
 }
 
 /*
@@ -68,10 +68,10 @@ bool semantic_analysis::is_object_pointer(qualified_type t) const
  * applied to convert the expression to a prvalue."
  */
 analysis_result semantic_analysis::operand_value(SyntaxRef at,
-                                                 expression_meaning &m)
+                                                 ExpressionMeaning &m)
 {
     if (m.node &&
-        semantics[m.node].kind == semantic_node::Kind::bound_member_function)
+        semantics[m.node].kind == SemanticNode::Kind::bound_member_function)
         /* [expr.ref]/6.3.2: "The expression can be used only as the
            left-hand operand of a member function call." */
         return ill_formed(at,
@@ -80,8 +80,8 @@ analysis_result semantic_analysis::operand_value(SyntaxRef at,
                           "operand of a member function call",
                           "expr.ref");
     if (m.node &&
-        semantics[m.node].kind == semantic_node::Kind::member_pointer_access &&
-        type_table[m.type.unqualified()].kind == type::Kind::function)
+        semantics[m.node].kind == SemanticNode::Kind::member_pointer_access &&
+        type_table[m.type.unqualified()].kind == type::Kind::Function)
         /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function,
            then that result can be used only as the operand for the
            function call operator ()." */
@@ -92,24 +92,24 @@ analysis_result semantic_analysis::operand_value(SyntaxRef at,
                           "expr.mptr.oper");
     /* [ext:gnu_vector_size] an operand's value: no xvalue any more */
     m.xvalue_lane = false;
-    if (m.category == value_category::prvalue)
-        return analysis_result::well_formed;
+    if (m.category == ValueCategory::Prvalue)
+        return analysis_result::WellFormed;
     const struct type record = type_table[m.type.unqualified()];
-    constness address = constness::unknown;
-    if (m.evaluation == constness::not_constant)
-        address = constness::not_constant;
-    conversion_kind kind = conversion_kind::lvalue_to_rvalue;
+    constness address = constness::Unknown;
+    if (m.evaluation == constness::NotConstant)
+        address = constness::NotConstant;
+    ConversionKind kind = ConversionKind::LvalueToRvalue;
     if (record.kind == type::Kind::array) {
-        kind = conversion_kind::array_to_pointer;
+        kind = ConversionKind::ArrayToPointer;
         /* [conv.array]/1: "An lvalue or rvalue of type "array of N T" or
            "array of unknown bound of T" can be converted to a prvalue of
            type "pointer to T"." */
         m.type = qualified_type::make(type_table.pointer_to(record.operand),
                                       cv_none);
         m.evaluation = address;
-    } else if (record.kind == type::Kind::function) {
+    } else if (record.kind == type::Kind::Function) {
         VTRY(named, immediate_function_named(at, m.node));
-        kind = conversion_kind::function_to_pointer;
+        kind = ConversionKind::FunctionToPointer;
         /* [conv.func]/1: "An lvalue of function type T can be converted to
            a prvalue of type "pointer to T"." */
         m.type = qualified_type::make(type_table.pointer_to(m.type), cv_none);
@@ -118,12 +118,12 @@ analysis_result semantic_analysis::operand_value(SyntaxRef at,
         /* [conv.lval]/1: "A glvalue of a non-function, non-array type T can
            be converted to a prvalue. ... If T is a non-class type, the type
            of the prvalue is the cv-unqualified version of T." */
-        for (pending_use &u : pending_uses)
+        for (PendingUse &u : pending_uses)
             if (u.node == m.node)
                 u.read = true;
-        constness read = constness::unknown;
-        if (m.evaluation == constness::not_constant)
-            read = constness::not_constant;
+        constness read = constness::Unknown;
+        if (m.evaluation == constness::NotConstant)
+            read = constness::NotConstant;
         else if (m.entity &&
                  entity_table[m.entity].kind == entity::Kind::variable) {
             /* [expr.const]/5.8: "an lvalue-to-rvalue conversion unless it
@@ -134,18 +134,18 @@ analysis_result semantic_analysis::operand_value(SyntaxRef at,
             if (e.usable == constness::constant)
                 m.value = e.value;
             if (m.type.cv().has(cv_volatile))
-                read = constness::not_constant;
+                read = constness::NotConstant;
         }
         m.type = qualified_type::make(m.type.unqualified(), cv_none);
         m.evaluation = read;
         /* [ext:clang_atomic] an atomic object's value is of its value
            type (lowered as C's atomic load; a constant's is folded, as
            clang folds a constexpr atomic's) */
-        if (record.kind == type::Kind::atomic)
+        if (record.kind == type::Kind::Atomic)
             m.type =
                 qualified_type::make(record.operand.unqualified(), cv_none);
     }
-    m.category = value_category::prvalue;
+    m.category = ValueCategory::Prvalue;
     converted(m, kind);
     m.entity = 0;
     /* the pointer a string literal converts to keeps the literal: C++03's
@@ -153,7 +153,7 @@ analysis_result semantic_analysis::operand_value(SyntaxRef at,
     if (record.kind != type::Kind::array)
         m.string_literal = 0;
     m.zero_literal = false;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 namespace
@@ -161,82 +161,82 @@ namespace
 
 /* [conv.rank]/1: the ranks of the integer types after promotion, and of
    those below int */
-unsigned integer_rank(fundamental_type t)
+unsigned integer_rank(FundamentalType t)
 {
     switch (t) {
-    case fundamental_type::bool_:
+    case FundamentalType::bool_:
         return 0;
-    case fundamental_type::char_:
-    case fundamental_type::signed_char:
-    case fundamental_type::unsigned_char:
-    case fundamental_type::char8_t_:
+    case FundamentalType::char_:
+    case FundamentalType::signed_char:
+    case FundamentalType::unsigned_char:
+    case FundamentalType::char8_t_:
         return 1;
-    case fundamental_type::short_int:
-    case fundamental_type::unsigned_short_int:
+    case FundamentalType::short_int:
+    case FundamentalType::unsigned_short_int:
         return 2;
-    case fundamental_type::int_:
-    case fundamental_type::unsigned_int:
+    case FundamentalType::int_:
+    case FundamentalType::unsigned_int:
         return 3;
-    case fundamental_type::long_int:
-    case fundamental_type::unsigned_long_int:
+    case FundamentalType::long_int:
+    case FundamentalType::unsigned_long_int:
         return 4;
-    case fundamental_type::long_long_int:
-    case fundamental_type::unsigned_long_long_int:
+    case FundamentalType::long_long_int:
+    case FundamentalType::unsigned_long_long_int:
         return 5;
     /* [conv.rank]/1.3: "The rank of long long int shall be greater than
        the rank of long int"; /1.7 an extended type's rank relative to
        another of the same width is implementation-defined, and wider is
        greater (/1.1 [impl.clang]) */
-    case fundamental_type::int128:
-    case fundamental_type::unsigned_int128:
+    case FundamentalType::int128:
+    case FundamentalType::unsigned_int128:
         return 6;
     default:
         return 3;
     }
 }
 
-fundamental_type unsigned_of(fundamental_type t)
+FundamentalType unsigned_of(FundamentalType t)
 {
     switch (t) {
-    case fundamental_type::int_:
-        return fundamental_type::unsigned_int;
-    case fundamental_type::long_int:
-        return fundamental_type::unsigned_long_int;
-    case fundamental_type::long_long_int:
-        return fundamental_type::unsigned_long_long_int;
-    case fundamental_type::int128:
-        return fundamental_type::unsigned_int128;
+    case FundamentalType::int_:
+        return FundamentalType::unsigned_int;
+    case FundamentalType::long_int:
+        return FundamentalType::unsigned_long_int;
+    case FundamentalType::long_long_int:
+        return FundamentalType::unsigned_long_long_int;
+    case FundamentalType::int128:
+        return FundamentalType::unsigned_int128;
     default:
         return t;
     }
 }
 
 /* [conv.prom]: the type an integral type promotes to */
-fundamental_type promoted_type(const implementation_defined_behavior &b,
-                               fundamental_type t)
+FundamentalType promoted_type(const ImplementationDefinedBehavior &b,
+                              FundamentalType t)
 {
     switch (t) {
-    case fundamental_type::bool_:
+    case FundamentalType::bool_:
         /* [conv.prom]/6: "A prvalue of type bool can be converted to a
            prvalue of type int" */
-        return fundamental_type::int_;
-    case fundamental_type::char16_t_:
-    case fundamental_type::char32_t_:
-    case fundamental_type::wchar_t_: {
+        return FundamentalType::int_;
+    case FundamentalType::char16_t_:
+    case FundamentalType::char32_t_:
+    case FundamentalType::wchar_t_: {
         /* [conv.prom]/2: "the first of the following types that can
            represent all the values of its underlying type: int, unsigned
            int, long, unsigned long, long long, or unsigned long long" */
-        static const auto order = std::to_array<const fundamental_type>({
-            fundamental_type::int_,
-            fundamental_type::unsigned_int,
-            fundamental_type::long_int,
-            fundamental_type::unsigned_long_int,
-            fundamental_type::long_long_int,
-            fundamental_type::unsigned_long_long_int,
+        static const auto order = std::to_array<const FundamentalType>({
+            FundamentalType::int_,
+            FundamentalType::unsigned_int,
+            FundamentalType::long_int,
+            FundamentalType::unsigned_long_int,
+            FundamentalType::long_long_int,
+            FundamentalType::unsigned_long_long_int,
         });
         unsigned width = fundamental_type_width(b, t);
         bool is_signed = fundamental_type_is_signed(b, t);
-        for (fundamental_type candidate : order) {
+        for (FundamentalType candidate : order) {
             unsigned w = fundamental_type_width(b, candidate);
             bool s = fundamental_type_is_signed(b, candidate);
             if ((s && is_signed && w >= width) ||
@@ -251,60 +251,60 @@ fundamental_type promoted_type(const implementation_defined_behavior &b,
            char16_t, char32_t, or wchar_t whose integer conversion rank is
            less than the rank of int can be converted to a prvalue of type
            int if int can represent all the values of the source type" */
-        if (integer_rank(t) < integer_rank(fundamental_type::int_))
-            return fundamental_type::int_;
+        if (integer_rank(t) < integer_rank(FundamentalType::int_))
+            return FundamentalType::int_;
         return t;
     }
 }
 
 } // namespace
 
-fundamental_type semantic_analysis::promotion_of(fundamental_type t) const
+FundamentalType semantic_analysis::promotion_of(FundamentalType t) const
 {
     return promoted_type(tokens.files.behavior, t);
 }
 
-void semantic_analysis::promote(expression_meaning &m)
+void semantic_analysis::promote(ExpressionMeaning &m)
 {
-    fundamental_type t = fundamental_of(m.type);
+    FundamentalType t = fundamental_of(m.type);
     if (!fundamental_type_is_integral(t))
         return;
-    fundamental_type to = integral_promotion(m);
+    FundamentalType to = integral_promotion(m);
     if (to != t)
         convert_arithmetic(m, to);
 }
 
-fundamental_type
-semantic_analysis::integral_promotion(const expression_meaning &m) const
+FundamentalType
+semantic_analysis::integral_promotion(const ExpressionMeaning &m) const
 {
-    fundamental_type t = fundamental_of(m.type);
+    FundamentalType t = fundamental_of(m.type);
     if (!fundamental_type_is_integral(t))
         return t;
-    fundamental_type to = promoted_type(tokens.files.behavior, t);
-    if (m.bit_field_width && t != fundamental_type::bool_) {
+    FundamentalType to = promoted_type(tokens.files.behavior, t);
+    if (m.bit_field_width && t != FundamentalType::bool_) {
         /* [conv.prom]/5: "A prvalue for an integral bit-field can be
            converted to a prvalue of type int if int can represent all the
            values of the bit-field; otherwise, it can be converted to
            unsigned int if unsigned int can represent all the values of the
            bit-field.  If the bit-field is larger yet, no integral promotion
            applies to it." */
-        const implementation_defined_behavior &b = tokens.files.behavior;
+        const ImplementationDefinedBehavior &b = tokens.files.behavior;
         unsigned width = m.bit_field_width;
-        unsigned int_width = fundamental_type_width(b, fundamental_type::int_);
+        unsigned int_width = fundamental_type_width(b, FundamentalType::int_);
         bool is_signed = fundamental_type_is_signed(b, t);
         if (width < int_width || (is_signed && width == int_width))
-            to = fundamental_type::int_;
+            to = FundamentalType::int_;
         else if (!is_signed && width <= int_width)
-            to = fundamental_type::unsigned_int;
+            to = FundamentalType::unsigned_int;
         else
             to = t;
     }
     return to;
 }
 
-optional<sema::Enum> semantic_analysis::as_enumeration(entity_index e) const
+Optional<sema::Enum> semantic_analysis::as_enumeration(entity_index e) const
 {
-    if (entity_table[e].kind != entity::Kind::enumeration)
+    if (entity_table[e].kind != entity::Kind::Enumeration)
         return none_value;
     /* const_cast: an Enum is a handle that reads the analysis; only its
        declare, define and abandon write, called from analysis code that is
@@ -312,15 +312,15 @@ optional<sema::Enum> semantic_analysis::as_enumeration(entity_index e) const
     return sema::Enum(const_cast<semantic_analysis &>(*this), EnumIndex(e));
 }
 
-optional<sema::Enum> semantic_analysis::as_enumeration(qualified_type t) const
+Optional<sema::Enum> semantic_analysis::as_enumeration(qualified_type t) const
 {
     const struct type &record = type_table[t.unqualified()];
-    if (record.kind != type::Kind::enumeration)
+    if (record.kind != type::Kind::Enumeration)
         return none_value;
     return as_enumeration(record.entity);
 }
 
-optional<sema::Enum> semantic_analysis::enumeration_of(qualified_type t) const
+Optional<sema::Enum> semantic_analysis::enumeration_of(qualified_type t) const
 {
     auto found = as_enumeration(t);
     if (found && !found->complete())
@@ -342,7 +342,7 @@ bool semantic_analysis::unscoped_enumeration(qualified_type t) const
 
 /* the value is unchanged: an enumeration's value is kept as its
    underlying type's is */
-bool semantic_analysis::enumeration_as_underlying(expression_meaning &m)
+bool semantic_analysis::enumeration_as_underlying(ExpressionMeaning &m)
 {
     auto enumeration = enumeration_of(m.type);
     if (!enumeration)
@@ -350,7 +350,7 @@ bool semantic_analysis::enumeration_as_underlying(expression_meaning &m)
     m.type = qualified_type::make(
         type_table.fundamental(enumeration->underlying()), cv_none);
     m.zero_literal = false;
-    converted(m, conversion_kind::integral);
+    converted(m, ConversionKind::Integral);
     return true;
 }
 
@@ -367,7 +367,7 @@ bool semantic_analysis::enumeration_as_underlying(expression_meaning &m)
  * unscoped enumeration type whose underlying type is fixed can also be
  * converted to a prvalue of the promoted underlying type."
  */
-bool semantic_analysis::promote_enumeration(expression_meaning &m)
+bool semantic_analysis::promote_enumeration(ExpressionMeaning &m)
 {
     auto enumeration = enumeration_of(m.type);
     if (!enumeration)
@@ -384,11 +384,11 @@ bool semantic_analysis::promote_enumeration(expression_meaning &m)
     return true;
 }
 
-void semantic_analysis::enumeration_operands(expression_meaning &a,
-                                             expression_meaning &b,
+void semantic_analysis::enumeration_operands(ExpressionMeaning &a,
+                                             ExpressionMeaning &b,
                                              bool comparison)
 {
-    optional<sema::Enum> x = enumeration_of(a.type), y = enumeration_of(b.type);
+    Optional<sema::Enum> x = enumeration_of(a.type), y = enumeration_of(b.type);
     if (comparison && x && x == y && scoped_enumeration(a.type)) {
         enumeration_as_underlying(a);
         enumeration_as_underlying(b);
@@ -398,10 +398,10 @@ void semantic_analysis::enumeration_operands(expression_meaning &a,
     promote_enumeration(b);
 }
 
-void semantic_analysis::convert_arithmetic(expression_meaning &m,
-                                           fundamental_type to)
+void semantic_analysis::convert_arithmetic(ExpressionMeaning &m,
+                                           FundamentalType to)
 {
-    fundamental_type from = fundamental_of(m.type);
+    FundamentalType from = fundamental_of(m.type);
     arithmetic_value(m, to);
     /* a converted value is no bit-field's, of the same type too (a cast
        to the bit-field's type) */
@@ -409,35 +409,34 @@ void semantic_analysis::convert_arithmetic(expression_meaning &m,
     if (from == to)
         return;
     /* ([ext:gnu_float128] a floating-point type here) */
-    auto floating = [](fundamental_type f) {
+    auto floating = [](FundamentalType f) {
         return fundamental_type_is_floating(f) ||
-               f == fundamental_type::float128;
+               f == FundamentalType::float128;
     };
-    conversion_kind kind = conversion_kind::integral;
-    if (to == fundamental_type::bool_)
-        kind = conversion_kind::boolean;
+    ConversionKind kind = ConversionKind::Integral;
+    if (to == FundamentalType::bool_)
+        kind = ConversionKind::Boolean;
     else if (floating(from) && floating(to))
-        kind = conversion_kind::floating;
+        kind = ConversionKind::Floating;
     else if (floating(from) || floating(to))
-        kind = conversion_kind::floating_integral;
+        kind = ConversionKind::FloatingIntegral;
     converted(m, kind);
 }
 
-void semantic_analysis::arithmetic_value(expression_meaning &m,
-                                         fundamental_type to)
+void semantic_analysis::arithmetic_value(ExpressionMeaning &m,
+                                         FundamentalType to)
 {
-    const implementation_defined_behavior &b = tokens.files.behavior;
-    fundamental_type from = fundamental_of(m.type);
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
+    FundamentalType from = fundamental_of(m.type);
     m.type = qualified_type::make(type_table.fundamental(to), cv_none);
     m.zero_literal = false;
-    if (fundamental_type_is_floating(to) || to == fundamental_type::float128)
+    if (fundamental_type_is_floating(to) || to == FundamentalType::float128)
         m.beyond_integral_constant = true;
     if (m.evaluation != constness::constant || from == to)
         return;
     /* [ext:gnu_float128] its values are not kept */
-    if (from == fundamental_type::float128 ||
-        to == fundamental_type::float128) {
-        m.evaluation = constness::unknown;
+    if (from == FundamentalType::float128 || to == FundamentalType::float128) {
+        m.evaluation = constness::Unknown;
         return;
     }
     if ((fundamental_type_is_floating(from) &&
@@ -445,7 +444,7 @@ void semantic_analysis::arithmetic_value(expression_meaning &m,
         /* not evaluated here: a conversion whose rounding a
            pragma may change (to an integer it truncates whatever the mode;
            from an integer: below) */
-        m.evaluation = constness::unknown;
+        m.evaluation = constness::Unknown;
         return;
     }
     if (fundamental_type_is_integral(from)) {
@@ -454,7 +453,7 @@ void semantic_analysis::arithmetic_value(expression_meaning &m,
             /* [conv.integral]/3 */
             if (!integer_kept_exactly(b, to,
                                       static_cast<unsigned __int128>(v))) {
-                m.evaluation = constness::unknown;
+                m.evaluation = constness::Unknown;
                 return;
             }
             m.value = integer_wrap(b, to, static_cast<unsigned __int128>(v));
@@ -470,28 +469,28 @@ void semantic_analysis::arithmetic_value(expression_meaning &m,
             d = static_cast<double>(static_cast<int64_t>(v));
         else
             d = static_cast<double>(static_cast<uint64_t>(v));
-        if (to == fundamental_type::float_) {
+        if (to == FundamentalType::float_) {
             float f;
             if (fundamental_type_is_signed(b, from))
                 f = static_cast<float>(static_cast<int64_t>(v));
             else
                 f = static_cast<float>(static_cast<uint64_t>(v));
             d = f;
-        } else if (to == fundamental_type::float16) {
+        } else if (to == FundamentalType::float16) {
             d = half_rounded(d);
         }
         /* an inexact value depends on the rounding mode; a long double is
            evaluated only when a double holds it */
-        if ((floating_pragma_here() || to == fundamental_type::long_double) &&
+        if ((floating_pragma_here() || to == FundamentalType::long_double) &&
             (!isfinite(d) || static_cast<__int128>(d) != v)) {
-            m.evaluation = constness::unknown;
+            m.evaluation = constness::Unknown;
             return;
         }
         m.value = floating_kept(d);
         return;
     }
     double d = floating_value(m.value);
-    if (to == fundamental_type::bool_) {
+    if (to == FundamentalType::bool_) {
         /* [conv.bool]/1 */
         m.value = integer_wrap(b, to, d != 0);
         return;
@@ -503,20 +502,20 @@ void semantic_analysis::arithmetic_value(expression_meaning &m,
         double t = trunc(d);
         if (!(t > -18446744073709551616.0 && t < 18446744073709551616.0) ||
             !integer_holds(b, to, static_cast<__int128>(t))) {
-            m.evaluation = constness::not_constant;
+            m.evaluation = constness::NotConstant;
             return;
         }
         if (!integer_kept_exactly(
                 b, to,
                 static_cast<unsigned __int128>(static_cast<__int128>(t)))) {
-            m.evaluation = constness::unknown;
+            m.evaluation = constness::Unknown;
             return;
         }
         m.value = integer_wrap(
             b, to, static_cast<unsigned __int128>(static_cast<__int128>(t)));
         return;
     }
-    if (to == fundamental_type::float_) {
+    if (to == FundamentalType::float_) {
         /* [conv.double]/1: "If the source value can be exactly represented
            in the destination type, the result of the conversion is that
            exact representation.  If the source value is between two
@@ -526,7 +525,7 @@ void semantic_analysis::arithmetic_value(expression_meaning &m,
            range is the infinity, as clang folds it: no diagnostic) [impl.clang] */
         auto f = static_cast<float>(d);
         m.value = floating_kept(f);
-    } else if (to == fundamental_type::float16) {
+    } else if (to == FundamentalType::float16) {
         m.value = floating_kept(half_rounded(d));
     }
 }
@@ -537,21 +536,21 @@ namespace
 /* a floating-point type analysis evaluates in a double: its significand's
    bits (the leading one counted), and the frexp exponents of its largest
    finite and smallest normal values; false for another type */
-bool floating_format(fundamental_type t, int &precision, int &max_exponent,
+bool floating_format(FundamentalType t, int &precision, int &max_exponent,
                      int &min_exponent)
 {
     switch (t) {
-    case fundamental_type::float16:
+    case FundamentalType::float16:
         precision = 11;
         max_exponent = 16;
         min_exponent = -13;
         return true;
-    case fundamental_type::float_:
+    case FundamentalType::float_:
         precision = 24;
         max_exponent = 128;
         min_exponent = -125;
         return true;
-    case fundamental_type::double_:
+    case FundamentalType::double_:
         precision = 53;
         max_exponent = 1024;
         min_exponent = -1021;
@@ -589,15 +588,15 @@ bool floating_holds(double d, int precision, int max_exponent, int min_exponent)
  * a floating value to an integer type).  An infinity or a NaN is a value
  * of every floating-point type.
  */
-bool semantic_analysis::constant_representable(const expression_meaning &m,
-                                               fundamental_type to,
+bool semantic_analysis::constant_representable(const ExpressionMeaning &m,
+                                               FundamentalType to,
                                                bool &exact) const
 {
-    const implementation_defined_behavior &b = tokens.files.behavior;
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
     exact = false;
     if (m.evaluation != constness::constant)
         return false;
-    fundamental_type from = fundamental_of(m.type);
+    FundamentalType from = fundamental_of(m.type);
     if (fundamental_type_is_integral(from) &&
         fundamental_type_is_integral(to)) {
         exact = integer_holds(b, to, integer_value(b, from, m.value));
@@ -639,34 +638,33 @@ bool semantic_analysis::constant_representable(const expression_meaning &m,
  * in a similar way.  The purpose is to yield a common type, which is also
  * the type of the result."
  */
-fundamental_type
-semantic_analysis::usual_arithmetic_conversions(expression_meaning &a,
-                                                expression_meaning &b)
+FundamentalType
+semantic_analysis::usual_arithmetic_conversions(ExpressionMeaning &a,
+                                                ExpressionMeaning &b)
 {
-    const implementation_defined_behavior &behavior = tokens.files.behavior;
-    fundamental_type x = fundamental_of(a.type), y = fundamental_of(b.type);
-    fundamental_type common = fundamental_type::none;
+    const ImplementationDefinedBehavior &behavior = tokens.files.behavior;
+    FundamentalType x = fundamental_of(a.type), y = fundamental_of(b.type);
+    FundamentalType common = FundamentalType::none;
     /* "If either operand is of type long double, the other shall be
        converted to long double.  Otherwise, if either operand is double,
        the other shall be converted to double.  Otherwise, if either
        operand is float, the other shall be converted to float." */
     /* [ext:gnu_float128] above double (x87's long double and __float128
        together are refused by binary128_conversion, as by clang) */
-    if ((x == fundamental_type::float128 || y == fundamental_type::float128) &&
-        x != fundamental_type::long_double &&
-        y != fundamental_type::long_double)
-        common = fundamental_type::float128;
-    else if (x == fundamental_type::long_double ||
-             y == fundamental_type::long_double)
-        common = fundamental_type::long_double;
-    else if (x == fundamental_type::double_ || y == fundamental_type::double_)
-        common = fundamental_type::double_;
-    else if (x == fundamental_type::float_ || y == fundamental_type::float_)
-        common = fundamental_type::float_;
+    if ((x == FundamentalType::float128 || y == FundamentalType::float128) &&
+        x != FundamentalType::long_double && y != FundamentalType::long_double)
+        common = FundamentalType::float128;
+    else if (x == FundamentalType::long_double ||
+             y == FundamentalType::long_double)
+        common = FundamentalType::long_double;
+    else if (x == FundamentalType::double_ || y == FundamentalType::double_)
+        common = FundamentalType::double_;
+    else if (x == FundamentalType::float_ || y == FundamentalType::float_)
+        common = FundamentalType::float_;
     /* [ext:clang_float16] below float: an integer converts to it */
-    else if (x == fundamental_type::float16 || y == fundamental_type::float16)
-        common = fundamental_type::float16;
-    if (common == fundamental_type::none) {
+    else if (x == FundamentalType::float16 || y == FundamentalType::float16)
+        common = FundamentalType::float16;
+    if (common == FundamentalType::none) {
         /* "Otherwise, the integral promotions shall be performed on both
            operands." */
         promote(a);
@@ -685,7 +683,7 @@ semantic_analysis::usual_arithmetic_conversions(expression_meaning &a,
             if (integer_rank(y) > integer_rank(x))
                 common = y;
         } else {
-            fundamental_type u = x, s = y;
+            FundamentalType u = x, s = y;
             if (xs) {
                 u = y;
                 s = x;
@@ -737,10 +735,10 @@ bool semantic_analysis::similar(qualified_type a, qualified_type b) const
 bool semantic_analysis::same_pointer_level(const struct type &x,
                                            const struct type &y) const
 {
-    if (x.kind == type::Kind::pointer && y.kind == type::Kind::pointer)
+    if (x.kind == type::Kind::Pointer && y.kind == type::Kind::Pointer)
         return true;
-    return x.kind == type::Kind::pointer_to_member &&
-           y.kind == type::Kind::pointer_to_member && x.entity == y.entity;
+    return x.kind == type::Kind::PointerToMember &&
+           y.kind == type::Kind::PointerToMember && x.entity == y.entity;
 }
 
 /*
@@ -751,16 +749,16 @@ bool semantic_analysis::same_pointer_level(const struct type &x,
  * cv1_j or P1_j, then const is added to every cv3_k for 0 < k < j".  An
  * array's cv-qualifiers are its elements' ([basic.type.qualifier]/3).
  */
-bool semantic_analysis::destroyed_temporary(const expression_meaning &m) const
+bool semantic_analysis::destroyed_temporary(const ExpressionMeaning &m) const
 {
     const struct type t = type_table[m.type.unqualified()];
     /* (a call's result is destroyed by lowering: its temporary is the
        call's own) */
-    if (m.node && semantics[m.node].kind == semantic_node::Kind::call)
+    if (m.node && semantics[m.node].kind == SemanticNode::Kind::call)
         return false;
-    return m.category == value_category::prvalue &&
-           t.kind == type::Kind::class_type &&
-           entity_table[t.entity].kind == entity::Kind::class_type &&
+    return m.category == ValueCategory::Prvalue &&
+           t.kind == type::Kind::ClassType &&
+           entity_table[t.entity].kind == entity::Kind::ClassType &&
            entity_table[t.entity].details().destructor;
 }
 
@@ -769,15 +767,15 @@ bool semantic_analysis::differ_in_exceptions(qualified_type a,
 {
     const struct type x = type_table[a.unqualified()];
     const struct type y = type_table[b.unqualified()];
-    if (x.kind != type::Kind::function || y.kind != type::Kind::function ||
+    if (x.kind != type::Kind::Function || y.kind != type::Kind::Function ||
         x.non_throwing == y.non_throwing || !(x.operand == y.operand) ||
         x.function_cv != y.function_cv || x.function_ref != y.function_ref ||
         x.variadic != y.variadic || x.parameter_count != y.parameter_count ||
         a.cv() != b.cv())
         return false;
-    checked_span<const qualified_type> xp =
+    CheckedSpan<const qualified_type> xp =
         type_table.parameters(a.unqualified());
-    checked_span<const qualified_type> yp =
+    CheckedSpan<const qualified_type> yp =
         type_table.parameters(b.unqualified());
     for (uint32_t i = 0; i < x.parameter_count; i++)
         if (!(xp[i] == yp[i]))
@@ -792,7 +790,7 @@ bool semantic_analysis::noexcept_function_pair(qualified_type a,
 {
     const struct type x = type_table[a.unqualified()];
     const struct type y = type_table[b.unqualified()];
-    if (x.kind != type::Kind::function || y.kind != type::Kind::function)
+    if (x.kind != type::Kind::Function || y.kind != type::Kind::Function)
         return false;
     return x.non_throwing != y.non_throwing && differ_in_exceptions(a, b);
 }
@@ -805,7 +803,7 @@ bool semantic_analysis::function_pointer_convertible(qualified_type from,
        result is a pointer to the function." */
     const struct type f0 = type_table[from.unqualified()];
     const struct type t0 = type_table[to.unqualified()];
-    if (f0.kind != type::Kind::pointer || t0.kind != type::Kind::pointer)
+    if (f0.kind != type::Kind::Pointer || t0.kind != type::Kind::Pointer)
         return false;
     return type_table[f0.operand.unqualified()].non_throwing &&
            differ_in_exceptions(f0.operand, t0.operand);
@@ -885,7 +883,7 @@ bool semantic_analysis::qualification_convertible(qualified_type from,
  * other contexts of an implicit conversion use this one.
  */
 analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
-                                                       expression_meaning &m,
+                                                       ExpressionMeaning &m,
                                                        qualified_type to,
                                                        bool direct)
 {
@@ -902,42 +900,42 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
         (binary128_or_complex(to) || is_vector_kind(target.kind))) {
         /* the identity: the value is passed on as it is */
         m.type = to;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (vectors_compatible(m.type, to)) {
         /* [ext:clang_ext_vector_type] a GCC vector and an extended vector
            of the same elements convert to each other: the same bits */
         m.type = to;
-        m.evaluation = constness::not_constant;
+        m.evaluation = constness::NotConstant;
         m.beyond_integral_constant = true;
-        converted(m, conversion_kind::vector_cast);
-        return analysis_result::well_formed;
+        converted(m, ConversionKind::VectorCast);
+        return analysis_result::WellFormed;
     }
-    if (type_table[m.type.unqualified()].kind == type::Kind::enumeration ||
-        target.kind == type::Kind::enumeration) {
+    if (type_table[m.type.unqualified()].kind == type::Kind::Enumeration ||
+        target.kind == type::Kind::Enumeration) {
         if (m.type.unqualified() == to.unqualified()) {
             m.type = to;
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         auto e = enumeration_of(m.type);
-        if (target.kind == type::Kind::enumeration || !e) {
-            if (!enumeration_of(to) && target.kind == type::Kind::enumeration)
+        if (target.kind == type::Kind::Enumeration || !e) {
+            if (!enumeration_of(to) && target.kind == type::Kind::Enumeration)
                 return not_supported_because(
                     at, "dcl.enum",
                     "a conversion to an enumeration type that is not known");
             if (!e && type_table[m.type.unqualified()].kind ==
-                          type::Kind::enumeration)
+                          type::Kind::Enumeration)
                 return not_supported_because(
                     at, "dcl.enum",
                     "a conversion from an enumeration type that is not known");
             /* [conv.integral]/1: "A prvalue of an integer type can be
                converted to a prvalue of another integer type.": an
                enumeration is none; no standard conversion makes one */
-            if (fundamental_of(m.type) == fundamental_type::none &&
+            if (fundamental_of(m.type) == FundamentalType::none &&
                 !is_pointer(m.type) &&
                 type_table[m.type.unqualified()].kind !=
-                    type::Kind::enumeration &&
-                type_table[m.type.unqualified()].kind != type::Kind::class_type)
+                    type::Kind::Enumeration &&
+                type_table[m.type.unqualified()].kind != type::Kind::ClassType)
                 return not_supported_because(
                     at, "conv",
                     "an integer or enumeration conversion from an unhandled "
@@ -949,13 +947,13 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
            std::nullptr_t; no standard conversion makes a pointer or a
            pointer to member of an enumeration (V8's
            is_assignable<Node*&, BranchHint>, answered false) */
-        if (target.kind == type::Kind::pointer ||
-            target.kind == type::Kind::pointer_to_member)
+        if (target.kind == type::Kind::Pointer ||
+            target.kind == type::Kind::PointerToMember)
             return ill_formed(at,
                               "no standard conversion converts an "
                               "enumeration to a pointer",
                               "conv");
-        if (target.kind != type::Kind::fundamental)
+        if (target.kind != type::Kind::Fundamental)
             return not_supported_because(
                 at, "conv",
                 "an enumeration converted to a type that is not fundamental");
@@ -967,9 +965,9 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
             return ill_formed(at, rule, "dcl.init");
         enumeration_as_underlying(m);
     }
-    fundamental_type from = fundamental_of(m.type);
-    if (target.kind == type::Kind::fundamental) {
-        if (type_table[m.type.unqualified()].kind == type::Kind::class_type) {
+    FundamentalType from = fundamental_of(m.type);
+    if (target.kind == type::Kind::Fundamental) {
+        if (type_table[m.type.unqualified()].kind == type::Kind::ClassType) {
             /* [conv]/1: the standard conversions are those of [conv.*];
                none takes a class type to an arithmetic, bool or
                std::nullptr_t type, and [over.best.ics]/4 leaves the
@@ -977,87 +975,86 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
                not analysed here) */
             return ill_formed(at, rule, "dcl.init");
         }
-        fundamental_type t = target.fundamental;
+        FundamentalType t = target.fundamental;
         if (fundamental_type_is_integral(t) ||
-            fundamental_type_is_floating(t) ||
-            t == fundamental_type::float128) {
+            fundamental_type_is_floating(t) || t == FundamentalType::float128) {
             if (is_arithmetic(m.type)) {
                 convert_arithmetic(m, t);
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             }
-            if (t == fundamental_type::bool_ &&
+            if (t == FundamentalType::bool_ &&
                 (is_pointer(m.type) || is_member_pointer(m.type))) {
                 /* [conv.bool]/1: "A prvalue of arithmetic, unscoped
                    enumeration, pointer, or pointer-to-member type can be
                    converted to a prvalue of type bool." */
                 m.type = to;
                 if (m.evaluation == constness::constant)
-                    m.evaluation = constness::unknown;
-                converted(m, conversion_kind::boolean);
-                return analysis_result::well_formed;
+                    m.evaluation = constness::Unknown;
+                converted(m, ConversionKind::Boolean);
+                return analysis_result::WellFormed;
             }
-            if (t == fundamental_type::bool_ &&
-                from == fundamental_type::std_nullptr_t && direct) {
+            if (t == FundamentalType::bool_ &&
+                from == FundamentalType::std_nullptr_t && direct) {
                 /* [dcl.init]/17.8: "if the initialization is
                    direct-initialization, the source type is std::nullptr_t,
                    and the destination type is bool, the initial value of
                    the object being initialized is false" */
                 m.type = to;
                 m.value = 0;
-                converted(m, conversion_kind::boolean);
-                return analysis_result::well_formed;
+                converted(m, ConversionKind::Boolean);
+                return analysis_result::WellFormed;
             }
-            if (from == fundamental_type::none &&
-                type_table[m.type.unqualified()].kind != type::Kind::pointer)
+            if (from == FundamentalType::none &&
+                type_table[m.type.unqualified()].kind != type::Kind::Pointer)
                 return not_supported_because(
                     at, "conv",
                     "an arithmetic or bool conversion from an unhandled type");
             return ill_formed(at, rule, "dcl.init");
         }
-        if (t == fundamental_type::std_nullptr_t) {
+        if (t == FundamentalType::std_nullptr_t) {
             /* [conv.ptr]/1: "A null pointer constant of integral type can
                be converted to a prvalue of type std::nullptr_t." */
-            if (from == fundamental_type::std_nullptr_t || m.zero_literal) {
-                bool same = from == fundamental_type::std_nullptr_t;
+            if (from == FundamentalType::std_nullptr_t || m.zero_literal) {
+                bool same = from == FundamentalType::std_nullptr_t;
                 m.type = to;
                 m.zero_literal = false;
                 if (!same)
-                    converted(m, conversion_kind::null_pointer);
-                return analysis_result::well_formed;
+                    converted(m, ConversionKind::NullPointer);
+                return analysis_result::WellFormed;
             }
-            if (is_integral(m.type) && m.evaluation != constness::not_constant)
+            if (is_integral(m.type) && m.evaluation != constness::NotConstant)
                 return not_supported_because(at, "conv.ptr",
                                              "a non-constant-folded integer "
                                              "converted to std::nullptr_t");
-            if (from == fundamental_type::none &&
-                type_table[m.type.unqualified()].kind != type::Kind::pointer)
+            if (from == FundamentalType::none &&
+                type_table[m.type.unqualified()].kind != type::Kind::Pointer)
                 return not_supported_because(
                     at, "conv",
                     "a conversion to std::nullptr_t from an unhandled type");
             return ill_formed(at, rule, "dcl.init");
         }
         /* __bf16 takes no arithmetic conversion; its own value is kept */
-        if (t == fundamental_type::bfloat16 &&
-            from == fundamental_type::bfloat16) {
+        if (t == FundamentalType::bfloat16 &&
+            from == FundamentalType::bfloat16) {
             m.type = to;
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         return not_supported_because(
             at, "conv", "a conversion to a fundamental type that has no rules");
     }
     bool handled = false;
     analysis_result member = member_pointer_conversion(at, m, to, handled);
-    if (handled || member != analysis_result::well_formed)
+    if (handled || member != analysis_result::WellFormed)
         return member;
-    if (target.kind != type::Kind::pointer)
+    if (target.kind != type::Kind::Pointer)
         return not_supported_because(
             at, "conv", "a conversion to a target type that has no rules");
     /* [conv.ptr]/1: "A null pointer constant is an integer literal with
        value zero or a prvalue of type std::nullptr_t.  A null pointer
        constant can be converted to a pointer type" */
-    if (m.zero_literal || from == fundamental_type::std_nullptr_t) {
-        null_pointer_constant_to(m, to, conversion_kind::null_pointer);
-        return analysis_result::well_formed;
+    if (m.zero_literal || from == FundamentalType::std_nullptr_t) {
+        null_pointer_constant_to(m, to, ConversionKind::NullPointer);
+        return analysis_result::WellFormed;
     }
     if (is_pointer(m.type)) {
         qualified_type pointee = type_table[m.type.unqualified()].operand;
@@ -1069,8 +1066,8 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
            an object type, can be converted to a prvalue of type "pointer
            to cv void"", then a qualification conversion */
         const struct type tp = type_table[target_pointee.unqualified()];
-        if (!converts && tp.kind == type::Kind::fundamental &&
-            tp.fundamental == fundamental_type::void_ &&
+        if (!converts && tp.kind == type::Kind::Fundamental &&
+            tp.fundamental == FundamentalType::void_ &&
             is_object_pointer(m.type) &&
             !pointee.cv().without(target_pointee.cv()))
             converts = true;
@@ -1081,8 +1078,8 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
             pointee.unqualified() == target_pointee.unqualified() &&
             !target_pointee.cv()) {
             if (tokens.files.behavior.has(
-                    language_feature::list_initialization)) {
-                VTRY(r, extension_used(diagnostic_id::sema_writable_string,
+                    LanguageFeature::list_initialization)) {
+                VTRY(r, extension_used(DiagnosticId::sema_writable_string,
                                        m.string_literal));
             }
             converts = true;
@@ -1091,8 +1088,8 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
             const struct type fp = type_table[pointee.unqualified()];
             bool ambiguous = false;
             require_complete(fp.entity);
-            if (fp.kind == type::Kind::class_type &&
-                tp.kind == type::Kind::class_type &&
+            if (fp.kind == type::Kind::ClassType &&
+                tp.kind == type::Kind::ClassType &&
                 entity_table[fp.entity].details().size &&
                 !pointee.cv().without(target_pointee.cv()) &&
                 base_step(fp.entity, tp.entity, ambiguous))
@@ -1104,10 +1101,10 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
                complete class's pointer to that of a class that is none of
                its bases has no conversion (as the implicit conversion
                sequence finds, implicit-conversion-sequence.cpp) */
-            if (fp.kind == type::Kind::class_type &&
-                tp.kind == type::Kind::class_type &&
-                entity_table[fp.entity].kind == entity::Kind::class_type &&
-                entity_table[tp.entity].kind == entity::Kind::class_type &&
+            if (fp.kind == type::Kind::ClassType &&
+                tp.kind == type::Kind::ClassType &&
+                entity_table[fp.entity].kind == entity::Kind::ClassType &&
+                entity_table[tp.entity].kind == entity::Kind::ClassType &&
                 entity_table[fp.entity].details().size &&
                 !base_step(fp.entity, tp.entity, ambiguous))
                 return ill_formed(at, rule, "dcl.init");
@@ -1123,18 +1120,18 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
             /* (the address of a function written out: a pointer a call's
                explicit template arguments or a deduced pack give a
                parameter is not told apart from it) */
-            if (fp.kind == type::Kind::function &&
-                tp.kind == type::Kind::function && m.node &&
-                semantics[m.node].kind == semantic_node::Kind::address &&
+            if (fp.kind == type::Kind::Function &&
+                tp.kind == type::Kind::Function && m.node &&
+                semantics[m.node].kind == SemanticNode::Kind::address &&
                 semantics[semantics[m.node].a].kind ==
-                    semantic_node::Kind::entity &&
+                    SemanticNode::Kind::entity &&
                 entity_table[semantics[semantics[m.node].a].entity_a()].kind ==
-                    entity::Kind::function)
+                    entity::Kind::Function)
                 return ill_formed(at, rule, "dcl.init");
-            if (fp.kind == type::Kind::function ||
-                tp.kind == type::Kind::function ||
-                (fp.kind == type::Kind::class_type &&
-                 tp.kind == type::Kind::class_type))
+            if (fp.kind == type::Kind::Function ||
+                tp.kind == type::Kind::Function ||
+                (fp.kind == type::Kind::ClassType &&
+                 tp.kind == type::Kind::ClassType))
                 return not_supported_because(
                     at, "conv.ptr",
                     "a pointer conversion between class, function or "
@@ -1144,8 +1141,8 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
         bool same = m.type == to;
         m.type = to;
         if (!same)
-            converted(m, conversion_kind::pointer);
-        return analysis_result::well_formed;
+            converted(m, ConversionKind::Pointer);
+        return analysis_result::WellFormed;
     }
     /* [conv.ptr]/1: "A null pointer constant is an integer literal with
        value zero or a prvalue of type std::nullptr_t": a constant that is
@@ -1153,35 +1150,35 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
     if (is_integral(m.type) && m.evaluation == constness::constant &&
         m.value != 0)
         return ill_formed(at, rule, "dcl.init");
-    if (is_integral(m.type) && m.evaluation != constness::not_constant)
+    if (is_integral(m.type) && m.evaluation != constness::NotConstant)
         /* an integral constant expression with value zero: a null pointer
            constant in C++03, clang's extension after */
         return ill_formed(
             at,
             "an integral constant expression used as a null pointer constant",
             "conv.ptr");
-    if (from == fundamental_type::none) {
+    if (from == FundamentalType::none) {
         /* [expr.prim.lambda.closure]/8: a generic lambda without a
            lambda-capture has a conversion function template to pointer to
            function */
         const struct type source = type_table[m.type.unqualified()];
-        if (source.kind == type::Kind::class_type && source.entity &&
+        if (source.kind == type::Kind::ClassType && source.entity &&
             entity_table[source.entity].details().lambda &&
             entity_table[source.entity].details().call_operator &&
             entity_table[entity_table[source.entity].details().call_operator]
-                    .kind == entity::Kind::template_entity)
+                    .kind == entity::Kind::TemplateEntity)
             return generic_closure_conversion(source.entity, to, at, m);
         /* [conv]/1: no standard conversion takes another class type to a
            pointer; a class with conversion functions is not analysed here, and
            [over.best.ics]/4 leaves them to the
            caller */
         const struct type fc = type_table[m.type.unqualified()];
-        if (fc.kind == type::Kind::class_type && fc.entity &&
+        if (fc.kind == type::Kind::ClassType && fc.entity &&
             !has_conversion_functions(fc.entity))
             return ill_formed(at, rule, "dcl.init");
         /* [over.match.conv]/1: nor does a class none of whose conversion
            functions yields what converts to the pointer */
-        if (fc.kind == type::Kind::class_type && fc.entity) {
+        if (fc.kind == type::Kind::ClassType && fc.entity) {
             bool several = false, cannot_tell = false;
             entity_index found =
                 conversion_function_for(m, to, false, several, cannot_tell);
@@ -1202,16 +1199,16 @@ analysis_result semantic_analysis::implicit_conversion(SyntaxRef at,
    type; the result is the null pointer value of that type"; [conv.mem]/1
    likewise (kind null_member_pointer), whose value analysis does not
    keep */
-void semantic_analysis::null_pointer_constant_to(expression_meaning &m,
+void semantic_analysis::null_pointer_constant_to(ExpressionMeaning &m,
                                                  qualified_type to,
-                                                 conversion_kind kind)
+                                                 ConversionKind kind)
 {
     m.type = to;
     m.zero_literal = false;
     m.value = 0;
-    if (kind == conversion_kind::null_member_pointer)
-        m.evaluation = constness::unknown;
-    else if (m.evaluation == constness::unknown)
+    if (kind == ConversionKind::NullMemberPointer)
+        m.evaluation = constness::Unknown;
+    else if (m.evaluation == constness::Unknown)
         m.evaluation = constness::constant;
     converted(m, kind);
 }
@@ -1222,24 +1219,24 @@ void semantic_analysis::null_pointer_constant_to(expression_meaning &m,
  * declaration bool t(E); is well-formed"
  */
 analysis_result semantic_analysis::contextual_bool(SyntaxRef at,
-                                                   expression_meaning &m)
+                                                   ExpressionMeaning &m)
 {
-    analysis_result r = analysis_result::well_formed;
-    if (type_table[m.type.unqualified()].kind == type::Kind::class_type) {
+    analysis_result r = analysis_result::WellFormed;
+    if (type_table[m.type.unqualified()].kind == type::Kind::ClassType) {
         /* bool t(E): direct-initialization, by a conversion function
            ([dcl.init]/17.7) */
         VTRY(conversion,
              conversion_function_call(
                  at, m,
                  qualified_type::make(
-                     type_table.fundamental(fundamental_type::bool_), cv_none),
+                     type_table.fundamental(FundamentalType::bool_), cv_none),
                  true)
                  .result());
     }
     VTRY_SET(r, operand_value(at, m));
     return implicit_conversion(
         at, m,
-        qualified_type::make(type_table.fundamental(fundamental_type::bool_),
+        qualified_type::make(type_table.fundamental(FundamentalType::bool_),
                              cv_none),
         true);
 }

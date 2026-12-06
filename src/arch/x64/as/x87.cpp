@@ -53,9 +53,9 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "fnstsw", .op = 0xdd, .d = 7},
         };
 
-        if (nops == 1 && o[0].kind != as::XK_REG) {
-            if (o[0].kind == as::XK_EXPR)
-                o[0].kind = as::XK_MEM;
+        if (nops == 1 && o[0].kind != as::XkReg) {
+            if (o[0].kind == as::XkExpr)
+                o[0].kind = as::XkMem;
             if (!strcmp(mn, "fstenv")) {
                 if (as::x64_raw(a, OPB("\x9b"), 1))
                     return -1;
@@ -65,7 +65,7 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
                 if (!strcmp(mn, entry.n))
                     return as::x64_x87m(a, entry.op, entry.d, &o[0]);
         }
-        if (o[0].kind == as::XK_REG && o[0].cls == as::XR_ST) {
+        if (o[0].kind == as::XkReg && o[0].cls == as::XrSt) {
             int i = o[0].reg;
 
             if (!strcmp(mn, "fstp") && nops == 1)
@@ -95,7 +95,7 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
                 }
                 return as::x64_x87r(a, selected, base_2, i);
             }
-            if (nops == 2 && o[1].kind == as::XK_REG && o[1].cls == as::XR_ST) {
+            if (nops == 2 && o[1].kind == as::XkReg && o[1].cls == as::XrSt) {
                 /* faddp %st, %st(i) ... (AT&T keeps the swapped fsub/fdiv names) */
                 static const struct {
                     const char *n;
@@ -115,7 +115,7 @@ VPRIV int x64_i_x87(as::Context *a, char *mn, as::XOp *o, int nops)
             }
         }
     }
-    return as::X64_NEXT;
+    return as::X64Next;
 }
 
 VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
@@ -135,8 +135,8 @@ VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
             size_t l = strlen(ar[static_cast<size_t>(k)]);
 
             if (!strncmp(mn, ar[static_cast<size_t>(k)], l) && mn[l] == 'r' &&
-                !mn[l + 1] && nops == 2 && o[0].cls == as::XR_ST &&
-                o[1].cls == as::XR_ST) {
+                !mn[l + 1] && nops == 2 && o[0].cls == as::XrSt &&
+                o[1].cls == as::XrSt) {
                 /* fsubr/fdivr %st(i), %st and %st, %st(i) */
                 if (o[1].reg == 0)
                     return as::x64_x87r(
@@ -145,8 +145,8 @@ VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
                                     o[1].reg);
             }
             if (!strcmp(mn, ar[static_cast<size_t>(k)]) && nops == 2 &&
-                o[0].kind == as::XK_REG && o[0].cls == as::XR_ST &&
-                o[1].cls == as::XR_ST) {
+                o[0].kind == as::XkReg && o[0].cls == as::XrSt &&
+                o[1].cls == as::XrSt) {
                 if (o[1].reg == 0)
                     return as::x64_x87r(a, 0xd8, base0[static_cast<size_t>(k)],
                                         o[0].reg);
@@ -154,7 +154,7 @@ VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
                                     o[1].reg);
             }
             if (!strcmp(mn, ar[static_cast<size_t>(k)]) && nops == 1 &&
-                o[0].kind == as::XK_REG && o[0].cls == as::XR_ST)
+                o[0].kind == as::XkReg && o[0].cls == as::XrSt)
                 return as::x64_x87r(a, 0xd8, base0[static_cast<size_t>(k)],
                                     o[0].reg);
         }
@@ -187,15 +187,15 @@ VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
                 {.n = "fldenv", .op = 0xd9, .d = 4},
             };
 
-            if (nops == 1 && o[0].kind != as::XK_REG) {
-                if (o[0].kind == as::XK_EXPR)
-                    o[0].kind = as::XK_MEM;
+            if (nops == 1 && o[0].kind != as::XkReg) {
+                if (o[0].kind == as::XkExpr)
+                    o[0].kind = as::XkMem;
                 for (auto entry : im)
                     if (!strcmp(mn, entry.n))
                         return as::x64_x87m(a, entry.op, entry.d, &o[0]);
             }
         }
-        if (!strncmp(mn, "fcmov", 5) && nops == 2 && o[0].cls == as::XR_ST) {
+        if (!strncmp(mn, "fcmov", 5) && nops == 2 && o[0].cls == as::XrSt) {
             static const struct {
                 const char *n;
                 uint8_t op, base;
@@ -215,7 +215,7 @@ VPRIV int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops)
                     return as::x64_x87r(a, entry.op, entry.base, o[0].reg);
         }
     }
-    return as::X64_NEXT;
+    return as::X64Next;
 }
 
 } // namespace as

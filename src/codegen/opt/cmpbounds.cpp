@@ -16,7 +16,7 @@
  * fall back to ordinary lowering; no calls or volatile reads are traversed. */
 static bool em_bound_pure(cc::Context *c, uint32_t n, unsigned *budget)
 {
-    const cc::node *x;
+    const cc::Node *x;
 
     if (!n || !*budget)
         return false;
@@ -26,75 +26,71 @@ static bool em_bound_pure(cc::Context *c, uint32_t n, unsigned *budget)
         codegen_type_is_bitint(c, x->ty) || codegen_type_size(c, x->ty) > 8)
         return false;
     switch (x->op) {
-    case cc::AST_NODE_NUMBER:
+    case cc::AstNodeNumber:
         return true;
-    case cc::AST_NODE_VARIABLE:
-        return c->syms[x->a].kind == cc::AST_SYMBOL_ENUMERATOR;
-    case cc::AST_NODE_CAST:
-        return (x->aux == cc::AST_CAST_INTEGER || x->aux == cc::AST_CAST_NOP ||
-                x->aux == cc::AST_CAST_BOOL) &&
+    case cc::AstNodeVariable:
+        return c->syms[x->a].kind == cc::AstSymbolEnumerator;
+    case cc::AstNodeCast:
+        return (x->aux == cc::AstCastInteger || x->aux == cc::AstCastNop ||
+                x->aux == cc::AstCastBool) &&
                em_bound_pure(c, x->a, budget);
-    case cc::AST_NODE_UNARY:
-        return (x->aux == lex::LEX_TOKEN_PLUS ||
-                x->aux == lex::LEX_TOKEN_MINUS ||
-                x->aux == lex::LEX_TOKEN_TILDE ||
-                x->aux == lex::LEX_TOKEN_EXCLAMATION) &&
+    case cc::AstNodeUnary:
+        return (x->aux == lex::LexTokenPlus || x->aux == lex::LexTokenMinus ||
+                x->aux == lex::LexTokenTilde ||
+                x->aux == lex::LexTokenExclamation) &&
                em_bound_pure(c, x->a, budget);
-    case cc::AST_NODE_BINARY:
-        return (x->aux == lex::LEX_TOKEN_PLUS ||
-                x->aux == lex::LEX_TOKEN_MINUS ||
-                x->aux == lex::LEX_TOKEN_STAR ||
-                x->aux == lex::LEX_TOKEN_SLASH ||
-                x->aux == lex::LEX_TOKEN_PERCENT ||
-                x->aux == lex::LEX_TOKEN_LESS_LESS ||
-                x->aux == lex::LEX_TOKEN_GREATER_GREATER ||
-                x->aux == lex::LEX_TOKEN_AMPERSAND ||
-                x->aux == lex::LEX_TOKEN_PIPE ||
-                x->aux == lex::LEX_TOKEN_CARET) &&
+    case cc::AstNodeBinary:
+        return (x->aux == lex::LexTokenPlus || x->aux == lex::LexTokenMinus ||
+                x->aux == lex::LexTokenStar || x->aux == lex::LexTokenSlash ||
+                x->aux == lex::LexTokenPercent ||
+                x->aux == lex::LexTokenLessLess ||
+                x->aux == lex::LexTokenGreaterGreater ||
+                x->aux == lex::LexTokenAmpersand ||
+                x->aux == lex::LexTokenPipe || x->aux == lex::LexTokenCaret) &&
                em_bound_pure(c, x->a, budget) && em_bound_pure(c, x->b, budget);
     default:
         return false;
     }
 }
 
-VPRIV bool em_bound_constant(cc::Context *c, uint32_t n, i128 *value)
+VPRIV bool em_bound_constant(cc::Context *c, uint32_t n, I128 *value)
 {
-    const cc::node *x = N(n);
+    const cc::Node *x = N(n);
     unsigned budget = 16;
     cc::Value cv;
 
-    if (x->op == cc::AST_NODE_NUMBER) {
+    if (x->op == cc::AstNodeNumber) {
         *value = c->ipool[x->a];
         return true;
     }
-    if (x->op == cc::AST_NODE_VARIABLE &&
-        c->syms[x->a].kind == cc::AST_SYMBOL_ENUMERATOR) {
+    if (x->op == cc::AstNodeVariable &&
+        c->syms[x->a].kind == cc::AstSymbolEnumerator) {
         *value = c->syms[x->a].val;
         return true;
     }
-    if ((x->op != cc::AST_NODE_CAST && x->op != cc::AST_NODE_UNARY &&
-         x->op != cc::AST_NODE_BINARY) ||
+    if ((x->op != cc::AstNodeCast && x->op != cc::AstNodeUnary &&
+         x->op != cc::AstNodeBinary) ||
         !em_bound_pure(c, n, &budget) || !cc::eval(c, n, &cv) ||
-        cv.kind != cc::CC_VALUE_INTEGER)
+        cv.kind != cc::CcValueInteger)
         return false;
     *value = cv.i;
     return true;
 }
 
-VPRIV int em_cmpbounds(codegen_context *e, uint32_t n, uint32_t *operand)
+VPRIV int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand)
 {
     cc::Context *c = e->compile_context;
-    const cc::node *x = N(n), *a, *b;
+    const cc::Node *x = N(n), *a, *b;
     int op;
-    i128 v, min, max;
+    I128 v, min, max;
     uint64_t sz;
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
-        x->op != cc::AST_NODE_BINARY)
+        x->op != cc::AstNodeBinary)
         return -1;
     op = x->aux;
-    if (op != lex::LEX_TOKEN_LESS && op != lex::LEX_TOKEN_LESS_EQUAL &&
-        op != lex::LEX_TOKEN_GREATER && op != lex::LEX_TOKEN_GREATER_EQUAL)
+    if (op != lex::LexTokenLess && op != lex::LexTokenLessEqual &&
+        op != lex::LexTokenGreater && op != lex::LexTokenGreaterEqual)
         return -1;
     a = N(x->a);
     b = N(x->b);
@@ -109,31 +105,31 @@ VPRIV int em_cmpbounds(codegen_context *e, uint32_t n, uint32_t *operand)
         *operand = x->a;
     } else if (em_bound_constant(c, x->a, &v)) {
         *operand = x->b;
-        if (op == lex::LEX_TOKEN_LESS) {
-            op = lex::LEX_TOKEN_GREATER;
-        } else if (op == lex::LEX_TOKEN_LESS_EQUAL) {
-            op = lex::LEX_TOKEN_GREATER_EQUAL;
-        } else if (op == lex::LEX_TOKEN_GREATER) {
-            op = lex::LEX_TOKEN_LESS;
+        if (op == lex::LexTokenLess) {
+            op = lex::LexTokenGreater;
+        } else if (op == lex::LexTokenLessEqual) {
+            op = lex::LexTokenGreaterEqual;
+        } else if (op == lex::LexTokenGreater) {
+            op = lex::LexTokenLess;
         } else {
-            op = lex::LEX_TOKEN_LESS_EQUAL;
+            op = lex::LexTokenLessEqual;
         }
     } else {
         return -1;
     }
     v = codegen_integer_truncate(c, v, a->ty);
     if (codegen_type_is_signed(c, a->ty)) {
-        min = -(static_cast<i128>(1) << (sz * 8 - 1));
-        max = (static_cast<i128>(1) << (sz * 8 - 1)) - 1;
+        min = -(static_cast<I128>(1) << (sz * 8 - 1));
+        max = (static_cast<I128>(1) << (sz * 8 - 1)) - 1;
     } else {
         min = 0;
-        max = static_cast<i128>((static_cast<u128>(1) << (sz * 8)) - 1);
+        max = static_cast<I128>((static_cast<U128>(1) << (sz * 8)) - 1);
     }
     if (v == min &&
-        (op == lex::LEX_TOKEN_LESS || op == lex::LEX_TOKEN_GREATER_EQUAL))
-        return op == lex::LEX_TOKEN_GREATER_EQUAL;
+        (op == lex::LexTokenLess || op == lex::LexTokenGreaterEqual))
+        return op == lex::LexTokenGreaterEqual;
     if (v == max &&
-        (op == lex::LEX_TOKEN_GREATER || op == lex::LEX_TOKEN_LESS_EQUAL))
-        return op == lex::LEX_TOKEN_LESS_EQUAL;
+        (op == lex::LexTokenGreater || op == lex::LexTokenLessEqual))
+        return op == lex::LexTokenLessEqual;
     return -1;
 }

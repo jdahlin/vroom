@@ -15,10 +15,10 @@
  * when nothing else reads it).  Only offsets every CPU here encodes: -256..255, or a
  * multiple of the access size up to 4095 of them.
  */
-static void virbuild_address_offsets_fold(codegen_context *e,
-                                          virbuild_simplify_state *S)
+static void virbuild_address_offsets_fold(CodegenContext *e,
+                                          VirbuildSimplifyState *S)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
 
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i];
@@ -33,7 +33,7 @@ static void virbuild_address_offsets_fold(codegen_context *e,
                 q >= S->constant_start || virbuild_value_resolve(V, q) != q ||
                 virbuild_promote_store_is_dead(V, q) ||
                 (in.op == vir::Op::Load && !S->use_counts[q] &&
-                 !(in.flags & vir::VIR_INSN_FLAG_VOL)))
+                 !(in.flags & vir::VirInsnFlagVol)))
                 continue;
             a = virbuild_value_resolve(V, in.a);
             if (a >= S->constant_start ||
@@ -66,11 +66,11 @@ static void virbuild_address_offsets_fold(codegen_context *e,
 /* A single-use memcmp result tested against zero needs only byte equality.
  * Replace the call at its own position so intervening stores cannot move
  * ahead of the read. The compared word is exactly the requested length. */
-static void virbuild_literal_memcmp_fold(codegen_context *e,
-                                         const virbuild_simplify_state *S,
+static void virbuild_literal_memcmp_fold(CodegenContext *e,
+                                         const VirbuildSimplifyState *S,
                                          uint32_t q)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     vir::Insn cmp = V->insns[q].insn;
     int64_t zero, size;
     bool branch = cmp.op == vir::Op::Brif;
@@ -91,34 +91,32 @@ static void virbuild_literal_memcmp_fold(codegen_context *e,
         return;
     vir::Insn fn = V->insns[call.a].insn;
     if (fn.op != vir::Op::Symaddr ||
-        CODEGEN_REFERENCE_KIND(fn.a) != CODEGEN_REFERENCE_SYMBOL || fn.b ||
-        fn.c)
+        CODEGEN_REFERENCE_KIND(fn.a) != CodegenReferenceSymbol || fn.b || fn.c)
         return;
     cc::Context *c = e->compile_context;
     uint32_t symid = CODEGEN_REFERENCE_INDEX(fn.a);
-    const cc::sym *y = &c->syms[symid];
+    const cc::Sym *y = &c->syms[symid];
     if (!CODEGEN_IDENTIFIER_IS(y->name, "memcmp") ||
-        y->kind != cc::AST_SYMBOL_FUNCTION || y->body ||
-        y->sc == cc::AST_STORAGE_STATIC ||
-        !(y->flags & cc::AST_SYMBOL_FLAG_GLOBAL) ||
+        y->kind != cc::AstSymbolFunction || y->body ||
+        y->sc == cc::AstStorageStatic ||
+        !(y->flags & cc::AstSymbolFlagGlobal) ||
         codegen_symbol_attributes(c, symid)->asmname ||
         e->unit->options->no_builtin)
         return;
     for (auto disabled_builtin : e->unit->options->disabled_builtins)
         if (disabled_builtin)
             return;
-    const cc::ctype *ft = T(c, y->ty);
-    if (ft->kind != cc::AST_TYPE_FUNCTION || ft->n != 3 ||
-        (ft->flags &
-         (cc::AST_TYPE_FLAG_NO_PROTOTYPE | cc::AST_TYPE_FLAG_VARIADIC)) ||
-        KIND(c, ft->base) != cc::AST_TYPE_INT ||
+    const cc::Ctype *ft = T(c, y->ty);
+    if (ft->kind != cc::AstTypeFunction || ft->n != 3 ||
+        (ft->flags & (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) ||
+        KIND(c, ft->base) != cc::AstTypeInt ||
         !codegen_type_is_pointer(c, c->params[ft->aux]) ||
         !codegen_type_is_pointer(c, c->params[ft->aux + 1]) ||
-        KIND(c, T(c, c->params[ft->aux])->base) != cc::AST_TYPE_VOID ||
-        KIND(c, T(c, c->params[ft->aux + 1])->base) != cc::AST_TYPE_VOID ||
-        KIND(c, c->params[ft->aux + 2]) !=
-            (CODEGEN_IS_WIN64(c) ? cc::AST_TYPE_UNSIGNED_LONG_LONG
-                                 : cc::AST_TYPE_UNSIGNED_LONG) ||
+        KIND(c, T(c, c->params[ft->aux])->base) != cc::AstTypeVoid ||
+        KIND(c, T(c, c->params[ft->aux + 1])->base) != cc::AstTypeVoid ||
+        KIND(c, c->params[ft->aux + 2]) != (CODEGEN_IS_WIN64(c)
+                                                ? cc::AstTypeUnsignedLongLong
+                                                : cc::AstTypeUnsignedLong) ||
         !virbuild_value_integer_constant(V, V->extra[call.c + 3], &size) ||
         (size != 1 && size != 2 && size != 4 && size != 8))
         return;
@@ -127,10 +125,10 @@ static void virbuild_literal_memcmp_fold(codegen_context *e,
         vir::Insn literal = V->insns[V->extra[call.c + 2 - side]].insn;
         if (V->insns[ptr].insn.type != vir::Type::Ptr ||
             literal.op != vir::Op::Symaddr ||
-            CODEGEN_REFERENCE_KIND(literal.a) != CODEGEN_REFERENCE_STRING ||
+            CODEGEN_REFERENCE_KIND(literal.a) != CodegenReferenceString ||
             literal.b || literal.c)
             continue;
-        const cstr *str = &c->strs[CODEGEN_REFERENCE_INDEX(literal.a)];
+        const Cstr *str = &c->strs[CODEGEN_REFERENCE_INDEX(literal.a)];
         if (str->esz != 1 || size > str->n)
             continue;
         uint64_t bits = 0;
@@ -165,7 +163,7 @@ static void virbuild_literal_memcmp_fold(codegen_context *e,
 
 /* the C library function a call's callee names, NULL if it may be the
  * program's own (defined here, static, an asm label, -fno-builtin) */
-static const char *virbuild_library_callee(codegen_context *e,
+static const char *virbuild_library_callee(CodegenContext *e,
                                            const vir::Insn *fn)
 {
     cc::Context *c = e->compile_context;
@@ -174,7 +172,7 @@ static const char *virbuild_library_callee(codegen_context *e,
         return nullptr;
     uint32_t index = CODEGEN_REFERENCE_INDEX(fn->a);
 
-    if (CODEGEN_REFERENCE_KIND(fn->a) == CODEGEN_REFERENCE_NAME) {
+    if (CODEGEN_REFERENCE_KIND(fn->a) == CodegenReferenceName) {
         if (index >= 0x8000000u)
             return nullptr;
         const char *name = cc::builtin_name_get(index);
@@ -183,14 +181,14 @@ static const char *virbuild_library_callee(codegen_context *e,
             name += 10;
         return name;
     }
-    if (CODEGEN_REFERENCE_KIND(fn->a) != CODEGEN_REFERENCE_SYMBOL)
+    if (CODEGEN_REFERENCE_KIND(fn->a) != CodegenReferenceSymbol)
         return nullptr;
-    const cc::sym *y = &c->syms[index];
+    const cc::Sym *y = &c->syms[index];
 
     /* (a definition in this unit is what runs after inlining, as clang) */
-    if ((y->flags & cc::AST_SYMBOL_FLAG_DEFINED) || y->body ||
-        y->kind != cc::AST_SYMBOL_FUNCTION || y->sc == cc::AST_STORAGE_STATIC ||
-        !(y->flags & cc::AST_SYMBOL_FLAG_GLOBAL) ||
+    if ((y->flags & cc::AstSymbolFlagDefined) || y->body ||
+        y->kind != cc::AstSymbolFunction || y->sc == cc::AstStorageStatic ||
+        !(y->flags & cc::AstSymbolFlagGlobal) ||
         codegen_symbol_attributes(c, index)->asmname ||
         e->unit->options->no_builtin)
         return nullptr;
@@ -206,16 +204,16 @@ static const char *virbuild_library_callee(codegen_context *e,
 
 /* the string literal a pointer points into, its length from there in *length;
  * false if it is not one of bytes with a terminator after it */
-static bool virbuild_literal_string(codegen_context *e, uint32_t v,
+static bool virbuild_literal_string(CodegenContext *e, uint32_t v,
                                     uint64_t *length)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     const vir::Insn *at = &V->insns[v].insn;
 
     if (at->op != vir::Op::Symaddr ||
-        CODEGEN_REFERENCE_KIND(at->a) != CODEGEN_REFERENCE_STRING)
+        CODEGEN_REFERENCE_KIND(at->a) != CodegenReferenceString)
         return false;
-    const cstr *str = &e->compile_context->strs[CODEGEN_REFERENCE_INDEX(at->a)];
+    const Cstr *str = &e->compile_context->strs[CODEGEN_REFERENCE_INDEX(at->a)];
     uint64_t offset =
         static_cast<uint64_t>(at->b) | static_cast<uint64_t>(at->c) << 32;
 
@@ -233,11 +231,11 @@ static bool virbuild_literal_string(codegen_context *e, uint32_t v,
 /* strlen of a string literal is its length, and strcpy of a short one whose
  * result nothing reads is a copy of its bytes: what an inlined argument makes
  * known only here (std::string("abc")). */
-static void virbuild_literal_string_call_fold(codegen_context *e,
-                                              const virbuild_simplify_state *S,
+static void virbuild_literal_string_call_fold(CodegenContext *e,
+                                              const VirbuildSimplifyState *S,
                                               uint32_t q)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     vir::Insn call = V->insns[q].insn;
 
     if (q >= S->constant_start || V->extra[call.c] < 1 || V->extra[call.c] > 2)
@@ -274,11 +272,11 @@ static void virbuild_literal_string_call_fold(codegen_context *e,
 
 /* Size the workspace before assigning pointers: growth may move the backing allocation.
  * Every table except the trailing byte flags has four-byte alignment. */
-static size_t virbuild_simplify_layout(codegen_context *e,
-                                       virbuild_simplify_state *S, char *base,
+static size_t virbuild_simplify_layout(CodegenContext *e,
+                                       VirbuildSimplifyState *S, char *base,
                                        size_t kc, size_t hc)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     size_t nv = static_cast<size_t>(V->insn_count) + 1,
            block_count = static_cast<size_t>(V->block_count) + 1,
            nr = static_cast<size_t>(V->block_order_count) + 1;
@@ -322,10 +320,10 @@ static size_t virbuild_simplify_layout(codegen_context *e,
     return used;
 }
 
-VPRIV void virbuild_function_simplify(codegen_context *e)
+VPRIV void virbuild_function_simplify(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
-    virbuild_simplify_state S = {.stack = nullptr};
+    VirbuildContext *V = e->vir_builder;
+    VirbuildSimplifyState S = {.stack = nullptr};
     uint32_t *stk, ns = 0;
     bool has_memcmp = false;
 
@@ -378,8 +376,7 @@ VPRIV void virbuild_function_simplify(codegen_context *e)
                         V->insns[virbuild_value_resolve(V, V->insns[x].insn.a)]
                             .insn;
                     if (fn.op == vir::Op::Symaddr &&
-                        CODEGEN_REFERENCE_KIND(fn.a) ==
-                            CODEGEN_REFERENCE_SYMBOL)
+                        CODEGEN_REFERENCE_KIND(fn.a) == CodegenReferenceSymbol)
                         has_memcmp = CODEGEN_IDENTIFIER_IS(
                             e->compile_context
                                 ->syms[CODEGEN_REFERENCE_INDEX(fn.a)]
@@ -398,7 +395,7 @@ VPRIV void virbuild_function_simplify(codegen_context *e)
     for (uint32_t q = 0; q < S.constant_start; q++) {
         vir::Insn *in = &V->insns[q].insn;
         if (in->op == vir::Op::Load && in->type == vir::Type::I64 &&
-            !(in->flags & (vir::VIR_INSN_FLAG_VOL | vir::VIR_INSN_FLAG_MS)) &&
+            !(in->flags & (vir::VirInsnFlagVol | vir::VirInsnFlagMs)) &&
             VIR_INSN_FLAG_WIDTH_LOG2(in->flags) == 3 && pointer_copies[q] &&
             pointer_copies[q] == S.use_counts[q])
             in->type = vir::Type::Ptr;
@@ -434,9 +431,8 @@ VPRIV void virbuild_function_simplify(codegen_context *e)
             /* a terminator that writes (an invoke: a call that may unwind)
                ends the memory state too: no successor reuses it */
             uint32_t end = V->blocks[b].terminator;
-            if (end &&
-                (vir::opcode_info(V->insns[end].insn.op).effects &
-                 (vir::VIR_EFFECT_W | vir::VIR_EFFECT_C | vir::VIR_EFFECT_A)))
+            if (end && (vir::opcode_info(V->insns[end].insn.op).effects &
+                        (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA)))
                 S.memory_generation = ++S.block_generations;
             S.end_generations[b] = S.memory_generation;
             for (uint32_t c = S.dominator_first_child[b];
@@ -461,10 +457,10 @@ VPRIV void virbuild_function_simplify(codegen_context *e)
             V->insns[q].block == VIRBUILD_BLOCK_NONE)
             continue;
         if (op == vir::Op::Load
-                ? (V->insns[q].insn.flags & vir::VIR_INSN_FLAG_VOL) != 0
+                ? (V->insns[q].insn.flags & vir::VirInsnFlagVol) != 0
                 : ((eff & static_cast<uint32_t>(
-                              ~(vir::VIR_EFFECT_UF | vir::VIR_EFFECT_F))) !=
-                       vir::VIR_EFFECT_P ||
+                              ~(vir::VirEffectUf | vir::VirEffectF))) !=
+                       vir::VirEffectP ||
                    op == vir::Op::Bparam ||
                    op ==
                        vir::Op::
@@ -487,7 +483,7 @@ VPRIV void virbuild_function_simplify(codegen_context *e)
             if (V->insns[q].insn.op == vir::Op::Call && V->forward[q] == q)
                 virbuild_literal_string_call_fold(e, &S, q);
     for (uint32_t i = 0; has_memcmp && i < V->block_order_count; i++) {
-        const virbuild_preir_block *block = &V->blocks[V->block_order[i]];
+        const VirbuildPreirBlock *block = &V->blocks[V->block_order[i]];
         for (uint32_t q = block->first_insn; q; q = V->insns[q].next)
             if (V->insns[q].insn.op == vir::Op::Icmp && V->forward[q] == q)
                 virbuild_literal_memcmp_fold(e, &S, q);

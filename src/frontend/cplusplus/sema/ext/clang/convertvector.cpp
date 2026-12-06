@@ -21,7 +21,7 @@ namespace cplusplus
    and the type-id are vectors of as many elements.  A dependent one waits
    for the instantiation ([temp.dep.constexpr]) */
 analysis_result semantic_analysis::clang_convertvector(SyntaxRef n,
-                                                       expression_meaning &m)
+                                                       ExpressionMeaning &m)
 {
     VTRY(r, expression(n[2], m));
     VTRY_VALUE(to, type_id(n[4]));
@@ -34,20 +34,20 @@ analysis_result semantic_analysis::clang_convertvector(SyntaxRef n,
     VTRY_SET(r, operand_value(n, m));
     const struct type &from_type = type_table[m.type.unqualified()];
     const struct type &to_type = type_table[to.unqualified()];
-    bool vectors = (from_type.kind == type::Kind::ext_vector ||
-                    from_type.kind == type::Kind::vector) &&
-                   (to_type.kind == type::Kind::ext_vector ||
-                    to_type.kind == type::Kind::vector);
+    bool vectors = (from_type.kind == type::Kind::ExtVector ||
+                    from_type.kind == type::Kind::Vector) &&
+                   (to_type.kind == type::Kind::ExtVector ||
+                    to_type.kind == type::Kind::Vector);
     if (!vectors || from_type.bound != to_type.bound)
         return ill_formed(n,
                           "first two arguments to __builtin_convertvector "
                           "must have the same number of elements",
                           "ext.clang");
-    m.evaluation = constness::not_constant;
+    m.evaluation = constness::NotConstant;
     m.type = to;
     m.zero_literal = false;
-    converted(m, conversion_kind::vector_convert);
-    return analysis_result::well_formed;
+    converted(m, ConversionKind::VectorConvert);
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

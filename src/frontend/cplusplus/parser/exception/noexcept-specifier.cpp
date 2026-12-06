@@ -11,11 +11,11 @@
 namespace cplusplus
 {
 
-node_index parser::noexcept_specifier()
+node_index Parser::noexcept_specifier()
 {
     /* [temp.names]/3: a > in brackets nested in a template-argument-list
        is an operator */
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     size_t mark = begin_node();
     token_index first = position;
     add_token();
@@ -50,11 +50,11 @@ node_index parser::noexcept_specifier()
  * Microsoft's in every edition.  C++03 has no pack expansion: the
  * ... after a type-id is C++11's (variadic templates, P7's). [impl.clang]
  */
-node_index parser::dynamic_exception_specification()
+node_index Parser::dynamic_exception_specification()
 {
     size_t mark = begin_node();
     token_index first = position;
-    const implementation_defined_behavior &b = tokens.files.behavior;
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
     bool empty = at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 1) &&
                  at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, 2);
     /* throw ( ... ): Microsoft's, which clang parses in every edition and
@@ -62,7 +62,7 @@ node_index parser::dynamic_exception_specification()
     bool any = at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 1) &&
                at(preprocessing_op_or_punc::ELLIPSIS, 2) &&
                at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, 3);
-    if (!b.has(language_feature::dynamic_exception_specifications) && empty) {
+    if (!b.has(LanguageFeature::dynamic_exception_specifications) && empty) {
         /* [diff.cpp17.except]/1: throw ( ) still means noexcept(true) */
         add_token(); /* throw */
         add_token(); /* ( */
@@ -85,10 +85,10 @@ node_index parser::dynamic_exception_specification()
         unparsed_until(none, 1);
     } else if (!at(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
         /* ... in the second pass the class is complete */
-        struct complete_when_member {
-            declared_names &names;
+        struct CompleteWhenMember {
+            DeclaredNames &names;
             unsigned count;
-            ~complete_when_member()
+            ~CompleteWhenMember()
             {
                 names.complete_contexts -= count;
             }

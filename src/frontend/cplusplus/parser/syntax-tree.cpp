@@ -16,11 +16,11 @@ namespace cplusplus
 namespace
 {
 
-struct syntax_kind_description {
+struct SyntaxKindDescription {
     const char *nonterminal, *subclause;
 };
 
-constexpr EnumArray<syntax_kind, syntax_kind_description> syntax_kinds = {{
+constexpr EnumArray<syntax_kind, SyntaxKindDescription> syntax_kinds = {{
 #define SYNTAX_NODE(name, nonterminal, subclause) {nonterminal, subclause},
 #include "syntax-kinds.inc"
 #undef SYNTAX_NODE
@@ -86,7 +86,7 @@ bool syntax_kind_is_expression(syntax_kind kind)
     }
 }
 
-syntax_tree::syntax_tree()
+SyntaxTree::SyntaxTree()
 {
     kind_counts = {};
     /* node 0 is no node */
@@ -97,23 +97,23 @@ syntax_tree::syntax_tree()
                   .end_token = 0});
 }
 
-node_index syntax_tree::make(syntax_kind kind,
-                             checked_span<const syntax_child> children,
-                             token_index first_token, token_index end_token)
+node_index SyntaxTree::make(syntax_kind kind,
+                            CheckedSpan<const SyntaxChild> children,
+                            token_index first_token, token_index end_token)
 {
-    syntax_node n = {.kind = kind,
-                     .first_child = static_cast<uint32_t>(child_lists.size()),
-                     .child_count = static_cast<uint32_t>(children.size()),
-                     .first_token = first_token,
-                     .end_token = end_token};
-    for (const syntax_child &child : children)
+    SyntaxNode n = {.kind = kind,
+                    .first_child = static_cast<uint32_t>(child_lists.size()),
+                    .child_count = static_cast<uint32_t>(children.size()),
+                    .first_token = first_token,
+                    .end_token = end_token};
+    for (const SyntaxChild &child : children)
         child_lists.append(child);
     nodes.append(n);
     kind_counts[kind]++;
     return static_cast<node_index>(static_cast<uint32_t>(nodes.size() - 1));
 }
 
-bool syntax_tree::is_split(token_index t) const
+bool SyntaxTree::is_split(token_index t) const
 {
     for (token_index s : split_tokens)
         if (s == t)
@@ -121,7 +121,7 @@ bool syntax_tree::is_split(token_index t) const
     return false;
 }
 
-void syntax_tree::truncate(size_t node_count)
+void SyntaxTree::truncate(size_t node_count)
 {
     if (node_count >= nodes.size())
         return;
@@ -141,14 +141,14 @@ void syntax_tree::truncate(size_t node_count)
  * as its spelling in quotes on a line of its own; the tokens of a
  * scaffolding node, which has no children, after it on its line.
  */
-void syntax_tree::dump(node_index n, token_stream &tokens,
-                       common::Buffer *out) const
+void SyntaxTree::dump(node_index n, TokenStream &tokens,
+                      common::Buffer *out) const
 {
-    struct level {
+    struct Level {
         node_index node;
         uint32_t next_child;
     };
-    owned_array<level> path;
+    OwnedArray<Level> path;
     path.append({.node = n, .next_child = 0});
     auto write_spelling = [&](token_index t) {
         common::buffer_append(out, "'", 1);
@@ -170,7 +170,7 @@ void syntax_tree::dump(node_index n, token_stream &tokens,
             last_split = t;
             return;
         }
-        owned_buffer spelling;
+        OwnedBuffer spelling;
         tokens.spelling(t, spelling.get());
         common::buffer_append(out, "'", 1);
         common::buffer_append(out, spelling.data() + 1, spelling.size() - 1);
@@ -178,12 +178,12 @@ void syntax_tree::dump(node_index n, token_stream &tokens,
         in_split = false;
     };
     auto write_line = [&](node_index node, size_t depth) {
-        const syntax_node &s = nodes[node.index()];
+        const SyntaxNode &s = nodes[node.index()];
         for (size_t i = 0; i < depth; i++)
             common::buffer_append(out, "  ", 2);
         common::buffer_string_append(out, syntax_kind_name(s.kind));
         if (s.first_token < s.end_token) {
-            source_position p = tokens.position(s.first_token);
+            SourcePosition p = tokens.position(s.first_token);
             common::buffer_format_append(out, " %u:%u", p.line, p.column);
         }
         if (s.kind == syntax_kind::unparsed || s.kind == syntax_kind::erroneous)
@@ -197,13 +197,13 @@ void syntax_tree::dump(node_index n, token_stream &tokens,
         return;
     write_line(n, 0);
     while (!path.empty()) {
-        level &top = path.back();
-        const syntax_node &s = nodes[top.node.index()];
+        Level &top = path.back();
+        const SyntaxNode &s = nodes[top.node.index()];
         if (top.next_child == s.child_count) {
             path.resize(path.size() - 1);
             continue;
         }
-        syntax_child c = child_lists[s.first_child + top.next_child++];
+        SyntaxChild c = child_lists[s.first_child + top.next_child++];
         if (c.is_token()) {
             for (size_t i = 0; i < path.size(); i++)
                 common::buffer_append(out, "  ", 2);
@@ -216,27 +216,27 @@ void syntax_tree::dump(node_index n, token_stream &tokens,
     }
 }
 
-void syntax_tree::declarations(owned_array<node_index> *out) const
+void SyntaxTree::declarations(OwnedArray<node_index> *out) const
 {
     auto add_seq = [&](node_index seq) {
         for (uint32_t i = 0; i < nodes[seq.index()].child_count; i++) {
-            syntax_child c = children(seq)[i];
+            SyntaxChild c = children(seq)[i];
             if (!c.is_token())
                 out->append(c.node());
         }
     };
-    const syntax_node &unit = nodes[root.index()];
+    const SyntaxNode &unit = nodes[root.index()];
     for (uint32_t u = 0; u < unit.child_count; u++) {
-        syntax_child part = children(root)[u];
+        SyntaxChild part = children(root)[u];
         if (part.is_token())
             continue;
-        const syntax_node &x = nodes[part.index()];
+        const SyntaxNode &x = nodes[part.index()];
         if (x.kind == syntax_kind::declaration_seq) {
             add_seq(part.node());
         } else if (x.kind == syntax_kind::global_module_fragment ||
                    x.kind == syntax_kind::private_module_fragment) {
             for (uint32_t k = 0; k < x.child_count; k++) {
-                syntax_child y = children(part.node())[k];
+                SyntaxChild y = children(part.node())[k];
                 if (y.is_token())
                     continue;
                 if (nodes[y.index()].kind == syntax_kind::declaration_seq)

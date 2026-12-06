@@ -24,10 +24,10 @@ static void pragma_weak_push(cc::Context *c, uint32_t key, uint32_t alias,
         } else {
             c->cpweak = 8;
         }
-        c->pweak = static_cast<cc::pweak *>(
+        c->pweak = static_cast<cc::Pweak *>(
             realloc(c->pweak, c->cpweak * sizeof(*c->pweak)));
     }
-    c->pweak[c->npweak++] = VCC_LITERAL(struct cc::pweak, key, alias, loc, s);
+    c->pweak[c->npweak++] = VCC_LITERAL(struct cc::Pweak, key, alias, loc, s);
 }
 
 static uint32_t pragma_weak_identifier_string(cc::Context *c, uint32_t id)
@@ -41,7 +41,7 @@ static uint32_t pragma_weak_identifier_string(cc::Context *c, uint32_t id)
     memcpy(k, s, static_cast<size_t>(l));
     memset(k + l, 0, 16);
     c->strs[c->nstr++] =
-        VCC_LITERAL(cstr, k, (uint32_t)l + 1, 1, lex::LEX_TOKEN_STRING);
+        VCC_LITERAL(Cstr, k, (uint32_t)l + 1, 1, lex::LexTokenString);
     return c->nstr; /* (attrs hold index + 1) */
 }
 
@@ -49,14 +49,14 @@ static uint32_t pragma_weak_identifier_string(cc::Context *c, uint32_t id)
 static void pragma_weak_alias(cc::Context *c, uint32_t t, uint32_t alias,
                               uint32_t loc)
 {
-    attrs at = {.x86_features.bits[0] = 0};
+    Attrs at = {.x86_features.bits[0] = 0};
     uint32_t a = cc::symbol_file_scope_find(c, alias);
 
     at.weak = 1;
     at.alias = cc::pragma_weak_identifier_string(c, c->syms[t].name);
     if (!a) {
         a = cc::symbol_new(c, c->syms[t].kind, alias, c->syms[t].ty, loc);
-        c->syms[a].flags |= cc::AST_SYMBOL_FLAG_GLOBAL;
+        c->syms[a].flags |= cc::AstSymbolFlagGlobal;
         c->syms[a].depth = 0;
         if (c->depth == 0)
             cc::symbol_bind(c, a);
@@ -97,10 +97,9 @@ static uint32_t pragma_weak_identifier_parse(const char **s, const char *e)
         common::intern_hash(buf.data(), static_cast<size_t>(q - b)));
 }
 
-static bool pragma_weak_is_function_or_variable(const cc::sym *y)
+static bool pragma_weak_is_function_or_variable(const cc::Sym *y)
 {
-    return y->kind == cc::AST_SYMBOL_FUNCTION ||
-           y->kind == cc::AST_SYMBOL_VARIABLE;
+    return y->kind == cc::AstSymbolFunction || y->kind == cc::AstSymbolVariable;
 }
 
 /* s .. e: the text after "weak"; base: the directive's text, at loc + 1 */
@@ -147,14 +146,14 @@ CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
     }
     k = cc::symbol_file_scope_find(c, name_2);
     if (k && cc::pragma_weak_is_function_or_variable(&c->syms[k])) {
-        cc::sym *y = &c->syms[k];
+        cc::Sym *y = &c->syms[k];
 
         if (target)
             cc::pragma_weak_alias(c, k, name, nl);
-        else if (y->sc != cc::AST_STORAGE_STATIC &&
-                 !(y->flags & (cc::AST_SYMBOL_FLAG_DEFINED |
-                               cc::AST_SYMBOL_FLAG_REFERENCED)))
-            y->flags |= cc::AST_SYMBOL_FLAG_WEAK;
+        else if (y->sc != cc::AstStorageStatic &&
+                 !(y->flags &
+                   (cc::AstSymbolFlagDefined | cc::AstSymbolFlagReferenced)))
+            y->flags |= cc::AstSymbolFlagWeak;
         return;
     }
     uint32_t alias;
@@ -175,14 +174,13 @@ CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
 /* s was just declared: the pragmas waiting for it */
 CC_PRIVATE void pragma_weak_declared(cc::Context *c, uint32_t s)
 {
-    const cc::sym *y = &c->syms[s];
+    const cc::Sym *y = &c->syms[s];
 
     if (!cc::pragma_weak_is_function_or_variable(y) ||
-        !(y->flags & cc::AST_SYMBOL_FLAG_GLOBAL) ||
-        y->sc == cc::AST_STORAGE_STATIC)
+        !(y->flags & cc::AstSymbolFlagGlobal) || y->sc == cc::AstStorageStatic)
         return;
     for (uint32_t i = 0; i < c->npweak;) {
-        cc::pweak w = c->pweak[i];
+        cc::Pweak w = c->pweak[i];
 
         if (w.sym || w.key != y->name) {
             i++;
@@ -194,7 +192,7 @@ CC_PRIVATE void pragma_weak_declared(cc::Context *c, uint32_t s)
         if (w.alias)
             cc::pragma_weak_alias(c, s, w.alias, w.loc);
         else
-            c->syms[s].flags |= cc::AST_SYMBOL_FLAG_WEAK;
+            c->syms[s].flags |= cc::AstSymbolFlagWeak;
     }
 }
 
@@ -204,7 +202,7 @@ CC_PRIVATE void pragma_weak_finish(cc::Context *c)
     int st = pp::diag_warning_state(c->p, "", true, nullptr);
 
     for (uint32_t i = 0; i < c->npweak; i++) {
-        const struct cc::pweak *w = &c->pweak[i];
+        const struct cc::Pweak *w = &c->pweak[i];
 
         if (!w->sym && st && !pp::location_is_in_system_header(c->p, w->loc))
             cc::report(c, st == 2 ? "error" : "warning", w->loc, nullptr, 0,
@@ -213,14 +211,13 @@ CC_PRIVATE void pragma_weak_finish(cc::Context *c)
     }
     for (uint32_t i = 0; c->o->emit && i < c->npweak;
          i++) { /* (clang: its code generator) */
-        const struct cc::pweak *w = &c->pweak[i];
-        const cc::sym *t = &c->syms[w->key];
+        const struct cc::Pweak *w = &c->pweak[i];
+        const cc::Sym *t = &c->syms[w->key];
 
-        if (w->sym &&
-            !(t->kind == cc::AST_SYMBOL_FUNCTION
-                  ? (t->flags & cc::AST_SYMBOL_FLAG_DEFINED) && t->body
-                  : (t->flags & (cc::AST_SYMBOL_FLAG_DEFINED |
-                                 cc::AST_SYMBOL_FLAG_TENTATIVE)))) {
+        if (w->sym && !(t->kind == cc::AstSymbolFunction
+                            ? (t->flags & cc::AstSymbolFlagDefined) && t->body
+                            : (t->flags & (cc::AstSymbolFlagDefined |
+                                           cc::AstSymbolFlagTentative)))) {
             cc::report_error(
                 c, w->loc,
                 "alias must point to a defined variable or function");

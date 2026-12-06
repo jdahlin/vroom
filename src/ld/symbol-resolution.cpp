@@ -15,7 +15,7 @@ static void group_members_link(ld::Context *ctx, const ld::Object *o,
 
     for (uint64_t k = 1; k < nword; k++) {
         uint32_t m = o->first_input_section + w[k];
-        if (ctx->inputs.sections.v[m].kind == ld::LD_SECTION_KIND_NONE)
+        if (ctx->inputs.sections.v[m].kind == ld::LdSectionKindNone)
             continue;
         if (first == LD_NONE)
             first = m;
@@ -46,11 +46,11 @@ VPRIV void comdat_groups_deduplicate(ld::Context *ctx)
 
         for (uint32_t s = 0; o->file_bytes && s < o->section_header_count;
              s++) {
-            const ld::elf_section_header *h = &o->section_headers[s];
+            const ld::ElfSectionHeader *h = &o->section_headers[s];
             const auto *w = reinterpret_cast<const uint32_t *>(o->file_bytes +
                                                                h->sh_offset);
 
-            if (h->sh_type != ld::SHT_GROUP)
+            if (h->sh_type != ld::ShtGroup)
                 continue;
             ld::group_members_link(ctx, o, w, h->sh_size / 4);
             if (!(w[0] & 1)) /* GRP_COMDAT */
@@ -98,7 +98,7 @@ VPRIV void comdat_groups_deduplicate(ld::Context *ctx)
                 ld::InputSection *is =
                     &ctx->inputs.sections.v[o->first_input_section + w[k]];
 
-                is->kind = ld::LD_SECTION_KIND_NONE;
+                is->kind = ld::LdSectionKindNone;
                 is->dropped = true;
             }
         }
@@ -113,9 +113,9 @@ VPRIV void object_symbols_resolve(void *arg, size_t i)
     if (!o->file_bytes)
         return;
     for (uint32_t s = o->first_global_index; s < o->symbol_count; s++) {
-        const ld::elf_symbol *y = &o->symbols[s];
+        const ld::ElfSymbol *y = &o->symbols[s];
         uint8_t bind = y->st_info >> 4;
-        if (bind == ld::STB_LOCAL) {
+        if (bind == ld::StbLocal) {
             ld::error_report(ctx, "%s: local symbol after sh_info", o->path);
             continue;
         }
@@ -127,11 +127,11 @@ VPRIV void object_symbols_resolve(void *arg, size_t i)
         ld::atomic_u8_min(
             &gs->visibility_rank,
             static_cast<uint8_t>(ld::visibility_rank(y->st_other)));
-        if (y->st_shndx == ld::SHN_COMMON && ctx->options.relocatable)
+        if (y->st_shndx == ld::ShnCommon && ctx->options.relocatable)
             ld::error_report(ctx, "%s: common symbol %s not supported with -r",
                              o->path, o->string_table + y->st_name);
-        else if (y->st_shndx == ld::SHN_UNDEF) {
-            if (bind != ld::STB_WEAK &&
+        else if (y->st_shndx == ld::ShnUndef) {
+            if (bind != ld::StbWeak &&
                 !std::atomic_load_explicit(&gs->strong_reference,
                                            std::memory_order_relaxed))
                 std::atomic_store_explicit(&gs->strong_reference, 1,
@@ -141,7 +141,7 @@ VPRIV void object_symbols_resolve(void *arg, size_t i)
             ld::atomic_u64_min(
                 &gs->definition,
                 static_cast<uint64_t>(
-                    bind == ld::STB_WEAK ? 2 : y->st_shndx == ld::SHN_COMMON)
+                    bind == ld::StbWeak ? 2 : y->st_shndx == ld::ShnCommon)
                         << 62 |
                     k);
     }
@@ -154,9 +154,9 @@ VPRIV void duplicate_symbols_check(void *arg, size_t i)
     if (!o->file_bytes)
         return;
     for (uint32_t s = o->first_global_index; s < o->symbol_count; s++) {
-        const ld::elf_symbol *y = &o->symbols[s];
-        if (y->st_shndx == ld::SHN_UNDEF || y->st_shndx == ld::SHN_COMMON ||
-            (y->st_info >> 4) == ld::STB_WEAK)
+        const ld::ElfSymbol *y = &o->symbols[s];
+        if (y->st_shndx == ld::ShnUndef || y->st_shndx == ld::ShnCommon ||
+            (y->st_info >> 4) == ld::StbWeak)
             continue;
         ld::GlobalSymbol *g =
             &ctx->symbols.globals[o->global_slots[s - o->first_global_index]];
@@ -181,24 +181,24 @@ VPRIV void global_symbol_finish(void *arg, size_t i)
         ld::visibility_from_rank(ld::visibility_load(&s->visibility_rank));
     s->thunk = LD_NONE;
     uint64_t d = ld::key_load(&s->definition);
-    if (s->state == ld::LD_SYMBOL_STATE_SCRIPT)
+    if (s->state == ld::LdSymbolStateScript)
         return;
     if (d == UINT64_MAX) {
-        s->state = ld::LD_SYMBOL_STATE_UNDEFINED;
+        s->state = ld::LdSymbolStateUndefined;
         s->object = LD_NONE;
         /* weak only if every reference is weak; type from the first one */
         if (s->strong_reference) {
-            s->binding = ld::STB_GLOBAL;
+            s->binding = ld::StbGlobal;
         } else {
-            s->binding = ld::STB_WEAK;
+            s->binding = ld::StbWeak;
         }
         uint64_t f = ld::key_load(&s->first_occurrence);
         if ((f >> 32) < ctx->inputs.objects.n) {
             ld::Object *o = ctx->inputs.objects.v[f >> 32];
-            const ld::elf_symbol *y = &o->symbols[static_cast<uint32_t>(f)];
+            const ld::ElfSymbol *y = &o->symbols[static_cast<uint32_t>(f)];
             s->type = y->st_info & 15;
         } else {
-            s->binding = ld::STB_GLOBAL;
+            s->binding = ld::StbGlobal;
         }
         const ld::DsoSym *ds;
         if (ctx->dso.dsos.n && !ctx->options.relocatable) {
@@ -207,7 +207,7 @@ VPRIV void global_symbol_finish(void *arg, size_t i)
             ds = nullptr;
         }
         if (ds) {
-            const ld::elf_symbol *y = &ctx->dso.dsos.v[ds->dso]->dsym[ds->idx];
+            const ld::ElfSymbol *y = &ctx->dso.dsos.v[ds->dso]->dsym[ds->idx];
             s->dso1 = ds->dso + 1;
             s->dsym = ds->idx;
             s->type = y->st_info & 15;
@@ -219,23 +219,23 @@ VPRIV void global_symbol_finish(void *arg, size_t i)
     }
     uint32_t oi = (d >> 32) & 0x3fffffff, si = static_cast<uint32_t>(d);
     ld::Object *o = ctx->inputs.objects.v[oi];
-    const ld::elf_symbol *y = &o->symbols[si];
-    s->state = ld::LD_SYMBOL_STATE_OBJECT;
+    const ld::ElfSymbol *y = &o->symbols[si];
+    s->state = ld::LdSymbolStateObject;
     s->object = oi;
     s->symbol_index = si;
     s->binding = y->st_info >> 4;
     s->type = y->st_info & 15;
     s->size = y->st_size;
     s->value = y->st_value;
-    if (y->st_shndx == ld::SHN_ABS || y->st_shndx == ld::SHN_COMMON) {
+    if (y->st_shndx == ld::ShnAbs || y->st_shndx == ld::ShnCommon) {
         s->input_section = LD_NONE;
     } else {
         s->input_section = o->first_input_section + y->st_shndx;
     }
-    s->common = y->st_shndx == ld::SHN_COMMON;
+    s->common = y->st_shndx == ld::ShnCommon;
     if (s->common)
-        s->type = ld::STT_OBJECT;
-    else if (y->st_shndx >= ld::SHN_ABS && y->st_shndx != ld::SHN_ABS)
+        s->type = ld::SttObject;
+    else if (y->st_shndx >= ld::ShnAbs && y->st_shndx != ld::ShnAbs)
         ld::error_report(ctx, "%s: unsupported section index for %s", o->path,
                          o->string_table + y->st_name);
 }

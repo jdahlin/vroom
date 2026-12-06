@@ -12,14 +12,13 @@ static void got_find(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     const ld::InputSection *is = &ctx->inputs.sections.v[i];
-    if (is->kind == ld::LD_SECTION_KIND_NONE ||
+    if (is->kind == ld::LdSectionKindNone ||
         std::atomic_load_explicit(&ctx->relocations.got_seen,
                                   std::memory_order_relaxed))
         return;
     for (auto &rela : is->rela_range()) {
         auto t = static_cast<uint32_t>(rela.r_info);
-        if (t == ld::R_AARCH64_ADR_GOT_PAGE ||
-            t == ld::R_AARCH64_LD64_GOT_LO12_NC) {
+        if (t == ld::RAarch64AdrGotPage || t == ld::RAarch64Ld64GotLo12Nc) {
             std::atomic_store(&ctx->relocations.got_seen, true);
             return;
         }

@@ -15,23 +15,22 @@
 /* The saved input and materialized magic are the peak two extra registers.
  * The final sign-bit temporary reuses the magic's released allocation. */
 template <class Target>
-static bool walker_divide_signed_constant_check(codegen_context *e,
-                                                codegen_value a,
-                                                const em_sdivconst_recipe *r)
+static bool walker_divide_signed_constant_check(CodegenContext *e,
+                                                CodegenValue a,
+                                                const EmSdivconstRecipe *r)
 {
-    int extra =
-        (a.kind != CODEGEN_VALUE_REGISTER) + 1 + (r->add || r->remainder);
+    int extra = (a.kind != CodegenValueRegister) + 1 + (r->add || r->remainder);
     return Target::op_nfree(e) >= extra;
 }
 
 template <class Target>
-static codegen_value
-walker_divide_signed_constant(codegen_context *e, cc::ast_qualified_type ty,
-                              codegen_value a, const em_sdivconst_recipe *r)
+static CodegenValue
+walker_divide_signed_constant(CodegenContext *e, cc::AstQualifiedType ty,
+                              CodegenValue a, const EmSdivconstRecipe *r)
 {
     int size = r->bits / 8, input = walk_value_to_register_t<Target>(e, &a),
         saved = -1;
-    codegen_value q;
+    CodegenValue q;
 
     if (r->bits == 32)
         Target::op_ext(e, input, 4, true);
@@ -42,43 +41,43 @@ walker_divide_signed_constant(codegen_context *e, cc::ast_qualified_type ty,
     if (r->bits == 64)
         q = Target::op_smulhi(e, a, codegen_value_constant(r->magic));
     else {
-        q = Target::op_bin(e, lex::LEX_TOKEN_STAR, 8, false, a,
+        q = Target::op_bin(e, lex::LexTokenStar, 8, false, a,
                            codegen_value_constant(r->magic));
-        q = Target::op_bin(e, lex::LEX_TOKEN_GREATER_GREATER, 8, true, q,
+        q = Target::op_bin(e, lex::LexTokenGreaterGreater, 8, true, q,
                            codegen_value_constant(32));
     }
     if (r->add) {
-        codegen_value n = {.kind = CODEGEN_VALUE_REGISTER,
-                           .register_number = static_cast<uint8_t>(saved)};
+        CodegenValue n = {.kind = CodegenValueRegister,
+                          .register_number = static_cast<uint8_t>(saved)};
 
-        q = Target::op_bin(e, lex::LEX_TOKEN_PLUS, size, false, q, n);
+        q = Target::op_bin(e, lex::LexTokenPlus, size, false, q, n);
         if (r->remainder)
             Target::op_tkeep(e, saved);
     }
     if (r->shift)
-        q = Target::op_bin(e, lex::LEX_TOKEN_GREATER_GREATER, size, true, q,
+        q = Target::op_bin(e, lex::LexTokenGreaterGreater, size, true, q,
                            codegen_value_constant(r->shift));
     {
         int sign = Target::op_treg(e);
-        codegen_value s = {.kind = CODEGEN_VALUE_REGISTER,
-                           .register_number = static_cast<uint8_t>(sign)};
+        CodegenValue s = {.kind = CodegenValueRegister,
+                          .register_number = static_cast<uint8_t>(sign)};
 
         Target::op_mov(e, sign, q.register_number);
-        s = Target::op_bin(e, lex::LEX_TOKEN_GREATER_GREATER, size, false, s,
+        s = Target::op_bin(e, lex::LexTokenGreaterGreater, size, false, s,
                            codegen_value_constant(r->bits - 1));
-        q = Target::op_bin(e, lex::LEX_TOKEN_PLUS, size, false, q, s);
+        q = Target::op_bin(e, lex::LexTokenPlus, size, false, q, s);
     }
     if (r->remainder) {
-        q = Target::op_bin(e, lex::LEX_TOKEN_STAR, size, false, q,
+        q = Target::op_bin(e, lex::LexTokenStar, size, false, q,
                            codegen_value_constant(r->divisor));
-        return Target::op_bin(e, lex::LEX_TOKEN_MINUS, size, false,
-                              VCC_LITERAL(codegen_value,
-                                          .kind = CODEGEN_VALUE_REGISTER,
+        return Target::op_bin(e, lex::LexTokenMinus, size, false,
+                              VCC_LITERAL(CodegenValue,
+                                          .kind = CodegenValueRegister,
                                           .register_number = (uint8_t)saved),
                               q);
     }
     if (r->negative)
-        return Target::op_un(e, lex::LEX_TOKEN_MINUS, size, q);
+        return Target::op_un(e, lex::LexTokenMinus, size, q);
     return q;
 }
 

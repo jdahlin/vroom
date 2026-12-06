@@ -18,14 +18,14 @@
 namespace cc
 {
 
-struct lint_module {
+struct LintModule {
     const char *dir; /* after src/, with the trailing slash */
     const char *prefix
         [3]; /* any of these (NULL ends); "v" is the common/ rule: v + facility + _ */
 };
 
 /* longest directory first within one parent (codegen/walk/ before codegen/) */
-static const auto lint_modules = std::to_array<const lint_module>({
+static const auto lint_modules = std::to_array<const LintModule>({
     {.dir = "common/", .prefix = {"v"}},
     {.dir = "port/", .prefix = {"v"}},
     {.dir = "frontend/lex/", .prefix = {"lex_"}},
@@ -50,7 +50,7 @@ static const auto lint_modules = std::to_array<const lint_module>({
 });
 
 /* the module of a path (name, len), NULL for a file the table does not cover */
-static const lint_module *lint_module_of(const char *path, uint32_t len)
+static const LintModule *lint_module_of(const char *path, uint32_t len)
 {
     const char *rest = nullptr;
 
@@ -69,7 +69,7 @@ static const lint_module *lint_module_of(const char *path, uint32_t len)
     return nullptr;
 }
 
-static bool lint_name_ok(const lint_module *m, const char *name, uint32_t len)
+static bool lint_name_ok(const LintModule *m, const char *name, uint32_t len)
 {
     if ((len == 4 && !memcmp(name, "main", 4)) ||
         (len >= 2 && name[0] == '_' && name[1] == '_'))
@@ -99,21 +99,21 @@ CC_PRIVATE void lint_naming_report(cc::Context *c)
     static const char *const g[] = {"vcc-lint", nullptr};
 
     for (uint32_t i = 1; i < c->nsym; i++) {
-        const cc::sym *y = &c->syms[i];
-        const lint_module *m;
+        const cc::Sym *y = &c->syms[i];
+        const LintModule *m;
         const char *file, *name;
         uint32_t flen, line, col, nlen, at;
-        bool fn = y->kind == cc::AST_SYMBOL_FUNCTION, defined = false;
+        bool fn = y->kind == cc::AstSymbolFunction, defined = false;
 
-        if ((y->kind != cc::AST_SYMBOL_VARIABLE && !fn) || y->depth ||
-            !y->name || cc::symbol_lookup(c, y->name) != i ||
-            (y->flags & cc::AST_SYMBOL_FLAG_OVERLOAD))
+        if ((y->kind != cc::AstSymbolVariable && !fn) || y->depth || !y->name ||
+            cc::symbol_lookup(c, y->name) != i ||
+            (y->flags & cc::AstSymbolFlagOverload))
             continue;
         for (uint32_t s = i; s; s = c->syms[s].next)
-            defined |= (c->syms[s].flags &
-                        (fn ? cc::AST_SYMBOL_FLAG_DEFINED
-                            : (cc::AST_SYMBOL_FLAG_DEFINED |
-                               cc::AST_SYMBOL_FLAG_TENTATIVE))) != 0;
+            defined |=
+                (c->syms[s].flags & (fn ? cc::AstSymbolFlagDefined
+                                        : (cc::AstSymbolFlagDefined |
+                                           cc::AstSymbolFlagTentative))) != 0;
         if (y->defloc) {
             at = y->defloc;
         } else {
@@ -128,15 +128,15 @@ CC_PRIVATE void lint_naming_report(cc::Context *c)
         if (!m || lint_name_ok(m, name, nlen))
             continue;
         {
-            pp::diag_span r = {.b = at, .e = pp::token_end_find(c->p, at)};
-            pp::diag_info d = {.what = "warning",
-                               .loc = at,
-                               .r = &r,
-                               .nr = 1,
-                               .fx = nullptr,
-                               .nfx = 0,
-                               .ms = name,
-                               .mlen = nlen};
+            pp::DiagSpan r = {.b = at, .e = pp::token_end_find(c->p, at)};
+            pp::DiagInfo d = {.what = "warning",
+                              .loc = at,
+                              .r = &r,
+                              .nr = 1,
+                              .fx = nullptr,
+                              .nfx = 0,
+                              .ms = name,
+                              .mlen = nlen};
             char want[64] = "";
 
             for (int k = 0; k < 3 && m->prefix[k]; k++)

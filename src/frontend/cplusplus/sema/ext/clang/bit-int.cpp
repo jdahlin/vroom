@@ -38,14 +38,14 @@ analysis_result semantic_analysis::clang_bit_int_type(SyntaxRef n,
                 "non-integral type");
         type = qualified_type::make(
             type_table.bit_int(0, named.index(), is_unsigned), cv_none);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
-    expression_meaning m;
+    ExpressionMeaning m;
     analysis_result r = expression(width, m);
-    if (r == analysis_result::well_formed)
+    if (r == analysis_result::WellFormed)
         r = operand_value(n, m);
     bool constant = false;
-    if (r == analysis_result::well_formed && is_integral(m.type))
+    if (r == analysis_result::WellFormed && is_integral(m.type))
         VTRY_SET(r, integral_constant_expression(n, m, constant));
     if (!constant)
         return not_supported_because(
@@ -64,7 +64,7 @@ analysis_result semantic_analysis::clang_bit_int_type(SyntaxRef n,
     type = qualified_type::make(
         type_table.bit_int(static_cast<uint64_t>(bits), 0, is_unsigned),
         cv_none);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* [impl.clang] _BitInt(N)'s size, or alignment, on AArch64 (AAPCS64's

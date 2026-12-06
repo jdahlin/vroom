@@ -3,7 +3,7 @@
 
 /* ---------------- temporaries and frame slots ---------------- */
 
-VPRIV int treg(codegen_context *e)
+VPRIV int treg(CodegenContext *e)
 {
     for (int i = 0; i < CODEGEN_TEMPORARY_COUNT; i++)
         if (!((e->temporaries_in_use | e->temporaries_reserved) & (1u << i))) {
@@ -19,7 +19,7 @@ VPRIV int treg(codegen_context *e)
         _longjmp(e->bail_jump,
                  2); /* emit_function tries again more carefully */
     {
-        const codegen_function_instance *f = e->function_instance;
+        const CodegenFunctionInstance *f = e->function_instance;
 
         while (f->outer)
             f = f->outer;
@@ -35,7 +35,7 @@ VPRIV int treg(codegen_context *e)
     }
 }
 
-VPRIV void tfree(codegen_context *e, int r)
+VPRIV void tfree(CodegenContext *e, int r)
 {
     int i = codegen_temporary_index(r);
 
@@ -43,35 +43,35 @@ VPRIV void tfree(codegen_context *e, int r)
         e->temporaries_in_use &= ~(1u << i);
 }
 
-VPRIV void val_free(codegen_context *e, const codegen_value *v)
+VPRIV void val_free(CodegenContext *e, const CodegenValue *v)
 {
-    if (v->kind == CODEGEN_VALUE_REGISTER)
+    if (v->kind == CodegenValueRegister)
         tfree(e, v->register_number);
-    else if (v->kind == CODEGEN_VALUE_REGISTER_PAIR)
+    else if (v->kind == CodegenValueRegisterPair)
         tfree(e, v->register_number), tfree(e, v->register_high);
 }
 
 VPRIV bool codegen_symbol_needs_got(cc::Context *c, uint32_t ref);
 
 /* value into a (new) register; constants are materialised */
-VPRIV int toreg(codegen_context *e, codegen_value *v)
+VPRIV int toreg(CodegenContext *e, CodegenValue *v)
 {
     int r;
 
     switch (v->kind) {
-    case CODEGEN_VALUE_REGISTER:
+    case CodegenValueRegister:
         return v->register_number;
-    case CODEGEN_VALUE_REGISTER_PAIR:
+    case CodegenValueRegisterPair:
         tfree(e, v->register_high);
         *v = codegen_value_register(v->register_number);
         return v->register_number;
-    case CODEGEN_VALUE_CONSTANT:
+    case CodegenValueConstant:
         r = treg(e);
         a64_record_emit_move_immediate(e, 1, r,
                                        static_cast<int64_t>(v->integer));
         *v = codegen_value_register(r);
         return r;
-    case CODEGEN_VALUE_ADDRESS:
+    case CodegenValueAddress:
         r = treg(e);
         a64_reference_address_emit(e, r, v->reference,
                                    static_cast<int64_t>(v->integer));
@@ -86,22 +86,22 @@ VPRIV int toreg(codegen_context *e, codegen_value *v)
 }
 
 /* 128-bit value into a register pair */
-VPRIV void toreg2(codegen_context *e, codegen_value *v, bool sgn)
+VPRIV void toreg2(CodegenContext *e, CodegenValue *v, bool sgn)
 {
-    if (v->kind == CODEGEN_VALUE_REGISTER_PAIR)
+    if (v->kind == CodegenValueRegisterPair)
         return;
-    if (v->kind == CODEGEN_VALUE_CONSTANT) {
+    if (v->kind == CodegenValueConstant) {
         int lo = treg(e), hi = treg(e);
 
         a64_record_emit_move_immediate(
             e, 1, lo,
             static_cast<int64_t>(
-                static_cast<uint64_t>(static_cast<u128>(v->integer))));
+                static_cast<uint64_t>(static_cast<U128>(v->integer))));
         a64_record_emit_move_immediate(
             e, 1, hi,
             static_cast<int64_t>(
-                static_cast<uint64_t>(static_cast<u128>(v->integer) >> 64)));
-        v->kind = CODEGEN_VALUE_REGISTER_PAIR,
+                static_cast<uint64_t>(static_cast<U128>(v->integer) >> 64)));
+        v->kind = CodegenValueRegisterPair,
         v->register_number = static_cast<uint8_t>(lo),
         v->register_high = static_cast<uint8_t>(hi);
         return;
@@ -110,22 +110,22 @@ VPRIV void toreg2(codegen_context *e, codegen_value *v, bool sgn)
         int lo = toreg(e, v), hi = treg(e);
 
         if (sgn)
-            a64_record_emit_bitfield(e, A64_OP_SBFM, 1, hi, lo, 63, 63);
+            a64_record_emit_bitfield(e, A64OpSbfm, 1, hi, lo, 63, 63);
         else
             a64_record_emit_move_immediate(e, 1, hi, 0);
-        v->kind = CODEGEN_VALUE_REGISTER_PAIR,
+        v->kind = CodegenValueRegisterPair,
         v->register_number = static_cast<uint8_t>(lo),
         v->register_high = static_cast<uint8_t>(hi);
     }
 }
 
 /* address of an lvalue into a new register (or a constant address) */
-VPRIV codegen_value laddr(codegen_context *e, codegen_lvalue *l)
+VPRIV CodegenValue laddr(CodegenContext *e, CodegenLvalue *l)
 {
     int r;
 
     switch (l->kind) {
-    case CODEGEN_LVALUE_SYMBOL:
+    case CodegenLvalueSymbol:
         if (codegen_reference_is_weak(e->compile_context, l->reference))
             [[unlikely]] {
             r = treg(e);
@@ -133,18 +133,18 @@ VPRIV codegen_value laddr(codegen_context *e, codegen_lvalue *l)
             return codegen_value_register(r);
         }
         return codegen_value_address(l->reference, l->offset);
-    case CODEGEN_LVALUE_FRAME:
+    case CodegenLvalueFrame:
         r = treg(e);
-        a64_record_emit_immediate(e, A64_OP_ADDI, 1, r, A64_REGISTER_FRAME,
+        a64_record_emit_immediate(e, A64OpAddi, 1, r, A64RegisterFrame,
                                   l->offset);
         return codegen_value_register(r);
-    case CODEGEN_LVALUE_REGISTER:
+    case CodegenLvalueRegister:
         if (l->offset)
-            a64_record_emit_immediate(e, A64_OP_ADDI, 1, l->register_number,
+            a64_record_emit_immediate(e, A64OpAddi, 1, l->register_number,
                                       l->register_number, l->offset);
         l->offset = 0;
         return codegen_value_register(l->register_number);
-    case CODEGEN_LVALUE_LOCAL_REGISTER:
+    case CodegenLvalueLocalRegister:
         codegen_fatal_report(e, e->current_location,
                              "internal: address of a register variable");
     default:
@@ -154,11 +154,11 @@ VPRIV codegen_value laddr(codegen_context *e, codegen_lvalue *l)
     }
 }
 
-VPRIV void copy_mem(codegen_context *e, int dst, int src, uint64_t n)
+VPRIV void copy_mem(CodegenContext *e, int dst, int src, uint64_t n)
 {
     if (n <= 128) {
         uint64_t o = 0;
-        int t = R_X16; /* not x17: the backend uses it for large offsets */
+        int t = RX16; /* not x17: the backend uses it for large offsets */
 
         while (o < n) {
             uint64_t k;
@@ -172,14 +172,14 @@ VPRIV void copy_mem(codegen_context *e, int dst, int src, uint64_t n)
                 k = 1;
             }
 
-            a64_record_emit_memory(e, A64_OP_LD, a64_size_log2(k), 0, t, src,
+            a64_record_emit_memory(e, A64OpLd, a64_size_log2(k), 0, t, src,
                                    static_cast<int64_t>(o));
-            a64_record_emit_memory(e, A64_OP_ST, a64_size_log2(k), 0, t, dst,
+            a64_record_emit_memory(e, A64OpSt, a64_size_log2(k), 0, t, dst,
                                    static_cast<int64_t>(o));
             o += k;
         }
         return;
     }
-    a64_call_memory_function_emit(e, CODEGEN_LIBRARY_MEMCPY, dst, src, -1,
+    a64_call_memory_function_emit(e, CodegenLibraryMemcpy, dst, src, -1,
                                   static_cast<int64_t>(n));
 }

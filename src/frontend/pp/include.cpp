@@ -120,7 +120,7 @@ VPRIV const lex::File *path_try(const pp::Opts *o, const char *path, size_t len)
 }
 
 static const lex::File *
-include_find_inner(pp::Context *p, const pp::pp_context *from, const char *name,
+include_find_inner(pp::Context *p, const pp::PpContext *from, const char *name,
                    size_t nlen, bool angled, bool next, int32_t *sdir,
                    const char **path, uint32_t *used)
 {
@@ -263,7 +263,7 @@ static inline void include_search_prefix_record(pp::Context *p, uint32_t used)
 
 /* the lookup's mode and, for a quoted one, the includer's directory (*fp, *dl) */
 static inline int32_t include_lookup_mode(const pp::Context *p,
-                                          const pp::pp_context *from,
+                                          const pp::PpContext *from,
                                           bool angled, bool next,
                                           const char **fp, size_t *dl)
 {
@@ -299,7 +299,7 @@ static inline uint8_t include_directory_is_system(const pp::Context *p,
 }
 
 /* the innermost recording level made a lookup that depended on the first used search directories */
-static void include_lookup_record(pp::Context *p, const pp::pp_context *from,
+static void include_lookup_record(pp::Context *p, const pp::PpContext *from,
                                   const char *name, size_t nlen, bool angled,
                                   bool next, const lex::File *f, int32_t sdir,
                                   const char *path)
@@ -322,13 +322,13 @@ static void include_lookup_record(pp::Context *p, const pp::pp_context *from,
 }
 
 static const lex::File *
-include_find_at(pp::Context *p, const pp::pp_context *from, const char *name,
+include_find_at(pp::Context *p, const pp::PpContext *from, const char *name,
                 size_t nlen, bool angled, bool next, int32_t *sdir,
                 const char **path, const pp::IncludeAnswer **ie,
                 uint32_t *usedp);
 
 /* *ie: the cache entry of the answer, if it has one */
-VPRIV const lex::File *include_find(pp::Context *p, const pp::pp_context *from,
+VPRIV const lex::File *include_find(pp::Context *p, const pp::PpContext *from,
                                     const char *name, size_t nlen, bool angled,
                                     bool next, int32_t *sdir, const char **path,
                                     const pp::IncludeAnswer **ie)
@@ -350,7 +350,7 @@ VPRIV bool header_cache_lookups_match(pp::Context *p,
 {
     for (uint32_t i = 0; i < e->lookup_count; i++) {
         const pp::HeaderCacheLookup *l = &e->lookups[i];
-        pp::pp_context fc;
+        pp::PpContext fc;
         int32_t sd = -1;
         const char *path = nullptr;
         uint32_t used;
@@ -367,7 +367,7 @@ VPRIV bool header_cache_lookups_match(pp::Context *p,
             fc.spelled_directory_length = l->from_directory_length,
             fc.search_directory = l->from_search_directory;
         }
-        pp::pp_context *from_2;
+        pp::PpContext *from_2;
         if (l->from) {
             from_2 = &fc;
         } else {
@@ -386,7 +386,7 @@ VPRIV bool header_cache_lookups_match(pp::Context *p,
 }
 
 static const lex::File *
-include_find_at(pp::Context *p, const pp::pp_context *from, const char *name,
+include_find_at(pp::Context *p, const pp::PpContext *from, const char *name,
                 size_t nlen, bool angled, bool next, int32_t *sdir,
                 const char **path, const pp::IncludeAnswer **ie,
                 uint32_t *usedp)
@@ -498,8 +498,8 @@ done:
     return f;
 }
 
-static void file_entry_add(pp::Context *p, pp::pp_context *c,
-                           const lex::File *f, const char *name)
+static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
+                           const char *name)
 {
     size_t nl = strlen(name);
     const char *from = p->options->prefix_from;
@@ -548,7 +548,7 @@ static bool include_guard_is_known(const pp::Context *p, const lex::File *f)
     for (uint32_t i = 0; i < p->file_count && !seen; i++)
         seen = p->files[i].lex_file == f && p->files[i].guard_open;
     for (int i = 0; i < p->context_depth && seen; i++)
-        if (p->contexts[i].type == pp::PP_CONTEXT_FILE &&
+        if (p->contexts[i].type == pp::PpContextFile &&
             p->contexts[i].lex_file == f)
             return false;
     return seen;
@@ -560,11 +560,11 @@ static void include_show(pp::Context *p, const char *path)
     uint32_t d = 0;
 
     for (int i = 0; i < p->context_depth; i++) {
-        if (p->contexts[i].type == pp::PP_CONTEXT_FILE &&
+        if (p->contexts[i].type == pp::PpContextFile &&
             p->contexts[i].lex_file == &p->builtin_file &&
             i + 1 < p->context_depth - 1)
             return; /* inside an -include'd file */
-        d += p->contexts[i].type == pp::PP_CONTEXT_FILE &&
+        d += p->contexts[i].type == pp::PpContextFile &&
              p->contexts[i].lex_file != &p->builtin_file;
     }
     int __fd;
@@ -588,7 +588,7 @@ static void include_show(pp::Context *p, const char *path)
  * directory): 1, 2 for an extern "C" one */
 VPRIV uint8_t include_system_kind(pp::Context *p, int32_t sdir)
 {
-    const pp::pp_context *from = pp::file_context_current(p);
+    const pp::PpContext *from = pp::file_context_current(p);
 
     uint8_t s = from ? p->files[from->file_index].is_system : 0,
             d = 0; /* clang: the includer's, if higher */
@@ -644,7 +644,7 @@ void dependency_note(pp::Context *p, const char *path, int system)
  */
 static int prefetch_enabled = -1;
 
-static void include_prefetch(pp::Context *p, const pp::pp_context *c)
+static void include_prefetch(pp::Context *p, const pp::PpContext *c)
 {
     const pp::Skeleton *fi = c->skeleton;
     const lex::Token *vt = c->lexed_tokens;
@@ -671,26 +671,25 @@ static void include_prefetch(pp::Context *p, const pp::pp_context *c)
         bool angled;
         int32_t mode, n = 0;
 
-        if (d->kind == pp::PP_DIRECTIVE_IF ||
-            d->kind == pp::PP_DIRECTIVE_IFDEF ||
-            d->kind == pp::PP_DIRECTIVE_IFNDEF)
+        if (d->kind == pp::PpDirectiveIf || d->kind == pp::PpDirectiveIfdef ||
+            d->kind == pp::PpDirectiveIfndef)
             depth++;
-        else if (d->kind == pp::PP_DIRECTIVE_ENDIF && depth)
+        else if (d->kind == pp::PpDirectiveEndif && depth)
             depth--;
         /* unconditional ones only (inside the include guard): others may not be wanted */
-        if ((d->kind != pp::PP_DIRECTIVE_INCLUDE &&
-             d->kind != pp::PP_DIRECTIVE_INCLUDE_NEXT &&
-             d->kind != pp::PP_DIRECTIVE_IMPORT) ||
+        if ((d->kind != pp::PpDirectiveInclude &&
+             d->kind != pp::PpDirectiveIncludeNext &&
+             d->kind != pp::PpDirectiveImport) ||
             b >= d->end_token || depth != (fi->guard_macro ? 1u : 0u))
             continue;
-        if (vt[b].kind == lex::LEX_TOKEN_STRING &&
-            !(vt[b].flags & lex::LEX_TOKEN_FLAG_SPLICED) && vt[b].len > 2) {
+        if (vt[b].kind == lex::LexTokenString &&
+            !(vt[b].flags & lex::LexTokenFlagSpliced) && vt[b].len > 2) {
             name = c->source + vt[b].off + 1;
             nl = vt[b].len - 2;
             angled = false;
-        } else if (vt[b].kind == lex::LEX_TOKEN_LESS) {
+        } else if (vt[b].kind == lex::LexTokenLess) {
             for (j = b + 1;
-                 j < d->end_token && vt[j].kind != lex::LEX_TOKEN_GREATER; j++)
+                 j < d->end_token && vt[j].kind != lex::LexTokenGreater; j++)
                 ;
             if (j == d->end_token)
                 continue;
@@ -703,7 +702,7 @@ static void include_prefetch(pp::Context *p, const pp::pp_context *c)
         if (!nl || nl >= 1024 || name[0] == '/' || memchr(name, '\n', nl))
             continue;
         mode = pp::include_lookup_mode(
-            p, c, angled, d->kind == pp::PP_DIRECTIVE_INCLUDE_NEXT, &fp, &dl);
+            p, c, angled, d->kind == pp::PpDirectiveIncludeNext, &fp, &dl);
         if (!angled && !(mode & 1)) {
             size_t o;
             if (cwd && fp[0] != '/') {
@@ -746,11 +745,11 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
 {
     bool fresh;
     const pp::Skeleton *fi = pp::skeleton_get(f, &fresh);
-    const pp::pp_context *from = pp::file_context_current(p);
+    const pp::PpContext *from = pp::file_context_current(p);
     pp::HeaderCacheKey *k = nullptr;
     uint8_t sys;
     int oi;
-    pp::pp_context *c;
+    pp::PpContext *c;
 
     sys = pp::include_system_kind(p, sdir);
     if (fi->guard_macro && pp::macro_guard_is_defined(p, fi->guard_macro) &&
@@ -811,7 +810,7 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
         }
     }
     c = pp::context_push(p);
-    c->type = pp::PP_CONTEXT_FILE;
+    c->type = pp::PpContextFile;
     c->lexed_tokens = f->tok;
     c->count = f->ntok;
     c->source = f->src;
@@ -872,8 +871,8 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
         pp::header_cache_region_begin(p, k);
 }
 
-VPRIV void include_run(pp::Context *p, pp::pp_context *c, uint32_t b,
-                       uint32_t e, int kind, uint32_t loc)
+VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
+                       int kind, uint32_t loc)
 {
     char buf[4096];
     size_t n;
@@ -883,13 +882,13 @@ VPRIV void include_run(pp::Context *p, pp::pp_context *c, uint32_t b,
     const lex::File *f;
     uint32_t floc;
     int d = p->context_depth;
-    pp::ptok t;
+    pp::Ptok t;
     const pp::IncludeAnswer *ie;
     /* "x" or <x> as written: the name is the site's, so is the answer while the options and directory are */
     std::atomic<const pp::IncludeAnswer *> *site;
     if (b < e &&
-        (c->lexed_tokens[b].kind == lex::LEX_TOKEN_STRING ||
-         c->lexed_tokens[b].kind == lex::LEX_TOKEN_LESS) &&
+        (c->lexed_tokens[b].kind == lex::LexTokenString ||
+         c->lexed_tokens[b].kind == lex::LexTokenLess) &&
         p->options_signature != PP_HEADER_CACHE_NONE) {
         site = &VUNCONST(pp::Skeleton *, c->skeleton)
                     ->include_answers[c->next_directive - 1];
@@ -898,15 +897,14 @@ VPRIV void include_run(pp::Context *p, pp::pp_context *c, uint32_t b,
     }
 
     if (b < e &&
-        (c->lexed_tokens[b].kind == lex::LEX_TOKEN_STRING ||
-         c->lexed_tokens[b].kind == lex::LEX_TOKEN_LESS)) { /* -Wextra-tokens */
+        (c->lexed_tokens[b].kind == lex::LexTokenString ||
+         c->lexed_tokens[b].kind == lex::LexTokenLess)) { /* -Wextra-tokens */
         uint32_t i = b + 1;
 
-        if (c->lexed_tokens[b].kind == lex::LEX_TOKEN_LESS)
-            while (i < e &&
-                   c->lexed_tokens[i - 1].kind != lex::LEX_TOKEN_GREATER)
+        if (c->lexed_tokens[b].kind == lex::LexTokenLess)
+            while (i < e && c->lexed_tokens[i - 1].kind != lex::LexTokenGreater)
                 i++;
-        if (i < e && c->lexed_tokens[i - 1].kind != lex::LEX_TOKEN_LESS)
+        if (i < e && c->lexed_tokens[i - 1].kind != lex::LexTokenLess)
             [[unlikely]]
             pp::directive_extra_token_warn(p, c, b - 1, i);
     }
@@ -915,8 +913,8 @@ VPRIV void include_run(pp::Context *p, pp::pp_context *c, uint32_t b,
         const char *fp;
         size_t dl;
         int32_t mode = pp::include_lookup_mode(
-            p, c, c->lexed_tokens[b].kind == lex::LEX_TOKEN_LESS,
-            kind == pp::PP_DIRECTIVE_INCLUDE_NEXT, &fp, &dl);
+            p, c, c->lexed_tokens[b].kind == lex::LexTokenLess,
+            kind == pp::PpDirectiveIncludeNext, &fp, &dl);
 
         if (ie->signature == p->options_signature && ie->mode == mode &&
             pp::include_answer_is_valid(p, ie) && dl < ie->key_length &&
@@ -927,8 +925,8 @@ VPRIV void include_run(pp::Context *p, pp::pp_context *c, uint32_t b,
                 pp::include_lookup_record(
                     p, c, pp::include_answer_key(ie) + dl + 1,
                     ie->key_length - dl - 1,
-                    c->lexed_tokens[b].kind == lex::LEX_TOKEN_LESS,
-                    kind == pp::PP_DIRECTIVE_INCLUDE_NEXT, ie->f,
+                    c->lexed_tokens[b].kind == lex::LexTokenLess,
+                    kind == pp::PpDirectiveIncludeNext, ie->f,
                     ie->search_directory, ie->path);
             pp::file_enter(p, ie->f, ie->path, ie->search_directory);
             return;
@@ -937,8 +935,8 @@ VPRIV void include_run(pp::Context *p, pp::pp_context *c, uint32_t b,
     pp::context_directive_line_push(p, c, b, e);
     pp::token_raw_next(p, &t);
     floc = t.loc;
-    if (t.kind == lex::LEX_TOKEN_STRING || t.kind == lex::LEX_TOKEN_LESS ||
-        t.kind == lex::LEX_TOKEN_IDENTIFIER) {
+    if (t.kind == lex::LexTokenString || t.kind == lex::LexTokenLess ||
+        t.kind == lex::LexTokenIdentifier) {
         bool ok;
 
         p->in_directive++;
@@ -956,18 +954,17 @@ VPRIV void include_run(pp::Context *p, pp::pp_context *c, uint32_t b,
     }
     pp::context_pop_to(p, d);
     f = pp::include_find(p, c, buf, n, angled,
-                         kind == pp::PP_DIRECTIVE_INCLUDE_NEXT, &sd, &path,
-                         &ie);
+                         kind == pp::PpDirectiveIncludeNext, &sd, &path, &ie);
     if (!f) {
-        pp::diag_span r = {.b = floc, .e = floc + static_cast<uint32_t>(n) + 2};
-        pp::diag_info di = {.what = "fatal error",
-                            .loc = floc,
-                            .r = &r,
-                            .nr = 1,
-                            .fx = nullptr,
-                            .nfx = 0,
-                            .ms = nullptr,
-                            .mlen = 0};
+        pp::DiagSpan r = {.b = floc, .e = floc + static_cast<uint32_t>(n) + 2};
+        pp::DiagInfo di = {.what = "fatal error",
+                           .loc = floc,
+                           .r = &r,
+                           .nr = 1,
+                           .fx = nullptr,
+                           .nfx = 0,
+                           .ms = nullptr,
+                           .mlen = 0};
 
         pp::diag_report_extended(p, &di, "'%.*s' file not found",
                                  static_cast<int>(n), buf);

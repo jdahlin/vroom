@@ -15,20 +15,20 @@ namespace common
 
 /* Exact spellings preserve driver dialects such as "-gdwarf-4". A metavar
  * denotes one operand, either attached to the spelling or in the next argv. */
-struct cmdlib_option {
+struct CmdlibOption {
     int id;
     const char *spelling, *metavar, *description;
     bool attached;
 };
 
-static inline int cmdlib_match(const common::cmdlib_option *options, int argc,
+static inline int cmdlib_match(const common::CmdlibOption *options, int argc,
                                char **argv, const char **value)
 {
     if (value)
         *value = nullptr;
     if (argc <= 0)
         return 0;
-    for (const common::cmdlib_option *o = options; o->spelling; o++) {
+    for (const common::CmdlibOption *o = options; o->spelling; o++) {
         if (o->attached) {
             size_t n = strlen(o->spelling);
             if (strncmp(argv[0], o->spelling, n))
@@ -47,11 +47,11 @@ static inline int cmdlib_match(const common::cmdlib_option *options, int argc,
 }
 
 static inline void cmdlib_print_help(const char *usage,
-                                     const common::cmdlib_option *options)
+                                     const common::CmdlibOption *options)
 {
     puts(usage);
     puts("  --help\n      Show available options.");
-    for (const common::cmdlib_option *o = options; o->spelling; o++)
+    for (const common::CmdlibOption *o = options; o->spelling; o++)
         fprintf(stdout, "  %s%s%s\n      %s\n", o->spelling,
                 o->metavar && !o->attached ? " " : "",
                 o->metavar ? o->metavar : "", o->description);

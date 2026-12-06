@@ -8,9 +8,9 @@
 #include "common/span.h"
 
 /* seal: every placeholder gets its operands, then trivial ones go */
-VPRIV void virbuild_blocks_seal(codegen_context *e)
+VPRIV void virbuild_blocks_seal(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
 
     V->sealing = true;
     VIRBUILD_ARRAY_GROW(V->forward, 0, V->forward_capacity, V->insn_count + 1);
@@ -28,9 +28,9 @@ VPRIV void virbuild_blocks_seal(codegen_context *e)
 }
 
 /* stores to a slot that is not exposed and that nothing reads are dead */
-VPRIV void virbuild_slot_uses_compute(codegen_context *e)
+VPRIV void virbuild_slot_uses_compute(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
 
     for (uint32_t s = 0; s < V->slot_count; s++)
         V->slots[s].used = 0, V->slots[s].final_slot = VIRBUILD_BLOCK_NONE;
@@ -42,17 +42,17 @@ VPRIV void virbuild_slot_uses_compute(codegen_context *e)
 }
 
 /* emission */
-VPRIV bool virbuild_function_to_vir(codegen_context *e)
+VPRIV bool virbuild_function_to_vir(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     cc::Context *c = e->compile_context;
     vir::Function *f = &V->f;
     uint32_t lastloc = UINT32_MAX;
 
     uint32_t selected;
     if ((T(c, c->syms[e->walk_state->function_symbol].ty)->flags &
-         cc::AST_TYPE_FLAG_VARIADIC)) {
-        selected = vir::VIR_FUNCTION_FLAG_VARIADIC;
+         cc::AstTypeFlagVariadic)) {
+        selected = vir::VirFunctionFlagVariadic;
     } else {
         selected = 0;
     }
@@ -62,12 +62,12 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
     else if (CODEGEN_IS_DARWIN(c))
         target = vir::Target::A64Darwin;
     vir::function_begin(f, target,
-                        CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
+                        CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
                                                e->walk_state->function_symbol),
                         selected);
     if (V->eh_used) { /* exceptions: the personality routine (frontend/c ast_builder_exceptions_ready) */
-        f->flags |= vir::VIR_FUNCTION_FLAG_EH;
-        f->personality = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
+        f->flags |= vir::VirFunctionFlagEh;
+        f->personality = CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
                                                 c->eh_personality_sym);
     }
     VIRBUILD_ARRAY_GROW(V->value_map, 0, V->value_map_capacity,
@@ -98,7 +98,7 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
                          "a landing pad takes parameters");
                 return false;
             }
-            f->blocks[f->block_count - 1].flags |= vir::VIR_BLOCK_FLAG_LPAD;
+            f->blocks[f->block_count - 1].flags |= vir::VirBlockFlagLpad;
         }
         for (uint32_t p = V->blocks[b].first_parameter; p; p = V->insns[p].next)
             if (V->forward[p] == p &&
@@ -106,7 +106,7 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
                       f, vir::Op::Bparam, V->insns[p].insn.type, 0, 0, 0, 0)))
                 return false;
         for (uint32_t q = V->blocks[b].first_insn; q; q = V->insns[q].next) {
-            virbuild_preir_insn *x = &V->insns[q];
+            VirbuildPreirInsn *x = &V->insns[q];
 
             if (virbuild_value_resolve(V, q) != q)
                 continue;
@@ -114,7 +114,7 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
                 (x->insn.op == vir::Op::Memset &&
                  (x->insn.flags & VIRBUILD_MEMSET_LIFETIME_FLAG)) ||
                 (x->insn.op == vir::Op::Store && x->slot_plus_one &&
-                 !(x->insn.flags & vir::VIR_INSN_FLAG_VOL) &&
+                 !(x->insn.flags & vir::VirInsnFlagVol) &&
                  !V->slots[x->slot_plus_one - 1].exposed &&
                  !V->slots[x->slot_plus_one - 1].is_pinned &&
                  !V->slots[x->slot_plus_one - 1].used))
@@ -140,7 +140,7 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
             V->insns[V->blocks[V->indirect_dispatch].terminator].insn.c;
         for (uint32_t k = 0; k < V->indirect_count; k++)
             f->blocks[V->blocks[V->extra[list + 1 + k]].final_block].flags |=
-                vir::VIR_BLOCK_FLAG_ADDR;
+                vir::VirBlockFlagAddr;
     }
     if (vir::is_failed())
         return false;
@@ -149,22 +149,22 @@ VPRIV bool virbuild_function_to_vir(codegen_context *e)
 
 /* the passes of the table (pass-table.c) in order; with -fvir-passes given, through the instrumented
    step (timing, leaving out, checking); false: the function cannot go through VIR (V->why) */
-VPRIV bool virbuild_function_emit(codegen_context *e)
+VPRIV bool virbuild_function_emit(CodegenContext *e)
 {
-    const virbuild_pass_switch *w = &e->unit->vir_pass_switch;
+    const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
     uint32_t n, valid = 0;
-    const virbuild_pass *t = virbuild_pass_list(&n);
+    const VirbuildPass *t = virbuild_pass_list(&n);
     bool last =
         false; /* what the last row without VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED returned */
 
     for (uint32_t i = 0; i < n; i++) {
-        const virbuild_pass *p = &t[i];
+        const VirbuildPass *p = &t[i];
         bool changed;
 
         if (e->unit->options->opt < 2 && !w->active &&
-            !(p->flags & VIRBUILD_PASS_FLAG_REQUIRED))
+            !(p->flags & VirbuildPassFlagRequired))
             continue;
-        if ((p->flags & VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED) && !last)
+        if ((p->flags & VirbuildPassFlagIfPreviousChanged) && !last)
             continue;
         if (!w->active)
             changed = virbuild_pass_step(e, p);
@@ -172,7 +172,7 @@ VPRIV bool virbuild_function_emit(codegen_context *e)
             changed = false;
         else
             changed = virbuild_pass_step_instrumented(e, i, &valid);
-        if (!(p->flags & VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED))
+        if (!(p->flags & VirbuildPassFlagIfPreviousChanged))
             last = changed;
     }
     return true;

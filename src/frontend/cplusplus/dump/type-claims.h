@@ -37,29 +37,29 @@
  * the scope it is declared in, S1), a bit-precise integer (its width is in
  * the token, not the type).
  */
-static bool write_type_claim(const types &table, qualified_type t,
+static bool write_type_claim(const Types &table, qualified_type t,
                              common::Buffer *out);
 
-static bool write_type_claim_unqualified(const types &table, type_index t,
+static bool write_type_claim_unqualified(const Types &table, type_index t,
                                          common::Buffer *out)
 {
     const type &record = table[t];
     switch (record.kind) {
-    case type::Kind::fundamental:
-        if (record.fundamental == fundamental_type::bit_precise_int ||
-            record.fundamental == fundamental_type::unsigned_bit_precise_int ||
-            record.fundamental == fundamental_type::none)
+    case type::Kind::Fundamental:
+        if (record.fundamental == FundamentalType::bit_precise_int ||
+            record.fundamental == FundamentalType::unsigned_bit_precise_int ||
+            record.fundamental == FundamentalType::none)
             return false;
         common::buffer_string_append(out,
                                      fundamental_type_name(record.fundamental));
         return true;
-    case type::Kind::pointer:
+    case type::Kind::Pointer:
         common::buffer_string_append(out, "::vcc_claim::pointer_to<");
         break;
-    case type::Kind::lvalue_reference:
+    case type::Kind::LvalueReference:
         common::buffer_string_append(out, "::vcc_claim::lvalue_reference_to<");
         break;
-    case type::Kind::rvalue_reference:
+    case type::Kind::RvalueReference:
         common::buffer_string_append(out, "::vcc_claim::rvalue_reference_to<");
         break;
     case type::Kind::array:
@@ -72,23 +72,23 @@ static bool write_type_claim_unqualified(const types &table, type_index t,
             common::buffer_string_append(
                 out, "::vcc_claim::array_of_unknown_bound<");
         break;
-    case type::Kind::function:
+    case type::Kind::Function:
         common::buffer_string_append(out, "::vcc_claim::function<");
         break;
     case type::Kind::none:
-    case type::Kind::class_type:
-    case type::Kind::enumeration:
-    case type::Kind::pointer_to_member:
-    case type::Kind::template_parameter:
-    case type::Kind::dependent:
-    case type::Kind::placeholder:
-    case type::Kind::pack_expansion:
-    case type::Kind::atomic:
-    case type::Kind::complex:
-    case type::Kind::block_pointer:
-    case type::Kind::bit_int:
-    case type::Kind::ext_vector:
-    case type::Kind::vector:
+    case type::Kind::ClassType:
+    case type::Kind::Enumeration:
+    case type::Kind::PointerToMember:
+    case type::Kind::TemplateParameter:
+    case type::Kind::Dependent:
+    case type::Kind::Placeholder:
+    case type::Kind::PackExpansion:
+    case type::Kind::Atomic:
+    case type::Kind::Complex:
+    case type::Kind::BlockPointer:
+    case type::Kind::BitInt:
+    case type::Kind::ExtVector:
+    case type::Kind::Vector:
         return false;
     }
     if (!write_type_claim(table, record.operand, out))
@@ -96,7 +96,7 @@ static bool write_type_claim_unqualified(const types &table, type_index t,
     if (record.kind == type::Kind::array && record.bound_known)
         common::buffer_format_append(
             out, ", (%llu)", static_cast<unsigned long long>(record.bound));
-    if (record.kind == type::Kind::function) {
+    if (record.kind == type::Kind::Function) {
         common::buffer_string_append(out, "(");
         for (uint32_t i = 0; i < record.parameter_count; i++) {
             if (i)
@@ -113,9 +113,9 @@ static bool write_type_claim_unqualified(const types &table, type_index t,
             common::buffer_string_append(out, " const");
         if (record.function_cv.has(cv_volatile))
             common::buffer_string_append(out, " volatile");
-        if (record.function_ref == RefQualifier::lvalue)
+        if (record.function_ref == RefQualifier::Lvalue)
             common::buffer_string_append(out, " &");
-        if (record.function_ref == RefQualifier::rvalue)
+        if (record.function_ref == RefQualifier::Rvalue)
             common::buffer_string_append(out, " &&");
         if (record.non_throwing)
             common::buffer_string_append(out, " noexcept");
@@ -124,7 +124,7 @@ static bool write_type_claim_unqualified(const types &table, type_index t,
     return true;
 }
 
-static bool write_type_claim(const types &table, qualified_type t,
+static bool write_type_claim(const Types &table, qualified_type t,
                              common::Buffer *out)
 {
     size_t size = out->n;
@@ -152,19 +152,19 @@ static bool write_type_claim(const types &table, qualified_type t,
 
 /* the claim for an expression of type t and category c: what
    decltype((E)) is ([dcl.type.decltype]/1.5) */
-static bool write_expression_claim(const types &table, qualified_type t,
-                                   value_category c, common::Buffer *out)
+static bool write_expression_claim(const Types &table, qualified_type t,
+                                   ValueCategory c, common::Buffer *out)
 {
     size_t size = out->n;
-    if (c == value_category::lvalue)
+    if (c == ValueCategory::Lvalue)
         common::buffer_string_append(out, "::vcc_claim::lvalue_reference_to<");
-    else if (c == value_category::xvalue)
+    else if (c == ValueCategory::Xvalue)
         common::buffer_string_append(out, "::vcc_claim::rvalue_reference_to<");
     if (!write_type_claim(table, t, out)) {
         out->n = size;
         return false;
     }
-    if (c != value_category::prvalue)
+    if (c != ValueCategory::Prvalue)
         common::buffer_string_append(out, ">");
     return true;
 }

@@ -14,10 +14,10 @@ CC_PRIVATE uint32_t builtin_strncmp_zero_fold(cc::Context *c,
     cc::Value cv;
 
     if (args->n != 3 || !cc::eval(c, args->v[2], &cv) ||
-        cv.kind != cc::CC_VALUE_INTEGER || cv.i)
+        cv.kind != cc::CcValueInteger || cv.i)
         return 0;
     uint32_t n =
-        cc::node_integer_new(c, 0, cc::type_basic(cc::AST_TYPE_INT), loc);
+        cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc);
     for (int i = 2; i >= 0; i--)
         n = cc::lowering_sequence(c, args->v[i], n);
     return n;
@@ -29,10 +29,10 @@ CC_PRIVATE uint32_t builtin_narrow_math_build(cc::Context *c, const char *name,
                                               size_t len, uint32_t arg,
                                               uint32_t loc)
 {
-    if (!c->o->opt || AST_NODE(arg)->op != cc::AST_NODE_CAST ||
-        AST_NODE(arg)->aux != cc::AST_CAST_FLOAT_TO_FLOAT ||
-        AST_TYPE_KIND(c, AST_NODE(arg)->ty) != cc::AST_TYPE_DOUBLE ||
-        AST_TYPE_KIND(c, AST_NODE(AST_NODE(arg)->a)->ty) != cc::AST_TYPE_FLOAT)
+    if (!c->o->opt || AST_NODE(arg)->op != cc::AstNodeCast ||
+        AST_NODE(arg)->aux != cc::AstCastFloatToFloat ||
+        AST_TYPE_KIND(c, AST_NODE(arg)->ty) != cc::AstTypeDouble ||
+        AST_TYPE_KIND(c, AST_NODE(AST_NODE(arg)->a)->ty) != cc::AstTypeFloat)
         return 0;
     if (!((len == 5 &&
            (!memcmp(name, "floor", 5) || !memcmp(name, "trunc", 5) ||
@@ -49,20 +49,20 @@ CC_PRIVATE uint32_t builtin_narrow_math_build(cc::Context *c, const char *name,
     for (const cc::Builtin *b = cc::builtin_table_get(); b->name; b++) {
         if (strcmp(b->name, target))
             continue;
-        cc::ast_qualified_type ft = cc::builtin_type(c, b);
-        uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_BUILTIN, 0, ft, loc);
+        cc::AstQualifiedType ft = cc::builtin_type(c, b);
+        uint32_t s = cc::symbol_new(c, cc::AstSymbolBuiltin, 0, ft, loc);
         c->syms[s].val = b - cc::builtin_table_get();
-        uint32_t fn = cc::node_new(c, cc::AST_NODE_VARIABLE, ft, loc);
+        uint32_t fn = cc::node_new(c, cc::AstNodeVariable, ft, loc);
         AST_NODE(fn)->a = s;
         cc::IdList args;
         cc::id_list_init(&args);
         cc::id_list_append(c, &args, AST_NODE(arg)->a);
-        uint32_t n = cc::node_new(c, cc::AST_NODE_CALL,
-                                  cc::type_basic(cc::AST_TYPE_FLOAT), loc);
+        uint32_t n = cc::node_new(c, cc::AstNodeCall,
+                                  cc::type_basic(cc::AstTypeFloat), loc);
         AST_NODE(n)->a = cc::conversion_decay(c, fn);
         AST_NODE(n)->b = cc::id_list_freeze(c, &args);
         AST_NODE(n)->c = 1;
-        return cc::conversion_apply(c, n, cc::type_basic(cc::AST_TYPE_DOUBLE));
+        return cc::conversion_apply(c, n, cc::type_basic(cc::AstTypeDouble));
     }
     return 0;
 }
@@ -70,7 +70,7 @@ CC_PRIVATE uint32_t builtin_narrow_math_build(cc::Context *c, const char *name,
 /* fabs/copysign are representation operations: integer masks preserve both
  * signaling NaNs and signed zero. Anonymous locals evaluate each operand once. */
 CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
-                                          size_t len, cc::ast_qualified_type ft,
+                                          size_t len, cc::AstQualifiedType ft,
                                           const cc::IdList *args, uint32_t loc)
 {
     bool copy = (len == 8 && !memcmp(name, "copysign", 8)) ||
@@ -84,15 +84,15 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
     bool single = name[len - 1] == 'f', extended = name[len - 1] == 'l';
     int selected;
     if (extended) {
-        selected = cc::AST_TYPE_LONG_DOUBLE;
+        selected = cc::AstTypeLongDouble;
     } else if (single) {
-        selected = cc::AST_TYPE_FLOAT;
+        selected = cc::AstTypeFloat;
     } else {
-        selected = cc::AST_TYPE_DOUBLE;
+        selected = cc::AstTypeDouble;
     }
-    cc::ast_qualified_type t = cc::type_basic(selected);
+    cc::AstQualifiedType t = cc::type_basic(selected);
     if ((AST_TYPE(c, ft)->flags &
-         (cc::AST_TYPE_FLAG_NO_PROTOTYPE | cc::AST_TYPE_FLAG_VARIADIC)) ||
+         (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) ||
         args->n != (copy ? 2 : 1) ||
         !cc::type_is_compatible(
             c, ft,
@@ -105,20 +105,20 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
         return 0;
     cc::Value a, b;
     if (!cc::builtin_has_effects(c, args->v[0], true) &&
-        cc::eval(c, args->v[0], &a) && a.kind == cc::CC_VALUE_FLOAT &&
+        cc::eval(c, args->v[0], &a) && a.kind == cc::CcValueFloat &&
         (!copy ||
          (!cc::builtin_has_effects(c, args->v[1], true) &&
-          cc::eval(c, args->v[1], &b) && b.kind == cc::CC_VALUE_FLOAT))) {
-        u128 q;
+          cc::eval(c, args->v[1], &b) && b.kind == cc::CcValueFloat))) {
+        U128 q;
         if (a.ld) {
             q = a.q;
         } else {
             q = common::softfloat_of_double(a.f);
         }
-        u128 sign;
+        U128 sign;
         if (copy) {
             sign = (b.ld ? b.q : common::softfloat_of_double(b.f)) &
-                   (static_cast<u128>(1) << 127);
+                   (static_cast<U128>(1) << 127);
         } else {
             sign = 0;
         }
@@ -132,7 +132,7 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
     }
     if (extended)
         return 0;
-    if (!CC_X86_64(c) && c->o->target != pp::PP_LINUX_AARCH64)
+    if (!CC_X86_64(c) && c->o->target != pp::PpLinuxAarch64)
         return 0;
     if (CC_X86_64(c)
             ? !x86_feature_has(cc::x86_features_get(c, c->fn),
@@ -144,43 +144,43 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
     }
     int selected_2;
     if (single) {
-        selected_2 = cc::AST_TYPE_UNSIGNED_INT;
+        selected_2 = cc::AstTypeUnsignedInt;
     } else {
-        selected_2 = cc::AST_TYPE_UNSIGNED_LONG_LONG;
+        selected_2 = cc::AstTypeUnsignedLongLong;
     }
-    cc::ast_qualified_type bits = cc::type_basic(selected_2);
-    i128 sign = static_cast<i128>(1) << (single ? 31 : 63);
+    cc::AstQualifiedType bits = cc::type_basic(selected_2);
+    I128 sign = static_cast<I128>(1) << (single ? 31 : 63);
     std::array<uint32_t, 2> tmp;
     std::array<uint32_t, 2> raw;
     std::array<uint32_t, 2> pre;
     for (uint32_t i = 0; i < args->n; i++) {
-        uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_VARIABLE, 0, t, loc);
-        c->syms[s].sc = cc::AST_STORAGE_AUTO;
-        tmp[i] = cc::node_new(c, cc::AST_NODE_VARIABLE, t, loc);
+        uint32_t s = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
+        c->syms[s].sc = cc::AstStorageAuto;
+        tmp[i] = cc::node_new(c, cc::AstNodeVariable, t, loc);
         AST_NODE(tmp[i])->a = s;
-        AST_NODE(tmp[i])->flags = cc::AST_NODE_FLAG_LVALUE;
-        pre[i] = cc::node_new_operands(c, cc::AST_NODE_ASSIGN, t, loc, tmp[i],
+        AST_NODE(tmp[i])->flags = cc::AstNodeFlagLvalue;
+        pre[i] = cc::node_new_operands(c, cc::AstNodeAssign, t, loc, tmp[i],
                                        args->v[i]);
         uint32_t ptr = cc::cast_insert(c, cc::address_of_build(c, tmp[i], loc),
                                        cc::type_pointer(c, bits),
-                                       cc::AST_CAST_POINTER_TO_POINTER);
-        raw[i] = cc::node_new(c, cc::AST_NODE_DEREFERENCE, bits, loc);
+                                       cc::AstCastPointerToPointer);
+        raw[i] = cc::node_new(c, cc::AstNodeDereference, bits, loc);
         AST_NODE(raw[i])->a = ptr;
-        AST_NODE(raw[i])->flags = cc::AST_NODE_FLAG_LVALUE;
+        AST_NODE(raw[i])->flags = cc::AstNodeFlagLvalue;
     }
     uint32_t value = cc::node_binary_new(
-        c, lex::LEX_TOKEN_AMPERSAND, bits, cc::node_rvalue(c, raw[0]),
+        c, lex::LexTokenAmpersand, bits, cc::node_rvalue(c, raw[0]),
         cc::node_integer_new(c, sign - 1, bits, loc), loc);
     if (copy) {
         uint32_t source = cc::node_binary_new(
-            c, lex::LEX_TOKEN_AMPERSAND, bits, cc::node_rvalue(c, raw[1]),
+            c, lex::LexTokenAmpersand, bits, cc::node_rvalue(c, raw[1]),
             cc::node_integer_new(c, sign, bits, loc), loc);
-        value = cc::node_binary_new(c, lex::LEX_TOKEN_PIPE, bits, value, source,
-                                    loc);
+        value =
+            cc::node_binary_new(c, lex::LexTokenPipe, bits, value, source, loc);
     }
     uint32_t result = cc::lowering_sequence(
         c,
-        cc::node_new_operands(c, cc::AST_NODE_ASSIGN, bits, loc, raw[0], value),
+        cc::node_new_operands(c, cc::AstNodeAssign, bits, loc, raw[0], value),
         cc::node_rvalue(c, tmp[0]));
     if (copy)
         result = cc::lowering_sequence(c, pre[1], result);
@@ -188,7 +188,7 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
     /* Retain fabs facts after its call has become representation operations.
 	   This describes only the result; the comma operands still execute. */
     if (abs)
-        AST_NODE(result)->aux |= cc::AST_NODE_COMMA_FP_NONNEGATIVE;
+        AST_NODE(result)->aux |= cc::AstNodeCommaFpNonnegative;
     return result;
 }
 
@@ -196,13 +196,12 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
  * errno or strict rounding/exception preservation. Library identity is checked
  * by the caller; builtin spelling is an explicit request for these semantics. */
 CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
-                                            size_t len,
-                                            cc::ast_qualified_type ft,
+                                            size_t len, cc::AstQualifiedType ft,
                                             const cc::IdList *args,
                                             uint32_t loc)
 {
     if (!c->o->fast_math ||
-        (!CC_X86_64(c) && c->o->target != pp::PP_LINUX_AARCH64))
+        (!CC_X86_64(c) && c->o->target != pp::PpLinuxAarch64))
         return 0;
     bool power = len == 3 && !memcmp(name, "pow", 3);
     bool root = (len == 4 && !memcmp(name, "sqrt", 4)) ||
@@ -212,13 +211,13 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
     bool single = !power && len == 5;
     int selected;
     if (single) {
-        selected = cc::AST_TYPE_FLOAT;
+        selected = cc::AstTypeFloat;
     } else {
-        selected = cc::AST_TYPE_DOUBLE;
+        selected = cc::AstTypeDouble;
     }
-    cc::ast_qualified_type t = cc::type_basic(selected);
+    cc::AstQualifiedType t = cc::type_basic(selected);
     if ((AST_TYPE(c, ft)->flags &
-         (cc::AST_TYPE_FLAG_NO_PROTOTYPE | cc::AST_TYPE_FLAG_VARIADIC)) ||
+         (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) ||
         args->n != (power ? 2 : 1) ||
         !cc::type_is_compatible(
             c, ft,
@@ -231,7 +230,7 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
     if (power) {
         if (cc::builtin_has_effects(c, args->v[1], true) ||
             !cc::eval(c, args->v[1], &exponent) ||
-            exponent.kind != cc::CC_VALUE_FLOAT || exponent.ld)
+            exponent.kind != cc::CcValueFloat || exponent.ld)
             return 0;
         e = exponent.f;
         if (e != 0.25 && e != 0.5 &&
@@ -252,9 +251,9 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
         cc::id_list_append(c, &one, args->v[0]);
         int selected_2;
         if (e == 0.25) {
-            selected_2 = cc::CC_BUILTIN_FAST_ROOT4;
+            selected_2 = cc::CcBuiltinFastRoot4;
         } else {
-            selected_2 = cc::CC_BUILTIN_FAST_SQRT;
+            selected_2 = cc::CcBuiltinFastSqrt;
         }
         return cc::builtin_node_new(c, selected_2, t, loc, &one);
     }
@@ -269,25 +268,24 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
     for (;;) {
         /* Every reusable factor is materialized, including the original base:
 		 * volatile reads and calls occur once even for a zero exponent. */
-        uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_VARIABLE, 0, t, loc);
-        c->syms[s].sc = cc::AST_STORAGE_AUTO;
-        uint32_t tmp = cc::node_new(c, cc::AST_NODE_VARIABLE, t, loc);
+        uint32_t s = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
+        c->syms[s].sc = cc::AstStorageAuto;
+        uint32_t tmp = cc::node_new(c, cc::AstNodeVariable, t, loc);
         AST_NODE(tmp)->a = s;
-        AST_NODE(tmp)->flags = cc::AST_NODE_FLAG_LVALUE;
+        AST_NODE(tmp)->flags = cc::AstNodeFlagLvalue;
         pre[np++] =
-            cc::node_new_operands(c, cc::AST_NODE_ASSIGN, t, loc, tmp, value);
+            cc::node_new_operands(c, cc::AstNodeAssign, t, loc, tmp, value);
         value = cc::node_rvalue(c, tmp);
         if (n & 1)
-            result = cc::node_binary_new(c, lex::LEX_TOKEN_STAR, t, result,
-                                         value, loc);
+            result = cc::node_binary_new(c, lex::LexTokenStar, t, result, value,
+                                         loc);
         n >>= 1;
         if (!n)
             break;
-        value =
-            cc::node_binary_new(c, lex::LEX_TOKEN_STAR, t, value, value, loc);
+        value = cc::node_binary_new(c, lex::LexTokenStar, t, value, value, loc);
     }
     if (e < 0)
-        result = cc::node_binary_new(c, lex::LEX_TOKEN_SLASH, t,
+        result = cc::node_binary_new(c, lex::LexTokenSlash, t,
                                      cc::node_float_new(c, 1.0, t, loc), result,
                                      loc);
     while (np)
@@ -300,7 +298,7 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
    another library call, as clang does; 0 if it is not one */
 CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
                                           size_t length,
-                                          cc::ast_qualified_type result,
+                                          cc::AstQualifiedType result,
                                           const uint32_t *args, uint32_t n,
                                           uint32_t loc)
 {
@@ -330,12 +328,12 @@ CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
             strlen(f.kinds) != n)
             continue;
         for (uint32_t i = 0; i < n; i++) {
-            cc::ast_qualified_type t = AST_NODE(args[i])->ty;
+            cc::AstQualifiedType t = AST_NODE(args[i])->ty;
             int kind = AST_TYPE_KIND(c, t);
             bool fits = false;
 
             if (f.kinds[i] == 'p')
-                fits = kind == cc::AST_TYPE_POINTER;
+                fits = kind == cc::AstTypePointer;
             else if (f.kinds[i] == 'z')
                 fits = cc::type_is_integer(c, t);
             else
@@ -345,9 +343,9 @@ CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
             if (f.literal) {
                 uint32_t a = args[i];
 
-                while (AST_NODE(a)->op == cc::AST_NODE_CAST)
+                while (AST_NODE(a)->op == cc::AstNodeCast)
                     a = AST_NODE(a)->a;
-                if (AST_NODE(a)->op != cc::AST_NODE_STRING)
+                if (AST_NODE(a)->op != cc::AstNodeString)
                     return 0;
             }
         }
@@ -374,7 +372,7 @@ CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
 
             for (uint32_t i = 0; i < 2; i++) {
                 string[i] = args[i];
-                while (AST_NODE(string[i])->op == cc::AST_NODE_CAST)
+                while (AST_NODE(string[i])->op == cc::AstNodeCast)
                     string[i] = AST_NODE(string[i])->a;
                 if (c->strs[AST_NODE(string[i])->a].esz != 1)
                     return 0;
@@ -386,10 +384,10 @@ CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
                                         loc);
         }
         if (!strcmp(f.name, "bzero")) {
-            uint32_t set[3] = {args[0],
-                               cc::node_integer_new(
-                                   c, 0, cc::type_basic(cc::AST_TYPE_INT), loc),
-                               args[1]};
+            uint32_t set[3] = {
+                args[0],
+                cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc),
+                args[1]};
 
             return cc::library_call_build(c, "__builtin_memset", set, loc);
         }
@@ -403,12 +401,12 @@ CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
             uint32_t copy[3] = {args[0], args[1], count};
             uint32_t end =
                 cc::library_call_build(c, "__builtin_memcpy", copy, loc);
-            cc::ast_qualified_type bytes =
-                cc::type_pointer(c, cc::type_basic(cc::AST_TYPE_CHAR));
+            cc::AstQualifiedType bytes =
+                cc::type_pointer(c, cc::type_basic(cc::AstTypeChar));
 
             if (!end)
                 return 0;
-            end = cc::node_binary_new(c, lex::LEX_TOKEN_PLUS, bytes,
+            end = cc::node_binary_new(c, lex::LexTokenPlus, bytes,
                                       cc::conversion_apply(c, end, bytes),
                                       count, loc);
             return cc::lowering_sequence(c, pre,

@@ -32,12 +32,12 @@ bool dump_analysis_selftest(common::Buffer *out)
 {
     bool ok = true;
     {
-        types t;
-        type_index i = t.fundamental(fundamental_type::int_);
-        type_index c = t.fundamental(fundamental_type::char_);
+        Types t;
+        type_index i = t.fundamental(FundamentalType::int_);
+        type_index c = t.fundamental(FundamentalType::char_);
         ok &=
             analysis_check(out, i && c && i != c, "distinct fundamental types");
-        ok &= analysis_check(out, t.fundamental(fundamental_type::int_) == i,
+        ok &= analysis_check(out, t.fundamental(FundamentalType::int_) == i,
                              "a type made again is the same type");
         qualified_type plain = qualified_type::make(i, cv_none);
         qualified_type constant = qualified_type::make(i, cv_const);
@@ -73,10 +73,10 @@ bool dump_analysis_selftest(common::Buffer *out)
             "a function type's parameters");
         ok &= analysis_check(
             out,
-            t.of_entity(type::Kind::class_type, entity_index{1}) !=
-                    t.of_entity(type::Kind::class_type, entity_index{2}) &&
-                t.of_entity(type::Kind::class_type, entity_index{1}) !=
-                    t.of_entity(type::Kind::enumeration, entity_index{1}),
+            t.of_entity(type::Kind::ClassType, entity_index{1}) !=
+                    t.of_entity(type::Kind::ClassType, entity_index{2}) &&
+                t.of_entity(type::Kind::ClassType, entity_index{1}) !=
+                    t.of_entity(type::Kind::Enumeration, entity_index{1}),
             "one type per class and enumeration");
         ok &= analysis_check(out,
                              t.pointer_to_member(entity_index{1}, plain) !=
@@ -96,8 +96,8 @@ bool dump_analysis_selftest(common::Buffer *out)
                              "types are found again after the table grew");
     }
     {
-        entities e;
-        entity_index n = e.make(entity::Kind::namespace_entity, 7, 0);
+        Entities e;
+        entity_index n = e.make(entity::Kind::NamespaceEntity, 7, 0);
         entity_index x = e.make(entity::Kind::variable, 8, n);
         ok &=
             analysis_check(out, n && x && e[x].enclosing == n && e[x].name == 8,
@@ -118,11 +118,11 @@ bool dump_analysis_selftest(common::Buffer *out)
     }
     {
         /* the claims' encoding: what bench/cxx-sema.py has clang check */
-        types t;
-        qualified_type i = qualified_type::make(
-            t.fundamental(fundamental_type::int_), cv_none);
+        Types t;
+        qualified_type i =
+            qualified_type::make(t.fundamental(FundamentalType::int_), cv_none);
         qualified_type c = qualified_type::make(
-            t.fundamental(fundamental_type::char_), cv_none);
+            t.fundamental(FundamentalType::char_), cv_none);
         qualified_type ci = qualified_type::make(i.unqualified(), cv_const);
         qualified_type pci =
             qualified_type::make(t.pointer_to(ci), cv_const | cv_volatile);
@@ -135,9 +135,9 @@ bool dump_analysis_selftest(common::Buffer *out)
         qualified_type g =
             qualified_type::make(t.function(i, {}, true), cv_none);
         qualified_type s = qualified_type::make(
-            t.of_entity(type::Kind::class_type, entity_index{1}), cv_none);
-        owned_buffer encoded;
-        auto claim = [&](qualified_type type, value_category category,
+            t.of_entity(type::Kind::ClassType, entity_index{1}), cv_none);
+        OwnedBuffer encoded;
+        auto claim = [&](qualified_type type, ValueCategory category,
                          const char *expected) {
             encoded.clear();
             bool written =
@@ -152,22 +152,22 @@ bool dump_analysis_selftest(common::Buffer *out)
                     !memcmp(encoded.data(), expected, encoded.size()),
                 expected);
         };
-        ok &= claim(i, value_category::prvalue, "int");
-        ok &= claim(i, value_category::lvalue,
+        ok &= claim(i, ValueCategory::Prvalue, "int");
+        ok &= claim(i, ValueCategory::Lvalue,
                     "::vcc_claim::lvalue_reference_to<int>");
-        ok &= claim(ci, value_category::xvalue,
+        ok &= claim(ci, ValueCategory::Xvalue,
                     "::vcc_claim::rvalue_reference_to<::vcc_claim::const_<"
                     "int>>");
-        ok &= claim(f, value_category::lvalue,
+        ok &= claim(f, ValueCategory::Lvalue,
                     "::vcc_claim::lvalue_reference_to<::vcc_claim::function<"
                     "::vcc_claim::pointer_to<::vcc_claim::array_of<::vcc_"
                     "claim::const_<::vcc_claim::volatile_<::vcc_claim::"
                     "pointer_to<::vcc_claim::const_<int>>>>, (3)>>(char, int, "
                     "...)>>");
-        ok &= claim(g, value_category::prvalue,
-                    "::vcc_claim::function<int(...)>");
+        ok &=
+            claim(g, ValueCategory::Prvalue, "::vcc_claim::function<int(...)>");
         ok &= claim(qualified_type::make(t.pointer_to(s), cv_none),
-                    value_category::prvalue, nullptr);
+                    ValueCategory::Prvalue, nullptr);
     }
     return ok;
 }
@@ -185,20 +185,20 @@ bool dump_analysis_selftest(common::Buffer *out)
  * tokens are not at one place in the file.
  */
 static void dump_declaration_claims(const semantic_analysis &analysis,
-                                    const syntax_tree &tree,
-                                    token_stream &tokens, common::Buffer *out)
+                                    const SyntaxTree &tree, TokenStream &tokens,
+                                    common::Buffer *out)
 {
-    owned_buffer claim;
-    for (const declared_name &d : analysis.declared_names) {
+    OwnedBuffer claim;
+    for (const DeclaredName &d : analysis.declared_names) {
         if (!d.claimable)
             continue;
         /* [ext:gnu_attributes] noreturn is part of the function's type for
            clang (void () __attribute__((noreturn))), which the types here
            do not say */
         if (d.entity && (analysis.entity_table[d.entity].gnu_flags &
-                         (GnuFlag::noreturn | GnuFlag::nothrow)))
+                         (GnuFlag::noreturn | GnuFlag::Nothrow)))
             continue;
-        const syntax_node &node = tree[d.declaration];
+        const SyntaxNode &node = tree[d.declaration];
         bool from_macro = false;
         for (token_index t = node.first_token; t < node.end_token; t++)
             if (tokens.expansion(t))
@@ -211,16 +211,16 @@ static void dump_declaration_claims(const semantic_analysis &analysis,
         auto body = d.declaration.function_definition().function_body();
         if (body && !body.function_try_block())
             last = tree[body.index()].first_token - 1;
-        source_position end = tokens.position(node.end_token - 1);
+        SourcePosition end = tokens.position(node.end_token - 1);
         uint32_t extent = tokens[node.end_token - 1].extent;
         common::buffer_format_append(out, "%s\t%u-%u\t%u:%u\t", end.file_name,
                                      tokens.position(node.first_token).line,
                                      tokens.position(last).line, end.line,
                                      end.column + extent);
         const type &record = analysis.type_table[d.type.unqualified()];
-        if (d.kind == entity::Kind::typedef_name)
+        if (d.kind == entity::Kind::TypedefName)
             common::buffer_string_append(out, "type");
-        else if (d.kind == entity::Kind::function)
+        else if (d.kind == entity::Kind::Function)
             common::buffer_string_append(out, "function");
         else
             common::buffer_string_append(out, "object");
@@ -241,15 +241,15 @@ static void dump_declaration_claims(const semantic_analysis &analysis,
  * infinity or a NaN, a pointer).
  */
 static bool dump_value_claim(const semantic_analysis &analysis,
-                             const implementation_defined_behavior &b,
-                             const expression_meaning &m, common::Buffer *out)
+                             const ImplementationDefinedBehavior &b,
+                             const ExpressionMeaning &m, common::Buffer *out)
 {
     const type &record = analysis.type_table[m.type.unqualified()];
-    if (m.category != value_category::prvalue ||
+    if (m.category != ValueCategory::Prvalue ||
         m.evaluation != constness::constant ||
-        record.kind != type::Kind::fundamental)
+        record.kind != type::Kind::Fundamental)
         return false;
-    fundamental_type t = record.fundamental;
+    FundamentalType t = record.fundamental;
     if (fundamental_type_is_integral(t)) {
         __int128 v = integer_value(b, t, m.value);
         if (v < 0 && v == -(static_cast<__int128>(1) << 63))
@@ -262,7 +262,7 @@ static bool dump_value_claim(const semantic_analysis &analysis,
                                          static_cast<unsigned long long>(v));
         return true;
     }
-    if (t != fundamental_type::float_ && t != fundamental_type::double_)
+    if (t != FundamentalType::float_ && t != FundamentalType::double_)
         return false;
     double d = floating_value(m.value);
     if (!isfinite(d))
@@ -279,14 +279,14 @@ static bool dump_value_claim(const semantic_analysis &analysis,
  * with a token a macro made, or one spelled over lines, is left out.
  */
 static void dump_type_claims(const semantic_analysis &analysis,
-                             const syntax_tree &tree, token_stream &tokens,
+                             const SyntaxTree &tree, TokenStream &tokens,
                              common::Buffer *out)
 {
-    const implementation_defined_behavior &b = tokens.files.behavior;
-    bool values = b.has(language_feature::list_initialization);
-    owned_buffer claim, spelling;
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
+    bool values = b.has(LanguageFeature::list_initialization);
+    OwnedBuffer claim, spelling;
     size_t j = 0;
-    for (const analysed_expression &x : analysis.expressions) {
+    for (const AnalysedExpression &x : analysis.expressions) {
         /* an expression of a declaration that is none of the list (a
            member function's body, analysed when its class is complete) is
            left out, and the expressions after it are still claimed */
@@ -298,7 +298,7 @@ static void dump_type_claims(const semantic_analysis &analysis,
             continue;
         j = k;
         analysis_result result = analysis.declarations[j].result;
-        if (result != analysis_result::well_formed &&
+        if (result != analysis_result::WellFormed &&
             result != analysis_result::unsupported)
             continue;
         token_index first = x.at.token(), end = x.at.token() + 1;
@@ -321,15 +321,15 @@ static void dump_type_claims(const semantic_analysis &analysis,
         /* a noreturn function's type (write_declaration_claims) */
         if (x.meaning.entity &&
             (analysis.entity_table[x.meaning.entity].gnu_flags &
-             (GnuFlag::noreturn | GnuFlag::nothrow)))
+             (GnuFlag::noreturn | GnuFlag::Nothrow)))
             continue;
         claim.clear();
         qualified_type claimed = x.meaning.type;
-        value_category category = x.meaning.category;
+        ValueCategory category = x.meaning.category;
         if (x.meaning.xvalue_lane) {
             claimed = qualified_type::make(claimed.unqualified(),
                                            x.meaning.xvalue_lane_cv);
-            category = value_category::xvalue;
+            category = ValueCategory::Xvalue;
         }
         if (!write_expression_claim(analysis.type_table, claimed, category,
                                     claim.get()))
@@ -343,7 +343,7 @@ static void dump_type_claims(const semantic_analysis &analysis,
             after = x.place;
         if (tokens.expansion(after))
             continue;
-        source_position at = tokens.position(after);
+        SourcePosition at = tokens.position(after);
         uint32_t extent = tokens[after].extent;
         common::buffer_format_append(out, "%s\t%u:%u\t", at.file_name, at.line,
                                      at.column + extent);
@@ -372,24 +372,24 @@ static void dump_type_claims(const semantic_analysis &analysis,
  * An entity whose symbol needs rules not written yet is "unsupported", a
  * tab and FILE:LINE:COLUMN of its name.
  */
-static void dump_symbols(const semantic_analysis &analysis,
-                         token_stream &tokens, common::Buffer *out)
+static void dump_symbols(const semantic_analysis &analysis, TokenStream &tokens,
+                         common::Buffer *out)
 {
-    owned_array<entity_index> seen;
-    owned_buffer symbol;
-    for (const declared_name &d : analysis.declared_names) {
+    OwnedArray<entity_index> seen;
+    OwnedBuffer symbol;
+    for (const DeclaredName &d : analysis.declared_names) {
         if (!d.entity)
             continue;
         const entity &e = analysis.entity_table[d.entity];
-        if (e.kind != entity::Kind::function &&
+        if (e.kind != entity::Kind::Function &&
             e.kind != entity::Kind::variable)
             continue;
         if (e.kind == entity::Kind::variable && e.automatic)
             continue;
         bool well_formed = false;
-        for (const analysed_declaration &a : analysis.declarations)
+        for (const AnalysedDeclaration &a : analysis.declarations)
             if (a.node == d.outermost)
-                well_formed = a.result == analysis_result::well_formed;
+                well_formed = a.result == analysis_result::WellFormed;
         bool again = false;
         for (entity_index s : seen)
             if (s == d.entity)
@@ -402,7 +402,7 @@ static void dump_symbols(const semantic_analysis &analysis,
             /* (and where the name is declared) */
             common::buffer_string_append(out, "unsupported");
             if (d.id) {
-                source_position at = tokens.position(d.id);
+                SourcePosition at = tokens.position(d.id);
                 common::buffer_format_append(out, "\t%s:%u:%u", at.file_name,
                                              at.line, at.column);
             }
@@ -411,9 +411,9 @@ static void dump_symbols(const semantic_analysis &analysis,
         }
         common::buffer_append(out, symbol.data(), symbol.size());
         const char *linkage = "none";
-        if (e.linkage_of_name == entity::Linkage::external)
+        if (e.linkage_of_name == entity::Linkage::External)
             linkage = "external";
-        else if (e.linkage_of_name == entity::Linkage::internal)
+        else if (e.linkage_of_name == entity::Linkage::Internal)
             linkage = "internal";
         const char *defined = "declared";
         if (e.defined)
@@ -422,12 +422,12 @@ static void dump_symbols(const semantic_analysis &analysis,
         if (e.defined && e.inline_)
             defined = "inline";
         /* [temp.explicit]/10 and /11: emitted, or not here */
-        entity_details::InstantiationKind explicit_ =
+        EntityDetails::InstantiationKind explicit_ =
             analysis.explicitly_instantiated(d.entity);
         if (e.defined &&
-            explicit_ == entity_details::InstantiationKind::definition)
+            explicit_ == EntityDetails::InstantiationKind::Definition)
             defined = "defined";
-        if (explicit_ == entity_details::InstantiationKind::declaration)
+        if (explicit_ == EntityDetails::InstantiationKind::Declaration)
             defined = "declared";
         /* [dcl.fct.def.delete]: no code, so no symbol of its own */
         if (e.deleted)
@@ -450,17 +450,17 @@ static void dump_symbols(const semantic_analysis &analysis,
  * without a declared name (a namespace, a built-in function).
  */
 static void dump_lookup_claims(const semantic_analysis &analysis,
-                               token_stream &tokens, common::Buffer *out)
+                               TokenStream &tokens, common::Buffer *out)
 {
     /* each entity's first declared name, in the order they were declared */
-    owned_array<token_index, entity_index> first;
+    OwnedArray<token_index, entity_index> first;
     first.resize(analysis.entity_table.size());
     for (entity_index e; e.index() < analysis.entity_table.size(); e++)
         first[e] = 0;
     /* only a name of the entity's first declaration: one declaration
        analysis records no declared_name for (a member's, in its class)
        leaves the entity's claims out rather than naming a later one */
-    for (const declared_name &d : analysis.declared_names) {
+    for (const DeclaredName &d : analysis.declared_names) {
         if (!d.entity || !d.id || first[d.entity])
             continue;
         uint32_t f = analysis.entity_table[d.entity].first_declaration;
@@ -468,8 +468,8 @@ static void dump_lookup_claims(const semantic_analysis &analysis,
             continue;
         first[d.entity] = d.id;
     }
-    owned_buffer spelling;
-    for (const semantic_analysis::name_use &u : analysis.name_uses) {
+    OwnedBuffer spelling;
+    for (const semantic_analysis::NameUse &u : analysis.name_uses) {
         if (!u.entity || u.entity.index() >= analysis.entity_table.size() ||
             u.declares)
             continue;
@@ -482,26 +482,26 @@ static void dump_lookup_claims(const semantic_analysis &analysis,
         case entity::Kind::variable:
             kind = "variable";
             break;
-        case entity::Kind::function:
+        case entity::Kind::Function:
             kind = "function";
             break;
         case entity::Kind::enumerator:
             kind = "enumerator";
             break;
-        case entity::Kind::class_type:
+        case entity::Kind::ClassType:
             kind = "class";
             break;
-        case entity::Kind::enumeration:
+        case entity::Kind::Enumeration:
             kind = "enumeration";
             break;
-        case entity::Kind::typedef_name:
+        case entity::Kind::TypedefName:
             kind = "typedef";
             break;
         default:
             break;
         }
-        source_position at = tokens.position(u.at);
-        source_position declared = tokens.position(declared_at);
+        SourcePosition at = tokens.position(u.at);
+        SourcePosition declared = tokens.position(declared_at);
         spelling.clear();
         tokens.spelling(u.at, spelling.get());
         common::buffer_format_append(out, "%s\t%u:%u\t", at.file_name, at.line,
@@ -531,36 +531,36 @@ static void dump_lookup_claims(const semantic_analysis &analysis,
  */
 static const char *binding_kind(const entity &x, entity::Kind k)
 {
-    if (k == entity::Kind::class_type && x.union_)
+    if (k == entity::Kind::ClassType && x.union_)
         return "union";
     switch (k) {
     case entity::Kind::variable:
         return "variable";
-    case entity::Kind::structured_binding:
+    case entity::Kind::StructuredBinding:
         return "binding";
-    case entity::Kind::function:
+    case entity::Kind::Function:
         return "function";
     case entity::Kind::enumerator:
         return "enumerator";
-    case entity::Kind::class_type:
+    case entity::Kind::ClassType:
         return "class";
-    case entity::Kind::enumeration:
+    case entity::Kind::Enumeration:
         return "enumeration";
-    case entity::Kind::typedef_name:
+    case entity::Kind::TypedefName:
         return "typedef";
-    case entity::Kind::template_entity:
+    case entity::Kind::TemplateEntity:
         return "template";
-    case entity::Kind::namespace_entity:
+    case entity::Kind::NamespaceEntity:
         return "namespace";
     default:
         return "other";
     }
 }
 
-static bool binding_place(token_stream &tokens, source_location at,
+static bool binding_place(TokenStream &tokens, source_location at,
                           const char **file, uint32_t *offset)
 {
-    const source_files::entry *e = tokens.pp.files.find(at);
+    const SourceFiles::Entry *e = tokens.pp.files.find(at);
     if (!e || e->scratch)
         return false;
     *file = e->name.c_str();
@@ -610,12 +610,12 @@ static bool binding_named(const char *names, const char *s, size_t n)
 static bool binding_is_type(const semantic_analysis &analysis, entity_index e)
 {
     switch (analysis.entity_table[e].kind) {
-    case entity::Kind::class_type:
-    case entity::Kind::enumeration:
-    case entity::Kind::typedef_name:
+    case entity::Kind::ClassType:
+    case entity::Kind::Enumeration:
+    case entity::Kind::TypedefName:
     case entity::Kind::enumerator:
         return true;
-    case entity::Kind::template_entity:
+    case entity::Kind::TemplateEntity:
         return analysis.is_type_template(e);
     default:
         return false;
@@ -638,31 +638,31 @@ static int spelling_hash_order(const void *a, const void *b)
    or follow . or -> (a member's name): none of them is the name of a type
    ([class.access.ref]: the name after . or -> is looked up in the object's
    class), so a rename of a type of that spelling leaves them */
-static void mark_plain_names(const syntax_tree &tree, token_stream &tokens,
-                             owned_array<uint8_t> &plain,
-                             owned_array<uint32_t> &head)
+static void mark_plain_names(const SyntaxTree &tree, TokenStream &tokens,
+                             OwnedArray<uint8_t> &plain,
+                             OwnedArray<uint32_t> &head)
 {
-    const syntax_node *nodes = tree.node_data();
+    const SyntaxNode *nodes = tree.node_data();
     size_t count = tree.size();
-    owned_buffer a, b;
+    OwnedBuffer a, b;
     for (size_t k = 1; k < count; k++) {
-        const syntax_node &n = nodes[k];
+        const SyntaxNode &n = nodes[k];
         if (n.kind == syntax_kind::qualified_id && n.child_count >= 2) {
             /* Class::name in a declarator: the name of a member, or, when it
                repeats the last name of the nested-name-specifier, the
                class's own (a constructor or destructor): bound as that
                name is */
-            const syntax_child *c =
+            const SyntaxChild *c =
                 tree.children(node_index(static_cast<uint32_t>(k)));
-            const syntax_child &last = c[n.child_count - 1];
+            const SyntaxChild &last = c[n.child_count - 1];
             if (c[0].is_token())
                 continue;
-            const syntax_node &spec = nodes[c[0].index()];
+            const SyntaxNode &spec = nodes[c[0].index()];
             if (spec.kind != syntax_kind::nested_name_specifier ||
                 spec.child_count < 2)
                 continue;
-            const syntax_child *sc = tree.children(node_index(c[0].index()));
-            const syntax_child &component = sc[spec.child_count - 2];
+            const SyntaxChild *sc = tree.children(node_index(c[0].index()));
+            const SyntaxChild &component = sc[spec.child_count - 2];
             token_index class_token;
             if (component.is_token())
                 class_token = token_index(component.index());
@@ -673,8 +673,8 @@ static void mark_plain_names(const syntax_tree &tree, token_stream &tokens,
                 name_token = token_index(last.index());
             else
                 name_token = nodes[last.index()].end_token - 1;
-            if (tokens[name_token].kind != token_kind::identifier ||
-                tokens[class_token].kind != token_kind::identifier)
+            if (tokens[name_token].kind != TokenKind::Identifier ||
+                tokens[class_token].kind != TokenKind::Identifier)
                 continue;
             a.clear();
             b.clear();
@@ -742,7 +742,7 @@ static void mark_plain_names(const syntax_tree &tree, token_stream &tokens,
         }
         if (!any_child && !first_only && !expression_names)
             continue;
-        const syntax_child *c =
+        const SyntaxChild *c =
             tree.children(node_index(static_cast<uint32_t>(k)));
         for (uint32_t i = 0; i < n.child_count; i++) {
             if (c[i].is_token()) {
@@ -756,7 +756,7 @@ static void mark_plain_names(const syntax_tree &tree, token_stream &tokens,
                                  a.data()[0] == '<')) ||
                                (a.size() == 2 && !memcmp(a.data(), "::", 2));
                 }
-                if (tokens[t].kind == token_kind::identifier &&
+                if (tokens[t].kind == TokenKind::Identifier &&
                     t.index() < plain.size() && !followed) {
                     /* 2: a use in an expression, which an enumerator's
                        name can be */
@@ -769,10 +769,10 @@ static void mark_plain_names(const syntax_tree &tree, token_stream &tokens,
                 break;
         }
     }
-    owned_buffer previous;
+    OwnedBuffer previous;
     for (size_t i = 1; i < plain.size(); i++) {
         if (plain[i] || tokens[token_index(static_cast<uint32_t>(i))].kind !=
-                            token_kind::identifier)
+                            TokenKind::Identifier)
             continue;
         previous.clear();
         tokens.spelling(token_index(static_cast<uint32_t>(i - 1)),
@@ -800,7 +800,7 @@ static bool binding_is_enumerator(const semantic_analysis &analysis,
 }
 
 static void dump_bindings(const semantic_analysis &analysis,
-                          const syntax_tree &tree, token_stream &tokens,
+                          const SyntaxTree &tree, TokenStream &tokens,
                           common::Buffer *out, const char *names)
 {
     /* @types: the tokens bound to a type, and the tokens no entity is bound
@@ -812,28 +812,28 @@ static void dump_bindings(const semantic_analysis &analysis,
     size_t entity_count = analysis.entity_table.size();
     size_t token_count = tokens.made();
     /* every binding: a token, the entity, and whether it declares it */
-    struct binding {
+    struct Binding {
         token_index at;
         entity_index entity;
         bool declares;
     };
-    owned_array<binding> bindings;
-    for (const declared_name &d : analysis.declared_names)
+    OwnedArray<Binding> bindings;
+    for (const DeclaredName &d : analysis.declared_names)
         bindings.append(
-            binding{.at = d.id, .entity = d.entity, .declares = true});
-    for (const semantic_analysis::name_use &u : analysis.name_uses)
+            Binding{.at = d.id, .entity = d.entity, .declares = true});
+    for (const semantic_analysis::NameUse &u : analysis.name_uses)
         bindings.append(
-            binding{.at = u.at, .entity = u.entity, .declares = u.declares});
-    for (const semantic_analysis::name_use &u : analysis.instantiation_uses)
+            Binding{.at = u.at, .entity = u.entity, .declares = u.declares});
+    for (const semantic_analysis::NameUse &u : analysis.instantiation_uses)
         bindings.append(
-            binding{.at = u.at, .entity = u.entity, .declares = u.declares});
+            Binding{.at = u.at, .entity = u.entity, .declares = u.declares});
     /* each entity's first declared name: of its first declaration, or the
        first name a binding says declares it */
-    owned_array<token_index, entity_index> first;
+    OwnedArray<token_index, entity_index> first;
     first.resize(entity_count);
     for (entity_index e; e.index() < entity_count; e++)
         first[e] = 0;
-    for (const declared_name &d : analysis.declared_names) {
+    for (const DeclaredName &d : analysis.declared_names) {
         if (!d.entity || !d.id || d.entity.index() >= entity_count ||
             first[d.entity])
             continue;
@@ -842,27 +842,27 @@ static void dump_bindings(const semantic_analysis &analysis,
             continue;
         first[d.entity] = d.id;
     }
-    for (const binding &b : bindings)
+    for (const Binding &b : bindings)
         if (b.declares && b.entity && b.entity.index() < entity_count && b.at &&
             !first[b.entity])
             first[b.entity] = b.at;
     /* the bindings of each token, as a chain (1-based, 0 the end) */
-    owned_array<uint32_t> head, next;
+    OwnedArray<uint32_t> head, next;
     head.resize(token_count);
     next.resize(bindings.size());
     for (size_t i = 0; i < token_count; i++)
         head[i] = 0;
     for (size_t i = bindings.size(); i-- > 0;) {
         next[i] = 0;
-        const binding &b = bindings[i];
+        const Binding &b = bindings[i];
         if (!b.at || b.at.index() >= token_count || !b.entity ||
             b.entity.index() >= entity_count)
             continue;
         next[i] = head[b.at.index()];
         head[b.at.index()] = static_cast<uint32_t>(i + 1);
     }
-    owned_buffer spelling, line, written;
-    owned_array<uint8_t> type_token, plain;
+    OwnedBuffer spelling, line, written;
+    OwnedArray<uint8_t> type_token, plain;
     plain.resize(token_count);
     for (size_t i = 0; i < token_count; i++)
         plain[i] = 0;
@@ -871,7 +871,7 @@ static void dump_bindings(const semantic_analysis &analysis,
             plain[t.index()] = 1;
     if (types_only)
         mark_plain_names(tree, tokens, plain, head);
-    owned_array<uint32_t> type_spellings, enumerator_spellings;
+    OwnedArray<uint32_t> type_spellings, enumerator_spellings;
     if (types_only) {
         type_token.resize(token_count);
         for (size_t i = 0; i < token_count; i++)
@@ -901,8 +901,8 @@ static void dump_bindings(const semantic_analysis &analysis,
     }
     for (size_t i = 0; i < token_count; i++) {
         token_index at(static_cast<uint32_t>(i));
-        const token &t = tokens[at];
-        if (t.kind != token_kind::identifier)
+        const Token &t = tokens[at];
+        if (t.kind != TokenKind::Identifier)
             continue;
         const char *file = "";
         uint32_t offset = 0;
@@ -967,7 +967,7 @@ static void dump_bindings(const semantic_analysis &analysis,
         /* a line per distinct role and key */
         written.clear();
         for (uint32_t k = head[i]; k; k = next[k - 1]) {
-            const binding &b = bindings[k - 1];
+            const Binding &b = bindings[k - 1];
             entity_index e = binding_entity(analysis, b.entity);
             const char *how = "use";
             if (b.declares)
@@ -1047,22 +1047,22 @@ static void dump_bindings(const semantic_analysis &analysis,
  * alone; false for a class nested in one (clang names the function).
  */
 static bool layout_class_name(const semantic_analysis &analysis,
-                              token_stream &tokens, entity_index c, bool nested,
+                              TokenStream &tokens, entity_index c, bool nested,
                               bool base, common::Buffer *out)
 {
     const entity &x = analysis.entity_table[c];
     /* a class template's specialization: clang writes its arguments
        (A<int>), not written here */
-    if (x.kind == entity::Kind::class_type && x.instantiation)
+    if (x.kind == entity::Kind::ClassType && x.instantiation)
         return false;
     entity_index scope = x.enclosing;
     if (scope) {
         const entity &s = analysis.entity_table[scope];
-        if (s.kind == entity::Kind::block_scope ||
-            s.kind == entity::Kind::function) {
+        if (s.kind == entity::Kind::BlockScope ||
+            s.kind == entity::Kind::Function) {
             if (nested)
                 return false;
-        } else if (s.kind == entity::Kind::namespace_entity) {
+        } else if (s.kind == entity::Kind::NamespaceEntity) {
             if (!layout_class_name(analysis, tokens, scope, true, false, out))
                 return false;
         } else if (!layout_class_name(analysis, tokens, scope, true, false,
@@ -1070,7 +1070,7 @@ static bool layout_class_name(const semantic_analysis &analysis,
             return false;
         }
     }
-    if (x.kind == entity::Kind::namespace_entity) {
+    if (x.kind == entity::Kind::NamespaceEntity) {
         if (x.inline_ && x.name)
             return true;
         if (!x.name) {
@@ -1081,15 +1081,15 @@ static bool layout_class_name(const semantic_analysis &analysis,
     /* a class a typedef names for linkage purposes: clang writes that
        name for it as a base and as a scope, not as the record's own */
     uint32_t spelled_name = x.name;
-    if (!spelled_name && (nested || base) && x.kind == entity::Kind::class_type)
+    if (!spelled_name && (nested || base) && x.kind == entity::Kind::ClassType)
         spelled_name = x.details().linkage_name;
     if (spelled_name) {
         size_t length = 0;
         const char *spelled =
             tokens.pp.identifier_spelling(spelled_name - 1, &length);
         common::buffer_append(out, spelled, length);
-    } else if (x.kind == entity::Kind::class_type && x.defined) {
-        source_position at = tokens.position(x.details().class_key);
+    } else if (x.kind == entity::Kind::ClassType && x.defined) {
+        SourcePosition at = tokens.position(x.details().class_key);
         common::buffer_format_append(out, "(unnamed at %u:%u)", at.line,
                                      at.column);
     } else {
@@ -1121,18 +1121,18 @@ static bool layout_class_name(const semantic_analysis &analysis,
  * made, or whose name clang would write another way, is left out.
  */
 static void dump_layout_claims(const semantic_analysis &analysis,
-                               token_stream &tokens, common::Buffer *out)
+                               TokenStream &tokens, common::Buffer *out)
 {
-    owned_buffer name, lines;
+    OwnedBuffer name, lines;
     for (entity_index c{1}; c.index() < analysis.entity_table.size(); c++) {
         const entity &x = analysis.entity_table[c];
-        if (x.kind != entity::Kind::class_type || !x.defined ||
+        if (x.kind != entity::Kind::ClassType || !x.defined ||
             !x.details().size || tokens.expansion(x.details().class_key))
             continue;
         name.clear();
         if (!layout_class_name(analysis, tokens, c, false, false, name.get()))
             continue;
-        source_position at = tokens.position(x.details().class_key);
+        SourcePosition at = tokens.position(x.details().class_key);
         lines.clear();
         common::buffer_format_append(lines.get(), "record\t%s:%u:%u\t",
                                      at.file_name, at.line, at.column);
@@ -1143,14 +1143,14 @@ static void dump_layout_claims(const semantic_analysis &analysis,
             static_cast<unsigned long long>(x.details().data_size),
             x.details().alignment);
         bool nameable = true;
-        const dynamic_class *d = analysis.dynamic_of(c);
+        const DynamicClass *d = analysis.dynamic_of(c);
         if (d && !d->primary_base)
             /* [abi:class-types] I: the virtual table pointer */
             common::buffer_string_append(lines.get(), "vptr\t0\n");
         /* the non-virtual bases by offset, declaration order among equal
            ones (clang's dump sorts them: a primary base declared after
            another base comes first) */
-        owned_array<entity_index> bases;
+        OwnedArray<entity_index> bases;
         for (entity_index e : analysis.bases_of(x)) {
             if (analysis.entity_table[e].virtual_base)
                 continue;
@@ -1224,9 +1224,9 @@ static void dump_layout_claims(const semantic_analysis &analysis,
 
 /* -fcxx-dump-sections: whether output d was asked for, after its section
    line when sections were */
-static bool section(const dump_request &r, dump_output d, common::Buffer *out)
+static bool section(const DumpRequest &r, DumpOutput d, common::Buffer *out)
 {
-    static constexpr auto names = enum_table<dump_output, const char *>({
+    static constexpr auto names = enum_table<DumpOutput, const char *>({
 #define X(identifier, name, phase, what) name,
         CPLUSPLUS_DUMPS(X)
 #undef X
@@ -1238,22 +1238,22 @@ static bool section(const dump_request &r, dump_output d, common::Buffer *out)
     return true;
 }
 
-void dump_analysis(const dump_request &r, const semantic_analysis &analysis,
-                   const syntax_tree &tree, token_stream &tokens,
+void dump_analysis(const DumpRequest &r, const semantic_analysis &analysis,
+                   const SyntaxTree &tree, TokenStream &tokens,
                    common::Buffer *out)
 {
     EnumArray<analysis_result, size_t> by_result = {};
-    section(r, dump_output::analysis, out);
-    for (const analysed_declaration &d : analysis.declarations) {
+    section(r, DumpOutput::analysis, out);
+    for (const AnalysedDeclaration &d : analysis.declarations) {
         by_result[d.result]++;
-        if (!r.has(dump_output::analysis))
+        if (!r.has(DumpOutput::analysis))
             continue;
-        const syntax_node &s = tree[d.node];
-        source_position first = tokens.position(s.first_token);
+        const SyntaxNode &s = tree[d.node];
+        SourcePosition first = tokens.position(s.first_token);
         token_index last = s.first_token;
         if (s.end_token > s.first_token)
             last = s.end_token - 1;
-        source_position end = tokens.position(last);
+        SourcePosition end = tokens.position(last);
         common::buffer_format_append(
             out, "%s %s:%u:%u %s:%u:%u %s", syntax_kind_name(s.kind),
             first.file_name, first.line, first.column, end.file_name, end.line,
@@ -1264,10 +1264,10 @@ void dump_analysis(const dump_request &r, const semantic_analysis &analysis,
                 analysis.unsupported[d.first_unsupported].subclause);
         common::buffer_string_append(out, "\n");
     }
-    if (section(r, dump_output::unsupported, out)) {
+    if (section(r, DumpOutput::unsupported, out)) {
         for (size_t i = 1; i < analysis.unsupported.size(); i++) {
-            const unsupported_construct &u = analysis.unsupported[i];
-            source_position at = tokens.position(tree[u.node].first_token);
+            const UnsupportedConstruct &u = analysis.unsupported[i];
+            SourcePosition at = tokens.position(tree[u.node].first_token);
             common::buffer_format_append(out, "[%s] %s %s:%u:%u", u.subclause,
                                          syntax_kind_name(tree[u.node].kind),
                                          at.file_name, at.line, at.column);
@@ -1280,7 +1280,7 @@ void dump_analysis(const dump_request &r, const semantic_analysis &analysis,
             /* a held name's refusal: the declaration not analysed that
                holds it */
             if (u.holder) {
-                source_position held =
+                SourcePosition held =
                     tokens.position(tree[u.holder].first_token);
                 common::buffer_format_append(out, "\theld=%s:%u:%u",
                                              held.file_name, held.line,
@@ -1289,32 +1289,32 @@ void dump_analysis(const dump_request &r, const semantic_analysis &analysis,
             common::buffer_string_append(out, "\n");
         }
     }
-    if (section(r, dump_output::declaration_claims, out))
+    if (section(r, DumpOutput::declaration_claims, out))
         dump_declaration_claims(analysis, tree, tokens, out);
-    if (section(r, dump_output::type_claims, out))
+    if (section(r, DumpOutput::type_claims, out))
         dump_type_claims(analysis, tree, tokens, out);
-    if (section(r, dump_output::lookup_claims, out))
+    if (section(r, DumpOutput::lookup_claims, out))
         dump_lookup_claims(analysis, tokens, out);
-    if (section(r, dump_output::bindings, out))
+    if (section(r, DumpOutput::bindings, out))
         dump_bindings(analysis, tree, tokens, out, r.names);
-    if (section(r, dump_output::check_tree, out))
+    if (section(r, DumpOutput::check_tree, out))
         check_tree(analysis, tree, tokens, out);
-    if (section(r, dump_output::tree, out))
+    if (section(r, DumpOutput::tree, out))
         dump_tree(analysis, tokens, out);
-    if (section(r, dump_output::symbols, out))
+    if (section(r, DumpOutput::symbols, out))
         dump_symbols(analysis, tokens, out);
-    if (section(r, dump_output::layout_claims, out))
+    if (section(r, DumpOutput::layout_claims, out))
         dump_layout_claims(analysis, tokens, out);
-    if (section(r, dump_output::stats, out)) {
+    if (section(r, DumpOutput::stats, out)) {
         common::buffer_format_append(
             out,
             "declarations %zu\nwell-formed %zu\nill-formed %zu\n"
             "unsupported %zu\nnot-parsed %zu\ntypes %zu\nentities %zu\n",
             analysis.declarations.size(),
-            by_result[analysis_result::well_formed],
+            by_result[analysis_result::WellFormed],
             by_result[analysis_result::ill_formed],
             by_result[analysis_result::unsupported],
-            by_result[analysis_result::not_parsed],
+            by_result[analysis_result::NotParsed],
             analysis.type_table.size() - 1, analysis.entity_table.size() - 1);
     }
 }

@@ -15,7 +15,7 @@ namespace pp
 
 /* ---------------- #pragma clang/GCC diagnostic ---------------- */
 
-enum { DIAG_PRAGMA_IGNORED = 1, DIAG_PRAGMA_WARNING, DIAG_PRAGMA_ERROR };
+enum { DiagPragmaIgnored = 1, DiagPragmaWarning, DiagPragmaError };
 
 /* a new state at loc (the current one + node n, or a popped one) */
 static void diag_pragma_state_push(pp::Context *p, uint32_t st, uint32_t loc)
@@ -62,7 +62,7 @@ VPRIV void diag_pragma_handle(pp::Context *p, const char *q, const char *e,
             if (i < 2) {
                 act = i + 1;
             } else {
-                act = pp::DIAG_PRAGMA_ERROR;
+                act = pp::DiagPragmaError;
             }
         }
     if (!act)
@@ -92,7 +92,7 @@ VPRIV void diag_pragma_handle(pp::Context *p, const char *q, const char *e,
         static_cast<uint8_t>(act);
     memcpy(p->diagnostic_nodes[p->diagnostic_node_count].name, q, n);
     p->diagnostic_nodes[p->diagnostic_node_count].name[n] = 0;
-    p->diagnostic_enabling_count += act != pp::DIAG_PRAGMA_IGNORED;
+    p->diagnostic_enabling_count += act != pp::DiagPragmaIgnored;
     diag_pragma_state_push(p, p->diagnostic_node_count++, loc);
 }
 
@@ -134,9 +134,9 @@ static int diag_pragma_level(const pp::Context *p, int st, const char *flag,
         for (int g = 0; !hit && groups && groups[g]; g++)
             hit = !strcmp(n, groups[g]);
         if (hit) {
-            if (p->diagnostic_nodes[s].act == pp::DIAG_PRAGMA_IGNORED) {
+            if (p->diagnostic_nodes[s].act == pp::DiagPragmaIgnored) {
                 return 0;
-            } else if (p->diagnostic_nodes[s].act == pp::DIAG_PRAGMA_ERROR) {
+            } else if (p->diagnostic_nodes[s].act == pp::DiagPragmaError) {
                 return 2;
             } else {
                 return 1;
@@ -241,9 +241,9 @@ VPRIV void diag_warning_cache_fill(pp::Context *p)
     static const char *const g[] = {"pedantic", nullptr};
 
     p->warning_cache_options = p->options;
-    p->warning_cache[pp::PP_WARNING_C2Y] =
+    p->warning_cache[pp::PpWarningC2y] =
         pp::diag_warning_state(p, "c2y-extensions", false, g) != 0;
-    p->warning_cache[pp::PP_WARNING_VARIADIC_MACRO] =
+    p->warning_cache[pp::PpWarningVariadicMacro] =
         pp::diag_warning_state(p, "variadic-macros", false, g) != 0;
 }
 
@@ -259,9 +259,9 @@ int diag_warning_level(pp::Context *p, const char *flag, bool on,
     if (!st || (loc != UINT32_MAX && pp::location_is_in_system_header(p, loc)))
         return -1;
     if (st == 2) {
-        return pp::DIAG_LEVEL_ERROR;
+        return pp::DiagLevelError;
     } else {
-        return pp::DIAG_LEVEL_WARNING;
+        return pp::DiagLevelWarning;
     }
 }
 
@@ -279,9 +279,9 @@ int diag_error_level(pp::Context *p, const char *flag,
                                   pp::location_is_in_system_header(p, loc)))))
         return -1;
     if (st == 2) {
-        return pp::DIAG_LEVEL_ERROR;
+        return pp::DiagLevelError;
     } else {
-        return pp::DIAG_LEVEL_WARNING;
+        return pp::DiagLevelWarning;
     }
 }
 
@@ -321,12 +321,12 @@ int diag_warning_error_named(const pp::Context *p, const char *flag,
 }
 
 bool diag_warning_report(pp::Context *p, const char *flag, bool on,
-                         const char *const *groups, pp::diag_info *di,
+                         const char *const *groups, pp::DiagInfo *di,
                          const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
     int lv = pp::diag_warning_level(p, flag, on, groups, di->loc);
-    pp::diag_record *d;
+    pp::DiagRecord *d;
     va_list ap;
 
     if (lv < 0)
@@ -335,7 +335,7 @@ bool diag_warning_report(pp::Context *p, const char *flag, bool on,
     d = pp::diag_record_begin_va(p, lv, di->loc, fmt, ap);
     va_end(ap);
     pp::diag_record_flag_set(d, flag);
-    d->werror = lv == pp::DIAG_LEVEL_ERROR;
+    d->werror = lv == pp::DiagLevelError;
     for (int i = 0; i < di->nr; i++)
         pp::diag_record_label_add(p, d, di->r[i].b, di->r[i].e, nullptr);
     for (int i = 0; i < di->nfx; i++)

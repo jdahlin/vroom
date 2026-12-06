@@ -32,7 +32,7 @@ static bool layout_block_is_lone_branch(const vir::Function *f,
     const vir::Insn *in = &f->insns[k->first];
     /* The save point may have allocator edits even in a lone branch. */
     if (k->parameter_count || k->insn_count != 1 || in->op != vir::Op::Br ||
-        (k->flags & vir::VIR_BLOCK_FLAG_ADDR) ||
+        (k->flags & vir::VirBlockFlagAddr) ||
         o->block_offsets[f->block_count + 1 + t] !=
             o->block_offsets[f->block_count + 2 + t])
         return false;
@@ -82,7 +82,7 @@ static bool layout_block_is_plain(const vir::Function *f, uint32_t b,
 {
     const vir::Block *k = &f->blocks[b];
 
-    if ((k->flags & vir::VIR_BLOCK_FLAG_ADDR) ||
+    if ((k->flags & vir::VirBlockFlagAddr) ||
         k->insn_count - k->parameter_count > 8 ||
         f->insns[k->first + k->insn_count - 1].op != term)
         return false;
@@ -191,11 +191,11 @@ bool layout_duplicate(const vir::Function *f, const vir::Loops *lp,
     uint32_t n = k->insn_count - k->parameter_count;
     vir::Op op = f->insns[k->first + k->insn_count - 1].op;
 
-    if (!(k->flags & vir::VIR_BLOCK_FLAG_ADDR) && n == 1 &&
+    if (!(k->flags & vir::VirBlockFlagAddr) && n == 1 &&
         (op == vir::Op::Ret || (optimize && op == vir::Op::Br && depth < 8)))
         return true;
     return optimize && to > from && depth < 2 && n <= 2 &&
-           !(f->blocks[from].flags & vir::VIR_BLOCK_FLAG_COLD) &&
+           !(f->blocks[from].flags & vir::VirBlockFlagCold) &&
            (vir::layout_block_is_rotatable(f, to) ||
             vir::layout_block_is_plain(f, to, vir::Op::Br));
 }

@@ -13,16 +13,16 @@ namespace ld
 
 VPRIV bool output_section_is_in_load_segment(ld::OutputSection *os)
 {
-    return (os->flags & ld::SHF_ALLOC) &&
-           !((os->flags & ld::SHF_TLS) && os->type == ld::SHT_NOBITS);
+    return (os->flags & ld::ShfAlloc) &&
+           !((os->flags & ld::ShfTls) && os->type == ld::ShtNobits);
 }
 VPRIV uint32_t output_section_segment_flags(ld::OutputSection *os)
 {
-    uint32_t f = ld::PF_R;
-    if (os->flags & ld::SHF_WRITE)
-        f |= ld::PF_W;
-    if (os->flags & ld::SHF_EXECINSTR)
-        f |= ld::PF_X;
+    uint32_t f = ld::PfR;
+    if (os->flags & ld::ShfWrite)
+        f |= ld::PfW;
+    if (os->flags & ld::ShfExecinstr)
+        f |= ld::PfX;
     return f;
 }
 
@@ -35,18 +35,18 @@ VPRIV void segment_section_add(ld::Context *ctx, int ph, uint32_t oi)
     ld::OutputSection *os = &ctx->script.sections.v[oi];
     if (os->address_alignment > ctx->layout.program_headers.v[ph].p_align)
         ctx->layout.program_headers.v[ph].p_align = os->address_alignment;
-    if (ctx->layout.program_headers.v[ph].p_type == ld::PT_LOAD)
+    if (ctx->layout.program_headers.v[ph].p_type == ld::PtLoad)
         os->load_segment = ph;
 }
 VPRIV int segment_create(ld::Context *ctx, uint32_t type, uint32_t flags)
 {
     uint64_t selected;
-    if (type == ld::PT_LOAD) {
+    if (type == ld::PtLoad) {
         selected = ctx->options.max_page_size;
     } else {
         selected = 0;
     }
-    ld::elf_program_header p = {
+    ld::ElfProgramHeader p = {
         .p_type = type, .p_flags = flags, .p_align = selected};
     VVEC_PUSH(ctx->layout.program_headers, p, ld::region_alloc);
     VVEC_PUSH(ctx->layout.program_header_sections,
@@ -58,17 +58,17 @@ VPRIV int segment_create(ld::Context *ctx, uint32_t type, uint32_t flags)
 
 VPRIV void file_offsets_assign(ld::Context *ctx)
 {
-    uint64_t off = sizeof(ld::elf_file_header) +
+    uint64_t off = sizeof(ld::ElfFileHeader) +
                    static_cast<uint64_t>(ctx->layout.program_headers.n) *
-                       sizeof(ld::elf_program_header);
+                       sizeof(ld::ElfProgramHeader);
     for (auto output_section : ctx->layout.output_sections) {
         ld::OutputSection *os = &ctx->script.sections.v[output_section];
-        if (!(os->flags & ld::SHF_ALLOC))
+        if (!(os->flags & ld::ShfAlloc))
             continue;
         if (os->load_segment >= 0 &&
             ctx->layout.program_header_sections.v[os->load_segment]
                 .includes_headers &&
-            os->type != ld::SHT_NOBITS)
+            os->type != ld::ShtNobits)
             off =
                 os->address -
                 ctx->layout
@@ -80,7 +80,7 @@ VPRIV void file_offsets_assign(ld::Context *ctx)
             off = ld::value_align_skew(
                 off, ctx->layout.program_headers.v[os->load_segment].p_align,
                 os->address);
-        else if (os->type == ld::SHT_NOBITS)
+        else if (os->type == ld::ShtNobits)
             ;
         else if (os->load_segment < 0)
             off = ld::value_align_up(off, os->address_alignment);
@@ -92,12 +92,12 @@ VPRIV void file_offsets_assign(ld::Context *ctx)
             off = f->offset + os->address - f->address;
         }
         os->offset = off;
-        if (os->type != ld::SHT_NOBITS)
+        if (os->type != ld::ShtNobits)
             off += os->size;
     }
     for (auto output_section : ctx->layout.output_sections) {
         ld::OutputSection *os = &ctx->script.sections.v[output_section];
-        if (os->flags & ld::SHF_ALLOC)
+        if (os->flags & ld::ShfAlloc)
             continue;
         os->offset = ld::value_align_up(off, os->address_alignment);
         off = os->offset + os->size;
@@ -106,20 +106,20 @@ VPRIV void file_offsets_assign(ld::Context *ctx)
     ctx->layout.file_size =
         ctx->layout.section_header_offset +
         static_cast<uint64_t>(ctx->layout.output_sections.n + 1) *
-            sizeof(ld::elf_section_header);
+            sizeof(ld::ElfSectionHeader);
     for (uint32_t i = 0; i < ctx->layout.program_headers.n; i++) {
-        ld::elf_program_header *p = &ctx->layout.program_headers.v[i];
+        ld::ElfProgramHeader *p = &ctx->layout.program_headers.v[i];
         ld::SegmentSections *s = &ctx->layout.program_header_sections.v[i];
-        uint64_t hs = sizeof(ld::elf_file_header) +
+        uint64_t hs = sizeof(ld::ElfFileHeader) +
                       static_cast<uint64_t>(ctx->layout.program_headers.n) *
-                          sizeof(ld::elf_program_header);
-        if (p->p_type == ld::PT_PHDR && ctx->layout.headers_loaded) {
-            p->p_offset = sizeof(ld::elf_file_header);
+                          sizeof(ld::ElfProgramHeader);
+        if (p->p_type == ld::PtPhdr && ctx->layout.headers_loaded) {
+            p->p_offset = sizeof(ld::ElfFileHeader);
             p->p_vaddr = p->p_paddr =
-                ctx->layout.file_header_address + sizeof(ld::elf_file_header);
+                ctx->layout.file_header_address + sizeof(ld::ElfFileHeader);
             p->p_filesz = p->p_memsz =
                 static_cast<uint64_t>(ctx->layout.program_headers.n) *
-                sizeof(ld::elf_program_header);
+                sizeof(ld::ElfProgramHeader);
             p->p_align = 8;
             continue;
         }
@@ -137,11 +137,11 @@ VPRIV void file_offsets_assign(ld::Context *ctx)
                  fva = s->includes_headers ? ctx->layout.file_header_address
                                            : f->address;
         p->p_filesz =
-            l->offset - foff + (l->type != ld::SHT_NOBITS ? l->size : 0);
+            l->offset - foff + (l->type != ld::ShtNobits ? l->size : 0);
         p->p_memsz = l->address + l->size - fva;
         p->p_offset = foff;
         p->p_vaddr = p->p_paddr = fva;
-        if (p->p_type == ld::PT_TLS) {
+        if (p->p_type == ld::PtTls) {
             uint64_t a;
             if (p->p_align) {
                 a = p->p_align;

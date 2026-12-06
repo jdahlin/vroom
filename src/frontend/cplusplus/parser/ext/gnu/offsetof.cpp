@@ -21,14 +21,14 @@
 namespace cplusplus
 {
 
-node_index parser::gnu_offsetof_expression()
+node_index Parser::gnu_offsetof_expression()
 {
     size_t mark = begin_node();
     token_index first = position;
     add_token(); /* __builtin_offsetof */
     if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return expected("'(' after __builtin_offsetof", "ext.gnu");
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
         return 0;

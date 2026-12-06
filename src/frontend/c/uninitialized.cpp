@@ -45,11 +45,11 @@ struct UninitializedWalk {
         dcl[64][8]; /* ... all of them (dcn of them, up to 8), with their dcf */
     uint8_t dclf[64][8];
     bool sw_const, sw_hit;
-    i128 sw_val;
+    I128 sw_val;
     uint32_t self; /* the variable whose initializer is walked */
     bool selfhit;
     uint32_t selfloc;
-    pp::diag_span selfr;
+    pp::DiagSpan selfr;
     uint64_t done;
     uint64_t
         spend; /* -Wsometimes-uninitialized: an if left the variable initialized on one arm only */
@@ -70,7 +70,7 @@ struct UninitializedWalk {
         [64]; /* (7: the ifs breaking out of one do-while(0): dl, dlf, ndl) */
     uint32_t dl[64][8];
     uint8_t dlf[64][8], ndl[64];
-    std::array<pp::diag_span, 64>
+    std::array<pp::DiagSpan, 64>
         skr; /* ... a case: its value / default's range */
     /* the switch being walked: the case arm entered from it only, and what it leaves uninitialized */
     cc::UninitializedState *swbrk;
@@ -86,53 +86,53 @@ struct UninitializedWalk {
     cc::UninitializedState lp_head, lp_cx, lp_brk;
     /* the last loop walked: its head at the fixpoint, its exits */ /* ... at this branch depth: the use must post-dominate it */
     std::array<uint8_t, 64> kind; /* report: 1 definite, 2 sometimes */
-    std::array<pp::diag_span, 64> ur;
+    std::array<pp::DiagSpan, 64> ur;
     std::array<uint32_t, 16> sself;
     std::array<uint32_t, 16> sloc; /* self-initializations */
-    pp::diag_span sr[16];
+    pp::DiagSpan sr[16];
     /* AST_TYPE x = x (exactly): x stays uninitialized; a later read reports the initialization (clang) */
     uint64_t selfv;
     uint32_t xloc[64], xsym[64];
-    pp::diag_span xr[64];
+    pp::DiagSpan xr[64];
 };
 
 /* the condition can be a constant (cc_reach_condition_constant's cases): most are not, and cc_eval is not free */
 static bool uninitialized_condition_may_be_constant(cc::Context *c, uint32_t n)
 {
-    const cc::node *x;
+    const cc::Node *x;
 
     if (!n)
         return true;
     x = AST_NODE(n);
     switch (x->op) {
-    case cc::AST_NODE_NUMBER:
-    case cc::AST_NODE_FLOAT_NUMBER:
-    case cc::AST_NODE_STRING:
-    case cc::AST_NODE_LABEL_ADDRESS:
+    case cc::AstNodeNumber:
+    case cc::AstNodeFloatNumber:
+    case cc::AstNodeString:
+    case cc::AstNodeLabelAddress:
         return true;
-    case cc::AST_NODE_VARIABLE:
+    case cc::AstNodeVariable:
         return (AST_QUALIFIED_TYPE_QUALIFIERS(c->syms[x->a].ty) &
-                cc::AST_QUALIFIER_CONST) ||
-               AST_TYPE_KIND(c, x->ty) == cc::AST_TYPE_ARRAY ||
-               AST_TYPE_KIND(c, x->ty) == cc::AST_TYPE_FUNCTION;
-    case cc::AST_NODE_ADDRESS:
+                cc::AstQualifierConst) ||
+               AST_TYPE_KIND(c, x->ty) == cc::AstTypeArray ||
+               AST_TYPE_KIND(c, x->ty) == cc::AstTypeFunction;
+    case cc::AstNodeAddress:
         return true; /* (&global, &x->f) */
-    case cc::AST_NODE_CAST:
-    case cc::AST_NODE_UNARY:
+    case cc::AstNodeCast:
+    case cc::AstNodeUnary:
         return cc::uninitialized_condition_may_be_constant(c, x->a);
-    case cc::AST_NODE_BINARY:
-    case cc::AST_NODE_COMMA:
+    case cc::AstNodeBinary:
+    case cc::AstNodeComma:
         return cc::uninitialized_condition_may_be_constant(c, x->a) &&
                cc::uninitialized_condition_may_be_constant(c, x->b);
-    case cc::AST_NODE_LOGICAL_AND:
-    case cc::AST_NODE_LOGICAL_OR:
+    case cc::AstNodeLogicalAnd:
+    case cc::AstNodeLogicalOr:
         return cc::uninitialized_condition_may_be_constant(c, x->a) ||
                cc::uninitialized_condition_may_be_constant(c, x->b);
-    case cc::AST_NODE_CONDITIONAL:
+    case cc::AstNodeConditional:
         return cc::uninitialized_condition_may_be_constant(c, x->a) ||
                (cc::uninitialized_condition_may_be_constant(c, x->b) &&
                 cc::uninitialized_condition_may_be_constant(c, x->c));
-    case cc::AST_NODE_BUILTIN:
+    case cc::AstNodeBuiltin:
         return true;
     default:
         return false;
@@ -152,19 +152,19 @@ static int uninitialized_condition_constant(cc::UninitializedWalk *w,
 /* && || ?: in a condition: clang names that operator's edge instead */
 static bool uninitialized_condition_has_logic(cc::Context *c, uint32_t n)
 {
-    while (n && (AST_NODE(n)->op == cc::AST_NODE_CAST ||
-                 AST_NODE(n)->op == cc::AST_NODE_UNARY))
+    while (n && (AST_NODE(n)->op == cc::AstNodeCast ||
+                 AST_NODE(n)->op == cc::AstNodeUnary))
         n = AST_NODE(n)->a;
     if (!n)
         return false;
     switch (AST_NODE(n)->op) {
-    case cc::AST_NODE_LOGICAL_AND:
-    case cc::AST_NODE_LOGICAL_OR:
-    case cc::AST_NODE_CONDITIONAL:
+    case cc::AstNodeLogicalAnd:
+    case cc::AstNodeLogicalOr:
+    case cc::AstNodeConditional:
         return true;
-    case cc::AST_NODE_BINARY:
-    case cc::AST_NODE_COMMA:
-    case cc::AST_NODE_ASSIGN:
+    case cc::AstNodeBinary:
+    case cc::AstNodeComma:
+    case cc::AstNodeAssign:
         return cc::uninitialized_condition_has_logic(c, AST_NODE(n)->a) ||
                cc::uninitialized_condition_has_logic(c, AST_NODE(n)->b);
     default:
@@ -219,7 +219,7 @@ static void uninitialized_switch_arm(cc::UninitializedWalk *w,
 }
 
 /* a case label's value, default's keyword: the warning's range */
-static pp::diag_span uninitialized_case_range(cc::Context *c, uint32_t n)
+static pp::DiagSpan uninitialized_case_range(cc::Context *c, uint32_t n)
 {
     uint32_t b = AST_NODE(n)->loc;
     size_t len = 0;
@@ -230,8 +230,8 @@ static pp::diag_span uninitialized_case_range(cc::Context *c, uint32_t n)
          n2 /= 2) /* (near the end of the file) */
         t = pp::source_text(c->p, b, b + n2, &len);
 
-    if (AST_NODE(n)->op == cc::AST_NODE_DEFAULT || !t)
-        return VCC_LITERAL(pp::diag_span, b, b + 7);
+    if (AST_NODE(n)->op == cc::AstNodeDefault || !t)
+        return VCC_LITERAL(pp::DiagSpan, b, b + 7);
     if (len > 4 && !memcmp(t, "case", 4))
         i = 4;
     while (i < len && (t[i] == ' ' || t[i] == '\t'))
@@ -240,7 +240,7 @@ static pp::diag_span uninitialized_case_range(cc::Context *c, uint32_t n)
         ;
     while (e > i && (t[e - 1] == ' ' || t[e - 1] == '\t'))
         e--;
-    return VCC_LITERAL(pp::diag_span, b + (uint32_t)i, b + (uint32_t)e);
+    return VCC_LITERAL(pp::DiagSpan, b + (uint32_t)i, b + (uint32_t)e);
 }
 
 /* leaving a branch: pending ifs inside it do not dominate what follows */
@@ -349,11 +349,11 @@ static void uninitialized_lvalue(cc::UninitializedWalk *w, uint32_t e,
 {
     cc::Context *c = w->c;
 
-    while (e && (AST_NODE(e)->op == cc::AST_NODE_MEMBER ||
+    while (e && (AST_NODE(e)->op == cc::AstNodeMember ||
                  AST_NODE(e)->op ==
-                     cc::AST_NODE_UNARY)) /* (a member, __real/__imag) */
+                     cc::AstNodeUnary)) /* (a member, __real/__imag) */
         e = AST_NODE(e)->a;
-    if (e && AST_NODE(e)->op != cc::AST_NODE_VARIABLE)
+    if (e && AST_NODE(e)->op != cc::AstNodeVariable)
         cc::uninitialized_expression(w, e, st, false);
 }
 
@@ -364,18 +364,18 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
                                      cc::UninitializedState *st, bool ignore)
 {
     cc::Context *c = w->c;
-    const cc::node *x;
+    const cc::Node *x;
 
     if (!e)
         return;
     x = AST_NODE(e);
     switch (x->op) {
-    case cc::AST_NODE_VARIABLE:
+    case cc::AstNodeVariable:
         if (!ignore)
             cc::uninitialized_read(w, e, st);
         return;
-    case cc::AST_NODE_ASSIGN:
-        if (AST_NODE(x->a)->op == cc::AST_NODE_VARIABLE) {
+    case cc::AstNodeAssign:
+        if (AST_NODE(x->a)->op == cc::AstNodeVariable) {
             if (x->aux)
                 cc::uninitialized_read(w, x->a, st);
             cc::uninitialized_expression(w, x->b, st, false);
@@ -384,72 +384,72 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
             uint32_t v = x->a;
 
             /* __real/__imag of a _Complex variable: initializes it (clang) */
-            while (AST_NODE(v)->op == cc::AST_NODE_MEMBER ||
-                   AST_NODE(v)->op == cc::AST_NODE_UNARY)
+            while (AST_NODE(v)->op == cc::AstNodeMember ||
+                   AST_NODE(v)->op == cc::AstNodeUnary)
                 v = AST_NODE(v)->a;
             if (x->aux)
                 cc::uninitialized_expression(w, x->a, st, false);
             cc::uninitialized_expression(w, x->b, st, false);
             if (!x->aux)
                 cc::uninitialized_lvalue(w, x->a, st);
-            if (AST_NODE(v)->op == cc::AST_NODE_VARIABLE)
+            if (AST_NODE(v)->op == cc::AstNodeVariable)
                 cc::uninitialized_write(w, v, st);
         }
         return;
-    case cc::AST_NODE_PRE_INCREMENT:
-    case cc::AST_NODE_PRE_DECREMENT:
-    case cc::AST_NODE_POST_INCREMENT:
-    case cc::AST_NODE_POST_DECREMENT:
+    case cc::AstNodePreIncrement:
+    case cc::AstNodePreDecrement:
+    case cc::AstNodePostIncrement:
+    case cc::AstNodePostDecrement:
         cc::uninitialized_expression(w, x->a, st, false);
-        if (AST_NODE(x->a)->op == cc::AST_NODE_VARIABLE)
+        if (AST_NODE(x->a)->op == cc::AstNodeVariable)
             cc::uninitialized_write(w, x->a, st);
         return;
-    case cc::AST_NODE_ADDRESS: {
+    case cc::AstNodeAddress: {
         uint32_t v = x->a;
 
-        while (AST_NODE(v)->op == cc::AST_NODE_MEMBER ||
-               AST_NODE(v)->op == cc::AST_NODE_UNARY)
+        while (AST_NODE(v)->op == cc::AstNodeMember ||
+               AST_NODE(v)->op == cc::AstNodeUnary)
             v = AST_NODE(v)->a;
-        if (AST_NODE(v)->op == cc::AST_NODE_VARIABLE)
+        if (AST_NODE(v)->op == cc::AstNodeVariable)
             cc::uninitialized_write(
                 w, v, st); /* (escapes: initialized from here on) */
         else
             cc::uninitialized_lvalue(w, x->a, st);
         return;
     }
-    case cc::AST_NODE_CAST:
-        cc::uninitialized_expression(w, x->a, st, x->aux == cc::AST_CAST_VOID);
+    case cc::AstNodeCast:
+        cc::uninitialized_expression(w, x->a, st, x->aux == cc::AstCastVoid);
         return;
-    case cc::AST_NODE_CALL:
+    case cc::AstNodeCall:
         cc::uninitialized_expression(w, x->a, st, false);
         for (uint32_t i = 0; i < x->c; i++) {
             uint32_t a = c->lists[x->b + i];
 
             /* &v for a pointer-to-const parameter: neither a use nor an initialization */
-            if (AST_NODE(a)->op == cc::AST_NODE_CAST &&
-                AST_NODE(AST_NODE(a)->a)->op == cc::AST_NODE_ADDRESS &&
+            if (AST_NODE(a)->op == cc::AstNodeCast &&
+                AST_NODE(AST_NODE(a)->a)->op == cc::AstNodeAddress &&
                 AST_NODE(AST_NODE(AST_NODE(a)->a)->a)->op ==
-                    cc::AST_NODE_VARIABLE &&
-                AST_TYPE_KIND(c, AST_NODE(a)->ty) == cc::AST_TYPE_POINTER &&
+                    cc::AstNodeVariable &&
+                AST_TYPE_KIND(c, AST_NODE(a)->ty) == cc::AstTypePointer &&
                 (AST_QUALIFIED_TYPE_QUALIFIERS(
                      AST_TYPE(c, AST_NODE(a)->ty)->base) &
-                 cc::AST_QUALIFIER_CONST))
+                 cc::AstQualifierConst))
                 continue;
             cc::uninitialized_expression(w, a, st, false);
         }
         if (cc::reach_is_noreturn(&w->fl, e))
             st->live = false;
         return;
-    case cc::AST_NODE_BUILTIN:
+    case cc::AstNodeBuiltin:
         for (uint32_t i = 0; i < x->c; i++) {
             uint32_t a = c->lists[x->b + i];
 
-            if (i == 0 && (x->aux == cc::CC_BUILTIN_VA_START ||
-                           x->aux == cc::CC_BUILTIN_VA_COPY)) {
-                while (AST_NODE(a)->op == cc::AST_NODE_CAST ||
-                       AST_NODE(a)->op == cc::AST_NODE_ADDRESS)
+            if (i == 0 && (x->aux == cc::CcBuiltinVaStart ||
+                           x->aux == cc::CcBuiltinVaCopy)) {
+                while (AST_NODE(a)->op == cc::AstNodeCast ||
+                       AST_NODE(a)->op == cc::AstNodeAddress)
                     a = AST_NODE(a)->a;
-                if (AST_NODE(a)->op == cc::AST_NODE_VARIABLE) {
+                if (AST_NODE(a)->op == cc::AstNodeVariable) {
                     cc::uninitialized_write(
                         w, a,
                         st); /* (va_start/va_copy initialize their va_list) */
@@ -461,7 +461,7 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
         if (cc::reach_is_noreturn(&w->fl, e))
             st->live = false;
         return;
-    case cc::AST_NODE_CONDITIONAL: {
+    case cc::AstNodeConditional: {
         int k = cc::uninitialized_condition_constant(w, x->a);
         cc::UninitializedState t, f;
 
@@ -484,10 +484,10 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
         cc::uninitialized_join(st, &t), cc::uninitialized_join(st, &f);
         return;
     }
-    case cc::AST_NODE_LOGICAL_AND:
-    case cc::AST_NODE_LOGICAL_OR: {
+    case cc::AstNodeLogicalAnd:
+    case cc::AstNodeLogicalOr: {
         int k = cc::uninitialized_condition_constant(w, x->a);
-        bool is_and = x->op == cc::AST_NODE_LOGICAL_AND;
+        bool is_and = x->op == cc::AstNodeLogicalAnd;
         cc::UninitializedState r, s;
 
         cc::uninitialized_expression(w, x->a, st, false);
@@ -514,26 +514,26 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
         cc::uninitialized_join(st, &r);
         return;
     }
-    case cc::AST_NODE_COMMA:
+    case cc::AstNodeComma:
         cc::uninitialized_expression(w, x->a, st, true);
         cc::uninitialized_expression(w, x->b, st, ignore);
         return;
-    case cc::AST_NODE_BINARY:
-    case cc::AST_NODE_COMPLEX:
+    case cc::AstNodeBinary:
+    case cc::AstNodeComplex:
         cc::uninitialized_expression(w, x->a, st, false);
         cc::uninitialized_expression(w, x->b, st, false);
         return;
-    case cc::AST_NODE_INDEX:
+    case cc::AstNodeIndex:
         cc::uninitialized_expression(w, x->a, st, false);
         cc::uninitialized_expression(w, x->b, st, false);
         return;
-    case cc::AST_NODE_UNARY:
-    case cc::AST_NODE_DEREFERENCE:
-    case cc::AST_NODE_VA_ARG:
+    case cc::AstNodeUnary:
+    case cc::AstNodeDereference:
+    case cc::AstNodeVaArg:
         cc::uninitialized_expression(w, x->a, st, false);
         return;
-    case cc::AST_NODE_MEMBER:
-        if (AST_NODE(x->a)->op == cc::AST_NODE_VARIABLE &&
+    case cc::AstNodeMember:
+        if (AST_NODE(x->a)->op == cc::AstNodeVariable &&
             cc::type_is_record(c, AST_NODE(x->a)->ty) &&
             !cc::type_is_complex(c, AST_NODE(x->a)->ty))
             cc::uninitialized_write(
@@ -543,13 +543,13 @@ static void uninitialized_expression(cc::UninitializedWalk *w, uint32_t e,
             cc::uninitialized_expression(
                 w, x->a, st, false); /* (a _Complex part is a use) */
         return;
-    case cc::AST_NODE_STATEMENT_EXPRESSION:
+    case cc::AstNodeStatementExpression:
         cc::uninitialized_statement(w, x->a, st);
         return;
-    case cc::AST_NODE_COMPOUND_LITERAL:
+    case cc::AstNodeCompoundLiteral:
         cc::uninitialized_expression(w, x->a, st, false);
         return;
-    case cc::AST_NODE_INITIALIZER:
+    case cc::AstNodeInitializer:
         if (x->aux == 1)
             for (uint32_t i = 0; i < x->c; i++)
                 cc::uninitialized_expression(w, c->lists[x->b + 3 * i + 2], st,
@@ -580,7 +580,7 @@ static void uninitialized_goto(cc::UninitializedWalk *w, uint32_t l,
 }
 
 /* a loop: body (and cond, step) to a fixpoint without reports, then once more */
-static void uninitialized_loop(cc::UninitializedWalk *w, const cc::node *x,
+static void uninitialized_loop(cc::UninitializedWalk *w, const cc::Node *x,
                                cc::UninitializedState *st)
 {
     cc::Context *c = w->c;
@@ -589,25 +589,25 @@ static void uninitialized_loop(cc::UninitializedWalk *w, const cc::node *x,
     bool rep = w->report;
     cc::UninitializedState *sb = w->brk, *sc = w->cont;
     uint32_t cond;
-    if (x->op == cc::AST_NODE_FOR) {
+    if (x->op == cc::AstNodeFor) {
         cond = x->b;
     } else {
         cond = x->a;
     }
     uint32_t body;
-    if (x->op == cc::AST_NODE_FOR) {
+    if (x->op == cc::AstNodeFor) {
         body = c->lists[x->c + 1];
     } else {
         body = x->b;
     }
     uint32_t step;
-    if (x->op == cc::AST_NODE_FOR) {
+    if (x->op == cc::AstNodeFor) {
         step = c->lists[x->c];
     } else {
         step = 0;
     }
     int k;
-    if (cond || x->op != cc::AST_NODE_FOR) {
+    if (cond || x->op != cc::AstNodeFor) {
         k = cc::uninitialized_condition_constant(w, cond);
     } else {
         k = 1;
@@ -625,7 +625,7 @@ static void uninitialized_loop(cc::UninitializedWalk *w, const cc::node *x,
 
         out = VCC_LITERAL(cc::UninitializedState, 0, 0, false);
         w->brk = &brk, w->cont = &cont;
-        if (x->op == cc::AST_NODE_DO) {
+        if (x->op == cc::AstNodeDo) {
             cc::uninitialized_statement(w, body, &s);
             cc::uninitialized_join(&s, &cont);
             cc::uninitialized_expression(w, cond, &s, false);
@@ -638,7 +638,7 @@ static void uninitialized_loop(cc::UninitializedWalk *w, const cc::node *x,
             s.live &= k != 0;
             cc::uninitialized_statement(w, body, &s);
             cc::uninitialized_join(&s, &cont);
-            if (step && AST_NODE(step)->op == cc::AST_NODE_STATEMENT_EXPRESSION)
+            if (step && AST_NODE(step)->op == cc::AstNodeStatementExpression)
                 cc::uninitialized_statement(w, AST_NODE(step)->a, &s);
             else if (step)
                 cc::uninitialized_expression(w, step, &s, true);
@@ -671,26 +671,26 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
                                     cc::UninitializedState *st)
 {
     cc::Context *c = w->c;
-    const cc::node *x;
+    const cc::Node *x;
 
     if (!n)
         return;
     x = AST_NODE(n);
-    if (x->op < cc::AST_NODE_BLOCK) {
+    if (x->op < cc::AstNodeBlock) {
         cc::uninitialized_expression(w, n, st, true);
         return;
     }
     switch (x->op) {
-    case cc::AST_NODE_BLOCK:
+    case cc::AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)
             cc::uninitialized_statement(w, c->lists[x->b + i], st);
         return;
-    case cc::AST_NODE_EXPRESSION:
+    case cc::AstNodeExpression:
         cc::uninitialized_expression(w, x->a, st, false); /* ("x;" is a use) */
         if (cc::reach_is_noreturn(&w->fl, x->a))
             st->live = false;
         return;
-    case cc::AST_NODE_DECLARATION: {
+    case cc::AstNodeDeclaration: {
         int k = cc::uninitialized_variable_index(w, x->a);
 
         if (!x->b) {
@@ -701,16 +701,16 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         {
             uint32_t b0 = x->b;
 
-            while (AST_NODE(b0)->op == cc::AST_NODE_CAST &&
-                   AST_NODE(b0)->aux == cc::AST_CAST_NOP)
+            while (AST_NODE(b0)->op == cc::AstNodeCast &&
+                   AST_NODE(b0)->aux == cc::AstCastNop)
                 b0 = AST_NODE(b0)->a;
-            if (AST_NODE(b0)->op == cc::AST_NODE_VARIABLE &&
+            if (AST_NODE(b0)->op == cc::AstNodeVariable &&
                 AST_NODE(b0)->a == x->a && k < 0 &&
                 cc::uninitialized_is_tracked(c, c->syms[x->a].ty))
                 k = cc::uninitialized_variable_add(
                     w,
                     x->a); /* (tracked from here: a later read is the report) */
-            if (k >= 0 && AST_NODE(b0)->op == cc::AST_NODE_VARIABLE &&
+            if (k >= 0 && AST_NODE(b0)->op == cc::AstNodeVariable &&
                 AST_NODE(b0)->a == x->a) {
                 if (st->live)
                     st->u |= 1ull << k, st->i &= ~(1ull << k);
@@ -739,11 +739,11 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         }
         return;
     }
-    case cc::AST_NODE_RETURN:
+    case cc::AstNodeReturn:
         cc::uninitialized_expression(w, x->a, st, false);
         st->live = false;
         return;
-    case cc::AST_NODE_IF: {
+    case cc::AstNodeIf: {
         int k = cc::uninitialized_condition_constant(w, x->a);
         cc::UninitializedState t, e;
 
@@ -833,7 +833,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         cc::uninitialized_join(st, &e);
         return;
     }
-    case cc::AST_NODE_DO:
+    case cc::AstNodeDo:
         if (cc::uninitialized_condition_constant(w, x->a) ==
             0) { /* do-while(0): no back edge, a block whose breaks go to its end */
             cc::UninitializedState brk = {.u = 0, .i = 0, .live = false},
@@ -894,28 +894,28 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
             return;
         }
         __attribute__((fallthrough));
-    case cc::AST_NODE_WHILE:
-    case cc::AST_NODE_FOR:
-        if (x->op == cc::AST_NODE_FOR)
+    case cc::AstNodeWhile:
+    case cc::AstNodeFor:
+        if (x->op == cc::AstNodeFor)
             cc::uninitialized_statement(w, x->a, st);
         w->blk++;
         w->spend = 0, w->dep++;
         cc::uninitialized_loop(w, x, st);
         w->dep--, cc::uninitialized_pending_drop(w);
         /* a loop that never loops back: its condition's false edge leaves it uninitialized (clang) */
-        if (x->op != cc::AST_NODE_DO &&
-            (x->op == cc::AST_NODE_WHILE ? x->a : x->b) &&
+        if (x->op != cc::AstNodeDo &&
+            (x->op == cc::AstNodeWhile ? x->a : x->b) &&
             cc::uninitialized_condition_constant(
-                w, x->op == cc::AST_NODE_WHILE ? x->a : x->b) < 0)
+                w, x->op == cc::AstNodeWhile ? x->a : x->b) < 0)
             cc::uninitialized_pending_add(w, n, 6, &w->lp_head, &w->lp_brk,
                                           &w->lp_cx, false);
         w->blk++;
         return;
-    case cc::AST_NODE_SWITCH: {
+    case cc::AstNodeSwitch: {
         cc::UninitializedState *sb = w->brk, *si = w->swin,
                                brk = {.u = 0, .i = 0, .live = false}, in;
         bool sk = w->sw_const, sh = w->sw_hit, def;
-        i128 sv = w->sw_val;
+        I128 sv = w->sw_val;
         cc::Value cv;
 
         cc::UninitializedState *ssb = w->swbrk;
@@ -932,7 +932,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         w->brk = &brk, w->swin = &in;
         w->swbrk = &brk, w->nswlab = 0, w->swarm = 0, w->swmask = 0,
         w->swcand = 0;
-        w->sw_const = cc::eval(c, x->a, &cv) && cv.kind == cc::CC_VALUE_INTEGER;
+        w->sw_const = cc::eval(c, x->a, &cv) && cv.kind == cc::CcValueInteger;
         if (w->sw_const) {
             w->sw_val = cv.i;
         } else {
@@ -969,8 +969,8 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         w->sw_val = sv;
         return;
     }
-    case cc::AST_NODE_CASE:
-    case cc::AST_NODE_DEFAULT:
+    case cc::AstNodeCase:
+    case cc::AstNodeDefault:
         if (w->swbrk ==
             w->brk) { /* (a label of the switch being walked, not inside a loop of it) */
             /* a fallthrough into it continues the arm (case A: case CC_COMPLEX_BINARY: ...: A's edge is named) */
@@ -988,7 +988,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         if (w->swin) {
             bool here = true;
 
-            if (w->sw_const && x->op == cc::AST_NODE_CASE)
+            if (w->sw_const && x->op == cc::AstNodeCase)
                 here =
                     w->sw_val >= c->ipool[x->a] && w->sw_val <= c->ipool[x->b];
             else if (w->sw_const)
@@ -1015,7 +1015,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         w->blk++;
         cc::uninitialized_statement(w, x->c, st);
         return;
-    case cc::AST_NODE_LABEL:
+    case cc::AstNodeLabel:
         if (x->a >= w->first && x->a - w->first < w->nlab) {
             cc::uninitialized_join(st, &w->lab[x->a - w->first]);
             w->seen[x->a - w->first] = 1;
@@ -1024,31 +1024,31 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
         w->blk++;
         cc::uninitialized_statement(w, x->c, st);
         return;
-    case cc::AST_NODE_GOTO:
+    case cc::AstNodeGoto:
         cc::uninitialized_goto(w, x->a, st);
         st->live = false;
         return;
-    case cc::AST_NODE_GOTO_INDIRECT:
+    case cc::AstNodeGotoIndirect:
         cc::uninitialized_expression(w, x->a, st, false);
         for (uint32_t l = w->first; l < w->first + w->nlab; l++)
             if (c->labels[l].addr_taken)
                 cc::uninitialized_goto(w, l, st);
         st->live = false;
         return;
-    case cc::AST_NODE_BREAK:
+    case cc::AstNodeBreak:
         if (w->brk && w->brk == w->swbrk)
             cc::uninitialized_switch_arm(w, st);
         if (w->brk)
             cc::uninitialized_join(w->brk, st);
         st->live = false;
         return;
-    case cc::AST_NODE_CONTINUE:
+    case cc::AstNodeContinue:
         if (w->cont)
             cc::uninitialized_join(w->cont, st);
         st->live = false;
         return;
-    case cc::AST_NODE_ASM: {
-        const ast_asm_statement *a = &c->asms[x->a];
+    case cc::AstNodeAsm: {
+        const AstAsmStatement *a = &c->asms[x->a];
 
         for (uint32_t i = a->nout; i < a->nout + a->nin; i++)
             cc::uninitialized_expression(w, a->ops[i].expr, st, false);
@@ -1062,7 +1062,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
             }
 
             (void)cs; /* (clang: a "+" operand is not a use, -Wuninitialized) */
-            if (AST_NODE(e)->op == cc::AST_NODE_VARIABLE) {
+            if (AST_NODE(e)->op == cc::AstNodeVariable) {
                 cc::uninitialized_write(w, e, st);
             } else
                 cc::uninitialized_lvalue(w, e, st);
@@ -1079,7 +1079,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
 /* the end of a then/else statement as clang's getEndLoc: an expression statement ends with its expression */
 static uint32_t uninitialized_statement_end(cc::Context *c, uint32_t n)
 {
-    if (AST_NODE(n)->op == cc::AST_NODE_EXPRESSION && AST_NODE(n)->a)
+    if (AST_NODE(n)->op == cc::AstNodeExpression && AST_NODE(n)->a)
         return cc::node_range_bare(c, AST_NODE(n)->a).e;
     return pp::token_end_find(c->p, c->span[n].e);
 }
@@ -1089,19 +1089,19 @@ static bool uninitialized_sometimes_report(cc::Context *c,
 {
     static const auto g = std::to_array<const char *const>(
         {"uninitialized", "all", "most", nullptr});
-    const cc::sym *y = &c->syms[w->var[k]];
-    const cc::node *x = AST_NODE(w->sif[k]);
-    pp::diag_span cr = cc::node_range_bare(c, x->a), r[2];
+    const cc::Sym *y = &c->syms[w->var[k]];
+    const cc::Node *x = AST_NODE(w->sif[k]);
+    pp::DiagSpan cr = cc::node_range_bare(c, x->a), r[2];
     int nr = 1;
     bool f = w->sfalse[k];
-    pp::diag_info d = {.what = "note",
-                       .loc = w->uloc[k],
-                       .r = &w->ur[k],
-                       .nr = 1,
-                       .fx = nullptr,
-                       .nfx = 0,
-                       .ms = nullptr,
-                       .mlen = 0};
+    pp::DiagInfo d = {.what = "note",
+                      .loc = w->uloc[k],
+                      .r = &w->ur[k],
+                      .nr = 1,
+                      .fx = nullptr,
+                      .nfx = 0,
+                      .ms = nullptr,
+                      .mlen = 0};
 
     static const auto op =
         std::to_array<const char *const>({"if", "&&", "||", "?:"});
@@ -1131,18 +1131,18 @@ static bool uninitialized_sometimes_report(cc::Context *c,
             return false;
         pp::diag_report_extended(c->p, &d, "uninitialized use occurs here");
         if (kd != 3)
-            r[0] = VCC_LITERAL(pp::diag_span, cr.b,
-                               cc::node_range_bare(c, x->b).b);
+            r[0] =
+                VCC_LITERAL(pp::DiagSpan, cr.b, cc::node_range_bare(c, x->b).b);
         else if (f)
-            r[0] = VCC_LITERAL(pp::diag_span, cr.b,
-                               cc::node_range_bare(c, x->b).b),
-            r[1] = VCC_LITERAL(pp::diag_span, cc::node_range_bare(c, x->b).e,
+            r[0] =
+                VCC_LITERAL(pp::DiagSpan, cr.b, cc::node_range_bare(c, x->b).b),
+            r[1] = VCC_LITERAL(pp::DiagSpan, cc::node_range_bare(c, x->b).e,
                                cc::node_range_bare(c, x->c).e),
             nr = 2;
         else
-            r[0] = VCC_LITERAL(pp::diag_span, cr.b,
-                               cc::node_range_bare(c, x->c).b);
-        d = VCC_LITERAL(pp::diag_info, "note", r[0].b, r, nr, NULL, 0, NULL, 0);
+            r[0] =
+                VCC_LITERAL(pp::DiagSpan, cr.b, cc::node_range_bare(c, x->c).b);
+        d = VCC_LITERAL(pp::DiagInfo, "note", r[0].b, r, nr, NULL, 0, NULL, 0);
         const char *selected;
         if (f) {
             selected = "true";
@@ -1156,7 +1156,7 @@ static bool uninitialized_sometimes_report(cc::Context *c,
     }
     if (kd == 6) {
         uint32_t selected_2;
-        if (x->op == cc::AST_NODE_WHILE) {
+        if (x->op == cc::AstNodeWhile) {
             selected_2 = x->a;
         } else {
             selected_2 = x->b;
@@ -1168,19 +1168,19 @@ static bool uninitialized_sometimes_report(cc::Context *c,
                 "variable '%.*s' is used uninitialized whenever "
                 "'%s' loop exits because its condition is false",
                 CC_IDENTIFIER(y->name),
-                x->op == cc::AST_NODE_WHILE ? "while" : "for"))
+                x->op == cc::AstNodeWhile ? "while" : "for"))
             return false;
         pp::diag_report_extended(c->p, &d, "uninitialized use occurs here");
         {
-            pp::diag_fixit fx = {
+            pp::DiagFixit fx = {
                 .b = cr.b,
                 .e = cr.e,
                 .s = "1",
                 .app =
                     0}; /* (while: the condition becomes 1; for: it is removed) */
 
-            d = VCC_LITERAL(pp::diag_info, "note", cr.b, &cr, 1, &fx,
-                            x->op == cc::AST_NODE_WHILE, NULL, 0);
+            d = VCC_LITERAL(pp::DiagInfo, "note", cr.b, &cr, 1, &fx,
+                            x->op == cc::AstNodeWhile, NULL, 0);
             pp::diag_report_extended(
                 c->p, &d, "remove the condition if it is always true");
         }
@@ -1203,7 +1203,7 @@ static bool uninitialized_sometimes_report(cc::Context *c,
             }
         for (auto entry : common::vspan(ord.data(), n)) {
             uint32_t ln = w->swc[k][entry];
-            pp::diag_span kr = cc::uninitialized_case_range(c, ln);
+            pp::DiagSpan kr = cc::uninitialized_case_range(c, ln);
 
             if (!cc::report_warning(
                     c, "sometimes-uninitialized", true, g.data(), kr.b, &kr, 1,
@@ -1211,9 +1211,9 @@ static bool uninitialized_sometimes_report(cc::Context *c,
                     "variable '%.*s' is used uninitialized whenever switch %s "
                     "is taken",
                     CC_IDENTIFIER(y->name),
-                    AST_NODE(ln)->op == cc::AST_NODE_CASE ? "case" : "default"))
+                    AST_NODE(ln)->op == cc::AstNodeCase ? "case" : "default"))
                 continue;
-            d = VCC_LITERAL(pp::diag_info, "note", w->uloc[k], &w->ur[k], 1,
+            d = VCC_LITERAL(pp::DiagInfo, "note", w->uloc[k], &w->ur[k], 1,
                             NULL, 0, NULL, 0);
             pp::diag_report_extended(c->p, &d, "uninitialized use occurs here");
             any = true;
@@ -1228,22 +1228,21 @@ static bool uninitialized_sometimes_report(cc::Context *c,
         return false;
     pp::diag_report_extended(c->p, &d, "uninitialized use occurs here");
     if (f) {
-        r[0] =
-            VCC_LITERAL(pp::diag_span, c->span[w->sif[k]].b, c->span[x->b].b);
+        r[0] = VCC_LITERAL(pp::DiagSpan, c->span[w->sif[k]].b, c->span[x->b].b);
         if (x->c) /* (after an expression statement: its ';') */
-            r[1] = VCC_LITERAL(pp::diag_span,
-                               AST_NODE(x->b)->op == cc::AST_NODE_EXPRESSION
+            r[1] = VCC_LITERAL(pp::DiagSpan,
+                               AST_NODE(x->b)->op == cc::AstNodeExpression
                                    ? c->span[x->b].e
                                    : cc::uninitialized_statement_end(c, x->b),
                                cc::uninitialized_statement_end(c, x->c)),
             nr = 2;
     } else
-        r[0] = VCC_LITERAL(pp::diag_span, c->span[w->sif[k]].b,
+        r[0] = VCC_LITERAL(pp::DiagSpan, c->span[w->sif[k]].b,
                            x->c ? c->span[x->c].b
-                           : AST_NODE(x->b)->op == cc::AST_NODE_BLOCK
+                           : AST_NODE(x->b)->op == cc::AstNodeBlock
                                ? cc::uninitialized_statement_end(c, x->b)
                                : c->span[x->b].e); /* (no else: the whole if) */
-    d = VCC_LITERAL(pp::diag_info, "note", r[0].b, r, nr, NULL, 0, NULL, 0);
+    d = VCC_LITERAL(pp::DiagInfo, "note", r[0].b, r, nr, NULL, 0, NULL, 0);
     const char *selected_3;
     if (f) {
         selected_3 = "true";
@@ -1256,24 +1255,24 @@ static bool uninitialized_sometimes_report(cc::Context *c,
 }
 
 static const char *uninitialized_zero_initializer_text(cc::Context *c,
-                                                       cc::ast_qualified_type t)
+                                                       cc::AstQualifiedType t)
 {
     int k = AST_TYPE_KIND(c, cc::canon(c, t));
 
-    if (k == cc::AST_TYPE_ENUM ||
-        ((k == cc::AST_TYPE_STRUCT || k == cc::AST_TYPE_UNION) &&
+    if (k == cc::AstTypeEnum ||
+        ((k == cc::AstTypeStruct || k == cc::AstTypeUnion) &&
          !cc::type_is_complex(c, t)))
         return nullptr;
-    if (k >= cc::AST_TYPE_BFLOAT16 && k <= cc::AST_TYPE_FLOAT128)
+    if (k >= cc::AstTypeBfloat16 && k <= cc::AstTypeFloat128)
         return " = 0.0";
-    if (k == cc::AST_TYPE_BOOL &&
+    if (k == cc::AstTypeBool &&
         pp::macro_id_is_defined(c->p, common::intern_cstr("false")))
         return " = false";
-    if (k == cc::AST_TYPE_POINTER &&
+    if (k == cc::AstTypePointer &&
         pp::macro_id_is_defined(c->p, common::intern_cstr("NULL")))
         return " = NULL";
-    if (k == cc::AST_TYPE_CHAR || k == cc::AST_TYPE_SIGNED_CHAR ||
-        k == cc::AST_TYPE_UNSIGNED_CHAR)
+    if (k == cc::AstTypeChar || k == cc::AstTypeSignedChar ||
+        k == cc::AstTypeUnsignedChar)
         return " = '\\0'";
     return " = 0";
 }
@@ -1328,8 +1327,8 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
             break;
     }
     for (uint32_t j = 0; j < w->nself; j++) {
-        const cc::sym *y = &c->syms[w->sself[j]];
-        pp::diag_span r[2] = {
+        const cc::Sym *y = &c->syms[w->sself[j]];
+        pp::DiagSpan r[2] = {
             {.b = y->loc, .e = pp::token_end_find(c->p, y->loc)}, w->sr[j]};
 
         cc::report_warning(c, "uninitialized", false, cc::warning_group_all,
@@ -1348,11 +1347,11 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
         }
     for (uint32_t j = 0; j < w->nord; j++) {
         uint32_t k = w->order[j];
-        const cc::sym *y = &c->syms[w->var[k]];
+        const cc::Sym *y = &c->syms[w->var[k]];
         const char *z = cc::uninitialized_zero_initializer_text(c, y->ty);
 
         if (w->kind[k] == 1 && (w->selfv >> k & 1) && w->xsym[k] == w->var[k]) {
-            pp::diag_span r[2] = {
+            pp::DiagSpan r[2] = {
                 {.b = y->loc, .e = pp::token_end_find(c->p, y->loc)}, w->xr[k]};
 
             cc::report_warning(c, "uninitialized", false, cc::warning_group_all,
@@ -1374,10 +1373,10 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
         if (z) {
             /* the declarator's end: the name, or ')' of a function pointer (not an asm label or attributes) */
             bool fp =
-                AST_TYPE_KIND(c, cc::canon(c, y->ty)) == cc::AST_TYPE_POINTER &&
+                AST_TYPE_KIND(c, cc::canon(c, y->ty)) == cc::AstTypePointer &&
                 AST_TYPE_KIND(
                     c, cc::canon(c, AST_TYPE(c, cc::canon(c, y->ty))->base)) ==
-                    cc::AST_TYPE_FUNCTION;
+                    cc::AstTypeFunction;
             uint32_t selected;
             if (fp && y->ple && !y->asmname && !y->attrs) {
                 selected = y->ple;
@@ -1385,15 +1384,15 @@ CC_PRIVATE void uninitialized_check(cc::Context *c, uint32_t body,
                 selected = y->loc;
             }
             uint32_t e = pp::token_end_find(c->p, selected);
-            pp::diag_fixit fx = {.b = e, .e = e, .s = z, .app = 0};
-            pp::diag_info d = {.what = "note",
-                               .loc = e,
-                               .r = nullptr,
-                               .nr = 0,
-                               .fx = &fx,
-                               .nfx = 1,
-                               .ms = nullptr,
-                               .mlen = 0};
+            pp::DiagFixit fx = {.b = e, .e = e, .s = z, .app = 0};
+            pp::DiagInfo d = {.what = "note",
+                              .loc = e,
+                              .r = nullptr,
+                              .nr = 0,
+                              .fx = &fx,
+                              .nfx = 1,
+                              .ms = nullptr,
+                              .mlen = 0};
 
             pp::diag_report_extended(
                 c->p, &d,

@@ -11,7 +11,7 @@
 #include "vir/vir.h"
 #include "common/span.h"
 
-VPRIV uint32_t codegen_eh_type_index(codegen_context *e, codegen_eh_lsda *l,
+VPRIV uint32_t codegen_eh_type_index(CodegenContext *e, CodegenEhLsda *l,
                                      uint32_t symbol)
 {
     if (symbol)
@@ -24,7 +24,7 @@ VPRIV uint32_t codegen_eh_type_index(codegen_context *e, codegen_eh_lsda *l,
     l->types[l->type_count++] = symbol;
     if (symbol) /* (the type_info object is emitted if it is this unit's) */
         codegen_reference_note(
-            e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, symbol));
+            e, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, symbol));
     return l->type_count;
 }
 
@@ -32,8 +32,8 @@ namespace codegen
 {
 /* a filter's list in the exception specification table: its action field, -(1 + offset) as one sleb128
    byte */
-static uint32_t codegen_eh_filter(codegen_context *e, codegen_eh_lsda *l,
-                                  const codegen_eh_chain *k)
+static uint32_t codegen_eh_filter(CodegenContext *e, CodegenEhLsda *l,
+                                  const CodegenEhChain *k)
 {
     std::array<uint8_t, CODEGEN_EH_CHAIN_TYPES + 1> list;
     uint32_t n = 0;
@@ -57,7 +57,7 @@ static uint32_t codegen_eh_filter(codegen_context *e, codegen_eh_lsda *l,
 }
 } // namespace codegen
 
-VPRIV void codegen_eh_chain_node(codegen_eh_chain *k, cc::Context *c,
+VPRIV void codegen_eh_chain_node(CodegenEhChain *k, cc::Context *c,
                                  uint32_t symbol)
 {
     uint32_t n = 0;
@@ -99,8 +99,8 @@ VPRIV void codegen_eh_chain_node(codegen_eh_chain *k, cc::Context *c,
     }
 }
 
-VPRIV uint32_t codegen_eh_action(codegen_context *e, codegen_eh_lsda *l,
-                                 const codegen_eh_chain *k)
+VPRIV uint32_t codegen_eh_action(CodegenContext *e, CodegenEhLsda *l,
+                                 const CodegenEhChain *k)
 {
     uint32_t records = k->count + (k->cleanup && !k->closed);
 
@@ -109,7 +109,7 @@ VPRIV uint32_t codegen_eh_action(codegen_context *e, codegen_eh_lsda *l,
     if (k->count == 0)
         return 0; /* only a cleanup: action 0 */
     for (const auto &chain : common::vspan(l->chains, l->chain_count)) {
-        const codegen_eh_chain *o = &chain;
+        const CodegenEhChain *o = &chain;
 
         if (o->count == k->count && o->cleanup == k->cleanup &&
             !memcmp(o->types, k->types, k->count * sizeof k->types[0]) &&
@@ -121,7 +121,7 @@ VPRIV uint32_t codegen_eh_action(codegen_context *e, codegen_eh_lsda *l,
     if (l->chain_count == CODEGEN_EH_CHAINS)
         codegen_fatal_report(e, 0,
                              "too many exception handlers in one function");
-    codegen_eh_chain *o = &l->chains[l->chain_count++];
+    CodegenEhChain *o = &l->chains[l->chain_count++];
 
     *o = *k;
     o->offset = static_cast<uint16_t>(l->action_size);
@@ -143,7 +143,7 @@ VPRIV uint32_t codegen_eh_action(codegen_context *e, codegen_eh_lsda *l,
     return o->offset + 1u;
 }
 
-VPRIV void codegen_eh_table_begin(common::tbuf *b, const codegen_eh_lsda *l,
+VPRIV void codegen_eh_table_begin(common::Tbuf *b, const CodegenEhLsda *l,
                                   uint32_t id)
 {
     common::vtext_string_append(b, "\t.p2align\t2\n");
@@ -162,8 +162,8 @@ VPRIV void codegen_eh_table_begin(common::tbuf *b, const codegen_eh_lsda *l,
             id, id, id, id);
 }
 
-VPRIV void codegen_eh_table_end(common::tbuf *b, cc::Context *c,
-                                const codegen_eh_lsda *l, uint32_t id)
+VPRIV void codegen_eh_table_end(common::Tbuf *b, cc::Context *c,
+                                const CodegenEhLsda *l, uint32_t id)
 {
     common::vtext_format_append(b, ".Lvcccse%u:\n", id);
     if (!l->type_count && !l->spec_size)
@@ -197,11 +197,11 @@ VPRIV void codegen_eh_table_end(common::tbuf *b, cc::Context *c,
 
 /* VIR: the call site action of landing pad block b, from its landingpad's clauses (extra: flags with the
    cleanup bit, the count, per clause its symbol reference + 1, 0: catch (...)) */
-VPRIV uint32_t codegen_eh_vir_action(codegen_context *e, codegen_eh_lsda *l,
+VPRIV uint32_t codegen_eh_vir_action(CodegenContext *e, CodegenEhLsda *l,
                                      const vir::Function *f, uint32_t b)
 {
     const vir::Block *k = &f->blocks[b];
-    codegen_eh_chain chain;
+    CodegenEhChain chain;
 
     memset(&chain, 0, sizeof chain);
     for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {

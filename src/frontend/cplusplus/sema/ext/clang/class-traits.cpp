@@ -34,7 +34,7 @@ bool semantic_analysis::empty_class(entity_index c) const
            whatever the class's size; libc++'s _LIBCPP_COMPRESSED_ELEMENT
            and __is_empty of __map_value_compare<K, V, less<K>>) */
         if (m.no_unique_address && !m.bit_field &&
-            type_table[m.type.unqualified()].kind == type::Kind::class_type &&
+            type_table[m.type.unqualified()].kind == type::Kind::ClassType &&
             empty_class(type_table[m.type.unqualified()].entity))
             continue;
         if (!m.bit_field || m.details().bit_width)
@@ -61,7 +61,7 @@ bool semantic_analysis::copy_reads_nothing(entity_index c,
             !m.nonstatic_member)
             continue;
         const struct type &t = type_table[m.type.unqualified()];
-        if (x.union_ || t.kind != type::Kind::class_type ||
+        if (x.union_ || t.kind != type::Kind::ClassType ||
             !copy_reads_nothing(t.entity, empty_unions))
             return false;
     }
@@ -77,7 +77,7 @@ bool semantic_analysis::copy_reads_nothing(entity_index c,
 bool semantic_analysis::polymorphic_class(entity_index c) const
 {
     const entity &x = entity_table[c];
-    if (const dynamic_class *d = dynamic_of(c))
+    if (const DynamicClass *d = dynamic_of(c))
         if (d->slot_count)
             return true;
     for (entity_index base_index : bases_of(x))
@@ -132,7 +132,7 @@ bool semantic_analysis::triviality_unknown(entity_index c) const
     for (entity_index k : constructors_of(x))
         if (entity_table[k].deleted && copy_or_move_constructor(c, k))
             return true;
-    owned_array<entity_index> classes;
+    OwnedArray<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes)
         if (triviality_unknown(k))
@@ -172,12 +172,12 @@ bool semantic_analysis::clang_trivial_special_members(entity_index c)
         (x.details().destructor && !declared_deleted(x.details().destructor) &&
          !declared_defaulted(x.details().destructor)))
         return false;
-    lookup_result found = lookup_qualified(
-        c, operator_name(preprocessing_op_or_punc::EQUAL), lookup_filter::any);
+    LookupResult found = lookup_qualified(
+        c, operator_name(preprocessing_op_or_punc::EQUAL), LookupFilter::Any);
     if (found.unknown || found.ambiguous)
         return false;
     for (entity_index overload : overloads_of(found.entity))
-        if (entity_table[overload].kind == entity::Kind::function &&
+        if (entity_table[overload].kind == entity::Kind::Function &&
             (copy_assignment_operator(overload, c) ||
              move_assignment_operator(overload, c)) &&
             !entity_table[overload].constraint_unsatisfied &&
@@ -187,7 +187,7 @@ bool semantic_analysis::clang_trivial_special_members(entity_index c)
     for (entity_index member_index : members_of(x))
         if (entity_table[member_index].details().default_initializer)
             return false;
-    owned_array<entity_index> classes;
+    OwnedArray<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes)
         if (!clang_trivial_special_members(k))
@@ -216,17 +216,17 @@ bool semantic_analysis::class_trivially_copyable(entity_index c, bool &known)
             !declared_deleted(k) && !declared_defaulted(k) &&
             !entity_table[k].constraint_unsatisfied)
             return false;
-    lookup_result found = lookup_qualified(
-        c, operator_name(preprocessing_op_or_punc::EQUAL), lookup_filter::any);
+    LookupResult found = lookup_qualified(
+        c, operator_name(preprocessing_op_or_punc::EQUAL), LookupFilter::Any);
     /* [class.copy.assign]/1: "A user-declared copy assignment operator
        X::operator= is a non-static non-template member function of class
        X": a name held by member function templates only (move_iterator's
        operator=(const move_iterator<U>&)) declares none, and leaves the
        implicit ones (as trivial_assignment, operator-function.cpp) */
-    owned_array<entity_index> assignments;
+    OwnedArray<entity_index> assignments;
     if (found.unknown && found.unknown_entity &&
         member_function_template_of(found.unknown_entity) && !found.ambiguous) {
-        for (const template_name_function &named : template_name_functions)
+        for (const TemplateNameFunction &named : template_name_functions)
             if (named.name == found.unknown_entity)
                 assignments.append(named.function);
     } else if (found.unknown || found.ambiguous) {
@@ -237,17 +237,17 @@ bool semantic_analysis::class_trivially_copyable(entity_index c, bool &known)
             assignments.append(o);
     }
     for (entity_index o : assignments)
-        if (entity_table[o].kind == entity::Kind::function &&
+        if (entity_table[o].kind == entity::Kind::Function &&
             (copy_assignment_operator(o, c) ||
              move_assignment_operator(o, c)) &&
             !entity_table[o].constraint_unsatisfied &&
             !entity_table[o].trivial_assignment && !declared_deleted(o) &&
             !declared_defaulted(o))
             return false;
-    owned_array<entity_index> classes;
+    OwnedArray<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes) {
-        if (entity_table[k].kind != entity::Kind::class_type) {
+        if (entity_table[k].kind != entity::Kind::ClassType) {
             known = false;
             return false;
         }
@@ -299,7 +299,7 @@ bool semantic_analysis::derives_from(entity_index d, entity_index b) const
    Base and Derived the same class too. */
 analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
                                                        bool virtual_base,
-                                                       expression_meaning &m,
+                                                       ExpressionMeaning &m,
                                                        bool interconvertible)
 {
     VTRY_VALUE(b, type_id(n[2]));
@@ -310,12 +310,11 @@ analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
     const struct type bk = type_table[b.unqualified()];
     const struct type dk = type_table[d.unqualified()];
     bool value = false;
-    if (bk.kind == type::Kind::class_type &&
-        dk.kind == type::Kind::class_type) {
+    if (bk.kind == type::Kind::ClassType && dk.kind == type::Kind::ClassType) {
         const auto both =
             std::to_array<const entity_index>({bk.entity, dk.entity});
         for (entity_index e : both)
-            if (entity_table[e].kind != entity::Kind::class_type) {
+            if (entity_table[e].kind != entity::Kind::ClassType) {
                 /* a class whose definition was refused: for that reason,
                    and held by its declaration */
                 analysis_result refused = not_supported_because(
@@ -335,9 +334,9 @@ analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
         bool either_union =
             entity_table[bk.entity].union_ || entity_table[dk.entity].union_;
         if (!interconvertible && either_union) {
-            m = integer_constant(fundamental_type::bool_, false,
+            m = integer_constant(FundamentalType::bool_, false,
                                  n.first_token());
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         /* (in a substitution clang's error is a hard one, LWG 3929, which
            substitution here would take as a failure: not followed) */
@@ -396,8 +395,8 @@ analysis_result semantic_analysis::clang_base_of_trait(SyntaxRef n,
             value = layout;
         }
     }
-    m = integer_constant(fundamental_type::bool_, value, n.first_token());
-    return analysis_result::well_formed;
+    m = integer_constant(FundamentalType::bool_, value, n.first_token());
+    return analysis_result::WellFormed;
 }
 
 /* the traits; known is false when the analysis cannot tell */
@@ -437,8 +436,8 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
        operator through const X& or X&&, which a defaulted one takes over
        any other operator= (X&, const X&&) */
     bool defaulted_assignment =
-        (kind == GnuMember::copy_assignment && x.defaulted_copy_assignment) ||
-        (kind == GnuMember::move_assignment && x.defaulted_move_assignment);
+        (kind == GnuMember::CopyAssignment && x.defaulted_copy_assignment) ||
+        (kind == GnuMember::MoveAssignment && x.defaulted_move_assignment);
     auto note = [&](entity_index f, GnuMember k) {
         declared[k] = true;
         if (k != kind || (selected_only && defaulted_assignment))
@@ -458,25 +457,25 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
         auto parameters =
             type_table.parameters(entity_table[f].type.unqualified());
         if (parameters.size() == trailing_default_arguments(f)) {
-            note(f, GnuMember::default_constructor);
+            note(f, GnuMember::DefaultConstructor);
             /* [impl.clang] one with default arguments is no trivial or
                nothrow default constructor (clang's HasNoThrowConstructor
                asks for no parameters) */
-            if (parameters.size() && kind == GnuMember::default_constructor) {
+            if (parameters.size() && kind == GnuMember::DefaultConstructor) {
                 user_provided = true;
                 throwing = true;
             }
             /* [impl.clang] X(...) = delete: its parameters are not the
                implicit declaration's, so it is never trivial */
             if (type_table[entity_table[f].type.unqualified()].variadic &&
-                kind == GnuMember::default_constructor)
+                kind == GnuMember::DefaultConstructor)
                 user_provided = true;
         } else if (copy_or_move_constructor(c, f)) {
             if (type_table[parameters[0].unqualified()].kind ==
-                type::Kind::rvalue_reference)
-                note(f, GnuMember::move_constructor);
+                type::Kind::RvalueReference)
+                note(f, GnuMember::MoveConstructor);
             else
-                note(f, GnuMember::copy_constructor);
+                note(f, GnuMember::CopyConstructor);
         }
     }
     /* the members declared = default on their first declaration, which
@@ -492,19 +491,19 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
             defaulted_here = true;
         }
     };
-    defaulted(x.defaulted_default_constructor, GnuMember::default_constructor);
+    defaulted(x.defaulted_default_constructor, GnuMember::DefaultConstructor);
     defaulted(x.defaulted_copy_constructor ||
                   x.defaulted_nonconst_copy_constructor,
-              GnuMember::copy_constructor);
-    defaulted(x.defaulted_move_constructor, GnuMember::move_constructor);
-    defaulted(x.defaulted_copy_assignment, GnuMember::copy_assignment);
-    defaulted(x.defaulted_move_assignment, GnuMember::move_assignment);
+              GnuMember::CopyConstructor);
+    defaulted(x.defaulted_move_constructor, GnuMember::MoveConstructor);
+    defaulted(x.defaulted_copy_assignment, GnuMember::CopyAssignment);
+    defaulted(x.defaulted_move_assignment, GnuMember::MoveAssignment);
     if (x.defaulted_default_constructor || x.defaulted_copy_constructor ||
         x.defaulted_nonconst_copy_constructor || x.defaulted_move_constructor)
         any_constructor = true;
     for (entity_index overload : overloads_of(entity_table.find(
              c, operator_name(preprocessing_op_or_punc::EQUAL)))) {
-        if (entity_table[overload].kind != entity::Kind::function)
+        if (entity_table[overload].kind != entity::Kind::Function)
             return false;
         if (entity_table[overload].implicit)
             continue;
@@ -514,37 +513,37 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
             continue;
         qualified_type p = parameters[0];
         const struct type &pk = type_table[p.unqualified()];
-        bool reference = pk.kind == type::Kind::lvalue_reference ||
-                         pk.kind == type::Kind::rvalue_reference;
+        bool reference = pk.kind == type::Kind::LvalueReference ||
+                         pk.kind == type::Kind::RvalueReference;
         qualified_type of = p;
         if (reference)
             of = pk.operand;
         if (of.unqualified() != x.type.unqualified())
             continue;
-        if (pk.kind == type::Kind::rvalue_reference)
-            note(overload, GnuMember::move_assignment);
+        if (pk.kind == type::Kind::RvalueReference)
+            note(overload, GnuMember::MoveAssignment);
         else
-            note(overload, GnuMember::copy_assignment);
+            note(overload, GnuMember::CopyAssignment);
     }
     bool destructor_declared = x.details().destructor &&
                                !entity_table[x.details().destructor].implicit;
     auto user = [&](GnuMember k) { return declared[k]; };
     switch (kind) {
-    case GnuMember::default_constructor:
+    case GnuMember::DefaultConstructor:
         facts.exists = found || !any_constructor;
         break;
-    case GnuMember::copy_constructor:
-    case GnuMember::copy_assignment:
+    case GnuMember::CopyConstructor:
+    case GnuMember::CopyAssignment:
         facts.exists = true;
         break;
-    case GnuMember::move_constructor:
-    case GnuMember::move_assignment:
-        facts.exists = found || (!user(GnuMember::copy_constructor) &&
-                                 !declares_copy_constructor(c) &&
-                                 !user(GnuMember::copy_assignment) &&
-                                 !user(GnuMember::move_constructor) &&
-                                 !user(GnuMember::move_assignment) &&
-                                 !destructor_declared);
+    case GnuMember::MoveConstructor:
+    case GnuMember::MoveAssignment:
+        facts.exists =
+            found || (!user(GnuMember::CopyConstructor) &&
+                      !declares_copy_constructor(c) &&
+                      !user(GnuMember::CopyAssignment) &&
+                      !user(GnuMember::MoveConstructor) &&
+                      !user(GnuMember::MoveAssignment) && !destructor_declared);
         break;
     }
     bool trivial = !user_provided && !x.details().virtual_base_count &&
@@ -555,18 +554,18 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
         while (type_table[t.unqualified()].kind == type::Kind::array)
             t = type_table[t.unqualified()].operand;
         const struct type &k = type_table[t.unqualified()];
-        if (k.kind != type::Kind::class_type)
+        if (k.kind != type::Kind::ClassType)
             return true;
         GnuMemberFacts inner;
         GnuMember asked = kind;
         /* a member without a move member is moved by its copy one */
         if (!gnu_special_member(k.entity, asked, inner, true))
             return false;
-        if (!inner.exists && (kind == GnuMember::move_constructor ||
-                              kind == GnuMember::move_assignment)) {
-            asked = GnuMember::copy_assignment;
-            if (kind == GnuMember::move_constructor)
-                asked = GnuMember::copy_constructor;
+        if (!inner.exists && (kind == GnuMember::MoveConstructor ||
+                              kind == GnuMember::MoveAssignment)) {
+            asked = GnuMember::CopyAssignment;
+            if (kind == GnuMember::MoveConstructor)
+                asked = GnuMember::CopyConstructor;
             if (!gnu_special_member(k.entity, asked, inner, true))
                 return false;
         }
@@ -588,7 +587,7 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
         if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
-        if (kind == GnuMember::default_constructor &&
+        if (kind == GnuMember::DefaultConstructor &&
             m.details().default_initializer)
             trivial = false;
         if (!subobject(m.type))
@@ -602,10 +601,10 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
         facts.deleted = subobject_missing;
     else if (found)
         facts.deleted = all_deleted;
-    else if ((kind == GnuMember::copy_constructor ||
-              kind == GnuMember::copy_assignment) &&
-             (user(GnuMember::move_constructor) ||
-              user(GnuMember::move_assignment)))
+    else if ((kind == GnuMember::CopyConstructor ||
+              kind == GnuMember::CopyAssignment) &&
+             (user(GnuMember::MoveConstructor) ||
+              user(GnuMember::MoveAssignment)))
         facts.deleted = true;
     else
         facts.deleted = subobject_missing;
@@ -625,7 +624,7 @@ bool semantic_analysis::gnu_special_member(entity_index c, GnuMember kind,
 bool semantic_analysis::gnu_member_trait(int which, entity_index c,
                                          bool &answer)
 {
-    GnuMember kind = GnuMember::default_constructor;
+    GnuMember kind = GnuMember::DefaultConstructor;
     bool nothrow = false, needs_existence = true;
     switch (static_cast<UnaryTraitKind>(which)) {
     case UnaryTraitKind::has_trivial_constructor:
@@ -634,29 +633,29 @@ bool semantic_analysis::gnu_member_trait(int which, entity_index c,
         nothrow = true;
         break;
     case UnaryTraitKind::has_trivial_copy:
-        kind = GnuMember::copy_constructor;
+        kind = GnuMember::CopyConstructor;
         needs_existence = false;
         break;
     case UnaryTraitKind::has_nothrow_copy:
-        kind = GnuMember::copy_constructor;
+        kind = GnuMember::CopyConstructor;
         nothrow = true;
         break;
     case UnaryTraitKind::has_trivial_assign:
-        kind = GnuMember::copy_assignment;
+        kind = GnuMember::CopyAssignment;
         needs_existence = false;
         break;
     case UnaryTraitKind::has_nothrow_assign:
-        kind = GnuMember::copy_assignment;
+        kind = GnuMember::CopyAssignment;
         nothrow = true;
         break;
     case UnaryTraitKind::has_trivial_move_constructor:
-        kind = GnuMember::move_constructor;
+        kind = GnuMember::MoveConstructor;
         break;
     case UnaryTraitKind::has_trivial_move_assign:
-        kind = GnuMember::move_assignment;
+        kind = GnuMember::MoveAssignment;
         break;
     case UnaryTraitKind::has_nothrow_move_assign:
-        kind = GnuMember::move_assignment;
+        kind = GnuMember::MoveAssignment;
         nothrow = true;
         break;
     default:
@@ -706,7 +705,7 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
         t = qualified_type::make(t.unqualified(), cv_none);
         kind = type_table[t.unqualified()].kind;
     }
-    bool is_class = kind == type::Kind::class_type;
+    bool is_class = kind == type::Kind::ClassType;
     entity_index c = 0;
     if (is_class) {
         c = type_table[t.unqualified()].entity;
@@ -726,10 +725,10 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
         /* [class.prop]/7: a scalar type is a standard-layout type
            ([basic.types]/9) */
         if (!is_class) {
-            answer = kind != type::Kind::function &&
-                     kind != type::Kind::lvalue_reference &&
-                     kind != type::Kind::rvalue_reference &&
-                     fundamental_of(t) != fundamental_type::void_;
+            answer = kind != type::Kind::Function &&
+                     kind != type::Kind::LvalueReference &&
+                     kind != type::Kind::RvalueReference &&
+                     fundamental_of(t) != FundamentalType::void_;
             return true;
         }
         return standard_layout_class(c, answer);
@@ -771,10 +770,10 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
     }
     /* [basic.types]/10 (literal_type), "unknown" is not answered */
     case UnaryTraitKind::is_literal: {
-        if (kind == type::Kind::function)
+        if (kind == type::Kind::Function)
             return true;
         constness literal = literal_type(t);
-        if (literal == constness::unknown)
+        if (literal == constness::Unknown)
             return false;
         answer = literal == constness::constant;
         return true;
@@ -788,11 +787,11 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
     case UnaryTraitKind::has_trivial_assign: {
         /* [ext:clang_type_traits] void, a function: false; a reference:
            a trivial copy, nothing else; T[] as T */
-        if (kind == type::Kind::function ||
-            fundamental_of(t) == fundamental_type::void_)
+        if (kind == type::Kind::Function ||
+            fundamental_of(t) == FundamentalType::void_)
             return true;
-        if (kind == type::Kind::lvalue_reference ||
-            kind == type::Kind::rvalue_reference) {
+        if (kind == type::Kind::LvalueReference ||
+            kind == type::Kind::RvalueReference) {
             answer = static_cast<UnaryTraitKind>(which) ==
                      UnaryTraitKind::has_trivial_copy;
             return true;
@@ -871,11 +870,11 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
     case UnaryTraitKind::has_nothrow_move_assign: {
         auto w = static_cast<UnaryTraitKind>(which);
         /* (as above: __has_nothrow_copy of a reference is true) */
-        if (kind == type::Kind::function ||
-            fundamental_of(t) == fundamental_type::void_)
+        if (kind == type::Kind::Function ||
+            fundamental_of(t) == FundamentalType::void_)
             return true;
-        if (kind == type::Kind::lvalue_reference ||
-            kind == type::Kind::rvalue_reference) {
+        if (kind == type::Kind::LvalueReference ||
+            kind == type::Kind::RvalueReference) {
             answer = w == UnaryTraitKind::has_nothrow_copy;
             return true;
         }
@@ -952,8 +951,8 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
         return answer;
     }
     case UnaryTraitKind::has_unique_object_representations:
-        if (kind == type::Kind::lvalue_reference ||
-            kind == type::Kind::rvalue_reference) {
+        if (kind == type::Kind::LvalueReference ||
+            kind == type::Kind::RvalueReference) {
             answer = false;
             return true;
         }
@@ -984,14 +983,14 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
            it) makes it not; one that takes only other enumerations cannot
            take it; a template, or one taking a class (a converting
            constructor), is not followed */
-        if (kind == type::Kind::enumeration) {
+        if (kind == type::Kind::Enumeration) {
             entity_index space =
                 entity_table[type_table[t.unqualified()].entity].enclosing;
             answer = true;
             for (entity_index overload : overloads_of(entity_table.find(
                      space,
                      operator_name(preprocessing_op_or_punc::EQUAL_EQUAL)))) {
-                if (entity_table[overload].kind != entity::Kind::function)
+                if (entity_table[overload].kind != entity::Kind::Function)
                     return false;
                 for (qualified_type parameter : type_table.parameters(
                          entity_table[overload].type.unqualified())) {
@@ -999,16 +998,16 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
                     if (p.unqualified() == t.unqualified())
                         answer = false;
                     else if (type_table[p.unqualified()].kind !=
-                             type::Kind::enumeration)
+                             type::Kind::Enumeration)
                         return false;
                 }
             }
             return true;
         }
-        if (kind == type::Kind::function ||
-            kind == type::Kind::lvalue_reference ||
-            kind == type::Kind::rvalue_reference ||
-            fundamental_of(t) == fundamental_type::void_) {
+        if (kind == type::Kind::Function ||
+            kind == type::Kind::LvalueReference ||
+            kind == type::Kind::RvalueReference ||
+            fundamental_of(t) == FundamentalType::void_) {
             answer = false;
             return true;
         }
@@ -1020,7 +1019,7 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
     case UnaryTraitKind::is_aggregate:
         /* [ext:clang_type_traits] a GNU or ext vector is one too */
         answer = array || (is_class && is_aggregate(c)) ||
-                 kind == type::Kind::vector || kind == type::Kind::ext_vector;
+                 kind == type::Kind::Vector || kind == type::Kind::ExtVector;
         return true;
     case UnaryTraitKind::is_empty:
         answer = !array && is_class && empty_class(c);
@@ -1032,10 +1031,10 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
         /* [class.prop]/3: trivially copyable with a trivial default
            constructor; a scalar is trivial ([basic.types]/9) */
         if (!is_class) {
-            answer = kind != type::Kind::function &&
-                     kind != type::Kind::lvalue_reference &&
-                     kind != type::Kind::rvalue_reference &&
-                     fundamental_of(t) != fundamental_type::void_;
+            answer = kind != type::Kind::Function &&
+                     kind != type::Kind::LvalueReference &&
+                     kind != type::Kind::RvalueReference &&
+                     fundamental_of(t) != FundamentalType::void_;
             return true;
         }
         {
@@ -1065,10 +1064,10 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
         return true;
     case UnaryTraitKind::is_trivially_copyable:
         if (!is_class) {
-            answer = kind != type::Kind::function &&
-                     kind != type::Kind::lvalue_reference &&
-                     kind != type::Kind::rvalue_reference &&
-                     fundamental_of(t) != fundamental_type::void_;
+            answer = kind != type::Kind::Function &&
+                     kind != type::Kind::LvalueReference &&
+                     kind != type::Kind::RvalueReference &&
+                     fundamental_of(t) != FundamentalType::void_;
             return true;
         }
         {
@@ -1080,8 +1079,8 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
         return true;
     case UnaryTraitKind::is_trivially_destructible:
     case UnaryTraitKind::has_trivial_destructor:
-        if (kind == type::Kind::function ||
-            fundamental_of(t) == fundamental_type::void_)
+        if (kind == type::Kind::Function ||
+            fundamental_of(t) == FundamentalType::void_)
             return true;
         /* is_destructible: an array of unknown bound is not */
         if (unbounded && static_cast<UnaryTraitKind>(which) ==
@@ -1100,7 +1099,7 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
                 entity_index d = entity_table[c].details().destructor;
                 if (d && declared_deleted(d)) {
                     answer = true;
-                    owned_array<entity_index> classes;
+                    OwnedArray<entity_index> classes;
                     subobject_classes(c, classes);
                     for (entity_index k : classes)
                         if (destroys(k))
@@ -1120,8 +1119,8 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
        is_nothrow_destructible: and the destructor does not throw */
     case UnaryTraitKind::is_destructible:
     case UnaryTraitKind::is_nothrow_destructible:
-        if (kind == type::Kind::function ||
-            fundamental_of(t) == fundamental_type::void_ || unbounded)
+        if (kind == type::Kind::Function ||
+            fundamental_of(t) == FundamentalType::void_ || unbounded)
             return true;
         if (!is_class) {
             answer = true;
@@ -1144,7 +1143,7 @@ bool semantic_analysis::class_property_trait(int which, qualified_type t,
 /* the direct and indirect base classes of c (non-virtual ones: a class
    with a virtual base is no standard-layout class) */
 void semantic_analysis::base_classes_of(entity_index c,
-                                        owned_array<entity_index> &out) const
+                                        OwnedArray<entity_index> &out) const
 {
     const entity &x = entity_table[c];
     for (entity_index base_index : bases_of(x)) {
@@ -1162,7 +1161,7 @@ bool semantic_analysis::first_data_class(entity_index c,
                                          entity_index &owner) const
 {
     owner = 0;
-    owned_array<entity_index> all;
+    OwnedArray<entity_index> all;
     all.append(c);
     base_classes_of(c, all);
     uint32_t declaring = 0;
@@ -1188,7 +1187,7 @@ bool semantic_analysis::first_data_class(entity_index c,
    of those, recursively (an
    array's element type is included); a union's, of every member */
 void semantic_analysis::layout_member_types(entity_index c,
-                                            owned_array<type_index> &out)
+                                            OwnedArray<type_index> &out)
 {
     auto add = [&](auto &&self, qualified_type t) -> void {
         t = qualified_type::make(t.unqualified(), cv_none);
@@ -1197,7 +1196,7 @@ void semantic_analysis::layout_member_types(entity_index c,
             t = qualified_type::make(t.unqualified(), cv_none);
         }
         out.append(t.unqualified());
-        if (type_table[t.unqualified()].kind == type::Kind::class_type)
+        if (type_table[t.unqualified()].kind == type::Kind::ClassType)
             layout_member_types(type_table[t.unqualified()].entity, out);
         (void)self;
     };
@@ -1228,7 +1227,7 @@ void semantic_analysis::layout_member_types(entity_index c,
             continue;
         const type &mt = type_table[m.type.unqualified()];
         bool zero_size = m.no_unique_address &&
-                         mt.kind == type::Kind::class_type &&
+                         mt.kind == type::Kind::ClassType &&
                          empty_class(mt.entity);
         if (first || zero_size)
             add(add, m.type);
@@ -1248,15 +1247,15 @@ bool semantic_analysis::standard_layout_class(entity_index c, bool &answer)
     answer = false;
     if (x.details().dynamic || x.details().virtual_base_count)
         return true;
-    optional<Access> first_access;
+    Optional<Access> first_access;
     for (entity_index member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
         if (m.kind != entity::Kind::variable || !m.nonstatic_member ||
             m.base_subobject)
             continue;
         type::Kind mk = type_table[m.type.unqualified()].kind;
-        if (mk == type::Kind::lvalue_reference ||
-            mk == type::Kind::rvalue_reference)
+        if (mk == type::Kind::LvalueReference ||
+            mk == type::Kind::RvalueReference)
             return true;
         if (!first_access)
             first_access = m.access;
@@ -1286,7 +1285,7 @@ bool semantic_analysis::standard_layout_class(entity_index c, bool &answer)
             return true;
         /* two base class subobjects of one type cannot have different
            addresses */
-        owned_array<entity_index> every;
+        OwnedArray<entity_index> every;
         base_classes_of(c, every);
         for (size_t i = 0; i < every.size(); i++)
             for (size_t j = i + 1; j < every.size(); j++)
@@ -1294,9 +1293,9 @@ bool semantic_analysis::standard_layout_class(entity_index c, bool &answer)
                     return true;
         /* a base's access also counts: all data members of the hierarchy
            have one access control ([class.prop]/3.2) */
-        owned_array<type_index> forbidden;
+        OwnedArray<type_index> forbidden;
         layout_member_types(c, forbidden);
-        owned_array<entity_index> classes;
+        OwnedArray<entity_index> classes;
         base_classes_of(c, classes);
         for (entity_index k : classes)
             for (type_index f : forbidden)
@@ -1347,15 +1346,15 @@ bool semantic_analysis::selected_equality(entity_index c, entity_index &f)
         type_table.lvalue_reference_to(
             qualified_type::make(entity_table[c].type.unqualified(), cv_const)),
         cv_none);
-    expression_meaning left = declval_meaning(self);
-    expression_meaning right = declval_meaning(self);
+    ExpressionMeaning left = declval_meaning(self);
+    ExpressionMeaning right = declval_meaning(self);
     token_index at = entity_table.declaration(entity_table[c].first_declaration)
                          .node.first_token();
-    left.node = expression_node(semantic_node::Kind::constant, left, at);
-    right.node = expression_node(semantic_node::Kind::constant, right, at);
-    expression_meaning result;
+    left.node = expression_node(SemanticNode::Kind::constant, left, at);
+    right.node = expression_node(SemanticNode::Kind::constant, right, at);
+    ExpressionMeaning result;
     bool handled = false;
-    substitution_mark mark = mark_substitution();
+    SubstitutionMark mark = mark_substitution();
     size_t unsupported_before = unsupported.size();
     /* (as clang: operator== looked up from the translation unit, the
        class's own namespaces through argument-dependent lookup) */
@@ -1372,21 +1371,21 @@ bool semantic_analysis::selected_equality(entity_index c, entity_index &f)
     current_scope = outer_scope;
     if (r == analysis_result::ill_formed)
         return undo_substitution(mark);
-    if (r != analysis_result::well_formed || !handled) {
+    if (r != analysis_result::WellFormed || !handled) {
         unsupported.resize(unsupported_before);
-        return r == analysis_result::well_formed;
+        return r == analysis_result::WellFormed;
     }
     uint32_t k = result.node;
     for (int depth = 0; k && depth < 8; depth++) {
-        const semantic_node s = semantics[k];
-        if (s.kind == semantic_node::Kind::entity) {
+        const SemanticNode s = semantics[k];
+        if (s.kind == SemanticNode::Kind::entity) {
             f = s.entity_a();
             return true;
         }
-        if (s.kind == semantic_node::Kind::call ||
-            s.kind == semantic_node::Kind::conversion ||
-            s.kind == semantic_node::Kind::address ||
-            s.kind == semantic_node::Kind::indirection)
+        if (s.kind == SemanticNode::Kind::call ||
+            s.kind == SemanticNode::Kind::conversion ||
+            s.kind == SemanticNode::Kind::address ||
+            s.kind == SemanticNode::Kind::indirection)
             k = s.a;
         else
             break;
@@ -1431,7 +1430,7 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
     entity_index chosen;
     if (!selected_equality(c, chosen))
         return false;
-    if (!chosen || entity_table[chosen].kind != entity::Kind::function ||
+    if (!chosen || entity_table[chosen].kind != entity::Kind::Function ||
         declared_deleted(chosen))
         return true;
     bool defaulted = false;
@@ -1450,8 +1449,8 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
         return false;
     qualified_type p = parameters[parameters.size() - 1];
     const struct type &pk = type_table[p.unqualified()];
-    bool reference = pk.kind == type::Kind::lvalue_reference ||
-                     pk.kind == type::Kind::rvalue_reference;
+    bool reference = pk.kind == type::Kind::LvalueReference ||
+                     pk.kind == type::Kind::RvalueReference;
     if (referenced_type(p).unqualified() != x.type.unqualified())
         return true;
     if (!reference) {
@@ -1462,7 +1461,7 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
         if (!copyable)
             return true;
     }
-    owned_array<qualified_type> subobjects;
+    OwnedArray<qualified_type> subobjects;
     for (entity_index base : bases_of(x))
         subobjects.append(entity_table[base].type);
     for (entity_index member : members_of(x)) {
@@ -1475,10 +1474,10 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
         while (type_table[t.unqualified()].kind == type::Kind::array)
             t = type_table[t.unqualified()].operand;
         const struct type record = type_table[t.unqualified()];
-        if (record.kind == type::Kind::lvalue_reference ||
-            record.kind == type::Kind::rvalue_reference)
+        if (record.kind == type::Kind::LvalueReference ||
+            record.kind == type::Kind::RvalueReference)
             return true;
-        if (record.kind == type::Kind::enumeration) {
+        if (record.kind == type::Kind::Enumeration) {
             bool enumeration = false;
             if (!class_property_trait(
                     static_cast<int>(
@@ -1490,7 +1489,7 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
         }
         /* [impl.clang] a captureless lambda's closure as a member
            compares as nothing (isCapturelessLambda): no data member */
-        if (record.kind == type::Kind::class_type &&
+        if (record.kind == type::Kind::ClassType &&
             entity_table[record.entity].details().lambda) {
             const entity &closure = entity_table[record.entity];
             bool captures = false;
@@ -1502,7 +1501,7 @@ bool semantic_analysis::defaulted_equality_subobjects(entity_index c,
             if (!captures)
                 continue;
         }
-        if (record.kind == type::Kind::class_type) {
+        if (record.kind == type::Kind::ClassType) {
             bool member = false;
             if (!defaulted_equality_subobjects(record.entity, member))
                 return false;
@@ -1527,19 +1526,19 @@ bool semantic_analysis::unique_representation(qualified_type t, bool &answer,
     const struct type &record = type_table[t.unqualified()];
     answer = false;
     switch (record.kind) {
-    case type::Kind::enumeration:
-    case type::Kind::pointer:
-    case type::Kind::pointer_to_member:
+    case type::Kind::Enumeration:
+    case type::Kind::Pointer:
+    case type::Kind::PointerToMember:
         answer = true;
         return true;
     /* [ext:clang_type_traits] an atomic, complex or vector type has not
        (clang++) */
-    case type::Kind::atomic:
-    case type::Kind::complex:
-    case type::Kind::vector:
-    case type::Kind::ext_vector:
+    case type::Kind::Atomic:
+    case type::Kind::Complex:
+    case type::Kind::Vector:
+    case type::Kind::ExtVector:
         return true;
-    case type::Kind::fundamental:
+    case type::Kind::Fundamental:
         if (is_integral(t)) {
             answer = true;
             return true;
@@ -1549,26 +1548,26 @@ bool semantic_analysis::unique_representation(qualified_type t, bool &answer,
             return true;
         /* void and std::nullptr_t: no object representation of a value
            ([ext:clang_type_traits]) */
-        return fundamental_of(t) == fundamental_type::void_ ||
-               fundamental_of(t) == fundamental_type::std_nullptr_t;
-    case type::Kind::bit_int:
+        return fundamental_of(t) == FundamentalType::void_ ||
+               fundamental_of(t) == FundamentalType::std_nullptr_t;
+    case type::Kind::BitInt:
         /* [ext:clang_type_traits] _BitInt(N): unique when its bits fill
            its bytes, as clang's isUniqueObjRep: N == 8 * the size */
         if (!record.bound)
             return false;
         answer = record.bound == 8 * bit_int_layout(record.bound, false);
         return true;
-    case type::Kind::function:
+    case type::Kind::Function:
         /* no object of the type */
         return true;
-    case type::Kind::lvalue_reference:
-    case type::Kind::rvalue_reference:
+    case type::Kind::LvalueReference:
+    case type::Kind::RvalueReference:
         /* a reference member is as a pointer ("References are still
            unique", clang's test); the trait of a reference type is false,
            where the trait's case answers it */
         answer = true;
         return true;
-    case type::Kind::class_type:
+    case type::Kind::ClassType:
         break;
     default:
         return false;
@@ -1609,10 +1608,10 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
     }
     if (!copyable || x.details().dynamic || x.details().virtual_base_count)
         return true;
-    struct piece {
+    struct Piece {
         uint64_t offset, size;
     };
-    owned_array<piece> pieces;
+    OwnedArray<Piece> pieces;
     bool pieces_in_union = false;
     for (entity_index base_index : bases_of(x)) {
         const entity &b = entity_table[base_index];
@@ -1628,7 +1627,7 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
            without */
         if (!sub)
             return true;
-        pieces.append(piece{.offset = 8 * b.details().offset, .size = covered});
+        pieces.append(Piece{.offset = 8 * b.details().offset, .size = covered});
     }
     for (entity_index member_index : members_of(x)) {
         const entity &m = entity_table[member_index];
@@ -1640,14 +1639,14 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
             continue;
         /* an empty [[no_unique_address]] member has no bytes */
         if (m.no_unique_address &&
-            type_table[m.type.unqualified()].kind == type::Kind::class_type &&
+            type_table[m.type.unqualified()].kind == type::Kind::ClassType &&
             empty_class(type_table[m.type.unqualified()].entity))
             continue;
         bool sub = false;
         uint64_t covered = 0;
         bool overlapping =
             m.no_unique_address &&
-            type_table[m.type.unqualified()].kind == type::Kind::class_type;
+            type_table[m.type.unqualified()].kind == type::Kind::ClassType;
         if (overlapping) {
             if (!unique_class_extent(type_table[m.type.unqualified()].entity,
                                      sub, covered, check_copyable))
@@ -1667,9 +1666,9 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
             size = m.details().bit_width;
         /* a reference member's bytes are a pointer's */
         if (type_table[m.type.unqualified()].kind ==
-                type::Kind::lvalue_reference ||
+                type::Kind::LvalueReference ||
             type_table[m.type.unqualified()].kind ==
-                type::Kind::rvalue_reference)
+                type::Kind::RvalueReference)
             size = 8 * size_of_type(qualified_type::make(
                            type_table.pointer_to(m.type), cv_none));
         if (!size)
@@ -1682,10 +1681,10 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
         }
         if (m.bit_field)
             pieces.append(
-                piece{.offset = m.details().bit_offset, .size = size});
+                Piece{.offset = m.details().bit_offset, .size = size});
         else
             pieces.append(
-                piece{.offset = 8 * m.details().offset, .size = size});
+                Piece{.offset = 8 * m.details().offset, .size = size});
     }
     if (x.union_) {
         unique = pieces_in_union;
@@ -1697,7 +1696,7 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
     for (;;) {
         /* the piece that starts at the end of those taken */
         bool found = false;
-        for (const piece &p : pieces)
+        for (const Piece &p : pieces)
             if (p.offset == end && p.size) {
                 end += p.size;
                 taken++;
@@ -1716,7 +1715,7 @@ bool semantic_analysis::unique_class_extent(entity_index c, bool &unique,
 /* the non-static data members of the class of standard-layout class c's
    hierarchy that declares them (none for one that declares none) */
 void semantic_analysis::member_declaring_fields(
-    entity_index c, owned_array<entity_index> &out) const
+    entity_index c, OwnedArray<entity_index> &out) const
 {
     const entity &x = entity_table[c];
     for (entity_index member : members_of(x)) {
@@ -1731,7 +1730,7 @@ void semantic_analysis::member_declaring_fields(
         const struct type &b =
             type_table[entity_table[class_bases[x.details().first_base + i]]
                            .type.unqualified()];
-        if (b.kind == type::Kind::class_type)
+        if (b.kind == type::Kind::ClassType)
             member_declaring_fields(b.entity, out);
     }
 }
@@ -1755,7 +1754,7 @@ bool semantic_analysis::layout_compatible(qualified_type a, qualified_type b,
     b = qualified_type::make(b.unqualified(), cv_none);
     if (a == b) {
         const struct type &k = type_table[a.unqualified()];
-        if (k.kind == type::Kind::class_type) {
+        if (k.kind == type::Kind::ClassType) {
             require_complete(k.entity);
             if (!entity_table[k.entity].details().size)
                 known = false;
@@ -1771,14 +1770,14 @@ bool semantic_analysis::layout_compatible(qualified_type a, qualified_type b,
             return false;
         return layout_compatible(x.operand, y.operand, known);
     }
-    if (x.kind == type::Kind::enumeration &&
-        y.kind == type::Kind::enumeration) {
+    if (x.kind == type::Kind::Enumeration &&
+        y.kind == type::Kind::Enumeration) {
         require_complete(x.entity);
         require_complete(y.entity);
         return as_enumeration(x.entity)->underlying() ==
                as_enumeration(y.entity)->underlying();
     }
-    if (x.kind != type::Kind::class_type || y.kind != type::Kind::class_type)
+    if (x.kind != type::Kind::ClassType || y.kind != type::Kind::ClassType)
         return false;
     entity_index c = x.entity, d = y.entity;
     require_complete(c);
@@ -1807,7 +1806,7 @@ bool semantic_analysis::layout_compatible(qualified_type a, qualified_type b,
        data members in one class of its hierarchy: those are compared
        (clang: an empty base, or members a base declares, as the class's
        own) */
-    owned_array<entity_index> first, second;
+    OwnedArray<entity_index> first, second;
     member_declaring_fields(c, first);
     member_declaring_fields(d, second);
     if (first.size() != second.size())
@@ -1816,7 +1815,7 @@ bool semantic_analysis::layout_compatible(qualified_type a, qualified_type b,
        layout-compatible one of the other, in any order (clang's
        isLayoutCompatibleUnion: the members' alignment is not compared) */
     if (p.union_) {
-        owned_array<bool> taken;
+        OwnedArray<bool> taken;
         for (uint32_t j = 0; j < second.size(); j++)
             taken.append(false);
         for (uint32_t i = 0; i < first.size(); i++) {
@@ -1858,7 +1857,7 @@ bool semantic_analysis::layout_compatible(qualified_type a, qualified_type b,
 /* ( type-id , type-id ): __is_layout_compatible(T, U), [meta.rel] */
 analysis_result
 semantic_analysis::clang_layout_compatible_trait(SyntaxRef n,
-                                                 expression_meaning &m)
+                                                 ExpressionMeaning &m)
 {
     VTRY_VALUE(t, type_id(n[2]));
     VTRY_VALUE(u, type_id(n[4]));
@@ -1872,8 +1871,8 @@ semantic_analysis::clang_layout_compatible_trait(SyntaxRef n,
         return not_supported_because(n, "meta.rel",
                                      "__is_layout_compatible of types whose "
                                      "layout compatibility is unknown");
-    m = integer_constant(fundamental_type::bool_, answer, n.first_token());
-    return analysis_result::well_formed;
+    m = integer_constant(FundamentalType::bool_, answer, n.first_token());
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -1907,7 +1906,7 @@ bool semantic_analysis::names_trivial_abi(SyntaxElement attributes) const
     bool clang_namespace = false;
     for (token_index t = attributes.first_token(); t < attributes.end_token();
          t++) {
-        owned_buffer text;
+        OwnedBuffer text;
         tokens.spelling(t, text.get());
         const char *s = text.data();
         size_t n = text.size();
@@ -1942,7 +1941,7 @@ bool semantic_analysis::move_constructor_declared_deleted(entity_index c) const
             continue;
         qualified_type p =
             type_table.parameters(entity_table[k].type.unqualified())[0];
-        if (type_table[p.unqualified()].kind == type::Kind::rvalue_reference)
+        if (type_table[p.unqualified()].kind == type::Kind::RvalueReference)
             return true;
     }
     return false;
@@ -1975,7 +1974,7 @@ bool semantic_analysis::copy_or_move_available(entity_index c) const
         (x.details().destructor &&
          !entity_table[x.details().destructor].implicit))
         return false;
-    owned_array<entity_index> classes;
+    OwnedArray<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes)
         if (!copy_or_move_available(k) || move_constructor_declared_deleted(k))
@@ -2008,7 +2007,7 @@ bool semantic_analysis::trivial_for_calls(entity_index c) const
        still counts as trivial */
     if (x.trivial_abi_attribute && x.instantiation)
         return true;
-    owned_array<entity_index> classes;
+    OwnedArray<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes)
         if (!entity_table[k].trivial_abi && !trivial_for_calls(k))
@@ -2049,7 +2048,7 @@ bool semantic_analysis::passable_through_ellipsis(entity_index c) const
 bool semantic_analysis::passes_by_dropped_trivial_abi(entity_index c) const
 {
     const entity &x = entity_table[c];
-    owned_array<entity_index> classes;
+    OwnedArray<entity_index> classes;
     subobject_classes(c, classes);
     if (x.trivial_abi_attribute && x.instantiation && !x.trivial_abi &&
         passes_in_registers(c))
@@ -2078,8 +2077,8 @@ bool semantic_analysis::passes_in_registers(entity_index c) const
 bool semantic_analysis::destroyed_by_callee(qualified_type t) const
 {
     const struct type &r = type_table[t.unqualified()];
-    return r.kind == type::Kind::class_type &&
-           entity_table[r.entity].kind == entity::Kind::class_type &&
+    return r.kind == type::Kind::ClassType &&
+           entity_table[r.entity].kind == entity::Kind::ClassType &&
            destroys(r.entity) && passes_in_registers(r.entity);
 }
 
@@ -2095,7 +2094,7 @@ bool semantic_analysis::trivial_abi_applies(entity_index c) const
     const entity &x = entity_table[c];
     if (x.details().dynamic || x.details().virtual_base_count)
         return false;
-    owned_array<entity_index> classes;
+    OwnedArray<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes)
         if (!passes_in_registers(k))
@@ -2113,17 +2112,17 @@ bool semantic_analysis::relocatable_type(qualified_type t, bool cpp26,
     }
     const struct type &record = type_table[t.unqualified()];
     switch (record.kind) {
-    case type::Kind::lvalue_reference:
-    case type::Kind::rvalue_reference:
-    case type::Kind::function:
+    case type::Kind::LvalueReference:
+    case type::Kind::RvalueReference:
+    case type::Kind::Function:
         return false;
-    case type::Kind::class_type:
+    case type::Kind::ClassType:
         break;
-    case type::Kind::fundamental:
-        return fundamental_of(t) != fundamental_type::void_;
-    case type::Kind::pointer:
-    case type::Kind::enumeration:
-    case type::Kind::pointer_to_member:
+    case type::Kind::Fundamental:
+        return fundamental_of(t) != FundamentalType::void_;
+    case type::Kind::Pointer:
+    case type::Kind::Enumeration:
+    case type::Kind::PointerToMember:
         return true;
     default:
         known = false;
@@ -2214,8 +2213,8 @@ bool semantic_analysis::relocatable_type(qualified_type t, bool cpp26,
         type::Kind fk = type_table[f.unqualified()].kind;
         /* a reference member: P2786's rule excludes it, clang's own does
            not */
-        if (fk == type::Kind::lvalue_reference ||
-            fk == type::Kind::rvalue_reference) {
+        if (fk == type::Kind::LvalueReference ||
+            fk == type::Kind::RvalueReference) {
             if (cpp26)
                 return false;
             continue;

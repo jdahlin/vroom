@@ -33,19 +33,18 @@ namespace cplusplus
  * matches the last category, the behavior is undefined"); clang warns and
  * makes the rest of the line one token of that last category, as here.
  */
-uint32_t lexer::scan_character_or_string_literal(uint32_t at,
-                                                 preprocessing_token &token)
+uint32_t Lexer::scan_character_or_string_literal(uint32_t at,
+                                                 PreprocessingToken &token)
 {
-    translation_character open = peek(at);
+    TranslationCharacter open = peek(at);
     unsigned char quote = open.character;
     uint32_t p = at + open.extent;
     for (;;) {
-        translation_character t = peek(p);
+        TranslationCharacter t = peek(p);
         if (!t.extent || t.character == '\n' || t.character == '\r') {
-            diagnostics.issue(diagnostic_id::ext_unterminated_char_or_string,
-                              at)
+            diagnostics.issue(DiagnosticId::ext_unterminated_char_or_string, at)
                 << static_cast<int>(quote == '"');
-            token.kind = preprocessing_token_kind::other_character;
+            token.kind = PreprocessingTokenKind::OtherCharacter;
             return p;
         }
         if (t.extent != 1) {
@@ -57,7 +56,7 @@ uint32_t lexer::scan_character_or_string_literal(uint32_t at,
         if (t.character == quote)
             break;
         if (t.character == '\\') {
-            translation_character e = peek(p);
+            TranslationCharacter e = peek(p);
             if (e.extent && e.character != '\n' && e.character != '\r') {
                 if (e.extent != 1) {
                     token.spelling_differs = true;
@@ -69,7 +68,7 @@ uint32_t lexer::scan_character_or_string_literal(uint32_t at,
     }
     /* [lex.ccon]/7 and [lex.string] leave '' undefined; clang accepts it */
     if (quote == '\'' && p - at == 2)
-        diagnostics.issue(diagnostic_id::ext_empty_character, at);
+        diagnostics.issue(DiagnosticId::ext_empty_character, at);
     return p;
 }
 
@@ -93,13 +92,13 @@ uint32_t lexer::scan_character_or_string_literal(uint32_t at,
  * `quote` is the opening double quote.  Returns the end; *ok is false if
  * the delimiter is invalid, after a diagnostic.
  */
-uint32_t lexer::scan_raw_string(uint32_t quote, preprocessing_token &token,
+uint32_t Lexer::scan_raw_string(uint32_t quote, PreprocessingToken &token,
                                 bool *ok)
 {
     const unsigned char *p = file.physical_characters;
     uint32_t delimiter = quote + 1, length = 0;
     token.raw = true;
-    diagnostics.issue(diagnostic_id::warn_cxx98_compat_raw_string_literal,
+    diagnostics.issue(DiagnosticId::warn_cxx98_compat_raw_string_literal,
                       token.location);
 
     /* "d-char: any member of the basic source character set except: space,
@@ -114,11 +113,11 @@ uint32_t lexer::scan_raw_string(uint32_t quote, preprocessing_token &token,
             break;
         if (c == '$' || c == '@' || c == '`') {
             char text = static_cast<char>(c);
-            diagnostic_id id =
-                diagnostic_id::ext_cxx26_raw_string_literal_character_set;
+            DiagnosticId id =
+                DiagnosticId::ext_cxx26_raw_string_literal_character_set;
             if (behavior.has(
-                    language_feature::raw_string_delimiter_dollar_at_grave))
-                id = diagnostic_id::
+                    LanguageFeature::raw_string_delimiter_dollar_at_grave))
+                id = DiagnosticId::
                     warn_cxx26_compat_raw_string_literal_character_set;
             diagnostics.issue(id, delimiter + length).text(&text, 1);
         }
@@ -129,15 +128,14 @@ uint32_t lexer::scan_raw_string(uint32_t quote, preprocessing_token &token,
         /* [lex.string]/1: "A d-char-sequence shall consist of at most 16
            characters." */
         if (length == 16)
-            diagnostics.issue(diagnostic_id::err_raw_delim_too_long,
-                              prefix_end);
+            diagnostics.issue(DiagnosticId::err_raw_delim_too_long, prefix_end);
         else if (p[prefix_end] == '\n')
-            diagnostics.issue(diagnostic_id::err_invalid_newline_raw_delim,
+            diagnostics.issue(DiagnosticId::err_invalid_newline_raw_delim,
                               prefix_end);
         else {
             char text = static_cast<char>(p[prefix_end]);
             diagnostics
-                .issue(diagnostic_id::err_invalid_char_raw_delim, prefix_end)
+                .issue(DiagnosticId::err_invalid_char_raw_delim, prefix_end)
                 .text(&text, 1);
         }
         /* clang's recovery: the token runs to the next double quote */
@@ -161,14 +159,13 @@ uint32_t lexer::scan_raw_string(uint32_t quote, preprocessing_token &token,
         }
     /* [lex.phases]/1.3: "A source file shall not end in a partial
        preprocessing token" */
-    diagnostics
-        .issue(diagnostic_id::err_unterminated_raw_string, token.location)
+    diagnostics.issue(DiagnosticId::err_unterminated_raw_string, token.location)
         .text(chars_of(p + delimiter), length);
     *ok = false;
     return file.size;
 }
 
-void lexer::append_code_unit(uint32_t unit)
+void Lexer::append_code_unit(uint32_t unit)
 {
     code_units.append(unit);
 }
@@ -180,11 +177,11 @@ void lexer::append_code_unit(uint32_t unit)
  * for an ordinary string literal here), UTF-16 for u (with "surrogate pairs",
  * [lex.string]/8 Note 3), UTF-32 for U and a 32-bit wchar_t.
  */
-void lexer::append_encoded(uint32_t code_point, encoding_prefix prefix)
+void Lexer::append_encoded(uint32_t code_point, EncodingPrefix prefix)
 {
     switch (prefix) {
-    case encoding_prefix::none:
-    case encoding_prefix::u8:
+    case EncodingPrefix::none:
+    case EncodingPrefix::U8:
         if (code_point < 0x80)
             append_code_unit(code_point);
         else if (code_point < 0x800) {
@@ -201,13 +198,13 @@ void lexer::append_encoded(uint32_t code_point, encoding_prefix prefix)
             append_code_unit(0x80 | (code_point & 0x3F));
         }
         break;
-    case encoding_prefix::L:
+    case EncodingPrefix::L:
         if (behavior.wchar_t_width >= 32) {
             append_code_unit(code_point);
             break;
         }
         [[fallthrough]];
-    case encoding_prefix::u:
+    case EncodingPrefix::u:
         if (code_point < 0x10000)
             append_code_unit(code_point);
         else {
@@ -215,7 +212,7 @@ void lexer::append_encoded(uint32_t code_point, encoding_prefix prefix)
             append_code_unit(0xDC00 + ((code_point - 0x10000) & 0x3FF));
         }
         break;
-    case encoding_prefix::U:
+    case EncodingPrefix::U:
         append_code_unit(code_point);
         break;
     }
@@ -228,9 +225,9 @@ void lexer::append_encoded(uint32_t code_point, encoding_prefix prefix)
  * necessarily the piece's own.  `length` ends at the closing quote's end (a
  * ud-suffix excluded).  Returns false after an error.
  */
-bool lexer::append_string_literal_piece(const char *spelling, size_t length,
-                                        const preprocessing_token &piece,
-                                        encoding_prefix prefix)
+bool Lexer::append_string_literal_piece(const char *spelling, size_t length,
+                                        const PreprocessingToken &piece,
+                                        EncodingPrefix prefix)
 {
     source_location at = piece.location;
     bool error = false;
@@ -255,11 +252,11 @@ bool lexer::append_string_literal_piece(const char *spelling, size_t length,
                 decode_utf8(bytes_of(spelling + r),
                             static_cast<uint32_t>(close - r), &code_point);
             if (!n) {
-                if (prefix == encoding_prefix::none)
-                    diagnostics.issue(diagnostic_id::warn_bad_string_encoding,
+                if (prefix == EncodingPrefix::none)
+                    diagnostics.issue(DiagnosticId::warn_bad_string_encoding,
                                       at);
                 else {
-                    diagnostics.issue(diagnostic_id::err_bad_string_encoding,
+                    diagnostics.issue(DiagnosticId::err_bad_string_encoding,
                                       at);
                     error = true;
                 }
@@ -272,14 +269,14 @@ bool lexer::append_string_literal_piece(const char *spelling, size_t length,
     } else {
         i++;
         while (i < end) {
-            c_char c = evaluate_c_char(spelling, end, &i, at, prefix);
+            CChar c = evaluate_c_char(spelling, end, &i, at, prefix);
             error |= c.error;
             if (c.invalid_encoding) {
-                if (prefix == encoding_prefix::none)
-                    diagnostics.issue(diagnostic_id::warn_bad_string_encoding,
+                if (prefix == EncodingPrefix::none)
+                    diagnostics.issue(DiagnosticId::warn_bad_string_encoding,
                                       at);
                 else {
-                    diagnostics.issue(diagnostic_id::err_bad_string_encoding,
+                    diagnostics.issue(DiagnosticId::err_bad_string_encoding,
                                       at);
                     error = true;
                 }
@@ -296,24 +293,24 @@ bool lexer::append_string_literal_piece(const char *spelling, size_t length,
 }
 
 /* [lex.string]/5-10: the element type of a string literal of an encoding */
-static fundamental_type element_type(const implementation_defined_behavior &b,
-                                     encoding_prefix prefix)
+static FundamentalType element_type(const ImplementationDefinedBehavior &b,
+                                    EncodingPrefix prefix)
 {
     switch (prefix) {
-    case encoding_prefix::u8:
+    case EncodingPrefix::U8:
         /* [lex.string]/6: "array of n const char8_t"; char before C++20
            ([diff.cpp17.lex]/5) */
         if (b.char8_t_keyword)
-            return fundamental_type::char8_t_;
-        return fundamental_type::char_;
-    case encoding_prefix::u:
-        return fundamental_type::char16_t_;
-    case encoding_prefix::U:
-        return fundamental_type::char32_t_;
-    case encoding_prefix::L:
-        return fundamental_type::wchar_t_;
+            return FundamentalType::char8_t_;
+        return FundamentalType::char_;
+    case EncodingPrefix::u:
+        return FundamentalType::char16_t_;
+    case EncodingPrefix::U:
+        return FundamentalType::char32_t_;
+    case EncodingPrefix::L:
+        return FundamentalType::wchar_t_;
     default:
-        return fundamental_type::char_;
+        return FundamentalType::char_;
     }
 }
 
@@ -336,24 +333,24 @@ static fundamental_type element_type(const implementation_defined_behavior &b,
  * ... all the participating user-defined-string-literals shall have the same
  * ud-suffix and that suffix is applied to the result of the concatenation."
  */
-token lexer::convert_string_literals(const preprocessing_token *pieces,
+Token Lexer::convert_string_literals(const PreprocessingToken *pieces,
                                      size_t count)
 {
-    token out;
-    out.kind = token_kind::literal;
-    out.literal = literal_kind::string_literal;
+    Token out;
+    out.kind = TokenKind::Literal;
+    out.literal = LiteralKind::string_literal;
     out.take(pieces[0]);
 
-    encoding_prefix prefix = encoding_prefix::none;
+    EncodingPrefix prefix = EncodingPrefix::none;
     bool error = false;
     for (auto &entry : common::vspan(pieces, count)) {
-        encoding_prefix p = entry.prefix;
-        if (p == encoding_prefix::none || p == prefix)
+        EncodingPrefix p = entry.prefix;
+        if (p == EncodingPrefix::none || p == prefix)
             continue;
-        if (prefix == encoding_prefix::none)
+        if (prefix == EncodingPrefix::none)
             prefix = p;
         else if (!error) {
-            diagnostics.issue(diagnostic_id::err_unsupported_string_concat,
+            diagnostics.issue(DiagnosticId::err_unsupported_string_concat,
                               entry.location);
             error = true;
         }
@@ -361,16 +358,15 @@ token lexer::convert_string_literals(const preprocessing_token *pieces,
     out.prefix = prefix;
     out.type = element_type(behavior, prefix);
 
-    owned_buffer spelling_buffer, suffix;
+    OwnedBuffer spelling_buffer, suffix;
     size_t suffix_piece = count;
     auto offset = static_cast<uint32_t>(code_units.size());
     for (size_t k = 0; k < count; k++) {
-        const preprocessing_token &piece = pieces[k];
+        const PreprocessingToken &piece = pieces[k];
         spelling_buffer.clear();
-        lexer::spelling(piece, spelling_buffer.get());
+        Lexer::spelling(piece, spelling_buffer.get());
         size_t length = spelling_buffer.size();
-        if (piece.kind ==
-            preprocessing_token_kind::user_defined_string_literal) {
+        if (piece.kind == PreprocessingTokenKind::UserDefinedStringLiteral) {
             /* the ud-suffix follows the closing quote */
             size_t close = length;
             while (close > 0 && spelling_buffer.data()[close - 1] != '"')
@@ -382,7 +378,7 @@ token lexer::convert_string_literals(const preprocessing_token *pieces,
                 suffix_piece = k;
             } else if (suffix.size() != n || memcmp(suffix.data(), s, n)) {
                 diagnostics
-                    .issue(diagnostic_id::err_string_concat_mixed_suffix,
+                    .issue(DiagnosticId::err_string_concat_mixed_suffix,
                            piece.location)
                     .text(suffix.data(), suffix.size())
                     .text(s, n);
@@ -396,11 +392,11 @@ token lexer::convert_string_literals(const preprocessing_token *pieces,
             error = true;
     }
     if (suffix_piece != count) {
-        out.literal = literal_kind::user_defined_literal;
+        out.literal = LiteralKind::UserDefinedLiteral;
         out.preprocessing_kind =
-            preprocessing_token_kind::user_defined_string_literal;
+            PreprocessingTokenKind::UserDefinedStringLiteral;
     }
-    literal_value &v = add_value(out);
+    LiteralValue &v = add_value(out);
     v.string_offset = offset;
     v.string_length = static_cast<uint32_t>(code_units.size() - offset);
     v.ud_suffix_offset = pieces[0].ud_suffix_offset;

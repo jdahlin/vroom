@@ -50,13 +50,8 @@
 namespace common
 {
 
-enum {
-    VBUFFER_STICKY = 1,
-    VBUFFER_FIXED = 2,
-    VBUFFER_FD = 4,
-    VBUFFER_INLINE = 8
-};
-#define VBUFFER_STICKY_INIT {.flags = common::VBUFFER_STICKY}
+enum { VbufferSticky = 1, VbufferFixed = 2, VbufferFd = 4, VbufferInline = 8 };
+#define VBUFFER_STICKY_INIT {.flags = common::VbufferSticky}
 
 struct Buffer {
     char *p;
@@ -75,7 +70,7 @@ static inline VNONNULL(1, 2) void buffer_fixed(common::Buffer *b, char *storage,
     b->n = 0;
     b->cap = size;
     b->fd = -1;
-    b->flags = common::VBUFFER_FIXED;
+    b->flags = common::VbufferFixed;
     b->failed = false;
     storage[0] = 0;
 }
@@ -88,7 +83,7 @@ static inline VNONNULL(1, 2) void buffer_inline(common::Buffer *b,
     b->n = 0;
     b->cap = size;
     b->fd = -1;
-    b->flags = common::VBUFFER_INLINE;
+    b->flags = common::VbufferInline;
     b->failed = false;
     storage[0] = 0;
 }
@@ -99,7 +94,7 @@ static inline VNONNULL(1, 2) void buffer_fd(common::Buffer *b, char *storage,
 {
     common::buffer_fixed(b, storage, size);
     b->fd = fd;
-    b->flags |= common::VBUFFER_FD;
+    b->flags |= common::VbufferFd;
 }
 
 /* vbuffer_fail and vbuffer_make_room are the out-of-line slow paths: static,
@@ -111,7 +106,7 @@ __attribute__((noinline, cold, unused)) static void
 buffer_fail(common::Buffer *b, const char *what, bool with_errno)
 {
     b->failed = true;
-    if (b->flags & common::VBUFFER_STICKY)
+    if (b->flags & common::VbufferSticky)
         return;
     if (with_errno)
         common::job_fail_errno(what);
@@ -123,7 +118,7 @@ static inline void buffer_flush(common::Buffer *b)
 {
     size_t off = 0;
 
-    if (b->failed || !(b->flags & common::VBUFFER_FD))
+    if (b->failed || !(b->flags & common::VbufferFd))
         return;
     while (off < b->n) {
         ssize_t w = write(b->fd, b->p + off, b->n - off);
@@ -147,7 +142,7 @@ buffer_make_room(common::Buffer *b, size_t extra)
     size_t cap;
     char *p;
 
-    if (b->flags & common::VBUFFER_FD) {
+    if (b->flags & common::VbufferFd) {
         common::buffer_flush(b);
         if (b->failed)
             return false;
@@ -157,17 +152,17 @@ buffer_make_room(common::Buffer *b, size_t extra)
                             false);
         return false;
     }
-    if (b->flags & common::VBUFFER_FIXED) {
+    if (b->flags & common::VbufferFixed) {
         common::buffer_fail(b, "text too long for a fixed buffer", false);
         return false;
     }
     cap = 4096;
-    if (b->cap && !(b->flags & common::VBUFFER_INLINE))
+    if (b->cap && !(b->flags & common::VbufferInline))
         cap = b->cap * 2;
     while (cap < b->n + extra + 1)
         cap *= 2;
     /* the caller's bytes are copied, not given to realloc */
-    if (b->flags & common::VBUFFER_INLINE) {
+    if (b->flags & common::VbufferInline) {
         p = static_cast<char *>(malloc(cap));
         if (p)
             memcpy(p, b->p, b->n + 1);
@@ -175,13 +170,13 @@ buffer_make_room(common::Buffer *b, size_t extra)
         p = static_cast<char *>(realloc(b->p, cap));
     if (!p) {
         b->failed = true;
-        if (!(b->flags & common::VBUFFER_STICKY))
+        if (!(b->flags & common::VbufferSticky))
             common::out_of_memory();
         return false;
     }
     b->p = p;
     b->cap = cap;
-    b->flags &= static_cast<unsigned char>(~common::VBUFFER_INLINE);
+    b->flags &= static_cast<unsigned char>(~common::VbufferInline);
     return true;
 }
 

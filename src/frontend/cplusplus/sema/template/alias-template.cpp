@@ -23,7 +23,7 @@ semantic_analysis::alias_template_definition(SyntaxRef n,
                                              AliasDeclaration alias)
 {
     entity_index outer = current_scope;
-    owned_array<SyntaxRef> parameters;
+    OwnedArray<SyntaxRef> parameters;
     VTRY(r, template_head_parameters(n, parameters, true, true, false, true));
     uint32_t name = tokens.identifier(alias.identifier().token());
     if (entity_index prior = entity_table.find(outer, name)) {
@@ -36,7 +36,7 @@ semantic_analysis::alias_template_definition(SyntaxRef n,
                 n, "temp.alias",
                 "a redeclaration of a name as a different alias template");
         entity_table.add_declaration(function_templates[same].entity, n);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     uint32_t index = 0, first = 0;
     entity_index scope = 0;
@@ -62,26 +62,26 @@ semantic_analysis::alias_template_definition(SyntaxRef n,
           unsupported.size() > unsupported_before &&
           !strcmp(unsupported[unsupported_before].subclause, "temp.names"))) {
         unsupported.resize(unsupported_before);
-        r = analysis_result::well_formed;
+        r = analysis_result::WellFormed;
     }
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     if (index != function_templates.size()) {
         index = static_cast<uint32_t>(function_templates.size());
         for (size_t i = 0; i < parameters.size(); i++) {
             entity_index e = template_parameter_entities[first + i];
-            if (entity_table[e].kind != entity::Kind::template_entity)
+            if (entity_table[e].kind != entity::Kind::TemplateEntity)
                 entity_table[e].template_record = template_ref::at(index);
         }
     }
-    function_template record = new_template(
+    FunctionTemplate record = new_template(
         name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
     entity_table[record.entity].defined = true;
     record.definition = alias;
     record.is_alias = true;
     bind_declared(alias.identifier().token(), record.entity);
     hold_template_name(record, name, outer);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -96,7 +96,7 @@ semantic_analysis::alias_template_definition(SyntaxRef n,
  */
 template_ref semantic_analysis::forwarded_class_template(template_ref alias)
 {
-    const function_template ft = function_templates[alias];
+    const FunctionTemplate ft = function_templates[alias];
     SyntaxRef declaration = ft.definition;
     if (!ft.is_alias || !declaration || declaration.size() < 5)
         return 0;
@@ -118,8 +118,8 @@ template_ref semantic_analysis::forwarded_class_template(template_ref alias)
     SyntaxRef target = specifiers[0];
     if (target.size() < 3 || target[0].is(syntax_kind::nested_name_specifier))
         return 0;
-    owned_array<SyntaxElement> written;
-    owned_array<bool> expansion;
+    OwnedArray<SyntaxElement> written;
+    OwnedArray<bool> expansion;
     for (uint32_t i = 2; i + 1 < target.size(); i++) {
         if (target[i].is(preprocessing_op_or_punc::ELLIPSIS))
             return 0;
@@ -139,7 +139,7 @@ template_ref semantic_analysis::forwarded_class_template(template_ref alias)
         SyntaxElement a = written[i];
         token_index at = a.first_token();
         if (a.end_token() != at + 1 ||
-            tokens[at].kind != token_kind::identifier ||
+            tokens[at].kind != TokenKind::Identifier ||
             tokens.identifier(at) !=
                 entity_table[template_parameter_entities[ft.first_parameter +
                                                          i]]
@@ -148,7 +148,7 @@ template_ref semantic_analysis::forwarded_class_template(template_ref alias)
     }
     scoped_value<entity_index> declared_in(current_scope,
                                            entity_table[ft.entity].enclosing);
-    lookup_result x;
+    LookupResult x;
     entity_index named = 0;
     if (!template_id_name(target, x, named) || x.ambiguous)
         return 0;
@@ -179,9 +179,9 @@ template_ref semantic_analysis::class_template_for_deduction(entity_index e)
  * sees through).
  */
 analysis_result semantic_analysis::alias_template_type(
-    SyntaxRef id, template_ref at, type_index &type, optional<Qualifiers &> cv)
+    SyntaxRef id, template_ref at, type_index &type, Optional<Qualifiers &> cv)
 {
-    owned_array<template_argument> arguments;
+    OwnedArray<TemplateArgument> arguments;
     VTRY(r, template_id_arguments(id, at, arguments));
     return alias_template_specialization(id, at, arguments, type, cv);
 }
@@ -194,20 +194,20 @@ bool semantic_analysis::alias_template_defaulted(SyntaxRef at,
     template_ref alias = alias_template_of(named);
     if (!alias)
         return false;
-    const function_template ft = function_templates[alias];
-    owned_array<template_argument> values;
-    owned_array<bool> set;
+    const FunctionTemplate ft = function_templates[alias];
+    OwnedArray<TemplateArgument> values;
+    OwnedArray<bool> set;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
-        template_parameter_parts form;
+        TemplateParameterParts form;
         if (!template_parameter_form(
                 template_parameter_nodes[ft.first_parameter + i], form) ||
             !form.has_default || form.pack)
             return false;
-        values.append(template_argument());
+        values.append(TemplateArgument());
         set.append(false);
     }
     result = default_template_arguments(at, alias, values, set);
-    if (result != analysis_result::well_formed)
+    if (result != analysis_result::WellFormed)
         return true;
     result = alias_template_specialization(at, alias, values, type);
     return true;
@@ -255,7 +255,7 @@ bool semantic_analysis::kept_alias_argument(const KeptAliasArguments &k,
     if (inner.is_token())
         return false;
     for (token_index t = a.first_token(); t < a.end_token(); t++) {
-        if (tokens[t].kind != token_kind::identifier)
+        if (tokens[t].kind != TokenKind::Identifier)
             continue;
         uint32_t name = tokens.identifier(t);
         for (uint32_t i = 0; i < k.parameter_count; i++)
@@ -331,11 +331,11 @@ semantic_analysis::alias_mangled_expansion_of(entity_index e) const
    arguments (one per parameter, a pack's as one) */
 analysis_result semantic_analysis::alias_template_specialization(
     SyntaxRef id, template_ref at,
-    const owned_array<template_argument> &arguments, type_index &type,
-    optional<Qualifiers &> cv)
+    const OwnedArray<TemplateArgument> &arguments, type_index &type,
+    Optional<Qualifiers &> cv)
 {
-    const function_template ft = function_templates[at];
-    analysis_result r = analysis_result::well_formed;
+    const FunctionTemplate ft = function_templates[at];
+    analysis_result r = analysis_result::WellFormed;
     /* an enclosing template's own pack expanded into the alias's pack
        (Numbers... unbound): its elements are not known.  Forwarded whole
        to a pack parameter (libc++'s __invoke_result_t<_Args...>), the
@@ -345,16 +345,16 @@ analysis_result semantic_analysis::alias_template_specialization(
        is the dependent template-id itself ([temp.dep.type]/9), analysed
        again with the elements when the enclosing template is
        instantiated ([temp.variadic]/5) */
-    owned_array<entity_index> forwarded;
+    OwnedArray<entity_index> forwarded;
     /* the dependent template-id, whose type-id with the patterns of the
        expansions in its place is only mangled */
     bool opaque = false;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
-        const template_argument &a = arguments[i];
+        const TemplateArgument &a = arguments[i];
         entity_index whole = 0;
-        if (a.kind == template_argument::kind_t::pack)
+        if (a.kind == TemplateArgument::KindT::Pack)
             for (uint32_t k = 0; k < a.count; k++) {
-                const template_argument &x = pack_arguments[a.value + k];
+                const TemplateArgument &x = pack_arguments[a.value + k];
                 if (x.count != UINT32_MAX)
                     continue;
                 entity_index parameter =
@@ -367,19 +367,19 @@ analysis_result semantic_analysis::alias_template_specialization(
                          entity_table[parameter].type ||
                      contains_placeholder(entity_table[parameter].type));
                 bool pattern = entity_table[x.template_entity].kind ==
-                               entity::Kind::dependent_written;
+                               entity::Kind::DependentWritten;
                 if (pattern && a.count == 1 &&
                     template_parameter_is_pack(ft.first_parameter + i))
                     opaque = true;
                 else if (a.count != 1 ||
                          !template_parameter_is_pack(ft.first_parameter + i) ||
                          (entity_table[x.template_entity].kind !=
-                              entity::Kind::typedef_name &&
+                              entity::Kind::TypedefName &&
                           entity_table[x.template_entity].kind !=
-                              entity::Kind::template_entity &&
+                              entity::Kind::TemplateEntity &&
                           !same_non_type)) {
                     type = dependent_specialization(ft.entity, arguments);
-                    return analysis_result::well_formed;
+                    return analysis_result::WellFormed;
                 }
                 whole = x.template_entity;
             }
@@ -414,24 +414,24 @@ analysis_result semantic_analysis::alias_template_specialization(
         scoped_value in_scope(current_scope, scope);
         scoped_value horizon(lookup_horizon, horizon_of(ft.declaration));
         scoped_value not_expanding(expanding, false);
-        scoped_value<alias_locus> locus(
+        scoped_value<AliasLocus> locus(
             substituted_alias, {.scope = scope,
                                 .owner = entity_table[ft.entity].enclosing,
                                 .first = ft.declaration.first_token()});
         scoped_value<KeptAliasArguments> keep(alias_arguments_kept, {});
-        diagnostics_suppressed_if hush(diagnostics, opaque);
+        DiagnosticsSuppressedIf hush(diagnostics, opaque);
         return alias_type(AliasDeclaration(ft.definition));
     }();
     r = expansion.result();
     qualified_type t;
-    if (r == analysis_result::well_formed)
+    if (r == analysis_result::WellFormed)
         t = expansion.value().type;
     /* [impl.clang] what clang mangles of the specialization of dependent
        arguments: the type-id with the value arguments that name the
        alias's parameters kept (alias_argument_kept), where they are */
     qualified_type mangled;
     KeptAliasArguments kept;
-    if (r == analysis_result::well_formed && !opaque && !partial_arguments &&
+    if (r == analysis_result::WellFormed && !opaque && !partial_arguments &&
         dependent_arguments(arguments) &&
         !depends_on_template_parameter(
             qualified_type::make(t.unqualified(), cv_none))) {
@@ -444,15 +444,15 @@ analysis_result semantic_analysis::alias_template_specialization(
         scoped_value in_scope(current_scope, scope);
         scoped_value horizon(lookup_horizon, horizon_of(ft.declaration));
         scoped_value not_expanding(expanding, false);
-        scoped_value<alias_locus> locus(
+        scoped_value<AliasLocus> locus(
             substituted_alias, {.scope = scope,
                                 .owner = entity_table[ft.entity].enclosing,
                                 .first = ft.declaration.first_token()});
         scoped_value<KeptAliasArguments> keep(alias_arguments_kept, kept);
-        diagnostics_suppressed_if hush(diagnostics, true);
+        DiagnosticsSuppressedIf hush(diagnostics, true);
         Analysed<TypedefMeaning> again =
             alias_type(AliasDeclaration(ft.definition));
-        if (again.result() == analysis_result::well_formed)
+        if (again.result() == analysis_result::WellFormed)
             mangled = again.value().type;
         if (mangled.unqualified() == t.unqualified())
             mangled = qualified_type();
@@ -464,21 +464,21 @@ analysis_result semantic_analysis::alias_template_specialization(
            template-id alone */
         unsupported.resize(refusals_before);
         type = dependent_specialization(ft.entity, arguments);
-        if (r == analysis_result::well_formed && !t.cv())
+        if (r == analysis_result::WellFormed && !t.cv())
             entity_table.set(entity_table[type_table[type].entity],
-                             &entity_details::alias_expansion, t);
-        return analysis_result::well_formed;
+                             &EntityDetails::alias_expansion, t);
+        return analysis_result::WellFormed;
     }
     /* [impl.clang] a closure type created by substituting an alias template
        belongs to the function that substituted it; a closure type the
        alias only names (an argument, as __decay_t<_Poll>) keeps its
        scope */
-    if (r == analysis_result::well_formed &&
-        type_table[t.unqualified()].kind == type::Kind::class_type) {
+    if (r == analysis_result::WellFormed &&
+        type_table[t.unqualified()].kind == type::Kind::ClassType) {
         entity_index c = type_table[t.unqualified()].entity;
         if (entity_table[c].details().lambda && c.index() >= entities_before) {
             entity_index fn = saved_scope;
-            while (fn && entity_table[fn].kind != entity::Kind::function)
+            while (fn && entity_table[fn].kind != entity::Kind::Function)
                 fn = entity_table[fn].enclosing;
             if (fn)
                 entity_table[c].enclosing = saved_scope;
@@ -493,7 +493,7 @@ analysis_result semantic_analysis::alias_template_specialization(
         return not_supported_because(id, "temp.alias",
                                      "an alias template whose type-id is "
                                      "ill-formed for these arguments");
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     /* [ext:gnu_attributes] (a template-id has no typedef-name to keep it) */
     if (expansion.value().alignment)
@@ -521,7 +521,7 @@ analysis_result semantic_analysis::alias_template_specialization(
             type = dependent_specialization(ft.entity, arguments);
             /* (the type it denotes, which [impl.clang] clang mangles) */
             entity_table.set(entity_table[type_table[type].entity],
-                             &entity_details::alias_expansion,
+                             &EntityDetails::alias_expansion,
                              qualified_type::make(t.unqualified(), cv_none));
             if (mangled.unqualified())
                 set_alias_mangled_expansion(
@@ -529,13 +529,13 @@ analysis_result semantic_analysis::alias_template_specialization(
                     qualified_type::make(mangled.unqualified(), cv_none));
             if (cv)
                 cv.value() = t.cv();
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
     }
     type = t.unqualified();
     if (cv)
         cv.value() = t.cv();
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

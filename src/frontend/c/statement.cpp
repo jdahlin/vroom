@@ -16,7 +16,7 @@ CC_PRIVATE uint32_t label_reference(cc::Context *c, uint32_t name, uint32_t loc)
     if (l)
         return l;
     l = c->nlabel++;
-    memset(&c->labels[l], 0, sizeof(label));
+    memset(&c->labels[l], 0, sizeof(Label));
     c->labels[l].name = name;
     c->labels[l].loc = loc;
     c->labels[l].shadow = 0;
@@ -27,7 +27,7 @@ CC_PRIVATE uint32_t label_reference(cc::Context *c, uint32_t name, uint32_t loc)
 CC_PRIVATE uint32_t statement_new(cc::Context *c, int op, uint32_t loc,
                                   uint32_t a, uint32_t b, uint32_t cc_)
 {
-    uint32_t n = cc::node_new(c, op, cc::type_basic(cc::AST_TYPE_VOID), loc);
+    uint32_t n = cc::node_new(c, op, cc::type_basic(cc::AstTypeVoid), loc);
 
     AST_NODE(n)->a = a, AST_NODE(n)->b = b, AST_NODE(n)->c = cc_;
     return n;
@@ -36,47 +36,45 @@ CC_PRIVATE uint32_t statement_new(cc::Context *c, int op, uint32_t loc,
 /* -Wparentheses: "if (x = 1)" */
 static void statement_assignment_condition_warn(cc::Context *c, uint32_t e)
 {
-    if (AST_NODE(e)->op == cc::AST_NODE_ASSIGN && !AST_NODE(e)->aux &&
+    if (AST_NODE(e)->op == cc::AstNodeAssign && !AST_NODE(e)->aux &&
         !(AST_NODE(e)->flags &
-          (cc::AST_NODE_FLAG_PARENTHESIZED | cc::AST_NODE_FLAG_FROM_MACRO |
-           cc::AST_NODE_FLAG_ERROR))) {
+          (cc::AstNodeFlagParenthesized | cc::AstNodeFlagFromMacro |
+           cc::AstNodeFlagError))) {
         uint32_t op = AST_NODE(e)->loc;
-        pp::diag_span r[2] = {cc::node_range(c, AST_NODE(e)->a),
-                              cc::node_range(c, AST_NODE(e)->b)};
-        pp::diag_span all = {.b = r[0].b, .e = r[1].e};
-        pp::diag_fixit p2[2] = {{.b = all.b,
-                                 .e = all.b,
-                                 .s = "(",
-                                 .app = pp::DIAG_APPLICABILITY_MAYBE},
-                                {.b = all.e,
-                                 .e = all.e,
-                                 .s = ")",
-                                 .app = pp::DIAG_APPLICABILITY_MAYBE}};
-        pp::diag_fixit eq = {.b = op,
-                             .e = op + 1,
-                             .s = "==",
-                             .app = pp::DIAG_APPLICABILITY_MAYBE};
+        pp::DiagSpan r[2] = {cc::node_range(c, AST_NODE(e)->a),
+                             cc::node_range(c, AST_NODE(e)->b)};
+        pp::DiagSpan all = {.b = r[0].b, .e = r[1].e};
+        pp::DiagFixit p2[2] = {{.b = all.b,
+                                .e = all.b,
+                                .s = "(",
+                                .app = pp::DiagApplicabilityMaybe},
+                               {.b = all.e,
+                                .e = all.e,
+                                .s = ")",
+                                .app = pp::DiagApplicabilityMaybe}};
+        pp::DiagFixit eq = {
+            .b = op, .e = op + 1, .s = "==", .app = pp::DiagApplicabilityMaybe};
 
         if (cc::report_warning(c, "parentheses", true, cc::warning_group_all,
                                op, &all, 1, nullptr, 0,
                                "using the result of an assignment as a "
                                "condition without parentheses")) {
-            pp::diag_info d1 = {.what = "note",
-                                .loc = op,
-                                .r = nullptr,
-                                .nr = 0,
-                                .fx = p2,
-                                .nfx = 2,
-                                .ms = nullptr,
-                                .mlen = 0},
-                          d2 = {.what = "note",
-                                .loc = op,
-                                .r = nullptr,
-                                .nr = 0,
-                                .fx = &eq,
-                                .nfx = 1,
-                                .ms = nullptr,
-                                .mlen = 0};
+            pp::DiagInfo d1 = {.what = "note",
+                               .loc = op,
+                               .r = nullptr,
+                               .nr = 0,
+                               .fx = p2,
+                               .nfx = 2,
+                               .ms = nullptr,
+                               .mlen = 0},
+                         d2 = {.what = "note",
+                               .loc = op,
+                               .r = nullptr,
+                               .nr = 0,
+                               .fx = &eq,
+                               .nfx = 1,
+                               .ms = nullptr,
+                               .mlen = 0};
 
             pp::diag_report_extended(
                 c->p, &d1,
@@ -167,17 +165,17 @@ static void statement_switch_duplicates_check(cc::Context *c)
 }
 
 /* -Wswitch: "enumeration value 'CC_COMPLEX_BINARY' not handled in switch" (no default label) */
-static void statement_switch_enum_warn(cc::Context *c,
-                                       cc::ast_qualified_type et, uint32_t cnd)
+static void statement_switch_enum_warn(cc::Context *c, cc::AstQualifiedType et,
+                                       uint32_t cnd)
 {
-    const cc::tag *t = &c->tags[AST_TYPE(c, et)->aux];
+    const cc::Tag *t = &c->tags[AST_TYPE(c, et)->aux];
     std::array<uint32_t, 3> miss;
     uint32_t nmiss = 0;
     char b[512];
     size_t k = 0;
 
     for (uint32_t i = 0; i < t->nenum; i++) {
-        const cc::sym *y = &c->syms[c->lists[t->enums + i]];
+        const cc::Sym *y = &c->syms[c->lists[t->enums + i]];
         bool seen = false;
 
         for (uint32_t j = c->case_base; j < c->ncase && !seen; j++)
@@ -214,7 +212,7 @@ static void statement_switch_enum_warn(cc::Context *c,
     if (nmiss > 3)
         snprintf(b + k, sizeof(b) - k, ", and %u more", nmiss - 3);
     {
-        pp::diag_span r = cc::node_range(c, cnd);
+        pp::DiagSpan r = cc::node_range(c, cnd);
 
         const char *selected;
         if (nmiss > 1) {
@@ -232,12 +230,12 @@ static uint32_t statement_condition_parse(cc::Context *c, const char *kw)
 {
     uint32_t e, open = cc::tok(c)->loc;
 
-    if (!cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) [[unlikely]]
+    if (!cc::token_is(c, lex::LexTokenLeftParen)) [[unlikely]]
         cc::token_expect_left_paren_fail(c, kw);
     cc::next(c);
     e = cc::conversion_decay(c, cc::expr(c));
     cc::statement_assignment_condition_warn(c, e);
-    cc::token_expect_close(c, lex::LEX_TOKEN_RIGHT_PAREN, open, e);
+    cc::token_expect_close(c, lex::LexTokenRightParen, open, e);
     return cc::condition_scalar(c, e, "statement");
 }
 
@@ -381,18 +379,18 @@ static bool asm_constraint_is_foreign(cc::Context *c, const char *s, bool out)
 static void asm_operands_parse(cc::Context *c, cc::IdList *ops, bool out,
                                bool *invalid)
 {
-    if (cc::token_is(c, lex::LEX_TOKEN_COLON) ||
-        cc::token_is(c, lex::LEX_TOKEN_COLON_COLON) ||
-        cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN))
+    if (cc::token_is(c, lex::LexTokenColon) ||
+        cc::token_is(c, lex::LexTokenColonColon) ||
+        cc::token_is(c, lex::LexTokenRightParen))
         return;
     for (;;) {
         uint32_t name = 0, cons, e;
 
-        if (cc::token_accept(c, lex::LEX_TOKEN_LEFT_SQUARE)) {
-            if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER))
+        if (cc::token_accept(c, lex::LexTokenLeftSquare)) {
+            if (cc::token_is(c, lex::LexTokenIdentifier))
                 name = cc::tok(c)->id;
             cc::next(c);
-            cc::token_expect(c, lex::LEX_TOKEN_RIGHT_SQUARE, "']'");
+            cc::token_expect(c, lex::LexTokenRightSquare, "']'");
         }
         uint32_t cons_loc = cc::tok(c)->loc;
 
@@ -409,11 +407,11 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops, bool out,
                                  "invalid input constraint '%s' in asm",
                                  c->strs[cons - 1].s);
         }
-        cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+        cc::token_expect(c, lex::LexTokenLeftParen, "'('");
         e = cc::expr(c);
-        cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+        cc::token_expect(c, lex::LexTokenRightParen, "')'");
         if (out) {
-            if (!(AST_NODE(e)->flags & cc::AST_NODE_FLAG_LVALUE))
+            if (!(AST_NODE(e)->flags & cc::AstNodeFlagLvalue))
                 cc::report_error(c, AST_NODE(e)->loc,
                                  "invalid lvalue in asm output");
         } else
@@ -421,7 +419,7 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops, bool out,
         cc::id_list_append(c, ops, name);
         cc::id_list_append(c, ops, cons);
         cc::id_list_append(c, ops, e);
-        if (!cc::token_accept(c, lex::LEX_TOKEN_COMMA))
+        if (!cc::token_accept(c, lex::LexTokenComma))
             break;
     }
 }
@@ -433,9 +431,9 @@ static int asm_colons_parse(cc::Context *c, int *pending)
         (*pending)--;
         return 1;
     }
-    if (cc::token_accept(c, lex::LEX_TOKEN_COLON))
+    if (cc::token_accept(c, lex::LexTokenColon))
         return 1;
-    if (cc::token_accept(c, lex::LEX_TOKEN_COLON_COLON)) {
+    if (cc::token_accept(c, lex::LexTokenColonColon)) {
         *pending = 1;
         return 1;
     }
@@ -445,7 +443,7 @@ static int asm_colons_parse(cc::Context *c, int *pending)
 CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
 {
     uint32_t loc = cc::tok(c)->loc, ai = c->nasm++, n;
-    ast_asm_statement *a = &c->asms[ai];
+    AstAsmStatement *a = &c->asms[ai];
 
     if (cc::token_keyword(cc::tok(c)) ==
         cc::KW_asm) /* (clang -pedantic: the GNU spelling) */
@@ -475,7 +473,7 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
     }
     cc::id_list_init(&outs), cc::id_list_init(&ins), cc::id_list_init(&clob),
         cc::id_list_init(&labs);
-    cc::token_expect(c, lex::LEX_TOKEN_LEFT_PAREN, "'('");
+    cc::token_expect(c, lex::LexTokenLeftParen, "'('");
     a->tmpl = cc::asm_string_parse(c);
     if (!toplevel && cc::asm_colons_parse(c, &pending)) {
         a->extended = 1;
@@ -485,9 +483,9 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
             if (!pending)
                 cc::asm_operands_parse(c, &ins, false, &invalid);
             if (cc::asm_colons_parse(c, &pending)) {
-                if (!pending && !cc::token_is(c, lex::LEX_TOKEN_COLON) &&
-                    !cc::token_is(c, lex::LEX_TOKEN_COLON_COLON) &&
-                    !cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN)) {
+                if (!pending && !cc::token_is(c, lex::LexTokenColon) &&
+                    !cc::token_is(c, lex::LexTokenColonColon) &&
+                    !cc::token_is(c, lex::LexTokenRightParen)) {
                     do {
                         uint32_t clobber_loc = cc::tok(c)->loc,
                                  clobber = cc::asm_string_parse(c);
@@ -503,12 +501,12 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
                                 c, clobber_loc,
                                 "unknown register name '%s' in asm", name);
                         cc::id_list_append(c, &clob, clobber);
-                    } while (cc::token_accept(c, lex::LEX_TOKEN_COMMA));
+                    } while (cc::token_accept(c, lex::LexTokenComma));
                 }
                 if (cc::asm_colons_parse(c, &pending)) {
-                    if (!cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN)) {
+                    if (!cc::token_is(c, lex::LexTokenRightParen)) {
                         do {
-                            if (!cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER))
+                            if (!cc::token_is(c, lex::LexTokenIdentifier))
                                 cc::report_fatal(c, cc::tok(c)->loc,
                                                  "expected identifier");
                             cc::id_list_append(
@@ -516,23 +514,23 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
                                 cc::label_reference(c, cc::tok(c)->id,
                                                     cc::tok(c)->loc));
                             cc::next(c);
-                        } while (cc::token_accept(c, lex::LEX_TOKEN_COMMA));
+                        } while (cc::token_accept(c, lex::LexTokenComma));
                     }
                 }
             }
         }
     }
-    cc::token_expect(c, lex::LEX_TOKEN_RIGHT_PAREN, "')'");
+    cc::token_expect(c, lex::LexTokenRightParen, "')'");
     a = &c->asms[ai];
     a->nout = outs.n / 3;
     a->nin = ins.n / 3;
-    a->ops = static_cast<ast_asm_operand *>(
-        cc::heap_allocate(c, (a->nout + a->nin + 1) * sizeof(ast_asm_operand)));
+    a->ops = static_cast<AstAsmOperand *>(
+        cc::heap_allocate(c, (a->nout + a->nin + 1) * sizeof(AstAsmOperand)));
     for (uint32_t i = 0; i < a->nout; i++)
-        a->ops[i] = VCC_LITERAL(ast_asm_operand, outs.v[3 * i],
-                                outs.v[3 * i + 1], outs.v[3 * i + 2]);
+        a->ops[i] = VCC_LITERAL(AstAsmOperand, outs.v[3 * i], outs.v[3 * i + 1],
+                                outs.v[3 * i + 2]);
     for (uint32_t i = 0; i < a->nin; i++)
-        a->ops[a->nout + i] = VCC_LITERAL(ast_asm_operand, ins.v[3 * i],
+        a->ops[a->nout + i] = VCC_LITERAL(AstAsmOperand, ins.v[3 * i],
                                           ins.v[3 * i + 1], ins.v[3 * i + 2]);
     a->nclob = clob.n;
     a->clob = static_cast<uint32_t *>(
@@ -543,7 +541,7 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
         cc::heap_allocate(c, (labs.n + 1) * sizeof(uint32_t)));
     memcpy(a->labels, labs.v, labs.n * sizeof(uint32_t));
     cc::token_expect_semicolon(c, "after asm statement");
-    n = cc::statement_new(c, cc::AST_NODE_ASM, loc, ai, 0, 0);
+    n = cc::statement_new(c, cc::AstNodeAsm, loc, ai, 0, 0);
     return n;
 }
 
@@ -560,27 +558,27 @@ CC_PRIVATE bool token_at_asm(cc::Context *c)
    an expression, so a valid statement costs a lookup */
 static bool statement_keyword_typo(cc::Context *c, bool decls)
 {
-    pp::ptok *t = cc::tok(c);
+    pp::Ptok *t = cc::tok(c);
     uint32_t kw;
     int k;
 
-    if (t->kind != lex::LEX_TOKEN_IDENTIFIER || cc::token_keyword(t) ||
+    if (t->kind != lex::LexTokenIdentifier || cc::token_keyword(t) ||
         cc::symbol_lookup(c, t->id)) /* declared: no peek */
         return false;
     k = cc::token_peek(c, 1)->kind;
-    if (k != lex::LEX_TOKEN_IDENTIFIER && k != lex::LEX_TOKEN_NUMBER &&
-        k != lex::LEX_TOKEN_CHARACTER && !cc::token_kind_is_string(k) &&
-        k != lex::LEX_TOKEN_LEFT_BRACE && k != lex::LEX_TOKEN_SEMICOLON &&
-        k != lex::LEX_TOKEN_STAR)
+    if (k != lex::LexTokenIdentifier && k != lex::LexTokenNumber &&
+        k != lex::LexTokenCharacter && !cc::token_kind_is_string(k) &&
+        k != lex::LexTokenLeftBrace && k != lex::LexTokenSemicolon &&
+        k != lex::LexTokenStar)
         return false;
     t = cc::tok(c);
-    if (!(kw = cc::typo_keyword_find(c, t->id, cc::CC_TYPO_KEYWORDS_STATEMENT)))
+    if (!(kw = cc::typo_keyword_find(c, t->id, cc::CcTypoKeywordsStatement)))
         return false;
     if (!decls && (cc::keyword_class[cc::keyword_map[kw]] &
-                   cc::CC_KEYWORD_CLASS_STARTS_DECLARATION))
+                   cc::CcKeywordClassStartsDeclaration))
         return false;
     cc::undeclared_report(c, "use of undeclared identifier", t->id, t->loc,
-                          false, cc::CC_TYPO_KEYWORDS_STATEMENT, &kw);
+                          false, cc::CcTypoKeywordsStatement, &kw);
     cc::tok(c)->id = kw;
     return true;
 }
@@ -592,23 +590,22 @@ static bool statement_keyword_typo(cc::Context *c, bool decls)
 static __attribute__((cold, noinline)) bool
 statement_undeclared_type_declaration(cc::Context *c, cc::IdList *items)
 {
-    const pp::ptok *t = cc::tok(c);
+    const pp::Ptok *t = cc::tok(c);
     int i = 1, k;
 
-    if (cc::symbol_lookup(c, t->id) ||
-        (t->flags & pp::PP_TOKEN_FLAG_FROM_MACRO))
+    if (cc::symbol_lookup(c, t->id) || (t->flags & pp::PpTokenFlagFromMacro))
         return false;
-    if (cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_STAR) {
+    if (cc::token_peek(c, 1)->kind == lex::LexTokenStar) {
         if (!cc::library_header(c, t->id))
             return false;
         i = 2;
     }
-    if (cc::token_peek(c, i)->kind != lex::LEX_TOKEN_IDENTIFIER ||
+    if (cc::token_peek(c, i)->kind != lex::LexTokenIdentifier ||
         cc::token_keyword(cc::token_peek(c, i)))
         return false;
     k = cc::token_peek(c, i + 1)->kind;
-    if (k != lex::LEX_TOKEN_EQUAL && k != lex::LEX_TOKEN_SEMICOLON &&
-        k != lex::LEX_TOKEN_COMMA && k != lex::LEX_TOKEN_LEFT_SQUARE)
+    if (k != lex::LexTokenEqual && k != lex::LexTokenSemicolon &&
+        k != lex::LexTokenComma && k != lex::LexTokenLeftSquare)
         return false;
     c->undecl_ty = 1;
     cc::declaration_parse(c, items, false);
@@ -620,12 +617,12 @@ statement_undeclared_type_declaration(cc::Context *c, cc::IdList *items)
    (unless e was invalid), then the rest of the part skipped up to a ';' or the ')' */
 static void statement_for_semicolon_expect(cc::Context *c, uint32_t e)
 {
-    if (cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON)) [[likely]]
+    if (cc::token_accept(c, lex::LexTokenSemicolon)) [[likely]]
         return;
     if (!e || !AST_NODE_IS_ERROR(e))
         cc::token_expect_semicolon(c, "in 'for' statement specifier");
     cc::recovery_skip_close(c, -1);
-    cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON);
+    cc::token_accept(c, lex::LexTokenSemicolon);
 }
 
 /* one declaration or statement of a block (at loc), appended to items */
@@ -638,14 +635,14 @@ static void compound_statement_item_parse(cc::Context *c, uint32_t loc,
             *sedone) { /* a statement expression: the one before was not the last */
         uint32_t ls = items->v[items->n - 1];
 
-        while (AST_NODE(ls)->op == cc::AST_NODE_LABEL)
+        while (AST_NODE(ls)->op == cc::AstNodeLabel)
             ls = AST_NODE(ls)->c;
-        if (AST_NODE(ls)->op == cc::AST_NODE_EXPRESSION && AST_NODE(ls)->a)
+        if (AST_NODE(ls)->op == cc::AstNodeExpression && AST_NODE(ls)->a)
             cc::unused_set_only_check(c, AST_NODE(ls)->a),
                 cc::unused_value_check(c, AST_NODE(ls)->a, false);
         *sedone = items->n;
     }
-    if (cc::token_is(c, lex::LEX_TOKEN_EOF)) {
+    if (cc::token_is(c, lex::LexTokenEof)) {
         cc::report(c, "error", pp::main_file_end(c->p), nullptr, 0, nullptr, 0,
                    "expected '}'");
         cc::report_note(c, loc, "to match this '{'");
@@ -657,11 +654,11 @@ static void compound_statement_item_parse(cc::Context *c, uint32_t loc,
     if (cc::token_is_keyword(c, cc::KW___attribute__) ||
         cc::token_is_keyword(c, cc::KW___attribute) ||
         cc::token_at_standard_attribute(c)) {
-        attrs a = {.x86_features.bits[0] = 0};
+        Attrs a = {.x86_features.bits[0] = 0};
 
         cc::attribute_list_parse(c, &a);
         cc::musttail_attribute_note(c, &a);
-        if (cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON))
+        if (cc::token_accept(c, lex::LexTokenSemicolon))
             return; /* __attribute__((fallthrough)); */
         if (cc::token_is_declaration_start(c, cc::tok(c))) {
             c->pend = a;
@@ -671,27 +668,27 @@ static void compound_statement_item_parse(cc::Context *c, uint32_t loc,
         }
     }
     if (cc::token_is_declaration_start(c, cc::tok(c)) &&
-        !(cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
-          cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_COLON)) {
+        !(cc::token_is(c, lex::LexTokenIdentifier) &&
+          cc::token_peek(c, 1)->kind == lex::LexTokenColon)) {
         cc::declaration_parse(c, items, false);
         return;
     }
-    if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+    if (cc::token_is(c, lex::LexTokenIdentifier) &&
         !cc::token_keyword(cc::tok(c)) && cc::statement_keyword_typo(c, true) &&
         cc::token_is_declaration_start(c, cc::tok(c))) {
         cc::declaration_parse(c, items, false);
         return;
     }
-    if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+    if (cc::token_is(c, lex::LexTokenIdentifier) &&
         !cc::token_keyword(cc::tok(c)) &&
-        (cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_IDENTIFIER ||
-         cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_STAR) &&
+        (cc::token_peek(c, 1)->kind == lex::LexTokenIdentifier ||
+         cc::token_peek(c, 1)->kind == lex::LexTokenStar) &&
         cc::statement_undeclared_type_declaration(c, items))
         return;
     c->se_direct = se;
     uint32_t n = cc::statement_parse(c);
 
-    if (AST_NODE(n)->op == cc::AST_NODE_BLOCK && AST_NODE(n)->aux == 1) {
+    if (AST_NODE(n)->op == cc::AstNodeBlock && AST_NODE(n)->aux == 1) {
         /* A flat label list is part of this block: in particular, its last
 		 * labeled expression still supplies a statement expression's value. */
         for (uint32_t i = 0; i < AST_NODE(n)->c; i++)
@@ -702,14 +699,14 @@ static void compound_statement_item_parse(cc::Context *c, uint32_t loc,
 }
 
 CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
-                                             cc::ast_qualified_type *last)
+                                             cc::AstQualifiedType *last)
 {
     uint32_t loc = cc::tok(c)->loc, n, sedone = 0;
     cc::IdList items, locals;
 
     cc::id_list_init(&items);
     cc::id_list_init(&locals);
-    cc::token_expect(c, lex::LEX_TOKEN_LEFT_BRACE, "'{'");
+    cc::token_expect(c, lex::LexTokenLeftBrace, "'{'");
     cc::scope_open(c);
     /* __label__ a, b; */
     while (cc::token_is_keyword(c, cc::KW___label__)) {
@@ -717,10 +714,10 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
         do {
             uint32_t l;
 
-            if (!cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER))
+            if (!cc::token_is(c, lex::LexTokenIdentifier))
                 cc::report_fatal(c, cc::tok(c)->loc, "expected identifier");
             l = c->nlabel++;
-            memset(&c->labels[l], 0, sizeof(label));
+            memset(&c->labels[l], 0, sizeof(Label));
             c->labels[l].name = cc::tok(c)->id;
             c->labels[l].loc = cc::tok(c)->loc;
             c->labels[l].local = 1;
@@ -728,7 +725,7 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
             *cc::scope_slot(c, c->ldir, cc::tok(c)->id) = l;
             cc::id_list_append(c, &locals, l);
             cc::next(c);
-        } while (cc::token_accept(c, lex::LEX_TOKEN_COMMA));
+        } while (cc::token_accept(c, lex::LexTokenComma));
         cc::token_expect_semicolon(c, "at end of declaration");
     }
     {
@@ -737,8 +734,8 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
         if (CC_RECOVERY_ARM(c, &r))
             cc::recovery_restore(
                 c, &r,
-                cc::CC_RECOVERY_BLOCK); /* after a parse error: on with the next statement */
-        while (!cc::token_is(c, lex::LEX_TOKEN_RIGHT_BRACE))
+                cc::CcRecoveryBlock); /* after a parse error: on with the next statement */
+        while (!cc::token_is(c, lex::LexTokenRightBrace))
             cc::compound_statement_item_parse(
                 c, loc, &items, last != nullptr,
                 &sedone); /* (sedone: in memory across the longjmp) */
@@ -746,7 +743,7 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
     }
     cc::next(c);
     if (last) {
-        *last = cc::type_basic(cc::AST_TYPE_VOID);
+        *last = cc::type_basic(cc::AstTypeVoid);
         uint32_t ls;
         if (items.n) {
             ls = items.v[items.n - 1];
@@ -757,9 +754,9 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
         while (
             ls &&
             AST_NODE(ls)->op ==
-                cc::AST_NODE_LABEL) /* clang: a labeled statement gives its value */
+                cc::AstNodeLabel) /* clang: a labeled statement gives its value */
             ls = AST_NODE(ls)->c;
-        if (ls && AST_NODE(ls)->op == cc::AST_NODE_EXPRESSION &&
+        if (ls && AST_NODE(ls)->op == cc::AstNodeExpression &&
             AST_NODE(ls)->a) {
             uint32_t e = cc::conversion_decay(c, AST_NODE(ls)->a);
 
@@ -767,12 +764,12 @@ CC_PRIVATE uint32_t compound_statement_parse(cc::Context *c,
         }
     }
     for (uint32_t i = locals.n; i-- > 0;) {
-        label *l = &c->labels[locals.v[i]];
+        Label *l = &c->labels[locals.v[i]];
 
         *cc::scope_slot(c, c->ldir, l->name) = l->shadow;
     }
     cc::scope_close(c);
-    n = cc::statement_new(c, cc::AST_NODE_BLOCK, loc, 0,
+    n = cc::statement_new(c, cc::AstNodeBlock, loc, 0,
                           cc::id_list_freeze(c, &items), items.n);
     return n;
 }
@@ -796,19 +793,19 @@ static uint32_t labeled_statement_body_parse(cc::Context *c, uint32_t loc)
     if (cc::token_is(
             c,
             lex::
-                LEX_TOKEN_RIGHT_BRACE)) /* label at end of compound statement (C23) */
-        return cc::statement_new(c, cc::AST_NODE_EXPRESSION, loc, 0, 0, 0);
+                LexTokenRightBrace)) /* label at end of compound statement (C23) */
+        return cc::statement_new(c, cc::AstNodeExpression, loc, 0, 0, 0);
     uint32_t dl = cc::tok(c)->loc;
     bool pend = false;
 
     if (cc::token_is_keyword(c, cc::KW___attribute__) ||
         cc::token_is_keyword(c, cc::KW___attribute)) {
-        attrs a = {.x86_features.bits[0] = 0};
+        Attrs a = {.x86_features.bits[0] = 0};
 
         cc::attribute_list_parse(c, &a);
         cc::musttail_attribute_note(c, &a);
-        if (cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON))
-            return cc::statement_new(c, cc::AST_NODE_EXPRESSION, loc, 0, 0,
+        if (cc::token_accept(c, lex::LexTokenSemicolon))
+            return cc::statement_new(c, cc::AstNodeExpression, loc, 0, 0,
                                      0); /* fallthrough; */
         if (!cc::token_is_declaration_start(c, cc::tok(c)))
             return cc::statement_parse(c);
@@ -816,8 +813,8 @@ static uint32_t labeled_statement_body_parse(cc::Context *c, uint32_t loc)
         pend = true; /* __attribute__((unused)) int x; */
     }
     if (pend || (cc::token_is_declaration_start(c, cc::tok(c)) &&
-                 !(cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
-                   cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_COLON))) {
+                 !(cc::token_is(c, lex::LexTokenIdentifier) &&
+                   cc::token_peek(c, 1)->kind == lex::LexTokenColon))) {
         cc::IdList items;
 
         if (cc::keyword_map != cc::keyword_map_c23)
@@ -827,7 +824,7 @@ static uint32_t labeled_statement_body_parse(cc::Context *c, uint32_t loc)
         cc::id_list_init(&items);
         cc::declaration_parse(c, &items, false);
         /* Declaration packing does not introduce a lexical scope. */
-        uint32_t n = cc::statement_new(c, cc::AST_NODE_BLOCK, loc, 0,
+        uint32_t n = cc::statement_new(c, cc::AstNodeBlock, loc, 0,
                                        cc::id_list_freeze(c, &items), items.n);
 
         AST_NODE(n)->aux = 1;
@@ -842,14 +839,14 @@ static bool token_at_label(cc::Context *c)
 {
     return cc::token_is_keyword(c, cc::KW_case) ||
            cc::token_is_keyword(c, cc::KW_default) ||
-           (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+           (cc::token_is(c, lex::LexTokenIdentifier) &&
             !cc::token_keyword(cc::tok(c)) &&
-            cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_COLON);
+            cc::token_peek(c, 1)->kind == lex::LexTokenColon);
 }
 
 /* Wide switches currently retain case bounds in signed i128 storage.  The
  * source signedness must be checked before that storage loses it. */
-static void statement_case_constant(cc::Context *c, i128 *value)
+static void statement_case_constant(cc::Context *c, I128 *value)
 {
     uint32_t n;
     if (cc::constant_expression_parse(c, value, &n) && c->switch_ty &&
@@ -862,15 +859,15 @@ static void statement_case_constant(cc::Context *c, i128 *value)
 
 static uint32_t labeled_statement_head_parse(cc::Context *c)
 {
-    pp::ptok *t = cc::tok(c);
+    pp::Ptok *t = cc::tok(c);
     uint32_t loc = t->loc;
     int kw = cc::token_keyword(t);
 
     switch (t->kind) {
-    case lex::LEX_TOKEN_IDENTIFIER:
-        if (!kw && cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_COLON) {
+    case lex::LexTokenIdentifier:
+        if (!kw && cc::token_peek(c, 1)->kind == lex::LexTokenColon) {
             uint32_t l = cc::label_reference(c, t->id, loc), n, s;
-            attrs la = {.x86_features.bits[0] = 0};
+            Attrs la = {.x86_features.bits[0] = 0};
 
             cc::next(c), cc::next(c);
             cc::attribute_list_parse(c, &la);
@@ -878,7 +875,7 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
                 cc::report_error(c, loc, "redefinition of label '%.*s'",
                                  CC_IDENTIFIER(c->labels[l].name));
             s = 0;
-            n = cc::statement_new(c, cc::AST_NODE_LABEL, loc, l, 0, s);
+            n = cc::statement_new(c, cc::AstNodeLabel, loc, l, 0, s);
             c->labels[l].defined = n;
             return n;
         }
@@ -888,7 +885,7 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
     }
     switch (kw) {
     case cc::KW_case: {
-        i128 lo, hi;
+        I128 lo, hi;
         uint32_t s, n;
 
         uint32_t vloc;
@@ -900,7 +897,7 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
                              "'case' statement not in switch statement");
         cc::statement_case_constant(c, &lo);
         hi = lo;
-        if (cc::token_is(c, lex::LEX_TOKEN_ELLIPSIS)) {
+        if (cc::token_is(c, lex::LexTokenEllipsis)) {
             static const char *const g[] = {"pedantic", nullptr};
 
             if (!c->o->c2y)
@@ -910,7 +907,7 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
             cc::next(c);
             cc::statement_case_constant(c, &hi);
         }
-        cc::token_expect(c, lex::LEX_TOKEN_COLON, "':'");
+        cc::token_expect(c, lex::LexTokenColon, "':'");
         if (c->switch_ty)
             lo = cc::constant_truncate(c, lo, c->switch_ty),
             hi = cc::constant_truncate(c, hi, c->switch_ty);
@@ -919,7 +916,7 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
                  c->ncase - c->case_base < 64 && i < c->ncase; i++)
                 if (lo <= c->cases[i].hi && c->cases[i].lo <= hi) {
                     char b[48];
-                    i128 d;
+                    I128 d;
                     if (lo > c->cases[i].lo) {
                         d = lo;
                     } else {
@@ -953,8 +950,8 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
         c->ipool[c->nipool + 1] = hi;
         if (c->uv_any & 1)
             c->uv_any |= 8; /* (a jump from the switch: run the analysis) */
-        n = cc::statement_new(c, cc::AST_NODE_CASE, loc, c->nipool,
-                              c->nipool + 1, s);
+        n = cc::statement_new(c, cc::AstNodeCase, loc, c->nipool, c->nipool + 1,
+                              s);
         c->nipool += 2;
         return n;
     }
@@ -962,7 +959,7 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
         uint32_t s;
 
         cc::next(c);
-        cc::token_expect(c, lex::LEX_TOKEN_COLON, "':'");
+        cc::token_expect(c, lex::LexTokenColon, "':'");
         if (!c->in_switch)
             cc::report_error(c, loc,
                              "'default' statement not in switch statement");
@@ -970,7 +967,7 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
         s = 0;
         if (c->uv_any & 1)
             c->uv_any |= 8;
-        return cc::statement_new(c, cc::AST_NODE_DEFAULT, loc, 0, 0, s);
+        return cc::statement_new(c, cc::AstNodeDefault, loc, 0, 0, s);
     }
     default:
         return 0;
@@ -986,12 +983,12 @@ static uint32_t labeled_statement_parse(cc::Context *c, bool sed)
     cc::id_list_init(&labels);
     do {
         last = cc::labeled_statement_head_parse(c);
-        named &= AST_NODE(last)->op == cc::AST_NODE_LABEL;
+        named &= AST_NODE(last)->op == cc::AstNodeLabel;
         cc::id_list_append(c, &labels, last);
     } while (cc::token_at_label(c));
     c->se_direct = sed;
     body = cc::labeled_statement_body_parse(c, AST_NODE(last)->loc);
-    if (AST_NODE(body)->op == cc::AST_NODE_BLOCK && AST_NODE(body)->aux == 1) {
+    if (AST_NODE(body)->op == cc::AstNodeBlock && AST_NODE(body)->aux == 1) {
         /* Keep labeled declarations in the enclosing block, including all
 		 * declarators and their cleanup/stack lifetimes. */
         for (uint32_t i = 0; i < AST_NODE(body)->c; i++)
@@ -1005,7 +1002,7 @@ static uint32_t labeled_statement_parse(cc::Context *c, bool sed)
     }
     if (labels.n == 1)
         return last;
-    uint32_t n = cc::statement_new(c, cc::AST_NODE_BLOCK, loc, 0,
+    uint32_t n = cc::statement_new(c, cc::AstNodeBlock, loc, 0,
                                    cc::id_list_freeze(c, &labels), labels.n);
 
     AST_NODE(n)->aux =
@@ -1015,7 +1012,7 @@ static uint32_t labeled_statement_parse(cc::Context *c, bool sed)
 
 CC_PRIVATE uint32_t statement_parse(cc::Context *c)
 {
-    pp::ptok *t = cc::tok(c);
+    pp::Ptok *t = cc::tok(c);
     uint32_t loc = t->loc;
     int kw = cc::token_keyword(t);
     bool sed =
@@ -1028,21 +1025,21 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
     if (cc::token_at_label(c))
         return cc::labeled_statement_parse(c, sed);
     switch (t->kind) {
-    case lex::LEX_TOKEN_LEFT_BRACE:
+    case lex::LexTokenLeftBrace:
         return cc::compound_statement_parse(c, nullptr);
-    case lex::LEX_TOKEN_LEFT_SQUARE:
+    case lex::LexTokenLeftSquare:
         if (cc::token_at_standard_attribute(
                 c)) { /* [[fallthrough]]; and friends: no effect on the statement */
-            attrs a = {.x86_features.bits[0] = 0};
+            Attrs a = {.x86_features.bits[0] = 0};
 
             cc::attribute_list_parse(c, &a);
             cc::musttail_attribute_note(c, &a);
             return cc::statement_parse(c);
         }
         break;
-    case lex::LEX_TOKEN_SEMICOLON:
+    case lex::LexTokenSemicolon:
         cc::next(c);
-        return cc::statement_new(c, cc::AST_NODE_EXPRESSION, loc, 0, 0, 0);
+        return cc::statement_new(c, cc::AstNodeExpression, loc, 0, 0, 0);
     default:
         break;
     }
@@ -1059,7 +1056,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             /* clang: runtime-behaviour warnings only in reachable code */
             cc::Value cv;
             int k;
-            if (cc::eval(c, cnd, &cv) && cv.kind == cc::CC_VALUE_INTEGER) {
+            if (cc::eval(c, cnd, &cv) && cv.kind == cc::CcValueInteger) {
                 k = static_cast<int>(cv.i != 0);
             } else {
                 k = -1;
@@ -1083,8 +1080,8 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             c->cnd--;
             if (c->o->std != 89)
                 cc::scope_close(c);
-            n = cc::statement_new(c, cc::AST_NODE_IF, loc, cnd, th, el);
-            c->span[n] = VCC_LITERAL(pp::diag_span, loc, rp);
+            n = cc::statement_new(c, cc::AstNodeIf, loc, cnd, th, el);
+            c->span[n] = VCC_LITERAL(pp::DiagSpan, loc, rp);
             return n;
         }
     }
@@ -1100,7 +1097,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         c->in_loop--;
         if (c->o->std != 89)
             cc::scope_close(c);
-        return cc::statement_new(c, cc::AST_NODE_WHILE, loc, cnd, body, 0);
+        return cc::statement_new(c, cc::AstNodeWhile, loc, cnd, body, 0);
     }
     case cc::KW_do: {
         uint32_t cnd, body;
@@ -1119,7 +1116,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         if (c->o->std != 89)
             cc::scope_close(c);
         cc::token_expect_semicolon(c, "after do/while statement");
-        return cc::statement_new(c, cc::AST_NODE_DO, loc, cnd, body, 0);
+        return cc::statement_new(c, cc::AstNodeDo, loc, cnd, body, 0);
     }
     case cc::KW_for: {
         uint32_t init = 0, cnd = 0, step = 0, body, n;
@@ -1129,14 +1126,14 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
 
         cc::next(c);
         open = cc::tok(c)->loc;
-        if (!cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) [[unlikely]]
+        if (!cc::token_is(c, lex::LexTokenLeftParen)) [[unlikely]]
             cc::token_expect_left_paren_fail(c, "for");
         cc::next(c);
         if (c->o->std != 89)
             cc::scope_open(c);
         if (CC_RECOVERY_ARM(
                 c, &r)) { /* an error in the header: on with the body */
-            cc::recovery_restore(c, &r, cc::CC_RECOVERY_FOR_HEAD);
+            cc::recovery_restore(c, &r, cc::CcRecoveryForHead);
             init = cnd = step = 0;
             goto for_body;
         }
@@ -1146,32 +1143,32 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
 
             cc::id_list_init(&items);
             cc::declaration_parse(c, &items, false);
-            init = cc::statement_new(c, cc::AST_NODE_BLOCK, loc, 0,
+            init = cc::statement_new(c, cc::AstNodeBlock, loc, 0,
                                      cc::id_list_freeze(c, &items), items.n);
         } else {
             uint32_t e = 0;
 
-            if (!cc::token_is(c, lex::LEX_TOKEN_SEMICOLON))
-                init = cc::statement_new(c, cc::AST_NODE_EXPRESSION, loc,
+            if (!cc::token_is(c, lex::LexTokenSemicolon))
+                init = cc::statement_new(c, cc::AstNodeExpression, loc,
                                          e = cc::expr(c), 0, 0);
             cc::statement_for_semicolon_expect(c, e);
         }
-        if (!cc::token_is(c, lex::LEX_TOKEN_SEMICOLON)) {
+        if (!cc::token_is(c, lex::LexTokenSemicolon)) {
             cnd = cc::conversion_decay(c, cc::expr(c));
             cc::statement_assignment_condition_warn(c, cnd);
             cnd = cc::condition_scalar(c, cnd, "for");
         }
         cc::statement_for_semicolon_expect(c, cnd);
         c->for_head = false;
-        if (!cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN))
+        if (!cc::token_is(c, lex::LexTokenRightParen))
             step = cc::expr(c);
-        cc::token_expect_close(c, lex::LEX_TOKEN_RIGHT_PAREN, open, step);
+        cc::token_expect_close(c, lex::LexTokenRightParen, open, step);
     for_body:
         CC_RECOVERY_POP(c, &r);
         c->in_loop++;
         c->cnd++, body = cc::statement_sub_parse(c), c->cnd--;
         c->in_loop--;
-        if (init && AST_NODE(init)->op == cc::AST_NODE_EXPRESSION &&
+        if (init && AST_NODE(init)->op == cc::AstNodeExpression &&
             AST_NODE(init)
                 ->a) /* clang's ActOnForStmt: the first and third clauses */
             cc::unused_set_only_check(c, AST_NODE(init)->a),
@@ -1183,35 +1180,35 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         cc::id_list_init(&sb);
         cc::id_list_append(c, &sb, step);
         cc::id_list_append(c, &sb, body);
-        n = cc::statement_new(c, cc::AST_NODE_FOR, loc, init, cnd,
+        n = cc::statement_new(c, cc::AstNodeFor, loc, init, cnd,
                               cc::id_list_freeze(c, &sb));
         return n;
     }
     case cc::KW_switch: {
         uint32_t cnd, body, open;
-        cc::ast_qualified_type et;
-        cc::ast_qualified_type saved = c->switch_ty;
+        cc::AstQualifiedType et;
+        cc::AstQualifiedType saved = c->switch_ty;
 
         cc::next(c);
         if (c->o->std != 89)
             cc::scope_open(c);
         open = cc::tok(c)->loc;
-        if (!cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) [[unlikely]]
+        if (!cc::token_is(c, lex::LexTokenLeftParen)) [[unlikely]]
             cc::token_expect_left_paren_fail(c, "switch");
         cc::next(c);
         cnd = cc::expr(c);
         et = AST_NODE(cnd)->ty;
-        while (AST_NODE(cnd)->op == cc::AST_NODE_CAST && AST_NODE(cnd)->a &&
+        while (AST_NODE(cnd)->op == cc::AstNodeCast && AST_NODE(cnd)->a &&
                !c->span[cnd].e &&
                AST_TYPE_KIND(c, AST_NODE(AST_NODE(cnd)->a)->ty) ==
-                   cc::AST_TYPE_ENUM)
+                   cc::AstTypeEnum)
             cnd = AST_NODE(cnd)->a,
             et = AST_NODE(cnd)
                      ->ty; /* -Wswitch looks at the enum before promotion */
         cnd = cc::node_rvalue(c, cnd);
-        cc::token_expect_close(c, lex::LEX_TOKEN_RIGHT_PAREN, open, cnd);
+        cc::token_expect_close(c, lex::LexTokenRightParen, open, cnd);
         if (!cc::type_is_integer(c, AST_NODE(cnd)->ty)) {
-            pp::diag_span r = cc::node_range(c, cnd);
+            pp::DiagSpan r = cc::node_range(c, cnd);
 
             cc::report(
                 c, "error", loc, &r, 1, nullptr, 0,
@@ -1227,18 +1224,18 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             c->case_base = c->ncase;
             c->sw_default = false;
             c->cnd++, body = cc::statement_sub_parse(c), c->cnd--;
-            if (!c->sw_default && AST_TYPE_KIND(c, et) == cc::AST_TYPE_ENUM)
+            if (!c->sw_default && AST_TYPE_KIND(c, et) == cc::AstTypeEnum)
                 cc::statement_switch_enum_warn(c, et, cnd);
             if (!c->sw_default) {
                 cc::Value cv;
 
-                if (cc::eval(c, cnd, &cv) && cv.kind == cc::CC_VALUE_INTEGER) {
+                if (cc::eval(c, cnd, &cv) && cv.kind == cc::CcValueInteger) {
                     bool hit = false;
 
                     for (uint32_t i = c->case_base; i < c->ncase && !hit; i++)
                         hit = cv.i >= c->cases[i].lo && cv.i <= c->cases[i].hi;
                     if (!hit) {
-                        pp::diag_span r = cc::node_range(c, cnd);
+                        pp::DiagSpan r = cc::node_range(c, cnd);
 
                         if (cc::type_is_signed(c, AST_NODE(cnd)->ty))
                             cc::report(c, "warning", r.b, nullptr, 0, nullptr,
@@ -1263,7 +1260,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         c->switch_ty = saved;
         if (c->o->std != 89)
             cc::scope_close(c);
-        return cc::statement_new(c, cc::AST_NODE_SWITCH, loc, cnd, body, 0);
+        return cc::statement_new(c, cc::AstNodeSwitch, loc, cnd, body, 0);
     }
     case cc::KW_break:
         cc::next(c);
@@ -1271,31 +1268,31 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             cc::report_error(
                 c, loc, "'break' statement not in loop or switch statement");
         cc::token_expect_semicolon(c, "after break statement");
-        return cc::statement_new(c, cc::AST_NODE_BREAK, loc, 0, 0, 0);
+        return cc::statement_new(c, cc::AstNodeBreak, loc, 0, 0, 0);
     case cc::KW_continue:
         cc::next(c);
         if (!c->in_loop)
             cc::report_error(c, loc,
                              "'continue' statement not in loop statement");
         cc::token_expect_semicolon(c, "after continue statement");
-        return cc::statement_new(c, cc::AST_NODE_CONTINUE, loc, 0, 0, 0);
+        return cc::statement_new(c, cc::AstNodeContinue, loc, 0, 0, 0);
     case cc::KW_return: {
         static const char *const return_group[] = {"return-type", nullptr};
         uint32_t e = 0;
-        cc::ast_qualified_type rt;
+        cc::AstQualifiedType rt;
         if (c->fn) {
             rt = AST_TYPE(c, c->syms[c->fn].ty)->base;
         } else {
-            rt = cc::type_basic(cc::AST_TYPE_INT);
+            rt = cc::type_basic(cc::AstTypeInt);
         }
 
         uint32_t musttail = c->musttail_loc;
 
         c->musttail_loc = 0;
         cc::next(c);
-        if (musttail && cc::token_is(c, lex::LEX_TOKEN_SEMICOLON))
+        if (musttail && cc::token_is(c, lex::LexTokenSemicolon))
             cc::musttail_return_check(c, 0, loc, musttail);
-        if (!cc::token_is(c, lex::LEX_TOKEN_SEMICOLON)) {
+        if (!cc::token_is(c, lex::LexTokenSemicolon)) {
             c->in_musttail = musttail != 0;
             uint32_t operand = cc::expr(c);
 
@@ -1308,12 +1305,12 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
                 if (!(cc::type_is_record(c, rt) &&
                       !cc::type_is_complex(c, rt))) {
                     e = cc::conversion_apply_as(
-                        c, e, rt, cc::CC_CONVERSION_CONTEXT_RETURN, loc);
+                        c, e, rt, cc::CcConversionContextReturn, loc);
                 }
             } else if (!cc::type_is_void(c, rt) &&
                        cc::type_is_void(c, AST_NODE(e)->ty) &&
-                       !(AST_NODE(e)->flags & cc::AST_NODE_FLAG_ERROR)) {
-                pp::diag_span r = cc::node_range(c, e);
+                       !(AST_NODE(e)->flags & cc::AstNodeFlagError)) {
+                pp::DiagSpan r = cc::node_range(c, e);
                 std::array<char, 256> f;
 
                 snprintf(
@@ -1325,8 +1322,8 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
                            f.data(), cc::tyname(c, rt));
             } else if (cc::type_is_void(c, rt) &&
                        !cc::type_is_void(c, AST_NODE(e)->ty) && c->fn &&
-                       !(AST_NODE(e)->flags & cc::AST_NODE_FLAG_ERROR)) {
-                pp::diag_span r = cc::node_range(c, e);
+                       !(AST_NODE(e)->flags & cc::AstNodeFlagError)) {
+                pp::DiagSpan r = cc::node_range(c, e);
 
                 cc::report_flag_error(
                     c, "return-mismatch", return_group, loc, &r, 1,
@@ -1344,23 +1341,23 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
                 CC_IDENTIFIER(c->syms[c->fn].name));
         }
         if ((e && AST_NODE_IS_ERROR(e)) &&
-            !cc::token_is(c, lex::LEX_TOKEN_SEMICOLON)) [[unlikely]]
+            !cc::token_is(c, lex::LexTokenSemicolon)) [[unlikely]]
             cc::recovery_skip_semicolon(
                 c); /* clang: after an invalid expression, silently */
         else
             cc::token_expect_semicolon(c, "after return statement");
         if (e && c->fn && !AST_NODE_IS_ERROR(e))
             cc::return_stack_address_check(c, e, false);
-        if (c->fn && (c->syms[c->fn].flags & cc::AST_SYMBOL_FLAG_NORETURN))
+        if (c->fn && (c->syms[c->fn].flags & cc::AstSymbolFlagNoreturn))
             cc::report_warning(
                 c, "invalid-noreturn", true, nullptr, loc, nullptr, 0, nullptr,
                 0, "function '%.*s' declared 'noreturn' should not return",
                 CC_IDENTIFIER(c->syms[c->fn].name));
-        return cc::statement_new(c, cc::AST_NODE_RETURN, loc, e, 0, 0);
+        return cc::statement_new(c, cc::AstNodeReturn, loc, e, 0, 0);
     }
     case cc::KW_goto:
         cc::next(c);
-        if (cc::token_is(c, lex::LEX_TOKEN_STAR)) {
+        if (cc::token_is(c, lex::LexTokenStar)) {
             uint32_t e;
 
             CC_REPORT_EXTENSION_MICROSOFT(
@@ -1370,10 +1367,9 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             e = cc::conversion_decay(c, cc::expr(c));
 
             cc::token_expect_semicolon(c, "after goto statement");
-            return cc::statement_new(c, cc::AST_NODE_GOTO_INDIRECT, loc, e, 0,
-                                     0);
+            return cc::statement_new(c, cc::AstNodeGotoIndirect, loc, e, 0, 0);
         }
-        if (!cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER))
+        if (!cc::token_is(c, lex::LexTokenIdentifier))
             cc::report_fatal(c, cc::tok(c)->loc, "expected identifier");
         {
             uint32_t l =
@@ -1384,7 +1380,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             if (c->uv_any & 1)
                 c->uv_any |=
                     8; /* (a jump past a later assignment: run the analysis) */
-            return cc::statement_new(c, cc::AST_NODE_GOTO, loc, l, 0, 0);
+            return cc::statement_new(c, cc::AstNodeGoto, loc, l, 0, 0);
         }
     case cc::KW_asm:
     case cc::KW___asm__:
@@ -1392,11 +1388,11 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         return cc::asm_statement_parse(c, false);
     case cc::KW___attribute__:
     case cc::KW___attribute: {
-        attrs a = {.x86_features.bits[0] = 0};
+        Attrs a = {.x86_features.bits[0] = 0};
 
         cc::attribute_list_parse(c, &a);
-        if (cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON))
-            return cc::statement_new(c, cc::AST_NODE_EXPRESSION, loc, 0, 0,
+        if (cc::token_accept(c, lex::LexTokenSemicolon))
+            return cc::statement_new(c, cc::AstNodeExpression, loc, 0, 0,
                                      0); /* fallthrough etc. */
         return cc::statement_parse(c);
     }
@@ -1405,20 +1401,20 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
     }
     if (cc::statement_keyword_typo(c, false))
         return cc::statement_parse(c);
-    if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+    if (cc::token_is(c, lex::LexTokenIdentifier) &&
         !cc::token_keyword(cc::tok(c)) &&
-        cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_IDENTIFIER &&
+        cc::token_peek(c, 1)->kind == lex::LexTokenIdentifier &&
         !cc::token_keyword(cc::token_peek(c, 1)) &&
         !cc::symbol_lookup(c, cc::tok(c)->id)) {
         /* "foo_t x;" with foo_t unknown: clang reports the identifier and skips the statement */
         cc::undeclared_report(c, "use of undeclared identifier", cc::tok(c)->id,
                               cc::tok(c)->loc, false, 0, nullptr);
-        while (!cc::token_is(c, lex::LEX_TOKEN_SEMICOLON) &&
-               !cc::token_is(c, lex::LEX_TOKEN_RIGHT_BRACE) &&
-               !cc::token_is(c, lex::LEX_TOKEN_EOF))
+        while (!cc::token_is(c, lex::LexTokenSemicolon) &&
+               !cc::token_is(c, lex::LexTokenRightBrace) &&
+               !cc::token_is(c, lex::LexTokenEof))
             cc::next(c);
-        cc::token_accept(c, lex::LEX_TOKEN_SEMICOLON);
-        return cc::statement_new(c, cc::AST_NODE_EXPRESSION, loc, 0, 0, 0);
+        cc::token_accept(c, lex::LexTokenSemicolon);
+        return cc::statement_new(c, cc::AstNodeExpression, loc, 0, 0, 0);
     }
     {
         int er = c->errors;
@@ -1433,19 +1429,19 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
             if (!sed)
                 cc::unused_set_only_check(c, e);
             if (!sed && !cmp &&
-                !(c->in_stmtexpr && AST_NODE(e)->op == cc::AST_NODE_BINARY &&
+                !(c->in_stmtexpr && AST_NODE(e)->op == cc::AstNodeBinary &&
                   lex::token_is_comparison(AST_NODE(e)->aux) &&
-                  !(AST_NODE(e)->flags & (cc::AST_NODE_FLAG_PARENTHESIZED |
-                                          cc::AST_NODE_FLAG_FROM_MACRO))))
+                  !(AST_NODE(e)->flags &
+                    (cc::AstNodeFlagParenthesized | cc::AstNodeFlagFromMacro))))
                 cc::unused_value_check(c, e, false);
         }
-        if (!cc::token_is(c, lex::LEX_TOKEN_SEMICOLON) && AST_NODE_IS_ERROR(e))
+        if (!cc::token_is(c, lex::LexTokenSemicolon) && AST_NODE_IS_ERROR(e))
             [[unlikely]]
             cc::recovery_skip_semicolon(
                 c); /* clang: after an invalid expression, silently to the ';' */
         else
             cc::token_expect_semicolon(c, "after expression");
-        return cc::statement_new(c, cc::AST_NODE_EXPRESSION, loc, e, 0, 0);
+        return cc::statement_new(c, cc::AstNodeExpression, loc, e, 0, 0);
     }
 }
 

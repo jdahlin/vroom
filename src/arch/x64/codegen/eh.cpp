@@ -12,16 +12,16 @@
 
 /* the index of a new call site (no limit: a function without all of them in its table would let an
    exception pass its handlers and destructors, [except.ctor]) */
-VPRIV uint32_t x64_eh_site_new(walk_state *W)
+VPRIV uint32_t x64_eh_site_new(WalkState *W)
 {
     VVECTOR_NEED(W->eh_sites, W->eh_nsites, W->eh_site_capacity, 1);
     return W->eh_nsites++;
 }
 
 /* the function's exception table, after its code: .cfi_lsda named it (print.c, with .cfi_personality) */
-VPRIV bool x64_eh_wanted(codegen_context *e)
+VPRIV bool x64_eh_wanted(CodegenContext *e)
 {
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
 
     if (!W || !W->eh_fn)
         return false;
@@ -39,11 +39,11 @@ VPRIV bool x64_eh_wanted(codegen_context *e)
 }
 
 /* a call site's action: its node's chain of catch types, a cleanup flag */
-static uint32_t x64_eh_site_action(codegen_context *e, uint32_t node)
+static uint32_t x64_eh_site_action(CodegenContext *e, uint32_t node)
 {
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
     cc::Context *c = e->compile_context;
-    codegen_eh_chain k;
+    CodegenEhChain k;
 
     memset(&k, 0, sizeof k);
     if (W->eh_vir)
@@ -57,9 +57,9 @@ static uint32_t x64_eh_site_action(codegen_context *e, uint32_t node)
     return codegen_eh_action(e, &W->eh_lsda, &k);
 }
 
-VPRIV void x64_eh_table(codegen_context *e, common::tbuf *b, uint32_t s)
+VPRIV void x64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
 {
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
     cc::Context *c = e->compile_context;
     uint32_t f = W->function_symbol;
     auto *action = static_cast<uint32_t *>(

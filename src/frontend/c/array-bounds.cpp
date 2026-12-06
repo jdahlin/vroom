@@ -36,7 +36,7 @@ static void array_bounds_art_repeat(cc::ArrayBoundsArt *a, const char *s, int k)
 }
 
 static __attribute__((cold, noinline)) void
-array_bounds_art_draw(cc::Context *c, pp::diag_record *d, const char *nm,
+array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
                       int nml, long long n, long long i, long long esz,
                       const char *ety)
 {
@@ -187,38 +187,38 @@ array_bounds_art_draw(cc::Context *c, pp::diag_record *d, const char *nm,
 /* -Warray-bounds: a[CONST] outside a's array type (addr: &a[n] may point one past the end) */
 CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
 {
-    const cc::node *x = AST_NODE(n);
+    const cc::Node *x = AST_NODE(n);
     uint32_t a, s = 0;
-    const cc::ctype *at;
+    const cc::Ctype *at;
     cc::Value cv;
-    i128 i;
+    I128 i;
 
-    if (x->op != cc::AST_NODE_INDEX ||
-        (x->flags & cc::AST_NODE_FLAG_BOUNDS_CHECKED) || c->dead)
+    if (x->op != cc::AstNodeIndex ||
+        (x->flags & cc::AstNodeFlagBoundsChecked) || c->dead)
         return;
-    AST_NODE(n)->flags |= cc::AST_NODE_FLAG_BOUNDS_CHECKED;
+    AST_NODE(n)->flags |= cc::AstNodeFlagBoundsChecked;
     a = x->a;
-    if (AST_NODE(a)->op != cc::AST_NODE_CAST ||
-        AST_NODE(a)->aux != cc::AST_CAST_ARRAY_DECAY)
+    if (AST_NODE(a)->op != cc::AstNodeCast ||
+        AST_NODE(a)->aux != cc::AstCastArrayDecay)
         return;
     a = AST_NODE(a)->a;
     at = AST_TYPE(c, AST_NODE(a)->ty);
-    if (at->kind != cc::AST_TYPE_ARRAY ||
-        (at->flags & (cc::AST_TYPE_FLAG_VLA | cc::AST_TYPE_FLAG_INCOMPLETE)) ||
-        at->n < 2 || !cc::eval(c, x->b, &cv) || cv.kind != cc::CC_VALUE_INTEGER)
+    if (at->kind != cc::AstTypeArray ||
+        (at->flags & (cc::AstTypeFlagVla | cc::AstTypeFlagIncomplete)) ||
+        at->n < 2 || !cc::eval(c, x->b, &cv) || cv.kind != cc::CcValueInteger)
         return;
-    if (AST_NODE(a)->op == cc::AST_NODE_VARIABLE)
+    if (AST_NODE(a)->op == cc::AstNodeVariable)
         s = AST_NODE(a)->a;
-    else if (AST_NODE(a)->op != cc::AST_NODE_MEMBER)
+    else if (AST_NODE(a)->op != cc::AstNodeMember)
         return;
     i = cv.i;
-    if (i >= 0 && (i < static_cast<i128>(at->n) ||
-                   (addr && i == static_cast<i128>(at->n))))
+    if (i >= 0 && (i < static_cast<I128>(at->n) ||
+                   (addr && i == static_cast<I128>(at->n))))
         return;
     {
-        std::array<pp::diag_span, 2> r = {cc::node_range(c, a),
-                                          cc::node_range(c, x->b)};
-        pp::diag_record *d;
+        std::array<pp::DiagSpan, 2> r = {cc::node_range(c, a),
+                                         cc::node_range(c, x->b)};
+        pp::DiagRecord *d;
 
         if (i < 0)
             d = cc::report_warning_begin(
@@ -268,7 +268,7 @@ CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
             pp::diag_record_note_add(c->p, d, selected,
                                      "array '%.*s' declared here", m, nm);
         } else { /* a member */
-            const cc::field *f = &c->tags[AST_NODE(a)->b].f[AST_NODE(a)->c];
+            const cc::Field *f = &c->tags[AST_NODE(a)->b].f[AST_NODE(a)->c];
             int m;
             const char *nm = cc::identifier_name(f->name, &m);
             uint32_t at0 = f->loc;

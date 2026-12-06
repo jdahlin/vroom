@@ -11,32 +11,30 @@ namespace cplusplus::lowering
    not at Q is destroyed by the evaluation of its destructor (if any) ...
    Variables with automatic storage duration that are destroyed in this way
    are destroyed in the reverse order of their construction." */
-void c_lowering::destroy(size_t mark, owned_array<uint32_t> &out,
-                         token_index at)
+void CLowering::destroy(size_t mark, OwnedArray<uint32_t> &out, token_index at)
 {
     for (size_t i = live.size(); i-- > mark;) {
-        const scope_record &r = live[i];
-        if (r.kind == scope_record::Kind::subobjects) {
+        const ScopeRecord &r = live[i];
+        if (r.kind == ScopeRecord::Kind::Subobjects) {
             uint32_t destructions2 = subobject_destructions(r.symbol);
             if (destructions2)
                 out.append(destructions2);
             continue;
         }
-        if (r.kind == scope_record::Kind::constructed) {
+        if (r.kind == ScopeRecord::Kind::Constructed) {
             out.append(c_statement(c, guard_clear(r.guard)));
             continue;
         }
-        if (r.kind != scope_record::Kind::object)
+        if (r.kind != ScopeRecord::Kind::Object)
             continue;
         if (r.in_result) {
-            cc::ast_qualified_type vp = pointer_to(void_type);
-            cc::ast_qualified_type pointer =
-                pointer_to(type(r.object_type, at));
+            cc::AstQualifiedType vp = pointer_to(void_type);
+            cc::AstQualifiedType pointer = pointer_to(type(r.object_type, at));
             qualified_type element;
             uint32_t call =
                 special_call(element_destructor(r.object_type, element),
                              cast(c_variable(c, r.guard, vp), pointer,
-                                  cc::AST_CAST_POINTER_TO_POINTER),
+                                  cc::AstCastPointerToPointer),
                              {}, at);
             if (!call)
                 continue;
@@ -49,15 +47,14 @@ void c_lowering::destroy(size_t mark, owned_array<uint32_t> &out,
         uint32_t destroyed = destruction(r.symbol, r.object_type, at);
         if (destroyed && r.guard) {
             /* the lowering destroys it here: the unwinding cleanup is off */
-            cc::ast_qualified_type vp = pointer_to(void_type);
+            cc::AstQualifiedType vp = pointer_to(void_type);
             out.append(c_statement(
                 c,
                 assign(
                     vp, c_variable(c, r.guard, vp),
                     cast(cc::ast_builder_integer(
-                             c, cc::ast_builder_type_basic(cc::AST_TYPE_LONG),
-                             0),
-                         vp, cc::AST_CAST_INTEGER_TO_POINTER))));
+                             c, cc::ast_builder_type_basic(cc::AstTypeLong), 0),
+                         vp, cc::AstCastIntegerToPointer))));
         }
         if (destroyed)
             out.append(if_constructed(destroyed, r.flag));
@@ -67,12 +64,12 @@ void c_lowering::destroy(size_t mark, owned_array<uint32_t> &out,
 /* [class.dtor]/13: the destruction of the object in symbol s, of a class
    or array of classes type; "the elements of an array are destroyed in
    reverse order of their construction" */
-uint32_t c_lowering::destruction(uint32_t s, qualified_type object_type,
-                                 token_index at)
+uint32_t CLowering::destruction(uint32_t s, qualified_type object_type,
+                                token_index at)
 {
     qualified_type element;
     entity_index destructor = element_destructor(object_type, element);
-    cc::ast_qualified_type t = type(object_type, at);
+    cc::AstQualifiedType t = type(object_type, at);
     if (uint64_t count = element_count(object_type, element)) {
         /* [except.ctor]/2: an element whose destructor throws leaves the
            elements before it to the unwinding */
@@ -92,35 +89,34 @@ uint32_t c_lowering::destruction(uint32_t s, qualified_type object_type,
     return c_statement(c, call);
 }
 
-uint32_t c_lowering::each_element(uint32_t s, cc::ast_qualified_type array,
-                                  cc::ast_qualified_type element,
-                                  uint64_t bound, bool reverse, entity_index e,
-                                  token_index at,
-                                  const semantic_node *construct,
-                                  qualified_type built_type)
+uint32_t CLowering::each_element(uint32_t s, cc::AstQualifiedType array,
+                                 cc::AstQualifiedType element, uint64_t bound,
+                                 bool reverse, entity_index e, token_index at,
+                                 const SemanticNode *construct,
+                                 qualified_type built_type)
 {
-    cc::ast_qualified_type index_type =
-        cc::ast_builder_type_basic(cc::AST_TYPE_LONG);
+    cc::AstQualifiedType index_type =
+        cc::ast_builder_type_basic(cc::AstTypeLong);
     uint32_t i = c_local(c, index_type);
     /* the elements of an array of arrays too, as one sequence
        ([dcl.array]/6: contiguous) */
-    cc::ast_qualified_type pointer = pointer_to(element);
+    cc::AstQualifiedType pointer = pointer_to(element);
     uint32_t first =
         cast(address_of(c_variable(c, s, array), pointer_to(array)), pointer,
-             cc::AST_CAST_POINTER_TO_POINTER);
+             cc::AstCastPointerToPointer);
     uint32_t object =
-        make(cc::AST_NODE_INDEX, element, first, c_variable(c, i, index_type),
-             0, 0, cc::AST_NODE_FLAG_LVALUE);
-    owned_array<uint32_t> arguments;
+        make(cc::AstNodeIndex, element, first, c_variable(c, i, index_type), 0,
+             0, cc::AstNodeFlagLvalue);
+    OwnedArray<uint32_t> arguments;
     uint32_t argument_count = 0;
     /* [class.temporary]/4: a default argument's temporaries are destroyed
        "before the construction of the next array element": the element's
        own, in the loop's body (no unwinding guards there yet) */
     bool guarded = temporaries_in_block;
-    collection each;
+    Collection each;
     if (construct) {
         each = collect(false);
-        checked_span<const uint32_t> given =
+        CheckedSpan<const uint32_t> given =
             analysis.semantics.items(construct->first);
         argument_count = construct->count;
         for (uint32_t k = 0; k < argument_count; k++) {
@@ -136,7 +132,7 @@ uint32_t c_lowering::each_element(uint32_t s, cc::ast_qualified_type array,
         return 0;
     uint32_t body = c_statement(c, call);
     if (construct) {
-        owned_array<uint32_t> before, after;
+        OwnedArray<uint32_t> before, after;
         collected(each, before, after);
         if (!before.empty() || !after.empty()) {
             before.append(body);
@@ -145,7 +141,7 @@ uint32_t c_lowering::each_element(uint32_t s, cc::ast_qualified_type array,
             body = block(before);
         }
     }
-    partial_array built;
+    PartialArray built;
     if (built_type != qualified_type() && guarded)
         built = partial_array_cleanup(built_type, at, temporaries);
     if (built.guard) {
@@ -155,7 +151,7 @@ uint32_t c_lowering::each_element(uint32_t s, cc::ast_qualified_type array,
             body};
         body = block(both.data(), 2);
     }
-    owned_array<uint32_t> items;
+    OwnedArray<uint32_t> items;
     items.append(c_declare(c, i));
     items.append(counted_loop(
         i, index_type,
@@ -168,74 +164,74 @@ uint32_t c_lowering::each_element(uint32_t s, cc::ast_qualified_type array,
 
 /* for (i = 0; i < count; i++) body, or reverse for (i = count; i-- > 0;)
    body; count a constant or a variable */
-uint32_t c_lowering::counted_loop(uint32_t i, cc::ast_qualified_type t,
-                                  uint32_t count, bool reverse, uint32_t body)
+uint32_t CLowering::counted_loop(uint32_t i, cc::AstQualifiedType t,
+                                 uint32_t count, bool reverse, uint32_t body)
 {
-    cc::ast_qualified_type truth = cc::ast_builder_type_basic(cc::AST_TYPE_INT);
+    cc::AstQualifiedType truth = cc::ast_builder_type_basic(cc::AstTypeInt);
     auto index = [&] { return c_variable(c, i, t); };
     uint32_t zero = cc::ast_builder_integer(c, t, 0);
     uint32_t init, cond, step = 0;
     if (reverse) {
         init = assign(t, index(), count);
-        cond = make(cc::AST_NODE_BINARY, truth,
-                    make(cc::AST_NODE_POST_DECREMENT, t, index(), 0, 0, 0, 0),
-                    zero, 0, lex::LEX_TOKEN_GREATER, 0);
+        cond = make(cc::AstNodeBinary, truth,
+                    make(cc::AstNodePostDecrement, t, index(), 0, 0, 0, 0),
+                    zero, 0, lex::LexTokenGreater, 0);
     } else {
         init = assign(t, index(), zero);
-        cond = make(cc::AST_NODE_BINARY, truth, index(), count, 0,
-                    lex::LEX_TOKEN_LESS, 0);
-        step = make(cc::AST_NODE_POST_INCREMENT, t, index(), 0, 0, 0, 0);
+        cond = make(cc::AstNodeBinary, truth, index(), count, 0,
+                    lex::LexTokenLess, 0);
+        step = make(cc::AstNodePostIncrement, t, index(), 0, 0, 0, 0);
     }
     std::array<uint32_t, 2> step_body = {step, body};
     return cc::ast_builder_node(
-        c, cc::AST_NODE_FOR, void_type, c_statement(c, init), cond,
+        c, cc::AstNodeFor, void_type, c_statement(c, init), cond,
         cc::ast_builder_list(c, step_body.data(), 2), 0, 0);
 }
 
-bool c_lowering::leaving_objects() const
+bool CLowering::leaving_objects() const
 {
-    for (const scope_record &r : live)
-        if (r.kind == scope_record::Kind::object ||
-            r.kind == scope_record::Kind::subobjects ||
-            r.kind == scope_record::Kind::constructed)
+    for (const ScopeRecord &r : live)
+        if (r.kind == ScopeRecord::Kind::Object ||
+            r.kind == ScopeRecord::Kind::Subobjects ||
+            r.kind == ScopeRecord::Kind::Constructed)
             return true;
     return false;
 }
 
-size_t c_lowering::leaving(bool is_break) const
+size_t CLowering::leaving(bool is_break) const
 {
     for (size_t i = live.size(); i-- > 0;)
-        if (live[i].kind == scope_record::Kind::loop ||
-            (is_break && live[i].kind == scope_record::Kind::switch_))
+        if (live[i].kind == ScopeRecord::Kind::Loop ||
+            (is_break && live[i].kind == ScopeRecord::Kind::switch_))
             return i + 1;
     return 0;
 }
 
-uint32_t c_lowering::constructed_flag()
+uint32_t CLowering::constructed_flag()
 {
     if (!conditional_depth)
         return 0;
-    cc::ast_qualified_type b = cc::ast_builder_type_basic(cc::AST_TYPE_BOOL);
+    cc::AstQualifiedType b = cc::ast_builder_type_basic(cc::AstTypeBool);
     uint32_t flag = c_local(c, b);
     temporaries.append(c_declare(c, flag, cc::ast_builder_integer(c, b, 0)));
     return flag;
 }
 
-uint32_t c_lowering::mark_constructed(uint32_t made, uint32_t flag)
+uint32_t CLowering::mark_constructed(uint32_t made, uint32_t flag)
 {
     if (!flag || !made)
         return made;
-    cc::ast_qualified_type b = cc::ast_builder_type_basic(cc::AST_TYPE_BOOL);
+    cc::AstQualifiedType b = cc::ast_builder_type_basic(cc::AstTypeBool);
     uint32_t set =
         assign(b, c_variable(c, flag, b), cc::ast_builder_integer(c, b, 1));
     return comma(b, made, set);
 }
 
-uint32_t c_lowering::if_constructed(uint32_t statement, uint32_t flag)
+uint32_t CLowering::if_constructed(uint32_t statement, uint32_t flag)
 {
     if (!flag)
         return statement;
-    cc::ast_qualified_type b = cc::ast_builder_type_basic(cc::AST_TYPE_BOOL);
+    cc::AstQualifiedType b = cc::ast_builder_type_basic(cc::AstTypeBool);
     return if_statement(c_variable(c, flag, b), statement, 0);
 }
 
@@ -244,7 +240,7 @@ uint32_t c_lowering::if_constructed(uint32_t statement, uint32_t flag)
    is converted to an xvalue", and a prvalue initializing an object is that
    object's initialization, [dcl.init]/17.6.1): GNU C's ({ T t; C(&t, ...);
    t; }) */
-uint32_t c_lowering::construct(const semantic_node &n)
+uint32_t CLowering::construct(const SemanticNode &n)
 {
     if (n.a) {
         /* [class.base.init]: a base or member of *this, constructed in
@@ -261,17 +257,17 @@ uint32_t c_lowering::construct(const semantic_node &n)
     }
     if (!in_function)
         return fail("dynamic initialization of a variable", n.at);
-    cc::ast_qualified_type t = type(n.type, n.at);
+    cc::AstQualifiedType t = type(n.type, n.at);
     uint32_t temporary = cc::ast_builder_symbol(
-        c, cc::AST_SYMBOL_VARIABLE, "", 0, t, cc::AST_STORAGE_AUTO,
-        cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN, 1);
+        c, cc::AstSymbolVariable, "", 0, t, cc::AstStorageAuto,
+        cc::AstSymbolFlagAddressTaken, 1);
     uint32_t object = c_variable(c, temporary, t);
     uint32_t call = construct_at(n, object, 0, n.at);
     if (!call)
         return 0;
     std::array<uint32_t, 3> statements = {
         c_declare(c, temporary), c_statement(c, call),
-        cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, t,
+        cc::ast_builder_node(c, cc::AstNodeExpression, t,
                              c_variable(c, temporary, t), 0, 0, 0, 0)};
     return statement_expression(t, block(statements.data(), 3));
 }

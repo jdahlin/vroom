@@ -29,8 +29,8 @@
 namespace cplusplus
 {
 
-lexer::lexer(const source_file &f, const implementation_defined_behavior &b,
-             diagnostic_consumer &d, lexer_options o)
+Lexer::Lexer(const SourceFile &f, const ImplementationDefinedBehavior &b,
+             DiagnosticConsumer &d, LexerOptions o)
     : file(f), behavior(b), diagnostics(d), options(o)
 {
     true_keyword = keyword_of_spelling("true");
@@ -39,11 +39,11 @@ lexer::lexer(const source_file &f, const implementation_defined_behavior &b,
     null_keyword = keyword_of_spelling("__null");
 }
 
-preprocessing_token lexer::next()
+PreprocessingToken Lexer::next()
 {
     return lex(false);
 }
-preprocessing_token lexer::next_allowing_header_name()
+PreprocessingToken Lexer::next_allowing_header_name()
 {
     return lex(true);
 }
@@ -52,8 +52,8 @@ namespace
 {
 
 /* [lex.ccon]/1, [lex.string]: encoding-prefix: one of 'u8' 'u' 'U' 'L' */
-struct literal_start {
-    encoding_prefix prefix;
+struct LiteralStart {
+    EncodingPrefix prefix;
     bool raw;
     unsigned char quote; /* ' or " */
     uint32_t quote_at;   /* position of the quote */
@@ -69,14 +69,13 @@ struct literal_start {
  * a raw string literal."  The prefixes are C++11's (N2442), except L; u8
  * character literals are C++17's (N4267).
  */
-static bool find_literal_start(const lexer &l, uint32_t at,
-                               literal_start *start)
+static bool find_literal_start(const Lexer &l, uint32_t at, LiteralStart *start)
 {
     std::array<char, 4> letters;
     std::array<uint32_t, 4> positions;
     uint32_t p = at;
     for (int i = 0; i < 4; i++) {
-        lexer::translation_character t = l.peek(p);
+        Lexer::TranslationCharacter t = l.peek(p);
         letters[static_cast<size_t>(i)] = 0;
         positions[static_cast<size_t>(i)] = p;
         if (t.extent) {
@@ -88,17 +87,17 @@ static bool find_literal_start(const lexer &l, uint32_t at,
         p += t.extent;
     }
     bool unicode_and_raw =
-        l.behavior.has(language_feature::unicode_and_raw_string_literals);
+        l.behavior.has(LanguageFeature::unicode_and_raw_string_literals);
     int i = 0;
-    encoding_prefix prefix = encoding_prefix::none;
+    EncodingPrefix prefix = EncodingPrefix::none;
     if (letters[0] == 'u' && letters[1] == '8' && unicode_and_raw)
-        prefix = encoding_prefix::u8, i = 2;
+        prefix = EncodingPrefix::U8, i = 2;
     else if (letters[0] == 'u' && unicode_and_raw)
-        prefix = encoding_prefix::u, i = 1;
+        prefix = EncodingPrefix::u, i = 1;
     else if (letters[0] == 'U' && unicode_and_raw)
-        prefix = encoding_prefix::U, i = 1;
+        prefix = EncodingPrefix::U, i = 1;
     else if (letters[0] == 'L')
-        prefix = encoding_prefix::L, i = 1;
+        prefix = EncodingPrefix::L, i = 1;
     bool raw = false;
     if (letters[static_cast<size_t>(i)] == 'R' &&
         letters[static_cast<size_t>(i + 1)] == '"' && unicode_and_raw)
@@ -109,8 +108,8 @@ static bool find_literal_start(const lexer &l, uint32_t at,
     if (i == 0)
         return false;
     if (letters[static_cast<size_t>(i)] == '\'' &&
-        prefix == encoding_prefix::u8 &&
-        !l.behavior.has(language_feature::utf8_character_literals))
+        prefix == EncodingPrefix::U8 &&
+        !l.behavior.has(LanguageFeature::utf8_character_literals))
         return false;
     *start = {.prefix = prefix,
               .raw = raw,
@@ -121,14 +120,14 @@ static bool find_literal_start(const lexer &l, uint32_t at,
 }
 
 /* a character-literal (') or a string-literal (") by its quote */
-static preprocessing_token_kind quoted_literal_kind(unsigned char quote)
+static PreprocessingTokenKind quoted_literal_kind(unsigned char quote)
 {
     if (quote == '"')
-        return preprocessing_token_kind::string_literal;
-    return preprocessing_token_kind::character_literal;
+        return PreprocessingTokenKind::string_literal;
+    return PreprocessingTokenKind::CharacterLiteral;
 }
 
-bool lexer::skip_rest_of_plain_line()
+bool Lexer::skip_rest_of_plain_line()
 {
     if (options.retain_white_space || options.retain_comments)
         return false;
@@ -156,7 +155,7 @@ bool lexer::skip_rest_of_plain_line()
  * could constitute a preprocessing token", tries the categories in the order
  * in which a first character decides between them.
  */
-void lexer::restart(uint32_t at)
+void Lexer::restart(uint32_t at)
 {
     position = at;
     at_start_of_line = true;
@@ -165,9 +164,9 @@ void lexer::restart(uint32_t at)
     previous_identifier = false;
 }
 
-preprocessing_token lexer::lex(bool header_name_permitted)
+PreprocessingToken Lexer::lex(bool header_name_permitted)
 {
-    preprocessing_token token;
+    PreprocessingToken token;
     const unsigned char *p = file.physical_characters;
     /* [lex.phases]/1.1 maps the physical characters in an
        implementation-defined manner: [impl.clang] a UTF-8 byte order mark
@@ -178,14 +177,14 @@ preprocessing_token lexer::lex(bool header_name_permitted)
 
     for (;;) {
         uint32_t start = position;
-        translation_character t = peek(start);
-        token = preprocessing_token();
+        TranslationCharacter t = peek(start);
+        token = PreprocessingToken();
         token.location = start;
         token.at_start_of_line = at_start_of_line;
         token.after_white_space = after_white_space;
 
         if (!t.extent || start >= file.size) {
-            token.kind = preprocessing_token_kind::end_of_file;
+            token.kind = PreprocessingTokenKind::EndOfFile;
             token.location = file.size;
             return token;
         }
@@ -198,7 +197,7 @@ preprocessing_token lexer::lex(bool header_name_permitted)
             uint32_t end = start;
             bool new_line = false, space = after_white_space;
             for (;;) {
-                translation_character w = peek(end);
+                TranslationCharacter w = peek(end);
                 if (!w.extent || !is_white_space_character(w.character))
                     break;
                 if (w.character == '\n' || w.character == '\r')
@@ -209,7 +208,7 @@ preprocessing_token lexer::lex(bool header_name_permitted)
             }
             position = end;
             if (options.retain_white_space) {
-                token.kind = preprocessing_token_kind::white_space;
+                token.kind = PreprocessingTokenKind::WhiteSpace;
                 token.extent = end - start;
                 at_start_of_line = new_line;
                 after_white_space = false;
@@ -230,14 +229,14 @@ preprocessing_token lexer::lex(bool header_name_permitted)
                 /* a splice or trigraph inside: the spelling is the comment
                    after phases 1 and 2 */
                 for (uint32_t q = start; q < position;) {
-                    translation_character c = peek(q);
+                    TranslationCharacter c = peek(q);
                     if (!c.extent)
                         break;
                     token.spelling_differs |= c.extent != 1;
                     q += c.extent;
                 }
                 if (options.retain_comments) {
-                    token.kind = preprocessing_token_kind::comment;
+                    token.kind = PreprocessingTokenKind::Comment;
                     token.extent = position - start;
                     at_start_of_line = false;
                     return token;
@@ -252,14 +251,14 @@ preprocessing_token lexer::lex(bool header_name_permitted)
             /* [ext:clang_unicode_white_space] */
             if (n && is_unicode_white_space(code_point) &&
                 !options.preprocessed_input &&
-                behavior.has(extension::clang_unicode_white_space)) {
-                diagnostics.issue(diagnostic_id::ext_unicode_whitespace, start);
+                behavior.has(Extension::clang_unicode_white_space)) {
+                diagnostics.issue(DiagnosticId::ext_unicode_whitespace, start);
                 position = start + t.extent - 1 + n;
                 after_white_space = true;
                 if (options.retain_white_space) {
                     /* a token of its own, as the character is no white space
                        of [lex.charset]/1 */
-                    token.kind = preprocessing_token_kind::white_space;
+                    token.kind = PreprocessingTokenKind::WhiteSpace;
                     token.extent = position - start;
                     at_start_of_line = false;
                     after_white_space = false;
@@ -272,10 +271,10 @@ preprocessing_token lexer::lex(bool header_name_permitted)
     }
 
     uint32_t start = position, end = 0;
-    translation_character t = peek(start);
+    TranslationCharacter t = peek(start);
     unsigned char c = t.character;
     bool differs = t.extent != 1;
-    literal_start literal;
+    LiteralStart literal;
     uint32_t code_point = c;
     uint32_t ucn = 0;
 
@@ -292,7 +291,7 @@ preprocessing_token lexer::lex(bool header_name_permitted)
         bool ok;
         end = scan_header_name(start, &ok);
         if (ok)
-            token.kind = preprocessing_token_kind::header_name;
+            token.kind = PreprocessingTokenKind::HeaderName;
         else
             end = 0;
     }
@@ -302,7 +301,7 @@ preprocessing_token lexer::lex(bool header_name_permitted)
         /* [lex.pptoken]/3.1, and the prefixed character and string literals */
         token.prefix = literal.prefix;
         for (uint32_t q = start; q < literal.quote_at;) {
-            translation_character r = read(q);
+            TranslationCharacter r = read(q);
             differs |= r.extent != 1;
             q += r.extent;
         }
@@ -311,9 +310,9 @@ preprocessing_token lexer::lex(bool header_name_permitted)
             bool ok;
             end = scan_raw_string(literal.quote_at, token, &ok);
             if (ok)
-                token.kind = preprocessing_token_kind::string_literal;
+                token.kind = PreprocessingTokenKind::string_literal;
             else {
-                token.kind = preprocessing_token_kind::other_character;
+                token.kind = PreprocessingTokenKind::OtherCharacter;
                 token.raw = false;
             }
         } else {
@@ -325,25 +324,25 @@ preprocessing_token lexer::lex(bool header_name_permitted)
         end = scan_character_or_string_literal(start, token);
     } else if (is_identifier_start(code_point) &&
                (c != '\\' || (ucn && code_point >= 0xA0))) {
-        token.kind = preprocessing_token_kind::identifier;
+        token.kind = PreprocessingTokenKind::Identifier;
         end = scan_identifier(start, &differs);
         token.spelling_differs = differs;
     } else if (is_digit(c) ||
                (c == '.' && is_digit(peek(start + t.extent).character))) {
-        token.kind = preprocessing_token_kind::pp_number;
+        token.kind = PreprocessingTokenKind::PpNumber;
         end = scan_pp_number(start, &differs);
         token.spelling_differs = differs;
     } else if (preprocessing_op_or_punc op;
                (end = scan_preprocessing_op_or_punc(start, &op,
                                                     &token.spelling_differs))) {
-        token.kind = preprocessing_token_kind::preprocessing_op_or_punc;
+        token.kind = PreprocessingTokenKind::PreprocessingOpOrPunc;
         if (c == '?')
             diagnose_ignored_trigraph(start);
         token.op_or_punc = op;
     } else {
         /* "each non-white-space character that cannot be one of the above":
            an extended character is one character, the bytes of its UTF-8 */
-        token.kind = preprocessing_token_kind::other_character;
+        token.kind = PreprocessingTokenKind::OtherCharacter;
         uint32_t n = 0;
         if (c >= 0x80)
             n = decode_utf8(p + start + t.extent - 1, file.size - start,
@@ -363,11 +362,10 @@ preprocessing_token lexer::lex(bool header_name_permitted)
             scan_universal_character_name(start, &code_point, true);
             if (code_point >= 0x20 && code_point < 0x7F) {
                 char basic = static_cast<char>(code_point);
-                diagnostics
-                    .issue(diagnostic_id::err_ucn_escape_basic_scs, start)
+                diagnostics.issue(DiagnosticId::err_ucn_escape_basic_scs, start)
                     .text(&basic, 1);
             } else if (code_point < 0xA0)
-                diagnostics.issue(diagnostic_id::err_ucn_control_character,
+                diagnostics.issue(DiagnosticId::err_ucn_control_character,
                                   start);
         }
         /* clang does not diagnose it in phase 4's output */
@@ -381,37 +379,36 @@ preprocessing_token lexer::lex(bool header_name_permitted)
             if (is_identifier_continue(code_point))
                 diagnostics
                         .issue(
-                            diagnostic_id::err_character_not_allowed_identifier,
+                            DiagnosticId::err_character_not_allowed_identifier,
                             start)
                         .text(hex.data(), length)
                     << 1;
             else if (previous_identifier && previous_end == start)
                 diagnostics
                         .issue(
-                            diagnostic_id::err_character_not_allowed_identifier,
+                            DiagnosticId::err_character_not_allowed_identifier,
                             start)
                         .text(hex.data(), length)
                     << 0;
             else
                 diagnostics
-                    .issue(diagnostic_id::err_character_not_allowed, start)
+                    .issue(DiagnosticId::err_character_not_allowed, start)
                     .text(hex.data(), length);
         }
     }
 
     /* [lex.ext]: a user-defined-character-literal or -string-literal is the
        literal followed by a ud-suffix */
-    if (token.kind == preprocessing_token_kind::character_literal ||
-        token.kind == preprocessing_token_kind::string_literal) {
+    if (token.kind == PreprocessingTokenKind::CharacterLiteral ||
+        token.kind == PreprocessingTokenKind::string_literal) {
         uint32_t suffix_end = scan_ud_suffix(end, token);
         if (suffix_end != end) {
             token.ud_suffix_offset = end - start;
-            if (token.kind == preprocessing_token_kind::character_literal)
+            if (token.kind == PreprocessingTokenKind::CharacterLiteral)
                 token.kind =
-                    preprocessing_token_kind::user_defined_character_literal;
+                    PreprocessingTokenKind::UserDefinedCharacterLiteral;
             else
-                token.kind =
-                    preprocessing_token_kind::user_defined_string_literal;
+                token.kind = PreprocessingTokenKind::UserDefinedStringLiteral;
             end = suffix_end;
         }
     }
@@ -420,41 +417,41 @@ preprocessing_token lexer::lex(bool header_name_permitted)
     token.extent = end - start;
     position = end;
     previous_end = end;
-    previous_identifier = token.kind == preprocessing_token_kind::identifier;
+    previous_identifier = token.kind == PreprocessingTokenKind::Identifier;
     at_start_of_line = false;
     after_white_space = false;
     return token;
 }
 
-const char *clang_token_name(const lexer &l, const preprocessing_token &token)
+const char *clang_token_name(const Lexer &l, const PreprocessingToken &token)
 {
     static constexpr auto character_literals =
-        enum_table<encoding_prefix, const char *>(
+        enum_table<EncodingPrefix, const char *>(
             {"char_constant", "utf8_char_constant", "utf16_char_constant",
              "utf32_char_constant", "wide_char_constant"});
     static constexpr auto string_literals =
-        enum_table<encoding_prefix, const char *>(
+        enum_table<EncodingPrefix, const char *>(
             {"string_literal", "utf8_string_literal", "utf16_string_literal",
              "utf32_string_literal", "wide_string_literal"});
     (void)l;
     switch (token.kind) {
-    case preprocessing_token_kind::header_name:
+    case PreprocessingTokenKind::HeaderName:
         return "header_name";
-    case preprocessing_token_kind::identifier:
+    case PreprocessingTokenKind::Identifier:
         return "raw_identifier";
-    case preprocessing_token_kind::pp_number:
+    case PreprocessingTokenKind::PpNumber:
         return "numeric_constant";
-    case preprocessing_token_kind::character_literal:
-    case preprocessing_token_kind::user_defined_character_literal:
+    case PreprocessingTokenKind::CharacterLiteral:
+    case PreprocessingTokenKind::UserDefinedCharacterLiteral:
         return character_literals[token.prefix];
-    case preprocessing_token_kind::string_literal:
-    case preprocessing_token_kind::user_defined_string_literal:
+    case PreprocessingTokenKind::string_literal:
+    case PreprocessingTokenKind::UserDefinedStringLiteral:
         return string_literals[token.prefix];
-    case preprocessing_token_kind::preprocessing_op_or_punc:
+    case PreprocessingTokenKind::PreprocessingOpOrPunc:
         return preprocessing_op_or_punc_clang_name(token.op_or_punc);
-    case preprocessing_token_kind::comment:
+    case PreprocessingTokenKind::Comment:
         return "comment";
-    case preprocessing_token_kind::end_of_file:
+    case PreprocessingTokenKind::EndOfFile:
         return "eof";
     default:
         return "unknown";

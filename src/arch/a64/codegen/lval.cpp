@@ -21,15 +21,15 @@ static int bf_bytes(int bits)
  * consistent through LSE, as clang does for armv8.1-a: ldar, stlr, and
  * casal loops for read-modify-write (expr.c atomic_rmw).
  */
-VPRIV bool is_atomic_lv(codegen_context *e, const codegen_lvalue *l,
-                        cc::ast_qualified_type t)
+VPRIV bool is_atomic_lv(CodegenContext *e, const CodegenLvalue *l,
+                        cc::AstQualifiedType t)
 {
-    return (T(e->compile_context, t)->flags & cc::AST_TYPE_FLAG_ATOMIC) &&
-           l->kind != CODEGEN_LVALUE_GLOBAL_REGISTER && !l->is_bitfield;
+    return (T(e->compile_context, t)->flags & cc::AstTypeFlagAtomic) &&
+           l->kind != CodegenLvalueGlobalRegister && !l->is_bitfield;
 }
 
 /* log2 of an atomic access's size; fatal for what has no single instruction */
-VPRIV int atomic_sz(codegen_context *e, cc::ast_qualified_type t)
+VPRIV int atomic_sz(CodegenContext *e, cc::AstQualifiedType t)
 {
     cc::Context *c = e->compile_context;
     uint64_t n = codegen_type_size(c, t);
@@ -41,13 +41,13 @@ VPRIV int atomic_sz(codegen_context *e, cc::ast_qualified_type t)
 }
 
 /* the exact address of l in a register; *own: the caller frees it */
-VPRIV int atomic_addr(codegen_context *e, codegen_lvalue *l, bool *own)
+VPRIV int atomic_addr(CodegenContext *e, CodegenLvalue *l, bool *own)
 {
-    codegen_value a;
+    CodegenValue a;
 
-    if (l->kind == CODEGEN_LVALUE_REGISTER) {
+    if (l->kind == CodegenLvalueRegister) {
         if (l->offset)
-            a64_record_emit_immediate(e, A64_OP_ADDI, 1, l->register_number,
+            a64_record_emit_immediate(e, A64OpAddi, 1, l->register_number,
                                       l->register_number, l->offset);
         l->offset = 0;
         *own = false;
@@ -58,8 +58,8 @@ VPRIV int atomic_addr(codegen_context *e, codegen_lvalue *l, bool *own)
     return toreg(e, &a);
 }
 
-static codegen_value ldar_load(codegen_context *e, codegen_lvalue *l,
-                               cc::ast_qualified_type t)
+static CodegenValue ldar_load(CodegenContext *e, CodegenLvalue *l,
+                              cc::AstQualifiedType t)
 {
     cc::Context *c = e->compile_context;
     int sz = atomic_sz(e, t), r, ra;
@@ -77,8 +77,8 @@ static codegen_value ldar_load(codegen_context *e, codegen_lvalue *l,
     if (codegen_type_is_aggregate(c, t)) {
         /* Aggregate values are addresses. Materialize one atomic snapshot,
 		 * rather than returning the address of mutable atomic storage. */
-        codegen_lvalue tmp = {
-            .kind = CODEGEN_LVALUE_FRAME,
+        CodegenLvalue tmp = {
+            .kind = CodegenLvalueFrame,
             .align = 1u << sz,
             .offset = a64_frame_slot_allocate(e, 1u << sz, 1u << sz)};
         a64_lvalue_store(e, r, &tmp, 0, static_cast<int>(1u << sz));
@@ -90,8 +90,8 @@ static codegen_value ldar_load(codegen_context *e, codegen_lvalue *l,
     return codegen_value_register(r);
 }
 
-static void stlr_store(codegen_context *e, codegen_lvalue *l,
-                       cc::ast_qualified_type t, codegen_value *v)
+static void stlr_store(CodegenContext *e, CodegenLvalue *l,
+                       cc::AstQualifiedType t, CodegenValue *v)
 {
     cc::Context *c = e->compile_context;
     int sz = atomic_sz(e, t), r, ra;
@@ -99,21 +99,21 @@ static void stlr_store(codegen_context *e, codegen_lvalue *l,
     bool aggregate = codegen_type_is_aggregate(c, t);
 
     if (aggregate) {
-        cc::ast_qualified_type plain = AST_QUALIFIED_TYPE(T(c, t)->n, 0);
+        cc::AstQualifiedType plain = AST_QUALIFIED_TYPE(T(c, t)->n, 0);
         uint64_t bytes = codegen_type_size(c, plain);
-        codegen_lvalue src = {.kind = CODEGEN_LVALUE_REGISTER,
-                              .register_number =
-                                  static_cast<uint8_t>(toreg(e, v)),
-                              .align = codegen_type_alignment(c, plain)};
+        CodegenLvalue src = {.kind = CodegenLvalueRegister,
+                             .register_number =
+                                 static_cast<uint8_t>(toreg(e, v)),
+                             .align = codegen_type_alignment(c, plain)};
         if (bytes != (1u << sz)) {
             /* Atomic layout may round a three-byte record up to four bytes.
 			 * Do not read the rounded padding past the source object. */
-            codegen_lvalue tmp = {
-                .kind = CODEGEN_LVALUE_FRAME,
+            CodegenLvalue tmp = {
+                .kind = CodegenLvalueFrame,
                 .align = 1u << sz,
                 .offset = a64_frame_slot_allocate(e, 1u << sz, 1u << sz)};
-            a64_lvalue_store(e, ZR, &tmp, 0, static_cast<int>(1u << sz));
-            codegen_value addr = laddr(e, &tmp);
+            a64_lvalue_store(e, Zr, &tmp, 0, static_cast<int>(1u << sz));
+            CodegenValue addr = laddr(e, &tmp);
             copy_mem(e, toreg(e, &addr), src.register_number, bytes);
             val_free(e, &addr);
             src = tmp;
@@ -121,8 +121,8 @@ static void stlr_store(codegen_context *e, codegen_lvalue *l,
         r = treg(e);
         a64_lvalue_load(e, r, &src, static_cast<int>(1u << sz), 0);
     } else {
-        if (v->kind == CODEGEN_VALUE_CONSTANT && v->integer == 0) {
-            r = ZR;
+        if (v->kind == CodegenValueConstant && v->integer == 0) {
+            r = Zr;
         } else {
             r = toreg(e, v);
         }
@@ -153,10 +153,10 @@ static int bf_piece(int pos, int width)
     }
 }
 
-static int bf_read_word(codegen_context *e, const codegen_lvalue *l, int start,
+static int bf_read_word(CodegenContext *e, const CodegenLvalue *l, int start,
                         int width)
 {
-    codegen_lvalue u = *l;
+    CodegenLvalue u = *l;
     int pos = (l->bit_offset + start) % 8, done = 0;
     int out = treg(e), part = treg(e);
     u.offset += (l->bit_offset + start) / 8;
@@ -167,8 +167,8 @@ static int bf_read_word(codegen_context *e, const codegen_lvalue *l, int start,
             bits = width;
         a64_lvalue_load(e, part, &u, size, 0);
         if (pos)
-            a64_record_emit_bitfield(e, A64_OP_UBFM, 1, part, part, pos, 63);
-        a64_record_emit_bitfield(e, A64_OP_BFM, 1, out, part, (64 - done) & 63,
+            a64_record_emit_bitfield(e, A64OpUbfm, 1, part, part, pos, 63);
+        a64_record_emit_bitfield(e, A64OpBfm, 1, out, part, (64 - done) & 63,
                                  bits - 1);
         done += bits, width -= bits, pos = 0, u.offset += size;
     }
@@ -176,10 +176,10 @@ static int bf_read_word(codegen_context *e, const codegen_lvalue *l, int start,
     return out;
 }
 
-static void bf_write_word(codegen_context *e, const codegen_lvalue *l,
-                          int start, int width, int value)
+static void bf_write_word(CodegenContext *e, const CodegenLvalue *l, int start,
+                          int width, int value)
 {
-    codegen_lvalue u = *l;
+    CodegenLvalue u = *l;
     int pos = (l->bit_offset + start) % 8, done = 0;
     int old = treg(e), part = treg(e);
     u.offset += (l->bit_offset + start) / 8;
@@ -188,15 +188,15 @@ static void bf_write_word(codegen_context *e, const codegen_lvalue *l,
         if (bits > width)
             bits = width;
         if (done)
-            shift_imm(e, A64_OP_LSRV, 1, part, value, done);
+            shift_imm(e, A64OpLsrv, 1, part, value, done);
         else
             a64_record_emit_move(e, 1, part, value);
         if (bits == size * 8) {
             a64_lvalue_store(e, part, &u, 0, size);
         } else {
             a64_lvalue_load(e, old, &u, size, 0);
-            a64_record_emit_bitfield(e, A64_OP_BFM, 1, old, part,
-                                     (64 - pos) & 63, bits - 1);
+            a64_record_emit_bitfield(e, A64OpBfm, 1, old, part, (64 - pos) & 63,
+                                     bits - 1);
             a64_lvalue_store(e, old, &u, 0, size);
         }
         done += bits, width -= bits, pos = 0, u.offset += size;
@@ -205,36 +205,36 @@ static void bf_write_word(codegen_context *e, const codegen_lvalue *l,
     tfree(e, old);
 }
 
-static void bf_extend_wide(codegen_context *e, const codegen_lvalue *l,
-                           codegen_value *v)
+static void bf_extend_wide(CodegenContext *e, const CodegenLvalue *l,
+                           CodegenValue *v)
 {
     if (l->width > 64) {
         int selected;
         if (l->is_signed) {
-            selected = A64_OP_SBFM;
+            selected = A64OpSbfm;
         } else {
-            selected = A64_OP_UBFM;
+            selected = A64OpUbfm;
         }
         a64_record_emit_bitfield(e, selected, 1, v->register_high,
                                  v->register_high, 0, l->width - 65);
     } else {
         int selected_2;
         if (l->is_signed) {
-            selected_2 = A64_OP_SBFM;
+            selected_2 = A64OpSbfm;
         } else {
-            selected_2 = A64_OP_UBFM;
+            selected_2 = A64OpUbfm;
         }
         a64_record_emit_bitfield(e, selected_2, 1, v->register_number,
                                  v->register_number, 0, l->width - 1);
         if (l->is_signed)
-            a64_record_emit_bitfield(e, A64_OP_SBFM, 1, v->register_high,
+            a64_record_emit_bitfield(e, A64OpSbfm, 1, v->register_high,
                                      v->register_number, 63, 63);
         else
             a64_record_emit_move_immediate(e, 1, v->register_high, 0);
     }
 }
 
-static codegen_value bf_load_wide(codegen_context *e, const codegen_lvalue *l)
+static CodegenValue bf_load_wide(CodegenContext *e, const CodegenLvalue *l)
 {
     int low;
     if (l->width < 64) {
@@ -242,9 +242,9 @@ static codegen_value bf_load_wide(codegen_context *e, const codegen_lvalue *l)
     } else {
         low = 64;
     }
-    codegen_value v = {.kind = CODEGEN_VALUE_REGISTER_PAIR,
-                       .register_number =
-                           static_cast<uint8_t>(bf_read_word(e, l, 0, low))};
+    CodegenValue v = {.kind = CodegenValueRegisterPair,
+                      .register_number =
+                          static_cast<uint8_t>(bf_read_word(e, l, 0, low))};
     v.register_high = static_cast<uint8_t>(
         l->width > 64 ? bf_read_word(e, l, 64, l->width - 64) : treg(e));
     bf_extend_wide(e, l, &v);
@@ -253,12 +253,12 @@ static codegen_value bf_load_wide(codegen_context *e, const codegen_lvalue *l)
 
 /* Materialize a wide scalar field without reading outside its covered bytes.
  * Extend from the field precision, rather than the declared storage width. */
-static codegen_value bf_load_big(codegen_context *e, const codegen_lvalue *l,
-                                 cc::ast_qualified_type t)
+static CodegenValue bf_load_big(CodegenContext *e, const CodegenLvalue *l,
+                                cc::AstQualifiedType t)
 {
     uint64_t size = codegen_type_size(e->compile_context, t);
-    codegen_lvalue dst = {
-        .kind = CODEGEN_LVALUE_FRAME,
+    CodegenLvalue dst = {
+        .kind = CodegenLvalueFrame,
         .align = 8,
         .offset = a64_frame_slot_allocate(
             e, size, codegen_type_alignment(e->compile_context, t))};
@@ -272,9 +272,9 @@ static codegen_value bf_load_big(codegen_context *e, const codegen_lvalue *l,
             int r = bf_read_word(e, l, static_cast<int>(off * 8), bits);
             if (off * 8 + static_cast<uint64_t>(bits) == l->width) {
                 if (l->is_signed) {
-                    a64_record_emit_bitfield(e, A64_OP_SBFM, 1, r, r, 0,
+                    a64_record_emit_bitfield(e, A64OpSbfm, 1, r, r, 0,
                                              bits - 1);
-                    shift_imm(e, A64_OP_ASRV, 1, fill, r, 63);
+                    shift_imm(e, A64OpAsrv, 1, fill, r, 63);
                 }
             }
             a64_lvalue_store(e, r, &dst, static_cast<int64_t>(off), 8);
@@ -286,16 +286,16 @@ static codegen_value bf_load_big(codegen_context *e, const codegen_lvalue *l,
     return laddr(e, &dst);
 }
 
-static codegen_value load1(codegen_context *e, codegen_lvalue *l,
-                           cc::ast_qualified_type t);
+static CodegenValue load1(CodegenContext *e, CodegenLvalue *l,
+                          cc::AstQualifiedType t);
 
 /* a volatile access stays untagged: opt.c then leaves its slot alone */
-VPRIV codegen_value load(codegen_context *e, codegen_lvalue *l,
-                         cc::ast_qualified_type t)
+VPRIV CodegenValue load(CodegenContext *e, CodegenLvalue *l,
+                        cc::AstQualifiedType t)
 {
-    codegen_value v;
+    CodegenValue v;
     int vol =
-        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AST_QUALIFIER_VOLATILE) != 0;
+        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
 
     e->volatile_untag_depth += vol;
     v = load1(e, l, t);
@@ -303,8 +303,8 @@ VPRIV codegen_value load(codegen_context *e, codegen_lvalue *l,
     return v;
 }
 
-static codegen_value load1(codegen_context *e, codegen_lvalue *l,
-                           cc::ast_qualified_type t)
+static CodegenValue load1(CodegenContext *e, CodegenLvalue *l,
+                          cc::AstQualifiedType t)
 {
     cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
@@ -318,25 +318,25 @@ static codegen_value load1(codegen_context *e, codegen_lvalue *l,
         return laddr(e, l);
     if (codegen_type_is_float(c, t) && !codegen_type_is_long_double(c, t))
         fpk(e, t); /* bits, zero-extended (below: not signed) */
-    if (l->kind == CODEGEN_LVALUE_GLOBAL_REGISTER ||
-        l->kind == CODEGEN_LVALUE_LOCAL_REGISTER) {
+    if (l->kind == CodegenLvalueGlobalRegister ||
+        l->kind == CodegenLvalueLocalRegister) {
         r = treg(e);
         a64_record_emit_move(e, 1, r, l->register_number);
         return codegen_value_register(r);
     }
     if (l->dynamic_bit_slot) {
-        codegen_lvalue bs = {.kind = CODEGEN_LVALUE_FRAME,
-                             .align = 8,
-                             .offset = l->dynamic_bit_slot};
+        CodegenLvalue bs = {.kind = CodegenLvalueFrame,
+                            .align = 8,
+                            .offset = l->dynamic_bit_slot};
         r = treg(e);
         a64_lvalue_load(e, r, l, 1, 0);
-        codegen_value v = arith(
-            e, lex::LEX_TOKEN_GREATER_GREATER,
-            codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG),
+        CodegenValue v = arith(
+            e, lex::LexTokenGreaterGreater,
+            codegen_type_primitive(cc::AstTypeUnsignedLong),
             codegen_value_register(r),
-            load(e, &bs, codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG)));
-        return arith(e, lex::LEX_TOKEN_AMPERSAND,
-                     codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG), v,
+            load(e, &bs, codegen_type_primitive(cc::AstTypeUnsignedLong)));
+        return arith(e, lex::LexTokenAmpersand,
+                     codegen_type_primitive(cc::AstTypeUnsignedLong), v,
                      codegen_value_constant(1));
     }
 
@@ -347,7 +347,7 @@ static codegen_value load1(codegen_context *e, codegen_lvalue *l,
 
         if (bits > 64) {
             /* straddles 8 bytes (packed): the low 64 - bitoff bits, then the rest from byte 8 on */
-            codegen_lvalue l2 = *l;
+            CodegenLvalue l2 = *l;
             int h = treg(e);
 
             if (bits - 64 > 64)
@@ -356,17 +356,16 @@ static codegen_value load1(codegen_context *e, codegen_lvalue *l,
             a64_lvalue_load(e, r, l, 8, 0);
             l2.offset += 8;
             a64_lvalue_load(e, h, &l2, bf_bytes(bits - 64), 0);
-            a64_record_emit_bitfield(e, A64_OP_UBFM, 1, r, r, l->bit_offset,
-                                     63);
+            a64_record_emit_bitfield(e, A64OpUbfm, 1, r, r, l->bit_offset, 63);
             a64_record_emit_bitfield(
-                e, A64_OP_BFM, 1, r, h, l->bit_offset,
+                e, A64OpBfm, 1, r, h, l->bit_offset,
                 bits - 64 - 1); /* bfi r, h, #(64 - bitoff), #(bits - 64) */
             tfree(e, h);
             int selected;
             if (l->is_signed) {
-                selected = A64_OP_SBFM;
+                selected = A64OpSbfm;
             } else {
-                selected = A64_OP_UBFM;
+                selected = A64OpUbfm;
             }
             a64_record_emit_bitfield(e, selected, 1, r, r, 0, l->width - 1);
             return codegen_value_register(r);
@@ -375,17 +374,17 @@ static codegen_value load1(codegen_context *e, codegen_lvalue *l,
         a64_lvalue_load(e, r, l, nb, 0);
         int selected_2;
         if (l->is_signed) {
-            selected_2 = A64_OP_SBFM;
+            selected_2 = A64OpSbfm;
         } else {
-            selected_2 = A64_OP_UBFM;
+            selected_2 = A64OpUbfm;
         }
         a64_record_emit_bitfield(e, selected_2, 1, r, r, l->bit_offset,
                                  l->bit_offset + l->width - 1);
         return codegen_value_register(r);
     }
     if (size == 16) {
-        codegen_value v = {.kind = CODEGEN_VALUE_REGISTER_PAIR};
-        codegen_lvalue h = *l;
+        CodegenValue v = {.kind = CodegenValueRegisterPair};
+        CodegenLvalue h = *l;
 
         v.register_number = static_cast<uint8_t>(treg(e));
         v.register_high = static_cast<uint8_t>(treg(e));
@@ -407,22 +406,22 @@ static codegen_value load1(codegen_context *e, codegen_lvalue *l,
 }
 
 /* store v (of type t) to l; v is consumed unless keep; returns v (in a register if kept) */
-static void store1(codegen_context *e, codegen_lvalue *l,
-                   cc::ast_qualified_type t, codegen_value *v);
+static void store1(CodegenContext *e, CodegenLvalue *l, cc::AstQualifiedType t,
+                   CodegenValue *v);
 
-VPRIV void store(codegen_context *e, codegen_lvalue *l,
-                 cc::ast_qualified_type t, codegen_value *v)
+VPRIV void store(CodegenContext *e, CodegenLvalue *l, cc::AstQualifiedType t,
+                 CodegenValue *v)
 {
     int vol =
-        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AST_QUALIFIER_VOLATILE) != 0;
+        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
 
     e->volatile_untag_depth += vol;
     store1(e, l, t, v);
     e->volatile_untag_depth -= vol;
 }
 
-static void store1(codegen_context *e, codegen_lvalue *l,
-                   cc::ast_qualified_type t, codegen_value *v)
+static void store1(CodegenContext *e, CodegenLvalue *l, cc::AstQualifiedType t,
+                   CodegenValue *v)
 {
     cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
@@ -432,10 +431,10 @@ static void store1(codegen_context *e, codegen_lvalue *l,
         return;
     }
     if (l->is_bitfield && codegen_type_is_bitint_big(c, t)) {
-        codegen_lvalue src = {.kind = CODEGEN_LVALUE_REGISTER,
-                              .register_number =
-                                  static_cast<uint8_t>(toreg(e, v)),
-                              .align = 8};
+        CodegenLvalue src = {.kind = CodegenLvalueRegister,
+                             .register_number =
+                                 static_cast<uint8_t>(toreg(e, v)),
+                             .align = 8};
         int r = treg(e);
         for (unsigned bit = 0; bit < l->width; bit += 64) {
             unsigned bits = l->width - bit;
@@ -452,13 +451,13 @@ static void store1(codegen_context *e, codegen_lvalue *l,
         src.offset = 0;
         src.width = l->width;
         src.is_signed = l->is_signed;
-        codegen_value result = bf_load_big(e, &src, t);
+        CodegenValue result = bf_load_big(e, &src, t);
         val_free(e, v);
         *v = result;
         return;
     }
     if (codegen_type_is_aggregate(c, t)) {
-        codegen_value d = laddr(e, l);
+        CodegenValue d = laddr(e, l);
         int rs = toreg(e, v), rd = toreg(e, &d);
 
         if (codegen_type_is_sve(c, t)) {
@@ -480,15 +479,15 @@ static void store1(codegen_context *e, codegen_lvalue *l,
         val_free(e, &d);
         return;
     }
-    if (l->kind == CODEGEN_LVALUE_GLOBAL_REGISTER) {
+    if (l->kind == CodegenLvalueGlobalRegister) {
         int r = toreg(e, v);
 
         a64_record_emit_move(e, 1, l->register_number, r);
         return;
     }
-    if (l->kind == CODEGEN_LVALUE_LOCAL_REGISTER) {
+    if (l->kind == CodegenLvalueLocalRegister) {
         /* the register holds what a load from a slot would give */
-        if (v->kind == CODEGEN_VALUE_CONSTANT) {
+        if (v->kind == CodegenValueConstant) {
             a64_record_emit_move_immediate(
                 e, 1, l->register_number,
                 static_cast<int64_t>(
@@ -505,39 +504,37 @@ static void store1(codegen_context *e, codegen_lvalue *l,
         return;
     }
     if (l->dynamic_bit_slot) {
-        codegen_lvalue bs = {.kind = CODEGEN_LVALUE_FRAME,
-                             .align = 8,
-                             .offset = l->dynamic_bit_slot};
-        codegen_value mask = arith(
-            e, lex::LEX_TOKEN_LESS_LESS,
-            codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG),
+        CodegenLvalue bs = {.kind = CodegenLvalueFrame,
+                            .align = 8,
+                            .offset = l->dynamic_bit_slot};
+        CodegenValue mask = arith(
+            e, lex::LexTokenLessLess,
+            codegen_type_primitive(cc::AstTypeUnsignedLong),
             codegen_value_constant(1),
-            load(e, &bs, codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG)));
+            load(e, &bs, codegen_type_primitive(cc::AstTypeUnsignedLong)));
         int rm = treg(e), rv = toreg(e, v), ro = treg(e), rn = treg(e);
         a64_record_emit_move(e, 1, rm, mask.register_number);
         a64_lvalue_load(e, ro, l, 1, 0);
-        codegen_value old =
-            arith(e, lex::LEX_TOKEN_AMPERSAND,
-                  codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG),
+        CodegenValue old =
+            arith(e, lex::LexTokenAmpersand,
+                  codegen_type_primitive(cc::AstTypeUnsignedLong),
                   codegen_value_register(ro),
-                  arith(e, lex::LEX_TOKEN_CARET,
-                        codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG),
-                        mask, codegen_value_constant(-1)));
+                  arith(e, lex::LexTokenCaret,
+                        codegen_type_primitive(cc::AstTypeUnsignedLong), mask,
+                        codegen_value_constant(-1)));
         a64_record_emit_move(e, 1, rn, rv);
-        codegen_value nv =
-            arith(e, lex::LEX_TOKEN_MINUS,
-                  codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG),
+        CodegenValue nv =
+            arith(e, lex::LexTokenMinus,
+                  codegen_type_primitive(cc::AstTypeUnsignedLong),
                   codegen_value_constant(0), codegen_value_register(rn));
-        nv = arith(e, lex::LEX_TOKEN_AMPERSAND,
-                   codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG), nv,
+        nv = arith(e, lex::LexTokenAmpersand,
+                   codegen_type_primitive(cc::AstTypeUnsignedLong), nv,
                    codegen_value_register(rm));
-        old =
-            arith(e, lex::LEX_TOKEN_PIPE,
-                  codegen_type_primitive(cc::AST_TYPE_UNSIGNED_LONG), old, nv);
-        codegen_lvalue byte = *l;
+        old = arith(e, lex::LexTokenPipe,
+                    codegen_type_primitive(cc::AstTypeUnsignedLong), old, nv);
+        CodegenLvalue byte = *l;
         byte.is_bitfield = 0, byte.dynamic_bit_slot = 0;
-        store(e, &byte, codegen_type_primitive(cc::AST_TYPE_UNSIGNED_CHAR),
-              &old);
+        store(e, &byte, codegen_type_primitive(cc::AstTypeUnsignedChar), &old);
         val_free(e, &old);
         return;
     }
@@ -560,16 +557,16 @@ static void store1(codegen_context *e, codegen_lvalue *l,
         /* straddles 8 bytes: see load() */
         int bits = l->bit_offset + l->width, nb = bf_bytes(bits - 64);
         int r = toreg(e, v), w = treg(e), lo = 64 - l->bit_offset;
-        codegen_lvalue l2 = *l;
+        CodegenLvalue l2 = *l;
 
         a64_lvalue_load(e, w, l, 8, 0);
-        a64_record_emit_bitfield(e, A64_OP_BFM, 1, w, r,
+        a64_record_emit_bitfield(e, A64OpBfm, 1, w, r,
                                  (64 - l->bit_offset) & 63, lo - 1);
         a64_lvalue_store(e, w, l, 0, 8);
         l2.offset += 8;
         a64_lvalue_load(e, w, &l2, nb, 0);
-        shift_imm(e, A64_OP_LSRV, 1, R_X16, r, lo);
-        a64_record_emit_bitfield(e, A64_OP_BFM, 1, w, R_X16, 0, bits - 64 - 1);
+        shift_imm(e, A64OpLsrv, 1, RX16, r, lo);
+        a64_record_emit_bitfield(e, A64OpBfm, 1, w, RX16, 0, bits - 64 - 1);
         a64_lvalue_store(e, w, l, 8, nb);
         tfree(e, w);
         return;
@@ -577,11 +574,11 @@ static void store1(codegen_context *e, codegen_lvalue *l,
     if (l->is_bitfield) {
         int bits = l->bit_offset + l->width, nb = bf_bytes(bits);
         int r = toreg(e, v), w = treg(e);
-        codegen_lvalue l2 = *l;
+        CodegenLvalue l2 = *l;
 
         a64_lvalue_load(e, w, &l2, nb, 0);
         /* bfi w, r, #bitoff, #width = bfm w, r, #(-bitoff mod 64), #(width-1) */
-        a64_record_emit_bitfield(e, A64_OP_BFM, 1, w, r,
+        a64_record_emit_bitfield(e, A64OpBfm, 1, w, r,
                                  (64 - l->bit_offset) & 63, l->width - 1);
         a64_lvalue_store(e, w, l, 0, nb);
         tfree(e, w);
@@ -595,8 +592,8 @@ static void store1(codegen_context *e, codegen_lvalue *l,
     }
     if (size == 0)
         return;
-    if (v->kind == CODEGEN_VALUE_CONSTANT && v->integer == 0) {
-        a64_lvalue_store(e, ZR, l, 0, static_cast<int>(size));
+    if (v->kind == CodegenValueConstant && v->integer == 0) {
+        a64_lvalue_store(e, Zr, l, 0, static_cast<int>(size));
         return;
     }
     {

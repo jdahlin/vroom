@@ -36,51 +36,48 @@
 namespace cplusplus
 {
 
-void preprocessor::clang_define_dynamic_macros()
+void Preprocessor::clang_define_dynamic_macros()
 {
     static constexpr struct {
         const char *name;
-        dynamic_macro dynamic;
+        DynamicMacro dynamic;
     } checks[] = {
-        {.name = "__has_attribute", .dynamic = dynamic_macro::has_attribute},
-        {.name = "__has_c_attribute",
-         .dynamic = dynamic_macro::has_c_attribute},
+        {.name = "__has_attribute", .dynamic = DynamicMacro::HasAttribute},
+        {.name = "__has_c_attribute", .dynamic = DynamicMacro::HasCAttribute},
         {.name = "__has_declspec_attribute",
-         .dynamic = dynamic_macro::has_declspec_attribute},
-        {.name = "__has_builtin", .dynamic = dynamic_macro::has_builtin},
-        {.name = "__has_feature", .dynamic = dynamic_macro::has_feature},
-        {.name = "__has_extension", .dynamic = dynamic_macro::has_extension},
-        {.name = "__has_warning", .dynamic = dynamic_macro::has_warning},
-        {.name = "__is_identifier", .dynamic = dynamic_macro::is_identifier},
-        {.name = "__has_embed", .dynamic = dynamic_macro::has_embed},
-        {.name = "__is_target_arch", .dynamic = dynamic_macro::is_target_arch},
-        {.name = "__is_target_vendor",
-         .dynamic = dynamic_macro::is_target_vendor},
-        {.name = "__is_target_os", .dynamic = dynamic_macro::is_target_os},
+         .dynamic = DynamicMacro::HasDeclspecAttribute},
+        {.name = "__has_builtin", .dynamic = DynamicMacro::HasBuiltin},
+        {.name = "__has_feature", .dynamic = DynamicMacro::HasFeature},
+        {.name = "__has_extension", .dynamic = DynamicMacro::HasExtension},
+        {.name = "__has_warning", .dynamic = DynamicMacro::HasWarning},
+        {.name = "__is_identifier", .dynamic = DynamicMacro::IsIdentifier},
+        {.name = "__has_embed", .dynamic = DynamicMacro::HasEmbed},
+        {.name = "__is_target_arch", .dynamic = DynamicMacro::IsTargetArch},
+        {.name = "__is_target_vendor", .dynamic = DynamicMacro::IsTargetVendor},
+        {.name = "__is_target_os", .dynamic = DynamicMacro::IsTargetOs},
         {.name = "__is_target_environment",
-         .dynamic = dynamic_macro::is_target_environment},
+         .dynamic = DynamicMacro::IsTargetEnvironment},
         {.name = "__is_target_variant_os",
-         .dynamic = dynamic_macro::is_target_variant},
+         .dynamic = DynamicMacro::IsTargetVariant},
         {.name = "__is_target_variant_environment",
-         .dynamic = dynamic_macro::is_target_variant},
-        {.name = "__building_module",
-         .dynamic = dynamic_macro::building_module},
+         .dynamic = DynamicMacro::IsTargetVariant},
+        {.name = "__building_module", .dynamic = DynamicMacro::BuildingModule},
     };
     for (const auto &c : checks)
         define_dynamic(c.name, c.dynamic, true);
-    if (behavior.has(extension::clang_has_include_next))
-        define_dynamic("__has_include_next", dynamic_macro::has_include_next,
+    if (behavior.has(Extension::clang_has_include_next))
+        define_dynamic("__has_include_next", DynamicMacro::HasIncludeNext,
                        true);
-    if (behavior.has(extension::clang_file_name_macro))
-        define_dynamic("__FILE_NAME__", dynamic_macro::file_name, false);
-    if (behavior.has(extension::clang_flt_eval_method))
-        define_dynamic("__FLT_EVAL_METHOD__", dynamic_macro::flt_eval_method,
+    if (behavior.has(Extension::clang_file_name_macro))
+        define_dynamic("__FILE_NAME__", DynamicMacro::FileName, false);
+    if (behavior.has(Extension::clang_flt_eval_method))
+        define_dynamic("__FLT_EVAL_METHOD__", DynamicMacro::FltEvalMethod,
                        false);
-    define_dynamic("__has_constexpr_builtin",
-                   dynamic_macro::has_constexpr_builtin, true);
+    define_dynamic("__has_constexpr_builtin", DynamicMacro::HasConstexprBuiltin,
+                   true);
 }
 
-static bool has_constexpr_builtin(const implementation_defined_behavior &b,
+static bool has_constexpr_builtin(const ImplementationDefinedBehavior &b,
                                   const char *name, size_t length);
 static bool target_is(const char *o, size_t n, const char *word)
 {
@@ -92,40 +89,40 @@ static bool target_is(const char *o, size_t n, const char *word)
     return true;
 }
 
-int preprocessor::clang_dynamic_macro(preprocessing_token &name,
-                                      const macro_definition &m,
-                                      owned_buffer &text)
+int Preprocessor::clang_dynamic_macro(PreprocessingToken &name,
+                                      const MacroDefinition &m,
+                                      OwnedBuffer &text)
 {
-    if (m.dynamic == dynamic_macro::file_name) {
+    if (m.dynamic == DynamicMacro::FileName) {
         source_location at = name.location;
         if (name.expansion)
             at = name.expansion;
-        source_position p = files.position(at);
+        SourcePosition p = files.position(at);
         const char *f = p.file_name;
         if (const char *slash = strrchr(f, '/'))
             f = slash + 1;
         string_literal_of(f, text.get());
         return 1;
     }
-    if (m.dynamic == dynamic_macro::flt_eval_method) {
+    if (m.dynamic == DynamicMacro::FltEvalMethod) {
         common::buffer_append(text.get(), "0", 1);
         return 1;
     }
-    owned_buffer operand, scope;
+    OwnedBuffer operand, scope;
     if (!feature_operand(name, operand, scope))
         return 2;
     const char *o = operand.data();
     size_t n = operand.size();
     /* clang accepts __name__ for name */
     if (n > 4 && o[0] == '_' && o[1] == '_' && o[n - 1] == '_' &&
-        o[n - 2] == '_' && m.dynamic != dynamic_macro::is_identifier)
+        o[n - 2] == '_' && m.dynamic != DynamicMacro::IsIdentifier)
         o += 2, n -= 4;
     int64_t value = 0;
     switch (m.dynamic) {
-    case dynamic_macro::has_attribute:
+    case DynamicMacro::HasAttribute:
         if (scope.size()) {
             /* clang: a scoped name is asked as [[scope::name]] */
-            owned_buffer full;
+            OwnedBuffer full;
             common::buffer_format_append(full.get(), "%.*s::%.*s",
                                          static_cast<int>(scope.size()),
                                          scope.data(), static_cast<int>(n), o);
@@ -134,8 +131,8 @@ int preprocessor::clang_dynamic_macro(preprocessing_token &name,
         } else
             value = has_gnu_attribute(behavior, o, n);
         break;
-    case dynamic_macro::has_c_attribute: {
-        owned_buffer full;
+    case DynamicMacro::HasCAttribute: {
+        OwnedBuffer full;
         if (scope.size())
             common::buffer_format_append(
                 full.get(), "%.*s::", static_cast<int>(scope.size()),
@@ -145,15 +142,15 @@ int preprocessor::clang_dynamic_macro(preprocessing_token &name,
             clang_cpp_attribute_value(behavior, full.data(), full.size(), true);
         break;
     }
-    case dynamic_macro::has_declspec_attribute:
+    case DynamicMacro::HasDeclspecAttribute:
         value = clang_declspec_attribute_value(behavior, o, n);
         break;
-    case dynamic_macro::has_feature:
-    case dynamic_macro::has_extension:
+    case DynamicMacro::HasFeature:
+    case DynamicMacro::HasExtension:
         value = has_feature(behavior, o, n,
-                            m.dynamic == dynamic_macro::has_extension);
+                            m.dynamic == DynamicMacro::HasExtension);
         break;
-    case dynamic_macro::has_builtin: {
+    case DynamicMacro::HasBuiltin: {
         /* clang counts its target checks as builtins */
         static constexpr auto target_checks = std::to_array<const char *>(
             {"__is_target_arch", "__is_target_vendor", "__is_target_os",
@@ -165,33 +162,33 @@ int preprocessor::clang_dynamic_macro(preprocessing_token &name,
                      !memcmp(c, operand.data(), operand.size());
         break;
     }
-    case dynamic_macro::is_identifier:
+    case DynamicMacro::IsIdentifier:
         value = lookup_keyword(behavior, operand.data(), operand.size()) < 0;
         break;
     /* the documented target aarch64-unknown-linux-gnu, names compared
        ignoring case as clang's triple parser does */
-    case dynamic_macro::is_target_arch:
+    case DynamicMacro::IsTargetArch:
         value = target_is(o, n, "aarch64") || target_is(o, n, "arm64");
         break;
-    case dynamic_macro::is_target_vendor:
+    case DynamicMacro::IsTargetVendor:
         value = target_is(o, n, "unknown");
         break;
-    case dynamic_macro::is_target_os:
+    case DynamicMacro::IsTargetOs:
         value = target_is(o, n, "linux");
         break;
-    case dynamic_macro::is_target_environment:
+    case DynamicMacro::IsTargetEnvironment:
         value = target_is(o, n, "gnu");
         break;
-    case dynamic_macro::is_target_variant:
+    case DynamicMacro::IsTargetVariant:
         value = 0; /* a Darwin target's variant: none here */
         break;
-    case dynamic_macro::has_constexpr_builtin:
+    case DynamicMacro::HasConstexprBuiltin:
         value = has_constexpr_builtin(behavior, operand.data(), operand.size());
         break;
-    case dynamic_macro::has_warning:
+    case DynamicMacro::HasWarning:
         /* "-Wgroup": whether the group exists; the operand is a string */
         if (operand.data()[0] != '"') {
-            diagnostics.issue(diagnostic_id::err_expected_string_literal,
+            diagnostics.issue(DiagnosticId::err_expected_string_literal,
                               name.location)
                 << 0 << "'__has_warning'";
             return 2;
@@ -217,51 +214,51 @@ int preprocessor::clang_dynamic_macro(preprocessing_token &name,
 namespace
 {
 
-enum class check_kind : uint8_t {
+enum class CheckKind : uint8_t {
     attribute,
-    builtin,
-    c_attribute,
-    constexpr_builtin,
-    cpp_attribute,
-    declspec_attribute,
-    extension,
-    feature
+    Builtin,
+    CAttribute,
+    ConstexprBuiltin,
+    CppAttribute,
+    DeclspecAttribute,
+    Extension,
+    Feature
 };
 
-struct feature_check {
-    check_kind kind;
+struct FeatureCheck {
+    CheckKind kind;
     const char *operand;
     int64_t value;
     uint64_t variants;
 };
 
-constexpr auto feature_checks = std::to_array<feature_check>({
+constexpr auto feature_checks = std::to_array<FeatureCheck>({
 #define FEATURE_CHECK(kind, operand, value, variants)                          \
-    {check_kind::kind, operand, value, variants},
+    {CheckKind::kind, operand, value, variants},
 #include "../../../parser/ext/clang/feature-checks.inc"
 #undef FEATURE_CHECK
 });
 
 /* the variant bit of predefined-macros.inc's mode */
-uint64_t check_variant(const implementation_defined_behavior &b)
+uint64_t check_variant(const ImplementationDefinedBehavior &b)
 {
-    static constexpr auto editions = std::to_array<standard_edition>(
-        {standard_edition::cplusplus_98, standard_edition::cplusplus_11,
-         standard_edition::cplusplus_14, standard_edition::cplusplus_17,
-         standard_edition::cplusplus_20, standard_edition::cplusplus_23,
-         standard_edition::cplusplus_26});
+    static constexpr auto editions = std::to_array<StandardEdition>(
+        {StandardEdition::Cplusplus98, StandardEdition::Cplusplus11,
+         StandardEdition::Cplusplus14, StandardEdition::Cplusplus17,
+         StandardEdition::Cplusplus20, StandardEdition::Cplusplus23,
+         StandardEdition::Cplusplus26});
     unsigned e = 0;
     for (unsigned i = 0; i < 7; i++)
         if (b.edition == editions[i])
             e = i;
-    bool char8_default = b.edition >= standard_edition::cplusplus_20;
+    bool char8_default = b.edition >= StandardEdition::Cplusplus20;
     return UINT64_C(1)
            << (((e * 2 + b.gnu_extensions) * 2 + b.microsoft_extensions) * 2 +
                (b.char8_t_keyword != char8_default));
 }
 
-int compare_check(check_kind kind, const char *name, size_t n,
-                  const feature_check &c)
+int compare_check(CheckKind kind, const char *name, size_t n,
+                  const FeatureCheck &c)
 {
     if (kind < c.kind)
         return -1;
@@ -275,7 +272,7 @@ int compare_check(check_kind kind, const char *name, size_t n,
     return 0;
 }
 
-int64_t answer(const implementation_defined_behavior &b, check_kind kind,
+int64_t answer(const ImplementationDefinedBehavior &b, CheckKind kind,
                const char *name, size_t n)
 {
     size_t lo = 0, hi = sizeof feature_checks / sizeof feature_checks[0];
@@ -299,7 +296,7 @@ int64_t answer(const implementation_defined_behavior &b, check_kind kind,
 } // namespace
 
 /* clang's answer for musttail does not hold here (claims_musttail) */
-static bool target_without_musttail(const implementation_defined_behavior &b,
+static bool target_without_musttail(const ImplementationDefinedBehavior &b,
                                     const char *musttail, const char *name,
                                     size_t length)
 {
@@ -307,19 +304,19 @@ static bool target_without_musttail(const implementation_defined_behavior &b,
            !memcmp(musttail, name, length);
 }
 
-bool has_feature(const implementation_defined_behavior &b, const char *name,
+bool has_feature(const ImplementationDefinedBehavior &b, const char *name,
                  size_t length, bool extension)
 {
-    check_kind kind = check_kind::feature;
+    CheckKind kind = CheckKind::Feature;
     if (extension)
-        kind = check_kind::extension;
+        kind = CheckKind::Extension;
     return answer(b, kind, name, length) != 0;
 }
 
 /* clang's calling conventions vcc does not have: preserve_none anywhere,
    preserve_most and preserve_all on a target without them
    (claims_preserve_most), so that a header takes its portable branch */
-static bool convention_not_had(const implementation_defined_behavior &b,
+static bool convention_not_had(const ImplementationDefinedBehavior &b,
                                const char *name, size_t length)
 {
     if (length > 7 && !memcmp(name, "clang::", 7))
@@ -333,13 +330,13 @@ static bool convention_not_had(const implementation_defined_behavior &b,
     return length == 12 && !memcmp(name, "preserve_all", 12);
 }
 
-int64_t has_gnu_attribute(const implementation_defined_behavior &b,
+int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
                           const char *name, size_t length)
 {
     if (target_without_musttail(b, "musttail", name, length) ||
         convention_not_had(b, name, length))
         return 0;
-    return answer(b, check_kind::attribute, name, length);
+    return answer(b, CheckKind::attribute, name, length);
 }
 
 /* builtins clang has and this front end does not, which libc++ tests
@@ -360,19 +357,19 @@ static const auto builtins_not_had = std::to_array<const char *const>({
     "__is_trivially_relocatable",
 });
 
-bool has_builtin(const implementation_defined_behavior &b, const char *name,
+bool has_builtin(const ImplementationDefinedBehavior &b, const char *name,
                  size_t length)
 {
     for (const char *n : builtins_not_had)
         if (strlen(n) == length && !memcmp(n, name, length))
             return false;
-    return answer(b, check_kind::builtin, name, length) != 0;
+    return answer(b, CheckKind::Builtin, name, length) != 0;
 }
 
-bool clang_has_builtin(const implementation_defined_behavior &b,
-                       const char *name, size_t length)
+bool clang_has_builtin(const ImplementationDefinedBehavior &b, const char *name,
+                       size_t length)
 {
-    return answer(b, check_kind::builtin, name, length) != 0;
+    return answer(b, CheckKind::Builtin, name, length) != 0;
 }
 
 /* whether the front end implements the builtin: the C front end's table,
@@ -391,7 +388,7 @@ static bool builtin_is_implemented(const char *name, size_t length)
     return false;
 }
 
-static bool has_constexpr_builtin(const implementation_defined_behavior &b,
+static bool has_constexpr_builtin(const ImplementationDefinedBehavior &b,
                                   const char *name, size_t length)
 {
     int claim = vfold_claim(name, length, 1);
@@ -400,28 +397,28 @@ static bool has_constexpr_builtin(const implementation_defined_behavior &b,
     /* a builtin the front end implements and no evaluator folds */
     if (builtin_is_implemented(name, length))
         return false;
-    return answer(b, check_kind::constexpr_builtin, name, length) != 0;
+    return answer(b, CheckKind::ConstexprBuiltin, name, length) != 0;
 }
 
 /* [cpp.cond]/6: "For other attributes recognized by the implementation,
    the value is implementation-defined": clang's; operand is scope::name */
-int64_t clang_cpp_attribute_value(const implementation_defined_behavior &b,
+int64_t clang_cpp_attribute_value(const ImplementationDefinedBehavior &b,
                                   const char *operand, size_t length,
                                   bool c_attribute)
 {
-    check_kind kind = check_kind::cpp_attribute;
+    CheckKind kind = CheckKind::CppAttribute;
     if (c_attribute)
-        kind = check_kind::c_attribute;
+        kind = CheckKind::CAttribute;
     if (target_without_musttail(b, "clang::musttail", operand, length) ||
         convention_not_had(b, operand, length))
         return 0;
     return answer(b, kind, operand, length);
 }
 
-int64_t clang_declspec_attribute_value(const implementation_defined_behavior &b,
+int64_t clang_declspec_attribute_value(const ImplementationDefinedBehavior &b,
                                        const char *name, size_t length)
 {
-    return answer(b, check_kind::declspec_attribute, name, length);
+    return answer(b, CheckKind::DeclspecAttribute, name, length);
 }
 
 } // namespace cplusplus

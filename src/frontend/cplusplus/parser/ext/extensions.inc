@@ -56,7 +56,7 @@ EXTENSION(gnu_int128, gnu,
           "integer type ([basic.fundamental]/2)")
 EXTENSION(gnu_float128, gnu,
           "GCC manual 6.12, Additional Floating Types: __float128, IEEE binary128")
-EXTENSION(clang_float16, clang,
+EXTENSION(clang_float16, Clang,
           "clang Language Extensions, Half-Precision Floating Point: _Float16 and __bf16, "
           "types of 16 bits")
 EXTENSION(gnu_complex, gnu,
@@ -93,126 +93,126 @@ EXTENSION(gnu_statement_expressions, gnu,
           "GCC manual 6.1, Statements and Declarations in Expressions: ({ ... })")
 
 /* clang */
-EXTENSION(clang_feature_checks, clang,
+EXTENSION(clang_feature_checks, Clang,
           "clang Language Extensions, Feature Checking Macros: __has_feature, __has_builtin, ...")
-EXTENSION(clang_has_include_next, clang, "clang Language Extensions: __has_include_next")
-EXTENSION(clang_trailing_pack_ordering, clang,
+EXTENSION(clang_has_include_next, Clang, "clang Language Extensions: __has_include_next")
+EXTENSION(clang_trailing_pack_ordering, Clang,
           "clang SemaTemplateDeduction.cpp, partial ordering's trailing pack tie-breaker (CWG1432, "
           "open): D<T> is more specialized than D<T, Ts...> though each is deduced from the other")
-EXTENSION(clang_builtin_templates, clang,
+EXTENSION(clang_builtin_templates, Clang,
           "clang's BuiltinTemplates.td: __builtin_common_type, ...")
-EXTENSION(clang_builtin_functions, clang,
+EXTENSION(clang_builtin_functions, Clang,
           "clang Language Extensions, Builtin Functions: __builtin_NAME functions that are not "
           "C library functions, such as __builtin_coro_resume")
-EXTENSION(clang_file_name_macro, clang, "clang Language Extensions: __FILE_NAME__")
-EXTENSION(clang_flt_eval_method, clang,
+EXTENSION(clang_file_name_macro, Clang, "clang Language Extensions: __FILE_NAME__")
+EXTENSION(clang_flt_eval_method, Clang,
           "__FLT_EVAL_METHOD__, as #pragma clang fp eval_method sets it (0 on this target)")
-EXTENSION(clang_later_edition_features, clang,
+EXTENSION(clang_later_edition_features, Clang,
           "a later edition's preprocessor in an earlier one, with a warning: #elifdef, #elifndef, "
           "#warning (C++23), omitted variable arguments (C++20), variadic macros (C++11); "
           "an alias-declaration as an init-statement (P2360R0, C++23); explicit ( constant-expression ) "
           "(P0892R2, C++20); static lambdas (P1169R4), explicit object member functions (P0847R7) and "
           "[[assume]] (P1774R8), all C++23")
-EXTENSION(clang_import_directive, clang, "Objective-C's #import, an include done once")
-EXTENSION(clang_embed, clang,
+EXTENSION(clang_import_directive, Clang, "Objective-C's #import, an include done once")
+EXTENSION(clang_embed, Clang,
           "C23 6.10.4 #embed and __has_embed (C++26's [cpp.embed], P1967R14) in C++")
-EXTENSION(clang_diagnose_if, clang,
+EXTENSION(clang_diagnose_if, Clang,
           "clang Attributes, diagnose_if: an error or warning at a call whose arguments make the condition true")
-EXTENSION(clang_initializer_list, clang,
+EXTENSION(clang_initializer_list, Clang,
           "the backing array of a std::initializer_list evaluated in constant expressions, as clang does")
-EXTENSION(clang_unicode_white_space, clang,
+EXTENSION(clang_unicode_white_space, Clang,
           "white space beyond [lex.charset]/1's (U+00A0, U+2000, ...), with a warning")
 
-EXTENSION(clang_type_trait_names, clang,
+EXTENSION(clang_type_trait_names, Clang,
           "clang Language Extensions, Type Trait Primitives: a type trait's keyword not "
           "followed by ( is an identifier (libstdc++ names templates __is_signed, "
           "__make_unsigned, ...)")
-EXTENSION(clang_type_traits, clang,
+EXTENSION(clang_type_traits, Clang,
           "clang Language Extensions, Type Trait Primitives: __is_same(T, U), "
           "__remove_cv(T), ... as expressions and type-specifiers")
-EXTENSION(clang_nullability, clang,
+EXTENSION(clang_nullability, Clang,
           "clang Language Extensions, Nullability: _Nonnull, _Nullable, _Nullable_result "
           "and _Null_unspecified as cv-qualifiers, which do not change the type; "
           "_Nullable also after a class-key")
-EXTENSION(clang_musttail, clang,
+EXTENSION(clang_musttail, Clang,
           "clang Attributes, musttail: [[clang::musttail]] return f(x); a call guaranteed to be a "
           "tail call")
-EXTENSION(clang_deleted_function_message, clang,
+EXTENSION(clang_deleted_function_message, Clang,
           "C++26's = delete(\"reason\") (P2573R2) in earlier editions, with a warning")
-EXTENSION(clang_no_operator_names, clang,
+EXTENSION(clang_no_operator_names, Clang,
           "-fno-operator-names: and, or, ... are identifiers ([lex.digraph]/2 off)")
-EXTENSION(clang_atomic, clang,
+EXTENSION(clang_atomic, Clang,
           "clang Language Extensions, C11 _Atomic in C++: _Atomic(T) a type with C11's "
           "atomic type's layout (C23 6.2.5)")
-EXTENSION(clang_c11_keywords, clang,
+EXTENSION(clang_c11_keywords, Clang,
           "clang Language Extensions, C11 keywords in C++: _Static_assert, _Alignas and "
           "_Alignof, other spellings of static_assert, alignas and alignof with the same "
           "meaning (clang: -Wc11-extensions)")
-EXTENSION(clang_c11_thread_local, clang,
+EXTENSION(clang_c11_thread_local, Clang,
           "clang Language Extensions, C11 _Thread_local in C++: a storage-class-specifier with "
           "C11's rules (constant initialization, trivial destruction, static or namespace "
           "scope), accessed directly, without thread_local's wrapper functions")
-EXTENSION(clang_availability, clang,
+EXTENSION(clang_availability, Clang,
           "clang Attributes, availability: availability(platform, introduced=version, ...), "
           "a version a pp-number such as 10.12.1")
-EXTENSION(clang_pragma_attribute, clang,
+EXTENSION(clang_pragma_attribute, Clang,
           "clang Language Extensions, #pragma clang attribute: push and pop of a "
           "target(\"features\") attribute over the functions defined between them")
-EXTENSION(clang_bit_int, clang,
+EXTENSION(clang_bit_int, Clang,
           "clang Language Extensions, _BitInt (C23 6.2.5) in C++: _BitInt(N) a type-specifier")
-EXTENSION(clang_pack_indexing, clang,
+EXTENSION(clang_pack_indexing, Clang,
           "clang Language Extensions, Pack indexing: C++26's T...[I] and e...[I] "
           "(P2662R3) in every language mode (libc++'s tuple)")
-EXTENSION(clang_ext_vector_type, clang,
+EXTENSION(clang_ext_vector_type, Clang,
           "clang Language Extensions, Vectors and Extended Vectors: "
           "__attribute__((ext_vector_type(N))) on an alias-declaration, a vector of N "
           "elements (libc++'s __algorithm/simd_utils.h)")
-EXTENSION(clang_using_declarator_attributes, clang,
+EXTENSION(clang_using_declarator_attributes, Clang,
           "clang: attributes after a using-declarator (abseil's [[clang::annotate]], "
           "libc++'s using_if_exists)")
-EXTENSION(clang_deduction_guide_attributes, clang,
+EXTENSION(clang_deduction_guide_attributes, Clang,
           "an attribute-specifier-seq before a deduction-guide (libc++'s "
           "_LIBCPP_CTAD_SUPPORTED_FOR_TYPE), which the attributes do not change")
-EXTENSION(clang_blocks, clang,
+EXTENSION(clang_blocks, Clang,
           "clang Language Extensions, Blocks: ^ a ptr-operator, a block pointer to a "
           "function type (Darwin's SDK declares functions taking one under __BLOCKS__)")
-EXTENSION(clang_source_location, clang,
+EXTENSION(clang_source_location, Clang,
           "clang Language Extensions, Source location builtins: __builtin_source_location(), "
           "std::source_location::current's primitive, and __builtin_FILE(), __builtin_FILE_NAME(), "
           "__builtin_FUNCTION(), __builtin_LINE() and __builtin_COLUMN(), which in a default "
           "argument are the call's")
-EXTENSION(clang_predefined_names, clang,
+EXTENSION(clang_predefined_names, Clang,
           "[dcl.fct.def.general]/8's __func__ (a keyword here, as clang lexes it) and "
           "clang's __FUNCTION__ and __PRETTY_FUNCTION__: the function's name as a "
           "static const char array")
-EXTENSION(clang_bit_cast, clang,
+EXTENSION(clang_bit_cast, Clang,
           "clang Language Extensions: __builtin_bit_cast (type, expression), "
           "std::bit_cast ([bit.cast]) as a primitive")
-EXTENSION(clang_datasizeof, clang,
+EXTENSION(clang_datasizeof, Clang,
           "clang Language Extensions: __datasizeof (type-id) and __datasizeof expression, "
           "the size without the tail padding of a class ([abi:layout]'s data size)")
-EXTENSION(clang_vla, clang,
+EXTENSION(clang_vla, Clang,
           "clang Language Extensions: variable length arrays in C++ (C99's, GCC manual 6.20 "
           "Arrays of Variable Length): an automatic array whose bound is a run-time value")
-EXTENSION(clang_convertvector, clang,
+EXTENSION(clang_convertvector, Clang,
           "clang Language Extensions, Vector Operations: __builtin_convertvector (vector, type), "
           "each element converted to the vector type's element type")
-EXTENSION(clang_lambda_template_parameters, clang,
+EXTENSION(clang_lambda_template_parameters, Clang,
           "clang: a template-parameter-list after the lambda-introducer (P0428R2) is "
           "accepted before C++20 (libc++'s <__algorithm/simd_utils.h> uses it in C++17)")
-EXTENSION(clang_lambda_attributes, clang,
+EXTENSION(clang_lambda_attributes, Clang,
           "clang: an attribute-specifier-seq before the lambda-declarator or compound-statement "
           "(P2173R1, C++23) is accepted in earlier editions (libc++'s <format> uses it)")
 
 /* Microsoft (-fms-extensions) */
-EXTENSION(microsoft_declspec, microsoft,
+EXTENSION(microsoft_declspec, Microsoft,
           "MSVC: __declspec(attribute-list) among the declaration specifiers (clang's "
           "ParseMicrosoftDeclSpecs)")
-EXTENSION(microsoft_pragma_operator, microsoft, "MSVC: __pragma(pp-tokens), the #pragma operator")
-EXTENSION(microsoft_operator_name_macros, microsoft,
+EXTENSION(microsoft_pragma_operator, Microsoft, "MSVC: __pragma(pp-tokens), the #pragma operator")
+EXTENSION(microsoft_operator_name_macros, Microsoft,
           "MSVC: and, or, ... can be macro names")
-EXTENSION(microsoft_invalid_paste, microsoft,
+EXTENSION(microsoft_invalid_paste, Microsoft,
           "MSVC: a ## that forms no token keeps both, with a warning")
-EXTENSION(microsoft_inaccessible_direct_base, microsoft,
+EXTENSION(microsoft_inaccessible_direct_base, Microsoft,
           "MSVC (-fms-compatibility): a conversion to a direct base that is also an inherited "
           "one, ambiguous, reaches the direct base, with a warning")

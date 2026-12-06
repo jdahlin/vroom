@@ -27,11 +27,11 @@
 namespace cplusplus
 {
 
-node_index parser::iteration_statement()
+node_index Parser::iteration_statement()
 {
     size_t mark = begin_node();
     token_index first = position;
-    const implementation_defined_behavior &b = tokens.files.behavior;
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
     standard_keyword k = keyword_of(peek());
     add_token();
     if (k == standard_keyword::do_) {
@@ -53,18 +53,18 @@ node_index parser::iteration_statement()
     }
     if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return expected("'('", "stmt.iter");
-    declarative_region statement_scope(names, scope_kind::block);
+    DeclarativeRegion statement_scope(names, ScopeKind::block);
     if (k == standard_keyword::while_) {
         condition(preprocessing_op_or_punc::RIGHT_PARENTHESIS);
         if (failed())
             return 0;
     } else {
-        parenthesized_parts parts = scan_parenthesized(*this);
+        ParenthesizedParts parts = scan_parenthesized(*this);
         if (parts.range_colon) {
-            if (!b.has(language_feature::range_based_for))
+            if (!b.has(LanguageFeature::range_based_for))
                 return beyond_this_step();
             if (parts.semicolons) {
-                if (!b.has(language_feature::range_for_init_statement))
+                if (!b.has(LanguageFeature::range_for_init_statement))
                     return beyond_this_step();
                 init_statement();
                 if (failed())
@@ -112,14 +112,14 @@ node_index parser::iteration_statement()
 }
 
 /* the name is declared in the for statement's scope ([basic.scope.block]/3) */
-node_index parser::for_range_declaration()
+node_index Parser::for_range_declaration()
 {
     size_t mark = begin_node();
     token_index first = position;
     attribute_specifier_seq();
     if (failed())
         return 0;
-    decl_specifier_facts specifiers;
+    DeclSpecifierFacts specifiers;
     decl_specifier_seq(specifiers, false);
     if (failed())
         return 0;
@@ -132,8 +132,8 @@ node_index parser::for_range_declaration()
             return 0;
         return finish_node(syntax_kind::for_range_declaration, mark, first);
     }
-    declarator_facts facts;
-    declarator(declarator_form::concrete, facts);
+    DeclaratorFacts facts;
+    declarator(DeclaratorForm::Concrete, facts);
     if (failed())
         return 0;
     if (facts.name && !facts.qualified_id)

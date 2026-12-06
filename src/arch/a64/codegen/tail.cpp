@@ -4,13 +4,13 @@
 #include "../../../codegen/codegen-internal.h"
 
 /* Keep the zero-code terminal marker to preserve debug record indices. */
-VPRIV uint32_t a64_tail_ref(const codegen_context *e)
+VPRIV uint32_t a64_tail_ref(const CodegenContext *e)
 {
     uint32_t k = e->record_count;
 
-    while (k && e->records[k - 1].opcode == A64_OP_LABEL)
+    while (k && e->records[k - 1].opcode == A64OpLabel)
         k--;
-    if (k && e->records[k - 1].opcode == A64_OP_TAIL &&
+    if (k && e->records[k - 1].opcode == A64OpTail &&
         !e->records[k - 1].condition) {
         return e->records[k - 1].reference;
     } else {

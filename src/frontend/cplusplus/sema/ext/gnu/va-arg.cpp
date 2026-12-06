@@ -20,12 +20,12 @@ namespace cplusplus
 bool semantic_analysis::is_va_list(qualified_type t, Qualifiers &cv) const
 {
     cv = t.cv();
-    if (fundamental_of(t) == fundamental_type::builtin_va_list)
+    if (fundamental_of(t) == FundamentalType::builtin_va_list)
         return true;
     const struct type &r = type_table[t.unqualified()];
-    if (r.kind != type::Kind::array && r.kind != type::Kind::pointer)
+    if (r.kind != type::Kind::array && r.kind != type::Kind::Pointer)
         return false;
-    if (fundamental_of(r.operand) != fundamental_type::builtin_va_list_tag)
+    if (fundamental_of(r.operand) != FundamentalType::builtin_va_list_tag)
         return false;
     cv = r.operand.cv();
     return true;
@@ -37,26 +37,25 @@ analysis_result semantic_analysis::read_through_ellipsis(SyntaxRef n,
                                                          qualified_type t,
                                                          bool &kept)
 {
-    const implementation_defined_behavior &b = tokens.files.behavior;
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
     const struct type &record = type_table[t.unqualified()];
-    fundamental_type f = fundamental_of(t);
-    if (record.kind == type::Kind::class_type) {
+    FundamentalType f = fundamental_of(t);
+    if (record.kind == type::Kind::ClassType) {
         if (!require_complete(t))
             return not_supported_because(n, "expr.call",
                                          "va_arg of an incomplete class");
         bool known = false;
         kept = class_trivially_copyable(record.entity, known) && known &&
                passable_through_ellipsis(record.entity);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (auto enumeration = enumeration_of(t))
         f = enumeration->underlying();
-    kept = is_pointer(t) || record.kind == type::Kind::pointer_to_member ||
-           f == fundamental_type::double_ ||
-           f == fundamental_type::long_double ||
-           (fundamental_type_is_integral(f) && f != fundamental_type::bool_ &&
+    kept = is_pointer(t) || record.kind == type::Kind::PointerToMember ||
+           f == FundamentalType::double_ || f == FundamentalType::long_double ||
+           (fundamental_type_is_integral(f) && f != FundamentalType::bool_ &&
             fundamental_type_width(b, f) >= b.int_width);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* [ext:gnu_va_arg] a prvalue of the type-id's type read from the va_list,
@@ -68,10 +67,9 @@ analysis_result semantic_analysis::read_through_ellipsis(SyntaxRef n,
    ellipsis_argument passes ([expr.call]/12: trivially copyable, passed as
    a parameter of that type), an enumeration of at least int's width and a
    pointer to member are read as passed */
-analysis_result semantic_analysis::gnu_va_arg(SyntaxRef n,
-                                              expression_meaning &m)
+analysis_result semantic_analysis::gnu_va_arg(SyntaxRef n, ExpressionMeaning &m)
 {
-    expression_meaning list;
+    ExpressionMeaning list;
     VTRY(r, expression(n[2], list));
     VTRY_VALUE(t, type_id(n[4]));
     if (depends_on_template_parameter(t) ||
@@ -84,7 +82,7 @@ analysis_result semantic_analysis::gnu_va_arg(SyntaxRef n,
                           "first argument to 'va_arg' is of type that is not "
                           "'va_list'",
                           "ext.gnu");
-    if (list.category != value_category::lvalue)
+    if (list.category != ValueCategory::Lvalue)
         return not_supported_because(
             n, "ext.gnu", "va_arg on a va_list that is not an lvalue");
     /* the va_list is read and advanced: clang's "binding reference of type
@@ -99,13 +97,13 @@ analysis_result semantic_analysis::gnu_va_arg(SyntaxRef n,
     if (!kept)
         return not_supported_because(
             n, "ext.gnu", "va_arg of a promotable or unhandled type");
-    m = expression_meaning();
+    m = ExpressionMeaning();
     m.type = t;
-    m.category = value_category::prvalue;
-    m.evaluation = constness::not_constant;
-    m.node = expression_node(semantic_node::Kind::va_arg_, m, n.first_token(),
+    m.category = ValueCategory::Prvalue;
+    m.evaluation = constness::NotConstant;
+    m.node = expression_node(SemanticNode::Kind::va_arg_, m, n.first_token(),
                              list.node);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

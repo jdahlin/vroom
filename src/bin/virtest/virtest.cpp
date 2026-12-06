@@ -94,10 +94,8 @@ static int virtest_selftest()
     common::Buffer out = {.p = nullptr}, ver = {.p = nullptr};
     std::array<uint32_t, 5> sg = {
         VIR_SIGNATURE_HEADER(1, 0),
-        VIR_GROUP_WORD0(vir::VIR_GROUP_REG, 1, vir::VIR_CLASS_INT, 0, 0, 0, 0),
-        0,
-        VIR_GROUP_WORD0(vir::VIR_GROUP_REG, 1, vir::VIR_CLASS_INT, 0, 0, 0, 0),
-        0};
+        VIR_GROUP_WORD0(vir::VirGroupReg, 1, vir::VirClassInt, 0, 0, 0, 0), 0,
+        VIR_GROUP_WORD0(vir::VirGroupReg, 1, vir::VirClassInt, 0, 0, 0, 0), 0};
     uint32_t sym;
     uint32_t p;
     uint32_t c5;
@@ -140,8 +138,8 @@ static int virtest_selftest()
                                     0) != c5); /* the type is part of the key */
     vir::insn_add(&f, vir::Op::Nop, vir::Type::Void, 0, 0, 0, 0);
     c9 = vir::constant_add(&f, vir::Op::Iconst, vir::Type::I64, 0, 9, 0);
-    a = vir::insn_add(&f, vir::Op::Add, vir::Type::I64, vir::VIR_INSN_FLAG_NSW,
-                      p, c9, 0);
+    a = vir::insn_add(&f, vir::Op::Add, vir::Type::I64, vir::VirInsnFlagNsw, p,
+                      c9, 0);
     c7 = vir::constant_add(&f, vir::Op::Iconst, vir::Type::I64, 0, 7, 0);
     b = vir::insn_add(&f, vir::Op::Add, vir::Type::I64, 0, a, c5, 0);
     cond = vir::insn_add(&f, vir::Op::Icmp, vir::Type::I32, 2, b, c7, 0);
@@ -194,8 +192,8 @@ static int virtest_selftest()
     vir::block_add(&f, 0);
     p = vir::insn_add(&f, vir::Op::Param, vir::Type::I64, 0, 0, 0, 0);
     a = vir::insn_add(&f, vir::Op::Trunc, vir::Type::I32, 0, p, 0, 0);
-    b = vir::insn_add(&f, vir::Op::Ext, vir::Type::I64,
-                      2 | vir::VIR_INSN_FLAG_MS, a, 0, 0);
+    b = vir::insn_add(&f, vir::Op::Ext, vir::Type::I64, 2 | vir::VirInsnFlagMs,
+                      a, 0, 0);
     l[0] = b;
     vir::insn_add(&f, vir::Op::Br, vir::Type::Void, 0, 1, 0,
                   vir::extra_add(&f, l.data(), 1));
@@ -257,10 +255,10 @@ static int virtest_selftest()
             !vir::layout_duplicate(&f, &lp, rotation, 0, 1, 2, 8, true));
         VIRTEST_CHECK(
             vir::layout_duplicate(&f, &lp, rotation, 0, 3, 1, 0, true));
-        f.blocks[1].flags |= vir::VIR_BLOCK_FLAG_ADDR;
+        f.blocks[1].flags |= vir::VirBlockFlagAddr;
         vir::layout_order(&f, &lp, chase, true, order, position, rotation);
         VIRTEST_CHECK(order[1] == 1 && rotation[1] == VIR_BLOCK_NONE);
-        f.blocks[1].flags &= ~vir::VIR_BLOCK_FLAG_ADDR;
+        f.blocks[1].flags &= ~vir::VirBlockFlagAddr;
         uint32_t soff[5] = {0, 1, 3, 4, 4},
                  eidx[4] = {VIR_BLOCK_NONE, VIR_BLOCK_NONE, VIR_BLOCK_NONE,
                             VIR_BLOCK_NONE},
@@ -303,11 +301,11 @@ static int virtest_selftest()
                                              0, false));
         VIRTEST_CHECK(
             !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 2, true));
-        blk[0].flags = vir::VIR_BLOCK_FLAG_COLD;
+        blk[0].flags = vir::VirBlockFlagCold;
         VIRTEST_CHECK(
             !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0, true));
         blk[0].flags = 0;
-        blk[1].flags = vir::VIR_BLOCK_FLAG_ADDR;
+        blk[1].flags = vir::VirBlockFlagAddr;
         VIRTEST_CHECK(
             !vir::layout_duplicate(&g, &lp, rotation.data(), 0, 1, 2, 0, true));
         blk[1].flags = 0;
@@ -322,12 +320,12 @@ static int virtest_selftest()
             {.op = vir::Op::Param, .type = vir::Type::I32},
             {.op = vir::Op::Shl,
              .type = vir::Type::I32,
-             .flags = vir::VIR_INSN_FLAG_NSW,
+             .flags = vir::VirInsnFlagNsw,
              .a = 1,
              .b = 0},
             {.op = vir::Op::Ext,
              .type = vir::Type::I64,
-             .flags = 2 | vir::VIR_INSN_FLAG_MS,
+             .flags = 2 | vir::VirInsnFlagMs,
              .a = 2}};
         vir::Function g = {.insns = ins, .insn_count = 4};
         unsigned shift = 99;
@@ -335,10 +333,10 @@ static int virtest_selftest()
                       shift == 1);
         ins[2].flags = 0;
         VIRTEST_CHECK(!vir::sign_extend_shift_match(&g, 2, &shift));
-        ins[2].flags = vir::VIR_INSN_FLAG_NSW;
+        ins[2].flags = vir::VirInsnFlagNsw;
         ins[3].flags = 2;
         VIRTEST_CHECK(!vir::sign_extend_shift_match(&g, 2, &shift));
-        ins[3].flags = 2 | vir::VIR_INSN_FLAG_MS;
+        ins[3].flags = 2 | vir::VirInsnFlagMs;
         ins[0].b = 32;
         VIRTEST_CHECK(!vir::sign_extend_shift_match(&g, 2, &shift));
         ins[0].b = 0;
@@ -355,7 +353,7 @@ static int virtest_selftest()
                                     "v0, 5\n  v2:i64 = add v1, 5\n  ret v2\n"
                                     "}\n";
         uint32_t k5, k9, pp, a1, b1, c1, dropped;
-        vir::PassContext pc = {.budget = vir::VIR_PASS_BUDGET, .checked = true};
+        vir::PassContext pc = {.budget = vir::VirPassBudget, .checked = true};
         std::array<char, 200> perr;
         const vir::PassInfo *cp = vir::pass_find("compact", 7);
 
@@ -381,14 +379,14 @@ static int virtest_selftest()
         VIRTEST_CHECK(f.insn_count == 8 && f.constant_count == 3 &&
                       f.location_count == 3);
         VIRTEST_CHECK(vir::dominators_build(&f) &&
-                      f.valid == (vir::VIR_VALID_CFG | vir::VIR_VALID_DOM));
+                      f.valid == (vir::VirValidCfg | vir::VirValidDom));
         /* a pass rewrites c to use a, and b becomes a nop */
         f.insns[6].a = 4;
         memset(&f.insns[5], 0, sizeof(vir::Insn));
         dropped = vir::function_compact(&f);
         VIRTEST_CHECK(dropped == 2 && f.insn_count == 6 &&
                       f.constant_count == 2); /* the nop and the constant 9 */
-        VIRTEST_CHECK(f.valid == (vir::VIR_VALID_CFG | vir::VIR_VALID_DOM) &&
+        VIRTEST_CHECK(f.valid == (vir::VirValidCfg | vir::VirValidDom) &&
                       f.blocks[0].first == 2 && f.blocks[0].insn_count == 4);
         VIRTEST_CHECK(f.insns[1].b == 5 && f.insns[3].a == 2 &&
                       f.insns[3].b == 1 && f.insns[4].a == 3 &&
@@ -421,14 +419,13 @@ static int virtest_selftest()
             vir::PassInfo lie = {.name = "lie",
                                  .run = cp->run,
                                  .needs = 0,
-                                 .keeps =
-                                     vir::VIR_VALID_CFG | vir::VIR_VALID_DOM,
+                                 .keeps = vir::VirValidCfg | vir::VirValidDom,
                                  .flags = 0};
 
             f.blocks[0].preorder_last +=
                 1; /* what a pass that moved a block without invalidating would leave */
             VIRTEST_CHECK(vir::dominators_build(&f) &&
-                          f.valid == (vir::VIR_VALID_CFG | vir::VIR_VALID_DOM));
+                          f.valid == (vir::VirValidCfg | vir::VirValidDom));
             vir::pass_run(&f, &lie, &pc, perr.data(), sizeof perr);
             VIRTEST_CHECK(perr[0] && strstr(perr.data(), "dom"));
             f.blocks[0].preorder_last -= 1;
@@ -471,12 +468,12 @@ static int virtest_selftest()
 
 /* the passes of a run, in order: canon, or a pass of the registry */
 constexpr auto MAX_STEPS = 32;
-struct step {
+struct Step {
     const vir::PassInfo *pass; /* NULL: canon */
 };
 
 /* the names in s[0..n) (separated by commas, spaces or tabs) appended to steps; false (and a message in err) for an unknown one */
-static bool add_steps(step *steps, uint32_t *ns, const char *s, size_t n,
+static bool add_steps(Step *steps, uint32_t *ns, const char *s, size_t n,
                       const char *path, common::Buffer *err)
 {
     for (size_t i = 0; i < n;) {
@@ -548,29 +545,29 @@ static void report_after(common::Buffer *dst, const char *pass,
     }
 }
 
-enum { OPT_NO_VERIFY = 1, OPT_BLESS, OPT_SELFTEST, OPT_PASSES, OPT_EQUIV };
-static const common::cmdlib_option virtest_options[] = {
-    {.id = OPT_NO_VERIFY,
+enum { OptNoVerify = 1, OptBless, OptSelftest, OptPasses, OptEquiv };
+static const common::CmdlibOption virtest_options[] = {
+    {.id = OptNoVerify,
      .spelling = "--no-verify",
      .metavar = nullptr,
      .description = "Skip verification.",
      .attached = false},
-    {.id = OPT_BLESS,
+    {.id = OptBless,
      .spelling = "--bless",
      .metavar = nullptr,
      .description = "Update the expected output.",
      .attached = false},
-    {.id = OPT_SELFTEST,
+    {.id = OptSelftest,
      .spelling = "--selftest",
      .metavar = nullptr,
      .description = "Run the builder self-test.",
      .attached = false},
-    {.id = OPT_PASSES,
+    {.id = OptPasses,
      .spelling = "--passes",
      .metavar = "A,B,...",
      .description = "Run the listed passes.",
      .attached = false},
-    {.id = OPT_EQUIV,
+    {.id = OptEquiv,
      .spelling = "--equiv",
      .metavar = nullptr,
      .description = "Reserved for interpreter equivalence checks.",
@@ -591,7 +588,7 @@ int main(int argc, char **argv)
 
     bool verify = true, bless = false, dom = false, changes = false;
     const char *path = nullptr, *cli_passes = nullptr;
-    std::array<step, MAX_STEPS> steps;
+    std::array<Step, MAX_STEPS> steps;
     uint32_t nsteps = 0;
     common::Buffer chg = {
         .p = nullptr}; /* the `; pass ...` lines of CHANGES: yes */
@@ -611,15 +608,15 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         int option =
             common::cmdlib_match(virtest_options, argc - i, argv + i, nullptr);
-        if (option == OPT_NO_VERIFY)
+        if (option == OptNoVerify)
             verify = false;
-        else if (option == OPT_BLESS)
+        else if (option == OptBless)
             bless = true;
-        else if (option == OPT_SELFTEST)
+        else if (option == OptSelftest)
             return virtest_selftest();
-        else if (option == OPT_PASSES)
+        else if (option == OptPasses)
             cli_passes = argv[++i];
-        else if (option == OPT_EQUIV) {
+        else if (option == OptEquiv) {
             fprintf(stderr, "virtest: --equiv needs the interpreter (virrun), "
                             "which is not implemented yet\n");
             return 2;
@@ -723,9 +720,8 @@ int main(int argc, char **argv)
                 vir::function_store(&u, i, &f);
                 known = false;
             } else {
-                vir::PassContext ctx = {.unit = &u,
-                                        .budget = vir::VIR_PASS_BUDGET,
-                                        .checked = true};
+                vir::PassContext ctx = {
+                    .unit = &u, .budget = vir::VirPassBudget, .checked = true};
                 std::array<char, 200> msg;
                 bool changed;
                 common::Buffer rep = {.p = nullptr};

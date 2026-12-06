@@ -61,9 +61,9 @@ static ld::LazySymbol *lazy_symbol_find(ld::Context *ctx, const char *name)
 
 /* the global symbols of a pending object (mapped and aligned here; NULL: not
  * a valid object, left to ld_object_parse to report) */
-static const ld::elf_symbol *lazy_object_globals(ld::Context *ctx,
-                                                 ld::PendingMember *p,
-                                                 uint32_t *n, const char **str)
+static const ld::ElfSymbol *lazy_object_globals(ld::Context *ctx,
+                                                ld::PendingMember *p,
+                                                uint32_t *n, const char **str)
 {
     if (!p->file_bytes) {
         p->file_bytes = ld::file_map(ctx, p->path, &p->size);
@@ -76,10 +76,9 @@ static const ld::elf_symbol *lazy_object_globals(ld::Context *ctx,
         memcpy(c, p->file_bytes, p->size);
         p->file_bytes = c;
     }
-    const auto *eh =
-        reinterpret_cast<const ld::elf_file_header *>(p->file_bytes);
+    const auto *eh = reinterpret_cast<const ld::ElfFileHeader *>(p->file_bytes);
 
-    if (p->size < sizeof(ld::elf_file_header) ||
+    if (p->size < sizeof(ld::ElfFileHeader) ||
         memcmp(eh->e_ident, "\177ELF\2\1", 6))
         return nullptr;
     ld::Object o = {
@@ -92,12 +91,12 @@ static const ld::elf_symbol *lazy_object_globals(ld::Context *ctx,
         return nullptr;
     for (auto &section_header :
          common::vspan(o.section_headers, o.section_header_count))
-        if (section_header.sh_type == ld::SHT_SYMTAB) {
-            const auto *y = reinterpret_cast<const ld::elf_symbol *>(
+        if (section_header.sh_type == ld::ShtSymtab) {
+            const auto *y = reinterpret_cast<const ld::ElfSymbol *>(
                 o.file_bytes + section_header.sh_offset);
 
             *n = static_cast<uint32_t>(section_header.sh_size /
-                                           sizeof(ld::elf_symbol) -
+                                           sizeof(ld::ElfSymbol) -
                                        section_header.sh_info);
             *str = reinterpret_cast<const char *>(o.file_bytes) +
                    o.section_headers[section_header.sh_link].sh_offset;
@@ -116,25 +115,25 @@ VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p)
     VVEC_PUSH(ctx->inputs.lazy_order, p, ld::region_alloc);
     ld::PendingMember *q =
         &ctx->inputs.lazy_order.v[ctx->inputs.lazy_order.n - 1];
-    const ld::elf_symbol *y = ld::lazy_object_globals(ctx, q, &n, &str);
+    const ld::ElfSymbol *y = ld::lazy_object_globals(ctx, q, &n, &str);
 
     for (uint32_t k = 0; y && k < n; k++) {
         ld::LazySymbol *l = ld::lazy_symbol_find(ctx, str + y[k].st_name);
-        bool weak = y[k].st_info >> 4 == ld::STB_WEAK;
+        bool weak = y[k].st_info >> 4 == ld::StbWeak;
 
-        if (y[k].st_shndx != ld::SHN_UNDEF)
-            l->state = ld::LD_LAZY_SYMBOL_DEFINED;
-        else if (l->state == ld::LD_LAZY_SYMBOL_LAZY) {
+        if (y[k].st_shndx != ld::ShnUndef)
+            l->state = ld::LdLazySymbolDefined;
+        else if (l->state == ld::LdLazySymbolLazy) {
             if (!weak)
                 ld::lazy_member_extract(ctx, l->candidate);
-        } else if (l->state == ld::LD_LAZY_SYMBOL_NONE ||
-                   l->state == ld::LD_LAZY_SYMBOL_WEAK_REFERENCE) {
+        } else if (l->state == ld::LdLazySymbolNone ||
+                   l->state == ld::LdLazySymbolWeakReference) {
             if (weak) {
-                if (l->state == ld::LD_LAZY_SYMBOL_NONE) {
-                    l->state = ld::LD_LAZY_SYMBOL_WEAK_REFERENCE;
+                if (l->state == ld::LdLazySymbolNone) {
+                    l->state = ld::LdLazySymbolWeakReference;
                 }
             } else {
-                l->state = ld::LD_LAZY_SYMBOL_UNDEFINED;
+                l->state = ld::LdLazySymbolUndefined;
             }
         }
     }
@@ -153,19 +152,19 @@ VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1)
     for (uint32_t c = c0; c < c1; c++) {
         uint32_t n = 0;
         const char *str;
-        const ld::elf_symbol *y = ld::lazy_object_globals(
+        const ld::ElfSymbol *y = ld::lazy_object_globals(
             ctx, &ctx->inputs.lazy_candidates.v[c], &n, &str);
 
         for (uint32_t k = 0; y && k < n && !ctx->inputs.lazy_taken.v[c]; k++) {
-            if (y[k].st_shndx == ld::SHN_UNDEF)
+            if (y[k].st_shndx == ld::ShnUndef)
                 continue;
             ld::LazySymbol *l = ld::lazy_symbol_find(ctx, str + y[k].st_name);
 
-            if (l->state == ld::LD_LAZY_SYMBOL_UNDEFINED)
+            if (l->state == ld::LdLazySymbolUndefined)
                 ld::lazy_member_extract(ctx, c);
-            else if (l->state == ld::LD_LAZY_SYMBOL_NONE ||
-                     l->state == ld::LD_LAZY_SYMBOL_WEAK_REFERENCE) {
-                l->state = ld::LD_LAZY_SYMBOL_LAZY;
+            else if (l->state == ld::LdLazySymbolNone ||
+                     l->state == ld::LdLazySymbolWeakReference) {
+                l->state = ld::LdLazySymbolLazy;
                 l->candidate = c;
             }
         }
@@ -179,8 +178,8 @@ VPRIV void lazy_dso_add(ld::Context *ctx, uint32_t d)
         if (ld::dso_sym_def(so, k)) {
             ld::LazySymbol *l =
                 ld::lazy_symbol_find(ctx, so->dstr + so->dsym[k].st_name);
-            if (l->state != ld::LD_LAZY_SYMBOL_LAZY)
-                l->state = ld::LD_LAZY_SYMBOL_DEFINED;
+            if (l->state != ld::LdLazySymbolLazy)
+                l->state = ld::LdLazySymbolDefined;
         }
 }
 

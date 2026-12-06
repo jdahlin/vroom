@@ -22,23 +22,23 @@ namespace
 
 /* the place of a directory in the search: -iquote first, then -I,
    -isystem, -idirafter, each in command line order */
-unsigned search_rank(include_search s)
+unsigned search_rank(IncludeSearch s)
 {
     return static_cast<unsigned>(s);
 }
 
 } // namespace
 
-int preprocessor::stat_file(const char *path, struct stat *st) const
+int Preprocessor::stat_file(const char *path, struct stat *st) const
 {
-    owned_buffer storage;
+    OwnedBuffer storage;
     const char *real = files.on_disk(path, storage);
     if (options.probe)
         options.probe(options.probe_context, real);
     return stat(real, st);
 }
 
-void preprocessor::note_dependency(const char *path, bool system)
+void Preprocessor::note_dependency(const char *path, bool system)
 {
     if (options.dependency)
         options.dependency(options.dependency_context, path, system);
@@ -51,8 +51,8 @@ void preprocessor::note_dependency(const char *path, bool system)
  * search is not supported, or if the search fails, the directive is
  * reprocessed as if it read # include < h-char-sequence > new-line".
  */
-bool preprocessor::find_header(const char *name, size_t length, bool angled,
-                               int32_t after_directory, owned_buffer &path,
+bool Preprocessor::find_header(const char *name, size_t length, bool angled,
+                               int32_t after_directory, OwnedBuffer &path,
                                int32_t *directory, bool *system)
 {
     struct stat st;
@@ -90,7 +90,7 @@ bool preprocessor::find_header(const char *name, size_t length, bool angled,
             int32_t here = position++;
             if (here <= after_directory)
                 continue;
-            if (angled && dirs[i].search == include_search::quote)
+            if (angled && dirs[i].search == IncludeSearch::Quote)
                 continue;
             path.clear();
             size_t n = strlen(dirs[i].path);
@@ -101,8 +101,8 @@ bool preprocessor::find_header(const char *name, size_t length, bool angled,
             common::buffer_append(path.get(), "", 1);
             if (stat_file(path.data(), &st) == 0 && S_ISREG(st.st_mode)) {
                 *directory = here;
-                *system = dirs[i].search == include_search::system ||
-                          dirs[i].search == include_search::after;
+                *system = dirs[i].search == IncludeSearch::System ||
+                          dirs[i].search == IncludeSearch::After;
                 return true;
             }
         }
@@ -118,42 +118,41 @@ bool preprocessor::find_header(const char *name, size_t length, bool angled,
  * [impl.clang] clang, their spellings, a space where white space preceded a token.
  * Footnote 1: "adjacent string-literals are not concatenated".
  */
-bool preprocessor::header_name_from_tokens(const preprocessing_token &first,
-                                           owned_buffer &header,
+bool Preprocessor::header_name_from_tokens(const PreprocessingToken &first,
+                                           OwnedBuffer &header,
                                            source_location *at)
 {
-    owned_array<preprocessing_token> line;
+    OwnedArray<PreprocessingToken> line;
     line.append(first);
-    for (preprocessing_token t = directive_token(); !is_end(t);
+    for (PreprocessingToken t = directive_token(); !is_end(t);
          t = directive_token())
         line.append(t);
     size_t depth = contexts.size();
     push_tokens(line.data(), line.size(), -1, true);
-    owned_array<preprocessing_token> expanded;
-    for (preprocessing_token t; read_expanded(t);)
+    OwnedArray<PreprocessingToken> expanded;
+    for (PreprocessingToken t; read_expanded(t);)
         expanded.append(t);
     while (contexts.size() > depth)
         pop_context();
     header.clear();
     if (expanded.empty()) {
-        diagnostics.issue(diagnostic_id::err_pp_expects_filename,
-                          directive_end);
+        diagnostics.issue(DiagnosticId::err_pp_expects_filename, directive_end);
         return false;
     }
     *at = expanded[0].location;
     size_t used = 1;
-    if (expanded[0].kind == preprocessing_token_kind::string_literal &&
-        expanded[0].prefix == encoding_prefix::none && !expanded[0].raw)
+    if (expanded[0].kind == PreprocessingTokenKind::string_literal &&
+        expanded[0].prefix == EncodingPrefix::none && !expanded[0].raw)
         files.spelling(expanded[0], header.get());
     else if (is_operator(expanded[0], preprocessing_op_or_punc::LESS)) {
         common::buffer_append(header.get(), "<", 1);
         for (;; used++) {
             if (used == expanded.size()) {
-                diagnostics.issue(diagnostic_id::err_pp_expects_filename,
+                diagnostics.issue(DiagnosticId::err_pp_expects_filename,
                                   expanded[0].location);
                 return false;
             }
-            const preprocessing_token &t = expanded[used];
+            const PreprocessingToken &t = expanded[used];
             if (is_operator(t, preprocessing_op_or_punc::GREATER)) {
                 common::buffer_append(header.get(), ">", 1);
                 used++;
@@ -164,12 +163,12 @@ bool preprocessor::header_name_from_tokens(const preprocessing_token &first,
             files.spelling(t, header.get());
         }
     } else {
-        diagnostics.issue(diagnostic_id::err_pp_expects_filename,
+        diagnostics.issue(DiagnosticId::err_pp_expects_filename,
                           expanded[0].location);
         return false;
     }
     if (used < expanded.size())
-        diagnostics.issue(diagnostic_id::ext_pp_extra_tokens_at_eol,
+        diagnostics.issue(DiagnosticId::ext_pp_extra_tokens_at_eol,
                           expanded[used].location)
             << "include";
     return true;
@@ -185,49 +184,48 @@ bool preprocessor::header_name_from_tokens(const preprocessing_token &first,
  *     control-line:
  *         # import pp-tokens new-line
  */
-void preprocessor::directive_include(const preprocessing_token &name,
-                                     directive_kind kind)
+void Preprocessor::directive_include(const PreprocessingToken &name,
+                                     DirectiveKind kind)
 {
-    owned_buffer directive;
+    OwnedBuffer directive;
     files.spelling(name, directive.get());
     char directive_text[16];
     snprintf(directive_text, sizeof directive_text, "%.*s",
              static_cast<int>(directive.size()), directive.data());
     /* [ext:gnu_include_next], [ext:clang_import_directive] */
-    if (kind == directive_kind::include_next)
-        diagnostics.issue(diagnostic_id::ext_pp_include_next_directive,
+    if (kind == DirectiveKind::IncludeNext)
+        diagnostics.issue(DiagnosticId::ext_pp_include_next_directive,
                           name.location);
-    if (kind == directive_kind::import)
-        diagnostics.issue(diagnostic_id::ext_pp_import_directive,
-                          name.location);
+    if (kind == DirectiveKind::Import)
+        diagnostics.issue(DiagnosticId::ext_pp_import_directive, name.location);
 
-    preprocessing_token t = directive_token(true);
-    owned_buffer header;
+    PreprocessingToken t = directive_token(true);
+    OwnedBuffer header;
     source_location at = t.location;
     if (is_end(t)) {
-        diagnostics.issue(diagnostic_id::err_pp_expects_filename, t.location);
+        diagnostics.issue(DiagnosticId::err_pp_expects_filename, t.location);
         return;
     }
-    if (t.kind == preprocessing_token_kind::header_name) {
+    if (t.kind == PreprocessingTokenKind::HeaderName) {
         files.spelling(t, header.get());
         expect_end_of_directive(directive_text);
     } else if (!header_name_from_tokens(t, header, &at))
         return;
     if (header.size() <= 2) {
-        diagnostics.issue(diagnostic_id::err_pp_empty_filename, at);
+        diagnostics.issue(DiagnosticId::err_pp_empty_filename, at);
         return;
     }
     bool angled = header.data()[0] == '<';
     int32_t after = -1;
-    if (kind == directive_kind::include_next) /* [ext.gnu] */
+    if (kind == DirectiveKind::IncludeNext) /* [ext.gnu] */
         after = include_next_start(name);
 
-    owned_buffer path;
+    OwnedBuffer path;
     int32_t directory;
     bool system;
     if (!find_header(header.data() + 1, header.size() - 2, angled, after, path,
                      &directory, &system)) {
-        diagnostics.issue(diagnostic_id::err_pp_file_not_found, at)
+        diagnostics.issue(DiagnosticId::err_pp_file_not_found, at)
             .text(header.data() + 1, header.size() - 2);
         return;
     }
@@ -237,7 +235,7 @@ void preprocessor::directive_include(const preprocessing_token &name,
     if (inclusions.size() > options.include_nesting_limit) {
         /* [impl.clang] once, and no file is included after it (an
            inclusion cycle ends) */
-        diagnostics.issue(diagnostic_id::err_pp_include_too_deep, at);
+        diagnostics.issue(DiagnosticId::err_pp_include_too_deep, at);
         include_limit_reached = true;
         return;
     }
@@ -246,13 +244,13 @@ void preprocessor::directive_include(const preprocessing_token &name,
     bool identified = stat_file(path.data(), &st) == 0;
     /* before a skip below: a file included again is still depended on */
     note_dependency(path.data(), system);
-    for (const included_once &o : once_files)
+    for (const IncludedOnce &o : once_files)
         if (o.device == static_cast<uint64_t>(st.st_dev) &&
             o.inode == static_cast<uint64_t>(st.st_ino))
             return;
     /* [ext.clang] #import: not a file entered before, the main file too */
-    if (kind == directive_kind::import)
-        for (const included_once &o : entered_files)
+    if (kind == DirectiveKind::Import)
+        for (const IncludedOnce &o : entered_files)
             if (o.device == static_cast<uint64_t>(st.st_dev) &&
                 o.inode == static_cast<uint64_t>(st.st_ino))
                 return;
@@ -262,18 +260,18 @@ void preprocessor::directive_include(const preprocessing_token &name,
        before, so an #import of it is recorded as if entered */
     if (identified && guard_skips(static_cast<uint64_t>(st.st_dev),
                                   static_cast<uint64_t>(st.st_ino))) {
-        if (kind == directive_kind::import)
+        if (kind == DirectiveKind::Import)
             once_files.append({.device = static_cast<uint64_t>(st.st_dev),
                                .inode = static_cast<uint64_t>(st.st_ino)});
         return;
     }
-    source_files::entry *file = files.open(path.data());
+    SourceFiles::Entry *file = files.open(path.data());
     if (!file) {
-        diagnostics.issue(diagnostic_id::err_pp_file_not_found, at)
+        diagnostics.issue(DiagnosticId::err_pp_file_not_found, at)
             .text(header.data() + 1, header.size() - 2);
         return;
     }
-    if (kind == directive_kind::import) /* [ext.clang]: included once */
+    if (kind == DirectiveKind::Import) /* [ext.clang]: included once */
         once_files.append({.device = static_cast<uint64_t>(st.st_dev),
                            .inode = static_cast<uint64_t>(st.st_ino)});
     file->system_header = system;
@@ -284,8 +282,8 @@ void preprocessor::directive_include(const preprocessing_token &name,
          .included_at = name.location,
          .system_header = system,
          .has_lookahead = false,
-         .lookahead = preprocessing_token()});
-    inclusion &entered = inclusions.back();
+         .lookahead = PreprocessingToken()});
+    Inclusion &entered = inclusions.back();
     if (identified)
         entered.guard_state = 1;
     entered.device = static_cast<uint64_t>(st.st_dev);
@@ -308,40 +306,40 @@ void preprocessor::directive_include(const preprocessing_token &name,
  * the guard's group, 3 after its #endif, 4 not guarded.  Removing these
  * hooks changes no output.
  */
-void preprocessor::guard_token()
+void Preprocessor::guard_token()
 {
-    inclusion &in = inclusions.back();
+    Inclusion &in = inclusions.back();
     if (in.guard_state == 1 || in.guard_state == 3)
         in.guard_state = 4;
 }
 
-void preprocessor::guard_directive(directive_kind kind)
+void Preprocessor::guard_directive(DirectiveKind kind)
 {
-    inclusion &in = inclusions.back();
+    Inclusion &in = inclusions.back();
     if (in.guard_state == 3)
         in.guard_state = 4;
-    if (in.guard_state == 1 && kind != directive_kind::ifndef)
+    if (in.guard_state == 1 && kind != DirectiveKind::Ifndef)
         in.guard_state = 4;
 }
 
-void preprocessor::guard_end_of_file()
+void Preprocessor::guard_end_of_file()
 {
-    inclusion &in = inclusions.back();
+    Inclusion &in = inclusions.back();
     if (in.guard_state == 3)
         guarded_files.append(
             {.device = in.device, .inode = in.inode, .name = in.guard_name});
 }
 
-bool preprocessor::guard_skips(uint64_t device, uint64_t inode)
+bool Preprocessor::guard_skips(uint64_t device, uint64_t inode)
 {
-    for (const guarded_file &g : guarded_files)
+    for (const GuardedFile &g : guarded_files)
         if (g.device == device && g.inode == inode)
             return identifiers[g.name].macro >= 0;
     return false;
 }
 
 /* #pragma once: the current file is not included again */
-void preprocessor::include_once()
+void Preprocessor::include_once()
 {
     struct stat st;
     if (stat_file(inclusions.back().file->name.c_str(), &st) == 0)

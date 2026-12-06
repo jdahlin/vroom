@@ -31,9 +31,9 @@ namespace cplusplus
  * white space preceded it, after an error, so this does too; a suffix that
  * starts with a universal-character-name or an extended character is taken.
  */
-uint32_t lexer::scan_ud_suffix(uint32_t at, preprocessing_token &token)
+uint32_t Lexer::scan_ud_suffix(uint32_t at, PreprocessingToken &token)
 {
-    translation_character t = peek(at);
+    TranslationCharacter t = peek(at);
     if (!t.extent)
         return at;
     uint32_t code_point = t.character;
@@ -51,13 +51,13 @@ uint32_t lexer::scan_ud_suffix(uint32_t at, preprocessing_token &token)
     if (!is_identifier_start(code_point))
         return at;
 
-    if (!behavior.has(language_feature::user_defined_literals)) {
+    if (!behavior.has(LanguageFeature::user_defined_literals)) {
         if (t.character == '_')
             diagnostics.issue(
-                diagnostic_id::warn_cxx11_compat_user_defined_literal, at);
+                DiagnosticId::warn_cxx11_compat_user_defined_literal, at);
         else
             diagnostics.issue(
-                diagnostic_id::warn_cxx11_compat_reserved_user_defined_literal,
+                DiagnosticId::warn_cxx11_compat_reserved_user_defined_literal,
                 at);
         return at;
     }
@@ -66,12 +66,12 @@ uint32_t lexer::scan_ud_suffix(uint32_t at, preprocessing_token &token)
            ([basic.string.literals]) and "sv" ([string.view.literals]) among
            the ones numeric literals use; at most three characters */
         bool library = false;
-        if (token.kind == preprocessing_token_kind::string_literal &&
-            behavior.has(language_feature::library_ud_suffixes)) {
+        if (token.kind == PreprocessingTokenKind::string_literal &&
+            behavior.has(LanguageFeature::library_ud_suffixes)) {
             std::array<char, 4> suffix;
             uint32_t length = 0, q = at;
             for (;;) {
-                translation_character c = peek(q);
+                TranslationCharacter c = peek(q);
                 if (!c.extent ||
                     !(is_nondigit(c.character) || is_digit(c.character) ||
                       (c.character == '$' && behavior.dollar_in_identifier))) {
@@ -89,10 +89,10 @@ uint32_t lexer::scan_ud_suffix(uint32_t at, preprocessing_token &token)
         if (!library) {
             if (behavior.microsoft_compatibility)
                 diagnostics.issue(
-                    diagnostic_id::ext_ms_reserved_user_defined_literal, at);
+                    DiagnosticId::ext_ms_reserved_user_defined_literal, at);
             else
                 diagnostics.issue(
-                    diagnostic_id::ext_reserved_user_defined_literal, at);
+                    DiagnosticId::ext_reserved_user_defined_literal, at);
             return at;
         }
     }

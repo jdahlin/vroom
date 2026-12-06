@@ -15,10 +15,10 @@ void Enum::publish(const EnumProperties &replacement) const
     uint32_t next = static_cast<uint32_t>(analysis->enum_records.size()) + 1;
     analysis->enum_records.append(replacement);
     analysis->entity_table.set(analysis->entity_table[id.index()],
-                               &entity_details::properties, next);
+                               &EntityDetails::properties, next);
 }
 
-void Enum::declare(bool scoped, bool is_fixed, fundamental_type fixed) const
+void Enum::declare(bool scoped, bool is_fixed, FundamentalType fixed) const
 {
     EnumProperties head;
     head.scoped = scoped;
@@ -33,14 +33,14 @@ void Enum::declare(bool scoped, bool is_fixed, fundamental_type fixed) const
 void Enum::abandon() const
 {
     EnumProperties unfinished = properties();
-    unfinished.underlying = fundamental_type::none;
-    unfinished.promoted = fundamental_type::none;
+    unfinished.underlying = FundamentalType::none;
+    unfinished.promoted = FundamentalType::none;
     unfinished.abandoned = true;
     publish(unfinished);
 }
 
 void Enum::type_enumerators(
-    const owned_array<EnumeratorIndex> &enumerators) const
+    const OwnedArray<EnumeratorIndex> &enumerators) const
 {
     for (EnumeratorIndex enumerator : enumerators)
         analysis->entity_table[enumerator.index()].type = type();
@@ -50,30 +50,29 @@ void Enum::type_enumerators(
    enumerator prior to the closing brace is determined as follows ..."; the
    underlying type is clang's (enum_specifier) */
 bool Enum::define(unsigned positive_bits, unsigned negative_bits, bool packed,
-                  const owned_array<EnumeratorIndex> &enumerators) const
+                  const OwnedArray<EnumeratorIndex> &enumerators) const
 {
-    const implementation_defined_behavior &b = analysis->tokens.files.behavior;
+    const ImplementationDefinedBehavior &b = analysis->tokens.files.behavior;
     EnumProperties known = properties();
     bool fits = true;
     if (!known.fixed_underlying) {
-        static constexpr auto signed_types = std::to_array<fundamental_type>(
-            {fundamental_type::signed_char, fundamental_type::short_int,
-             fundamental_type::int_, fundamental_type::long_int,
-             fundamental_type::long_long_int});
-        static constexpr auto unsigned_types = std::to_array<fundamental_type>(
-            {fundamental_type::unsigned_char,
-             fundamental_type::unsigned_short_int,
-             fundamental_type::unsigned_int,
-             fundamental_type::unsigned_long_int,
-             fundamental_type::unsigned_long_long_int});
+        static constexpr auto signed_types = std::to_array<FundamentalType>(
+            {FundamentalType::signed_char, FundamentalType::short_int,
+             FundamentalType::int_, FundamentalType::long_int,
+             FundamentalType::long_long_int});
+        static constexpr auto unsigned_types = std::to_array<FundamentalType>(
+            {FundamentalType::unsigned_char,
+             FundamentalType::unsigned_short_int, FundamentalType::unsigned_int,
+             FundamentalType::unsigned_long_int,
+             FundamentalType::unsigned_long_long_int});
         /* the first type of the right signedness that holds the bits: from
            int ([dcl.enum]/7, clang's choice), from char when packed */
         size_t first = 2;
         if (packed)
             first = 0;
-        unsigned int_width = fundamental_type_width(b, fundamental_type::int_);
+        unsigned int_width = fundamental_type_width(b, FundamentalType::int_);
         for (size_t k = first;
-             k < 5 && known.underlying == fundamental_type::none; k++) {
+             k < 5 && known.underlying == FundamentalType::none; k++) {
             unsigned width = fundamental_type_width(b, signed_types[k]);
             if (negative_bits) {
                 if (negative_bits <= width && positive_bits < width)
@@ -86,16 +85,16 @@ bool Enum::define(unsigned positive_bits, unsigned negative_bits, bool packed,
                     known.promoted = known.underlying;
             }
             /* [conv.prom]/3: what is narrower than int promotes to int */
-            if (known.underlying != fundamental_type::none && width < int_width)
-                known.promoted = fundamental_type::int_;
+            if (known.underlying != FundamentalType::none && width < int_width)
+                known.promoted = FundamentalType::int_;
         }
         /* [dcl.enum]/7: none holds them (the caller's diagnostic): the
            widest of the signedness, the values wrapped in it */
-        if (known.underlying == fundamental_type::none) {
+        if (known.underlying == FundamentalType::none) {
             fits = false;
-            known.underlying = fundamental_type::unsigned_long_long_int;
+            known.underlying = FundamentalType::unsigned_long_long_int;
             if (negative_bits)
-                known.underlying = fundamental_type::long_long_int;
+                known.underlying = FundamentalType::long_long_int;
             known.promoted = known.underlying;
         }
         known.positive_bits = static_cast<uint8_t>(positive_bits);
@@ -135,12 +134,12 @@ bool Enum::holds(__int128 n) const
 }
 
 analysis_result Enum::add_enumerator(SyntaxRef n, token_index at,
-                                     fundamental_type value_type,
-                                     __int128 value, bool value_unknown,
+                                     FundamentalType value_type, __int128 value,
+                                     bool value_unknown,
                                      EnumeratorIndex &added) const
 {
     auto &entities = analysis->entity_table;
-    const implementation_defined_behavior &b = analysis->tokens.files.behavior;
+    const ImplementationDefinedBehavior &b = analysis->tokens.files.behavior;
     entity_index scope = entities[id.index()].enclosing;
     uint32_t name = analysis->tokens.identifier(at);
     entity_index conflict = entities.find(scope, name);
@@ -160,7 +159,7 @@ analysis_result Enum::add_enumerator(SyntaxRef n, token_index at,
            single declarative region, each of which specifies the same
            unqualified name, they shall all refer to the same entity" */
         if (kind == entity::Kind::enumerator ||
-            kind == entity::Kind::variable || kind == entity::Kind::function)
+            kind == entity::Kind::variable || kind == entity::Kind::Function)
             return analysis->ill_formed_at_token(at,
                                                  "the enumerator's name is "
                                                  "declared in the scope "
@@ -170,8 +169,8 @@ analysis_result Enum::add_enumerator(SyntaxRef n, token_index at,
            enumerator "declared in the same declarative region (in any
            order) with the same name": the class or enumeration name is
            hidden wherever the enumerator's is visible */
-        if (kind != entity::Kind::class_type &&
-            kind != entity::Kind::enumeration)
+        if (kind != entity::Kind::ClassType &&
+            kind != entity::Kind::Enumeration)
             return analysis->not_supported_because(
                 n, "basic.scope.declarative",
                 "an enumerator name that conflicts with a declaration");
@@ -188,11 +187,11 @@ analysis_result Enum::add_enumerator(SyntaxRef n, token_index at,
         integer_wrap(b, value_type, static_cast<unsigned __int128>(value));
     y.usable = constness::constant;
     if (value_unknown)
-        y.usable = constness::unknown;
+        y.usable = constness::Unknown;
     y.defined = true;
     y.access = access();
     if (hidden_by_enumerator)
-        entities.set(y, &entity_details::hidden_type, hidden_by_enumerator);
+        entities.set(y, &EntityDetails::hidden_type, hidden_by_enumerator);
     entities.add_declaration(made, analysis->current_declaration);
     /* [basic.scope.pdecl]/5: "The point of declaration for an enumerator is
        immediately after its enumerator-definition."  [expr.prim.id.qual]/4:
@@ -202,7 +201,7 @@ analysis_result Enum::add_enumerator(SyntaxRef n, token_index at,
         entities.bind(scope, name, made);
     entities.bind(id.index(), name, made);
     added = EnumeratorIndex(made);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 void Enum::redeclare() const
@@ -237,7 +236,7 @@ analysis_result Enum::introduce_enumerators(SyntaxRef n,
            name what the scope already declares (the enumeration's own scope
            or an earlier using enum of it, CWG2877) */
         if (prior && prior == en) {
-            if (entity_table[scope].kind != entity::Kind::class_type)
+            if (entity_table[scope].kind != entity::Kind::ClassType)
                 any = true;
             continue;
         }
@@ -271,7 +270,7 @@ analysis_result Enum::introduce_enumerators(SyntaxRef n,
     if (!any && (seen || !defined()))
         return analysis->not_supported_because(
             n, "enum.udecl", "a using enum that brings in no enumerators");
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus::sema
@@ -307,8 +306,8 @@ analysis_result semantic_analysis::enumeration_previously_declared(
     VTRY_VALUE(refers_to, this->nested_name_specifier(nested_name_specifier));
     entity_index class_or_namespace = refers_to.entity;
 
-    lookup_result found =
-        lookup_qualified(class_or_namespace, identifier, lookup_filter::types);
+    LookupResult found =
+        lookup_qualified(class_or_namespace, identifier, LookupFilter::Types);
     if (found.unknown)
         return not_supported_because(
             nested_name_specifier, "dcl.enum",
@@ -356,7 +355,7 @@ analysis_result semantic_analysis::enumeration_previously_declared(
             "dcl.enum");
 
     scope = entity_table[enumeration].enclosing;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -370,21 +369,21 @@ sema::Enum semantic_analysis::make_enumeration(uint32_t name,
                                                entity_index scope,
                                                entity_index hider)
 {
-    entity_index e = entity_table.make(entity::Kind::enumeration, name, scope);
+    entity_index e = entity_table.make(entity::Kind::Enumeration, name, scope);
     entity &x = entity_table[e];
     x.access = declaration_access;
     if (is_namespace(scope)) {
-        x.linkage_of_name = entity::Linkage::external;
+        x.linkage_of_name = entity::Linkage::External;
         if (within_unnamed_namespace(scope))
-            x.linkage_of_name = entity::Linkage::internal;
+            x.linkage_of_name = entity::Linkage::Internal;
     } else if (defining_class) {
         x.linkage_of_name = entity_table[defining_class].linkage_of_name;
     }
     x.type = qualified_type::make(
-        type_table.of_entity(type::Kind::enumeration, e), cv_none);
+        type_table.of_entity(type::Kind::Enumeration, e), cv_none);
     entity_table.add_declaration(e, current_declaration);
     if (hider)
-        entity_table.set(entity_table[hider], &entity_details::hidden_type, e);
+        entity_table.set(entity_table[hider], &EntityDetails::hidden_type, e);
     else if (name)
         entity_table.bind(scope, name, e);
     return as_enumeration(e).value();
@@ -406,7 +405,7 @@ semantic_analysis::find_prior_declaration(entity_index scope, uint32_t name)
     entity_index prior = entity_table.find(scope, name);
     entity::Kind kind = entity_table[prior].kind;
     if (prior && entity_table[prior].enclosing == scope &&
-        (kind == entity::Kind::variable || kind == entity::Kind::function ||
+        (kind == entity::Kind::variable || kind == entity::Kind::Function ||
          kind == entity::Kind::enumerator)) {
         found.hider = prior;
         prior = entity_table[prior].details().hidden_type;
@@ -424,14 +423,14 @@ analysis_result semantic_analysis::member_access_allowed(token_index t,
                                                          entity_index e)
 {
     entity_index enclosing = entity_table[e].enclosing;
-    if (enclosing && entity_table[enclosing].kind == entity::Kind::class_type &&
+    if (enclosing && entity_table[enclosing].kind == entity::Kind::ClassType &&
         !accessible(e))
         return ill_formed_at_token(t,
                                    "a private or protected member's name can "
                                    "be used only by members and friends of "
                                    "the class in which it is declared",
                                    "class.access");
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 analysis_result semantic_analysis::elaborated_enum_type(SyntaxRef n,
@@ -442,12 +441,12 @@ analysis_result semantic_analysis::elaborated_enum_type(SyntaxRef n,
        non-dependent previously declared enumeration type": a typedef-name
        of one is (elaborated by a using-enum-declaration, [enum.udecl]/1's
        "typedef-name that denotes an enumeration type") */
-    if (e && entity_table[e].kind == entity::Kind::typedef_name) {
+    if (e && entity_table[e].kind == entity::Kind::TypedefName) {
         const qualified_type named = entity_table[e].type;
         if (!named.cv() &&
-            type_table[named.unqualified()].kind == type::Kind::enumeration) {
+            type_table[named.unqualified()].kind == type::Kind::Enumeration) {
             type = named.unqualified();
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
     }
     if (!as_enumeration(e)) {
@@ -456,19 +455,19 @@ analysis_result semantic_analysis::elaborated_enum_type(SyntaxRef n,
            to which the name in the elaborated-type-specifier refers"; a
            typedef-name (of no enumeration) is ill-formed too, /2 */
         entity::Kind kind = entity_table[e].kind;
-        bool known = kind == entity::Kind::class_type ||
-                     kind == entity::Kind::template_entity;
-        if (kind == entity::Kind::typedef_name) {
+        bool known = kind == entity::Kind::ClassType ||
+                     kind == entity::Kind::TemplateEntity;
+        if (kind == entity::Kind::TypedefName) {
             type::Kind named =
                 type_table[entity_table[e].type.unqualified()].kind;
-            known = named == type::Kind::fundamental ||
-                    named == type::Kind::class_type ||
-                    named == type::Kind::pointer ||
+            known = named == type::Kind::Fundamental ||
+                    named == type::Kind::ClassType ||
+                    named == type::Kind::Pointer ||
                     named == type::Kind::array ||
-                    named == type::Kind::function ||
-                    named == type::Kind::lvalue_reference ||
-                    named == type::Kind::rvalue_reference ||
-                    named == type::Kind::pointer_to_member;
+                    named == type::Kind::Function ||
+                    named == type::Kind::LvalueReference ||
+                    named == type::Kind::RvalueReference ||
+                    named == type::Kind::PointerToMember;
         }
         if (e && known)
             return ill_formed(
@@ -482,7 +481,7 @@ analysis_result semantic_analysis::elaborated_enum_type(SyntaxRef n,
             "an elaborated enum name that finds no enumeration");
     }
     type = entity_table[e].type.unqualified();
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -505,7 +504,7 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n,
     type_index type;
     VTRY(r, elaborated_enum_specifier(ElaboratedEnumSpecifier(n[1]), type));
     const struct type &t = type_table[type];
-    if (t.kind != type::Kind::enumeration || !t.entity)
+    if (t.kind != type::Kind::Enumeration || !t.entity)
         return not_supported_because(
             n, "enum.udecl",
             "a using enum of a type that is no named enumeration");
@@ -534,19 +533,19 @@ semantic_analysis::using_enum_declaration(UsingEnumDeclaration n,
  */
 analysis_result semantic_analysis::enumerator_value(token_index t,
                                                     entity_index e,
-                                                    expression_meaning &m)
+                                                    ExpressionMeaning &m)
 {
     const entity &x = entity_table[e];
     VTRY(allowed, member_access_allowed(t, e));
-    m.category = value_category::prvalue;
+    m.category = ValueCategory::Prvalue;
     m.type = x.type;
     m.evaluation = constness::constant;
-    if (x.usable == constness::unknown)
+    if (x.usable == constness::Unknown)
         /* after an enumerator whose initializer analysis refused: no value */
-        m.evaluation = constness::unknown;
+        m.evaluation = constness::Unknown;
     m.value = x.value;
-    m.node = expression_node(semantic_node::Kind::constant, m, t);
-    return analysis_result::well_formed;
+    m.node = expression_node(SemanticNode::Kind::constant, m, t);
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

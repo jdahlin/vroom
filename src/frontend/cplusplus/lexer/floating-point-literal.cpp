@@ -21,28 +21,28 @@ namespace
 /* a floating-point type's format ([basic.fundamental]/12): fraction bits,
    the largest biased exponent, the bias; and the extreme values clang names
    in its range diagnostics */
-struct floating_point_format {
+struct FloatingPointFormat {
     int fraction_bits, maximum_exponent, bias;
     const char *maximum, *minimum;
 };
 
-floating_point_format format_of(const implementation_defined_behavior &b,
-                                fundamental_type type)
+FloatingPointFormat format_of(const ImplementationDefinedBehavior &b,
+                              FundamentalType type)
 {
     switch (type) {
-    case fundamental_type::float16:
+    case FundamentalType::float16:
         return {.fraction_bits = 10,
                 .maximum_exponent = 0x1F,
                 .bias = 15,
                 .maximum = "6.5504E+4",
                 .minimum = "5.9604645E-8"};
-    case fundamental_type::float_:
+    case FundamentalType::float_:
         return {.fraction_bits = 23,
                 .maximum_exponent = 0xFF,
                 .bias = 127,
                 .maximum = "3.40282347E+38",
                 .minimum = "1.40129846E-45"};
-    case fundamental_type::long_double:
+    case FundamentalType::long_double:
         if (b.long_double_fraction_bits == 112)
             return {.fraction_bits = 112,
                     .maximum_exponent = 0x7FFF,
@@ -67,10 +67,10 @@ floating_point_format format_of(const implementation_defined_behavior &b,
  * moved into the format, which no longer rounds.
  */
 unsigned __int128 round_to_format_exactly(const char *s, size_t n,
-                                          const floating_point_format &f);
+                                          const FloatingPointFormat &f);
 
 unsigned __int128 round_to_format(RoundedLiterals *cache, const char *s,
-                                  size_t n, const floating_point_format &f)
+                                  size_t n, const FloatingPointFormat &f)
 {
     if (!cache || n > sizeof cache->slots[0].spelling)
         return round_to_format_exactly(s, n, f);
@@ -89,7 +89,7 @@ unsigned __int128 round_to_format(RoundedLiterals *cache, const char *s,
 }
 
 unsigned __int128 round_to_format_exactly(const char *s, size_t n,
-                                          const floating_point_format &f)
+                                          const FloatingPointFormat &f)
 {
     unsigned __int128 wide =
         common::softfloat_parse_with_precision(s, n, f.fraction_bits);
@@ -138,18 +138,18 @@ unsigned __int128 round_to_format_exactly(const char *s, size_t n,
  * and clang's f16 for _Float16, an extended floating-point type
  * ([basic.fundamental]/12) on this target.
  */
-void lexer::convert_floating_point_literal(const pp_number_analysis &a,
-                                           token &out)
+void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
+                                           Token &out)
 {
-    out.literal = literal_kind::floating_point_literal;
+    out.literal = LiteralKind::FloatingPointLiteral;
     if (a.float_suffix)
-        out.type = fundamental_type::float_;
+        out.type = FundamentalType::float_;
     else if (a.long_suffix)
-        out.type = fundamental_type::long_double;
+        out.type = FundamentalType::long_double;
     else if (a.float16_suffix)
-        out.type = fundamental_type::float16;
+        out.type = FundamentalType::float16;
     else
-        out.type = fundamental_type::double_;
+        out.type = FundamentalType::double_;
 
     /*
      * [lex.fcon]/2: "In the significand, the sequence of digits or
@@ -190,7 +190,7 @@ void lexer::convert_floating_point_literal(const pp_number_analysis &a,
      * implementation chooses the nearest, ties to even (IEEE 754
      * roundTiesToEven), and, as clang, only warns out of range.
      */
-    floating_point_format f = format_of(behavior, out.type);
+    FloatingPointFormat f = format_of(behavior, out.type);
     unsigned __int128 bits = round_to_format(
         rounded_literals, significand_and_exponent.data(), n, f);
     /* the literal has no sign: its bits are its magnitude */
@@ -200,18 +200,18 @@ void lexer::convert_floating_point_literal(const pp_number_analysis &a,
     int type_length = snprintf(type_name.data(), sizeof type_name, "'%s'",
                                fundamental_type_name(out.type));
     if (bits == infinity)
-        diagnostics.issue(diagnostic_id::warn_float_overflow, out.location)
+        diagnostics.issue(DiagnosticId::warn_float_overflow, out.location)
                 .text(type_name.data(), static_cast<size_t>(type_length))
             << f.maximum;
     else if (bits == 0 && nonzero)
-        diagnostics.issue(diagnostic_id::warn_float_underflow, out.location)
+        diagnostics.issue(DiagnosticId::warn_float_underflow, out.location)
                 .text(type_name.data(), static_cast<size_t>(type_length))
             << f.minimum;
-    literal_value &v = add_value(out);
-    if (out.type == fundamental_type::long_double) {
+    LiteralValue &v = add_value(out);
+    if (out.type == FundamentalType::long_double) {
         uint64_t narrow = static_cast<uint64_t>(
             round_to_format(rounded_literals, significand_and_exponent.data(),
-                            n, format_of(behavior, fundamental_type::double_)));
+                            n, format_of(behavior, FundamentalType::double_)));
         auto d = std::bit_cast<double>(narrow);
         if (common::softfloat_of_double(d) ==
             common::softfloat_parse_with_precision(

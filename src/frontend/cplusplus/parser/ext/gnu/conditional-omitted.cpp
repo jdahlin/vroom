@@ -34,8 +34,8 @@ namespace cplusplus
 
 /* at the ':' after the '?' of the conditional-expression that began at
    mark and first */
-node_index parser::gnu_conditional_omitted(size_t mark, token_index first,
-                                           optional<bool &> conditional)
+node_index Parser::gnu_conditional_omitted(size_t mark, token_index first,
+                                           Optional<bool &> conditional)
 {
     add_token(); /* : */
     assignment_expression();

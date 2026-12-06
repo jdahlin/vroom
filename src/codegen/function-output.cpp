@@ -14,13 +14,13 @@
 #include "common/literal.h"
 #include "codegen-internal.h"
 
-VPRIV void codegen_chunk_add(codegen_context *e, uint64_t key, size_t start)
+VPRIV void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start)
 {
-    codegen_unit *E = e->unit;
+    CodegenUnit *E = e->unit;
 
     pthread_mutex_lock(&E->chunk_mutex);
     E->chunks[E->chunk_count++] = VCC_LITERAL(
-        codegen_chunk, key, e->out.p + start, e->out.n - start,
+        CodegenChunk, key, e->out.p + start, e->out.n - start,
         e->round_log + e->round_log_item_start,
         (uint32_t)((e->round_log_count - e->round_log_item_start) / 2));
     pthread_mutex_unlock(&E->chunk_mutex);
@@ -32,13 +32,13 @@ VPRIV void codegen_chunk_add(codegen_context *e, uint64_t key, size_t start)
  * .tls$ ("dw"); a named section "xr", "dr" or "dw"; -ffunction-sections / -fdata-sections put each
  * in .text$NAME (.data$, .rdata$, .bss$) as a one_only COMDAT keyed by it; no .type or .size.
  */
-static void sym_header_coff(codegen_context *e, common::tbuf *b, uint32_t s,
+static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
                             bool fn, const char *defsec)
 {
     cc::Context *c = e->compile_context;
-    const cc::sym *y = &c->syms[s];
-    const attrs *a = codegen_symbol_attributes(c, s);
-    bool global = y->sc != cc::AST_STORAGE_STATIC && y->depth == 0 && y->name;
+    const cc::Sym *y = &c->syms[s];
+    const Attrs *a = codegen_symbol_attributes(c, s);
+    bool global = y->sc != cc::AstStorageStatic && y->depth == 0 && y->name;
 
     if (fn) {
         common::vtext_string_append(b, "\t.def\t");
@@ -58,7 +58,7 @@ static void sym_header_coff(codegen_context *e, common::tbuf *b, uint32_t s,
         if (fn) {
             selected_2 = ",\"xr\"\n";
         } else if ((AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) &
-                    cc::AST_QUALIFIER_CONST)) {
+                    cc::AstQualifierConst)) {
             selected_2 = ",\"dr\"\n";
         } else {
             selected_2 = ",\"dw\"\n";
@@ -102,7 +102,7 @@ static void sym_header_coff(codegen_context *e, common::tbuf *b, uint32_t s,
  * signature is the symbol (the linker keeps one TU's copy).  defsec is the directive the object
  * would have otherwise: "\t.text\n", "\t.data\n", "\t.bss\n" or "\t.section\tNAME,\"FLAGS\",TYPE\n".
  */
-static void sym_section_comdat(cc::Context *c, common::tbuf *b, uint32_t s,
+static void sym_section_comdat(cc::Context *c, common::Tbuf *b, uint32_t s,
                                const char *defsec)
 {
     const char *base = defsec + 1, *flags = "aw", *type = "@progbits";
@@ -129,7 +129,7 @@ static void sym_section_comdat(cc::Context *c, common::tbuf *b, uint32_t s,
     common::vtext_format_append(b, ",\"%.*sG\",%.*s,",
                                 static_cast<int>(flags_length), flags,
                                 static_cast<int>(type_length), type);
-    const attrs *a = codegen_symbol_attributes(c, s);
+    const Attrs *a = codegen_symbol_attributes(c, s);
     if (a->comdat)
         common::vtext_string_append(b, c->strs[a->comdat - 1].s);
     else
@@ -137,20 +137,20 @@ static void sym_section_comdat(cc::Context *c, common::tbuf *b, uint32_t s,
     common::vtext_string_append(b, ",comdat\n");
 }
 
-VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
+VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
                                         uint32_t s, bool fn, const char *defsec,
                                         uint32_t align)
 {
     cc::Context *c = e->compile_context;
-    const cc::sym *y = &c->syms[s];
-    const attrs *a = codegen_symbol_attributes(c, s);
-    bool global = y->sc != cc::AST_STORAGE_STATIC && y->depth == 0 && y->name;
-    size_t h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
+    const cc::Sym *y = &c->syms[s];
+    const Attrs *a = codegen_symbol_attributes(c, s);
+    bool global = y->sc != cc::AstStorageStatic && y->depth == 0 && y->name;
+    size_t h = codegen_item_open(e, CodegenItemText);
 
     if (CODEGEN_IS_WIN64(c)) {
         sym_header_coff(e, b, s, fn, defsec);
-    } else if (global && (y->flags & cc::AST_SYMBOL_FLAG_COMDAT) &&
-               !a->section && !CODEGEN_IS_DARWIN(c) && !WASM(c)) {
+    } else if (global && (y->flags & cc::AstSymbolFlagComdat) && !a->section &&
+               !CODEGEN_IS_DARWIN(c) && !WASM(c)) {
         sym_section_comdat(c, b, s, defsec);
     } else if (a->section) {
         const char *sn = c->strs[a->section - 1].s;
@@ -164,7 +164,7 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
         } else if (bss) {
             selected = "\",\"aw\",@nobits\n";
         } else if ((AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) &
-                    cc::AST_QUALIFIER_CONST) &&
+                    cc::AstQualifierConst) &&
                    !strncmp(sn, ".rodata", 7)) {
             selected = "\",\"a\",@progbits\n";
         } else {
@@ -220,21 +220,21 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
     if (h != SIZE_MAX && !(fn && CODEGEN_IS_X64(c) && c->o->pfe_m) &&
         !CODEGEN_IS_WIN64(
             c)) { /* (COFF: text for codegen_clock_seconds, WIN5) */
-        codegen_symbol_header *sh;
+        CodegenSymbolHeader *sh;
 
         codegen_item_close(e, h);
-        h = codegen_item_open(e, CODEGEN_ITEM_SYMBOL_HEADER);
-        sh = static_cast<codegen_symbol_header *>(
+        h = codegen_item_open(e, CodegenItemSymbolHeader);
+        sh = static_cast<CodegenSymbolHeader *>(
             codegen_item_room_need(e, sizeof *sh));
-        *sh = VCC_LITERAL(codegen_symbol_header, .symbol = s,
+        *sh = VCC_LITERAL(CodegenSymbolHeader, .symbol = s,
                           .alignment_log2 = (uint8_t)std::countr_zero(
                               static_cast<unsigned>(align ? align : 1)),
                           .is_function = fn);
         if (global) {
-            if ((y->flags & cc::AST_SYMBOL_FLAG_WEAK)) {
-                sh->bind = obj::STB_WEAK;
+            if ((y->flags & cc::AstSymbolFlagWeak)) {
+                sh->bind = obj::StbWeak;
             } else {
-                sh->bind = obj::STB_GLOBAL;
+                sh->bind = obj::StbGlobal;
             }
             sh->visibility =
                 static_cast<uint8_t>(codegen_symbol_visibility(c, s));
@@ -244,7 +244,7 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
     }
     if (global) {
         const char *selected_2;
-        if ((y->flags & cc::AST_SYMBOL_FLAG_WEAK)) {
+        if ((y->flags & cc::AstSymbolFlagWeak)) {
             selected_2 = "\t.weak\t";
         } else {
             selected_2 = "\t.globl\t";
@@ -254,9 +254,9 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
         common::vtext_char_append(b, '\n');
         int visibility = codegen_symbol_visibility(c, s);
 
-        if (visibility != obj::STV_DEFAULT &&
+        if (visibility != obj::StvDefault &&
             !CODEGEN_IS_WIN64(c)) { /* (COFF has no symbol visibility) */
-            if (visibility == obj::STV_HIDDEN)
+            if (visibility == obj::StvHidden)
                 common::vtext_string_append(b, "\t.hidden\t");
             else
                 common::vtext_string_append(b, "\t.protected\t");
@@ -307,10 +307,10 @@ VPRIV void codegen_symbol_header_append(codegen_context *e, common::tbuf *b,
 }
 
 /* a constructor's or destructor's pointer: .init_array[.prio] / .fini_array[.prio], as clang */
-VPRIV void codegen_constructor_entry_append(cc::Context *c, common::tbuf *b,
+VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
                                             uint32_t s, bool fini)
 {
-    const attrs *a = codegen_symbol_attributes(c, s);
+    const Attrs *a = codegen_symbol_attributes(c, s);
 
     if (CODEGEN_IS_WIN64(c)) {
         /* MinGW: .ctors/.dtors, a priority as .ctors.NNNNN (65535 - priority), as clang */

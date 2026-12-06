@@ -27,11 +27,11 @@ namespace
 
 /* [expr.prim.fold]: fold-operator, the binary operators of [expr.mul] to
    [expr.comma] and every assignment-operator */
-bool is_fold_operator(const token &t)
+bool is_fold_operator(const Token &t)
 {
     if (is_assignment_operator(t))
         return true;
-    if (t.kind != token_kind::operator_or_punctuator)
+    if (t.kind != TokenKind::OperatorOrPunctuator)
         return false;
     switch (preprocessing_op_or_punc_primary(t.op_or_punc)) {
     case preprocessing_op_or_punc::PLUS:
@@ -65,7 +65,7 @@ bool is_fold_operator(const token &t)
 
 /* at '(': whether a fold-operator followed by ... is in the parentheses
    outside the brackets nested in them, or ... begins them */
-bool parser::fold_expression_follows()
+bool Parser::fold_expression_follows()
 {
     if (at(preprocessing_op_or_punc::ELLIPSIS, 1))
         return true;
@@ -76,7 +76,7 @@ bool parser::fold_expression_follows()
     for (unsigned i = 1;; i++) {
         if (tokens.at_end(position + i))
             return false;
-        const token &t = peek(i);
+        const Token &t = peek(i);
         if (is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
             is_operator(t, preprocessing_op_or_punc::RIGHT_BRACKET) ||
             is_operator(t, preprocessing_op_or_punc::RIGHT_BRACE) ||
@@ -93,7 +93,7 @@ bool parser::fold_expression_follows()
         }
         /* (t < ...) is a fold: no template argument list begins with ... */
         if (is_operator(t, preprocessing_op_or_punc::LESS) &&
-            peek(i - 1).kind == token_kind::identifier &&
+            peek(i - 1).kind == TokenKind::Identifier &&
             !at(preprocessing_op_or_punc::ELLIPSIS, i + 1)) {
             angles++;
             continue;
@@ -119,13 +119,13 @@ bool parser::fold_expression_follows()
     }
 }
 
-node_index parser::fold_expression()
+node_index Parser::fold_expression()
 {
-    if (!tokens.files.behavior.has(language_feature::fold_expressions))
+    if (!tokens.files.behavior.has(LanguageFeature::fold_expressions))
         return beyond_this_step();
     size_t mark = begin_node();
     token_index first = position;
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     add_token(); /* ( */
     if (at(preprocessing_op_or_punc::ELLIPSIS)) {
         /* ( ... fold-operator cast-expression ) */
@@ -187,15 +187,15 @@ node_index parser::fold_expression()
  * /5 "A local parameter shall not have a default argument" is semantic.
  * P0734R0 (C++20).
  */
-node_index parser::requires_expression()
+node_index Parser::requires_expression()
 {
-    if (!tokens.files.behavior.has(language_feature::concepts))
+    if (!tokens.files.behavior.has(LanguageFeature::concepts))
         return beyond_this_step();
     size_t mark = begin_node();
     token_index first = position;
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     add_token(); /* requires */
-    declarative_region parameters(names, scope_kind::function_prototype);
+    DeclarativeRegion parameters(names, ScopeKind::FunctionPrototype);
     if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
         size_t list_mark = begin_node();
         token_index list_first = position;
@@ -203,7 +203,7 @@ node_index parser::requires_expression()
         {
             /* [temp.res]/5: a parameter-declaration in a
                requirement-parameter-list */
-            flag_set implicit(parameters_implicit_typename, true);
+            FlagSet implicit(parameters_implicit_typename, true);
             parameter_declaration_clause();
         }
         if (failed())
@@ -274,7 +274,7 @@ node_index parser::requires_expression()
  * name (else it is a simple-requirement whose expression begins with a
  * typename-specifier, typename T::type{}).
  */
-node_index parser::requirement()
+node_index Parser::requirement()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -317,9 +317,9 @@ node_index parser::requirement()
         return finish_node(syntax_kind::compound_requirement, mark, first);
     }
     if (at(standard_keyword::typename_)) {
-        tentative_parse attempt(*this);
+        TentativeParse attempt(*this);
         add_token();
-        scope_index scope = 0;
+        ScopeIndex scope = 0;
         bool known = false;
         nested_name_specifier(&scope, &known);
         if (!failed() && at(standard_keyword::template_))
@@ -329,7 +329,7 @@ node_index parser::requirement()
             token_index name_first = position;
             uint32_t name = tokens.identifier(position);
             add_token();
-            name_kind kind = name_kind::not_declared;
+            name_kind kind = name_kind::NotDeclared;
             if (!known)
                 kind = name_kind::template_name;
             else if (scope == names.current())

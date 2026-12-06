@@ -40,10 +40,10 @@ namespace cplusplus
  * parameter (T t, auto a), which value_parameters leaves out.
  */
 void semantic_analysis::nontype_parameter_value_uses(
-    SyntaxRef body, const owned_array<uint32_t> &names)
+    SyntaxRef body, const OwnedArray<uint32_t> &names)
 {
     auto names_parameter = [&](SyntaxElement x) {
-        if (!x.is_token() || tokens[x.token()].kind != token_kind::identifier)
+        if (!x.is_token() || tokens[x.token()].kind != TokenKind::Identifier)
             return false;
         uint32_t name = tokens.identifier(x.token());
         for (uint32_t n : names)
@@ -75,8 +75,7 @@ void semantic_analysis::nontype_parameter_value_uses(
             !specifiers.size())
             return false;
         for (SyntaxElement s : specifiers.elements())
-            if (!s.is_token() ||
-                tokens[s.token()].kind != token_kind::keyword ||
+            if (!s.is_token() || tokens[s.token()].kind != TokenKind::keyword ||
                 is_keyword(s, standard_keyword::const_))
                 return false;
         return true;
@@ -105,7 +104,7 @@ void semantic_analysis::nontype_parameter_value_uses(
     /* the nodes under body, without recursion (a tree is as deep as its
        source is nested); a local class's members may hide the name
        ([class.member.lookup]), so its body is left out */
-    owned_array<SyntaxRef> work;
+    OwnedArray<SyntaxRef> work;
     work.append(body);
     while (!work.empty()) {
         SyntaxRef n = work.back();
@@ -167,11 +166,11 @@ void semantic_analysis::nontype_parameter_value_uses(
  */
 void semantic_analysis::dependent_function_parameters(
     SyntaxRef declarator, SyntaxRef body,
-    const owned_array<uint32_t> &type_parameters,
-    owned_array<uint32_t> &names) const
+    const OwnedArray<uint32_t> &type_parameters,
+    OwnedArray<uint32_t> &names) const
 {
     auto is_type_parameter = [&](SyntaxElement x) {
-        if (!x.is_token() || tokens[x.token()].kind != token_kind::identifier)
+        if (!x.is_token() || tokens[x.token()].kind != TokenKind::Identifier)
             return false;
         uint32_t name = tokens.identifier(x.token());
         for (uint32_t n : type_parameters)
@@ -192,7 +191,7 @@ void semantic_analysis::dependent_function_parameters(
     if (!d || !d.is(syntax_kind::noptr_declarator) || d.size() != 2 ||
         !d[1].is(syntax_kind::parameters_and_qualifiers))
         return;
-    owned_array<SyntaxRef> parameters;
+    OwnedArray<SyntaxRef> parameters;
     for (SyntaxElement c : SyntaxRef(d[1]).elements()) {
         if (c.is(syntax_kind::parameter_declaration))
             parameters.append(c);
@@ -237,7 +236,7 @@ void semantic_analysis::dependent_function_parameters(
             }
         }
         if (!simple || !id.is_token() ||
-            tokens[id.token()].kind != token_kind::identifier)
+            tokens[id.token()].kind != TokenKind::Identifier)
             continue;
         uint32_t name = tokens.identifier(id.token());
         if (!may_declare(body, name))
@@ -254,10 +253,10 @@ void semantic_analysis::dependent_function_parameters(
 bool semantic_analysis::may_declare(SyntaxRef body, uint32_t name) const
 {
     auto is_name = [&](token_index t) {
-        return tokens[t].kind == token_kind::identifier &&
+        return tokens[t].kind == TokenKind::Identifier &&
                tokens.identifier(t) == name;
     };
-    owned_array<SyntaxRef> work;
+    OwnedArray<SyntaxRef> work;
     work.append(body);
     while (!work.empty()) {
         SyntaxRef n = work.back();
@@ -272,8 +271,8 @@ bool semantic_analysis::may_declare(SyntaxRef body, uint32_t name) const
                          preprocessing_op_or_punc::AMPERSAND,
                          preprocessing_op_or_punc::AMPERSAND_AMPERSAND,
                          preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
-                    tokens[before].kind == token_kind::identifier ||
-                    tokens[before].kind == token_kind::keyword)
+                    tokens[before].kind == TokenKind::Identifier ||
+                    tokens[before].kind == TokenKind::keyword)
                     return true;
             }
             continue;
@@ -318,13 +317,13 @@ bool semantic_analysis::may_declare(SyntaxRef body, uint32_t name) const
  * ::, an identifier, a < whose > at the same depth is followed by ( ).
  */
 void semantic_analysis::dependent_template_name_without_template(
-    SyntaxRef body, const owned_array<uint32_t> &objects,
-    const owned_array<uint32_t> &type_parameters)
+    SyntaxRef body, const OwnedArray<uint32_t> &objects,
+    const OwnedArray<uint32_t> &type_parameters)
 {
     auto is = [&](token_index t, preprocessing_op_or_punc op) {
         return SyntaxElement::from_token(t).is(op);
     };
-    auto in = [](uint32_t name, const owned_array<uint32_t> &names) {
+    auto in = [](uint32_t name, const OwnedArray<uint32_t> &names) {
         for (uint32_t n : names)
             if (n == name)
                 return true;
@@ -333,8 +332,8 @@ void semantic_analysis::dependent_template_name_without_template(
     token_index first = body.first_token();
     token_index end = body.end_token();
     /* the local classes' tokens, whose members may be other names */
-    owned_array<SyntaxRef> work;
-    owned_array<SyntaxRef> classes;
+    OwnedArray<SyntaxRef> work;
+    OwnedArray<SyntaxRef> classes;
     work.append(body);
     while (!work.empty()) {
         SyntaxRef n = work.back();
@@ -354,7 +353,7 @@ void semantic_analysis::dependent_template_name_without_template(
         return false;
     };
     for (token_index t = first + 1; t + 4 < end; t++) {
-        if (tokens[t].kind != token_kind::identifier)
+        if (tokens[t].kind != TokenKind::Identifier)
             continue;
         uint32_t name = tokens.identifier(t);
         token_index access = t + 1;
@@ -371,12 +370,12 @@ void semantic_analysis::dependent_template_name_without_template(
         if (is(before, preprocessing_op_or_punc::DOT) ||
             is(before, preprocessing_op_or_punc::ARROW) ||
             is(before, preprocessing_op_or_punc::COLON_COLON) ||
-            (tokens[before].kind == token_kind::keyword &&
+            (tokens[before].kind == TokenKind::keyword &&
              syntax_parser.keyword_of(tokens[before]) ==
                  standard_keyword::typename_))
             continue;
         token_index member = t + 2;
-        if (tokens[member].kind != token_kind::identifier ||
+        if (tokens[member].kind != TokenKind::Identifier ||
             !is(member + 1, preprocessing_op_or_punc::LESS) || in_class(t))
             continue;
         /* the > that closes the <, outside parentheses and brackets */
@@ -428,7 +427,7 @@ bool semantic_analysis::spelled_once(uint32_t name)
        scan per call made the check quadratic in the translation unit */
     for (; spelled_scanned < tokens.made(); spelled_scanned++) {
         token_index t{static_cast<uint32_t>(spelled_scanned)};
-        if (tokens[t].kind != token_kind::identifier)
+        if (tokens[t].kind != TokenKind::Identifier)
             continue;
         uint32_t id = tokens.identifier(t);
         if (id >= spelled_counts.size()) {
@@ -464,7 +463,7 @@ void semantic_analysis::undeclared_operands(SyntaxRef body)
     auto is = [&](token_index t, preprocessing_op_or_punc op) {
         return SyntaxElement::from_token(t).is(op);
     };
-    owned_array<SyntaxRef> work;
+    OwnedArray<SyntaxRef> work;
     work.append(body);
     while (!work.empty()) {
         SyntaxRef n = work.back();
@@ -486,7 +485,7 @@ void semantic_analysis::undeclared_operands(SyntaxRef body)
                 continue;
             }
             token_index t = c.token();
-            if (!binary || tokens[t].kind != token_kind::identifier ||
+            if (!binary || tokens[t].kind != TokenKind::Identifier ||
                 t <= body.first_token() || t + 1 >= body.end_token())
                 continue;
             if (is(t - 1, preprocessing_op_or_punc::DOT) ||
@@ -518,12 +517,12 @@ void semantic_analysis::undeclared_operands(SyntaxRef body)
  */
 bool semantic_analysis::names_current_instantiation(
     token_index first, token_index end, uint32_t name,
-    const owned_array<uint32_t> &parameters)
+    const OwnedArray<uint32_t> &parameters)
 {
     auto is = [&](token_index t, preprocessing_op_or_punc op) {
         return SyntaxElement::from_token(t).is(op);
     };
-    if (tokens[first].kind != token_kind::identifier ||
+    if (tokens[first].kind != TokenKind::Identifier ||
         tokens.identifier(first) != name)
         return false;
     if (end == first + 1)
@@ -535,7 +534,7 @@ bool semantic_analysis::names_current_instantiation(
         return false;
     for (uint32_t i = 0; i < parameters.size(); i++) {
         token_index p = first + 2 + 2 * i;
-        if (tokens[p].kind != token_kind::identifier ||
+        if (tokens[p].kind != TokenKind::Identifier ||
             tokens.identifier(p) != parameters[i])
             return false;
         if (i + 1 < parameters.size() &&
@@ -569,7 +568,7 @@ void semantic_analysis::class_template_definition_checks(
         if (c.is(syntax_kind::base_clause))
             base_clause = c;
     bool bases = static_cast<bool>(base_clause);
-    owned_array<uint32_t> type_parameters, value_parameters, parameters;
+    OwnedArray<uint32_t> type_parameters, value_parameters, parameters;
     type_parameter_names(n[0], type_parameters);
     value_parameter_names(first, count, value_parameters);
     bool packs = false;
@@ -602,7 +601,7 @@ void semantic_analysis::class_template_definition_checks(
             if (!bases && !value_parameters.empty())
                 nontype_parameter_value_uses(body, value_parameters);
             if (!bases) {
-                owned_array<uint32_t> objects;
+                OwnedArray<uint32_t> objects;
                 if (declarator)
                     dependent_function_parameters(declarator, body,
                                                   type_parameters, objects);
@@ -647,7 +646,7 @@ void semantic_analysis::class_template_definition_checks(
                     SyntaxRef(named[0])[0].is(
                         preprocessing_op_or_punc::COLON_COLON) &&
                     named[1].is_token() &&
-                    tokens[named[1].token()].kind == token_kind::identifier &&
+                    tokens[named[1].token()].kind == TokenKind::Identifier &&
                     tokens.identifier(named[1].token()) == name)
                     (void)recovered_error_at(
                         named[1].token(),
@@ -660,7 +659,7 @@ void semantic_analysis::class_template_definition_checks(
     }
     /* the typename-specifiers of the members (a nested class's are its
        own) */
-    owned_array<SyntaxRef> work;
+    OwnedArray<SyntaxRef> work;
     work.append(members);
     while (!work.empty()) {
         SyntaxRef x = work.back();
@@ -669,7 +668,7 @@ void semantic_analysis::class_template_definition_checks(
             continue;
         if (x.is(syntax_kind::typename_specifier) && x.size() == 3 &&
             x[1].is(syntax_kind::nested_name_specifier) && x[2].is_token() &&
-            tokens[x[2].token()].kind == token_kind::identifier) {
+            tokens[x[2].token()].kind == TokenKind::Identifier) {
             SyntaxRef q = x[1];
             token_index member = x[2].token();
             uint32_t member_name = tokens.identifier(member);
@@ -699,7 +698,7 @@ void semantic_analysis::class_template_definition_checks(
                non-dependent bases are different specializations of, as a
                type-name (no template-argument-list) */
             if (bases && q.size() == 2 && q[0].is_token() &&
-                tokens[q[0].token()].kind == token_kind::identifier &&
+                tokens[q[0].token()].kind == TokenKind::Identifier &&
                 tokens.identifier(q[0].token()) == name &&
                 ambiguous_injected_base(outer, base_clause, members,
                                         member_name, parameters))
@@ -723,25 +722,25 @@ void semantic_analysis::class_template_definition_checks(
  */
 bool semantic_analysis::ambiguous_injected_base(
     entity_index outer, SyntaxRef base_clause, SyntaxRef members, uint32_t name,
-    const owned_array<uint32_t> &parameters)
+    const OwnedArray<uint32_t> &parameters)
 {
     auto is = [&](token_index t, preprocessing_op_or_punc op) {
         return SyntaxElement::from_token(t).is(op);
     };
-    owned_array<SyntaxRef> specializations;
+    OwnedArray<SyntaxRef> specializations;
     for (SyntaxElement c : base_clause.elements())
         if (c.is(syntax_kind::base_specifier_list))
             for (SyntaxElement b : SyntaxRef(c).elements())
                 if (b.is(syntax_kind::simple_template_id))
                     specializations.append(b);
-    owned_array<SyntaxRef> found;
+    OwnedArray<SyntaxRef> found;
     for (SyntaxRef s : specializations) {
         if (!s.size() || !s[0].is_token() ||
-            tokens[s[0].token()].kind != token_kind::identifier ||
+            tokens[s[0].token()].kind != TokenKind::Identifier ||
             tokens.identifier(s[0].token()) != name)
             continue;
         for (token_index t = s.first_token(); t < s.end_token(); t++)
-            if (tokens[t].kind == token_kind::identifier)
+            if (tokens[t].kind == TokenKind::Identifier)
                 for (uint32_t p : parameters)
                     if (tokens.identifier(t) == p)
                         return false;
@@ -759,7 +758,7 @@ bool semantic_analysis::ambiguous_injected_base(
          i++) {
         token_index x = a.first_token() + i;
         token_index y = b.first_token() + i;
-        owned_buffer sx, sy;
+        OwnedBuffer sx, sy;
         tokens.spelling(x, sx.get());
         tokens.spelling(y, sy.get());
         if (sx.size() != sy.size() ||
@@ -778,7 +777,7 @@ bool semantic_analysis::ambiguous_injected_base(
     /* no member of the class of the name: each use of it in the members
        follows :: */
     for (token_index t = members.first_token(); t < members.end_token(); t++)
-        if (tokens[t].kind == token_kind::identifier &&
+        if (tokens[t].kind == TokenKind::Identifier &&
             tokens.identifier(t) == name &&
             (t == members.first_token() ||
              !is(t - 1, preprocessing_op_or_punc::COLON_COLON)))
@@ -791,7 +790,7 @@ bool semantic_analysis::ambiguous_injected_base(
  * (class T, typename U), from its syntax.
  */
 void semantic_analysis::type_parameter_names(SyntaxRef head,
-                                             owned_array<uint32_t> &names) const
+                                             OwnedArray<uint32_t> &names) const
 {
     if (!head || !head.is(syntax_kind::template_head))
         return;
@@ -803,7 +802,7 @@ void semantic_analysis::type_parameter_names(SyntaxRef head,
             (!is_keyword(t[0], standard_keyword::class_) &&
              !is_keyword(t[0], standard_keyword::typename_)) ||
             !t[1].is_token() ||
-            tokens[t[1].token()].kind != token_kind::identifier)
+            tokens[t[1].token()].kind != TokenKind::Identifier)
             return;
         names.append(tokens.identifier(t[1].token()));
     };
@@ -837,11 +836,11 @@ bool semantic_analysis::unparsed_template_checks(SyntaxRef n)
         d = d[d.size() - 1];
     /* (an unqualified declarator-id: no member defined out of its class) */
     if (!d || !d.is(syntax_kind::noptr_declarator) || !d.size() ||
-        !d[0].is_token() || tokens[d[0].token()].kind != token_kind::identifier)
+        !d[0].is_token() || tokens[d[0].token()].kind != TokenKind::Identifier)
         return false;
-    owned_array<uint32_t> type_parameters;
+    OwnedArray<uint32_t> type_parameters;
     type_parameter_names(n[0], type_parameters);
-    owned_array<uint32_t> objects;
+    OwnedArray<uint32_t> objects;
     dependent_function_parameters(f[1], f[2], type_parameters, objects);
     bool before = analysing && analysing->recovered;
     if (!objects.empty() || !type_parameters.empty())
@@ -857,7 +856,7 @@ bool semantic_analysis::unparsed_template_checks(SyntaxRef n)
  */
 void semantic_analysis::value_parameter_names(
     uint32_t first_parameter, uint32_t count,
-    owned_array<uint32_t> &value_parameters) const
+    OwnedArray<uint32_t> &value_parameters) const
 {
     for (uint32_t i = 0; i < count; i++) {
         if (template_parameter_is_pack(first_parameter + i))
@@ -866,10 +865,10 @@ void semantic_analysis::value_parameter_names(
         if (!p || entity_table[p].kind != entity::Kind::none)
             continue;
         switch (type_table[entity_table[p].type.unqualified()].kind) {
-        case type::Kind::fundamental:
-        case type::Kind::pointer:
-        case type::Kind::enumeration:
-        case type::Kind::pointer_to_member:
+        case type::Kind::Fundamental:
+        case type::Kind::Pointer:
+        case type::Kind::Enumeration:
+        case type::Kind::PointerToMember:
             value_parameters.append(entity_table[p].name);
             break;
         default:
@@ -894,14 +893,14 @@ void semantic_analysis::definition_checks(SyntaxRef n, SyntaxRef declarator,
 {
     if (instantiation_depth || substituting || !body)
         return;
-    owned_array<uint32_t> value_parameters;
-    owned_array<uint32_t> type_parameters;
+    OwnedArray<uint32_t> value_parameters;
+    OwnedArray<uint32_t> type_parameters;
     if (n.is(syntax_kind::template_declaration) && n.size())
         type_parameter_names(n[0], type_parameters);
     value_parameter_names(first_parameter, count, value_parameters);
     if (!value_parameters.empty())
         nontype_parameter_value_uses(body, value_parameters);
-    owned_array<uint32_t> objects;
+    OwnedArray<uint32_t> objects;
     dependent_function_parameters(declarator, body, type_parameters, objects);
     if (!objects.empty() || !type_parameters.empty())
         dependent_template_name_without_template(body, objects,

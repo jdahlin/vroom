@@ -24,7 +24,7 @@
 #include "common/span.h"
 
 /* every reason VIR gives up on a function (failure.h); vfail points at a message of this table */
-const virbuild_failure_info virbuild_failure_table[VIRBUILD_FAILURE_COUNT] = {
+const VirbuildFailureInfo virbuild_failure_table[VirbuildFailureCount] = {
 #define X(name, message) {#name, message},
     VIRBUILD_FAILURES(X)
 #undef X
@@ -33,18 +33,18 @@ const virbuild_failure_info virbuild_failure_table[VIRBUILD_FAILURE_COUNT] = {
 /* the reason whose message `why` is; none: the walker's own diagnostic, or what `other` says */
 static int virbuild_failure_find(const char *why)
 {
-    for (int k = 0; k < VIRBUILD_FAILURE_COUNT; k++)
+    for (int k = 0; k < VirbuildFailureCount; k++)
         if (virbuild_failure_table[k].message == why)
             return k;
     return -1;
 }
 
 /* -fvir-stats: count one failed function; the first of each reason is kept as its example */
-static void virbuild_failure_note(codegen_context *e, uint32_t s,
-                                  const char *why, virbuild_failure other,
+static void virbuild_failure_note(CodegenContext *e, uint32_t s,
+                                  const char *why, VirbuildFailure other,
                                   const char *detail)
 {
-    codegen_unit *E = e->unit;
+    CodegenUnit *E = e->unit;
     int k;
 
     if (!E->vir_statistics)
@@ -84,13 +84,13 @@ static void virbuild_failure_note(codegen_context *e, uint32_t s,
  * VIR; failed: errors, one reason each.  Reasons are listed most frequent
  * first.
  */
-VPRIV void virbuild_statistics_print(codegen_unit *E)
+VPRIV void virbuild_statistics_print(CodegenUnit *E)
 {
     uint64_t fell = 0;
-    std::array<int, VIRBUILD_FAILURE_COUNT> ord;
+    std::array<int, VirbuildFailureCount> ord;
     int n = 0;
 
-    for (int k = 0; k < VIRBUILD_FAILURE_COUNT; k++)
+    for (int k = 0; k < VirbuildFailureCount; k++)
         if (E->vir_failures[k].count) {
             int j = n++;
 
@@ -115,7 +115,7 @@ VPRIV void virbuild_statistics_print(codegen_unit *E)
             (unsigned long long)E->vir_cost_lower_failed);
     for (auto entry : common::vspan(ord.data(), n)) {
         int k = entry;
-        const common::vident *id =
+        const common::Vident *id =
             &common::intern_ents
                 [E->compile_context->syms[E->vir_failures[k].sym].name];
 
@@ -130,9 +130,9 @@ VPRIV void virbuild_statistics_print(codegen_unit *E)
 
 /* what virbuild_function_try does with a function besides compiling it */
 enum {
-    VIRBUILD_MODE_VERIFY = 2,
-    VIRBUILD_MODE_DUMP = 4,
-    VIRBUILD_MODE_REPORT = 8,
+    VirbuildModeVerify = 2,
+    VirbuildModeDump = 4,
+    VirbuildModeReport = 8,
 };
 
 static int virbuild_mode_get(const cc::Options *o)
@@ -141,24 +141,24 @@ static int virbuild_mode_get(const cc::Options *o)
     int m = 0;
 
     if (v->verify)
-        m |= VIRBUILD_MODE_VERIFY;
+        m |= VirbuildModeVerify;
     if (v->dump)
-        m |= VIRBUILD_MODE_DUMP;
+        m |= VirbuildModeDump;
     if (v->report)
-        m |= VIRBUILD_MODE_REPORT;
+        m |= VirbuildModeReport;
     return m;
 }
 
-static void virbuild_function_name_get(codegen_context *e, uint32_t s, char *o,
+static void virbuild_function_name_get(CodegenContext *e, uint32_t s, char *o,
                                        size_t n)
 {
-    const common::vident *id =
+    const common::Vident *id =
         &common::intern_ents[e->compile_context->syms[s].name];
 
     snprintf(o, n, "%.*s", static_cast<int>(id->len), id->s);
 }
 
-VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
+VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
 {
     int m = virbuild_mode_get(e->unit->options);
     char nm[128] = "";
@@ -194,7 +194,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
             e->unit, VIRBUILD_PASS_ROW_BUILD(npass),
             port::performance_subtract(port::performance_now(), t0).ins);
     e->vir_try = false;
-    if (m & (VIRBUILD_MODE_REPORT | VIRBUILD_MODE_DUMP))
+    if (m & (VirbuildModeReport | VirbuildModeDump))
         virbuild_function_name_get(e, s, nm, sizeof nm);
     c1 = e->unit->vir_statistics ? port::performance_now()
                                  : VCC_LITERAL(port::Perf, 0, 0);
@@ -208,7 +208,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
 
         if (e->vir_builder->failure_detail[0])
             separator = ": ";
-        if (m & VIRBUILD_MODE_REPORT)
+        if (m & VirbuildModeReport)
             fprintf(stderr, "vir: %s: no: %s%s%s (%llu instructions)\n", nm,
                     e->vir_failure_reason, separator,
                     e->vir_builder->failure_detail,
@@ -217,11 +217,11 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
         return false;
     }
     {
-        virbuild_context *V = e->vir_builder;
+        VirbuildContext *V = e->vir_builder;
         common::Buffer b = {.p = nullptr};
         uint32_t nerr = 0;
 
-        if (m & VIRBUILD_MODE_VERIFY) {
+        if (m & VirbuildModeVerify) {
             nerr = vir::verify(&V->f, nullptr, &b, 10);
             if (nerr)
                 fprintf(stderr, "vir: %s: %u verifier failures:\n%.*s",
@@ -229,7 +229,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
                         b.p ? static_cast<char *>(b.p) : "");
             b.n = 0;
         }
-        if (m & VIRBUILD_MODE_DUMP) {
+        if (m & VirbuildModeDump) {
             vir::print_function(&b, nullptr, &V->f);
             const char *selected;
             if (nm[0]) {
@@ -246,7 +246,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
             fprintf(stderr, "; %s\n%.*s", selected, static_cast<int>(b.n),
                     selected_2);
         }
-        if (m & VIRBUILD_MODE_REPORT)
+        if (m & VirbuildModeReport)
             fprintf(stderr, "vir: %s: built, %u instructions, %u blocks%s\n",
                     nm, V->f.insn_count, V->f.block_count,
                     nerr ? ", INVALID" : "");
@@ -290,7 +290,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
             if (ok) {
                 if (e->unit->vir_statistics)
                     e->unit->vir_lowered++;
-                if (m & VIRBUILD_MODE_REPORT)
+                if (m & VirbuildModeReport)
                     fprintf(stderr, "vir: %s: lowered, %u spills\n", nm,
                             V->allocation.statistics.spills);
                 return true;
@@ -298,7 +298,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
             e->vir_failure_reason = why;
             virbuild_failure_note(e, s, why, VIRBUILD_FAILURE_lowering_failed,
                                   V->failure_detail);
-            if (m & VIRBUILD_MODE_REPORT)
+            if (m & VirbuildModeReport)
                 fprintf(stderr, "vir: %s: not lowered: %s%s%s\n", nm, why,
                         V->failure_detail[0] ? ": " : "", V->failure_detail);
         }
@@ -309,7 +309,7 @@ VPRIV bool virbuild_function_try(codegen_context *e, uint32_t s)
 /* a function through VIR; what VIR cannot compile is an error naming the function and the reason */
 namespace codegen
 {
-VPRIV void virbuild_function_compile(codegen_context *e, uint32_t s)
+VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
 {
     e->vir_local_variable_max = 0;
     if (virbuild_function_try(e, s))
@@ -336,7 +336,7 @@ VPRIV void virbuild_function_compile(codegen_context *e, uint32_t s)
         detail = e->vir_builder->failure_detail;
         separator = ": ";
     }
-    const common::vident *id =
+    const common::Vident *id =
         &common::intern_ents[e->compile_context->syms[s].name];
     codegen_error_report(e, e->compile_context->syms[s].loc,
                          "cannot compile function '%.*s': %s%s%s",

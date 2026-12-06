@@ -18,7 +18,7 @@ namespace cplusplus
 /* [ext:gnu_float128]: a name of an object, or a cast (which analysis
    allows only to the type itself or void), is a value only passed on */
 bool semantic_analysis::passes_binary128(SyntaxElement e,
-                                         const expression_meaning &m) const
+                                         const ExpressionMeaning &m) const
 {
     SyntaxElement operand = e;
     while (operand.is(syntax_kind::primary_expression) && operand.size() == 3 &&
@@ -26,20 +26,20 @@ bool semantic_analysis::passes_binary128(SyntaxElement e,
         operand = operand[1];
     if (operand.is(syntax_kind::cast_expression))
         return true;
-    if (!m.node || m.category != value_category::lvalue)
+    if (!m.node || m.category != ValueCategory::Lvalue)
         return false;
-    const semantic_node &n = semantics[m.node];
-    return (n.kind == semantic_node::Kind::entity && n.a) ||
-           (n.kind == semantic_node::Kind::member && n.b);
+    const SemanticNode &n = semantics[m.node];
+    return (n.kind == SemanticNode::Kind::entity && n.a) ||
+           (n.kind == SemanticNode::Kind::member && n.b);
 }
 
 /* [ext:gnu_float128], [ext:gnu_complex] */
 bool semantic_analysis::binary128_or_complex(qualified_type t) const
 {
     const struct type record = type_table[t.unqualified()];
-    return record.kind == type::Kind::complex ||
-           (record.kind == type::Kind::fundamental &&
-            record.fundamental == fundamental_type::float128);
+    return record.kind == type::Kind::Complex ||
+           (record.kind == type::Kind::Fundamental &&
+            record.fundamental == FundamentalType::float128);
 }
 
 /* [ext:gnu_complex]: the conversions of a complex value are not analysed:
@@ -52,29 +52,29 @@ bool semantic_analysis::binary128_conversion(qualified_type from,
     if (from.unqualified() == to.unqualified())
         return false;
     auto complex = [&](qualified_type t) {
-        return type_table[t.unqualified()].kind == type::Kind::complex;
+        return type_table[t.unqualified()].kind == type::Kind::Complex;
     };
     if (complex(from) || complex(to))
         return true;
-    fundamental_type f = fundamental_of(from), t = fundamental_of(to);
+    FundamentalType f = fundamental_of(from), t = fundamental_of(to);
     bool float128 =
-        f == fundamental_type::float128 || t == fundamental_type::float128;
-    bool long_double = f == fundamental_type::long_double ||
-                       t == fundamental_type::long_double;
+        f == FundamentalType::float128 || t == FundamentalType::float128;
+    bool long_double =
+        f == FundamentalType::long_double || t == FundamentalType::long_double;
     if (float128 && long_double)
         return true;
     /* (an arithmetic type, an enumeration or bool: the standard
        conversions; a class, a pointer: not analysed) */
     if (float128 && (!is_arithmetic(from) || !is_arithmetic(to)))
-        return type_table[from.unqualified()].kind != type::Kind::enumeration &&
-               type_table[to.unqualified()].kind != type::Kind::enumeration;
+        return type_table[from.unqualified()].kind != type::Kind::Enumeration &&
+               type_table[to.unqualified()].kind != type::Kind::Enumeration;
     return false;
 }
 
 /* [ext:gnu_float128] the operand of a call: a binary128 object's name is
    a value that is only passed on */
 analysis_result semantic_analysis::passed_expression(SyntaxElement e,
-                                                     expression_meaning &m)
+                                                     ExpressionMeaning &m)
 {
     binary128_value_passes = true;
     atomic_object_operand = true;
@@ -85,7 +85,7 @@ analysis_result semantic_analysis::passed_expression(SyntaxElement e,
 }
 
 analysis_result semantic_analysis::passed_target_expression(
-    SyntaxElement e, qualified_type target, expression_meaning &m)
+    SyntaxElement e, qualified_type target, ExpressionMeaning &m)
 {
     binary128_value_passes = true;
     atomic_object_operand = true;
@@ -96,9 +96,9 @@ analysis_result semantic_analysis::passed_target_expression(
 }
 
 analysis_result semantic_analysis::expression(SyntaxElement e,
-                                              expression_meaning &m)
+                                              ExpressionMeaning &m)
 {
-    m = expression_meaning();
+    m = ExpressionMeaning();
     /* [implimits]/2.1: "Nesting levels of parenthesized expressions" and
        the operands of a long chain of operators recurse here; a chain of
        tens of thousands of terms ends in a diagnostic, not a crash. */
@@ -124,17 +124,17 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
     (void)passes;
     /* [ext:gnu_float128] binary128 arithmetic is analysed, its values are
        not kept (a double does not hold them): no __float128 constant */
-    if (k == type::Kind::fundamental &&
+    if (k == type::Kind::Fundamental &&
         type_table[m.type.unqualified()].fundamental ==
-            fundamental_type::float128 &&
+            FundamentalType::float128 &&
         m.evaluation == constness::constant)
-        m.evaluation = constness::unknown;
-    if ((k == type::Kind::atomic &&
-         (m.category == value_category::prvalue ||
+        m.evaluation = constness::Unknown;
+    if ((k == type::Kind::Atomic &&
+         (m.category == ValueCategory::Prvalue ||
           (!atomic_value_type(m.type) && !atomic_class_value_type(m.type)))) ||
-        (k == type::Kind::bit_int &&
+        (k == type::Kind::BitInt &&
          type_table[m.type.unqualified()].bound > 64) ||
-        (k == type::Kind::ext_vector &&
+        (k == type::Kind::ExtVector &&
          (type_table[m.type.unqualified()].bound &
           (type_table[m.type.unqualified()].bound - 1)))) {
         if (e.is_token())
@@ -149,13 +149,13 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
        is a cv-unqualified non-class, non-array type, the type of the
        expression is adjusted to T prior to any further analysis." */
     const struct type record = type_table[m.type.unqualified()];
-    if (m.category == value_category::prvalue &&
-        record.kind != type::Kind::class_type &&
+    if (m.category == ValueCategory::Prvalue &&
+        record.kind != type::Kind::ClassType &&
         record.kind != type::Kind::array)
         m.type = qualified_type::make(m.type.unqualified(), cv_none);
     if (m.node)
         semantics[m.node].type = m.type;
-    analysed_expression x;
+    AnalysedExpression x;
     x.at = e;
     x.declaration = current_declaration;
     x.meaning = m;
@@ -185,15 +185,15 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
        version), with one atomic load; the lvalue an assignment or a prefix
        ++ or -- results in ([expr.ass]/1) is read only where its value is
        used (operand_value), not where it is discarded */
-    if (k == type::Kind::atomic && !atomic_object && m.node &&
-        semantics[m.node].kind != semantic_node::Kind::assignment &&
-        semantics[m.node].kind != semantic_node::Kind::increment) {
+    if (k == type::Kind::Atomic && !atomic_object && m.node &&
+        semantics[m.node].kind != SemanticNode::Kind::assignment &&
+        semantics[m.node].kind != SemanticNode::Kind::increment) {
         SyntaxRef at = current_declaration;
         if (!e.is_token())
             at = e;
         VTRY_SET(r, operand_value(at, m));
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -203,32 +203,32 @@ analysis_result semantic_analysis::expression(SyntaxElement e,
  * [expr.comma], chosen by the node's kind.
  */
 analysis_result semantic_analysis::expression_kind(SyntaxElement e,
-                                                   expression_meaning &m)
+                                                   ExpressionMeaning &m)
 {
     if (e.is_token()) {
-        const token &t = tokens[e.token()];
+        const Token &t = tokens[e.token()];
         /* true, false and nullptr are keywords that are literals */
-        if (t.literal == literal_kind::user_defined_literal)
+        if (t.literal == LiteralKind::UserDefinedLiteral)
             return user_defined_literal(e.token(), m);
-        if (t.literal != literal_kind::none) {
+        if (t.literal != LiteralKind::none) {
             /* the value of a literal analysis does not evaluate (a long
                double's) is the token's */
             analysis_result r = literal(e.token(), m);
-            semantic_node::Kind kind = semantic_node::Kind::constant;
-            if (t.literal == literal_kind::string_literal)
-                kind = semantic_node::Kind::string_literal;
-            if (r == analysis_result::well_formed)
+            SemanticNode::Kind kind = SemanticNode::Kind::constant;
+            if (t.literal == LiteralKind::string_literal)
+                kind = SemanticNode::Kind::string_literal;
+            if (r == analysis_result::WellFormed)
                 m.node = expression_node(kind, m, e.token());
             return r;
         }
-        if (t.kind == token_kind::identifier)
+        if (t.kind == TokenKind::Identifier)
             return id_expression(e.token(), m);
-        if (t.kind == token_kind::keyword &&
+        if (t.kind == TokenKind::keyword &&
             syntax_parser.keyword_of(t) == standard_keyword::this_)
             return this_pointer(e.token(), m);
-        if (t.kind == token_kind::keyword &&
+        if (t.kind == TokenKind::keyword &&
             syntax_parser.extension_keyword_of(t) ==
-                extension_keyword::predefined_name)
+                ExtensionKeyword::predefined_name)
             return predefined_name(e.token(), m);
         return not_supported_because(
             current_declaration, "expr.prim",
@@ -302,7 +302,7 @@ analysis_result semantic_analysis::expression_kind(SyntaxElement e,
     case syntax_kind::clang_source_location_expression:
         return clang_source_location(e, m);
     case syntax_kind::operator_function_id: {
-        declarator_meaning function_name;
+        DeclaratorMeaning function_name;
         VTRY(r, operator_function_id(e.operator_function_id(), function_name));
         return id_expression(function_name.id, m);
     }
@@ -324,7 +324,7 @@ analysis_result semantic_analysis::expression_kind(SyntaxElement e,
  */
 analysis_result
 semantic_analysis::implicit_conversion_function(SyntaxElement e,
-                                                expression_meaning &m)
+                                                ExpressionMeaning &m)
 {
     if (!has_this_object())
         return not_supported_because(
@@ -333,7 +333,7 @@ semantic_analysis::implicit_conversion_function(SyntaxElement e,
     qualified_type target;
     VTRY(r, conversion_type(e, target));
     VTRY(t, this_object(e.first_token(), m));
-    if (type_table[m.type.unqualified()].kind != type::Kind::class_type)
+    if (type_table[m.type.unqualified()].kind != type::Kind::ClassType)
         return not_supported_because(
             e, "class.conv.fct",
             "a conversion function named on an object of no class type");

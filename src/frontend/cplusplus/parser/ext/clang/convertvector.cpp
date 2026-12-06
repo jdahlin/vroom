@@ -16,7 +16,7 @@
 namespace cplusplus
 {
 
-node_index parser::clang_convertvector_expression()
+node_index Parser::clang_convertvector_expression()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -28,7 +28,7 @@ node_index parser::clang_convertvector_expression()
         return 0;
     if (!accept(preprocessing_op_or_punc::COMMA))
         return expected("',' after the vector", "ext.clang");
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
         return 0;

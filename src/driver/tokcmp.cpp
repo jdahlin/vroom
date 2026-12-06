@@ -64,7 +64,7 @@ static void tokens_lex_free(lex::File *f)
 static size_t tokens_spelling_get(const lex::File *f, const lex::Token *t,
                                   char *b)
 {
-    if (t->flags & lex::LEX_TOKEN_FLAG_SPLICED)
+    if (t->flags & lex::LexTokenFlagSpliced)
         return lex::token_spell(f->src, t, b);
     memcpy(b, f->src + t->off, t->len);
     return t->len;
@@ -273,7 +273,7 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
         char tmp[1 << 16], line[64];
         std::array<const char *, 4096> fn;
         size_t nf;
-        pp::ptok t;
+        pp::Ptok t;
         const int count_only = getenv("VPP_TOKCOUNT") != nullptr;
 
 #define DRIVER_TOKENS_HASH_BYTES(ptr, len)                                     \
@@ -288,14 +288,13 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
             std::array<unsigned char, 2> kf;
 
             pp::token_next(p, &t);
-            if (t.kind == lex::LEX_TOKEN_EOF)
+            if (t.kind == lex::LexTokenEof)
                 break;
             n++;
             if (count_only)
                 continue;
-            kf[0] = t.kind,
-            kf[1] = t.flags & (lex::LEX_TOKEN_FLAG_LINE_START |
-                               lex::LEX_TOKEN_FLAG_SPACE_BEFORE);
+            kf[0] = t.kind, kf[1] = t.flags & (lex::LexTokenFlagLineStart |
+                                               lex::LexTokenFlagSpaceBefore);
             DRIVER_TOKENS_HASH_BYTES(kf.data(), 2);
             DRIVER_TOKENS_HASH_BYTES(
                 &t.loc,
@@ -306,7 +305,7 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
                 sp = (sl = 0, "");
             }
             DRIVER_TOKENS_HASH_BYTES(sp, sl);
-            if (t.kind == lex::LEX_TOKEN_IDENTIFIER)
+            if (t.kind == lex::LexTokenIdentifier)
                 DRIVER_TOKENS_HASH_BYTES(common::intern_ents[t.id].s,
                                          common::intern_ents[t.id].len);
         }

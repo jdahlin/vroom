@@ -49,7 +49,7 @@ const char *specifier_subclause(standard_keyword k)
         return "dcl.fct.spec";
     case standard_keyword::friend_:
         return "class.friend";
-    case standard_keyword::extension:
+    case standard_keyword::Extension:
         return "ext";
     default:
         return "dcl.spec";
@@ -73,7 +73,7 @@ bool semantic_analysis::class_specifier_before(SyntaxRef seq, uint32_t i) const
  * that apply to the names it declares.
  */
 analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
-                                                      specified &s,
+                                                      Specified &s,
                                                       bool parameter)
 {
     /* [dcl.spec.auto]/6: "A program that uses a placeholder type in a
@@ -92,7 +92,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                  "a placeholder type shall not be used %s", forbidden);
         return ill_formed_at_token(at, text.data(), "dcl.spec.auto");
     };
-    simple_type_keywords k;
+    SimpleTypeKeywords k;
     Qualifiers cv = cv_none;
     unsigned const_ = 0, volatile_ = 0, typedef_ = 0, static_ = 0, extern_ = 0,
              mutable_ = 0, inline_ = 0, constexpr_ = 0, virtual_ = 0,
@@ -157,11 +157,11 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
            declarators, not analysed */
         if (c.is(syntax_kind::gnu_attribute_specifier) &&
             syntax_parser.extension_keyword_of(tokens[c.first_token()]) !=
-                extension_keyword::declspec &&
+                ExtensionKeyword::Declspec &&
             class_specifier_before(seq, i)) {
             gnu_attributes g;
             VTRY(r, gnu_attribute_specifier(c, g));
-            if (!g.flags.without(GnuFlag::packed | gnu_visibility_flags) &&
+            if (!g.flags.without(GnuFlag::Packed | gnu_visibility_flags) &&
                 !g.section && !g.abi_tag && !g.mode && !g.vector_bytes) {
                 if (g.aligned > trailing_class_alignment)
                     trailing_class_alignment = static_cast<uint32_t>(g.aligned);
@@ -178,7 +178,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
             auto head = spec[0];
             for (SyntaxElement t : head.elements()) {
                 if (!t.is_token() ||
-                    tokens[t.token()].kind != token_kind::identifier)
+                    tokens[t.token()].kind != TokenKind::Identifier)
                     continue;
                 uint32_t name = tokens.identifier(t.token());
                 entity_index found = entity_table.find(current_scope, name);
@@ -286,7 +286,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                     /* [dcl.fct]/22: C auto's invented template-parameter */
                     class_type = invented.unqualified();
                     cv |= invented.cv();
-                    r = analysis_result::well_formed;
+                    r = analysis_result::WellFormed;
                 } else {
                     /* [dcl.spec.auto]/1: type-constraint_opt auto,
                        type-constraint_opt decltype(auto); a type-constraint
@@ -303,18 +303,18 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                            pack"): refused, not analysed */
                         for (token_index t = c[0].first_token();
                              t < c[0].end_token(); t++) {
-                            if (tokens[t].kind != token_kind::identifier)
+                            if (tokens[t].kind != TokenKind::Identifier)
                                 continue;
                             entity_index named_parameter =
                                 lookup_unqualified(tokens.identifier(t),
-                                                   lookup_filter::any)
+                                                   LookupFilter::Any)
                                     .entity;
                             if (!named_parameter)
                                 continue;
                             const struct type &pt =
                                 type_table[entity_table[named_parameter]
                                                .type.unqualified()];
-                            if (pt.kind != type::Kind::template_parameter ||
+                            if (pt.kind != type::Kind::TemplateParameter ||
                                 !entity_table[pt.entity].template_record ||
                                 entity_table[pt.entity]
                                         .template_record.index() >=
@@ -330,7 +330,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                                 template_parameter_is_pack(position) &&
                                 !(t + 1 < c[0].end_token() &&
                                   tokens[t + 1].kind ==
-                                      token_kind::operator_or_punctuator &&
+                                      TokenKind::OperatorOrPunctuator &&
                                   tokens[t + 1].op_or_punc ==
                                       preprocessing_op_or_punc::ELLIPSIS))
                                 return not_supported_because(
@@ -338,7 +338,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                                     "a template parameter pack named in a "
                                     "type-constraint and not expanded");
                         }
-                        placeholder_constraint_entry entry;
+                        PlaceholderConstraintEntry entry;
                         entry.constraint = c[0];
                         if (c[0].size() == 1 && c[0][0].is_token())
                             entry.named = constraint_concept(current_scope,
@@ -354,14 +354,14 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                         return placeholder_not_allowed(c[last].first_token());
                     if (!allow_placeholder ||
                         !tokens.files.behavior.has(
-                            language_feature::return_type_deduction))
+                            LanguageFeature::return_type_deduction))
                         return not_supported_because(
                             seq, "dcl.spec.auto",
                             "a constrained or decltype(auto) placeholder here "
                             "or before C++14");
                     class_type = placeholder_type(decltype_auto, named_concept)
                                      .unqualified();
-                    r = analysis_result::well_formed;
+                    r = analysis_result::WellFormed;
                 }
             } else if (c.is(syntax_kind::gnu_attribute_specifier)) {
                 /* (after a class-specifier: the class's alignment, taken
@@ -374,7 +374,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                 s.vector_size_allowed = true;
                 r = gnu_attribute_specifier(c, s);
                 s.vector_size_allowed = outer;
-                if (r != analysis_result::well_formed)
+                if (r != analysis_result::WellFormed)
                     return r;
                 continue;
             } else if (vector_given && c.is(syntax_kind::attribute_specifier)) {
@@ -384,7 +384,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                 return not_supported_because(
                     c, syntax_kind_subclause(SyntaxRef(c.index()).kind()),
                     "an unexpected node in a decl-specifier-seq");
-            if (r != analysis_result::well_formed)
+            if (r != analysis_result::WellFormed)
                 return r;
             if (named || !k.first)
                 k.first = c.first_token();
@@ -406,18 +406,18 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
             continue;
         }
         token_index t = c.token();
-        const token &tok = tokens[t];
-        if (tok.kind == token_kind::identifier) {
+        const Token &tok = tokens[t];
+        if (tok.kind == TokenKind::Identifier) {
             /* a type-name ([dcl.type.simple]/1), found by unqualified
                lookup ([basic.lookup.unqual]) */
-            lookup_result found =
-                lookup_unqualified(tokens.identifier(t), lookup_filter::any);
+            LookupResult found =
+                lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
             if (reanalysing_member_declarator && found.entity &&
-                entity_table[found.entity].kind != entity::Kind::class_type &&
-                entity_table[found.entity].kind != entity::Kind::enumeration &&
-                entity_table[found.entity].kind != entity::Kind::typedef_name)
+                entity_table[found.entity].kind != entity::Kind::ClassType &&
+                entity_table[found.entity].kind != entity::Kind::Enumeration &&
+                entity_table[found.entity].kind != entity::Kind::TypedefName)
                 found = lookup_unqualified(tokens.identifier(t),
-                                           lookup_filter::types);
+                                           LookupFilter::Types);
             if (found.ambiguous)
                 return ill_formed_at_token(
                     t,
@@ -432,12 +432,12 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
             if (e && found.naming_class) {
                 VTRY(r, base_member_type_access(t, e, found));
             }
-            if (e && (entity_table[e].kind == entity::Kind::class_type ||
-                      entity_table[e].kind == entity::Kind::enumeration ||
-                      entity_table[e].kind == entity::Kind::typedef_name))
+            if (e && (entity_table[e].kind == entity::Kind::ClassType ||
+                      entity_table[e].kind == entity::Kind::Enumeration ||
+                      entity_table[e].kind == entity::Kind::TypedefName))
                 used(t, e);
-            if (e && (entity_table[e].kind == entity::Kind::class_type ||
-                      entity_table[e].kind == entity::Kind::enumeration)) {
+            if (e && (entity_table[e].kind == entity::Kind::ClassType ||
+                      entity_table[e].kind == entity::Kind::Enumeration)) {
                 /* [class.name]/1: a class-name; [dcl.enum]/1: an
                    enum-name */
                 if (named || !k.first)
@@ -450,7 +450,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                 named_at = t;
                 continue;
             }
-            if (!e || entity_table[e].kind != entity::Kind::typedef_name) {
+            if (!e || entity_table[e].kind != entity::Kind::TypedefName) {
                 entity_index cand = e;
                 if (!cand)
                     cand = found.unknown_entity;
@@ -468,10 +468,10 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                    written without them (V8's SimdShuffle::ShuffleArray) */
                 if (cand) {
                     type_index aliased{};
-                    analysis_result defaulted = analysis_result::well_formed;
+                    analysis_result defaulted = analysis_result::WellFormed;
                     if (alias_template_defaulted(seq, cand, aliased,
                                                  defaulted)) {
-                        if (defaulted != analysis_result::well_formed)
+                        if (defaulted != analysis_result::WellFormed)
                             return defaulted;
                         if (named || !k.first)
                             k.first = t;
@@ -506,22 +506,22 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
         }
         /* [ext:clang_nullability]: no effect on the type */
         if (syntax_parser.extension_keyword_of(tok) ==
-            extension_keyword::nullability)
+            ExtensionKeyword::Nullability)
             continue;
         /* [ext:clang_atomic] _Atomic without (: the qualifier */
         if (syntax_parser.extension_keyword_of(tok) ==
-            extension_keyword::atomic) {
+            ExtensionKeyword::Atomic) {
             count(atomic_qualifier, t, "_Atomic");
             continue;
         }
         /* [ext:clang_c11_thread_local] */
         if (syntax_parser.extension_keyword_of(tok) ==
-            extension_keyword::c11_thread_local) {
+            ExtensionKeyword::C11ThreadLocal) {
             count(c11_thread_local, t, "_Thread_local");
             continue;
         }
         if (syntax_parser.extension_keyword_of(tok) ==
-            extension_keyword::complex) {
+            ExtensionKeyword::Complex) {
             /* [ext:gnu_complex] */
             if (!k.first)
                 k.first = t;
@@ -529,7 +529,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
             continue;
         }
         if (syntax_parser.extension_keyword_of(tok) ==
-            extension_keyword::float128) {
+            ExtensionKeyword::float128) {
             /* [ext:gnu_float128] */
             if (!k.first)
                 k.first = t;
@@ -537,21 +537,21 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
             continue;
         }
         if (syntax_parser.extension_keyword_of(tok) ==
-                extension_keyword::float16 ||
+                ExtensionKeyword::float16 ||
             syntax_parser.extension_keyword_of(tok) ==
-                extension_keyword::bfloat16) {
+                ExtensionKeyword::bfloat16) {
             /* [ext:clang_float16] */
             if (!k.first)
                 k.first = t;
             if (syntax_parser.extension_keyword_of(tok) ==
-                extension_keyword::float16)
+                ExtensionKeyword::float16)
                 k.float16++;
             else
                 k.bfloat16++;
             continue;
         }
         if (syntax_parser.extension_keyword_of(tok) ==
-            extension_keyword::int128) {
+            ExtensionKeyword::int128) {
             /* [ext:gnu_int128] */
             if (!k.first)
                 k.first = t;
@@ -604,31 +604,31 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
             break;
         case standard_keyword::bool_:
             k.alone++;
-            k.alone_type = fundamental_type::bool_;
+            k.alone_type = FundamentalType::bool_;
             break;
         case standard_keyword::float_:
             k.alone++;
-            k.alone_type = fundamental_type::float_;
+            k.alone_type = FundamentalType::float_;
             break;
         case standard_keyword::void_:
             k.alone++;
-            k.alone_type = fundamental_type::void_;
+            k.alone_type = FundamentalType::void_;
             break;
         case standard_keyword::wchar_t_:
             k.alone++;
-            k.alone_type = fundamental_type::wchar_t_;
+            k.alone_type = FundamentalType::wchar_t_;
             break;
         case standard_keyword::char8_t_:
             k.alone++;
-            k.alone_type = fundamental_type::char8_t_;
+            k.alone_type = FundamentalType::char8_t_;
             break;
         case standard_keyword::char16_t_:
             k.alone++;
-            k.alone_type = fundamental_type::char16_t_;
+            k.alone_type = FundamentalType::char16_t_;
             break;
         case standard_keyword::char32_t_:
             k.alone++;
-            k.alone_type = fundamental_type::char32_t_;
+            k.alone_type = FundamentalType::char32_t_;
             break;
         case standard_keyword::typedef_:
             count(typedef_, t, "typedef");
@@ -712,7 +712,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                                              context);
             }
             if (!tokens.files.behavior.has(
-                    language_feature::auto_type_specifier)) {
+                    LanguageFeature::auto_type_specifier)) {
                 /* [ext.clang] before C++11: auto with no other type
                    specifier is the placeholder, as [dcl.spec.auto]/1;
                    with one it is [dcl.stc]'s (C++03) storage class */
@@ -724,8 +724,8 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
                             other_type = true;
                         continue;
                     }
-                    const token &o = tokens[child.token()];
-                    if (o.kind == token_kind::identifier ||
+                    const Token &o = tokens[child.token()];
+                    if (o.kind == TokenKind::Identifier ||
                         is_simple_type_keyword(syntax_parser.keyword_of(o)))
                         other_type = true;
                 }
@@ -860,7 +860,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
        scope the storage-class-specifier static is implied if no other
        storage-class-specifier appears in the decl-specifier-seq." */
     if (thread_local_ && !static_ && !extern_ && at_block_scope() &&
-        entity_table[current_scope].kind != entity::Kind::class_type)
+        entity_table[current_scope].kind != entity::Kind::ClassType)
         static_ = 1;
     /* [dcl.stc]/1: "If a storage-class-specifier appears in a
        decl-specifier-seq, there can be no typedef specifier in the same
@@ -895,21 +895,21 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
        default, a warning before) */
     if (register_) {
         if (!parameter &&
-            entity_table[current_scope].kind == entity::Kind::class_type)
+            entity_table[current_scope].kind == entity::Kind::ClassType)
             return ill_formed_at_token(
                 register_at,
                 "register shall not appear in the declaration of a member",
                 "dcl.stc");
-        diagnostic_id id = diagnostic_id::sema_removed_register;
-        if (tokens.files.behavior.has(language_feature::register_storage_class))
-            id = diagnostic_id::sema_deprecated_register;
+        DiagnosticId id = DiagnosticId::sema_removed_register;
+        if (tokens.files.behavior.has(LanguageFeature::register_storage_class))
+            id = DiagnosticId::sema_deprecated_register;
         VTRY(r, extension_used(id, register_at, "register"));
     }
     type_index type = 0;
     bool keywords = k.signed_ || k.unsigned_ || k.short_ || k.long_ ||
                     k.char_ || k.int_ || k.double_ || k.int128 || k.float128 ||
                     k.float16 || k.bfloat16 || k.complex ||
-                    k.alone_type != fundamental_type::none;
+                    k.alone_type != FundamentalType::none;
     if (named && keywords)
         /* [dcl.type]/2: "As a general rule, at most one
            defining-type-specifier is allowed in the complete
@@ -933,7 +933,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     /* [dcl.spec]/2: "Each decl-specifier shall appear at most once in a
        complete decl-specifier-seq, except that long may appear twice." */
     if (duplicate) {
-        VTRY(r, extension_used(diagnostic_id::sema_duplicate_specifier,
+        VTRY(r, extension_used(DiagnosticId::sema_duplicate_specifier,
                                duplicate, duplicate_spelling));
     }
     s.has_type = type != 0;
@@ -961,16 +961,16 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
        type"); other cv-qualifiers stay on the atomic type */
     if (atomic_qualifier && type) {
         type::Kind k2 = type_table[type].kind;
-        if (k2 == type::Kind::array || k2 == type::Kind::function ||
-            k2 == type::Kind::atomic)
+        if (k2 == type::Kind::array || k2 == type::Kind::Function ||
+            k2 == type::Kind::Atomic)
             return ill_formed(seq,
                               "_Atomic cannot be applied to an array, "
                               "function or atomic type",
                               "ext.clang");
         /* clang: "'_Atomic' qualifier on reference type ... has no
            effect" */
-        if (k2 != type::Kind::lvalue_reference &&
-            k2 != type::Kind::rvalue_reference) {
+        if (k2 != type::Kind::LvalueReference &&
+            k2 != type::Kind::RvalueReference) {
             VTRY(r,
                  atomic_value_check(seq, qualified_type::make(type, cv_none)));
             type = type_table.atomic_of(qualified_type::make(type, cv_none));
@@ -982,7 +982,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     if (s.vector_bytes) {
         /* [ext:gnu_vector_size] a dependent or placeholder element type has
            no vector yet */
-        if (!type || type_table[type].kind != type::Kind::fundamental)
+        if (!type || type_table[type].kind != type::Kind::Fundamental)
             return not_supported_because(
                 seq, "ext.gnu",
                 "a vector_size attribute among the decl-specifiers of a type "
@@ -1005,7 +1005,7 @@ analysis_result semantic_analysis::decl_specifier_seq(SyntaxRef seq,
     }
     if (type)
         s.type = add_cv(qualified_type::make(type, cv_none), cv);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -1038,7 +1038,7 @@ analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
             /* a namespace's member template or a class's (a member
                alias template, member_template_declaration) */
             if (!is_namespace(scope.entity) &&
-                entity_table[scope.entity].kind != entity::Kind::class_type)
+                entity_table[scope.entity].kind != entity::Kind::ClassType)
                 return not_supported_because(
                     n, "temp.names",
                     "a template-id qualified by neither namespace nor class");
@@ -1055,10 +1055,10 @@ analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
            names a type (C++20's implicit typename), with a dependent
            nested-name-specifier: typename Q::name */
         type = dependent_member_type(scope.dependent, tokens.identifier(t));
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
-    lookup_result found = lookup_qualified(scope.entity, tokens.identifier(t),
-                                           lookup_filter::types);
+    LookupResult found = lookup_qualified(scope.entity, tokens.identifier(t),
+                                          LookupFilter::Types);
     if (found.ambiguous)
         return ill_formed_at_token(t,
                                    "the use of a name is ill-formed if it "
@@ -1074,7 +1074,7 @@ analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
        name the constructor of class C": no type, `A::A a;` is ill-formed. */
     if (!is_namespace(scope.entity) && (!e || e == scope.entity) &&
         tokens.identifier(t) == entity_table[scope.entity].name &&
-        entity_table[scope.entity].kind == entity::Kind::class_type &&
+        entity_table[scope.entity].kind == entity::Kind::ClassType &&
         !entity_table[scope.entity].instantiation)
         return ill_formed_at_token(t,
                                    "the injected-class-name of the nominated "
@@ -1084,8 +1084,8 @@ analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
     if (!e && allow_placeholder) {
         entity_index cand = found.unknown_entity;
         if (!cand) {
-            lookup_result any = lookup_qualified(
-                scope.entity, tokens.identifier(t), lookup_filter::any);
+            LookupResult any = lookup_qualified(
+                scope.entity, tokens.identifier(t), LookupFilter::Any);
             if (!any.ambiguous) {
                 cand = any.entity;
                 if (!cand)
@@ -1098,12 +1098,12 @@ analysis_result semantic_analysis::qualified_type_name(SyntaxRef n,
            without them */
         if (!e && cand) {
             type_index aliased{};
-            analysis_result defaulted = analysis_result::well_formed;
+            analysis_result defaulted = analysis_result::WellFormed;
             if (alias_template_defaulted(n, cand, aliased, defaulted)) {
-                if (defaulted != analysis_result::well_formed)
+                if (defaulted != analysis_result::WellFormed)
                     return defaulted;
                 type = aliased;
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             }
         }
     }
@@ -1127,17 +1127,17 @@ semantic_analysis::named_member_type(SyntaxRef n, token_index t, entity_index e,
        or enumerator found is ill-formed (in a substitution, a deduction
        failure: [temp.deduct]/11.3) */
     if (e && (entity_table[e].kind == entity::Kind::variable ||
-              entity_table[e].kind == entity::Kind::function ||
+              entity_table[e].kind == entity::Kind::Function ||
               entity_table[e].kind == entity::Kind::enumerator))
         return ill_formed_at_token(t, "the qualified name does not name a type",
                                    citation);
     if (allow_placeholder && e && class_template_for_deduction(e)) {
         type = class_placeholder_type(e).unqualified();
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
-    if (!e || (entity_table[e].kind != entity::Kind::class_type &&
-               entity_table[e].kind != entity::Kind::enumeration &&
-               entity_table[e].kind != entity::Kind::typedef_name))
+    if (!e || (entity_table[e].kind != entity::Kind::ClassType &&
+               entity_table[e].kind != entity::Kind::Enumeration &&
+               entity_table[e].kind != entity::Kind::TypedefName))
         return not_supported_because(
             n, citation, "a qualified name that finds no analysed type");
     /* [namespace.udecl]/19: named in the class whose using-declaration
@@ -1149,7 +1149,7 @@ semantic_analysis::named_member_type(SyntaxRef n, token_index t, entity_index e,
         through = naming;
     if (entity_table[e].enclosing &&
         entity_table[entity_table[e].enclosing].kind ==
-            entity::Kind::class_type &&
+            entity::Kind::ClassType &&
         !accessible(e, through))
         return ill_formed_at_token(t,
                                    "a private or protected member's name can "
@@ -1157,16 +1157,16 @@ semantic_analysis::named_member_type(SyntaxRef n, token_index t, entity_index e,
                                    "the class in which it is declared",
                                    "class.access");
     /* [ext:gnu_attributes] a qualified typedef-name's aligned */
-    if ((entity_table[e].kind == entity::Kind::typedef_name &&
+    if ((entity_table[e].kind == entity::Kind::TypedefName &&
          entity_table[e].details().alignment) ||
         entity_table[e].details().self_typedef_alignment)
         return not_supported_because(
             n, "ext.gnu", "a qualified typedef-name with an aligned attribute");
     used(t, e);
     type = entity_table[e].type.unqualified();
-    if (entity_table[e].kind == entity::Kind::typedef_name)
+    if (entity_table[e].kind == entity::Kind::TypedefName)
         cv = entity_table[e].type.cv();
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -1177,21 +1177,21 @@ semantic_analysis::named_member_type(SyntaxRef n, token_index t, entity_index e,
  */
 analysis_result
 semantic_analysis::base_member_type_access(token_index t, entity_index e,
-                                           const lookup_result &found)
+                                           const LookupResult &found)
 {
     entity_index naming = found.naming_class;
     entity_index declared = found.found_in;
     Access access = entity_table[e].access;
     bool ambiguous = false;
-    if (entity_table[e].kind == entity::Kind::class_type &&
+    if (entity_table[e].kind == entity::Kind::ClassType &&
         (e == naming || base_step(naming, e, ambiguous))) {
         declared = e;
         access = Access::public_;
     }
     if (declared == naming ||
-        entity_table[declared].kind != entity::Kind::class_type ||
+        entity_table[declared].kind != entity::Kind::ClassType ||
         accessible_named_in(naming, declared, access))
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     return ill_formed_at_token(t,
                                "a member of a base class named in a derived "
                                "class is accessible only where it is "
@@ -1210,13 +1210,13 @@ analysis_result semantic_analysis::named_class(SyntaxElement name, SyntaxRef at,
                                                entity_index &c, token_index &id)
 {
     c = 0;
-    lookup_result found;
+    LookupResult found;
     if (name.is_token()) {
-        if (tokens[name.token()].kind != token_kind::identifier)
+        if (tokens[name.token()].kind != TokenKind::Identifier)
             return not_supported_because(at, "basic.lookup.qual",
                                          "a base name that is no identifier");
         id = name.token();
-        found = lookup_unqualified(tokens.identifier(id), lookup_filter::types);
+        found = lookup_unqualified(tokens.identifier(id), LookupFilter::Types);
     } else {
         if (name.size() != 2 ||
             !name[0].is(syntax_kind::nested_name_specifier) ||
@@ -1228,7 +1228,7 @@ analysis_result semantic_analysis::named_class(SyntaxElement name, SyntaxRef at,
         VTRY_VALUE(scope, nested_name_specifier(name[0]));
         id = name[1].token();
         found = lookup_qualified(scope.entity, tokens.identifier(id),
-                                 lookup_filter::types);
+                                 LookupFilter::Types);
     }
     if (found.ambiguous)
         return ill_formed_at_token(id,
@@ -1241,20 +1241,20 @@ analysis_result semantic_analysis::named_class(SyntaxElement name, SyntaxRef at,
         return not_supported_because(at, "basic.lookup.qual",
                                      "a base class name that is not found");
     entity_index named = e;
-    if (entity_table[e].kind == entity::Kind::typedef_name) {
+    if (entity_table[e].kind == entity::Kind::TypedefName) {
         const struct type &t = type_table[entity_table[e].type.unqualified()];
-        if (t.kind != type::Kind::class_type)
+        if (t.kind != type::Kind::ClassType)
             return not_supported_because(
                 at, "basic.lookup.qual",
                 "a base typedef-name of a non-class type");
         named = t.entity;
     }
-    if (entity_table[named].kind != entity::Kind::class_type)
+    if (entity_table[named].kind != entity::Kind::ClassType)
         return not_supported_because(at, "basic.lookup.qual",
                                      "a base name that is no analysed class");
     if (entity_table[e].enclosing &&
         entity_table[entity_table[e].enclosing].kind ==
-            entity::Kind::class_type &&
+            entity::Kind::ClassType &&
         !accessible(e))
         return ill_formed_at_token(id,
                                    "a private or protected member's name can "
@@ -1263,7 +1263,7 @@ analysis_result semantic_analysis::named_class(SyntaxElement name, SyntaxRef at,
                                    "class.access");
     used(id, e);
     c = named;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

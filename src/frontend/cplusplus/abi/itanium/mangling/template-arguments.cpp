@@ -19,7 +19,7 @@ bool itanium_mangler::class_template_args(entity_index c)
 {
     const entity &x = analysis.entity_table[c];
     if ((!is_class_entity(c) &&
-         x.kind != entity::Kind::template_specialization) ||
+         x.kind != entity::Kind::TemplateSpecialization) ||
         !x.instantiation)
         return true;
     add_candidate(analysis.specialized_template(c));
@@ -46,7 +46,7 @@ bool itanium_mangler::class_template_args(entity_index c)
 bool itanium_mangler::non_type_parameter_type(entity_index c, uint32_t i,
                                               qualified_type declared)
 {
-    itanium_encoder::mark before = enc.position();
+    ItaniumEncoder::Mark before = enc.position();
     const char *refused_before = refused;
     alias_value_refused = false;
     if (type(declared))
@@ -88,7 +88,7 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
                                     bool pack_brackets, uint32_t limit,
                                     bool close)
 {
-    enc.write(terminal::I_template_args);
+    enc.write(Terminal::I_template_args);
     uint32_t count = analysis.specialization_argument_count(c);
     if (limit < count)
         count = limit;
@@ -105,7 +105,7 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
         if (function && pack &&
             analysis.template_parameter_kind(function, i, is_pack,
                                              value_type) ==
-                semantic_analysis::template_parameter_form_kind::value) {
+                semantic_analysis::TemplateParameterFormKind::value) {
             /* [impl.clang]: a non-type parameter pack's template-param-decl,
                "Tp" "Tn" and its type (a later revision of
                [abi:mangle.template-arg] than the one quoted here), when the
@@ -113,8 +113,8 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
                the type is then not deduced from the arguments */
             if (pack == 1 ||
                 analysis.dependent_parameter_type(function, i, declared)) {
-                enc.write(terminal::Tp_pack_parameter_decl);
-                enc.write(terminal::Tn_non_type_parameter_decl);
+                enc.write(Terminal::Tp_pack_parameter_decl);
+                enc.write(Terminal::Tn_non_type_parameter_decl);
                 scoped_value<const char *> in_type(
                     mangling_part, "a non-type template parameter's type");
                 if (!type(value_type))
@@ -125,7 +125,7 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
             if (pack)
                 return refuse("a non-type template parameter pack of a "
                               "dependent type");
-            enc.write(terminal::Tn_non_type_parameter_decl);
+            enc.write(Terminal::Tn_non_type_parameter_decl);
             scoped_value<const char *> in_type(
                 mangling_part, "a non-type template parameter's type");
             if (!non_type_parameter_type(c, i, declared))
@@ -145,7 +145,7 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
         if (q) {
             /* (a pack's, empty or not: "Tp" before) */
             if (pack)
-                enc.write(terminal::Tp_pack_parameter_decl);
+                enc.write(Terminal::Tp_pack_parameter_decl);
             if (!constrained_parameter_decl(function, q))
                 return false;
         }
@@ -153,7 +153,7 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
         if (function && i < analysis.template_parameter_count(function) &&
             analysis.template_parameter_kind(function, i, inner_pack,
                                              value_type) ==
-                semantic_analysis::template_parameter_form_kind::template_) {
+                semantic_analysis::TemplateParameterFormKind::template_) {
             entity_index named = 0;
             uint32_t own_parameter = 0;
             uint32_t element = 0;
@@ -185,7 +185,7 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
                <template-arg> ::= J <template-arg>* E
         */
         if (pack_brackets)
-            enc.write(terminal::J_template_arg_pack);
+            enc.write(Terminal::J_template_arg_pack);
         for (uint32_t k = 1; k < pack; k++) {
             /* a template's own pack expanded (res<A...> in its own
                declaration): [abi:mangle.function-type]'s pack expansion of the
@@ -194,16 +194,16 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
                 /* a non-type pack: the expansion of the parameter as an expression
                    (sp), in a template argument (X ... E) */
                 if (analysis.entity_table[own].kind == entity::Kind::none) {
-                    enc.write(terminal::X_template_arg_expression);
-                    enc.write(terminal::sp_pack_expansion_expression);
+                    enc.write(Terminal::X_template_arg_expression);
+                    enc.write(Terminal::sp_pack_expansion_expression);
                     template_param(analysis.entity_table[own].value);
-                    enc.write(terminal::E_end);
+                    enc.write(Terminal::E_end);
                     continue;
                 }
                 /* a pattern written as a type-id (tup<T&&...>): the pack
                    expansion of its type, Dp <type> (collect_written_bindings) */
                 if (analysis.entity_table[own].kind ==
-                    entity::Kind::dependent_written) {
+                    entity::Kind::DependentWritten) {
                     const entity &w = analysis.entity_table[own];
                     auto pattern =
                         SyntaxRef(node_index(static_cast<uint32_t>(w.value)));
@@ -216,11 +216,11 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
                                                      w.member_count);
                         scoped_value<uint32_t> in_value(
                             dependent_value_depth, dependent_value_depth + 1);
-                        enc.write(terminal::X_template_arg_expression);
-                        enc.write(terminal::sp_pack_expansion_expression);
+                        enc.write(Terminal::X_template_arg_expression);
+                        enc.write(Terminal::sp_pack_expansion_expression);
                         if (!expression_of_written(pattern))
                             return false;
-                        enc.write(terminal::E_end);
+                        enc.write(Terminal::E_end);
                         continue;
                     }
                     bool found = false;
@@ -240,8 +240,8 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
                 /* a template template-parameter pack's: Dp, then the
                    <template-template-param> */
                 if (analysis.entity_table[own].kind ==
-                    entity::Kind::template_entity) {
-                    enc.write(terminal::Dp_pack_expansion);
+                    entity::Kind::TemplateEntity) {
+                    enc.write(Terminal::Dp_pack_expansion);
                     auto position =
                         static_cast<uint32_t>(analysis.entity_table[own].value);
                     if (!template_template_arg(own, position + 1))
@@ -249,7 +249,7 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
                     continue;
                 }
                 if (analysis.entity_table[own].kind !=
-                    entity::Kind::typedef_name)
+                    entity::Kind::TypedefName)
                     return false;
                 if (!own_pack_expansion(analysis.entity_table[own].type))
                     return false;
@@ -259,10 +259,10 @@ bool itanium_mangler::template_args(entity_index c, entity_index function,
                 return false;
         }
         if (pack_brackets)
-            enc.write(terminal::E_end);
+            enc.write(Terminal::E_end);
     }
     if (close)
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
     return true;
 }
 
@@ -277,7 +277,7 @@ bool itanium_mangler::constrained_parameter_decl(entity_index t, SyntaxRef q)
     if (!named || !named.concept_name().is_identifier() ||
         (named.nested_name_specifier() && named.open()))
         return false;
-    enc.write(terminal::Tk_constrained_parameter_decl);
+    enc.write(Terminal::Tk_constrained_parameter_decl);
     return type_constraint(t, q);
 }
 
@@ -288,24 +288,24 @@ bool itanium_mangler::constrained_parameter_decl(entity_index t, SyntaxRef q)
 bool itanium_mangler::own_pack_expansion(qualified_type pattern)
 {
     for (size_t i = 0; i < enc.candidate_count(); i++) {
-        const candidate &c = enc.candidate_at(i);
+        const Candidate &c = enc.candidate_at(i);
         if (c.scope || c.member_class)
             continue;
         bool same = false;
         if (c.expansion)
             same = same_candidate(c.type, pattern);
         else if (!c.type.cv() && c.type.unqualified() &&
-                 record(c.type).kind == type::Kind::pack_expansion)
+                 record(c.type).kind == type::Kind::PackExpansion)
             same = same_candidate(record(c.type).operand, pattern);
         if (same) {
             enc.substitution(i);
             return true;
         }
     }
-    enc.write(terminal::Dp_pack_expansion);
+    enc.write(Terminal::Dp_pack_expansion);
     if (!type(pattern))
         return false;
-    candidate c;
+    Candidate c;
     c.type = pattern;
     c.expansion = true;
     enc.add_candidate(c);
@@ -326,27 +326,27 @@ bool itanium_mangler::template_template_arg(entity_index t, uint32_t parameter)
 {
     if (substitution(t))
         return true;
-    candidate x;
+    Candidate x;
     x.scope = t;
     if (parameter) {
         template_param(parameter - 1);
         enc.add_candidate(x);
         return true;
     }
-    const entities &table = analysis.entity_table;
+    const Entities &table = analysis.entity_table;
     entity_index scope = table[t].enclosing;
     if (scope && !is_std(scope)) {
         /* a member template of a class (a class template
            specialization's alias template: LLVM's
            WrapperFunction<Sig>::ResultSerializer), clang's
            N <prefix of the class> <unqualified-name> E as well */
-        if (table[scope].kind != entity::Kind::namespace_entity &&
-            table[scope].kind != entity::Kind::class_type)
+        if (table[scope].kind != entity::Kind::NamespaceEntity &&
+            table[scope].kind != entity::Kind::ClassType)
             return false;
-        enc.write(terminal::N_nested_name);
+        enc.write(Terminal::N_nested_name);
         if (!prefix(scope) || !unqualified_name(t))
             return false;
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
     } else if (!unscoped_name(t)) {
         return false;
     }
@@ -362,8 +362,8 @@ bool itanium_mangler::expression_of_bound_value(entity_index d)
     if (analysis.entity_table[d].value)
         return expression_of_dependent_value(d);
     const struct type &w = record(analysis.entity_table[d].type);
-    if (w.kind != type::Kind::dependent ||
-        analysis.entity_table[w.entity].kind != entity::Kind::dependent_written)
+    if (w.kind != type::Kind::Dependent ||
+        analysis.entity_table[w.entity].kind != entity::Kind::DependentWritten)
         return false;
     auto n = SyntaxRef(node_index(
         static_cast<uint32_t>(analysis.entity_table[w.entity].value)));
@@ -383,9 +383,9 @@ bool itanium_mangler::template_arg_of_dependent_value(entity_index d)
            <expression> E, the names an alias template bound in it as
            their types */
         const struct type &w = record(analysis.entity_table[d].type);
-        if (w.kind != type::Kind::dependent ||
+        if (w.kind != type::Kind::Dependent ||
             analysis.entity_table[w.entity].kind !=
-                entity::Kind::dependent_written)
+                entity::Kind::DependentWritten)
             return false;
         auto n = SyntaxRef(node_index(
             static_cast<uint32_t>(analysis.entity_table[w.entity].value)));
@@ -400,22 +400,22 @@ bool itanium_mangler::template_arg_of_dependent_value(entity_index d)
             for (uint32_t i = 0; i < written_count && !pattern; i++) {
                 const auto &b = analysis.written_bindings[written_first + i];
                 if (b.identifier || b.cast != SyntaxRef(n).index().index() ||
-                    record(b.type).kind != type::Kind::pack_expansion)
+                    record(b.type).kind != type::Kind::PackExpansion)
                     continue;
                 pattern = true;
                 done = type(b.type);
             }
         if (!pattern) {
-            enc.write(terminal::X_template_arg_expression);
+            enc.write(Terminal::X_template_arg_expression);
             done = expression_of_written(n);
-            enc.write(terminal::E_end);
+            enc.write(Terminal::E_end);
         }
         return done;
     }
-    enc.write(terminal::X_template_arg_expression);
+    enc.write(Terminal::X_template_arg_expression);
     if (!expression_of_dependent_value(d))
         return false;
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
     return true;
 }
 
@@ -423,10 +423,10 @@ bool itanium_mangler::template_arg_of_dependent_value(entity_index d)
    value, which clang leaves out at the end of a braced list */
 bool itanium_mangler::zero_object_value(uint32_t node) const
 {
-    const semantic_node &x = analysis.semantics[node];
-    if (x.kind == semantic_node::Kind::constant)
+    const SemanticNode &x = analysis.semantics[node];
+    if (x.kind == SemanticNode::Kind::constant)
         return !x.value;
-    if (x.kind != semantic_node::Kind::initializer_list)
+    if (x.kind != SemanticNode::Kind::initializer_list)
         return false;
     if (x.a) {
         /* a union: zero only with its first member active */
@@ -437,7 +437,7 @@ bool itanium_mangler::zero_object_value(uint32_t node) const
         if (analysis.class_members[i] != entity_index_in(x.a))
             return false;
     }
-    checked_span<const uint32_t> items = analysis.semantics.items(x.first);
+    CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
     for (uint32_t i = 0; i < x.count; i++)
         if (!zero_object_value(items[i]))
             return false;
@@ -449,14 +449,13 @@ bool itanium_mangler::zero_object_value(uint32_t node) const
    0), is an element too ([impl.clang]: it is written, tl <type> E, unless
    only zero values follow) */
 void itanium_mangler::parameter_object_elements(
-    qualified_type t, checked_span<const uint32_t> items, uint32_t count,
-    owned_array<object_element> &elements)
+    qualified_type t, CheckedSpan<const uint32_t> items, uint32_t count,
+    OwnedArray<ObjectElement> &elements)
 {
     const struct type r = record(t);
-    if (r.kind != type::Kind::class_type) {
+    if (r.kind != type::Kind::ClassType) {
         for (uint32_t i = 0; i < count; i++)
-            elements.append(
-                object_element{.type = r.operand, .node = items[i]});
+            elements.append(ObjectElement{.type = r.operand, .node = items[i]});
         return;
     }
     const entity &c = analysis.entity_table[r.entity];
@@ -464,10 +463,10 @@ void itanium_mangler::parameter_object_elements(
     for (entity_index base_index : analysis.bases_of(c)) {
         const entity &base = analysis.entity_table[base_index];
         if (base.field == UINT32_MAX) {
-            elements.append(object_element{.type = base.type, .node = 0});
+            elements.append(ObjectElement{.type = base.type, .node = 0});
             continue;
         }
-        elements.append(object_element{.type = base.type, .node = items[item]});
+        elements.append(ObjectElement{.type = base.type, .node = items[item]});
         item++;
         member++;
     }
@@ -475,7 +474,7 @@ void itanium_mangler::parameter_object_elements(
         while (!analysis.initializer_member(
             analysis.class_members[c.first_member + member]))
             member++;
-        elements.append(object_element{
+        elements.append(ObjectElement{
             .type = analysis
                         .entity_table[analysis.class_members[c.first_member +
                                                              member]]
@@ -492,74 +491,73 @@ void itanium_mangler::parameter_object_elements(
    or an address */
 bool itanium_mangler::parameter_object_value(qualified_type t, uint32_t node)
 {
-    const semantic_node x = analysis.semantics[node];
-    if (x.kind == semantic_node::Kind::initializer_list) {
-        enc.write(terminal::tl_braced_cast);
+    const SemanticNode x = analysis.semantics[node];
+    if (x.kind == SemanticNode::Kind::initializer_list) {
+        enc.write(Terminal::tl_braced_cast);
         if (!type(qualified_type::make(t.unqualified(), cv_none)))
             return false;
-        checked_span<const uint32_t> items = analysis.semantics.items(x.first);
+        CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
         if (x.a) {
             if (!zero_object_value(node)) {
                 entity_index member = entity_index_in(x.a);
-                enc.write(terminal::di_designator);
+                enc.write(Terminal::di_designator);
                 if (!source_name(analysis.entity_table[member].name) ||
                     !parameter_object_value(analysis.entity_table[member].type,
                                             items[0]))
                     return false;
             }
         } else {
-            owned_array<object_element> elements;
+            OwnedArray<ObjectElement> elements;
             parameter_object_elements(t, items, x.count, elements);
             size_t count = elements.size();
             while (count && (!elements[count - 1].node ||
                              zero_object_value(elements[count - 1].node)))
                 count--;
             for (size_t i = 0; i < count; i++) {
-                const object_element e = elements[i];
+                const ObjectElement e = elements[i];
                 if (e.node) {
                     if (!parameter_object_value(e.type, e.node))
                         return false;
                     continue;
                 }
-                enc.write(terminal::tl_braced_cast);
+                enc.write(Terminal::tl_braced_cast);
                 if (!type(qualified_type::make(e.type.unqualified(), cv_none)))
                     return false;
-                enc.write(terminal::E_end);
+                enc.write(Terminal::E_end);
             }
         }
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
         return true;
     }
-    if (x.kind == semantic_node::Kind::address ||
-        x.kind == semantic_node::Kind::member_pointer) {
+    if (x.kind == SemanticNode::Kind::address ||
+        x.kind == SemanticNode::Kind::member_pointer) {
         uint32_t named = x.a;
-        if (x.kind == semantic_node::Kind::address)
+        if (x.kind == SemanticNode::Kind::address)
             named = analysis.semantics[x.a].a;
-        enc.write(itanium_operator::ad_address_of);
+        enc.write(ItaniumOperator::ad_address_of);
         return expr_primary_external(entity_index_in(named));
     }
-    if (x.kind != semantic_node::Kind::constant)
+    if (x.kind != SemanticNode::Kind::constant)
         return refuse("a template parameter object's value of this kind");
     qualified_type unqualified = qualified_type::make(t.unqualified(), cv_none);
     const struct type r = record(unqualified);
-    if (r.kind == type::Kind::pointer ||
-        r.kind == type::Kind::pointer_to_member)
+    if (r.kind == type::Kind::Pointer || r.kind == type::Kind::PointerToMember)
         return expr_primary_value(unqualified, false, x.value);
-    if (r.kind == type::Kind::fundamental &&
+    if (r.kind == type::Kind::Fundamental &&
         fundamental_type_is_floating(r.fundamental)) {
         /* [abi:mangling.literal]: a floating literal is its bytes in hex,
            high-order first */
-        if (r.fundamental != fundamental_type::float_ &&
-            r.fundamental != fundamental_type::double_)
+        if (r.fundamental != FundamentalType::float_ &&
+            r.fundamental != FundamentalType::double_)
             return refuse("a floating value in a template parameter object");
-        enc.write(terminal::L_expr_primary);
+        enc.write(Terminal::L_expr_primary);
         if (!type(unqualified))
             return false;
-        if (r.fundamental == fundamental_type::float_)
+        if (r.fundamental == FundamentalType::float_)
             enc.hexadecimal(float_storage_bits(x.value), 8);
         else
             enc.hexadecimal(x.value, 16);
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
         return true;
     }
     bool negative = analysis.signed_literal(unqualified) &&
@@ -575,18 +573,18 @@ bool itanium_mangler::parameter_object_arg(entity_index object)
 {
     qualified_type t = analysis.entity_table[object].type;
     uint32_t node = analysis.entity_table[object].definition;
-    enc.write(terminal::X_template_arg_expression);
+    enc.write(Terminal::X_template_arg_expression);
     if (!parameter_object_value(t, node))
         return false;
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
     return true;
 }
 
 /* [impl.clang] _ZTA and the value as a template argument */
 bool itanium_mangler::template_parameter_object_name(entity_index object)
 {
-    enc.write(terminal::underscore_Z_mangled_name);
-    enc.write(terminal::TA_template_parameter_object);
+    enc.write(Terminal::underscore_Z_mangled_name);
+    enc.write(Terminal::TA_template_parameter_object);
     return parameter_object_arg(object);
 }
 
@@ -627,7 +625,7 @@ bool itanium_mangler::template_arg_of(entity_index c, uint32_t i,
         const struct type &parameter_type = record(argument_type);
         bool element_of =
             !reference && object.kind == type::Kind::array &&
-            parameter_type.kind == type::Kind::pointer &&
+            parameter_type.kind == type::Kind::Pointer &&
             (record(parameter_type.operand).kind != type::Kind::array ||
              parameter_type.operand.unqualified() ==
                  object.operand.unqualified());
@@ -637,28 +635,28 @@ bool itanium_mangler::template_arg_of(entity_index c, uint32_t i,
            without it */
         bool converted =
             !element_of && parameter_type.operand != object_type &&
-            analysis.entity_table[c].kind == entity::Kind::function;
+            analysis.entity_table[c].kind == entity::Kind::Function;
         if (converted) {
-            enc.write(terminal::X_template_arg_expression);
-            enc.write(terminal::cv_cast);
+            enc.write(Terminal::X_template_arg_expression);
+            enc.write(Terminal::cv_cast);
             if (!type(argument_type))
                 return false;
         } else if (!reference) {
-            enc.write(terminal::X_template_arg_expression);
+            enc.write(Terminal::X_template_arg_expression);
         }
         if (!reference)
-            enc.write(itanium_operator::ad_address_of);
+            enc.write(ItaniumOperator::ad_address_of);
         if (element_of) {
-            enc.write(terminal::so_subobject);
+            enc.write(Terminal::so_subobject);
             if (!type(parameter_type.operand))
                 return false;
         }
         if (!expr_primary_external(named))
             return false;
         if (element_of)
-            enc.write(terminal::E_end);
+            enc.write(Terminal::E_end);
         if (converted || !reference)
-            enc.write(terminal::E_end);
+            enc.write(Terminal::E_end);
         return true;
     }
     if (analysis.specialization_parameter_object(c, i, named, element))
@@ -674,7 +672,7 @@ bool itanium_mangler::template_arg_of(entity_index c, uint32_t i,
 
                <template-arg> ::= X <expression> E
         */
-        enc.write(terminal::X_template_arg_expression);
+        enc.write(Terminal::X_template_arg_expression);
         /* (in a requires-clause, the constraint's own parameter keeps its
            level: TL) */
         entity_index own{};
@@ -687,20 +685,20 @@ bool itanium_mangler::template_arg_of(entity_index c, uint32_t i,
         } else {
             template_param(parameter - 1);
         }
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
         return true;
     }
     qualified_type of = analysis.specialization_argument(c, i, element);
-    if (record(of).kind == type::Kind::pointer_to_member && v) {
+    if (record(of).kind == type::Kind::PointerToMember && v) {
         /* [abi:mangle.template-arg] a pointer to member &C::m (its value
            the member, member_pointer_argument): the address of the
            member's external name, X ad L _Z <encoding> E E; a null one is
            the <expr-primary> below, L <type> 0 E */
-        enc.write(terminal::X_template_arg_expression);
-        enc.write(itanium_operator::ad_address_of);
+        enc.write(Terminal::X_template_arg_expression);
+        enc.write(ItaniumOperator::ad_address_of);
         if (!expr_primary_external(entity_index_in(v)))
             return false;
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
         return true;
     }
     if (!expr_primary_value(of, negative, v))
@@ -719,17 +717,17 @@ namespace cplusplus
    pack's), E */
 void itanium_mangler::template_template_param_decl(entity_index parameter)
 {
-    enc.write(terminal::Tt_template_parameter_decl);
+    enc.write(Terminal::Tt_template_parameter_decl);
     uint32_t count = analysis.template_parameter_count(parameter);
     for (uint32_t k = 0; k < count; k++) {
         bool pack = false;
         qualified_type value_type;
         analysis.template_parameter_kind(parameter, k, pack, value_type);
         if (pack)
-            enc.write(terminal::Tp_pack_parameter_decl);
-        enc.write(terminal::Ty_type_parameter_decl);
+            enc.write(Terminal::Tp_pack_parameter_decl);
+        enc.write(Terminal::Ty_type_parameter_decl);
     }
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
 }
 
 } // namespace cplusplus

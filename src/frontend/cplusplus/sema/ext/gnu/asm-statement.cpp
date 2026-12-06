@@ -54,11 +54,10 @@ namespace cplusplus
 
 /* the characters of the ordinary string-literal at t, escape sequences
    decoded (as code generation reads a template, a constraint, a clobber) */
-void gnu_asm_string_value(token_stream &tokens, token_index t,
-                          owned_buffer &out)
+void gnu_asm_string_value(TokenStream &tokens, token_index t, OwnedBuffer &out)
 {
     const uint32_t *units = tokens.files.phase7().string_code_units();
-    const literal_value &v = tokens.files.value_of(tokens[t]);
+    const LiteralValue &v = tokens.files.value_of(tokens[t]);
     for (uint32_t i = 0; i < v.string_length; i++) {
         char c = static_cast<char>(units[v.string_offset + i]);
         common::buffer_append(out.get(), &c, 1);
@@ -73,7 +72,7 @@ void gnu_asm_string_value(token_stream &tokens, token_index t,
 analysis_result semantic_analysis::asm_declaration(AsmDeclaration n)
 {
     file_asms.append(n.string_literal().token());
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -94,7 +93,7 @@ analysis_result semantic_analysis::gnu_asm_operand(GnuAsmOperand n, bool output,
         i += 3;
     }
     token_index constraint = n[i].token();
-    owned_buffer written;
+    OwnedBuffer written;
     gnu_asm_string_value(tokens, constraint, written);
     bool modifier = written.size() &&
                     (written.data()[0] == '=' || written.data()[0] == '+');
@@ -106,7 +105,7 @@ analysis_result semantic_analysis::gnu_asm_operand(GnuAsmOperand n, bool output,
                           "an asm input constraint begins with neither '=' "
                           "nor '+'",
                           "ext.gnu");
-    expression_meaning m;
+    ExpressionMeaning m;
     VTRY(r, expression(n[i + 2], m));
     if (!m.node || m.overload_name)
         return not_supported_because(
@@ -119,8 +118,8 @@ analysis_result semantic_analysis::gnu_asm_operand(GnuAsmOperand n, bool output,
         /* [basic.lval]/10: an lvalue is modifiable unless its type is
            const-qualified or is a function type; clang: "invalid lvalue in
            asm output" */
-        if (m.category != value_category::lvalue || m.type.cv().has(cv_const) ||
-            type_table[m.type.unqualified()].kind == type::Kind::function)
+        if (m.category != ValueCategory::Lvalue || m.type.cv().has(cv_const) ||
+            type_table[m.type.unqualified()].kind == type::Kind::Function)
             return ill_formed(n, "an asm output shall be a modifiable lvalue",
                               "ext.gnu");
         /* the write back into a bit-field is not generated */
@@ -129,13 +128,13 @@ analysis_result semantic_analysis::gnu_asm_operand(GnuAsmOperand n, bool output,
                 n, "ext.gnu", "a bit-field as an asm output operand");
     } else {
         type::Kind k = type_table[m.type.unqualified()].kind;
-        if (k == type::Kind::array || k == type::Kind::function)
+        if (k == type::Kind::array || k == type::Kind::Function)
             VTRY_SET(r, operand_value(n, m));
     }
-    built = expression_node(semantic_node::Kind::gnu_asm_operand, m, constraint,
+    built = expression_node(SemanticNode::Kind::gnu_asm_operand, m, constraint,
                             m.node, name.index());
     semantics[built].value = output;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -168,10 +167,10 @@ analysis_result semantic_analysis::gnu_asm_statement(GnuAsmStatement n,
             n, "ext.gnu",
             "an asm statement that ends before its template string");
     token_index tmpl = n[i + 1].token();
-    owned_array<uint32_t> operands, clobbers, labels;
+    OwnedArray<uint32_t> operands, clobbers, labels;
     uint32_t outputs = 0;
     unsigned section = 0;
-    analysis_result result = analysis_result::well_formed;
+    analysis_result result = analysis_result::WellFormed;
     for (i += 2; i < n.size(); i++) {
         SyntaxElement c = n[i];
         if (c.is(preprocessing_op_or_punc::COLON)) {
@@ -182,9 +181,9 @@ analysis_result semantic_analysis::gnu_asm_statement(GnuAsmStatement n,
             uint32_t operand = 0;
             analysis_result r =
                 gnu_asm_operand(GnuAsmOperand(c), section == 1, operand);
-            if (r != analysis_result::well_formed) {
+            if (r != analysis_result::WellFormed) {
                 /* the operands after it are analysed: their errors too */
-                if (result == analysis_result::well_formed ||
+                if (result == analysis_result::WellFormed ||
                     r == analysis_result::ill_formed)
                     result = r;
                 continue;
@@ -202,7 +201,7 @@ analysis_result semantic_analysis::gnu_asm_statement(GnuAsmStatement n,
             labels.append(c.token().index());
         }
     }
-    if (result != analysis_result::well_formed)
+    if (result != analysis_result::WellFormed)
         return result;
     if (labels.size())
         flags |= 4;
@@ -219,8 +218,8 @@ analysis_result semantic_analysis::gnu_asm_statement(GnuAsmStatement n,
         }
     }
     built =
-        statement_node(semantic_node::Kind::gnu_asm_statement, tmpl, outputs);
-    semantic_node &made = semantics[built];
+        statement_node(SemanticNode::Kind::gnu_asm_statement, tmpl, outputs);
+    SemanticNode &made = semantics[built];
     made.value = flags | (static_cast<uint64_t>(labels.size()) << 8);
     semantics.set_list(built, {operands.data(), operands.size()});
     if (clobbers.size()) {
@@ -229,7 +228,7 @@ analysis_result semantic_analysis::gnu_asm_statement(GnuAsmStatement n,
     }
     if (labels.size())
         made.d = semantics.list({labels.data(), labels.size()});
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

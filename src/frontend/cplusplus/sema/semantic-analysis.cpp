@@ -19,37 +19,37 @@ namespace cplusplus
 const char *analysis_result_name(analysis_result result)
 {
     switch (result) {
-    case analysis_result::well_formed:
+    case analysis_result::WellFormed:
         return "well-formed";
     case analysis_result::ill_formed:
         return "ill-formed";
     case analysis_result::unsupported:
         return "unsupported";
-    case analysis_result::not_parsed:
+    case analysis_result::NotParsed:
         return "not-parsed";
     }
     return "";
 }
 
-semantic_analysis::semantic_analysis(const syntax_tree &tree,
-                                     token_stream &tokens, const parser &p,
-                                     diagnostic_consumer &diagnostics)
+semantic_analysis::semantic_analysis(const SyntaxTree &tree,
+                                     TokenStream &tokens, const Parser &p,
+                                     DiagnosticConsumer &diagnostics)
     : tree(tree), tokens(tokens), syntax_parser(p), diagnostics(diagnostics),
       syntax_cx(tree, tokens, p)
 {
-    unsupported.append(unsupported_construct());
+    unsupported.append(UnsupportedConstruct());
 }
 
-analysis_result semantic_analysis::not_supported(SyntaxRef n, call_site where)
+analysis_result semantic_analysis::not_supported(SyntaxRef n, CallSite where)
 {
     return not_supported(n, syntax_kind_subclause(n.kind()), where);
 }
 
 analysis_result semantic_analysis::not_supported(SyntaxRef n,
                                                  const char *subclause,
-                                                 call_site where)
+                                                 CallSite where)
 {
-    unsupported_construct u;
+    UnsupportedConstruct u;
     u.node = n;
     u.subclause = subclause;
     u.file = where.file;
@@ -59,8 +59,8 @@ analysis_result semantic_analysis::not_supported(SyntaxRef n,
     /* an extension's construct is named by its source text (the first
        tokens), so the error says what it is */
     if (!strncmp(subclause, "ext.", 4) && n.index()) {
-        const syntax_node &s = tree[n];
-        owned_buffer text;
+        const SyntaxNode &s = tree[n];
+        OwnedBuffer text;
         size_t tokens_named = 0;
         for (token_index t = s.first_token;
              t < s.end_token && tokens_named < 16 && text.size() < 100; t++) {
@@ -72,7 +72,7 @@ analysis_result semantic_analysis::not_supported(SyntaxRef n,
         if (text.size() && tokens_named == 16)
             common::buffer_string_append(text.get(), " ...");
         if (text.size()) {
-            owned_string &named = detail_texts.make(text.data(), text.size());
+            OwnedString &named = detail_texts.make(text.data(), text.size());
             u.detail = named.c_str();
         }
     }
@@ -81,10 +81,10 @@ analysis_result semantic_analysis::not_supported(SyntaxRef n,
 }
 
 void semantic_analysis::name_lookup_detail(token_index t,
-                                           const lookup_result &found)
+                                           const LookupResult &found)
 {
     if (found.unknown &&
-        found.unknown_by != entity_details::HeldCause::refused) {
+        found.unknown_by != EntityDetails::HeldCause::refused) {
         name_held_detail(t, found.unknown_by);
         last_unsupported_held_by(found.unknown_entity);
     } else if (found.unknown_entity &&
@@ -111,12 +111,12 @@ void semantic_analysis::name_lookup_detail(token_index t,
 /* the last refusal's name was held by a declaration that was not
    analysed for another reason than a missing rule */
 void semantic_analysis::name_held_detail(token_index t,
-                                         entity_details::HeldCause by)
+                                         EntityDetails::HeldCause by)
 {
-    if (by == entity_details::HeldCause::ill_formed)
+    if (by == EntityDetails::HeldCause::ill_formed)
         name_unsupported_detail(
             t, "is declared by a declaration that is ill-formed");
-    else if (by == entity_details::HeldCause::not_parsed)
+    else if (by == EntityDetails::HeldCause::NotParsed)
         name_unsupported_detail(
             t, "is declared by a declaration that is not parsed");
 }
@@ -128,25 +128,25 @@ namespace
 const char *template_name_names(const entity &e)
 {
     switch (e.kind) {
-    case entity::Kind::template_entity:
+    case entity::Kind::TemplateEntity:
         return "names a template of another kind than the use needs";
-    case entity::Kind::template_specialization:
+    case entity::Kind::TemplateSpecialization:
         return "names a template specialization";
-    case entity::Kind::class_type:
+    case entity::Kind::ClassType:
         return "names a class that is not a template";
-    case entity::Kind::function:
+    case entity::Kind::Function:
         return "names a function";
     case entity::Kind::variable:
         return "names a variable";
-    case entity::Kind::typedef_name:
+    case entity::Kind::TypedefName:
         return "names a typedef-name";
-    case entity::Kind::enumeration:
+    case entity::Kind::Enumeration:
         return "names an enumeration";
     case entity::Kind::enumerator:
         return "names an enumerator";
-    case entity::Kind::namespace_entity:
+    case entity::Kind::NamespaceEntity:
         return "names a namespace";
-    case entity::Kind::pack:
+    case entity::Kind::Pack:
         return "names a pack";
     default:
         break;
@@ -158,7 +158,7 @@ const char *template_name_names(const entity &e)
 /* the last refusal of a template-id whose template-name at t is no
    template the use wants: why lookup found nothing, or what it found */
 void semantic_analysis::template_name_detail(token_index t,
-                                             const lookup_result &found,
+                                             const LookupResult &found,
                                              entity_index named)
 {
     if (!found.entity) {
@@ -171,7 +171,7 @@ void semantic_analysis::template_name_detail(token_index t,
 /* the last refusal recorded names the identifier at t: "NAME what" */
 void semantic_analysis::name_unsupported_detail(token_index t, const char *what)
 {
-    owned_buffer text;
+    OwnedBuffer text;
     tokens.spelling(t, text.get());
     common::buffer_string_append(text.get(), " ");
     common::buffer_string_append(text.get(), what);
@@ -181,7 +181,7 @@ void semantic_analysis::name_unsupported_detail(token_index t, const char *what)
 analysis_result semantic_analysis::not_supported_because(SyntaxRef n,
                                                          const char *subclause,
                                                          const char *what,
-                                                         call_site where)
+                                                         CallSite where)
 {
     analysis_result r = not_supported(n, subclause, where);
     /* (an extension's source text, which not_supported named, stays
@@ -199,7 +199,7 @@ analysis_result semantic_analysis::not_supported_because(SyntaxRef n,
 
 analysis_result semantic_analysis::not_supported_caused_by(
     SyntaxRef n, const char *subclause, const char *what,
-    const unsupported_construct &cause, call_site where)
+    const UnsupportedConstruct &cause, CallSite where)
 {
     /* before recording, which may move what cause refers to */
     char text[1024];
@@ -217,7 +217,7 @@ analysis_result semantic_analysis::not_supported_since(SyntaxRef n,
                                                        const char *subclause,
                                                        const char *what,
                                                        size_t refusals_before,
-                                                       call_site where)
+                                                       CallSite where)
 {
     if (unsupported.size() > refusals_before)
         return not_supported_caused_by(n, subclause, what,
@@ -227,7 +227,7 @@ analysis_result semantic_analysis::not_supported_since(SyntaxRef n,
 
 void semantic_analysis::last_unsupported_detail(const char *text, size_t size)
 {
-    owned_string &detail = detail_texts.make(text, size);
+    OwnedString &detail = detail_texts.make(text, size);
     unsupported[unsupported.size() - 1].detail = detail.c_str();
 }
 
@@ -237,7 +237,7 @@ void semantic_analysis::last_unsupported_held_by(entity_index e)
         unsupported[unsupported.size() - 1].holder = entity_table[e].holder;
 }
 
-void semantic_analysis::instantiation_detail(const unsupported_construct &in)
+void semantic_analysis::instantiation_detail(const UnsupportedConstruct &in)
 {
     char text[512];
     snprintf(text, sizeof text, "instantiation refused: [%s] %s:%u %s",
@@ -251,7 +251,7 @@ analysis_result semantic_analysis::not_supported_builtin(SyntaxRef n,
                                                          const char *subclause,
                                                          entity_index called,
                                                          const char *what,
-                                                         call_site where)
+                                                         CallSite where)
 {
     size_t length = 0;
     const char *spelling =
@@ -259,7 +259,7 @@ analysis_result semantic_analysis::not_supported_builtin(SyntaxRef n,
     char text[256];
     snprintf(text, sizeof text, "%.*s %s", static_cast<int>(length), spelling,
              what);
-    owned_string &detail = detail_texts.make(text, strlen(text));
+    OwnedString &detail = detail_texts.make(text, strlen(text));
     analysis_result r = not_supported(n, subclause, where);
     unsupported[unsupported.size() - 1].detail = detail.c_str();
     return r;
@@ -275,7 +275,7 @@ analysis_result semantic_analysis::ill_formed_at_token(token_index at,
                                                        const char *rule,
                                                        const char *subclause)
 {
-    diagnostics.issue(diagnostic_id::sema_violation, tokens.location(at))
+    diagnostics.issue(DiagnosticId::sema_violation, tokens.location(at))
         << rule << subclause;
     count_error();
     return analysis_result::ill_formed;
@@ -284,14 +284,14 @@ analysis_result semantic_analysis::ill_formed_at_token(token_index at,
 bool semantic_analysis::argument_bound_type(qualified_type t) const
 {
     const struct type *x = &type_table[t.unqualified()];
-    if (x->kind == type::Kind::lvalue_reference ||
-        x->kind == type::Kind::rvalue_reference)
+    if (x->kind == type::Kind::LvalueReference ||
+        x->kind == type::Kind::RvalueReference)
         x = &type_table[x->operand.unqualified()];
     switch (x->kind) {
-    case type::Kind::pointer:
+    case type::Kind::Pointer:
     case type::Kind::array:
-    case type::Kind::function:
-    case type::Kind::pointer_to_member:
+    case type::Kind::Function:
+    case type::Kind::PointerToMember:
         return false;
     default:
         return true;
@@ -308,32 +308,32 @@ void semantic_analysis::count_error()
         independent_errors++;
 }
 
-analysis_result semantic_analysis::extension_used(diagnostic_id id,
+analysis_result semantic_analysis::extension_used(DiagnosticId id,
                                                   token_index at,
                                                   const char *argument)
 {
-    diagnostic_severity severity = diagnostics.severity_now(id);
-    diagnostic_message &m = diagnostics.issue(id, tokens.location(at));
+    DiagnosticSeverity severity = diagnostics.severity_now(id);
+    DiagnosticMessage &m = diagnostics.issue(id, tokens.location(at));
     if (*argument)
         m << argument;
-    if (severity == diagnostic_severity::error ||
-        severity == diagnostic_severity::fatal) {
+    if (severity == DiagnosticSeverity::Error ||
+        severity == DiagnosticSeverity::Fatal) {
         count_error();
         return analysis_result::ill_formed;
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* extension_used for an error after which clang goes on as if the rule had
    been met: a well-formed result, the declaration judged ill-formed when it
    ends (declaration()), its entities declared */
-analysis_result semantic_analysis::recoverable_extension_used(diagnostic_id id,
+analysis_result semantic_analysis::recoverable_extension_used(DiagnosticId id,
                                                               token_index at)
 {
     analysis_result r = extension_used(id, at);
     if (r == analysis_result::ill_formed) {
         record_recovered_error();
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     return r;
 }
@@ -345,7 +345,7 @@ analysis_result semantic_analysis::recovered_error_at(token_index at,
     /* the diagnostic is issued; recovery returns well_formed */
     (void)ill_formed_at_token(at, rule, subclause);
     record_recovered_error();
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 void semantic_analysis::record_recovered_error()
@@ -366,7 +366,7 @@ bool semantic_analysis::in_main_file(token_index at) const
 {
     if (!diagnostics.files)
         return true;
-    const source_files::entry *file = diagnostics.files->find(
+    const SourceFiles::Entry *file = diagnostics.files->find(
         tokens.location(at) + diagnostics.location_base);
     return !file || file->main;
 }
@@ -379,7 +379,7 @@ bool semantic_analysis::parsed_completely(SyntaxRef n) const
         return true;
     /* the nodes under n, without recursion: a tree is as deep as its
        source is nested */
-    owned_array<SyntaxRef> work;
+    OwnedArray<SyntaxRef> work;
     work.append(n);
     while (!work.empty()) {
         SyntaxRef next = work.back();
@@ -396,7 +396,7 @@ bool semantic_analysis::parsed_completely(SyntaxRef n) const
 }
 
 /* whether the node is a namespace-definition ([namespace.def]) */
-static bool is_namespace_definition(const syntax_tree &tree, SyntaxRef n)
+static bool is_namespace_definition(const SyntaxTree &tree, SyntaxRef n)
 {
     syntax_kind kind = tree[n].kind;
     return kind == syntax_kind::named_namespace_definition ||
@@ -406,14 +406,14 @@ static bool is_namespace_definition(const syntax_tree &tree, SyntaxRef n)
 
 analysis_result semantic_analysis::declaration(SyntaxRef n)
 {
-    analysed_declaration d;
+    AnalysedDeclaration d;
     d.node = n;
     current_declaration = n;
     size_t unsupported_before = unsupported.size();
     scoped_value refusals(declaration_refusals, unsupported_before);
     size_t held_before = held_pending.size();
     size_t scopes_before = unknown_scopes_pending.size();
-    analysed_declaration *outer_analysing = analysing;
+    AnalysedDeclaration *outer_analysing = analysing;
     analysing = &d;
     if (is_namespace_definition(tree, n)) {
         /* the declarations of its body are analysed as declarations of
@@ -421,7 +421,7 @@ analysis_result semantic_analysis::declaration(SyntaxRef n)
            so, and the definition has no record unless it is not
            well-formed itself */
         d.result = namespace_definition(n);
-        if (d.result == analysis_result::well_formed && !d.recovered) {
+        if (d.result == analysis_result::WellFormed && !d.recovered) {
             analysing = outer_analysing;
             return d.result;
         }
@@ -431,7 +431,7 @@ analysis_result semantic_analysis::declaration(SyntaxRef n)
            does not stop the others (linkage_specification() checks each) */
         d.result = linkage_specification(n);
     } else if (!parsed_completely(n)) {
-        d.result = analysis_result::not_parsed;
+        d.result = analysis_result::NotParsed;
         /* [temp.res]/6, [impl.clang]: an error clang reports in the template's
            definition makes it ill-formed, whatever the parser kept */
         if (unparsed_template_checks(n))
@@ -444,11 +444,11 @@ analysis_result semantic_analysis::declaration(SyntaxRef n)
     analysing = outer_analysing;
     /* a recovered error: ill-formed, what it declares declared all the
        same (hold_names does not run) */
-    bool declares = d.recovered && d.result == analysis_result::well_formed;
+    bool declares = d.recovered && d.result == analysis_result::WellFormed;
     if (declares)
         d.result = analysis_result::ill_formed;
     bool refused_use =
-        d.refused_instantiation && d.result == analysis_result::well_formed;
+        d.refused_instantiation && d.result == analysis_result::WellFormed;
     if (refused_use)
         d.result = analysis_result::unsupported;
     if (d.result == analysis_result::unsupported)
@@ -463,7 +463,7 @@ analysis_result semantic_analysis::declaration(SyntaxRef n)
     /* (a linkage-specification holds the names of its own declarations) */
     /* (nor one only a specialization it required was refused in: its own
        analysis declared what it declares) */
-    if (d.result != analysis_result::well_formed && !declares && !refused_use &&
+    if (d.result != analysis_result::WellFormed && !declares && !refused_use &&
         tree[n].kind != syntax_kind::linkage_specification) {
         /* [basic.scope.declarative]: a function redeclared ill-formed is
            still the function its first declaration declared */
@@ -474,33 +474,33 @@ analysis_result semantic_analysis::declaration(SyntaxRef n)
         hold_ill_formed = false;
     }
     /* the names a template-declaration held while it was refused say why */
-    entity_details::HeldCause cause = entity_details::HeldCause::refused;
+    EntityDetails::HeldCause cause = EntityDetails::HeldCause::refused;
     if (!d.has_unsupported && d.result == analysis_result::ill_formed)
-        cause = entity_details::HeldCause::ill_formed;
-    else if (!d.has_unsupported && d.result == analysis_result::not_parsed)
-        cause = entity_details::HeldCause::not_parsed;
+        cause = EntityDetails::HeldCause::ill_formed;
+    else if (!d.has_unsupported && d.result == analysis_result::NotParsed)
+        cause = EntityDetails::HeldCause::NotParsed;
     for (size_t i = held_before; i < held_pending.size(); i++) {
         entity &held = entity_table[held_pending[i]];
         if (d.has_unsupported && !held.details().held_because)
-            entity_table.set(held, &entity_details::held_because,
+            entity_table.set(held, &EntityDetails::held_because,
                              unsupported[unsupported_before].subclause);
         else if (!d.has_unsupported && !held.details().held_because)
-            entity_table.set(held, &entity_details::held_by, cause);
+            entity_table.set(held, &EntityDetails::held_by, cause);
         /* (a well-formed declaration that holds a name, a definition of a
            class template whose first declaration was refused, keeps the
            holder that declaration was; it is the holder when there is no
            other, a deduction guide) */
-        if (d.result != analysis_result::well_formed || !held.holder)
+        if (d.result != analysis_result::WellFormed || !held.holder)
             held.holder = n;
     }
     held_pending.resize(held_before);
     for (size_t i = scopes_before; i < unknown_scopes_pending.size(); i++) {
         entity &scope = entity_table[unknown_scopes_pending[i]];
         if (d.has_unsupported && !scope.details().unknown_because)
-            entity_table.set(scope, &entity_details::unknown_because,
+            entity_table.set(scope, &EntityDetails::unknown_because,
                              unsupported[unsupported_before].subclause);
         else if (!d.has_unsupported && !scope.details().unknown_because)
-            entity_table.set(scope, &entity_details::unknown_by, cause);
+            entity_table.set(scope, &EntityDetails::unknown_by, cause);
     }
     unknown_scopes_pending.resize(scopes_before);
     declarations.append(d);
@@ -587,7 +587,7 @@ analysis_result semantic_analysis::declaration_by_kind(SyntaxRef n)
                     if (!c.is_token() && !attributes_without_effect(c))
                         ignored = false;
                 if (ignored)
-                    return analysis_result::well_formed;
+                    return analysis_result::WellFormed;
             }
             return not_supported_because(
                 d, syntax_kind_subclause(d.kind()),
@@ -603,11 +603,11 @@ void semantic_analysis::begin_translation_unit()
         static const char name[] = "__builtin_va_list";
         uint32_t id = tokens.pp.identifier(name, sizeof name - 1) + 1;
         type_index va_list =
-            type_table.fundamental(fundamental_type::builtin_va_list);
+            type_table.fundamental(FundamentalType::builtin_va_list);
         if (tokens.files.behavior.va_list_is_array) {
             /* x86-64 System V: struct __va_list_tag[1] */
             qualified_type tag = qualified_type::make(
-                type_table.fundamental(fundamental_type::builtin_va_list_tag),
+                type_table.fundamental(FundamentalType::builtin_va_list_tag),
                 cv_none);
             va_list = type_table.array_of(tag, 1);
         }
@@ -616,10 +616,10 @@ void semantic_analysis::begin_translation_unit()
     /* [impl.clang] __int128_t and __uint128_t, as the parser's names */
     static const struct {
         const char *name;
-        fundamental_type type;
+        FundamentalType type;
     } int128_names[] = {
-        {.name = "__int128_t", .type = fundamental_type::int128},
-        {.name = "__uint128_t", .type = fundamental_type::unsigned_int128}};
+        {.name = "__int128_t", .type = FundamentalType::int128},
+        {.name = "__uint128_t", .type = FundamentalType::unsigned_int128}};
     for (const auto &t : int128_names) {
         uint32_t id = tokens.pp.identifier(t.name, strlen(t.name)) + 1;
         make_typedef_name(
@@ -637,7 +637,7 @@ void semantic_analysis::analyse_declarations(const node_index *first,
 }
 
 void semantic_analysis::note_late_undeclared_call(
-    token_index at, uint32_t name, const owned_array<entity_index> &spaces)
+    token_index at, uint32_t name, const OwnedArray<entity_index> &spaces)
 {
     for (const LateUndeclaredCall &c : late_undeclared_calls)
         if (c.at == at)
@@ -666,12 +666,12 @@ void semantic_analysis::check_late_undeclared_calls()
     for (const LateUndeclaredCall &c : late_undeclared_calls) {
         /* (a declaration kept as tokens may declare it) */
         bool in_unparsed = false;
-        for (const analysed_declaration &d : declarations) {
-            if (d.result != analysis_result::not_parsed)
+        for (const AnalysedDeclaration &d : declarations) {
+            if (d.result != analysis_result::NotParsed)
                 continue;
             for (token_index i = d.node.first_token();
                  i < d.node.end_token() && !in_unparsed; i++)
-                in_unparsed = tokens[i].kind == token_kind::identifier &&
+                in_unparsed = tokens[i].kind == TokenKind::Identifier &&
                               tokens.identifier(i) == c.name;
         }
         if (in_unparsed)
@@ -679,12 +679,12 @@ void semantic_analysis::check_late_undeclared_calls()
         bool found = false;
         for (uint32_t i = 0; i < c.space_count && !found; i++)
             found = declared_in(late_undeclared_spaces[c.first_space + i],
-                                c.name, lookup_filter::any) != entity_index{};
+                                c.name, LookupFilter::Any) != entity_index{};
         if (found)
             continue;
         (void)ill_formed_at_token(c.at, "use of an undeclared identifier",
                                   "basic.lookup.unqual");
-        for (analysed_declaration &d : declarations) {
+        for (AnalysedDeclaration &d : declarations) {
             bool contains =
                 d.node.first_token() <= c.at && c.at < d.node.end_token();
             if (contains && d.result != analysis_result::ill_formed)
@@ -703,22 +703,22 @@ void semantic_analysis::end_translation_unit()
 
 /* a template's own parameters as arguments (the form a template's own
    declaration uses: a parameter's type, a position) */
-void semantic_analysis::own_arguments(const function_template &ft,
-                                      owned_array<template_argument> &arguments)
+void semantic_analysis::own_arguments(const FunctionTemplate &ft,
+                                      OwnedArray<TemplateArgument> &arguments)
 {
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         entity_index p = template_parameter_entities[ft.first_parameter + i];
         const entity &x = entity_table[p];
-        template_argument a;
-        if (x.kind == entity::Kind::template_entity) {
-            a.kind = template_argument::kind_t::template_name;
+        TemplateArgument a;
+        if (x.kind == entity::Kind::TemplateEntity) {
+            a.kind = TemplateArgument::KindT::template_name;
             a.template_entity = p;
             a.value = i;
-        } else if (x.kind == entity::Kind::typedef_name) {
+        } else if (x.kind == entity::Kind::TypedefName) {
             a.type = x.type;
         } else {
             /* a non-type parameter: its position */
-            a.kind = template_argument::kind_t::value;
+            a.kind = TemplateArgument::KindT::value;
             a.type = x.type;
             a.template_entity = p;
             a.value = i;
@@ -738,11 +738,11 @@ entity_index semantic_analysis::pattern_class(SyntaxRef template_id,
     if (!template_name)
         return {};
     uint32_t name = tokens.identifier(template_name.token());
-    lookup_result x;
+    LookupResult x;
     if (qualified && scope)
-        x = lookup_qualified(scope, name, lookup_filter::any);
+        x = lookup_qualified(scope, name, LookupFilter::Any);
     else
-        x = lookup_unqualified(name, lookup_filter::any);
+        x = lookup_unqualified(name, LookupFilter::Any);
     entity_index held = x.entity;
     if (!held)
         held = x.unknown_entity;
@@ -751,10 +751,10 @@ entity_index semantic_analysis::pattern_class(SyntaxRef template_id,
     template_ref t = class_template_of(held);
     if (!t)
         return {};
-    const function_template ft = function_templates[t];
+    const FunctionTemplate ft = function_templates[t];
     if (!ft.is_class || ft.is_alias || !ft.parameter_count || !ft.definition)
         return {};
-    owned_array<template_argument> arguments;
+    OwnedArray<TemplateArgument> arguments;
     own_arguments(ft, arguments);
     scoped_value<unsigned> quiet(diagnostics.suppressed,
                                  diagnostics.suppressed + 1);
@@ -775,7 +775,7 @@ void semantic_analysis::analyse_unused_templates()
 {
     scoped_value<bool> everything(analysing_everything, true);
     for (size_t k = 0; k < function_templates.size(); k++) {
-        const function_template ft =
+        const FunctionTemplate ft =
             function_templates[template_ref::at(static_cast<uint32_t>(k))];
         if (ft.is_alias || ft.is_variable || ft.unusable || !ft.definition)
             continue;
@@ -785,7 +785,7 @@ void semantic_analysis::analyse_unused_templates()
                own arguments */
             if (!ft.is_class || !ft.pattern_count)
                 continue;
-            const source_files::entry *home = tokens.pp.files.find(
+            const SourceFiles::Entry *home = tokens.pp.files.find(
                 tokens[ft.declaration.first_token()].location);
             if (!home || home->system_header)
                 continue;
@@ -794,7 +794,7 @@ void semantic_analysis::analyse_unused_templates()
             entity_index sc{};
             scoped_value<uint32_t> complete(require_complete_class, 1);
             /* (a copy: instantiating appends to template_arguments) */
-            owned_array<template_argument> pattern;
+            OwnedArray<TemplateArgument> pattern;
             for (uint32_t i = 0; i < ft.pattern_count; i++)
                 pattern.append(template_arguments[ft.first_pattern + i]);
             (void)instantiate_class(ft.declaration, ft.primary, pattern.data(),
@@ -804,11 +804,11 @@ void semantic_analysis::analyse_unused_templates()
         if (!ft.parameter_count)
             continue;
         /* (a library's templates are not the refactoring's) */
-        const source_files::entry *file =
+        const SourceFiles::Entry *file =
             tokens.pp.files.find(tokens[ft.declaration.first_token()].location);
         if (!file || file->system_header)
             continue;
-        owned_array<template_argument> arguments;
+        OwnedArray<TemplateArgument> arguments;
         own_arguments(ft, arguments);
         entity_index c{};
         /* (a template its own parameters make ill-formed is no error of
@@ -832,8 +832,8 @@ void semantic_analysis::analyse_unused_templates()
        all (what defining one declares or instantiates is done in turn) */
     scoped_value<uint32_t> complete(require_complete_class, 1);
     for (size_t k = 0; k < deferred_member_classes.size();) {
-        const deferred_member_class d = deferred_member_classes[k];
-        const source_files::entry *file =
+        const DeferredMemberClass d = deferred_member_classes[k];
+        const SourceFiles::Entry *file =
             tokens.pp.files.find(tokens[d.specifier.first_token()].location);
         if (!file || file->system_header) {
             k++;
@@ -848,7 +848,7 @@ void semantic_analysis::analyse_unused_templates()
 void semantic_analysis::translation_unit()
 {
     begin_translation_unit();
-    owned_array<node_index> all;
+    OwnedArray<node_index> all;
     tree.declarations(&all);
     analyse_declarations(all.data(), all.size());
     end_translation_unit();

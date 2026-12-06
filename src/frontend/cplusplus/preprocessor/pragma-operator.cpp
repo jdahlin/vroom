@@ -18,9 +18,9 @@
 namespace cplusplus
 {
 
-bool preprocessor::pragma_operator(const preprocessing_token &name)
+bool Preprocessor::pragma_operator(const PreprocessingToken &name)
 {
-    std::array<preprocessing_token, 3> t;
+    std::array<PreprocessingToken, 3> t;
     for (int i = 0; i < 3; i++) {
         bool more = read_expanded(t[static_cast<size_t>(i)]);
         bool ok = false;
@@ -29,9 +29,9 @@ bool preprocessor::pragma_operator(const preprocessing_token &name)
         else if (i == 0)
             ok = is_operator(t[0], preprocessing_op_or_punc::LEFT_PARENTHESIS);
         else if (i == 1)
-            ok = t[1].kind == preprocessing_token_kind::string_literal &&
-                 (t[1].prefix == encoding_prefix::none ||
-                  t[1].prefix == encoding_prefix::L) &&
+            ok = t[1].kind == PreprocessingTokenKind::string_literal &&
+                 (t[1].prefix == EncodingPrefix::none ||
+                  t[1].prefix == EncodingPrefix::L) &&
                  !t[1].raw;
         else
             ok = is_operator(t[2], preprocessing_op_or_punc::RIGHT_PARENTHESIS);
@@ -39,16 +39,16 @@ bool preprocessor::pragma_operator(const preprocessing_token &name)
             source_location at = name.location;
             if (more)
                 at = t[static_cast<size_t>(i)].location;
-            diagnostics.issue(diagnostic_id::err__Pragma_malformed, at);
+            diagnostics.issue(DiagnosticId::err__Pragma_malformed, at);
             if (more && t[static_cast<size_t>(i)].kind !=
-                            preprocessing_token_kind::end_of_file)
+                            PreprocessingTokenKind::EndOfFile)
                 push_tokens(&t[static_cast<size_t>(i)], 1, -1, false);
             else if (more)
                 unread_file_token(t[static_cast<size_t>(i)]);
             return true;
         }
     }
-    owned_buffer s, text;
+    OwnedBuffer s, text;
     files.spelling(t[1], s.get());
     /* after the L prefix, if any, and the opening quote */
     size_t begin = 1, end = s.size() - 1;
@@ -61,14 +61,14 @@ bool preprocessor::pragma_operator(const preprocessing_token &name)
             c = s.data()[++i];
         common::buffer_append(text.get(), &c, 1);
     }
-    source_files::entry &e =
+    SourceFiles::Entry &e =
         files.add_text("<scratch space>", text.data(), text.size(), true);
-    owned_array<preprocessing_token> tokens;
+    OwnedArray<PreprocessingToken> tokens;
     source_location expansion = name.location;
     if (name.expansion)
         expansion = name.expansion;
-    for (preprocessing_token p = files.next(e);
-         p.kind != preprocessing_token_kind::end_of_file; p = files.next(e)) {
+    for (PreprocessingToken p = files.next(e);
+         p.kind != PreprocessingTokenKind::EndOfFile; p = files.next(e)) {
         p.expansion = expansion;
         tokens.append(p);
     }

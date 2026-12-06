@@ -7,10 +7,9 @@
  */
 #include "../codegen-internal.h"
 
-VPRIV bool em_xor_not(cc::Context *c, cc::ast_qualified_type ty, int op,
-                      i128 rhs)
+VPRIV bool em_xor_not(cc::Context *c, cc::AstQualifiedType ty, int op, I128 rhs)
 {
-    if (op != lex::LEX_TOKEN_CARET || !codegen_type_is_integer(c, ty) ||
+    if (op != lex::LexTokenCaret || !codegen_type_is_integer(c, ty) ||
         codegen_type_is_bitint(c, ty))
         return false;
     uint64_t size = codegen_type_size(c, ty);

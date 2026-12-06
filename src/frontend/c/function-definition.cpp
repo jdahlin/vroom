@@ -14,18 +14,18 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
     int saved_fnerr = c->fnerr;
     uint32_t saved_fnconv = c->fnconv;
 
-    if (c->syms[s].flags & cc::AST_SYMBOL_FLAG_DEFINED &&
-        !(c->syms[s].flags & cc::AST_SYMBOL_FLAG_GNU_INLINE)) {
+    if (c->syms[s].flags & cc::AstSymbolFlagDefined &&
+        !(c->syms[s].flags & cc::AstSymbolFlagGnuInline)) {
         cc::report_error(c, d->loc, "redefinition of '%.*s'",
                          CC_IDENTIFIER(d->name));
         cc::report_note(c, c->syms[s].loc, "previous definition is here");
     }
-    c->syms[s].flags |= cc::AST_SYMBOL_FLAG_DEFINED;
+    c->syms[s].flags |= cc::AstSymbolFlagDefined;
     c->syms[s].defloc = d->loc;
     c->fn = s;
     c->fnerr = c->errors, c->fnconv = c->nconv;
     {
-        cc::ast_qualified_type rt = AST_TYPE(c, c->syms[s].ty)->base;
+        cc::AstQualifiedType rt = AST_TYPE(c, c->syms[s].ty)->base;
 
         if (!cc::type_is_void(c, rt) && !cc::type_complete(c, rt)) {
             cc::report_error(
@@ -37,18 +37,18 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
     cc::scope_open(c);
     for (uint32_t i = 0; i < d->npsyms; i++) {
         uint32_t p = c->lists[d->psyms + i];
-        cc::sym *y = &c->syms[p];
+        cc::Sym *y = &c->syms[p];
 
         if (!cc::type_is_void(c, y->ty) && !cc::type_complete(c, y->ty) &&
-            !(y->flags & cc::AST_SYMBOL_FLAG_INVALID)) {
+            !(y->flags & cc::AstSymbolFlagInvalid)) {
             cc::report_error(c, y->loc, "variable has incomplete type '%s'",
                              cc::tyname(c, y->ty));
             cc::report_forward_note(c, y->ty);
-            y->flags |= cc::AST_SYMBOL_FLAG_INVALID;
+            y->flags |= cc::AstSymbolFlagInvalid;
         }
         if (!y->name) { /* C23: unnamed parameters in definitions */
             if (cc::keyword_map != cc::keyword_map_c23 &&
-                AST_TYPE_KIND(c, y->ty) != cc::AST_TYPE_VOID)
+                AST_TYPE_KIND(c, y->ty) != cc::AstTypeVoid)
                 cc::report_warning(c, "c23-extensions", true, nullptr, y->loc,
                                    nullptr, 0, nullptr, 0,
                                    "omitting the parameter name in a function "
@@ -81,9 +81,9 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
         c); /* (clang: only if reachable; vcc: not under a constant-false condition) */
     {
         uint32_t rb = c->prevloc; /* the closing brace */
-        const cc::sym *y = &c->syms[s];
-        bool nr = y->flags & cc::AST_SYMBOL_FLAG_NORETURN;
-        cc::ast_qualified_type rt = AST_TYPE(c, y->ty)->base;
+        const cc::Sym *y = &c->syms[s];
+        bool nr = y->flags & cc::AstSymbolFlagNoreturn;
+        cc::AstQualifiedType rt = AST_TYPE(c, y->ty)->base;
         bool main_ = cc::identifier_length(y->name) == 4 &&
                      !memcmp(cc::identifier_string(y->name), "main", 4);
 
@@ -111,19 +111,19 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
 
             if (c->syms[p].body)
                 cc::id_list_append(c, &items,
-                                   cc::statement_new(c, cc::AST_NODE_EXPRESSION,
+                                   cc::statement_new(c, cc::AstNodeExpression,
                                                      c->syms[p].loc,
                                                      c->syms[p].body, 0, 0));
         }
         if (items.n) {
             for (uint32_t i = 0; i < AST_NODE(body)->c; i++)
                 cc::id_list_append(c, &items, c->lists[AST_NODE(body)->b + i]);
-            body = cc::statement_new(c, cc::AST_NODE_BLOCK, AST_NODE(body)->loc,
+            body = cc::statement_new(c, cc::AstNodeBlock, AST_NODE(body)->loc,
                                      0, cc::id_list_freeze(c, &items), items.n);
         }
     }
     for (uint32_t l = first_label; l < c->nlabel; l++) {
-        label *lb = &c->labels[l];
+        Label *lb = &c->labels[l];
 
         if (!lb->defined && !lb->local)
             cc::report_error(c, lb->loc, "use of undeclared label '%.*s'",
@@ -132,13 +132,13 @@ CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
             *cc::scope_slot(c, c->ldir, lb->name) = 0;
     }
     if (c->o->instrument &&
-        !(c->syms[s].flags & (cc::AST_SYMBOL_FLAG_NO_INSTRUMENT |
-                              cc::AST_SYMBOL_FLAG_ALWAYS_INLINE)))
+        !(c->syms[s].flags &
+          (cc::AstSymbolFlagNoInstrument | cc::AstSymbolFlagAlwaysInline)))
         body = cc::instrument_functions(c, s, body);
     c->syms[s].body = body;
     if (clean)
         cc::function_body_fold(c, object_sym0, object_node0);
-    if (clean && (c->syms[s].flags & cc::AST_SYMBOL_FLAG_OBJECT_SIZE_QUERY))
+    if (clean && (c->syms[s].flags & cc::AstSymbolFlagObjectSizeQuery))
         cc::function_object_size_locals(c, object_sym0, object_node0);
     /* for the emitter: the parameter syms, on the body block */
     AST_NODE(body)->a = d->psyms;

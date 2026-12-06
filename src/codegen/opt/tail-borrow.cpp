@@ -14,9 +14,9 @@
 #include "../codegen-internal.h"
 #include "common/span.h"
 
-enum { EM_BORROW_DEPTH_MAX = 8 };
+enum { EmBorrowDepthMax = 8 };
 
-struct em_borrow {
+struct EmBorrow {
     cc::Context *c;
     uint32_t parameter;
     int depth;
@@ -27,21 +27,21 @@ struct em_borrow {
         table; /* parameter is not the pointer but a local array holding such pointers */
 };
 
-static bool em_borrow_derived(em_borrow *B, uint32_t n);
+static bool em_borrow_derived(EmBorrow *B, uint32_t n);
 static int em_borrow_memory_kind(cc::Context *c, uint32_t callee, uint32_t ref);
-static bool em_borrow_ok(em_borrow *B, uint32_t n);
-static bool em_borrow_effect(em_borrow *B, uint32_t n);
-static bool em_borrow_call(em_borrow *B, uint32_t n, bool dropped);
-static bool em_borrow_rooted(em_borrow *B, uint32_t n);
-static bool em_borrow_parts(em_borrow *B, uint32_t n);
+static bool em_borrow_ok(EmBorrow *B, uint32_t n);
+static bool em_borrow_effect(EmBorrow *B, uint32_t n);
+static bool em_borrow_call(EmBorrow *B, uint32_t n, bool dropped);
+static bool em_borrow_rooted(EmBorrow *B, uint32_t n);
+static bool em_borrow_parts(EmBorrow *B, uint32_t n);
 static bool em_parameter_borrows(cc::Context *c, uint32_t fn, uint32_t i,
                                  int depth, bool *returns);
 
 /* a direct call's value is derived: an argument is, and its callee may return it */
-static bool em_borrow_call_derived(em_borrow *B, uint32_t n)
+static bool em_borrow_call_derived(EmBorrow *B, uint32_t n)
 {
     cc::Context *c = B->c;
-    const cc::node *x = N(n);
+    const cc::Node *x = N(n);
     uint32_t ref = 0, callee = codegen_call_direct_callee(c, x->a, &ref);
 
     if (!callee || em_borrow_memory_kind(c, callee, ref))
@@ -58,22 +58,22 @@ static bool em_borrow_call_derived(em_borrow *B, uint32_t n)
 }
 
 /* n is an element of the tracked table */
-static bool em_borrow_element(const em_borrow *B, uint32_t n)
+static bool em_borrow_element(const EmBorrow *B, uint32_t n)
 {
     cc::Context *c = B->c;
-    const cc::node *x = N(n);
+    const cc::Node *x = N(n);
 
-    return B->table && x->op == cc::AST_NODE_INDEX &&
-           N(x->a)->op == cc::AST_NODE_CAST &&
-           N(x->a)->aux == cc::AST_CAST_ARRAY_DECAY &&
-           N(N(x->a)->a)->op == cc::AST_NODE_VARIABLE &&
+    return B->table && x->op == cc::AstNodeIndex &&
+           N(x->a)->op == cc::AstNodeCast &&
+           N(x->a)->aux == cc::AstCastArrayDecay &&
+           N(N(x->a)->a)->op == cc::AstNodeVariable &&
            N(N(x->a)->a)->a == B->parameter;
 }
 
-static bool em_borrow_derived(em_borrow *B, uint32_t n)
+static bool em_borrow_derived(EmBorrow *B, uint32_t n)
 {
     cc::Context *c = B->c;
-    const cc::node *x;
+    const cc::Node *x;
 
     if (!n)
         return false;
@@ -81,54 +81,52 @@ static bool em_borrow_derived(em_borrow *B, uint32_t n)
     if (em_borrow_element(B, n))
         return true;
     switch (x->op) {
-    case cc::AST_NODE_VARIABLE:
+    case cc::AstNodeVariable:
         return !B->table && x->a == B->parameter;
-    case cc::AST_NODE_CAST:
-        if (x->aux == cc::AST_CAST_NOP ||
-            x->aux == cc::AST_CAST_POINTER_TO_POINTER)
+    case cc::AstNodeCast:
+        if (x->aux == cc::AstCastNop || x->aux == cc::AstCastPointerToPointer)
             return em_borrow_derived(B, x->a);
-        if (x->aux == cc::AST_CAST_ARRAY_DECAY ||
-            x->aux == cc::AST_CAST_VECTOR_ADDRESS)
+        if (x->aux == cc::AstCastArrayDecay ||
+            x->aux == cc::AstCastVectorAddress)
             return em_borrow_rooted(B, x->a);
         return false;
-    case cc::AST_NODE_ADDRESS:
+    case cc::AstNodeAddress:
         return em_borrow_rooted(B, x->a);
-    case cc::AST_NODE_BINARY: /* pointer arithmetic */
-        return (x->aux == lex::LEX_TOKEN_PLUS ||
-                x->aux == lex::LEX_TOKEN_MINUS) &&
+    case cc::AstNodeBinary: /* pointer arithmetic */
+        return (x->aux == lex::LexTokenPlus || x->aux == lex::LexTokenMinus) &&
                codegen_type_is_pointer(c, x->ty) &&
                (em_borrow_derived(B, x->a) || em_borrow_derived(B, x->b));
-    case cc::AST_NODE_CONDITIONAL:
+    case cc::AstNodeConditional:
         return em_borrow_derived(B, x->b) || em_borrow_derived(B, x->c);
-    case cc::AST_NODE_COMMA:
+    case cc::AstNodeComma:
         return em_borrow_derived(B, x->b);
-    case cc::AST_NODE_CALL:
+    case cc::AstNodeCall:
         return em_borrow_call_derived(B, n);
     default:
         return false;
     }
 }
 
-static bool em_borrow_rooted(em_borrow *B, uint32_t n)
+static bool em_borrow_rooted(EmBorrow *B, uint32_t n)
 {
     cc::Context *c = B->c;
-    const cc::node *x;
+    const cc::Node *x;
 
     if (!n)
         return false;
     x = N(n);
     switch (x->op) {
-    case cc::AST_NODE_DEREFERENCE:
+    case cc::AstNodeDereference:
         return em_borrow_derived(B, x->a);
-    case cc::AST_NODE_MEMBER:
+    case cc::AstNodeMember:
         return em_borrow_rooted(B, x->a);
-    case cc::AST_NODE_INDEX:
+    case cc::AstNodeIndex:
         return em_borrow_derived(B, x->a) || em_borrow_rooted(B, x->a);
-    case cc::AST_NODE_CAST:
-        return x->aux == cc::AST_CAST_NOP && em_borrow_rooted(B, x->a);
-    case cc::AST_NODE_CONDITIONAL:
+    case cc::AstNodeCast:
+        return x->aux == cc::AstCastNop && em_borrow_rooted(B, x->a);
+    case cc::AstNodeConditional:
         return em_borrow_rooted(B, x->b) || em_borrow_rooted(B, x->c);
-    case cc::AST_NODE_COMMA:
+    case cc::AstNodeComma:
         return em_borrow_rooted(B, x->b);
     default:
         return false;
@@ -136,25 +134,25 @@ static bool em_borrow_rooted(em_borrow *B, uint32_t n)
 }
 
 /* the uses inside a derived expression or rooted lvalue n, which is itself used as allowed */
-static bool em_borrow_parts(em_borrow *B, uint32_t n)
+static bool em_borrow_parts(EmBorrow *B, uint32_t n)
 {
     cc::Context *c = B->c;
-    const cc::node *x = N(n);
+    const cc::Node *x = N(n);
 
     if (em_borrow_element(B, n))
         return em_borrow_ok(B, x->b);
     switch (x->op) {
-    case cc::AST_NODE_VARIABLE:
+    case cc::AstNodeVariable:
         return true;
-    case cc::AST_NODE_CAST:
-    case cc::AST_NODE_ADDRESS:
-    case cc::AST_NODE_DEREFERENCE:
-    case cc::AST_NODE_MEMBER:
+    case cc::AstNodeCast:
+    case cc::AstNodeAddress:
+    case cc::AstNodeDereference:
+    case cc::AstNodeMember:
         if (em_borrow_derived(B, x->a) || em_borrow_rooted(B, x->a))
             return em_borrow_parts(B, x->a);
         return em_borrow_ok(B, x->a);
-    case cc::AST_NODE_INDEX:
-    case cc::AST_NODE_BINARY: {
+    case cc::AstNodeIndex:
+    case cc::AstNodeBinary: {
         std::array<uint32_t, 2> side = {x->a, x->b};
 
         for (auto entry : side) {
@@ -169,16 +167,16 @@ static bool em_borrow_parts(em_borrow *B, uint32_t n)
         }
         return true;
     }
-    case cc::AST_NODE_CONDITIONAL:
-    case cc::AST_NODE_COMMA: {
+    case cc::AstNodeConditional:
+    case cc::AstNodeComma: {
         std::array<uint32_t, 2> side = {x->b, x->c};
         int sides = 2;
 
-        if (x->op == cc::AST_NODE_COMMA)
+        if (x->op == cc::AstNodeComma)
             side[0] = x->b, sides = 1;
-        if (x->op == cc::AST_NODE_COMMA && !em_borrow_effect(B, x->a))
+        if (x->op == cc::AstNodeComma && !em_borrow_effect(B, x->a))
             return false;
-        if (x->op == cc::AST_NODE_CONDITIONAL &&
+        if (x->op == cc::AstNodeConditional &&
             (!x->b || !em_borrow_ok(B, x->a)))
             return false;
         for (auto item : common::vspan(side.data(), sides)) {
@@ -193,7 +191,7 @@ static bool em_borrow_parts(em_borrow *B, uint32_t n)
         }
         return true;
     }
-    case cc::AST_NODE_CALL:
+    case cc::AstNodeCall:
         return em_borrow_call(B, n, false);
     default:
         return false;
@@ -201,7 +199,7 @@ static bool em_borrow_parts(em_borrow *B, uint32_t n)
 }
 
 /* n's value, if derived, is dropped */
-static bool em_borrow_discarded(em_borrow *B, uint32_t n)
+static bool em_borrow_discarded(EmBorrow *B, uint32_t n)
 {
     if (n && em_borrow_derived(B, n))
         return em_borrow_parts(B, n);
@@ -215,27 +213,26 @@ static int em_borrow_memory_kind(cc::Context *c, uint32_t callee, uint32_t ref)
     int kind = 0;
 
     if (!callee) {
-        if (ref && CODEGEN_REFERENCE_KIND(ref) == CODEGEN_REFERENCE_NAME)
+        if (ref && CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceName)
             kind = cc::builtin_library_kind(CODEGEN_REFERENCE_INDEX(ref));
-    } else if (!(c->syms[callee].flags & cc::AST_SYMBOL_FLAG_DEFINED) &&
-               c->syms[callee].sc != cc::AST_STORAGE_STATIC) {
+    } else if (!(c->syms[callee].flags & cc::AstSymbolFlagDefined) &&
+               c->syms[callee].sc != cc::AstStorageStatic) {
         if (CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "memcpy") ||
             CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "memmove"))
-            kind = cc::CC_LIBRARY_KIND_MEMCPY;
+            kind = cc::CcLibraryKindMemcpy;
         if (CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "memset"))
-            kind = cc::CC_LIBRARY_KIND_MEMSET;
+            kind = cc::CcLibraryKindMemset;
     }
-    if (kind == cc::CC_LIBRARY_KIND_MEMCPY ||
-        kind == cc::CC_LIBRARY_KIND_MEMMOVE ||
-        kind == cc::CC_LIBRARY_KIND_MEMSET)
+    if (kind == cc::CcLibraryKindMemcpy || kind == cc::CcLibraryKindMemmove ||
+        kind == cc::CcLibraryKindMemset)
         return kind;
     return 0;
 }
 
-static bool em_borrow_call(em_borrow *B, uint32_t n, bool dropped)
+static bool em_borrow_call(EmBorrow *B, uint32_t n, bool dropped)
 {
     cc::Context *c = B->c;
-    const cc::node *x = N(n);
+    const cc::Node *x = N(n);
     uint32_t ref = 0, callee = codegen_call_direct_callee(c, x->a, &ref);
     int kind = em_borrow_memory_kind(c, callee, ref);
 
@@ -266,20 +263,20 @@ static bool em_borrow_call(em_borrow *B, uint32_t n, bool dropped)
 }
 
 /* an expression whose value nothing reads */
-static bool em_borrow_effect(em_borrow *B, uint32_t n)
+static bool em_borrow_effect(EmBorrow *B, uint32_t n)
 {
     cc::Context *c = B->c;
 
     if (!n)
         return true;
-    if (N(n)->op == cc::AST_NODE_CALL)
+    if (N(n)->op == cc::AstNodeCall)
         return em_borrow_call(B, n, true);
-    if (N(n)->op == cc::AST_NODE_CAST && N(n)->aux == cc::AST_CAST_VOID)
+    if (N(n)->op == cc::AstNodeCast && N(n)->aux == cc::AstCastVoid)
         return em_borrow_effect(B, N(n)->a);
     return em_borrow_discarded(B, n);
 }
 
-static bool em_borrow_list(em_borrow *B, uint32_t first, uint32_t count,
+static bool em_borrow_list(EmBorrow *B, uint32_t first, uint32_t count,
                            uint32_t step, uint32_t at)
 {
     cc::Context *c = B->c;
@@ -292,20 +289,20 @@ static bool em_borrow_list(em_borrow *B, uint32_t first, uint32_t count,
 
 /* the declaration of a local that takes a derived value: a pointer or reference, or an array
    of them, whose own uses keep it inside the function too */
-static bool em_borrow_declaration(em_borrow *B, const cc::node *x)
+static bool em_borrow_declaration(EmBorrow *B, const cc::Node *x)
 {
     cc::Context *c = B->c;
-    const cc::sym *y = &c->syms[x->a];
-    const cc::node *init;
+    const cc::Sym *y = &c->syms[x->a];
+    const cc::Node *init;
     bool table = false;
 
-    if (y->kind == cc::AST_SYMBOL_VARIABLE &&
-        (T(c, y->ty)->flags & cc::AST_TYPE_FLAG_VLA))
+    if (y->kind == cc::AstSymbolVariable &&
+        (T(c, y->ty)->flags & cc::AstTypeFlagVla))
         return false;
     if (!x->b)
         return true;
     init = N(x->b);
-    if (init->op == cc::AST_NODE_INITIALIZER && init->aux == 1) {
+    if (init->op == cc::AstNodeInitializer && init->aux == 1) {
         for (uint32_t i = 0; i < init->c; i++) {
             uint32_t value = c->lists[init->b + 3 * i + 2];
             bool inside = em_borrow_derived(B, value);
@@ -323,121 +320,121 @@ static bool em_borrow_declaration(em_borrow *B, const cc::node *x)
         return em_borrow_ok(B, x->b);
     else if (!codegen_type_is_pointer(c, y->ty) || !em_borrow_parts(B, x->b))
         return false;
-    if (y->kind != cc::AST_SYMBOL_VARIABLE || y->sc == cc::AST_STORAGE_STATIC ||
-        y->sc == cc::AST_STORAGE_EXTERN || y->depth == 0 ||
+    if (y->kind != cc::AstSymbolVariable || y->sc == cc::AstStorageStatic ||
+        y->sc == cc::AstStorageExtern || y->depth == 0 ||
         codegen_symbol_attributes(c, x->a)->cleanup ||
-        B->depth >= EM_BORROW_DEPTH_MAX)
+        B->depth >= EmBorrowDepthMax)
         return false;
 
-    em_borrow A = {.c = c,
-                   .parameter = x->a,
-                   .depth = B->depth + 1,
-                   .returns = B->returns,
-                   .body = B->body,
-                   .table = table};
+    EmBorrow A = {.c = c,
+                  .parameter = x->a,
+                  .depth = B->depth + 1,
+                  .returns = B->returns,
+                  .body = B->body,
+                  .table = table};
 
     return em_borrow_ok(&A, B->body);
 }
 
 /* every use of the parameter in n keeps the address inside the call */
-static bool em_borrow_ok(em_borrow *B, uint32_t n)
+static bool em_borrow_ok(EmBorrow *B, uint32_t n)
 {
     cc::Context *c = B->c;
-    const cc::node *x;
+    const cc::Node *x;
 
     if (!n)
         return true;
     x = N(n);
     switch (x->op) {
-    case cc::AST_NODE_NUMBER:
-    case cc::AST_NODE_FLOAT_NUMBER:
-    case cc::AST_NODE_BITINT_NUMBER:
-    case cc::AST_NODE_STRING:
-    case cc::AST_NODE_ZERO:
-    case cc::AST_NODE_BREAK:
-    case cc::AST_NODE_CONTINUE:
-    case cc::AST_NODE_GOTO:
+    case cc::AstNodeNumber:
+    case cc::AstNodeFloatNumber:
+    case cc::AstNodeBitintNumber:
+    case cc::AstNodeString:
+    case cc::AstNodeZero:
+    case cc::AstNodeBreak:
+    case cc::AstNodeContinue:
+    case cc::AstNodeGoto:
         return true;
-    case cc::AST_NODE_VARIABLE:
+    case cc::AstNodeVariable:
         return x->a != B->parameter;
-    case cc::AST_NODE_DEREFERENCE:
-    case cc::AST_NODE_MEMBER:
-    case cc::AST_NODE_INDEX:
+    case cc::AstNodeDereference:
+    case cc::AstNodeMember:
+    case cc::AstNodeIndex:
         if (em_borrow_rooted(B, n)) /* a load: the value is not derived */
             return em_borrow_parts(B, n);
-        if (x->op == cc::AST_NODE_INDEX)
+        if (x->op == cc::AstNodeIndex)
             return em_borrow_ok(B, x->a) && em_borrow_ok(B, x->b);
         return em_borrow_ok(B, x->a);
-    case cc::AST_NODE_ADDRESS:
+    case cc::AstNodeAddress:
         return !em_borrow_rooted(B, x->a) && em_borrow_ok(B, x->a);
-    case cc::AST_NODE_CAST:
-        if (x->aux == cc::AST_CAST_VOID)
+    case cc::AstNodeCast:
+        if (x->aux == cc::AstCastVoid)
             return em_borrow_effect(B, x->a);
-        if ((x->aux == cc::AST_CAST_ARRAY_DECAY ||
-             x->aux == cc::AST_CAST_VECTOR_ADDRESS) &&
+        if ((x->aux == cc::AstCastArrayDecay ||
+             x->aux == cc::AstCastVectorAddress) &&
             em_borrow_rooted(B, x->a))
             return false;
         return em_borrow_ok(B, x->a);
-    case cc::AST_NODE_CALL: /* (a derived result is not to be used here) */
+    case cc::AstNodeCall: /* (a derived result is not to be used here) */
         return !em_borrow_call_derived(B, n) && em_borrow_call(B, n, false);
-    case cc::AST_NODE_BUILTIN:
+    case cc::AstNodeBuiltin:
         return em_borrow_list(B, x->b, x->c, 1, 0);
-    case cc::AST_NODE_CALL_INTO: /* the callee sees the object's address */
+    case cc::AstNodeCallInto: /* the callee sees the object's address */
         return !em_borrow_rooted(B, x->a) && em_borrow_ok(B, x->a) &&
                em_borrow_ok(B, x->b);
-    case cc::AST_NODE_ASSIGN:
-    case cc::AST_NODE_PRE_INCREMENT:
-    case cc::AST_NODE_PRE_DECREMENT:
-    case cc::AST_NODE_POST_INCREMENT:
-    case cc::AST_NODE_POST_DECREMENT:
+    case cc::AstNodeAssign:
+    case cc::AstNodePreIncrement:
+    case cc::AstNodePreDecrement:
+    case cc::AstNodePostIncrement:
+    case cc::AstNodePostDecrement:
         if (em_borrow_rooted(B, x->a)) { /* a store through it */
             if (!em_borrow_parts(B, x->a))
                 return false;
         } else if (!em_borrow_ok(B, x->a))
             return false;
-        if (x->op == cc::AST_NODE_ASSIGN)
+        if (x->op == cc::AstNodeAssign)
             return em_borrow_ok(B, x->b);
         return true;
-    case cc::AST_NODE_UNARY:
-    case cc::AST_NODE_STATEMENT_EXPRESSION:
-    case cc::AST_NODE_COMPOUND_LITERAL:
+    case cc::AstNodeUnary:
+    case cc::AstNodeStatementExpression:
+    case cc::AstNodeCompoundLiteral:
         return em_borrow_ok(B, x->a);
-    case cc::AST_NODE_RETURN:
+    case cc::AstNodeReturn:
         if (!em_borrow_derived(B, x->a))
             return em_borrow_ok(B, x->a);
         if (!B->returns)
             return false;
         *B->returns = true;
         return em_borrow_parts(B, x->a);
-    case cc::AST_NODE_BINARY:
-    case cc::AST_NODE_LOGICAL_AND:
-    case cc::AST_NODE_LOGICAL_OR:
-    case cc::AST_NODE_COMPLEX:
-    case cc::AST_NODE_WHILE:
-    case cc::AST_NODE_DO:
-    case cc::AST_NODE_SWITCH:
+    case cc::AstNodeBinary:
+    case cc::AstNodeLogicalAnd:
+    case cc::AstNodeLogicalOr:
+    case cc::AstNodeComplex:
+    case cc::AstNodeWhile:
+    case cc::AstNodeDo:
+    case cc::AstNodeSwitch:
         return em_borrow_ok(B, x->a) && em_borrow_ok(B, x->b);
-    case cc::AST_NODE_COMMA:
+    case cc::AstNodeComma:
         return em_borrow_effect(B, x->a) && em_borrow_ok(B, x->b);
-    case cc::AST_NODE_CONDITIONAL:
-    case cc::AST_NODE_IF:
+    case cc::AstNodeConditional:
+    case cc::AstNodeIf:
         return em_borrow_ok(B, x->a) && em_borrow_ok(B, x->b) &&
                em_borrow_ok(B, x->c);
-    case cc::AST_NODE_FOR:
+    case cc::AstNodeFor:
         return em_borrow_ok(B, x->a) && em_borrow_ok(B, x->b) &&
                em_borrow_ok(B, c->lists[x->c]) &&
                em_borrow_ok(B, c->lists[x->c + 1]);
-    case cc::AST_NODE_CASE:
-    case cc::AST_NODE_DEFAULT:
-    case cc::AST_NODE_LABEL:
+    case cc::AstNodeCase:
+    case cc::AstNodeDefault:
+    case cc::AstNodeLabel:
         return em_borrow_ok(B, x->c);
-    case cc::AST_NODE_EXPRESSION:
+    case cc::AstNodeExpression:
         return em_borrow_effect(B, x->a);
-    case cc::AST_NODE_DECLARATION:
+    case cc::AstNodeDeclaration:
         return em_borrow_declaration(B, x);
-    case cc::AST_NODE_BLOCK:
+    case cc::AstNodeBlock:
         return em_borrow_list(B, x->b, x->c, 1, 0);
-    case cc::AST_NODE_INITIALIZER:
+    case cc::AstNodeInitializer:
         if (x->aux == 1)
             return em_borrow_list(B, x->b, x->c, 3, 2);
         return em_borrow_list(B, x->b, x->c, 1, 0);
@@ -450,14 +447,14 @@ static bool em_borrow_ok(em_borrow *B, uint32_t n)
    instances, whose definitions are the same everywhere ([basic.def.odr]); not a weak one that
    asks to be replaced (the C++ front end marks those noinline too).  C's external inline may
    have another definition in another unit */
-static bool em_borrow_definition_is_final(const cc::sym *y)
+static bool em_borrow_definition_is_final(const cc::Sym *y)
 {
-    if (y->sc == cc::AST_STORAGE_STATIC)
+    if (y->sc == cc::AstStorageStatic)
         return true;
-    if ((y->flags & cc::AST_SYMBOL_FLAG_WEAK) &&
-        (y->flags & cc::AST_SYMBOL_FLAG_NOINLINE))
+    if ((y->flags & cc::AstSymbolFlagWeak) &&
+        (y->flags & cc::AstSymbolFlagNoinline))
         return false;
-    return y->flags & cc::AST_SYMBOL_FLAG_LINKONCE;
+    return y->flags & cc::AstSymbolFlagLinkonce;
 }
 
 /*
@@ -552,26 +549,26 @@ namespace
 bool em_parameter_borrows_proof(cc::Context *c, uint32_t fn, uint32_t i,
                                 int depth, bool *returns)
 {
-    const cc::sym *y = &c->syms[fn];
-    const cc::node *body;
+    const cc::Sym *y = &c->syms[fn];
+    const cc::Node *body;
 
-    if (depth > EM_BORROW_DEPTH_MAX || y->kind != cc::AST_SYMBOL_FUNCTION ||
-        !(y->flags & cc::AST_SYMBOL_FLAG_DEFINED) || !y->body ||
+    if (depth > EmBorrowDepthMax || y->kind != cc::AstSymbolFunction ||
+        !(y->flags & cc::AstSymbolFlagDefined) || !y->body ||
         !em_borrow_definition_is_final(y) ||
         codegen_symbol_attributes(c, fn)->ifunc ||
         (T(c, y->ty)->flags &
-         (cc::AST_TYPE_FLAG_VARIADIC | cc::AST_TYPE_FLAG_NO_PROTOTYPE)))
+         (cc::AstTypeFlagVariadic | cc::AstTypeFlagNoPrototype)))
         return false;
     body = N(y->body);
     if (i >= body->aux)
         return false;
 
-    em_borrow B = {.c = c,
-                   .parameter = c->lists[body->a + i],
-                   .depth = depth,
-                   .returns = returns,
-                   .body = y->body,
-                   .table = false};
+    EmBorrow B = {.c = c,
+                  .parameter = c->lists[body->a + i],
+                  .depth = depth,
+                  .returns = returns,
+                  .body = y->body,
+                  .table = false};
 
     if (!codegen_type_is_pointer(c, c->syms[B.parameter].ty) ||
         codegen_symbol_attributes(c, B.parameter)->cleanup)
@@ -596,14 +593,14 @@ VPRIV uint32_t em_argument_borrowed(cc::Context *c, uint64_t serial,
         em_borrow_answer_count = 0;
     }
 
-    while (N(n)->op == cc::AST_NODE_CAST &&
-           (N(n)->aux == cc::AST_CAST_NOP ||
-            N(n)->aux == cc::AST_CAST_POINTER_TO_POINTER))
+    while (N(n)->op == cc::AstNodeCast &&
+           (N(n)->aux == cc::AstCastNop ||
+            N(n)->aux == cc::AstCastPointerToPointer))
         n = N(n)->a;
-    if (N(n)->op != cc::AST_NODE_ADDRESS &&
-        !(N(n)->op == cc::AST_NODE_CAST &&
-          (N(n)->aux == cc::AST_CAST_ARRAY_DECAY ||
-           N(n)->aux == cc::AST_CAST_VECTOR_ADDRESS)))
+    if (N(n)->op != cc::AstNodeAddress &&
+        !(N(n)->op == cc::AstNodeCast &&
+          (N(n)->aux == cc::AstCastArrayDecay ||
+           N(n)->aux == cc::AstCastVectorAddress)))
         return 0;
     if (!em_parameter_borrows(c, fn, i, 0, nullptr))
         return 0;

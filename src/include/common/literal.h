@@ -8,8 +8,8 @@
 /* An aggregate value in expression context. The alias also accepts tagged
  * types such as struct iovec in C++ list initialization. */
 #ifdef __cplusplus
-template <typename T> using vcc_literal_type = T;
-#define VCC_LITERAL(T, ...) (vcc_literal_type<T>{__VA_ARGS__})
+template <typename T> using VccLiteralType = T;
+#define VCC_LITERAL(T, ...) (VccLiteralType<T>{__VA_ARGS__})
 #else
 #define VCC_LITERAL(T, ...) ((T){__VA_ARGS__})
 #endif

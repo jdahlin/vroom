@@ -7,115 +7,113 @@ namespace cplusplus::lowering
 
 /* ---- types ---------------------------------------------------------- */
 
-cc::ast_qualified_type c_lowering::fundamental(fundamental_type f,
-                                               token_index at)
+cc::AstQualifiedType CLowering::fundamental(FundamentalType f, token_index at)
 {
     switch (f) {
-    case fundamental_type::void_:
+    case FundamentalType::void_:
         return void_type;
-    case fundamental_type::bool_:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_BOOL);
-    case fundamental_type::char_:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_CHAR);
-    case fundamental_type::signed_char:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_SIGNED_CHAR);
-    case fundamental_type::unsigned_char:
-    case fundamental_type::char8_t_:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_CHAR);
-    case fundamental_type::short_int:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_SHORT);
-    case fundamental_type::unsigned_short_int:
-    case fundamental_type::char16_t_:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_SHORT);
-    case fundamental_type::int_:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_INT);
-    case fundamental_type::unsigned_int:
-    case fundamental_type::char32_t_:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_INT);
-    case fundamental_type::wchar_t_:
+    case FundamentalType::bool_:
+        return cc::ast_builder_type_basic(cc::AstTypeBool);
+    case FundamentalType::char_:
+        return cc::ast_builder_type_basic(cc::AstTypeChar);
+    case FundamentalType::signed_char:
+        return cc::ast_builder_type_basic(cc::AstTypeSignedChar);
+    case FundamentalType::unsigned_char:
+    case FundamentalType::char8_t_:
+        return cc::ast_builder_type_basic(cc::AstTypeUnsignedChar);
+    case FundamentalType::short_int:
+        return cc::ast_builder_type_basic(cc::AstTypeShort);
+    case FundamentalType::unsigned_short_int:
+    case FundamentalType::char16_t_:
+        return cc::ast_builder_type_basic(cc::AstTypeUnsignedShort);
+    case FundamentalType::int_:
+        return cc::ast_builder_type_basic(cc::AstTypeInt);
+    case FundamentalType::unsigned_int:
+    case FundamentalType::char32_t_:
+        return cc::ast_builder_type_basic(cc::AstTypeUnsignedInt);
+    case FundamentalType::wchar_t_:
         /* [impl.clang]: the target's wchar_t, as C's (unsigned on Linux
            arm64) */
-        if (target_id == pp::PP_LINUX_AARCH64)
-            return cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_INT);
-        return cc::ast_builder_type_basic(cc::AST_TYPE_INT);
-    case fundamental_type::long_int:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_LONG);
-    case fundamental_type::unsigned_long_int:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_LONG);
-    case fundamental_type::long_long_int:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_LONG_LONG);
-    case fundamental_type::unsigned_long_long_int:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_LONG_LONG);
-    case fundamental_type::int128:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_INT128);
-    case fundamental_type::unsigned_int128:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_UINT128);
-    case fundamental_type::float_:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_FLOAT);
-    case fundamental_type::double_:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_DOUBLE);
-    case fundamental_type::long_double:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_LONG_DOUBLE);
-    case fundamental_type::float16:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_FLOAT16);
-    case fundamental_type::bfloat16:
-        return cc::ast_builder_type_basic(cc::AST_TYPE_BFLOAT16);
-    case fundamental_type::float128:
+        if (target_id == pp::PpLinuxAarch64)
+            return cc::ast_builder_type_basic(cc::AstTypeUnsignedInt);
+        return cc::ast_builder_type_basic(cc::AstTypeInt);
+    case FundamentalType::long_int:
+        return cc::ast_builder_type_basic(cc::AstTypeLong);
+    case FundamentalType::unsigned_long_int:
+        return cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
+    case FundamentalType::long_long_int:
+        return cc::ast_builder_type_basic(cc::AstTypeLongLong);
+    case FundamentalType::unsigned_long_long_int:
+        return cc::ast_builder_type_basic(cc::AstTypeUnsignedLongLong);
+    case FundamentalType::int128:
+        return cc::ast_builder_type_basic(cc::AstTypeInt128);
+    case FundamentalType::unsigned_int128:
+        return cc::ast_builder_type_basic(cc::AstTypeUint128);
+    case FundamentalType::float_:
+        return cc::ast_builder_type_basic(cc::AstTypeFloat);
+    case FundamentalType::double_:
+        return cc::ast_builder_type_basic(cc::AstTypeDouble);
+    case FundamentalType::long_double:
+        return cc::ast_builder_type_basic(cc::AstTypeLongDouble);
+    case FundamentalType::float16:
+        return cc::ast_builder_type_basic(cc::AstTypeFloat16);
+    case FundamentalType::bfloat16:
+        return cc::ast_builder_type_basic(cc::AstTypeBfloat16);
+    case FundamentalType::float128:
         /* as C: a type of its own on x86-64, long double elsewhere */
-        if (target_id == pp::PP_LINUX_X86_64)
-            return cc::ast_builder_type_basic(cc::AST_TYPE_FLOAT128);
-        return cc::ast_builder_type_basic(cc::AST_TYPE_LONG_DOUBLE);
-    case fundamental_type::std_nullptr_t:
+        if (target_id == pp::PpLinuxX8664)
+            return cc::ast_builder_type_basic(cc::AstTypeFloat128);
+        return cc::ast_builder_type_basic(cc::AstTypeLongDouble);
+    case FundamentalType::std_nullptr_t:
         /* [basic.fundamental]/14: "A value of type std::nullptr_t is a
            null pointer constant"; it has a pointer's size */
         return pointer_to(void_type);
-    case fundamental_type::builtin_va_list:
+    case FundamentalType::builtin_va_list:
         return cc::ast_builder_type_va_list(c);
-    case fundamental_type::builtin_va_list_tag:
+    case FundamentalType::builtin_va_list_tag:
         return cc::ast_builder_type_va_list_tag(c);
     default:
         fail("a bit-precise integer type", at);
-        return cc::ast_builder_type_basic(cc::AST_TYPE_INT);
+        return cc::ast_builder_type_basic(cc::AstTypeInt);
     }
 }
 
-int c_lowering::reference_debug_kind(qualified_type t) const
+int CLowering::reference_debug_kind(qualified_type t) const
 {
-    if (record(t).kind == type::Kind::rvalue_reference)
-        return cc::AST_DEBUG_RVALUE_REFERENCE;
-    return cc::AST_DEBUG_REFERENCE;
+    if (record(t).kind == type::Kind::RvalueReference)
+        return cc::AstDebugRvalueReference;
+    return cc::AstDebugReference;
 }
 
-bool c_lowering::is_reference(qualified_type t) const
+bool CLowering::is_reference(qualified_type t) const
 {
     type::Kind k = record(t).kind;
-    return k == type::Kind::lvalue_reference ||
-           k == type::Kind::rvalue_reference;
+    return k == type::Kind::LvalueReference || k == type::Kind::RvalueReference;
 }
 
 /* whether t is made from a class with no linkage (an unnamed class no
    typedef names, [basic.link]/4) */
-bool c_lowering::without_linkage(qualified_type t) const
+bool CLowering::without_linkage(qualified_type t) const
 {
     for (;;) {
         const struct type &r = record(t);
         switch (r.kind) {
-        case type::Kind::class_type: {
+        case type::Kind::ClassType: {
             const entity &x = analysis.entity_table[r.entity];
             /* (an unnamed member class of a class with linkage has its
                class's, class_specifier) */
             return !x.name && !x.details().linkage_name &&
-                   x.linkage_of_name != entity::Linkage::external &&
+                   x.linkage_of_name != entity::Linkage::External &&
                    !visible_local_class(analysis.entity_table, r.entity);
         }
-        case type::Kind::pointer:
-        case type::Kind::lvalue_reference:
-        case type::Kind::rvalue_reference:
+        case type::Kind::Pointer:
+        case type::Kind::LvalueReference:
+        case type::Kind::RvalueReference:
         case type::Kind::array:
             t = r.operand;
             continue;
-        case type::Kind::function: {
-            checked_span<const qualified_type> p =
+        case type::Kind::Function: {
+            CheckedSpan<const qualified_type> p =
                 analysis.type_table.parameters(t.unqualified());
             for (uint32_t i = 0; i < r.parameter_count; i++)
                 if (!parameter_repeats(p, i) && without_linkage(p[i]))
@@ -130,48 +128,47 @@ bool c_lowering::without_linkage(qualified_type t) const
 }
 
 /* the C type of a C++ type; a reference is a pointer to what it refers to */
-cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
+cc::AstQualifiedType CLowering::type(qualified_type t, token_index at)
 {
     cover_tables();
     const struct type &r = record(t);
-    cc::ast_qualified_type made = 0;
+    cc::AstQualifiedType made = 0;
     switch (r.kind) {
-    case type::Kind::fundamental:
+    case type::Kind::Fundamental:
         made = fundamental(r.fundamental, at);
         break;
-    case type::Kind::bit_int: {
-        bool is_unsigned = r.fundamental == fundamental_type::unsigned_int;
+    case type::Kind::BitInt: {
+        bool is_unsigned = r.fundamental == FundamentalType::unsigned_int;
         if (r.bound <= 8) {
             if (is_unsigned)
-                made = cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_CHAR);
+                made = cc::ast_builder_type_basic(cc::AstTypeUnsignedChar);
             else
-                made = cc::ast_builder_type_basic(cc::AST_TYPE_SIGNED_CHAR);
+                made = cc::ast_builder_type_basic(cc::AstTypeSignedChar);
         } else if (r.bound <= 16) {
             if (is_unsigned)
-                made = cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_SHORT);
+                made = cc::ast_builder_type_basic(cc::AstTypeUnsignedShort);
             else
-                made = cc::ast_builder_type_basic(cc::AST_TYPE_SHORT);
+                made = cc::ast_builder_type_basic(cc::AstTypeShort);
         } else if (r.bound <= 32) {
             if (is_unsigned)
-                made = cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_INT);
+                made = cc::ast_builder_type_basic(cc::AstTypeUnsignedInt);
             else
-                made = cc::ast_builder_type_basic(cc::AST_TYPE_INT);
+                made = cc::ast_builder_type_basic(cc::AstTypeInt);
         } else if (r.bound <= 64) {
             if (is_unsigned)
-                made =
-                    cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_LONG_LONG);
+                made = cc::ast_builder_type_basic(cc::AstTypeUnsignedLongLong);
             else
-                made = cc::ast_builder_type_basic(cc::AST_TYPE_LONG_LONG);
+                made = cc::ast_builder_type_basic(cc::AstTypeLongLong);
         } else {
             fail("a _BitInt wider than 64 bits", at);
-            return cc::ast_builder_type_basic(cc::AST_TYPE_INT);
+            return cc::ast_builder_type_basic(cc::AstTypeInt);
         }
         break;
     }
-    case type::Kind::pointer:
-    case type::Kind::lvalue_reference:
-    case type::Kind::rvalue_reference:
-    case type::Kind::block_pointer: /* the block's address, as C's ^ */
+    case type::Kind::Pointer:
+    case type::Kind::LvalueReference:
+    case type::Kind::RvalueReference:
+    case type::Kind::BlockPointer: /* the block's address, as C's ^ */
         made = pointer_to(pointee_type(r.operand, at));
         break;
     case type::Kind::array:
@@ -182,7 +179,7 @@ cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
             if (!variable_arrays[index]) {
                 uint32_t size = full_value(r.variable_bound, false);
                 if (!size)
-                    return cc::ast_builder_type_basic(cc::AST_TYPE_INT);
+                    return cc::ast_builder_type_basic(cc::AstTypeInt);
                 variable_arrays[index] =
                     cc::ast_builder_type_vla(c, type(r.operand, at), size);
             }
@@ -192,21 +189,21 @@ cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
         made = cc::ast_builder_type_array(c, type(r.operand, at), r.bound,
                                           r.bound_known);
         break;
-    case type::Kind::atomic:
+    case type::Kind::Atomic:
         made = cc::ast_builder_type_atomic(c, type(r.operand, at));
         break;
-    case type::Kind::complex:
+    case type::Kind::Complex:
         made = cc::ast_builder_type_complex(c, type(r.operand, at));
         break;
-    case type::Kind::vector:
+    case type::Kind::Vector:
         made = cc::ast_builder_type_vector(c, type(r.operand, at), r.bound);
         break;
-    case type::Kind::ext_vector:
+    case type::Kind::ExtVector:
         made = cc::ast_builder_type_ext_vector(c, type(r.operand, at), r.bound);
         break;
-    case type::Kind::function: {
-        owned_array<cc::ast_qualified_type> parameters;
-        checked_span<const qualified_type> p =
+    case type::Kind::Function: {
+        OwnedArray<cc::AstQualifiedType> parameters;
+        CheckedSpan<const qualified_type> p =
             analysis.type_table.parameters(t.unqualified());
         for (uint32_t i = 0; i < r.parameter_count; i++) {
             /* (a parameter of an earlier one's type: its C type, made once) */
@@ -214,7 +211,7 @@ cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
             while (same < i && !(p[same] == p[i]))
                 same++;
             if (same < i) {
-                cc::ast_qualified_type made_before = parameters[same];
+                cc::AstQualifiedType made_before = parameters[same];
                 parameters.append(made_before);
             } else
                 parameters.append(parameter_type(p[i], at));
@@ -225,37 +222,37 @@ cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
                                              r.parameter_count, r.variadic);
         break;
     }
-    case type::Kind::class_type:
+    case type::Kind::ClassType:
         made = class_type(r.entity, at);
         break;
-    case type::Kind::enumeration: {
+    case type::Kind::Enumeration: {
         /* [dcl.enum]/8: an enumeration is its underlying type's values,
            and has its representation ([basic.fundamental]/10) */
-        fundamental_type u = analysis.as_enumeration(t)->underlying();
-        if (u == fundamental_type::none) {
+        FundamentalType u = analysis.as_enumeration(t)->underlying();
+        if (u == FundamentalType::none) {
             fail("an incomplete enumeration type", at);
-            return cc::ast_builder_type_basic(cc::AST_TYPE_INT);
+            return cc::ast_builder_type_basic(cc::AstTypeInt);
         }
         made = fundamental(u, at);
         break;
     }
-    case type::Kind::pointer_to_member:
+    case type::Kind::PointerToMember:
         /* [abi:data-member-pointers]: "The basic ABI properties of data
            member pointer types are those of ptrdiff_t." */
-        if (record(r.operand).kind == type::Kind::function)
+        if (record(r.operand).kind == type::Kind::Function)
             made = member_function_pointer_type();
         else
             made = cc::ast_builder_type_ptrdiff(c);
         break;
-    case type::Kind::placeholder:
+    case type::Kind::Placeholder:
         /* [dcl.spec.auto]/11: a name of an entity whose type has an
            undeduced placeholder is in no expression, so the analysis
            leaves none for code */
         fail("a type with an undeduced placeholder", at);
-        return cc::ast_builder_type_basic(cc::AST_TYPE_INT);
+        return cc::ast_builder_type_basic(cc::AstTypeInt);
     default:
         fail("a pointer to member type", at);
-        return cc::ast_builder_type_basic(cc::AST_TYPE_INT);
+        return cc::ast_builder_type_basic(cc::AstTypeInt);
     }
     /* the qualifiers are C's bits: const 1, volatile 2 */
     if (t.cv())
@@ -264,12 +261,12 @@ cc::ast_qualified_type c_lowering::type(qualified_type t, token_index at)
 }
 
 /* the C struct of a class, without fields yet (made once) */
-cc::ast_qualified_type c_lowering::class_tag(entity_index e)
+cc::AstQualifiedType CLowering::class_tag(entity_index e)
 {
     if (records[e])
         return records[e];
     const entity &x = analysis.entity_table[e];
-    owned_buffer name;
+    OwnedBuffer name;
     spelling(e, name);
     if (!x.name && x.details().linkage_name) {
         size_t length = 0;
@@ -279,8 +276,8 @@ cc::ast_qualified_type c_lowering::class_tag(entity_index e)
     }
     records[e] =
         cc::ast_builder_type_record(c, name.data(), name.size(), x.union_);
-    cc::ast_qualified_type made = records[e];
-    owned_buffer described, scope;
+    cc::AstQualifiedType made = records[e];
+    OwnedBuffer described, scope;
     debug_class_name(e, described.get());
     debug_scope(e, scope.get());
     cc::ast_builder_type_record_debug_name(c, made, described.data(),
@@ -303,24 +300,24 @@ cc::ast_qualified_type c_lowering::class_tag(entity_index e)
  *   - the struct ends with padding to the class's size.
  * The offsets C gives are checked against the analysis's.
  */
-cc::ast_qualified_type c_lowering::data_type(entity_index e, token_index at)
+cc::AstQualifiedType CLowering::data_type(entity_index e, token_index at)
 {
     if (!data_records[e])
         data_records[e] = class_type(e, at, true);
     return data_records[e];
 }
 
-cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
-                                              bool data_only)
+cc::AstQualifiedType CLowering::class_type(entity_index e, token_index at,
+                                           bool data_only)
 {
     if (!data_only && records[e] && !deferred_class[e])
         return records[e];
     const entity &x = analysis.entity_table[e];
-    if (x.kind != entity::Kind::class_type) {
+    if (x.kind != entity::Kind::ClassType) {
         fail("a class whose definition was not analysed", at);
-        return cc::ast_builder_type_basic(cc::AST_TYPE_INT);
+        return cc::ast_builder_type_basic(cc::AstTypeInt);
     }
-    cc::ast_qualified_type made;
+    cc::AstQualifiedType made;
     uint64_t whole = x.object_size();
     if (data_only) {
         made = cc::ast_builder_type_record(c, "", 0, false);
@@ -333,19 +330,19 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
         /* incomplete: a pointer to it is all a program can have */
         return made;
     classes_in_progress++;
-    owned_array<cc::ast_qualified_type> fields;
-    owned_array<const char *> names;
-    owned_array<size_t> lengths;
-    owned_array<uint32_t> aligned;
-    owned_array<uint8_t> packed;
-    owned_array<int32_t> widths;
-    owned_array<uint64_t> offsets;
+    OwnedArray<cc::AstQualifiedType> fields;
+    OwnedArray<const char *> names;
+    OwnedArray<size_t> lengths;
+    OwnedArray<uint32_t> aligned;
+    OwnedArray<uint8_t> packed;
+    OwnedArray<int32_t> widths;
+    OwnedArray<uint64_t> offsets;
     /* the generated names (__base, __pad), NUL-separated, for the fields
        whose names[] is null */
-    owned_buffer generated;
-    cc::ast_qualified_type byte = cc::ast_builder_type_basic(cc::AST_TYPE_CHAR);
+    OwnedBuffer generated;
+    cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
     uint64_t end = 0;
-    auto add = [&](cc::ast_qualified_type t, const char *n, size_t length,
+    auto add = [&](cc::AstQualifiedType t, const char *n, size_t length,
                    uint32_t align, bool pack, int32_t width) {
         fields.append(t);
         names.append(n);
@@ -354,7 +351,7 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
         packed.append(pack);
         widths.append(width);
     };
-    const dynamic_class *dynamic = analysis.dynamic_of(e);
+    const DynamicClass *dynamic = analysis.dynamic_of(e);
     if (dynamic && !dynamic->primary_base) {
         /* [abi:class-types] I: the virtual table pointer at offset 0 */
         add(pointer_to(cc::ast_builder_type_pointer(c, void_type)), "__vptr", 6,
@@ -370,7 +367,7 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
             false, -1);
         offsets.append(UINT64_MAX);
     };
-    owned_array<entity_index> member_order;
+    OwnedArray<entity_index> member_order;
     if (!x.union_ && dynamic && dynamic->primary_base &&
         !dynamic->primary_is_virtual)
         member_order.append(dynamic->primary_base);
@@ -383,7 +380,7 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
     for (uint32_t i = 0; i < member_order.size(); i++) {
         entity_index member = member_order[i];
         const entity &m = analysis.entity_table[member];
-        cc::ast_qualified_type t = type(m.type, at);
+        cc::AstQualifiedType t = type(m.type, at);
         uint64_t size = analysis.size_of_type(m.type);
         uint64_t align = analysis.alignment_of_type(m.type);
         if (is_reference(m.type)) {
@@ -391,7 +388,7 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
             size = analysis.pointer_size();
             align = size;
         }
-        if (m.gnu_flags.has(GnuFlag::packed))
+        if (m.gnu_flags.has(GnuFlag::Packed))
             align = 1;
         if (m.details().alignment > align)
             align = m.details().alignment;
@@ -435,17 +432,17 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
                field no C name can refer to */
             common::buffer_format_append(generated.get(), "__base%u", i);
             common::buffer_append(generated.get(), "", 1);
-            add(t, nullptr, 0, field_align, m.gnu_flags.has(GnuFlag::packed),
+            add(t, nullptr, 0, field_align, m.gnu_flags.has(GnuFlag::Packed),
                 width);
         } else if (!m.name) {
             /* an unnamed bit-field */
-            add(t, "", 0, field_align, m.gnu_flags.has(GnuFlag::packed), width);
+            add(t, "", 0, field_align, m.gnu_flags.has(GnuFlag::Packed), width);
         } else {
             size_t length = 0;
             const char *spelled =
                 tokens.pp.identifier_spelling(m.name - 1, &length);
             add(t, spelled, length, field_align,
-                m.gnu_flags.has(GnuFlag::packed), width);
+                m.gnu_flags.has(GnuFlag::Packed), width);
         }
         if (m.bit_field)
             end = (m.details().bit_offset + m.details().bit_width + 7) / 8;
@@ -457,7 +454,7 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
        to them, the lowering reaches them through their offsets.  They
        are placed in inheritance graph order, not in the order of the
        list (clang's vbases()): by offset here */
-    owned_array<uint32_t> placed;
+    OwnedArray<uint32_t> placed;
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++) {
         auto at_index = static_cast<uint32_t>(placed.size());
         uint64_t offset =
@@ -534,14 +531,14 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
     /* -g: what the lowering made up (padding, virtual bases' bytes) is no
        member; then each member says what it is */
     for (uint32_t f = 0; f < fields.size(); f++)
-        cc::ast_builder_type_record_debug_kind(c, made, f, cc::AST_DEBUG_HIDDEN,
+        cc::ast_builder_type_record_debug_kind(c, made, f, cc::AstDebugHidden,
                                                0);
     for (uint32_t i = 0; i < member_order.size(); i++) {
         const entity &m = analysis.entity_table[member_order[i]];
-        int kind = cc::AST_DEBUG_PLAIN;
-        cc::ast_qualified_type base = 0;
+        int kind = cc::AstDebugPlain;
+        cc::AstQualifiedType base = 0;
         if (m.base_subobject) {
-            kind = cc::AST_DEBUG_BASE;
+            kind = cc::AstDebugBase;
             base = type(m.type, at);
         } else if (is_reference(m.type))
             kind = reference_debug_kind(m.type);
@@ -592,16 +589,15 @@ cc::ast_qualified_type c_lowering::class_type(entity_index e, token_index at,
    reached through the pointer that has the one being made as a member
    sees it whole; it is made when the outermost class is, or where a
    value of it is needed */
-cc::ast_qualified_type c_lowering::pointee_type(qualified_type t,
-                                                token_index at)
+cc::AstQualifiedType CLowering::pointee_type(qualified_type t, token_index at)
 {
     const struct type &r = record(t);
-    if (!classes_in_progress || r.kind != type::Kind::class_type ||
+    if (!classes_in_progress || r.kind != type::Kind::ClassType ||
         records[r.entity] ||
-        analysis.entity_table[r.entity].kind != entity::Kind::class_type ||
+        analysis.entity_table[r.entity].kind != entity::Kind::ClassType ||
         !analysis.entity_table[r.entity].details().size)
         return type(t, at);
-    cc::ast_qualified_type made = class_tag(r.entity);
+    cc::AstQualifiedType made = class_tag(r.entity);
     deferred_class[r.entity] = 1;
     deferred_classes.append(r.entity);
     deferred_at.append(at);
@@ -614,11 +610,11 @@ cc::ast_qualified_type c_lowering::pointee_type(qualified_type t,
    the object's address first ([class.this]) */
 /* [abi:calls]: a class non-trivial for the purposes of calls is passed
    and returned by address, which C's calling convention does not do */
-bool c_lowering::passed_indirectly(qualified_type t) const
+bool CLowering::passed_indirectly(qualified_type t) const
 {
     const struct type &r = record(t);
-    return r.kind == type::Kind::class_type &&
-           analysis.entity_table[r.entity].kind == entity::Kind::class_type &&
+    return r.kind == type::Kind::ClassType &&
+           analysis.entity_table[r.entity].kind == entity::Kind::ClassType &&
            !analysis.passes_in_registers(r.entity);
 }
 
@@ -626,38 +622,38 @@ bool c_lowering::passed_indirectly(qualified_type t) const
    bytes: one passed by address, or (move-only, or [impl.clang]
    trivial_abi) one passed as C's struct whose copy or destruction is not
    trivial */
-bool c_lowering::nontrivial_object(qualified_type t) const
+bool CLowering::nontrivial_object(qualified_type t) const
 {
     if (passed_indirectly(t))
         return true;
     const struct type &r = record(t);
-    return r.kind == type::Kind::class_type &&
-           analysis.entity_table[r.entity].kind == entity::Kind::class_type &&
+    return r.kind == type::Kind::ClassType &&
+           analysis.entity_table[r.entity].kind == entity::Kind::ClassType &&
            !analysis.trivial_class(r.entity);
 }
 
 /* whether a function returning t writes it through the address its caller
    passes (else C's return value): one passed by address, or one holding a
    pointer that is too large for registers */
-bool c_lowering::result_in_memory(qualified_type t) const
+bool CLowering::result_in_memory(qualified_type t) const
 {
     if (passed_indirectly(t))
         return true;
     const struct type &r = record(t);
-    return r.kind == type::Kind::class_type &&
-           analysis.entity_table[r.entity].kind == entity::Kind::class_type &&
+    return r.kind == type::Kind::ClassType &&
+           analysis.entity_table[r.entity].kind == entity::Kind::ClassType &&
            analysis.entity_table[r.entity].details().size > 16 &&
            holds_address(r.entity);
 }
 
 /* [class.copy.elision]/1, [expr.prim]: a prvalue is built where it is
    used, which a class sees that points into itself */
-bool c_lowering::built_in_place(qualified_type t) const
+bool CLowering::built_in_place(qualified_type t) const
 {
     return nontrivial_object(t) || result_in_memory(t);
 }
 
-bool c_lowering::holds_address(entity_index c_) const
+bool CLowering::holds_address(entity_index c_) const
 {
     const entity &x = analysis.entity_table[c_];
     for (entity_index member : analysis.members_of(x)) {
@@ -666,12 +662,12 @@ bool c_lowering::holds_address(entity_index c_) const
         while (record(t).kind == type::Kind::array)
             t = record(t).operand;
         const struct type &r = record(t);
-        if (r.kind == type::Kind::pointer ||
-            r.kind == type::Kind::lvalue_reference ||
-            r.kind == type::Kind::rvalue_reference)
+        if (r.kind == type::Kind::Pointer ||
+            r.kind == type::Kind::LvalueReference ||
+            r.kind == type::Kind::RvalueReference)
             return true;
-        if (r.kind == type::Kind::class_type &&
-            analysis.entity_table[r.entity].kind == entity::Kind::class_type &&
+        if (r.kind == type::Kind::ClassType &&
+            analysis.entity_table[r.entity].kind == entity::Kind::ClassType &&
             holds_address(r.entity))
             return true;
     }
@@ -680,11 +676,11 @@ bool c_lowering::holds_address(entity_index c_) const
 
 /* [impl.clang] a parameter or result whose convention is not implemented
    (passes_by_dropped_trivial_abi) is refused */
-void c_lowering::refuse_dropped_trivial_abi(qualified_type t, token_index at)
+void CLowering::refuse_dropped_trivial_abi(qualified_type t, token_index at)
 {
     const struct type &r = record(t);
-    if (r.kind == type::Kind::class_type &&
-        analysis.entity_table[r.entity].kind == entity::Kind::class_type &&
+    if (r.kind == type::Kind::ClassType &&
+        analysis.entity_table[r.entity].kind == entity::Kind::ClassType &&
         analysis.passes_by_dropped_trivial_abi(r.entity))
         fail("passing or returning a specialization that trivial_abi is "
              "dropped from for a base or member passed by address",
@@ -694,8 +690,7 @@ void c_lowering::refuse_dropped_trivial_abi(qualified_type t, token_index at)
 /* [abi:calls]: "If the parameter type is non-trivial for the purposes of
    calls, the caller must allocate space for a temporary and pass that
    temporary by reference" */
-cc::ast_qualified_type c_lowering::parameter_type(qualified_type t,
-                                                  token_index at)
+cc::AstQualifiedType CLowering::parameter_type(qualified_type t, token_index at)
 {
     refuse_dropped_trivial_abi(t, at);
     if (passed_indirectly(t))
@@ -703,22 +698,22 @@ cc::ast_qualified_type c_lowering::parameter_type(qualified_type t,
     return type(t, at);
 }
 
-bool c_lowering::indirect_parameter(entity_index e) const
+bool CLowering::indirect_parameter(entity_index e) const
 {
     const entity &x = analysis.entity_table[e];
     return x.kind == entity::Kind::variable && x.enclosing &&
            analysis.entity_table[x.enclosing].kind ==
-               entity::Kind::block_scope &&
+               entity::Kind::BlockScope &&
            analysis.entity_table[x.enclosing].parameter_scope &&
            passed_indirectly(x.type);
 }
 
-cc::ast_qualified_type c_lowering::entity_type(entity_index e, token_index at)
+cc::AstQualifiedType CLowering::entity_type(entity_index e, token_index at)
 {
     const entity &x = analysis.entity_table[e];
     if (indirect_parameter(e))
         return parameter_type(x.type, at);
-    if (x.kind != entity::Kind::function || !x.nonstatic_member)
+    if (x.kind != entity::Kind::Function || !x.nonstatic_member)
         return type(x.type, at);
     qualified_type object = qualified_type::make(
         analysis.entity_table[x.enclosing].type.unqualified(),
@@ -726,14 +721,14 @@ cc::ast_qualified_type c_lowering::entity_type(entity_index e, token_index at)
     return member_function_type(object, x.type, at);
 }
 
-cc::ast_qualified_type c_lowering::member_function_type(qualified_type object,
-                                                        qualified_type function,
-                                                        token_index at)
+cc::AstQualifiedType CLowering::member_function_type(qualified_type object,
+                                                     qualified_type function,
+                                                     token_index at)
 {
     const struct type &f = record(function);
-    owned_array<cc::ast_qualified_type> parameters;
+    OwnedArray<cc::AstQualifiedType> parameters;
     parameters.append(pointer_to(type(object, at)));
-    checked_span<const qualified_type> p =
+    CheckedSpan<const qualified_type> p =
         analysis.type_table.parameters(function.unqualified());
     for (uint32_t i = 0; i < f.parameter_count; i++)
         parameters.append(parameter_type(p[i], at));

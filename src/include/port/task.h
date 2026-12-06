@@ -58,7 +58,7 @@ enum {
     /* most items are tiny: the caller runs items alone for 30 us, then wakes
 	   only as many helpers as the measured cost of the rest keeps busy for
 	   60 us each (a link of four small objects never wakes one) */
-    VTASK_SMALL_ITEMS = 1,
+    VtaskSmallItems = 1,
 };
 
 /* fn(arg, i) exactly once for each i in [0, n), on the caller and at most

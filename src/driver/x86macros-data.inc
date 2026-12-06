@@ -2,7 +2,7 @@
  * Ubuntu clang version 23.1.6 (++20261108033809+c47d7823685a-1~exp1~20261108153913.94)
  * X86.cpp SHA256 4f0fdd41b3990b79a721f9839ff7e1a35524642b645df0d030bf5619dee6fbf0
  * x86_64-unknown-linux-gnu; no runtime LLVM dependency. */
-static const struct { const char *name, *value; x86_features required; } x86_feature_macros[] = {
+static const struct { const char *name, *value; X86Features required; } x86_feature_macros[] = {
 {"__ADX__","1",{{UINT64_C(0x2),UINT64_C(0x0),UINT64_C(0x0)}}},
 {"__AES__","1",{{UINT64_C(0x4),UINT64_C(0x0),UINT64_C(0x0)}}},
 {"__AMX_AVX512__","1",{{UINT64_C(0x8),UINT64_C(0x0),UINT64_C(0x0)}}},

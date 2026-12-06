@@ -17,7 +17,7 @@
 #include "../codegen-internal.h"
 #include "vir/layout.h"
 
-struct virbuild_lowering_target {
+struct VirbuildLoweringTarget {
     /* the block's per-block state is reset (arm64: the flags the next instruction reads, the block's edits) */
     void (*block_begin)(void *ctx, uint32_t b);
     /* the block's label has been defined and the block is about to be lowered from the layout (not for a copy of it, vir_layout_duplicate) */
@@ -55,8 +55,8 @@ struct virbuild_lowering_target {
 };
 
 /* the driver's inputs for one function; the target fills it, the driver reads it */
-struct virbuild_lowering {
-    const virbuild_lowering_target *target;
+struct VirbuildLowering {
+    const VirbuildLoweringTarget *target;
     void *ctx;
     vir::Function *f;
     const vir::AllocOut *o;
@@ -75,27 +75,27 @@ struct virbuild_lowering {
     /* an instruction at which the block's lowering stops (a sibling call left the ret: arm64), none when *skip_at is 0; NULL: never */
     const uint32_t *skip_at;
     /* -g: a line-table row at the next record, called at each block and wherever f->locations starts a run; NULL: none */
-    void (*row)(codegen_context *e, uint32_t loc);
-    codegen_context *row_e;
+    void (*row)(CodegenContext *e, uint32_t loc);
+    CodegenContext *row_e;
 };
 
 /* the chases, the layout, then each block in it that is not chased away, then after_blocks */
-VPRIV void virbuild_lower_body(const virbuild_lowering *d);
+VPRIV void virbuild_lower_body(const VirbuildLowering *d);
 /* block b's code (its label defined by the caller): also for a copy of a block at a jump (vir_layout_duplicate) */
-VPRIV void virbuild_lower_block(const virbuild_lowering *d, uint32_t b);
+VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b);
 /* an edge's block: its label, then the edge's moves (the caller ends it with a jump) */
-VPRIV void virbuild_lower_edge_block(const virbuild_lowering *d, uint32_t label,
+VPRIV void virbuild_lower_edge_block(const VirbuildLowering *d, uint32_t label,
                                      uint32_t g);
 /* callee (a symbol's address) returns twice: setjmp and the like */
-VPRIV bool virbuild_call_returns_twice(codegen_context *e,
+VPRIV bool virbuild_call_returns_twice(CodegenContext *e,
                                        const vir::Insn *callee);
 /* why no call of f may be a sibling call (NULL: those in tail position can); d: one byte per
    instruction, 1 where the instruction is already known to be an address in the frame */
-VPRIV const char *virbuild_tail_call_reason(codegen_context *e,
+VPRIV const char *virbuild_tail_call_reason(CodegenContext *e,
                                             const vir::Function *f, uint8_t *d);
 /* the call at i, in block b, is followed only by the return of its result (ret32: of a 32-bit
    integer result's low half); tail: virbuild_tail_call_reason found nothing */
-VPRIV bool virbuild_call_is_sibling(codegen_context *e, const vir::Function *f,
+VPRIV bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
                                     bool ret32, bool tail, uint32_t b,
                                     uint32_t i);
 

@@ -23,24 +23,24 @@
 namespace common
 {
 
-enum { VARCHIVE_MAGIC_SIZE = 8, VARCHIVE_HEADER_SIZE = 60 };
+enum { VarchiveMagicSize = 8, VarchiveHeaderSize = 60 };
 
 enum ArchiveFormat {
-    VARCHIVE_FORMAT_NONE,    /* not an archive (or shorter than its magic) */
-    VARCHIVE_FORMAT_REGULAR, /* "!<arch>\n" */
-    VARCHIVE_FORMAT_THIN,    /* "!<thin>\n" */
+    VarchiveFormatNone,    /* not an archive (or shorter than its magic) */
+    VarchiveFormatRegular, /* "!<arch>\n" */
+    VarchiveFormatThin,    /* "!<thin>\n" */
 };
 
 enum ArchiveMemberKind {
-    VARCHIVE_MEMBER_SYMBOL_TABLE, /* "/", "/SYM64/", BSD's "__.SYMDEF" ones */
-    VARCHIVE_MEMBER_LONG_NAMES,   /* "//" */
-    VARCHIVE_MEMBER_FILE,         /* a member file */
+    VarchiveMemberSymbolTable, /* "/", "/SYM64/", BSD's "__.SYMDEF" ones */
+    VarchiveMemberLongNames,   /* "//" */
+    VarchiveMemberFile,        /* a member file */
 };
 
 enum ArchiveNameKind {
-    VARCHIVE_NAME_SHORT, /* in the header: up to the first '/', else without trailing spaces */
-    VARCHIVE_NAME_LONG, /* "/OFFSET" into "//", up to "/\n" */
-    VARCHIVE_NAME_BSD,  /* "#1/LENGTH": the first LENGTH bytes of the data */
+    VarchiveNameShort, /* in the header: up to the first '/', else without trailing spaces */
+    VarchiveNameLong, /* "/OFFSET" into "//", up to "/\n" */
+    VarchiveNameBsd,  /* "#1/LENGTH": the first LENGTH bytes of the data */
 };
 
 struct ArchiveMember {

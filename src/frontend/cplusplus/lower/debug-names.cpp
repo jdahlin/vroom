@@ -9,11 +9,11 @@ namespace cplusplus::lowering
 {
 
 /* the namespaces around e, outermost first, "a::b", an unnamed one "?" */
-void c_lowering::debug_scope(entity_index e, common::Buffer *out) const
+void CLowering::debug_scope(entity_index e, common::Buffer *out) const
 {
     entity_index around = analysis.entity_table[e].enclosing;
     while (around &&
-           analysis.entity_table[around].kind != entity::Kind::namespace_entity)
+           analysis.entity_table[around].kind != entity::Kind::NamespaceEntity)
         around = analysis.entity_table[around].enclosing;
     if (!around)
         return;
@@ -32,11 +32,11 @@ void c_lowering::debug_scope(entity_index e, common::Buffer *out) const
 
 /* a class's or enumeration's name within its namespace: the classes around
    it, its identifier and, a specialization's, its template arguments */
-void c_lowering::debug_class_name(entity_index e, common::Buffer *out)
+void CLowering::debug_class_name(entity_index e, common::Buffer *out)
 {
     const entity x = analysis.entity_table[e];
     if (x.enclosing &&
-        analysis.entity_table[x.enclosing].kind == entity::Kind::class_type) {
+        analysis.entity_table[x.enclosing].kind == entity::Kind::ClassType) {
         debug_class_name(x.enclosing, out);
         common::buffer_string_append(out, "::");
     }
@@ -78,13 +78,13 @@ void c_lowering::debug_class_name(entity_index e, common::Buffer *out)
 }
 
 /* a non-type template argument of integral type */
-void c_lowering::debug_value_name(qualified_type t, uint64_t value,
-                                  common::Buffer *out) const
+void CLowering::debug_value_name(qualified_type t, uint64_t value,
+                                 common::Buffer *out) const
 {
     std::array<char, 24> text;
     const struct type &r = record(t);
-    if (r.kind == type::Kind::fundamental &&
-        r.fundamental == fundamental_type::bool_) {
+    if (r.kind == type::Kind::Fundamental &&
+        r.fundamental == FundamentalType::bool_) {
         const char *word = "false";
         if (value)
             word = "true";
@@ -96,7 +96,7 @@ void c_lowering::debug_value_name(qualified_type t, uint64_t value,
 }
 
 /* a template argument's type; "?" for the kinds not spelled yet */
-void c_lowering::debug_type_name(qualified_type t, common::Buffer *out)
+void CLowering::debug_type_name(qualified_type t, common::Buffer *out)
 {
     /* (a copy: naming an argument may make types, which moves the table) */
     const struct type r = record(t);
@@ -105,12 +105,12 @@ void c_lowering::debug_type_name(qualified_type t, common::Buffer *out)
     if (t.cv().has(cv_volatile))
         common::buffer_string_append(out, "volatile ");
     switch (r.kind) {
-    case type::Kind::fundamental:
+    case type::Kind::Fundamental:
         common::buffer_string_append(out, fundamental_type_name(r.fundamental));
         break;
-    case type::Kind::class_type:
-    case type::Kind::enumeration: {
-        owned_buffer scope;
+    case type::Kind::ClassType:
+    case type::Kind::Enumeration: {
+        OwnedBuffer scope;
         debug_scope(r.entity, scope.get());
         if (scope.size()) {
             common::buffer_append(out, scope.data(), scope.size());
@@ -119,15 +119,15 @@ void c_lowering::debug_type_name(qualified_type t, common::Buffer *out)
         debug_class_name(r.entity, out);
         break;
     }
-    case type::Kind::pointer:
+    case type::Kind::Pointer:
         debug_type_name(r.operand, out);
         common::buffer_string_append(out, " *");
         break;
-    case type::Kind::lvalue_reference:
+    case type::Kind::LvalueReference:
         debug_type_name(r.operand, out);
         common::buffer_string_append(out, " &");
         break;
-    case type::Kind::rvalue_reference:
+    case type::Kind::RvalueReference:
         debug_type_name(r.operand, out);
         common::buffer_string_append(out, " &&");
         break;
@@ -139,7 +139,7 @@ void c_lowering::debug_type_name(qualified_type t, common::Buffer *out)
 
 /* -g: every enumeration's enumerators, chained in declaration order, found
    in one pass over the entities when the first is asked for */
-void c_lowering::gather_enumerators()
+void CLowering::gather_enumerators()
 {
     if (enumerators_gathered)
         return;
@@ -149,7 +149,7 @@ void c_lowering::gather_enumerators()
          i-- > 1;) {
         const entity &y = analysis.entity_table[entity_index(i)];
         if (y.kind != entity::Kind::enumerator ||
-            record(y.type).kind != type::Kind::enumeration)
+            record(y.type).kind != type::Kind::Enumeration)
             continue;
         entity_index of = record(y.type).entity;
         next_enumerator[entity_index(i)] = first_enumerator[of];
@@ -158,16 +158,16 @@ void c_lowering::gather_enumerators()
 }
 
 /* the enumeration as -g describes it (made once) */
-cc::ast_qualified_type c_lowering::debug_enum_type(sema::Enum enumeration,
-                                                   token_index at)
+cc::AstQualifiedType CLowering::debug_enum_type(sema::Enum enumeration,
+                                                token_index at)
 {
     entity_index e = enumeration.as_scope();
     if (debug_enums[e])
         return debug_enums[e];
     const EnumProperties &known = enumeration.properties();
-    cc::ast_qualified_type underlying = fundamental(known.underlying, at);
+    cc::AstQualifiedType underlying = fundamental(known.underlying, at);
     gather_enumerators();
-    owned_array<uint32_t> enumerators;
+    OwnedArray<uint32_t> enumerators;
     for (entity_index i = first_enumerator[e]; i; i = next_enumerator[i]) {
         const entity &y = analysis.entity_table[i];
         size_t length = 0;
@@ -175,10 +175,10 @@ cc::ast_qualified_type c_lowering::debug_enum_type(sema::Enum enumeration,
         enumerators.append(cc::ast_builder_debug_enumerator(
             c, text, length, static_cast<int64_t>(y.value)));
     }
-    owned_buffer name, scope;
+    OwnedBuffer name, scope;
     debug_class_name(e, name.get());
     debug_scope(e, scope.get());
-    cc::ast_qualified_type made = cc::ast_builder_type_debug_enum(
+    cc::AstQualifiedType made = cc::ast_builder_type_debug_enum(
         c, name.data(), name.size(), scope.data(), scope.size(), underlying,
         enumerators.data(), static_cast<uint32_t>(enumerators.size()),
         known.scoped);
@@ -188,23 +188,23 @@ cc::ast_qualified_type c_lowering::debug_enum_type(sema::Enum enumeration,
 
 /* the type -g says for t where C's lost an enumeration: of one, or a
    pointer, reference or array of one; 0 where C's says it all */
-cc::ast_qualified_type c_lowering::debug_type(qualified_type t, token_index at)
+cc::AstQualifiedType CLowering::debug_type(qualified_type t, token_index at)
 {
     if (!cc::ast_builder_debugging(c))
         return 0;
     const struct type r = record(t);
-    cc::ast_qualified_type made = 0;
+    cc::AstQualifiedType made = 0;
     switch (r.kind) {
-    case type::Kind::enumeration: {
+    case type::Kind::Enumeration: {
         auto enumeration = analysis.enumeration_of(t);
         if (!enumeration)
             return 0;
         made = debug_enum_type(enumeration.value(), at);
         break;
     }
-    case type::Kind::pointer:
-    case type::Kind::lvalue_reference:
-    case type::Kind::rvalue_reference:
+    case type::Kind::Pointer:
+    case type::Kind::LvalueReference:
+    case type::Kind::RvalueReference:
         made = debug_type(r.operand, at);
         if (made)
             made = cc::ast_builder_type_pointer(c, made);
@@ -225,19 +225,18 @@ cc::ast_qualified_type c_lowering::debug_type(qualified_type t, token_index at)
 /* -g: where the direct virtual bases of the class e are: through its
    virtual table ([abi:vtable-components]: the offset of the i-th virtual
    base is 3 + i entries below the address point, virtual_base_address) */
-void c_lowering::debug_virtual_bases(entity_index e,
-                                     cc::ast_qualified_type made,
-                                     token_index at)
+void CLowering::debug_virtual_bases(entity_index e, cc::AstQualifiedType made,
+                                    token_index at)
 {
     if (!cc::ast_builder_debugging(c))
         return;
     const entity x = analysis.entity_table[e];
-    owned_array<uint32_t> pairs;
+    OwnedArray<uint32_t> pairs;
     for (entity_index base_index : analysis.bases_of(x)) {
         const entity b = analysis.entity_table[base_index];
         if (!b.virtual_base)
             continue;
-        const dynamic_class *d = analysis.dynamic_of(e);
+        const DynamicClass *d = analysis.dynamic_of(e);
         entity_index base = record(b.type).entity;
         uint32_t index = 0;
         while (d && index < d->vbase_entry_count &&

@@ -14,25 +14,25 @@ namespace cplusplus
  * plain char and wchar_t (AAPCS64), '$' in identifiers, no Microsoft
  * extensions.
  */
-implementation_defined_behavior
-implementation_defined_behavior::for_edition(standard_edition edition,
-                                             bool gnu_extensions)
+ImplementationDefinedBehavior
+ImplementationDefinedBehavior::for_edition(StandardEdition edition,
+                                           bool gnu_extensions)
 {
-    implementation_defined_behavior behavior;
+    ImplementationDefinedBehavior behavior;
     behavior.edition = edition;
     behavior.gnu_extensions = gnu_extensions;
     /* [diff.cpp14.lex]/1: "Removal of trigraph support as a required
        feature."  [impl.clang] clang keeps trigraphs in the strict modes before
        C++17. */
     behavior.trigraphs =
-        !gnu_extensions && behavior.has(language_feature::trigraphs);
-    behavior.char8_t_keyword = behavior.has(language_feature::char8_t_type);
+        !gnu_extensions && behavior.has(LanguageFeature::trigraphs);
+    behavior.char8_t_keyword = behavior.has(LanguageFeature::char8_t_type);
     return behavior;
 }
 
-const char *fundamental_type_name(fundamental_type type)
+const char *fundamental_type_name(FundamentalType type)
 {
-    static constexpr auto names = enum_table<fundamental_type, const char *>({
+    static constexpr auto names = enum_table<FundamentalType, const char *>({
 #define FUNDAMENTAL_TYPE(name, spelling) spelling,
 #include "../../parser/basic/fundamental-types.inc"
 #undef FUNDAMENTAL_TYPE
@@ -43,59 +43,59 @@ const char *fundamental_type_name(fundamental_type type)
 /* [basic.fundamental]/4: the width is the number of value bits plus the sign
    bit; [basic.fundamental]/1 leaves the standard integer types' widths to the
    implementation within the minimums of Table 12 */
-unsigned fundamental_type_width(const implementation_defined_behavior &behavior,
-                                fundamental_type type)
+unsigned fundamental_type_width(const ImplementationDefinedBehavior &behavior,
+                                FundamentalType type)
 {
     switch (type) {
-    case fundamental_type::bool_:
+    case FundamentalType::bool_:
         return 1;
-    case fundamental_type::char_:
-    case fundamental_type::signed_char:
-    case fundamental_type::unsigned_char:
-    case fundamental_type::char8_t_:
+    case FundamentalType::char_:
+    case FundamentalType::signed_char:
+    case FundamentalType::unsigned_char:
+    case FundamentalType::char8_t_:
         return 8;
-    case fundamental_type::short_int:
-    case fundamental_type::unsigned_short_int:
+    case FundamentalType::short_int:
+    case FundamentalType::unsigned_short_int:
         return 16;
-    case fundamental_type::char16_t_:
+    case FundamentalType::char16_t_:
         return 16;
-    case fundamental_type::char32_t_:
+    case FundamentalType::char32_t_:
         return 32;
-    case fundamental_type::wchar_t_:
+    case FundamentalType::wchar_t_:
         return behavior.wchar_t_width;
-    case fundamental_type::int_:
-    case fundamental_type::unsigned_int:
+    case FundamentalType::int_:
+    case FundamentalType::unsigned_int:
         return behavior.int_width;
-    case fundamental_type::long_int:
-    case fundamental_type::unsigned_long_int:
+    case FundamentalType::long_int:
+    case FundamentalType::unsigned_long_int:
         return behavior.long_width;
-    case fundamental_type::long_long_int:
-    case fundamental_type::unsigned_long_long_int:
+    case FundamentalType::long_long_int:
+    case FundamentalType::unsigned_long_long_int:
         return behavior.long_long_width;
-    case fundamental_type::int128:
-    case fundamental_type::unsigned_int128:
+    case FundamentalType::int128:
+    case FundamentalType::unsigned_int128:
         return 128;
     default:
         return 0;
     }
 }
 
-bool fundamental_type_is_signed(const implementation_defined_behavior &behavior,
-                                fundamental_type type)
+bool fundamental_type_is_signed(const ImplementationDefinedBehavior &behavior,
+                                FundamentalType type)
 {
     switch (type) {
-    case fundamental_type::char_:
+    case FundamentalType::char_:
         /* [basic.fundamental]/7: "It is implementation-defined whether a char
            object can hold negative values." */
         return behavior.plain_char_is_signed;
-    case fundamental_type::wchar_t_:
+    case FundamentalType::wchar_t_:
         return behavior.wchar_t_is_signed;
-    case fundamental_type::signed_char:
-    case fundamental_type::short_int:
-    case fundamental_type::int_:
-    case fundamental_type::long_int:
-    case fundamental_type::long_long_int:
-    case fundamental_type::int128:
+    case FundamentalType::signed_char:
+    case FundamentalType::short_int:
+    case FundamentalType::int_:
+    case FundamentalType::long_int:
+    case FundamentalType::long_long_int:
+    case FundamentalType::int128:
         return true;
     default:
         return false;

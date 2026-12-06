@@ -95,26 +95,26 @@ VPRIV bool gnu_attribute_without_effect(const char *name)
 semantic_analysis::StatementAttribute
 semantic_analysis::statement_attribute_at(token_index t) const
 {
-    struct row {
+    struct Row {
         const char *name;
         StatementAttribute attribute;
     };
-    static constexpr auto rows = std::to_array<row>({
+    static constexpr auto rows = std::to_array<Row>({
         {.name = "likely", .attribute = StatementAttribute::likely},
         {.name = "unlikely", .attribute = StatementAttribute::unlikely},
         {.name = "fallthrough", .attribute = StatementAttribute::fallthrough},
-        {.name = "code_align", .attribute = StatementAttribute::code_align},
-        {.name = "assume", .attribute = StatementAttribute::assume},
-        {.name = "musttail", .attribute = StatementAttribute::musttail},
-        {.name = "always_inline", .attribute = StatementAttribute::inlining},
-        {.name = "noinline", .attribute = StatementAttribute::inlining},
+        {.name = "code_align", .attribute = StatementAttribute::CodeAlign},
+        {.name = "assume", .attribute = StatementAttribute::Assume},
+        {.name = "musttail", .attribute = StatementAttribute::Musttail},
+        {.name = "always_inline", .attribute = StatementAttribute::Inlining},
+        {.name = "noinline", .attribute = StatementAttribute::Inlining},
     });
-    owned_buffer spelling;
+    OwnedBuffer spelling;
     tokens.spelling(t, spelling.get());
     const char *name;
     size_t length;
     attribute_name(spelling, &name, &length);
-    for (const row &r : rows)
+    for (const Row &r : rows)
         if (name_is(name, length, r.name))
             return r.attribute;
     return StatementAttribute::other;
@@ -128,9 +128,9 @@ static GnuFlags preserve_flag(const char *ns, size_t ns_length,
     if (!name_is(ns, ns_length, "clang") && !name_is(ns, ns_length, "_Clang"))
         return {};
     if (name_is(name, length, "preserve_most"))
-        return GnuFlag::preserve_most;
+        return GnuFlag::PreserveMost;
     if (name_is(name, length, "preserve_all"))
-        return GnuFlag::preserve_all;
+        return GnuFlag::PreserveAll;
     return {};
 }
 
@@ -184,16 +184,16 @@ bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
                 cpp_attribute_value(tokens.files.behavior, ns, ns_length, name,
                                     length) == 0);
     };
-    owned_array<SyntaxElement> work;
+    OwnedArray<SyntaxElement> work;
     work.append(n);
     while (!work.empty()) {
         SyntaxElement c = work.back();
         work.resize(work.size() - 1);
         if (c.is_token()) {
-            token_kind k = tokens[c.token()].kind;
-            if (k == token_kind::operator_or_punctuator)
+            TokenKind k = tokens[c.token()].kind;
+            if (k == TokenKind::OperatorOrPunctuator)
                 continue; /* [ [ , ] ] */
-            owned_buffer spelling;
+            OwnedBuffer spelling;
             tokens.spelling(c.token(), spelling.get());
             const char *name;
             size_t length;
@@ -203,7 +203,7 @@ bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
                 continue;
             }
             if (name_is(name, length, "no_unique_address")) {
-                flags |= GnuFlag::no_unique_address;
+                flags |= GnuFlag::NoUniqueAddress;
                 continue;
             }
             if (!ignorable(nullptr, 0, name, length))
@@ -219,12 +219,12 @@ bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
             auto prefix = c[2];
             if (c[2].size() != 3 || !prefix[1].is_token())
                 return false;
-            owned_buffer ns_spelling;
+            OwnedBuffer ns_spelling;
             tokens.spelling(prefix[1].token(), ns_spelling.get());
             const char *ns;
             size_t ns_length;
             attribute_name(ns_spelling, &ns, &ns_length);
-            owned_array<SyntaxElement> names;
+            OwnedArray<SyntaxElement> names;
             for (auto child : c.elements(3))
                 names.append(child);
             while (!names.empty()) {
@@ -245,10 +245,9 @@ bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
                         return false;
                     a = a[0];
                 }
-                if (tokens[a.token()].kind ==
-                    token_kind::operator_or_punctuator)
+                if (tokens[a.token()].kind == TokenKind::OperatorOrPunctuator)
                     continue; /* , ] ] */
-                owned_buffer spelling;
+                OwnedBuffer spelling;
                 tokens.spelling(a.token(), spelling.get());
                 const char *name;
                 size_t length;
@@ -283,7 +282,7 @@ bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
             !c[0].is_token() || !c[2].is_token())
             /* an attribute-using-prefix, an alignment-specifier */
             return false;
-        owned_buffer ns_spelling, spelling;
+        OwnedBuffer ns_spelling, spelling;
         tokens.spelling(c[0].token(), ns_spelling.get());
         tokens.spelling(c[2].token(), spelling.get());
         const char *ns, *name;
@@ -310,7 +309,7 @@ bool semantic_analysis::attributes_as_gnu(SyntaxElement n,
    names, its arguments ignored */
 bool semantic_analysis::gnu_attributes_without_effect(SyntaxElement n) const
 {
-    owned_array<SyntaxElement> work;
+    OwnedArray<SyntaxElement> work;
     work.append(n);
     bool any = false;
     while (!work.empty()) {
@@ -335,7 +334,7 @@ bool semantic_analysis::gnu_attributes_without_effect(SyntaxElement n) const
             /* visibility("default") (libc++'s _LIBCPP_EXPORTED_FROM_ABI):
                the visibility every symbol vcc emits has already
                (gnu_attribute_specifier's rule) */
-            owned_buffer spelling, value;
+            OwnedBuffer spelling, value;
             tokens.spelling(name_token.token(), spelling.get());
             const char *name;
             size_t length;
@@ -351,11 +350,11 @@ bool semantic_analysis::gnu_attributes_without_effect(SyntaxElement n) const
             }
         }
         /* __attribute__ ( ( , ) ): not names; nor an attribute-namespace */
-        if (tokens[name_token.token()].kind != token_kind::identifier ||
+        if (tokens[name_token.token()].kind != TokenKind::Identifier ||
             is_operator(tokens[name_token.token() + 1],
                         preprocessing_op_or_punc::COLON_COLON))
             continue;
-        owned_buffer spelling;
+        OwnedBuffer spelling;
         tokens.spelling(name_token.token(), spelling.get());
         const char *name;
         size_t length;
@@ -384,11 +383,11 @@ bool semantic_analysis::attribute_arguments_are_messages(SyntaxElement c) const
         return true;
     }
     for (token_index t = c.first_token(); t < c.end_token(); t++) {
-        const token &x = tokens[t];
-        if (x.kind == token_kind::literal &&
-            x.literal == literal_kind::string_literal)
+        const Token &x = tokens[t];
+        if (x.kind == TokenKind::Literal &&
+            x.literal == LiteralKind::string_literal)
             continue;
-        if (x.kind != token_kind::operator_or_punctuator)
+        if (x.kind != TokenKind::OperatorOrPunctuator)
             return false;
         preprocessing_op_or_punc op =
             preprocessing_op_or_punc_primary(x.op_or_punc);
@@ -411,7 +410,7 @@ bool semantic_analysis::has_visibility_attribute(SyntaxElement c) const
     uint32_t plain = tokens.pp.identifier("visibility", 10) + 1;
     uint32_t reserved = tokens.pp.identifier("__visibility__", 14) + 1;
     for (token_index t = c.first_token(); t < c.end_token(); t++) {
-        if (tokens[t].kind != token_kind::identifier)
+        if (tokens[t].kind != TokenKind::Identifier)
             continue;
         uint32_t id = tokens.identifier(t);
         if (id == plain || id == reserved)
@@ -428,13 +427,13 @@ const char *does_not_apply(AttributeSubject subject)
     switch (subject) {
     case AttributeSubject::variable:
         return "this attribute does not apply to a variable";
-    case AttributeSubject::function:
+    case AttributeSubject::Function:
         return "this attribute does not apply to a function";
     case AttributeSubject::class_:
         return "this attribute does not apply to a class";
-    case AttributeSubject::enumeration:
+    case AttributeSubject::Enumeration:
         return "this attribute does not apply to an enumeration";
-    case AttributeSubject::data_member:
+    case AttributeSubject::DataMember:
         return "this attribute does not apply to a data member";
     case AttributeSubject::statement:
         return "this attribute does not apply to a statement";
@@ -446,7 +445,7 @@ const char *does_not_apply(AttributeSubject subject)
 } // namespace
 
 void semantic_analysis::attribute_uses(SyntaxElement c,
-                                       owned_array<AttributeUse> &out) const
+                                       OwnedArray<AttributeUse> &out) const
 {
     /* each element, and whether it is within GCC's syntax (__attribute__,
        [[gnu::...]] lists), where a name without a namespace is GCC's */
@@ -454,7 +453,7 @@ void semantic_analysis::attribute_uses(SyntaxElement c,
         SyntaxElement e;
         bool gnu;
     };
-    owned_array<Pending> work;
+    OwnedArray<Pending> work;
     work.append({.e = c, .gnu = c.is(syntax_kind::gnu_attribute_specifier)});
     while (!work.empty()) {
         Pending p = work.back();
@@ -469,9 +468,9 @@ void semantic_analysis::attribute_uses(SyntaxElement c,
             use.rule.known = true;
             use.rule.subclause = "dcl.align";
             use.rule.subjects = AttributeSubject::variable |
-                                AttributeSubject::data_member |
+                                AttributeSubject::DataMember |
                                 AttributeSubject::class_;
-            use.rule.flag = GnuFlag::aligned;
+            use.rule.flag = GnuFlag::Aligned;
             out.append(use);
             continue;
         }
@@ -498,24 +497,24 @@ void semantic_analysis::attribute_uses(SyntaxElement c,
                 out.append(use);
                 continue;
             }
-        } else if (tokens[e.token()].kind != token_kind::identifier ||
+        } else if (tokens[e.token()].kind != TokenKind::Identifier ||
                    is_operator(tokens[e.token() + 1],
                                preprocessing_op_or_punc::COLON_COLON)) {
             /* punctuation, __attribute__, an attribute-namespace */
             continue;
         }
-        owned_buffer spelling;
+        OwnedBuffer spelling;
         tokens.spelling(name_token.token(), spelling.get());
         const char *name;
         size_t length;
         attribute_name(spelling, &name, &length);
         /* GCC's __attribute__ and [[gnu::NAME]], clang's [[clang::NAME]] */
         bool standard_syntax = !p.gnu && !e.is(syntax_kind::gnu_attribute);
-        owned_buffer ns_spelling;
+        OwnedBuffer ns_spelling;
         if (ns)
             tokens.spelling(ns, ns_spelling.get());
         if (standard_syntax && !ns) {
-            if (const standard_attribute *a =
+            if (const StandardAttribute *a =
                     find_standard_attribute(name, length)) {
                 use.rule.known = true;
                 use.rule.subclause = a->subclause;
@@ -539,7 +538,7 @@ void semantic_analysis::attribute_uses(SyntaxElement c,
 analysis_result semantic_analysis::attributes_appertain(
     SyntaxElement c, AttributeSubject subject, GnuFlags &flags)
 {
-    owned_array<AttributeUse> uses;
+    OwnedArray<AttributeUse> uses;
     attribute_uses(c, uses);
     for (const AttributeUse &use : uses) {
         if (!use.rule.known)
@@ -551,25 +550,25 @@ analysis_result semantic_analysis::attributes_appertain(
                               use.rule.subclause);
         flags |= use.rule.flag;
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 analysis_result semantic_analysis::enum_head_attributes(SyntaxElement c,
                                                         bool &packed)
 {
     GnuFlags flags;
-    VTRY(r, attributes_appertain(c, AttributeSubject::enumeration, flags));
+    VTRY(r, attributes_appertain(c, AttributeSubject::Enumeration, flags));
     /* [ext:gnu_attributes] packed: the smallest underlying type
        (Enum::define) */
-    if (flags.has(GnuFlag::packed)) {
+    if (flags.has(GnuFlag::Packed)) {
         packed = true;
-        flags -= GnuFlag::packed;
+        flags -= GnuFlag::Packed;
     }
     /* aligned, visibility: the enumeration's layout or symbols */
     if (flags)
         return not_supported_because(
             c, "dcl.enum", "a layout or symbol attribute of an enumeration");
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 bool semantic_analysis::class_head_attributes_without_effect(

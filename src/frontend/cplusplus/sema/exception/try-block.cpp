@@ -52,12 +52,12 @@ bool semantic_analysis::entry_label(SyntaxElement n, bool switched) const
             i++;
         /* (an identifier label: a goto into the try-block is the function
            definition's check, [except.handle]/2) */
-        if (i < n.size() && tokens[n[i].token()].kind == token_kind::keyword &&
+        if (i < n.size() && tokens[n[i].token()].kind == TokenKind::keyword &&
             !switched)
             return true;
     }
     if (n.size() && n[0].is_token() &&
-        tokens[n[0].token()].kind == token_kind::keyword &&
+        tokens[n[0].token()].kind == TokenKind::keyword &&
         syntax_parser.keyword_of(tokens[n[0].token()]) ==
             standard_keyword::switch_)
         switched = true;
@@ -85,7 +85,7 @@ analysis_result semantic_analysis::try_block(TryBlock n, uint32_t &built)
         result = statement(n[1], body);
     }
     uint32_t handled = 0;
-    owned_array<SyntaxElement> parts;
+    OwnedArray<SyntaxElement> parts;
     for (uint32_t i = 2; i < n.size(); i++)
         parts.append(n[i]);
     result = worse(result, handlers(n, {parts.data(), parts.size()}, handled));
@@ -106,12 +106,12 @@ analysis_result semantic_analysis::function_handlers(SyntaxElement handler_seq,
 /* a try_statement (its a 0) of the handlers in parts, a handler-seq or a handler each */
 analysis_result
 semantic_analysis::handlers(SyntaxElement n,
-                            checked_span<const SyntaxElement> parts,
+                            CheckedSpan<const SyntaxElement> parts,
                             uint32_t &built, entity_index conflicts)
 {
-    analysis_result result = analysis_result::well_formed;
-    owned_array<uint32_t> handled;
-    owned_array<SyntaxElement> items;
+    analysis_result result = analysis_result::WellFormed;
+    OwnedArray<uint32_t> handled;
+    OwnedArray<SyntaxElement> items;
     for (SyntaxElement part : parts) {
         if (part.is(syntax_kind::handler_seq)) {
             for (auto h : part.elements())
@@ -134,7 +134,7 @@ semantic_analysis::handlers(SyntaxElement n,
         result = worse(result, handler(Handler(items[i]), one, conflicts));
         handled.append(one);
     }
-    built = statement_node(semantic_node::Kind::try_statement, first_token(n));
+    built = statement_node(SemanticNode::Kind::try_statement, first_token(n));
     semantics.set_list(built, {handled.data(), handled.size()});
     return result;
 }
@@ -158,7 +158,7 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
     SyntaxElement declaration = n[2];
     scoped_value in_handler(current_scope);
     open_scope(conflicts, false);
-    analysis_result result = analysis_result::well_formed;
+    analysis_result result = analysis_result::WellFormed;
     entity_index variable = 0;
     uint32_t declared = 0;
     qualified_type caught;
@@ -176,12 +176,12 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
             return not_supported_because(
                 n, "except.pre",
                 "an exception-declaration with no type specifiers");
-        specified s;
+        Specified s;
         result = decl_specifier_seq(declaration[spec - 1], s, false);
-        if (result == analysis_result::well_formed && name) {
+        if (result == analysis_result::WellFormed && name) {
             size_t first = block_variables.size();
             scoped_value claimable(declarations_claimable, false);
-            declarator_meaning probe;
+            DeclaratorMeaning probe;
             qualified_type t = s.type;
             {
                 /* ([impl.clang] a run-time bound is analysed, then refused) */
@@ -189,24 +189,24 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
                 result =
                     declarator(declaration, declaration[name - 1], t, probe);
             }
-            if (result == analysis_result::well_formed && has_variable_bound(t))
+            if (result == analysis_result::WellFormed && has_variable_bound(t))
                 return ill_formed(declaration,
                                   "a handler cannot catch a variably modified "
                                   "type",
                                   "ext.clang");
-            if (result == analysis_result::well_formed && probe.has_id) {
+            if (result == analysis_result::WellFormed && probe.has_id) {
                 /* [except.handle]/10: initialized from an lvalue of the exception object's type */
                 caught = decayed(t);
-                expression_meaning m;
+                ExpressionMeaning m;
                 m.type = qualified_type::make(caught.unqualified(), cv_none);
-                m.category = value_category::lvalue;
-                m.evaluation = constness::not_constant;
-                m.node = expression_node(semantic_node::Kind::exception_object,
+                m.category = ValueCategory::Lvalue;
+                m.evaluation = constness::NotConstant;
+                m.node = expression_node(SemanticNode::Kind::exception_object,
                                          m, n.first_token());
                 result = declare_with_initializer(
                     declaration, declaration[name - 1], declaration[name - 1],
                     true, s, false, m);
-                if (result == analysis_result::well_formed) {
+                if (result == analysis_result::WellFormed) {
                     variable = last_declared;
                     declared = declaration_statements(first, n.first_token());
                 } else {
@@ -215,25 +215,25 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
             } else {
                 caught = t;
             }
-        } else if (result == analysis_result::well_formed) {
+        } else if (result == analysis_result::WellFormed) {
             caught = s.type;
         }
         /* [except.handle]/10: "if the exception-declaration does not specify a name, a temporary is
            copy-initialized from the exception object": a class type by value is not analysed */
-        if (result == analysis_result::well_formed && !variable &&
-            type_table[caught.unqualified()].kind == type::Kind::class_type)
+        if (result == analysis_result::WellFormed && !variable &&
+            type_table[caught.unqualified()].kind == type::Kind::ClassType)
             return not_supported_because(
                 n, "except.handle",
                 "an unnamed handler catching a class by value");
-        if (result == analysis_result::well_formed &&
+        if (result == analysis_result::WellFormed &&
             abstract_class(decayed(caught)))
             result = ill_formed(declaration,
                                 "the exception-declaration shall not denote "
                                 "an abstract class type",
                                 "except.handle");
-        if (result == analysis_result::well_formed &&
+        if (result == analysis_result::WellFormed &&
             type_table[caught.unqualified()].kind ==
-                type::Kind::rvalue_reference)
+                type::Kind::RvalueReference)
             result = ill_formed(declaration,
                                 "the exception-declaration shall not denote "
                                 "an rvalue reference type",
@@ -241,7 +241,7 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
         caught = decayed(caught);
     }
     uint32_t body = 0;
-    if (result == analysis_result::well_formed) {
+    if (result == analysis_result::WellFormed) {
         /* [basic.scope.block]/2: the handler's outermost block shall not redeclare the exception-declaration's name */
         entity_index handler_scope = current_scope;
         current_scope = handler_scope;
@@ -249,7 +249,7 @@ analysis_result semantic_analysis::handler(Handler n, uint32_t &built,
                                                   handler_scope, body));
     }
     (void)variable;
-    built = statement_node(semantic_node::Kind::handler, n.first_token(),
+    built = statement_node(SemanticNode::Kind::handler, n.first_token(),
                            declared, 0, body);
     semantics[built].computation = caught;
     return result;

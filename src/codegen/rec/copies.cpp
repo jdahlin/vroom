@@ -4,7 +4,7 @@
  */
 #include "../codegen-internal.h"
 
-VPRIV bool record_copy_forward(const record_copy_scan *s, uint32_t k,
+VPRIV bool record_copy_forward(const RecordCopyScan *s, uint32_t k,
                                uint32_t end, uint8_t t, uint8_t v)
 {
     auto *records = static_cast<unsigned char *>(s->records);

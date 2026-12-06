@@ -47,11 +47,11 @@ namespace cplusplus
  * member's template-id; a placeholder for a deduced type (auto(x),
  * P0849R8, C++23) is not n4861's.
  */
-node_index parser::postfix_expression()
+node_index Parser::postfix_expression()
 {
     /* [temp.names]/3: a > in brackets nested in a template-argument-list
        is an operator */
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     size_t mark = begin_node();
     token_index first = position;
     node_index n = 0;
@@ -66,9 +66,9 @@ node_index parser::postfix_expression()
         if (!accept(preprocessing_op_or_punc::LESS))
             return expected("'<' after the cast's keyword", "expr.post");
         {
-            flag_set closing(greater_is_operator, false);
+            FlagSet closing(greater_is_operator, false);
             /* [temp.res]/5: the type-id of a static_cast ... */
-            flag_set only(type_id_only, true);
+            FlagSet only(type_id_only, true);
             type_id();
         }
         if (failed())
@@ -135,7 +135,7 @@ node_index parser::postfix_expression()
         } else if (at_identifier() ||
                    at(preprocessing_op_or_punc::COLON_COLON)) {
             unsigned length = 0;
-            if (classify_name(0, &length, false) == name_class::type &&
+            if (classify_name(0, &length, false) == NameClass::type &&
                 !at(preprocessing_op_or_punc::COLON_COLON, length)) {
                 if (at(preprocessing_op_or_punc::LESS, length))
                     return beyond_this_step(); /* a template-id: P7 */
@@ -177,10 +177,10 @@ node_index parser::postfix_expression()
 
 /* the suffixes after what begins a postfix-expression n, which starts at
    mark and first */
-node_index parser::postfix_expression_suffixes(size_t mark, token_index first,
+node_index Parser::postfix_expression_suffixes(size_t mark, token_index first,
                                                node_index n)
 {
-    const implementation_defined_behavior &b = tokens.files.behavior;
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
     for (;;) {
         if (at(preprocessing_op_or_punc::LEFT_BRACKET)) {
             /* [dcl.attr.grammar]/7: "Two consecutive left square bracket
@@ -189,7 +189,7 @@ node_index parser::postfix_expression_suffixes(size_t mark, token_index first,
             if (at(preprocessing_op_or_punc::LEFT_BRACKET, 1))
                 return misplaced_attribute_brackets();
             add_token();
-            if (b.has(language_feature::multidimensional_subscript)) {
+            if (b.has(LanguageFeature::multidimensional_subscript)) {
                 /* P2128R6 (C++23):
                        postfix-expression [ expression-list_opt ] */
                 if (!at(preprocessing_op_or_punc::RIGHT_BRACKET))
@@ -229,12 +229,12 @@ node_index parser::postfix_expression_suffixes(size_t mark, token_index first,
  *     expression-list:
  *         initializer-list
  */
-node_index parser::expression_list()
+node_index Parser::expression_list()
 {
     return initializer_list(false);
 }
 
-bool parser::parenthesized_expression_list(const char *what,
+bool Parser::parenthesized_expression_list(const char *what,
                                            const char *subclause)
 {
     add_token(); /* ( */

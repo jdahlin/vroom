@@ -18,27 +18,27 @@
 namespace cplusplus
 {
 
-node_index parser::type_id()
+node_index Parser::type_id()
 {
     size_t mark = begin_node();
     token_index first = position;
-    decl_specifier_facts specifiers;
+    DeclSpecifierFacts specifiers;
     specifiers.type_specifier_seq = true;
     /* [temp.res]/5: a type-id-only context is this type-id's, not the
        type-ids nested in it */
     specifiers.implicit_typename =
         type_id_only &&
-        tokens.files.behavior.has(language_feature::implicit_typename);
+        tokens.files.behavior.has(LanguageFeature::implicit_typename);
     {
-        flag_set nested(type_id_only, false);
+        FlagSet nested(type_id_only, false);
         decl_specifier_seq(specifiers, true);
     }
     if (failed())
         return 0;
     if (!specifiers.node)
         return expected("a type-specifier-seq", "dcl.name");
-    declarator_facts facts;
-    declarator(declarator_form::abstract, facts);
+    DeclaratorFacts facts;
+    declarator(DeclaratorForm::Abstract, facts);
     if (failed())
         return 0;
     return finish_node(syntax_kind::type_id, mark, first);

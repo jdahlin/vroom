@@ -28,14 +28,14 @@ VPRIV void value_fold(as::Context *a, as::Value *v)
     obj::ElfObj *o = a->object;
     if (v->add) {
         obj::ElfSym *y = obj::elf_symp(o, v->add);
-        if (y->flags & obj::ESYM_ABS) {
+        if (y->flags & obj::EsymAbs) {
             v->c += static_cast<int64_t>(y->value);
             v->add = 0;
         }
     }
     if (v->sub) {
         obj::ElfSym *y = obj::elf_symp(o, v->sub);
-        if (y->flags & obj::ESYM_ABS) {
+        if (y->flags & obj::EsymAbs) {
             v->c -= static_cast<int64_t>(y->value);
             v->sub = 0;
         }
@@ -47,7 +47,7 @@ VPRIV void value_fold(as::Context *a, as::Value *v)
             v->add = v->sub = 0;
             return;
         }
-        if ((x->flags & obj::ESYM_DEFINED) && (y->flags & obj::ESYM_DEFINED) &&
+        if ((x->flags & obj::EsymDefined) && (y->flags & obj::EsymDefined) &&
             x->frag == y->frag) {
             v->c +=
                 static_cast<int64_t>(x->value) - static_cast<int64_t>(y->value);
@@ -230,7 +230,7 @@ static int expression_primary_parse(as::ExpressionReader *l, as::Value *v)
         }
         return 0;
     }
-    if (c == '%' && a->object->machine == obj::EM_X86_64) {
+    if (c == '%' && a->object->machine == obj::EmX8664) {
         /* a register as a value (.if \\reg == %rsp): its name's hash, the same for the same register */
         const char *p = l->cursor + 1, *s = p;
         while (p < l->end &&

@@ -18,14 +18,14 @@
 namespace cplusplus
 {
 
-node_index parser::clang_bit_int_type_specifier()
+node_index Parser::clang_bit_int_type_specifier()
 {
     size_t mark = begin_node();
     token_index first = position;
     add_token(); /* _BitInt */
     if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return expected("'(' after _BitInt", "ext.clang");
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     constant_expression();
     if (failed())
         return 0;

@@ -128,14 +128,14 @@ struct Job {
         strict_align, code_model_tiny, general_regs_only, wrapv,
         default_visibility, /* -fvisibility=: STV_*; internal is hidden, as clang */
         inlines_hidden;     /* -f[no-]visibility-inlines-hidden */
-    x86_features x64_features, x64_features_disabled, x64_features_raw,
+    X86Features x64_features, x64_features_disabled, x64_features_raw,
         x64_features_forced_on, x64_features_forced_off;
     const char *x64_cpu;
     int no_sse, no_sse2,
         no_mmx; /* x86-64: -mno-sse, -mno-sse2, -mno-mmx (last one wins) */
-    uint64_t disabled_builtins[cc::CC_DISABLED_BUILTIN_WORDS];
+    uint64_t disabled_builtins[cc::CcDisabledBuiltinWords];
     /* optimization.c: per row of CC_OPTIMIZATIONS, 1 -fNAME, -1 -fno-NAME, 0 the level decides; the -fvir-* aids */
-    signed char optimization[cc::CC_OPTIMIZATION_COUNT];
+    signed char optimization[cc::CcOptimizationCount];
     cc::VirAids vir_aid;
     int omit_frame_pointer; /* unspecified: x86 enables omission above -O0 */
     int sibling_calls; /* explicit sibling-call flags are ordered independently of -O */

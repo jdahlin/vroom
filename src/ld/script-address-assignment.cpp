@@ -89,7 +89,7 @@ static bool script_symbol_assign(ld::Context *ctx, ld::Assignment *a,
     ld::ExpressionValue old = s->expression_value;
     if (ld::expression_value_is_absolute(v))
         s->expression_value = VCC_LITERAL(
-            ld::ExpressionValue, .kind = ld::LD_VALUE_KIND_ABSOLUTE,
+            ld::ExpressionValue, .kind = ld::LdValueKindAbsolute,
             .value = ld::expression_value_resolve(ctx, v), .alignment = 1);
     else
         s->expression_value =
@@ -108,12 +108,12 @@ VPRIV bool output_section_offsets_assign(ld::Context *ctx, uint32_t oi,
 {
     ld::OutputSection *os = &ctx->script.sections.v[oi];
     uint64_t saved = ctx->layout.dot;
-    bool tbss = (os->flags & (ld::SHF_ALLOC | ld::SHF_TLS)) ==
-                    (ld::SHF_ALLOC | ld::SHF_TLS) &&
-                os->type == ld::SHT_NOBITS;
+    bool tbss = (os->flags & (ld::ShfAlloc | ld::ShfTls)) ==
+                    (ld::ShfAlloc | ld::ShfTls) &&
+                os->type == ld::ShtNobits;
     if (tbss)
         ctx->layout.dot += ctx->layout.tbss_offset;
-    if (!(os->flags & ld::SHF_ALLOC))
+    if (!(os->flags & ld::ShfAlloc))
         ctx->layout.dot = 0;
     else if (os->address_expression)
         ctx->layout.dot = ld::expression_value_resolve(
@@ -129,7 +129,7 @@ VPRIV bool output_section_offsets_assign(ld::Context *ctx, uint32_t oi,
     os->address = ctx->layout.dot;
     for (auto &command : os->commands) {
         ld::Command *cm = &command;
-        if (cm->kind == ld::LD_COMMAND_ASSIGNMENT) {
+        if (cm->kind == ld::LdCommandAssignment) {
             *symchg |= ld::script_symbol_assign(ctx, cm->assignment, true);
             continue;
         }
@@ -144,7 +144,7 @@ VPRIV bool output_section_offsets_assign(ld::Context *ctx, uint32_t oi,
         }
     }
     os->size = ctx->layout.dot - os->address;
-    if (!(os->flags & ld::SHF_ALLOC))
+    if (!(os->flags & ld::ShfAlloc))
         ctx->layout.dot = saved;
     else if (tbss) {
         ctx->layout.tbss_offset = ctx->layout.dot - saved;
@@ -168,7 +168,7 @@ VPRIV bool addresses_assign(ld::Context *ctx)
     ctx->script.assert_failures.n = 0;
     for (uint32_t i = 0; i < ctx->script.commands.n; i++) {
         ld::Command *c = &ctx->script.commands.v[i];
-        if (c->kind == ld::LD_COMMAND_ASSIGNMENT) {
+        if (c->kind == ld::LdCommandAssignment) {
             symchg |= ld::script_symbol_assign(ctx, c->assignment, false);
             continue;
         }
@@ -190,18 +190,18 @@ static void script_symbol_add(ld::Context *ctx, ld::Assignment *a)
         ctx, a->operator_character,
         ld::global_symbol_expression_value(ctx, a->symbol),
         ld::expression_eval(ctx, a->expression));
-    s->state = ld::LD_SYMBOL_STATE_SCRIPT;
+    s->state = ld::LdSymbolStateScript;
     s->object = LD_NONE;
-    s->binding = ld::STB_GLOBAL;
+    s->binding = ld::StbGlobal;
     s->size = 0;
     s->type = v.type;
-    if (a->hidden && ld::visibility_rank(s->visibility) >
-                         ld::visibility_rank(ld::STV_HIDDEN))
-        s->visibility = ld::STV_HIDDEN;
+    if (a->hidden &&
+        ld::visibility_rank(s->visibility) > ld::visibility_rank(ld::StvHidden))
+        s->visibility = ld::StvHidden;
     if (ld::expression_value_is_absolute(v))
         s->expression_value =
-            VCC_LITERAL(ld::ExpressionValue, .kind = ld::LD_VALUE_KIND_ABSOLUTE,
-                        .value = v.kind != ld::LD_VALUE_KIND_ABSOLUTE
+            VCC_LITERAL(ld::ExpressionValue, .kind = ld::LdValueKindAbsolute,
+                        .value = v.kind != ld::LdValueKindAbsolute
                                      ? 0
                                      : ld::expression_value_resolve(ctx, v),
                         .alignment = 1);
@@ -217,13 +217,13 @@ VPRIV void symbol_assignments_process(ld::Context *ctx)
     ctx->layout.current_output_section = LD_OUTPUT_SECTION_AETHER;
     for (uint32_t i = 0; i < ctx->script.commands.n; i++) {
         ld::Command *c = &ctx->script.commands.v[i];
-        if (c->kind == ld::LD_COMMAND_ASSIGNMENT) {
+        if (c->kind == ld::LdCommandAssignment) {
             ld::script_symbol_add(ctx, c->assignment);
             continue;
         }
         ld::OutputSection *os = &ctx->script.sections.v[c->index];
         for (const auto &command : os->commands)
-            if (command.kind == ld::LD_COMMAND_ASSIGNMENT)
+            if (command.kind == ld::LdCommandAssignment)
                 ld::script_symbol_add(ctx, command.assignment);
     }
 }

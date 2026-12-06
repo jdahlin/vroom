@@ -30,21 +30,21 @@
 namespace common
 {
 
-template <class T> struct vspan_range {
+template <class T> struct VspanRange {
     T *first;
     T *last;
 
-    constexpr vspan_range() : first(nullptr), last(nullptr)
+    constexpr VspanRange() : first(nullptr), last(nullptr)
     {
     }
 
-    constexpr vspan_range(T *begin, T *end) : first(begin), last(end)
+    constexpr VspanRange(T *begin, T *end) : first(begin), last(end)
     {
     }
 
     /* all of a fixed array */
     template <size_t N>
-    constexpr vspan_range(T (&array)[N]) : first(array), last(array + N)
+    constexpr VspanRange(T (&array)[N]) : first(array), last(array + N)
     {
     }
 
@@ -52,7 +52,7 @@ template <class T> struct vspan_range {
        vspan_range<U> whose U * converts to T * */
     template <class C, class = decltype(static_cast<T *>(
                            static_cast<const C *>(nullptr)->begin()))>
-    constexpr vspan_range(const C &c) : first(c.begin()), last(c.end())
+    constexpr VspanRange(const C &c) : first(c.begin()), last(c.end())
     {
     }
 
@@ -90,7 +90,7 @@ template <class T> struct vspan_range {
    to convert */
 template <class T, class N>
     requires __is_integral
-(N) constexpr vspan_range<T> vspan(T *p, N n)
+(N) constexpr VspanRange<T> vspan(T *p, N n)
 {
     if constexpr (static_cast<N>(-1) < static_cast<N>(0)) {
         if (n < 0)

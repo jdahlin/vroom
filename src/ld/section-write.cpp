@@ -13,11 +13,11 @@ VPRIV void input_section_write(void *arg, size_t j)
     ld::InputSection *is = &ctx->inputs.sections.v[si];
     uint32_t oi = ld::input_section_output_section(ctx, si);
     ld::OutputSection *os = &ctx->script.sections.v[oi];
-    if (os->type == ld::SHT_NOBITS || is->type == ld::SHT_NOBITS)
+    if (os->type == ld::ShtNobits || is->type == ld::ShtNobits)
         return;
     uint8_t *dst = ctx->output.image + os->offset + is->offset;
     switch (is->kind) {
-    case ld::LD_SECTION_KIND_NORMAL:
+    case ld::LdSectionKindNormal:
         memcpy(dst, is->data, is->size);
         if (is->eh_frame_cie_piece) /* an FDE's CIE pointer: from the field to its CIE */
             ld::u32_store(
@@ -26,14 +26,14 @@ VPRIV void input_section_write(void *arg, size_t j)
                                       ld::input_section_address(
                                           ctx, is->eh_frame_cie_piece - 1, 0)));
         if (is->rela_count &&
-            (is->flags & ld::SHF_ALLOC || !ctx->options.relocatable)) {
+            (is->flags & ld::ShfAlloc || !ctx->options.relocatable)) {
             if (ctx->inputs.x86)
                 ld::x64_ld_input_section_relocate(ctx, si, dst);
             else
                 ld::a64_ld_input_section_relocate(ctx, si, dst);
         }
         break;
-    case ld::LD_SECTION_KIND_MERGE: {
+    case ld::LdSectionKindMerge: {
         ld::MergeSection *mg =
             &ctx->inputs.merge_sections.v[is->auxiliary_index];
         for (auto &unique_piece : mg->unique_pieces)
@@ -48,8 +48,8 @@ VPRIV void input_section_write(void *arg, size_t j)
             }
         break;
     }
-    case ld::LD_SECTION_KIND_THUNK: {
-        ld::a64_ld_thunk_section *ts =
+    case ld::LdSectionKindThunk: {
+        ld::A64LdThunkSection *ts =
             &ctx->relocations.thunk_sections.v[is->auxiliary_index];
         for (auto entry : ts->list) {
             uint32_t t = entry;
@@ -73,8 +73,8 @@ VPRIV void input_section_write(void *arg, size_t j)
         }
         break;
     }
-    case ld::LD_SECTION_KIND_GOT: {
-        ld::elf_rela *dyn;
+    case ld::LdSectionKindGot: {
+        ld::ElfRela *dyn;
         if (ctx->relocations.rela_dyn_buffer) {
             dyn =
                 ctx->relocations.rela_dyn_buffer + is->first_dynamic_relocation;
@@ -84,9 +84,9 @@ VPRIV void input_section_write(void *arg, size_t j)
         uint32_t nd = 0;
         for (uint32_t k = 0; k < ctx->output.got_symbols.n; k++) {
             uint32_t g = ctx->output.got_symbols.v[k];
-            bool undef = ctx->symbols.globals[g].state ==
-                             ld::LD_SYMBOL_STATE_UNDEFINED ||
-                         ctx->symbols.globals[g].demoted;
+            bool undef =
+                ctx->symbols.globals[g].state == ld::LdSymbolStateUndefined ||
+                ctx->symbols.globals[g].demoted;
             uint64_t v;
             if (undef) {
                 v = 0;
@@ -100,13 +100,13 @@ VPRIV void input_section_write(void *arg, size_t j)
                 if (ctx->inputs.x86) {
                     dyn[nd].r_info = 8;
                 } else {
-                    dyn[nd].r_info = ld::R_AARCH64_RELATIVE;
+                    dyn[nd].r_info = ld::RAarch64Relative;
                 }
                 dyn[nd].r_addend = static_cast<int64_t>(v);
                 nd++;
             } else if (ctx->dyn.dynexe && ctx->symbols.globals[g].dso1 &&
                        ctx->symbols.globals[g].state ==
-                           ld::LD_SYMBOL_STATE_UNDEFINED) {
+                           ld::LdSymbolStateUndefined) {
                 dyn[nd].r_offset = ld::input_section_address(ctx, si, 8 * k);
                 dyn[nd].r_info =
                     static_cast<uint64_t>(ctx->symbols.globals[g].dynamic_index)
@@ -118,9 +118,9 @@ VPRIV void input_section_write(void *arg, size_t j)
         for (uint32_t k = 0; k < ctx->output.got_locals.n; k++) {
             const ld::Object *o =
                 ctx->inputs.objects.v[ctx->output.got_locals.v[k].object_index];
-            const ld::elf_symbol *y =
+            const ld::ElfSymbol *y =
                 &o->symbols[ctx->output.got_locals.v[k].symbol_index];
-            bool abs = y->st_shndx == ld::SHN_ABS;
+            bool abs = y->st_shndx == ld::ShnAbs;
             uint64_t v;
             if (abs) {
                 v = y->st_value;
@@ -137,7 +137,7 @@ VPRIV void input_section_write(void *arg, size_t j)
                 if (ctx->inputs.x86) {
                     dyn[nd].r_info = 8;
                 } else {
-                    dyn[nd].r_info = ld::R_AARCH64_RELATIVE;
+                    dyn[nd].r_info = ld::RAarch64Relative;
                 }
                 dyn[nd].r_addend = static_cast<int64_t>(v);
                 nd++;
@@ -145,7 +145,7 @@ VPRIV void input_section_write(void *arg, size_t j)
         }
         break;
     }
-    case ld::LD_SECTION_KIND_BUILD_ID:
+    case ld::LdSectionKindBuildId:
         ld::u32_store(dst, 4);
         ld::u32_store(dst + 4, static_cast<uint32_t>(is->size) - 16);
         ld::u32_store(dst + 8, 3);

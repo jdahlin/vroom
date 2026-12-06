@@ -21,27 +21,27 @@
 namespace cplusplus
 {
 
-literal_value &lexer::add_value(token &out)
+LiteralValue &Lexer::add_value(Token &out)
 {
-    literal_value &v = values.append(literal_value());
+    LiteralValue &v = values.append(LiteralValue());
     out.value_index = static_cast<uint32_t>(values.size());
     return v;
 }
 
-literal_value &lexer::own_value(token &out)
+LiteralValue &Lexer::own_value(Token &out)
 {
     if (out.value_index)
         return values[out.value_index - 1];
     return add_value(out);
 }
 
-token lexer::convert(const preprocessing_token &pp)
+Token Lexer::convert(const PreprocessingToken &pp)
 {
-    token out;
+    Token out;
     out.take(pp);
-    owned_buffer spelling_buffer;
+    OwnedBuffer spelling_buffer;
     switch (pp.kind) {
-    case preprocessing_token_kind::identifier: {
+    case PreprocessingTokenKind::Identifier: {
         /* [lex.key]/1: an identifier of Table 5 is a keyword; [lex.key]/2:
            one of Table 6 is the operator it represents ([lex.digraph]/2).
            (Once per identifier: its number keys the answer.) */
@@ -63,49 +63,49 @@ token lexer::convert(const preprocessing_token &pp)
         }
         preprocessing_op_or_punc op;
         if (k >= 0 && keyword_is_alternative_representation(k, &op)) {
-            out.kind = token_kind::operator_or_punctuator;
+            out.kind = TokenKind::OperatorOrPunctuator;
             out.op_or_punc = op;
         } else if (k >= 0) {
-            out.kind = token_kind::keyword;
+            out.kind = TokenKind::keyword;
             out.keyword = static_cast<int16_t>(k);
             /* [lex.bool]/1: "The Boolean literals are the keywords false and
                true."  [lex.nullptr]/1: "The pointer literal is the keyword
                nullptr." */
             if (k == true_keyword)
-                out.literal = literal_kind::boolean_literal,
-                out.type = fundamental_type::bool_, add_value(out).value = 1,
+                out.literal = LiteralKind::BooleanLiteral,
+                out.type = FundamentalType::bool_, add_value(out).value = 1,
                 out.value_known = true;
             else if (k == false_keyword)
                 /* its value is 0, as value_of() gives without an entry */
-                out.literal = literal_kind::boolean_literal,
-                out.type = fundamental_type::bool_, out.value_known = true;
+                out.literal = LiteralKind::BooleanLiteral,
+                out.type = FundamentalType::bool_, out.value_known = true;
             else if (k == nullptr_keyword)
-                out.literal = literal_kind::pointer_literal,
-                out.type = fundamental_type::std_nullptr_t;
+                out.literal = LiteralKind::PointerLiteral,
+                out.type = FundamentalType::std_nullptr_t;
             else if (k == null_keyword)
                 /* [ext.gnu] GCC's and clang's __null: a null pointer
                    constant of the integer type as wide as a pointer, long;
                    it has the literal's value 0 */
-                out.literal = literal_kind::integer_literal,
-                out.type = fundamental_type::long_int, add_value(out).value = 0,
+                out.literal = LiteralKind::IntegerLiteral,
+                out.type = FundamentalType::long_int, add_value(out).value = 0,
                 out.value_known = true;
         } else {
-            out.kind = token_kind::identifier;
+            out.kind = TokenKind::Identifier;
             out.identifier = pp.identifier;
         }
         break;
     }
-    case preprocessing_token_kind::pp_number:
+    case PreprocessingTokenKind::PpNumber:
         spelling(pp, spelling_buffer.get());
-        out.kind = token_kind::literal;
+        out.kind = TokenKind::Literal;
         /* [lex.ppnumber]/2: the pp-number becomes an integer-literal or a
            floating-point-literal, or a user-defined-integer-literal or
            user-defined-floating-point-literal ([lex.ext]) */
-        if (pp_number_analysis a; !analyze_pp_number(
+        if (PpNumberAnalysis a; !analyze_pp_number(
                 spelling_buffer.data(), spelling_buffer.size(), pp.location, a))
-            out.kind = token_kind::invalid;
+            out.kind = TokenKind::Invalid;
         else if (a.ud_suffix) {
-            out.literal = literal_kind::user_defined_literal;
+            out.literal = LiteralKind::UserDefinedLiteral;
             own_value(out).ud_suffix_offset =
                 static_cast<uint32_t>(a.suffix_begin);
         } else if (a.floating)
@@ -113,68 +113,68 @@ token lexer::convert(const preprocessing_token &pp)
         else
             convert_integer_literal(a, out);
         break;
-    case preprocessing_token_kind::character_literal:
+    case PreprocessingTokenKind::CharacterLiteral:
         spelling(pp, spelling_buffer.get());
-        out.kind = token_kind::literal;
+        out.kind = TokenKind::Literal;
         convert_character_literal(spelling_buffer.data(),
                                   spelling_buffer.size(), out);
         break;
-    case preprocessing_token_kind::string_literal:
-    case preprocessing_token_kind::user_defined_string_literal:
+    case PreprocessingTokenKind::string_literal:
+    case PreprocessingTokenKind::UserDefinedStringLiteral:
         /* a string literal on its own: a concatenation of one */
         /* (assigned, not returned: one return keeps out in place) */
         out = convert_string_literals(&pp, 1);
         break;
-    case preprocessing_token_kind::user_defined_character_literal:
+    case PreprocessingTokenKind::UserDefinedCharacterLiteral:
         /* [lex.ext]/6: the character-literal before the ud-suffix has its
            value as any other, which the literal operator receives */
         spelling(pp, spelling_buffer.get());
-        out.kind = token_kind::literal;
+        out.kind = TokenKind::Literal;
         {
             size_t close = spelling_buffer.size();
             while (close > 0 && spelling_buffer.data()[close - 1] != '\'')
                 close--;
             convert_character_literal(spelling_buffer.data(), close, out);
         }
-        out.literal = literal_kind::user_defined_literal;
+        out.literal = LiteralKind::UserDefinedLiteral;
         own_value(out).ud_suffix_offset = pp.ud_suffix_offset;
         break;
-    case preprocessing_token_kind::preprocessing_op_or_punc:
+    case PreprocessingTokenKind::PreprocessingOpOrPunc:
         /* [lex.operators]/1: "Each operator-or-punctuator is converted to a
            single token in translation phase 7"; a preprocessing-operator
            (# ##) outside a directive has no token form */
-        out.kind = token_kind::operator_or_punctuator;
+        out.kind = TokenKind::OperatorOrPunctuator;
         out.op_or_punc = preprocessing_op_or_punc_primary(pp.op_or_punc);
         break;
-    case preprocessing_token_kind::end_of_file:
-        out.kind = token_kind::end_of_file;
+    case PreprocessingTokenKind::EndOfFile:
+        out.kind = TokenKind::EndOfFile;
         break;
     default:
         /* a header-name, a placeholder of phase 4, or a single character:
            none has a token form */
-        out.kind = token_kind::invalid;
+        out.kind = TokenKind::Invalid;
         break;
     }
     return out;
 }
 
-const char *clang_token_name(const lexer &l, const token &t)
+const char *clang_token_name(const Lexer &l, const Token &t)
 {
     switch (t.kind) {
-    case token_kind::identifier:
+    case TokenKind::Identifier:
         return "identifier";
-    case token_kind::keyword:
+    case TokenKind::keyword:
         /* tok::getTokenName names a keyword token by its spelling: kw_int is "int" */
         return keyword_clang_name(t.keyword) + 3;
-    case token_kind::operator_or_punctuator:
+    case TokenKind::OperatorOrPunctuator:
         /* clang names an alternative token by its primary's name, which is
            what out.op_or_punc already is */
         return preprocessing_op_or_punc_clang_name(t.op_or_punc);
-    case token_kind::end_of_file:
+    case TokenKind::EndOfFile:
         return "eof";
     default: {
         /* (what the preprocessing token's name depends on) */
-        preprocessing_token pp;
+        PreprocessingToken pp;
         pp.kind = t.preprocessing_kind;
         pp.prefix = t.prefix;
         pp.op_or_punc = t.op_or_punc;

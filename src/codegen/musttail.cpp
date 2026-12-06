@@ -6,7 +6,7 @@
  */
 #include "codegen-internal.h"
 
-VPRIV __attribute__((noreturn)) void codegen_musttail_refuse(codegen_context *e,
+VPRIV __attribute__((noreturn)) void codegen_musttail_refuse(CodegenContext *e,
                                                              const char *why)
 {
     codegen_fatal_report(
@@ -23,15 +23,15 @@ VPRIV __attribute__((noreturn)) void codegen_musttail_refuse(codegen_context *e,
  * overwritten by the restore (clang 23 does that) or would leave the caller's
  * caller with a changed register.
  */
-static void codegen_musttail_preserved_check(codegen_context *e, uint32_t call,
+static void codegen_musttail_preserved_check(CodegenContext *e, uint32_t call,
                                              uint32_t function, uint32_t callee)
 {
     cc::Context *c = e->compile_context;
-    const cc::node *x = N(call), *body = N(c->syms[function].body);
-    const attrs *own = codegen_symbol_attributes(c, function);
-    const attrs *theirs = nullptr;
+    const cc::Node *x = N(call), *body = N(c->syms[function].body);
+    const Attrs *own = codegen_symbol_attributes(c, function);
+    const Attrs *theirs = nullptr;
 
-    if (N(callee)->op == cc::AST_NODE_VARIABLE)
+    if (N(callee)->op == cc::AstNodeVariable)
         theirs = codegen_symbol_attributes(c, N(callee)->a);
     if (!theirs || theirs->preserve != own->preserve)
         codegen_musttail_refuse(
@@ -44,10 +44,10 @@ static void codegen_musttail_preserved_check(codegen_context *e, uint32_t call,
         /* through the lvalue conversion, and the &*this C++'s lowering
            passes for the object argument */
         for (;;) {
-            if (N(argument)->op == cc::AST_NODE_CAST)
+            if (N(argument)->op == cc::AstNodeCast)
                 argument = N(argument)->a;
-            else if (N(argument)->op == cc::AST_NODE_ADDRESS &&
-                     N(N(argument)->a)->op == cc::AST_NODE_DEREFERENCE)
+            else if (N(argument)->op == cc::AstNodeAddress &&
+                     N(N(argument)->a)->op == cc::AstNodeDereference)
                 argument = N(N(argument)->a)->a;
             else
                 break;
@@ -55,13 +55,13 @@ static void codegen_musttail_preserved_check(codegen_context *e, uint32_t call,
         uint32_t p = 0;
         if (i < body->aux)
             p = c->lists[body->a + i];
-        if (!p || N(argument)->op != cc::AST_NODE_VARIABLE ||
+        if (!p || N(argument)->op != cc::AstNodeVariable ||
             N(argument)->a != p ||
-            (c->syms[p].flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
+            (c->syms[p].flags & cc::AstSymbolFlagAddressTaken) ||
             (e->unit->symbol_flags[p] &
-             (CODEGEN_SYMBOL_WRITTEN | CODEGEN_SYMBOL_CONSTANT_WRITTEN)) ||
+             (CodegenSymbolWritten | CodegenSymbolConstantWritten)) ||
             (AST_QUALIFIED_TYPE_QUALIFIERS(c->syms[p].ty) &
-             cc::AST_QUALIFIER_VOLATILE))
+             cc::AstQualifierVolatile))
             codegen_musttail_refuse(
                 e, "preserve_most: an argument that is not the caller's own "
                    "parameter passed on unchanged");
@@ -69,7 +69,7 @@ static void codegen_musttail_preserved_check(codegen_context *e, uint32_t call,
 }
 
 /* the call node call in function (the caller's symbol) */
-VPRIV void codegen_musttail_check(codegen_context *e, uint32_t call,
+VPRIV void codegen_musttail_check(CodegenContext *e, uint32_t call,
                                   uint32_t function)
 {
     cc::Context *c = e->compile_context;
@@ -82,10 +82,10 @@ VPRIV void codegen_musttail_check(codegen_context *e, uint32_t call,
         !(codegen_symbol_attributes(c, function) &&
           codegen_symbol_attributes(c, function)->noinstr))
         codegen_musttail_refuse(e, "-finstrument-functions");
-    while (N(callee)->op == cc::AST_NODE_CAST)
+    while (N(callee)->op == cc::AstNodeCast)
         callee = N(callee)->a;
-    if (N(callee)->op == cc::AST_NODE_VARIABLE &&
-        c->syms[N(callee)->a].kind == cc::AST_SYMBOL_BUILTIN)
+    if (N(callee)->op == cc::AstNodeVariable &&
+        c->syms[N(callee)->a].kind == cc::AstSymbolBuiltin)
         codegen_musttail_refuse(e, "a builtin function");
     if (codegen_symbol_attributes(c, function)->preserve)
         codegen_musttail_preserved_check(e, call, function, callee);

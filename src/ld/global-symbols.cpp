@@ -11,11 +11,11 @@ namespace ld
 VPRIV uint32_t visibility_rank(uint8_t v)
 {
     switch (v & 3) {
-    case ld::STV_INTERNAL:
+    case ld::StvInternal:
         return 0;
-    case ld::STV_HIDDEN:
+    case ld::StvHidden:
         return 1;
-    case ld::STV_PROTECTED:
+    case ld::StvProtected:
         return 2;
     default:
         return 3;
@@ -23,8 +23,8 @@ VPRIV uint32_t visibility_rank(uint8_t v)
 }
 VPRIV uint8_t visibility_from_rank(uint32_t r)
 {
-    static std::array<const uint8_t, 4> m = {
-        ld::STV_INTERNAL, ld::STV_HIDDEN, ld::STV_PROTECTED, ld::STV_DEFAULT};
+    static std::array<const uint8_t, 4> m = {ld::StvInternal, ld::StvHidden,
+                                             ld::StvProtected, ld::StvDefault};
     return m[r];
 }
 

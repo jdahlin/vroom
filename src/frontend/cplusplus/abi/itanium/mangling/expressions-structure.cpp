@@ -26,40 +26,39 @@ namespace cplusplus
  */
 bool itanium_mangler::expression_of_structure(uint32_t s)
 {
-    using sa = semantic_analysis;
+    using Sa = semantic_analysis;
     uint32_t tag = 0, a = 0, b = 0;
     uint64_t word = 0;
     analysis.expression_structure_parts(s, tag, word, a, b);
-    if (tag == sa::tag_parameter) {
+    if (tag == Sa::TagParameter) {
         template_param(word);
         return true;
     }
-    if (tag == sa::tag_sizeof_parameter) {
-        enc.write(terminal::st_sizeof_type);
+    if (tag == Sa::TagSizeofParameter) {
+        enc.write(Terminal::st_sizeof_type);
         template_param(word);
         return true;
     }
-    if (tag == sa::tag_alignof_parameter) {
-        enc.write(terminal::at_alignof_type);
+    if (tag == Sa::TagAlignofParameter) {
+        enc.write(Terminal::at_alignof_type);
         template_param(word);
         return true;
     }
-    if (tag == sa::tag_literal +
-                   static_cast<uint32_t>(literal_kind::integer_literal) ||
-        tag == sa::tag_literal +
-                   static_cast<uint32_t>(literal_kind::character_literal) ||
-        tag == sa::tag_literal +
-                   static_cast<uint32_t>(literal_kind::boolean_literal)) {
-        return expr_primary_value(static_cast<fundamental_type>(a), false,
-                                  word);
+    if (tag == Sa::TagLiteral +
+                   static_cast<uint32_t>(LiteralKind::IntegerLiteral) ||
+        tag == Sa::TagLiteral +
+                   static_cast<uint32_t>(LiteralKind::CharacterLiteral) ||
+        tag == Sa::TagLiteral +
+                   static_cast<uint32_t>(LiteralKind::BooleanLiteral)) {
+        return expr_primary_value(static_cast<FundamentalType>(a), false, word);
     }
-    if (tag == sa::tag_literal +
-                   static_cast<uint32_t>(literal_kind::pointer_literal)) {
+    if (tag ==
+        Sa::TagLiteral + static_cast<uint32_t>(LiteralKind::PointerLiteral)) {
         /* [abi:mangling.literal]: nullptr is its type alone */
         expr_primary_nullptr();
         return true;
     }
-    if (tag != sa::tag_node)
+    if (tag != Sa::TagNode)
         return false;
     /* the children, and each one that is a token its op_or_punc */
     std::array<uint32_t, 5> children = {};
@@ -76,8 +75,8 @@ bool itanium_mangler::expression_of_structure(uint32_t s)
         uint32_t t = 0, ta = 0, tb = 0;
         uint64_t tw = 0;
         analysis.expression_structure_parts(ca, t, tw, ta, tb);
-        if (t == sa::tag_token && static_cast<token_kind>(tw >> 48) ==
-                                      token_kind::operator_or_punctuator)
+        if (t == Sa::TagToken &&
+            static_cast<TokenKind>(tw >> 48) == TokenKind::OperatorOrPunctuator)
             ops[count] = preprocessing_op_or_punc_primary(
                 static_cast<preprocessing_op_or_punc>(tw & 0xffffff));
         c = cb;
@@ -90,14 +89,14 @@ bool itanium_mangler::expression_of_structure(uint32_t s)
     if (kind == syntax_kind::conditional_expression && count == 5 &&
         ops[1] == preprocessing_op_or_punc::QUESTION &&
         ops[3] == preprocessing_op_or_punc::COLON) {
-        enc.write(itanium_operator::qu_conditional);
+        enc.write(ItaniumOperator::qu_conditional);
         return expression_of_structure(children[0]) &&
                expression_of_structure(children[2]) &&
                expression_of_structure(children[4]);
     }
     if (kind == syntax_kind::unary_expression && count == 2) {
-        itanium_operator o = prefix_operator(operator_written(ops[0], 1));
-        if (o != itanium_operator::none) {
+        ItaniumOperator o = prefix_operator(operator_written(ops[0], 1));
+        if (o != ItaniumOperator::none) {
             enc.write(o);
             return expression_of_structure(children[1]);
         }
@@ -113,8 +112,8 @@ bool itanium_mangler::expression_of_structure(uint32_t s)
                        kind == syntax_kind::logical_and_expression ||
                        kind == syntax_kind::logical_or_expression;
     if (binary_kind && count == 3) {
-        itanium_operator o = operator_written(ops[1], 2);
-        if (o != itanium_operator::none) {
+        ItaniumOperator o = operator_written(ops[1], 2);
+        if (o != ItaniumOperator::none) {
             enc.write(o);
             return expression_of_structure(children[0]) &&
                    expression_of_structure(children[2]);

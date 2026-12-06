@@ -14,9 +14,9 @@ constexpr uint32_t base_virtual = 1, base_public = 2;
 /* __pointer_type_info's flags */
 constexpr uint32_t pointer_const = 1, pointer_volatile = 2;
 
-struct seen_bases {
-    owned_array<entity_index> direct, virtual_;
-    static bool has(const owned_array<entity_index> &a, entity_index e)
+struct SeenBases {
+    OwnedArray<entity_index> direct, virtual_;
+    static bool has(const OwnedArray<entity_index> &a, entity_index e)
     {
         for (entity_index s : a)
             if (s == e)
@@ -26,25 +26,25 @@ struct seen_bases {
 };
 
 uint32_t vmi_flags(const semantic_analysis &analysis, entity_index base,
-                   seen_bases &seen)
+                   SeenBases &seen)
 {
     const entity &b = analysis.entity_table[base];
     entity_index of = analysis.type_table[b.type.unqualified()].entity;
     uint32_t flags = 0;
     if (b.virtual_base) {
-        if (seen_bases::has(seen.virtual_, of))
+        if (SeenBases::has(seen.virtual_, of))
             flags |= vmi_diamond_shaped;
         else {
             seen.virtual_.append(of);
-            if (seen_bases::has(seen.direct, of))
+            if (SeenBases::has(seen.direct, of))
                 flags |= vmi_non_diamond_repeat;
         }
     } else {
-        if (seen_bases::has(seen.direct, of))
+        if (SeenBases::has(seen.direct, of))
             flags |= vmi_non_diamond_repeat;
         else {
             seen.direct.append(of);
-            if (seen_bases::has(seen.virtual_, of))
+            if (SeenBases::has(seen.virtual_, of))
                 flags |= vmi_non_diamond_repeat;
         }
     }
@@ -60,10 +60,10 @@ uint32_t vmi_flags(const semantic_analysis &analysis, entity_index base,
    not a local class that other translation units name too
    (visible_local_class: of an inline or templated function), whose virtual
    table and type information link as one */
-bool c_lowering::class_internal(entity_index k) const
+bool CLowering::class_internal(entity_index k) const
 {
     const entity &x = analysis.entity_table[k];
-    return x.linkage_of_name == entity::Linkage::internal ||
+    return x.linkage_of_name == entity::Linkage::Internal ||
            analysis.unit_local(k) ||
            (x.linkage_of_name == entity::Linkage::none &&
             !visible_local_class(analysis.entity_table, k)) ||
@@ -71,21 +71,21 @@ bool c_lowering::class_internal(entity_index k) const
             analysis.type_without_external_linkage(x.type, true, true));
 }
 
-bool c_lowering::typeinfo_internal(type_index t) const
+bool CLowering::typeinfo_internal(type_index t) const
 {
     const struct type &r = analysis.type_table[t];
     switch (r.kind) {
-    case type::Kind::class_type:
+    case type::Kind::ClassType:
         return class_internal(r.entity);
-    case type::Kind::enumeration: {
+    case type::Kind::Enumeration: {
         const entity &x = analysis.entity_table[r.entity];
-        return x.linkage_of_name == entity::Linkage::internal ||
+        return x.linkage_of_name == entity::Linkage::Internal ||
                x.linkage_of_name == entity::Linkage::none;
     }
-    case type::Kind::pointer:
+    case type::Kind::Pointer:
     case type::Kind::array:
         return typeinfo_internal(r.operand.unqualified());
-    case type::Kind::pointer_to_member:
+    case type::Kind::PointerToMember:
         return typeinfo_internal(r.operand.unqualified()) ||
                (r.entity && class_internal(r.entity));
     default:
@@ -96,18 +96,18 @@ bool c_lowering::typeinfo_internal(type_index t) const
 /* the run-time library's virtual table of the type_info class
    __cxxabiv1::NAME that describes a kind of type: its address point, the
    symbol + 16 */
-uint32_t c_lowering::typeinfo_class_vtable(const char *name)
+uint32_t CLowering::typeinfo_class_vtable(const char *name)
 {
     for (size_t i = 0; i < runtime_vtable_names.size(); i++)
         if (!strcmp(runtime_vtable_names[i], name))
             return runtime_vtables[i];
-    cc::ast_qualified_type vp = pointer_to(void_type);
-    owned_buffer symbol;
+    cc::AstQualifiedType vp = pointer_to(void_type);
+    OwnedBuffer symbol;
     itanium_runtime_vtable_name(analysis, tokens.pp, name, symbol.get());
     uint32_t s = cc::ast_builder_symbol(
-        c, cc::AST_SYMBOL_VARIABLE, symbol.data(), symbol.size(),
-        cc::ast_builder_type_array(c, vp, 3, true), cc::AST_STORAGE_EXTERN,
-        cc::AST_SYMBOL_FLAG_GLOBAL, 0);
+        c, cc::AstSymbolVariable, symbol.data(), symbol.size(),
+        cc::ast_builder_type_array(c, vp, 3, true), cc::AstStorageExtern,
+        cc::AstSymbolFlagGlobal, 0);
     cc::ast_builder_toplevel(c, s);
     runtime_vtable_names.append(name);
     runtime_vtables.append(s);
@@ -115,15 +115,15 @@ uint32_t c_lowering::typeinfo_class_vtable(const char *name)
 }
 
 /* a pointer to the first character of the string symbol s, as void * */
-uint32_t c_lowering::string_symbol_pointer(uint32_t s,
-                                           cc::ast_qualified_type array,
-                                           cc::ast_qualified_type element)
+uint32_t CLowering::string_symbol_pointer(uint32_t s,
+                                          cc::AstQualifiedType array,
+                                          cc::AstQualifiedType element)
 {
-    cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_USED);
+    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
     uint32_t object = c_variable(c, s, array);
     address_taken(object);
-    return cast(cast(object, pointer_to(element), cc::AST_CAST_ARRAY_DECAY),
-                pointer_to(void_type), cc::AST_CAST_POINTER_TO_POINTER);
+    return cast(cast(object, pointer_to(element), cc::AstCastArrayDecay),
+                pointer_to(void_type), cc::AstCastPointerToPointer);
 }
 
 /*
@@ -137,29 +137,29 @@ uint32_t c_lowering::string_symbol_pointer(uint32_t s,
  * __vmi_class_type_info and a __pointer_type_info's flags go in one
  * (little-endian targets).
  */
-uint32_t c_lowering::typeinfo(type_index t, token_index at)
+uint32_t CLowering::typeinfo(type_index t, token_index at)
 {
     for (size_t i = 0; i < typeinfo_types.size(); i++)
         if (typeinfo_types[i] == t)
             return typeinfo_symbols[i];
     const struct type r = analysis.type_table[t];
-    cc::ast_qualified_type vp = pointer_to(void_type);
-    owned_buffer name;
+    cc::AstQualifiedType vp = pointer_to(void_type);
+    OwnedBuffer name;
     if (!itanium_typeinfo_name(analysis, tokens.pp, t, 0, name.get()))
         return fail("a std::type_info object whose symbol is not mangled", at);
     bool runtime = typeinfo_in_runtime(t);
-    int storage = cc::AST_STORAGE_NONE;
-    uint32_t flags = cc::AST_SYMBOL_FLAG_GLOBAL;
+    int storage = cc::AstStorageNone;
+    uint32_t flags = cc::AstSymbolFlagGlobal;
     bool define = true;
     const char *library = "__class_type_info";
     uint32_t length = 2;
     entity_index k = 0;
-    const dynamic_class *d = nullptr;
+    const DynamicClass *d = nullptr;
     switch (r.kind) {
-    case type::Kind::fundamental:
+    case type::Kind::Fundamental:
         library = "__fundamental_type_info";
         break;
-    case type::Kind::class_type: {
+    case type::Kind::ClassType: {
         k = r.entity;
         if (!analysis.entity_table[k].details().size)
             return fail("the std::type_info object of an incomplete class", at);
@@ -189,20 +189,20 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         }
         break;
     }
-    case type::Kind::enumeration:
+    case type::Kind::Enumeration:
         library = "__enum_type_info";
         break;
-    case type::Kind::function:
+    case type::Kind::Function:
         library = "__function_type_info";
         break;
     case type::Kind::array:
         library = "__array_type_info";
         break;
-    case type::Kind::pointer:
+    case type::Kind::Pointer:
         library = "__pointer_type_info";
         length = 4;
         break;
-    case type::Kind::pointer_to_member:
+    case type::Kind::PointerToMember:
         library = "__pointer_to_member_type_info";
         length = 5;
         break;
@@ -210,14 +210,14 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         return fail("the std::type_info object of this kind of type", at);
     }
     if (runtime) {
-        storage = cc::AST_STORAGE_EXTERN;
+        storage = cc::AstStorageExtern;
         define = false;
     } else if (!rtti) {
         return fail("a std::type_info object with -fno-rtti", at);
     } else if (typeinfo_internal(t)) {
-        storage = cc::AST_STORAGE_STATIC;
+        storage = cc::AstStorageStatic;
     } else if (d && tables_elsewhere(k)) {
-        storage = cc::AST_STORAGE_EXTERN;
+        storage = cc::AstStorageExtern;
         define = false;
     } else if (d && d->key_function &&
                !analysis.entity_table[d->key_function].inline_ &&
@@ -226,18 +226,18 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
                 analysis.is_explicit_specialization(
                     analysis.type_table[t].entity))) {
         if (!analysis.entity_table[d->key_function].defined) {
-            storage = cc::AST_STORAGE_EXTERN;
+            storage = cc::AstStorageExtern;
             define = false;
         }
     } else {
-        flags |= cc::AST_SYMBOL_FLAG_LINKONCE | cc::AST_SYMBOL_FLAG_WEAK |
-                 cc::AST_SYMBOL_FLAG_COMDAT;
+        flags |= cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
+                 cc::AstSymbolFlagComdat;
     }
-    cc::ast_qualified_type array =
+    cc::AstQualifiedType array =
         cc::ast_builder_type_array(c, vp, length, true);
-    uint32_t s = cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, name.data(),
+    uint32_t s = cc::ast_builder_symbol(c, cc::AstSymbolVariable, name.data(),
                                         name.size(), array, storage, flags, 0);
-    if (storage != cc::AST_STORAGE_STATIC)
+    if (storage != cc::AstStorageStatic)
         class_symbol_visibility(t, s);
     typeinfo_types.append(t);
     typeinfo_symbols.append(s);
@@ -247,24 +247,23 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         return s;
 
     /* the name string, _ZTS <type> */
-    cc::ast_qualified_type element = cc::ast_builder_type_qualified(
-        c, cc::ast_builder_type_basic(cc::AST_TYPE_CHAR),
-        cc::AST_QUALIFIER_CONST);
-    owned_buffer text;
+    cc::AstQualifiedType element = cc::ast_builder_type_qualified(
+        c, cc::ast_builder_type_basic(cc::AstTypeChar), cc::AstQualifierConst);
+    OwnedBuffer text;
     if (!itanium_typeinfo_name(analysis, tokens.pp, t, 2, text.get()))
         return fail("a std::type_info object whose symbol is not mangled", at);
     name.clear();
     if (!itanium_typeinfo_name(analysis, tokens.pp, t, 1, name.get()))
         return fail("a std::type_info object whose symbol is not mangled", at);
-    cc::ast_qualified_type string_type =
+    cc::AstQualifiedType string_type =
         cc::ast_builder_type_array(c, element, text.size() + 1, true);
     uint32_t ns =
-        cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, name.data(),
+        cc::ast_builder_symbol(c, cc::AstSymbolVariable, name.data(),
                                name.size(), string_type, storage, flags, 0);
-    if (storage != cc::AST_STORAGE_STATIC)
+    if (storage != cc::AstStorageStatic)
         class_symbol_visibility(t, ns);
     cc::ast_builder_toplevel(c, ns);
-    owned_array<uint8_t> bytes;
+    OwnedArray<uint8_t> bytes;
     bytes.resize(text.size() + 1);
     for (size_t i = 0; i < text.size(); i++)
         bytes[i] = static_cast<uint8_t>(text.data()[i]);
@@ -273,10 +272,10 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         c, ns,
         cc::ast_builder_string(c, element, bytes.data(),
                                static_cast<uint32_t>(bytes.size()), 1,
-                               lex::LEX_TOKEN_STRING));
-    cc::ast_builder_symbol_flags_add(c, ns, cc::AST_SYMBOL_FLAG_DEFINED);
+                               lex::LexTokenString));
+    cc::ast_builder_symbol_flags_add(c, ns, cc::AstSymbolFlagDefined);
 
-    owned_array<uint32_t> runs;
+    OwnedArray<uint32_t> runs;
     auto entry = [&](uint32_t index, uint32_t value) {
         runs.append(index);
         runs.append(index);
@@ -286,7 +285,7 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         entry(index,
               cast(cc::ast_builder_integer(c, cc::ast_builder_type_ptrdiff(c),
                                            static_cast<int64_t>(value)),
-                   vp, cc::AST_CAST_INTEGER_TO_POINTER));
+                   vp, cc::AstCastIntegerToPointer));
     };
     /* the address point of the library's virtual table: after the offset
        to top and the type_info pointer ... [abi:rtti]'s "+ 16" */
@@ -294,7 +293,7 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
     entry(0,
           cast(element_address(library_vtable,
                                cc::ast_builder_type_array(c, vp, 3, true), 2),
-               vp, cc::AST_CAST_POINTER_TO_POINTER));
+               vp, cc::AstCastPointerToPointer));
     entry(1, string_symbol_pointer(ns, string_type, element));
     auto pointee = [&](uint32_t index, type_index p) {
         uint32_t address = typeinfo_address(p, at);
@@ -304,11 +303,11 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         return true;
     };
     switch (r.kind) {
-    case type::Kind::pointer:
-    case type::Kind::pointer_to_member: {
+    case type::Kind::Pointer:
+    case type::Kind::PointerToMember: {
         qualified_type to = r.operand;
         const struct type &pr = analysis.type_table[to.unqualified()];
-        if (pr.kind == type::Kind::function && pr.non_throwing)
+        if (pr.kind == type::Kind::Function && pr.non_throwing)
             return fail("the std::type_info object of a pointer to a "
                         "noexcept function",
                         at);
@@ -320,12 +319,12 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
         integer(2, qualifiers);
         if (!pointee(3, to.unqualified()))
             return 0;
-        if (r.kind == type::Kind::pointer_to_member &&
+        if (r.kind == type::Kind::PointerToMember &&
             !pointee(4, analysis.entity_table[r.entity].type.unqualified()))
             return 0;
         break;
     }
-    case type::Kind::class_type: {
+    case type::Kind::ClassType: {
         const entity &x = analysis.entity_table[k];
         if (length == 3 && x.details().base_count) {
             const entity &b =
@@ -334,7 +333,7 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
             if (!pointee(2, b.type.unqualified()))
                 return 0;
         } else if (x.details().base_count) {
-            seen_bases seen;
+            SeenBases seen;
             uint32_t vmi = 0;
             for (entity_index base : analysis.bases_of(x))
                 vmi |= vmi_flags(analysis, base, seen);
@@ -377,7 +376,7 @@ uint32_t c_lowering::typeinfo(type_index t, token_index at)
 }
 
 /* the address of type t's type_info object, a void * */
-uint32_t c_lowering::typeinfo_address(type_index t, token_index at)
+uint32_t CLowering::typeinfo_address(type_index t, token_index at)
 {
     uint32_t s = typeinfo(t, at);
     if (!s)
@@ -386,7 +385,7 @@ uint32_t c_lowering::typeinfo_address(type_index t, token_index at)
     while (typeinfo_symbols[i] != s)
         i++;
     return cast(element_address(s, typeinfo_arrays[i], 0),
-                pointer_to(void_type), cc::AST_CAST_POINTER_TO_POINTER);
+                pointer_to(void_type), cc::AstCastPointerToPointer);
 }
 
 /*
@@ -397,7 +396,7 @@ uint32_t c_lowering::typeinfo_address(type_index t, token_index at)
  * and with the default visibility: _ZTI T, _ZTS T for T, PT and PKT, by
  * the types' Itanium codes (clang's EmitFundamentalRTTIDescriptors).
  */
-bool c_lowering::fundamental_typeinfos()
+bool CLowering::fundamental_typeinfos()
 {
     if (!rtti)
         return true;
@@ -411,14 +410,13 @@ bool c_lowering::fundamental_typeinfos()
     static const auto lengths = std::to_array<const uint32_t>({2, 4, 4});
     static const auto qualifier_bits =
         std::to_array<const uint32_t>({0, 0, pointer_const});
-    cc::ast_qualified_type vp = pointer_to(void_type);
-    cc::ast_qualified_type element = cc::ast_builder_type_qualified(
-        c, cc::ast_builder_type_basic(cc::AST_TYPE_CHAR),
-        cc::AST_QUALIFIER_CONST);
-    uint32_t flags = cc::AST_SYMBOL_FLAG_GLOBAL;
-    cc::ast_qualified_type vtable_array =
+    cc::AstQualifiedType vp = pointer_to(void_type);
+    cc::AstQualifiedType element = cc::ast_builder_type_qualified(
+        c, cc::ast_builder_type_basic(cc::AstTypeChar), cc::AstQualifierConst);
+    uint32_t flags = cc::AstSymbolFlagGlobal;
+    cc::AstQualifiedType vtable_array =
         cc::ast_builder_type_array(c, vp, 3, true);
-    owned_array<uint32_t> plain_objects;
+    OwnedArray<uint32_t> plain_objects;
     for (int pass = 0; pass < 2; pass++) {
         for (size_t at = 0; at < sizeof codes / sizeof *codes; at++) {
             const char *code = codes[at];
@@ -426,30 +424,30 @@ bool c_lowering::fundamental_typeinfos()
                 if ((pass == 0) != (form == 0))
                     continue;
                 const char *prefix = forms[static_cast<size_t>(form)];
-                owned_buffer text;
+                OwnedBuffer text;
                 common::buffer_string_append(text.get(), prefix);
                 common::buffer_string_append(text.get(), code);
-                owned_buffer id;
+                OwnedBuffer id;
                 common::buffer_string_append(id.get(), "_ZTI");
                 common::buffer_string_append(id.get(), text.data());
-                cc::ast_qualified_type array = cc::ast_builder_type_array(
+                cc::AstQualifiedType array = cc::ast_builder_type_array(
                     c, vp, lengths[static_cast<size_t>(form)], true);
                 uint32_t s = cc::ast_builder_symbol(
-                    c, cc::AST_SYMBOL_VARIABLE, id.data(), id.size(), array,
-                    cc::AST_STORAGE_NONE, flags, 0);
+                    c, cc::AstSymbolVariable, id.data(), id.size(), array,
+                    cc::AstStorageNone, flags, 0);
                 cc::ast_builder_symbol_visibility(c, s, "default", 7);
                 cc::ast_builder_toplevel(c, s);
-                owned_buffer sid;
+                OwnedBuffer sid;
                 common::buffer_string_append(sid.get(), "_ZTS");
                 common::buffer_string_append(sid.get(), text.data());
-                cc::ast_qualified_type string_type = cc::ast_builder_type_array(
+                cc::AstQualifiedType string_type = cc::ast_builder_type_array(
                     c, element, text.size() + 1, true);
                 uint32_t ns = cc::ast_builder_symbol(
-                    c, cc::AST_SYMBOL_VARIABLE, sid.data(), sid.size(),
-                    string_type, cc::AST_STORAGE_NONE, flags, 0);
+                    c, cc::AstSymbolVariable, sid.data(), sid.size(),
+                    string_type, cc::AstStorageNone, flags, 0);
                 cc::ast_builder_symbol_visibility(c, ns, "default", 7);
                 cc::ast_builder_toplevel(c, ns);
-                owned_array<uint8_t> bytes;
+                OwnedArray<uint8_t> bytes;
                 bytes.resize(text.size() + 1);
                 for (size_t i = 0; i < text.size(); i++)
                     bytes[i] = static_cast<uint8_t>(text.data()[i]);
@@ -458,10 +456,10 @@ bool c_lowering::fundamental_typeinfos()
                     c, ns,
                     cc::ast_builder_string(c, element, bytes.data(),
                                            static_cast<uint32_t>(bytes.size()),
-                                           1, lex::LEX_TOKEN_STRING));
+                                           1, lex::LexTokenString));
                 cc::ast_builder_symbol_flags_add(c, ns,
-                                                 cc::AST_SYMBOL_FLAG_DEFINED);
-                owned_array<uint32_t> runs;
+                                                 cc::AstSymbolFlagDefined);
+                OwnedArray<uint32_t> runs;
                 auto entry = [&](uint32_t index, uint32_t value) {
                     runs.append(index);
                     runs.append(index);
@@ -470,14 +468,14 @@ bool c_lowering::fundamental_typeinfos()
                 uint32_t library_vtable = typeinfo_class_vtable(
                     library_names[static_cast<size_t>(form)]);
                 entry(0, cast(element_address(library_vtable, vtable_array, 2),
-                              vp, cc::AST_CAST_POINTER_TO_POINTER));
+                              vp, cc::AstCastPointerToPointer));
                 entry(1, string_symbol_pointer(ns, string_type, element));
                 if (form != 0) {
                     entry(2,
                           cast(cc::ast_builder_integer(
                                    c, cc::ast_builder_type_ptrdiff(c),
                                    qualifier_bits[static_cast<size_t>(form)]),
-                               vp, cc::AST_CAST_INTEGER_TO_POINTER));
+                               vp, cc::AstCastIntegerToPointer));
                     /* the pointee's object, the plain type's, made in the
                        first pass */
                     uint32_t base = plain_objects[at];
@@ -485,7 +483,7 @@ bool c_lowering::fundamental_typeinfos()
                                                   cc::ast_builder_type_array(
                                                       c, vp, 2, true),
                                                   0),
-                                  vp, cc::AST_CAST_POINTER_TO_POINTER));
+                                  vp, cc::AstCastPointerToPointer));
                 }
                 define_array(s, array, runs);
                 if (pass == 0)

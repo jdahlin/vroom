@@ -12,7 +12,7 @@ namespace cplusplus
 
 /* why a translation unit was not lowered: the first construct lowering has
    no rule for, at a token */
-struct lowering_failure {
+struct LoweringFailure {
     const char *what = nullptr;
     token_index at = 0;
     /* a declaration the analysis does not support: the subclause whose
@@ -48,8 +48,7 @@ struct lowering_failure {
 
 /* whether every declaration of the translation unit is well-formed; false,
    and why (as lower_translation_unit gives it), at the first that is not */
-bool analysis_complete(const semantic_analysis &analysis,
-                       lowering_failure &why);
+bool analysis_complete(const semantic_analysis &analysis, LoweringFailure &why);
 
 /* every function and variable of a translation unit whose declarations are
    all well-formed, added to c (ast_builder_open) with its definition;
@@ -61,8 +60,8 @@ bool analysis_complete(const semantic_analysis &analysis,
    hidden; default_visibility (-fvisibility=, STV_*) is what no visibility
    attribute decides */
 bool lower_translation_unit(const semantic_analysis &analysis,
-                            token_stream &tokens, cc::Context *c, int target,
-                            lowering_failure &why,
+                            TokenStream &tokens, cc::Context *c, int target,
+                            LoweringFailure &why,
                             const char *main_path = nullptr, bool rtti = false,
                             bool inlines_hidden = false,
                             int default_visibility = 0);

@@ -33,10 +33,10 @@ namespace pp
 {
 
 enum {
-    PP_DIRECTORY_UNKNOWN,
-    PP_DIRECTORY_PROBING,
-    PP_DIRECTORY_EXISTS,
-    PP_DIRECTORY_MISSING
+    PpDirectoryUnknown,
+    PpDirectoryProbing,
+    PpDirectoryExists,
+    PpDirectoryMissing
 };
 
 struct DirectoryNode {
@@ -134,38 +134,38 @@ static int directory_state_probe(pp::DirectoryNode *n)
 
     uint32_t cur = lex::vcache_epoch();
 
-    if (s == pp::PP_DIRECTORY_EXISTS)
+    if (s == pp::PpDirectoryExists)
         return s;
     if (s ==
-        pp::PP_DIRECTORY_MISSING) { /* a directory that was missing may have been made since */
+        pp::PpDirectoryMissing) { /* a directory that was missing may have been made since */
         if (std::atomic_load_explicit(&n->epoch, std::memory_order_relaxed) ==
             cur)
             return s;
         if (!stat(n->path_length ? pp::directory_path(n) : ".", &st) &&
             S_ISDIR(st.st_mode)) {
-            std::atomic_store_explicit(&n->state, pp::PP_DIRECTORY_EXISTS,
+            std::atomic_store_explicit(&n->state, pp::PpDirectoryExists,
                                        std::memory_order_release);
-            return pp::PP_DIRECTORY_EXISTS;
+            return pp::PpDirectoryExists;
         }
         std::atomic_store_explicit(&n->epoch, cur, std::memory_order_relaxed);
         return s;
     }
-    if (s == pp::PP_DIRECTORY_UNKNOWN &&
+    if (s == pp::PpDirectoryUnknown &&
         std::atomic_compare_exchange_strong(&n->state, &s,
-                                            pp::PP_DIRECTORY_PROBING)) {
+                                            pp::PpDirectoryProbing)) {
         std::atomic_fetch_add_explicit(&pp::directory_probe_count, 1,
                                        std::memory_order_relaxed);
         if (!stat(n->path_length ? pp::directory_path(n) : ".", &st) &&
             S_ISDIR(st.st_mode)) {
-            s = pp::PP_DIRECTORY_EXISTS;
+            s = pp::PpDirectoryExists;
         } else {
-            s = pp::PP_DIRECTORY_MISSING;
+            s = pp::PpDirectoryMissing;
         }
         std::atomic_store_explicit(&n->epoch, cur, std::memory_order_relaxed);
         std::atomic_store_explicit(&n->state, s, std::memory_order_release);
         return s;
     }
-    return pp::PP_DIRECTORY_UNKNOWN; /* another thread is probing: don't wait */
+    return pp::PpDirectoryUnknown; /* another thread is probing: don't wait */
 }
 
 int directory_exists(const char *path, size_t len)
@@ -177,7 +177,7 @@ int directory_exists(const char *path, size_t len)
     if (dl <= 1)
         return -1;
     if (pp::directory_state_probe(pp::directory_cache_node_get(path, dl - 1)) ==
-        pp::PP_DIRECTORY_MISSING) {
+        pp::PpDirectoryMissing) {
         return 0;
     } else {
         return -1;

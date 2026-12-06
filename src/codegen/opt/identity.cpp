@@ -11,74 +11,73 @@
 #include "../codegen-internal.h"
 
 /* A recipe only: callers retain effects and normalize the retained value to ty. */
-VPRIV int em_bin_identity(cc::Context *c, cc::ast_qualified_type ty, int op,
-                          i128 rhs)
+VPRIV int em_bin_identity(cc::Context *c, cc::AstQualifiedType ty, int op,
+                          I128 rhs)
 {
     if (!codegen_type_is_integer(c, ty) || codegen_type_is_bitint(c, ty) ||
         !codegen_type_size(c, ty) || codegen_type_size(c, ty) > 8)
-        return EM_ID_NONE;
+        return EmIdNone;
     /* Shift counts have their own promoted type, not the left operand's type. */
-    if (op == lex::LEX_TOKEN_LESS_LESS ||
-        op == lex::LEX_TOKEN_GREATER_GREATER) {
+    if (op == lex::LexTokenLessLess || op == lex::LexTokenGreaterGreater) {
         if (rhs == 0) {
-            return EM_ID_LEFT;
+            return EmIdLeft;
         } else {
-            return EM_ID_NONE;
+            return EmIdNone;
         }
     }
     rhs = codegen_integer_truncate(c, rhs, ty);
     switch (op) {
-    case lex::LEX_TOKEN_PLUS:
-    case lex::LEX_TOKEN_MINUS:
-    case lex::LEX_TOKEN_CARET: {
+    case lex::LexTokenPlus:
+    case lex::LexTokenMinus:
+    case lex::LexTokenCaret: {
         if (rhs == 0) {
-            return EM_ID_LEFT;
+            return EmIdLeft;
         } else {
-            return EM_ID_NONE;
+            return EmIdNone;
         }
     }
-    case lex::LEX_TOKEN_STAR: {
+    case lex::LexTokenStar: {
         if (rhs == 0) {
-            return EM_ID_ZERO;
+            return EmIdZero;
         } else if (rhs == 1) {
-            return EM_ID_LEFT;
+            return EmIdLeft;
         } else {
-            return EM_ID_NONE;
+            return EmIdNone;
         }
     }
-    case lex::LEX_TOKEN_SLASH: {
+    case lex::LexTokenSlash: {
         if (rhs == 1) {
-            return EM_ID_LEFT;
+            return EmIdLeft;
         } else {
-            return EM_ID_NONE;
+            return EmIdNone;
         }
     }
-    case lex::LEX_TOKEN_PERCENT: {
+    case lex::LexTokenPercent: {
         if (rhs == 1) {
-            return EM_ID_ZERO;
+            return EmIdZero;
         } else {
-            return EM_ID_NONE;
+            return EmIdNone;
         }
     }
-    case lex::LEX_TOKEN_AMPERSAND: {
+    case lex::LexTokenAmpersand: {
         if (rhs == 0) {
-            return EM_ID_ZERO;
+            return EmIdZero;
         } else if (rhs == codegen_integer_truncate(c, -1, ty)) {
-            return EM_ID_LEFT;
+            return EmIdLeft;
         } else {
-            return EM_ID_NONE;
+            return EmIdNone;
         }
     }
-    case lex::LEX_TOKEN_PIPE: {
+    case lex::LexTokenPipe: {
         if (rhs == 0) {
-            return EM_ID_LEFT;
+            return EmIdLeft;
         } else if (rhs == codegen_integer_truncate(c, -1, ty)) {
-            return EM_ID_ONES;
+            return EmIdOnes;
         } else {
-            return EM_ID_NONE;
+            return EmIdNone;
         }
     }
     default:
-        return EM_ID_NONE;
+        return EmIdNone;
     }
 }

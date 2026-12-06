@@ -171,7 +171,7 @@ VPRIV void line_marker_builtin_count(pp::Context *p)
             const auto *m = reinterpret_cast<const pp::Macro *>(
                 pg[k] & ~static_cast<uintptr_t>(1));
 
-            n += m && m->kind != pp::PP_MACRO_BUILTIN;
+            n += m && m->kind != pp::PpMacroBuiltin;
         }
     }
     p->marker_predefine_count = n + 1;
@@ -247,7 +247,7 @@ VPRIV bool output_line_move(pp::Context *p, uint32_t line, bool req)
 
 /* FileChanged: entering a file from an #include in `from` moves to its line,
  * leaving it puts the output on the line after (clang's IncludeLoc) */
-VPRIV void output_file_change(pp::Context *p, const pp::pp_context *from,
+VPRIV void output_file_change(pp::Context *p, const pp::PpContext *from,
                               int enter)
 {
     uint32_t l = 1;
@@ -276,7 +276,7 @@ VPRIV void output_file_change(pp::Context *p, const pp::pp_context *from,
         }
         if (!enter && !p->marker_builtin_printed)
             pp::line_marker_builtin_block_write(p); /* <built-in> ends */
-        if (from && from->type == pp::PP_CONTEXT_FILE && from->index)
+        if (from && from->type == pp::PpContextFile && from->index)
             l = pp::location_line(
                 p, from->location + from->lexed_tokens[from->index - 1].off);
         if (enter) {
@@ -299,7 +299,7 @@ VPRIV void output_file_change(pp::Context *p, const pp::pp_context *from,
         pp::line_marker_write(p, l, " 2");
         return;
     }
-    if (from && from->type == pp::PP_CONTEXT_FILE && from->index)
+    if (from && from->type == pp::PpContextFile && from->index)
         l = pp::location_line(p, from->location +
                                      from->lexed_tokens[from->index - 1].off);
     else if (enter)
@@ -309,7 +309,7 @@ VPRIV void output_file_change(pp::Context *p, const pp::pp_context *from,
             pp::output_line_move(p, l, false);
         p->output_line = 1;
     } else {
-        if (from && from->type == pp::PP_CONTEXT_FILE && from->index) {
+        if (from && from->type == pp::PpContextFile && from->index) {
             p->output_line = l + 1;
         } else {
             p->output_line = 1;
@@ -353,8 +353,8 @@ VPRIV const char *comment_line_end(const char *s)
 }
 
 /* -C: a comment token [s, e) of file context c, printed as clang does */
-static void comment_print(pp::Context *p, const pp::pp_context *c,
-                          const char *s, const char *e)
+static void comment_print(pp::Context *p, const pp::PpContext *c, const char *s,
+                          const char *e)
 {
     const char *b = s;
     bool sol, space;
@@ -382,7 +382,7 @@ static void comment_print(pp::Context *p, const pp::pp_context *c,
             pp::output_append_character(p, ' ');
         }
     } else if (space ||
-               (p->output_column && p->previous_kind == lex::LEX_TOKEN_SLASH &&
+               (p->output_column && p->previous_kind == lex::LexTokenSlash &&
                 p->previous_end != s)) {
         pp::output_append_character(p, ' ');
     }
@@ -390,11 +390,11 @@ static void comment_print(pp::Context *p, const pp::pp_context *c,
     for (const char *q = s; q < e; q++)
         p->output_line += *q == '\n';
     p->output_column = 1, p->line_start_name_active = 0;
-    p->previous_kind = lex::LEX_TOKEN_EOF, p->previous_end = e;
+    p->previous_kind = lex::LexTokenEof, p->previous_end = e;
 }
 
 /* -C: print the comments of file context c from its position up to upto */
-VPRIV void comments_flush(pp::Context *p, pp::pp_context *c, const char *upto)
+VPRIV void comments_flush(pp::Context *p, pp::PpContext *c, const char *upto)
 {
     const char *s = p->files[c->file_index].comment_position;
 
@@ -444,11 +444,11 @@ VPRIV void comments_flush(pp::Context *p, pp::pp_context *c, const char *upto)
 }
 
 /* -C: the file context's comments up to the end of token rp are dropped (macro arguments) */
-VPRIV void comments_skip_to(pp::Context *p, const pp::ptok *rp)
+VPRIV void comments_skip_to(pp::Context *p, const pp::Ptok *rp)
 {
-    pp::pp_context *fc = &p->contexts[p->context_depth - 1];
+    pp::PpContext *fc = &p->contexts[p->context_depth - 1];
 
-    if (fc->type == pp::PP_CONTEXT_FILE && rp->s >= fc->source &&
+    if (fc->type == pp::PpContextFile && rp->s >= fc->source &&
         rp->s < fc->source + fc->lex_file->size &&
         p->files[fc->file_index].comment_position &&
         p->files[fc->file_index].comment_position < rp->s)
@@ -456,67 +456,66 @@ VPRIV void comments_skip_to(pp::Context *p, const pp::ptok *rp)
 }
 
 /* clang's TokenConcatenation::AvoidConcat: would prev followed by t, unspaced, lex differently? */
-static bool output_avoids_concatenation(const pp::Context *p, const pp::ptok *t,
+static bool output_avoids_concatenation(const pp::Context *p, const pp::Ptok *t,
                                         char fc)
 {
     switch (p->previous_kind) {
-    case lex::LEX_TOKEN_AMPERSAND:
-    case lex::LEX_TOKEN_PLUS:
-    case lex::LEX_TOKEN_MINUS:
-    case lex::LEX_TOKEN_SLASH:
-    case lex::LEX_TOKEN_LESS:
-    case lex::LEX_TOKEN_GREATER:
-    case lex::LEX_TOKEN_PIPE:
-    case lex::LEX_TOKEN_PERCENT:
-    case lex::LEX_TOKEN_STAR:
-    case lex::LEX_TOKEN_EXCLAMATION:
-    case lex::LEX_TOKEN_LESS_LESS:
-    case lex::LEX_TOKEN_GREATER_GREATER:
-    case lex::LEX_TOKEN_CARET:
-    case lex::LEX_TOKEN_EQUAL:
-        if (t->kind == lex::LEX_TOKEN_EQUAL ||
-            t->kind == lex::LEX_TOKEN_EQUAL_EQUAL)
+    case lex::LexTokenAmpersand:
+    case lex::LexTokenPlus:
+    case lex::LexTokenMinus:
+    case lex::LexTokenSlash:
+    case lex::LexTokenLess:
+    case lex::LexTokenGreater:
+    case lex::LexTokenPipe:
+    case lex::LexTokenPercent:
+    case lex::LexTokenStar:
+    case lex::LexTokenExclamation:
+    case lex::LexTokenLessLess:
+    case lex::LexTokenGreaterGreater:
+    case lex::LexTokenCaret:
+    case lex::LexTokenEqual:
+        if (t->kind == lex::LexTokenEqual || t->kind == lex::LexTokenEqualEqual)
             return true;
         break;
     }
     switch (p->previous_kind) {
-    case lex::LEX_TOKEN_IDENTIFIER:
-        if (t->kind == lex::LEX_TOKEN_NUMBER)
+    case lex::LexTokenIdentifier:
+        if (t->kind == lex::LexTokenNumber)
             return fc != '.';
-        if (t->kind == lex::LEX_TOKEN_IDENTIFIER ||
-            (t->kind >= lex::LEX_TOKEN_WIDE_CHARACTER &&
-             t->kind <= lex::LEX_TOKEN_UTF32_CHARACTER) ||
-            (t->kind >= lex::LEX_TOKEN_WIDE_STRING &&
-             t->kind <= lex::LEX_TOKEN_UTF32_STRING))
+        if (t->kind == lex::LexTokenIdentifier ||
+            (t->kind >= lex::LexTokenWideCharacter &&
+             t->kind <= lex::LexTokenUtf32Character) ||
+            (t->kind >= lex::LexTokenWideString &&
+             t->kind <= lex::LexTokenUtf32String))
             return true;
-        return (t->kind == lex::LEX_TOKEN_CHARACTER ||
-                t->kind == lex::LEX_TOKEN_STRING) &&
+        return (t->kind == lex::LexTokenCharacter ||
+                t->kind == lex::LexTokenString) &&
                p->previous_is_wide_prefix;
-    case lex::LEX_TOKEN_NUMBER:
+    case lex::LexTokenNumber:
         return pp::character_is_identifier(static_cast<unsigned char>(fc)) ||
                fc == '.' || fc == '+' || fc == '-' || fc == '\\';
-    case lex::LEX_TOKEN_PERIOD:
+    case lex::LexTokenPeriod:
         return (fc == '.' && p->previous_after_period) ||
                (fc >= '0' && fc <= '9');
-    case lex::LEX_TOKEN_AMPERSAND:
+    case lex::LexTokenAmpersand:
         return fc == '&';
-    case lex::LEX_TOKEN_PLUS:
+    case lex::LexTokenPlus:
         return fc == '+';
-    case lex::LEX_TOKEN_MINUS:
+    case lex::LexTokenMinus:
         return fc == '-' || fc == '>';
-    case lex::LEX_TOKEN_SLASH:
+    case lex::LexTokenSlash:
         return fc == '*' || fc == '/';
-    case lex::LEX_TOKEN_LESS:
+    case lex::LexTokenLess:
         return fc == '<' || fc == ':' || fc == '%';
-    case lex::LEX_TOKEN_GREATER:
+    case lex::LexTokenGreater:
         return fc == '>';
-    case lex::LEX_TOKEN_PIPE:
+    case lex::LexTokenPipe:
         return fc == '|';
-    case lex::LEX_TOKEN_PERCENT:
+    case lex::LexTokenPercent:
         return fc == '>' || fc == ':';
-    case lex::LEX_TOKEN_COLON:
+    case lex::LexTokenColon:
         return fc == '>';
-    case lex::LEX_TOKEN_HASH:
+    case lex::LexTokenHash:
         return fc == '#' || fc == '@' || fc == '%';
     default:
         return false;
@@ -744,20 +743,20 @@ pragma_message_render(const char *s, size_t n, char *out, size_t cap)
 }
 
 /* the token as clang -E -P prints it */
-static inline void token_render(pp::Context *p, const pp::ptok *t)
+static inline void token_render(pp::Context *p, const pp::Ptok *t)
 {
-    bool sol = t->kind == pp::PP_TOKEN_KIND_DIRECTIVE_LINE ||
-               (t->flags & lex::LEX_TOKEN_FLAG_LINE_START);
+    bool sol = t->kind == pp::PpTokenKindDirectiveLine ||
+               (t->flags & lex::LexTokenFlagLineStart);
     size_t l;
     const char *sp;
     char fc;
 
-    if ((p->output_text_mode > 1) &&
-        t->kind != pp::PP_TOKEN_KIND_DIRECTIVE_LINE) [[unlikely]] {
-        pp::pp_context *fc2 = &p->contexts[p->context_depth - 1];
+    if ((p->output_text_mode > 1) && t->kind != pp::PpTokenKindDirectiveLine)
+        [[unlikely]] {
+        pp::PpContext *fc2 = &p->contexts[p->context_depth - 1];
 
-        if (fc2->type == pp::PP_CONTEXT_FILE &&
-            !(t->flags & pp::PP_TOKEN_FLAG_FROM_MACRO) &&
+        if (fc2->type == pp::PpContextFile &&
+            !(t->flags & pp::PpTokenFlagFromMacro) &&
             p->files[fc2->file_index].comment_position &&
             t->s >= p->files[fc2->file_index].comment_position &&
             t->s < fc2->source + fc2->lex_file->size) {
@@ -775,7 +774,7 @@ static inline void token_render(pp::Context *p, const pp::ptok *t)
                 p); /* its separator depends on what was printed before */
         pp::header_cache_text_start(p, sol);
     }
-    if (t->kind == pp::PP_TOKEN_KIND_DIRECTIVE_LINE && t->id) {
+    if (t->kind == pp::PpTokenKindDirectiveLine && t->id) {
         /* an assembler line passed through: tokens, so indented as clang does */
         unsigned c = pp::token_column(p, t->loc);
 
@@ -791,10 +790,10 @@ static inline void token_render(pp::Context *p, const pp::ptok *t)
         memcpy(p->output + p->output_length, t->s, t->len);
         p->output_length += t->len;
         p->output_column = 1, p->line_start_name_active = 0;
-        p->previous_kind = lex::LEX_TOKEN_EOF, p->previous_end = nullptr;
+        p->previous_kind = lex::LexTokenEof, p->previous_end = nullptr;
         return;
     }
-    if (t->kind == pp::PP_TOKEN_KIND_DIRECTIVE_LINE) {
+    if (t->kind == pp::PpTokenKindDirectiveLine) {
         uint32_t line = pp::location_line(p, t->loc);
 
         /* clang prints "assume_nonnull end" at the line of what it printed last */
@@ -820,13 +819,13 @@ static inline void token_render(pp::Context *p, const pp::ptok *t)
         }
         p->output_column = 1, p->directive_on_line = 1,
         p->line_start_name_active = 0;
-        p->previous_kind = lex::LEX_TOKEN_EOF, p->previous_end = nullptr;
+        p->previous_kind = lex::LexTokenEof, p->previous_end = nullptr;
         return;
     }
     fc = t->s[0]; /* a token never starts with a splice */
     if (p->embed_space_pending && !p->directive_on_line) [[unlikely]] {
         /* after #embed's data clang prints the next token after one space, on the same line */
-        p->embed_space_pending = (t->flags & pp::PP_TOKEN_FLAG_EMBED_END) != 0;
+        p->embed_space_pending = (t->flags & pp::PpTokenFlagEmbedEnd) != 0;
         if (p->embed_tail !=
             1) /* after the bytes one space, after suffix()/if_empty() none */
             pp::output_append_character(p, ' ');
@@ -834,14 +833,14 @@ static inline void token_render(pp::Context *p, const pp::ptok *t)
             p->embed_tail--;
         goto spaced;
     }
-    p->embed_space_pending = (t->flags & pp::PP_TOKEN_FLAG_EMBED_END) != 0;
+    p->embed_space_pending = (t->flags & pp::PpTokenFlagEmbedEnd) != 0;
     if (sol || p->directive_on_line) {
         /* HandleWhitespaceBeforeTok: indented to its column if it starts a new line */
         uint32_t loc;
         if (p->line_start_name_active) {
             loc = p->line_start_location;
         } else if (p->contexts[p->context_depth - 1].type !=
-                   pp::PP_CONTEXT_FILE) {
+                   pp::PpContextFile) {
             loc = p->expansion_location;
         } else {
             loc = t->loc;
@@ -849,7 +848,7 @@ static inline void token_render(pp::Context *p, const pp::ptok *t)
         uint32_t line = pp::location_line(p, loc);
         unsigned c = pp::token_column(p, loc);
         /* clang's leading space: not the line break before a token in column 1 */
-        bool space = (t->flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE) &&
+        bool space = (t->flags & lex::LexTokenFlagSpaceBefore) &&
                      (p->line_start_name_active || c > 1) &&
                      p->previous_end != t->s;
 
@@ -858,19 +857,19 @@ static inline void token_render(pp::Context *p, const pp::ptok *t)
             if (c == 1 && space)
                 c = 2; /* after an empty expansion in column 1 */
             pp::output_reserve(p, c + 1);
-            if (c <= 1 && t->kind == lex::LEX_TOKEN_HASH)
+            if (c <= 1 && t->kind == lex::LexTokenHash)
                 p->output[p->output_length++] = ' ';
             for (; c > 1; c--)
                 p->output[p->output_length++] = ' ';
         } else if (space || (p->output_column && p->previous_end != t->s &&
-                             p->previous_kind != lex::LEX_TOKEN_EOF &&
+                             p->previous_kind != lex::LexTokenEof &&
                              pp::output_avoids_concatenation(p, t, fc))) {
             pp::output_append_character(p, ' ');
         }
-    } else if (((t->flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE) &&
+    } else if (((t->flags & lex::LexTokenFlagSpaceBefore) &&
                 p->previous_end != t->s) ||
                (p->output_column && p->previous_end != t->s &&
-                p->previous_kind != lex::LEX_TOKEN_EOF &&
+                p->previous_kind != lex::LexTokenEof &&
                 pp::output_avoids_concatenation(p, t, fc))) {
         pp::output_append_character(p, ' ');
     }
@@ -879,7 +878,7 @@ spaced:
     sp = pp::token_spell(t, p->output + p->output_length, &l);
     if (sp != p->output + p->output_length)
         memcpy(p->output + p->output_length, sp, l);
-    if (t->kind == lex::LEX_TOKEN_IDENTIFIER && !p->options->asm_mode &&
+    if (t->kind == lex::LexTokenIdentifier && !p->options->asm_mode &&
         (memchr(p->output + p->output_length, '\\', l) != nullptr)) [[unlikely]]
         l = pp::identifier_ucn_to_utf8(p->output + p->output_length, l);
     if (t->ctr && p->recording.on) [[unlikely]]
@@ -899,11 +898,11 @@ spaced:
                 PP_HEADER_CACHE_REGION_REJECT(p);
         }
     p->line_start_name_active = 0;
-    p->previous_after_period = p->previous_kind == lex::LEX_TOKEN_PERIOD;
+    p->previous_after_period = p->previous_kind == lex::LexTokenPeriod;
     p->previous_kind = t->kind;
-    p->previous_is_wide_prefix = t->kind == lex::LEX_TOKEN_IDENTIFIER &&
-                                 l == 1 && p->output[p->output_length] == 'L';
-    if (t->flags & lex::LEX_TOKEN_FLAG_SPLICED) {
+    p->previous_is_wide_prefix = t->kind == lex::LexTokenIdentifier && l == 1 &&
+                                 p->output[p->output_length] == 'L';
+    if (t->flags & lex::LexTokenFlagSpliced) {
         p->previous_end = nullptr;
     } else {
         p->previous_end = t->s + t->len;
@@ -914,7 +913,7 @@ spaced:
 
 int text_render(pp::Context *p, const char **out, size_t *len)
 {
-    pp::ptok t;
+    pp::Ptok t;
 
     pp::header_cache_mode_set(p, 1);
     if (p->options->comments) {
@@ -940,7 +939,7 @@ int text_render(pp::Context *p, const char **out, size_t *len)
         if (p->options->dump_defines && !p->define_events_printed) [[unlikely]]
             pp::macro_define_events_flush(
                 p); /* the predefined macros before the first token */
-        if (t.kind == lex::LEX_TOKEN_EOF)
+        if (t.kind == lex::LexTokenEof)
             break;
         pp::token_render(p, &t);
     }

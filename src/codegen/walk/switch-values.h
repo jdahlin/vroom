@@ -13,26 +13,26 @@
 #include "common/literal.h"
 
 template <class Target>
-static bool walker_switch_values(codegen_context *e, uint32_t n)
+static bool walker_switch_values(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         e->dry_run_depth || W->inline_call || W->cleanup_count ||
         CODEGEN_IS_DARWIN(c) || Target::op_nfree(e) < 3)
         return false;
-    em_switch_values_recipe p;
+    EmSwitchValuesRecipe p;
     if (!em_switch_values_plan(c, n, &p) || !em_switch_values_queue(e, n, &p))
         return false;
-    codegen_value v = walk_value_emit_t<Target>(e, N(n)->a);
+    CodegenValue v = walk_value_emit_t<Target>(e, N(n)->a);
     int r = walk_value_to_register_t<Target>(e, &v), w = p.selector_bits / 8;
     if (p.lo)
-        v = Target::op_bin(e, lex::LEX_TOKEN_MINUS, w, false, v,
+        v = Target::op_bin(e, lex::LexTokenMinus, w, false, v,
                            codegen_value_constant(p.lo));
     r = v.register_number;
     uint32_t fallback = walk_label_new_t<Target>(e),
              done = walk_label_new_t<Target>(e);
-    Target::op_cmpbr(e, lex::LEX_TOKEN_GREATER, w, false, v,
+    Target::op_cmpbr(e, lex::LexTokenGreater, w, false, v,
                      codegen_value_constant(p.slots - 1), fallback);
     Target::op_tkeep(e, r);
     if (w == 4)
@@ -45,26 +45,25 @@ static bool walker_switch_values(codegen_context *e, uint32_t n)
     else if (p.element_bytes == 2)
         shift = 1;
     if (shift)
-        v = Target::op_bin(e, lex::LEX_TOKEN_LESS_LESS, 8, false, v,
+        v = Target::op_bin(e, lex::LexTokenLessLess, 8, false, v,
                            codegen_value_constant(shift));
-    codegen_lvalue table = {
-        .kind = CODEGEN_LVALUE_SYMBOL,
+    CodegenLvalue table = {
+        .kind = CodegenLvalueSymbol,
         .align = p.element_bytes,
-        .reference = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_TABLE, n)};
+        .reference = CODEGEN_REFERENCE_MAKE(CodegenReferenceTable, n)};
     int base = Target::op_laddr(e, &table);
-    v = Target::op_bin(e, lex::LEX_TOKEN_PLUS, 8, false, v,
-                       VCC_LITERAL(codegen_value,
-                                   .kind = CODEGEN_VALUE_REGISTER,
+    v = Target::op_bin(e, lex::LexTokenPlus, 8, false, v,
+                       VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
                                    .register_number = (uint8_t)base));
-    codegen_lvalue at = {.kind = CODEGEN_LVALUE_REGISTER,
-                         .register_number = v.register_number,
-                         .align = p.element_bytes};
+    CodegenLvalue at = {.kind = CodegenLvalueRegister,
+                        .register_number = v.register_number,
+                        .align = p.element_bytes};
     Target::op_load(e, v.register_number, &at, p.element_bytes,
                     walk_type_is_signed_t<Target>(c, p.ty));
     r = v.register_number;
     Target::op_jump(e, done);
     walk_label_place_t<Target>(e, fallback);
-    codegen_value d = codegen_value_constant(p.fallback);
+    CodegenValue d = codegen_value_constant(p.fallback);
     int dr = Target::op_toreg(e, &d);
     Target::op_mov(e, r, dr);
     Target::op_tfree(e, dr);
@@ -74,10 +73,10 @@ static bool walker_switch_values(codegen_context *e, uint32_t n)
         Target::op_ret(e, &v, W->return_type, W->return_label);
         e->is_reachable = false;
     } else {
-        codegen_lvalue dest = walk_lvalue_emit_t<Target>(e, p.destination);
+        CodegenLvalue dest = walk_lvalue_emit_t<Target>(e, p.destination);
         walk_lvalue_store_t<Target>(e, &dest, p.ty, &v);
         walk_value_free_t<Target>(e, &v);
-        if (dest.kind == CODEGEN_LVALUE_REGISTER)
+        if (dest.kind == CodegenLvalueRegister)
             Target::op_tfree(e, dest.register_number);
     }
     return true;

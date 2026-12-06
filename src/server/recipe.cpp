@@ -54,7 +54,7 @@ static int recipe_tool_run(void *ctx, char **argv, char **assign,
 {
     const struct vccd::Request *r =
         (static_cast<vccd::RecipeContext *>(ctx))->request;
-    vccd_request_header *h;
+    VccdRequestHeader *h;
     vccd::Request q;
     const char *kind = "bad";
     double t0 = vccd::clock_milliseconds();
@@ -62,9 +62,9 @@ static int recipe_tool_run(void *ctx, char **argv, char **assign,
     int st, argc = 0, envc = 0;
 
     if (!vccd::recipe_request_buffer) {
-        vccd::recipe_request_buffer = static_cast<char *>(mmap(
-            nullptr, sizeof(vccd_request_header) + VCCD_PROTOCOL_PAYLOAD_MAX,
-            PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
+        vccd::recipe_request_buffer = static_cast<char *>(
+            mmap(nullptr, sizeof(VccdRequestHeader) + VCCD_PROTOCOL_PAYLOAD_MAX,
+                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
         vccd::recipe_request_strings = static_cast<char **>(
             mmap(nullptr, VCCD_STRINGS_MAX * sizeof(char *),
                  PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
@@ -75,7 +75,7 @@ static int recipe_tool_run(void *ctx, char **argv, char **assign,
             return 127;
         }
     }
-    h = reinterpret_cast<vccd_request_header *>(vccd::recipe_request_buffer);
+    h = reinterpret_cast<VccdRequestHeader *>(vccd::recipe_request_buffer);
     p = vccd::recipe_request_buffer + sizeof(*h);
     end = p + VCCD_PROTOCOL_PAYLOAD_MAX;
 #define PUT(s)                                                                 \

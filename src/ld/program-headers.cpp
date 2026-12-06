@@ -14,10 +14,10 @@ VPRIV bool output_section_is_relro(ld::Context *ctx, uint32_t oi)
     const ld::OutputSection *os = &ctx->script.sections.v[oi];
     const char *n = os->name;
 
-    if (!(os->flags & ld::SHF_ALLOC) || !(os->flags & ld::SHF_WRITE))
+    if (!(os->flags & ld::ShfAlloc) || !(os->flags & ld::ShfWrite))
         return false;
-    if ((os->flags & ld::SHF_TLS) || os->type == ld::SHT_INIT_ARRAY ||
-        os->type == ld::SHT_FINI_ARRAY || os->type == ld::SHT_PREINIT_ARRAY)
+    if ((os->flags & ld::ShfTls) || os->type == ld::ShtInitArray ||
+        os->type == ld::ShtFiniArray || os->type == ld::ShtPreinitArray)
         return true;
     if (ctx->output.got_section != LD_NONE &&
         ld::input_section_output_section(ctx, ctx->output.got_section) == oi)
@@ -35,17 +35,17 @@ VPRIV bool output_section_is_relro(ld::Context *ctx, uint32_t oi)
 VPRIV void program_headers_create(ld::Context *ctx)
 {
     ctx->layout.program_headers.n = ctx->layout.program_header_sections.n = 0;
-    ld::segment_create(ctx, ld::PT_PHDR, ld::PF_R);
+    ld::segment_create(ctx, ld::PtPhdr, ld::PfR);
     if (ctx->dyn.interp_isec != LD_NONE &&
         ld::input_section_is_live(ctx, ctx->dyn.interp_isec))
         ld::segment_section_add(
-            ctx, ld::segment_create(ctx, 3, ld::PF_R),
+            ctx, ld::segment_create(ctx, 3, ld::PfR),
             ld::input_section_output_section(ctx, ctx->dyn.interp_isec));
-    int hdrload = ld::segment_create(ctx, ld::PT_LOAD, ld::PF_R);
+    int hdrload = ld::segment_create(ctx, ld::PtLoad, ld::PfR);
     if (ctx->dyn.deflayout)
         ctx->layout.program_header_sections.v[hdrload].includes_headers = true;
     int load = hdrload;
-    uint32_t flags = ld::PF_R;
+    uint32_t flags = ld::PfR;
     /* lld relroEnd: the first section after the relro run starts a PT_LOAD */
     uint32_t relro_end = LD_NONE;
 
@@ -76,7 +76,7 @@ VPRIV void program_headers_create(ld::Context *ctx)
         if (load >= 0 && (!os->load_address_expression || last_is_hdr)) {
             ctx->layout.program_headers.v[load].p_flags |= nf;
         } else {
-            load = ld::segment_create(ctx, ld::PT_LOAD, nf);
+            load = ld::segment_create(ctx, ld::PtLoad, nf);
             flags = nf;
         }
         ld::segment_section_add(ctx, load, oi);
@@ -87,11 +87,10 @@ VPRIV void program_headers_create(ld::Context *ctx)
         for (uint32_t i = 0; i < ctx->layout.output_sections.n; i++) {
             uint32_t oi = ctx->layout.output_sections.v[i];
             if ((ctx->script.sections.v[oi].flags &
-                 (ld::SHF_ALLOC | ld::SHF_TLS)) !=
-                (ld::SHF_ALLOC | ld::SHF_TLS))
+                 (ld::ShfAlloc | ld::ShfTls)) != (ld::ShfAlloc | ld::ShfTls))
                 continue;
             if (tls < 0)
-                tls = ld::segment_create(ctx, ld::PT_TLS, ld::PF_R);
+                tls = ld::segment_create(ctx, ld::PtTls, ld::PfR);
             ld::segment_section_add(ctx, tls, oi);
         }
     }
@@ -102,7 +101,7 @@ VPRIV void program_headers_create(ld::Context *ctx)
         ld::segment_section_add(
             ctx,
             ld::segment_create(
-                ctx, ld::PT_DYNAMIC,
+                ctx, ld::PtDynamic,
                 ld::output_section_segment_flags(
                     &ctx->script.sections.v[ld::input_section_output_section(
                         ctx, ctx->output.dynamic_section)])),
@@ -127,8 +126,7 @@ VPRIV void program_headers_create(ld::Context *ctx)
                                      ctx->script.sections.v[oi].name);
                 else {
                     if (rr < 0)
-                        rr =
-                            ld::segment_create(ctx, ld::PT_GNU_RELRO, ld::PF_R);
+                        rr = ld::segment_create(ctx, ld::PtGnuRelro, ld::PfR);
                     ld::segment_section_add(ctx, rr, oi);
                 }
             } else if (in) {
@@ -146,21 +144,21 @@ VPRIV void program_headers_create(ld::Context *ctx)
                                          ctx->output.eh_frame_header_section) !=
             LD_OUTPUT_SECTION_DISCARD)
         ld::segment_section_add(
-            ctx, ld::segment_create(ctx, ld::PT_GNU_EH_FRAME, ld::PF_R),
+            ctx, ld::segment_create(ctx, ld::PtGnuEhFrame, ld::PfR),
             ld::input_section_output_section(
                 ctx, ctx->output.eh_frame_header_section));
-    ld::segment_create(ctx, ld::PT_GNU_STACK, ld::PF_R | ld::PF_W);
+    ld::segment_create(ctx, ld::PtGnuStack, ld::PfR | ld::PfW);
     int note = -1;
     for (uint32_t i = 0; i < ctx->layout.output_sections.n; i++) {
         uint32_t oi = ctx->layout.output_sections.v[i];
         ld::OutputSection *os = &ctx->script.sections.v[oi];
-        if (os->type == ld::SHT_NOTE && (os->flags & ld::SHF_ALLOC)) {
+        if (os->type == ld::ShtNote && (os->flags & ld::ShfAlloc)) {
             if (note < 0 || os->load_address_expression ||
                 ctx->script.sections
                         .v[ctx->layout.program_header_sections.v[note]
                                .last_output_section]
                         .address_alignment != os->address_alignment)
-                note = ld::segment_create(ctx, ld::PT_NOTE, ld::PF_R);
+                note = ld::segment_create(ctx, ld::PtNote, ld::PfR);
             ld::segment_section_add(ctx, note, oi);
         } else {
             note = -1;
@@ -174,12 +172,12 @@ VPRIV void program_headers_finish(ld::Context *ctx)
     uint64_t min = UINT64_MAX;
     for (auto output_section : ctx->layout.output_sections) {
         ld::OutputSection *os = &ctx->script.sections.v[output_section];
-        if ((os->flags & ld::SHF_ALLOC) && os->address < min)
+        if ((os->flags & ld::ShfAlloc) && os->address < min)
             min = os->address;
     }
-    uint64_t hsize = sizeof(ld::elf_file_header) +
+    uint64_t hsize = sizeof(ld::ElfFileHeader) +
                      static_cast<uint64_t>(ctx->layout.program_headers.n) *
-                         sizeof(ld::elf_program_header);
+                         sizeof(ld::ElfProgramHeader);
     uint64_t base = min & ~(ctx->options.max_page_size - 1);
     ctx->layout.headers_loaded = !ctx->options.nmagic && hsize <= min - base;
     if (ctx->dyn.deflayout) {
@@ -193,12 +191,12 @@ VPRIV void program_headers_finish(ld::Context *ctx)
         ld::region_alloc(ctx->layout.program_headers.n * sizeof(int)));
     uint32_t w = 0;
     for (uint32_t i = 0; i < ctx->layout.program_headers.n; i++) {
-        ld::elf_program_header *p = &ctx->layout.program_headers.v[i];
+        ld::ElfProgramHeader *p = &ctx->layout.program_headers.v[i];
         ld::SegmentSections *s = &ctx->layout.program_header_sections.v[i];
         bool keep = true;
-        if (p->p_type == ld::PT_PHDR)
+        if (p->p_type == ld::PtPhdr)
             keep = ctx->layout.headers_loaded;
-        else if (p->p_type == ld::PT_LOAD) {
+        else if (p->p_type == ld::PtLoad) {
             if (s->includes_headers && ctx->dyn.deflayout)
                 keep = true;
             else if (s->first_output_section < 0)

@@ -35,16 +35,16 @@
 namespace cplusplus
 {
 
-node_index parser::conversion_type_id()
+node_index Parser::conversion_type_id()
 {
     size_t mark = begin_node();
     token_index first = position;
-    decl_specifier_facts specifiers;
+    DeclSpecifierFacts specifiers;
     specifiers.type_specifier_seq = true;
     /* CWG2413: a conversion-type-id is a type-id-only context (C++20,
        with [temp.res]/5) */
     specifiers.implicit_typename =
-        tokens.files.behavior.has(language_feature::implicit_typename);
+        tokens.files.behavior.has(LanguageFeature::implicit_typename);
     decl_specifier_seq(specifiers, true);
     if (failed())
         return 0;
@@ -57,9 +57,9 @@ node_index parser::conversion_type_id()
         /* before C++11 (N2118) && is no ptr-operator: in
            &C::operator int && x it is the logical and */
         if (at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND) &&
-            !tokens.files.behavior.has(language_feature::rvalue_references))
+            !tokens.files.behavior.has(LanguageFeature::rvalue_references))
             break;
-        derivation kind = derivation::none;
+        Derivation kind = Derivation::none;
         ptr_operator(&kind);
         if (failed())
             return 0;

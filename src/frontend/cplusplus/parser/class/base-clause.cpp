@@ -22,7 +22,7 @@
 namespace cplusplus
 {
 
-node_index parser::base_clause(scope_index derived)
+node_index Parser::base_clause(ScopeIndex derived)
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -41,7 +41,7 @@ node_index parser::base_clause(scope_index derived)
  *
  * A class-or-decltype alone passes through.
  */
-node_index parser::base_specifier(scope_index derived)
+node_index Parser::base_specifier(ScopeIndex derived)
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -63,7 +63,7 @@ node_index parser::base_specifier(scope_index derived)
        type is no base ([dcl.type.class.deduct]/2) */
     if (at_identifier() && !at(preprocessing_op_or_punc::LESS, 1) &&
         !at(preprocessing_op_or_punc::COLON_COLON, 1)) {
-        scope_index found = 0;
+        ScopeIndex found = 0;
         if (names.lookup_unqualified(tokens.identifier(position), found) ==
                 name_kind::template_name &&
             !(found && names.encloses_current(found)))
@@ -72,7 +72,7 @@ node_index parser::base_specifier(scope_index derived)
                             "class.derived", position);
     }
     uint64_t before = names.dependent_found;
-    scope_index base = 0;
+    ScopeIndex base = 0;
     token_index name_first = position;
     class_or_decltype(&base);
     if (failed())
@@ -107,7 +107,7 @@ node_index parser::base_specifier(scope_index derived)
     return finish_node(syntax_kind::base_specifier, mark, first);
 }
 
-void parser::add_argument_bases(scope_index derived, token_index first,
+void Parser::add_argument_bases(ScopeIndex derived, token_index first,
                                 bool concrete)
 {
     token_index end = position;
@@ -115,7 +115,7 @@ void parser::add_argument_bases(scope_index derived, token_index first,
     /* [basic.lookup.qual]: a qualified name (AA::PointerInfo::State) is
        followed through its nested-name-specifier, and what it names is
        searched as an unqualified one is */
-    scope_index qualifier = {};
+    ScopeIndex qualifier = {};
     bool qualified = false;
     /* only the base's own arguments: a class named inside one of them
        (Decl in Checker<check::ASTDecl<Decl>>) is no base of the
@@ -155,8 +155,8 @@ void parser::add_argument_bases(scope_index derived, token_index first,
             continue;
         }
         bool nested = at(preprocessing_op_or_punc::COLON_COLON, 1);
-        scope_index found = 0;
-        name_kind kind = name_kind::not_declared;
+        ScopeIndex found = 0;
+        name_kind kind = name_kind::NotDeclared;
         if (!qualified)
             kind = names.lookup_unqualified(tokens.identifier(position), found);
         else if (qualifier)
@@ -166,14 +166,13 @@ void parser::add_argument_bases(scope_index derived, token_index first,
             /* (the next component is looked up in this one's scope) */
             qualified = true;
             qualifier = found;
-            if (kind == name_kind::not_declared)
+            if (kind == name_kind::NotDeclared)
                 qualifier = {};
             continue;
         }
         qualified = false;
-        if ((kind == name_kind::type_name ||
-             kind == name_kind::template_name) &&
-            found && names.kind_of(found) == scope_kind::class_) {
+        if ((kind == name_kind::TypeName || kind == name_kind::template_name) &&
+            found && names.kind_of(found) == ScopeKind::class_) {
             names.add_base(derived, found, concrete);
             if (kind == name_kind::template_name && depth == searched &&
                 at(preprocessing_op_or_punc::LESS, 1) &&
@@ -195,7 +194,7 @@ void parser::add_argument_bases(scope_index derived, token_index first,
  * name is a type-name whatever else it could name, so it is not looked up
  * as an expression's would be.  A type-name alone passes through.
  */
-node_index parser::class_or_decltype(scope_index *region)
+node_index Parser::class_or_decltype(ScopeIndex *region)
 {
     *region = 0;
     size_t mark = begin_node();
@@ -203,7 +202,7 @@ node_index parser::class_or_decltype(scope_index *region)
     if (at(standard_keyword::decltype_) &&
         !at(preprocessing_op_or_punc::COLON_COLON, group_end(1)))
         return decltype_specifier();
-    scope_index scope = 0;
+    ScopeIndex scope = 0;
     bool known = false;
     node_index qualifier = nested_name_specifier(&scope, &known);
     if (failed())
@@ -216,8 +215,8 @@ node_index parser::class_or_decltype(scope_index *region)
     size_t id_mark = begin_node();
     token_index id_first = position;
     add_token();
-    scope_index found = 0;
-    name_kind kind = name_kind::not_declared;
+    ScopeIndex found = 0;
+    name_kind kind = name_kind::NotDeclared;
     if (!qualifier)
         kind = names.lookup_unqualified(name, found);
     else if (known)
@@ -233,12 +232,12 @@ node_index parser::class_or_decltype(scope_index *region)
         /* a specialization's members are the primary template's, as far
            as the parser knows them */
         if (kind == name_kind::template_name && found &&
-            names.kind_of(found) == scope_kind::class_) {
+            names.kind_of(found) == ScopeKind::class_) {
             *region = found;
             /* [temp.expl.spec]/7: an explicit specialization has its own
                members: those of the one these arguments name */
             for (size_t i = specialization_regions.size(); i-- > 0;) {
-                const specialization_region &r = specialization_regions[i];
+                const SpecializationRegion &r = specialization_regions[i];
                 if (r.primary == found &&
                     same_template_id(r.first, id_first, r.end - r.first)) {
                     *region = r.region;
@@ -261,13 +260,13 @@ node_index parser::class_or_decltype(scope_index *region)
        for the semantic analysis, as after the nested-name-specifiers of an
        expression (nested_name_specifier) */
     bool in_class =
-        qualifier && known && names.kind_of(scope) == scope_kind::class_;
-    if (kind == name_kind::not_declared && (!qualifier || known) && !in_class) {
+        qualifier && known && names.kind_of(scope) == ScopeKind::class_;
+    if (kind == name_kind::NotDeclared && (!qualifier || known) && !in_class) {
         unknown_name = true;
         return expected("a class-name", "class.derived");
     }
-    if ((kind == name_kind::type_name || kind == name_kind::template_name) &&
-        found && names.kind_of(found) == scope_kind::class_)
+    if ((kind == name_kind::TypeName || kind == name_kind::template_name) &&
+        found && names.kind_of(found) == ScopeKind::class_)
         *region = found;
     if (!qualifier)
         return 0;

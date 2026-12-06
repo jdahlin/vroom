@@ -15,7 +15,7 @@
 namespace cplusplus
 {
 
-node_index parser::yield_expression()
+node_index Parser::yield_expression()
 {
     size_t mark = begin_node();
     token_index first = position;

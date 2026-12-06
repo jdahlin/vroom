@@ -10,55 +10,55 @@
  */
 #include "../codegen-internal.h"
 
-VPRIV int em_repeated_integer(codegen_context *e, uint32_t n)
+VPRIV int em_repeated_integer(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
-    const cc::node *x = N(n), *a, *b;
-    const cc::sym *s;
-    cc::ast_qualified_type t;
+    const cc::Node *x = N(n), *a, *b;
+    const cc::Sym *s;
+    cc::AstQualifiedType t;
     uint64_t size;
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
-        x->op != cc::AST_NODE_BINARY ||
-        (x->aux != lex::LEX_TOKEN_MINUS && x->aux != lex::LEX_TOKEN_CARET &&
-         x->aux != lex::LEX_TOKEN_AMPERSAND && x->aux != lex::LEX_TOKEN_PIPE &&
-         x->aux != lex::LEX_TOKEN_EQUAL_EQUAL &&
-         x->aux != lex::LEX_TOKEN_EXCLAMATION_EQUAL &&
-         x->aux != lex::LEX_TOKEN_LESS && x->aux != lex::LEX_TOKEN_GREATER &&
-         x->aux != lex::LEX_TOKEN_LESS_EQUAL &&
-         x->aux != lex::LEX_TOKEN_GREATER_EQUAL))
-        return EM_ID_NONE;
+        x->op != cc::AstNodeBinary ||
+        (x->aux != lex::LexTokenMinus && x->aux != lex::LexTokenCaret &&
+         x->aux != lex::LexTokenAmpersand && x->aux != lex::LexTokenPipe &&
+         x->aux != lex::LexTokenEqualEqual &&
+         x->aux != lex::LexTokenExclamationEqual &&
+         x->aux != lex::LexTokenLess && x->aux != lex::LexTokenGreater &&
+         x->aux != lex::LexTokenLessEqual &&
+         x->aux != lex::LexTokenGreaterEqual))
+        return EmIdNone;
     a = N(x->a);
     b = N(x->b);
-    if (a->op != cc::AST_NODE_VARIABLE || b->op != cc::AST_NODE_VARIABLE ||
+    if (a->op != cc::AstNodeVariable || b->op != cc::AstNodeVariable ||
         a->a != b->a ||
         AST_QUALIFIED_TYPE_UNQUALIFIED(a->ty) !=
             AST_QUALIFIED_TYPE_UNQUALIFIED(b->ty) ||
         !codegen_type_is_integer(c, a->ty) || codegen_type_is_bitint(c, a->ty))
-        return EM_ID_NONE;
+        return EmIdNone;
     s = &c->syms[a->a];
     t = s->ty;
     size = codegen_type_size(c, t);
     if (!codegen_symbol_is_local_variable(c, a->a) ||
-        s->kind != cc::AST_SYMBOL_VARIABLE || s->sc == cc::AST_STORAGE_STATIC ||
-        s->sc == cc::AST_STORAGE_EXTERN ||
-        (s->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AST_QUALIFIER_VOLATILE) ||
-        (T(c, t)->flags & cc::AST_TYPE_FLAG_ATOMIC) || !size || size > 8 ||
+        s->kind != cc::AstSymbolVariable || s->sc == cc::AstStorageStatic ||
+        s->sc == cc::AstStorageExtern ||
+        (s->flags & cc::AstSymbolFlagAddressTaken) ||
+        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) ||
+        (T(c, t)->flags & cc::AstTypeFlagAtomic) || !size || size > 8 ||
         codegen_symbol_attributes(c, a->a)->asmname)
-        return EM_ID_NONE;
+        return EmIdNone;
     switch (x->aux) {
-    case lex::LEX_TOKEN_MINUS:
-    case lex::LEX_TOKEN_CARET:
-    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
-    case lex::LEX_TOKEN_LESS:
-    case lex::LEX_TOKEN_GREATER:
-        return EM_ID_ZERO;
-    case lex::LEX_TOKEN_EQUAL_EQUAL:
-    case lex::LEX_TOKEN_LESS_EQUAL:
-    case lex::LEX_TOKEN_GREATER_EQUAL:
-        return EM_ID_TRUE;
+    case lex::LexTokenMinus:
+    case lex::LexTokenCaret:
+    case lex::LexTokenExclamationEqual:
+    case lex::LexTokenLess:
+    case lex::LexTokenGreater:
+        return EmIdZero;
+    case lex::LexTokenEqualEqual:
+    case lex::LexTokenLessEqual:
+    case lex::LexTokenGreaterEqual:
+        return EmIdTrue;
     default:
-        return EM_ID_LEFT;
+        return EmIdLeft;
     }
 }

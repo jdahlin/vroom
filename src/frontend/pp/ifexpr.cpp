@@ -4,7 +4,7 @@
 namespace pp
 {
 
-VPRIV pp::IfValue number_parse(pp::Context *p, const pp::ptok *t)
+VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t)
 {
     char tmp[t->len + 1];
     size_t n, i = 0;
@@ -63,15 +63,15 @@ VPRIV pp::IfValue number_parse(pp::Context *p, const pp::ptok *t)
     return r;
 }
 
-static pp::IfValue character_constant_parse(pp::Context *p, const pp::ptok *t)
+static pp::IfValue character_constant_parse(pp::Context *p, const pp::Ptok *t)
 {
     char tmp[t->len + 1];
     size_t n;
     const char *s = pp::token_spell(t, tmp, &n), *e;
     uint64_t v = 0;
     unsigned cnt = 0;
-    bool narrow = t->kind == lex::LEX_TOKEN_CHARACTER ||
-                  t->kind == lex::LEX_TOKEN_UTF8_CHARACTER;
+    bool narrow = t->kind == lex::LexTokenCharacter ||
+                  t->kind == lex::LexTokenUtf8Character;
     pp::IfValue r;
 
     while (*s != '\'') {
@@ -143,16 +143,16 @@ static pp::IfValue character_constant_parse(pp::Context *p, const pp::ptok *t)
             v = c;
         }
     }
-    if (cnt > 1 && t->kind == lex::LEX_TOKEN_CHARACTER) {
-        pp::diag_span sp;
-        pp::diag_info d = {.what = "warning",
-                           .loc = t->loc,
-                           .r = &sp,
-                           .nr = 0,
-                           .fx = nullptr,
-                           .nfx = 0,
-                           .ms = nullptr,
-                           .mlen = 0};
+    if (cnt > 1 && t->kind == lex::LexTokenCharacter) {
+        pp::DiagSpan sp;
+        pp::DiagInfo d = {.what = "warning",
+                          .loc = t->loc,
+                          .r = &sp,
+                          .nr = 0,
+                          .fx = nullptr,
+                          .nfx = 0,
+                          .ms = nullptr,
+                          .mlen = 0};
 
         if (cnt != 4) /* (4: -Wfour-char-constants, off) */
             pp::diag_warning_report(p, "multichar", true, nullptr, &d,
@@ -161,7 +161,7 @@ static pp::IfValue character_constant_parse(pp::Context *p, const pp::ptok *t)
             pp::diag_report(p, t->loc, "warning",
                             "character constant too long for its type");
     }
-    if (narrow && cnt == 1 && t->kind == lex::LEX_TOKEN_CHARACTER &&
+    if (narrow && cnt == 1 && t->kind == lex::LexTokenCharacter &&
         !p->options->unsigned_char)
         v = static_cast<uint64_t>(static_cast<int64_t>(static_cast<int8_t>(v)));
     else if (narrow && cnt > 1)
@@ -174,7 +174,7 @@ static pp::IfValue character_constant_parse(pp::Context *p, const pp::ptok *t)
 
 struct IfEvaluation {
     pp::Context *p;
-    pp::ptok lookahead; /* lookahead */
+    pp::Ptok lookahead; /* lookahead */
     uint32_t loc;
     uint32_t previous_location; /* the last token consumed */
     uint32_t primary_first,
@@ -208,22 +208,22 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
     if (port::stack_guard_low())
         PP_FATAL(p, e->lookahead.loc, "#if expression nested too deeply");
     switch (e->lookahead.kind) {
-    case lex::LEX_TOKEN_NUMBER:
+    case lex::LexTokenNumber:
         r = pp::number_parse(p, &e->lookahead);
         pp::if_token_advance(e);
         return r;
-    case lex::LEX_TOKEN_CHARACTER:
-    case lex::LEX_TOKEN_WIDE_CHARACTER:
-    case lex::LEX_TOKEN_UTF8_CHARACTER:
-    case lex::LEX_TOKEN_UTF16_CHARACTER:
-    case lex::LEX_TOKEN_UTF32_CHARACTER:
+    case lex::LexTokenCharacter:
+    case lex::LexTokenWideCharacter:
+    case lex::LexTokenUtf8Character:
+    case lex::LexTokenUtf16Character:
+    case lex::LexTokenUtf32Character:
         r = pp::character_constant_parse(p, &e->lookahead);
         pp::if_token_advance(e);
         return r;
-    case lex::LEX_TOKEN_LEFT_PAREN:
+    case lex::LexTokenLeftParen:
         pp::if_token_advance(e);
         r = pp::if_comma_parse(e, live);
-        if (e->lookahead.kind != lex::LEX_TOKEN_RIGHT_PAREN) {
+        if (e->lookahead.kind != lex::LexTokenRightParen) {
             if (!e->failed)
                 PP_ERROR(p, e->loc, "expected ')' in preprocessor expression");
             e->failed = true;
@@ -231,40 +231,40 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
         }
         pp::if_token_advance(e);
         return r;
-    case lex::LEX_TOKEN_PLUS:
+    case lex::LexTokenPlus:
         pp::if_token_advance(e);
         return pp::if_primary_parse(e, live);
-    case lex::LEX_TOKEN_MINUS:
+    case lex::LexTokenMinus:
         pp::if_token_advance(e);
         r = pp::if_primary_parse(e, live);
         r.v = -r.v;
         return r;
-    case lex::LEX_TOKEN_TILDE:
+    case lex::LexTokenTilde:
         pp::if_token_advance(e);
         r = pp::if_primary_parse(e, live);
         r.v = ~r.v;
         return r;
-    case lex::LEX_TOKEN_EXCLAMATION:
+    case lex::LexTokenExclamation:
         pp::if_token_advance(e);
         r = pp::if_primary_parse(e, live);
         r.v = !r.v;
         r.u = false;
         return r;
-    case lex::LEX_TOKEN_IDENTIFIER:
+    case lex::LexTokenIdentifier:
         if (e->lookahead.id == cc::KW_defined) {
-            pp::ptok n;
+            pp::Ptok n;
             bool paren;
 
             if (pp::location_is_object_macro(p, e->lookahead.loc))
                 [[unlikely]] {
-                pp::diag_info d = {.what = "warning",
-                                   .loc = e->lookahead.loc,
-                                   .r = nullptr,
-                                   .nr = 0,
-                                   .fx = nullptr,
-                                   .nfx = 0,
-                                   .ms = "defined",
-                                   .mlen = 7};
+                pp::DiagInfo d = {.what = "warning",
+                                  .loc = e->lookahead.loc,
+                                  .r = nullptr,
+                                  .nr = 0,
+                                  .fx = nullptr,
+                                  .nfx = 0,
+                                  .ms = "defined",
+                                  .mlen = 7};
 
                 pp::diag_warning_report(
                     p, "expansion-to-defined", true, nullptr, &d,
@@ -273,10 +273,10 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
             }
 
             pp::token_raw_next(p, &n);
-            paren = n.kind == lex::LEX_TOKEN_LEFT_PAREN;
+            paren = n.kind == lex::LexTokenLeftParen;
             if (paren)
                 pp::token_raw_next(p, &n);
-            if (n.kind != lex::LEX_TOKEN_IDENTIFIER) {
+            if (n.kind != lex::LexTokenIdentifier) {
                 PP_ERROR(p, e->loc, "macro name must be an identifier");
                 e->failed = true;
                 return r;
@@ -284,7 +284,7 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
             r.v = pp::macro_is_defined(p, n.id);
             if (paren) {
                 pp::token_raw_next(p, &n);
-                if (n.kind != lex::LEX_TOKEN_RIGHT_PAREN) {
+                if (n.kind != lex::LexTokenRightParen) {
                     PP_ERROR(p, e->loc, "missing ')' after 'defined'");
                     e->failed = true;
                 }
@@ -300,17 +300,17 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
 
             pp::if_token_advance(e); /* an identifier that is not a macro: 0 */
             if (p->options->c23 &&
-                e->lookahead.kind == lex::LEX_TOKEN_CHARACTER &&
+                e->lookahead.kind == lex::LexTokenCharacter &&
                 e->lookahead.loc == loc + 2 &&
                 common::intern_ents[id].len == 2 &&
                 !memcmp(common::intern_ents[id].s, "u8", 2)) {
                 /* C23 u8'a' (the lexer's C17 tokens u8 and 'a') */
-                e->lookahead.kind = lex::LEX_TOKEN_UTF8_CHARACTER;
+                e->lookahead.kind = lex::LexTokenUtf8Character;
                 r = pp::character_constant_parse(p, &e->lookahead);
                 pp::if_token_advance(e);
                 return r;
             }
-            if (e->lookahead.kind == lex::LEX_TOKEN_LEFT_PAREN && !e->failed) {
+            if (e->lookahead.kind == lex::LexTokenLeftParen && !e->failed) {
                 PP_ERROR(p, loc, "function-like macro '%.*s' is not defined",
                          (int)common::intern_ents[id].len,
                          common::intern_ents[id].s);
@@ -330,33 +330,33 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
 static int if_operator_precedence(int k)
 {
     switch (k) {
-    case lex::LEX_TOKEN_STAR:
-    case lex::LEX_TOKEN_SLASH:
-    case lex::LEX_TOKEN_PERCENT:
+    case lex::LexTokenStar:
+    case lex::LexTokenSlash:
+    case lex::LexTokenPercent:
         return 10;
-    case lex::LEX_TOKEN_PLUS:
-    case lex::LEX_TOKEN_MINUS:
+    case lex::LexTokenPlus:
+    case lex::LexTokenMinus:
         return 9;
-    case lex::LEX_TOKEN_LESS_LESS:
-    case lex::LEX_TOKEN_GREATER_GREATER:
+    case lex::LexTokenLessLess:
+    case lex::LexTokenGreaterGreater:
         return 8;
-    case lex::LEX_TOKEN_LESS:
-    case lex::LEX_TOKEN_GREATER:
-    case lex::LEX_TOKEN_LESS_EQUAL:
-    case lex::LEX_TOKEN_GREATER_EQUAL:
+    case lex::LexTokenLess:
+    case lex::LexTokenGreater:
+    case lex::LexTokenLessEqual:
+    case lex::LexTokenGreaterEqual:
         return 7;
-    case lex::LEX_TOKEN_EQUAL_EQUAL:
-    case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
+    case lex::LexTokenEqualEqual:
+    case lex::LexTokenExclamationEqual:
         return 6;
-    case lex::LEX_TOKEN_AMPERSAND:
+    case lex::LexTokenAmpersand:
         return 5;
-    case lex::LEX_TOKEN_CARET:
+    case lex::LexTokenCaret:
         return 4;
-    case lex::LEX_TOKEN_PIPE:
+    case lex::LexTokenPipe:
         return 3;
-    case lex::LEX_TOKEN_AMPERSAND_AMPERSAND:
+    case lex::LexTokenAmpersandAmpersand:
         return 2;
-    case lex::LEX_TOKEN_PIPE_PIPE:
+    case lex::LexTokenPipePipe:
         return 1;
     }
     return 0;
@@ -374,13 +374,13 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
         if (!pr || pr < minp || e->failed)
             return l;
         pp::if_token_advance(e);
-        if (op == lex::LEX_TOKEN_AMPERSAND_AMPERSAND) {
+        if (op == lex::LexTokenAmpersandAmpersand) {
             r = pp::if_binary_parse(e, pr + 1, live && l.v);
             l.v = l.v && r.v;
             l.u = false;
             continue;
         }
-        if (op == lex::LEX_TOKEN_PIPE_PIPE) {
+        if (op == lex::LexTokenPipePipe) {
             r = pp::if_binary_parse(e, pr + 1, live && !l.v);
             l.v = l.v || r.v;
             l.u = false;
@@ -389,11 +389,11 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
         r = pp::if_binary_parse(e, pr + 1, live);
         u = l.u || r.u;
         switch (op) {
-        case lex::LEX_TOKEN_STAR:
+        case lex::LexTokenStar:
             l.v = l.v * r.v;
             break;
-        case lex::LEX_TOKEN_SLASH:
-        case lex::LEX_TOKEN_PERCENT:
+        case lex::LexTokenSlash:
+        case lex::LexTokenPercent:
             if (!r.v) {
                 if (live) {
                     PP_ERROR(e->p, e->loc,
@@ -404,19 +404,19 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
                 break;
             }
             if (u) {
-                if (op == lex::LEX_TOKEN_SLASH) {
+                if (op == lex::LexTokenSlash) {
                     l.v = l.v / r.v;
                 } else {
                     l.v = l.v % r.v;
                 }
             } else if (static_cast<int64_t>(r.v) == -1) {
-                if (op == lex::LEX_TOKEN_SLASH) {
+                if (op == lex::LexTokenSlash) {
                     l.v = -l.v;
                 } else {
                     l.v = 0;
                 }
             } else {
-                if (op == lex::LEX_TOKEN_SLASH) {
+                if (op == lex::LexTokenSlash) {
                     l.v = static_cast<uint64_t>(static_cast<int64_t>(l.v) /
                                                 static_cast<int64_t>(r.v));
                 } else {
@@ -425,13 +425,13 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
                 }
             }
             break;
-        case lex::LEX_TOKEN_PLUS:
+        case lex::LexTokenPlus:
             l.v = l.v + r.v;
             break;
-        case lex::LEX_TOKEN_MINUS:
+        case lex::LexTokenMinus:
             l.v = l.v - r.v;
             break;
-        case lex::LEX_TOKEN_LESS_LESS: {
+        case lex::LexTokenLessLess: {
             if (r.v >= 64) {
                 l.v = 0;
             } else {
@@ -440,7 +440,7 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
         }
             u = l.u;
             break;
-        case lex::LEX_TOKEN_GREATER_GREATER:
+        case lex::LexTokenGreaterGreater:
             if (r.v >= 64) {
                 if (l.u || static_cast<int64_t>(l.v) >= 0) {
                     l.v = 0;
@@ -457,7 +457,7 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
             }
             u = l.u;
             break;
-        case lex::LEX_TOKEN_LESS: {
+        case lex::LexTokenLess: {
             if (u) {
                 l.v = l.v < r.v;
             } else {
@@ -466,7 +466,7 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
         }
             u = false;
             break;
-        case lex::LEX_TOKEN_GREATER: {
+        case lex::LexTokenGreater: {
             if (u) {
                 l.v = l.v > r.v;
             } else {
@@ -475,7 +475,7 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
         }
             u = false;
             break;
-        case lex::LEX_TOKEN_LESS_EQUAL: {
+        case lex::LexTokenLessEqual: {
             if (u) {
                 l.v = l.v <= r.v;
             } else {
@@ -484,7 +484,7 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
         }
             u = false;
             break;
-        case lex::LEX_TOKEN_GREATER_EQUAL: {
+        case lex::LexTokenGreaterEqual: {
             if (u) {
                 l.v = l.v >= r.v;
             } else {
@@ -493,21 +493,21 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
         }
             u = false;
             break;
-        case lex::LEX_TOKEN_EQUAL_EQUAL:
+        case lex::LexTokenEqualEqual:
             l.v = l.v == r.v;
             u = false;
             break;
-        case lex::LEX_TOKEN_EXCLAMATION_EQUAL:
+        case lex::LexTokenExclamationEqual:
             l.v = l.v != r.v;
             u = false;
             break;
-        case lex::LEX_TOKEN_AMPERSAND:
+        case lex::LexTokenAmpersand:
             l.v &= r.v;
             break;
-        case lex::LEX_TOKEN_CARET:
+        case lex::LexTokenCaret:
             l.v ^= r.v;
             break;
-        case lex::LEX_TOKEN_PIPE:
+        case lex::LexTokenPipe:
             l.v |= r.v;
             break;
         }
@@ -519,11 +519,11 @@ static pp::IfValue if_conditional_parse(pp::IfEvaluation *e, bool live)
 {
     pp::IfValue c = pp::if_binary_parse(e, 1, live), a, b;
 
-    if (e->lookahead.kind != lex::LEX_TOKEN_QUESTION || e->failed)
+    if (e->lookahead.kind != lex::LexTokenQuestion || e->failed)
         return c;
     pp::if_token_advance(e);
     a = pp::if_comma_parse(e, live && c.v);
-    if (e->lookahead.kind != lex::LEX_TOKEN_COLON) {
+    if (e->lookahead.kind != lex::LexTokenColon) {
         if (!e->failed)
             PP_ERROR(e->p, e->loc, "expected ':' in preprocessor expression");
         e->failed = true;
@@ -540,7 +540,7 @@ static pp::IfValue if_comma_parse(pp::IfEvaluation *e, bool live)
 {
     pp::IfValue r = pp::if_conditional_parse(e, live);
 
-    while (e->lookahead.kind == lex::LEX_TOKEN_COMMA && !e->failed) {
+    while (e->lookahead.kind == lex::LexTokenComma && !e->failed) {
         pp::if_token_advance(e);
         r = pp::if_conditional_parse(e, live);
     }
@@ -548,7 +548,7 @@ static pp::IfValue if_comma_parse(pp::IfEvaluation *e, bool live)
 }
 
 /* evaluate tokens [b, e) of fc's current file as an #if expression */
-VPRIV bool if_evaluate(pp::Context *p, const pp::pp_context *fc, uint32_t b,
+VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
                        uint32_t e)
 {
     int d = p->context_depth;
@@ -571,24 +571,24 @@ VPRIV bool if_evaluate(pp::Context *p, const pp::pp_context *fc, uint32_t b,
     pp::if_token_advance(&E);
     r = pp::if_comma_parse(&E, true);
     p->in_directive--;
-    if (!E.failed && E.lookahead.kind != lex::LEX_TOKEN_EOF) {
+    if (!E.failed && E.lookahead.kind != lex::LexTokenEof) {
         /* clang: at the token, the operand before it underlined */
-        pp::diag_span sp = {.b = E.primary_first,
-                            .e = pp::token_end_find(p, E.primary_last)};
-        pp::diag_info d2 = {.what = "error",
-                            .loc = E.lookahead.loc,
-                            .r = &sp,
-                            .nr = E.primary_first &&
-                                  E.primary_last >= E.primary_first,
-                            .fx = nullptr,
-                            .nfx = 0,
-                            .ms = nullptr,
-                            .mlen = 0};
+        pp::DiagSpan sp = {.b = E.primary_first,
+                           .e = pp::token_end_find(p, E.primary_last)};
+        pp::DiagInfo d2 = {.what = "error",
+                           .loc = E.lookahead.loc,
+                           .r = &sp,
+                           .nr = E.primary_first &&
+                                 E.primary_last >= E.primary_first,
+                           .fx = nullptr,
+                           .nfx = 0,
+                           .ms = nullptr,
+                           .mlen = 0};
         char tmp[E.lookahead.len + 1];
         size_t ml;
 
         if (E.lookahead.flags &
-            pp::PP_TOKEN_FLAG_FROM_MACRO) /* (the note at the macro's body token) */
+            pp::PpTokenFlagFromMacro) /* (the note at the macro's body token) */
             d2.ms = pp::token_spell(&E.lookahead, tmp, &ml),
             d2.mlen = static_cast<uint32_t>(ml);
 
@@ -601,7 +601,7 @@ VPRIV bool if_evaluate(pp::Context *p, const pp::pp_context *fc, uint32_t b,
 }
 
 /* a constant expression of already expanded tokens (#embed's limit()): false if not one */
-VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::ptok *t, uint32_t n,
+VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
                               uint64_t *v)
 {
     int d = p->context_depth;
@@ -621,7 +621,7 @@ VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::ptok *t, uint32_t n,
     pp::if_token_advance(&E);
     r = pp::if_comma_parse(&E, true);
     p->in_directive--;
-    if (E.lookahead.kind != lex::LEX_TOKEN_EOF)
+    if (E.lookahead.kind != lex::LexTokenEof)
         E.failed = true;
     pp::context_pop_to(p, d);
     *v = static_cast<uint64_t>(r.v);

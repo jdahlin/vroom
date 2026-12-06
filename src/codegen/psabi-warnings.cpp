@@ -18,7 +18,7 @@
 #include "codegen-internal.h"
 #include "frontend/c/ast-builder.h"
 
-struct codegen_psabi {
+struct CodegenPsabi {
     cc::Context *c;
     uint8_t *queued; /* per symbol */
     uint32_t *queue, count;
@@ -27,7 +27,7 @@ struct codegen_psabi {
 };
 
 /* the feature a vector of type t needs to travel in registers, 0: none */
-static int codegen_psabi_feature(cc::Context *c, cc::ast_qualified_type t)
+static int codegen_psabi_feature(cc::Context *c, cc::AstQualifiedType t)
 {
     if (!codegen_type_is_vector(c, t))
         return 0;
@@ -53,13 +53,12 @@ static uint32_t codegen_psabi_location(cc::Context *c, int kind, uint32_t key,
 }
 
 /* C++'s report, the type as clang spells one without an alias */
-static void codegen_psabi_report_built(codegen_psabi *P, uint32_t loc,
-                                       const char *what,
-                                       cc::ast_qualified_type t,
+static void codegen_psabi_report_built(CodegenPsabi *P, uint32_t loc,
+                                       const char *what, cc::AstQualifiedType t,
                                        const char *feature)
 {
     cc::Context *c = P->c;
-    const cc::ctype *vector = T(c, t);
+    const cc::Ctype *vector = T(c, t);
     std::array<char, 238> text;
 
     snprintf(text.data(), sizeof text,
@@ -72,19 +71,19 @@ static void codegen_psabi_report_built(codegen_psabi *P, uint32_t loc,
         P->errors++;
 }
 
-static void codegen_psabi_report(codegen_psabi *P, uint32_t loc,
-                                 const char *what, cc::ast_qualified_type t,
+static void codegen_psabi_report(CodegenPsabi *P, uint32_t loc,
+                                 const char *what, cc::AstQualifiedType t,
                                  int feature)
 {
     cc::Context *c = P->c;
-    pp::diag_info d = {.what = "warning",
-                       .loc = loc,
-                       .r = nullptr,
-                       .nr = 0,
-                       .fx = nullptr,
-                       .nfx = 0,
-                       .ms = nullptr,
-                       .mlen = 0};
+    pp::DiagInfo d = {.what = "warning",
+                      .loc = loc,
+                      .r = nullptr,
+                      .nr = 0,
+                      .fx = nullptr,
+                      .nfx = 0,
+                      .ms = nullptr,
+                      .mlen = 0};
     const char *name = "avx";
 
     if (!loc)
@@ -96,7 +95,7 @@ static void codegen_psabi_report(codegen_psabi *P, uint32_t loc,
         return;
     }
     if (pp::diag_warning_level(c->p, "psabi", true, nullptr, loc) ==
-        pp::DIAG_LEVEL_ERROR)
+        pp::DiagLevelError)
         P->errors++;
     pp::diag_warning_report(c->p, "psabi", true, nullptr, &d,
                             "AVX vector %s of type '%s' without '%s' enabled "
@@ -104,33 +103,32 @@ static void codegen_psabi_report(codegen_psabi *P, uint32_t loc,
                             what, cc::type_diagnostic_name(c, t), name);
 }
 
-static void codegen_psabi_definition(codegen_psabi *P, uint32_t s)
+static void codegen_psabi_definition(CodegenPsabi *P, uint32_t s)
 {
     cc::Context *c = P->c;
-    const cc::sym *y = &c->syms[s];
-    x86_features have = cc::x86_features_get(c, s);
+    const cc::Sym *y = &c->syms[s];
+    X86Features have = cc::x86_features_get(c, s);
 
-    if (y->sc == cc::AST_STORAGE_STATIC)
+    if (y->sc == cc::AstStorageStatic)
         return;
-    cc::ast_qualified_type result = T(c, y->ty)->base;
+    cc::AstQualifiedType result = T(c, y->ty)->base;
     int feature = codegen_psabi_feature(c, result);
 
     if (feature && !x86_feature_has(have, static_cast<unsigned>(feature)))
         codegen_psabi_report(
-            P,
-            codegen_psabi_location(c, cc::AST_BUILDER_PSABI_RESULT, s, y->loc),
+            P, codegen_psabi_location(c, cc::AstBuilderPsabiResult, s, y->loc),
             "return", result, feature);
-    const cc::node *body = N(y->body);
+    const cc::Node *body = N(y->body);
 
     for (uint32_t i = 0; i < body->aux; i++) {
         uint32_t p = c->lists[body->a + i];
-        const cc::sym *parameter = &c->syms[p];
+        const cc::Sym *parameter = &c->syms[p];
 
         feature = codegen_psabi_feature(c, parameter->ty);
         if (feature && !x86_feature_has(have, static_cast<unsigned>(feature))) {
             codegen_psabi_report(
                 P,
-                codegen_psabi_location(c, cc::AST_BUILDER_PSABI_PARAMETER, p,
+                codegen_psabi_location(c, cc::AstBuilderPsabiParameter, p,
                                        parameter->loc),
                 "argument", parameter->ty, feature);
             break;
@@ -138,35 +136,34 @@ static void codegen_psabi_definition(codegen_psabi *P, uint32_t s)
     }
 }
 
-static void codegen_psabi_call(codegen_psabi *P, uint32_t n)
+static void codegen_psabi_call(CodegenPsabi *P, uint32_t n)
 {
     cc::Context *c = P->c;
-    const cc::node *x = N(n);
+    const cc::Node *x = N(n);
     uint32_t reference,
         callee = codegen_call_direct_callee(c, x->a, &reference);
-    const cc::node *name = N(x->a);
+    const cc::Node *name = N(x->a);
 
-    while (name->op == cc::AST_NODE_CAST)
+    while (name->op == cc::AstNodeCast)
         name = N(name->a);
     uint32_t loc =
-        codegen_psabi_location(c, cc::AST_BUILDER_PSABI_CALL, n, name->loc);
+        codegen_psabi_location(c, cc::AstBuilderPsabiCall, n, name->loc);
 
     /* an indirect call is not checked: C++ notes a site for a virtual one */
     if (!callee && !c->built)
         return;
-    x86_features caller_has = cc::x86_features_get(c, P->function);
-    x86_features callee_has = caller_has;
+    X86Features caller_has = cc::x86_features_get(c, P->function);
+    X86Features callee_has = caller_has;
 
     if (callee) {
         callee = codegen_symbol_canonical(c, callee);
-        if (c->syms[callee].sc == cc::AST_STORAGE_STATIC ||
-            (c->syms[callee].flags & cc::AST_SYMBOL_FLAG_ALWAYS_INLINE))
+        if (c->syms[callee].sc == cc::AstStorageStatic ||
+            (c->syms[callee].flags & cc::AstSymbolFlagAlwaysInline))
             return;
         callee_has = cc::x86_features_get(c, callee);
     }
     for (uint32_t i = 0; i <= x->c; i++) {
-        cc::ast_qualified_type t =
-            x->ty; /* (after the arguments: the result) */
+        cc::AstQualifiedType t = x->ty; /* (after the arguments: the result) */
         const char *what = "return";
 
         if (i < x->c) {
@@ -185,41 +182,41 @@ static void codegen_psabi_call(codegen_psabi *P, uint32_t n)
     }
 }
 
-static void codegen_psabi_queue(codegen_psabi *P, uint32_t s)
+static void codegen_psabi_queue(CodegenPsabi *P, uint32_t s)
 {
     cc::Context *c = P->c;
 
     s = codegen_symbol_canonical(c, s);
-    if (P->queued[s] || c->syms[s].kind != cc::AST_SYMBOL_FUNCTION ||
-        !(c->syms[s].flags & cc::AST_SYMBOL_FLAG_DEFINED) || !c->syms[s].body)
+    if (P->queued[s] || c->syms[s].kind != cc::AstSymbolFunction ||
+        !(c->syms[s].flags & cc::AstSymbolFlagDefined) || !c->syms[s].body)
         return;
     P->queued[s] = 1;
     P->queue[P->count++] = s;
 }
 
 /* the calls under n, operands first, and the functions it refers to */
-static void codegen_psabi_walk(codegen_psabi *P, uint32_t n)
+static void codegen_psabi_walk(CodegenPsabi *P, uint32_t n)
 {
     cc::Context *c = P->c;
 
     if (!n)
         return;
-    const cc::node *x = N(n);
+    const cc::Node *x = N(n);
 
     switch (x->op) {
-    case cc::AST_NODE_VARIABLE:
+    case cc::AstNodeVariable:
         codegen_psabi_queue(P, x->a);
         break;
-    case cc::AST_NODE_CALL:
-    case cc::AST_NODE_BUILTIN:
-        if (x->op == cc::AST_NODE_CALL)
+    case cc::AstNodeCall:
+    case cc::AstNodeBuiltin:
+        if (x->op == cc::AstNodeCall)
             codegen_psabi_walk(P, x->a);
         for (uint32_t i = 0; i < x->c; i++)
             codegen_psabi_walk(P, c->lists[x->b + i]);
-        if (x->op == cc::AST_NODE_CALL && P->function)
+        if (x->op == cc::AstNodeCall && P->function)
             codegen_psabi_call(P, n);
         break;
-    case cc::AST_NODE_INITIALIZER:
+    case cc::AstNodeInitializer:
         for (uint32_t i = 0; i < x->c; i++) {
             if (x->aux == 1)
                 codegen_psabi_walk(P, c->lists[x->b + 3 * i + 2]);
@@ -227,69 +224,69 @@ static void codegen_psabi_walk(codegen_psabi *P, uint32_t n)
                 codegen_psabi_walk(P, c->lists[x->b + i]);
         }
         break;
-    case cc::AST_NODE_BLOCK:
+    case cc::AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)
             codegen_psabi_walk(P, c->lists[x->b + i]);
         break;
-    case cc::AST_NODE_FOR:
+    case cc::AstNodeFor:
         codegen_psabi_walk(P, x->a);
         codegen_psabi_walk(P, x->b);
         codegen_psabi_walk(P, c->lists[x->c + 1]);
         codegen_psabi_walk(P, c->lists[x->c]);
         break;
-    case cc::AST_NODE_ASM: {
-        const ast_asm_statement *a = &c->asms[x->a];
+    case cc::AstNodeAsm: {
+        const AstAsmStatement *a = &c->asms[x->a];
 
         for (uint32_t i = 0; i < a->nout + a->nin; i++)
             codegen_psabi_walk(P, a->ops[i].expr);
         break;
     }
-    case cc::AST_NODE_DECLARATION:
+    case cc::AstNodeDeclaration:
         codegen_psabi_walk(P, x->b);
         break;
-    case cc::AST_NODE_CONDITIONAL:
-    case cc::AST_NODE_IF:
+    case cc::AstNodeConditional:
+    case cc::AstNodeIf:
         codegen_psabi_walk(P, x->a);
         codegen_psabi_walk(P, x->b);
         codegen_psabi_walk(P, x->c);
         break;
-    case cc::AST_NODE_INDEX:
-    case cc::AST_NODE_BINARY:
-    case cc::AST_NODE_LOGICAL_AND:
-    case cc::AST_NODE_LOGICAL_OR:
-    case cc::AST_NODE_COMMA:
-    case cc::AST_NODE_COMPLEX:
-    case cc::AST_NODE_ASSIGN:
-    case cc::AST_NODE_WHILE:
-    case cc::AST_NODE_SWITCH:
+    case cc::AstNodeIndex:
+    case cc::AstNodeBinary:
+    case cc::AstNodeLogicalAnd:
+    case cc::AstNodeLogicalOr:
+    case cc::AstNodeComma:
+    case cc::AstNodeComplex:
+    case cc::AstNodeAssign:
+    case cc::AstNodeWhile:
+    case cc::AstNodeSwitch:
         codegen_psabi_walk(P, x->a);
         codegen_psabi_walk(P, x->b);
         break;
-    case cc::AST_NODE_DO:
+    case cc::AstNodeDo:
         codegen_psabi_walk(P, x->b);
         codegen_psabi_walk(P, x->a);
         break;
-    case cc::AST_NODE_CASE:
-    case cc::AST_NODE_DEFAULT:
-    case cc::AST_NODE_LABEL:
+    case cc::AstNodeCase:
+    case cc::AstNodeDefault:
+    case cc::AstNodeLabel:
         codegen_psabi_walk(P, x->c);
         break;
-    case cc::AST_NODE_MEMBER:
-    case cc::AST_NODE_CAST:
-    case cc::AST_NODE_UNARY:
-    case cc::AST_NODE_ADDRESS:
-    case cc::AST_NODE_DEREFERENCE:
-    case cc::AST_NODE_PRE_INCREMENT:
-    case cc::AST_NODE_PRE_DECREMENT:
-    case cc::AST_NODE_POST_INCREMENT:
-    case cc::AST_NODE_POST_DECREMENT:
-    case cc::AST_NODE_SIZEOF_VLA:
-    case cc::AST_NODE_STATEMENT_EXPRESSION:
-    case cc::AST_NODE_COMPOUND_LITERAL:
-    case cc::AST_NODE_VA_ARG:
-    case cc::AST_NODE_EXPRESSION:
-    case cc::AST_NODE_RETURN:
-    case cc::AST_NODE_GOTO_INDIRECT:
+    case cc::AstNodeMember:
+    case cc::AstNodeCast:
+    case cc::AstNodeUnary:
+    case cc::AstNodeAddress:
+    case cc::AstNodeDereference:
+    case cc::AstNodePreIncrement:
+    case cc::AstNodePreDecrement:
+    case cc::AstNodePostIncrement:
+    case cc::AstNodePostDecrement:
+    case cc::AstNodeSizeofVla:
+    case cc::AstNodeStatementExpression:
+    case cc::AstNodeCompoundLiteral:
+    case cc::AstNodeVaArg:
+    case cc::AstNodeExpression:
+    case cc::AstNodeReturn:
+    case cc::AstNodeGotoIndirect:
         codegen_psabi_walk(P, x->a);
         break;
     default:
@@ -300,7 +297,7 @@ static void codegen_psabi_walk(codegen_psabi *P, uint32_t n)
 static bool codegen_psabi_has_wide_vector(cc::Context *c)
 {
     for (uint32_t i = 1; i < c->nty; i++)
-        if (c->ty[i].kind == cc::AST_TYPE_VECTOR && c->ty[i].size > 16)
+        if (c->ty[i].kind == cc::AstTypeVector && c->ty[i].size > 16)
             return true;
     return false;
 }
@@ -312,12 +309,12 @@ VPRIV int codegen_psabi_warn(cc::Context *c)
     if (!CODEGEN_IS_X64(c) || CODEGEN_IS_WIN64(c) ||
         !codegen_psabi_has_wide_vector(c))
         return 0;
-    codegen_psabi P = {.c = c,
-                       .queued = nullptr,
-                       .queue = nullptr,
-                       .count = 0,
-                       .function = 0,
-                       .errors = 0};
+    CodegenPsabi P = {.c = c,
+                      .queued = nullptr,
+                      .queue = nullptr,
+                      .count = 0,
+                      .function = 0,
+                      .errors = 0};
 
     P.queued = static_cast<uint8_t *>(calloc(c->nsym, 1));
     P.queue = static_cast<uint32_t *>(malloc(c->nsym * sizeof *P.queue));
@@ -329,7 +326,7 @@ VPRIV int codegen_psabi_warn(cc::Context *c)
 
         if (!codegen_symbol_is_root(c, s))
             continue;
-        if (c->syms[s].kind == cc::AST_SYMBOL_FUNCTION)
+        if (c->syms[s].kind == cc::AstSymbolFunction)
             codegen_psabi_queue(&P, s);
         else
             codegen_psabi_walk(&P, c->syms[s].body);

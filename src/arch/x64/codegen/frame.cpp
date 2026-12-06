@@ -2,7 +2,7 @@
    Fold the decision into the existing two-address traversal: no extra scan. */
 #include "x64-internal.h"
 
-VPRIV bool x64_framefree_candidate(codegen_context *e)
+VPRIV bool x64_framefree_candidate(CodegenContext *e)
 {
     return e->unit->options->omit_frame_pointer &&
            !e->unit->cleanups_disabled && !e->x64_context->interrupt &&
@@ -11,13 +11,13 @@ VPRIV bool x64_framefree_candidate(codegen_context *e)
            !e->walk_state->stack_pointer_needed && !e->has_calls;
 }
 
-VPRIV bool x64_framefree_record(codegen_context *e, const record *i)
+VPRIV bool x64_framefree_record(CodegenContext *e, const Record *i)
 {
-    record_effects f = x64_record_effects(e, i);
-    record_register_mask frame = (UINT64_C(1) << RBP) | (UINT64_C(1) << RSP);
+    RecordEffects f = x64_record_effects(e, i);
+    RecordRegisterMask frame = (UINT64_C(1) << Rbp) | (UINT64_C(1) << Rsp);
 
     /* Includes frame/return-address builtins, stack arguments, calls, stack
 	   adjustments and opaque asm. Unknown opcodes have conservative effects.
 	   Two-address expansion only adds moves among these same registers. */
-    return !((f.used | f.defines) & frame) && !(f.flags & RECORD_EFFECT_CALL);
+    return !((f.used | f.defines) & frame) && !(f.flags & RecordEffectCall);
 }

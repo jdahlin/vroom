@@ -3,7 +3,7 @@
 #include "common/literal.h"
 #include "lowering-internal.h"
 
-VPRIV __attribute__((noreturn, cold)) void a64_vir_fail(a64_vir_context *L,
+VPRIV __attribute__((noreturn, cold)) void a64_vir_fail(A64VirContext *L,
                                                         const char *why)
 {
     L->context->vir_failure_reason =
@@ -12,9 +12,9 @@ VPRIV __attribute__((noreturn, cold)) void a64_vir_fail(a64_vir_context *L,
 }
 
 /* constant v into general register rd */
-static void a64_vir_constant_materialize(a64_vir_context *L, uint32_t v, int rd)
+static void a64_vir_constant_materialize(A64VirContext *L, uint32_t v, int rd)
 {
-    codegen_context *e = L->context;
+    CodegenContext *e = L->context;
     const vir::Insn *k = &L->function->insns[v];
 
     switch (k->op) {
@@ -32,7 +32,7 @@ static void a64_vir_constant_materialize(a64_vir_context *L, uint32_t v, int rd)
         a64_reference_address_emit(e, rd, k->a, a64_vir_constant_bits(k));
         return;
     case vir::Op::Slotaddr:
-        a64_record_emit_immediate(e, A64_OP_ADDI, 1, rd, A64_REGISTER_FRAME,
+        a64_record_emit_immediate(e, A64OpAddi, 1, rd, A64RegisterFrame,
                                   L->slot_offsets[k->a] +
                                       a64_vir_constant_bits(k));
         return;
@@ -42,7 +42,7 @@ static void a64_vir_constant_materialize(a64_vir_context *L, uint32_t v, int rd)
 }
 
 /* constant v into float register vd, through general register t */
-static void a64_vir_float_constant_materialize(a64_vir_context *L, uint32_t v,
+static void a64_vir_float_constant_materialize(A64VirContext *L, uint32_t v,
                                                int vd, int t)
 {
     const vir::Insn *k = &L->function->insns[v];
@@ -51,7 +51,7 @@ static void a64_vir_float_constant_materialize(a64_vir_context *L, uint32_t v,
     if (k->op != vir::Op::Fconst)
         a64_vir_fail(L, VIRBUILD_FAILURE(float_constant_not_fconst));
     if (!k->b && !k->c) {
-        a64_record_emit_word(L->context, a64_word_fmov_to_vector(d, vd, ZR));
+        a64_record_emit_word(L->context, a64_word_fmov_to_vector(d, vd, Zr));
         return;
     }
     a64_vir_constant_materialize(L, v, t);
@@ -59,38 +59,37 @@ static void a64_vir_float_constant_materialize(a64_vir_context *L, uint32_t v,
 }
 
 /* operand k as a general register: its register, else the constant or its slot in t */
-VPRIV int a64_vir_operand_general_register(a64_vir_context *L, uint32_t k,
-                                           int t)
+VPRIV int a64_vir_operand_general_register(A64VirContext *L, uint32_t k, int t)
 {
     uint8_t r = L->operand_registers[k];
     uint32_t v = L->operand_values[k];
 
-    if (r != vir::VIR_REGISTER_NONE)
+    if (r != vir::VirRegisterNone)
         return a64_vir_general_register(r);
     if (a64_vir_value_is_zero(L->function, v))
-        return ZR;
+        return Zr;
     if (a64_vir_value_is_constant(L->function, v)) {
         a64_vir_constant_materialize(L, v, t);
         return t;
     }
     if (L->allocation->slot[v] != VIR_BLOCK_NONE) {
         a64_record_emit_memory(
-            L->context, A64_OP_LD,
+            L->context, A64OpLd,
             a64_vir_slot_size_log2(L, L->allocation->slot[v]), 0, t,
-            A64_REGISTER_FRAME, L->spill_offsets[L->allocation->slot[v]]);
+            A64RegisterFrame, L->spill_offsets[L->allocation->slot[v]]);
         return t;
     }
     a64_vir_fail(L, VIRBUILD_FAILURE(operand_without_location));
 }
 
-VPRIV int a64_vir_operand_float_register(a64_vir_context *L, uint32_t k)
+VPRIV int a64_vir_operand_float_register(A64VirContext *L, uint32_t k)
 {
-    if (L->operand_registers[k] == vir::VIR_REGISTER_NONE)
+    if (L->operand_registers[k] == vir::VirRegisterNone)
         a64_vir_fail(L, VIRBUILD_FAILURE(float_operand_without_register));
     return a64_vir_vector_register(L->operand_registers[k]);
 }
 
-static void a64_vir_register_move(a64_vir_context *L, uint8_t dst, uint8_t src)
+static void a64_vir_register_move(A64VirContext *L, uint8_t dst, uint8_t src)
 {
     if (dst == src)
         return;
@@ -111,17 +110,17 @@ static void a64_vir_register_move(a64_vir_context *L, uint8_t dst, uint8_t src)
 
 namespace codegen
 {
-VPRIV void a64_vir_register_copy(a64_vir_context *L, uint8_t dst, uint8_t src)
+VPRIV void a64_vir_register_copy(A64VirContext *L, uint8_t dst, uint8_t src)
 {
     a64_vir_register_move(L, dst, src);
 }
 } // namespace codegen
 
 /* a vector register and its 16-byte spill slot: the slot's address in t, then ldr/str q */
-static void a64_vir_vector_slot_access(a64_vir_context *L, bool load, int v,
+static void a64_vir_vector_slot_access(A64VirContext *L, bool load, int v,
                                        uint32_t s, int t)
 {
-    a64_record_emit_immediate(L->context, A64_OP_ADDI, 1, t, A64_REGISTER_FRAME,
+    a64_record_emit_immediate(L->context, A64OpAddi, 1, t, A64RegisterFrame,
                               L->spill_offsets[s]);
     a64_record_emit_word(L->context, (load ? 0x3dc00000u : 0x3d800000u) |
                                          static_cast<unsigned>(t) << 5 |
@@ -129,7 +128,7 @@ static void a64_vir_vector_slot_access(a64_vir_context *L, bool load, int v,
 }
 
 /* register dst <- spill slot s, through general register t for a float */
-static void a64_vir_register_reload(a64_vir_context *L, uint8_t dst, uint32_t s,
+static void a64_vir_register_reload(A64VirContext *L, uint8_t dst, uint32_t s,
                                     int t)
 {
     int sz = a64_vir_slot_size_log2(L, s);
@@ -137,17 +136,17 @@ static void a64_vir_register_reload(a64_vir_context *L, uint8_t dst, uint32_t s,
     if (L->allocation->slot_sizes[s] == 16) {
         a64_vir_vector_slot_access(L, true, a64_vir_vector_register(dst), s, t);
     } else if (a64_vir_register_is_float(dst)) {
-        a64_record_emit_memory(L->context, A64_OP_LDF, sz, 0,
-                               a64_vir_vector_register(dst), A64_REGISTER_FRAME,
+        a64_record_emit_memory(L->context, A64OpLdf, sz, 0,
+                               a64_vir_vector_register(dst), A64RegisterFrame,
                                L->spill_offsets[s]);
     } else {
-        a64_record_emit_memory(L->context, A64_OP_LD, sz, 0,
-                               a64_vir_general_register(dst),
-                               A64_REGISTER_FRAME, L->spill_offsets[s]);
+        a64_record_emit_memory(L->context, A64OpLd, sz, 0,
+                               a64_vir_general_register(dst), A64RegisterFrame,
+                               L->spill_offsets[s]);
     }
 }
 
-VPRIV void a64_vir_register_spill(a64_vir_context *L, uint8_t src, uint32_t s,
+VPRIV void a64_vir_register_spill(A64VirContext *L, uint8_t src, uint32_t s,
                                   int t)
 {
     int sz = a64_vir_slot_size_log2(L, s);
@@ -156,17 +155,17 @@ VPRIV void a64_vir_register_spill(a64_vir_context *L, uint8_t src, uint32_t s,
         a64_vir_vector_slot_access(L, false, a64_vir_vector_register(src), s,
                                    t);
     } else if (a64_vir_register_is_float(src)) {
-        a64_record_emit_memory(L->context, A64_OP_STF, sz, 0,
-                               a64_vir_vector_register(src), A64_REGISTER_FRAME,
+        a64_record_emit_memory(L->context, A64OpStf, sz, 0,
+                               a64_vir_vector_register(src), A64RegisterFrame,
                                L->spill_offsets[s]);
     } else {
-        a64_record_emit_memory(L->context, A64_OP_ST, sz, 0,
-                               a64_vir_general_register(src),
-                               A64_REGISTER_FRAME, L->spill_offsets[s]);
+        a64_record_emit_memory(L->context, A64OpSt, sz, 0,
+                               a64_vir_general_register(src), A64RegisterFrame,
+                               L->spill_offsets[s]);
     }
 }
 
-static void a64_vir_register_rematerialize(a64_vir_context *L, uint8_t dst,
+static void a64_vir_register_rematerialize(A64VirContext *L, uint8_t dst,
                                            uint32_t v, int t)
 {
     if (a64_vir_register_is_float(dst))
@@ -187,7 +186,7 @@ static void a64_vir_register_rematerialize(a64_vir_context *L, uint8_t dst,
     } while (0)
 
 /* one allocator edit, before the instruction it is positioned at */
-VPRIV void vl_edit(a64_vir_context *L, const vir::Edit *x)
+VPRIV void vl_edit(A64VirContext *L, const vir::Edit *x)
 {
     const vir::AllocOut *o = L->allocation;
 
@@ -195,20 +194,20 @@ VPRIV void vl_edit(a64_vir_context *L, const vir::Edit *x)
         static_cast<uint32_t>(x - o->edit) +
         1; /* (the next edit: what the instruction's folds look past) */
     switch (x->kind) {
-    case vir::VIR_EDIT_RELOAD:
-        a64_vir_register_reload(L, x->dst, o->slot[x->value], R_X16);
+    case vir::VirEditReload:
+        a64_vir_register_reload(L, x->dst, o->slot[x->value], RX16);
         A64_VIR_PROBE(0);
         break;
-    case vir::VIR_EDIT_REMATERIALIZE:
-        a64_vir_register_rematerialize(L, x->dst, x->value, R_X16);
+    case vir::VirEditRematerialize:
+        a64_vir_register_rematerialize(L, x->dst, x->value, RX16);
         A64_VIR_PROBE(1);
         break;
-    case vir::VIR_EDIT_MOVE:
+    case vir::VirEditMove:
         a64_vir_register_move(L, x->dst, static_cast<uint8_t>(x->src));
         A64_VIR_PROBE(2);
         break;
-    case vir::VIR_EDIT_STORE:
-        a64_vir_register_spill(L, x->src, o->slot[x->value], R_X16);
+    case vir::VirEditStore:
+        a64_vir_register_spill(L, x->src, o->slot[x->value], RX16);
         A64_VIR_PROBE(3);
         break;
     default:
@@ -217,21 +216,21 @@ VPRIV void vl_edit(a64_vir_context *L, const vir::Edit *x)
 }
 
 /* edge g's sequenced parallel move */
-VPRIV void a64_vir_edge_moves_emit(a64_vir_context *L, uint32_t g)
+VPRIV void a64_vir_edge_moves_emit(A64VirContext *L, uint32_t g)
 {
     const vir::AllocOut *o = L->allocation;
     const vir::AllocEdge *ed = &o->edge[g];
-    int t = R_X16;
+    int t = RX16;
 
     for (uint32_t m = 0; m < ed->count; m++) {
         const vir::EdgeMove *mv = &o->move[ed->first + m];
 
         if ((!(mv->dst & VIR_LOCATION_SLOT) &&
-             mv->dst == vir::VIR_REGISTER_SCRATCH0) ||
-            (mv->kind != vir::VIR_EDIT_REMATERIALIZE &&
+             mv->dst == vir::VirRegisterScratch0) ||
+            (mv->kind != vir::VirEditRematerialize &&
              !(mv->src & VIR_LOCATION_SLOT) &&
-             mv->src == vir::VIR_REGISTER_SCRATCH0))
-            t = R_X17;
+             mv->src == vir::VirRegisterScratch0))
+            t = RX17;
     }
     for (uint32_t m = 0; m < ed->count; m++) {
         const vir::EdgeMove *mv = &o->move[ed->first + m];
@@ -239,22 +238,22 @@ VPRIV void a64_vir_edge_moves_emit(a64_vir_context *L, uint32_t g)
         uint32_t dn = mv->dst & ~VIR_LOCATION_SLOT,
                  sn = mv->src & ~VIR_LOCATION_SLOT;
 
-        if (t == R_X17 && (ds || ss || mv->kind == vir::VIR_EDIT_REMATERIALIZE))
+        if (t == RX17 && (ds || ss || mv->kind == vir::VirEditRematerialize))
             L->frame_is_at_risk = true;
         switch (mv->kind) {
-        case vir::VIR_EDIT_REMATERIALIZE:
+        case vir::VirEditRematerialize:
             if (ds) {
                 a64_vir_constant_materialize(L, mv->value, t);
-                a64_record_emit_memory(
-                    L->context, A64_OP_ST, a64_vir_slot_size_log2(L, dn), 0, t,
-                    A64_REGISTER_FRAME, L->spill_offsets[dn]);
+                a64_record_emit_memory(L->context, A64OpSt,
+                                       a64_vir_slot_size_log2(L, dn), 0, t,
+                                       A64RegisterFrame, L->spill_offsets[dn]);
             } else {
                 a64_vir_register_rematerialize(L, static_cast<uint8_t>(dn),
                                                mv->value, t);
             }
             A64_VIR_PROBE(4);
             break;
-        case vir::VIR_EDIT_MOVE:
+        case vir::VirEditMove:
             if (ds && ss &&
                 L->allocation->slot_sizes[sn] ==
                     16) { /* (through v31: no move of this edge may hold it) */
@@ -262,22 +261,22 @@ VPRIV void a64_vir_edge_moves_emit(a64_vir_context *L, uint32_t g)
                     const vir::EdgeMove *o2 = &o->move[ed->first + k];
 
                     if ((!(o2->dst & VIR_LOCATION_SLOT) &&
-                         o2->dst == vir::VIR_REGISTER_SCRATCH1) ||
-                        (o2->kind != vir::VIR_EDIT_REMATERIALIZE &&
+                         o2->dst == vir::VirRegisterScratch1) ||
+                        (o2->kind != vir::VirEditRematerialize &&
                          !(o2->src & VIR_LOCATION_SLOT) &&
-                         o2->src == vir::VIR_REGISTER_SCRATCH1))
+                         o2->src == vir::VirRegisterScratch1))
                         a64_vir_fail(L, VIRBUILD_FAILURE(
                                             vector_spill_move_scratch_taken));
                 }
                 a64_vir_vector_slot_access(L, true, 31, sn, t);
                 a64_vir_vector_slot_access(L, false, 31, dn, t);
             } else if (ds && ss) {
-                a64_record_emit_memory(
-                    L->context, A64_OP_LD, a64_vir_slot_size_log2(L, sn), 0, t,
-                    A64_REGISTER_FRAME, L->spill_offsets[sn]);
-                a64_record_emit_memory(
-                    L->context, A64_OP_ST, a64_vir_slot_size_log2(L, dn), 0, t,
-                    A64_REGISTER_FRAME, L->spill_offsets[dn]);
+                a64_record_emit_memory(L->context, A64OpLd,
+                                       a64_vir_slot_size_log2(L, sn), 0, t,
+                                       A64RegisterFrame, L->spill_offsets[sn]);
+                a64_record_emit_memory(L->context, A64OpSt,
+                                       a64_vir_slot_size_log2(L, dn), 0, t,
+                                       A64RegisterFrame, L->spill_offsets[dn]);
             } else if (ds) {
                 a64_vir_register_spill(L, static_cast<uint8_t>(sn), dn, t);
                 A64_VIR_PROBE(5);
@@ -290,7 +289,7 @@ VPRIV void a64_vir_edge_moves_emit(a64_vir_context *L, uint32_t g)
                 A64_VIR_PROBE(7);
             }
             break;
-        case vir::VIR_EDIT_EXCHANGE:
+        case vir::VirEditExchange:
             if (ds || ss ||
                 a64_vir_register_is_float(static_cast<uint8_t>(dn)) !=
                     a64_vir_register_is_float(static_cast<uint8_t>(sn)))
@@ -312,11 +311,11 @@ VPRIV void a64_vir_edge_moves_emit(a64_vir_context *L, uint32_t g)
                 int a = a64_vir_general_register(static_cast<uint8_t>(dn)),
                     b = a64_vir_general_register(static_cast<uint8_t>(sn));
 
-                a64_record_emit_three_registers(L->context, A64_OP_EOR, 1, a, a,
+                a64_record_emit_three_registers(L->context, A64OpEor, 1, a, a,
                                                 b);
-                a64_record_emit_three_registers(L->context, A64_OP_EOR, 1, b, b,
+                a64_record_emit_three_registers(L->context, A64OpEor, 1, b, b,
                                                 a);
-                a64_record_emit_three_registers(L->context, A64_OP_EOR, 1, a, a,
+                a64_record_emit_three_registers(L->context, A64OpEor, 1, a, a,
                                                 b);
             }
             break;
@@ -329,7 +328,7 @@ VPRIV void a64_vir_edge_moves_emit(a64_vir_context *L, uint32_t g)
 /* Block t's label for the code being emitted.  With a save point (shrink-wrapping), code
  * behind the prologue that goes to a block in front of it (a return: a64_vir_blocks_order saw to that)
  * gets a second copy of the block, with the epilogue (a64_vir_thread_state_instance.lbf, emitted last by a64_vir_function_body_lower). */
-VPRIV uint32_t a64_vir_block_label(a64_vir_context *L, uint32_t t)
+VPRIV uint32_t a64_vir_block_label(A64VirContext *L, uint32_t t)
 {
     if (L->save_point != VIR_BLOCK_NONE && !L->is_before_save_point &&
         !vir::block_dominates(L->function, L->save_point, t)) {
@@ -342,12 +341,12 @@ VPRIV uint32_t a64_vir_block_label(a64_vir_context *L, uint32_t t)
 }
 
 /* a block every branch goes past (a64_vir_block_chase): not emitted */
-VPRIV bool a64_vir_block_is_skipped(a64_vir_context *L, uint32_t b)
+VPRIV bool a64_vir_block_is_skipped(A64VirContext *L, uint32_t b)
 {
     return b && a64_vir_block_chase(L, b) != b;
 }
 
-static uint32_t a64_vir_block_next(a64_vir_context *L,
+static uint32_t a64_vir_block_next(A64VirContext *L,
                                    uint32_t b) /* the block emitted after b */
 {
     uint32_t p = L->order_positions[b], nb = L->function->block_count;
@@ -362,15 +361,15 @@ static uint32_t a64_vir_block_next(a64_vir_context *L,
 }
 
 /* the block the code being emitted falls through to (none: UINT32_MAX) */
-VPRIV uint32_t a64_vir_block_fallthrough(a64_vir_context *L)
+VPRIV uint32_t a64_vir_block_fallthrough(A64VirContext *L)
 {
     return L->fallok ? a64_vir_block_next(L, L->at) : UINT32_MAX;
 }
 
 /* the label a branch from block b to its successor k (block to) takes: the block's, or a
  * new one whose moves follow the block */
-VPRIV uint32_t a64_vir_successor_label(a64_vir_context *L, uint32_t b,
-                                       uint32_t k, uint32_t to)
+VPRIV uint32_t a64_vir_successor_label(A64VirContext *L, uint32_t b, uint32_t k,
+                                       uint32_t to)
 {
     const vir::AllocOut *o = L->allocation;
     uint32_t g = o->edge_indices[o->slot_offsets[b] + k];
@@ -386,7 +385,7 @@ VPRIV uint32_t a64_vir_successor_label(a64_vir_context *L, uint32_t b,
     return L->edge_branches[L->edge_branch_count++].l;
 }
 
-VPRIV bool a64_vir_edge_is_plain(a64_vir_context *L, uint32_t b,
+VPRIV bool a64_vir_edge_is_plain(A64VirContext *L, uint32_t b,
                                  uint32_t k) /* the edge has no moves */
 {
     uint32_t g =

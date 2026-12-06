@@ -25,16 +25,16 @@ namespace cplusplus
 namespace
 {
 
-bool character_type(fundamental_type t)
+bool character_type(FundamentalType t)
 {
     switch (t) {
-    case fundamental_type::char_:
-    case fundamental_type::signed_char:
-    case fundamental_type::unsigned_char:
-    case fundamental_type::char8_t_:
-    case fundamental_type::char16_t_:
-    case fundamental_type::char32_t_:
-    case fundamental_type::wchar_t_:
+    case FundamentalType::char_:
+    case FundamentalType::signed_char:
+    case FundamentalType::unsigned_char:
+    case FundamentalType::char8_t_:
+    case FundamentalType::char16_t_:
+    case FundamentalType::char32_t_:
+    case FundamentalType::wchar_t_:
         return true;
     default:
         return false;
@@ -42,12 +42,12 @@ bool character_type(fundamental_type t)
 }
 
 /* a string-literal, not in parentheses */
-bool is_unparenthesized_string_literal(token_stream &tokens, syntax_child c)
+bool is_unparenthesized_string_literal(TokenStream &tokens, SyntaxChild c)
 {
     return c.is_token() &&
-           tokens[token_index{c.index()}].kind == token_kind::literal &&
+           tokens[token_index{c.index()}].kind == TokenKind::Literal &&
            tokens[token_index{c.index()}].literal ==
-               literal_kind::string_literal;
+               LiteralKind::string_literal;
 }
 } // namespace
 
@@ -61,21 +61,21 @@ bool is_unparenthesized_string_literal(token_stream &tokens, syntax_child c)
  * elements."
  */
 analysis_result semantic_analysis::string_initialization(
-    SyntaxRef at, const expression_meaning &string, qualified_type &type)
+    SyntaxRef at, const ExpressionMeaning &string, qualified_type &type)
 {
     const struct type array = type_table[type.unqualified()];
-    fundamental_type element = fundamental_of(array.operand);
-    const token &literal = tokens[string.string_literal];
-    fundamental_type of_literal = literal.type;
-    bool ordinary = element == fundamental_type::char_ ||
-                    element == fundamental_type::signed_char ||
-                    element == fundamental_type::unsigned_char;
+    FundamentalType element = fundamental_of(array.operand);
+    const Token &literal = tokens[string.string_literal];
+    FundamentalType of_literal = literal.type;
+    bool ordinary = element == FundamentalType::char_ ||
+                    element == FundamentalType::signed_char ||
+                    element == FundamentalType::unsigned_char;
     bool matches = element == of_literal ||
-                   (ordinary && of_literal == fundamental_type::char_);
+                   (ordinary && of_literal == FundamentalType::char_);
     if (!matches) {
         /* an array of ordinary characters and a UTF-8 string literal of
            char8_t: P2513R4 allows it, clang as a defect report */
-        if (ordinary && of_literal == fundamental_type::char8_t_)
+        if (ordinary && of_literal == FundamentalType::char8_t_)
             return not_supported_because(
                 at, "dcl.init.string",
                 "a char8_t string literal for a char array");
@@ -91,14 +91,14 @@ analysis_result semantic_analysis::string_initialization(
     if (!array.bound_known) {
         type = qualified_type::make(type_table.array_of(array.operand, size),
                                     type.cv());
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (size > array.bound)
         return ill_formed(at,
                           "there shall not be more initializers than there "
                           "are array elements",
                           "dcl.init.string");
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -121,29 +121,29 @@ analysis_result semantic_analysis::string_initialization(
  * source is a constant expression decides and analysis cannot tell.
  */
 analysis_result semantic_analysis::narrowing(SyntaxRef at,
-                                             const expression_meaning &source,
+                                             const ExpressionMeaning &source,
                                              qualified_type to, bool &narrows)
 {
-    expression_meaning m = source;
-    const implementation_defined_behavior &b = tokens.files.behavior;
+    ExpressionMeaning m = source;
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
     narrows = false;
-    fundamental_type f = fundamental_of(m.type), t = fundamental_of(to);
+    FundamentalType f = fundamental_of(m.type), t = fundamental_of(to);
     if (is_pointer(m.type)) {
-        narrows = t == fundamental_type::bool_;
-        return analysis_result::well_formed;
+        narrows = t == FundamentalType::bool_;
+        return analysis_result::WellFormed;
     }
     if (!fundamental_type_is_integral(t) && !fundamental_type_is_floating(t))
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     if (fundamental_type_is_floating(f) && fundamental_type_is_integral(t)) {
         narrows = true;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     bool may_narrow = false;
     if (fundamental_type_is_floating(f) && fundamental_type_is_floating(t)) {
         may_narrow =
-            (f == fundamental_type::long_double &&
-             t != fundamental_type::long_double) ||
-            (f == fundamental_type::double_ && t == fundamental_type::float_);
+            (f == FundamentalType::long_double &&
+             t != FundamentalType::long_double) ||
+            (f == FundamentalType::double_ && t == FundamentalType::float_);
     } else if (fundamental_type_is_integral(f) &&
                fundamental_type_is_floating(t)) {
         may_narrow = true;
@@ -154,9 +154,9 @@ analysis_result semantic_analysis::narrowing(SyntaxRef at,
         bool sf = fundamental_type_is_signed(b, f),
              st = fundamental_type_is_signed(b, t);
         bool all = false;
-        if (f == fundamental_type::bool_)
+        if (f == FundamentalType::bool_)
             all = true;
-        else if (t == fundamental_type::bool_)
+        else if (t == FundamentalType::bool_)
             all = false;
         else if (sf == st)
             all = wt >= wf;
@@ -165,26 +165,26 @@ analysis_result semantic_analysis::narrowing(SyntaxRef at,
         may_narrow = !all;
     }
     if (!may_narrow)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     /* a constexpr function's call is not folded as it is analysed: its
        value is [dcl.init.list]/7's constant expression's */
-    if (m.evaluation == constness::unknown && m.node &&
+    if (m.evaluation == constness::Unknown && m.node &&
         fundamental_type_is_integral(f)) {
-        constant_value v;
+        ConstantValue v;
         constness k = evaluate_value(m.node, v);
         if (k == constness::constant &&
-            v.kind == constant_value::Kind::integer &&
+            v.kind == ConstantValue::Kind::Integer &&
             fundamental_type_width(b, f) <= 64) {
             m.evaluation = k;
             m.value = static_cast<uint64_t>(v.integer);
         }
     }
-    if (m.evaluation == constness::not_constant) {
+    if (m.evaluation == constness::NotConstant) {
         narrows = true;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (m.evaluation == constness::constant &&
-        fundamental_type_is_integral(f) && t == fundamental_type::long_double) {
+        fundamental_type_is_integral(f) && t == FundamentalType::long_double) {
         /* [dcl.init.list]/7.3: the integer's value is kept when the
            significant bits (from the highest set bit to the lowest) fit
            long double's significand, the fraction bits and the leading one */
@@ -202,31 +202,30 @@ analysis_result semantic_analysis::narrowing(SyntaxRef at,
             significant = high_bit - low_bit + 1;
         }
         narrows = significant > b.long_double_fraction_bits + 1u;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
-    if (m.evaluation == constness::unknown ||
-        f == fundamental_type::long_double ||
-        t == fundamental_type::long_double)
+    if (m.evaluation == constness::Unknown ||
+        f == FundamentalType::long_double || t == FundamentalType::long_double)
         return not_supported_because(
             at, "dcl.init.list",
             "a narrowing check of an unknown or long double value");
-    expression_meaning converted = m;
+    ExpressionMeaning converted = m;
     convert_arithmetic(converted, t);
     if (fundamental_type_is_floating(f) && fundamental_type_is_floating(t)) {
         /* within the range: the conversion did not overflow (unknown is a
            rounding a pragma may change, not an overflow) */
-        narrows = converted.evaluation == constness::not_constant;
-        return analysis_result::well_formed;
+        narrows = converted.evaluation == constness::NotConstant;
+        return analysis_result::WellFormed;
     }
     if (fundamental_type_is_floating(t)) {
-        expression_meaning back = converted;
+        ExpressionMeaning back = converted;
         convert_arithmetic(back, f);
         narrows =
             back.evaluation != constness::constant || back.value != m.value;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     narrows = !integer_holds(b, t, integer_value(b, f, m.value));
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -238,10 +237,10 @@ analysis_result semantic_analysis::narrowing(SyntaxRef at,
  * conversion to the base, [class.temporary]/2) stay refused.
  */
 bool semantic_analysis::closure_prvalue_binding(
-    const expression_meaning &m) const
+    const ExpressionMeaning &m) const
 {
     const struct type y = type_table[m.type.unqualified()];
-    if (y.kind != type::Kind::class_type)
+    if (y.kind != type::Kind::ClassType)
         return false;
     const entity &c = entity_table[y.entity];
     return c.details().lambda && !c.details().destructor;
@@ -261,10 +260,9 @@ bool semantic_analysis::reference_related(qualified_type t1, qualified_type t2,
         return true;
     const struct type &x = type_table[t1.unqualified()];
     const struct type &y = type_table[t2.unqualified()];
-    return x.kind == type::Kind::class_type &&
-           y.kind == type::Kind::class_type &&
-           entity_table[x.entity].kind == entity::Kind::class_type &&
-           entity_table[y.entity].kind == entity::Kind::class_type &&
+    return x.kind == type::Kind::ClassType && y.kind == type::Kind::ClassType &&
+           entity_table[x.entity].kind == entity::Kind::ClassType &&
+           entity_table[y.entity].kind == entity::Kind::ClassType &&
            base_step(y.entity, x.entity, ambiguous) != 0;
 }
 
@@ -301,11 +299,11 @@ bool semantic_analysis::reference_compatible(qualified_type t1,
  * to cv1 T1" via a standard conversion sequence".
  */
 analysis_result semantic_analysis::reference_binding(SyntaxRef at,
-                                                     expression_meaning &m,
+                                                     ExpressionMeaning &m,
                                                      qualified_type reference)
 {
     const struct type r = type_table[reference.unqualified()];
-    bool rvalue_reference = r.kind == type::Kind::rvalue_reference;
+    bool rvalue_reference = r.kind == type::Kind::RvalueReference;
     /* [dcl.init.ref]/5.3.2 (or /5.4): an aggregate's prvalue T{...} or T()
        of a class without a destructor bound to a reference to its own
        class is held in a temporary of the enclosing block (bind_reference);
@@ -317,8 +315,8 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
        evaluated by its calls, and without a destructor, whose call
        potentially_throwing does not see for an aggregate's temporary) */
     const struct type object = type_table[m.type.unqualified()];
-    bool no_storage = unevaluated && object.kind != type::Kind::class_type;
-    if (object.kind == type::Kind::class_type)
+    bool no_storage = unevaluated && object.kind != type::Kind::ClassType;
+    if (object.kind == type::Kind::ClassType)
         no_storage = unevaluated > default_argument_unevaluated &&
                      !entity_table[object.entity].details().destructor;
     /* an array's or scalar's list temporary is a literal object (static at
@@ -333,7 +331,7 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
         while (type_table[element.unqualified()].kind == type::Kind::array)
             element = type_table[element.unqualified()].operand;
         const struct type &last = type_table[element.unqualified()];
-        if (last.kind == type::Kind::class_type &&
+        if (last.kind == type::Kind::ClassType &&
             !entity_table[last.entity].defined &&
             !entity_table[last.entity].details().size)
             no_room = true;
@@ -347,40 +345,40 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
     /* [dcl.init.ref]/5: a non-const lvalue reference "shall not be bound
        to a bit-field"; a const lvalue or rvalue reference is bound to a
        temporary holding its value ([conv.lval]) */
-    if (m.bit_field_width && m.category != value_category::prvalue) {
-        if (r.kind == type::Kind::lvalue_reference &&
+    if (m.bit_field_width && m.category != ValueCategory::Prvalue) {
+        if (r.kind == type::Kind::LvalueReference &&
             (!r.operand.cv().has(cv_const) || r.operand.cv().has(cv_volatile)))
             return ill_formed(at,
                               "a non-const lvalue reference shall not be "
                               "bound to a bit-field",
                               "dcl.init.ref");
-        m.category = value_category::prvalue;
+        m.category = ValueCategory::Prvalue;
         m.bit_field_width = 0;
-        m.node = expression_node(semantic_node::Kind::conversion, m,
+        m.node = expression_node(SemanticNode::Kind::conversion, m,
                                  at.first_token(), m.node);
     }
     qualified_type t1 = r.operand, t2 = m.type;
     const struct type x = type_table[t1.unqualified()];
     const struct type y = type_table[t2.unqualified()];
-    if (x.kind == type::Kind::class_type && y.kind == type::Kind::class_type) {
+    if (x.kind == type::Kind::ClassType && y.kind == type::Kind::ClassType) {
         entity_index c1 = x.entity, c2 = y.entity;
         bool ambiguous = false;
         /* ([dcl.init.ref]/5.1: the same class binds directly) */
         if (c1 != c2)
             require_complete(c2);
-        if (entity_table[c1].kind == entity::Kind::class_type &&
-            entity_table[c2].kind == entity::Kind::class_type &&
+        if (entity_table[c1].kind == entity::Kind::ClassType &&
+            entity_table[c2].kind == entity::Kind::ClassType &&
             entity_table[c2].details().size && c1 != c2 &&
             !base_step(c2, c1, ambiguous))
             return converted_temporary_binding(at, m, reference);
         return class_reference_binding(at, m, reference);
     }
-    if (x.kind == type::Kind::class_type && y.kind != type::Kind::class_type &&
+    if (x.kind == type::Kind::ClassType && y.kind != type::Kind::ClassType &&
         y.kind != type::Kind::none)
         return converted_temporary_binding(at, m, reference);
-    if (y.kind == type::Kind::class_type &&
-        (x.kind == type::Kind::fundamental || x.kind == type::Kind::pointer ||
-         x.kind == type::Kind::enumeration || x.kind == type::Kind::function)) {
+    if (y.kind == type::Kind::ClassType &&
+        (x.kind == type::Kind::Fundamental || x.kind == type::Kind::Pointer ||
+         x.kind == type::Kind::Enumeration || x.kind == type::Kind::Function)) {
         /* [dcl.init.ref]/5.1.2, /5.3.2, /5.4.1: "has a class type (i.e., T2
            is a class type), where T1 is not reference-related to T2, and can
            be converted to an lvalue [or rvalue] of type "cv3 T3", where "cv1
@@ -416,8 +414,8 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
                  overloads_of(own_conversion_functions(y.entity))) {
                 if (entity_table[f].explicit_)
                     continue;
-                expression_meaning result = conversion_function_result(f);
-                bool lvalue_result = result.category == value_category::lvalue;
+                ExpressionMeaning result = conversion_function_result(f);
+                bool lvalue_result = result.category == ValueCategory::Lvalue;
                 if (lvalue_result != rvalue_reference &&
                     reference_compatible(t1, result.type))
                     chosen_ones++;
@@ -432,7 +430,7 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
                                at, m,
                                qualified_type::make(t1.unqualified(), cv_none),
                                false));
-                bool lvalue_made = m.category == value_category::lvalue;
+                bool lvalue_made = m.category == ValueCategory::Lvalue;
                 if (!made || lvalue_made == rvalue_reference ||
                     !reference_compatible(t1, m.type))
                     return not_supported_because(
@@ -466,7 +464,7 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
     /* an enumeration has no conversion functions: its rules are a
        fundamental type's (libc++'s byte& operator|=(byte&, byte) returns
        the assignment's lvalue) */
-    if (x.kind == type::Kind::class_type || y.kind == type::Kind::class_type ||
+    if (x.kind == type::Kind::ClassType || y.kind == type::Kind::ClassType ||
         x.kind == type::Kind::none || y.kind == type::Kind::none)
         return not_supported_because(
             at, "dcl.init.ref",
@@ -475,12 +473,12 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
     bool ambiguous = false;
     bool related = reference_related(t1, t2, ambiguous);
     bool function_lvalue =
-        y.kind == type::Kind::function && m.category == value_category::lvalue;
+        y.kind == type::Kind::Function && m.category == ValueCategory::Lvalue;
     /* "If the reference is an lvalue reference and the initializer
        expression is an lvalue (but is not a bit-field), and "cv1 T1" is
        reference-compatible with "cv2 T2"": it binds to the lvalue */
-    if (!rvalue_reference && m.category == value_category::lvalue && compatible)
-        return analysis_result::well_formed;
+    if (!rvalue_reference && m.category == ValueCategory::Lvalue && compatible)
+        return analysis_result::WellFormed;
     /* "Otherwise, if the reference is an lvalue reference to a type that is
        not const-qualified or is volatile-qualified, the program is
        ill-formed." */
@@ -495,9 +493,9 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
        bit-field) or function lvalue and "cv1 T1" is reference-compatible
        with "cv2 T2"": it binds to the rvalue (a materialized temporary) or
        the function */
-    if ((m.category != value_category::lvalue || function_lvalue) && compatible)
-        return analysis_result::well_formed;
-    if (x.kind == type::Kind::function)
+    if ((m.category != ValueCategory::Lvalue || function_lvalue) && compatible)
+        return analysis_result::WellFormed;
+    if (x.kind == type::Kind::Function)
         return ill_formed(at,
                           "a reference to function binds to a function lvalue "
                           "of a reference-compatible type",
@@ -515,7 +513,7 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
                               "cv1 shall be the same cv-qualification as, or "
                               "greater cv-qualification than, cv2",
                               "dcl.init.ref");
-        if (rvalue_reference && m.category == value_category::lvalue)
+        if (rvalue_reference && m.category == ValueCategory::Lvalue)
             return ill_formed(at,
                               "if the reference is an rvalue reference, the "
                               "initializer expression shall not be an lvalue",
@@ -547,10 +545,10 @@ analysis_result semantic_analysis::reference_binding(SyntaxRef at,
  * that binds one again nests: bounded, a clean refusal at 16.
  */
 analysis_result semantic_analysis::converted_temporary_binding(
-    SyntaxRef at, expression_meaning &m, qualified_type reference)
+    SyntaxRef at, ExpressionMeaning &m, qualified_type reference)
 {
     const struct type r = type_table[reference.unqualified()];
-    bool rvalue_reference = r.kind == type::Kind::rvalue_reference;
+    bool rvalue_reference = r.kind == type::Kind::RvalueReference;
     qualified_type t1 = r.operand;
     /* /5.2: an lvalue reference to a non-const (or volatile) type binds to
        nothing converted, but to the lvalue a conversion function returns
@@ -566,7 +564,7 @@ analysis_result semantic_analysis::converted_temporary_binding(
     bool direct = direct_reference_binding;
     direct_reference_binding = false;
     const struct type &source = type_table[m.type.unqualified()];
-    if (source.kind == type::Kind::class_type &&
+    if (source.kind == type::Kind::ClassType &&
         has_conversion_functions(source.entity)) {
         /* /5.1.2, /5.3.2: "can be converted to an lvalue [or rvalue] of
            type "cv3 T3"" by a conversion function ([over.match.ref]/1.1:
@@ -580,7 +578,7 @@ analysis_result semantic_analysis::converted_temporary_binding(
                reference (/5.4.4: "cv1 shall be the same cv-qualification
                as, or greater cv-qualification than, cv2"); [impl.clang] no
                viable conversion */
-            if (m.category == value_category::lvalue)
+            if (m.category == ValueCategory::Lvalue)
                 return ill_formed(at,
                                   "if the reference is an rvalue reference, "
                                   "the initializer expression shall not be an "
@@ -597,8 +595,8 @@ analysis_result semantic_analysis::converted_temporary_binding(
                 at, "dcl.init.ref",
                 "a conversion function result more cv-qualified than the "
                 "reference");
-        if (converted && (!lvalue_only || m.category == value_category::lvalue))
-            return analysis_result::well_formed;
+        if (converted && (!lvalue_only || m.category == ValueCategory::Lvalue))
+            return analysis_result::WellFormed;
         if (converted)
             return not_supported_because(
                 at, "dcl.init.ref",
@@ -611,19 +609,19 @@ analysis_result semantic_analysis::converted_temporary_binding(
                           "only to a reference-compatible lvalue",
                           "dcl.init.ref");
     converting_binds++;
-    initialized_value value;
+    InitializedValue value;
     analysis_result a =
-        initialize_with(at, m, made_type, InitForm::copy).into(value);
+        initialize_with(at, m, made_type, InitForm::Copy).into(value);
     converting_binds--;
-    if (a != analysis_result::well_formed)
+    if (a != analysis_result::WellFormed)
         return a;
-    expression_meaning made;
+    ExpressionMeaning made;
     made.type = made_type;
-    made.category = value_category::prvalue;
-    made.evaluation = constness::not_constant;
+    made.category = ValueCategory::Prvalue;
+    made.evaluation = constness::NotConstant;
     made.node = value.node;
     m = made;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -641,16 +639,16 @@ analysis_result semantic_analysis::converted_temporary_binding(
  * analysed, nor a temporary with a destructor.
  */
 analysis_result
-semantic_analysis::class_reference_binding(SyntaxRef at, expression_meaning &m,
+semantic_analysis::class_reference_binding(SyntaxRef at, ExpressionMeaning &m,
                                            qualified_type reference)
 {
     const struct type r = type_table[reference.unqualified()];
-    bool rvalue_reference = r.kind == type::Kind::rvalue_reference;
+    bool rvalue_reference = r.kind == type::Kind::RvalueReference;
     qualified_type t1 = r.operand, t2 = m.type;
     entity_index c1 = type_table[t1.unqualified()].entity;
     entity_index c2 = type_table[t2.unqualified()].entity;
-    if (entity_table[c1].kind != entity::Kind::class_type ||
-        entity_table[c2].kind != entity::Kind::class_type)
+    if (entity_table[c1].kind != entity::Kind::ClassType ||
+        entity_table[c2].kind != entity::Kind::ClassType)
         return not_supported_because(
             at, "dcl.init.ref",
             "a base reference binding of non-analysed classes");
@@ -680,7 +678,7 @@ semantic_analysis::class_reference_binding(SyntaxRef at, expression_meaning &m,
                           "greater cv-qualification than, cv2",
                           "dcl.init.ref");
     }
-    bool lvalue = m.category == value_category::lvalue;
+    bool lvalue = m.category == ValueCategory::Lvalue;
     if (!rvalue_reference && !lvalue &&
         (!t1.cv().has(cv_const) || t1.cv().has(cv_volatile)))
         return ill_formed(at,
@@ -694,7 +692,7 @@ semantic_analysis::class_reference_binding(SyntaxRef at, expression_meaning &m,
                           "initializer expression shall not be an lvalue",
                           "dcl.init.ref");
     if (c1 == c2)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     return to_base(at.first_token(), c1, m, true, true);
 }
 
@@ -709,13 +707,13 @@ analysis_result semantic_analysis::initialize_from(SyntaxRef at,
                                                    SyntaxElement clause,
                                                    qualified_type &type,
                                                    InitForm form,
-                                                   initialized_value &result)
+                                                   InitializedValue &result)
 {
     bool direct = is_direct(form);
     if (clause.is(syntax_kind::braced_init_list))
         return list_initialization(clause, type, direct, result);
     const struct type target = type_table[type.unqualified()];
-    expression_meaning m;
+    ExpressionMeaning m;
     if (target.kind == type::Kind::array) {
         /* [dcl.init]/17.3: "If the destination type is an array of
            characters, ... and the initializer is a string-literal, see
@@ -769,21 +767,21 @@ analysis_result semantic_analysis::initialize_from(SyntaxRef at,
  *   of the object being initialized is the (possibly converted) value of
  *   the initializer expression": scalar_initialization.
  */
-Analysed<semantic_analysis::initialized_value>
-semantic_analysis::initialize_with(SyntaxRef at, expression_meaning &m,
+Analysed<semantic_analysis::InitializedValue>
+semantic_analysis::initialize_with(SyntaxRef at, ExpressionMeaning &m,
                                    qualified_type type, InitForm form)
 {
     bool direct = is_direct(form);
     /* [ext:clang_atomic] an atomic object is initialized as an object of
        its value type (C23 6.7.11/11: "the initial value of the object
        ... is that of the expression (after conversion)"; not atomically) */
-    if (type_table[type.unqualified()].kind == type::Kind::atomic) {
+    if (type_table[type.unqualified()].kind == type::Kind::Atomic) {
         /* (a class or a wide value too: libc++'s __cxx_atomic_base_impl of
            a struct, its member initialized from the value) */
         qualified_type value = type_table[type.unqualified()].operand;
         /* clang: an atomic of class type is initialized only from an
            expression of that class (no converting constructor) */
-        if (type_table[value.unqualified()].kind == type::Kind::class_type &&
+        if (type_table[value.unqualified()].kind == type::Kind::ClassType &&
             m.type.unqualified() != value.unqualified())
             return ill_formed(at,
                               "an atomic object of class type is initialized "
@@ -792,23 +790,23 @@ semantic_analysis::initialize_with(SyntaxRef at, expression_meaning &m,
         return initialize_with(
             at, m, qualified_type::make(value.unqualified(), type.cv()), form);
     }
-    initialized_value result;
-    analysis_result r = analysis_result::well_formed;
+    InitializedValue result;
+    analysis_result r = analysis_result::WellFormed;
     switch (type_table[type.unqualified()].kind) {
-    case type::Kind::lvalue_reference:
-    case type::Kind::rvalue_reference: {
+    case type::Kind::LvalueReference:
+    case type::Kind::RvalueReference: {
         scoped_value<bool> binding(direct_reference_binding, direct);
         r = reference_initialization(at, m, type, result);
         break;
     }
-    case type::Kind::class_type:
+    case type::Kind::ClassType:
         r = class_initialization(at, m, type, direct, result);
         break;
-    case type::Kind::ext_vector:
-    case type::Kind::vector:
+    case type::Kind::ExtVector:
+    case type::Kind::Vector:
         r = vector_initialization(at, m, type, result);
         break;
-    case type::Kind::complex:
+    case type::Kind::Complex:
         /* [ext:gnu_complex] a complex value initialized from the same
            complex type */
         r = same_type_copy(at, m, type, m.evaluation, result);
@@ -817,7 +815,7 @@ semantic_analysis::initialize_with(SyntaxRef at, expression_meaning &m,
         r = scalar_initialization(at, m, type, form, result);
         break;
     }
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     return result;
 }
@@ -839,31 +837,31 @@ uint64_t semantic_analysis::vector_value_bytes(qualified_type type) const
  * in every lane.  Other sources (bool's splat too) are not analysed.
  */
 analysis_result
-semantic_analysis::vector_initialization(SyntaxRef at, expression_meaning &m,
+semantic_analysis::vector_initialization(SyntaxRef at, ExpressionMeaning &m,
                                          qualified_type type,
-                                         initialized_value &result)
+                                         InitializedValue &result)
 {
     const struct type target = type_table[type.unqualified()];
-    if (type_table[m.type.unqualified()].kind == type::Kind::class_type) {
+    if (type_table[m.type.unqualified()].kind == type::Kind::ClassType) {
         /* [dcl.init]/17.7: by a conversion function */
         VTRY(conversion, conversion_function_call(at, m, type, false).result());
     }
     const struct type source = type_table[m.type.unqualified()];
     bool bits = m.type.unqualified() != type.unqualified() &&
                 is_vector_kind(source.kind) &&
-                (target.kind == type::Kind::vector ||
-                 source.kind == type::Kind::vector) &&
+                (target.kind == type::Kind::Vector ||
+                 source.kind == type::Kind::Vector) &&
                 vector_value_bytes(m.type) == vector_value_bytes(type);
-    bool splat = target.kind == type::Kind::ext_vector &&
+    bool splat = target.kind == type::Kind::ExtVector &&
                  is_arithmetic(m.type) &&
-                 fundamental_of(m.type) != fundamental_type::bool_;
+                 fundamental_of(m.type) != FundamentalType::bool_;
     if (!bits && !splat)
-        return same_type_copy(at, m, type, constness::not_constant, result);
+        return same_type_copy(at, m, type, constness::NotConstant, result);
     VTRY(r, operand_value(at, m));
     if (splat) {
         VTRY_SET(r, vector_splat(at, m, type));
     } else {
-        vector_converted(m, type, conversion_kind::vector_cast);
+        vector_converted(m, type, ConversionKind::VectorCast);
     }
     result.evaluation = m.evaluation;
     result.value = 0;
@@ -875,24 +873,24 @@ semantic_analysis::vector_initialization(SyntaxRef at, expression_meaning &m,
    of the vector type to, in every lane: of a constant, the vector of that
    element value, a constant too */
 analysis_result semantic_analysis::vector_splat(SyntaxRef at,
-                                                expression_meaning &m,
+                                                ExpressionMeaning &m,
                                                 qualified_type to)
 {
     qualified_type element = type_table[to.unqualified()].operand;
     VTRY(r, implicit_conversion(at, m, element, false));
-    constant_value v;
+    ConstantValue v;
     bool constant = false;
-    if (m.evaluation != constness::not_constant)
+    if (m.evaluation != constness::NotConstant)
         VTRY_SET(r, evaluate_constant(at, m.node, v, constant));
     if (!constant) {
-        vector_converted(m, to, conversion_kind::vector_splat);
+        vector_converted(m, to, ConversionKind::VectorSplat);
         return r;
     }
-    initialized_value value;
+    InitializedValue value;
     splat_constant(at, to, m.type, v, value);
-    m = expression_meaning();
+    m = ExpressionMeaning();
     m.type = qualified_type::make(to.unqualified(), cv_none);
-    m.category = value_category::prvalue;
+    m.category = ValueCategory::Prvalue;
     m.evaluation = constness::constant;
     m.beyond_integral_constant = true;
     m.node = value.node;
@@ -901,30 +899,29 @@ analysis_result semantic_analysis::vector_splat(SyntaxRef at,
 
 void semantic_analysis::splat_constant(SyntaxRef at, qualified_type to,
                                        qualified_type element,
-                                       const constant_value &v,
-                                       initialized_value &result)
+                                       const ConstantValue &v,
+                                       InitializedValue &result)
 {
-    expression_meaning folded;
+    ExpressionMeaning folded;
     folded.type = element;
-    folded.category = value_category::prvalue;
+    folded.category = ValueCategory::Prvalue;
     evaluated_meaning(folded, v);
-    uint32_t lane = expression_node(semantic_node::Kind::constant, folded,
-                                    at.first_token());
-    owned_array<uint32_t> lanes;
+    uint32_t lane =
+        expression_node(SemanticNode::Kind::constant, folded, at.first_token());
+    OwnedArray<uint32_t> lanes;
     for (uint64_t i = 0; i < type_table[to.unqualified()].bound; i++)
         lanes.append(lane);
     aggregate_value(at, to, constness::constant, lanes, result);
 }
 
 /* m as a prvalue of the vector type to, by the conversion kind */
-void semantic_analysis::vector_converted(expression_meaning &m,
-                                         qualified_type to,
-                                         conversion_kind kind)
+void semantic_analysis::vector_converted(ExpressionMeaning &m,
+                                         qualified_type to, ConversionKind kind)
 {
-    m.evaluation = constness::not_constant;
+    m.evaluation = constness::NotConstant;
     m.beyond_integral_constant = true;
     m.zero_literal = false;
-    m.category = value_category::prvalue;
+    m.category = ValueCategory::Prvalue;
     m.type = qualified_type::make(to.unqualified(), cv_none);
     converted(m, kind);
 }
@@ -932,10 +929,10 @@ void semantic_analysis::vector_converted(expression_meaning &m,
 /* an extension type initialized from an object of its own type, which is
    copied; another source type is not analysed */
 analysis_result semantic_analysis::same_type_copy(SyntaxRef at,
-                                                  expression_meaning &m,
+                                                  ExpressionMeaning &m,
                                                   qualified_type type,
                                                   constness evaluation,
-                                                  initialized_value &result)
+                                                  InitializedValue &result)
 {
     if (m.type.unqualified() != type.unqualified())
         return not_supported_because(
@@ -950,14 +947,14 @@ analysis_result semantic_analysis::same_type_copy(SyntaxRef at,
 /* [dcl.init]/17.2: "If the destination type is a reference type, see
    [dcl.init.ref]." */
 analysis_result
-semantic_analysis::reference_initialization(SyntaxRef at, expression_meaning &m,
+semantic_analysis::reference_initialization(SyntaxRef at, ExpressionMeaning &m,
                                             qualified_type type,
-                                            initialized_value &result)
+                                            InitializedValue &result)
 {
-    result.evaluation = constness::unknown;
+    result.evaluation = constness::Unknown;
     VTRY(r, reference_binding(at, m, type));
     /* the reference's own type: what lowering makes an address of */
-    result.node = expression_node(semantic_node::Kind::bind_reference, m,
+    result.node = expression_node(SemanticNode::Kind::bind_reference, m,
                                   at.first_token(), m.node);
     semantics[result.node].type = type;
     return r;
@@ -1000,7 +997,7 @@ analysis_result semantic_analysis::elided_copy_default_arguments(SyntaxRef at,
 {
     const entity &x = entity_table[c];
     if (x.details().constructor_template || x.details().constructor_templates)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     entity_index failed;
     bool known_move = false;
     for (entity_index k : constructors_of(x)) {
@@ -1011,8 +1008,8 @@ analysis_result semantic_analysis::elided_copy_default_arguments(SyntaxRef at,
             type_table[type_table
                            .parameters(entity_table[k].type.unqualified())[0]
                            .unqualified()];
-        if ((p.kind != type::Kind::lvalue_reference &&
-             p.kind != type::Kind::rvalue_reference) ||
+        if ((p.kind != type::Kind::LvalueReference &&
+             p.kind != type::Kind::RvalueReference) ||
             p.operand.unqualified() != x.type.unqualified())
             continue;
         if (entity_table[k].unknown_defaults && f.parameter_count > 1 &&
@@ -1021,12 +1018,12 @@ analysis_result semantic_analysis::elided_copy_default_arguments(SyntaxRef at,
             failed = k;
             continue;
         }
-        if (p.kind == type::Kind::rvalue_reference &&
+        if (p.kind == type::Kind::RvalueReference &&
             copy_or_move_constructor(c, k))
             known_move = true;
     }
     if (!failed || known_move)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     if (entity_table[failed].defaults_ill_formed)
         return ill_formed(at,
                           "a default argument of the copy constructor that "
@@ -1040,22 +1037,22 @@ analysis_result semantic_analysis::elided_copy_default_arguments(SyntaxRef at,
 }
 
 analysis_result
-semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
+semantic_analysis::class_initialization(SyntaxRef at, ExpressionMeaning &m,
                                         qualified_type type, bool direct,
-                                        initialized_value &result)
+                                        InitializedValue &result)
 {
     /* [temp.inst]/2: the constructors initialization uses: a specialization
        named only is defined here */
     require_complete(type);
     require_complete(m.type);
     const struct type target = type_table[type.unqualified()];
-    analysis_result r = analysis_result::well_formed;
-    if (entity_table[target.entity].kind != entity::Kind::class_type)
+    analysis_result r = analysis_result::WellFormed;
+    if (entity_table[target.entity].kind != entity::Kind::ClassType)
         return not_supported_because(
             at, "dcl.init", "initialization of a class that was not analysed");
     bool same = m.type.unqualified() == type.unqualified();
     bool related = false;
-    if (type_table[m.type.unqualified()].kind == type::Kind::class_type &&
+    if (type_table[m.type.unqualified()].kind == type::Kind::ClassType &&
         !same) {
         bool ambiguous = false;
         related = base_step(type_table[m.type.unqualified()].entity,
@@ -1066,11 +1063,10 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
        better candidate than a conversion function of the source, which
        [over.match.best] then does not call) */
     bool sibling_constructor = false;
-    if (type_table[m.type.unqualified()].kind == type::Kind::class_type &&
-        !same)
+    if (type_table[m.type.unqualified()].kind == type::Kind::ClassType && !same)
         sibling_constructor = sibling_specialization_constructor(
             target.entity, type_table[m.type.unqualified()].entity);
-    if (type_table[m.type.unqualified()].kind == type::Kind::class_type &&
+    if (type_table[m.type.unqualified()].kind == type::Kind::ClassType &&
         !same && !related && !sibling_constructor) {
         /* [dcl.init]/17.6.3, [over.match.copy]/1.2: the conversion
            functions of the source class are candidates too, and in a
@@ -1081,18 +1077,17 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
            initializing the object; else not analysed */
         qualified_type unqualified =
             qualified_type::make(type.unqualified(), cv_none);
-        conversion_sequence found;
+        ConversionSequence found;
         bool cannot_tell = false;
         if (conversion_function_to_class(m, unqualified, found, cannot_tell)) {
             scoped_value<bool> copying(copy_initializing_class, !direct);
-            conversion_sequence s = class_sequence(m, unqualified, true);
+            ConversionSequence s = class_sequence(m, unqualified, true);
             /* before C++17 the result initializes the object by a copy
                constructor, which may be elided but shall be viable
                ([dcl.init]/17.6.3, [class.copy.elision]/1): not
                analysed */
-            if (tokens.files.behavior.edition <
-                    standard_edition::cplusplus_17 ||
-                s.kind != conversion_sequence::form::user_defined ||
+            if (tokens.files.behavior.edition < StandardEdition::Cplusplus17 ||
+                s.kind != ConversionSequence::Form::UserDefined ||
                 s.ambiguous || s.function != found.function)
                 return not_supported_because(
                     at, "over.match.copy",
@@ -1105,8 +1100,8 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
                operator const APSInt & for an APInt) */
             const struct type &yielded = type_table[m.type.unqualified()];
             if (converted && m.type.unqualified() != type.unqualified() &&
-                m.category != value_category::prvalue &&
-                yielded.kind == type::Kind::class_type &&
+                m.category != ValueCategory::Prvalue &&
+                yielded.kind == type::Kind::ClassType &&
                 derived_from(yielded.entity, target.entity)) {
                 VTRY(b, to_base(first_token(at), target.entity, m));
             }
@@ -1117,7 +1112,7 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
             /* a volatile glvalue result is then copied by a constructor,
                which the implicit ones are not viable for ([class.copy.ctor]/7):
                not analysed */
-            if (m.category != value_category::prvalue &&
+            if (m.category != ValueCategory::Prvalue &&
                 m.type.cv().has(cv_volatile))
                 return not_supported_because(
                     at, "over.match.copy",
@@ -1130,7 +1125,7 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
         }
     }
     if (direct && !same &&
-        type_table[m.type.unqualified()].kind == type::Kind::class_type) {
+        type_table[m.type.unqualified()].kind == type::Kind::ClassType) {
         /* [dcl.init]/17.6.2, CWG 2327: direct-initialization of a class
            from a single expression of another class type with an explicit
            conversion function to the target class (e.g. FMT_STRING) */
@@ -1152,11 +1147,11 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
        but is called all the same: the default arguments it needs are
        instantiated ([temp.inst]/5, /13; clang's "in instantiation of
        default function argument expression") */
-    if (same && m.category == value_category::prvalue &&
-        tokens.files.behavior.edition < standard_edition::cplusplus_17) {
+    if (same && m.category == ValueCategory::Prvalue &&
+        tokens.files.behavior.edition < StandardEdition::Cplusplus17) {
         VTRY_SET(r, elided_copy_default_arguments(at, target.entity));
     }
-    if (!(same && m.category == value_category::prvalue) &&
+    if (!(same && m.category == ValueCategory::Prvalue) &&
         (entity_table[target.entity].details().first_constructor ||
          entity_table[target.entity].details().constructor_templates ||
          /* its deleted implicit copy constructor (construct) */
@@ -1164,13 +1159,13 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
         /* /17.6.2 by [over.match.ctor]; /17.6.3: a user-defined
            conversion by a converting constructor ([class.conv.ctor]),
            whose result initializes the object (the copy elided) */
-        owned_array<expression_meaning> arguments;
+        OwnedArray<ExpressionMeaning> arguments;
         arguments.append(m);
         return construct(at, type, arguments, 0, result, !direct);
     }
     bool ambiguous = false;
     if (!same &&
-        type_table[m.type.unqualified()].kind == type::Kind::class_type &&
+        type_table[m.type.unqualified()].kind == type::Kind::ClassType &&
         base_step(type_table[m.type.unqualified()].entity, target.entity,
                   ambiguous)) {
         /* the implicit copy constructor's const T& bound to the base
@@ -1183,15 +1178,15 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
         same = true;
     }
     if (!same && direct &&
-        tokens.files.behavior.edition >= standard_edition::cplusplus_20 &&
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus20 &&
         is_aggregate(target.entity)) {
-        owned_array<expression_meaning> arguments;
+        OwnedArray<ExpressionMeaning> arguments;
         arguments.append(m);
         return parenthesized_aggregate_initialization(at, type, arguments,
                                                       result);
     }
     if (!same && !direct &&
-        type_table[m.type.unqualified()].kind == type::Kind::class_type) {
+        type_table[m.type.unqualified()].kind == type::Kind::ClassType) {
         /* [over.match.copy]/1.2: "When initializing a temporary to be bound
            to the first parameter of a constructor ... or in copy-initialization
            of a class by user-defined conversion, ... conversion functions
@@ -1225,12 +1220,12 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
        analysed here, and clang [impl.clang] does not follow an error with this one when
        a class it names is broken) */
     bool scalar_source =
-        type_table[m.type.unqualified()].kind == type::Kind::fundamental ||
-        type_table[m.type.unqualified()].kind == type::Kind::pointer;
+        type_table[m.type.unqualified()].kind == type::Kind::Fundamental ||
+        type_table[m.type.unqualified()].kind == type::Kind::Pointer;
     if (!same && !direct &&
         type_table[m.type.unqualified()].kind != type::Kind::none &&
         (substituting || (scalar_source && !diagnostics.error_count)) &&
-        (type_table[m.type.unqualified()].kind != type::Kind::class_type ||
+        (type_table[m.type.unqualified()].kind != type::Kind::ClassType ||
          !entity_table[target.entity].details().base_count))
         return ill_formed(at,
                           "the initialization is ill-formed if the "
@@ -1240,10 +1235,10 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
         return not_supported_because(
             at, "dcl.init", "a class initialized from this other type");
     VTRY_SET(r, operand_value(at, m));
-    result.evaluation = constness::unknown;
+    result.evaluation = constness::Unknown;
     result.value = 0;
     result.node = m.node;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -1257,43 +1252,43 @@ semantic_analysis::class_initialization(SyntaxRef at, expression_meaning &m,
  * ([dcl.init.list]/3.9).  /17.8 (nullptr to bool) is implicit_conversion's.
  */
 analysis_result
-semantic_analysis::scalar_initialization(SyntaxRef at, expression_meaning &m,
+semantic_analysis::scalar_initialization(SyntaxRef at, ExpressionMeaning &m,
                                          qualified_type type, InitForm form,
-                                         initialized_value &result)
+                                         InitializedValue &result)
 {
     bool direct = is_direct(form);
     const struct type target = type_table[type.unqualified()];
-    analysis_result r = analysis_result::well_formed;
-    if (target.kind != type::Kind::fundamental &&
-        target.kind != type::Kind::pointer &&
-        target.kind != type::Kind::pointer_to_member && !enumeration_of(type))
+    analysis_result r = analysis_result::WellFormed;
+    if (target.kind != type::Kind::Fundamental &&
+        target.kind != type::Kind::Pointer &&
+        target.kind != type::Kind::PointerToMember && !enumeration_of(type))
         return not_supported_because(
             at, "dcl.init", "a scalar initialization of this target type");
-    if (type_table[m.type.unqualified()].kind == type::Kind::class_type) {
+    if (type_table[m.type.unqualified()].kind == type::Kind::ClassType) {
         /* [dcl.init]/17.7: by a conversion function */
         constness object = m.evaluation;
-        bool object_glvalue = m.category != value_category::prvalue;
+        bool object_glvalue = m.category != ValueCategory::Prvalue;
         VTRY_VALUE(converted, conversion_function_call(at, m, type, direct));
         /* [expr.const]/5: the call on a glvalue that is no constant
            expression is none either (libc++'s variant narrowing check of
            std::declval<R>() with R's operator unsigned); a class prvalue's
            (Alt()) may be one */
-        if (converted && m.evaluation == constness::unknown &&
-            object == constness::not_constant && object_glvalue)
-            m.evaluation = constness::not_constant;
+        if (converted && m.evaluation == constness::Unknown &&
+            object == constness::NotConstant && object_glvalue)
+            m.evaluation = constness::NotConstant;
     }
-    if (target.kind == type::Kind::fundamental &&
-        target.fundamental == fundamental_type::void_)
+    if (target.kind == type::Kind::Fundamental &&
+        target.fundamental == FundamentalType::void_)
         return not_supported_because(at, "dcl.init", "initialization of void");
-    if (target.kind == type::Kind::fundamental &&
-        target.fundamental == fundamental_type::builtin_va_list) {
+    if (target.kind == type::Kind::Fundamental &&
+        target.fundamental == FundamentalType::builtin_va_list) {
         /* [impl.clang] a va_list is initialized from a va_list only (a
            copy, as va_copy's) */
-        return same_type_copy(at, m, type, constness::not_constant, result);
+        return same_type_copy(at, m, type, constness::NotConstant, result);
     }
     VTRY_SET(r, operand_value(at, m));
     if (is_list(form) &&
-        tokens.files.behavior.has(language_feature::list_initialization)) {
+        tokens.files.behavior.has(LanguageFeature::list_initialization)) {
         bool narrows = false;
         VTRY_SET(r, narrowing(at, m, type, narrows));
         /* Microsoft's extensions: [ext.microsoft] clang accepts a narrowing
@@ -1303,7 +1298,7 @@ semantic_analysis::scalar_initialization(SyntaxRef at, expression_meaning &m,
                 at, "dcl.init.list",
                 "a narrowing conversion under Microsoft extensions");
         if (narrows) {
-            VTRY_SET(r, extension_used(diagnostic_id::sema_narrowing,
+            VTRY_SET(r, extension_used(DiagnosticId::sema_narrowing,
                                        at.first_token()));
         }
     }
@@ -1311,7 +1306,7 @@ semantic_analysis::scalar_initialization(SyntaxRef at, expression_meaning &m,
     result.evaluation = m.evaluation;
     result.value = m.value;
     result.node = m.node;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -1323,13 +1318,14 @@ semantic_analysis::scalar_initialization(SyntaxRef at, expression_meaning &m,
  * initializer list has no elements, the object is value-initialized";
  * "Otherwise, the program is ill-formed").
  */
-analysis_result
-semantic_analysis::list_initialization(SyntaxRef list, qualified_type &type,
-                                       bool direct, initialized_value &result)
+analysis_result semantic_analysis::list_initialization(SyntaxRef list,
+                                                       qualified_type &type,
+                                                       bool direct,
+                                                       InitializedValue &result)
 {
-    owned_array<SyntaxElement> clauses;
-    owned_array<uint32_t> packs;
-    designation_set designations;
+    OwnedArray<SyntaxElement> clauses;
+    OwnedArray<uint32_t> packs;
+    DesignationSet designations;
     VTRY(gathered, list_clauses(list, clauses, packs, designations));
     /* the expansions are known to the aggregate and constructor paths:
        another type's clauses are analysed without them */
@@ -1341,20 +1337,20 @@ semantic_analysis::list_initialization(SyntaxRef list, qualified_type &type,
     /* [dcl.init.list]/3.10: a reference to an aggregate or class binds a
        temporary list-initialized as that type */
     type::Kind elements_of = target;
-    if (target == type::Kind::lvalue_reference ||
-        target == type::Kind::rvalue_reference)
+    if (target == type::Kind::LvalueReference ||
+        target == type::Kind::RvalueReference)
         elements_of =
             type_table[type_table[type.unqualified()].operand.unqualified()]
                 .kind;
     /* ([ext:gnu_vector_size] a vector's elements as an array's) */
     if (expanded &&
         (designations.any || (elements_of != type::Kind::array &&
-                              elements_of != type::Kind::class_type &&
+                              elements_of != type::Kind::ClassType &&
                               !is_vector_kind(elements_of))))
         return not_supported_because(
             list, "temp.variadic",
             "a designated or scalar list with a pack expansion");
-    const owned_array<uint32_t> *saved = clause_packs;
+    const OwnedArray<uint32_t> *saved = clause_packs;
     clause_packs = nullptr;
     if (expanded)
         clause_packs = &packs;
@@ -1362,13 +1358,13 @@ semantic_analysis::list_initialization(SyntaxRef list, qualified_type &type,
     /* (an rvalue reference to a union is not followed: the constant
        evaluator misses a read of its inactive member) */
     bool binds_temporary = false;
-    if (target == type::Kind::lvalue_reference)
+    if (target == type::Kind::LvalueReference)
         binds_temporary =
             type_table[type.unqualified()].operand.cv().has(cv_const);
-    else if (target == type::Kind::rvalue_reference) {
+    else if (target == type::Kind::RvalueReference) {
         const struct type &referred =
             type_table[type_table[type.unqualified()].operand.unqualified()];
-        binds_temporary = referred.kind == type::Kind::class_type &&
+        binds_temporary = referred.kind == type::Kind::ClassType &&
                           !entity_table[referred.entity].union_;
     }
     if (designations.any && binds_temporary) {
@@ -1376,17 +1372,17 @@ semantic_analysis::list_initialization(SyntaxRef list, qualified_type &type,
            prvalue of the referenced aggregate, which the reference binds */
         qualified_type prvalue = qualified_type::make(
             type_table[type.unqualified()].operand.unqualified(), cv_none);
-        initialized_value made;
+        InitializedValue made;
         r = designated_list_initialization(list, clauses, designations, prvalue,
                                            made);
-        if (r == analysis_result::well_formed) {
-            expression_meaning m;
+        if (r == analysis_result::WellFormed) {
+            ExpressionMeaning m;
             m.type = prvalue;
-            m.category = value_category::prvalue;
+            m.category = ValueCategory::Prvalue;
             m.evaluation = made.evaluation;
             m.value = made.value;
             m.node = made.node;
-            r = initialize_with(list, m, type, InitForm::direct).into(result);
+            r = initialize_with(list, m, type, InitForm::Direct).into(result);
         }
     } else if (designations.any) {
         r = designated_list_initialization(list, clauses, designations, type,
@@ -1398,20 +1394,17 @@ semantic_analysis::list_initialization(SyntaxRef list, qualified_type &type,
     return r;
 }
 
-void semantic_analysis::append_clause(SyntaxElement clause,
-                                      const SyntaxElement *chain,
-                                      uint32_t count,
-                                      owned_array<SyntaxElement> &clauses,
-                                      optional<owned_array<uint32_t> &> packs,
-                                      uint32_t pack,
-                                      optional<designation_set &> designated)
+void semantic_analysis::append_clause(
+    SyntaxElement clause, const SyntaxElement *chain, uint32_t count,
+    OwnedArray<SyntaxElement> &clauses, Optional<OwnedArray<uint32_t> &> packs,
+    uint32_t pack, Optional<DesignationSet &> designated)
 {
     clauses.append(clause);
     if (packs)
         packs.value().append(pack);
     if (!designated)
         return;
-    clause_designation d;
+    ClauseDesignation d;
     d.first = static_cast<uint32_t>(designated.value().pool.size());
     d.count = count;
     for (uint32_t i = 0; i < count; i++)
@@ -1433,14 +1426,14 @@ void semantic_analysis::append_clause(SyntaxElement clause,
  */
 analysis_result
 semantic_analysis::gather_clauses(SyntaxRef list, SyntaxRef node,
-                                  owned_array<SyntaxElement> &clauses,
-                                  optional<owned_array<uint32_t> &> packs,
-                                  optional<designation_set &> designated)
+                                  OwnedArray<SyntaxElement> &clauses,
+                                  Optional<OwnedArray<uint32_t> &> packs,
+                                  Optional<DesignationSet &> designated)
 {
     size_t n = node.size();
     /* [ext:gnu_designated_initializers]: the designation before the clause
        that follows it */
-    owned_array<SyntaxElement> pending;
+    OwnedArray<SyntaxElement> pending;
     for (size_t k = 0; k < n; k++) {
         SyntaxElement c = node[static_cast<uint32_t>(k)];
         if (c.is(preprocessing_op_or_punc::LEFT_BRACE,
@@ -1521,14 +1514,14 @@ semantic_analysis::gather_clauses(SyntaxRef list, SyntaxRef node,
         }
         pending.clear();
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 analysis_result
 semantic_analysis::list_clauses(SyntaxRef list,
-                                owned_array<SyntaxElement> &clauses,
-                                optional<owned_array<uint32_t> &> packs,
-                                optional<designation_set &> designated)
+                                OwnedArray<SyntaxElement> &clauses,
+                                Optional<OwnedArray<uint32_t> &> packs,
+                                Optional<DesignationSet &> designated)
 {
     return gather_clauses(list, list, clauses, packs, designated);
 }
@@ -1544,42 +1537,42 @@ semantic_analysis::list_clauses(SyntaxRef list,
  * - a scalar: (3.8), (3.9), (3.11), (3.12), scalar_list_initialization.
  */
 analysis_result semantic_analysis::list_initialization_of(
-    SyntaxRef list, const owned_array<SyntaxElement> &clauses,
-    qualified_type &type, bool direct, initialized_value &result)
+    SyntaxRef list, const OwnedArray<SyntaxElement> &clauses,
+    qualified_type &type, bool direct, InitializedValue &result)
 {
     switch (type_table[type.unqualified()].kind) {
     case type::Kind::array:
         return array_list_initialization(list, clauses, type, direct, result);
-    case type::Kind::ext_vector:
-    case type::Kind::vector:
+    case type::Kind::ExtVector:
+    case type::Kind::Vector:
         /* [ext:gnu_vector_size] one clause that is a vector initializes
            the whole of it */
         if (clauses.size() == 1 && !clause_packs &&
             !clauses[0].is(syntax_kind::braced_init_list)) {
-            expression_meaning e;
+            ExpressionMeaning e;
             VTRY(r, expression(clauses[0], e));
             if (is_vector_kind(type_table[e.type.unqualified()].kind))
-                return initialize_with(clauses[0], e, type, InitForm::copy_list)
+                return initialize_with(clauses[0], e, type, InitForm::CopyList)
                     .into(result);
         }
         /* the elements in order, the rest zero */
         return element_list_initialization(list, clauses, type, result);
-    case type::Kind::complex:
+    case type::Kind::Complex:
         /* (clang's extension: {real, imaginary}, one complex clause the
            whole of it) */
         if (clauses.size() == 1 && !clause_packs &&
             !clauses[0].is(syntax_kind::braced_init_list)) {
-            expression_meaning e;
+            ExpressionMeaning e;
             VTRY(r, expression(clauses[0], e));
-            if (type_table[e.type.unqualified()].kind == type::Kind::complex)
-                return initialize_with(clauses[0], e, type, InitForm::copy_list)
+            if (type_table[e.type.unqualified()].kind == type::Kind::Complex)
+                return initialize_with(clauses[0], e, type, InitForm::CopyList)
                     .into(result);
         }
         return complex_list_initialization(list, clauses, type, result);
-    case type::Kind::class_type:
+    case type::Kind::ClassType:
         return class_list_initialization(list, clauses, type, direct, result);
-    case type::Kind::lvalue_reference:
-    case type::Kind::rvalue_reference:
+    case type::Kind::LvalueReference:
+    case type::Kind::RvalueReference:
         return reference_list_initialization(list, clauses, type, direct,
                                              result);
     default:
@@ -1591,47 +1584,47 @@ analysis_result semantic_analysis::list_initialization_of(
    list-initialized from its clause as a T, an omitted one
    value-initialized */
 analysis_result semantic_analysis::complex_list_initialization(
-    SyntaxRef list, const owned_array<SyntaxElement> &clauses,
-    qualified_type type, initialized_value &result)
+    SyntaxRef list, const OwnedArray<SyntaxElement> &clauses,
+    qualified_type type, InitializedValue &result)
 {
     if (clauses.size() > 2)
         return ill_formed(list, "excess elements in scalar initializer",
                           "dcl.init.list");
     qualified_type part = type_table[type.unqualified()].operand;
-    std::array<initialized_value, 2> parts;
+    std::array<InitializedValue, 2> parts;
     for (size_t i = 0; i < 2; i++) {
         if (i < clauses.size()) {
-            owned_array<SyntaxElement> one;
+            OwnedArray<SyntaxElement> one;
             one.append(clauses[i]);
             VTRY(r,
                  scalar_list_initialization(list, one, part, false, parts[i]));
             continue;
         }
         /* (the omitted part: 0 converted, a value as the other part is) */
-        expression_meaning zero =
-            integer_constant(fundamental_type::int_, 0, list.first_token());
+        ExpressionMeaning zero =
+            integer_constant(FundamentalType::int_, 0, list.first_token());
         VTRY(r,
-             initialize_with(list, zero, part, InitForm::copy).into(parts[i]));
+             initialize_with(list, zero, part, InitForm::Copy).into(parts[i]));
     }
-    expression_meaning m;
+    ExpressionMeaning m;
     m.type = qualified_type::make(type.unqualified(), cv_none);
-    m.category = value_category::prvalue;
+    m.category = ValueCategory::Prvalue;
     m.evaluation = combined_constness(parts[0].evaluation, parts[1].evaluation);
     m.beyond_integral_constant = true;
-    m.node = expression_node(semantic_node::Kind::complex_value, m,
+    m.node = expression_node(SemanticNode::Kind::complex_value, m,
                              list.first_token(), parts[0].node, parts[1].node);
-    result = initialized_value();
+    result = InitializedValue();
     result.node = m.node;
     result.evaluation = m.evaluation;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* [dcl.init.aggr]/4: the elements of an array (or a vector) initialized
    in order by the clauses, the rest as /5 says; too many clauses are
    ill-formed (/12) */
 analysis_result semantic_analysis::element_list_initialization(
-    SyntaxRef list, const owned_array<SyntaxElement> &clauses,
-    qualified_type type, initialized_value &result)
+    SyntaxRef list, const OwnedArray<SyntaxElement> &clauses,
+    qualified_type type, InitializedValue &result)
 {
     size_t next = 0;
     VTRY(r, aggregate_elements(list, clauses, next, type, result));
@@ -1641,8 +1634,8 @@ analysis_result semantic_analysis::element_list_initialization(
 
 /* [dcl.init.list]/3.3 and /3.4 for an array T */
 analysis_result semantic_analysis::array_list_initialization(
-    SyntaxRef list, const owned_array<SyntaxElement> &clauses,
-    qualified_type &type, bool direct, initialized_value &result)
+    SyntaxRef list, const OwnedArray<SyntaxElement> &clauses,
+    qualified_type &type, bool direct, InitializedValue &result)
 {
     const struct type target = type_table[type.unqualified()];
     /* [dcl.init.list]/3.3: "if T is a character array and the
@@ -1672,7 +1665,7 @@ analysis_result semantic_analysis::array_list_initialization(
     if (!target.bound_known) {
         bound = clauses.size();
         if (!bound) {
-            VTRY(r, extension_used(diagnostic_id::sema_zero_length_array,
+            VTRY(r, extension_used(DiagnosticId::sema_zero_length_array,
                                    list.first_token()));
         }
         type = qualified_type::make(type_table.array_of(element, bound),
@@ -1696,14 +1689,14 @@ analysis_result semantic_analysis::array_list_initialization(
    list has no elements, the object is value-initialized"; "(3.12)
    Otherwise, the program is ill-formed." */
 analysis_result semantic_analysis::scalar_list_initialization(
-    SyntaxRef list, const owned_array<SyntaxElement> &clauses,
-    qualified_type type, bool direct, initialized_value &result)
+    SyntaxRef list, const OwnedArray<SyntaxElement> &clauses,
+    qualified_type type, bool direct, InitializedValue &result)
 {
     const struct type target = type_table[type.unqualified()];
-    if (target.kind != type::Kind::fundamental &&
-        target.kind != type::Kind::pointer &&
-        target.kind != type::Kind::pointer_to_member &&
-        target.kind != type::Kind::enumeration)
+    if (target.kind != type::Kind::Fundamental &&
+        target.kind != type::Kind::Pointer &&
+        target.kind != type::Kind::PointerToMember &&
+        target.kind != type::Kind::Enumeration)
         return not_supported_because(list, "dcl.init.list",
                                      "list-initialization of this type");
     if (clauses.empty()) {
@@ -1711,15 +1704,15 @@ analysis_result semantic_analysis::scalar_list_initialization(
            it: the value 0, a null pointer, a null member pointer (whose
            value analysis does not keep) */
         result.evaluation = constness::constant;
-        if (target.kind == type::Kind::pointer_to_member)
-            result.evaluation = constness::unknown;
+        if (target.kind == type::Kind::PointerToMember)
+            result.evaluation = constness::Unknown;
         result.value = 0;
-        expression_meaning zero;
+        ExpressionMeaning zero;
         zero.type = qualified_type::make(type.unqualified(), cv_none);
         zero.evaluation = result.evaluation;
-        result.node = expression_node(semantic_node::Kind::zero, zero,
-                                      list.first_token());
-        return analysis_result::well_formed;
+        result.node =
+            expression_node(SemanticNode::Kind::zero, zero, list.first_token());
+        return analysis_result::WellFormed;
     }
     /* (3.12) */
     if (clauses.size() > 1)
@@ -1732,8 +1725,8 @@ analysis_result semantic_analysis::scalar_list_initialization(
         /* braces around a scalar's initializer: clang's warning */
         return not_supported_because(
             list, "dcl.init.list", "extra braces around a scalar initializer");
-    if (target.kind == type::Kind::enumeration) {
-        expression_meaning e;
+    if (target.kind == type::Kind::Enumeration) {
+        ExpressionMeaning e;
         VTRY(r, target_expression(clauses[0], type, e));
         if (e.type.unqualified() == type.unqualified())
             return initialize_with(list, e, type,
@@ -1741,7 +1734,7 @@ analysis_result semantic_analysis::scalar_list_initialization(
                 .into(result);
         const EnumProperties &en = as_enumeration(target.entity)->properties();
         if (!direct || !en.fixed_underlying ||
-            en.underlying == fundamental_type::none)
+            en.underlying == FundamentalType::none)
             return initialize_with(list, e, type,
                                    initialization_form(direct, true))
                 .into(result);
@@ -1750,19 +1743,18 @@ analysis_result semantic_analysis::scalar_list_initialization(
            the underlying type without narrowing */
         qualified_type underlying = qualified_type::make(
             type_table.fundamental(en.underlying), cv_none);
-        VTRY_VALUE(u,
-                   initialize_with(list, e, underlying, InitForm::copy_list));
+        VTRY_VALUE(u, initialize_with(list, e, underlying, InitForm::CopyList));
         result.evaluation = u.evaluation;
         result.value = u.value;
-        expression_meaning converted;
+        ExpressionMeaning converted;
         converted.type = qualified_type::make(type.unqualified(), cv_none);
-        converted.category = value_category::prvalue;
+        converted.category = ValueCategory::Prvalue;
         converted.evaluation = u.evaluation;
         converted.value = u.value;
         result.node = expression_node(
-            semantic_node::Kind::conversion, converted, list.first_token(),
-            u.node, 0, static_cast<uint8_t>(conversion_kind::integral));
-        return analysis_result::well_formed;
+            SemanticNode::Kind::conversion, converted, list.first_token(),
+            u.node, 0, static_cast<uint8_t>(ConversionKind::Integral));
+        return analysis_result::WellFormed;
     }
     /* (3.9) */
     return initialize_from(list, clauses[0], type,
@@ -1782,8 +1774,8 @@ analysis_result semantic_analysis::scalar_list_initialization(
  * A reference to an array of unknown bound is not analysed.
  */
 analysis_result semantic_analysis::reference_list_initialization(
-    SyntaxRef list, const owned_array<SyntaxElement> &clauses,
-    qualified_type type, bool direct, initialized_value &result)
+    SyntaxRef list, const OwnedArray<SyntaxElement> &clauses,
+    qualified_type type, bool direct, InitializedValue &result)
 {
     qualified_type referenced = type_table[type.unqualified()].operand;
     struct type x = type_table[referenced.unqualified()];
@@ -1793,7 +1785,7 @@ analysis_result semantic_analysis::reference_list_initialization(
            the declaration U x[] H": of scalar elements, one per clause
            (brace elision for class or array elements is not counted) */
         if (clauses.empty() ||
-            tokens.files.behavior.edition < standard_edition::cplusplus_20)
+            tokens.files.behavior.edition < StandardEdition::Cplusplus20)
             return not_supported_because(
                 list, "dcl.init.list",
                 "a reference to an array of unknown bound from an empty list "
@@ -1816,15 +1808,15 @@ analysis_result semantic_analysis::reference_list_initialization(
     }
     qualified_type prvalue_type =
         qualified_type::make(referenced.unqualified(), cv_none);
-    expression_meaning m;
+    ExpressionMeaning m;
     m.type = prvalue_type;
-    m.category = value_category::prvalue;
-    initialized_value made;
+    m.category = ValueCategory::Prvalue;
+    InitializedValue made;
     /* (a clause that is one element of a pack expansion is analysed with
        the pack's element, by the list-initialization of the prvalue) */
     if (clauses.size() == 1 && !clause_packs &&
         !clauses[0].is(syntax_kind::braced_init_list)) {
-        expression_meaning e;
+        ExpressionMeaning e;
         VTRY(r, target_expression(clauses[0], type, e));
         bool ambiguous = false;
         bool related = reference_related(referenced, e.type, ambiguous);
@@ -1833,15 +1825,15 @@ analysis_result semantic_analysis::reference_list_initialization(
             return initialize_with(list, e, type,
                                    initialization_form(direct, true))
                 .into(result);
-        if (x.kind != type::Kind::class_type && x.kind != type::Kind::array) {
+        if (x.kind != type::Kind::ClassType && x.kind != type::Kind::array) {
             /* (3.10): the prvalue initialized from the element, analysed
                already (narrowing checked) */
-            VTRY(r2, initialize_with(list, e, prvalue_type, InitForm::copy_list)
+            VTRY(r2, initialize_with(list, e, prvalue_type, InitForm::CopyList)
                          .into(made));
             m.evaluation = made.evaluation;
             m.value = made.value;
             m.node = made.node;
-            return initialize_with(list, m, type, InitForm::direct)
+            return initialize_with(list, m, type, InitForm::Direct)
                 .into(result);
         }
         /* a class or an array initialized from it: the clause is analysed
@@ -1855,7 +1847,7 @@ analysis_result semantic_analysis::reference_list_initialization(
     m.evaluation = made.evaluation;
     m.value = made.value;
     m.node = made.node;
-    return initialize_with(list, m, type, InitForm::direct).into(result);
+    return initialize_with(list, m, type, InitForm::Direct).into(result);
 }
 
 /*
@@ -1868,24 +1860,24 @@ analysis_result semantic_analysis::reference_list_initialization(
  */
 analysis_result semantic_analysis::initializer(SyntaxElement init,
                                                qualified_type &type,
-                                               initialized_value &result)
+                                               InitializedValue &result)
 {
     if (init.is_token())
         return not_supported_because(current_declaration, "dcl.init",
                                      "an initializer that is a single token");
     /* [temp.spec]/6: a static data member or variable template
        initializer is checked */
-    flag_set checked(explicit_declaration_names, false);
+    FlagSet checked(explicit_declaration_names, false);
     InitializerParts parts(init);
     switch (parts.form) {
-    case InitializerParts::syntax_form::braced:
+    case InitializerParts::SyntaxForm::Braced:
         return list_initialization(parts.clause, type, true, result);
-    case InitializerParts::syntax_form::equals:
+    case InitializerParts::SyntaxForm::Equals:
         if (SyntaxElement list = parts.braced_list())
             return list_initialization(list, type, false, result);
-        return initialize_from(init, parts.clause, type, InitForm::copy,
+        return initialize_from(init, parts.clause, type, InitForm::Copy,
                                result);
-    case InitializerParts::syntax_form::parenthesized:
+    case InitializerParts::SyntaxForm::Parenthesized:
         if (!parts.list)
             return not_supported_because(
                 init, "dcl.init",
@@ -1895,9 +1887,9 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
         if (!parts.list_of_several() &&
             parts.list.is(syntax_kind::braced_init_list) &&
             (type_table[type.unqualified()].kind ==
-                 type::Kind::lvalue_reference ||
+                 type::Kind::LvalueReference ||
              type_table[type.unqualified()].kind ==
-                 type::Kind::rvalue_reference))
+                 type::Kind::RvalueReference))
             return ill_formed(init,
                               "a reference cannot be initialized by a "
                               "parenthesized braced-init-list",
@@ -1910,17 +1902,17 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
         if (!parts.list_of_several() &&
             parts.list.is(syntax_kind::braced_init_list) &&
             (parts.list.end_token() > parts.list.first_token() + 2 ||
-             (type_table[type.unqualified()].kind == type::Kind::class_type &&
+             (type_table[type.unqualified()].kind == type::Kind::ClassType &&
               !may_be_default_constructible(
                   type_table[type.unqualified()].entity))) &&
-            type_table[type.unqualified()].kind == type::Kind::class_type) {
+            type_table[type.unqualified()].kind == type::Kind::ClassType) {
             entity_index c = type_table[type.unqualified()].entity;
             require_complete(c);
-            if (entity_table[c].kind == entity::Kind::class_type &&
+            if (entity_table[c].kind == entity::Kind::ClassType &&
                 entity_table[c].details().first_constructor &&
                 !is_aggregate(c)) {
-                owned_array<expression_meaning> arguments;
-                owned_array<SyntaxElement> written;
+                OwnedArray<ExpressionMeaning> arguments;
+                OwnedArray<SyntaxElement> written;
                 VTRY(r,
                      expression_list_meanings(parts.list, arguments, written));
                 return construct(init, type, arguments, 0, result, false,
@@ -1932,7 +1924,7 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
             /* [temp.variadic]/5: a class's constructor takes the
                expansion's elements as arguments (expression_list_meanings);
                other targets of one are not analysed */
-            if (target.kind != type::Kind::class_type &&
+            if (target.kind != type::Kind::ClassType &&
                 has_pack_expansion(parts.list))
                 return not_supported_because(
                     init, "temp.variadic",
@@ -1941,28 +1933,28 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
                 return not_supported_because(
                     init, "dcl.init",
                     "an array initialized from several parenthesized values");
-            if (target.kind == type::Kind::class_type) {
+            if (target.kind == type::Kind::ClassType) {
                 /* [dcl.init]/17.6.2: the constructor called with the
                    expression-list as its arguments */
                 /* (a union with constructor templates only: its
                    constructors' deleted-destructor rules are not
                    followed) */
                 if (entity_table[target.entity].kind ==
-                        entity::Kind::class_type &&
+                        entity::Kind::ClassType &&
                     !entity_table[target.entity].details().first_constructor &&
                     !entity_table[target.entity]
                          .details()
                          .constructor_templates &&
                     tokens.files.behavior.edition >=
-                        standard_edition::cplusplus_20 &&
+                        StandardEdition::Cplusplus20 &&
                     is_aggregate(target.entity)) {
-                    owned_array<expression_meaning> arguments;
+                    OwnedArray<ExpressionMeaning> arguments;
                     VTRY(r, expression_list_meanings(parts.list, arguments));
                     return parenthesized_aggregate_initialization(
                         init, type, arguments, result);
                 }
                 if (entity_table[target.entity].kind !=
-                        entity::Kind::class_type ||
+                        entity::Kind::ClassType ||
                     (!entity_table[target.entity].details().first_constructor &&
                      entity_table[target.entity].union_) ||
                     (!entity_table[target.entity].details().first_constructor &&
@@ -1972,8 +1964,8 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
                     return not_supported_because(
                         init, "dcl.init",
                         "several arguments for a class without constructors");
-                owned_array<expression_meaning> arguments;
-                owned_array<SyntaxElement> written;
+                OwnedArray<ExpressionMeaning> arguments;
+                OwnedArray<SyntaxElement> written;
                 VTRY(r,
                      expression_list_meanings(parts.list, arguments, written));
                 return construct(init, type, arguments, 0, result, false,
@@ -1986,9 +1978,9 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
                               "expression",
                               "dcl.init");
         }
-        return initialize_from(init, parts.list, type, InitForm::direct,
+        return initialize_from(init, parts.list, type, InitForm::Direct,
                                result);
-    case InitializerParts::syntax_form::none:
+    case InitializerParts::SyntaxForm::none:
         break;
     }
     return not_supported_because(init, "dcl.init",
@@ -2003,7 +1995,7 @@ analysis_result semantic_analysis::initializer(SyntaxElement init,
    ([over.match.best]/2.4). */
 bool semantic_analysis::has_constructors(entity_index c) const
 {
-    const entity_details &d = entity_table[c].details();
+    const EntityDetails &d = entity_table[c].details();
     return d.first_constructor || d.constructor_templates;
 }
 
@@ -2012,9 +2004,9 @@ bool semantic_analysis::has_user_constructor_template(entity_index c) const
     entity_index held = entity_table[c].details().constructor_templates;
     if (!held)
         return false;
-    const record_chains &chains = held_templates();
+    const RecordChains &chains = held_templates();
     for (uint32_t i = chains.first(held); i; i = chains.after(i)) {
-        const function_template &t =
+        const FunctionTemplate &t =
             function_templates[template_ref::from_number(i)];
         if (t.name == held && !entity_table[t.entity].deleted &&
             !(t.definition && t.definition.size() &&
@@ -2046,10 +2038,10 @@ bool semantic_analysis::empty_list_uses_constructors(entity_index c) const
             return false;
         qualified_type first = type_table.parameters(x.type.unqualified())[0];
         const struct type *p = &type_table[first.unqualified()];
-        if (p->kind == type::Kind::lvalue_reference ||
-            p->kind == type::Kind::rvalue_reference)
+        if (p->kind == type::Kind::LvalueReference ||
+            p->kind == type::Kind::RvalueReference)
             p = &type_table[p->operand.unqualified()];
-        if (p->kind == type::Kind::class_type &&
+        if (p->kind == type::Kind::ClassType &&
             named(p->entity, "initializer_list") &&
             std_namespace(entity_table[p->entity].enclosing))
             initializer_list_constructor = true;
@@ -2077,14 +2069,14 @@ bool semantic_analysis::empty_list_uses_constructors(entity_index c) const
  * aggregate takes a braced-init-list.
  */
 analysis_result semantic_analysis::class_list_initialization(
-    SyntaxRef list, const owned_array<SyntaxElement> &clauses,
-    qualified_type type, bool direct, initialized_value &result)
+    SyntaxRef list, const OwnedArray<SyntaxElement> &clauses,
+    qualified_type type, bool direct, InitializedValue &result)
 {
     entity_index c = type_table[type.unqualified()].entity;
     /* [temp.inst]/2: a specialization named where no complete type was
        needed is defined by the initialization of an object of it */
     require_complete(c);
-    if (entity_table[c].kind != entity::Kind::class_type)
+    if (entity_table[c].kind != entity::Kind::ClassType)
         return not_supported_because(
             list, "class.pre",
             "list-initialization of a class that was not analysed");
@@ -2097,16 +2089,16 @@ analysis_result semantic_analysis::class_list_initialization(
             return not_supported_because(
                 list, "dcl.init.list",
                 "an initializer_list that is no specialization");
-        const instantiation_record &inst =
+        const InstantiationRecord &inst =
             instantiations[entity_table[c].instantiation];
         if (inst.argument_count < 1 ||
             template_arguments[inst.first_argument].kind !=
-                template_argument::kind_t::type)
+                TemplateArgument::KindT::type)
             return not_supported_because(
                 list, "dcl.init.list",
                 "an initializer_list with no element type argument");
         qualified_type elem = template_arguments[inst.first_argument].type;
-        owned_array<entity_index> fields;
+        OwnedArray<entity_index> fields;
         for (entity_index m : members_of(c)) {
             if (entity_table[m].kind == entity::Kind::variable &&
                 entity_table[m].nonstatic_member)
@@ -2118,13 +2110,13 @@ analysis_result semantic_analysis::class_list_initialization(
                 "an initializer_list without two data members");
         qualified_type f0 = entity_table[fields[0]].type;
         qualified_type f1 = entity_table[fields[1]].type;
-        if (type_table[f0.unqualified()].kind != type::Kind::pointer)
+        if (type_table[f0.unqualified()].kind != type::Kind::Pointer)
             return not_supported_because(
                 list, "dcl.init.list",
                 "an initializer_list whose first member is no pointer");
         bool second_is_int = is_integral(f1);
         if (!second_is_int &&
-            type_table[f1.unqualified()].kind != type::Kind::pointer)
+            type_table[f1.unqualified()].kind != type::Kind::Pointer)
             return not_supported_because(
                 list, "dcl.init.list",
                 "an initializer_list with an unknown second member");
@@ -2132,66 +2124,66 @@ analysis_result semantic_analysis::class_list_initialization(
         uint32_t first_node = 0;
         uint32_t second_node = 0;
         if (clauses.empty()) {
-            expression_meaning nullp;
+            ExpressionMeaning nullp;
             nullp.type = f0;
-            nullp.category = value_category::prvalue;
+            nullp.category = ValueCategory::Prvalue;
             nullp.evaluation = constness::constant;
             nullp.value = 0;
             first_node =
-                expression_node(semantic_node::Kind::constant, nullp, at);
-            expression_meaning zero;
+                expression_node(SemanticNode::Kind::constant, nullp, at);
+            ExpressionMeaning zero;
             zero.type = f1;
-            zero.category = value_category::prvalue;
+            zero.category = ValueCategory::Prvalue;
             zero.evaluation = constness::constant;
             zero.value = 0;
             second_node =
-                expression_node(semantic_node::Kind::constant, zero, at);
+                expression_node(SemanticNode::Kind::constant, zero, at);
         } else {
             qualified_type elem_const =
                 qualified_type::make(elem.unqualified(), elem.cv() | cv_const);
             qualified_type arr_type = qualified_type::make(
                 type_table.array_of(elem_const, clauses.size()), cv_none);
-            initialized_value arr_init;
+            InitializedValue arr_init;
             VTRY(r, list_initialization(list, arr_type, false, arr_init));
-            expression_meaning arr_obj;
+            ExpressionMeaning arr_obj;
             arr_obj.type = arr_type;
-            arr_obj.category = value_category::lvalue;
-            arr_obj.evaluation = constness::not_constant;
-            uint32_t cl = expression_node(semantic_node::Kind::compound_literal,
+            arr_obj.category = ValueCategory::Lvalue;
+            arr_obj.evaluation = constness::NotConstant;
+            uint32_t cl = expression_node(SemanticNode::Kind::compound_literal,
                                           arr_obj, at, arr_init.node);
-            expression_meaning decayed;
+            ExpressionMeaning decayed;
             decayed.type = f0;
-            decayed.category = value_category::prvalue;
-            decayed.evaluation = constness::not_constant;
-            first_node = expression_node(semantic_node::Kind::conversion,
+            decayed.category = ValueCategory::Prvalue;
+            decayed.evaluation = constness::NotConstant;
+            first_node = expression_node(SemanticNode::Kind::conversion,
                                          decayed, at, cl);
             if (second_is_int) {
-                expression_meaning sz;
+                ExpressionMeaning sz;
                 sz.type = f1;
-                sz.category = value_category::prvalue;
+                sz.category = ValueCategory::Prvalue;
                 sz.evaluation = constness::constant;
                 sz.value =
                     static_cast<uint64_t>(static_cast<int64_t>(clauses.size()));
                 second_node =
-                    expression_node(semantic_node::Kind::constant, sz, at);
+                    expression_node(SemanticNode::Kind::constant, sz, at);
             } else {
                 return not_supported_because(
                     list, "dcl.init.list",
                     "an initializer_list with a pointer end member");
             }
         }
-        owned_array<uint32_t> items;
+        OwnedArray<uint32_t> items;
         items.append(first_node);
         items.append(second_node);
-        expression_meaning out;
+        ExpressionMeaning out;
         out.type = type;
-        out.category = value_category::prvalue;
-        out.evaluation = constness::not_constant;
+        out.category = ValueCategory::Prvalue;
+        out.evaluation = constness::NotConstant;
         result.node =
-            expression_node(semantic_node::Kind::initializer_list, out, at);
+            expression_node(SemanticNode::Kind::initializer_list, out, at);
         semantics.set_list(result.node, {items.data(), items.size()});
-        result.evaluation = constness::not_constant;
-        return analysis_result::well_formed;
+        result.evaluation = constness::NotConstant;
+        return analysis_result::WellFormed;
     }
     require_complete(c);
     /* a member class of a specialization whose argument is being defined
@@ -2216,12 +2208,12 @@ analysis_result semantic_analysis::class_list_initialization(
             return constructor_list_initialization(list, clauses, type, direct,
                                                    result);
         if (clauses.empty() && entity_table[c].details().first_constructor) {
-            owned_array<expression_meaning> none;
+            OwnedArray<ExpressionMeaning> none;
             analysis_result r = construct(list, type, none, 0, result);
-            if (r == analysis_result::well_formed)
+            if (r == analysis_result::WellFormed)
                 mark_value_initialization(result.node);
-            if (r == analysis_result::well_formed && !direct &&
-                semantics[result.node].kind == semantic_node::Kind::construct &&
+            if (r == analysis_result::WellFormed && !direct &&
+                semantics[result.node].kind == SemanticNode::Kind::construct &&
                 entity_table[semantics[result.node].entity_b()].explicit_)
                 /* [over.match.list]/1 */
                 return ill_formed(list,
@@ -2285,11 +2277,11 @@ analysis_result semantic_analysis::class_list_initialization(
     if (clauses.size() == 1 && !clauses[0].is(syntax_kind::braced_init_list)) {
         /* (3.2): an element of the class's own type or of a class derived
            from it (CWG 1467) */
-        expression_meaning e;
+        ExpressionMeaning e;
         VTRY(r, clause_expression(clauses, 0, e));
         if (e.type.unqualified() == type.unqualified() ||
             same_or_derived_class(e, c))
-            return initialize_with(list, e, type, InitForm::copy_list)
+            return initialize_with(list, e, type, InitForm::CopyList)
                 .into(result);
         /* an element initialized from it: analysed again below */
     }
@@ -2312,13 +2304,13 @@ analysis_result semantic_analysis::class_list_initialization(
  * initialization ([over.match.list]/1).
  */
 analysis_result semantic_analysis::constructor_list_initialization(
-    SyntaxRef list, const owned_array<SyntaxElement> &clauses,
-    qualified_type type, bool direct, initialized_value &result)
+    SyntaxRef list, const OwnedArray<SyntaxElement> &clauses,
+    qualified_type type, bool direct, InitializedValue &result)
 {
     entity_index c = type_table[type.unqualified()].entity;
     /* [over.match.list]/1.1: first phase: initializer-list constructors */
-    owned_array<entity_index> ilist_ctors;
-    owned_array<qualified_type> ilist_types;
+    OwnedArray<entity_index> ilist_ctors;
+    OwnedArray<qualified_type> ilist_types;
     for (entity_index k : constructors_of(c)) {
         const struct type &f = type_table[entity_table[k].type.unqualified()];
         if (!f.parameter_count)
@@ -2329,11 +2321,11 @@ analysis_result semantic_analysis::constructor_list_initialization(
         qualified_type first =
             type_table.parameters(entity_table[k].type.unqualified())[0];
         const struct type &p = type_table[first.unqualified()];
-        if (p.kind == type::Kind::lvalue_reference ||
-            p.kind == type::Kind::rvalue_reference)
+        if (p.kind == type::Kind::LvalueReference ||
+            p.kind == type::Kind::RvalueReference)
             first = p.operand;
         const struct type &p0 = type_table[first.unqualified()];
-        if (p0.kind == type::Kind::class_type && p0.entity != c &&
+        if (p0.kind == type::Kind::ClassType && p0.entity != c &&
             named(p0.entity, "initializer_list") &&
             std_namespace(entity_table[p0.entity].enclosing)) {
             ilist_ctors.append(k);
@@ -2345,7 +2337,7 @@ analysis_result semantic_analysis::constructor_list_initialization(
        std::initializer_list that depends on no template-parameter
        (abseil's Span); construct deduces their other arguments */
     if (entity_index held = entity_table[c].details().constructor_templates) {
-        owned_array<template_ref> group;
+        OwnedArray<template_ref> group;
         function_template_overloads(held, group);
         for (template_ref g : group) {
             entity_index k = function_templates[g].entity;
@@ -2355,11 +2347,11 @@ analysis_result semantic_analysis::constructor_list_initialization(
             qualified_type first =
                 type_table.parameters(signature.unqualified())[0];
             const struct type &p = type_table[first.unqualified()];
-            if (p.kind == type::Kind::lvalue_reference ||
-                p.kind == type::Kind::rvalue_reference)
+            if (p.kind == type::Kind::LvalueReference ||
+                p.kind == type::Kind::RvalueReference)
                 first = p.operand;
             const struct type &p0 = type_table[first.unqualified()];
-            if (p0.kind != type::Kind::class_type ||
+            if (p0.kind != type::Kind::ClassType ||
                 !named(p0.entity, "initializer_list") ||
                 !std_namespace(entity_table[p0.entity].enclosing))
                 continue;
@@ -2375,26 +2367,26 @@ analysis_result semantic_analysis::constructor_list_initialization(
        S(initializer_list<double>)): the one whose sequence is better than
        the others' is the one */
     if (ilist_ctors.size() > 1) {
-        owned_array<SyntaxElement> elements;
-        owned_array<uint32_t> packs;
+        OwnedArray<SyntaxElement> elements;
+        OwnedArray<uint32_t> packs;
         VTRY(r, list_clauses(list, elements, packs));
-        owned_array<conversion_sequence> sequences;
-        owned_array<size_t> viable;
+        OwnedArray<ConversionSequence> sequences;
+        OwnedArray<size_t> viable;
         for (size_t i = 0; i < ilist_ctors.size(); i++) {
             qualified_type element;
             if (!initializer_list_element(ilist_types[i], element))
                 return not_supported_because(list, "over.match.list",
                                              "an initializer_list constructor "
                                              "of an unknown element type");
-            conversion_sequence worst = list_elements_sequence(
+            ConversionSequence worst = list_elements_sequence(
                 elements, packs, element, true, none_value);
-            if (worst.kind == conversion_sequence::form::unknown)
+            if (worst.kind == ConversionSequence::Form::Unknown)
                 return not_supported_because(
                     list, "over.match.list",
                     "several initializer_list constructors whose conversions "
                     "are not known");
             sequences.append(worst);
-            if (worst.kind != conversion_sequence::form::bad)
+            if (worst.kind != ConversionSequence::Form::Bad)
                 viable.append(i);
         }
         size_t pick = ilist_ctors.size();
@@ -2428,28 +2420,28 @@ analysis_result semantic_analysis::constructor_list_initialization(
     if (ilist_ctors.size() == 1 &&
         list_sequence_possible(list, ilist_types[0])) {
         qualified_type ilist_type = ilist_types[0];
-        initialized_value ilist_val;
-        substitution_mark mark = mark_substitution();
+        InitializedValue ilist_val;
+        SubstitutionMark mark = mark_substitution();
         substituting++;
         analysis_result ir = class_list_initialization(
             list, clauses, ilist_type, false, ilist_val);
         substituting--;
-        if (ir == analysis_result::well_formed) {
-            expression_meaning arg;
+        if (ir == analysis_result::WellFormed) {
+            ExpressionMeaning arg;
             arg.type = ilist_type;
-            arg.category = value_category::prvalue;
+            arg.category = ValueCategory::Prvalue;
             arg.evaluation = ilist_val.evaluation;
             arg.node = ilist_val.node;
-            owned_array<expression_meaning> one;
+            OwnedArray<ExpressionMeaning> one;
             one.append(arg);
             return construct(list, type, one, 0, result, !direct);
         }
         if (ir != analysis_result::ill_formed || !undo_substitution(mark))
             return ir;
     }
-    owned_array<expression_meaning> arguments;
+    OwnedArray<ExpressionMeaning> arguments;
     for (size_t i = 0; i < clauses.size(); i++) {
-        expression_meaning e;
+        ExpressionMeaning e;
         /* [over.over]/1: an overload set's name stays the set, which each
            constructor's parameter resolves (construct, as for C(...)) */
         bool expands = clause_packs && i < clause_packs->size() &&
@@ -2462,16 +2454,16 @@ analysis_result semantic_analysis::constructor_list_initialization(
     }
     if (arguments.size() == 1 &&
         !clauses[0].is(syntax_kind::braced_init_list) &&
-        arguments[0].category == value_category::prvalue &&
+        arguments[0].category == ValueCategory::Prvalue &&
         arguments[0].type.unqualified() == type.unqualified()) {
         /* [dcl.init.list]/3.4 (CWG 2311): in C++17 and later, a braced-init-list
            of a single prvalue of the same class type directly initializes the
            object with no copy/move constructor */
-        if (tokens.files.behavior.edition >= standard_edition::cplusplus_17) {
+        if (tokens.files.behavior.edition >= StandardEdition::Cplusplus17) {
             result.node = arguments[0].node;
             result.evaluation = arguments[0].evaluation;
             result.value = arguments[0].value;
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         return not_supported_because(list, "dcl.init.list",
                                      "a list of one prvalue of the same class");
@@ -2483,7 +2475,7 @@ analysis_result semantic_analysis::constructor_list_initialization(
     if (direct && arguments.size() == 1 &&
         !clauses[0].is(syntax_kind::braced_init_list) &&
         type_table[arguments[0].type.unqualified()].kind ==
-            type::Kind::class_type &&
+            type::Kind::ClassType &&
         arguments[0].type.unqualified() != type.unqualified()) {
         qualified_type unqualified =
             qualified_type::make(type.unqualified(), cv_none);
@@ -2501,25 +2493,25 @@ analysis_result semantic_analysis::constructor_list_initialization(
                 result.node = arguments[0].node;
                 result.evaluation = arguments[0].evaluation;
                 result.value = arguments[0].value;
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             }
         }
     }
     /* the arguments before the conversions overload resolution adds */
-    owned_array<expression_meaning> before;
-    for (const expression_meaning &e : arguments)
+    OwnedArray<ExpressionMeaning> before;
+    for (const ExpressionMeaning &e : arguments)
         before.append(e);
     bool nested_list =
         clauses.size() == 1 && clauses[0].is(syntax_kind::braced_init_list);
     VTRY(r, construct(list, type, arguments, 0, result, false, clauses,
                       nested_list));
-    if (semantics[result.node].kind != semantic_node::Kind::construct) {
+    if (semantics[result.node].kind != SemanticNode::Kind::construct) {
         /* (T{{a}}: the copy or move constructor's parameter initialized
            from {a} and elided into the object) */
         if (arguments.size() == 1 &&
             (!clauses[0].is(syntax_kind::braced_init_list) || nested_list) &&
             semantics[result.node].type.unqualified() == type.unqualified())
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         return not_supported_because(list, "over.match.list",
                                      "no constructor chosen for the list");
     }
@@ -2534,7 +2526,7 @@ analysis_result semantic_analysis::constructor_list_initialization(
             "In copy-list-initialization, if an explicit constructor is "
             "chosen, the initialization is ill-formed",
             "over.match.list");
-    checked_span<const qualified_type> parameters =
+    CheckedSpan<const qualified_type> parameters =
         type_table.parameters(entity_table[chosen].type.unqualified());
     uint32_t count =
         type_table[entity_table[chosen].type.unqualified()].parameter_count;
@@ -2543,18 +2535,18 @@ analysis_result semantic_analysis::constructor_list_initialization(
             continue;
         qualified_type to = parameters[i];
         const struct type &p = type_table[to.unqualified()];
-        bool reference = p.kind == type::Kind::lvalue_reference ||
-                         p.kind == type::Kind::rvalue_reference;
+        bool reference = p.kind == type::Kind::LvalueReference ||
+                         p.kind == type::Kind::RvalueReference;
         if (reference)
             to = p.operand;
         if (type_table[before[i].type.unqualified()].kind ==
-                type::Kind::class_type ||
-            type_table[to.unqualified()].kind == type::Kind::class_type)
+                type::Kind::ClassType ||
+            type_table[to.unqualified()].kind == type::Kind::ClassType)
             continue;
         SyntaxRef at = list;
         if (!clauses[i].is_token())
             at = clauses[i];
-        expression_meaning value = before[i];
+        ExpressionMeaning value = before[i];
         VTRY_SET(r, operand_value(at, value));
         bool narrows = false;
         VTRY_SET(r, narrowing(at, value, to, narrows));
@@ -2571,32 +2563,32 @@ analysis_result semantic_analysis::constructor_list_initialization(
                 at, "dcl.init.list",
                 "narrowing into a reference or under Microsoft extensions");
         if (narrows) {
-            VTRY_SET(r, extension_used(diagnostic_id::sema_narrowing,
+            VTRY_SET(r, extension_used(DiagnosticId::sema_narrowing,
                                        at.first_token()));
         }
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* the expression of clauses[i]: a pack expansion's pattern for its element
    ([temp.variadic]/7) */
 analysis_result
-semantic_analysis::clause_expression(const owned_array<SyntaxElement> &clauses,
-                                     size_t i, expression_meaning &e)
+semantic_analysis::clause_expression(const OwnedArray<SyntaxElement> &clauses,
+                                     size_t i, ExpressionMeaning &e)
 {
     bool has_pack = clause_packs && i < clause_packs->size() &&
                     (*clause_packs)[i] != no_expansion;
     uint32_t element = 0;
     if (has_pack)
         element = (*clause_packs)[i];
-    expansion_scope scope(*this, has_pack, element);
+    ExpansionScope scope(*this, has_pack, element);
     return expression(clauses[i], e);
 }
 
 /* [dcl.init.aggr]/11: "An initializer-list is ill-formed if the number of
    initializer-clauses exceeds the number of elements of the aggregate." */
 analysis_result semantic_analysis::too_many_clauses(
-    SyntaxRef list, const owned_array<SyntaxElement> &clauses, size_t next)
+    SyntaxRef list, const OwnedArray<SyntaxElement> &clauses, size_t next)
 {
     if (next < clauses.size())
         return ill_formed(list,
@@ -2604,7 +2596,7 @@ analysis_result semantic_analysis::too_many_clauses(
                           "initializer-clauses exceeds the number of elements "
                           "of the aggregate",
                           "dcl.init.aggr");
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* whether a constructor of class c may be callable with no arguments: an
@@ -2634,14 +2626,14 @@ bool semantic_analysis::may_be_default_constructible(entity_index c)
 bool semantic_analysis::initializer_names_nothing(SyntaxRef init) const
 {
     for (token_index t = init.first_token(); t < init.end_token(); t++) {
-        const struct token &k = tokens[t];
-        if (k.kind == token_kind::operator_or_punctuator)
+        const struct Token &k = tokens[t];
+        if (k.kind == TokenKind::OperatorOrPunctuator)
             continue;
-        if (k.kind == token_kind::literal &&
-            k.literal != literal_kind::string_literal &&
-            k.literal != literal_kind::user_defined_literal)
+        if (k.kind == TokenKind::Literal &&
+            k.literal != LiteralKind::string_literal &&
+            k.literal != LiteralKind::UserDefinedLiteral)
             continue;
-        if (k.kind == token_kind::keyword) {
+        if (k.kind == TokenKind::keyword) {
             standard_keyword w = this->syntax_parser.keyword_of(k);
             if (w == standard_keyword::true_ || w == standard_keyword::false_ ||
                 w == standard_keyword::nullptr_)
@@ -2662,12 +2654,12 @@ bool semantic_analysis::initializer_names_nothing(SyntaxRef init) const
  * fields (empty_base); a non-empty one is the field it is.
  */
 void semantic_analysis::aggregate_class_elements(
-    entity_index c, owned_array<aggregate_class_element> &out) const
+    entity_index c, OwnedArray<AggregateClassElement> &out) const
 {
     const entity &x = entity_table[c];
     for (entity_index base_index : bases_of(x)) {
         const entity &b = entity_table[base_index];
-        aggregate_class_element e;
+        AggregateClassElement e;
         e.type = b.type;
         e.empty_base = b.field == UINT32_MAX;
         if (!e.empty_base) {
@@ -2680,7 +2672,7 @@ void semantic_analysis::aggregate_class_elements(
         const entity &m = entity_table[k];
         if (m.base_subobject || (m.bit_field && !m.name))
             continue;
-        aggregate_class_element e;
+        AggregateClassElement e;
         e.type = m.type;
         e.default_initializer = m.details().default_initializer;
         e.member = k;
@@ -2700,14 +2692,14 @@ void semantic_analysis::aggregate_class_elements(
  * element": without designators, the first.
  */
 analysis_result semantic_analysis::aggregate_elements(
-    SyntaxRef list, const owned_array<SyntaxElement> &clauses, size_t &next,
-    qualified_type type, initialized_value &result)
+    SyntaxRef list, const OwnedArray<SyntaxElement> &clauses, size_t &next,
+    qualified_type type, InitializedValue &result)
 {
     const struct type target = type_table[type.unqualified()];
     /* [ext:gnu_vector_size] a vector's elements are listed as an array's */
     bool arraylike =
         target.kind == type::Kind::array || is_vector_kind(target.kind);
-    owned_array<aggregate_class_element> members;
+    OwnedArray<AggregateClassElement> members;
     uint64_t count = 0;
     size_t union_default = 0, first_element = 0;
     bool unknown_bound = false;
@@ -2734,7 +2726,7 @@ analysis_result semantic_analysis::aggregate_elements(
             count = union_default + 1;
         }
     }
-    owned_array<uint32_t> elements;
+    OwnedArray<uint32_t> elements;
     constness all = constness::constant;
     for (uint64_t i = first_element; i < count || unknown_bound; i++) {
         if (unknown_bound && next == clauses.size())
@@ -2742,7 +2734,7 @@ analysis_result semantic_analysis::aggregate_elements(
         qualified_type element = target.operand;
         if (!arraylike)
             element = members[i].type;
-        initialized_value one;
+        InitializedValue one;
         bool has_default = !arraylike && members[i].default_initializer;
         if (!arraylike && members[i].empty_base) {
             VTRY(r, empty_base_element(list, clauses, next, element));
@@ -2755,9 +2747,9 @@ analysis_result semantic_analysis::aggregate_elements(
             VTRY(r, aggregate_element(list, clauses, next, element, one));
         } else if (arraylike &&
                    !(type_table[element.unqualified()].kind ==
-                         type::Kind::class_type &&
+                         type::Kind::ClassType &&
                      entity_table[type_table[element.unqualified()].entity]
-                             .kind == entity::Kind::class_type &&
+                             .kind == entity::Kind::ClassType &&
                      (entity_table[type_table[element.unqualified()].entity]
                           .details()
                           .first_constructor ||
@@ -2781,10 +2773,9 @@ analysis_result semantic_analysis::aggregate_elements(
         qualified_type destroyed = element;
         while (type_table[destroyed.unqualified()].kind == type::Kind::array)
             destroyed = type_table[destroyed.unqualified()].operand;
-        if (type_table[destroyed.unqualified()].kind ==
-            type::Kind::class_type) {
+        if (type_table[destroyed.unqualified()].kind == type::Kind::ClassType) {
             entity_index sub = type_table[destroyed.unqualified()].entity;
-            if (entity_table[sub].kind == entity::Kind::class_type &&
+            if (entity_table[sub].kind == entity::Kind::ClassType &&
                 (destructor_deleted(sub) ||
                  (entity_table[sub].details().destructor &&
                   !accessible(entity_table[sub].details().destructor))))
@@ -2799,7 +2790,7 @@ analysis_result semantic_analysis::aggregate_elements(
     aggregate_value(list, type, all, elements, result);
     if (union_default)
         semantics[result.node].set_entity_a(members[union_default].member);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -2811,13 +2802,13 @@ analysis_result semantic_analysis::aggregate_elements(
  * default-member-initialized if omitted).
  */
 analysis_result semantic_analysis::parenthesized_aggregate_initialization(
-    SyntaxRef at, qualified_type type,
-    owned_array<expression_meaning> &arguments, initialized_value &result)
+    SyntaxRef at, qualified_type type, OwnedArray<ExpressionMeaning> &arguments,
+    InitializedValue &result)
 {
     const struct type target = type_table[type.unqualified()];
     entity_index c = target.entity;
     const entity &x = entity_table[c];
-    owned_array<aggregate_class_element> members;
+    OwnedArray<AggregateClassElement> members;
     aggregate_class_elements(c, members);
     uint64_t count = members.size();
     if (x.union_ && count > 1)
@@ -2827,21 +2818,21 @@ analysis_result semantic_analysis::parenthesized_aggregate_initialization(
                           "too many initializers in parenthesized aggregate "
                           "initialization",
                           "dcl.init");
-    owned_array<uint32_t> elements;
+    OwnedArray<uint32_t> elements;
     constness all = constness::constant;
     for (uint64_t i = 0; i < count; i++) {
         qualified_type element = members[i].type;
-        initialized_value one;
+        InitializedValue one;
         if (members[i].empty_base) {
             if (i < arguments.size()) {
                 VTRY(r,
-                     initialize_with(at, arguments[i], element, InitForm::copy)
+                     initialize_with(at, arguments[i], element, InitForm::Copy)
                          .into(one));
             }
             continue;
         }
         if (i < arguments.size()) {
-            VTRY(r, initialize_with(at, arguments[i], element, InitForm::copy)
+            VTRY(r, initialize_with(at, arguments[i], element, InitForm::Copy)
                         .into(one));
         } else {
             bool has_default =
@@ -2855,10 +2846,9 @@ analysis_result semantic_analysis::parenthesized_aggregate_initialization(
         qualified_type destroyed = element;
         while (type_table[destroyed.unqualified()].kind == type::Kind::array)
             destroyed = type_table[destroyed.unqualified()].operand;
-        if (type_table[destroyed.unqualified()].kind ==
-            type::Kind::class_type) {
+        if (type_table[destroyed.unqualified()].kind == type::Kind::ClassType) {
             entity_index sub = type_table[destroyed.unqualified()].entity;
-            if (entity_table[sub].kind == entity::Kind::class_type &&
+            if (entity_table[sub].kind == entity::Kind::ClassType &&
                 (destructor_deleted(sub) ||
                  (entity_table[sub].details().destructor &&
                   !accessible(entity_table[sub].details().destructor))))
@@ -2875,7 +2865,7 @@ analysis_result semantic_analysis::parenthesized_aggregate_initialization(
        [class.temporary]/6) */
     if (result.node)
         semantics[result.node].op = 1;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -2890,7 +2880,7 @@ analysis_result semantic_analysis::parenthesized_aggregate_initialization(
  */
 analysis_result
 semantic_analysis::empty_base_element(SyntaxRef list,
-                                      const owned_array<SyntaxElement> &clauses,
+                                      const OwnedArray<SyntaxElement> &clauses,
                                       size_t &next, qualified_type element)
 {
     entity_index base = type_table[element.unqualified()].entity;
@@ -2902,39 +2892,39 @@ semantic_analysis::empty_base_element(SyntaxRef list,
         /* /5.2: from an empty initializer list */
         return omitted_element_checks(list, element, false);
     }
-    initialized_value one;
+    InitializedValue one;
     VTRY(r, aggregate_element(list, clauses, next, element, one));
     if (!makes_no_effect(one.node))
         return not_supported_because(
             list, "dcl.init.aggr",
             "an empty base initializer that has an effect");
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* whether evaluating the expression of an empty class does nothing: the
    shapes empty_base_element accepts */
 bool semantic_analysis::makes_no_effect(uint32_t n) const
 {
-    const semantic_node &x = semantics[n];
+    const SemanticNode &x = semantics[n];
     switch (x.kind) {
-    case semantic_node::Kind::constant:
-    case semantic_node::Kind::zero:
-    case semantic_node::Kind::entity:
+    case SemanticNode::Kind::constant:
+    case SemanticNode::Kind::zero:
+    case SemanticNode::Kind::entity:
         return true;
-    case semantic_node::Kind::initializer_list:
+    case SemanticNode::Kind::initializer_list:
         for (uint32_t i = 0; i < x.count; i++)
             if (!makes_no_effect(semantics.items(x.first)[i]))
                 return false;
         return true;
-    case semantic_node::Kind::conversion:
-    case semantic_node::Kind::bind_reference:
+    case SemanticNode::Kind::conversion:
+    case SemanticNode::Kind::bind_reference:
         return makes_no_effect(x.a);
-    case semantic_node::Kind::call: {
+    case SemanticNode::Kind::call: {
         /* [forward]: std::forward, std::move and the other library
            builtins only name their argument */
-        const semantic_node &callee = semantics[x.a];
+        const SemanticNode &callee = semantics[x.a];
         return !x.b && x.count == 1 &&
-               callee.kind == semantic_node::Kind::entity &&
+               callee.kind == SemanticNode::Kind::entity &&
                cxx_library_builtin(callee.entity_a()) &&
                makes_no_effect(semantics.items(x.first)[0]);
     }
@@ -2951,8 +2941,8 @@ analysis_result semantic_analysis::omitted_element_checks(
     SyntaxRef list, qualified_type element, bool has_default)
 {
     const struct type of_element = type_table[element.unqualified()];
-    if ((of_element.kind == type::Kind::lvalue_reference ||
-         of_element.kind == type::Kind::rvalue_reference) &&
+    if ((of_element.kind == type::Kind::LvalueReference ||
+         of_element.kind == type::Kind::RvalueReference) &&
         !has_default)
         /* (5.2): "If the element is not a reference, the element is
            copy-initialized from an empty initializer list"; (5.3):
@@ -2963,7 +2953,7 @@ analysis_result semantic_analysis::omitted_element_checks(
                           "member initializer makes the program "
                           "ill-formed",
                           "dcl.init.aggr");
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* [temp.res]/10 hides from an instantiation's names what is declared
@@ -2989,9 +2979,9 @@ semantic_analysis::member_initializer_horizon(entity_index cls) const
    evaluator has no object for */
 analysis_result semantic_analysis::member_default_in_aggregate(
     SyntaxRef list, entity_index owner, SyntaxRef default_initializer,
-    qualified_type member_type, initialized_value &one)
+    qualified_type member_type, InitializedValue &one)
 {
-    if (!owner || entity_table[owner].kind != entity::Kind::class_type)
+    if (!owner || entity_table[owner].kind != entity::Kind::ClassType)
         return not_supported_because(
             list, "dcl.init.aggr", "a default member initializer of no class");
     /* (an initializer whose value needs its own: clang's "default member
@@ -3020,9 +3010,9 @@ analysis_result semantic_analysis::member_default_in_aggregate(
        its members, which a constructor of the class uses) */
     bool this_unsupported = defining_class || call_site_depth;
     /* the class's scope with a `this` of its own: no function's */
-    function_context outer = std::move(function_state);
+    FunctionContext outer = std::move(function_state);
     entity_index outer_scope = current_scope;
-    function_state = function_context();
+    function_state = FunctionContext();
     entity_index this_object_entity =
         entity_table.make(entity::Kind::variable, 0, owner);
     entity_table[this_object_entity].type = qualified_type::make(
@@ -3042,7 +3032,7 @@ analysis_result semantic_analysis::member_default_in_aggregate(
     member_defaults_analysed.resize(member_defaults_analysed.size() - 1);
     function_state = std::move(outer);
     current_scope = outer_scope;
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     /* [ext:clang_source_location] a builtin in it is the place of the
        aggregate's initialization, which is not the initializer's */
@@ -3060,27 +3050,27 @@ analysis_result semantic_analysis::member_default_in_aggregate(
     bool uses_this = false;
     for (uint32_t n = nodes_before;
          n < static_cast<uint32_t>(semantics.size()) && !uses_this; n++)
-        uses_this = semantics[n].kind == semantic_node::Kind::entity &&
+        uses_this = semantics[n].kind == SemanticNode::Kind::entity &&
                     semantics[n].entity_a() == this_object_entity;
     if (!uses_this)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     if (this_unsupported)
         return not_supported_because(
             list, "dcl.init.aggr",
             "a default member initializer using this in this context");
     /* the evaluator binds `this` to the aggregate under construction, whose
        earlier elements it has stored; its value is not known here */
-    expression_meaning wrapped;
+    ExpressionMeaning wrapped;
     wrapped.type = member_type;
-    wrapped.evaluation = constness::unknown;
+    wrapped.evaluation = constness::Unknown;
     uint32_t node =
-        expression_node(semantic_node::Kind::default_member_initializer,
-                        wrapped, list.first_token());
+        expression_node(SemanticNode::Kind::default_member_initializer, wrapped,
+                        list.first_token());
     semantics[node].a = one.node;
     semantics[node].set_entity_b(this_object_entity);
     one.node = node;
-    one.evaluation = constness::unknown;
-    return analysis_result::well_formed;
+    one.evaluation = constness::Unknown;
+    return analysis_result::WellFormed;
 }
 
 /* whether an object of type initialized from an empty list may be more
@@ -3092,8 +3082,8 @@ bool semantic_analysis::empty_list_runs_code(qualified_type type) const
     while (type_table[type.unqualified()].kind == type::Kind::array)
         type = type_table[type.unqualified()].operand;
     const struct type &t = type_table[type.unqualified()];
-    if (t.kind != type::Kind::class_type ||
-        entity_table[t.entity].kind != entity::Kind::class_type)
+    if (t.kind != type::Kind::ClassType ||
+        entity_table[t.entity].kind != entity::Kind::ClassType)
         return false;
     const entity &x = entity_table[t.entity];
     if (x.details().dynamic || x.details().destructor)
@@ -3104,7 +3094,7 @@ bool semantic_analysis::empty_list_runs_code(qualified_type type) const
     for (entity_index member_index : members_of(x))
         if (entity_table[member_index].details().default_initializer)
             return true;
-    owned_array<entity_index> classes;
+    OwnedArray<entity_index> classes;
     subobject_classes(t.entity, classes);
     for (entity_index k : classes)
         if (empty_list_runs_code(entity_table[k].type))
@@ -3115,7 +3105,7 @@ bool semantic_analysis::empty_list_runs_code(qualified_type type) const
 /* the value of an element no clause initializes ([dcl.init.aggr]/5) */
 analysis_result semantic_analysis::omitted_element_value(
     SyntaxRef list, qualified_type element, SyntaxRef default_initializer,
-    entity_index owner, initialized_value &one)
+    entity_index owner, InitializedValue &one)
 {
     if (default_initializer) {
         /* (5.1): "If the element has a default member initializer
@@ -3128,7 +3118,7 @@ analysis_result semantic_analysis::omitted_element_value(
         /* [abi:closure-types] a lambda in it is the data member's, one
            closure type with the constructors' */
         entity_index initialized = 0;
-        if (owner && entity_table[owner].kind == entity::Kind::class_type)
+        if (owner && entity_table[owner].kind == entity::Kind::ClassType)
             for (entity_index k : members_of(owner)) {
                 if (entity_table[k].details().default_initializer ==
                     default_initializer)
@@ -3145,17 +3135,17 @@ analysis_result semantic_analysis::omitted_element_value(
            `this`: what it initializes with is the wrapped value) */
         uint32_t made = one.node;
         if (made && semantics[made].kind ==
-                        semantic_node::Kind::default_member_initializer)
+                        SemanticNode::Kind::default_member_initializer)
             made = semantics[made].a;
-        if (member.kind == type::Kind::class_type &&
-            entity_table[member.entity].kind == entity::Kind::class_type &&
+        if (member.kind == type::Kind::ClassType &&
+            entity_table[member.entity].kind == entity::Kind::ClassType &&
             (entity_table[member.entity].details().first_constructor ||
              destroys(member.entity)) &&
             !aggregate_value_stored(member.entity, made) &&
             !aggregate_built_in_place(made) &&
-            (!made || semantics[made].kind != semantic_node::Kind::construct) &&
-            !(made && semantics[made].kind == semantic_node::Kind::call &&
-              semantics[made].category == value_category::prvalue &&
+            (!made || semantics[made].kind != SemanticNode::Kind::construct) &&
+            !(made && semantics[made].kind == SemanticNode::Kind::call &&
+              semantics[made].category == ValueCategory::Prvalue &&
               semantics[made].type.unqualified() ==
                   entity_table[member.entity].type.unqualified()))
             /* a class with constructors initialized in place by something
@@ -3164,7 +3154,7 @@ analysis_result semantic_analysis::omitted_element_value(
             return not_supported_because(
                 list, "dcl.init.aggr",
                 "a class member default that needs construction in place");
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     /* (5.2): from an empty initializer list, a class's own elements when
        it is an aggregate ([dcl.init.list]/3.4) in which something is to
@@ -3173,16 +3163,16 @@ analysis_result semantic_analysis::omitted_element_value(
        class with constructors, all zero otherwise) */
     const struct type of_element = type_table[element.unqualified()];
     if (of_element.kind == type::Kind::array && empty_list_runs_code(element)) {
-        owned_array<SyntaxElement> no_clauses;
+        OwnedArray<SyntaxElement> no_clauses;
         return element_list_initialization(list, no_clauses, element, one);
     }
-    if (of_element.kind == type::Kind::class_type &&
+    if (of_element.kind == type::Kind::ClassType &&
         empty_list_runs_code(element) && is_aggregate(of_element.entity)) {
-        owned_array<SyntaxElement> no_clauses;
+        OwnedArray<SyntaxElement> no_clauses;
         return class_list_initialization(list, no_clauses, element, false, one);
     }
-    if (of_element.kind == type::Kind::class_type &&
-        entity_table[of_element.entity].kind == entity::Kind::class_type &&
+    if (of_element.kind == type::Kind::ClassType &&
+        entity_table[of_element.entity].kind == entity::Kind::ClassType &&
         entity_table[of_element.entity].details().first_constructor) {
         /* [dcl.init.list]/3.6: an initializer_list without a default
            constructor (not the library's) has a backing array of no
@@ -3200,41 +3190,41 @@ analysis_result semantic_analysis::omitted_element_value(
             return not_supported_because(
                 list, "dcl.init.list",
                 "an omitted initializer_list without a default constructor");
-        owned_array<expression_meaning> none;
+        OwnedArray<ExpressionMeaning> none;
         if (empty_list_uses_constructors(of_element.entity)) {
-            owned_array<SyntaxElement> no_clauses;
+            OwnedArray<SyntaxElement> no_clauses;
             return class_list_initialization(list, no_clauses, element, false,
                                              one);
         }
         analysis_result r = construct(list, element, none, 0, one);
-        if (r == analysis_result::well_formed)
+        if (r == analysis_result::WellFormed)
             mark_value_initialization(one.node);
         return r;
     }
-    expression_meaning zero;
+    ExpressionMeaning zero;
     zero.type = qualified_type::make(element.unqualified(), cv_none);
     zero.evaluation = constness::constant;
     one.evaluation = constness::constant;
     one.node =
-        expression_node(semantic_node::Kind::zero, zero, list.first_token());
-    return analysis_result::well_formed;
+        expression_node(SemanticNode::Kind::zero, zero, list.first_token());
+    return analysis_result::WellFormed;
 }
 
 /* the value of the aggregate of type: its elements in order */
 void semantic_analysis::aggregate_value(SyntaxRef list, qualified_type type,
                                         constness all,
-                                        const owned_array<uint32_t> &elements,
-                                        initialized_value &result)
+                                        const OwnedArray<uint32_t> &elements,
+                                        InitializedValue &result)
 {
     result.evaluation = all;
     result.value = 0;
-    expression_meaning list_meaning;
+    ExpressionMeaning list_meaning;
     list_meaning.type = qualified_type::make(type.unqualified(), cv_none);
     if (type_table[type.unqualified()].kind == type::Kind::array ||
         is_vector_kind(type_table[type.unqualified()].kind))
         list_meaning.type = type;
     list_meaning.evaluation = all;
-    result.node = expression_node(semantic_node::Kind::initializer_list,
+    result.node = expression_node(SemanticNode::Kind::initializer_list,
                                   list_meaning, list.first_token());
     semantics.set_list(result.node, {elements.data(), elements.size()});
 }
@@ -3253,8 +3243,8 @@ void semantic_analysis::aggregate_value(SyntaxRef list, qualified_type type,
  * of the subaggregate".
  */
 analysis_result semantic_analysis::aggregate_element(
-    SyntaxRef list, const owned_array<SyntaxElement> &clauses, size_t &next,
-    qualified_type element, initialized_value &one)
+    SyntaxRef list, const OwnedArray<SyntaxElement> &clauses, size_t &next,
+    qualified_type element, InitializedValue &one)
 {
     SyntaxElement clause = clauses[next];
     SyntaxRef at = list;
@@ -3267,14 +3257,14 @@ analysis_result semantic_analysis::aggregate_element(
     uint32_t pack_idx = 0;
     if (has_pack)
         pack_idx = (*clause_packs)[next];
-    expansion_scope scope(*this, has_pack, pack_idx);
+    ExpansionScope scope(*this, has_pack, pack_idx);
     return aggregate_element_clause(list, clauses, next, element, one, clause,
                                     at);
 }
 
 analysis_result semantic_analysis::aggregate_element_clause(
-    SyntaxRef list, const owned_array<SyntaxElement> &clauses, size_t &next,
-    qualified_type element, initialized_value &one, SyntaxElement clause,
+    SyntaxRef list, const OwnedArray<SyntaxElement> &clauses, size_t &next,
+    qualified_type element, InitializedValue &one, SyntaxElement clause,
     SyntaxRef at)
 {
     /* a copy: analysing the clause adds types, which may move
@@ -3283,39 +3273,39 @@ analysis_result semantic_analysis::aggregate_element_clause(
     bool braced = clause.is(syntax_kind::braced_init_list);
     /* (a class template's specialization may not be instantiated yet:
        whether it is an aggregate is known of the complete class) */
-    if (record.kind == type::Kind::class_type)
+    if (record.kind == type::Kind::ClassType)
         require_complete(record.entity);
     bool subaggregate =
         record.kind == type::Kind::array || is_vector_kind(record.kind) ||
-        (record.kind == type::Kind::class_type &&
-         entity_table[record.entity].kind == entity::Kind::class_type &&
+        (record.kind == type::Kind::ClassType &&
+         entity_table[record.entity].kind == entity::Kind::ClassType &&
          is_aggregate(record.entity));
     if (braced || (record.kind == type::Kind::array &&
                    is_unparenthesized_string_literal(tokens, clause) &&
                    character_type(fundamental_of(record.operand)))) {
         next++;
-        return initialize_from(at, clause, element, InitForm::copy_list, one);
+        return initialize_from(at, clause, element, InitForm::CopyList, one);
     }
-    if (record.kind == type::Kind::class_type) {
-        expression_meaning e;
+    if (record.kind == type::Kind::ClassType) {
+        ExpressionMeaning e;
         VTRY(r, expression(clause, e));
         if (e.type.unqualified() == element.unqualified()) {
             next++;
-            return initialize_with(at, e, element, InitForm::copy_list)
+            return initialize_with(at, e, element, InitForm::CopyList)
                 .into(one);
         }
         if (!subaggregate) {
             next++;
-            return initialize_with(at, e, element, InitForm::copy_list)
+            return initialize_with(at, e, element, InitForm::CopyList)
                 .into(one);
         }
         /* a conversion from another class (a constructor or conversion
            function) into a subaggregate */
-        if (type_table[e.type.unqualified()].kind == type::Kind::class_type) {
+        if (type_table[e.type.unqualified()].kind == type::Kind::ClassType) {
             /* [dcl.init.aggr]/16: the element is initialized from the
                expression if an implicit conversion sequence reaches it;
                else braces are elided into the subaggregate */
-            conversion_sequence reached =
+            ConversionSequence reached =
                 implicit_conversion_sequence(e, element, true);
             /* (elision that would bind a reference member first is not
                followed: such an object's lifetime rules are not checked) */
@@ -3325,17 +3315,17 @@ analysis_result semantic_analysis::aggregate_element_clause(
                 entity_index first = class_members[sub.first_member];
                 type::Kind k =
                     type_table[entity_table[first].type.unqualified()].kind;
-                binds = k == type::Kind::lvalue_reference ||
-                        k == type::Kind::rvalue_reference;
+                binds = k == type::Kind::LvalueReference ||
+                        k == type::Kind::RvalueReference;
             }
-            if (reached.kind == conversion_sequence::form::unknown ||
-                (reached.kind == conversion_sequence::form::bad && binds))
+            if (reached.kind == ConversionSequence::Form::Unknown ||
+                (reached.kind == ConversionSequence::Form::Bad && binds))
                 return not_supported_because(
                     list, "dcl.init.aggr",
                     "a subaggregate converted from another class");
-            if (reached.kind != conversion_sequence::form::bad) {
+            if (reached.kind != ConversionSequence::Form::Bad) {
                 next++;
-                return initialize_with(at, e, element, InitForm::copy_list)
+                return initialize_with(at, e, element, InitForm::CopyList)
                     .into(one);
             }
         }
@@ -3343,10 +3333,10 @@ analysis_result semantic_analysis::aggregate_element_clause(
     if (is_vector_kind(record.kind)) {
         /* /16: a clause that is a vector initializes the whole vector;
            scalars go to its elements, braces elided */
-        expression_meaning e;
+        ExpressionMeaning e;
         VTRY(r, expression(clause, e));
         bool whole = is_vector_kind(type_table[e.type.unqualified()].kind);
-        if (type_table[e.type.unqualified()].kind == type::Kind::class_type) {
+        if (type_table[e.type.unqualified()].kind == type::Kind::ClassType) {
             /* (or a class that converts to the vector) */
             bool ambiguous = false, unknown = false;
             whole =
@@ -3355,20 +3345,20 @@ analysis_result semantic_analysis::aggregate_element_clause(
         }
         if (whole) {
             next++;
-            return initialize_with(at, e, element, InitForm::copy_list)
+            return initialize_with(at, e, element, InitForm::CopyList)
                 .into(one);
         }
     }
     if (!subaggregate) {
         next++;
-        return initialize_from(at, clause, element, InitForm::copy_list, one);
+        return initialize_from(at, clause, element, InitForm::CopyList, one);
     }
     if (record.kind == type::Kind::array && !record.bound_known)
         /* a flexible array member */
         return not_supported_because(list, "dcl.init.aggr",
                                      "a flexible array member initializer");
     if ((record.kind == type::Kind::array && !record.bound) ||
-        (record.kind == type::Kind::class_type &&
+        (record.kind == type::Kind::ClassType &&
          !entity_table[record.entity].member_count)) {
         /* [dcl.init.aggr]/16: the braces elided, a subaggregate with no
            elements takes no clause and the clause is one too many (clang's
@@ -3402,15 +3392,15 @@ analysis_result semantic_analysis::aggregate_element_clause(
  * and without designators in one list.
  */
 analysis_result semantic_analysis::designated_list_initialization(
-    SyntaxRef list, const owned_array<SyntaxElement> &clauses,
-    const designation_set &designations, qualified_type &type,
-    initialized_value &result)
+    SyntaxRef list, const OwnedArray<SyntaxElement> &clauses,
+    const DesignationSet &designations, qualified_type &type,
+    InitializedValue &result)
 {
     /* [dcl.init]/1's grammar has no list that mixes clauses with
        and without designators, and [ext.clang]'s extension is an error in
        some modes: not followed for an aggregate with base classes */
     const struct type &listed = type_table[type.unqualified()];
-    if (listed.kind == type::Kind::class_type &&
+    if (listed.kind == type::Kind::ClassType &&
         !entity_table[listed.entity].name &&
         !entity_table[listed.entity].details().linkage_name &&
         entity_table[listed.entity].details().base_count) {
@@ -3421,9 +3411,9 @@ analysis_result semantic_analysis::designated_list_initialization(
                     "designated and other clauses mixed for an aggregate "
                     "with base classes and no name");
     }
-    owned_array<designated_item> items;
+    OwnedArray<DesignatedItem> items;
     for (size_t i = 0; i < clauses.size(); i++) {
-        designated_item item;
+        DesignatedItem item;
         item.clause = static_cast<uint32_t>(i);
         item.chain_first = designations.of[i].first;
         item.chain_count = designations.of[i].count;
@@ -3452,16 +3442,15 @@ analysis_result semantic_analysis::designated_list_initialization(
  * in part and as a whole.
  */
 analysis_result semantic_analysis::designated_elements(
-    SyntaxRef list, const owned_array<SyntaxElement> &clauses,
-    const designation_set &designations,
-    const owned_array<designated_item> &items, qualified_type &type,
-    initialized_value &result)
+    SyntaxRef list, const OwnedArray<SyntaxElement> &clauses,
+    const DesignationSet &designations, const OwnedArray<DesignatedItem> &items,
+    qualified_type &type, InitializedValue &result)
 {
     const struct type target = type_table[type.unqualified()];
     bool is_array = target.kind == type::Kind::array;
-    owned_array<qualified_type> types;
-    owned_array<SyntaxRef> defaults;
-    owned_array<entity_index> members;
+    OwnedArray<qualified_type> types;
+    OwnedArray<SyntaxRef> defaults;
+    OwnedArray<entity_index> members;
     uint64_t bound = 0;
     bool bound_known = true, is_union = false;
     /* an empty base precedes the members (and the non-empty bases) as an
@@ -3470,8 +3459,8 @@ analysis_result semantic_analysis::designated_elements(
     if (is_array) {
         bound = target.bound;
         bound_known = target.bound_known;
-    } else if (target.kind == type::Kind::class_type &&
-               entity_table[target.entity].kind == entity::Kind::class_type) {
+    } else if (target.kind == type::Kind::ClassType &&
+               entity_table[target.entity].kind == entity::Kind::ClassType) {
         require_complete(target.entity);
         if (!entity_table[target.entity].details().size)
             return not_supported_because(
@@ -3484,9 +3473,9 @@ analysis_result semantic_analysis::designated_elements(
                               "dcl.init.aggr");
         const entity &x = entity_table[target.entity];
         is_union = x.union_;
-        owned_array<aggregate_class_element> elements;
+        OwnedArray<AggregateClassElement> elements;
         aggregate_class_elements(target.entity, elements);
-        for (const aggregate_class_element &e : elements) {
+        for (const AggregateClassElement &e : elements) {
             /* [dcl.init.aggr]/5.2: an empty base class is an element too,
                which no designator initializes: value-initialized (nothing
                to do when its special members are trivial) */
@@ -3505,8 +3494,8 @@ analysis_result semantic_analysis::designated_elements(
             members.append(e.member);
         }
         bound = members.size();
-    } else if (target.kind == type::Kind::lvalue_reference ||
-               target.kind == type::Kind::rvalue_reference) {
+    } else if (target.kind == type::Kind::LvalueReference ||
+               target.kind == type::Kind::RvalueReference) {
         return not_supported_because(list, "dcl.init.list",
                                      "a designated list for a reference");
     } else {
@@ -3524,8 +3513,8 @@ analysis_result semantic_analysis::designated_elements(
        zero nodes) */
     const uint64_t limit = 1u << 20;
 
-    owned_array<uint32_t> slots;
-    owned_array<uint8_t> consumed;
+    OwnedArray<uint32_t> slots;
+    OwnedArray<uint8_t> consumed;
     if (!items.empty())
         memset(consumed.extend(items.size()), 0, items.size());
     constness all = constness::constant;
@@ -3537,7 +3526,7 @@ analysis_result semantic_analysis::designated_elements(
     for (size_t i = 0; i < items.size(); i++) {
         if (consumed[i])
             continue;
-        const designated_item item = items[i];
+        const DesignatedItem item = items[i];
         uint64_t first = pos, last = pos;
         bool through = false;
         if (item.chain_count) {
@@ -3552,7 +3541,7 @@ analysis_result semantic_analysis::designated_elements(
                    subobject") */
             {
                 VTRY_SET(
-                    r, extension_used(diagnostic_id::sema_initializer_overrides,
+                    r, extension_used(DiagnosticId::sema_initializer_overrides,
                                       list.first_token()));
                 /* (as a warning: the override is not modelled) */
                 return not_supported_because(
@@ -3585,7 +3574,7 @@ analysis_result semantic_analysis::designated_elements(
         qualified_type element = target.operand;
         if (!is_array)
             element = types[first];
-        initialized_value one;
+        InitializedValue one;
         if (item.chain_count > 1 || through) {
             /* a subobject of the element: the clauses designating the
                element so, as a list of its own */
@@ -3593,7 +3582,7 @@ analysis_result semantic_analysis::designated_elements(
                 return not_supported_because(
                     list, "dcl.init.aggr",
                     "a nested designator over a range or initialized element");
-            owned_array<designated_item> inner;
+            OwnedArray<DesignatedItem> inner;
             for (size_t j = i; j < items.size(); j++) {
                 if (consumed[j] || !items[j].chain_count)
                     continue;
@@ -3615,7 +3604,7 @@ analysis_result semantic_analysis::designated_elements(
                             list, "dcl.init.aggr",
                             "an element designated both in part and whole");
                 }
-                designated_item d = items[j];
+                DesignatedItem d = items[j];
                 if (!through_j) {
                     d.chain_first++;
                     d.chain_count--;
@@ -3629,7 +3618,7 @@ analysis_result semantic_analysis::designated_elements(
         } else {
             /* the clause, and the clauses after it without designators it
                may take with its braces elided */
-            owned_array<SyntaxElement> run;
+            OwnedArray<SyntaxElement> run;
             for (size_t j = i; j < items.size(); j++) {
                 if (j != i && (consumed[j] || items[j].chain_count))
                     break;
@@ -3675,7 +3664,7 @@ analysis_result semantic_analysis::designated_elements(
         count = 1;
     if (is_array && bound_known && count > target.bound)
         count = target.bound;
-    owned_array<uint32_t> elements;
+    OwnedArray<uint32_t> elements;
     entity_index active_member = 0;
     if (is_union && active_set && active != 0 && active < slots.size() &&
         slots[active]) {
@@ -3696,7 +3685,7 @@ analysis_result semantic_analysis::designated_elements(
             element = types[i];
             default_initializer = defaults[i];
         }
-        initialized_value one;
+        InitializedValue one;
         VTRY(r, omitted_element_checks(list, element,
                                        static_cast<bool>(default_initializer)));
         VTRY_SET(r, omitted_element_value(list, element, default_initializer,
@@ -3710,7 +3699,7 @@ analysis_result semantic_analysis::designated_elements(
                                     type.cv());
     aggregate_value(list, type, all, elements, result);
     semantics[result.node].set_entity_a(active_member);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* Whether the class declares a member named name, or has an anonymous union
@@ -3726,7 +3715,7 @@ bool semantic_analysis::anonymous_member_declares(entity_index cls,
         if (m.name || m.bit_field || m.base_subobject)
             continue;
         const struct type mt = type_table[m.type.unqualified()];
-        if (mt.kind == type::Kind::class_type &&
+        if (mt.kind == type::Kind::ClassType &&
             anonymous_member_declares(mt.entity, name))
             return true;
     }
@@ -3744,7 +3733,7 @@ bool semantic_analysis::anonymous_member_declares(entity_index cls,
  */
 analysis_result semantic_analysis::designator_elements(
     SyntaxRef list, SyntaxElement designator, const struct type &target,
-    const owned_array<entity_index> &members, uint64_t bound, bool bound_known,
+    const OwnedArray<entity_index> &members, uint64_t bound, bool bound_known,
     uint64_t &first, uint64_t &last, bool &through)
 {
     through = false;
@@ -3767,7 +3756,7 @@ analysis_result semantic_analysis::designator_elements(
         for (size_t i = 0; i < members.size(); i++) {
             if (entity_table[members[i]].name == name) {
                 first = last = i;
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             }
         }
         /* a member of an anonymous union or structure is bound through it:
@@ -3778,11 +3767,11 @@ analysis_result semantic_analysis::designator_elements(
             if (m.name || m.base_subobject)
                 continue;
             const struct type mt = type_table[m.type.unqualified()];
-            if (mt.kind == type::Kind::class_type &&
+            if (mt.kind == type::Kind::ClassType &&
                 anonymous_member_declares(mt.entity, name)) {
                 first = last = i;
                 through = true;
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             }
         }
         return ill_formed(at,
@@ -3795,14 +3784,14 @@ analysis_result semantic_analysis::designator_elements(
                           "an array designator cannot initialize an "
                           "object of class type",
                           "dcl.init.aggr");
-    const implementation_defined_behavior &behavior = tokens.files.behavior;
+    const ImplementationDefinedBehavior &behavior = tokens.files.behavior;
     std::array<uint64_t, 2> bounds = {0, 0};
     uint32_t operands = 1;
     uint32_t index = 1;
     if (designator.size() > 4)
         operands = 2;
     for (auto &entry : common::vspan(bounds.data(), operands)) {
-        expression_meaning e;
+        ExpressionMeaning e;
         VTRY(r, expression(designator[index], e));
         VTRY_SET(r, operand_value(at, e));
         /* an enumerator: its value as an integer */
@@ -3844,7 +3833,7 @@ analysis_result semantic_analysis::designator_elements(
                           "an array designator's index shall be within the "
                           "array bounds",
                           "dcl.init.aggr");
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

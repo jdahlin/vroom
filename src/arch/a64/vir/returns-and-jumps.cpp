@@ -4,45 +4,45 @@
 #include "port/cpu.h"
 
 /* the block a branch to t ends up in: past blocks that are a lone br without moves */
-VPRIV uint32_t a64_vir_block_chase(a64_vir_context *L, uint32_t t)
+VPRIV uint32_t a64_vir_block_chase(A64VirContext *L, uint32_t t)
 {
     return L->chases[t];
 }
 
 /* a return: the epilogue and ret, or a jump to the shared one (a64_function_finish decides) */
 /* d8-d15 as the caller had them: at the entry into their slots, before every way out back */
-VPRIV void a64_vir_callee_saved_float_save(a64_vir_context *L, bool restore,
+VPRIV void a64_vir_callee_saved_float_save(A64VirContext *L, bool restore,
                                            int t)
 {
     for (int r = 8; r < 16; r++)
         if (L->allocation->callee[1] >> r & 1) {
             if (restore) {
-                a64_record_emit_memory(L->context, A64_OP_LD, 3, 0, t,
-                                       A64_REGISTER_FRAME,
+                a64_record_emit_memory(L->context, A64OpLd, 3, 0, t,
+                                       A64RegisterFrame,
                                        L->callee_saved_float_offsets[r - 8]);
                 a64_record_emit_word(L->context,
                                      a64_word_fmov_to_vector(1, r, t));
             } else {
                 a64_record_emit_word(L->context,
                                      a64_word_fmov_from_vector(1, t, r));
-                a64_record_emit_memory(L->context, A64_OP_ST, 3, 0, t,
-                                       A64_REGISTER_FRAME,
+                a64_record_emit_memory(L->context, A64OpSt, 3, 0, t,
+                                       A64RegisterFrame,
                                        L->callee_saved_float_offsets[r - 8]);
             }
         }
 }
 
-VPRIV void a64_vir_return_lower(a64_vir_context *L)
+VPRIV void a64_vir_return_lower(A64VirContext *L)
 {
-    codegen_context *e = L->context;
-    a64_record *t;
+    CodegenContext *e = L->context;
+    A64Record *t;
 
     if (!e->is_reachable)
         return;
-    a64_vir_callee_saved_float_save(L, true, R_X16);
+    a64_vir_callee_saved_float_save(L, true, RX16);
     if (e->canary_needed)
         codegen::a64_canary_check_emit(e);
-    t = a64_record_emit(e, A64_OP_TAIL);
+    t = a64_record_emit(e, A64OpTail);
     t->condition = 4;
     t->shift = L->is_before_save_point;
     t->label = L->return_label;
@@ -58,7 +58,7 @@ VPRIV void a64_vir_return_lower(a64_vir_context *L)
  * more instructions on speedtest1: their constants and edge moves are lowered again.
  */
 /* from block b's code, on to block t (an edge without moves left): a jump, or a copy of t */
-VPRIV void a64_vir_goto_emit(a64_vir_context *L, uint32_t b, uint32_t t)
+VPRIV void a64_vir_goto_emit(A64VirContext *L, uint32_t b, uint32_t t)
 {
     /* into a loop whose test is at its bottom (a64_vir_blocks_order): a copy of the test here, so that
 	 * the way in costs no jump (loop rotation with the guard, as LLVM's) */
@@ -84,12 +84,12 @@ VPRIV void a64_vir_goto_emit(a64_vir_context *L, uint32_t b, uint32_t t)
 }
 
 /* the call at i will be a sibling call (a64_vir_call_lower's test, before the registers are known) */
-VPRIV bool a64_vir_call_is_sibling_candidate(a64_vir_context *L, uint32_t b,
+VPRIV bool a64_vir_call_is_sibling_candidate(A64VirContext *L, uint32_t b,
                                              uint32_t i)
 {
     const vir::Function *f = L->function;
     uint32_t ng = a64::vir_signature_word_count(&f->extra[f->insns[i].b]);
-    auto *a = VALLOCA(a64_vir_argument, ng + 1);
+    auto *a = VALLOCA(A64VirArgument, ng + 1);
     int32_t stk;
 
     a64_vir_arguments_assign(CODEGEN_IS_DARWIN(L->context->compile_context),

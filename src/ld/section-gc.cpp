@@ -22,7 +22,7 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
     do {                                                                       \
         uint32_t m_ = (x);                                                     \
         if (m_ < ctx->inputs.sections.n && !live[m_] &&                        \
-            ctx->inputs.sections.v[m_].kind != ld::LD_SECTION_KIND_NONE) {     \
+            ctx->inputs.sections.v[m_].kind != ld::LdSectionKindNone) {        \
             live[m_] = 1;                                                      \
             work[nw++] = m_;                                                   \
         }                                                                      \
@@ -32,7 +32,7 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
     for (uint32_t i = 0; i < ctx->inputs.sections.n; i++) {
         ld::InputSection *is = &ctx->inputs.sections.v[i];
 
-        if (is->kind == ld::LD_SECTION_KIND_NONE || is->object == LD_NONE)
+        if (is->kind == ld::LdSectionKindNone || is->object == LD_NONE)
             continue;
         if (ld::eh_frame_is_input(ctx, is)) {
             /* lld MarkLive::scanEhFrameSection: kept, but its relocations do not
@@ -52,8 +52,7 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
                     if (t == LD_NONE)
                         continue;
                     if (!rec[r].is_cie &&
-                        ((ctx->inputs.sections.v[t].flags &
-                          ld::SHF_EXECINSTR) ||
+                        ((ctx->inputs.sections.v[t].flags & ld::ShfExecinstr) ||
                          ctx->inputs.sections.v[t].next_group_member))
                         continue;
                     LD_SECTION_GARBAGE_MARK(t);
@@ -63,12 +62,12 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
         }
         const char *n = is->name;
         uint32_t d = ld::input_section_description_match(ctx, n);
-        bool root = !(is->flags & ld::SHF_ALLOC) ||
+        bool root = !(is->flags & ld::ShfAlloc) ||
                     (is->flags & 0x200000) /* SHF_GNU_RETAIN */ ||
-                    is->type == ld::SHT_INIT_ARRAY ||
-                    is->type == ld::SHT_FINI_ARRAY ||
-                    is->type == ld::SHT_PREINIT_ARRAY ||
-                    (is->type == ld::SHT_NOTE && !is->next_group_member) ||
+                    is->type == ld::ShtInitArray ||
+                    is->type == ld::ShtFiniArray ||
+                    is->type == ld::ShtPreinitArray ||
+                    (is->type == ld::ShtNote && !is->next_group_member) ||
                     !strncmp(n, ".ctors", 6) || !strncmp(n, ".dtors", 6) ||
                     !strncmp(n, ".init", 5) || !strncmp(n, ".fini", 5) ||
                     !strncmp(n, ".jcr", 4) ||
@@ -80,7 +79,7 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
     uint32_t eg = ld::global_name_find(ctx, entry);
 
     if (eg != LD_NONE &&
-        ctx->symbols.globals[eg].state == ld::LD_SYMBOL_STATE_OBJECT)
+        ctx->symbols.globals[eg].state == ld::LdSymbolStateObject)
         LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[eg].input_section);
     /* lld's isExported: every default or protected definition under -shared or
        --export-dynamic (-rdynamic: V8's PartitionAlloc calloc and memalign, which
@@ -89,23 +88,23 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
     bool export_all = ctx->options.shared || ctx->options.export_dynamic;
     for (uint32_t g = 0;
          export_all && g < std::atomic_load(&ctx->symbols.count); g++)
-        if (ctx->symbols.globals[g].state == ld::LD_SYMBOL_STATE_OBJECT &&
-            (ctx->symbols.globals[g].visibility == ld::STV_DEFAULT ||
-             ctx->symbols.globals[g].visibility == ld::STV_PROTECTED))
+        if (ctx->symbols.globals[g].state == ld::LdSymbolStateObject &&
+            (ctx->symbols.globals[g].visibility == ld::StvDefault ||
+             ctx->symbols.globals[g].visibility == ld::StvProtected))
             LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
     for (uint32_t d = 0; !export_all && d < ctx->dso.dsos.n; d++) {
         const ld::Dso *so = ctx->dso.dsos.v[d];
 
         for (uint32_t k = 1; k < so->ndsym; k++) {
-            if (so->dsym[k].st_shndx != ld::SHN_UNDEF)
+            if (so->dsym[k].st_shndx != ld::ShnUndef)
                 continue;
             uint32_t g =
                 ld::global_name_find(ctx, so->dstr + so->dsym[k].st_name);
 
             if (g != LD_NONE &&
-                ctx->symbols.globals[g].state == ld::LD_SYMBOL_STATE_OBJECT &&
-                (ctx->symbols.globals[g].visibility == ld::STV_DEFAULT ||
-                 ctx->symbols.globals[g].visibility == ld::STV_PROTECTED))
+                ctx->symbols.globals[g].state == ld::LdSymbolStateObject &&
+                (ctx->symbols.globals[g].visibility == ld::StvDefault ||
+                 ctx->symbols.globals[g].visibility == ld::StvProtected))
                 LD_SECTION_GARBAGE_MARK(ctx->symbols.globals[g].input_section);
         }
     }
@@ -124,7 +123,7 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
                         &ctx->symbols.globals
                              [o->global_slots[y - o->first_global_index]];
 
-                    if (gs->state == ld::LD_SYMBOL_STATE_OBJECT)
+                    if (gs->state == ld::LdSymbolStateObject)
                         LD_SECTION_GARBAGE_MARK(gs->input_section);
                 } else if (o->symbols[y].st_shndx &&
                            o->symbols[y].st_shndx < 0xff00)
@@ -139,7 +138,7 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
         for (uint32_t i = 0; i < ctx->inputs.sections.n; i++) {
             ld::InputSection *is = &ctx->inputs.sections.v[i];
 
-            if (live[i] || is->kind == ld::LD_SECTION_KIND_NONE ||
+            if (live[i] || is->kind == ld::LdSectionKindNone ||
                 is->object == LD_NONE || !(is->flags & 0x80))
                 continue;
             const ld::Object *o = ctx->inputs.objects.v[is->object];
@@ -155,14 +154,14 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
     for (uint32_t i = 0; i < ctx->inputs.sections.n; i++) {
         ld::InputSection *is = &ctx->inputs.sections.v[i];
 
-        if (live[i] || is->kind == ld::LD_SECTION_KIND_NONE ||
+        if (live[i] || is->kind == ld::LdSectionKindNone ||
             is->object == LD_NONE)
             continue;
         if (ctx->options.print_garbage_collected_sections)
             printf("removing unused section %s:(%s)\n",
                    ctx->inputs.objects.v[is->object]->path,
                    is->name); /* lld: stdout */
-        is->kind = ld::LD_SECTION_KIND_NONE;
+        is->kind = ld::LdSectionKindNone;
     }
 #undef LD_SECTION_GARBAGE_MARK
     free(live);

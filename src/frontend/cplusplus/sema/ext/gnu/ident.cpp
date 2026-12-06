@@ -15,12 +15,12 @@
 namespace cplusplus
 {
 
-void preprocessor::gnu_ident_directive(const preprocessing_token &name)
+void Preprocessor::gnu_ident_directive(const PreprocessingToken &name)
 {
-    diagnostics.issue(diagnostic_id::ext_pp_ident_directive, name.location);
-    preprocessing_token s = directive_token();
+    diagnostics.issue(DiagnosticId::ext_pp_ident_directive, name.location);
+    PreprocessingToken s = directive_token();
     if (!is_string_literal(s))
-        diagnostics.issue(diagnostic_id::err_pp_malformed_ident, s.location);
+        diagnostics.issue(DiagnosticId::err_pp_malformed_ident, s.location);
     skip_rest_of_directive();
 }
 

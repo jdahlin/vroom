@@ -20,7 +20,7 @@
 namespace vir
 {
 
-static _Thread_local struct lctx {
+static _Thread_local struct Lctx {
     vir::Loop *l;
     uint32_t *inner, *stk;
     uint32_t (*rng)[2];

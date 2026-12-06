@@ -16,15 +16,15 @@ namespace obj
 static int is_pcrel(uint32_t t)
 {
     switch (t) {
-    case R_AARCH64_PREL64:
-    case R_AARCH64_PREL32:
-    case R_AARCH64_PREL16:
-    case R_AARCH64_LD_PREL_LO19:
-    case R_AARCH64_ADR_PREL_LO21:
-    case R_AARCH64_TSTBR14:
-    case R_AARCH64_CONDBR19:
-    case R_AARCH64_JUMP26:
-    case R_AARCH64_CALL26:
+    case RAarch64Prel64:
+    case RAarch64Prel32:
+    case RAarch64Prel16:
+    case RAarch64LdPrelLo19:
+    case RAarch64AdrPrelLo21:
+    case RAarch64Tstbr14:
+    case RAarch64Condbr19:
+    case RAarch64Jump26:
+    case RAarch64Call26:
         return 1;
     }
     return 0;
@@ -47,28 +47,28 @@ void elf_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
     uint8_t *p = x->p;
     uint32_t w;
 
-    if (o->machine == obj::EM_X86_64) {
+    if (o->machine == obj::EmX8664) {
         obj::x64_patch(o, x, v);
         return;
     }
     switch (x->type) {
-    case R_AARCH64_ABS64:
-    case R_AARCH64_PREL64:
+    case RAarch64Abs64:
+    case RAarch64Prel64:
         obj::put(p, static_cast<uint64_t>(v), 8);
         return;
-    case R_AARCH64_ABS32:
-    case R_AARCH64_PREL32:
+    case RAarch64Abs32:
+    case RAarch64Prel32:
         if (!(v >= INT32_MIN && v <= static_cast<int64_t>(UINT32_MAX)))
             obj::elf_error(o, "fixup value out of range");
         obj::put(p, static_cast<uint64_t>(v), 4);
         return;
-    case R_AARCH64_ABS16:
-    case R_AARCH64_PREL16:
+    case RAarch64Abs16:
+    case RAarch64Prel16:
         if (!(v >= INT16_MIN && v <= static_cast<int64_t>(UINT16_MAX)))
             obj::elf_error(o, "fixup value out of range");
         obj::put(p, static_cast<uint64_t>(v), 2);
         return;
-    case R_VCC_ABS8:
+    case RVccAbs8:
         if (!(v >= INT8_MIN && v <= static_cast<int64_t>(UINT8_MAX)))
             obj::elf_error(o, "fixup value out of range");
         obj::put(p, static_cast<uint64_t>(v), 1);
@@ -76,75 +76,75 @@ void elf_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
     }
     w = get32(p);
     switch (x->type) {
-    case R_AARCH64_JUMP26:
-    case R_AARCH64_CALL26:
+    case RAarch64Jump26:
+    case RAarch64Call26:
         if (v & 3 || !fits(v, 28))
             obj::elf_error(o, "fixup out of range (branch)");
         w |= static_cast<uint32_t>(v >> 2) & 0x3ffffff;
         break;
-    case R_AARCH64_CONDBR19:
-    case R_AARCH64_LD_PREL_LO19:
+    case RAarch64Condbr19:
+    case RAarch64LdPrelLo19:
         if (v & 3 || !fits(v, 21))
             obj::elf_error(o, "fixup out of range (19-bit)");
         w |= (static_cast<uint32_t>(v >> 2) & 0x7ffff) << 5;
         break;
-    case R_AARCH64_TSTBR14:
+    case RAarch64Tstbr14:
         if (v & 3 || !fits(v, 16))
             obj::elf_error(o, "fixup out of range (14-bit)");
         w |= (static_cast<uint32_t>(v >> 2) & 0x3fff) << 5;
         break;
-    case R_AARCH64_ADR_PREL_LO21:
+    case RAarch64AdrPrelLo21:
         if (!fits(v, 21))
             obj::elf_error(o, "fixup out of range (adr)");
         w |= (static_cast<uint32_t>(v) & 3) << 29 |
              (static_cast<uint32_t>(v >> 2) & 0x7ffff) << 5;
         break;
-    case R_AARCH64_ADR_PREL_PG_HI21:
-    case R_AARCH64_ADR_PREL_PG_HI21_NC:
+    case RAarch64AdrPrelPgHi21:
+    case RAarch64AdrPrelPgHi21Nc:
         v >>= 12;
         w |= (static_cast<uint32_t>(v) & 3) << 29 |
              (static_cast<uint32_t>(v >> 2) & 0x7ffff) << 5;
         break;
-    case R_AARCH64_ADD_ABS_LO12_NC:
-    case R_AARCH64_LDST8_ABS_LO12_NC:
+    case RAarch64AddAbsLo12Nc:
+    case RAarch64Ldst8AbsLo12Nc:
         w |= (static_cast<uint32_t>(v) & 0xfff) << 10;
         break;
-    case R_AARCH64_LDST16_ABS_LO12_NC:
+    case RAarch64Ldst16AbsLo12Nc:
         w |= (static_cast<uint32_t>(v) & 0xfff) >> 1 << 10;
         break;
-    case R_AARCH64_LDST32_ABS_LO12_NC:
+    case RAarch64Ldst32AbsLo12Nc:
         w |= (static_cast<uint32_t>(v) & 0xfff) >> 2 << 10;
         break;
-    case R_AARCH64_LDST64_ABS_LO12_NC:
+    case RAarch64Ldst64AbsLo12Nc:
         w |= (static_cast<uint32_t>(v) & 0xfff) >> 3 << 10;
         break;
-    case R_AARCH64_LDST128_ABS_LO12_NC:
+    case RAarch64Ldst128AbsLo12Nc:
         w |= (static_cast<uint32_t>(v) & 0xfff) >> 4 << 10;
         break;
-    case R_AARCH64_MOVW_UABS_G0:
-    case R_AARCH64_MOVW_UABS_G0_NC:
+    case RAarch64MovwUabsG0:
+    case RAarch64MovwUabsG0Nc:
         w |= (static_cast<uint32_t>(v) & 0xffff) << 5;
         break;
-    case R_AARCH64_MOVW_UABS_G1:
-    case R_AARCH64_MOVW_UABS_G1_NC:
+    case RAarch64MovwUabsG1:
+    case RAarch64MovwUabsG1Nc:
         w |= (static_cast<uint32_t>(v >> 16) & 0xffff) << 5;
         break;
-    case R_AARCH64_MOVW_UABS_G2:
-    case R_AARCH64_MOVW_UABS_G2_NC:
+    case RAarch64MovwUabsG2:
+    case RAarch64MovwUabsG2Nc:
         w |= (static_cast<uint32_t>(v >> 32) & 0xffff) << 5;
         break;
-    case R_AARCH64_MOVW_UABS_G3:
+    case RAarch64MovwUabsG3:
         w |= (static_cast<uint32_t>(v >> 48) & 0xffff) << 5;
         break;
-    case R_AARCH64_MOVW_SABS_G0:
-    case R_AARCH64_MOVW_SABS_G1:
-    case R_AARCH64_MOVW_SABS_G2: {
+    case RAarch64MovwSabsG0:
+    case RAarch64MovwSabsG1:
+    case RAarch64MovwSabsG2: {
         /* negative: MOVZ becomes MOVN of the inverted value (as MC's backend does) */
         if (v < 0) {
             v = ~v;
             w &= ~(1u << 30);
         }
-        unsigned g = x->type - R_AARCH64_MOVW_SABS_G0;
+        unsigned g = x->type - RAarch64MovwSabsG0;
         w |=
             (static_cast<uint32_t>(static_cast<uint64_t>(v) >> 16 * g) & 0xffff)
             << 5;
@@ -159,7 +159,7 @@ void elf_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
 
 VPRIV void elf_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
 {
-    if (o->machine == obj::EM_X86_64) {
+    if (o->machine == obj::EmX8664) {
         obj::x64_resolve(o, w, x);
         return;
     }
@@ -181,11 +181,11 @@ VPRIV void elf_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
         }
         int64_t c = x->v.c;
         uint32_t type = x->type;
-        if (a && (a->flags & obj::ESYM_ABS)) {
+        if (a && (a->flags & obj::EsymAbs)) {
             c += static_cast<int64_t>(a->value);
             a = nullptr;
         }
-        if (b && (b->flags & obj::ESYM_ABS)) {
+        if (b && (b->flags & obj::EsymAbs)) {
             c -= static_cast<int64_t>(b->value);
             b = nullptr;
         }
@@ -212,14 +212,14 @@ VPRIV void elf_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
             c += static_cast<int64_t>(P) -
                  static_cast<int64_t>(obj::symoff(o, b));
             switch (type) {
-            case R_AARCH64_ABS64:
-                type = R_AARCH64_PREL64;
+            case RAarch64Abs64:
+                type = RAarch64Prel64;
                 break;
-            case R_AARCH64_ABS32:
-                type = R_AARCH64_PREL32;
+            case RAarch64Abs32:
+                type = RAarch64Prel32;
                 break;
-            case R_AARCH64_ABS16:
-                type = R_AARCH64_PREL16;
+            case RAarch64Abs16:
+                type = RAarch64Prel16;
                 break;
             default:
                 obj::elf_error(o, "unsupported pc-relative fixup");
@@ -238,7 +238,7 @@ VPRIV void elf_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
             return;
         }
         if (is_pcrel(type) && obj::insec(a) && obj::symsec(o, a) == S &&
-            a->bind == obj::STB_LOCAL && a->type != obj::STT_GNU_IFUNC) {
+            a->bind == obj::StbLocal && a->type != obj::SttGnuIfunc) {
             obj::elf_patch(o, x,
                            static_cast<int64_t>(obj::symoff(o, a)) + c -
                                static_cast<int64_t>(P));

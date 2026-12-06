@@ -52,14 +52,14 @@ namespace cplusplus
 {
 
 /* an ordinary string-literal, one token */
-bool parser::gnu_asm_string(const char *what)
+bool Parser::gnu_asm_string(const char *what)
 {
-    bool ordinary = peek().kind == token_kind::literal &&
-                    peek().literal == literal_kind::string_literal;
+    bool ordinary = peek().kind == TokenKind::Literal &&
+                    peek().literal == LiteralKind::string_literal;
     size_t count = 0;
-    const preprocessing_token *piece = tokens.pieces(position, &count);
+    const PreprocessingToken *piece = tokens.pieces(position, &count);
     for (size_t i = 0; ordinary && i < count; i++)
-        ordinary = piece[i].prefix == encoding_prefix::none;
+        ordinary = piece[i].prefix == EncodingPrefix::none;
     if (!ordinary) {
         expected(what, "ext.gnu");
         return false;
@@ -69,7 +69,7 @@ bool parser::gnu_asm_string(const char *what)
 }
 
 /* [ symbolic-name ] constraint ( expression ) */
-node_index parser::gnu_asm_operand()
+node_index Parser::gnu_asm_operand()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -86,7 +86,7 @@ node_index parser::gnu_asm_operand()
     if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return expected("'(' after the constraint", "ext.gnu");
     {
-        flag_set greater(greater_is_operator, true);
+        FlagSet greater(greater_is_operator, true);
         expression();
     }
     if (failed())
@@ -96,7 +96,7 @@ node_index parser::gnu_asm_operand()
     return finish_node(syntax_kind::gnu_asm_operand, mark, first);
 }
 
-node_index parser::gnu_asm_statement()
+node_index Parser::gnu_asm_statement()
 {
     size_t mark = begin_node();
     token_index first = position;

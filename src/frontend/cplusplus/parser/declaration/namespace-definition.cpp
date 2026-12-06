@@ -29,7 +29,7 @@
 namespace cplusplus
 {
 
-node_index parser::namespace_definition()
+node_index Parser::namespace_definition()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -39,7 +39,7 @@ node_index parser::namespace_definition()
     node_index attributes = attribute_specifier_seq();
     if (failed())
         return 0;
-    if (at(standard_keyword::extension))
+    if (at(standard_keyword::Extension))
         return beyond_this_step();
     syntax_kind kind = syntax_kind::unnamed_namespace_definition;
     unsigned entered = 0;
@@ -138,7 +138,7 @@ node_index parser::namespace_definition()
  * becomes a namespace-alias and denotes the namespace denoted by the
  * qualified-namespace-specifier."
  */
-node_index parser::namespace_alias_definition()
+node_index Parser::namespace_alias_definition()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -148,21 +148,21 @@ node_index parser::namespace_alias_definition()
     add_token(); /* = */
     size_t specifier_mark = begin_node();
     token_index specifier_first = position;
-    scope_index scope = 0;
+    ScopeIndex scope = 0;
     bool known = false;
     node_index qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return 0;
     if (!at_identifier())
         return expected("a namespace-name", "namespace.alias");
-    scope_index nominated = 0;
+    ScopeIndex nominated = 0;
     name_kind kind;
     if (qualifier)
         kind = names.lookup_qualified(scope, tokens.identifier(position),
                                       nominated);
     else
         kind = names.lookup_unqualified(tokens.identifier(position), nominated);
-    if (kind != name_kind::namespace_name)
+    if (kind != name_kind::NamespaceName)
         /* [namespace.alias]/1: a namespace-name is required; a name the
            parser does not know may be a later step's */
         return beyond_this_step();
@@ -187,7 +187,7 @@ node_index parser::namespace_alias_definition()
  * nominated namespace can be used in the scope in which the using-directive
  * appears after the using-directive."
  */
-node_index parser::using_directive()
+node_index Parser::using_directive()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -196,14 +196,14 @@ node_index parser::using_directive()
         return 0;
     add_token(); /* using */
     add_token(); /* namespace */
-    scope_index scope = 0;
+    ScopeIndex scope = 0;
     bool known = false;
     node_index qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return 0;
     if (!at_identifier())
         return expected("a namespace-name", "namespace.udir");
-    scope_index nominated = 0;
+    ScopeIndex nominated = 0;
     name_kind kind;
     /* [namespace.udir]/1: "During the lookup for a namespace-name or for a
        name in a nested-name-specifier in a using-directive, only namespace
@@ -215,7 +215,7 @@ node_index parser::using_directive()
     else
         kind = names.lookup_unqualified_nested(tokens.identifier(position),
                                                nominated);
-    if (kind != name_kind::namespace_name)
+    if (kind != name_kind::NamespaceName)
         return beyond_this_step();
     add_token();
     if (!accept(preprocessing_op_or_punc::SEMICOLON))
@@ -235,7 +235,7 @@ node_index parser::using_directive()
  * linkage"; which ones are supported is implementation-defined, a semantic
  * matter.
  */
-node_index parser::linkage_specification()
+node_index Parser::linkage_specification()
 {
     size_t mark = begin_node();
     token_index first = position;

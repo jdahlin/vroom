@@ -39,7 +39,7 @@ bool semantic_analysis::names_entity(SyntaxElement operand) const
  * lvalue, decltype(E) is T&, where T is the type of E; otherwise,
  * decltype(E) is the type of E."
  */
-bool semantic_analysis::decltype_of(const expression_meaning &m, bool named,
+bool semantic_analysis::decltype_of(const ExpressionMeaning &m, bool named,
                                     qualified_type &type)
 {
     if (named) {
@@ -53,8 +53,8 @@ bool semantic_analysis::decltype_of(const expression_meaning &m, bool named,
             type = entity_table[m.binding].type;
             return true;
         }
-        const semantic_node &n = semantics[m.node];
-        if (n.kind == semantic_node::Kind::entity && n.a) {
+        const SemanticNode &n = semantics[m.node];
+        if (n.kind == SemanticNode::Kind::entity && n.a) {
             type = entity_table[n.entity_a()].type;
             /* a class template-parameter's name: its declared type, not
                its object's const one ([temp.param]/8) */
@@ -62,14 +62,14 @@ bool semantic_analysis::decltype_of(const expression_meaning &m, bool named,
                 type = qualified_type::make(type.unqualified(), cv_none);
             return true;
         }
-        if (n.kind == semantic_node::Kind::member && n.b) {
+        if (n.kind == SemanticNode::Kind::member && n.b) {
             type = entity_table[n.entity_b()].type;
             return true;
         }
         /* a function template-id (g<int>, one of a specialization): the
            type of the function it names, not a reference to it */
-        if (type_table[m.type.unqualified()].kind == type::Kind::function &&
-            m.category == value_category::lvalue) {
+        if (type_table[m.type.unqualified()].kind == type::Kind::Function &&
+            m.category == ValueCategory::Lvalue) {
             type = m.type;
             return true;
         }
@@ -79,7 +79,7 @@ bool semantic_analysis::decltype_of(const expression_meaning &m, bool named,
            the prvalue's type, which is the parameter's after any type
            deduction ([dcl.type.decltype]/1.3), the other id-expressions
            being lvalues */
-        if (m.category == value_category::prvalue) {
+        if (m.category == ValueCategory::Prvalue) {
             type = m.type;
             return true;
         }
@@ -87,13 +87,13 @@ bool semantic_analysis::decltype_of(const expression_meaning &m, bool named,
     }
     const struct type record = type_table[m.type.unqualified()];
     if (record.kind == type::Kind::none ||
-        record.kind == type::Kind::placeholder ||
-        record.kind == type::Kind::dependent)
+        record.kind == type::Kind::Placeholder ||
+        record.kind == type::Kind::Dependent)
         return false;
     type_index reference = 0;
-    if (m.category == value_category::xvalue)
+    if (m.category == ValueCategory::Xvalue)
         reference = type_table.rvalue_reference_to(m.type);
-    if (m.category == value_category::lvalue)
+    if (m.category == ValueCategory::Lvalue)
         reference = type_table.lvalue_reference_to(m.type);
     type = m.type;
     if (m.xvalue_lane) {
@@ -135,10 +135,10 @@ analysis_result semantic_analysis::decltype_type(SyntaxRef n,
             operand = operand[0];
         }
     }
-    expansion_scope scope(*this, indexed, element);
+    ExpansionScope scope(*this, indexed, element);
     if (operand.is_token() && operand.is_identifier()) {
-        lookup_result found = lookup_unqualified(
-            tokens.identifier(operand.token()), lookup_filter::any);
+        LookupResult found = lookup_unqualified(
+            tokens.identifier(operand.token()), LookupFilter::Any);
         entity_index named = found.entity;
         if (!named && !found.ambiguous)
             named = found.unknown_entity;
@@ -148,7 +148,7 @@ analysis_result semantic_analysis::decltype_type(SyntaxRef n,
             !contains_placeholder(entity_table[named].type) &&
             !depends_on_template_parameter(entity_table[named].type)) {
             type = entity_table[named].type;
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
     }
     /* an operand that names a template parameter (or a type that depends
@@ -172,9 +172,9 @@ analysis_result semantic_analysis::decltype_type(SyntaxRef n,
              inner[0].is(standard_keyword::alignof_)) &&
             (instantiating || class_instantiating || substituting)) {
             type = qualified_type::make(
-                type_table.fundamental(fundamental_type::unsigned_long_int),
+                type_table.fundamental(FundamentalType::unsigned_long_int),
                 cv_none);
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         /* [temp.dep.type]/10.3: "denoted by decltype(expression), where
            expression is type-dependent" a dependent type, in a template's
@@ -185,16 +185,16 @@ analysis_result semantic_analysis::decltype_type(SyntaxRef n,
                                          "a type-dependent decltype operand "
                                          "while instantiating or substituting");
         type = qualified_type::make(dependent_written_type(n), cv_none);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
-    expression_meaning m;
+    ExpressionMeaning m;
     unevaluated++;
     unevaluated_operator++;
     analysis_result r = with_value(atomic_object_operand, true,
                                    [&] { return expression(operand, m); });
     unevaluated_operator--;
     unevaluated--;
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     if (m.bit_field_width && !names_entity(operand))
         return not_supported_because(
@@ -210,7 +210,7 @@ analysis_result semantic_analysis::decltype_type(SyntaxRef n,
     if (has_variable_bound(type))
         return not_supported_because(n, "dcl.array",
                                      "decltype of a variable length array");
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* whether one of the arguments a pack is bound to is a type that depends
@@ -220,7 +220,7 @@ bool semantic_analysis::pack_depends(entity_index pack) const
 {
     for (uint32_t i = 0; i < entity_table[pack].member_count; i++) {
         entity_index a = pack_elements[entity_table[pack].value + i];
-        if (a && entity_table[a].kind == entity::Kind::typedef_name &&
+        if (a && entity_table[a].kind == entity::Kind::TypedefName &&
             depends_on_template_parameter(entity_table[a].type))
             return true;
     }
@@ -235,10 +235,10 @@ bool semantic_analysis::names_dependent_entity(token_index first,
                                                token_index end) const
 {
     for (token_index t = first; t < end; t++) {
-        if (tokens[t].kind != token_kind::identifier)
+        if (tokens[t].kind != TokenKind::Identifier)
             continue;
-        lookup_result found =
-            lookup_unqualified(tokens.identifier(t), lookup_filter::any);
+        LookupResult found =
+            lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
         entity_index e = found.entity;
         if (!e && !found.ambiguous && found.unknown_entity &&
             !entity_table[found.unknown_entity].held_by_template)
@@ -254,7 +254,7 @@ bool semantic_analysis::names_dependent_entity(token_index first,
         /* [temp.dep.constexpr]/2: a template parameter bound to a
            value-dependent argument (an alias template's, N = sizeof...(T))
            names that expression */
-        if (k == entity::Kind::dependent_value)
+        if (k == entity::Kind::DependentValue)
             return true;
         /* (an instantiation's pointer or reference parameter is its
            argument, [temp.dep.expr]) */
@@ -268,7 +268,7 @@ bool semantic_analysis::names_dependent_entity(token_index first,
                depends_on_template_parameter(entity_table[e].type)))) ||
             is_template_template_parameter(e))
             return true;
-        if ((k == entity::Kind::variable || k == entity::Kind::typedef_name) &&
+        if ((k == entity::Kind::variable || k == entity::Kind::TypedefName) &&
             depends_on_template_parameter(entity_table[e].type))
             return true;
     }
@@ -280,10 +280,10 @@ bool semantic_analysis::names_dependent_entity(token_index first,
 bool semantic_analysis::names_nothing_dependent(SyntaxRef x)
 {
     for (token_index t = x.first_token(); t < x.end_token(); t++) {
-        if (tokens[t].kind != token_kind::identifier)
+        if (tokens[t].kind != TokenKind::Identifier)
             continue;
         uint32_t id = tokens.identifier(t);
-        entity_index e = lookup_unqualified(id, lookup_filter::any).entity;
+        entity_index e = lookup_unqualified(id, LookupFilter::Any).entity;
         if (find_pack(id))
             return false;
         if (e && depends_on_template_parameter(entity_table[e].type))
@@ -316,13 +316,13 @@ bool semantic_analysis::value_pack(entity_index pack) const
    std::get<_Idx>(__bound_args_) in a call wrapper's member): the
    specialization it calls, which clang names (L _Z <encoding> E); in an
    expansion over an index pack of the class, one for each element */
-void semantic_analysis::collect_written_calls(
-    SyntaxElement x, uint32_t element, owned_array<written_binding> &found)
+void semantic_analysis::collect_written_calls(SyntaxElement x, uint32_t element,
+                                              OwnedArray<WrittenBinding> &found)
 {
     if (!x.is_node())
         return;
     if (x.is(syntax_kind::initializer_list)) {
-        owned_array<SyntaxElement> items;
+        OwnedArray<SyntaxElement> items;
         for (auto item : x.items(syntax_kind::initializer_list))
             items.append(item);
         for (size_t i = 0; i < items.size(); i++) {
@@ -354,22 +354,22 @@ void semantic_analysis::collect_written_calls(
         x[1].is(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
         !names_dependent_entity(x.first_token(), x.end_token())) {
         size_t unsupported_before = unsupported.size();
-        expression_meaning m;
-        analysis_result r = analysis_result::well_formed;
+        ExpressionMeaning m;
+        analysis_result r = analysis_result::WellFormed;
         {
-            expansion_scope expanding_pattern(*this, element != UINT32_MAX,
-                                              element);
+            ExpansionScope expanding_pattern(*this, element != UINT32_MAX,
+                                             element);
             unevaluated++;
             r = expression(x, m);
             unevaluated--;
         }
         unsupported.resize(unsupported_before);
-        if (r == analysis_result::well_formed && m.node &&
-            semantics[m.node].kind == semantic_node::Kind::call) {
+        if (r == analysis_result::WellFormed && m.node &&
+            semantics[m.node].kind == SemanticNode::Kind::call) {
             uint32_t callee = semantics[m.node].a;
             if (callee &&
-                semantics[callee].kind == semantic_node::Kind::entity) {
-                written_binding b;
+                semantics[callee].kind == SemanticNode::Kind::entity) {
+                WrittenBinding b;
                 SyntaxRef whole = x;
                 b.cast = whole.index().index();
                 b.element = element;
@@ -390,11 +390,11 @@ void semantic_analysis::collect_written_calls(
    (cast the type-id's node).  False when no such pack, or a type does not
    analyse */
 bool semantic_analysis::collect_written_expansion(
-    SyntaxElement a, owned_array<written_binding> &found)
+    SyntaxElement a, OwnedArray<WrittenBinding> &found)
 {
-    owned_array<entity_index> packs;
+    OwnedArray<entity_index> packs;
     for (token_index k = a.first_token(); k < a.end_token(); k++) {
-        if (tokens[k].kind != token_kind::identifier)
+        if (tokens[k].kind != TokenKind::Identifier)
             continue;
         entity_index pack = find_pack(tokens.identifier(k));
         if (!pack || pack_depends(pack))
@@ -413,19 +413,19 @@ bool semantic_analysis::collect_written_expansion(
             return false;
     if (!count)
         return false;
-    owned_array<entity> saved;
+    OwnedArray<entity> saved;
     for (entity_index p : packs)
         saved.append(entity_table[p]);
-    owned_array<written_binding> made;
+    OwnedArray<WrittenBinding> made;
     bool ok = true;
     for (uint32_t i = 0; i < count && ok; i++) {
         for (size_t k = 0; k < packs.size(); k++) {
             entity_index element = pack_elements[saved[k].value + i];
             ok = ok && element &&
-                 entity_table[element].kind == entity::Kind::typedef_name;
+                 entity_table[element].kind == entity::Kind::TypedefName;
             if (!ok)
                 break;
-            entity_table[packs[k]].kind = entity::Kind::typedef_name;
+            entity_table[packs[k]].kind = entity::Kind::TypedefName;
             entity_table[packs[k]].type = entity_table[element].type;
         }
         if (!ok)
@@ -433,11 +433,11 @@ bool semantic_analysis::collect_written_expansion(
         size_t unsupported_before = unsupported.size();
         qualified_type t;
         {
-            expansion_scope expanding_pattern(*this, true, 0, true);
-            ok = type_id(a).into(t) == analysis_result::well_formed;
+            ExpansionScope expanding_pattern(*this, true, 0, true);
+            ok = type_id(a).into(t) == analysis_result::WellFormed;
         }
         unsupported.resize(unsupported_before);
-        written_binding b;
+        WrittenBinding b;
         SyntaxRef ar = a;
         b.cast = ar.index().index();
         b.element = i;
@@ -448,7 +448,7 @@ bool semantic_analysis::collect_written_expansion(
         entity_table[packs[k]] = saved[k];
     if (!ok)
         return false;
-    for (const written_binding &b : made)
+    for (const WrittenBinding &b : made)
         found.append(b);
     return true;
 }
@@ -461,25 +461,25 @@ bool semantic_analysis::collect_written_expansion(
 entity_index semantic_analysis::placeholder_template_named(SyntaxElement x,
                                                            bool alias)
 {
-    lookup_result named;
+    LookupResult named;
     if (x.is_token()) {
         if (!x.is_identifier())
             return 0;
-        named = lookup_unqualified(tokens.identifier(x.token()),
-                                   lookup_filter::any);
+        named =
+            lookup_unqualified(tokens.identifier(x.token()), LookupFilter::Any);
     } else {
         if (!x.is(syntax_kind::simple_type_specifier) || x.size() != 2 ||
             !x[0].is(syntax_kind::nested_name_specifier) || !x[1].is_token() ||
             !x[1].is_identifier())
             return 0;
-        nominated_scope scope;
+        NominatedScope scope;
         size_t unsupported_before = unsupported.size();
         analysis_result r = nested_name_specifier(x[0], false).into(scope);
         unsupported.resize(unsupported_before);
-        if (r != analysis_result::well_formed || !scope.entity)
+        if (r != analysis_result::WellFormed || !scope.entity)
             return 0;
         named = lookup_qualified(scope.entity, tokens.identifier(x[1].token()),
-                                 lookup_filter::any);
+                                 LookupFilter::Any);
     }
     entity_index e = named.unknown_entity;
     if (!e)
@@ -491,13 +491,13 @@ entity_index semantic_analysis::placeholder_template_named(SyntaxElement x,
         return 0;
     /* (the template's name, not a specialization's) */
     const entity &k = entity_table[e];
-    if (k.kind == entity::Kind::class_type && k.instantiation)
+    if (k.kind == entity::Kind::ClassType && k.instantiation)
         return 0;
     return function_templates[ct].entity;
 }
 
-void semantic_analysis::collect_written_casts(
-    SyntaxElement x, owned_array<written_binding> &found)
+void semantic_analysis::collect_written_casts(SyntaxElement x,
+                                              OwnedArray<WrittenBinding> &found)
 {
     if (!x.is_node())
         return;
@@ -522,8 +522,8 @@ void semantic_analysis::collect_written_casts(
         qualified_type t;
         analysis_result r = type_id(operand_type_id).into(t);
         unsupported.resize(unsupported_before);
-        if (r == analysis_result::well_formed) {
-            written_binding b;
+        if (r == analysis_result::WellFormed) {
+            WrittenBinding b;
             SyntaxRef ar = operand_type_id;
             b.cast = ar.index().index();
             b.type = t;
@@ -537,17 +537,17 @@ void semantic_analysis::collect_written_casts(
         names_nothing_dependent(SyntaxRef(x[0])) &&
         x[1].is(preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
         size_t unsupported_before = unsupported.size();
-        expression_meaning m;
+        ExpressionMeaning m;
         unevaluated++;
         analysis_result r = expression(x, m);
         unevaluated--;
         unsupported.resize(unsupported_before);
-        if (r == analysis_result::well_formed && m.node &&
-            semantics[m.node].kind == semantic_node::Kind::call) {
+        if (r == analysis_result::WellFormed && m.node &&
+            semantics[m.node].kind == SemanticNode::Kind::call) {
             uint32_t callee = semantics[m.node].a;
             if (callee &&
-                semantics[callee].kind == semantic_node::Kind::entity) {
-                written_binding b;
+                semantics[callee].kind == SemanticNode::Kind::entity) {
+                WrittenBinding b;
                 SyntaxRef named = x[0];
                 b.cast = named.index().index();
                 b.specialization = semantics[callee].entity_a();
@@ -570,9 +570,9 @@ void semantic_analysis::collect_written_casts(
         qualified_type t;
         bool ok = false;
         if (!dependent) {
-            expression_meaning m;
+            ExpressionMeaning m;
             unevaluated++;
-            ok = expression(x, m) == analysis_result::well_formed;
+            ok = expression(x, m) == analysis_result::WellFormed;
             unevaluated--;
             t = m.type;
         } else if (x[1].size() == 2) {
@@ -580,16 +580,16 @@ void semantic_analysis::collect_written_casts(
             Qualifiers cv = cv_none;
             if (x[0].is(syntax_kind::simple_template_id))
                 ok = template_type(x[0], 0, false, q) ==
-                     analysis_result::well_formed;
+                     analysis_result::WellFormed;
             else
                 ok = qualified_type_name(x[0], q, cv) ==
-                     analysis_result::well_formed;
+                     analysis_result::WellFormed;
             ok = ok && q;
             t = qualified_type::make(q, cv);
         }
         unsupported.resize(unsupported_before);
         if (ok) {
-            written_binding b;
+            WrittenBinding b;
             SyntaxRef whole = x;
             b.cast = whole.index().index();
             b.type = t;
@@ -602,8 +602,8 @@ void semantic_analysis::collect_written_casts(
         qualified_type t;
         analysis_result r = type_id(x[1]).into(t);
         unsupported.resize(unsupported_before);
-        if (r == analysis_result::well_formed) {
-            written_binding b;
+        if (r == analysis_result::WellFormed) {
+            WrittenBinding b;
             SyntaxRef r2 = x;
             b.cast = r2.index().index();
             b.type = t;
@@ -617,12 +617,12 @@ void semantic_analysis::collect_written_casts(
     if (x.is(syntax_kind::postfix_expression) && x.size() == 2 &&
         x[0].is_identifier() && x[1].is(syntax_kind::braced_init_list) &&
         x[1].size() == 2) {
-        lookup_result named = lookup_unqualified(
-            tokens.identifier(x[0].token()), lookup_filter::any);
+        LookupResult named = lookup_unqualified(tokens.identifier(x[0].token()),
+                                                LookupFilter::Any);
         entity_index e = named.entity;
         if (e && !named.ambiguous && !named.unknown &&
-            entity_table[e].kind == entity::Kind::class_type) {
-            written_binding b;
+            entity_table[e].kind == entity::Kind::ClassType) {
+            WrittenBinding b;
             SyntaxRef ar = x;
             b.cast = ar.index().index();
             b.type = entity_table[e].type;
@@ -634,12 +634,12 @@ void semantic_analysis::collect_written_casts(
     if (x.is(syntax_kind::postfix_expression) && x.size() == 2 &&
         x[0].is_identifier() && x[1].is(syntax_kind::braced_init_list)) {
         entity_index e = lookup_unqualified(tokens.identifier(x[0].token()),
-                                            lookup_filter::any)
+                                            LookupFilter::Any)
                              .entity;
-        if (e && entity_table[e].kind == entity::Kind::typedef_name &&
+        if (e && entity_table[e].kind == entity::Kind::TypedefName &&
             type_table[entity_table[e].type.unqualified()].kind ==
-                type::Kind::fundamental) {
-            written_binding b;
+                type::Kind::Fundamental) {
+            WrittenBinding b;
             SyntaxRef ar = x;
             b.cast = ar.index().index();
             b.type = entity_table[e].type;
@@ -652,7 +652,7 @@ void semantic_analysis::collect_written_casts(
     if (x.is(syntax_kind::postfix_expression) && x.size() >= 3 &&
         x[1].is(preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
         if (entity_index ct = placeholder_template_named(x[0])) {
-            written_binding b;
+            WrittenBinding b;
             SyntaxRef whole = x;
             b.cast = whole.index().index();
             b.placeholder = ct;
@@ -669,8 +669,8 @@ void semantic_analysis::collect_written_casts(
         Qualifiers named_cv = cv_none;
         analysis_result r = qualified_type_name(x[0], named, named_cv);
         unsupported.resize(unsupported_before);
-        if (r == analysis_result::well_formed && named) {
-            written_binding b;
+        if (r == analysis_result::WellFormed && named) {
+            WrittenBinding b;
             SyntaxRef ar = x[0];
             b.cast = ar.index().index();
             b.type = qualified_type::make(named, named_cv);
@@ -684,7 +684,7 @@ void semantic_analysis::collect_written_casts(
         x[0].is(syntax_kind::type_specifier_seq) && x[0].size() == 1 &&
         x[0][0].is(syntax_kind::simple_type_specifier)) {
         if (entity_index ct = placeholder_template_named(x[0][0], true)) {
-            written_binding b;
+            WrittenBinding b;
             SyntaxRef ar = x;
             b.cast = ar.index().index();
             b.placeholder = ct;
@@ -700,8 +700,8 @@ void semantic_analysis::collect_written_casts(
         type_index q = 0;
         analysis_result r = template_type(x[0], 0, false, q);
         unsupported.resize(unsupported_before);
-        if (r == analysis_result::well_formed) {
-            written_binding b;
+        if (r == analysis_result::WellFormed) {
+            WrittenBinding b;
             SyntaxRef ar = x[0];
             b.cast = ar.index().index();
             b.type = qualified_type::make(q, cv_none);
@@ -718,7 +718,7 @@ void semantic_analysis::collect_written_casts(
                 template_at = i;
     if (template_at && x[0].is_identifier()) {
         entity_index scope = lookup_unqualified(tokens.identifier(x[0].token()),
-                                                lookup_filter::any)
+                                                LookupFilter::Any)
                                  .entity;
         for (uint32_t i = 2; i < template_at && scope; i += 2)
             scope = entity_table.find(scope, tokens.identifier(x[i].token()));
@@ -728,8 +728,8 @@ void semantic_analysis::collect_written_casts(
             analysis_result r =
                 template_type(x[template_at], scope, true, made);
             unsupported.resize(unsupported_before);
-            if (r == analysis_result::well_formed) {
-                written_binding b;
+            if (r == analysis_result::WellFormed) {
+                WrittenBinding b;
                 SyntaxRef ar = x[template_at];
                 b.cast = ar.index().index();
                 b.type = qualified_type::make(made, cv_none);
@@ -745,12 +745,12 @@ void semantic_analysis::collect_written_casts(
         size_t before = found.size();
         size_t unsupported_before = unsupported.size();
         SyntaxRef r = x;
-        nominated_scope scope;
+        NominatedScope scope;
         bool ok = nested_name_specifier(x[1], true).into(scope) ==
-                      analysis_result::well_formed &&
+                      analysis_result::WellFormed &&
                   scope.dependent;
         if (ok) {
-            written_binding b;
+            WrittenBinding b;
             b.cast = r.index().index();
             b.element = 0;
             b.type = qualified_type::make(scope.dependent, cv_none);
@@ -760,8 +760,8 @@ void semantic_analysis::collect_written_casts(
             /* the arguments, a pack expansion of a pack an alias
                template's instantiation bound (Rest...) one per element, as
                clang lists them */
-            owned_array<SyntaxElement> written;
-            owned_array<bool> expansion;
+            OwnedArray<SyntaxElement> written;
+            OwnedArray<bool> expansion;
             for (uint32_t i = 2; i + 1 < id.size() && ok; i++) {
                 if (id[i].is(syntax_kind::template_argument_list)) {
                     ok = expansion_list(id[i], written, expansion);
@@ -801,12 +801,12 @@ void semantic_analysis::collect_written_casts(
                 for (uint32_t k = 0; k < times && ok; k++) {
                     qualified_type t;
                     {
-                        expansion_scope expanding_scope(*this, expanded, k,
-                                                        true);
-                        ok = type_id(a).into(t) == analysis_result::well_formed;
+                        ExpansionScope expanding_scope(*this, expanded, k,
+                                                       true);
+                        ok = type_id(a).into(t) == analysis_result::WellFormed;
                     }
                     if (ok) {
-                        written_binding a2;
+                        WrittenBinding a2;
                         a2.cast = r.index().index();
                         a2.element = ++count;
                         a2.type = t;
@@ -827,16 +827,16 @@ void semantic_analysis::collect_written_casts(
         x[1].is(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
         x[x.size() - 1].is(preprocessing_op_or_punc::RIGHT_PARENTHESIS) &&
         x[0][0].is_identifier()) {
-        lookup_result named = lookup_unqualified(
-            tokens.identifier(x[0][0].token()), lookup_filter::any);
+        LookupResult named = lookup_unqualified(
+            tokens.identifier(x[0][0].token()), LookupFilter::Any);
         if (named.unknown_entity &&
             !names_function_template(named.unknown_entity)) {
             size_t unsupported_before = unsupported.size();
             type_index made = 0;
             analysis_result r = template_type(x[0], 0, false, made);
             unsupported.resize(unsupported_before);
-            if (r == analysis_result::well_formed) {
-                written_binding b;
+            if (r == analysis_result::WellFormed) {
+                WrittenBinding b;
                 SyntaxRef id = x[0];
                 b.cast = id.index().index();
                 b.type = qualified_type::make(made, cv_none);
@@ -848,7 +848,7 @@ void semantic_analysis::collect_written_casts(
        (std::declval<_Iter&>()): its type, for the mangler (cast the
        type-id's node) */
     if (x.is(syntax_kind::simple_template_id) && x.size() >= 3) {
-        owned_array<SyntaxElement> written;
+        OwnedArray<SyntaxElement> written;
         for (uint32_t i = 2; i + 1 < x.size(); i++) {
             if (x[i].is(syntax_kind::template_argument_list))
                 for (SyntaxElement y : x[i].elements())
@@ -875,9 +875,9 @@ void semantic_analysis::collect_written_casts(
             qualified_type t;
             analysis_result r = type_id(a).into(t);
             unsupported.resize(unsupported_before);
-            if (r != analysis_result::well_formed)
+            if (r != analysis_result::WellFormed)
                 continue;
-            written_binding b;
+            WrittenBinding b;
             SyntaxRef ar = a;
             b.cast = ar.index().index();
             b.type = t;
@@ -893,7 +893,7 @@ void semantic_analysis::collect_written_casts(
    alias template used in another template's declaration), or to a pack of
    such types */
 void semantic_analysis::collect_written_bindings(
-    SyntaxRef n, owned_array<written_binding> &found, bool every_name)
+    SyntaxRef n, OwnedArray<WrittenBinding> &found, bool every_name)
 {
     /* a pack expansion's pattern written as a type-id (tuple<_Tp&&...>):
        the pack expansion of its type, the pack's name standing for the
@@ -905,39 +905,39 @@ void semantic_analysis::collect_written_bindings(
         /* [impl.clang] a pack of an enclosing instantiation, expanded with
            one of the template's own: it stands for itself in the pattern,
            which clang mangles _SUBSTPACK_ */
-        owned_array<entity_index> packs;
-        owned_array<entity> saved;
+        OwnedArray<entity_index> packs;
+        OwnedArray<entity> saved;
         for (token_index k = n.first_token(); k < n.end_token(); k++) {
-            if (tokens[k].kind != token_kind::identifier)
+            if (tokens[k].kind != TokenKind::Identifier)
                 continue;
             entity_index pack = find_pack(tokens.identifier(k));
             if (!pack || pack_depends(pack))
                 continue;
             if (!substituted_pack_type) {
                 entity_index e =
-                    entity_table.make(entity::Kind::typedef_name, 0, 0);
+                    entity_table.make(entity::Kind::TypedefName, 0, 0);
                 substituted_pack_type =
-                    type_table.of_entity(type::Kind::template_parameter, e);
+                    type_table.of_entity(type::Kind::TemplateParameter, e);
             }
             packs.append(pack);
             saved.append(entity_table[pack]);
-            entity_table[pack].kind = entity::Kind::typedef_name;
+            entity_table[pack].kind = entity::Kind::TypedefName;
             entity_table[pack].type =
                 qualified_type::make(substituted_pack_type, cv_none);
         }
-        analysis_result r = analysis_result::well_formed;
+        analysis_result r = analysis_result::WellFormed;
         {
             bool ellipsis = is_operator(tokens[n.end_token() - 1],
                                         preprocessing_op_or_punc::ELLIPSIS);
-            expansion_scope expanding_pattern(*this, !packs.empty() || ellipsis,
-                                              0, true);
+            ExpansionScope expanding_pattern(*this, !packs.empty() || ellipsis,
+                                             0, true);
             r = type_id(n).into(t);
         }
         for (size_t k = packs.size(); k-- > 0;)
             entity_table[packs[k]] = saved[k];
         unsupported.resize(unsupported_before);
-        if (r == analysis_result::well_formed) {
-            written_binding b;
+        if (r == analysis_result::WellFormed) {
+            WrittenBinding b;
             b.cast = n.index().index();
             b.type =
                 qualified_type::make(type_table.pack_expansion_of(t), cv_none);
@@ -947,24 +947,23 @@ void semantic_analysis::collect_written_bindings(
     collect_written_casts(n, found);
     collect_written_calls(n, UINT32_MAX, found);
     for (token_index t = n.first_token(); t < n.end_token(); t++) {
-        if (tokens[t].kind != token_kind::identifier)
+        if (tokens[t].kind != TokenKind::Identifier)
             continue;
         uint32_t id = tokens.identifier(t);
         bool seen = false;
-        for (const written_binding &b : found)
+        for (const WrittenBinding &b : found)
             seen = seen || b.identifier == id;
         if (seen)
             continue;
-        lookup_result x = lookup_unqualified(id, lookup_filter::any);
+        LookupResult x = lookup_unqualified(id, LookupFilter::Any);
         entity_index e = x.entity;
         /* a non-type parameter an alias template bound to a value-dependent
            argument, which mangling spells in its place */
         entity_index value = e;
         if (!value)
             value = x.unknown_entity;
-        if (value &&
-            entity_table[value].kind == entity::Kind::dependent_value) {
-            written_binding b;
+        if (value && entity_table[value].kind == entity::Kind::DependentValue) {
+            WrittenBinding b;
             b.identifier = id;
             b.specialization = value;
             found.append(b);
@@ -975,7 +974,7 @@ void semantic_analysis::collect_written_bindings(
            ([impl.clang] Impl<N + 1> of N = 3: plLi3ELi1E) */
         if (e && entity_table[e].kind == entity::Kind::enumerator &&
             entity_table[e].argument_bound) {
-            written_binding b;
+            WrittenBinding b;
             b.identifier = id;
             b.type = entity_table[e].type;
             b.specialization = e;
@@ -986,13 +985,13 @@ void semantic_analysis::collect_written_bindings(
             /* (a template parameter's own name is no binding) */
             const struct type &r =
                 type_table[entity_table[e].type.unqualified()];
-            bool own = r.kind == type::Kind::template_parameter &&
+            bool own = r.kind == type::Kind::TemplateParameter &&
                        entity_table[r.entity].name == id &&
                        !entity_table[e].type.cv();
-            if (entity_table[e].kind == entity::Kind::typedef_name &&
+            if (entity_table[e].kind == entity::Kind::TypedefName &&
                 (every_name || (!own && depends_on_template_parameter(
                                             entity_table[e].type)))) {
-                written_binding b;
+                WrittenBinding b;
                 b.identifier = id;
                 b.type = entity_table[e].type;
                 found.append(b);
@@ -1006,7 +1005,7 @@ void semantic_analysis::collect_written_bindings(
             const entity &u = entity_table[x.unknown_entity];
             if (u.kind == entity::Kind::none && u.argument_bound && u.value &&
                 address_parameter_type(u.type)) {
-                written_binding b;
+                WrittenBinding b;
                 b.identifier = id;
                 b.type = u.type;
                 b.specialization = entity_index_in(u.value);
@@ -1019,7 +1018,7 @@ void semantic_analysis::collect_written_bindings(
            which the mangler expands */
         if (pack && value_pack(pack)) {
             for (uint32_t i = 0; i < entity_table[pack].member_count; i++) {
-                written_binding b;
+                WrittenBinding b;
                 b.identifier = id;
                 b.element = i;
                 b.pack_position = entity_table[pack].first_member;
@@ -1028,7 +1027,7 @@ void semantic_analysis::collect_written_bindings(
                 found.append(b);
             }
             if (!entity_table[pack].member_count) {
-                written_binding b;
+                WrittenBinding b;
                 b.identifier = id;
                 b.element = UINT32_MAX - 1;
                 b.pack_position = entity_table[pack].first_member;
@@ -1041,19 +1040,19 @@ void semantic_analysis::collect_written_bindings(
            names the pack whatever its elements are) */
         bool indexed =
             t.index() + 2 < n.end_token().index() &&
-            tokens[t + 1].kind == token_kind::operator_or_punctuator &&
+            tokens[t + 1].kind == TokenKind::OperatorOrPunctuator &&
             is_operator(tokens[t + 1], preprocessing_op_or_punc::ELLIPSIS) &&
-            tokens[t + 2].kind == token_kind::operator_or_punctuator &&
+            tokens[t + 2].kind == TokenKind::OperatorOrPunctuator &&
             is_operator(tokens[t + 2], preprocessing_op_or_punc::LEFT_BRACKET);
         bool measured =
             t.index() >= 2 &&
-            tokens[t - 2].kind == token_kind::operator_or_punctuator &&
+            tokens[t - 2].kind == TokenKind::OperatorOrPunctuator &&
             is_operator(tokens[t - 2], preprocessing_op_or_punc::ELLIPSIS);
         if (!pack || (!pack_depends(pack) && !measured && !indexed))
             continue;
         for (uint32_t i = 0; i < entity_table[pack].member_count; i++) {
             entity_index a = pack_elements[entity_table[pack].value + i];
-            written_binding b;
+            WrittenBinding b;
             b.identifier = id;
             b.element = i;
             b.pack_position = entity_table[pack].first_member;
@@ -1063,7 +1062,7 @@ void semantic_analysis::collect_written_bindings(
         }
         if (!entity_table[pack].member_count) {
             /* (an empty pack: its name and position alone) */
-            written_binding b;
+            WrittenBinding b;
             b.identifier = id;
             b.element = UINT32_MAX - 1;
             b.pack_position = entity_table[pack].first_member;
@@ -1076,19 +1075,19 @@ void semantic_analysis::collect_written_bindings(
    same tokens and the same bindings of its names */
 type_index semantic_analysis::dependent_written_type(
     SyntaxRef n, bool every_name,
-    optional<const owned_array<written_binding> &> also)
+    Optional<const OwnedArray<WrittenBinding> &> also)
 {
-    owned_array<written_binding> bindings;
+    OwnedArray<WrittenBinding> bindings;
     collect_written_bindings(n, bindings, every_name);
     if (also)
-        for (const written_binding &b : also.value())
+        for (const WrittenBinding &b : also.value())
             bindings.append(b);
     /* (chained by a hash of the operand's length and its bindings) */
     auto mix = [](uint64_t h, uint64_t v) {
         h = (h ^ v) * 0x9E3779B97F4A7C15u;
         return h ^ (h >> 29);
     };
-    auto hashed = [&](uint64_t length, const written_binding *b,
+    auto hashed = [&](uint64_t length, const WrittenBinding *b,
                       uint32_t count) {
         uint64_t h = mix(length, count);
         for (auto &binding : common::vspan(b, count)) {
@@ -1133,7 +1132,7 @@ type_index semantic_analysis::dependent_written_type(
                    a.kind() == b.kind();
         };
         for (uint32_t i = 0; same && i < bindings.size(); i++) {
-            const written_binding &a =
+            const WrittenBinding &a =
                 written_bindings[entity_table[e].first_member + i];
             same = a.identifier == bindings[i].identifier &&
                    same_node(a.cast, bindings[i].cast) &&
@@ -1146,15 +1145,15 @@ type_index semantic_analysis::dependent_written_type(
         if (same)
             return entity_table[e].type.unqualified();
     }
-    entity_index e = entity_table.make(entity::Kind::dependent_written, 0, 0);
+    entity_index e = entity_table.make(entity::Kind::DependentWritten, 0, 0);
     entity_table[e].value = n.index().index();
     entity_table[e].first_member =
         static_cast<uint32_t>(written_bindings.size());
     entity_table[e].member_count = static_cast<uint32_t>(bindings.size());
-    for (const written_binding &b : bindings)
+    for (const WrittenBinding &b : bindings)
         written_bindings.append(b);
     entity_table[e].type = qualified_type::make(
-        type_table.of_entity(type::Kind::dependent, e), cv_none);
+        type_table.of_entity(type::Kind::Dependent, e), cv_none);
     dependent_written_types.append(e);
     return entity_table[e].type.unqualified();
 }

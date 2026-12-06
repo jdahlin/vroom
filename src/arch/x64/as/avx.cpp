@@ -1034,7 +1034,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
 
             if (strcmp(mn, vx[i].n) || nops != need)
                 continue;
-            if (vx[i].imm && o[0].kind != as::XK_IMM)
+            if (vx[i].imm && o[0].kind != as::XkImm)
                 continue;
             {
                 as::XOp *rm = &o[vx[i].imm],
@@ -1057,18 +1057,18 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                                 .nop = vx[i].map == 1 ? 2 : 3, .isz = vx[i].imm,
                                 .vex = 1);
 
-                if (rm->kind == as::XK_IMM ||
-                    (vx[i].form == 2 && rm->kind != as::XK_REG))
+                if (rm->kind == as::XkImm ||
+                    (vx[i].form == 2 && rm->kind != as::XkReg))
                     continue;
                 /* no VEX form reads a general register here: vpbroadcastd
                    %edx, %ymm14 is EVEX's */
-                if (rm->kind == as::XK_REG && rm->cls != as::XR_XMM)
+                if (rm->kind == as::XkReg && rm->cls != as::XrXmm)
                     continue;
-                if (rm->kind == as::XK_EXPR)
-                    rm->kind = as::XK_MEM;
-                if (dst->kind != as::XK_REG || dst->cls != as::XR_XMM ||
+                if (rm->kind == as::XkExpr)
+                    rm->kind = as::XkMem;
+                if (dst->kind != as::XkReg || dst->cls != as::XrXmm ||
                     (src1 &&
-                     (src1->kind != as::XK_REG || src1->cls != as::XR_XMM)))
+                     (src1->kind != as::XkReg || src1->cls != as::XrXmm)))
                     continue;
                 /* (vinserti128/vperm2i128/broadcasts: L from the destination) */
                 f.vl = dst->size == 32;
@@ -1090,24 +1090,24 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 return as::x64_emit(a, &f);
             }
         }
-        if (!strcmp(mn, "vpmovmskb") && nops == 2 && o[0].kind == as::XK_REG &&
-            o[0].cls == as::XR_XMM && dst->kind == as::XK_REG &&
-            dst->cls == as::XR_GPR && dst->size == 4)
+        if (!strcmp(mn, "vpmovmskb") && nops == 2 && o[0].kind == as::XkReg &&
+            o[0].cls == as::XrXmm && dst->kind == as::XkReg &&
+            dst->cls == as::XrGpr && dst->size == 4)
             return as::x64_emit_form(a, F(.opsz16 = 1, .op = OPB("\x0f\xd7"),
                                           .nop = 2, .reg = dst->reg, .rm = o,
                                           .vex = 1, .vl = o[0].size == 32));
-        if (!strcmp(mn, "vmovmskps") && nops == 2 && o[0].kind == as::XK_REG &&
-            o[0].cls == as::XR_XMM && dst->kind == as::XK_REG &&
-            dst->cls == as::XR_GPR && dst->size == 4)
+        if (!strcmp(mn, "vmovmskps") && nops == 2 && o[0].kind == as::XkReg &&
+            o[0].cls == as::XrXmm && dst->kind == as::XkReg &&
+            dst->cls == as::XrGpr && dst->size == 4)
             return as::x64_emit_form(a, F(.op = OPB("\x0f\x50"), .nop = 2,
                                           .reg = dst->reg, .rm = o, .vex = 1,
                                           .vl = o[0].size == 32));
         /* vcvttpd2dq/vcvtpd2dq/vcvtpd2ps %ymm, %xmm: L from the source */
         if ((!strcmp(mn, "vcvttpd2dq") || !strcmp(mn, "vcvtpd2dq") ||
              !strcmp(mn, "vcvtpd2ps")) &&
-            nops == 2 && o[0].kind == as::XK_REG && o[0].cls == as::XR_XMM &&
-            o[0].size == 32 && dst->kind == as::XK_REG &&
-            dst->cls == as::XR_XMM && dst->size == 16) {
+            nops == 2 && o[0].kind == as::XkReg && o[0].cls == as::XrXmm &&
+            o[0].size == 32 && dst->kind == as::XkReg &&
+            dst->cls == as::XrXmm && dst->size == 16) {
             uint8_t rep = 0;
             uint8_t op = 0xe6;
             bool opsz16 = false;
@@ -1141,7 +1141,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 pp = 0;
             }
-            bool store = o[1].kind != as::XK_REG;
+            bool store = o[1].kind != as::XkReg;
             as::XOp *r = store ? &o[0] : &o[1], *m = store ? &o[1] : &o[0];
             uint8_t selected_2;
             if (dq) {
@@ -1163,12 +1163,12 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             uint8_t ops[2] = {0x0f, static_cast<uint8_t>(selected_2)};
 
-            if (r->kind != as::XK_REG || r->cls != as::XR_XMM)
+            if (r->kind != as::XkReg || r->cls != as::XrXmm)
                 return as::error_report(a, "invalid operand for instruction");
-            if (m->kind == as::XK_EXPR)
-                m->kind = as::XK_MEM;
+            if (m->kind == as::XkExpr)
+                m->kind = as::XkMem;
             /* MC: a register move whose source needs VEX.B takes the store form (2-byte VEX) */
-            if (!store && m->kind == as::XK_REG && (m->reg & 8) &&
+            if (!store && m->kind == as::XkReg && (m->reg & 8) &&
                 !(r->reg & 8)) {
                 uint8_t selected_3;
                 if (dq) {
@@ -1191,7 +1191,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
         }
         if (nops == 2 && (!strcmp(mn, "vmovd") || !strcmp(mn, "vmovq"))) {
             bool q = mn[4] == 'q';
-            bool tox = o[1].kind == as::XK_REG && o[1].cls == as::XR_XMM;
+            bool tox = o[1].kind == as::XkReg && o[1].cls == as::XrXmm;
             as::XOp *x = tox ? &o[1] : &o[0], *g = tox ? &o[0] : &o[1];
             uint8_t selected_4;
             if (tox) {
@@ -1201,24 +1201,24 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             uint8_t ops[2] = {0x0f, static_cast<uint8_t>(selected_4)};
 
-            if (g->kind == as::XK_EXPR)
-                g->kind = as::XK_MEM;
-            if (q && g->kind != as::XK_REG &&
+            if (g->kind == as::XkExpr)
+                g->kind = as::XkMem;
+            if (q && g->kind != as::XkReg &&
                 tox) { /* vmovq m64, xmm: f3 0f 7e */
                 std::array<uint8_t, 2> o2 = {0x0f, 0x7e};
                 return as::x64_emit_form(a, F(.rep = 0xf3, .op = o2.data(),
                                               .nop = 2, .reg = x->reg, .rm = g,
                                               .vex = 1));
             }
-            if (q && g->kind != as::XK_REG &&
+            if (q && g->kind != as::XkReg &&
                 !tox) { /* vmovq xmm, m64: 66 0f d6 */
                 std::array<uint8_t, 2> o2 = {0x0f, 0xd6};
                 return as::x64_emit_form(a, F(.opsz16 = 1, .op = o2.data(),
                                               .nop = 2, .reg = x->reg, .rm = g,
                                               .vex = 1));
             }
-            if (q && g->kind == as::XK_REG &&
-                g->cls == as::XR_XMM) { /* vmovq xmm, xmm: f3 0f 7e */
+            if (q && g->kind == as::XkReg &&
+                g->cls == as::XrXmm) { /* vmovq xmm, xmm: f3 0f 7e */
                 std::array<uint8_t, 2> o2 = {0x0f, 0x7e};
                 return as::x64_emit_form(a, F(.rep = 0xf3, .op = o2.data(),
                                               .nop = 2, .reg = o[1].reg,
@@ -1229,7 +1229,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                                        .reg = x->reg, .rm = g, .vex = 1));
         }
         /* vextracti128/vextractf128 $i, ymm, xmm/m: 66 0f3a 39/19 (reg = the ymm) */
-        if (nops == 3 && o[0].kind == as::XK_IMM &&
+        if (nops == 3 && o[0].kind == as::XkImm &&
             (!strcmp(mn, "vextracti128") || !strcmp(mn, "vextractf128"))) {
             uint8_t selected_5;
             if (mn[8] == 'i') {
@@ -1242,14 +1242,14 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             as::XForm f = F(.opsz16 = 1, .op = ops, .nop = 3, .reg = o[1].reg,
                             .rm = &o[2], .isz = 1, .vex = 1, .vl = 1);
 
-            if (o[2].kind == as::XK_EXPR)
-                o[2].kind = as::XK_MEM;
+            if (o[2].kind == as::XkExpr)
+                o[2].kind = as::XkMem;
             as::x64_imm(a, &o[0], &f, &c);
             f.imm = c;
             return as::x64_emit(a, &f);
         }
         /* vpinsrq/vpinsrd $i, r/m, xmm, xmm; vpextrq/d/b $i, xmm, r/m */
-        if (nops >= 3 && o[0].kind == as::XK_IMM &&
+        if (nops >= 3 && o[0].kind == as::XkImm &&
             (!strncmp(mn, "vpinsr", 6) || !strncmp(mn, "vpextr", 6)) && mn[6] &&
             !mn[7] && mn[6] != 'w') {
             bool ins = mn[2] == 'i';
@@ -1277,8 +1277,8 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 f.reg = o[1].reg, f.rm = &o[2];
             else
                 return as::error_report(a, "invalid operand for instruction");
-            if (f.rm->kind == as::XK_EXPR)
-                VUNCONST(as::XOp *, f.rm)->kind = as::XK_MEM;
+            if (f.rm->kind == as::XkExpr)
+                VUNCONST(as::XOp *, f.rm)->kind = as::XkMem;
             as::x64_imm(a, &o[0], &f, &c);
             f.imm = c;
             return as::x64_emit(a, &f);
@@ -1286,12 +1286,12 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
         {
             int gathered = x64_gather(a, mn, o, nops);
 
-            if (gathered != as::X64_NEXT)
+            if (gathered != as::X64Next)
                 return gathered;
         }
         /* vcvtps2ph $imm, xmm/ymm, xmm/m: 66 0f3a 1d /r ib (reg = the source) */
-        if (nops == 3 && !strcmp(mn, "vcvtps2ph") && o[0].kind == as::XK_IMM &&
-            o[1].kind == as::XK_REG && o[1].cls == as::XR_XMM) {
+        if (nops == 3 && !strcmp(mn, "vcvtps2ph") && o[0].kind == as::XkImm &&
+            o[1].kind == as::XkReg && o[1].cls == as::XrXmm) {
             int64_t value;
             uint8_t ops[3] = {0x0f, 0x3a, 0x1d};
             as::XForm f =
@@ -1300,8 +1300,8 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
 
             if (!as::isconst(a, &o[0].v, &value))
                 return as::error_report(a, "invalid operand for instruction");
-            if (o[2].kind == as::XK_EXPR)
-                o[2].kind = as::XK_MEM;
+            if (o[2].kind == as::XkExpr)
+                o[2].kind = as::XkMem;
             f.imm = value;
             return as::x64_emit(a, &f);
         }
@@ -1316,37 +1316,37 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                             .rm = &o[1], .isz = 1, .vex = 1, .vvvv = o[2].reg,
                             .vl = o[3].size == 32);
 
-            if (o[1].kind == as::XK_EXPR)
-                o[1].kind = as::XK_MEM;
+            if (o[1].kind == as::XkExpr)
+                o[1].kind = as::XkMem;
             f.imm = static_cast<int64_t>(o[0].reg << 4);
             return as::x64_emit(a, &f);
         }
     }
-    return as::X64_NEXT;
+    return as::X64Next;
 }
 
 /* The EVEX instructions (AVX-512 at 128, 256 and 512 bits, writemasks,
  * xmm16-31). */
 enum X64EvexForm {
-    LOAD,
-    BINARY,
-    TEST,
-    TO_MASK,
-    SHIFT,
-    COMPARE,
-    VECTOR_STORE,      /* vmovdqu64 zmm, m512 */
-    BROADCAST,         /* the low element of an xmm register to every lane */
-    MOVE_SHIFT,        /* shift by an immediate: the digit in `digit` */
-    COUNT_SHIFT,       /* shift by the count in an xmm register */
-    FROM_MASK,         /* a mask register's bits to a vector's lanes */
-    BROADCAST_GENERAL, /* a 64-bit general register to every lane */
-    BINARY_IMMEDIATE,  /* imm8, r/m, source, destination */
-    UNARY_IMMEDIATE,   /* imm8, r/m, destination */
-    INSERT,      /* imm8, narrow r/m, source, destination; tuple: its bytes */
-    EXTRACT,     /* imm8, source, narrow r/m; tuple: its bytes */
-    WIDEN,       /* half-width r/m, destination; tuple: the r/m bytes */
-    NARROW,      /* source, half-width r/m (vpmovdw); tuple: the r/m bytes */
-    NARROW_FROM, /* wide r/m, half-width destination (vcvtqq2ps) */
+    Load,
+    Binary,
+    Test,
+    ToMask,
+    Shift,
+    Compare,
+    VectorStore,      /* vmovdqu64 zmm, m512 */
+    Broadcast,        /* the low element of an xmm register to every lane */
+    MoveShift,        /* shift by an immediate: the digit in `digit` */
+    CountShift,       /* shift by the count in an xmm register */
+    FromMask,         /* a mask register's bits to a vector's lanes */
+    BroadcastGeneral, /* a 64-bit general register to every lane */
+    BinaryImmediate,  /* imm8, r/m, source, destination */
+    UnaryImmediate,   /* imm8, r/m, destination */
+    Insert,     /* imm8, narrow r/m, source, destination; tuple: its bytes */
+    Extract,    /* imm8, source, narrow r/m; tuple: its bytes */
+    Widen,      /* half-width r/m, destination; tuple: the r/m bytes */
+    Narrow,     /* source, half-width r/m (vpmovdw); tuple: the r/m bytes */
+    NarrowFrom, /* wide r/m, half-width destination (vcvtqq2ps) */
 };
 
 /* tuple: the bytes of a memory operand, the unit of disp8; 64 stands for the
@@ -1358,609 +1358,609 @@ struct X64Evex {
 
 static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
     {.name = "vpaddb",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xfc,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpaddw",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xfd,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpaddd",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xfe,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpaddq",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xd4,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpsubb",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xf8,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpsubw",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xf9,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpsubd",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xfa,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpsubq",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xfb,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpandd",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xdb,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpord",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xeb,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpxord",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xef,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpxorq",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xef,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpminsw",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xea,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpmaxsw",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xee,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpmullw",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xd5,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpmulhw",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xe5,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpmulhuw",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xe4,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpmulhrsw",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x0b,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpmulld",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x40,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpmaddwd",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xf5,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpmaddubsw",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x04,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpacksswb",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x63,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpackssdw",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x6b,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpackuswb",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x67,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpackusdw",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x2b,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpdpbusd",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x50,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vaddps",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x58,
      .prefix = 0,
      .w = 0,
      .tuple = 64},
     {.name = "vmaxps",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x5f,
      .prefix = 0,
      .w = 0,
      .tuple = 64},
     {.name = "vminps",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x5d,
      .prefix = 0,
      .w = 0,
      .tuple = 64},
     {.name = "vfmadd231ps",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0xb8,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vsqrtps",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0x51,
      .prefix = 0,
      .w = 0,
      .tuple = 64},
     {.name = "vcvtps2dq",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0x5b,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vcvtph2ps",
-     .form = as::WIDEN,
+     .form = as::Widen,
      .map = 2,
      .opcode = 0x13,
      .prefix = 1,
      .w = 0,
      .tuple = 32},
     {.name = "vpmovzxdq",
-     .form = as::WIDEN,
+     .form = as::Widen,
      .map = 2,
      .opcode = 0x35,
      .prefix = 1,
      .w = 0,
      .tuple = 32},
     {.name = "vpmovsxdq",
-     .form = as::WIDEN,
+     .form = as::Widen,
      .map = 2,
      .opcode = 0x25,
      .prefix = 1,
      .w = 0,
      .tuple = 32},
     {.name = "vpmovdw",
-     .form = as::NARROW,
+     .form = as::Narrow,
      .map = 2,
      .opcode = 0x33,
      .prefix = 2,
      .w = 0,
      .tuple = 32},
     {.name = "vpmovqd",
-     .form = as::NARROW,
+     .form = as::Narrow,
      .map = 2,
      .opcode = 0x35,
      .prefix = 2,
      .w = 0,
      .tuple = 32},
     {.name = "vpmovwb",
-     .form = as::NARROW,
+     .form = as::Narrow,
      .map = 2,
      .opcode = 0x30,
      .prefix = 2,
      .w = 0,
      .tuple = 32},
     {.name = "vpmovqw",
-     .form = as::NARROW,
+     .form = as::Narrow,
      .map = 2,
      .opcode = 0x34,
      .prefix = 2,
      .w = 0,
      .tuple = 16},
     {.name = "vpmovdb",
-     .form = as::NARROW,
+     .form = as::Narrow,
      .map = 2,
      .opcode = 0x31,
      .prefix = 2,
      .w = 0,
      .tuple = 16},
     {.name = "vcvtuqq2ps",
-     .form = as::NARROW_FROM,
+     .form = as::NarrowFrom,
      .map = 1,
      .opcode = 0x7a,
      .prefix = 3,
      .w = 1,
      .tuple = 64},
     {.name = "vcvtqq2ps",
-     .form = as::NARROW_FROM,
+     .form = as::NarrowFrom,
      .map = 1,
      .opcode = 0x5b,
      .prefix = 0,
      .w = 1,
      .tuple = 64},
     {.name = "vcvtuqq2pd",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0x7a,
      .prefix = 2,
      .w = 1,
      .tuple = 64},
     {.name = "vcvtqq2pd",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0xe6,
      .prefix = 2,
      .w = 1,
      .tuple = 64},
     {.name = "vpermq",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x36,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpermpd",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x16,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpermd",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x36,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpermps",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x16,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpermi2pd",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x77,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vcvtps2ph",
-     .form = as::EXTRACT,
+     .form = as::Extract,
      .map = 3,
      .opcode = 0x1d,
      .prefix = 1,
      .w = 0,
      .tuple = 32},
     {.name = "vcvtdq2ps",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0x5b,
      .prefix = 0,
      .w = 0,
      .tuple = 64},
     {.name = "vcvttps2dq",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0x5b,
      .prefix = 2,
      .w = 0,
      .tuple = 64},
     {.name = "vblendmps",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x65,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpblendmd",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x64,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vrcp14ps",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 2,
      .opcode = 0x4c,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vrsqrt14ps",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 2,
      .opcode = 0x4e,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpopcntb",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 2,
      .opcode = 0x54,
      .prefix = 1,
      .w = 0,
      .tuple = 64}, /* (AVX512_BITALG) */
     {.name = "vpopcntw",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 2,
      .opcode = 0x54,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpopcntd",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 2,
      .opcode = 0x55,
      .prefix = 1,
      .w = 0,
      .tuple = 64}, /* (AVX512_VPOPCNTDQ) */
     {.name = "vpopcntq",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 2,
      .opcode = 0x55,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vrndscaleps",
-     .form = as::UNARY_IMMEDIATE,
+     .form = as::UnaryImmediate,
      .map = 3,
      .opcode = 0x08,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vaddpd",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x58,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vsubps",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x5c,
      .prefix = 0,
      .w = 0,
      .tuple = 64},
     {.name = "vsubpd",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x5c,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vmulps",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x59,
      .prefix = 0,
      .w = 0,
      .tuple = 64},
     {.name = "vmulpd",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x59,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vdivps",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x5e,
      .prefix = 0,
      .w = 0,
      .tuple = 64},
     {.name = "vdivpd",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x5e,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vmovdqu64",
-     .form = as::VECTOR_STORE,
+     .form = as::VectorStore,
      .map = 1,
      .opcode = 0x7f,
      .prefix = 2,
      .w = 1,
      .tuple = 64},
     {.name = "vmovdqu8",
-     .form = as::VECTOR_STORE,
+     .form = as::VectorStore,
      .map = 1,
      .opcode = 0x7f,
      .prefix = 3,
      .w = 0,
      .tuple = 64},
     {.name = "vmovdqu16",
-     .form = as::VECTOR_STORE,
+     .form = as::VectorStore,
      .map = 1,
      .opcode = 0x7f,
      .prefix = 3,
      .w = 1,
      .tuple = 64},
     {.name = "vmovdqu32",
-     .form = as::VECTOR_STORE,
+     .form = as::VectorStore,
      .map = 1,
      .opcode = 0x7f,
      .prefix = 2,
      .w = 0,
      .tuple = 64},
     {.name = "vmovdqa32",
-     .form = as::VECTOR_STORE,
+     .form = as::VectorStore,
      .map = 1,
      .opcode = 0x7f,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vmovdqa64",
-     .form = as::VECTOR_STORE,
+     .form = as::VectorStore,
      .map = 1,
      .opcode = 0x7f,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vmovups",
-     .form = as::VECTOR_STORE,
+     .form = as::VectorStore,
      .map = 1,
      .opcode = 0x11,
      .prefix = 0,
      .w = 0,
      .tuple = 64},
     {.name = "vmovupd",
-     .form = as::VECTOR_STORE,
+     .form = as::VectorStore,
      .map = 1,
      .opcode = 0x11,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vmovaps",
-     .form = as::VECTOR_STORE,
+     .form = as::VectorStore,
      .map = 1,
      .opcode = 0x29,
      .prefix = 0,
      .w = 0,
      .tuple = 64},
     {.name = "vmovapd",
-     .form = as::VECTOR_STORE,
+     .form = as::VectorStore,
      .map = 1,
      .opcode = 0x29,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpbroadcastq",
-     .form = as::BROADCAST,
+     .form = as::Broadcast,
      .map = 2,
      .opcode = 0x59,
      .prefix = 1,
      .w = 1,
      .tuple = 8},
     {.name = "vpbroadcastq",
-     .form = as::BROADCAST_GENERAL,
+     .form = as::BroadcastGeneral,
      .map = 2,
      .opcode = 0x7c,
      .prefix = 1,
      .w = 1,
      .tuple = 8},
     {.name = "vpbroadcastd",
-     .form = as::BROADCAST_GENERAL,
+     .form = as::BroadcastGeneral,
      .map = 2,
      .opcode = 0x7c,
      .prefix = 1,
      .w = 0,
      .tuple = 4},
     {.name = "vpbroadcastw",
-     .form = as::BROADCAST_GENERAL,
+     .form = as::BroadcastGeneral,
      .map = 2,
      .opcode = 0x7b,
      .prefix = 1,
      .w = 0,
      .tuple = 2},
     {.name = "vpbroadcastb",
-     .form = as::BROADCAST_GENERAL,
+     .form = as::BroadcastGeneral,
      .map = 2,
      .opcode = 0x7a,
      .prefix = 1,
      .w = 0,
      .tuple = 1},
     {.name = "vpbroadcastd",
-     .form = as::BROADCAST,
+     .form = as::Broadcast,
      .map = 2,
      .opcode = 0x58,
      .prefix = 1,
      .w = 0,
      .tuple = 4},
     {.name = "vpbroadcastw",
-     .form = as::BROADCAST,
+     .form = as::Broadcast,
      .map = 2,
      .opcode = 0x79,
      .prefix = 1,
      .w = 0,
      .tuple = 2},
     {.name = "vpbroadcastb",
-     .form = as::BROADCAST,
+     .form = as::Broadcast,
      .map = 2,
      .opcode = 0x78,
      .prefix = 1,
      .w = 0,
      .tuple = 1},
     {.name = "vpsraw",
-     .form = as::MOVE_SHIFT,
+     .form = as::MoveShift,
      .map = 1,
      .opcode = 0x71,
      .prefix = 1,
@@ -1968,7 +1968,7 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .tuple = 64,
      .digit = 4},
     {.name = "vpsllw",
-     .form = as::MOVE_SHIFT,
+     .form = as::MoveShift,
      .map = 1,
      .opcode = 0x71,
      .prefix = 1,
@@ -1976,7 +1976,7 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .tuple = 64,
      .digit = 6},
     {.name = "vpslld",
-     .form = as::MOVE_SHIFT,
+     .form = as::MoveShift,
      .map = 1,
      .opcode = 0x72,
      .prefix = 1,
@@ -1984,7 +1984,7 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .tuple = 64,
      .digit = 6},
     {.name = "vpsrld",
-     .form = as::MOVE_SHIFT,
+     .form = as::MoveShift,
      .map = 1,
      .opcode = 0x72,
      .prefix = 1,
@@ -1992,7 +1992,7 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .tuple = 64,
      .digit = 2},
     {.name = "vpsrad",
-     .form = as::MOVE_SHIFT,
+     .form = as::MoveShift,
      .map = 1,
      .opcode = 0x72,
      .prefix = 1,
@@ -2000,7 +2000,7 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .tuple = 64,
      .digit = 4},
     {.name = "vpsllq",
-     .form = as::MOVE_SHIFT,
+     .form = as::MoveShift,
      .map = 1,
      .opcode = 0x73,
      .prefix = 1,
@@ -2008,7 +2008,7 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .tuple = 64,
      .digit = 6},
     {.name = "vpsrlq",
-     .form = as::MOVE_SHIFT,
+     .form = as::MoveShift,
      .map = 1,
      .opcode = 0x73,
      .prefix = 1,
@@ -2016,679 +2016,679 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .tuple = 64,
      .digit = 2},
     {.name = "vpsllw",
-     .form = as::COUNT_SHIFT,
+     .form = as::CountShift,
      .map = 1,
      .opcode = 0xf1,
      .prefix = 1,
      .w = 0,
      .tuple = 16},
     {.name = "vpslld",
-     .form = as::COUNT_SHIFT,
+     .form = as::CountShift,
      .map = 1,
      .opcode = 0xf2,
      .prefix = 1,
      .w = 0,
      .tuple = 16},
     {.name = "vpsllq",
-     .form = as::COUNT_SHIFT,
+     .form = as::CountShift,
      .map = 1,
      .opcode = 0xf3,
      .prefix = 1,
      .w = 1,
      .tuple = 16},
     {.name = "vpsraw",
-     .form = as::COUNT_SHIFT,
+     .form = as::CountShift,
      .map = 1,
      .opcode = 0xe1,
      .prefix = 1,
      .w = 0,
      .tuple = 16},
     {.name = "vpsrad",
-     .form = as::COUNT_SHIFT,
+     .form = as::CountShift,
      .map = 1,
      .opcode = 0xe2,
      .prefix = 1,
      .w = 0,
      .tuple = 16},
     {.name = "vpsrlw",
-     .form = as::COUNT_SHIFT,
+     .form = as::CountShift,
      .map = 1,
      .opcode = 0xd1,
      .prefix = 1,
      .w = 0,
      .tuple = 16},
     {.name = "vpsrld",
-     .form = as::COUNT_SHIFT,
+     .form = as::CountShift,
      .map = 1,
      .opcode = 0xd2,
      .prefix = 1,
      .w = 0,
      .tuple = 16},
     {.name = "vpsrlq",
-     .form = as::COUNT_SHIFT,
+     .form = as::CountShift,
      .map = 1,
      .opcode = 0xd3,
      .prefix = 1,
      .w = 1,
      .tuple = 16},
     {.name = "vmovdqu64",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0x6f,
      .prefix = 2,
      .w = 1,
      .tuple = 64},
     {.name = "vmovdqu8",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0x6f,
      .prefix = 3,
      .w = 0,
      .tuple = 64},
     {.name = "vmovdqu16",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0x6f,
      .prefix = 3,
      .w = 1,
      .tuple = 64},
     {.name = "vmovdqu32",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0x6f,
      .prefix = 2,
      .w = 0,
      .tuple = 64},
     {.name = "vmovdqa32",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0x6f,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vmovdqa64",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0x6f,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vmovups",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0x10,
      .prefix = 0,
      .w = 0,
      .tuple = 64},
     {.name = "vmovupd",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0x10,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vmovaps",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0x28,
      .prefix = 0,
      .w = 0,
      .tuple = 64},
     {.name = "vmovapd",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 1,
      .opcode = 0x28,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vbroadcasti32x4",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 2,
      .opcode = 0x5a,
      .prefix = 1,
      .w = 0,
      .tuple = 16},
     {.name = "vpbroadcastb",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 2,
      .opcode = 0x78,
      .prefix = 1,
      .w = 0,
      .tuple = 1},
     {.name = "vpbroadcastw",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 2,
      .opcode = 0x79,
      .prefix = 1,
      .w = 0,
      .tuple = 2},
     {.name = "vpbroadcastd",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 2,
      .opcode = 0x58,
      .prefix = 1,
      .w = 0,
      .tuple = 4},
     {.name = "vpbroadcastq",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 2,
      .opcode = 0x59,
      .prefix = 1,
      .w = 1,
      .tuple = 8},
     {.name = "vpermt2d",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x7e,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpermt2q",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x7e,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpermi2d",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x76,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpermi2q",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x76,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpunpckldq",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x62,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpunpckhdq",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x6a,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpunpcklqdq",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x6c,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpunpckhqdq",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0x6d,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vshufps",
-     .form = as::BINARY_IMMEDIATE,
+     .form = as::BinaryImmediate,
      .map = 1,
      .opcode = 0xc6,
      .prefix = 0,
      .w = 0,
      .tuple = 64},
     {.name = "vshufpd",
-     .form = as::BINARY_IMMEDIATE,
+     .form = as::BinaryImmediate,
      .map = 1,
      .opcode = 0xc6,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpermt2b",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x7d,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpermb",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x8d,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpandq",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xdb,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vporq",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xeb,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpshufb",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0x00,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpsrlw",
-     .form = as::SHIFT,
+     .form = as::Shift,
      .map = 1,
      .opcode = 0x71,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vptestmb",
-     .form = as::TEST,
+     .form = as::Test,
      .map = 2,
      .opcode = 0x26,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpcmpeqb",
-     .form = as::TEST,
+     .form = as::Test,
      .map = 1,
      .opcode = 0x74,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpcmpub",
-     .form = as::COMPARE,
+     .form = as::Compare,
      .map = 3,
      .opcode = 0x3e,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpcmpb",
-     .form = as::COMPARE,
+     .form = as::Compare,
      .map = 3,
      .opcode = 0x3f,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpcmpuw",
-     .form = as::COMPARE,
+     .form = as::Compare,
      .map = 3,
      .opcode = 0x3e,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpcmpw",
-     .form = as::COMPARE,
+     .form = as::Compare,
      .map = 3,
      .opcode = 0x3f,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpcmpud",
-     .form = as::COMPARE,
+     .form = as::Compare,
      .map = 3,
      .opcode = 0x1e,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpcmpd",
-     .form = as::COMPARE,
+     .form = as::Compare,
      .map = 3,
      .opcode = 0x1f,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpcmpuq",
-     .form = as::COMPARE,
+     .form = as::Compare,
      .map = 3,
      .opcode = 0x1e,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpcmpq",
-     .form = as::COMPARE,
+     .form = as::Compare,
      .map = 3,
      .opcode = 0x1f,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpmovb2m",
-     .form = as::TO_MASK,
+     .form = as::ToMask,
      .map = 2,
      .opcode = 0x29,
      .prefix = 2,
      .w = 0,
      .tuple = 64},
     {.name = "vpcmpeqw",
-     .form = as::TEST,
+     .form = as::Test,
      .map = 1,
      .opcode = 0x75,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpcmpgtb",
-     .form = as::TEST,
+     .form = as::Test,
      .map = 1,
      .opcode = 0x64,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpcmpgtw",
-     .form = as::TEST,
+     .form = as::Test,
      .map = 1,
      .opcode = 0x65,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpcmpeqd",
-     .form = as::TEST,
+     .form = as::Test,
      .map = 1,
      .opcode = 0x76,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpcmpgtd",
-     .form = as::TEST,
+     .form = as::Test,
      .map = 1,
      .opcode = 0x66,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpmovm2b",
-     .form = as::FROM_MASK,
+     .form = as::FromMask,
      .map = 2,
      .opcode = 0x28,
      .prefix = 2,
      .w = 0,
      .tuple = 64},
     {.name = "vpmovm2w",
-     .form = as::FROM_MASK,
+     .form = as::FromMask,
      .map = 2,
      .opcode = 0x28,
      .prefix = 2,
      .w = 1,
      .tuple = 64},
     {.name = "vpmovm2d",
-     .form = as::FROM_MASK,
+     .form = as::FromMask,
      .map = 2,
      .opcode = 0x38,
      .prefix = 2,
      .w = 0,
      .tuple = 64},
     {.name = "vpmovm2q",
-     .form = as::FROM_MASK,
+     .form = as::FromMask,
      .map = 2,
      .opcode = 0x38,
      .prefix = 2,
      .w = 1,
      .tuple = 64},
     {.name = "vcmpps",
-     .form = as::COMPARE,
+     .form = as::Compare,
      .map = 1,
      .opcode = 0xc2,
      .prefix = 0,
      .w = 0,
      .tuple = 64},
     {.name = "vcmppd",
-     .form = as::COMPARE,
+     .form = as::Compare,
      .map = 1,
      .opcode = 0xc2,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vaesenc",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0xdc,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vaesenclast",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0xdd,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vaesdec",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0xde,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vaesdeclast",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 2,
      .opcode = 0xdf,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpandnd",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xdf,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpandnq",
-     .form = as::BINARY,
+     .form = as::Binary,
      .map = 1,
      .opcode = 0xdf,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpternlogd",
-     .form = as::BINARY_IMMEDIATE,
+     .form = as::BinaryImmediate,
      .map = 3,
      .opcode = 0x25,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vpternlogq",
-     .form = as::BINARY_IMMEDIATE,
+     .form = as::BinaryImmediate,
      .map = 3,
      .opcode = 0x25,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpclmulqdq",
-     .form = as::BINARY_IMMEDIATE,
+     .form = as::BinaryImmediate,
      .map = 3,
      .opcode = 0x44,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "valignd",
-     .form = as::BINARY_IMMEDIATE,
+     .form = as::BinaryImmediate,
      .map = 3,
      .opcode = 0x03,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "valignq",
-     .form = as::BINARY_IMMEDIATE,
+     .form = as::BinaryImmediate,
      .map = 3,
      .opcode = 0x03,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vshuff32x4",
-     .form = as::BINARY_IMMEDIATE,
+     .form = as::BinaryImmediate,
      .map = 3,
      .opcode = 0x23,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vshuff64x2",
-     .form = as::BINARY_IMMEDIATE,
+     .form = as::BinaryImmediate,
      .map = 3,
      .opcode = 0x23,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vshufi32x4",
-     .form = as::BINARY_IMMEDIATE,
+     .form = as::BinaryImmediate,
      .map = 3,
      .opcode = 0x43,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vshufi64x2",
-     .form = as::BINARY_IMMEDIATE,
+     .form = as::BinaryImmediate,
      .map = 3,
      .opcode = 0x43,
      .prefix = 1,
      .w = 1,
      .tuple = 64},
     {.name = "vpshufd",
-     .form = as::UNARY_IMMEDIATE,
+     .form = as::UnaryImmediate,
      .map = 1,
      .opcode = 0x70,
      .prefix = 1,
      .w = 0,
      .tuple = 64},
     {.name = "vinsertf32x4",
-     .form = as::INSERT,
+     .form = as::Insert,
      .map = 3,
      .opcode = 0x18,
      .prefix = 1,
      .w = 0,
      .tuple = 16},
     {.name = "vextractf32x4",
-     .form = as::EXTRACT,
+     .form = as::Extract,
      .map = 3,
      .opcode = 0x19,
      .prefix = 1,
      .w = 0,
      .tuple = 16},
     {.name = "vinsertf64x2",
-     .form = as::INSERT,
+     .form = as::Insert,
      .map = 3,
      .opcode = 0x18,
      .prefix = 1,
      .w = 1,
      .tuple = 16},
     {.name = "vextractf64x2",
-     .form = as::EXTRACT,
+     .form = as::Extract,
      .map = 3,
      .opcode = 0x19,
      .prefix = 1,
      .w = 1,
      .tuple = 16},
     {.name = "vinsertf32x8",
-     .form = as::INSERT,
+     .form = as::Insert,
      .map = 3,
      .opcode = 0x1a,
      .prefix = 1,
      .w = 0,
      .tuple = 32},
     {.name = "vextractf32x8",
-     .form = as::EXTRACT,
+     .form = as::Extract,
      .map = 3,
      .opcode = 0x1b,
      .prefix = 1,
      .w = 0,
      .tuple = 32},
     {.name = "vinsertf64x4",
-     .form = as::INSERT,
+     .form = as::Insert,
      .map = 3,
      .opcode = 0x1a,
      .prefix = 1,
      .w = 1,
      .tuple = 32},
     {.name = "vextractf64x4",
-     .form = as::EXTRACT,
+     .form = as::Extract,
      .map = 3,
      .opcode = 0x1b,
      .prefix = 1,
      .w = 1,
      .tuple = 32},
     {.name = "vinserti32x4",
-     .form = as::INSERT,
+     .form = as::Insert,
      .map = 3,
      .opcode = 0x38,
      .prefix = 1,
      .w = 0,
      .tuple = 16},
     {.name = "vextracti32x4",
-     .form = as::EXTRACT,
+     .form = as::Extract,
      .map = 3,
      .opcode = 0x39,
      .prefix = 1,
      .w = 0,
      .tuple = 16},
     {.name = "vinserti64x2",
-     .form = as::INSERT,
+     .form = as::Insert,
      .map = 3,
      .opcode = 0x38,
      .prefix = 1,
      .w = 1,
      .tuple = 16},
     {.name = "vextracti64x2",
-     .form = as::EXTRACT,
+     .form = as::Extract,
      .map = 3,
      .opcode = 0x39,
      .prefix = 1,
      .w = 1,
      .tuple = 16},
     {.name = "vinserti32x8",
-     .form = as::INSERT,
+     .form = as::Insert,
      .map = 3,
      .opcode = 0x3a,
      .prefix = 1,
      .w = 0,
      .tuple = 32},
     {.name = "vextracti32x8",
-     .form = as::EXTRACT,
+     .form = as::Extract,
      .map = 3,
      .opcode = 0x3b,
      .prefix = 1,
      .w = 0,
      .tuple = 32},
     {.name = "vinserti64x4",
-     .form = as::INSERT,
+     .form = as::Insert,
      .map = 3,
      .opcode = 0x3a,
      .prefix = 1,
      .w = 1,
      .tuple = 32},
     {.name = "vextracti64x4",
-     .form = as::EXTRACT,
+     .form = as::Extract,
      .map = 3,
      .opcode = 0x3b,
      .prefix = 1,
      .w = 1,
      .tuple = 32},
     {.name = "vbroadcasti64x2",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 2,
      .opcode = 0x5a,
      .prefix = 1,
      .w = 1,
      .tuple = 16},
     {.name = "vbroadcasti32x8",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 2,
      .opcode = 0x5b,
      .prefix = 1,
      .w = 0,
      .tuple = 32},
     {.name = "vbroadcasti64x4",
-     .form = as::LOAD,
+     .form = as::Load,
      .map = 2,
      .opcode = 0x5b,
      .prefix = 1,
      .w = 1,
      .tuple = 32},
     {.name = "vpsraq",
-     .form = as::MOVE_SHIFT,
+     .form = as::MoveShift,
      .map = 1,
      .opcode = 0x72,
      .prefix = 1,
@@ -2696,7 +2696,7 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .tuple = 64,
      .digit = 4},
     {.name = "vprold",
-     .form = as::MOVE_SHIFT,
+     .form = as::MoveShift,
      .map = 1,
      .opcode = 0x72,
      .prefix = 1,
@@ -2704,7 +2704,7 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .tuple = 64,
      .digit = 1},
     {.name = "vprolq",
-     .form = as::MOVE_SHIFT,
+     .form = as::MoveShift,
      .map = 1,
      .opcode = 0x72,
      .prefix = 1,
@@ -2712,7 +2712,7 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .tuple = 64,
      .digit = 1},
     {.name = "vprord",
-     .form = as::MOVE_SHIFT,
+     .form = as::MoveShift,
      .map = 1,
      .opcode = 0x72,
      .prefix = 1,
@@ -2720,7 +2720,7 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .tuple = 64,
      .digit = 0},
     {.name = "vprorq",
-     .form = as::MOVE_SHIFT,
+     .form = as::MoveShift,
      .map = 1,
      .opcode = 0x72,
      .prefix = 1,
@@ -2728,7 +2728,7 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .tuple = 64,
      .digit = 0},
     {.name = "vpsraq",
-     .form = as::COUNT_SHIFT,
+     .form = as::CountShift,
      .map = 1,
      .opcode = 0xe2,
      .prefix = 1,
@@ -2738,8 +2738,7 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
 
 static bool x64_is_vector(const as::XOp *o)
 {
-    return o->kind == as::XK_REG &&
-           (o->cls == as::XR_XMM || o->cls == as::XR_ZMM);
+    return o->kind == as::XkReg && (o->cls == as::XrXmm || o->cls == as::XrZmm);
 }
 
 /* a vector register of that many bytes, without a writemask */
@@ -2751,16 +2750,16 @@ static bool x64_is_plain_vector(const as::XOp *o, int bytes)
 /* o as memory, or else a plain vector register of that many bytes */
 static bool x64_vector_or_memory(as::XOp *o, int bytes)
 {
-    if (o->kind == as::XK_EXPR)
-        o->kind = as::XK_MEM;
-    if (o->kind == as::XK_MEM)
+    if (o->kind == as::XkExpr)
+        o->kind = as::XkMem;
+    if (o->kind == as::XkMem)
         return !o->mask;
     return x64_is_plain_vector(o, bytes);
 }
 
 static bool x64_is_mask(const as::XOp *o)
 {
-    return o->kind == as::XK_REG && o->cls == as::XR_MASK;
+    return o->kind == as::XkReg && o->cls == as::XrMask;
 }
 
 /* the operands of one form into f; false: not this form's */
@@ -2768,22 +2767,22 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
                               as::XOp *o, int n, as::XForm *f)
 {
     int form = in->form;
-    int immediate = form == as::SHIFT || form == as::COMPARE ||
-                    form == as::MOVE_SHIFT || form == as::BINARY_IMMEDIATE ||
-                    form == as::UNARY_IMMEDIATE || form == as::INSERT ||
-                    form == as::EXTRACT;
+    int immediate = form == as::Shift || form == as::Compare ||
+                    form == as::MoveShift || form == as::BinaryImmediate ||
+                    form == as::UnaryImmediate || form == as::Insert ||
+                    form == as::Extract;
     int count = 2 + immediate;
 
-    if (form == as::BINARY || form == as::TEST || form == as::COMPARE ||
-        form == as::COUNT_SHIFT || form == as::BINARY_IMMEDIATE ||
-        form == as::INSERT)
+    if (form == as::Binary || form == as::Test || form == as::Compare ||
+        form == as::CountShift || form == as::BinaryImmediate ||
+        form == as::Insert)
         count++;
     if (n != count)
         return false;
     if (immediate) {
         int64_t value;
 
-        if (o->kind != as::XK_IMM || !as::isconst(a, &o->v, &value))
+        if (o->kind != as::XkImm || !as::isconst(a, &o->v, &value))
             return false;
         f->isz = 1;
         f->imm = value;
@@ -2794,17 +2793,17 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
     if (count - immediate == 3)
         source = &o[immediate + 1];
     switch (form) {
-    case as::TEST:
-    case as::COMPARE:
+    case as::Test:
+    case as::Compare:
         wide = source;
         break;
-    case as::TO_MASK:
-    case as::EXTRACT:
-    case as::NARROW:
-    case as::NARROW_FROM:
+    case as::ToMask:
+    case as::Extract:
+    case as::Narrow:
+    case as::NarrowFrom:
         wide = rm;
         break;
-    case as::VECTOR_STORE:
+    case as::VectorStore:
         wide = rm;
         break;
     default:
@@ -2827,7 +2826,7 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
 
         if (in->w)
             element = 8;
-        if (in->tuple != 64 || form == as::LOAD || form == as::VECTOR_STORE ||
+        if (in->tuple != 64 || form == as::Load || form == as::VectorStore ||
             rm->broadcast * element != bytes)
             return false;
         f->tuple = element;
@@ -2846,78 +2845,78 @@ static bool x64_evex_operands(as::Context *a, const struct X64Evex *in,
         f->vvvv = source->reg;
 
     switch (form) {
-    case as::VECTOR_STORE:
-        if (dst->kind != as::XK_MEM && dst->kind != as::XK_EXPR)
+    case as::VectorStore:
+        if (dst->kind != as::XkMem && dst->kind != as::XkExpr)
             return false;
-        if (dst->kind == as::XK_EXPR)
-            dst->kind = as::XK_MEM;
+        if (dst->kind == as::XkExpr)
+            dst->kind = as::XkMem;
         f->reg = rm->reg;
         f->rm = dst;
         return !dst->zero && !rm->mask;
-    case as::NARROW:
+    case as::Narrow:
         if (rm->mask || bytes <= in->tuple)
             return false;
         f->reg = rm->reg;
         f->rm = dst;
-        if (dst->kind == as::XK_EXPR)
-            dst->kind = as::XK_MEM;
-        if (dst->kind == as::XK_MEM)
+        if (dst->kind == as::XkExpr)
+            dst->kind = as::XkMem;
+        if (dst->kind == as::XkMem)
             return !dst->zero;
         return x64_is_vector(dst) && dst->size == in->tuple;
-    case as::EXTRACT:
+    case as::Extract:
         if (rm->mask || bytes <= in->tuple)
             return false;
         f->reg = rm->reg;
         f->rm = dst;
-        if (dst->kind == as::XK_EXPR)
-            dst->kind = as::XK_MEM;
-        if (dst->kind == as::XK_MEM)
+        if (dst->kind == as::XkExpr)
+            dst->kind = as::XkMem;
+        if (dst->kind == as::XkMem)
             return !dst->zero;
         return x64_is_vector(dst) && dst->size == in->tuple;
     default:
         break;
     }
-    if (form == as::TEST || form == as::COMPARE || form == as::TO_MASK) {
+    if (form == as::Test || form == as::Compare || form == as::ToMask) {
         if (!x64_is_mask(dst) || dst->zero)
             return false;
-    } else if (form == as::NARROW_FROM) {
+    } else if (form == as::NarrowFrom) {
         if (!x64_is_vector(dst) || dst->size * 2 != bytes)
             return false;
     } else if (!x64_is_vector(dst) || dst->size != bytes)
         return false;
     switch (form) {
-    case as::FROM_MASK:
+    case as::FromMask:
         return x64_is_mask(rm) && !rm->mask;
-    case as::TO_MASK:
+    case as::ToMask:
         return x64_is_plain_vector(rm, bytes);
-    case as::BROADCAST:
+    case as::Broadcast:
         return x64_is_plain_vector(rm, 16);
-    case as::BROADCAST_GENERAL:
+    case as::BroadcastGeneral:
         /* b, w and d take a 32-bit register, q a 64-bit one */
         if (in->w)
-            return rm->kind == as::XK_REG && rm->cls == as::XR_GPR &&
+            return rm->kind == as::XkReg && rm->cls == as::XrGpr &&
                    rm->size == 8;
-        return rm->kind == as::XK_REG && rm->cls == as::XR_GPR && rm->size == 4;
-    case as::COUNT_SHIFT:
+        return rm->kind == as::XkReg && rm->cls == as::XrGpr && rm->size == 4;
+    case as::CountShift:
         return x64_vector_or_memory(rm, 16);
-    case as::WIDEN:
+    case as::Widen:
         return bytes == 64 && x64_vector_or_memory(rm, 32);
-    case as::NARROW_FROM:
+    case as::NarrowFrom:
         return x64_vector_or_memory(rm, bytes);
-    case as::INSERT:
+    case as::Insert:
         return bytes > in->tuple && x64_vector_or_memory(rm, in->tuple);
-    case as::LOAD:
+    case as::Load:
         /* a broadcast from memory */
         if (in->tuple != 64) {
-            if (rm->kind == as::XK_EXPR)
-                rm->kind = as::XK_MEM;
-            return rm->kind == as::XK_MEM && !rm->mask;
+            if (rm->kind == as::XkExpr)
+                rm->kind = as::XkMem;
+            return rm->kind == as::XkMem && !rm->mask;
         }
         return x64_vector_or_memory(rm, bytes);
-    case as::SHIFT:
+    case as::Shift:
         f->reg = 2, f->vvvv = dst->reg;
         break;
-    case as::MOVE_SHIFT: /* $imm, src, dst: dst in vvvv */
+    case as::MoveShift: /* $imm, src, dst: dst in vvvv */
         f->reg = in->digit, f->vvvv = dst->reg;
         break;
     default:
@@ -2962,8 +2961,8 @@ static int x64_mask_move(as::Context *a, char letter, as::XOp *o)
 
     if (!x64_mask_size(letter, &f))
         return as::error_report(a, "invalid instruction mnemonic");
-    bool general = (source->kind == as::XK_REG && source->cls == as::XR_GPR) ||
-                   (to->kind == as::XK_REG && to->cls == as::XR_GPR);
+    bool general = (source->kind == as::XkReg && source->cls == as::XrGpr) ||
+                   (to->kind == as::XkReg && to->cls == as::XrGpr);
 
     if (general) {
         /* d and q move through f2, b through 66, w with no prefix */
@@ -2973,7 +2972,7 @@ static int x64_mask_move(as::Context *a, char letter, as::XOp *o)
             f.w = letter == 'q';
         }
         opcode[1] = 0x92;
-        if (to->kind == as::XK_REG && to->cls == as::XR_GPR)
+        if (to->kind == as::XkReg && to->cls == as::XrGpr)
             opcode[1] = 0x93;
         as::XOp *reg = source;
 
@@ -2989,17 +2988,17 @@ static int x64_mask_move(as::Context *a, char letter, as::XOp *o)
         f.rm = source;
         return as::x64_emit(a, &f);
     }
-    if (source->kind == as::XK_EXPR)
-        source->kind = as::XK_MEM;
-    if (to->kind == as::XK_EXPR)
-        to->kind = as::XK_MEM;
+    if (source->kind == as::XkExpr)
+        source->kind = as::XkMem;
+    if (to->kind == as::XkExpr)
+        to->kind = as::XkMem;
     if (x64_is_plain_mask(to) &&
-        (source->kind == as::XK_MEM || x64_is_plain_mask(source))) {
+        (source->kind == as::XkMem || x64_is_plain_mask(source))) {
         f.reg = to->reg;
         f.rm = source;
         return as::x64_emit(a, &f);
     }
-    if (x64_is_plain_mask(source) && to->kind == as::XK_MEM) {
+    if (x64_is_plain_mask(source) && to->kind == as::XkMem) {
         opcode[1] = 0x91;
         f.reg = source->reg;
         f.rm = to;
@@ -3034,7 +3033,7 @@ static int x64_mask_instruction(as::Context *a, const char *mn, as::XOp *o,
     size_t length = strlen(mn);
 
     if (*mn != 'k' || length < 4)
-        return as::X64_NEXT;
+        return as::X64Next;
     if (n == 2 && length == 5 && !strncmp(mn, "kmov", 4))
         return x64_mask_move(a, mn[4], o);
     std::array<uint8_t, 2> opcode = {0x0f, 0};
@@ -3057,7 +3056,7 @@ static int x64_mask_instruction(as::Context *a, const char *mn, as::XOp *o,
         }
     }
     if (!operands)
-        return as::X64_NEXT;
+        return as::X64Next;
     if (n != operands)
         return as::error_report(a, "invalid operand count");
     for (const auto &xop : common::vspan(o, n))
@@ -3084,8 +3083,8 @@ static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops)
                    {.n = "vpgatherdq", .op = 0x90, .w = 1},
                    {.n = "vgatherdpd", .op = 0x92, .w = 1}};
     auto vector_register = [](const as::XOp *r) {
-        return r->kind == as::XK_REG &&
-               (r->cls == as::XR_XMM || r->cls == as::XR_ZMM);
+        return r->kind == as::XkReg &&
+               (r->cls == as::XrXmm || r->cls == as::XrZmm);
     };
     for (const auto &gather : gathers) {
         if (strcmp(mn, gather.n))
@@ -3099,9 +3098,9 @@ static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops)
         } else {
             return as::error_report(a, "invalid operand for instruction");
         }
-        if (mem->kind == as::XK_EXPR)
-            mem->kind = as::XK_MEM;
-        if (mem->kind != as::XK_MEM || !mem->vsib || !vector_register(gdst) ||
+        if (mem->kind == as::XkExpr)
+            mem->kind = as::XkMem;
+        if (mem->kind != as::XkMem || !mem->vsib || !vector_register(gdst) ||
             (mask && !vector_register(mask)))
             return as::error_report(a, "invalid operand for instruction");
         uint8_t ops[3] = {0x0f, 0x38, gather.op};
@@ -3123,7 +3122,7 @@ static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops)
         }
         return as::x64_emit(a, &f);
     }
-    return as::X64_NEXT;
+    return as::X64Next;
 }
 
 /* the EVEX table's instruction mn for these operands */
@@ -3167,7 +3166,7 @@ static int x64_compare_alias(as::Context *a, const char *mn, as::XOp *o, int n)
     static const auto elements = std::to_array<const char *const>(
         {"ub", "uw", "ud", "uq", "b", "w", "d", "q"});
     if (strncmp(mn, "vpcmp", 5) || n != 3)
-        return as::X64_NEXT;
+        return as::X64Next;
     const char *rest = mn + 5;
     for (auto p : predicates) {
         size_t length = strlen(p.name);
@@ -3178,31 +3177,31 @@ static int x64_compare_alias(as::Context *a, const char *mn, as::XOp *o, int n)
                 continue;
             /* (vpcmpeqd and its kin are the TEST instructions) */
             if (!p.predicate && element[0] != 'u')
-                return as::X64_NEXT;
+                return as::X64Next;
             char name[16] = "vpcmp";
             strcat(name, element);
             std::array<as::XOp, 4> operands = {};
-            operands[0].kind = as::XK_IMM;
+            operands[0].kind = as::XkImm;
             operands[0].v.c = p.predicate;
             for (int i = 0; i < n; i++)
                 operands[static_cast<size_t>(i + 1)] = o[i];
             return x64_evex_table(a, name, operands.data(), n + 1);
         }
     }
-    return as::X64_NEXT;
+    return as::X64Next;
 }
 
 VPRIV int x64_i_avx512(as::Context *a, char *mn, as::XOp *o, int n)
 {
     int mask = x64_mask_instruction(a, mn, o, n);
 
-    if (mask != as::X64_NEXT)
+    if (mask != as::X64Next)
         return mask;
     mask = x64_gather(a, mn, o, n);
-    if (mask != as::X64_NEXT)
+    if (mask != as::X64Next)
         return mask;
     mask = x64_compare_alias(a, mn, o, n);
-    if (mask != as::X64_NEXT)
+    if (mask != as::X64Next)
         return mask;
     return x64_evex_table(a, mn, o, n);
 }

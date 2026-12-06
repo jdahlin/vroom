@@ -20,9 +20,9 @@
 #include "../walk/proto.h"
 #include "simplify.h"
 
-VPRIV bool virbuild_addresses_clone(codegen_context *e)
+VPRIV bool virbuild_addresses_clone(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint64_t ncnt = static_cast<uint64_t>(V->insn_count) + 1;
     uint32_t *cnt, *left;
     bool any = false;

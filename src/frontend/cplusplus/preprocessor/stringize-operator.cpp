@@ -27,15 +27,15 @@ namespace cplusplus
  * string-literal (including the delimiting " characters). ... The character
  * string literal corresponding to an empty stringizing argument is ""."
  */
-preprocessing_token preprocessor::stringize(const preprocessing_token *tokens,
-                                            size_t count, source_location at)
+PreprocessingToken Preprocessor::stringize(const PreprocessingToken *tokens,
+                                           size_t count, source_location at)
 {
-    owned_buffer text, spelling;
+    OwnedBuffer text, spelling;
     common::buffer_append(text.get(), "\"", 1);
     bool first = true;
     for (auto &token : common::vspan(tokens, count)) {
-        const preprocessing_token &t = token;
-        if (t.kind == preprocessing_token_kind::placemarker)
+        const PreprocessingToken &t = token;
+        if (t.kind == PreprocessingTokenKind::Placemarker)
             continue;
         if (!first && (t.after_white_space || t.at_start_of_line))
             common::buffer_append(text.get(), " ", 1);
@@ -43,10 +43,10 @@ preprocessing_token preprocessor::stringize(const preprocessing_token *tokens,
         spelling.clear();
         files.spelling(t, spelling.get());
         bool literal =
-            t.kind == preprocessing_token_kind::string_literal ||
-            t.kind == preprocessing_token_kind::user_defined_string_literal ||
-            t.kind == preprocessing_token_kind::character_literal ||
-            t.kind == preprocessing_token_kind::user_defined_character_literal;
+            t.kind == PreprocessingTokenKind::string_literal ||
+            t.kind == PreprocessingTokenKind::UserDefinedStringLiteral ||
+            t.kind == PreprocessingTokenKind::CharacterLiteral ||
+            t.kind == PreprocessingTokenKind::UserDefinedCharacterLiteral;
         for (size_t k = 0; k < spelling.size(); k++) {
             char c = spelling.data()[k];
             if (literal && (c == '"' || c == '\\'))
@@ -68,11 +68,11 @@ preprocessing_token preprocessor::stringize(const preprocessing_token *tokens,
            text.data()[text.size() - 1 - backslashes] == '\\')
         backslashes++;
     if (backslashes % 2) {
-        diagnostics.issue(diagnostic_id::pp_invalid_string_literal, at);
+        diagnostics.issue(DiagnosticId::pp_invalid_string_literal, at);
         text.get()->n--;
     }
     common::buffer_append(text.get(), "\"", 1);
-    preprocessing_token result;
+    PreprocessingToken result;
     spelled(text.data(), text.size(), &result);
     return result;
 }
@@ -80,20 +80,20 @@ preprocessing_token preprocessor::stringize(const preprocessing_token *tokens,
 /* a preprocessing token phase 4 makes from its spelling, lexed from a
    piece of clang's "scratch space"; false unless the spelling is exactly
    one preprocessing token ([cpp.concat]/3) */
-bool preprocessor::spelled(const char *text, size_t length,
-                           preprocessing_token *out)
+bool Preprocessor::spelled(const char *text, size_t length,
+                           PreprocessingToken *out)
 {
-    source_files::entry &e = files.scratch_text(text, length);
+    SourceFiles::Entry &e = files.scratch_text(text, length);
     source_location start =
         e.base + e.file.size - static_cast<uint32_t>(length);
-    diagnostics_suppressed quiet(diagnostics);
+    DiagnosticsSuppressed quiet(diagnostics);
     *out = files.next(e);
     out->at_start_of_line = false;
     out->after_white_space = false;
-    if (out->kind == preprocessing_token_kind::end_of_file ||
+    if (out->kind == PreprocessingTokenKind::EndOfFile ||
         out->location != start || out->extent != length)
         return false;
-    return files.next(e).kind == preprocessing_token_kind::end_of_file;
+    return files.next(e).kind == PreprocessingTokenKind::EndOfFile;
 }
 
 } // namespace cplusplus

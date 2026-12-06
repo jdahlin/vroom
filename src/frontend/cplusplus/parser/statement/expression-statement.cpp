@@ -12,7 +12,7 @@
 namespace cplusplus
 {
 
-node_index parser::expression_statement()
+node_index Parser::expression_statement()
 {
     size_t mark = begin_node();
     token_index first = position;

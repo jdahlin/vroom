@@ -49,7 +49,7 @@ VPRIV bool fd_write_full(int fd, const char *p, size_t n)
 
 VPRIV bool request_receive(vccd::Worker *w, int conn, vccd::Request *r)
 {
-    auto *h = reinterpret_cast<vccd_request_header *>(w->raw);
+    auto *h = reinterpret_cast<VccdRequestHeader *>(w->raw);
     std::array<char, CMSG_SPACE(16 * sizeof(int))> cbuf = {0};
     iovec iov = {.iov_base = h, .iov_len = sizeof(*h)};
     int nfd = 0, bad = 0;
@@ -116,7 +116,7 @@ VPRIV bool request_receive(vccd::Worker *w, int conn, vccd::Request *r)
 /* the strings of a request in raw (header + payload): cwd, argv..., envp... */
 VPRIV bool request_split(char *raw, char **strs, vccd::Request *r)
 {
-    auto *h = reinterpret_cast<vccd_request_header *>(raw);
+    auto *h = reinterpret_cast<VccdRequestHeader *>(raw);
     size_t off, i, n;
 
     r->raw = raw;

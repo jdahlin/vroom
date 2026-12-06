@@ -54,20 +54,20 @@ inline void check_element(bool there)
 /* A run of count elements that belong to someone else.  A subscript is
    checked in an ASan build, and the pointer is had only by asking (data()),
    so a run does not lose its length on the way. */
-template <typename T> class checked_span
+template <typename T> class CheckedSpan
 {
   public:
-    checked_span() = default;
-    checked_span(T *first, size_t count) : elements(first), length(count)
+    CheckedSpan() = default;
+    CheckedSpan(T *first, size_t count) : elements(first), length(count)
     {
     }
-    template <size_t N> checked_span(T (&array)[N]) : elements(array), length(N)
+    template <size_t N> CheckedSpan(T (&array)[N]) : elements(array), length(N)
     {
     }
     /* a run of T is a run of const T */
     template <typename U>
         requires(__is_same(const U, T) && !__is_same(U, T))
-    checked_span(checked_span<U> run) : elements(run.data()), length(run.size())
+    CheckedSpan(CheckedSpan<U> run) : elements(run.data()), length(run.size())
     {
     }
     bool empty() const
@@ -112,27 +112,27 @@ inline constexpr bool relocatable_record = __is_trivially_copyable(T);
 /* Index: the type operator[] takes.  In an ASan build every subscript is
    checked, and the room past the last element is poisoned, so a pointer
    from data() that runs past the end is reported too. */
-template <typename T, typename Index = size_t> class owned_array
+template <typename T, typename Index = size_t> class OwnedArray
 {
     /* the elements are moved with realloc and never destroyed */
     static_assert(relocatable_record<T> && __is_trivially_destructible(T),
                   "owned_array<T>: T is not trivially copyable");
 
   public:
-    owned_array() = default;
-    ~owned_array()
+    OwnedArray() = default;
+    ~OwnedArray()
     {
         ::free(elements);
     }
-    owned_array(const owned_array &) = delete;
-    owned_array &operator=(const owned_array &) = delete;
-    owned_array(owned_array &&other) noexcept
+    OwnedArray(const OwnedArray &) = delete;
+    OwnedArray &operator=(const OwnedArray &) = delete;
+    OwnedArray(OwnedArray &&other) noexcept
         : elements(other.elements), count(other.count), capacity(other.capacity)
     {
         other.elements = nullptr;
         other.count = other.capacity = 0;
     }
-    owned_array &operator=(owned_array &&other) noexcept
+    OwnedArray &operator=(OwnedArray &&other) noexcept
     {
         if (this != &other) {
             ::free(elements);
@@ -313,20 +313,20 @@ template <typename T, typename Index = size_t> class owned_array
  * it (doc/RESEARCH-cxx-performance.md, finding 2).  An owner therefore does
  * not move.
  */
-class owned_buffer
+class OwnedBuffer
 {
   public:
-    owned_buffer()
+    OwnedBuffer()
     {
         common::buffer_inline(&buffer, first_bytes, sizeof first_bytes);
     }
-    ~owned_buffer()
+    ~OwnedBuffer()
     {
-        if (!(buffer.flags & common::VBUFFER_INLINE))
+        if (!(buffer.flags & common::VbufferInline))
             ::free(buffer.p);
     }
-    owned_buffer(const owned_buffer &) = delete;
-    owned_buffer &operator=(const owned_buffer &) = delete;
+    OwnedBuffer(const OwnedBuffer &) = delete;
+    OwnedBuffer &operator=(const OwnedBuffer &) = delete;
 
     common::Buffer *get()
     {
@@ -375,11 +375,11 @@ namespace cplusplus
    to be torn down (vbuild --prefix-server) */
 inline bool process_ends_after_job = false;
 
-template <typename T, typename Index = size_t> class owned_objects
+template <typename T, typename Index = size_t> class OwnedObjects
 {
   public:
-    owned_objects() = default;
-    ~owned_objects()
+    OwnedObjects() = default;
+    ~OwnedObjects()
     {
         if (process_ends_after_job)
             return;
@@ -388,8 +388,8 @@ template <typename T, typename Index = size_t> class owned_objects
             ::free(pointers[i]);
         }
     }
-    owned_objects(const owned_objects &) = delete;
-    owned_objects &operator=(const owned_objects &) = delete;
+    OwnedObjects(const OwnedObjects &) = delete;
+    OwnedObjects &operator=(const OwnedObjects &) = delete;
 
     template <typename... A> T &make(A &&...arguments)
     {
@@ -415,15 +415,15 @@ template <typename T, typename Index = size_t> class owned_objects
     }
 
   private:
-    owned_array<T *> pointers;
+    OwnedArray<T *> pointers;
 };
 
 /* a NUL-terminated copy of n characters */
-class owned_string
+class OwnedString
 {
   public:
-    owned_string() = default;
-    owned_string(const char *s, size_t n)
+    OwnedString() = default;
+    OwnedString(const char *s, size_t n)
     {
         characters = static_cast<char *>(::malloc(n + 1));
         if (!characters)
@@ -431,17 +431,17 @@ class owned_string
         memcpy(characters, s, n);
         characters[n] = 0;
     }
-    ~owned_string()
+    ~OwnedString()
     {
         ::free(characters);
     }
-    owned_string(const owned_string &) = delete;
-    owned_string &operator=(const owned_string &) = delete;
-    owned_string(owned_string &&other) noexcept : characters(other.characters)
+    OwnedString(const OwnedString &) = delete;
+    OwnedString &operator=(const OwnedString &) = delete;
+    OwnedString(OwnedString &&other) noexcept : characters(other.characters)
     {
         other.characters = nullptr;
     }
-    owned_string &operator=(owned_string &&other) noexcept
+    OwnedString &operator=(OwnedString &&other) noexcept
     {
         if (this != &other) {
             ::free(characters);
@@ -467,7 +467,7 @@ class owned_string
  * they index the chains' ends directly.  update() takes in the records
  * appended since the last call; a record's key must not change.
  */
-class record_chains
+class RecordChains
 {
   public:
     /* Records: an owned_array or a stable_array (record_table) */
@@ -476,7 +476,7 @@ class record_chains
     {
         for (size_t i = next.size(); i < records.size(); i++) {
             size_t k = table_slot(key(records.begin()[i]));
-            chain &ends = ends_of(k);
+            Chain &ends = ends_of(k);
             auto at = static_cast<uint32_t>(i + 1);
             if (ends.last)
                 next[ends.last - 1] = at;
@@ -507,28 +507,28 @@ class record_chains
     }
 
   private:
-    struct chain {
+    struct Chain {
         uint32_t first, last;
     };
     /* the chains' ends by key, in pages made for the keys that have
        records: most keys have none, and a table with an end per entity was
        megabytes of zeros.  page_of: a page's number plus one, 0 none */
     static constexpr size_t PAGE = 64;
-    chain &ends_of(size_t k)
+    Chain &ends_of(size_t k)
     {
         while (page_of.size() <= k / PAGE)
             page_of.append(0);
         if (!page_of[k / PAGE]) {
-            chain *made = chains.extend(PAGE);
+            Chain *made = chains.extend(PAGE);
             for (size_t i = 0; i < PAGE; i++)
-                made[i] = chain{.first = 0, .last = 0};
+                made[i] = Chain{.first = 0, .last = 0};
             page_of[k / PAGE] = static_cast<uint32_t>(chains.size() / PAGE);
         }
         return chains[(page_of[k / PAGE] - 1) * PAGE + k % PAGE];
     }
-    owned_array<uint32_t> page_of;
-    owned_array<chain> chains;
-    owned_array<uint32_t> next;
+    OwnedArray<uint32_t> page_of;
+    OwnedArray<Chain> chains;
+    OwnedArray<uint32_t> next;
 };
 
 } // namespace cplusplus

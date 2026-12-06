@@ -5,8 +5,8 @@
 #include "../../../codegen/codegen-internal.h"
 
 /* The shared recipe specifies rounding; this adapter owns registers. */
-VPRIV codegen_value a64_sdivpow2(codegen_context *e, codegen_value a,
-                                 const em_sdivpow2_recipe *r)
+VPRIV CodegenValue a64_sdivpow2(CodegenContext *e, CodegenValue a,
+                                const EmSdivpow2Recipe *r)
 {
     int x = r->bits == 64, ra = toreg(e, &a), bias;
 
@@ -14,20 +14,20 @@ VPRIV codegen_value a64_sdivpow2(codegen_context *e, codegen_value a,
         if (r->remainder)
             a64_record_emit_move_immediate(e, x, ra, 0);
         else if (r->negative)
-            a64_record_emit_three_registers(e, A64_OP_SUB, x, ra, ZR, ra);
+            a64_record_emit_three_registers(e, A64OpSub, x, ra, Zr, ra);
         return a;
     }
     bias = treg(e);
-    shift_imm(e, A64_OP_ASRV, x, bias, ra, r->bits - 1);
-    shift_imm(e, A64_OP_LSRV, x, bias, bias, r->bits - r->shift);
-    a64_record_emit_three_registers(e, A64_OP_ADD, x, ra, ra, bias);
+    shift_imm(e, A64OpAsrv, x, bias, ra, r->bits - 1);
+    shift_imm(e, A64OpLsrv, x, bias, bias, r->bits - r->shift);
+    a64_record_emit_three_registers(e, A64OpAdd, x, ra, ra, bias);
     if (r->remainder) {
-        a64_record_emit_bitfield(e, A64_OP_UBFM, x, ra, ra, 0, r->shift - 1);
-        a64_record_emit_three_registers(e, A64_OP_SUB, x, ra, ra, bias);
+        a64_record_emit_bitfield(e, A64OpUbfm, x, ra, ra, 0, r->shift - 1);
+        a64_record_emit_three_registers(e, A64OpSub, x, ra, ra, bias);
     } else {
-        shift_imm(e, A64_OP_ASRV, x, ra, ra, r->shift);
+        shift_imm(e, A64OpAsrv, x, ra, ra, r->shift);
         if (r->negative)
-            a64_record_emit_three_registers(e, A64_OP_SUB, x, ra, ZR, ra);
+            a64_record_emit_three_registers(e, A64OpSub, x, ra, Zr, ra);
     }
     tfree(e, bias);
     return a;

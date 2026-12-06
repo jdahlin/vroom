@@ -22,7 +22,7 @@ namespace cplusplus
 /* explicit ( constant-expression ): P0892R2 (C++20); before it explicit
    followed by ( is clang's extension with a warning
    ([ext:clang_later_edition_features]; libc++ uses it in every mode) */
-node_index parser::explicit_specifier()
+node_index Parser::explicit_specifier()
 {
     size_t mark = begin_node();
     token_index first = position;

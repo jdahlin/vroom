@@ -29,7 +29,7 @@ static const vir::PassInfo passes[] = {
     {.name = "compact",
      .run = vir::compact_run,
      .needs = 0,
-     .keeps = vir::VIR_VALID_CFG | vir::VIR_VALID_DOM,
+     .keeps = vir::VirValidCfg | vir::VirValidDom,
      .flags = 0},
 };
 #define VIR_NPASS ((uint32_t)(sizeof vir::passes / sizeof *vir::passes))
@@ -70,7 +70,7 @@ static const char *analyses_check(vir::Function *f, uint8_t keeps)
     if (!snap)
         return nullptr;
     memcpy(snap, f->blocks, static_cast<size_t>(nb) * sizeof *snap);
-    if ((vir_alloc_checker & vir::VIR_VALID_CFG) && end >= mark &&
+    if ((vir_alloc_checker & vir::VirValidCfg) && end >= mark &&
         end <= f->extra_count) {
         nl = end - mark;
         size_t selected;
@@ -91,7 +91,7 @@ static const char *analyses_check(vir::Function *f, uint8_t keeps)
     if (!vir::cfg_build(f)) {
         vir_alloc_check_failure_add = "cfg";
     } else {
-        if (vir_alloc_checker & vir::VIR_VALID_CFG) {
+        if (vir_alloc_checker & vir::VirValidCfg) {
             for (uint32_t b = 0; b < nb && !vir_alloc_check_failure_add; b++) {
                 if (f->blocks[b].predecessor_count !=
                         snap[b].predecessor_count ||
@@ -105,7 +105,7 @@ static const char *analyses_check(vir::Function *f, uint8_t keeps)
             }
         }
         if (!vir_alloc_check_failure_add &&
-            (vir_alloc_checker & vir::VIR_VALID_DOM)) {
+            (vir_alloc_checker & vir::VirValidDom)) {
             if (!vir::dominators_build(f))
                 vir_alloc_check_failure_add = "dom";
             for (uint32_t b = 0; b < nb && !vir_alloc_check_failure_add; b++)

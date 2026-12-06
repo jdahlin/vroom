@@ -13,7 +13,7 @@ static void a64_ld_instruction_immediate_store(uint8_t *loc, uint32_t mask,
 
 VPRIV int a64_ld_relocation_error_report(ld::Context *ctx, const ld::Object *o,
                                          const ld::InputSection *is,
-                                         const ld::elf_rela *rl,
+                                         const ld::ElfRela *rl,
                                          const char *what, int64_t v)
 {
     ld::error_report(ctx, "%s:(%s+0x%llx): relocation %u %s (value 0x%llx)",
@@ -41,14 +41,14 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
     ld::InputSection *is = &ctx->inputs.sections.v[si];
     ld::Object *o = ctx->inputs.objects.v[is->object];
     uint64_t secva = ld::input_section_address(ctx, si, 0);
-    ld::elf_rela *dyn;
+    ld::ElfRela *dyn;
     if (ctx->relocations.rela_dyn_buffer) {
         dyn = ctx->relocations.rela_dyn_buffer + is->first_dynamic_relocation;
     } else {
         dyn = nullptr;
     }
     uint32_t nd = 0;
-    bool alloc_ = is->flags & ld::SHF_ALLOC;
+    bool alloc_ = is->flags & ld::ShfAlloc;
     ld::RelocationTarget t, t2;
     /* lld AArch64Relaxer (safeToRelaxAdrpLdr): ADRP+LDR GOT pairs relax only if
 	   every GOT_PAGE of the section is followed by its LO12 */
@@ -59,27 +59,27 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         for (; r < is->rela_count; r++) {
             auto ty = static_cast<uint32_t>(is->rela[r].r_info);
 
-            if (ty == ld::R_AARCH64_ADR_GOT_PAGE) {
+            if (ty == ld::RAarch64AdrGotPage) {
                 if (r + 1 < is->rela_count &&
                     static_cast<uint32_t>(is->rela[r + 1].r_info) ==
-                        ld::R_AARCH64_LD64_GOT_LO12_NC) {
+                        ld::RAarch64Ld64GotLo12Nc) {
                     r++;
                     continue;
                 }
                 break;
             }
-            if (ty == ld::R_AARCH64_LD64_GOT_LO12_NC)
+            if (ty == ld::RAarch64Ld64GotLo12Nc)
                 break;
         }
         got_relax = r == is->rela_count;
     }
     for (uint32_t r = 0; r < is->rela_count; r++) {
-        const ld::elf_rela *rl = &is->rela[r];
+        const ld::ElfRela *rl = &is->rela[r];
         uint32_t type = static_cast<uint32_t>(rl->r_info),
                  symi = rl->r_info >> 32;
         uint8_t *loc = buf + rl->r_offset;
         uint64_t P = secva + rl->r_offset;
-        if (rl->r_offset >= is->size + (type == ld::R_AARCH64_NONE)) {
+        if (rl->r_offset >= is->size + (type == ld::RAarch64None)) {
             ld::error_report(ctx, "%s:(%s): relocation offset out of range",
                              o->path, is->name);
             continue;
@@ -87,12 +87,12 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         ld::relocation_target_final_find(ctx, o, symi, rl->r_addend, &t);
         int64_t v;
         switch (type) {
-        case ld::R_AARCH64_NONE:
+        case ld::RAarch64None:
             break;
-        case ld::R_AARCH64_ABS64:
+        case ld::RAarch64Abs64:
             if (ctx->relocations.pic && alloc_ && !t.is_absolute) {
                 dyn[nd].r_offset = P;
-                dyn[nd].r_info = ld::R_AARCH64_RELATIVE;
+                dyn[nd].r_info = ld::RAarch64Relative;
                 dyn[nd].r_addend = static_cast<int64_t>(t.address);
                 nd++;
                 if (!ctx->options.no_apply_dynamic_relocations)
@@ -101,37 +101,37 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 ld::u64_store(loc, t.address);
             }
             break;
-        case ld::R_AARCH64_ABS32:
+        case ld::RAarch64Abs32:
             v = static_cast<int64_t>(t.address);
             if (!ld::value_fits_signed_or_unsigned(v, 32))
                 ld::a64_ld_relocation_error_report(ctx, o, is, rl,
                                                    "out of range", v);
             ld::u32_store(loc, static_cast<uint32_t>(v));
             break;
-        case ld::R_AARCH64_ABS16: {
+        case ld::RAarch64Abs16: {
             v = static_cast<int64_t>(t.address);
             auto x = static_cast<uint16_t>(v);
             memcpy(loc, &x, 2);
             break;
         }
-        case ld::R_AARCH64_PREL64:
+        case ld::RAarch64Prel64:
             ld::u64_store(loc, t.address - P);
             break;
-        case ld::R_AARCH64_PREL32:
+        case ld::RAarch64Prel32:
             v = static_cast<int64_t>(t.address - P);
             if (!ld::value_fits_signed_or_unsigned(v, 32))
                 ld::a64_ld_relocation_error_report(ctx, o, is, rl,
                                                    "out of range", v);
             ld::u32_store(loc, static_cast<uint32_t>(v));
             break;
-        case ld::R_AARCH64_PREL16: {
+        case ld::RAarch64Prel16: {
             v = static_cast<int64_t>(t.address - P);
             auto x = static_cast<uint16_t>(v);
             memcpy(loc, &x, 2);
             break;
         }
-        case ld::R_AARCH64_CALL26:
-        case ld::R_AARCH64_JUMP26: {
+        case ld::RAarch64Call26:
+        case ld::RAarch64Jump26: {
             uint32_t th;
             if (is->thunked) {
                 th = ld::a64_ld_thunk_relocation_find(ctx, si, r);
@@ -157,11 +157,11 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 loc, 0x03ffffff, (static_cast<uint64_t>(v) & 0x0ffffffc) >> 2);
             break;
         }
-        case ld::R_AARCH64_ADR_PREL_PG_HI21: {
+        case ld::RAarch64AdrPrelPgHi21: {
             if (ctx->options.relax && r + 1 < is->rela_count) {
-                const ld::elf_rela *r2 = &is->rela[r + 1];
+                const ld::ElfRela *r2 = &is->rela[r + 1];
                 if (static_cast<uint32_t>(r2->r_info) ==
-                        ld::R_AARCH64_ADD_ABS_LO12_NC &&
+                        ld::RAarch64AddAbsLo12Nc &&
                     rl->r_offset + 4 == r2->r_offset &&
                     (rl->r_info >> 32) == (r2->r_info >> 32) &&
                     rl->r_addend == 0 && r2->r_addend == 0) {
@@ -200,7 +200,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                                                             << 5));
             break;
         }
-        case ld::R_AARCH64_ADR_GOT_PAGE:
+        case ld::RAarch64AdrGotPage:
             /* lld tryRelaxAdrpLdr: adrp+ldr of a non-preemptible symbol's slot ->
 			 * adrp+add, then tryRelaxAdrpAdd: nop+adr when within 1 MB.  Under
 			 * -shared a global is preemptible unless -Bsymbolic (the kernel's
@@ -209,14 +209,14 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 (!ctx->options.shared || ctx->options.bsymbolic ||
                  !t.is_global) &&
                 r + 1 < is->rela_count) {
-                const ld::elf_rela *r2 = &is->rela[r + 1];
+                const ld::ElfRela *r2 = &is->rela[r + 1];
                 uint32_t adrp = ld::u32_load(loc),
                          ldr = rl->r_offset + 4 < is->size
                                    ? ld::u32_load(loc + 4)
                                    : 0;
                 uint32_t rd = adrp & 0x1f;
                 if (static_cast<uint32_t>(r2->r_info) ==
-                        ld::R_AARCH64_LD64_GOT_LO12_NC &&
+                        ld::RAarch64Ld64GotLo12Nc &&
                     rl->r_offset + 4 == r2->r_offset &&
                     (rl->r_info >> 32) == (r2->r_info >> 32) &&
                     rl->r_addend == 0 && r2->r_addend == 0 && !t.is_undefined &&
@@ -253,7 +253,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 }
             }
             __attribute__((fallthrough));
-        case ld::R_AARCH64_LD64_GOT_LO12_NC: {
+        case ld::RAarch64Ld64GotLo12Nc: {
             uint64_t selected;
             if (symi < o->first_global_index) {
                 selected = o->local_got_index[symi];
@@ -266,7 +266,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             uint64_t slot =
                 ld::input_section_address(ctx, ctx->output.got_section,
                                           8 * static_cast<uint64_t>(selected));
-            if (type == ld::R_AARCH64_LD64_GOT_LO12_NC) {
+            if (type == ld::RAarch64Ld64GotLo12Nc) {
                 a64_ld_instruction_immediate_store(
                     loc, 0xfffu << 10,
                     static_cast<uint32_t>((slot & 0xfff) >> 3) << 10);
@@ -283,7 +283,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                                                             << 5));
             break;
         }
-        case ld::R_AARCH64_ADR_PREL_LO21:
+        case ld::RAarch64AdrPrelLo21:
             v = static_cast<int64_t>(t.address - P);
             if (!ld::value_fits_signed(v, 21))
                 ld::a64_ld_relocation_error_report(ctx, o, is, rl,
@@ -295,10 +295,10 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                     ((static_cast<uint64_t>(v) >> 2) & 0x7ffff) << 5));
             break;
         /* a thread-local's offset in the thread block (-g's location) */
-        case ld::R_AARCH64_TLS_DTPREL64:
+        case ld::RAarch64TlsDtprel64:
             ld::u64_store(loc, t.address - ctx->layout.tls_start);
             break;
-        case ld::R_AARCH64_TLSLE_ADD_TPREL_HI12:
+        case ld::RAarch64TlsleAddTprelHi12:
             v = static_cast<int64_t>(t.address -
                                      ctx->layout.tls_thread_pointer);
             if (!ctx->layout.has_tls || v < 0 || v >= 1 << 24)
@@ -308,11 +308,11 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 loc, 0xfffu << 10,
                 static_cast<uint32_t>((v >> 12) & 0xfff) << 10);
             break;
-        case ld::R_AARCH64_TLSLE_ADD_TPREL_LO12:
-        case ld::R_AARCH64_TLSLE_ADD_TPREL_LO12_NC:
+        case ld::RAarch64TlsleAddTprelLo12:
+        case ld::RAarch64TlsleAddTprelLo12Nc:
             v = static_cast<int64_t>(t.address -
                                      ctx->layout.tls_thread_pointer);
-            if (type == ld::R_AARCH64_TLSLE_ADD_TPREL_LO12 &&
+            if (type == ld::RAarch64TlsleAddTprelLo12 &&
                 (v < 0 || v >= 1 << 12))
                 ld::a64_ld_relocation_error_report(
                     ctx, o, is, rl, "out of range (TLS offset)", v);
@@ -320,56 +320,56 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 loc, 0xfffu << 10, static_cast<uint32_t>(v & 0xfff) << 10);
             break;
         /* lld relaxTlsIeToLe / relaxTlsGdToLe: movz/movk of the offset, nops */
-        case ld::R_AARCH64_TLSIE_ADR_GOTTPREL_PAGE21:
+        case ld::RAarch64TlsieAdrGottprelPage21:
             v = static_cast<int64_t>(t.address -
                                      ctx->layout.tls_thread_pointer);
             ld::u32_store(loc, 0xd2a00000u | (ld::u32_load(loc) & 0x1f) |
                                    static_cast<uint32_t>((v >> 16) & 0xffff)
                                        << 5);
             break;
-        case ld::R_AARCH64_TLSIE_LD64_GOTTPREL_LO12_NC:
+        case ld::RAarch64TlsieLd64GottprelLo12Nc:
             v = static_cast<int64_t>(t.address -
                                      ctx->layout.tls_thread_pointer);
             ld::u32_store(loc, 0xf2800000u | (ld::u32_load(loc) & 0x1f) |
                                    static_cast<uint32_t>(v & 0xffff) << 5);
             break;
-        case ld::R_AARCH64_TLSDESC_ADR_PAGE21: /* movz x0, #hi, lsl 16 */
+        case ld::RAarch64TlsdescAdrPage21: /* movz x0, #hi, lsl 16 */
             v = static_cast<int64_t>(t.address -
                                      ctx->layout.tls_thread_pointer);
             ld::u32_store(loc, 0xd2a00000u |
                                    static_cast<uint32_t>((v >> 16) & 0xffff)
                                        << 5);
             break;
-        case ld::R_AARCH64_TLSDESC_LD64_LO12: /* movk x0, #lo */
+        case ld::RAarch64TlsdescLd64Lo12: /* movk x0, #lo */
             v = static_cast<int64_t>(t.address -
                                      ctx->layout.tls_thread_pointer);
             ld::u32_store(loc, 0xf2800000u | static_cast<uint32_t>(v & 0xffff)
                                                  << 5);
             break;
-        case ld::R_AARCH64_TLSDESC_ADD_LO12:
-        case ld::R_AARCH64_TLSDESC_CALL:
+        case ld::RAarch64TlsdescAddLo12:
+        case ld::RAarch64TlsdescCall:
             ld::u32_store(loc, 0xd503201fu);
             break;
-        case ld::R_AARCH64_ADD_ABS_LO12_NC:
+        case ld::RAarch64AddAbsLo12Nc:
             a64_ld_instruction_immediate_store(
                 loc, 0xfffu << 10,
                 static_cast<uint32_t>(t.address & 0xfff) << 10);
             break;
-        case ld::R_AARCH64_LDST8_ABS_LO12_NC:
+        case ld::RAarch64Ldst8AbsLo12Nc:
             a64_ld_instruction_immediate_store(
                 loc, 0xfffu << 10,
                 static_cast<uint32_t>(t.address & 0xfff) << 10);
             break;
-        case ld::R_AARCH64_LDST16_ABS_LO12_NC:
-        case ld::R_AARCH64_LDST32_ABS_LO12_NC:
-        case ld::R_AARCH64_LDST64_ABS_LO12_NC:
-        case ld::R_AARCH64_LDST128_ABS_LO12_NC: {
+        case ld::RAarch64Ldst16AbsLo12Nc:
+        case ld::RAarch64Ldst32AbsLo12Nc:
+        case ld::RAarch64Ldst64AbsLo12Nc:
+        case ld::RAarch64Ldst128AbsLo12Nc: {
             int sh;
-            if (type == ld::R_AARCH64_LDST16_ABS_LO12_NC) {
+            if (type == ld::RAarch64Ldst16AbsLo12Nc) {
                 sh = 1;
-            } else if (type == ld::R_AARCH64_LDST32_ABS_LO12_NC) {
+            } else if (type == ld::RAarch64Ldst32AbsLo12Nc) {
                 sh = 2;
-            } else if (type == ld::R_AARCH64_LDST64_ABS_LO12_NC) {
+            } else if (type == ld::RAarch64Ldst64AbsLo12Nc) {
                 sh = 3;
             } else {
                 sh = 4;
@@ -383,7 +383,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 static_cast<uint32_t>((t.address & 0xfff) >> sh) << 10);
             break;
         }
-        case ld::R_AARCH64_LD_PREL_LO19:
+        case ld::RAarch64LdPrelLo19:
             v = static_cast<int64_t>(t.address - P);
             if (v & 3)
                 ld::a64_ld_relocation_error_report(ctx, o, is, rl,
@@ -402,7 +402,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
     }
     /* entries are sorted by offset within the section */
     for (uint32_t a = 1; a < nd; a++) {
-        ld::elf_rela x = dyn[a];
+        ld::ElfRela x = dyn[a];
         uint32_t b = a;
         while (b > 0 && dyn[b - 1].r_offset > x.r_offset) {
             dyn[b] = dyn[b - 1];

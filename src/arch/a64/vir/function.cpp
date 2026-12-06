@@ -27,13 +27,13 @@
 #include "common/span.h"
 #include "port/cpu.h"
 
-_Thread_local a64_vir_thread_state a64_vir_thread_state_instance;
+_Thread_local A64VirThreadState a64_vir_thread_state_instance;
 
 /* The callbacks of the shared driver (codegen/vir/lowering-driver.h) */
 
 static void vl_target_block_begin(void *ctx, uint32_t b)
 {
-    auto *L = static_cast<a64_vir_context *>(ctx);
+    auto *L = static_cast<A64VirContext *>(ctx);
     const vir::AllocOut *o = L->allocation;
 
     L->flag_condition = -1, L->zero_test_register = -1, L->test_bit = -1;
@@ -52,10 +52,10 @@ static void vl_target_block_begin(void *ctx, uint32_t b)
 /* the label defined by the layout loop: the prologue's nop, and what the code at it may do */
 static void vl_target_block_enter(void *ctx, uint32_t b)
 {
-    auto *L = static_cast<a64_vir_context *>(ctx);
+    auto *L = static_cast<A64VirContext *>(ctx);
 
     if (b == L->save_point)
-        a64_record_emit(L->context, A64_OP_NOP)->condition = A64_NOP_PROLOGUE;
+        a64_record_emit(L->context, A64OpNop)->condition = A64NopPrologue;
     L->is_before_save_point =
         L->save_point != VIR_BLOCK_NONE &&
         !vir::block_dominates(L->function, L->save_point, b);
@@ -67,8 +67,8 @@ static void vl_target_instruction(void *ctx, uint32_t b, uint32_t i,
                                   const uint8_t *opr, uint32_t nopr,
                                   uint8_t res)
 {
-    auto *L = static_cast<a64_vir_context *>(ctx);
-    codegen_context *e = L->context;
+    auto *L = static_cast<A64VirContext *>(ctx);
+    CodegenContext *e = L->context;
 
     (void)opr; /* (the driver filled L->ov and L->opr) */
     L->operand_count = nopr;
@@ -83,30 +83,29 @@ static void vl_target_instruction(void *ctx, uint32_t b, uint32_t i,
 
 static void vl_target_result_spill(void *ctx, uint8_t res, uint32_t slot)
 {
-    a64_vir_register_spill(static_cast<a64_vir_context *>(ctx), res, slot,
-                           R_X16);
+    a64_vir_register_spill(static_cast<A64VirContext *>(ctx), res, slot, RX16);
 }
 
 static void vl_target_edit(void *ctx, const vir::Edit *x)
 {
-    vl_edit(static_cast<a64_vir_context *>(ctx), x);
+    vl_edit(static_cast<A64VirContext *>(ctx), x);
 }
 
 static void vl_target_edge_moves(void *ctx, uint32_t g)
 {
-    a64_vir_edge_moves_emit(static_cast<a64_vir_context *>(ctx), g);
+    a64_vir_edge_moves_emit(static_cast<A64VirContext *>(ctx), g);
 }
 
 static void vl_target_label(void *ctx, uint32_t label)
 {
-    a64_label_define_forced((static_cast<a64_vir_context *>(ctx))->context,
+    a64_label_define_forced((static_cast<A64VirContext *>(ctx))->context,
                             label);
 }
 
 /* the block's branches' edges with moves: a small block each after it (a label, the moves, a jump) */
 static void vl_target_block_end(void *ctx, uint32_t b)
 {
-    auto *L = static_cast<a64_vir_context *>(ctx);
+    auto *L = static_cast<A64VirContext *>(ctx);
 
     if (L->context->is_reachable)
         a64_vir_fail(L, VIRBUILD_FAILURE(lowering_block_without_terminator));
@@ -132,13 +131,13 @@ static void vl_target_block_end(void *ctx, uint32_t b)
 
 static void vl_target_body_begin(void *ctx)
 {
-    a64_vir_callee_saved_float_save(static_cast<a64_vir_context *>(ctx), false,
-                                    R_X16);
+    a64_vir_callee_saved_float_save(static_cast<A64VirContext *>(ctx), false,
+                                    RX16);
 }
 
 static void vl_target_after_blocks(void *ctx)
 {
-    auto *L = static_cast<a64_vir_context *>(ctx);
+    auto *L = static_cast<A64VirContext *>(ctx);
 
     for (uint32_t b = 0;
          b < L->function->block_count && L->save_point != VIR_BLOCK_NONE; b++)
@@ -153,34 +152,34 @@ static void vl_target_after_blocks(void *ctx)
         }
     /* labels whose address is taken with no goto * in the function: nothing jumps to them,
        so each name is a brk behind the blocks, apart from the others (as distinct addresses) */
-    const virbuild_context *V = L->context->vir_builder;
+    const VirbuildContext *V = L->context->vir_builder;
     if (V->indirect_dispatch == VIRBUILD_BLOCK_NONE)
         for (uint32_t k = 0; k < V->indirect_count; k++) {
-            codegen_context *e = L->context;
+            CodegenContext *e = L->context;
             uint32_t entry = a64_label_new(e);
 
             e->label_reference_counts[entry] |= CODEGEN_LABEL_EXTERNAL;
             a64_label_define_forced(e, entry);
-            a64_record *r = a64_record_emit(e, A64_OP_RAW);
+            A64Record *r = a64_record_emit(e, A64OpRaw);
             r->offset = static_cast<int32_t>(e->raw.n);
             codegen_reference_name_append(e->compile_context, &e->raw,
                                           V->indirect_targets[k].reference);
             common::vtext_char_append(&e->raw, ':');
             r->reference = static_cast<uint32_t>(e->raw.n) -
                            static_cast<uint32_t>(r->offset);
-            a64_record_emit(e, A64_OP_BRK)->immediate = 1;
+            a64_record_emit(e, A64OpBrk)->immediate = 1;
             e->is_reachable = false;
         }
 }
 
 static __attribute__((noreturn)) void vl_target_fail(void *ctx, const char *why)
 {
-    a64_vir_fail(static_cast<a64_vir_context *>(ctx), why);
+    a64_vir_fail(static_cast<A64VirContext *>(ctx), why);
 }
 
 static void vl_target_order_adjust(void *ctx);
 
-static const virbuild_lowering_target vl_lowering_target = {
+static const VirbuildLoweringTarget vl_lowering_target = {
     .block_begin = vl_target_block_begin,
     .block_enter = vl_target_block_enter,
     .instruction = vl_target_instruction,
@@ -211,7 +210,7 @@ static const virbuild_lowering_target vl_lowering_target = {
  */
 static void vl_target_order_adjust(void *ctx)
 {
-    auto *L = static_cast<a64_vir_context *>(ctx);
+    auto *L = static_cast<A64VirContext *>(ctx);
     const vir::Function *f = L->function;
     uint32_t n = f->block_count;
 
@@ -245,7 +244,7 @@ static void vl_target_order_adjust(void *ctx)
 
                 if (!vir::block_dominates(f, L->save_point,
                                           a64_vir_block_chase(L, *x)) &&
-                    ((k->flags & vir::VIR_BLOCK_FLAG_ADDR) ||
+                    ((k->flags & vir::VirBlockFlagAddr) ||
                      k->insn_count - k->parameter_count != 1 ||
                      f->insns[k->first + k->insn_count - 1].op != vir::Op::Ret))
                     L->save_point = VIR_BLOCK_NONE;
@@ -256,7 +255,7 @@ static void vl_target_order_adjust(void *ctx)
         L->order_positions[L->order[p]] = p;
 }
 
-VPRIV void a64_vir_function_body_lower(a64_vir_context *L)
+VPRIV void a64_vir_function_body_lower(A64VirContext *L)
 {
     virbuild_lower_body(&L->drv);
 }
@@ -339,16 +338,16 @@ static bool a64_vir_vectors_cross_call(vir::Function *f)
 }
 
 /* lower V->f (allocated in V->ao) for function s; false: why in *why, nothing emitted */
-VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
+VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
                                   const char **why)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     vir::Function *f = &V->f;
     vir::TargetRegisters regs;
     bool returns_twice = false;
-    a64_vir_context L = {.context = nullptr};
+    A64VirContext L = {.context = nullptr};
     cc::Context *c = e->compile_context;
-    const cc::ctype *ft = T(c, c->syms[s].ty);
+    const cc::Ctype *ft = T(c, c->syms[s].ty);
 
     *why = nullptr;
     /* Keep the allocation policy the same with and without CFI at -O0 and
@@ -404,19 +403,18 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
                 a64_vir_thread_state_instance.needs_fallthrough,
                 &a64_vir_thread_state_instance.fallthrough_capacity,
                 f->insn_count + 1, 1));
-        L.ret32 = KIND(c, ft->base) != cc::AST_TYPE_VOID &&
+        L.ret32 = KIND(c, ft->base) != cc::AstTypeVoid &&
                   codegen_type_is_integer(c, ft->base) &&
                   codegen_type_size(c, ft->base) == 4;
         L.tail =
-            !(ft->flags & cc::AST_TYPE_FLAG_VARIADIC) &&
-            em_tail_caller_ok(e, s) &&
+            !(ft->flags & cc::AstTypeFlagVariadic) && em_tail_caller_ok(e, s) &&
             !virbuild_tail_call_reason(
                 e, f,
                 static_cast<uint8_t *>(memset(
                     a64_vir_thread_state_instance.low32, 0, f->insn_count)));
         /* (a variadic function's save areas are stored at the entry, in the frame) */
         bool variadic_saves =
-            (ft->flags & cc::AST_TYPE_FLAG_VARIADIC) && !CODEGEN_IS_DARWIN(c);
+            (ft->flags & cc::AstTypeFlagVariadic) && !CODEGEN_IS_DARWIN(c);
         if (e->unit->options->optimize.shrink_wrap &&
             !e->unit->cleanups_disabled && !variadic_saves &&
             !(e->unit->options->cfi && !CODEGEN_IS_DARWIN(c))) {
@@ -428,7 +426,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
                     if (f->insns[i].op == vir::Op::Call) {
                         a64_vir_thread_state_instance.needs_fallthrough[i] =
                             (f->insns[i].flags &
-                             vir::VIR_INSN_FLAG_CALL_MUSTTAIL) ||
+                             vir::VirInsnFlagCallMusttail) ||
                             (L.tail &&
                              a64_vir_call_is_sibling_candidate(&L, b, i));
                     }
@@ -525,7 +523,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     L.order_positions = a64_vir_thread_state_instance.order_positions,
     L.loops = &V->loops;
     L.drv = VCC_LITERAL(
-        virbuild_lowering, .target = &vl_lowering_target, .ctx = &L, .f = f,
+        VirbuildLowering, .target = &vl_lowering_target, .ctx = &L, .f = f,
         .o = L.allocation, .lp = L.loops, .order = L.order,
         .position = L.order_positions,
         .rotation = a64_vir_thread_state_instance.head_labels,
@@ -536,10 +534,10 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         .max_operands = A64_VIR_OPERAND_MAX, .skip_at = &L.skip,
         .row = e->unit->options->debug ? codegen_debug_row_add : NULL,
         .row_e = e, );
-    L.ret32 = KIND(c, ft->base) != cc::AST_TYPE_VOID &&
+    L.ret32 = KIND(c, ft->base) != cc::AstTypeVoid &&
               codegen_type_is_integer(c, ft->base) &&
               codegen_type_size(c, ft->base) == 4;
-    L.tail = !(ft->flags & cc::AST_TYPE_FLAG_VARIADIC) &&
+    L.tail = !(ft->flags & cc::AstTypeFlagVariadic) &&
              em_tail_caller_ok(e, s) &&
              !virbuild_tail_call_reason(
                  e, f,
@@ -571,9 +569,9 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     memset(&e->eh_lsda, 0, sizeof e->eh_lsda);
     e->eh_in_pads = false;
     e->eh_cleanup_limit = INT32_MAX;
-    e->eh_function = (f->flags & vir::VIR_FUNCTION_FLAG_EH) &&
+    e->eh_function = (f->flags & vir::VirFunctionFlagEh) &&
                      e->unit->options->cfi && !CODEGEN_IS_DARWIN(c);
-    if ((f->flags & vir::VIR_FUNCTION_FLAG_EH) && !e->eh_function)
+    if ((f->flags & vir::VirFunctionFlagEh) && !e->eh_function)
         a64_vir_fail(&L, VIRBUILD_FAILURE(exceptions_lowering));
     e->case_count = 0;
     e->jump_table_count = e->jump_table_label_count = 0;
@@ -581,7 +579,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     e->top_symbol = s;
     e->asm_statement_count = 0;
     e->inline_depth = 0;
-    e->is_variadic = (ft->flags & cc::AST_TYPE_FLAG_VARIADIC) != 0;
+    e->is_variadic = (ft->flags & cc::AstTypeFlagVariadic) != 0;
     e->local_register_candidate_count = 0;
     e->function_instance = nullptr;
     e->vir_failure_reason = nullptr;
@@ -662,7 +660,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     for (uint32_t b = 0; b < f->block_count; b++) {
         L.labels[b] = a64_label_new(e);
         /* a landing pad: entered by the unwinder, kept by the record passes */
-        if (f->blocks[b].flags & vir::VIR_BLOCK_FLAG_LPAD)
+        if (f->blocks[b].flags & vir::VirBlockFlagLpad)
             e->label_reference_counts[L.labels[b]] |= CODEGEN_LABEL_EXTERNAL;
     }
     L.return_label = a64_label_new(e);

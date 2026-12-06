@@ -17,7 +17,7 @@
 
 /* the register name's letter of a vector operand's load and store */
 static int a64_asm_vector_register_letter(cc::Context *c,
-                                          cc::ast_qualified_type t)
+                                          cc::AstQualifiedType t)
 {
     if (codegen_type_is_sve_predicate(c, t)) {
         return 'p';
@@ -37,9 +37,9 @@ namespace codegen
    operand i; vector registers, registers, zero, memory as [xN], immediates)
    and its labels (labels[k] for operand nops + k) substituted, appended to
    rb: the direct emitter's (a64_asm_emit) and VIR's (arch/a64/vir) */
-VPRIV void a64_asm_template_append(codegen_context *e, common::tbuf *rb,
-                                   const ast_asm_statement *a, uint32_t loc,
-                                   const a64_asm_operand *op,
+VPRIV void a64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
+                                   const AstAsmStatement *a, uint32_t loc,
+                                   const A64AsmOperand *op,
                                    const uint32_t *labels)
 {
     cc::Context *c = e->compile_context;
@@ -104,7 +104,7 @@ VPRIV void a64_asm_template_append(codegen_context *e, common::tbuf *rb,
                         idx = static_cast<int>(i);
                 if (idx < 0)
                     for (uint32_t k = 0; k < a->nlabel; k++) {
-                        const label *lb = &c->labels[a->labels[k]];
+                        const Label *lb = &c->labels[a->labels[k]];
 
                         if (common::intern_ents[lb->name].len == len &&
                             !memcmp(common::intern_ents[lb->name].s, p + 1,
@@ -137,12 +137,12 @@ VPRIV void a64_asm_template_append(codegen_context *e, common::tbuf *rb,
                 continue;
             }
             {
-                const a64_asm_operand *o = &op[idx];
+                const A64AsmOperand *o = &op[idx];
 
                 if (o->fixed == 2)
                     o = &op[o->is_input_output];
                 switch (o->kind) {
-                case A64_ASM_OPERAND_VECTOR_REGISTER:
+                case A64AsmOperandVectorRegister:
                     if (codegen_type_is_sve(c, o->type)) {
                         common::vtext_char_append(
                             rb,
@@ -161,7 +161,7 @@ VPRIV void a64_asm_template_append(codegen_context *e, common::tbuf *rb,
                     common::vtext_char_append(rb, selected);
                     common::vtext_unsigned_append(rb, o->register_number);
                     break;
-                case A64_ASM_OPERAND_REGISTER:
+                case A64AsmOperandRegister:
                     if (mod == 'H' && o->is_wide) {
                         a64_register_name_append(rb, o->value.register_high, 1);
                     } else if (mod == 'a') { /* address operand: [xN] */
@@ -173,16 +173,16 @@ VPRIV void a64_asm_template_append(codegen_context *e, common::tbuf *rb,
                                                  mod != 'w');
                     }
                     break;
-                case A64_ASM_OPERAND_ZERO:
-                    a64_register_name_append(rb, ZR, mod != 'w');
+                case A64AsmOperandZero:
+                    a64_register_name_append(rb, Zr, mod != 'w');
                     break;
-                case A64_ASM_OPERAND_MEMORY:
+                case A64AsmOperandMemory:
                     common::vtext_char_append(rb, '[');
                     a64_register_name_append(rb, o->register_number, 1);
                     common::vtext_char_append(rb, ']');
                     break;
-                case A64_ASM_OPERAND_IMMEDIATE:
-                    if (o->value.kind == CODEGEN_VALUE_ADDRESS) {
+                case A64AsmOperandImmediate:
+                    if (o->value.kind == CodegenValueAddress) {
                         codegen_reference_offset_append(
                             c, rb, o->value.reference,
                             static_cast<int64_t>(o->value.integer));

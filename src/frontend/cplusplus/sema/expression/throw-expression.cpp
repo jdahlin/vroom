@@ -27,28 +27,27 @@ namespace cplusplus
  * analysed: [except.throw]/5's check of the destructor.
  */
 analysis_result semantic_analysis::throw_expression(ThrowExpression n,
-                                                    expression_meaning &m)
+                                                    ExpressionMeaning &m)
 {
     uint32_t initialization = 0;
     qualified_type object;
     if (n.size() > 1) {
-        expression_meaning operand;
+        ExpressionMeaning operand;
         VTRY(r, expression(n[1], operand));
         object = decayed(operand.type);
         const struct type &k = type_table[object.unqualified()];
-        if (k.kind == type::Kind::fundamental &&
-            k.fundamental == fundamental_type::void_)
+        if (k.kind == type::Kind::Fundamental &&
+            k.fundamental == FundamentalType::void_)
             return ill_formed(n, "cannot throw an object of type void",
                               "expr.throw");
-        if (k.kind == type::Kind::pointer &&
-            type_table[k.operand.unqualified()].kind ==
-                type::Kind::class_type &&
+        if (k.kind == type::Kind::Pointer &&
+            type_table[k.operand.unqualified()].kind == type::Kind::ClassType &&
             !require_complete(k.operand))
             return ill_formed(n,
                               "cannot throw a pointer to an object of "
                               "incomplete type",
                               "except.throw");
-        if (k.kind == type::Kind::class_type) {
+        if (k.kind == type::Kind::ClassType) {
             if (!require_complete(object))
                 return ill_formed(n,
                                   "cannot throw an object of incomplete type",
@@ -58,38 +57,38 @@ analysis_result semantic_analysis::throw_expression(ThrowExpression n,
                constructor for the copy is first performed as if the expression were an rvalue" */
             entity_index movable = implicitly_movable(n[1]);
             if (movable && movable.index() >= try_entities &&
-                operand.category == value_category::lvalue &&
+                operand.category == ValueCategory::Lvalue &&
                 operand.type.unqualified() == object.unqualified() &&
                 declares_move_constructor(k.entity))
-                operand.category = value_category::xvalue;
+                operand.category = ValueCategory::Xvalue;
         } else {
             VTRY_SET(r, operand_value(n, operand));
         }
         /* the object's memory, which the initialization is of */
-        expression_meaning pointer;
+        ExpressionMeaning pointer;
         pointer.type =
             qualified_type::make(type_table.pointer_to(object), cv_none);
-        pointer.category = value_category::prvalue;
-        pointer.evaluation = constness::not_constant;
-        pointer.node = expression_node(semantic_node::Kind::allocated, pointer,
+        pointer.category = ValueCategory::Prvalue;
+        pointer.evaluation = constness::NotConstant;
+        pointer.node = expression_node(SemanticNode::Kind::allocated, pointer,
                                        n.first_token());
-        expression_meaning place;
+        ExpressionMeaning place;
         place.type = object;
-        place.category = value_category::lvalue;
-        place.evaluation = constness::not_constant;
-        place.node = expression_node(semantic_node::Kind::indirection, place,
+        place.category = ValueCategory::Lvalue;
+        place.evaluation = constness::NotConstant;
+        place.node = expression_node(SemanticNode::Kind::indirection, place,
                                      n.first_token(), pointer.node);
-        VTRY_VALUE(value, initialize_with(n, operand, object, InitForm::copy));
+        VTRY_VALUE(value, initialize_with(n, operand, object, InitForm::Copy));
         if (value.node) {
-            semantic_node &v = semantics[value.node];
-            if (v.kind == semantic_node::Kind::construct)
+            SemanticNode &v = semantics[value.node];
+            if (v.kind == SemanticNode::Kind::construct)
                 v.a = place.node;
-            else if (k.kind == type::Kind::class_type &&
-                     v.kind != semantic_node::Kind::initializer_list &&
-                     v.kind != semantic_node::Kind::call &&
-                     !(v.kind == semantic_node::Kind::conversion &&
+            else if (k.kind == type::Kind::ClassType &&
+                     v.kind != SemanticNode::Kind::initializer_list &&
+                     v.kind != SemanticNode::Kind::call &&
+                     !(v.kind == SemanticNode::Kind::conversion &&
                        v.op == static_cast<uint8_t>(
-                                   conversion_kind::lvalue_to_rvalue)))
+                                   ConversionKind::LvalueToRvalue)))
                 /* a prvalue of the class, stored in the object it
                    initializes: not lowered */
                 return not_supported_because(
@@ -99,17 +98,17 @@ analysis_result semantic_analysis::throw_expression(ThrowExpression n,
         }
         initialization = value.node;
     }
-    m = expression_meaning();
+    m = ExpressionMeaning();
     m.type = qualified_type::make(
-        type_table.fundamental(fundamental_type::void_), cv_none);
-    m.category = value_category::prvalue;
-    m.evaluation = constness::not_constant;
-    m.node = expression_node(semantic_node::Kind::throw_exception, m,
+        type_table.fundamental(FundamentalType::void_), cv_none);
+    m.category = ValueCategory::Prvalue;
+    m.evaluation = constness::NotConstant;
+    m.node = expression_node(SemanticNode::Kind::throw_exception, m,
                              n.first_token(), initialization);
     semantics[m.node].computation = object;
     if (n.size() > 1)
         semantics[m.node].value = 1;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

@@ -188,7 +188,7 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
                     continue;
                 if (vir::verify_exposure_use(
                         f, &in, i, slot_colour_position(f, &in, &it, p),
-                        &out) == vir::VIR_VERIFY_EXPOSURE_FLOW &&
+                        &out) == vir::VirVerifyExposureFlow &&
                     out < ni &&
                     slot_colour_or(&x.base[static_cast<size_t>(out) * w],
                                    &x.base[static_cast<size_t>(*p) * w], w))
@@ -200,7 +200,7 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
     /* exposure and accesses: every non-derivation use is an access */
     for (uint32_t s = 0; s < n; s++)
         if ((f->slot[s].flags &
-             (vir::VIR_SLOT_FLAG_PARAM | vir::VIR_SLOT_FLAG_EXPOSED)) ||
+             (vir::VirSlotFlagParam | vir::VirSlotFlagExposed)) ||
             (apart && apart[s]))
             x.excluded[s / 64] |= 1ull << (s % 64);
     for (uint32_t i = f->constant_count; i < ni; i++) {
@@ -222,9 +222,9 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
                 continue;
             kind = vir::verify_exposure_use(
                 f, &in, i, slot_colour_position(f, &in, &it, p), &out);
-            if (kind == vir::VIR_VERIFY_EXPOSURE_SINK)
+            if (kind == vir::VirVerifyExposureSink)
                 slot_colour_or(x.excluded, m, w);
-            if (kind != vir::VIR_VERIFY_EXPOSURE_FLOW)
+            if (kind != vir::VirVerifyExposureFlow)
                 slot_colour_or(&x.access[static_cast<size_t>(i) * w], m, w);
         }
     }

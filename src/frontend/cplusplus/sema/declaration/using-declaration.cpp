@@ -39,7 +39,7 @@ analysis_result semantic_analysis::using_declaration(UsingDeclaration n)
        using-declarator-list.  Of the attributes only GNU's are kept: the
        standard's and a vendor's [[ ]] ones change nothing here
        ([dcl.attr.grammar]/6: an unrecognized attribute is ignored) */
-    owned_array<SyntaxElement> items;
+    OwnedArray<SyntaxElement> items;
     auto append = [&items](SyntaxElement c) {
         if (c.is(syntax_kind::attribute_specifier_seq)) {
             for (auto each : c.elements())
@@ -57,7 +57,7 @@ analysis_result semantic_analysis::using_declaration(UsingDeclaration n)
             append(c);
         }
     }
-    analysis_result result = analysis_result::well_formed;
+    analysis_result result = analysis_result::WellFormed;
     bool any = false;
     for (size_t i = 0; i < items.size(); i++) {
         SyntaxElement d = items[i];
@@ -68,11 +68,11 @@ analysis_result semantic_analysis::using_declaration(UsingDeclaration n)
                  items[k].is(syntax_kind::gnu_attribute_specifier);
                  k++) {
                 analysis_result r = gnu_attribute_specifier(items[k], g);
-                if (r != analysis_result::well_formed)
+                if (r != analysis_result::WellFormed)
                     return worse(result, r);
             }
-            if ((g.flags.without(GnuFlag::using_if_exists |
-                                 GnuFlag::default_visibility)) ||
+            if ((g.flags.without(GnuFlag::UsingIfExists |
+                                 GnuFlag::DefaultVisibility)) ||
                 g.aligned || g.section)
                 return worse(result, not_supported_because(
                                          n, "namespace.udecl",
@@ -84,13 +84,13 @@ analysis_result semantic_analysis::using_declaration(UsingDeclaration n)
                 after++;
             if (after < items.size() &&
                 items[after].is(preprocessing_op_or_punc::ELLIPSIS))
-                result = worse(result,
-                               using_declarator_pack(
-                                   d, g.flags.has(GnuFlag::using_if_exists)));
+                result =
+                    worse(result, using_declarator_pack(
+                                      d, g.flags.has(GnuFlag::UsingIfExists)));
             else
                 result = worse(
                     result,
-                    using_declarator(d, g.flags.has(GnuFlag::using_if_exists)));
+                    using_declarator(d, g.flags.has(GnuFlag::UsingIfExists)));
             any = true;
         } else if (d.is(syntax_kind::gnu_attribute_specifier) ||
                    d.is(preprocessing_op_or_punc::ELLIPSIS)) {
@@ -125,11 +125,11 @@ analysis_result semantic_analysis::using_declarator_pack(UsingDeclarator n,
         return not_supported_because(
             n, "temp.variadic",
             "a using pack whose expansion count is unknown");
-    analysis_result result = analysis_result::well_formed;
+    analysis_result result = analysis_result::WellFormed;
     for (uint32_t e = 0; e < count; e++) {
-        expansion_scope scope(*this, true, e);
+        ExpansionScope scope(*this, true, e);
         result = worse(result, using_declarator(n, if_exists));
-        if (result != analysis_result::well_formed)
+        if (result != analysis_result::WellFormed)
             break;
     }
     return result;
@@ -155,7 +155,7 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
 {
     auto plain = [&](entity_index f) {
         const entity &x = entity_table[f];
-        return x.kind == entity::Kind::function &&
+        return x.kind == entity::Kind::Function &&
                !x.details().member_templates && !x.conversion_function &&
                x.special == entity::SpecialMember::none;
     };
@@ -166,7 +166,7 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
     };
     /* the class's own functions, which come first in the chain, and the
        copies at its end if it has any */
-    owned_array<entity_index> chain;
+    OwnedArray<entity_index> chain;
     for (entity_index overload : overloads_of(head))
         chain.append(overload);
     size_t own_count = 0;
@@ -176,9 +176,9 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
         own_count++;
     bool copies = own_count < chain.size() &&
                   entity_table[chain[own_count]].details().using_shadow_of;
-    owned_array<entity_index> visible;
+    OwnedArray<entity_index> visible;
     overload_set(head, visible);
-    owned_array<entity_index> present; /* what the base's functions are */
+    OwnedArray<entity_index> present; /* what the base's functions are */
     for (entity_index f : visible) {
         if (entity_table[f].enclosing == c)
             continue;
@@ -194,9 +194,9 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
             "a named function the using-declaration cannot merge");
     /* (in a block the same signature from two namespaces is no conflict
        until a call: ambiguous, [namespace.udecl]/12 example) */
-    bool is_class = entity_table[c].kind == entity::Kind::class_type;
-    owned_array<entity_index> introduced;
-    owned_array<entity_index> found;
+    bool is_class = entity_table[c].kind == entity::Kind::ClassType;
+    OwnedArray<entity_index> introduced;
+    OwnedArray<entity_index> found;
     overload_set(e, found);
     for (entity_index f : found) {
         if (!plain(f))
@@ -242,10 +242,10 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
     }
     auto shadow = [&](entity_index f) {
         entity copy = entity_table[f];
-        entity_table.set(copy, &entity_details::next_overload, 0);
-        entity_table.set(copy, &entity_details::using_shadow_of, f);
+        entity_table.set(copy, &EntityDetails::next_overload, 0);
+        entity_table.set(copy, &EntityDetails::using_shadow_of, f);
         entity_index s =
-            entity_table.make(entity::Kind::function, name, copy.enclosing);
+            entity_table.make(entity::Kind::Function, name, copy.enclosing);
         entity_table[s] = copy;
         return s;
     };
@@ -260,7 +260,7 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
             entity_index s = shadow(f);
             if (last)
                 entity_table.set(entity_table[last],
-                                 &entity_details::next_overload, s);
+                                 &EntityDetails::next_overload, s);
             else
                 entity_table.bind(c, name, s, true);
             last = s;
@@ -268,11 +268,11 @@ semantic_analysis::using_join_chains(UsingDeclarator n, token_index t,
     }
     for (entity_index f : introduced) {
         entity_index s = shadow(f);
-        entity_table.set(entity_table[last], &entity_details::next_overload, s);
+        entity_table.set(entity_table[last], &EntityDetails::next_overload, s);
         last = s;
     }
     used(t, e);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -301,12 +301,12 @@ analysis_result semantic_analysis::using_conversion(UsingDeclarator n,
     entity_index c = defining_class;
     bool ambiguous = false;
     if (!c || is_namespace(q.entity) ||
-        entity_table[q.entity].kind != entity::Kind::class_type ||
+        entity_table[q.entity].kind != entity::Kind::ClassType ||
         !base_step(c, q.entity, ambiguous))
         return not_supported_because(
             n, "namespace.udecl",
             "a using of a conversion function of a class not found as a base");
-    owned_array<entity_index> functions, templates;
+    OwnedArray<entity_index> functions, templates;
     if (!visible_conversion_functions(q.entity, functions, templates))
         return not_supported_because(
             n, "namespace.udecl",
@@ -329,7 +329,7 @@ analysis_result semantic_analysis::using_conversion(UsingDeclarator n,
         return not_supported_because(
             n, "namespace.udecl",
             "a using of a conversion function no base declares as such");
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* whether none of the member function templates of the name of head are
@@ -341,9 +341,9 @@ bool semantic_analysis::no_own_member_templates(entity_index c,
     entity_index held = entity_table[head].details().member_templates;
     if (!held)
         return true;
-    const record_chains &chains = held_templates();
+    const RecordChains &chains = held_templates();
     for (uint32_t i = chains.first(held); i; i = chains.after(i)) {
-        const function_template &t =
+        const FunctionTemplate &t =
             function_templates[template_ref::from_number(i)];
         if (t.name == held && entity_table[t.entity].enclosing == c)
             return false;
@@ -369,9 +369,9 @@ analysis_result semantic_analysis::using_enumerator(UsingDeclarator n,
     entity_index prior = entity_table.find(scope, name);
     if (prior && prior != e && entity_table[prior].enclosing == scope) {
         entity::Kind kind = entity_table[prior].kind;
-        if (kind == entity::Kind::variable || kind == entity::Kind::function ||
+        if (kind == entity::Kind::variable || kind == entity::Kind::Function ||
             kind == entity::Kind::enumerator ||
-            kind == entity::Kind::structured_binding)
+            kind == entity::Kind::StructuredBinding)
             return ill_formed_at_token(t,
                                        "the target of a using-declaration "
                                        "conflicts with a declaration of the "
@@ -389,7 +389,7 @@ analysis_result semantic_analysis::using_enumerator(UsingDeclarator n,
             entity_table.bind(scope, name, e, true);
     }
     used(t, e);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -432,11 +432,11 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
     } else if (auto function = n[1].operator_function_id()) {
         /* [over.oper]/1: operator() names the operator function: the
            keyword's token takes the operator's name */
-        declarator_meaning function_name;
+        DeclaratorMeaning function_name;
         VTRY(r, operator_function_id(function, function_name));
         t = function_name.id;
     } else if (auto literal = n[1].literal_operator_id()) {
-        declarator_meaning function_name;
+        DeclaratorMeaning function_name;
         VTRY(r, literal_operator_id(literal, function_name));
         t = function_name.id;
     } else if (auto conversion = n[1].conversion_function_id()) {
@@ -450,7 +450,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
     /* [class.qual]/2: the name of the class in its own scope names its
        constructors: [namespace.udecl]/3 inheriting constructors */
     if (defining_class && !is_namespace(q.entity) &&
-        entity_table[q.entity].kind == entity::Kind::class_type) {
+        entity_table[q.entity].kind == entity::Kind::ClassType) {
         if (name == entity_table[q.entity].name)
             return inheriting_using(n, t, q.entity);
         /* [class.qual]/2.2: "in a using-declarator of a using-declaration
@@ -476,12 +476,12 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
         if (last_name == name)
             return inheriting_using(n, t, q.entity);
         entity_index alias = entity_table.find(defining_class, name);
-        if (alias && entity_table[alias].kind == entity::Kind::typedef_name &&
+        if (alias && entity_table[alias].kind == entity::Kind::TypedefName &&
             entity_table[alias].type.unqualified() ==
                 entity_table[q.entity].type.unqualified())
             return inheriting_using(n, t, q.entity);
     }
-    lookup_result found = lookup_qualified(q.entity, name, lookup_filter::any);
+    LookupResult found = lookup_qualified(q.entity, name, LookupFilter::Any);
     /* [namespace.udecl]/4: "If a constructor or assignment operator brought
        from a base class into a derived class has the signature of a
        copy/move constructor or assignment operator for the derived class
@@ -496,7 +496,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
     if (defining_class && !found.entity && !found.unknown && !found.ambiguous &&
         name == operator_name(preprocessing_op_or_punc::EQUAL) &&
         !is_namespace(q.entity) &&
-        entity_table[q.entity].kind == entity::Kind::class_type &&
+        entity_table[q.entity].kind == entity::Kind::ClassType &&
         entity_table[q.entity].defined &&
         entity_table[q.entity].details().size) {
         /* (the base's implicit copy and move assignment operators remain
@@ -506,7 +506,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
         brought.Derived = defining_class;
         brought.Base = q.entity;
         using_assignments.append(brought);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     /* [namespace.udecl]/1: "If the using-declarator names ... a set of
        declarations, the using-declarator introduces the declarator's name
@@ -532,14 +532,14 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
         if (!prior)
             entity_table.bind(current_scope, name, held, true);
         used(t, held);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     /* [namespace.udecl]/1, /3: a base's member class or alias template
        named in a class is a synonym for it in the class (LLVM's
        TrailingObjects: using ParentType::OverloadToken) */
     if (found.unknown && !found.ambiguous && held && defining_class &&
         !is_namespace(q.entity) &&
-        entity_table[q.entity].kind == entity::Kind::class_type &&
+        entity_table[q.entity].kind == entity::Kind::ClassType &&
         !function_template_of(held) &&
         (class_template_of(held) || alias_template_of(held))) {
         bool amb = false;
@@ -567,13 +567,13 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                                        .c = defining_class,
                                        .access = declaration_access});
             used(t, held);
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
     }
     bool class_base_template_using = false;
     if (found.unknown && !found.ambiguous && held && defining_class &&
         !is_namespace(q.entity) &&
-        entity_table[q.entity].kind == entity::Kind::class_type &&
+        entity_table[q.entity].kind == entity::Kind::ClassType &&
         member_function_template_of(held)) {
         bool amb = false;
         if (base_step(defining_class, q.entity, amb))
@@ -597,7 +597,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
             else
                 entity_table.bind(scope, name, held, true);
         } else if (prior != held && class_base_template_using &&
-                   entity_table[prior].kind == entity::Kind::function &&
+                   entity_table[prior].kind == entity::Kind::Function &&
                    entity_table[prior].enclosing == scope &&
                    no_own_member_templates(scope, prior)) {
             /* [namespace.udecl]/14: the base's member function templates
@@ -607,10 +607,10 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
             introduce_member_templates(scope, prior, held);
         } else if (prior != held) {
             bool poisoned = false;
-            if (entity_table[prior].kind == entity::Kind::function) {
+            if (entity_table[prior].kind == entity::Kind::Function) {
                 /* (as function_template_definition holds the name of
                    functions declared before a template) */
-                owned_array<entity_index> functions;
+                OwnedArray<entity_index> functions;
                 overload_set(prior, functions);
                 prior = entity_table.make(entity::Kind::none, name, scope);
                 entity_table[prior].held_by_template = true;
@@ -628,7 +628,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                    also names something calls of them cannot resolve)
                    stays so: what joins it is unusable too, and a call of
                    it is refused */
-                for (const function_template &t3 : function_templates)
+                for (const FunctionTemplate &t3 : function_templates)
                     if (t3.name == prior && !t3.is_class && !t3.is_alias &&
                         !t3.is_variable)
                         poisoned = true;
@@ -641,30 +641,30 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                declaration. Merge by entity identity, keeping distinct
                functions even when their parameter types match. */
             for (size_t i = 0, k = function_templates.size(); i < k; i++) {
-                const function_template &imported =
+                const FunctionTemplate &imported =
                     function_templates.at_index(i);
                 if (imported.name != held || imported.unusable)
                     continue;
                 bool present = false;
-                for (const function_template &t2 : function_templates)
+                for (const FunctionTemplate &t2 : function_templates)
                     if (t2.name == prior && t2.entity == imported.entity) {
                         present = true;
                         break;
                     }
                 if (present)
                     continue;
-                function_template copy = imported;
+                FunctionTemplate copy = imported;
                 copy.name = prior;
                 copy.unusable = poisoned;
                 function_templates.append(copy);
             }
             for (size_t i = 0, k = template_name_functions.size(); i < k; i++) {
-                const template_name_function imported =
+                const TemplateNameFunction imported =
                     template_name_functions[i];
                 if (imported.name != held)
                     continue;
                 bool present = false;
-                for (const template_name_function &f : template_name_functions)
+                for (const TemplateNameFunction &f : template_name_functions)
                     if (f.name == prior && f.function == imported.function) {
                         present = true;
                         break;
@@ -675,7 +675,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
             }
         }
         used(t, held);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (found.unknown)
         return not_supported_because(
@@ -684,11 +684,11 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
        name is not found" (a name an unsupported declaration declares
        is not found either, so this trusts the library's headers) */
     if (if_exists && !found.ambiguous && !found.entity)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     /* [namespace.udecl], [class.member.lookup]: a class's members are all
        declared, so a name it does not have is none */
     if (!found.ambiguous && !found.entity && !is_namespace(q.entity) &&
-        entity_table[q.entity].kind == entity::Kind::class_type)
+        entity_table[q.entity].kind == entity::Kind::ClassType)
         return ill_formed(n, "a using-declarator names no member of the class",
                           "namespace.udecl");
     /* the declarations found in more than one namespace, or none (which
@@ -701,11 +701,11 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
     entity::Kind kind = entity_table[e].kind;
     bool names_class_member =
         !is_namespace(q.entity) &&
-        entity_table[q.entity].kind == entity::Kind::class_type;
+        entity_table[q.entity].kind == entity::Kind::ClassType;
     if (!is_namespace(q.entity) &&
-        entity_table[q.entity].kind == entity::Kind::enumeration &&
+        entity_table[q.entity].kind == entity::Kind::Enumeration &&
         kind == entity::Kind::enumerator && !found.ambiguous &&
-        tokens.files.behavior.edition >= standard_edition::cplusplus_20) {
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus20) {
         /* [namespace.udecl]/3, [enum.udecl]: "each using-declarator shall
            either name an enumerator" (C++20: through its enumeration), the
            name introduced in the scope the declaration is in */
@@ -725,7 +725,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
         /* (an enumerator of a namespace's enumeration: C++20) */
         /* (C++20: an enumerator, P1099R5's [namespace.udecl]/3) */
         if (is_namespace(q.entity) && kind == entity::Kind::enumerator &&
-            tokens.files.behavior.edition >= standard_edition::cplusplus_20)
+            tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
             return using_enumerator(n, t, e, name);
         if (is_namespace(q.entity) && kind == entity::Kind::none)
             return not_supported_because(n, "namespace.udecl",
@@ -744,7 +744,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
             if (entity_table[base_index].dependent_base)
                 dependent_bases = true;
         if (!base_step(c, q.entity, ambiguous) && !dependent_bases &&
-            entity_table[q.entity].kind == entity::Kind::class_type &&
+            entity_table[q.entity].kind == entity::Kind::ClassType &&
             entity_table[q.entity].defined)
             return ill_formed_at_token(
                 t,
@@ -784,7 +784,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                allowed", which a member-declaration is not: the same
                member of a base, already introduced by a using-declaration
                of this class, is a double member declaration */
-            if (kind != entity::Kind::function && own == e &&
+            if (kind != entity::Kind::Function && own == e &&
                 entity_table[own].enclosing != c)
                 return ill_formed_at_token(
                     t,
@@ -792,7 +792,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                     "not be repeated in the class: a double member "
                     "declaration",
                     "namespace.udecl");
-            if (kind == entity::Kind::function &&
+            if (kind == entity::Kind::Function &&
                 entity_table[e].special == entity::SpecialMember::none &&
                 entity_table[own].kind == entity::Kind::none &&
                 member_function_template_of(own)) {
@@ -800,30 +800,30 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                    member function templates of this name; shadow the base's
                    functions so the templates join the overload set without
                    mutating the base's bindings */
-                owned_array<entity_index> introduced;
+                OwnedArray<entity_index> introduced;
                 overload_set(e, introduced);
                 entity_index head{};
                 entity_index last{};
                 for (entity_index f : introduced) {
                     entity copy = entity_table[f];
-                    entity_table.set(copy, &entity_details::next_overload,
+                    entity_table.set(copy, &EntityDetails::next_overload,
                                      entity_index{});
-                    entity_table.set(copy, &entity_details::member_templates,
+                    entity_table.set(copy, &EntityDetails::member_templates,
                                      entity_index{});
-                    entity_table.set(copy, &entity_details::using_shadow_of, f);
+                    entity_table.set(copy, &EntityDetails::using_shadow_of, f);
                     /* [over.match.funcs]/4: "considered to be a member of
                        the derived class for the purpose of defining the type
                        of the implicit object parameter": the shadow is the
                        derived class's */
                     copy.enclosing = c;
                     entity_index s =
-                        entity_table.make(entity::Kind::function, name, c);
+                        entity_table.make(entity::Kind::Function, name, c);
                     entity_table[s] = copy;
                     if (!head)
                         head = s;
                     else
                         entity_table.set(entity_table[last],
-                                         &entity_details::next_overload, s);
+                                         &EntityDetails::next_overload, s);
                     last = s;
                 }
                 if (head) {
@@ -831,10 +831,10 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                     if (entity_table[own].enclosing != c) {
                         templates = make_held_name(name, c);
                         entity_table.set(entity_table[templates],
-                                         &entity_details::using_shadow_of, own);
+                                         &EntityDetails::using_shadow_of, own);
                     }
                     entity_table.set(entity_table[head],
-                                     &entity_details::member_templates,
+                                     &EntityDetails::member_templates,
                                      templates);
                     if (entity_table[e].details().member_templates)
                         introduce_member_templates(
@@ -843,11 +843,11 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                     entity_table.bind(c, name, head, true, declaration_access);
                 }
                 used(t, e);
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             }
-            if (kind != entity::Kind::function ||
+            if (kind != entity::Kind::Function ||
                 entity_table[e].special != entity::SpecialMember::none ||
-                entity_table[own].kind != entity::Kind::function ||
+                entity_table[own].kind != entity::Kind::Function ||
                 entity_table[own].special != entity::SpecialMember::none)
                 return not_supported_because(
                     n, "namespace.udecl",
@@ -864,21 +864,21 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
             if (entity_table[last].details().next_overload == e) {
                 /* [namespace.udecl]/9: again */
                 used(t, e);
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             }
             if (entity_table[last].details().next_overload)
                 return using_join_chains(n, t, c, name, own, e);
-            entity_table.set(entity_table[last], &entity_details::next_overload,
+            entity_table.set(entity_table[last], &EntityDetails::next_overload,
                              e);
             if (entity_table[e].details().member_templates)
                 introduce_member_templates(
                     c, own, entity_table[e].details().member_templates);
             used(t, e);
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         entity_table.bind(c, name, e, true, declaration_access);
         used(t, e);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (names_class_member) {
         /* [namespace.udecl]/7: "A using-declaration that names a class
@@ -886,7 +886,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
         /* (before C++20 [namespace.udecl]/8 had no exception for an
            enumerator) */
         if (kind == entity::Kind::enumerator &&
-            tokens.files.behavior.edition >= standard_edition::cplusplus_20)
+            tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
             return using_enumerator(n, t, e, name);
         if (kind == entity::Kind::none)
             return not_supported_because(
@@ -900,30 +900,30 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
     }
     /* [namespace.udecl]/6: "A using-declaration shall not name a
        namespace." */
-    if (kind == entity::Kind::namespace_entity)
+    if (kind == entity::Kind::NamespaceEntity)
         return ill_formed_at_token(t,
                                    "a using-declaration shall not name a "
                                    "namespace",
                                    "namespace.udecl");
     entity_index scope = current_scope;
     entity_index prior = entity_table.find(scope, name);
-    if (kind == entity::Kind::function)
+    if (kind == entity::Kind::Function)
         entity_table[e].named_by_using = true;
     if (!prior) {
         entity_table.bind(scope, name, e, true);
         used(t, e);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     entity::Kind prior_kind = entity_table[prior].kind;
     if (prior_kind == entity::Kind::none) {
-        if (kind == entity::Kind::function &&
+        if (kind == entity::Kind::Function &&
             entity_table[prior].held_by_template && is_namespace(scope) &&
             function_template_of(prior)) {
-            owned_array<entity_index> functions;
+            OwnedArray<entity_index> functions;
             overload_set(e, functions);
             for (entity_index f : functions) {
                 bool present = false;
-                for (const template_name_function &x : template_name_functions)
+                for (const TemplateNameFunction &x : template_name_functions)
                     if (x.name == prior && x.function == f) {
                         present = true;
                         break;
@@ -933,7 +933,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                         {.name = prior, .function = f});
             }
             used(t, e);
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         return not_supported_because(
             n, "basic.scope.declarative",
@@ -946,7 +946,7 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
         /* (in a block too: clang, as CWG issue 36 was resolved) */
         if (is_namespace(scope) || entity_table.bound_by_using(scope, name)) {
             used(t, e);
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         return not_supported_because(n, "namespace.udecl",
                                      "a repeated using-declaration in a class");
@@ -956,8 +956,8 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
        region also apply to using-declarations." Two functions are overloads; a
        class or enumeration and a variable or function hide one another; a
        typedef-name may name the same type */
-    if (kind == entity::Kind::function &&
-        prior_kind == entity::Kind::function) {
+    if (kind == entity::Kind::Function &&
+        prior_kind == entity::Kind::Function) {
         if (is_namespace(scope)) {
             if (entity_table[prior].enclosing != scope)
                 return using_join_chains(n, t, scope, name, prior, e);
@@ -968,14 +968,14 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
                 last = entity_table[last].details().next_overload;
             if (entity_table[last].details().next_overload == e) {
                 used(t, e);
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             }
             if (entity_table[last].details().next_overload)
                 return using_join_chains(n, t, scope, name, prior, e);
-            entity_table.set(entity_table[last], &entity_details::next_overload,
+            entity_table.set(entity_table[last], &EntityDetails::next_overload,
                              e);
             used(t, e);
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         /* [namespace.udecl]/12, [basic.scope.block]/2: in a block the
            functions of the name are the block's: copies of those the
@@ -986,10 +986,10 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
        names hides the class or enumeration the name has in the block: kept
        for the lookups that ignore non-type names */
     if (!is_namespace(scope) &&
-        entity_table[scope].kind != entity::Kind::class_type &&
-        (prior_kind == entity::Kind::class_type ||
-         prior_kind == entity::Kind::enumeration) &&
-        (kind == entity::Kind::variable || kind == entity::Kind::function) &&
+        entity_table[scope].kind != entity::Kind::ClassType &&
+        (prior_kind == entity::Kind::ClassType ||
+         prior_kind == entity::Kind::Enumeration) &&
+        (kind == entity::Kind::variable || kind == entity::Kind::Function) &&
         !entity_table[e].details().hidden_type &&
         entity_table.bound_by_using(scope, name)) {
         UsingHiddenType h;
@@ -999,14 +999,14 @@ analysis_result semantic_analysis::using_declarator(UsingDeclarator n,
         using_hidden_types.append(h);
         entity_table.bind(scope, name, e, true);
         used(t, e);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     /* (an enumerator conflicts as a variable does) */
     bool plain =
-        (kind == entity::Kind::variable || kind == entity::Kind::function ||
+        (kind == entity::Kind::variable || kind == entity::Kind::Function ||
          kind == entity::Kind::enumerator) &&
         (prior_kind == entity::Kind::variable ||
-         prior_kind == entity::Kind::function ||
+         prior_kind == entity::Kind::Function ||
          prior_kind == entity::Kind::enumerator);
     if (!plain || entity_table[e].details().hidden_type ||
         entity_table[prior].details().hidden_type)

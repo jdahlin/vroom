@@ -31,8 +31,8 @@ static void dump_escaped(common::Buffer *out, const char *s, size_t n)
 }
 
 void dump_token(common::Buffer *out, const char *name, const char *spelling,
-                size_t n, source_position p, const source_files *files,
-                const preprocessing_token &pp, bool raw,
+                size_t n, SourcePosition p, const SourceFiles *files,
+                const PreprocessingToken &pp, bool raw,
                 const unsigned char *physical)
 {
     common::buffer_format_append(out, "%s '", name);
@@ -40,7 +40,7 @@ void dump_token(common::Buffer *out, const char *name, const char *spelling,
     common::buffer_format_append(out, "'\tLoc=<%s:%u:%u", p.file_name, p.line,
                                  p.column);
     if (files && pp.expansion) {
-        source_position s = files->position(pp.location);
+        SourcePosition s = files->position(pp.location);
         common::buffer_format_append(out, " <Spelling=%s:%u:%u>", s.file_name,
                                      s.line, s.column);
     }
@@ -65,27 +65,27 @@ void dump_token(common::Buffer *out, const char *name, const char *spelling,
  * with #line so that a failed claim names the literal's place (clang's
  * spellings, which every edition has).
  */
-static void dump_literal_claim(common::Buffer *out, const lexer &l,
-                               const token &t, const char *spelling, size_t n,
-                               source_position p)
+static void dump_literal_claim(common::Buffer *out, const Lexer &l,
+                               const Token &t, const char *spelling, size_t n,
+                               SourcePosition p)
 {
-    if (t.kind != token_kind::literal || !t.value_known ||
-        t.literal == literal_kind::user_defined_literal ||
-        t.type == fundamental_type::bit_precise_int ||
-        t.type == fundamental_type::unsigned_bit_precise_int)
+    if (t.kind != TokenKind::Literal || !t.value_known ||
+        t.literal == LiteralKind::UserDefinedLiteral ||
+        t.type == FundamentalType::bit_precise_int ||
+        t.type == FundamentalType::unsigned_bit_precise_int)
         return;
     const char *type = fundamental_type_name(t.type);
-    const literal_value &v = l.value_of(t);
+    const LiteralValue &v = l.value_of(t);
     common::buffer_format_append(out, "#line %u \"%s\"\n", p.line, p.file_name);
-    if (t.literal == literal_kind::floating_point_literal) {
+    if (t.literal == LiteralKind::FloatingPointLiteral) {
         /* the bits of the value: __builtin_bit_cast to an unsigned integer
            of the format's width */
         const char *bits = "unsigned __int128";
-        if (t.type == fundamental_type::float16)
+        if (t.type == FundamentalType::float16)
             bits = "unsigned short";
-        else if (t.type == fundamental_type::float_)
+        else if (t.type == FundamentalType::float_)
             bits = "unsigned int";
-        else if (t.type == fundamental_type::double_)
+        else if (t.type == FundamentalType::double_)
             bits = "unsigned long long";
         common::buffer_format_append(
             out,
@@ -97,7 +97,7 @@ static void dump_literal_claim(common::Buffer *out, const lexer &l,
             static_cast<unsigned long long>(v.floating_bits_low));
         return;
     }
-    if (t.literal == literal_kind::string_literal) {
+    if (t.literal == LiteralKind::string_literal) {
         common::buffer_format_append(
             out,
             "_Static_assert(__is_same(__decltype(%.*s), "
@@ -119,27 +119,27 @@ static void dump_literal_claim(common::Buffer *out, const lexer &l,
         type, static_cast<unsigned long long>(v.value));
 }
 
-static bool dump_is_string(const preprocessing_token &pp)
+static bool dump_is_string(const PreprocessingToken &pp)
 {
-    return pp.kind == preprocessing_token_kind::string_literal ||
-           pp.kind == preprocessing_token_kind::user_defined_string_literal;
+    return pp.kind == PreprocessingTokenKind::string_literal ||
+           pp.kind == PreprocessingTokenKind::UserDefinedStringLiteral;
 }
 
 bool dump_raw_tokens(const char *path,
-                     const implementation_defined_behavior &behavior,
-                     diagnostic_consumer &diagnostics, common::Buffer *out,
+                     const ImplementationDefinedBehavior &behavior,
+                     DiagnosticConsumer &diagnostics, common::Buffer *out,
                      common::Buffer *messages)
 {
-    source_file file;
+    SourceFile file;
     if (!file.open(path))
         return false;
     diagnostics.file = &file;
-    lexer_options options;
+    LexerOptions options;
     options.retain_white_space = options.retain_comments = true;
-    lexer l(file, behavior, diagnostics, options);
-    owned_buffer spelling;
-    for (preprocessing_token pp = l.next();
-         pp.kind != preprocessing_token_kind::end_of_file; pp = l.next()) {
+    Lexer l(file, behavior, diagnostics, options);
+    OwnedBuffer spelling;
+    for (PreprocessingToken pp = l.next();
+         pp.kind != PreprocessingTokenKind::EndOfFile; pp = l.next()) {
         spelling.clear();
         l.spelling(pp, spelling.get());
         dump_token(out, clang_token_name(l, pp), spelling.data(),
@@ -147,40 +147,39 @@ bool dump_raw_tokens(const char *path,
                    true, file.physical_characters + pp.location);
     }
     /* the diagnostics are rendered while the file is open */
-    for (const diagnostic_message &m : diagnostics.messages)
+    for (const DiagnosticMessage &m : diagnostics.messages)
         diagnostics.render(m, messages);
     diagnostics.file = nullptr;
     return true;
 }
 
 /* #embed's bytes ([ext.clang]): a scratch file named <embed> */
-static bool dump_embedded(const source_files &files,
-                          const preprocessing_token &t)
+static bool dump_embedded(const SourceFiles &files, const PreprocessingToken &t)
 {
-    const source_files::entry *e = files.find(t.location);
+    const SourceFiles::Entry *e = files.find(t.location);
     return e && e->scratch && !strcmp(e->name.c_str(), "<embed>");
 }
 
-void dump_preprocessing(const dump_request &r, source_files &files,
-                        preprocessor &pp, diagnostic_consumer &diagnostics,
+void dump_preprocessing(const DumpRequest &r, SourceFiles &files,
+                        Preprocessor &pp, DiagnosticConsumer &diagnostics,
                         common::Buffer *out)
 {
-    owned_array<preprocessing_token> tokens;
+    OwnedArray<PreprocessingToken> tokens;
     for (;;) {
-        preprocessing_token t = pp.next();
+        PreprocessingToken t = pp.next();
         tokens.append(t);
-        if (t.kind == preprocessing_token_kind::end_of_file)
+        if (t.kind == PreprocessingTokenKind::EndOfFile)
             break;
     }
-    if (r.has(dump_output::definitions))
+    if (r.has(DumpOutput::definitions))
         pp.write_definitions(out);
-    if (r.has(dump_output::preprocessed)) {
+    if (r.has(DumpOutput::preprocessed)) {
         /* the preprocessing tokens, a new line where a line started, a
            space where white space was (clang -E -P without its spacing
            heuristics) */
         bool first = true;
-        for (const preprocessing_token &t : tokens) {
-            if (t.kind == preprocessing_token_kind::end_of_file)
+        for (const PreprocessingToken &t : tokens) {
+            if (t.kind == PreprocessingTokenKind::EndOfFile)
                 break;
             if (!first && t.at_start_of_line)
                 common::buffer_append(out, "\n", 1);
@@ -192,18 +191,18 @@ void dump_preprocessing(const dump_request &r, source_files &files,
         if (!first)
             common::buffer_append(out, "\n", 1);
     }
-    bool dump_tokens = r.has(dump_output::tokens);
-    bool claims = r.has(dump_output::literal_claims);
+    bool dump_tokens = r.has(DumpOutput::tokens);
+    bool claims = r.has(DumpOutput::literal_claims);
     if (!dump_tokens && !claims)
         return;
 
     /* phases 5 to 7 */
-    const lexer &l = files.phase7();
+    const Lexer &l = files.phase7();
     if (r.phase4_diagnostics_only)
         diagnostics.suppressed++;
-    owned_buffer spelling;
+    OwnedBuffer spelling;
     for (size_t i = 0; i < tokens.size(); i++) {
-        const preprocessing_token &p = tokens[i];
+        const PreprocessingToken &p = tokens[i];
         /* #embed's bytes: one line, as clang's annot_embed */
         if (dump_tokens && dump_embedded(files, p)) {
             while (i + 1 < tokens.size() && dump_embedded(files, tokens[i + 1]))
@@ -214,7 +213,7 @@ void dump_preprocessing(const dump_request &r, source_files &files,
         /* [lex.phases]/1.6: adjacent string literals become one token; each
            piece is still printed as clang prints it */
         size_t pieces = 1;
-        token t;
+        Token t;
         if (dump_is_string(p)) {
             while (i + pieces < tokens.size() &&
                    dump_is_string(tokens[i + pieces]))
@@ -223,7 +222,7 @@ void dump_preprocessing(const dump_request &r, source_files &files,
         } else
             t = files.convert(p);
         if (claims) {
-            if (p.kind != preprocessing_token_kind::end_of_file) {
+            if (p.kind != PreprocessingTokenKind::EndOfFile) {
                 /* the claim is about the concatenation, spelled as its
                    pieces */
                 spelling.clear();
@@ -239,14 +238,14 @@ void dump_preprocessing(const dump_request &r, source_files &files,
             continue;
         }
         for (size_t k = 0; k < pieces; k++) {
-            const preprocessing_token &piece = tokens[i + k];
+            const PreprocessingToken &piece = tokens[i + k];
             const char *name = clang_token_name(l, t);
             if (pieces > 1)
                 name = clang_token_name(l, piece);
             spelling.clear();
-            if (piece.kind != preprocessing_token_kind::end_of_file)
+            if (piece.kind != PreprocessingTokenKind::EndOfFile)
                 files.spelling(piece, spelling.get());
-            const source_files::entry *e = files.find(piece.location);
+            const SourceFiles::Entry *e = files.find(piece.location);
             /* a replaced token is where its invocation is; its physical
                characters only when it is not */
             source_location place = piece.location;
@@ -263,20 +262,20 @@ void dump_preprocessing(const dump_request &r, source_files &files,
     }
 }
 
-void dump_parser_tokens(const dump_request &r, source_files &files,
-                        token_stream &tokens, diagnostic_consumer &diagnostics,
+void dump_parser_tokens(const DumpRequest &r, SourceFiles &files,
+                        TokenStream &tokens, DiagnosticConsumer &diagnostics,
                         common::Buffer *out)
 {
     /* the same lines from the same tokens as tokens: how bench/cxx-parse.py
        knows the token stream adds and loses nothing */
-    const lexer &l = files.phase7();
+    const Lexer &l = files.phase7();
     if (r.phase4_diagnostics_only)
         diagnostics.suppressed++;
-    owned_buffer spelling;
+    OwnedBuffer spelling;
     for (token_index i = 0;; i++) {
-        const token t = tokens[i];
+        const Token t = tokens[i];
         size_t count;
-        const preprocessing_token *piece = tokens.pieces(i, &count);
+        const PreprocessingToken *piece = tokens.pieces(i, &count);
         /* #embed's bytes: one line, as clang's annot_embed */
         if (dump_embedded(files, piece[0])) {
             while (dump_embedded(files, tokens.preprocessing(i + 1)))
@@ -287,14 +286,14 @@ void dump_parser_tokens(const dump_request &r, source_files &files,
         for (size_t k = 0; k < count; k++) {
             /* pieces() is the stream's own storage, which a later token may
                move: a copy */
-            const preprocessing_token p = tokens.pieces(i, &count)[k];
+            const PreprocessingToken p = tokens.pieces(i, &count)[k];
             const char *name = clang_token_name(l, t);
             if (count > 1)
                 name = clang_token_name(l, p);
             spelling.clear();
-            if (p.kind != preprocessing_token_kind::end_of_file)
+            if (p.kind != PreprocessingTokenKind::EndOfFile)
                 files.spelling(p, spelling.get());
-            const source_files::entry *e = files.find(p.location);
+            const SourceFiles::Entry *e = files.find(p.location);
             source_location place = p.location;
             const unsigned char *physical = nullptr;
             if (p.expansion)

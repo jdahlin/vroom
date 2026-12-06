@@ -43,8 +43,8 @@
 class declarator_claims
 {
   public:
-    declarator_claims(const syntax_tree &tree, token_stream &tokens,
-                      const parser &p, common::Buffer *out)
+    declarator_claims(const SyntaxTree &tree, TokenStream &tokens,
+                      const Parser &p, common::Buffer *out)
         : tree(tree), tokens(tokens), p(p), out(out)
     {
     }
@@ -56,48 +56,48 @@ class declarator_claims
     }
 
   private:
-    const syntax_tree &tree;
-    token_stream &tokens;
-    const parser &p;
+    const SyntaxTree &tree;
+    TokenStream &tokens;
+    const Parser &p;
     common::Buffer *out;
     SyntaxContext syntax_cx{tree, tokens, p};
     SyntaxScope syntax_scope{syntax_cx};
 
     /* what a decl-specifier-seq says besides its type */
-    struct specifiers {
+    struct Specifiers {
         bool typedef_ = false, constexpr_ = false;
         /* auto: [dcl.fct]/2's T, until a trailing-return-type replaces it */
         bool placeholder = false;
     };
 
     /* the last type constructor applied: the declared type's outermost */
-    enum class outermost {
+    enum class Outermost {
         none,
-        pointer,
-        reference,
+        Pointer,
+        Reference,
         member_pointer,
         array,
-        array_of_unknown_bound,
-        function,
+        ArrayOfUnknownBound,
+        Function,
     };
 
     /* what [dcl.meaning] finds in a declarator */
-    struct declared {
+    struct Declared {
         bool has_id = false;
         token_index id_first = 0, id_end = 0;
-        outermost last = outermost::none;
+        Outermost last = Outermost::none;
     };
 
     /* identifiers: the parameters the declarator declares, and the names in
        the expressions the claim repeats as they are written */
-    owned_array<uint32_t> parameter_names, mentioned_names;
+    OwnedArray<uint32_t> parameter_names, mentioned_names;
 
     bool is_operator_token(SyntaxElement c, preprocessing_op_or_punc op) const
     {
         if (!c.is_token())
             return false;
-        const token &t = tokens[c.token()];
-        return t.kind == token_kind::operator_or_punctuator &&
+        const Token &t = tokens[c.token()];
+        return t.kind == TokenKind::OperatorOrPunctuator &&
                preprocessing_op_or_punc_primary(t.op_or_punc) == op;
     }
 
@@ -129,9 +129,9 @@ class declarator_claims
     }
 
     /* type = before type after */
-    static void wrap(owned_buffer &type, const char *before, const char *after)
+    static void wrap(OwnedBuffer &type, const char *before, const char *after)
     {
-        owned_buffer made;
+        OwnedBuffer made;
         common::buffer_string_append(made.get(), before);
         common::buffer_append(made.get(), type.data(), type.size());
         common::buffer_string_append(made.get(), after);
@@ -146,7 +146,7 @@ class declarator_claims
             if (t > first)
                 common::buffer_append(to, " ", 1);
             tokens.spelling(t, to);
-            if (tokens[t].kind == token_kind::identifier)
+            if (tokens[t].kind == TokenKind::Identifier)
                 mentioned_names.append(tokens.identifier(t));
         }
     }
@@ -161,7 +161,7 @@ class declarator_claims
      * example of [dcl.meaning]/4: "the type specifiers int unsigned determine
      * the type unsigned int").
      */
-    bool specified_type(SyntaxRef seq, owned_buffer &type, specifiers &s)
+    bool specified_type(SyntaxRef seq, OwnedBuffer &type, Specifiers &s)
     {
         auto node = seq;
         unsigned const_ = 0, volatile_ = 0, signed_ = 0, unsigned_ = 0;
@@ -172,8 +172,8 @@ class declarator_claims
             if (is_attribute(c))
                 continue;
             if (c.is_token()) {
-                const token &t = tokens[c.token()];
-                if (t.kind == token_kind::identifier) {
+                const Token &t = tokens[c.token()];
+                if (t.kind == TokenKind::Identifier) {
                     /* a template-name alone: a deduced class type, whose
                        type the claim cannot say */
                     for (token_index n : tree.template_names_as_types)
@@ -319,7 +319,7 @@ class declarator_claims
 
     /* the name a class-specifier or enum-specifier gives its type: the
        identifier of its head, with its nested-name-specifier if it has one */
-    bool name_of_defined_type(SyntaxRef specifier, owned_buffer &type)
+    bool name_of_defined_type(SyntaxRef specifier, OwnedBuffer &type)
     {
         SyntaxRef head = specifier;
         auto s = specifier;
@@ -329,7 +329,7 @@ class declarator_claims
         for (uint32_t i = 0; i < h.size(); i++) {
             SyntaxElement c = head[i];
             if (c.is_token() &&
-                tokens[c.token()].kind == token_kind::identifier) {
+                tokens[c.token()].kind == TokenKind::Identifier) {
                 /* after a nested-name-specifier the name is not the next
                    token alone: the two are written together */
                 token_index first = c.token();
@@ -358,7 +358,7 @@ class declarator_claims
      * [dcl.ref]/1: "... reference to T"; [dcl.mptr]/1: "... cv-qualifier-seq
      * pointer to member of class nested-name-specifier of type T".
      */
-    bool apply_ptr_operator(SyntaxRef op, owned_buffer &type, declared &d)
+    bool apply_ptr_operator(SyntaxRef op, OwnedBuffer &type, Declared &d)
     {
         auto node = op;
         for (uint32_t i = 0; i < node.size(); i++) {
@@ -371,7 +371,7 @@ class declarator_claims
                 wrap(type, "::vcc_claim::pointer_to_member_of<", ", ");
                 verbatim(name.first_token(), name.end_token() - 1, type.get());
                 common::buffer_string_append(type.get(), ">");
-                d.last = outermost::member_pointer;
+                d.last = Outermost::member_pointer;
                 i++; /* its * */
             } else if (is_kind(c, syntax_kind::cv_qualifier_seq)) {
                 auto seq = c;
@@ -380,15 +380,15 @@ class declarator_claims
                         return false;
             } else if (is_operator_token(c, preprocessing_op_or_punc::STAR)) {
                 wrap(type, "::vcc_claim::pointer_to<", ">");
-                d.last = outermost::pointer;
+                d.last = Outermost::Pointer;
             } else if (is_operator_token(c,
                                          preprocessing_op_or_punc::AMPERSAND)) {
                 wrap(type, "::vcc_claim::lvalue_reference_to<", ">");
-                d.last = outermost::reference;
+                d.last = Outermost::Reference;
             } else if (is_operator_token(
                            c, preprocessing_op_or_punc::AMPERSAND_AMPERSAND)) {
                 wrap(type, "::vcc_claim::rvalue_reference_to<", ">");
-                d.last = outermost::reference;
+                d.last = Outermost::Reference;
             } else if (!apply_cv_qualifier(c, type)) {
                 return false;
             }
@@ -396,7 +396,7 @@ class declarator_claims
         return true;
     }
 
-    bool apply_cv_qualifier(SyntaxElement c, owned_buffer &type)
+    bool apply_cv_qualifier(SyntaxElement c, OwnedBuffer &type)
     {
         if (!c.is_token())
             return false;
@@ -423,13 +423,13 @@ class declarator_claims
      * then clang's to make on both sides.  noexcept is part of the type from
      * C++17 (P0012R1).
      */
-    bool apply_function(SyntaxRef parameters, owned_buffer &type, declared &d)
+    bool apply_function(SyntaxRef parameters, OwnedBuffer &type, Declared &d)
     {
         auto node = parameters;
-        owned_buffer list, qualifiers;
+        OwnedBuffer list, qualifiers;
         bool closed = false;
         unsigned count = 0;
-        owned_array<SyntaxRef> work;
+        OwnedArray<SyntaxRef> work;
         for (auto c : node.elements()) {
             if (is_attribute(c))
                 continue;
@@ -452,7 +452,7 @@ class declarator_claims
             } else if (is_kind(c, syntax_kind::noexcept_specifier)) {
                 auto spec = c;
                 if (tokens.files.behavior.edition >=
-                    standard_edition::cplusplus_17) {
+                    StandardEdition::Cplusplus17) {
                     common::buffer_append(qualifiers.get(), " ", 1);
                     verbatim(spec.first_token(), spec.end_token(),
                              qualifiers.get());
@@ -470,14 +470,14 @@ class declarator_claims
         common::buffer_string_append(type.get(), ")");
         common::buffer_append(type.get(), qualifiers.data(), qualifiers.size());
         common::buffer_string_append(type.get(), ">");
-        d.last = outermost::function;
+        d.last = Outermost::Function;
         return true;
     }
 
     /* a child of parameters-and-qualifiers between its parentheses, or of a
        parameter-declaration-clause or -list: the types of its parameters,
        and the ellipsis, added to list */
-    bool parameter_types(SyntaxElement c, owned_buffer &list, unsigned &count)
+    bool parameter_types(SyntaxElement c, OwnedBuffer &list, unsigned &count)
     {
         if (is_operator_token(c, preprocessing_op_or_punc::COMMA))
             return true;
@@ -501,9 +501,9 @@ class declarator_claims
         /* attribute-specifier-seq_opt decl-specifier-seq declarator_opt,
            then perhaps = initializer-clause */
         auto node = c;
-        owned_buffer type;
-        specifiers s;
-        declared d;
+        OwnedBuffer type;
+        Specifiers s;
+        Declared d;
         uint32_t i = 0;
         while (i < node.size() && is_attribute(c[i]))
             i++;
@@ -535,11 +535,11 @@ class declarator_claims
      * bound of T".  The bound is written as the tokens of its
      * constant-expression.
      */
-    void apply_array(SyntaxElement bound, owned_buffer &type, declared &d)
+    void apply_array(SyntaxElement bound, OwnedBuffer &type, Declared &d)
     {
         if (!bound) {
             wrap(type, "::vcc_claim::array_of_unknown_bound<", ">");
-            d.last = outermost::array_of_unknown_bound;
+            d.last = Outermost::ArrayOfUnknownBound;
             return;
         }
         wrap(type, "::vcc_claim::array_of<", ", (");
@@ -549,7 +549,7 @@ class declarator_claims
             verbatim(bound.first_token(), bound.end_token(), type.get());
         }
         common::buffer_string_append(type.get(), ")>");
-        d.last = outermost::array;
+        d.last = Outermost::array;
     }
 
     /*
@@ -566,12 +566,12 @@ class declarator_claims
      * in int a[2][3], D is D1[3] with D1 = a[2], and a is an array of 2
      * arrays of 3 int.
      */
-    bool declared_type(SyntaxElement declarator, owned_buffer &type,
-                       specifiers &s, declared &d)
+    bool declared_type(SyntaxElement declarator, OwnedBuffer &type,
+                       Specifiers &s, Declared &d)
     {
         if (declarator.is_token()) {
             /* declarator-id: an identifier */
-            if (tokens[declarator.token()].kind != token_kind::identifier)
+            if (tokens[declarator.token()].kind != TokenKind::Identifier)
                 return false;
             d.has_id = true;
             d.id_first = declarator.token();
@@ -637,21 +637,21 @@ class declarator_claims
             i = 3;
         } else if (node.size() &&
                    ((node[0].is_token() &&
-                     tokens[node[0].token()].kind == token_kind::identifier) ||
+                     tokens[node[0].token()].kind == TokenKind::Identifier) ||
                     is_kind(node[0], syntax_kind::qualified_id) ||
                     is_kind(node[0], syntax_kind::unqualified_id))) {
             has_head = true;
             head = node[0];
             i = 1;
         }
-        struct suffix {
+        struct Suffix {
             bool function;
             /* a function's parameters-and-qualifiers; an array's bound in
                the node's node, or none */
             uint32_t child;
             bool has_bound;
         };
-        owned_array<suffix> suffixes;
+        OwnedArray<Suffix> suffixes;
         while (i < node.size()) {
             if (is_attribute(node[i])) {
                 i++;
@@ -677,7 +677,7 @@ class declarator_claims
             }
         }
         for (size_t k = suffixes.size(); k-- > 0;) {
-            const suffix &x = suffixes[k];
+            const Suffix &x = suffixes[k];
             if (x.function) {
                 if (!apply_function(node[x.child], type, d))
                     return false;
@@ -695,15 +695,15 @@ class declarator_claims
     /* [dcl.name]/1: a type-id is "syntactically a declaration for a variable
        or function of that type that omits the name of the entity": its type
        is found as a declaration's is */
-    bool type_of_type_id(SyntaxRef type_id, owned_buffer &type)
+    bool type_of_type_id(SyntaxRef type_id, OwnedBuffer &type)
     {
         auto node = type_id;
         if (!node.is(syntax_kind::type_id, syntax_kind::defining_type_id))
             return false;
         if (!node.size() || node[0].is_token())
             return false;
-        specifiers s;
-        declared d;
+        Specifiers s;
+        Declared d;
         if (!specified_type(node[0], type, s))
             return false;
         if (node.size() > 1 && !declared_type(node[1], type, s, d))
@@ -724,7 +724,7 @@ class declarator_claims
                 last = c.first_token() - 1;
         }
         auto a = anchor;
-        source_position end = tokens.position(a.end_token() - 1);
+        SourcePosition end = tokens.position(a.end_token() - 1);
         uint32_t extent = tokens[a.end_token() - 1].extent;
         common::buffer_format_append(out, "%s\t%u-%u\t%u:%u\t", end.file_name,
                                      tokens.position(d.first_token()).line,
@@ -741,9 +741,9 @@ class declarator_claims
     {
         for (token_index t = declaration.first_token();
              t < declaration.end_token(); t++)
-            if (p.keyword_of(tokens[t]) == standard_keyword::extension)
+            if (p.keyword_of(tokens[t]) == standard_keyword::Extension)
                 return true;
-        owned_array<SyntaxRef> work;
+        OwnedArray<SyntaxRef> work;
         work.append(declaration);
         while (!work.empty()) {
             SyntaxRef n = work.back();
@@ -774,9 +774,9 @@ class declarator_claims
     void claim(SyntaxRef anchor, SyntaxRef declaration, SyntaxRef seq,
                SyntaxElement declarator)
     {
-        owned_buffer type;
-        specifiers s;
-        declared d;
+        OwnedBuffer type;
+        Specifiers s;
+        Declared d;
         parameter_names.resize(0);
         mentioned_names.resize(0);
         if (!specified_type(seq, type, s) ||
@@ -785,16 +785,16 @@ class declarator_claims
             return;
         /* [dcl.constexpr]/10: "A constexpr specifier used in an object
            declaration declares the object as const." */
-        if (s.constexpr_ && d.last != outermost::function)
+        if (s.constexpr_ && d.last != Outermost::Function)
             wrap(type, "::vcc_claim::const_<", ">");
         write_place(anchor, declaration);
         if (s.typedef_)
             common::buffer_string_append(out, "type");
-        else if (d.last == outermost::function)
+        else if (d.last == Outermost::Function)
             common::buffer_string_append(out, "function");
         else
             common::buffer_string_append(out, "object");
-        if (d.last == outermost::array_of_unknown_bound)
+        if (d.last == Outermost::ArrayOfUnknownBound)
             common::buffer_string_append(out, "[]");
         common::buffer_append(out, "\t", 1);
         for (token_index t = d.id_first; t < d.id_end; t++)
@@ -855,15 +855,15 @@ class declarator_claims
         auto node = declaration;
         if (node.size() < 4 || !node[1].is_token())
             return;
-        owned_buffer type;
+        OwnedBuffer type;
         parameter_names.resize(0);
         mentioned_names.resize(0);
         for (auto child : node.elements(2)) {
             if (!is_kind(child, syntax_kind::defining_type_id))
                 continue;
             auto id = child;
-            specifiers s;
-            declared d;
+            Specifiers s;
+            Declared d;
             if (!id.size() || child[0].is_token() ||
                 !specified_type(child[0], type, s))
                 return;
@@ -873,7 +873,7 @@ class declarator_claims
                 return;
             write_place(anchor, declaration);
             common::buffer_string_append(out, "type");
-            if (d.last == outermost::array_of_unknown_bound)
+            if (d.last == Outermost::ArrayOfUnknownBound)
                 common::buffer_string_append(out, "[]");
             common::buffer_append(out, "\t", 1);
             tokens.spelling(node[1].token(), out);

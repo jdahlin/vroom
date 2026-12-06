@@ -13,7 +13,7 @@ static uint64_t virbuild_variable_key(uint32_t b, uint32_t var)
 }
 
 /* every entry of the table empty */
-VPRIV void virbuild_variable_table_clear(virbuild_context *V)
+VPRIV void virbuild_variable_table_clear(VirbuildContext *V)
 {
     if (!++V->variable_generation) { /* (the generations wrapped) */
         if (V->variable_entry_allocated)
@@ -23,10 +23,10 @@ VPRIV void virbuild_variable_table_clear(virbuild_context *V)
     }
 }
 
-VPRIV uint32_t *virbuild_variable_slot(codegen_context *e, uint32_t b,
+VPRIV uint32_t *virbuild_variable_slot(CodegenContext *e, uint32_t b,
                                        uint32_t var, bool add)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint64_t key = virbuild_variable_key(b, var) + 1;
 
     if (add && (V->variable_entry_count + 1) * 2 > V->variable_entry_capacity) {
@@ -34,9 +34,9 @@ VPRIV uint32_t *virbuild_variable_slot(codegen_context *e, uint32_t b,
 		 * function probes is as large as it needs, not as the largest one seen needed */
         uint32_t oc = V->variable_entry_capacity,
                  nc = oc ? oc * 2 : VIRBUILD_VARIABLE_TABLE_INITIAL, n = 0;
-        auto *live = static_cast<virbuild_variable_entry *>(
+        auto *live = static_cast<VirbuildVariableEntry *>(
             malloc((static_cast<size_t>(V->variable_entry_count) + 1) *
-                   sizeof(virbuild_variable_entry)));
+                   sizeof(VirbuildVariableEntry)));
 
         if (!live)
             virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
@@ -46,7 +46,7 @@ VPRIV uint32_t *virbuild_variable_slot(codegen_context *e, uint32_t b,
                 live[n++] = variable_entry;
         if (nc > V->variable_entry_allocated) {
             free(V->variable_entries);
-            V->variable_entries = static_cast<virbuild_variable_entry *>(
+            V->variable_entries = static_cast<VirbuildVariableEntry *>(
                 calloc(nc, sizeof *V->variable_entries));
             if (!V->variable_entries) {
                 V->variable_entry_capacity = V->variable_entry_allocated = 0;
@@ -89,7 +89,7 @@ VPRIV uint32_t *virbuild_variable_slot(codegen_context *e, uint32_t b,
     }
 }
 
-VPRIV void virbuild_variable_write(codegen_context *e, uint32_t var, uint32_t b,
+VPRIV void virbuild_variable_write(CodegenContext *e, uint32_t var, uint32_t b,
                                    uint32_t v)
 {
     *virbuild_variable_slot(e, b, var, true) = v;
@@ -97,7 +97,7 @@ VPRIV void virbuild_variable_write(codegen_context *e, uint32_t var, uint32_t b,
 }
 
 /* the type a parameter of var gets when its value has type ty */
-static vir::Type virbuild_parameter_type(codegen_context *e, uint32_t var,
+static vir::Type virbuild_parameter_type(CodegenContext *e, uint32_t var,
                                          vir::Type ty)
 {
     if (var >= VIRBUILD_LOCAL_VARIABLE_FIRST)
@@ -108,13 +108,13 @@ static vir::Type virbuild_parameter_type(codegen_context *e, uint32_t var,
     return ty;
 }
 
-VPRIV uint32_t virbuild_parameter_new(codegen_context *e, uint32_t b,
+VPRIV uint32_t virbuild_parameter_new(CodegenContext *e, uint32_t b,
                                       uint32_t var, vir::Type ty)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint32_t i = virbuild_preir_insn_add(e, vir::Op::Bparam, ty, 0, var,
                                          VIRBUILD_BLOCK_NONE, 0, b);
-    virbuild_preir_block *k = &V->blocks[b];
+    VirbuildPreirBlock *k = &V->blocks[b];
 
     if (k->last_parameter)
         V->insns[k->last_parameter].next = i;
@@ -125,10 +125,10 @@ VPRIV uint32_t virbuild_parameter_new(codegen_context *e, uint32_t b,
 }
 
 /* the operands of parameter p (block b) from b's predecessors, converted to its type */
-VPRIV void virbuild_parameter_operands_fill(codegen_context *e, uint32_t p,
+VPRIV void virbuild_parameter_operands_fill(CodegenContext *e, uint32_t p,
                                             uint32_t b)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint32_t var = V->insns[p].insn.a, np = V->blocks[b].predecessor_count;
     vir::Type ty = V->insns[p].insn.type;
     uint32_t o = virbuild_extra_append(e, nullptr, 0);
@@ -145,7 +145,7 @@ VPRIV void virbuild_parameter_operands_fill(codegen_context *e, uint32_t p,
     }
 }
 
-VPRIV uint32_t virbuild_undefined_value(codegen_context *e, vir::Type ty)
+VPRIV uint32_t virbuild_undefined_value(CodegenContext *e, vir::Type ty)
 {
     if (ty == vir::Type::F32 || ty == vir::Type::F64)
         return virbuild_constant_make(e, vir::Op::Fconst, ty, 0, 0, 0);
@@ -153,10 +153,10 @@ VPRIV uint32_t virbuild_undefined_value(codegen_context *e, vir::Type ty)
 }
 
 /* var's value at the end of block b (during the walk: at the current point of the current block) */
-VPRIV uint32_t virbuild_variable_read(codegen_context *e, uint32_t var,
+VPRIV uint32_t virbuild_variable_read(CodegenContext *e, uint32_t var,
                                       uint32_t b, vir::Type ty)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint32_t *d = virbuild_variable_slot(e, b, var, false), v;
 
     if (d) {

@@ -44,8 +44,7 @@ const uint8_t codegen_temporary_registers[CODEGEN_TEMPORARY_COUNT] = {
     9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28};
 
 __attribute__((format(printf, 3, 4))) VPRIV void
-codegen_diagnostic_report(codegen_context *e, uint32_t loc, const char *fmt,
-                          ...)
+codegen_diagnostic_report(CodegenContext *e, uint32_t loc, const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
     va_list ap;
@@ -57,7 +56,7 @@ codegen_diagnostic_report(codegen_context *e, uint32_t loc, const char *fmt,
 }
 
 __attribute__((format(printf, 3, 4))) VPRIV void
-codegen_error_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
+codegen_error_report(CodegenContext *e, uint32_t loc, const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
     va_list ap;
@@ -74,7 +73,7 @@ codegen_error_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
 }
 
 __attribute__((format(printf, 3, 4), noreturn)) VPRIV void
-codegen_fatal_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
+codegen_fatal_report(CodegenContext *e, uint32_t loc, const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
     va_list ap;
@@ -94,7 +93,7 @@ codegen_fatal_report(codegen_context *e, uint32_t loc, const char *fmt, ...)
 
 /* ---------------- the work queue and threads ---------------- */
 
-VPRIV void codegen_work_enqueue(codegen_unit *E, uint32_t item)
+VPRIV void codegen_work_enqueue(CodegenUnit *E, uint32_t item)
 {
     VLOCK(E->queue_mutex);
     E->queue[E->queue_tail++] = item;
@@ -103,7 +102,7 @@ VPRIV void codegen_work_enqueue(codegen_unit *E, uint32_t item)
 
 /* the regions of a ctx[i] (codegen_context_init takes a set, ecx_free gives it back) */
 /* a quoted assembler string */
-VPRIV void codegen_string_quote_append(common::tbuf *b, const char *s)
+VPRIV void codegen_string_quote_append(common::Tbuf *b, const char *s)
 {
     common::vtext_char_append(b, '"');
     for (; *s; s++) {
@@ -116,7 +115,7 @@ VPRIV void codegen_string_quote_append(common::tbuf *b, const char *s)
 
 static port::JobRegionPool codegen_context_pool = VJOB_REGION_POOL_INIT(17);
 
-static void codegen_context_init(codegen_context *e, codegen_unit *E,
+static void codegen_context_init(CodegenContext *e, CodegenUnit *E,
                                  port::JobRegion *r)
 {
     cc::Context *c = E->compile_context;
@@ -125,8 +124,8 @@ static void codegen_context_init(codegen_context *e, codegen_unit *E,
     e->unit = E;
     e->compile_context = c;
     e->record_capacity = 1u << 24;
-    e->records = static_cast<a64_record *>(port::job_region_acquire(
-        &r[0], static_cast<size_t>(e->record_capacity) * sizeof(a64_record),
+    e->records = static_cast<A64Record *>(port::job_region_acquire(
+        &r[0], static_cast<size_t>(e->record_capacity) * sizeof(A64Record),
         "emit.in"));
     common::vtext_region_init(&e->raw, &r[1], static_cast<size_t>(1) << 28,
                               "emit.raw");
@@ -135,13 +134,13 @@ static void codegen_context_init(codegen_context *e, codegen_unit *E,
     common::vtext_region_init(&e->data, &r[3], static_cast<size_t>(1) << 28,
                               "emit.data");
     e->relocations =
-        static_cast<codegen_data_relocation *>(port::job_region_acquire(
+        static_cast<CodegenDataRelocation *>(port::job_region_acquire(
             &r[4], static_cast<size_t>(1) << 26, "emit.rel"));
-    e->bindings = static_cast<codegen_binding *>(port::job_region_acquire(
-        &r[5], static_cast<size_t>(c->nsym) * sizeof(codegen_binding) + 4096,
+    e->bindings = static_cast<CodegenBinding *>(port::job_region_acquire(
+        &r[5], static_cast<size_t>(c->nsym) * sizeof(CodegenBinding) + 4096,
         "emit.b"));
-    e->label_map = static_cast<codegen_label *>(port::job_region_acquire(
-        &r[6], static_cast<size_t>(c->nlabel) * sizeof(codegen_label) + 4096,
+    e->label_map = static_cast<CodegenLabel *>(port::job_region_acquire(
+        &r[6], static_cast<size_t>(c->nlabel) * sizeof(CodegenLabel) + 4096,
         "emit.lm"));
     e->case_labels = static_cast<uint32_t *>(port::job_region_acquire(
         &r[7], static_cast<size_t>(c->nnode) * sizeof(uint32_t) + 4096,
@@ -156,10 +155,10 @@ static void codegen_context_init(codegen_context *e, codegen_unit *E,
             &r[9], static_cast<size_t>(e->label_capacity) * sizeof(uint32_t),
             "emit.lkvi"));
     e->known_value_states =
-        static_cast<codegen_known_values *>(port::job_region_acquire(
+        static_cast<CodegenKnownValues *>(port::job_region_acquire(
             &r[10],
             static_cast<size_t>(CODEGEN_KNOWN_VALUES_CAPACITY) *
-                sizeof(codegen_known_values),
+                sizeof(CodegenKnownValues),
             "emit.kvs"));
     e->cases = static_cast<uint32_t *>(port::job_region_acquire(
         &r[11], static_cast<size_t>(1) << 24, "emit.cases"));
@@ -169,35 +168,35 @@ static void codegen_context_init(codegen_context *e, codegen_unit *E,
     e->round_log = static_cast<uint32_t *>(port::job_region_acquire(
         &r[13], CODEGEN_LOG_CAPACITY * sizeof(uint32_t), "emit.rlog"));
     e->slot_allocations =
-        static_cast<codegen_slot_allocation *>(port::job_region_acquire(
+        static_cast<CodegenSlotAllocation *>(port::job_region_acquire(
             &r[14],
             static_cast<size_t>(CODEGEN_SLOT_ALLOCATION_CAPACITY) *
-                (sizeof(codegen_slot_allocation) + sizeof(uint32_t)),
+                (sizeof(CodegenSlotAllocation) + sizeof(uint32_t)),
             "emit.sla"));
     e->live_slots = reinterpret_cast<uint32_t *>(
         e->slot_allocations + CODEGEN_SLOT_ALLOCATION_CAPACITY);
     /* nesting: reserved, touched only as deep as it goes (bounded by the parser's stack guard) */
-    e->loops = static_cast<codegen_loop *>(
+    e->loops = static_cast<CodegenLoop *>(
         port::job_region_acquire(&r[15],
                                  static_cast<size_t>(CODEGEN_NESTING_CAPACITY) *
-                                     (sizeof(codegen_loop) + sizeof(uint32_t)),
+                                     (sizeof(CodegenLoop) + sizeof(uint32_t)),
                                  "emit.loops"));
     e->cleanups =
         reinterpret_cast<uint32_t *>(e->loops + CODEGEN_NESTING_CAPACITY);
     /* exceptions (arm64): call sites (at most one per two labels) and cleanup nodes (at most one
        per declaration of a cleanup variable: by node, as reached, so nsym) */
     e->eh_node_capacity = c->nsym + 64;
-    e->eh_sites = static_cast<codegen_eh_site *>(port::job_region_acquire(
+    e->eh_sites = static_cast<CodegenEhSite *>(port::job_region_acquire(
         &r[16],
-        static_cast<size_t>(e->label_capacity / 2) * sizeof(codegen_eh_site) +
-            static_cast<size_t>(e->eh_node_capacity) * sizeof(codegen_eh_node),
+        static_cast<size_t>(e->label_capacity / 2) * sizeof(CodegenEhSite) +
+            static_cast<size_t>(e->eh_node_capacity) * sizeof(CodegenEhNode),
         "emit.eh"));
-    e->eh_nodes = reinterpret_cast<codegen_eh_node *>(e->eh_sites +
-                                                      e->label_capacity / 2);
+    e->eh_nodes =
+        reinterpret_cast<CodegenEhNode *>(e->eh_sites + e->label_capacity / 2);
 }
 
 /* (after the stitch: the chunks point into e->out) */
-static void ecx_free(codegen_context *e, port::JobRegion *r)
+static void ecx_free(CodegenContext *e, port::JobRegion *r)
 {
     em_switch_values_reset(e);
     cc::Context *c = e->compile_context;
@@ -210,9 +209,9 @@ static void ecx_free(codegen_context *e, port::JobRegion *r)
     port::job_region_release(&r[4], VJOB_REGION_SCRATCH);
     /* per sym / label, found zero */
     port::job_region_release(
-        &r[5], static_cast<size_t>(c->nsym) * sizeof(codegen_binding) + 4096);
+        &r[5], static_cast<size_t>(c->nsym) * sizeof(CodegenBinding) + 4096);
     port::job_region_release(
-        &r[6], static_cast<size_t>(c->nlabel) * sizeof(codegen_label) + 4096);
+        &r[6], static_cast<size_t>(c->nlabel) * sizeof(CodegenLabel) + 4096);
     port::job_region_release(&r[7], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[8], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[9], VJOB_REGION_SCRATCH);
@@ -233,31 +232,31 @@ static void ecx_free(codegen_context *e, port::JobRegion *r)
 }
 
 /* a function the previous round generated, if nothing it asked about has been marked since */
-static bool codegen_round_chunk_reuse(codegen_context *e, uint32_t s)
+static bool codegen_round_chunk_reuse(CodegenContext *e, uint32_t s)
 {
-    const codegen_keep *K = e->unit->previous_keep;
-    const codegen_keep_entry *k;
-    common::tbuf *b = &e->out;
+    const CodegenKeep *K = e->unit->previous_keep;
+    const CodegenKeepEntry *k;
+    common::Tbuf *b = &e->out;
     size_t start;
 
     if (!K || s >= K->index_count || !K->indexes[s])
         return false;
     k = &K->entries[K->indexes[s] - 1];
     for (uint32_t j = 0; j < k->log_count; j++)
-        if (k->log[2 * j] == CODEGEN_LOG_DEPENDENCY &&
+        if (k->log[2 * j] == CodegenLogDependency &&
             e->unit->inline_everywhere[k->log[2 * j + 1]])
             return false;
     for (uint32_t j = 0; j < k->log_count; j++) {
         uint32_t v = k->log[2 * j + 1];
 
         switch (k->log[2 * j]) {
-        case CODEGEN_LOG_REFERENCE:
+        case CodegenLogReference:
             codegen_reference_claim(e, v);
             break;
-        case CODEGEN_LOG_DEPENDENCY:
-            codegen_log_append(e, CODEGEN_LOG_DEPENDENCY, v);
+        case CodegenLogDependency:
+            codegen_log_append(e, CodegenLogDependency, v);
             break;
-        case CODEGEN_LOG_WALK:
+        case CodegenLogWalk:
             codegen_function_prepass_request(e, v);
             break;
         }
@@ -269,7 +268,7 @@ static bool codegen_round_chunk_reuse(codegen_context *e, uint32_t s)
     return true;
 }
 
-static void codegen_work_item_run(codegen_context *e, uint32_t it)
+static void codegen_work_item_run(CodegenContext *e, uint32_t it)
 {
     cc::Context *c = e->compile_context;
 
@@ -278,12 +277,11 @@ static void codegen_work_item_run(codegen_context *e, uint32_t it)
         codegen_string_literal_emit(e, it & 0x7fffffffu);
         return;
     }
-    if (WASM(c) && c->syms[it].kind == cc::AST_SYMBOL_FUNCTION) {
+    if (WASM(c) && c->syms[it].kind == cc::AstSymbolFunction) {
         wasm_emit_function(e, it);
-    } else if (c->syms[it].kind == cc::AST_SYMBOL_FUNCTION &&
-               CODEGEN_IS_X64(c)) {
+    } else if (c->syms[it].kind == cc::AstSymbolFunction && CODEGEN_IS_X64(c)) {
         codegen::virbuild_function_compile(e, it);
-    } else if (c->syms[it].kind == cc::AST_SYMBOL_FUNCTION) {
+    } else if (c->syms[it].kind == cc::AstSymbolFunction) {
         if (!codegen_round_chunk_reuse(e, it))
             codegen::virbuild_function_compile(e, it);
     } else {
@@ -293,8 +291,8 @@ static void codegen_work_item_run(codegen_context *e, uint32_t it)
 
 static void *codegen_worker_run(void *arg)
 {
-    auto *e = static_cast<codegen_context *>(arg);
-    codegen_unit *E = e->unit;
+    auto *e = static_cast<CodegenContext *>(arg);
+    CodegenUnit *E = e->unit;
 
     pthread_mutex_lock(&E->queue_mutex);
     for (;;) {
@@ -321,13 +319,13 @@ static void *codegen_worker_run(void *arg)
 /* one slot of the drain loop (vtask_parallel_for item) */
 static void codegen_drain_slot_run(void *arg, size_t i)
 {
-    codegen_worker_run(&(static_cast<codegen_context *>(arg))[i]);
+    codegen_worker_run(&(static_cast<CodegenContext *>(arg))[i]);
 }
 
 static int codegen_chunk_compare(const void *a, const void *b)
 {
-    const auto *x = static_cast<const codegen_chunk *>(a),
-               *y = static_cast<const codegen_chunk *>(b);
+    const auto *x = static_cast<const CodegenChunk *>(a),
+               *y = static_cast<const CodegenChunk *>(b);
 
     if (x->key < y->key) {
         return -1;
@@ -338,38 +336,38 @@ static int codegen_chunk_compare(const void *a, const void *b)
 
 VPRIV bool codegen_symbol_is_root(cc::Context *c, uint32_t s)
 {
-    const cc::sym *y = &c->syms[s];
-    const attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Sym *y = &c->syms[s];
+    const Attrs *a = codegen_symbol_attributes(c, s);
 
-    if (y->depth != 0 && !(y->kind == cc::AST_SYMBOL_VARIABLE &&
-                           y->sc == cc::AST_STORAGE_STATIC && a->used))
+    if (y->depth != 0 && !(y->kind == cc::AstSymbolVariable &&
+                           y->sc == cc::AstStorageStatic && a->used))
         return false;
     if (a->alias)
         return false; /* .set in the tail; its target is a root (codegen_unit_emit) */
-    if (y->kind == cc::AST_SYMBOL_FUNCTION) {
-        if (!(y->flags & cc::AST_SYMBOL_FLAG_DEFINED) || !y->body)
+    if (y->kind == cc::AstSymbolFunction) {
+        if (!(y->flags & cc::AstSymbolFlagDefined) || !y->body)
             return false;
-        if ((y->flags & cc::AST_SYMBOL_FLAG_GNU_INLINE) &&
-            !(y->flags & cc::AST_SYMBOL_FLAG_INLINE_WITHOUT_EXTERN))
+        if ((y->flags & cc::AstSymbolFlagGnuInline) &&
+            !(y->flags & cc::AstSymbolFlagInlineWithoutExtern))
             return false; /* GNU 'extern inline': clang's isInlineDefinitionExternallyVisible */
-        if (y->sc == cc::AST_STORAGE_STATIC ||
-            (y->flags & cc::AST_SYMBOL_FLAG_LINKONCE))
+        if (y->sc == cc::AstStorageStatic ||
+            (y->flags & cc::AstSymbolFlagLinkonce))
             return a->used || a->constructor || a->destructor;
-        if ((y->flags & cc::AST_SYMBOL_FLAG_INLINE) &&
-            !(y->flags & (cc::AST_SYMBOL_FLAG_GNU_INLINE |
-                          cc::AST_SYMBOL_FLAG_EXTERNAL_DECLARATION)) &&
-            y->sc != cc::AST_STORAGE_EXTERN)
+        if ((y->flags & cc::AstSymbolFlagInline) &&
+            !(y->flags & (cc::AstSymbolFlagGnuInline |
+                          cc::AstSymbolFlagExternalDeclaration)) &&
+            y->sc != cc::AstStorageExtern)
             return false; /* C99 inline definition */
         return true;
     }
-    if (y->kind == cc::AST_SYMBOL_VARIABLE) {
+    if (y->kind == cc::AstSymbolVariable) {
         if (!(y->flags &
-              (cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_TENTATIVE)))
+              (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
             return false;
-        if (!y->name || y->sc == cc::AST_STORAGE_REGISTER)
+        if (!y->name || y->sc == cc::AstStorageRegister)
             return false; /* global register variables have no storage */
-        if (y->sc == cc::AST_STORAGE_STATIC ||
-            (y->flags & cc::AST_SYMBOL_FLAG_LINKONCE))
+        if (y->sc == cc::AstStorageStatic ||
+            (y->flags & cc::AstSymbolFlagLinkonce))
             return a->used;
         return true;
     }
@@ -390,8 +388,8 @@ codegen_assembler_error_report(cc::Context *c, const char *fmt, ...)
 static void codegen_object_target_set(cc::Context *c, obj::ElfObj *obj)
 {
     obj::elf_set_machine(obj,
-                         CODEGEN_IS_X64(c) ? obj::EM_X86_64 : obj::EM_AARCH64);
-    obj::set_format(obj, CODEGEN_IS_WIN64(c) ? obj::OBJ_COFF : obj::OBJ_ELF);
+                         CODEGEN_IS_X64(c) ? obj::EmX8664 : obj::EmAarch64);
+    obj::set_format(obj, CODEGEN_IS_WIN64(c) ? obj::ObjCoff : obj::ObjElf);
 }
 
 /* the object backend: header text, chunks (items), tail text */
@@ -400,15 +398,15 @@ static port::JobRegionPool codegen_commit_pool = VJOB_REGION_POOL_INIT(3);
 static int codegen_chunks_commit(cc::Context *c, const cc::Options *o,
                                  const char *hp, size_t hn, const char *tp,
                                  size_t tn,
-                                 common::vspan_range<const codegen_chunk> ch)
+                                 common::VspanRange<const CodegenChunk> ch)
 {
     /* per function, written before read: reserved once per thread */
     static _Thread_local uint32_t *wb, *lsym, *lser, ser;
-    static _Thread_local codegen_commit_label *lab;
-    static _Thread_local codegen_commit_pending_branch *pend;
-    static _Thread_local codegen_commit_patch *pt;
+    static _Thread_local CodegenCommitLabel *lab;
+    static _Thread_local CodegenCommitPendingBranch *pend;
+    static _Thread_local CodegenCommitPatch *pt;
     size_t need = static_cast<size_t>(c->nsym) + c->nstr + c->nlabel + 192;
-    codegen_commit_context R = {
+    CodegenCommitContext R = {
         .compile_context = c, .assembler = o->as, .object = o->obj};
     port::JobRegion *rr = port::job_region_pool_take(&codegen_commit_pool);
     uint32_t *cache;
@@ -431,12 +429,11 @@ static int codegen_chunks_commit(cc::Context *c, const cc::Options *o,
             codegen_memory_reserve(static_cast<size_t>(1) << 32));
         lser = static_cast<uint32_t *>(
             codegen_memory_reserve(static_cast<size_t>(1) << 32));
-        lab = static_cast<codegen_commit_label *>(codegen_memory_reserve(
+        lab = static_cast<CodegenCommitLabel *>(codegen_memory_reserve(
             static_cast<size_t>(1) << 34)); /* per label */
-        pend =
-            static_cast<codegen_commit_pending_branch *>(codegen_memory_reserve(
-                static_cast<size_t>(1) << 34)); /* per branch record */
-        pt = static_cast<codegen_commit_patch *>(codegen_memory_reserve(
+        pend = static_cast<CodegenCommitPendingBranch *>(codegen_memory_reserve(
+            static_cast<size_t>(1) << 34)); /* per branch record */
+        pt = static_cast<CodegenCommitPatch *>(codegen_memory_reserve(
             static_cast<size_t>(1)
             << 34)); /* fixups of one function (<= 1 per record) */
     }
@@ -475,26 +472,26 @@ static int codegen_chunks_commit(cc::Context *c, const cc::Options *o,
 }
 
 /* what the next round may reuse: this round's functions (their chunks and logs, copied) */
-static void codegen_keep_free(codegen_keep *K)
+static void codegen_keep_free(CodegenKeep *K)
 {
     if (K->indexes) {
         munmap(K->indexes, K->index_count * sizeof(uint32_t));
-        munmap(K->entries, K->entry_count * sizeof(codegen_keep_entry) + 64);
+        munmap(K->entries, K->entry_count * sizeof(CodegenKeepEntry) + 64);
         munmap(K->bytes, K->byte_count + 64);
         munmap(K->logs, K->log_count * sizeof(uint32_t) + 64);
     }
     memset(K, 0, sizeof(*K));
 }
 
-static void codegen_keep_make(codegen_keep *K, cc::Context *c,
-                              const codegen_unit *E)
+static void codegen_keep_make(CodegenKeep *K, cc::Context *c,
+                              const CodegenUnit *E)
 {
     size_t nb = 0, nl = 0, ob = 0, ol = 0;
     uint32_t ne = 0;
 
     memset(K, 0, sizeof(*K));
     for (const auto &chunk : E->chunks_range()) {
-        const codegen_chunk *ch = &chunk;
+        const CodegenChunk *ch = &chunk;
 
         if (ch->key >> 62 || (ch->key & 1))
             continue; /* strings, objects: generated again */
@@ -506,8 +503,8 @@ static void codegen_keep_make(codegen_keep *K, cc::Context *c,
     K->indexes = static_cast<uint32_t *>(
         codegen_memory_reserve(K->index_count * sizeof(uint32_t)));
     K->entry_count = ne;
-    K->entries = static_cast<codegen_keep_entry *>(
-        codegen_memory_reserve(ne * sizeof(codegen_keep_entry) + 64));
+    K->entries = static_cast<CodegenKeepEntry *>(
+        codegen_memory_reserve(ne * sizeof(CodegenKeepEntry) + 64));
     K->byte_count = nb;
     K->bytes = static_cast<char *>(codegen_memory_reserve(nb + 64));
     K->log_count = nl;
@@ -515,8 +512,8 @@ static void codegen_keep_make(codegen_keep *K, cc::Context *c,
         codegen_memory_reserve(nl * sizeof(uint32_t) + 64));
     ne = 0;
     for (const auto &chunk : E->chunks_range()) {
-        const codegen_chunk *ch = &chunk;
-        codegen_keep_entry *k;
+        const CodegenChunk *ch = &chunk;
+        CodegenKeepEntry *k;
 
         if (ch->key >> 62 || (ch->key & 1))
             continue;
@@ -543,7 +540,7 @@ static port::JobRegionPool codegen_round_pool = VJOB_REGION_POOL_INIT(20);
  * in its own discard COMDAT as clang writes them (every TU that needs one has its copy; the linker
  * keeps one); the MinGW runtime's pseudo-relocations fix one up when NAME lives in a DLL.
  */
-static void win64_tail(cc::Context *c, common::tbuf *b,
+static void win64_tail(cc::Context *c, common::Tbuf *b,
                        std::atomic<uint8_t> *refptr, bool stack_guard)
 {
     for (uint32_t s = 0; refptr && s < c->nsym; s++)
@@ -584,19 +581,19 @@ static void win64_tail(cc::Context *c, common::tbuf *b,
 
 static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                                    bool write_out, uint8_t *mf, bool *again,
-                                   bool last, const codegen_keep *K,
-                                   codegen_keep *next)
+                                   bool last, const CodegenKeep *K,
+                                   CodegenKeep *next)
 {
-    codegen_unit E;
+    CodegenUnit E;
     int nthr;
     if (o->nthreads > 0) {
         nthr = o->nthreads;
     } else {
         nthr = 1;
     }
-    codegen_context *ctx;
+    CodegenContext *ctx;
     double t0 = codegen_clock_seconds(), t1, t2;
-    common::tbuf hdr;
+    common::Tbuf hdr;
     int errors;
     port::JobRegion *er = port::job_region_pool_take(&codegen_round_pool),
                     *xr[64];
@@ -631,10 +628,10 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         &er[7],
         (static_cast<size_t>(c->nsym) + c->nstr + 64) * sizeof(uint32_t),
         "emit.q"));
-    E.chunks = static_cast<codegen_chunk *>(port::job_region_acquire(
+    E.chunks = static_cast<CodegenChunk *>(port::job_region_acquire(
         &er[8],
         (static_cast<size_t>(c->nsym) + c->nstr + c->ntlasm + 64) *
-            sizeof(codegen_chunk),
+            sizeof(CodegenChunk),
         "emit.chunks"));
     pthread_mutex_init(&E.queue_mutex, nullptr);
     pthread_cond_init(&E.queue_condition, nullptr);
@@ -645,8 +642,8 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         port::job_region_acquire(&er[9], c->nsym + 64, "emit.walked"));
     E.function_node_counts = static_cast<uint16_t *>(port::job_region_acquire(
         &er[10], (c->nsym + 64) * sizeof(uint16_t), "emit.fnsize"));
-    E.constant_written_values = static_cast<i128 *>(port::job_region_acquire(
-        &er[11], (c->nsym + 64) * sizeof(i128), "emit.cwval"));
+    E.constant_written_values = static_cast<I128 *>(port::job_region_acquire(
+        &er[11], (c->nsym + 64) * sizeof(I128), "emit.cwval"));
     E.local_use_weights = static_cast<uint16_t *>(port::job_region_acquire(
         &er[15], (c->nsym + 64) * sizeof(uint16_t), "emit.luse"));
     E.local_needs_memory = static_cast<uint8_t *>(
@@ -664,7 +661,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             E.local_register_count = CODEGEN_LOCAL_REGISTER_MAX;
     }
     if (o->debug && !o->opt) {
-        E.debug_frames = static_cast<codegen_debug_frame **>(
+        E.debug_frames = static_cast<CodegenDebugFrame **>(
             calloc(static_cast<size_t>(c->nsym) + 64, sizeof *E.debug_frames));
         if (!E.debug_frames)
             common::out_of_memory();
@@ -687,11 +684,11 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
 	   emitted here); publish conservative immutable facts before workers start.
 	   In particular, never infer a TU-wide constant from one function's writes. */
     for (uint32_t s = 1; s < c->nsym; s++)
-        if (c->syms[s].kind == cc::AST_SYMBOL_VARIABLE &&
+        if (c->syms[s].kind == cc::AstSymbolVariable &&
             !codegen_symbol_is_local_variable(c, s)) {
             E.symbol_flags[s] =
-                CODEGEN_SYMBOL_WRITTEN | CODEGEN_SYMBOL_ARRAY_ESCAPES;
-            E.float_facts[s] = CODEGEN_FLOAT_FACT_BAD;
+                CodegenSymbolWritten | CodegenSymbolArrayEscapes;
+            E.float_facts[s] = CodegenFloatFactBad;
         }
     /* VIR: the functions called once, which its walker inlines whatever their size */
     if (!WASM(c))
@@ -701,7 +698,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             &E, c,
             port::job_region_acquire(&er[18],
                                      (static_cast<size_t>(c->nnode) + 64) *
-                                         sizeof(codegen_call_edge),
+                                         sizeof(CodegenCallEdge),
                                      "emit.calls"));
     /* roots */
     for (uint32_t i = 0; i < c->ntoplevel; i++) {
@@ -717,11 +714,10 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                 c, c->strs[codegen_symbol_attributes(c, s)->alias - 1].s);
 
             if (t && !E.claimed[t] &&
-                (c->syms[t].flags & (cc::AST_SYMBOL_FLAG_DEFINED |
-                                     cc::AST_SYMBOL_FLAG_TENTATIVE)) &&
-                (c->syms[t].kind == cc::AST_SYMBOL_FUNCTION
-                     ? c->syms[t].body != 0
-                     : true)) {
+                (c->syms[t].flags &
+                 (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)) &&
+                (c->syms[t].kind == cc::AstSymbolFunction ? c->syms[t].body != 0
+                                                          : true)) {
                 E.claimed[t] = 1;
                 E.queue[E.queue_tail++] = t;
             }
@@ -730,8 +726,8 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     t1 = codegen_clock_seconds();
     if (nthr > 64)
         nthr = 64;
-    ctx = static_cast<codegen_context *>(
-        calloc(static_cast<size_t>(nthr), sizeof(codegen_context)));
+    ctx = static_cast<CodegenContext *>(
+        calloc(static_cast<size_t>(nthr), sizeof(CodegenContext)));
     for (int i = 0; i < nthr; i++)
         codegen_context_init(
             &ctx[i], &E,
@@ -755,8 +751,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     free(E.once);
     E.once = nullptr;
     /* stitch */
-    qsort(E.chunks, E.chunk_count, sizeof(codegen_chunk),
-          codegen_chunk_compare);
+    qsort(E.chunks, E.chunk_count, sizeof(CodegenChunk), codegen_chunk_compare);
     common::vtext_region_init(&hdr, &er[12], static_cast<size_t>(1) << 26,
                               "emit.hdr");
     if (WASM(c))
@@ -820,13 +815,13 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         free(E.debug_files);
     }
     for (uint32_t i = 0; i < c->ntlasm; i++) {
-        const ast_asm_statement *a = &c->asms[N(c->tlasm[i])->a];
+        const AstAsmStatement *a = &c->asms[N(c->tlasm[i])->a];
 
         common::vtext_string_append(&hdr, c->strs[a->tmpl - 1].s);
         common::vtext_string_append(&hdr, WASM(c) ? "\n" : "\n\t.text\n");
     }
     {
-        common::tbuf tail;
+        common::Tbuf tail;
         auto *iov = static_cast<iovec *>(
             malloc((static_cast<size_t>(E.chunk_count) + 2) * sizeof(iovec)));
         int k = 0;
@@ -851,14 +846,14 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                     !codegen_symbol_attributes(c, entry)->alias) {
                     int visibility = codegen_symbol_visibility(c, entry);
 
-                    if (c->syms[entry].flags & cc::AST_SYMBOL_FLAG_WEAK) {
+                    if (c->syms[entry].flags & cc::AstSymbolFlagWeak) {
                         common::vtext_string_append(&tail, "\t.weak\t");
                         codegen_symbol_name_append(c, &tail, entry);
                         common::vtext_char_append(&tail, '\n');
                     }
-                    if (visibility != obj::STV_DEFAULT &&
-                        !CODEGEN_IS_WIN64(c) && !WASM(c)) {
-                        if (visibility == obj::STV_HIDDEN)
+                    if (visibility != obj::StvDefault && !CODEGEN_IS_WIN64(c) &&
+                        !WASM(c)) {
+                        if (visibility == obj::StvHidden)
                             common::vtext_string_append(&tail, "\t.hidden\t");
                         else
                             common::vtext_string_append(&tail,
@@ -871,24 +866,24 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         }
         for (uint32_t ti = 0; ti < c->ntoplevel; ti++) {
             uint32_t s = c->toplevel[ti];
-            const cc::sym *y = &c->syms[s];
+            const cc::Sym *y = &c->syms[s];
 
             /* aliases */
             if (y->depth == 0 && codegen_symbol_attributes(c, s)->alias &&
                 y->name) {
-                const attrs *a = codegen_symbol_attributes(c, s);
+                const Attrs *a = codegen_symbol_attributes(c, s);
 
                 /* Darwin: clang's (#pragma weak) aliases are local, .weak_reference on a definition */
                 /* clang: an ifunc is global even when static */
                 common::vtext_string_append(
-                    &tail, CODEGEN_IS_DARWIN(c)                    ? ""
-                           : (y->flags & cc::AST_SYMBOL_FLAG_WEAK) ? "\t.weak\t"
-                           : y->sc == cc::AST_STORAGE_STATIC && !a->ifunc
+                    &tail, CODEGEN_IS_DARWIN(c)                 ? ""
+                           : (y->flags & cc::AstSymbolFlagWeak) ? "\t.weak\t"
+                           : y->sc == cc::AstStorageStatic && !a->ifunc
                                ? ""
                                : "\t.globl\t");
                 if (!CODEGEN_IS_DARWIN(c) &&
-                    (y->sc != cc::AST_STORAGE_STATIC ||
-                     (y->flags & cc::AST_SYMBOL_FLAG_WEAK) || a->ifunc)) {
+                    (y->sc != cc::AstStorageStatic ||
+                     (y->flags & cc::AstSymbolFlagWeak) || a->ifunc)) {
                     codegen_symbol_name_append(c, &tail, s);
                     common::vtext_char_append(&tail, '\n');
                 }
@@ -898,7 +893,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                     const char *selected_3;
                     if (a->ifunc) {
                         selected_3 = ",@gnu_indirect_function\n";
-                    } else if (y->kind == cc::AST_SYMBOL_FUNCTION) {
+                    } else if (y->kind == cc::AstSymbolFunction) {
                         selected_3 = ",@function\n";
                     } else {
                         selected_3 = ",@object\n";
@@ -907,9 +902,9 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                 }
                 /* (as clang: the alias's own visibility) */
                 int visibility = codegen_symbol_visibility(c, s);
-                if (visibility != obj::STV_DEFAULT && !CODEGEN_IS_DARWIN(c) &&
+                if (visibility != obj::StvDefault && !CODEGEN_IS_DARWIN(c) &&
                     !CODEGEN_IS_WIN64(c) && !WASM(c)) {
-                    if (visibility == obj::STV_HIDDEN)
+                    if (visibility == obj::StvHidden)
                         common::vtext_string_append(&tail, "\t.hidden\t");
                     else
                         common::vtext_string_append(&tail, "\t.protected\t");
@@ -966,7 +961,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         if (!E.errors && write_out && !*again && o->emit == 2) {
             if (E.object_text) {
                 /* the text, gathered once, through the assembler */
-                static _Thread_local common::tbuf all;
+                static _Thread_local common::Tbuf all;
                 const char *msg;
 
                 if (!all.p)
@@ -1006,7 +1001,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                 E.errors++;
             }
         } else if (!E.errors && write_out && !*again) {
-            static _Thread_local common::tbuf all, mo;
+            static _Thread_local common::Tbuf all, mo;
 
             if (CODEGEN_IS_DARWIN(c)) {
                 /* -S for Mach-O: the text in Apple's dialect (darwin.c) */
@@ -1113,7 +1108,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     port::job_region_release(&er[8], VJOB_REGION_SCRATCH);
     port::job_region_release(&er[9], c->nsym + 64);
     port::job_region_release(&er[10], (c->nsym + 64) * sizeof(uint16_t));
-    port::job_region_release(&er[11], (c->nsym + 64) * sizeof(i128));
+    port::job_region_release(&er[11], (c->nsym + 64) * sizeof(I128));
     port::job_region_release(&er[14], c->nsym + 64);
     port::job_region_release(&er[15], (c->nsym + 64) * sizeof(uint16_t));
     port::job_region_release(&er[16], c->nsym + 64);
@@ -1148,7 +1143,7 @@ int codegen_unit_emit(cc::Context *c, const cc::Options *o)
     auto *mf = static_cast<uint8_t *>(
         port::job_region_acquire(mfr, c->nsym + 64, "emit.mf"));
     bool again = false;
-    std::array<codegen_keep, 2> K;
+    std::array<CodegenKeep, 2> K;
 
     memset(K.data(), 0, sizeof(K));
     for (int i = 1; i < n; i++)
@@ -1156,10 +1151,10 @@ int codegen_unit_emit(cc::Context *c, const cc::Options *o)
                                     nullptr))
             break;
     for (int round = 0; round < 8; round++) {
-        codegen_keep *prev = &K[round & 1], *next = &K[(round + 1) & 1];
+        CodegenKeep *prev = &K[round & 1], *next = &K[(round + 1) & 1];
 
         codegen_keep_free(next);
-        codegen_keep *selected;
+        CodegenKeep *selected;
         if (round) {
             selected = prev;
         } else {
@@ -1176,6 +1171,6 @@ int codegen_unit_emit(cc::Context *c, const cc::Options *o)
     port::job_region_pool_give(&mfpool, mfr);
     driver::emit_nanoseconds +=
         static_cast<unsigned long long>((codegen_clock_seconds() - t0) * 1e9);
-    driver::phase_add(driver::DRIVER_PHASE_EMIT, v0);
+    driver::phase_add(driver::DriverPhaseEmit, v0);
     return err;
 }

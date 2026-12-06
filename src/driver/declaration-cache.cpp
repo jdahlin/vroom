@@ -43,28 +43,28 @@ namespace driver
 {
 
 enum {
-    DRIVER_SNAPSHOT_ARRAY_TYPES,
-    DRIVER_SNAPSHOT_ARRAY_PARAMETERS,
-    DRIVER_SNAPSHOT_ARRAY_TAGS,
-    DRIVER_SNAPSHOT_ARRAY_SYMBOLS,
-    DRIVER_SNAPSHOT_ARRAY_NODES,
-    DRIVER_SNAPSHOT_ARRAY_LISTS,
-    DRIVER_SNAPSHOT_ARRAY_INTEGER_POOL,
-    DRIVER_SNAPSHOT_ARRAY_FLOAT_POOL,
-    DRIVER_SNAPSHOT_ARRAY_STRINGS,
-    DRIVER_SNAPSHOT_ARRAY_LABELS,
-    DRIVER_SNAPSHOT_ARRAY_ATTRIBUTES,
-    DRIVER_SNAPSHOT_ARRAY_ASM_STATEMENTS,
-    DRIVER_SNAPSHOT_ARRAY_SCOPE_STACK,
-    DRIVER_SNAPSHOT_ARRAY_TOP_LEVEL,
-    DRIVER_SNAPSHOT_ARRAY_TOP_LEVEL_ASM,
-    DRIVER_SNAPSHOT_ARRAY_SPANS,
-    DRIVER_SNAPSHOT_ARRAY_LAZY_TYPES,
-    DRIVER_SNAPSHOT_ARRAY_LAZY_FUNCTIONS,
-    DRIVER_SNAPSHOT_ARRAY_LAZY_SYMBOLS,
-    DRIVER_SNAPSHOT_ARRAY_PARENTHESES,
-    DRIVER_SNAPSHOT_ARRAY_HEAP,
-    DRIVER_SNAPSHOT_ARRAY_COUNT
+    DriverSnapshotArrayTypes,
+    DriverSnapshotArrayParameters,
+    DriverSnapshotArrayTags,
+    DriverSnapshotArraySymbols,
+    DriverSnapshotArrayNodes,
+    DriverSnapshotArrayLists,
+    DriverSnapshotArrayIntegerPool,
+    DriverSnapshotArrayFloatPool,
+    DriverSnapshotArrayStrings,
+    DriverSnapshotArrayLabels,
+    DriverSnapshotArrayAttributes,
+    DriverSnapshotArrayAsmStatements,
+    DriverSnapshotArrayScopeStack,
+    DriverSnapshotArrayTopLevel,
+    DriverSnapshotArrayTopLevelAsm,
+    DriverSnapshotArraySpans,
+    DriverSnapshotArrayLazyTypes,
+    DriverSnapshotArrayLazyFunctions,
+    DriverSnapshotArrayLazySymbols,
+    DriverSnapshotArrayParentheses,
+    DriverSnapshotArrayHeap,
+    DriverSnapshotArrayCount
 };
 
 struct SnapshotArray {
@@ -74,8 +74,7 @@ struct SnapshotArray {
 
 struct Snapshot {
     cc::Context state; /* the scalar state; pointers into the heap as offsets */
-    std::array<driver::SnapshotArray, driver::DRIVER_SNAPSHOT_ARRAY_COUNT>
-        arrays;
+    std::array<driver::SnapshotArray, driver::DriverSnapshotArrayCount> arrays;
 };
 
 struct SnapshotNode {
@@ -107,64 +106,64 @@ static std::atomic<uint64_t> snapshot_tokens_skipped;
 static char *snapshot_array_base(const cc::Context *c, int k, size_t *n)
 {
     switch (k) {
-    case driver::DRIVER_SNAPSHOT_ARRAY_TYPES:
-        *n = c->nty * sizeof(cc::ctype);
+    case driver::DriverSnapshotArrayTypes:
+        *n = c->nty * sizeof(cc::Ctype);
         return reinterpret_cast<char *>(c->ty);
-    case driver::DRIVER_SNAPSHOT_ARRAY_PARAMETERS:
-        *n = c->nparams * sizeof(cc::ast_qualified_type);
+    case driver::DriverSnapshotArrayParameters:
+        *n = c->nparams * sizeof(cc::AstQualifiedType);
         return reinterpret_cast<char *>(c->params);
-    case driver::DRIVER_SNAPSHOT_ARRAY_TAGS:
-        *n = c->ntag * sizeof(cc::tag);
+    case driver::DriverSnapshotArrayTags:
+        *n = c->ntag * sizeof(cc::Tag);
         return reinterpret_cast<char *>(c->tags);
-    case driver::DRIVER_SNAPSHOT_ARRAY_SYMBOLS:
-        *n = c->nsym * sizeof(cc::sym);
+    case driver::DriverSnapshotArraySymbols:
+        *n = c->nsym * sizeof(cc::Sym);
         return reinterpret_cast<char *>(c->syms);
-    case driver::DRIVER_SNAPSHOT_ARRAY_NODES:
-        *n = c->nnode * sizeof(cc::node);
+    case driver::DriverSnapshotArrayNodes:
+        *n = c->nnode * sizeof(cc::Node);
         return reinterpret_cast<char *>(c->nodes);
-    case driver::DRIVER_SNAPSHOT_ARRAY_LISTS:
+    case driver::DriverSnapshotArrayLists:
         *n = c->nlist * sizeof(uint32_t);
         return reinterpret_cast<char *>(c->lists);
-    case driver::DRIVER_SNAPSHOT_ARRAY_INTEGER_POOL:
-        *n = c->nipool * sizeof(i128);
+    case driver::DriverSnapshotArrayIntegerPool:
+        *n = c->nipool * sizeof(I128);
         return reinterpret_cast<char *>(c->ipool);
-    case driver::DRIVER_SNAPSHOT_ARRAY_FLOAT_POOL:
+    case driver::DriverSnapshotArrayFloatPool:
         *n = c->nfpool * sizeof(double);
         return reinterpret_cast<char *>(c->fpool);
-    case driver::DRIVER_SNAPSHOT_ARRAY_STRINGS:
-        *n = c->nstr * sizeof(cstr);
+    case driver::DriverSnapshotArrayStrings:
+        *n = c->nstr * sizeof(Cstr);
         return reinterpret_cast<char *>(c->strs);
-    case driver::DRIVER_SNAPSHOT_ARRAY_LABELS:
-        *n = c->nlabel * sizeof(label);
+    case driver::DriverSnapshotArrayLabels:
+        *n = c->nlabel * sizeof(Label);
         return reinterpret_cast<char *>(c->labels);
-    case driver::DRIVER_SNAPSHOT_ARRAY_ATTRIBUTES:
-        *n = c->nattr * sizeof(attrs);
+    case driver::DriverSnapshotArrayAttributes:
+        *n = c->nattr * sizeof(Attrs);
         return reinterpret_cast<char *>(c->attr);
-    case driver::DRIVER_SNAPSHOT_ARRAY_ASM_STATEMENTS:
-        *n = c->nasm * sizeof(ast_asm_statement);
+    case driver::DriverSnapshotArrayAsmStatements:
+        *n = c->nasm * sizeof(AstAsmStatement);
         return reinterpret_cast<char *>(c->asms);
-    case driver::DRIVER_SNAPSHOT_ARRAY_SCOPE_STACK:
+    case driver::DriverSnapshotArrayScopeStack:
         *n = c->nsstack * sizeof(uint32_t);
         return reinterpret_cast<char *>(c->sstack);
-    case driver::DRIVER_SNAPSHOT_ARRAY_TOP_LEVEL:
+    case driver::DriverSnapshotArrayTopLevel:
         *n = c->ntoplevel * sizeof(uint32_t);
         return reinterpret_cast<char *>(c->toplevel);
-    case driver::DRIVER_SNAPSHOT_ARRAY_TOP_LEVEL_ASM:
+    case driver::DriverSnapshotArrayTopLevelAsm:
         *n = c->ntlasm * sizeof(uint32_t);
         return reinterpret_cast<char *>(c->tlasm);
-    case driver::DRIVER_SNAPSHOT_ARRAY_SPANS:
-        *n = c->nnode * sizeof(pp::diag_span);
+    case driver::DriverSnapshotArraySpans:
+        *n = c->nnode * sizeof(pp::DiagSpan);
         return reinterpret_cast<char *>(c->span);
-    case driver::DRIVER_SNAPSHOT_ARRAY_LAZY_TYPES:
+    case driver::DriverSnapshotArrayLazyTypes:
         *n = c->nlzt * sizeof(cc::LazyToken);
         return reinterpret_cast<char *>(c->lzt);
-    case driver::DRIVER_SNAPSHOT_ARRAY_LAZY_FUNCTIONS:
+    case driver::DriverSnapshotArrayLazyFunctions:
         *n = c->nlzf * sizeof(cc::LazyFunction);
         return reinterpret_cast<char *>(c->lzf);
-    case driver::DRIVER_SNAPSHOT_ARRAY_LAZY_SYMBOLS:
+    case driver::DriverSnapshotArrayLazySymbols:
         *n = c->nlzs;
         return c->lzs;
-    case driver::DRIVER_SNAPSHOT_ARRAY_PARENTHESES:
+    case driver::DriverSnapshotArrayParentheses:
         *n = c->nnode * sizeof(*c->paren);
         return reinterpret_cast<char *>(c->paren);
     default:
@@ -229,19 +228,17 @@ static inline uint32_t snapshot_location_decode(const driver::SnapshotCoder *k,
 /* the location fields of an image (arrays at img[k], heap at img[DRIVER_SNAPSHOT_ARRAY_HEAP], tags' f already coded) */
 #define DRIVER_SNAPSHOT_LOCATIONS(img, c, FIX)                                 \
     do {                                                                       \
-        cc::sym *sy_ =                                                         \
-            (cc::sym *)(img)[driver::DRIVER_SNAPSHOT_ARRAY_SYMBOLS];           \
-        cc::node *nd_ =                                                        \
-            (cc::node *)(img)[driver::DRIVER_SNAPSHOT_ARRAY_NODES];            \
-        cc::tag *tg_ = (cc::tag *)(img)[driver::DRIVER_SNAPSHOT_ARRAY_TAGS];   \
-        label *lb_ = (label *)(img)[driver::DRIVER_SNAPSHOT_ARRAY_LABELS];     \
-        pp::diag_span *sp_ =                                                   \
-            (pp::diag_span *)(img)[driver::DRIVER_SNAPSHOT_ARRAY_SPANS];       \
+        cc::Sym *sy_ = (cc::Sym *)(img)[driver::DriverSnapshotArraySymbols];   \
+        cc::Node *nd_ = (cc::Node *)(img)[driver::DriverSnapshotArrayNodes];   \
+        cc::Tag *tg_ = (cc::Tag *)(img)[driver::DriverSnapshotArrayTags];      \
+        Label *lb_ = (Label *)(img)[driver::DriverSnapshotArrayLabels];        \
+        pp::DiagSpan *sp_ =                                                    \
+            (pp::DiagSpan *)(img)[driver::DriverSnapshotArraySpans];           \
         cc::LazyToken *lt_ =                                                   \
-            (cc::LazyToken *)(img)[driver::DRIVER_SNAPSHOT_ARRAY_LAZY_TYPES];  \
+            (cc::LazyToken *)(img)[driver::DriverSnapshotArrayLazyTypes];      \
         cc::LazyFunction *lf_ =                                                \
             (cc::LazyFunction                                                  \
-                 *)(img)[driver::DRIVER_SNAPSHOT_ARRAY_LAZY_FUNCTIONS];        \
+                 *)(img)[driver::DriverSnapshotArrayLazyFunctions];            \
         for (uint32_t i_ = 0; i_ < (c)->nlzt; i_++)                            \
             lt_[i_].loc = FIX(lt_[i_].loc);                                    \
         for (uint32_t i_ = 0; i_ < (c)->nlzf; i_++) {                          \
@@ -266,8 +263,8 @@ static inline uint32_t snapshot_location_decode(const driver::SnapshotCoder *k,
         for (uint32_t i_ = 0; i_ < (c)->ntag; i_++) {                          \
             tg_[i_].loc = FIX(tg_[i_].loc);                                    \
             if (tg_[i_].f) {                                                   \
-                cc::field *f_ =                                                \
-                    (cc::field *)((img)[driver::DRIVER_SNAPSHOT_ARRAY_HEAP] +  \
+                cc::Field *f_ =                                                \
+                    (cc::Field *)((img)[driver::DriverSnapshotArrayHeap] +     \
                                   ((uintptr_t)tg_[i_].f - 1));                 \
                 for (uint32_t j_ = 0; j_ < tg_[i_].nfield; j_++)               \
                     f_[j_].loc = FIX(f_[j_].loc);                              \
@@ -280,11 +277,11 @@ static void snapshot_pointers_translate(driver::SnapshotCoder *k, char **img,
                                         const cc::Context *c, bool enc)
 {
     auto *tg =
-        reinterpret_cast<cc::tag *>(img[driver::DRIVER_SNAPSHOT_ARRAY_TAGS]);
-    cstr *st =
-        reinterpret_cast<cstr *>(img[driver::DRIVER_SNAPSHOT_ARRAY_STRINGS]);
-    auto *as = reinterpret_cast<ast_asm_statement *>(
-        img[driver::DRIVER_SNAPSHOT_ARRAY_ASM_STATEMENTS]);
+        reinterpret_cast<cc::Tag *>(img[driver::DriverSnapshotArrayTags]);
+    Cstr *st =
+        reinterpret_cast<Cstr *>(img[driver::DriverSnapshotArrayStrings]);
+    auto *as = reinterpret_cast<AstAsmStatement *>(
+        img[driver::DriverSnapshotArrayAsmStatements]);
 
 #define P(x)                                                                   \
     ((x) = (__typeof__(x))(enc ? driver::snapshot_pointer_encode(k, (x))       \
@@ -362,9 +359,9 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
                                        uint32_t base)
 {
     const driver::Snapshot *par = driver::snapshot_ancestor_find(n);
-    size_t sz[driver::DRIVER_SNAPSHOT_ARRAY_COUNT],
-        tot = 0, off[driver::DRIVER_SNAPSHOT_ARRAY_COUNT];
-    std::array<char *, driver::DRIVER_SNAPSHOT_ARRAY_COUNT> img;
+    size_t sz[driver::DriverSnapshotArrayCount],
+        tot = 0, off[driver::DriverSnapshotArrayCount];
+    std::array<char *, driver::DriverSnapshotArrayCount> img;
     driver::SnapshotCoder k = {.heap = c->heap,
                                .heap_size =
                                    static_cast<size_t>(c->hp - c->heap),
@@ -373,7 +370,7 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
                                .failed = false};
     driver::Snapshot *s;
 
-    for (int a = 0; a < driver::DRIVER_SNAPSHOT_ARRAY_COUNT; a++) {
+    for (int a = 0; a < driver::DriverSnapshotArrayCount; a++) {
         driver::snapshot_array_base(c, a, &sz[a]);
         off[a] = tot;
         tot += (sz[a] + 15) & ~static_cast<size_t>(15);
@@ -394,7 +391,7 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
             return nullptr;
         }
     }
-    for (int a = 0; a < driver::DRIVER_SNAPSHOT_ARRAY_COUNT; a++) {
+    for (int a = 0; a < driver::DriverSnapshotArrayCount; a++) {
         size_t m;
 
         img[static_cast<size_t>(a)] =
@@ -420,7 +417,7 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
     {
         size_t own = sizeof(*s);
 
-        for (int a = 0; a < driver::DRIVER_SNAPSHOT_ARRAY_COUNT; a++) {
+        for (int a = 0; a < driver::DriverSnapshotArrayCount; a++) {
             size_t np = (sz[a] + DRIVER_SNAPSHOT_PAGE_SIZE - 1) /
                         DRIVER_SNAPSHOT_PAGE_SIZE;
 
@@ -470,15 +467,15 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
                                .target_heap = c->heap,
                                .location_base = base,
                                .failed = false};
-    std::array<char *, driver::DRIVER_SNAPSHOT_ARRAY_COUNT> img;
+    std::array<char *, driver::DriverSnapshotArrayCount> img;
 
     /* ASan: the heap past this TU's first allocations is poisoned */
     VASAN_UNPOISON(c->heap,
                    s->arrays[driver::DRIVER_SNAPSHOT_ARRAY_HEAP].bytes);
-    for (int a = 0; a < driver::DRIVER_SNAPSHOT_ARRAY_COUNT; a++) {
+    for (int a = 0; a < driver::DriverSnapshotArrayCount; a++) {
         size_t n;
         char *to;
-        if (a == driver::DRIVER_SNAPSHOT_ARRAY_HEAP) {
+        if (a == driver::DriverSnapshotArrayHeap) {
             to = c->heap;
         } else {
             to = driver::snapshot_array_base(c, a, &n);
@@ -521,7 +518,7 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
     c->cases = keep.cases, c->ncase = keep.ncase, c->capcase = keep.capcase,
     c->case_base = keep.case_base;
     c->heap = keep.heap, c->hend = keep.hend, c->ptrc = keep.ptrc;
-    c->hp = c->heap + s->arrays[driver::DRIVER_SNAPSHOT_ARRAY_HEAP].bytes;
+    c->hp = c->heap + s->arrays[driver::DriverSnapshotArrayHeap].bytes;
 #if VCC_ASAN
     /* (the snapshot's own heap_poisoned came with the state) */
     if ((size_t)(c->hend - c->hp) > VASAN_WINDOW)

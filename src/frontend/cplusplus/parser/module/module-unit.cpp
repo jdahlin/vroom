@@ -15,25 +15,25 @@
 namespace cplusplus
 {
 
-bool parser::at_phase4_keyword(preprocessing_token_kind kind, unsigned ahead)
+bool Parser::at_phase4_keyword(PreprocessingTokenKind kind, unsigned ahead)
 {
     if (tokens.at_end(position + ahead))
         return false;
     return peek(ahead).preprocessing_kind == kind;
 }
 
-bool parser::at_module_declaration()
+bool Parser::at_module_declaration()
 {
-    if (at_phase4_keyword(preprocessing_token_kind::export_keyword))
-        return at_phase4_keyword(preprocessing_token_kind::module_keyword, 1);
-    return at_phase4_keyword(preprocessing_token_kind::module_keyword) &&
+    if (at_phase4_keyword(PreprocessingTokenKind::ExportKeyword))
+        return at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword, 1);
+    return at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword) &&
            !at(preprocessing_op_or_punc::SEMICOLON, 1) &&
            !at(preprocessing_op_or_punc::COLON, 1);
 }
 
-bool parser::at_private_module_fragment()
+bool Parser::at_private_module_fragment()
 {
-    return at_phase4_keyword(preprocessing_token_kind::module_keyword) &&
+    return at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword) &&
            at(preprocessing_op_or_punc::COLON, 1) &&
            at(standard_keyword::private_, 2);
 }
@@ -52,7 +52,7 @@ bool parser::at_private_module_fragment()
  * module-name or module-partition."  A module-name-qualifier and a
  * module-name of one identifier pass through.
  */
-node_index parser::module_name()
+node_index Parser::module_name()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -80,7 +80,7 @@ node_index parser::module_name()
  *     module-partition:
  *         : module-name-qualifier_opt identifier
  */
-node_index parser::module_partition()
+node_index Parser::module_partition()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -97,11 +97,11 @@ node_index parser::module_partition()
  *     module-declaration:
  *         export-keyword_opt module-keyword module-name module-partition_opt attribute-specifier-seq_opt ;
  */
-node_index parser::module_declaration()
+node_index Parser::module_declaration()
 {
     size_t mark = begin_node();
     token_index first = position;
-    if (at_phase4_keyword(preprocessing_token_kind::export_keyword))
+    if (at_phase4_keyword(PreprocessingTokenKind::ExportKeyword))
         add_token();
     add_token(); /* module-keyword */
     module_name();
@@ -131,18 +131,18 @@ node_index parser::module_declaration()
  * /1: "A module-import-declaration shall only appear at global namespace
  * scope."
  */
-node_index parser::module_import_declaration()
+node_index Parser::module_import_declaration()
 {
     size_t mark = begin_node();
     token_index first = position;
-    if (names.current() != declared_names::global_namespace)
+    if (names.current() != DeclaredNames::global_namespace)
         return violates("a module-import-declaration only at global "
                         "namespace scope",
                         "module.import", position);
     add_token(); /* import-keyword */
     if (at(preprocessing_op_or_punc::COLON)) {
         module_partition();
-    } else if (at_phase4_keyword(preprocessing_token_kind::header_name)) {
+    } else if (at_phase4_keyword(PreprocessingTokenKind::HeaderName)) {
         add_token();
     } else {
         module_name();
@@ -173,10 +173,10 @@ node_index parser::module_import_declaration()
  * C++98's exported templates ([diff.cpp03.temp]/1: removed in C++11), and
  * reserved after: clang's extension of C++98, P9's.
  */
-node_index parser::export_declaration()
+node_index Parser::export_declaration()
 {
-    const implementation_defined_behavior &b = tokens.files.behavior;
-    if (!b.has(language_feature::modules)) {
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
+    if (!b.has(LanguageFeature::modules)) {
         if (at(standard_keyword::template_, 1))
             return beyond_this_step();
         return expected("template after export", "diff.cpp03.temp");
@@ -186,15 +186,15 @@ node_index parser::export_declaration()
     if (in_export_declaration)
         return violates("no export-declaration in an export-declaration",
                         "module.interface", position);
-    bool keyword = at_phase4_keyword(preprocessing_token_kind::export_keyword);
+    bool keyword = at_phase4_keyword(PreprocessingTokenKind::ExportKeyword);
     add_token(); /* export */
-    flag_set inside(in_export_declaration, true);
+    FlagSet inside(in_export_declaration, true);
     if (keyword) {
-        if (!at_phase4_keyword(preprocessing_token_kind::import_keyword))
+        if (!at_phase4_keyword(PreprocessingTokenKind::ImportKeyword))
             return expected("import after export", "module.interface");
         module_import_declaration();
-    } else if (at_phase4_keyword(preprocessing_token_kind::import_keyword) ||
-               at_phase4_keyword(preprocessing_token_kind::module_keyword)) {
+    } else if (at_phase4_keyword(PreprocessingTokenKind::ImportKeyword) ||
+               at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword)) {
         return expected("a declaration after export", "module.interface");
     } else if (at(preprocessing_op_or_punc::LEFT_BRACE)) {
         add_token();
@@ -225,7 +225,7 @@ node_index parser::export_declaration()
  * The declarations of the global module fragment end at the
  * module-declaration, those of the purview at module : private ;.
  */
-node_index parser::module_unit_rest(bool global_fragment)
+node_index Parser::module_unit_rest(bool global_fragment)
 {
     if (global_fragment) {
         size_t mark = begin_node();
@@ -238,7 +238,7 @@ node_index parser::module_unit_rest(bool global_fragment)
         if (!at_module_declaration())
             return 0;
     }
-    recover_declaration(&parser::module_declaration);
+    recover_declaration(&Parser::module_declaration);
     declaration_seq_until_module(true);
     if (at_private_module_fragment()) {
         size_t mark = begin_node();
@@ -257,7 +257,7 @@ node_index parser::module_unit_rest(bool global_fragment)
 
 /* declarations until the end, a module-declaration, or (with private_)
    a private-module-fragment */
-void parser::declaration_seq_until_module(bool private_)
+void Parser::declaration_seq_until_module(bool private_)
 {
     size_t mark = begin_node();
     token_index first = position;

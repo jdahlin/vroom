@@ -28,10 +28,10 @@ namespace utils
 /* ---------------- tokens ---------------- */
 
 enum {
-    SHELL_TOKEN_WORD,
-    SHELL_TOKEN_SEMICOLON,
-    SHELL_TOKEN_PIPE,
-    SHELL_TOKEN_REDIRECT
+    ShellTokenWord,
+    ShellTokenSemicolon,
+    ShellTokenPipe,
+    ShellTokenRedirect
 };
 
 struct Token {
@@ -93,11 +93,11 @@ static bool tokenize(const char *s, utils::TokenList *v)
         if (*s == ';' || *s == '|' || *s == '>') {
             int k;
             if (*s == ';') {
-                k = utils::SHELL_TOKEN_SEMICOLON;
+                k = utils::ShellTokenSemicolon;
             } else if (*s == '|') {
-                k = utils::SHELL_TOKEN_PIPE;
+                k = utils::ShellTokenPipe;
             } else {
-                k = utils::SHELL_TOKEN_REDIRECT;
+                k = utils::ShellTokenRedirect;
             }
 
             /* ;; || >> >| are other operators */
@@ -171,7 +171,7 @@ static bool tokenize(const char *s, utils::TokenList *v)
             char *word = strdup(w.p);
 
             if (!word ||
-                !utils::token_push(v, utils::SHELL_TOKEN_WORD, assign, word)) {
+                !utils::token_push(v, utils::ShellTokenWord, assign, word)) {
                 free(word);
                 goto fail;
             }
@@ -187,13 +187,13 @@ fail:
 /* ---------------- commands ---------------- */
 
 enum {
-    SHELL_COMMAND_NOP,
-    SHELL_COMMAND_SET_E,
-    SHELL_COMMAND_TEXT,
-    SHELL_COMMAND_RM,
-    SHELL_COMMAND_MKDIR,
-    SHELL_COMMAND_TOOL,
-    SHELL_COMMAND_FIXDEP
+    ShellCommandNop,
+    ShellCommandSetE,
+    ShellCommandText,
+    ShellCommandRm,
+    ShellCommandMkdir,
+    ShellCommandTool,
+    ShellCommandFixdep
 };
 
 struct Command {
@@ -341,11 +341,11 @@ static bool command_parse(utils::Token *t, int n, utils::Script *sc,
     utils::Command *c;
 
     for (i = 0; i < n; i++) {
-        if (t[i].kind == utils::SHELL_TOKEN_REDIRECT) {
-            if (redir || i + 1 >= n || t[i + 1].kind != utils::SHELL_TOKEN_WORD)
+        if (t[i].kind == utils::ShellTokenRedirect) {
+            if (redir || i + 1 >= n || t[i + 1].kind != utils::ShellTokenWord)
                 return false;
             redir = t[++i].text;
-        } else if (t[i].kind != utils::SHELL_TOKEN_WORD) {
+        } else if (t[i].kind != utils::ShellTokenWord) {
             return false;
         } else if (t[i].assign && nw == nasg && !redir) {
             w[nw++] = t[i];
@@ -371,7 +371,7 @@ static bool command_parse(utils::Token *t, int n, utils::Script *sc,
             return false; /* empty input: GNU and BSD xargs differ */
         if (!(c = utils::script_command_add(sc)))
             return false;
-        c->kind = utils::SHELL_COMMAND_TOOL;
+        c->kind = utils::ShellCommandTool;
         c->xargs = true;
         c->argv = utils::words_to_argv(w + 1, nw - 1, pipe_in);
         c->assign = utils::words_to_argv(w, 0, nullptr);
@@ -388,7 +388,7 @@ static bool command_parse(utils::Token *t, int n, utils::Script *sc,
     if (!strcmp(name, "set")) {
         if (nw != 2 || strcmp(w[1].text, "-e") || redir)
             return false;
-        c->kind = utils::SHELL_COMMAND_SET_E;
+        c->kind = utils::ShellCommandSetE;
     } else if (!strcmp(name, ":") || !strcmp(name, "true") ||
                !strcmp(name, "trap")) {
         if (name[0] == 't' &&
@@ -400,7 +400,7 @@ static bool command_parse(utils::Token *t, int n, utils::Script *sc,
             return false;
         if (redir)
             return false; /* : > file creates it */
-        c->kind = utils::SHELL_COMMAND_NOP;
+        c->kind = utils::ShellCommandNop;
     } else if (!strcmp(name, "echo")) {
         common::Buffer b = VBUFFER_STICKY_INIT;
 
@@ -419,7 +419,7 @@ static bool command_parse(utils::Token *t, int n, utils::Script *sc,
             free(b.p);
             return false;
         }
-        c->kind = utils::SHELL_COMMAND_TEXT;
+        c->kind = utils::ShellCommandText;
         c->text = b.p;
         c->text_length = b.n;
         c->redir = redir;
@@ -435,7 +435,7 @@ static bool command_parse(utils::Token *t, int n, utils::Script *sc,
             *pipe_out = b;
             return true;
         }
-        c->kind = utils::SHELL_COMMAND_TEXT;
+        c->kind = utils::ShellCommandText;
         c->text = b.p;
         c->text_length = b.n;
         c->redir = redir;
@@ -445,7 +445,7 @@ static bool command_parse(utils::Token *t, int n, utils::Script *sc,
         for (i = 2; i < nw; i++)
             if (w[i].text[0] == '-')
                 return false;
-        c->kind = utils::SHELL_COMMAND_RM;
+        c->kind = utils::ShellCommandRm;
         c->argv = utils::words_to_argv(w + 2, nw - 2, nullptr);
         return c->argv != nullptr;
     } else if (!strcmp(name, "mkdir") || !strcmp(name, "/bin/mkdir")) {
@@ -455,7 +455,7 @@ static bool command_parse(utils::Token *t, int n, utils::Script *sc,
         for (i = 2; i < nw; i++)
             if (w[i].text[0] == '-' || !w[i].text[0])
                 return false;
-        c->kind = utils::SHELL_COMMAND_MKDIR;
+        c->kind = utils::ShellCommandMkdir;
         c->argv = utils::words_to_argv(w + 2, nw - 2, nullptr);
         return c->argv != nullptr;
     } else if (ops->fixdep && strlen(name) >= 20 &&
@@ -465,14 +465,14 @@ static bool command_parse(utils::Token *t, int n, utils::Script *sc,
         /* fixdep D T CMD > FILE */
         if (nw != 4 || !redir)
             return false;
-        c->kind = utils::SHELL_COMMAND_FIXDEP;
+        c->kind = utils::ShellCommandFixdep;
         c->argv = utils::words_to_argv(w + 1, 3, nullptr);
         c->redir = redir;
         return c->argv != nullptr;
     } else if (ops->is_tool(ops->ctx, name)) {
         if (redir)
             return false;
-        c->kind = utils::SHELL_COMMAND_TOOL;
+        c->kind = utils::ShellCommandTool;
         c->argv = utils::words_to_argv(w + nasg, nw - nasg, nullptr);
         c->assign = utils::words_to_argv(w, nasg, nullptr);
         return c->argv && c->assign;
@@ -491,8 +491,8 @@ static bool script_parse(utils::TokenList *v, utils::Script *sc,
         int a = i, p = -1;
 
         while (i < v->count &&
-               v->tokens[i].kind != utils::SHELL_TOKEN_SEMICOLON) {
-            if (v->tokens[i].kind == utils::SHELL_TOKEN_PIPE) {
+               v->tokens[i].kind != utils::ShellTokenSemicolon) {
+            if (v->tokens[i].kind == utils::ShellTokenPipe) {
                 if (p >= 0)
                     return false; /* only two-stage pipes */
                 p = i;
@@ -604,23 +604,23 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
     for (i = 0; i < sc->count; i++) {
         utils::Command *c = &sc->commands[i];
 
-        if ((c->kind == utils::SHELL_COMMAND_RM ||
-             c->kind == utils::SHELL_COMMAND_MKDIR ||
-             (c->redir && c->kind != utils::SHELL_COMMAND_FIXDEP)) &&
+        if ((c->kind == utils::ShellCommandRm ||
+             c->kind == utils::ShellCommandMkdir ||
+             (c->redir && c->kind != utils::ShellCommandFixdep)) &&
             dir < 0 &&
             (dir = open(cwd, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0) {
             utils::shell_error_report(fds[2], "sh: cannot open ", cwd, "");
             return 2;
         }
         switch (c->kind) {
-        case utils::SHELL_COMMAND_NOP:
+        case utils::ShellCommandNop:
             st = 0;
             break;
-        case utils::SHELL_COMMAND_SET_E:
+        case utils::ShellCommandSetE:
             errexit = true;
             st = 0;
             break;
-        case utils::SHELL_COMMAND_TEXT:
+        case utils::ShellCommandText:
             if (c->redir) {
                 int fd = openat(dir, c->redir,
                                 O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
@@ -649,7 +649,7 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
                 }
             }
             break;
-        case utils::SHELL_COMMAND_RM:
+        case utils::ShellCommandRm:
             st = 0;
             for (char **p = c->argv; *p; p++)
                 if (unlinkat(dir, *p, 0) < 0 && errno != ENOENT) {
@@ -658,7 +658,7 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
                     st = 1;
                 }
             break;
-        case utils::SHELL_COMMAND_MKDIR:
+        case utils::ShellCommandMkdir:
             st = 0;
             for (char **p = c->argv; *p; p++)
                 if (!utils::directories_create(dir, *p)) {
@@ -668,11 +668,11 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
                     st = 1;
                 }
             break;
-        case utils::SHELL_COMMAND_FIXDEP:
+        case utils::ShellCommandFixdep:
             st = ops->fixdep(ops->ctx, c->argv[0], c->argv[1], c->argv[2],
                              c->redir, fds[2]);
             break;
-        case utils::SHELL_COMMAND_TOOL:
+        case utils::ShellCommandTool:
             st = ops->run_tool(ops->ctx, c->argv, c->assign, fds);
             if (c->xargs && st) {
                 if (st == 255) {

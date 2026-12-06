@@ -23,55 +23,55 @@
 namespace cplusplus
 {
 
-bool fundamental_type_is_integral(fundamental_type t)
+bool fundamental_type_is_integral(FundamentalType t)
 {
     /* [basic.fundamental]/11: "Types bool, char, wchar_t, char8_t,
        char16_t, char32_t, and the signed and unsigned integer types are
        collectively called integral types." */
     switch (t) {
-    case fundamental_type::bool_:
-    case fundamental_type::char_:
-    case fundamental_type::signed_char:
-    case fundamental_type::unsigned_char:
-    case fundamental_type::char8_t_:
-    case fundamental_type::char16_t_:
-    case fundamental_type::char32_t_:
-    case fundamental_type::wchar_t_:
-    case fundamental_type::short_int:
-    case fundamental_type::unsigned_short_int:
-    case fundamental_type::int_:
-    case fundamental_type::unsigned_int:
-    case fundamental_type::long_int:
-    case fundamental_type::unsigned_long_int:
-    case fundamental_type::long_long_int:
-    case fundamental_type::unsigned_long_long_int:
+    case FundamentalType::bool_:
+    case FundamentalType::char_:
+    case FundamentalType::signed_char:
+    case FundamentalType::unsigned_char:
+    case FundamentalType::char8_t_:
+    case FundamentalType::char16_t_:
+    case FundamentalType::char32_t_:
+    case FundamentalType::wchar_t_:
+    case FundamentalType::short_int:
+    case FundamentalType::unsigned_short_int:
+    case FundamentalType::int_:
+    case FundamentalType::unsigned_int:
+    case FundamentalType::long_int:
+    case FundamentalType::unsigned_long_int:
+    case FundamentalType::long_long_int:
+    case FundamentalType::unsigned_long_long_int:
     /* [basic.fundamental]/2: "the standard and extended signed integer
        types are collectively called signed integer types" (and /3 the
        unsigned ones) */
-    case fundamental_type::int128:
-    case fundamental_type::unsigned_int128:
+    case FundamentalType::int128:
+    case FundamentalType::unsigned_int128:
         return true;
     default:
         return false;
     }
 }
 
-bool fundamental_type_is_floating(fundamental_type t)
+bool fundamental_type_is_floating(FundamentalType t)
 {
     /* [basic.fundamental]/12: "There are three floating-point types: float,
        double, and long double." */
-    return t == fundamental_type::float_ || t == fundamental_type::double_ ||
-           t == fundamental_type::long_double ||
+    return t == FundamentalType::float_ || t == FundamentalType::double_ ||
+           t == FundamentalType::long_double ||
            /* [ext:clang_float16] arithmetic as the others are */
-           t == fundamental_type::float16;
+           t == FundamentalType::float16;
 }
 
-uint64_t integer_wrap(const implementation_defined_behavior &behavior,
-                      fundamental_type t, unsigned __int128 v)
+uint64_t integer_wrap(const ImplementationDefinedBehavior &behavior,
+                      FundamentalType t, unsigned __int128 v)
 {
     /* [conv.bool]/1: "A zero value ... is converted to false; any other
        value is converted to true." */
-    if (t == fundamental_type::bool_) {
+    if (t == FundamentalType::bool_) {
         if (v)
             return 1;
         return 0;
@@ -87,18 +87,18 @@ uint64_t integer_wrap(const implementation_defined_behavior &behavior,
 }
 
 unsigned __int128
-evaluated_integer(const implementation_defined_behavior &behavior,
-                  fundamental_type t, unsigned __int128 v)
+evaluated_integer(const ImplementationDefinedBehavior &behavior,
+                  FundamentalType t, unsigned __int128 v)
 {
     if (fundamental_type_width(behavior, t) >= 128)
         return v;
     return integer_wrap(behavior, t, v);
 }
 
-bool integer_holds(const implementation_defined_behavior &behavior,
-                   fundamental_type t, __int128 v)
+bool integer_holds(const ImplementationDefinedBehavior &behavior,
+                   FundamentalType t, __int128 v)
 {
-    if (t == fundamental_type::bool_)
+    if (t == FundamentalType::bool_)
         return v == 0 || v == 1;
     unsigned width = fundamental_type_width(behavior, t);
     __int128 one = 1;
@@ -109,16 +109,16 @@ bool integer_holds(const implementation_defined_behavior &behavior,
     return v >= 0 && v < (one << width);
 }
 
-__int128 integer_value(const implementation_defined_behavior &behavior,
-                       fundamental_type t, uint64_t kept)
+__int128 integer_value(const ImplementationDefinedBehavior &behavior,
+                       FundamentalType t, uint64_t kept)
 {
     if (fundamental_type_is_signed(behavior, t))
         return static_cast<int64_t>(kept);
     return kept;
 }
 
-bool integer_kept_exactly(const implementation_defined_behavior &behavior,
-                          fundamental_type t, unsigned __int128 v)
+bool integer_kept_exactly(const ImplementationDefinedBehavior &behavior,
+                          FundamentalType t, unsigned __int128 v)
 {
     if (fundamental_type_width(behavior, t) < 128)
         return true;
@@ -130,10 +130,10 @@ bool integer_kept_exactly(const implementation_defined_behavior &behavior,
 
 constness combined_constness(constness a, constness b)
 {
-    if (a == constness::not_constant || b == constness::not_constant)
-        return constness::not_constant;
-    if (a == constness::unknown || b == constness::unknown)
-        return constness::unknown;
+    if (a == constness::NotConstant || b == constness::NotConstant)
+        return constness::NotConstant;
+    if (a == constness::Unknown || b == constness::Unknown)
+        return constness::Unknown;
     return constness::constant;
 }
 
@@ -202,12 +202,12 @@ uint64_t floating_kept(double v)
  * evaluator of the semantic tree is to be asked.
  */
 analysis_result semantic_analysis::constant_expression(SyntaxRef at,
-                                                       expression_meaning &m,
+                                                       ExpressionMeaning &m,
                                                        bool &constant)
 {
     constant = false;
     constant_stop = 0;
-    if (m.evaluation == constness::unknown) {
+    if (m.evaluation == constness::Unknown) {
         /* what the operators could not fold: the evaluator's */
         if (!m.node) {
             constant_stop = 2;
@@ -215,24 +215,24 @@ analysis_result semantic_analysis::constant_expression(SyntaxRef at,
                                          "an expression with unknown constant "
                                          "value and no semantic node");
         }
-        constant_value v;
+        ConstantValue v;
         analysis_result r = evaluate_constant(at, m.node, v, constant);
-        if (r == analysis_result::well_formed && constant)
+        if (r == analysis_result::WellFormed && constant)
             evaluated_meaning(m, v);
         return r;
     }
     constant = m.evaluation == constness::constant;
-    if (m.evaluation == constness::not_constant) {
+    if (m.evaluation == constness::NotConstant) {
         constant_stop = 1;
         /* the analysis folded it as not constant without saying by which
            rule: the evaluator applies [expr.const]/5 to the tree, and when
            a rule of it holds as clang applies it the expression is not a
            constant expression [impl.clang] */
-        if (m.node && semantics[m.node].evaluation == constness::not_constant &&
+        if (m.node && semantics[m.node].evaluation == constness::NotConstant &&
             refuted_by_rule(m.node))
             constant_stop = 3;
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 analysis_result semantic_analysis::not_a_constant_expression(SyntaxRef at)
@@ -261,24 +261,24 @@ analysis_result semantic_analysis::not_a_constant_expression(SyntaxRef at)
  * caller has checked the type.
  */
 analysis_result semantic_analysis::integral_constant_expression(
-    SyntaxRef at, expression_meaning &m, bool &constant)
+    SyntaxRef at, ExpressionMeaning &m, bool &constant)
 {
     analysis_result r = constant_expression(at, m, constant);
-    if (r != analysis_result::well_formed || !constant)
+    if (r != analysis_result::WellFormed || !constant)
         return r;
     /* [expr.const]/1 of C++03: "An integral constant-expression can involve
        only literals, enumerators, const variables or static data members of
        integral or enumeration types initialized with constant expressions
        ... Floating literals can appear only if they are cast to integral or
        enumeration types.": what clang folds beyond that is its extension */
-    if (!tokens.files.behavior.has(language_feature::list_initialization) &&
+    if (!tokens.files.behavior.has(LanguageFeature::list_initialization) &&
         m.beyond_integral_constant) {
         constant = false;
         return not_supported_because(
             at, expr_const_reason(),
             "a constant expression only an extension folds before C++11");
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -290,17 +290,17 @@ analysis_result semantic_analysis::integral_constant_expression(
  * -Wc++11-narrowing, an error by default.
  */
 analysis_result semantic_analysis::converted_constant_expression(
-    SyntaxRef at, expression_meaning &m, fundamental_type to, bool &constant)
+    SyntaxRef at, ExpressionMeaning &m, FundamentalType to, bool &constant)
 {
     constant = false;
-    if (tokens.files.behavior.has(language_feature::list_initialization)) {
+    if (tokens.files.behavior.has(LanguageFeature::list_initialization)) {
         bool narrows = false;
         VTRY(r, narrowing(
                     at, m,
                     qualified_type::make(type_table.fundamental(to), cv_none),
                     narrows));
         if (narrows) {
-            VTRY_SET(r, extension_used(diagnostic_id::sema_narrowing,
+            VTRY_SET(r, extension_used(DiagnosticId::sema_narrowing,
                                        at.first_token()));
         }
     }
@@ -321,12 +321,12 @@ analysis_result semantic_analysis::bool_constant_expression(SyntaxRef at,
 {
     constant = false;
     value = false;
-    expression_meaning m;
+    ExpressionMeaning m;
     VTRY(r, expression(e, m));
     VTRY_SET(r, contextual_bool(at, m));
     VTRY_SET(r, constant_expression(at, m, constant));
     value = constant && m.value != 0;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

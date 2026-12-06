@@ -34,7 +34,7 @@ analysis_result semantic_analysis::linkage_specification(LinkageSpecification n)
     }
     /* [dcl.link]/4: "A linkage-specification shall inhabit a namespace
        scope." */
-    owned_buffer spelling;
+    OwnedBuffer spelling;
     tokens.spelling(n[k + 1].token(), spelling.get());
     bool c = false;
     if (spelling.size() == 3 && !memcmp(spelling.data(), "\"C\"", 3))
@@ -48,7 +48,7 @@ analysis_result semantic_analysis::linkage_specification(LinkageSpecification n)
         return not_supported_because(
             n, "dcl.link", R"(a language linkage other than "C" and "C++")");
     }
-    owned_array<SyntaxRef> inner;
+    OwnedArray<SyntaxRef> inner;
     bool braces = false;
     for (auto x : n.elements(k + 2)) {
         if (x.is_token()) {
@@ -66,11 +66,11 @@ analysis_result semantic_analysis::linkage_specification(LinkageSpecification n)
     }
     scoped_value language(c_language, c);
     scoped_value without_braces(linkage_without_braces, !braces);
-    analysis_result result = analysis_result::well_formed;
+    analysis_result result = analysis_result::WellFormed;
     for (SyntaxRef d : inner) {
         current_declaration = d;
         bool parsed = parsed_completely(d);
-        analysis_result r = analysis_result::not_parsed;
+        analysis_result r = analysis_result::NotParsed;
         if (parsed) {
             linkage_direct_specifiers = !braces;
             r = declaration_by_kind(d);
@@ -80,7 +80,7 @@ analysis_result semantic_analysis::linkage_specification(LinkageSpecification n)
            held: a namespace-definition beside them is still known, and so
            is what it declares (declaration() holds the whole
            linkage-specification when it is refused as a whole) */
-        if (r != analysis_result::well_formed &&
+        if (r != analysis_result::WellFormed &&
             !(parsed && d.is(syntax_kind::linkage_specification)))
             hold_names(d);
         result = worse(result, r);

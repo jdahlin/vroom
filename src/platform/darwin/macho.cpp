@@ -38,83 +38,75 @@ namespace obj
 {
 
 enum {
-    ARM64_RELOC_UNSIGNED,
-    ARM64_RELOC_SUBTRACTOR,
-    ARM64_RELOC_BRANCH26,
-    ARM64_RELOC_PAGE21,
-    ARM64_RELOC_PAGEOFF12,
-    ARM64_RELOC_GOT_LOAD_PAGE21,
-    ARM64_RELOC_GOT_LOAD_PAGEOFF12,
-    ARM64_RELOC_POINTER_TO_GOT,
-    ARM64_RELOC_TLVP_LOAD_PAGE21,
-    ARM64_RELOC_TLVP_LOAD_PAGEOFF12,
-    ARM64_RELOC_ADDEND,
+    Arm64RelocUnsigned,
+    Arm64RelocSubtractor,
+    Arm64RelocBranch26,
+    Arm64RelocPage21,
+    Arm64RelocPageoff12,
+    Arm64RelocGotLoadPage21,
+    Arm64RelocGotLoadPageoff12,
+    Arm64RelocPointerToGot,
+    Arm64RelocTlvpLoadPage21,
+    Arm64RelocTlvpLoadPageoff12,
+    Arm64RelocAddend,
 };
 
 enum {
-    S_REGULAR = 0,
-    S_ZEROFILL = 1,
-    S_CSTRING_LITERALS = 2,
-    S_MOD_INIT_FUNC_POINTERS = 9,
-    S_THREAD_LOCAL_REGULAR = 0x11,
-    S_THREAD_LOCAL_ZEROFILL = 0x12,
-    S_THREAD_LOCAL_VARIABLES = 0x13,
-    S_ATTR_PURE_INSTRUCTIONS = 0x80000000u,
-    S_ATTR_SOME_INSTRUCTIONS = 0x400,
+    SRegular = 0,
+    SZerofill = 1,
+    SCstringLiterals = 2,
+    SModInitFuncPointers = 9,
+    SThreadLocalRegular = 0x11,
+    SThreadLocalZerofill = 0x12,
+    SThreadLocalVariables = 0x13,
+    SAttrPureInstructions = 0x80000000u,
+    SAttrSomeInstructions = 0x400,
 };
 
-enum {
-    N_EXT = 1,
-    N_SECT = 0xe,
-    N_PEXT = 0x10,
-    N_WEAK_REF = 0x40,
-    N_WEAK_DEF = 0x80
-};
+enum { NExt = 1, NSect = 0xe, NPext = 0x10, NWeakRef = 0x40, NWeakDef = 0x80 };
 
 /* the output sections; M_USER.. are section("seg,sect,...") names */
 enum {
-    M_TEXT,
-    M_CONST,
-    M_DCONST,
-    M_DATA,
-    M_TLV,
-    M_TDATA,
-    M_INIT,
-    M_BSS,
-    M_TBSS,
-    M_USER,
-    M_N = obj::M_USER + 32
+    MText,
+    MConst,
+    MDconst,
+    MData,
+    MTlv,
+    MTdata,
+    MInit,
+    MBss,
+    MTbss,
+    MUser,
+    MN = obj::MUser + 32
 };
 static const struct {
     const char *seg, *sect;
     uint32_t flags;
-} mtab[obj::M_USER] = {
-    [obj::M_TEXT] = {.seg = "__TEXT",
-                     .sect = "__text",
-                     .flags = obj::S_ATTR_PURE_INSTRUCTIONS |
-                              obj::S_ATTR_SOME_INSTRUCTIONS},
-    [obj::M_CONST] = {.seg = "__TEXT",
+} mtab[obj::MUser] = {
+    [obj::MText] = {.seg = "__TEXT",
+                    .sect = "__text",
+                    .flags = obj::SAttrPureInstructions |
+                             obj::SAttrSomeInstructions},
+    [obj::MConst] = {.seg = "__TEXT",
+                     .sect = "__const",
+                     .flags = obj::SRegular},
+    [obj::MDconst] = {.seg = "__DATA",
                       .sect = "__const",
-                      .flags = obj::S_REGULAR},
-    [obj::M_DCONST] = {.seg = "__DATA",
-                       .sect = "__const",
-                       .flags = obj::S_REGULAR},
-    [obj::M_DATA] = {.seg = "__DATA",
-                     .sect = "__data",
-                     .flags = obj::S_REGULAR},
-    [obj::M_TLV] = {.seg = "__DATA",
-                    .sect = "__thread_vars",
-                    .flags = obj::S_THREAD_LOCAL_VARIABLES},
-    [obj::M_TDATA] = {.seg = "__DATA",
-                      .sect = "__thread_data",
-                      .flags = obj::S_THREAD_LOCAL_REGULAR},
-    [obj::M_INIT] = {.seg = "__DATA",
-                     .sect = "__mod_init_func",
-                     .flags = obj::S_MOD_INIT_FUNC_POINTERS},
-    [obj::M_BSS] = {.seg = "__DATA", .sect = "__bss", .flags = obj::S_ZEROFILL},
-    [obj::M_TBSS] = {.seg = "__DATA",
-                     .sect = "__thread_bss",
-                     .flags = obj::S_THREAD_LOCAL_ZEROFILL},
+                      .flags = obj::SRegular},
+    [obj::MData] = {.seg = "__DATA", .sect = "__data", .flags = obj::SRegular},
+    [obj::MTlv] = {.seg = "__DATA",
+                   .sect = "__thread_vars",
+                   .flags = obj::SThreadLocalVariables},
+    [obj::MTdata] = {.seg = "__DATA",
+                     .sect = "__thread_data",
+                     .flags = obj::SThreadLocalRegular},
+    [obj::MInit] = {.seg = "__DATA",
+                    .sect = "__mod_init_func",
+                    .flags = obj::SModInitFuncPointers},
+    [obj::MBss] = {.seg = "__DATA", .sect = "__bss", .flags = obj::SZerofill},
+    [obj::MTbss] = {.seg = "__DATA",
+                    .sect = "__thread_bss",
+                    .flags = obj::SThreadLocalZerofill},
 };
 
 struct MRel {
@@ -125,13 +117,13 @@ struct MRel {
 struct Mo {
     int8_t *map;     /* per ELF section: M_* or -1 */
     uint64_t *vaddr; /* per ELF section: address in the object */
-    uint64_t maddr[obj::M_N], msize[obj::M_N], moff[obj::M_N];
-    uint32_t malign[obj::M_N],
-        midx[obj::M_N]; /* midx: 1-based Mach-O section number, 0 = absent */
+    uint64_t maddr[obj::MN], msize[obj::MN], moff[obj::MN];
+    uint32_t malign[obj::MN],
+        midx[obj::MN]; /* midx: 1-based Mach-O section number, 0 = absent */
     uint32_t nmsec;
-    std::array<MRel *, obj::M_N> rel;
-    std::array<uint32_t, obj::M_N> nrel;
-    std::array<uint32_t, obj::M_N> reloff;
+    std::array<MRel *, obj::MN> rel;
+    std::array<uint32_t, obj::MN> nrel;
+    std::array<uint32_t, obj::MN> reloff;
     uint32_t *nl;
     uint32_t nnl, nlocal, nextdef, nundef; /* symbol ids in nlist order */
     uint32_t *nlidx;                       /* per symbol: nlist index + 1 */
@@ -140,11 +132,11 @@ struct Mo {
     uint32_t *strx; /* per symbol */
     uint64_t cmdsize, dataoff, symoff, stroff, size;
     uint8_t *needsym; /* per symbol: a relocation names it */
-    char seg[obj::M_N][17],
-        sect[obj::M_N][17]; /* per output section: names and flags */
-    std::array<uint32_t, obj::M_N> flags;
+    char seg[obj::MN][17],
+        sect[obj::MN][17]; /* per output section: names and flags */
+    std::array<uint32_t, obj::MN> flags;
     int nuser;
-    std::array<int8_t, obj::M_N>
+    std::array<int8_t, obj::MN>
         ord; /* output sections in file order: zero-fill last */
 };
 
@@ -172,13 +164,13 @@ static int pfx(const obj::ElfSec *se, const char *p)
 
 static int is_reloc_word(uint32_t t)
 {
-    return t == R_AARCH64_ABS64 || t == R_AARCH64_ABS32;
+    return t == RAarch64Abs64 || t == RAarch64Abs32;
 }
 
 static int is_zerofill(uint32_t f)
 {
-    return (f & 0xff) == obj::S_ZEROFILL ||
-           (f & 0xff) == obj::S_THREAD_LOCAL_ZEROFILL;
+    return (f & 0xff) == obj::SZerofill ||
+           (f & 0xff) == obj::SThreadLocalZerofill;
 }
 
 /* "seg,sect[,type[,attr+attr...]]": a section of its own (0: not such a name, -1: error) */
@@ -281,20 +273,20 @@ static int user_sec(obj::ElfObj *o, Mo *m, const obj::ElfSec *se)
             a = z;
         }
     }
-    if (se->flags & obj::SHF_EXECINSTR)
-        flags |= obj::S_ATTR_PURE_INSTRUCTIONS | obj::S_ATTR_SOME_INSTRUCTIONS;
-    for (int k = obj::M_USER; k < obj::M_USER + m->nuser; k++)
+    if (se->flags & obj::ShfExecinstr)
+        flags |= obj::SAttrPureInstructions | obj::SAttrSomeInstructions;
+    for (int k = obj::MUser; k < obj::MUser + m->nuser; k++)
         if (strlen(m->seg[k]) == fl[0] && !memcmp(m->seg[k], f[0], fl[0]) &&
             strlen(m->sect[k]) == fl[1] && !memcmp(m->sect[k], f[1], fl[1])) {
             m->flags[static_cast<size_t>(k)] |= flags;
             return k;
         }
-    if (m->nuser == obj::M_N - obj::M_USER) {
+    if (m->nuser == obj::MN - obj::MUser) {
         obj::elf_error(o, "Mach-O: more than %d section(\"...\") sections",
-                       obj::M_N - obj::M_USER);
+                       obj::MN - obj::MUser);
         return -1;
     }
-    int k = obj::M_USER + m->nuser++;
+    int k = obj::MUser + m->nuser++;
     memcpy(m->seg[k], f[0], fl[0]);
     memcpy(m->sect[k], f[1], fl[1]);
     m->flags[static_cast<size_t>(k)] = flags;
@@ -304,51 +296,50 @@ static int user_sec(obj::ElfObj *o, Mo *m, const obj::ElfSec *se)
 static int sec_map(obj::ElfObj *o, Mo *m, uint32_t s)
 {
     obj::ElfSec *se = obj::elf_sec(o, s);
-    if (!(se->flags & obj::SHF_ALLOC))
+    if (!(se->flags & obj::ShfAlloc))
         return -1;
     int u = user_sec(o, m, se);
     if (u)
         return u;
     if (pfx(se, ".text"))
-        return obj::M_TEXT;
+        return obj::MText;
     if (pfx(se, ".tbss"))
-        return obj::M_TBSS;
+        return obj::MTbss;
     if (pfx(se, ".tdata"))
-        return obj::M_TDATA;
+        return obj::MTdata;
     if (pfx(se, ".tlv"))
-        return obj::M_TLV;
+        return obj::MTlv;
     if (pfx(se, ".bss"))
-        return obj::M_BSS;
+        return obj::MBss;
     if (pfx(se, ".init_array"))
-        return obj::M_INIT;
+        return obj::MInit;
     if (pfx(se, ".data"))
-        return obj::M_DATA;
+        return obj::MData;
     if (pfx(se, ".rodata")) {
         /* pointers need rebasing: __DATA,__const */
         auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
         for (uint32_t f = s; f; f = obj::elf_frag(o, f)->next)
             for (uint32_t i = obj::elf_frag(o, f)->fix_head; i; i = fx[i].next)
                 if (is_reloc_word(fx[i].type) && fx[i].v.add &&
-                    !(obj::elf_symp(o, fx[i].v.add)->flags & obj::ESYM_ABS) &&
+                    !(obj::elf_symp(o, fx[i].v.add)->flags & obj::EsymAbs) &&
                     !fx[i].v.sub)
-                    return obj::M_DCONST;
-        return obj::M_CONST;
+                    return obj::MDconst;
+        return obj::MConst;
     }
-    if (se->flags & obj::SHF_EXECINSTR)
-        return obj::M_TEXT;
-    if (se->type == obj::SHT_NOBITS)
-        return obj::M_BSS;
-    if ((se->flags & obj::SHF_WRITE)) {
-        return obj::M_DATA;
+    if (se->flags & obj::ShfExecinstr)
+        return obj::MText;
+    if (se->type == obj::ShtNobits)
+        return obj::MBss;
+    if ((se->flags & obj::ShfWrite)) {
+        return obj::MData;
     } else {
-        return obj::M_CONST;
+        return obj::MConst;
     }
 }
 
 static inline int defined(const obj::ElfSym *y)
 {
-    return (y->flags & (obj::ESYM_DEFINED | obj::ESYM_ABS)) ==
-           obj::ESYM_DEFINED;
+    return (y->flags & (obj::EsymDefined | obj::EsymAbs)) == obj::EsymDefined;
 }
 
 static inline uint64_t sym_addr(obj::ElfObj *o, Mo *m, const obj::ElfSym *y)
@@ -377,7 +368,7 @@ static void symrel(obj::ElfObj *o, Mo *m, int ms, uint32_t addr, uint32_t sid,
                    int pcrel, int len, int type, int64_t add)
 {
     obj::ElfSym *y = obj::elf_symp(o, sid);
-    if ((y->flags & obj::ESYM_TEMP) && !defined(y)) {
+    if ((y->flags & obj::EsymTemp) && !defined(y)) {
         obj::elf_error(o, "undefined temporary symbol '%.*s'",
                        static_cast<int>(y->len), y->name);
         return;
@@ -388,7 +379,7 @@ static void symrel(obj::ElfObj *o, Mo *m, int ms, uint32_t addr, uint32_t sid,
             return;
         }
         addrel(o, m, ms, addr, static_cast<uint32_t>(add), 0, 2, 0,
-               obj::ARM64_RELOC_ADDEND);
+               obj::Arm64RelocAddend);
     }
     m->needsym[sid] = 1;
     addrel(o, m, ms, addr, sid, pcrel, len, 1,
@@ -415,12 +406,12 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
     int64_t c = x->v.c;
     uint32_t t = x->type;
 
-    if (a && (a->flags & obj::ESYM_ABS)) {
+    if (a && (a->flags & obj::EsymAbs)) {
         c += static_cast<int64_t>(a->value);
         a = nullptr;
         aid = 0;
     }
-    if (b && (b->flags & obj::ESYM_ABS)) {
+    if (b && (b->flags & obj::EsymAbs)) {
         c -= static_cast<int64_t>(b->value);
         b = nullptr;
         bid = 0;
@@ -445,14 +436,14 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
         }
         /* a - b + c: SUBTRACTOR(b) then UNSIGNED(a), c in place */
         int len;
-        if (t == R_AARCH64_ABS64) {
+        if (t == RAarch64Abs64) {
             len = 3;
         } else {
             len = 2;
         }
         m->needsym[bid] = m->needsym[aid] = 1;
-        addrel(o, m, ms, raddr, bid, 0, len, 1, obj::ARM64_RELOC_SUBTRACTOR);
-        addrel(o, m, ms, raddr, aid, 0, len, 1, obj::ARM64_RELOC_UNSIGNED);
+        addrel(o, m, ms, raddr, bid, 0, len, 1, obj::Arm64RelocSubtractor);
+        addrel(o, m, ms, raddr, aid, 0, len, 1, obj::Arm64RelocUnsigned);
         int selected;
         if (len == 3) {
             selected = 8;
@@ -464,20 +455,20 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
     }
     if (!a) {
         switch (t) {
-        case R_AARCH64_ABS64:
-        case R_AARCH64_ABS32:
-        case R_AARCH64_ABS16:
-        case R_VCC_ABS8:
-        case R_AARCH64_MOVW_UABS_G0:
-        case R_AARCH64_MOVW_UABS_G0_NC:
-        case R_AARCH64_MOVW_UABS_G1:
-        case R_AARCH64_MOVW_UABS_G1_NC:
-        case R_AARCH64_MOVW_UABS_G2:
-        case R_AARCH64_MOVW_UABS_G2_NC:
-        case R_AARCH64_MOVW_UABS_G3:
-        case R_AARCH64_MOVW_SABS_G0:
-        case R_AARCH64_MOVW_SABS_G1:
-        case R_AARCH64_MOVW_SABS_G2:
+        case RAarch64Abs64:
+        case RAarch64Abs32:
+        case RAarch64Abs16:
+        case RVccAbs8:
+        case RAarch64MovwUabsG0:
+        case RAarch64MovwUabsG0Nc:
+        case RAarch64MovwUabsG1:
+        case RAarch64MovwUabsG1Nc:
+        case RAarch64MovwUabsG2:
+        case RAarch64MovwUabsG2Nc:
+        case RAarch64MovwUabsG3:
+        case RAarch64MovwSabsG0:
+        case RAarch64MovwSabsG1:
+        case RAarch64MovwSabsG2:
             obj::elf_patch(o, x, c);
             return;
         }
@@ -492,21 +483,21 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
         S = 0;
     }
     switch (t) {
-    case R_AARCH64_JUMP26:
-    case R_AARCH64_CALL26:
+    case RAarch64Jump26:
+    case RAarch64Call26:
         if (same) {
             obj::elf_patch(o, x, S + c - static_cast<int64_t>(P));
             return;
         }
-        symrel(o, m, ms, raddr, aid, 1, 2, obj::ARM64_RELOC_BRANCH26, c);
+        symrel(o, m, ms, raddr, aid, 1, 2, obj::Arm64RelocBranch26, c);
         return;
-    case R_AARCH64_CONDBR19:
-    case R_AARCH64_TSTBR14:
-    case R_AARCH64_ADR_PREL_LO21:
-    case R_AARCH64_LD_PREL_LO19:
-    case R_AARCH64_PREL64:
-    case R_AARCH64_PREL32:
-    case R_AARCH64_PREL16:
+    case RAarch64Condbr19:
+    case RAarch64Tstbr14:
+    case RAarch64AdrPrelLo21:
+    case RAarch64LdPrelLo19:
+    case RAarch64Prel64:
+    case RAarch64Prel32:
+    case RAarch64Prel16:
         if (same) {
             obj::elf_patch(o, x, S + c - static_cast<int64_t>(P));
             return;
@@ -517,47 +508,43 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
             "section",
             t, a->name);
         return;
-    case R_AARCH64_ADR_PREL_PG_HI21:
-    case R_AARCH64_ADR_PREL_PG_HI21_NC:
-        symrel(o, m, ms, raddr, aid, 1, 2, obj::ARM64_RELOC_PAGE21, c);
+    case RAarch64AdrPrelPgHi21:
+    case RAarch64AdrPrelPgHi21Nc:
+        symrel(o, m, ms, raddr, aid, 1, 2, obj::Arm64RelocPage21, c);
         return;
-    case R_AARCH64_ADD_ABS_LO12_NC:
-    case R_AARCH64_LDST8_ABS_LO12_NC:
-    case R_AARCH64_LDST16_ABS_LO12_NC:
-    case R_AARCH64_LDST32_ABS_LO12_NC:
-    case R_AARCH64_LDST64_ABS_LO12_NC:
-    case R_AARCH64_LDST128_ABS_LO12_NC:
-        symrel(o, m, ms, raddr, aid, 0, 2, obj::ARM64_RELOC_PAGEOFF12, c);
+    case RAarch64AddAbsLo12Nc:
+    case RAarch64Ldst8AbsLo12Nc:
+    case RAarch64Ldst16AbsLo12Nc:
+    case RAarch64Ldst32AbsLo12Nc:
+    case RAarch64Ldst64AbsLo12Nc:
+    case RAarch64Ldst128AbsLo12Nc:
+        symrel(o, m, ms, raddr, aid, 0, 2, obj::Arm64RelocPageoff12, c);
         return;
-    case R_AARCH64_ADR_GOT_PAGE:
-        symrel(o, m, ms, raddr, aid, 1, 2, obj::ARM64_RELOC_GOT_LOAD_PAGE21, c);
+    case RAarch64AdrGotPage:
+        symrel(o, m, ms, raddr, aid, 1, 2, obj::Arm64RelocGotLoadPage21, c);
         return;
-    case R_AARCH64_LD64_GOT_LO12_NC:
-        symrel(o, m, ms, raddr, aid, 0, 2, obj::ARM64_RELOC_GOT_LOAD_PAGEOFF12,
-               c);
+    case RAarch64Ld64GotLo12Nc:
+        symrel(o, m, ms, raddr, aid, 0, 2, obj::Arm64RelocGotLoadPageoff12, c);
         return;
-    case R_VCC_TLVP_PAGE21:
-        symrel(o, m, ms, raddr, aid, 1, 2, obj::ARM64_RELOC_TLVP_LOAD_PAGE21,
-               c);
+    case RVccTlvpPage21:
+        symrel(o, m, ms, raddr, aid, 1, 2, obj::Arm64RelocTlvpLoadPage21, c);
         return;
-    case R_VCC_TLVP_PAGEOFF12:
-        symrel(o, m, ms, raddr, aid, 0, 2, obj::ARM64_RELOC_TLVP_LOAD_PAGEOFF12,
-               c);
+    case RVccTlvpPageoff12:
+        symrel(o, m, ms, raddr, aid, 0, 2, obj::Arm64RelocTlvpLoadPageoff12, c);
         return;
-    case R_AARCH64_ABS64:
-    case R_AARCH64_ABS32:
+    case RAarch64Abs64:
+    case RAarch64Abs32:
         /* addend in place */
         m->needsym[aid] = 1;
         int selected_2;
-        if (t == R_AARCH64_ABS64) {
+        if (t == RAarch64Abs64) {
             selected_2 = 3;
         } else {
             selected_2 = 2;
         }
-        addrel(o, m, ms, raddr, aid, 0, selected_2, 1,
-               obj::ARM64_RELOC_UNSIGNED);
+        addrel(o, m, ms, raddr, aid, 0, selected_2, 1, obj::Arm64RelocUnsigned);
         int selected_3;
-        if (t == R_AARCH64_ABS64) {
+        if (t == RAarch64Abs64) {
             selected_3 = 8;
         } else {
             selected_3 = 4;
@@ -615,14 +602,14 @@ size_t macho_finish(obj::ElfObj *o)
     if (o->has_err)
         return 0;
     /* sections */
-    std::array<uint64_t, obj::M_N> moffs = {0};
+    std::array<uint64_t, obj::MN> moffs = {0};
     for (uint32_t s = 1; s < ns; s++) {
         int k = sec_map(o, m, s);
         m->map[s] = static_cast<int8_t>(k);
     }
     if (o->has_err)
         return 0;
-    for (int k = 0; k < obj::M_USER; k++) {
+    for (int k = 0; k < obj::MUser; k++) {
         memcpy(m->seg[k], mtab[k].seg, strlen(mtab[k].seg) + 1);
         memcpy(m->sect[k], mtab[k].sect, strlen(mtab[k].sect) + 1);
         m->flags[static_cast<size_t>(k)] = mtab[static_cast<size_t>(k)].flags;
@@ -630,28 +617,28 @@ size_t macho_finish(obj::ElfObj *o)
     {
         /* file order: __text, __const, user __TEXT ones, the fixed data
 		   sections, user data ones, user zero-fill ones, __bss, __thread_bss */
-        int no = 0, nu = obj::M_USER + m->nuser;
-        m->ord[static_cast<size_t>(no++)] = obj::M_TEXT,
-        m->ord[static_cast<size_t>(no++)] = obj::M_CONST;
-        for (int k = obj::M_USER; k < nu; k++)
+        int no = 0, nu = obj::MUser + m->nuser;
+        m->ord[static_cast<size_t>(no++)] = obj::MText,
+        m->ord[static_cast<size_t>(no++)] = obj::MConst;
+        for (int k = obj::MUser; k < nu; k++)
             if (!is_zerofill(m->flags[static_cast<size_t>(k)]) &&
                 !strcmp(m->seg[static_cast<size_t>(k)], "__TEXT"))
                 m->ord[static_cast<size_t>(no++)] = static_cast<int8_t>(k);
-        for (int k = obj::M_DCONST; k <= obj::M_INIT; k++)
+        for (int k = obj::MDconst; k <= obj::MInit; k++)
             m->ord[static_cast<size_t>(no++)] = static_cast<int8_t>(k);
-        for (int k = obj::M_USER; k < nu; k++)
+        for (int k = obj::MUser; k < nu; k++)
             if (!is_zerofill(m->flags[static_cast<size_t>(k)]) &&
                 strcmp(m->seg[static_cast<size_t>(k)], "__TEXT"))
                 m->ord[static_cast<size_t>(no++)] = static_cast<int8_t>(k);
-        for (int k = obj::M_USER; k < nu; k++)
+        for (int k = obj::MUser; k < nu; k++)
             if (is_zerofill(m->flags[static_cast<size_t>(k)]))
                 m->ord[static_cast<size_t>(no++)] = static_cast<int8_t>(k);
-        m->ord[static_cast<size_t>(no++)] = obj::M_BSS,
-        m->ord[static_cast<size_t>(no++)] = obj::M_TBSS;
-        for (int k = no; k < obj::M_N; k++)
+        m->ord[static_cast<size_t>(no++)] = obj::MBss,
+        m->ord[static_cast<size_t>(no++)] = obj::MTbss;
+        for (int k = no; k < obj::MN; k++)
             m->ord[static_cast<size_t>(k)] = -1;
     }
-    for (int k = 0; k < obj::M_N; k++) {
+    for (int k = 0; k < obj::MN; k++) {
         uint64_t off = 0;
         uint32_t a = 0, any = 0;
         for (uint32_t s = 1; s < ns; s++) {
@@ -672,7 +659,7 @@ size_t macho_finish(obj::ElfObj *o)
     {
         uint64_t addr = 0;
         uint32_t idx = 0;
-        for (int i = 0; i < obj::M_N && m->ord[static_cast<size_t>(i)] >= 0;
+        for (int i = 0; i < obj::MN && m->ord[static_cast<size_t>(i)] >= 0;
              i++) {
             int k = m->ord[static_cast<size_t>(i)];
             if (!moffs[static_cast<size_t>(k)])
@@ -689,14 +676,14 @@ size_t macho_finish(obj::ElfObj *o)
     }
     /* relocation buffers: at most two entries per fixup */
     {
-        std::array<uint32_t, obj::M_N> cnt = {0};
+        std::array<uint32_t, obj::MN> cnt = {0};
         auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
         for (uint32_t i = 1; i < o->nfix; i++) {
             int k = m->map[obj::elf_frag(o, fx[i].frag)->sec];
             if (k >= 0)
                 cnt[static_cast<size_t>(k)] += 2;
         }
-        for (int k = 0; k < obj::M_N; k++)
+        for (int k = 0; k < obj::MN; k++)
             if (cnt[static_cast<size_t>(k)])
                 m->rel[static_cast<size_t>(k)] = static_cast<MRel *>(
                     zalloc(o, sizeof(MRel) * cnt[static_cast<size_t>(k)]));
@@ -721,13 +708,13 @@ size_t macho_finish(obj::ElfObj *o)
         for (uint32_t i = 1; i < o->nsym; i++) {
             obj::ElfSym *y = obj::elf_symp(o, i);
             int def = defined(y), loc;
-            if (y->flags & (obj::ESYM_SECTION | obj::ESYM_ABS))
+            if (y->flags & (obj::EsymSection | obj::EsymAbs))
                 continue;
             if (!y->len || y->name[0] == '$')
                 continue; /* mapping symbols */
             if (def && m->map[obj::elf_frag(o, y->frag)->sec] < 0)
                 continue;
-            if (y->flags & (obj::ESYM_TEMP | obj::ESYM_NOSYMTAB)) {
+            if (y->flags & (obj::EsymTemp | obj::EsymNosymtab)) {
                 if (!m->needsym[i])
                     continue;
                 if (!def) {
@@ -736,10 +723,10 @@ size_t macho_finish(obj::ElfObj *o)
                     return 0;
                 }
             }
-            if (!def && !m->needsym[i] && !(y->flags & obj::ESYM_USED) &&
+            if (!def && !m->needsym[i] && !(y->flags & obj::EsymUsed) &&
                 !y->reg)
                 continue;
-            loc = def && y->bind == obj::STB_LOCAL;
+            loc = def && y->bind == obj::StbLocal;
             bool selected;
             if (pass == 0) {
                 selected = !loc;
@@ -802,7 +789,7 @@ size_t macho_finish(obj::ElfObj *o)
                  24 /* build version */ + 24 /* symtab */ + 80 /* dysymtab */;
     uint64_t off = 32 + m->cmdsize;
     m->dataoff = off;
-    for (int i = 0; i < obj::M_N && m->ord[static_cast<size_t>(i)] >= 0; i++) {
+    for (int i = 0; i < obj::MN && m->ord[static_cast<size_t>(i)] >= 0; i++) {
         int k = m->ord[static_cast<size_t>(i)];
         if (!m->midx[k])
             continue;
@@ -815,7 +802,7 @@ size_t macho_finish(obj::ElfObj *o)
         off += m->msize[static_cast<size_t>(k)];
     }
     off = al(off, 8);
-    for (int k = 0; k < obj::M_N; k++) {
+    for (int k = 0; k < obj::MN; k++) {
         if (!m->nrel[static_cast<size_t>(k)])
             continue;
         m->reloff[static_cast<size_t>(k)] = static_cast<uint32_t>(off);
@@ -851,7 +838,7 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
     uint64_t vmsize = 0, fileend = m->dataoff;
 
     memset(b, 0, m->size);
-    for (int k = 0; k < obj::M_N; k++)
+    for (int k = 0; k < obj::MN; k++)
         if (m->midx[k]) {
             if (m->maddr[static_cast<size_t>(k)] + m->msize[k] > vmsize)
                 vmsize = m->maddr[static_cast<size_t>(k)] + m->msize[k];
@@ -881,7 +868,7 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
     p32(c + 64, m->nmsec);
     p32(c + 68, 0);
     uint8_t *sh = c + 72;
-    for (int i = 0; i < obj::M_N && m->ord[static_cast<size_t>(i)] >= 0; i++) {
+    for (int i = 0; i < obj::MN && m->ord[static_cast<size_t>(i)] >= 0; i++) {
         int k = m->ord[static_cast<size_t>(i)];
         if (!m->midx[k])
             continue;
@@ -933,14 +920,14 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
         int k = m->map[s];
         obj::ElfSec *se = obj::elf_sec(o, s);
         if (k < 0 || !m->moff[static_cast<size_t>(k)] ||
-            se->type == obj::SHT_NOBITS)
+            se->type == obj::ShtNobits)
             continue;
         obj::elf_section_bytes_copy(o, s,
                                     b + m->moff[static_cast<size_t>(k)] +
                                         (m->vaddr[s] - m->maddr[k]));
     }
     /* relocations: symbol ids -> nlist indices */
-    for (int k = 0; k < obj::M_N; k++) {
+    for (int k = 0; k < obj::MN; k++) {
         uint8_t *r = b + m->reloff[static_cast<size_t>(k)];
         for (uint32_t i = 0; i < m->nrel[static_cast<size_t>(k)]; i++, r += 8) {
             uint32_t w = m->rel[static_cast<size_t>(k)][i].word;
@@ -958,21 +945,21 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
         int def = defined(s);
         uint8_t type;
         if (def) {
-            type = obj::N_SECT;
+            type = obj::NSect;
         } else {
             type = 0;
         }
         uint16_t desc = 0;
         if (k >= m->nlocal)
-            type |= obj::N_EXT;
+            type |= obj::NExt;
         if (def && k >= m->nlocal &&
-            (s->vis == obj::STV_HIDDEN || s->vis == obj::STV_INTERNAL))
-            type |= obj::N_PEXT;
-        if (s->bind == obj::STB_WEAK) {
+            (s->vis == obj::StvHidden || s->vis == obj::StvInternal))
+            type |= obj::NPext;
+        if (s->bind == obj::StbWeak) {
             if (def) {
-                desc |= obj::N_WEAK_DEF;
+                desc |= obj::NWeakDef;
             } else {
-                desc |= obj::N_WEAK_REF;
+                desc |= obj::NWeakRef;
             }
         }
         p32(y, m->strx[m->nl[k]]);

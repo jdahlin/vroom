@@ -29,7 +29,7 @@ namespace cplusplus
 /* ---- the tokens of phase 7 --------------------------------------------- */
 
 /* a token of the translation unit: its place in the token_stream */
-using token_index = table_index<struct token_tag>;
+using token_index = TableIndex<struct TokenTag>;
 
 /*
  * [lex.phases]/1.5-1.7 over the preprocessor: escape sequences converted,
@@ -37,28 +37,28 @@ using token_index = table_index<struct token_tag>;
  * token is converted into a token".  The tokens are made as they are asked
  * for and kept, so the parser looks ahead and goes back by index.
  */
-class token_stream
+class TokenStream
 {
   public:
     /* the tokens ended but the source goes on (preprocessor::enter_main):
        the end-of-file token is taken back */
     void resume();
-    explicit token_stream(preprocessor &pp);
-    token_stream(const token_stream &) = delete;
-    token_stream &operator=(const token_stream &) = delete;
+    explicit TokenStream(Preprocessor &pp);
+    TokenStream(const TokenStream &) = delete;
+    TokenStream &operator=(const TokenStream &) = delete;
 
     /* the token at i; every index from the end of the translation unit on is
        the end_of_file token */
-    const token &operator[](token_index i);
+    const Token &operator[](token_index i);
     /* whether i is at or after the end of the translation unit */
     bool at_end(token_index i);
     /* the preprocessing tokens token i was made of: more than one for
        concatenated string literals ([lex.phases]/1.6) */
-    const preprocessing_token *pieces(token_index i, size_t *count,
-                                      bool with_expansion = true);
+    const PreprocessingToken *pieces(token_index i, size_t *count,
+                                     bool with_expansion = true);
     /* where the token is: its invocation's place when a macro made it */
     source_location location(token_index i);
-    source_position position(token_index i);
+    SourcePosition position(token_index i);
     /* the spelling of the token, its pieces separated by one space */
     size_t spelling(token_index i, common::Buffer *out);
     /* the number of the token's identifier (the preprocessor's, so equal
@@ -69,12 +69,12 @@ class token_stream
     void name_token(token_index i, uint32_t id);
     /* the preprocessing token the token came from (a concatenated string
        literal's first piece, with the concatenation's prefix and kind) */
-    preprocessing_token preprocessing(token_index i);
+    PreprocessingToken preprocessing(token_index i);
     /* the token's preprocessing_token::expansion */
     source_location expansion(token_index i);
 
-    preprocessor &pp;
-    source_files &files;
+    Preprocessor &pp;
+    SourceFiles &files;
 
     /* source_files::layout_pragma at token i (#pragma pack, ms_struct,
        options align): its regions are found as the tokens are made */
@@ -92,58 +92,58 @@ class token_stream
     /* [ext.clang] clang_type_trait_names: the keywords (by their index in
        the keyword table) that are identifiers when no '(' follows them;
        set by the parser before the first token is made */
-    owned_array<bool> revertible_keywords;
+    OwnedArray<bool> revertible_keywords;
 
   private:
-    stable_array<token, token_index> tokens;
+    StableArray<Token, token_index> tokens;
     /* the tokens at which source_files::layout_pragma changed, and what it
        changed to */
-    owned_array<token_index> layout_change_at;
-    owned_array<uint8_t> layout_change_to;
+    OwnedArray<token_index> layout_change_at;
+    OwnedArray<uint8_t> layout_change_to;
     uint8_t layout_pragma_before = 0;
-    owned_array<token_index> target_change_at;
-    owned_array<uint32_t> target_change_to;
+    OwnedArray<token_index> target_change_at;
+    OwnedArray<uint32_t> target_change_to;
     uint32_t target_pragma_before = 0;
     token_index floating_pragma_from{UINT32_MAX};
     /* A token is made from one preprocessing token, its own `preprocessing`,
        except a string literal concatenated from several ([lex.phases]/1.6)
        or one the conversion changed: those have their preprocessing tokens
        kept, preprocessing_tokens[first .. first + count), in token order */
-    struct kept_pieces {
+    struct KeptPieces {
         token_index at;
         uint32_t first, count;
     };
-    owned_array<kept_pieces> kept;
-    owned_array<preprocessing_token> preprocessing_tokens;
+    OwnedArray<KeptPieces> kept;
+    OwnedArray<PreprocessingToken> preprocessing_tokens;
     /* the names name_token gave, rare (an identifier's own number is its
        preprocessing token's, set when first asked) */
     struct NamedToken {
         token_index at;
         uint32_t name;
     };
-    owned_array<NamedToken> named;
+    OwnedArray<NamedToken> named;
     /* OPTIMIZATION: preprocessing_token::expansion by runs of tokens, from
        each run's first token on (tokens of one macro invocation share it) */
     struct ExpansionRun {
         token_index first;
         source_location expansion;
     };
-    owned_array<ExpansionRun> expansion_runs;
+    OwnedArray<ExpansionRun> expansion_runs;
     source_location last_expansion = 0;
     /* the preprocessing token rebuilt from a token: pieces()'s answer for
        one whose own was not kept (a few, so that two answers can be held) */
-    std::array<preprocessing_token, 4> rebuilt;
+    std::array<PreprocessingToken, 4> rebuilt;
     uint32_t next_rebuilt = 0;
-    preprocessing_token rebuild(token_index i, bool with_expansion = true);
-    bool rebuilds_as(const preprocessing_token &first, const token &t) const;
+    PreprocessingToken rebuild(token_index i, bool with_expansion = true);
+    bool rebuilds_as(const PreprocessingToken &first, const Token &t) const;
     /* the run expansion() found last: lookups go mostly in token order */
     size_t last_run = 0;
     /* the preprocessing token read ahead to see whether a string literal is
        followed by another */
-    preprocessing_token lookahead;
+    PreprocessingToken lookahead;
     bool has_lookahead = false;
     bool complete = false;
-    preprocessing_token read();
+    PreprocessingToken read();
     /* the tokens up to i exist: almost always, so tested here */
     void make_through(token_index i)
     {
@@ -177,13 +177,13 @@ namespace ast
  * an integer without saying so (node(i), n.index()), so a node and a token
  * (token_index) cannot be mixed up; 0 (the literal) is no node.
  */
-struct node {
+struct Node {
     uint32_t i = 0;
-    constexpr node() = default;
-    constexpr node(decltype(nullptr))
+    constexpr Node() = default;
+    constexpr Node(decltype(nullptr))
     {
     }
-    explicit constexpr node(uint32_t i) : i(i)
+    explicit constexpr Node(uint32_t i) : i(i)
     {
     }
     explicit constexpr operator bool() const
@@ -194,27 +194,27 @@ struct node {
     {
         return i;
     }
-    friend constexpr bool operator==(node a, node b)
+    friend constexpr bool operator==(Node a, Node b)
     {
         return a.i == b.i;
     }
-    friend constexpr bool operator!=(node a, node b)
+    friend constexpr bool operator!=(Node a, Node b)
     {
         return a.i != b.i;
     }
-    friend constexpr bool operator<(node a, node b)
+    friend constexpr bool operator<(Node a, Node b)
     {
         return a.i < b.i;
     }
-    friend constexpr bool operator>(node a, node b)
+    friend constexpr bool operator>(Node a, Node b)
     {
         return a.i > b.i;
     }
-    friend constexpr bool operator<=(node a, node b)
+    friend constexpr bool operator<=(Node a, Node b)
     {
         return a.i <= b.i;
     }
-    friend constexpr bool operator>=(node a, node b)
+    friend constexpr bool operator>=(Node a, Node b)
     {
         return a.i >= b.i;
     }
@@ -222,16 +222,16 @@ struct node {
 } // namespace ast
 
 /* a node of the translation unit's syntax tree; 0 is no node */
-using node_index = ast::node;
+using node_index = ast::Node;
 
 /* a child of a node: a node or a token of the alternative that matched */
-struct syntax_child {
+struct SyntaxChild {
     uint32_t bits = 0;
-    static syntax_child node(node_index n)
+    static SyntaxChild node(node_index n)
     {
         return {n.index() << 1};
     }
-    static syntax_child token(token_index t)
+    static SyntaxChild token(token_index t)
     {
         return {t.index() << 1 | 1};
     }
@@ -255,7 +255,7 @@ struct syntax_child {
     }
 };
 
-struct syntax_node {
+struct SyntaxNode {
     syntax_kind kind;
     /* the node's children are children[first_child .. first_child+child_count) */
     uint32_t first_child, child_count;
@@ -269,29 +269,29 @@ struct syntax_node {
  * and child lists are two arrays the tree owns; a node is built after its
  * children, so a child's index is smaller than its parent's.
  */
-class syntax_tree
+class SyntaxTree
 {
   public:
-    syntax_tree();
-    syntax_tree(const syntax_tree &) = delete;
-    syntax_tree &operator=(const syntax_tree &) = delete;
+    SyntaxTree();
+    SyntaxTree(const SyntaxTree &) = delete;
+    SyntaxTree &operator=(const SyntaxTree &) = delete;
 
-    node_index make(syntax_kind kind, checked_span<const syntax_child> children,
+    node_index make(syntax_kind kind, CheckedSpan<const SyntaxChild> children,
                     token_index first_token, token_index end_token);
-    const syntax_node &operator[](node_index n) const
+    const SyntaxNode &operator[](node_index n) const
     {
         return nodes[n.index()];
     }
-    const syntax_child *children(node_index n) const
+    const SyntaxChild *children(node_index n) const
     {
         return child_lists.data() + nodes[n.index()].first_child;
     }
     /* the two arrays: for a reader that holds them (syntax.h) */
-    const syntax_node *node_data() const
+    const SyntaxNode *node_data() const
     {
         return nodes.data();
     }
-    const syntax_child *child_data() const
+    const SyntaxChild *child_data() const
     {
         return child_lists.data();
     }
@@ -312,27 +312,27 @@ class syntax_tree
     /* [temp.names]/3: the '>>' (or '>=', '>>=') tokens whose first '>'
        ended a template-argument-list: such a token is the child of two
        nodes, the first '>' and the rest */
-    owned_array<token_index> split_tokens;
+    OwnedArray<token_index> split_tokens;
     bool is_split(token_index t) const;
     /* the template-names used as a type without a template-argument-list:
        a placeholder for a deduced class type ([dcl.type.class.deduct]) or,
        in its class, the injected-class-name ([temp.local]/1) */
-    owned_array<token_index> template_names_as_types;
+    OwnedArray<token_index> template_names_as_types;
 
     /* the tree under n as indented lines: a nonterminal and where it
        starts, then its children; a token as its spelling in quotes */
-    void dump(node_index n, token_stream &tokens, common::Buffer *out) const;
+    void dump(node_index n, TokenStream &tokens, common::Buffer *out) const;
     /* [basic.link]: the declarations of the translation unit in order:
        those of its declaration-seq, or of a module unit's global module
        fragment, purview and private module fragment (and its
        module-declaration) */
-    void declarations(owned_array<node_index> *out) const;
+    void declarations(OwnedArray<node_index> *out) const;
 
     node_index root = 0;
 
   private:
-    owned_array<syntax_node> nodes;
-    owned_array<syntax_child> child_lists;
+    OwnedArray<SyntaxNode> nodes;
+    OwnedArray<SyntaxChild> child_lists;
     EnumArray<syntax_kind, size_t> kind_counts;
 };
 
@@ -347,22 +347,22 @@ class syntax_tree
  * rule."
  */
 enum class name_kind : uint8_t {
-    not_declared,
-    type_name,
+    NotDeclared,
+    TypeName,
     /* a class template, an alias template or a template template
        parameter: its template-id names a type ([temp.names]/1) */
     template_name,
-    namespace_name,
+    NamespaceName,
     /* a variable, enumerator, ...: declared, and none of the above */
     other,
     /* a function ([temp.names]/2 tells it from other) */
-    function,
+    Function,
     /* a function template, a variable template ([temp.names]/2: "an
        overload set that contains a function template"), a concept
        ([temp.concept]/2) */
-    function_template,
-    variable_template,
-    concept_name,
+    FunctionTemplate,
+    VariableTemplate,
+    ConceptName,
 };
 
 /* whether a name of kind k is a template-name ([temp.names]/2: "name
@@ -370,28 +370,28 @@ enum class name_kind : uint8_t {
    function template") */
 inline bool is_template_kind(name_kind k)
 {
-    return k == name_kind::template_name || k == name_kind::function_template ||
-           k == name_kind::variable_template || k == name_kind::concept_name;
+    return k == name_kind::template_name || k == name_kind::FunctionTemplate ||
+           k == name_kind::VariableTemplate || k == name_kind::ConceptName;
 }
 
 /* [basic.scope]: the declarative regions the syntax makes */
-enum class scope_kind : uint8_t {
+enum class ScopeKind : uint8_t {
     namespace_,
     block,
     class_,
     /* [basic.scope.enum]: an enumeration's enumerators, found by E::name
        ([basic.lookup.qual]/1) */
-    enumeration,
-    function_prototype,
-    template_parameter,
+    Enumeration,
+    FunctionPrototype,
+    TemplateParameter,
 };
 
 /* a declarative region of declared_names.  Record 0 is the global
    namespace, and also what a condition reads as no region */
-using scope_index = table_index<struct scope_tag>;
+using ScopeIndex = TableIndex<struct ScopeTag>;
 /* an optional<scope_index> is none at UINT32_MAX: record 0, the global
    namespace, is a region there */
-template <> struct index_none<scope_tag> {
+template <> struct IndexNone<ScopeTag> {
     static constexpr uint32_t value = UINT32_MAX;
 };
 
@@ -404,14 +404,14 @@ template <> struct index_none<scope_tag> {
  * Every lookup is recorded with its answer, so that a cached parse of the
  * same tokens can later be checked against the names it depended on.
  */
-class declared_names
+class DeclaredNames
 {
   public:
-    static constexpr scope_index global_namespace{};
+    static constexpr ScopeIndex global_namespace{};
 
-    declared_names();
-    declared_names(const declared_names &) = delete;
-    declared_names &operator=(const declared_names &) = delete;
+    DeclaredNames();
+    DeclaredNames(const DeclaredNames &) = delete;
+    DeclaredNames &operator=(const DeclaredNames &) = delete;
 
     /* [basic.scope.namespace]/1: a namespace-definition's region; a
        namespace already declared in the current scope is entered again
@@ -419,14 +419,14 @@ class declared_names
        members of an inline namespace ([namespace.def]/7) and of an unnamed
        one ([namespace.unnamed]/1) are found by lookup in the enclosing
        namespace too. */
-    scope_index enter_namespace(uint32_t name, bool inline_);
+    ScopeIndex enter_namespace(uint32_t name, bool inline_);
     /* a new region of another kind inside the current one */
-    scope_index enter(scope_kind kind);
+    ScopeIndex enter(ScopeKind kind);
     /* a region made by enter() is the current one again: a function
        declarator's parameters, whose scope goes on after the ')' */
-    void reenter(scope_index region);
+    void reenter(ScopeIndex region);
     void leave();
-    scope_index current() const
+    ScopeIndex current() const
     {
         return current_scope;
     }
@@ -434,12 +434,12 @@ class declared_names
     /* [basic.scope.declarative]/1: the name is introduced into the current
        declarative region; a class-name with the region of its
        member-specification ([class.pre]/1), when it has one */
-    void declare(uint32_t name, name_kind kind, scope_index region = 0,
+    void declare(uint32_t name, name_kind kind, ScopeIndex region = 0,
                  bool dependent = false);
     /* ... into another region: an elaborated-type-specifier's
        ([basic.scope.pdecl]/7), a class defined by a qualified name */
-    void declare_in(scope_index in, uint32_t name, name_kind kind,
-                    scope_index region = 0, bool dependent = false);
+    void declare_in(ScopeIndex in, uint32_t name, name_kind kind,
+                    ScopeIndex region = 0, bool dependent = false);
     /* [basic.scope.temparam]/1: a template parameter, in the
        template-parameter scope that is current; dependent: it is a type or
        template whose members are not known until it is substituted
@@ -450,7 +450,7 @@ class declared_names
        any) shall ... declare or define a function, a class, or a
        variable", whose name is in the scope that encloses the
        template-head's */
-    scope_index declaring_scope() const;
+    ScopeIndex declaring_scope() const;
     bool in_template() const;
     /* whether the declaring scope itself (not an enclosing one) has a
        declaration of the name */
@@ -482,14 +482,14 @@ class declared_names
     uint64_t dependent_found = 0;
     /* whether a region encloses the current one (the current instantiation
        of a class template is named inside it, [temp.dep.type]/1) */
-    bool encloses_current(scope_index region) const;
+    bool encloses_current(ScopeIndex region) const;
     /* the template-parameter scopes of an out-of-class member definition
        ([temp.mem]/1, [temp.local]/8): searched after the member's class
        when the declarator-id put the names in its region */
-    owned_array<scope_index> template_parameters_in_effect;
+    OwnedArray<ScopeIndex> template_parameters_in_effect;
     /* [basic.scope.pdecl]/7: "the smallest namespace or block scope that
        contains the declaration" */
-    scope_index nearest_namespace_or_block() const;
+    ScopeIndex nearest_namespace_or_block() const;
     /* [temp.pre]/1: the current region is inside a template-declaration's
        (a template-parameter scope encloses it) */
     bool within_template() const;
@@ -497,32 +497,32 @@ class declared_names
        with no template-head of its own between: a member that is not a
        template, of a class template */
     bool within_class_template_member() const;
-    scope_kind kind_of(scope_index region) const
+    ScopeKind kind_of(ScopeIndex region) const
     {
         return scopes[region].kind;
     }
     /* [class.derived]/2, [class.member.lookup]: the members of a base class
        are found by lookup in the derived class's region, after its own */
-    void add_base(scope_index derived, scope_index base, bool concrete = false);
+    void add_base(ScopeIndex derived, ScopeIndex base, bool concrete = false);
     /* a class template that derives from a dependent base the parser does
        not know (its parameter, template <class B> struct M : B): a
        specialization's members may be its arguments' */
-    void set_dependent_base(scope_index region)
+    void set_dependent_base(ScopeIndex region)
     {
         scopes[region].dependent_base = true;
     }
-    bool has_dependent_base(scope_index region) const
+    bool has_dependent_base(ScopeIndex region) const
     {
         return scopes[region].dependent_base;
     }
-    void set_unknown_base(scope_index region)
+    void set_unknown_base(ScopeIndex region)
     {
         scopes[region].unknown_base = true;
     }
     /* whether region has a base that is, or derives from, a class template's
        dependent base: the specialization's own arguments may name where its
        members are (add_argument_bases) */
-    bool has_unresolved_base(scope_index region) const
+    bool has_unresolved_base(ScopeIndex region) const
     {
         return scopes[region].dependent_base || scopes[region].unknown_base;
     }
@@ -530,8 +530,8 @@ class declared_names
        one defined outside it) with a base the parser cannot look into */
     bool in_class_with_unresolved_base() const
     {
-        for (scope_index s = current_scope; s; s = scopes[s].enclosing) {
-            if (scopes[s].kind == scope_kind::class_ &&
+        for (ScopeIndex s = current_scope; s; s = scopes[s].enclosing) {
+            if (scopes[s].kind == ScopeKind::class_ &&
                 (scopes[s].dependent_base || scopes[s].unknown_base))
                 return true;
             if (scopes[s].enclosing == s)
@@ -545,27 +545,27 @@ class declared_names
        "the class is regarded as complete": complete is a region with every
        member the member-specification declares, searched after the
        class's own region in such a context (complete_contexts > 0) */
-    scope_index snapshot(scope_index region);
-    void set_complete(scope_index region, scope_index complete);
+    ScopeIndex snapshot(ScopeIndex region);
+    void set_complete(ScopeIndex region, ScopeIndex complete);
     unsigned complete_contexts = 0;
     /* [class.pre]/2: a class-specifier defines a class an earlier
        declaration in the scope `in` may have declared (class X; ...
        class X { ... };): that declaration's region, which a typedef-name
        or alias made in between holds, finds the members of the
        definition's region too */
-    void define_class(scope_index in, uint32_t name, scope_index region);
+    void define_class(ScopeIndex in, uint32_t name, ScopeIndex region);
     /* [namespace.alias]/2: the identifier is a synonym of the namespace */
-    void declare_namespace_alias(uint32_t name, scope_index nominated);
+    void declare_namespace_alias(uint32_t name, ScopeIndex nominated);
     /* [namespace.udir]/2: "the names in the nominated namespace can be
        used in the scope in which the using-directive appears" */
-    void use_namespace(scope_index nominated);
+    void use_namespace(ScopeIndex nominated);
     /* [basic.lookup.unqual]/1: "the scopes are searched for a declaration in
        the order listed ...; name lookup ends as soon as a declaration is
        found for the name"; *scope is the region of the namespace-name or
        class-name found */
     name_kind lookup_unqualified(uint32_t name,
-                                 optional<scope_index &> scope = {},
-                                 optional<bool &> dependent = {});
+                                 Optional<ScopeIndex &> scope = {},
+                                 Optional<bool &> dependent = {});
     /* [basic.lookup.elab]/2: an elaborated-type-specifier's identifier "is
        looked up according to [basic.lookup.unqual] but ignoring any
        non-type names that have been declared" */
@@ -581,96 +581,96 @@ class declared_names
        is ignored; the same of a name after one :: in a nested-name-specifier
        (the _nested forms, for a name a :: follows) */
     name_kind lookup_unqualified_nested(uint32_t name,
-                                        optional<scope_index &> scope = {},
-                                        optional<bool &> dependent = {});
-    name_kind lookup_qualified_nested(scope_index in, uint32_t name,
-                                      optional<scope_index &> scope = {},
-                                      optional<bool &> dependent = {});
+                                        Optional<ScopeIndex &> scope = {},
+                                        Optional<bool &> dependent = {});
+    name_kind lookup_qualified_nested(ScopeIndex in, uint32_t name,
+                                      Optional<ScopeIndex &> scope = {},
+                                      Optional<bool &> dependent = {});
     /* [basic.lookup.qual]: the name in the namespace a
        nested-name-specifier named */
-    name_kind lookup_qualified(scope_index in, uint32_t name,
-                               optional<scope_index &> scope = {},
-                               optional<bool &> dependent = {});
+    name_kind lookup_qualified(ScopeIndex in, uint32_t name,
+                               Optional<ScopeIndex &> scope = {},
+                               Optional<bool &> dependent = {});
 
-    struct recorded_lookup {
+    struct RecordedLookup {
         uint32_t name;
-        scope_index from;
+        ScopeIndex from;
         bool qualified;
         name_kind found;
     };
-    owned_array<recorded_lookup> lookups;
+    OwnedArray<RecordedLookup> lookups;
 
     /* what a tentative parse puts back: the declarations made since a mark */
-    struct mark {
+    struct Mark {
         size_t journal;
-        scope_index current;
+        ScopeIndex current;
     };
-    mark journal_mark() const
+    Mark journal_mark() const
     {
         return {.journal = journal.size(), .current = current_scope};
     }
-    void rollback(mark m);
+    void rollback(Mark m);
 
   private:
-    struct declaration {
+    struct Declaration {
         uint32_t name;
         name_kind kind;
         /* the region of a namespace-name, or of a class-name's
            member-specification (0: none known) */
-        scope_index scope;
+        ScopeIndex scope;
         /* a type or template that depends on a template parameter
            ([temp.dep.type]) */
         bool dependent = false;
     };
     /* a large region's declarations by name: the latest of each (index plus
        one) in open-addressed slots, and the one before each */
-    struct by_name {
-        struct slot {
+    struct ByName {
+        struct Slot {
             uint32_t name, latest;
         };
-        owned_array<slot> slots;
-        owned_array<uint32_t> previous;
+        OwnedArray<Slot> slots;
+        OwnedArray<uint32_t> previous;
         size_t used = 0;
-        slot &of(uint32_t name);
+        Slot &of(uint32_t name);
     };
-    struct scope {
-        mutable by_name names;
-        scope_kind kind;
-        scope_index enclosing;
-        owned_array<declaration> declarations;
-        struct searched {
-            scope_index region;
+    struct Scope {
+        mutable ByName names;
+        ScopeKind kind;
+        ScopeIndex enclosing;
+        OwnedArray<Declaration> declarations;
+        struct Searched {
+            ScopeIndex region;
             bool concrete = false;
         };
         /* inline and unnamed namespaces of this one, and the namespaces
            using-directives nominated in it: searched with it */
-        owned_array<searched> searched_with;
+        OwnedArray<Searched> searched_with;
         /* a class's region with all its members ([class.mem]/6), 0 when
            there is none yet */
-        scope_index complete = 0;
+        ScopeIndex complete = 0;
         /* the namespace's unnamed namespace, 0 when none yet
            ([namespace.unnamed]/1: every unnamed-namespace-definition of a
            scope extends the one) */
-        scope_index unnamed = 0;
+        ScopeIndex unnamed = 0;
         bool dependent_base = false;
         /* a base the parser could not resolve to a class (an alias
            template's specialization, a decltype) */
         bool unknown_base = false;
     };
-    owned_objects<scope, scope_index> scopes;
-    scope_index current_scope = 0;
+    OwnedObjects<Scope, ScopeIndex> scopes;
+    ScopeIndex current_scope = 0;
     /* each change, to undo: a declaration added (where) or a scope searched
        with another (where, with the high bit) */
-    owned_array<uint32_t> journal;
+    OwnedArray<uint32_t> journal;
     /* by name: bit 0 = member template, bit 1 = member variable template,
        bit 2 = member class or alias template, bit 3 = member function or
        variable template */
-    owned_array<uint8_t> member_template_names;
-    const declaration *find(scope_index in, uint32_t name, unsigned depth = 0,
-                            optional<bool &> concrete = {}) const;
-    const declaration *find_uncached(scope_index in, uint32_t name,
+    OwnedArray<uint8_t> member_template_names;
+    const Declaration *find(ScopeIndex in, uint32_t name, unsigned depth = 0,
+                            Optional<bool &> concrete = {}) const;
+    const Declaration *find_uncached(ScopeIndex in, uint32_t name,
                                      unsigned depth,
-                                     optional<bool &> concrete) const;
+                                     Optional<bool &> concrete) const;
     /* find's memo of one lookup: per region, the depth at which a search
        of it found nothing (stamped with missed_lookup).  Using-directives
        can form cycles and diamonds, which the depth bound alone searches
@@ -680,7 +680,7 @@ class declared_names
         uint32_t lookup = 0;
         uint32_t depth = 0;
     };
-    mutable owned_array<MissedRegion> missed;
+    mutable OwnedArray<MissedRegion> missed;
     mutable uint32_t missed_lookup = 0;
     /* find skips the names of no type (lookup_elaborated) */
     bool ignoring_non_types = false;
@@ -690,7 +690,7 @@ class declared_names
 
 /* ---- the parser ---------------------------------------------------------- */
 
-struct parser_statistics {
+struct ParserStatistics {
     uint64_t tokens = 0, nodes = 0;
     uint64_t tentative_parses = 0, rewinds = 0, rewound_tokens = 0;
     uint64_t lookups = 0;
@@ -707,7 +707,7 @@ enum class standard_keyword : uint8_t {
 #undef STANDARD_KEYWORD
     /* a keyword of the lexer's table that the standard does not reserve:
        an extension's (__attribute__, _Atomic, __int128, ...) */
-    extension,
+    Extension,
 };
 
 /* [class.pre]/1: class-key: class, struct or union */
@@ -719,36 +719,36 @@ inline bool is_class_key(standard_keyword k)
 
 /* the keywords of an extension's own grammar (ext/extension-keywords.inc),
    when the extension is on */
-enum class extension_keyword : uint8_t {
+enum class ExtensionKeyword : uint8_t {
     none,
     attribute,
-    restrict,
-    extension,
-    real_,
-    imag_,
-    type_trait,
-    type_transformation,
+    Restrict,
+    Extension,
+    Real,
+    Imag,
+    TypeTrait,
+    TypeTransformation,
     int128,
     float128,
     float16,
     bfloat16,
-    complex,
-    nullability,
-    offsetof_,
+    Complex,
+    Nullability,
+    Offsetof,
     va_arg_,
-    bit_cast,
-    convertvector,
-    datasizeof_,
-    atomic,
-    bit_int,
+    BitCast,
+    Convertvector,
+    Datasizeof,
+    Atomic,
+    BitInt,
     source_location,
-    source_location_value,
+    SourceLocationValue,
     /* [dcl.fct.def.general]/8 __func__, __FUNCTION__, __PRETTY_FUNCTION__ */
     predefined_name,
-    typeof_,
-    c11_thread_local,
+    Typeof,
+    C11ThreadLocal,
     /* [ext:microsoft_declspec] __declspec, _declspec */
-    declspec,
+    Declspec,
 };
 
 /*
@@ -758,16 +758,16 @@ enum class extension_keyword : uint8_t {
  * noptr-declarator before its ptr-operators).  A function-definition
  * needs a declarator whose first derivation is a function ([dcl.fct.def.general]).
  */
-enum class derivation : uint8_t {
+enum class Derivation : uint8_t {
     none,
-    pointer,
-    reference,
+    Pointer,
+    Reference,
     member_pointer,
     array,
-    function
+    Function
 };
 
-struct declarator_facts {
+struct DeclaratorFacts {
     node_index node = 0;
     /* the declarator-id, if there is one (an abstract-declarator has none) */
     token_index id_first = 0, id_last = 0;
@@ -775,18 +775,18 @@ struct declarator_facts {
     /* the identifier the declarator declares, when it is one (0: none or
        qualified or an operator-function-id) */
     uint32_t name = 0;
-    derivation first = derivation::none;
+    Derivation first = Derivation::none;
     /* noptr-declarator parameters-and-qualifiers trailing-return-type */
     bool trailing_return = false;
     /* the function parameter scope of the declarator's last
        parameters-and-qualifiers ([basic.scope.param]/1) */
     bool has_parameters = false;
-    scope_index parameters = 0;
+    ScopeIndex parameters = 0;
     /* the declarator-id is a qualified-id naming a member of a class the
        parser knows: the names after it are looked up in that class too
        ([basic.scope.class]/1, [class.mfct]/2, [class.static.data]/3) */
     bool has_member_of = false;
-    scope_index member_of = 0;
+    ScopeIndex member_of = 0;
     /* the declarator-id is a template-id ([temp.expl.spec], partial
        specializations of variable templates): it declares no new name */
     bool template_id = false;
@@ -796,7 +796,7 @@ struct declarator_facts {
 };
 
 /* what a decl-specifier-seq said that the rest of the declaration needs */
-struct decl_specifier_facts {
+struct DeclSpecifierFacts {
     node_index node = 0;
     bool typedef_ = false;
     token_index typedef_at = 0;
@@ -824,7 +824,7 @@ struct decl_specifier_facts {
     bool elaborated_attributes = false;
     /* out: the region of the class a type-name in the sequence names (0:
        none, or not known) */
-    scope_index type_region = 0;
+    ScopeIndex type_region = 0;
     /* decl-specifier attribute-specifier-seq: the sequence ends with one */
     bool trailing_attributes = false;
     token_index elaborated_attributes_at = 0;
@@ -845,10 +845,10 @@ struct decl_specifier_facts {
    to, one bit each */
 enum class AttributeSubject : uint16_t {
     variable = 1,
-    function = 2,
+    Function = 2,
     class_ = 4,
-    enumeration = 8,
-    data_member = 16,
+    Enumeration = 8,
+    DataMember = 16,
     statement = 32,
     other = 64,
 };
@@ -898,7 +898,7 @@ struct AttributeRule {
     const char *subclause = "ext.gnu";
     Flags<GnuFlag> flag;
 };
-struct attribute_facts {
+struct AttributeFacts {
     /* [dcl.attr.likelihood]: the attribute-tokens likely and unlikely */
     bool likely = false, unlikely = false;
     /* the first of the standard's attributes or an alignment-specifier:
@@ -909,39 +909,39 @@ struct attribute_facts {
 };
 
 /* what a name at a place in the tokens is, to the grammar */
-enum class name_class : uint8_t {
+enum class NameClass : uint8_t {
     /* no identifier there */
     none,
     /* a type-name: a type-specifier */
     type,
     /* declared, not as a type: where a declarator would start, or an
        id-expression */
-    not_a_type,
+    NotAType,
     /* not declared, or declared where the parser cannot see (a class's
        member, a template's): a later step's */
-    unknown,
+    Unknown,
     /* C::C or C::~C: the declarator-id of a constructor or destructor
        ([class.qual]/2: "the name is instead considered to name the
        constructor of class C") */
-    constructor,
+    Constructor,
     /* a member of an unknown specialization ([temp.dep.type]/6): T::x with
        T a template parameter.  [temp.res]/6: it "denotes a non-type"
        unless typename says otherwise or the context assumes a type
        ([temp.res]/5) */
-    dependent,
+    Dependent,
     /* a concept-name, with its template arguments: the type-constraint of
        a placeholder-type-specifier ([dcl.spec.auto]) */
     concept_,
 };
 
 /* the forms a declarator can take */
-enum class declarator_form : uint8_t {
+enum class DeclaratorForm : uint8_t {
     /* declarator: a declarator-id is required */
-    concrete,
+    Concrete,
     /* abstract-declarator_opt: no declarator-id ([dcl.name]) */
-    abstract,
+    Abstract,
     /* a parameter-declaration's: either ([dcl.fct]/3) */
-    either,
+    Either,
 };
 
 /*
@@ -956,24 +956,24 @@ enum class declarator_form : uint8_t {
  * diagnostic is issued) or, when it uses grammar a later step of
  * doc/PLAN-cxx-parse.md writes, kept as an unparsed node.
  */
-class parser
+class Parser
 {
   public:
-    parser(token_stream &tokens, syntax_tree &tree, declared_names &names,
-           diagnostic_consumer &diagnostics);
-    parser(const parser &) = delete;
-    parser &operator=(const parser &) = delete;
+    Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
+           DiagnosticConsumer &diagnostics);
+    Parser(const Parser &) = delete;
+    Parser &operator=(const Parser &) = delete;
 
     /* [basic.link]: translation-unit; the tree's root */
     node_index translation_unit();
     /* the declarations up to the tokens' end, of a translation unit that
        translation_unit() then finishes (not a module unit); their nodes */
-    void prefix_declarations(owned_array<node_index> *out);
+    void prefix_declarations(OwnedArray<node_index> *out);
     bool unit_begun = false;
     size_t unit_mark = 0;
     token_index unit_first = 0;
     /* [module] */
-    bool at_phase4_keyword(preprocessing_token_kind kind, unsigned ahead = 0);
+    bool at_phase4_keyword(PreprocessingTokenKind kind, unsigned ahead = 0);
     bool at_module_declaration();
     bool at_private_module_fragment();
     node_index module_name();
@@ -985,18 +985,18 @@ class parser
     void declaration_seq_until_module(bool private_);
     bool in_export_declaration = false;
 
-    parser_statistics statistics();
+    ParserStatistics statistics();
 
-    token_stream &tokens;
-    syntax_tree &tree;
-    declared_names &names;
-    diagnostic_consumer &diagnostics;
+    TokenStream &tokens;
+    SyntaxTree &tree;
+    DeclaredNames &names;
+    DiagnosticConsumer &diagnostics;
 
     /* the implementation, one file per subclause */
 
     /* ---- parse/parser.cpp: the tokens, building nodes, tentative parsing */
     token_index position = 0;
-    const token &peek(unsigned ahead = 0)
+    const Token &peek(unsigned ahead = 0)
     {
         if (split_active && !ahead)
             return split_rest;
@@ -1014,18 +1014,18 @@ class parser
         split_active = false;
         position++;
     }
-    standard_keyword keyword_of(const token &t) const;
-    extension_keyword extension_keyword_of(const token &t) const;
-    bool at(extension_keyword k, unsigned ahead = 0);
+    standard_keyword keyword_of(const Token &t) const;
+    ExtensionKeyword extension_keyword_of(const Token &t) const;
+    bool at(ExtensionKeyword k, unsigned ahead = 0);
     bool at_expression_extension_keyword();
-    bool has(extension e) const
+    bool has(Extension e) const
     {
         return tokens.files.behavior.has(e);
     }
 
     /* the children of the node being built: a function notes where its own
        begin, adds them, and makes its node of everything after that mark */
-    owned_array<syntax_child> pending;
+    OwnedArray<SyntaxChild> pending;
     size_t begin_node() const
     {
         return pending.size();
@@ -1033,11 +1033,11 @@ class parser
     void add(node_index n)
     {
         if (n)
-            pending.append(syntax_child::node(n));
+            pending.append(SyntaxChild::node(n));
     }
     void add_token()
     {
-        pending.append(syntax_child::token(position));
+        pending.append(SyntaxChild::token(position));
         split_active = false;
         position++;
     }
@@ -1049,12 +1049,12 @@ class parser
     /* why each declaration kept as tokens (unparsed) was not parsed: where
        the parse failed and what it expected there, for the diagnostic
        that reports it (driver/compile.cpp) */
-    struct unparsed_reason {
+    struct UnparsedReason {
         token_index first = 0, at = 0;
         const char *expected = nullptr, *subclause = nullptr;
         bool later_step = false;
     };
-    owned_array<unparsed_reason> unparsed_reasons;
+    OwnedArray<UnparsedReason> unparsed_reasons;
     /* an expression of the current declaration named something
        declared_names does not know (a template, a class's member, a name
        declared in a part kept as tokens): if the declaration then does not
@@ -1081,13 +1081,13 @@ class parser
     /* [implimits]/2: counts one more level for the caller's scope (level);
        past the limit the parse fails, and 0 is returned */
     bool nesting_within_limit(const char *what);
-    struct nesting_level {
-        parser &p;
-        explicit nesting_level(parser &p) : p(p)
+    struct NestingLevel {
+        Parser &p;
+        explicit NestingLevel(Parser &p) : p(p)
         {
             p.nesting++;
         }
-        ~nesting_level()
+        ~NestingLevel()
         {
             p.nesting--;
         }
@@ -1095,7 +1095,7 @@ class parser
     /* the token if it is op: added, true */
     bool accept(preprocessing_op_or_punc op);
     bool accept(standard_keyword k);
-    bool accept(extension_keyword k);
+    bool accept(ExtensionKeyword k);
     /* the node of the children since mark, added to the pending children
        in their place */
     node_index finish_node(syntax_kind kind, size_t mark,
@@ -1134,7 +1134,7 @@ class parser
     }
 
     /* ---- failure: the first place the tokens were not the grammar */
-    struct failure_state {
+    struct FailureState {
         bool failed = false;
         /* the declaration uses grammar of a later step */
         bool beyond_step = false;
@@ -1144,7 +1144,7 @@ class parser
         const char *expected = nullptr, *subclause = nullptr;
         /* parse_expected: "expected WHAT"; parse_violation: a rule the
            tokens break, quoted */
-        diagnostic_id id = diagnostic_id::parse_expected;
+        DiagnosticId id = DiagnosticId::parse_expected;
         /* a violation whatever the names in the declaration are (a type, a
            template, a later step's entity): the declaration is erroneous
            even when it named something the parser does not know */
@@ -1177,23 +1177,23 @@ class parser
      * the declared names' lookups back, and discards the diagnostics
      * issued in it.
      */
-    class tentative_parse
+    class TentativeParse
     {
       public:
-        explicit tentative_parse(parser &p);
-        ~tentative_parse();
-        tentative_parse(const tentative_parse &) = delete;
-        tentative_parse &operator=(const tentative_parse &) = delete;
+        explicit TentativeParse(Parser &p);
+        ~TentativeParse();
+        TentativeParse(const TentativeParse &) = delete;
+        TentativeParse &operator=(const TentativeParse &) = delete;
         void commit();
 
       private:
-        parser &p;
+        Parser &p;
         token_index position;
         size_t pending, nodes, messages, errors, lookups, splits;
         bool split_active;
-        token split_rest;
-        declared_names::mark names;
-        failure_state failure;
+        Token split_rest;
+        DeclaredNames::Mark names;
+        FailureState failure;
         bool committed = false;
     };
 
@@ -1201,7 +1201,7 @@ class parser
     /* one declaration's tokens as an unparsed node: up to the ';' or the
        '}' that ends it, brackets balanced */
     node_index unparsed_declaration();
-    void report_fallback(token_index first, const failure_state &failed_with);
+    void report_fallback(token_index first, const FailureState &failed_with);
     /* tokens up to (not including) one of stops outside all brackets, as an
        unparsed node: a part of the grammar not written yet (an expression,
        an initializer-clause); 0 if there are none */
@@ -1224,8 +1224,8 @@ class parser
     /* attribute-specifier-seq_opt: 0 when there is none; with
        appertains_to_type it is one that appertains to a type */
     node_index attribute_specifier_seq(bool appertains_to_type = false);
-    node_index attribute_specifier(attribute_facts &facts);
-    node_index attribute(bool using_prefix, attribute_facts &facts);
+    node_index attribute_specifier(AttributeFacts &facts);
+    node_index attribute(bool using_prefix, AttributeFacts &facts);
     bool at_attribute_identifier(unsigned ahead = 0);
     node_index balanced_token_seq(preprocessing_op_or_punc closing);
     /* [dcl.attr.grammar]/7: [[ where no attribute-specifier can be */
@@ -1252,7 +1252,7 @@ class parser
     bool standard_attributes_first = false;
     /* ---- ext/gnu/extension-keyword.cpp: __extension__ before a
        declaration (alternative parses what follows) or an expression */
-    node_index gnu_extension_prefixed(node_index (parser::*alternative)());
+    node_index gnu_extension_prefixed(node_index (Parser::*alternative)());
     node_index gnu_extension_expression();
     /* ---- ext/gnu/asm-statement.cpp: asm volatile ("..." : out : in : clobbers); */
     node_index gnu_asm_statement();
@@ -1267,7 +1267,7 @@ class parser
     /* ---- ext/gnu/compound-literal.cpp: ( type-id ) { ... } */
     node_index gnu_compound_literal(size_t mark, token_index first);
     node_index gnu_conditional_omitted(size_t mark, token_index first,
-                                       optional<bool &> conditional);
+                                       Optional<bool &> conditional);
     /* ---- ext/clang/type-traits.cpp: __is_same(T, U), __remove_cv(T) */
     node_index clang_type_trait_expression();
     node_index clang_type_transformation();
@@ -1290,9 +1290,9 @@ class parser
     bool pack_index_follows();
     node_index clang_pack_index(syntax_kind kind);
     /* ---- ext/gnu/asm-label.cpp: declarator asm ( "name" ) attributes */
-    bool gnu_declarator_suffix_follows(const declarator_facts &facts);
+    bool gnu_declarator_suffix_follows(const DeclaratorFacts &facts);
     node_index gnu_declarator_suffix(size_t mark, token_index first,
-                                     declarator_facts &facts);
+                                     DeclaratorFacts &facts);
 
     /* ---- [dcl.pre] */
     node_index declaration_seq(bool until_closing_brace);
@@ -1301,11 +1301,11 @@ class parser
     /* [intro.compliance]/2.2: a declaration (or member-declaration) that
        does not parse is kept as its tokens, erroneous or unparsed, and the
        next one starts after it */
-    node_index recover_declaration(node_index (parser::*alternative)());
+    node_index recover_declaration(node_index (Parser::*alternative)());
     bool starts_module_declaration();
     node_index block_or_function_declaration();
     node_index simple_declaration_rest(size_t mark, token_index first,
-                                       const decl_specifier_facts &specifiers,
+                                       const DeclSpecifierFacts &specifiers,
                                        bool attributes);
     /* [dcl.struct.bind]: ref-qualifier_opt [ identifier-list ], each
        identifier declared */
@@ -1322,8 +1322,8 @@ class parser
     bool opaque_enum_declaration_follows();
     node_index opaque_enum_declaration();
     /* enum-specifier or elaborated-enum-specifier in a decl-specifier-seq */
-    node_index enum_specifier_or_elaborated(decl_specifier_facts &facts);
-    node_index enumerator_list(bool scoped, scope_index region);
+    node_index enum_specifier_or_elaborated(DeclSpecifierFacts &facts);
+    node_index enumerator_list(bool scoped, ScopeIndex region);
     node_index using_enum_declaration();
 
     /* ---- [namespace.udecl], [dcl.asm] */
@@ -1334,19 +1334,19 @@ class parser
     /* ---- [dcl.spec], [dcl.type], [dcl.type.simple], [dcl.type.elab] */
     /* unknown_names: a name the parser cannot classify counts as one */
     bool at_decl_specifier(bool unknown_names);
-    node_index decl_specifier_seq(decl_specifier_facts &facts,
+    node_index decl_specifier_seq(DeclSpecifierFacts &facts,
                                   bool type_specifiers_only);
     /* the name at tokens[ahead ...]: ::_opt (identifier ::)* identifier,
        looked up; *length is how many tokens it has.  With template_ids, a
        name followed by < is unknown (a template-id is P7's) */
-    name_class classify_name(unsigned ahead, unsigned *length,
-                             bool template_ids = true);
+    NameClass classify_name(unsigned ahead, unsigned *length,
+                            bool template_ids = true);
     /* a type-name at the current token (after any nested-name-specifier):
        the identifier names a type in the scope the lookup finds */
     bool type_name_follows(unsigned ahead);
     node_index simple_type_specifier_with_name();
-    scope_index last_type_region = 0;
-    node_index elaborated_or_class_specifier(decl_specifier_facts &facts);
+    ScopeIndex last_type_region = 0;
+    node_index elaborated_or_class_specifier(DeclSpecifierFacts &facts);
     /* explicit ( constant-expression ) ([dcl.fct.spec]) */
     node_index explicit_specifier();
     node_index decltype_specifier();
@@ -1357,33 +1357,33 @@ class parser
        was found; qualifier_dependent: it names a type that depends on a
        template parameter ([temp.dep.type]), whose members are members of
        an unknown specialization */
-    node_index nested_name_specifier(scope_index *scope, bool *known,
+    node_index nested_name_specifier(ScopeIndex *scope, bool *known,
                                      bool template_ids = true,
                                      bool member = false);
     bool qualifier_dependent = false;
     bool nested_name_specifier_follows(unsigned ahead);
-    node_index declarator_id(declarator_facts &facts);
+    node_index declarator_id(DeclaratorFacts &facts);
 
     /* ---- [dcl.decl], [dcl.name], [dcl.fct] */
     /* declares the identifier a declarator declares (facts.name) */
-    void declare_declarator(const decl_specifier_facts &specifiers,
-                            const declarator_facts &facts);
-    node_index init_declarator_list(const decl_specifier_facts &specifiers,
-                                    declarator_facts &first);
-    node_index init_declarator(const decl_specifier_facts &specifiers,
-                               declarator_facts &facts, bool first);
-    node_index declarator(declarator_form form, declarator_facts &facts);
-    node_index ptr_declarator(declarator_form form, declarator_facts &facts);
-    node_index noptr_declarator(declarator_form form, declarator_facts &facts);
+    void declare_declarator(const DeclSpecifierFacts &specifiers,
+                            const DeclaratorFacts &facts);
+    node_index init_declarator_list(const DeclSpecifierFacts &specifiers,
+                                    DeclaratorFacts &first);
+    node_index init_declarator(const DeclSpecifierFacts &specifiers,
+                               DeclaratorFacts &facts, bool first);
+    node_index declarator(DeclaratorForm form, DeclaratorFacts &facts);
+    node_index ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts);
+    node_index noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts);
     bool parenthesis_could_be_initializer();
     bool at_ptr_operator();
     bool at_ptr_operator_at(unsigned ahead);
-    node_index ptr_operator(derivation *kind);
+    node_index ptr_operator(Derivation *kind);
     node_index cv_qualifier_seq();
     /* *parameters: the function parameter scope it made */
     node_index
-    parameters_and_qualifiers(optional<scope_index &> parameters = {});
-    bool parameters_follow(declarator_form form);
+    parameters_and_qualifiers(Optional<ScopeIndex &> parameters = {});
+    bool parameters_follow(DeclaratorForm form);
     node_index parameter_declaration_clause();
     node_index parameter_declaration();
     node_index trailing_return_type();
@@ -1395,21 +1395,21 @@ class parser
     /* ---- [class.pre], [class.mem], [class.derived], [class.base.init] */
     /* class-head's base-clause_opt, { member-specification_opt }: the
        class's region is made by the caller */
-    node_index base_clause(scope_index derived);
-    node_index base_specifier(scope_index derived);
-    void add_argument_bases(scope_index derived, token_index first,
+    node_index base_clause(ScopeIndex derived);
+    node_index base_specifier(ScopeIndex derived);
+    void add_argument_bases(ScopeIndex derived, token_index first,
                             bool concrete);
     /* class-or-decltype; *region: the class it names, if the parser knows
        it (0 if not) */
-    node_index class_or_decltype(scope_index *region);
+    node_index class_or_decltype(ScopeIndex *region);
     /* { member-specification_opt } of the class name (0: unnamed) whose
        region is region, in two passes ([class.mem]/6) */
-    node_index class_body(uint32_t name, scope_index region,
+    node_index class_body(uint32_t name, ScopeIndex region,
                           bool specialization);
     node_index member_specification();
     node_index member_declaration();
     node_index member_declaration_alternative();
-    node_index member_declarator(const decl_specifier_facts &specifiers,
+    node_index member_declarator(const DeclSpecifierFacts &specifiers,
                                  size_t mark, token_index first, bool first_one,
                                  bool *definition);
     /* virt-specifier-seq_opt: 0 when there is none */
@@ -1468,9 +1468,8 @@ class parser
     node_index designated_initializer_list();
     /* the declarator is the function-definition's: its parameters' scope
        goes on through the body ([basic.scope.param]/1) */
-    void defaultable_declarator(const declarator_facts &declarator,
-                                bool member);
-    node_index function_body(const declarator_facts &declarator,
+    void defaultable_declarator(const DeclaratorFacts &declarator, bool member);
+    node_index function_body(const DeclaratorFacts &declarator,
                              bool member = false);
 
     /* ---- [stmt] */
@@ -1516,26 +1515,26 @@ class parser
     /* ---- [stmt.ambig] */
     /* what a statement (or init-statement, or condition) that starts at
        tokens[ahead] can be, by its first tokens */
-    enum class reading : uint8_t {
+    enum class Reading : uint8_t {
         /* nothing but a declaration starts so */
-        declaration,
+        Declaration,
         /* nothing but an expression */
         expression,
         /* a type-name or a type's keyword: either, a declaration if it can
            be ([stmt.ambig]/1, [stmt.pre]/7) */
-        either,
+        Either,
         /* a name the parser cannot classify: what the tokens are may
            depend on whether it is a type */
-        unknown,
+        Unknown,
     };
-    reading reading_at(unsigned ahead);
+    Reading reading_at(unsigned ahead);
     /* the names friend declarations declare, which lookup finds nowhere */
-    owned_array<uint32_t> friend_names;
+    OwnedArray<uint32_t> friend_names;
     /* a statement f(x, y); of such a friend f and declared objects */
     bool call_of_undeclared_name(unsigned ahead);
     /* parse the tokens as declaration() or expression() by [stmt.ambig] */
     template <class Declaration, class Expression>
-    node_index declaration_or_expression(reading r, Declaration declaration,
+    node_index declaration_or_expression(Reading r, Declaration declaration,
                                          Expression expression);
     /* how many tentative parses are open, and how many were open where the
        innermost statement or declaration that recovers began */
@@ -1576,7 +1575,7 @@ class parser
     node_index lambda_introducer();
     node_index lambda_capture();
     node_index capture();
-    node_index lambda_declarator(scope_index *parameters);
+    node_index lambda_declarator(ScopeIndex *parameters);
     node_index new_expression();
     node_index new_type_id();
     node_index new_declarator();
@@ -1586,7 +1585,7 @@ class parser
        lowest_level and above ([expr.mptr.oper] to [expr.log.or]) */
     node_index binary_expression(unsigned lowest_level);
     /* *conditional: the second alternative matched */
-    node_index conditional_expression(optional<bool &> conditional = {});
+    node_index conditional_expression(Optional<bool &> conditional = {});
     node_index assignment_expression();
     node_index expression();
     node_index constant_expression();
@@ -1606,7 +1605,7 @@ class parser
        consecutive but distinct > tokens": the current token is the second
        of them (or the rest of a >= or >>=), split_rest */
     bool split_active = false;
-    token split_rest;
+    Token split_rest;
     /* [temp.res]/5: the parameter-declarations parsed now assume a
        qualified-id names a type (those of a member-declaration, of a
        declarator with a qualified declarator-id, of a lambda-declarator or
@@ -1616,7 +1615,7 @@ class parser
     bool type_id_only = false;
     /* the scope a template-declaration's declaration declares its name in
        (or none); a declaration there declares a template */
-    optional<scope_index> template_scope;
+    Optional<ScopeIndex> template_scope;
     /* the kind a declaration that would declare plain declares: a
        template's ([temp.pre]/1) when it is the template-declaration's */
     name_kind declared_kind(name_kind plain);
@@ -1631,7 +1630,7 @@ class parser
     bool ends_expression_at(unsigned ahead);
     /* whether the name after . or -> may be a template's, for a '<' after it */
     bool member_name_may_be_template(uint32_t name, bool qualified, bool known,
-                                     scope_index scope);
+                                     ScopeIndex scope);
     bool named_pack_follows();
     bool binary_operator_follows();
     /* in the declaration of an explicit-instantiation or
@@ -1642,10 +1641,10 @@ class parser
        explicit-instantiation declares its name in ([temp.pre]/5: "the
        init-declarator-list in the declaration shall contain at most one
        declarator") */
-    optional<scope_index> single_declarator_scope;
+    Optional<ScopeIndex> single_declarator_scope;
     /* [temp.pre]/5: a second declarator, or one after a class template's
        definition: the failure at the current token, else false */
-    bool template_declarator_violates(const decl_specifier_facts &specifiers,
+    bool template_declarator_violates(const DeclSpecifierFacts &specifiers,
                                       bool first);
     /* the last name of the last nested-name-specifier parsed, before its
        template-argument-list if any ([class.qual]/2) */
@@ -1654,13 +1653,13 @@ class parser
        class template defined so far, with the tokens of its template-id:
        an out-of-class member definition's declarator-id C<args>::m names a
        member of that class, not of the primary template ([class.mfct]/1) */
-    struct specialization_region {
-        scope_index primary;
-        scope_index region;
+    struct SpecializationRegion {
+        ScopeIndex primary;
+        ScopeIndex region;
         token_index first;
         token_index end;
     };
-    owned_array<specialization_region> specialization_regions;
+    OwnedArray<SpecializationRegion> specialization_regions;
     bool same_template_id(token_index a, token_index b, uint32_t length);
     bool same_unqualified_template_id(token_index a, uint32_t length_a,
                                       token_index b, uint32_t length_b);
@@ -1669,8 +1668,8 @@ class parser
        which of them the arguments select; nested: before a ::, only
        namespaces, types and templates ([basic.lookup.qual]/1) */
     name_kind lookup_qualified_or_specialization(
-        scope_index scope, uint32_t name, optional<scope_index &> found = {},
-        optional<bool &> dependent = {}, bool nested = false) const;
+        ScopeIndex scope, uint32_t name, Optional<ScopeIndex &> found = {},
+        Optional<bool &> dependent = {}, bool nested = false) const;
     bool abstract_pack_follows();
     /* the token ends a template-argument-list: '>', or '>>', '>=', '>>='
        of which the first '>' does ([temp.names]/3) */
@@ -1680,8 +1679,8 @@ class parser
        explicit-instantiation at template (or extern template); declaration
        parses the declaration they contain (a member-declaration in a
        class) */
-    node_index template_declaration(node_index (parser::*declaration)());
-    node_index explicit_instantiation(node_index (parser::*declaration)());
+    node_index template_declaration(node_index (Parser::*declaration)());
+    node_index explicit_instantiation(node_index (Parser::*declaration)());
     node_index template_head();
     node_index template_parameter_list();
     node_index template_parameter();
@@ -1712,9 +1711,9 @@ class parser
     node_index requirement();
 
   private:
-    parser_statistics counters;
-    owned_array<standard_keyword> keyword_kinds;
-    owned_array<extension_keyword> extension_kinds;
+    ParserStatistics counters;
+    OwnedArray<standard_keyword> keyword_kinds;
+    OwnedArray<ExtensionKeyword> extension_kinds;
     int fp16_keyword = -1; /* __fp16's index in the keyword table */
 };
 

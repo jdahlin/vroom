@@ -25,8 +25,8 @@
 #include "preir.h"
 #include "pass-table.h"
 
-struct virbuild_preir_checker {
-    virbuild_context *context;
+struct VirbuildPreirChecker {
+    VirbuildContext *context;
     uint8_t *
         is_live; /* per value: a live instruction or parameter of a block in V->order */
     uint8_t *in_order; /* per block: in V->order */
@@ -35,11 +35,11 @@ struct virbuild_preir_checker {
     const char *bad;
 };
 
-static void virbuild_preir_check_fail(virbuild_preir_checker *k,
-                                      const char *fmt, ...)
+static void virbuild_preir_check_fail(VirbuildPreirChecker *k, const char *fmt,
+                                      ...)
     __attribute__((format(printf, 2, 3)));
-static void virbuild_preir_check_fail(virbuild_preir_checker *k,
-                                      const char *fmt, ...)
+static void virbuild_preir_check_fail(VirbuildPreirChecker *k, const char *fmt,
+                                      ...)
 {
     va_list ap;
 
@@ -52,7 +52,7 @@ static void virbuild_preir_check_fail(virbuild_preir_checker *k,
 }
 
 /* v forwarded to its end without changing fwd (virbuild_value_resolve compresses paths); 0 on a cycle */
-static uint32_t virbuild_preir_check_value_find(const virbuild_context *V,
+static uint32_t virbuild_preir_check_value_find(const VirbuildContext *V,
                                                 uint32_t v)
 {
     for (uint32_t steps = 0; steps <= V->insn_count; steps++) {
@@ -65,10 +65,10 @@ static uint32_t virbuild_preir_check_value_find(const virbuild_context *V,
     return 0;
 }
 
-static void virbuild_preir_check_operand(virbuild_preir_checker *k, uint32_t q,
+static void virbuild_preir_check_operand(VirbuildPreirChecker *k, uint32_t q,
                                          uint32_t o)
 {
-    virbuild_context *V = k->context;
+    VirbuildContext *V = k->context;
     uint32_t r;
 
     if (o == 0 || o >= V->insn_count) {
@@ -100,9 +100,9 @@ static void virbuild_preir_check_operand(virbuild_preir_checker *k, uint32_t q,
 }
 
 /* the operands of live instruction q (VIRBUILD_FOR_EACH_OPERAND's: a parameter's need the predecessors) */
-static void virbuild_preir_check_operands(virbuild_preir_checker *k, uint32_t q)
+static void virbuild_preir_check_operands(VirbuildPreirChecker *k, uint32_t q)
 {
-    virbuild_context *V = k->context;
+    VirbuildContext *V = k->context;
 
     if (V->insns[q].insn.op == vir::Op::Bparam &&
         V->insns[q].insn.b != VIRBUILD_BLOCK_NONE &&
@@ -119,11 +119,11 @@ static void virbuild_preir_check_operands(virbuild_preir_checker *k, uint32_t q)
 }
 
 /* one block's lists: members in range, of this block, not constants, each once */
-static void virbuild_preir_check_lists(virbuild_preir_checker *k, uint32_t b,
+static void virbuild_preir_check_lists(VirbuildPreirChecker *k, uint32_t b,
                                        uint8_t *seen)
 {
-    virbuild_context *V = k->context;
-    const virbuild_preir_block *B = &V->blocks[b];
+    VirbuildContext *V = k->context;
+    const VirbuildPreirBlock *B = &V->blocks[b];
     uint32_t steps = 0;
 
     for (int list = 0; list < 2; list++)
@@ -178,10 +178,10 @@ static void virbuild_preir_check_lists(virbuild_preir_checker *k, uint32_t b,
     }
 }
 
-static bool virbuild_preir_check_successors_are_ok(virbuild_preir_checker *k,
+static bool virbuild_preir_check_successors_are_ok(VirbuildPreirChecker *k,
                                                    uint32_t b)
 {
-    virbuild_context *V = k->context;
+    VirbuildContext *V = k->context;
     uint32_t n = virbuild_block_successor_count(V, b);
 
     for (uint32_t j = 0; j < n; j++)
@@ -194,9 +194,9 @@ static bool virbuild_preir_check_successors_are_ok(virbuild_preir_checker *k,
     return true;
 }
 
-static void virbuild_preir_check_order(virbuild_preir_checker *k)
+static void virbuild_preir_check_order(VirbuildPreirChecker *k)
 {
-    virbuild_context *V = k->context;
+    VirbuildContext *V = k->context;
     auto *reach = static_cast<uint8_t *>(
         calloc(static_cast<size_t>(V->block_count) + 1, 1));
     uint32_t *stk = static_cast<uint32_t *>(malloc(
@@ -244,13 +244,13 @@ out:
     free(reach), free(stk);
 }
 
-static void virbuild_preir_check_predecessors(virbuild_preir_checker *k)
+static void virbuild_preir_check_predecessors(VirbuildPreirChecker *k)
 {
-    virbuild_context *V = k->context;
+    VirbuildContext *V = k->context;
 
     for (uint32_t i = 0; i < V->block_order_count && !k->bad; i++) {
         uint32_t b = V->block_order[i];
-        const virbuild_preir_block *B = &V->blocks[b];
+        const VirbuildPreirBlock *B = &V->blocks[b];
 
         if (static_cast<uint64_t>(B->predecessor_first) + B->predecessor_count >
             V->predecessor_capacity) {
@@ -303,10 +303,9 @@ static void virbuild_preir_check_predecessors(virbuild_preir_checker *k)
 }
 
 /* the live values of the blocks in V->order, then the operands of each */
-static void virbuild_preir_check_values(virbuild_preir_checker *k,
-                                        uint32_t valid)
+static void virbuild_preir_check_values(VirbuildPreirChecker *k, uint32_t valid)
 {
-    virbuild_context *V = k->context;
+    VirbuildContext *V = k->context;
 
     if (V->forward_capacity < V->insn_count) {
         virbuild_preir_check_fail(
@@ -335,7 +334,7 @@ static void virbuild_preir_check_values(virbuild_preir_checker *k,
         uint32_t b = V->block_order[i];
 
         if (valid &
-            VIRBUILD_FACT_PREDS) /* (a parameter's operands are counted by the predecessors) */
+            VirbuildFactPreds) /* (a parameter's operands are counted by the predecessors) */
             for (uint32_t p = V->blocks[b].first_parameter; p && !k->bad;
                  p = V->insns[p].next)
                 if (k->is_live[p]) {
@@ -356,11 +355,11 @@ static void virbuild_preir_check_values(virbuild_preir_checker *k,
     }
 }
 
-VPRIV const char *virbuild_preir_check(codegen_context *e, uint32_t valid,
+VPRIV const char *virbuild_preir_check(CodegenContext *e, uint32_t valid,
                                        char *buf, size_t n)
 {
-    virbuild_context *V = e->vir_builder;
-    virbuild_preir_checker k = {.context = V, .buf = buf, .count = n};
+    VirbuildContext *V = e->vir_builder;
+    VirbuildPreirChecker k = {.context = V, .buf = buf, .count = n};
     uint8_t *seen;
 
     if (!V->insn_count) {
@@ -383,17 +382,16 @@ VPRIV const char *virbuild_preir_check(codegen_context *e, uint32_t valid,
             virbuild_preir_check_fail(
                 &k, "constant v%u (%s) says it is in b%u", i,
                 vir::opcode_info(V->insns[i].insn.op).name, V->insns[i].block);
-    if (valid & VIRBUILD_FACT_ORDER) {
+    if (valid & VirbuildFactOrder) {
         virbuild_preir_check_order(&k);
         for (uint32_t i = 0; i < V->block_order_count && !k.bad; i++)
             virbuild_preir_check_lists(&k, V->block_order[i], seen);
     } else
         for (uint32_t b = 0; b < V->block_count && !k.bad; b++)
             virbuild_preir_check_lists(&k, b, seen);
-    if (!k.bad && (valid & VIRBUILD_FACT_ORDER) &&
-        (valid & VIRBUILD_FACT_PREDS))
+    if (!k.bad && (valid & VirbuildFactOrder) && (valid & VirbuildFactPreds))
         virbuild_preir_check_predecessors(&k);
-    if (!k.bad && (valid & VIRBUILD_FACT_ORDER) && V->sealing)
+    if (!k.bad && (valid & VirbuildFactOrder) && V->sealing)
         virbuild_preir_check_values(&k, valid);
 out:
     free(k.is_live), free(k.in_order), free(seen);

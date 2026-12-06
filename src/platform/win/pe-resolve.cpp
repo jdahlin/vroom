@@ -13,23 +13,23 @@ namespace ld
  * moved last; COMMON alignment from -aligncomm; --gc-sections.
  */
 
-struct pe_task {
+struct PeTask {
     const char *path; /* a command-line file, or NULL: an archive member */
     bool whole;
-    ld::pe_archive *archive;
+    ld::PeArchive *archive;
     uint32_t offset;
     const char *why;
 };
 
-static pe_task *pe_tasks;
+static PeTask *pe_tasks;
 static uint32_t pe_task_count, pe_task_capacity, pe_task_next;
-static ld::pe_symbol **pe_gc_roots;
+static ld::PeSymbol **pe_gc_roots;
 static uint32_t pe_gc_root_count, pe_gc_root_capacity;
 static const char **pe_directive_exports;
 static uint32_t pe_directive_export_count;
-static ld::pe_chunk **pe_local_import_chunks;
+static ld::PeChunk **pe_local_import_chunks;
 static uint32_t pe_local_import_count, pe_local_import_capacity;
-static ld::pe_symbol *pe_entry_sym;
+static ld::PeSymbol *pe_entry_sym;
 
 static void pe_resolve_reset()
 {
@@ -48,19 +48,19 @@ static void pe_resolve_reset()
     pe_entry_sym = nullptr;
 }
 
-static void pe_queue_member(ld::pe_archive *a, uint32_t offset, const char *why)
+static void pe_queue_member(ld::PeArchive *a, uint32_t offset, const char *why)
 {
     if (!pe_archive_seen_insert(a, offset))
         return;
-    pe_task t = {.path = nullptr,
-                 .whole = false,
-                 .archive = a,
-                 .offset = offset,
-                 .why = why};
+    PeTask t = {.path = nullptr,
+                .whole = false,
+                .archive = a,
+                .offset = offset,
+                .why = why};
     PE_PUSH(pe_tasks, pe_task_count, pe_task_capacity, t);
 }
 
-static void pe_gc_root_add(ld::pe_symbol *s)
+static void pe_gc_root_add(ld::PeSymbol *s)
 {
     if (s->gc_root)
         return;
@@ -69,9 +69,9 @@ static void pe_gc_root_add(ld::pe_symbol *s)
 }
 
 /* LinkerDriver::addUndefined: a GC root */
-static ld::pe_symbol *pe_driver_undefined(const char *name)
+static ld::PeSymbol *pe_driver_undefined(const char *name)
 {
-    ld::pe_symbol *s = pe_add_undefined(name, strlen(name), nullptr, false);
+    ld::PeSymbol *s = pe_add_undefined(name, strlen(name), nullptr, false);
     pe_gc_root_add(s);
     return s;
 }
@@ -193,7 +193,7 @@ static void pe_alternate_name_add(const char *from, const char *to)
 
 static void pe_queue_path(const char *path, bool whole);
 
-static void pe_directives_parse(ld::pe_file *f)
+static void pe_directives_parse(ld::PeFile *f)
 {
     if (!f->directives_len)
         return;
@@ -271,35 +271,34 @@ static void pe_directives_parse(ld::pe_file *f)
 
 static bool pe_is_coff_object(const uint8_t *d, size_t n)
 {
-    return n >= COFF_FILE_HEADER_SIZE && pe_rd16(d) == IMAGE_FILE_MACHINE_AMD64;
+    return n >= CoffFileHeaderSize && pe_rd16(d) == ImageFileMachineAmd64;
 }
 
 static bool pe_is_short_import(const uint8_t *d, size_t n)
 {
-    return n >= 4 && pe_rd16(d) == 0 &&
-           pe_rd16(d + 2) == IMPORT_OBJECT_HDR_SIG2;
+    return n >= 4 && pe_rd16(d) == 0 && pe_rd16(d + 2) == ImportObjectHdrSig2;
 }
 
 static void pe_buffer_add(const char *path, const char *parent,
                           const uint8_t *d, size_t n)
 {
-    auto *f = static_cast<ld::pe_file *>(pe_alloc(sizeof(ld::pe_file)));
+    auto *f = static_cast<ld::PeFile *>(pe_alloc(sizeof(ld::PeFile)));
     f->path = path;
     f->parent = parent;
     f->data = d;
     f->size = n;
     pe_log("Reading %s", pe_file_name(f));
     if (pe_is_short_import(d, n)) {
-        f->kind = ld::PE_FILE_IMPORT;
+        f->kind = ld::PeFileImport;
         if (pe_import_parse(f)) {
             f->order = pe_import_count;
             PE_PUSH(pe_imports, pe_import_count, pe_import_capacity, f);
         }
         return;
     }
-    if (n >= 2 && (pe_rd16(d) == IMAGE_FILE_MACHINE_I386 ||
-                   pe_rd16(d) == IMAGE_FILE_MACHINE_ARM64 ||
-                   pe_rd16(d) == 0x1c4 || pe_rd16(d) == 0xa641)) {
+    if (n >= 2 && (pe_rd16(d) == ImageFileMachineI386 ||
+                   pe_rd16(d) == ImageFileMachineArm64 || pe_rd16(d) == 0x1c4 ||
+                   pe_rd16(d) == 0xa641)) {
         pe_error("%s: machine type %#x conflicts with x64", pe_file_name(f),
                  pe_rd16(d));
         return;
@@ -318,7 +317,7 @@ static void pe_buffer_add(const char *path, const char *parent,
             pe_error("%s: unknown file type", pe_file_name(f));
         return;
     }
-    f->kind = ld::PE_FILE_OBJECT;
+    f->kind = ld::PeFileObject;
     if (!pe_obj_parse(f))
         return;
     f->order = pe_object_count;
@@ -328,15 +327,15 @@ static void pe_buffer_add(const char *path, const char *parent,
 
 static void pe_queue_path(const char *path, bool whole)
 {
-    pe_task t = {.path = path,
-                 .whole = whole,
-                 .archive = nullptr,
-                 .offset = 0,
-                 .why = nullptr};
+    PeTask t = {.path = path,
+                .whole = whole,
+                .archive = nullptr,
+                .offset = 0,
+                .why = nullptr};
     PE_PUSH(pe_tasks, pe_task_count, pe_task_capacity, t);
 }
 
-static void pe_task_run(pe_task *t)
+static void pe_task_run(PeTask *t)
 {
     if (!t->path) {
         const uint8_t *body;
@@ -357,7 +356,7 @@ static void pe_task_run(pe_task *t)
         return;
     if (n >= 8 && (!memcmp(d, "!<arch>\n", 8) || !memcmp(d, "!<thin>\n", 8))) {
         pe_log("Reading %s", t->path);
-        ld::pe_archive *a = pe_archive_open(t->path, d, n);
+        ld::PeArchive *a = pe_archive_open(t->path, d, n);
         if (!a)
             return;
         if (t->whole) {
@@ -391,7 +390,7 @@ static bool pe_run()
 {
     bool did = pe_task_next < pe_task_count;
     while (pe_task_next < pe_task_count && pe_error_count == 0) {
-        pe_task t = pe_tasks[pe_task_next++];
+        PeTask t = pe_tasks[pe_task_next++];
         pe_task_run(&t);
     }
     return did;
@@ -399,21 +398,21 @@ static bool pe_run()
 
 /* ---------------- the driver's steps ---------------- */
 
-static void pe_resolve_weak(ld::pe_symbol *s)
+static void pe_resolve_weak(ld::PeSymbol *s)
 {
     /* follow the chain of weak aliases to a definition (lld Undefined::getDefinedWeakAlias) */
-    ld::pe_symbol *a = s->weak_alias;
+    ld::PeSymbol *a = s->weak_alias;
     for (int depth = 0; a && depth < 64; depth++) {
         if (pe_sym_is_defined(a))
             break;
-        if (a->kind != ld::PE_SYM_UNDEFINED)
+        if (a->kind != ld::PeSymUndefined)
             return;
         a = a->weak_alias;
     }
     if (!a || !pe_sym_is_defined(a))
         return;
     /* lld replaceKeepingName: the definition copied over the undefined symbol, which keeps its name */
-    ld::pe_symbol *next = s->hash_next;
+    ld::PeSymbol *next = s->hash_next;
     const char *name = s->name;
     uint32_t n = s->name_len;
     bool root = s->gc_root;
@@ -425,20 +424,20 @@ static void pe_resolve_weak(ld::pe_symbol *s)
     s->external = true;
 }
 
-static bool pe_auto_import(ld::pe_symbol *s)
+static bool pe_auto_import(ld::PeSymbol *s)
 {
-    ld::pe_symbol *imp = pe_sym_find(pe_format("__imp_%s", s->name));
-    if (!imp || (imp->kind != ld::PE_SYM_IMPORT_DATA &&
-                 imp->kind != ld::PE_SYM_REGULAR))
+    ld::PeSymbol *imp = pe_sym_find(pe_format("__imp_%s", s->name));
+    if (!imp ||
+        (imp->kind != ld::PeSymImportData && imp->kind != ld::PeSymRegular))
         return false;
-    if (imp->kind == ld::PE_SYM_IMPORT_DATA)
+    if (imp->kind == ld::PeSymImportData)
         pe_log("Automatically importing %s from %s", s->name,
                imp->file->dll_name);
     else
         pe_log("Automatically importing %s from %s", s->name,
                pe_file_name(imp->file));
     /* replaceKeepingName: the IAT slot, marked for a pseudo relocation per reference */
-    ld::pe_symbol *next = s->hash_next;
+    ld::PeSymbol *next = s->hash_next;
     const char *name = s->name;
     uint32_t n = s->name_len;
     bool root = s->gc_root, used = s->used_in_regular;
@@ -451,17 +450,16 @@ static bool pe_auto_import(ld::pe_symbol *s)
     s->written = false;
     s->runtime_pseudo_reloc = true;
     /* .refptr.NAME pointing at NAME alone becomes the IAT slot itself */
-    ld::pe_symbol *refptr = pe_sym_find(pe_format(".refptr.%s", name));
-    if (refptr && refptr->kind == ld::PE_SYM_REGULAR && refptr->chunk &&
-        refptr->chunk->size == 8 &&
-        refptr->chunk->kind == ld::PE_CHUNK_SECTION &&
+    ld::PeSymbol *refptr = pe_sym_find(pe_format(".refptr.%s", name));
+    if (refptr && refptr->kind == ld::PeSymRegular && refptr->chunk &&
+        refptr->chunk->size == 8 && refptr->chunk->kind == ld::PeChunkSection &&
         refptr->chunk->nrelocs == 1) {
-        ld::pe_chunk *rc = refptr->chunk;
+        ld::PeChunk *rc = refptr->chunk;
         uint32_t ix = pe_rd32(rc->relocs + 4);
         if (ix < rc->file->nsyms && rc->file->syms[ix] == s) {
             pe_log("Replacing .refptr.%s with %s", name, imp->name);
             rc->live = false;
-            ld::pe_symbol *rn = refptr->hash_next;
+            ld::PeSymbol *rn = refptr->hash_next;
             const char *rname = refptr->name;
             uint32_t rl = refptr->name_len;
             bool rroot = refptr->gc_root, rused = refptr->used_in_regular;
@@ -478,27 +476,27 @@ static bool pe_auto_import(ld::pe_symbol *s)
 }
 
 /* where an undefined symbol is referenced (lld getSymbolLocations) */
-static void pe_undefined_locations(ld::pe_file *f, uint32_t symindex,
-                                   char **out, size_t *len, uint32_t *shown,
+static void pe_undefined_locations(ld::PeFile *f, uint32_t symindex, char **out,
+                                   size_t *len, uint32_t *shown,
                                    uint32_t *total)
 {
     for (uint32_t ci = 0; ci < f->nchunks; ci++) {
-        ld::pe_chunk *c = f->chunks[ci];
-        if (c->kind != ld::PE_CHUNK_SECTION)
+        ld::PeChunk *c = f->chunks[ci];
+        if (c->kind != ld::PeChunkSection)
             continue;
         for (uint32_t r = 0; r < c->nrelocs; r++) {
             const uint8_t *rel =
-                c->relocs + static_cast<size_t>(r) * COFF_RELOCATION_SIZE;
+                c->relocs + static_cast<size_t>(r) * CoffRelocationSize;
             if (pe_rd32(rel + 4) != symindex)
                 continue;
             (*total)++;
             if (*shown >= 3)
                 continue;
             uint32_t addr = pe_rd32(rel);
-            ld::pe_symbol *best = nullptr;
+            ld::PeSymbol *best = nullptr;
             for (uint32_t k = 0; k < f->nsyms; k++) {
-                ld::pe_symbol *s = f->syms[k];
-                if (!s || s->kind != ld::PE_SYM_REGULAR || s->file != f ||
+                ld::PeSymbol *s = f->syms[k];
+                if (!s || s->kind != ld::PeSymRegular || s->file != f ||
                     s->chunk != c || s->value > addr ||
                     (best && s->value < best->value))
                     continue;
@@ -523,7 +521,7 @@ static void pe_undefined_locations(ld::pe_file *f, uint32_t symindex,
     }
 }
 
-static void pe_report_undefined(ld::pe_symbol **undefs, uint32_t nundef)
+static void pe_report_undefined(ld::PeSymbol **undefs, uint32_t nundef)
 {
     if (!nundef)
         return;
@@ -532,13 +530,13 @@ static void pe_report_undefined(ld::pe_symbol **undefs, uint32_t nundef)
             if (undefs[k] == pe_gc_roots[i])
                 pe_error("<root>: undefined symbol: %s", undefs[k]->name);
     /* per symbol, the files that refer to it, in file order */
-    ld::pe_symbol **order = nullptr;
+    ld::PeSymbol **order = nullptr;
     uint32_t norder = 0, cap = 0;
     for (uint32_t fi = 0; fi < pe_object_count; fi++) {
-        ld::pe_file *f = pe_objects[fi];
+        ld::PeFile *f = pe_objects[fi];
         for (uint32_t k = 0; k < f->nsyms; k++) {
-            ld::pe_symbol *s = f->syms[k];
-            if (!s || s->kind != ld::PE_SYM_UNDEFINED || !s->used_in_regular)
+            ld::PeSymbol *s = f->syms[k];
+            if (!s || s->kind != ld::PeSymUndefined || !s->used_in_regular)
                 continue;
             bool listed = false, undef = false;
             for (uint32_t j = 0; j < nundef && !undef; j++)
@@ -550,12 +548,12 @@ static void pe_report_undefined(ld::pe_symbol **undefs, uint32_t nundef)
         }
     }
     for (uint32_t j = 0; j < norder; j++) {
-        ld::pe_symbol *s = order[j];
+        ld::PeSymbol *s = order[j];
         char *msg = pe_strdup("");
         size_t len = 0;
         uint32_t shown = 0, total = 0;
         for (uint32_t fi = 0; fi < pe_object_count; fi++) {
-            ld::pe_file *f = pe_objects[fi];
+            ld::PeFile *f = pe_objects[fi];
             for (uint32_t k = 0; k < f->nsyms; k++)
                 if (f->syms[k] == s)
                     pe_undefined_locations(f, k, &msg, &len, &shown, &total);
@@ -571,29 +569,29 @@ static void pe_report_undefined(ld::pe_symbol **undefs, uint32_t nundef)
 
 static void pe_resolve_remaining()
 {
-    ld::pe_symbol **undefs = nullptr;
+    ld::PeSymbol **undefs = nullptr;
     uint32_t nundef = 0, cap = 0;
     for (uint32_t i = 0; i < pe_global_count; i++) {
-        ld::pe_symbol *s = pe_globals[i];
-        if (s->kind != ld::PE_SYM_UNDEFINED || !s->used_in_regular)
+        ld::PeSymbol *s = pe_globals[i];
+        if (s->kind != ld::PeSymUndefined || !s->used_in_regular)
             continue;
         if (s->weak_alias) {
             pe_resolve_weak(s);
-            if (s->kind != ld::PE_SYM_UNDEFINED)
+            if (s->kind != ld::PeSymUndefined)
                 continue;
         }
         if (s->name_len > 6 && !memcmp(s->name, "__imp_", 6)) {
-            ld::pe_symbol *imp = pe_sym_find(s->name + 6);
-            if (imp && imp->kind == ld::PE_SYM_UNDEFINED && imp->weak_alias)
+            ld::PeSymbol *imp = pe_sym_find(s->name + 6);
+            if (imp && imp->kind == ld::PeSymUndefined && imp->weak_alias)
                 pe_resolve_weak(imp);
             if (imp && pe_sym_is_defined(imp)) {
-                ld::pe_chunk *c = pe_chunk_new(ld::PE_CHUNK_LOCAL_IMPORT);
+                ld::PeChunk *c = pe_chunk_new(ld::PeChunkLocalImport);
                 c->name = ".rdata";
-                c->chars = IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ;
+                c->chars = ImageScnCntInitializedData | ImageScnMemRead;
                 c->size = 8;
                 c->align = 8;
                 c->sym = imp;
-                pe_sym_replace(s, ld::PE_SYM_LOCAL_IMPORT, nullptr);
+                pe_sym_replace(s, ld::PeSymLocalImport, nullptr);
                 s->chunk = c;
                 PE_PUSH(pe_local_import_chunks, pe_local_import_count,
                         pe_local_import_capacity, c);
@@ -609,10 +607,10 @@ static void pe_resolve_remaining()
     /* lld's LNK4217 warning, once per object that refers to such an __imp_ symbol */
     if (pe_local_import_count)
         for (uint32_t fi = 0; fi < pe_object_count; fi++) {
-            ld::pe_file *f = pe_objects[fi];
+            ld::PeFile *f = pe_objects[fi];
             for (uint32_t k = 0; k < f->nsyms; k++) {
-                ld::pe_symbol *s = f->syms[k];
-                if (s && s->kind == ld::PE_SYM_LOCAL_IMPORT && s->chunk &&
+                ld::PeSymbol *s = f->syms[k];
+                if (s && s->kind == ld::PeSymLocalImport && s->chunk &&
                     s->chunk->sym)
                     pe_warn("%s: locally defined symbol imported: %s (defined "
                             "in %s) [LNK4217]",
@@ -633,13 +631,13 @@ static void pe_load_mingw_symbols()
 {
     uint32_t n = pe_global_count;
     for (uint32_t i = 0; i < n; i++) {
-        ld::pe_symbol *s = pe_globals[i];
-        if (s->kind != ld::PE_SYM_UNDEFINED || s->weak_alias)
+        ld::PeSymbol *s = pe_globals[i];
+        if (s->kind != ld::PeSymUndefined || s->weak_alias)
             continue;
         if (s->name_len >= 6 && !memcmp(s->name, "__imp_", 6))
             continue;
-        ld::pe_symbol *l = pe_sym_find(pe_format("__imp_%s", s->name));
-        if (!l || l->pending_load || l->kind != ld::PE_SYM_LAZY_ARCHIVE)
+        ld::PeSymbol *l = pe_sym_find(pe_format("__imp_%s", s->name));
+        if (!l || l->pending_load || l->kind != ld::PeSymLazyArchive)
             continue;
         pe_log("Loading lazy %s from %s for automatic import", l->name,
                l->archive->path);
@@ -650,20 +648,20 @@ static void pe_load_mingw_symbols()
 /* --gc-sections (lld markLive) */
 static void pe_mark_live()
 {
-    ld::pe_chunk **work = nullptr;
+    ld::PeChunk **work = nullptr;
     uint32_t n = 0, cap = 0;
     for (uint32_t fi = 0; fi < pe_object_count; fi++) {
-        ld::pe_file *f = pe_objects[fi];
+        ld::PeFile *f = pe_objects[fi];
         for (uint32_t ci = 0; ci < f->nchunks; ci++) {
-            ld::pe_chunk *c = f->chunks[ci];
-            if (c->kind == ld::PE_CHUNK_SECTION && c->live && !c->is_dwarf)
+            ld::PeChunk *c = f->chunks[ci];
+            if (c->kind == ld::PeChunkSection && c->live && !c->is_dwarf)
                 PE_PUSH(work, n, cap, c);
         }
     }
 #define PE_ENQUEUE(c)                                                          \
     do {                                                                       \
-        ld::pe_chunk *pe_c_ = (c);                                             \
-        if (pe_c_ && pe_c_->kind == ld::PE_CHUNK_SECTION && !pe_c_->live) {    \
+        ld::PeChunk *pe_c_ = (c);                                              \
+        if (pe_c_ && pe_c_->kind == ld::PeChunkSection && !pe_c_->live) {      \
             pe_c_->live = true;                                                \
             PE_PUSH(work, n, cap, pe_c_);                                      \
         }                                                                      \
@@ -672,22 +670,22 @@ static void pe_mark_live()
         /* roots once, then the work list */
         if (pass == 0)
             for (uint32_t i = 0; i < pe_gc_root_count; i++) {
-                ld::pe_symbol *b = pe_gc_roots[i];
-                if (b->kind == ld::PE_SYM_REGULAR)
+                ld::PeSymbol *b = pe_gc_roots[i];
+                if (b->kind == ld::PeSymRegular)
                     PE_ENQUEUE(b->chunk);
-                else if (b->kind == ld::PE_SYM_IMPORT_DATA)
+                else if (b->kind == ld::PeSymImportData)
                     b->file->live = true;
-                else if (b->kind == ld::PE_SYM_IMPORT_THUNK)
+                else if (b->kind == ld::PeSymImportThunk)
                     b->wrapped->file->live = b->wrapped->file->thunk_live =
                         true;
             }
         if (!n)
             break;
-        ld::pe_chunk *c = work[--n];
+        ld::PeChunk *c = work[--n];
         for (uint32_t r = 0; r < c->nrelocs; r++) {
             uint32_t ix = pe_rd32(
-                c->relocs + static_cast<size_t>(r) * COFF_RELOCATION_SIZE + 4);
-            ld::pe_symbol *b;
+                c->relocs + static_cast<size_t>(r) * CoffRelocationSize + 4);
+            ld::PeSymbol *b;
             if (ix < c->file->nsyms) {
                 b = c->file->syms[ix];
             } else {
@@ -695,17 +693,17 @@ static void pe_mark_live()
             }
             if (!b)
                 continue;
-            if (b->kind == ld::PE_SYM_REGULAR)
+            if (b->kind == ld::PeSymRegular)
                 PE_ENQUEUE(b->chunk);
-            else if (b->kind == ld::PE_SYM_IMPORT_DATA)
+            else if (b->kind == ld::PeSymImportData)
                 b->file->live = true;
-            else if (b->kind == ld::PE_SYM_IMPORT_THUNK)
+            else if (b->kind == ld::PeSymImportThunk)
                 b->wrapped->file->live = b->wrapped->file->thunk_live = true;
-            else if (b->kind == ld::PE_SYM_LOCAL_IMPORT && b->chunk->sym &&
-                     b->chunk->sym->kind == ld::PE_SYM_REGULAR)
+            else if (b->kind == ld::PeSymLocalImport && b->chunk->sym &&
+                     b->chunk->sym->kind == ld::PeSymRegular)
                 PE_ENQUEUE(b->chunk->sym->chunk);
         }
-        for (ld::pe_chunk *a = c->assoc_first; a; a = a->assoc_next)
+        for (ld::PeChunk *a = c->assoc_first; a; a = a->assoc_next)
             PE_ENQUEUE(a);
     }
 #undef PE_ENQUEUE
@@ -738,10 +736,10 @@ static bool pe_resolve_run()
     } else if (cfg.dll) {
         pe_entry_sym = pe_driver_undefined("DllMainCRTStartup");
     } else {
-        if (cfg.subsystem == IMAGE_SUBSYSTEM_UNKNOWN)
-            cfg.subsystem = IMAGE_SUBSYSTEM_WINDOWS_CUI;
+        if (cfg.subsystem == ImageSubsystemUnknown)
+            cfg.subsystem = ImageSubsystemWindowsCui;
         const char *e;
-        if (cfg.subsystem == IMAGE_SUBSYSTEM_WINDOWS_GUI) {
+        if (cfg.subsystem == ImageSubsystemWindowsGui) {
             e = "WinMainCRTStartup";
         } else {
             e = "mainCRTStartup";
@@ -749,11 +747,11 @@ static bool pe_resolve_run()
         pe_entry_sym = pe_driver_undefined(e);
         pe_log("Entry name inferred: %s", e);
     }
-    if (cfg.subsystem == IMAGE_SUBSYSTEM_UNKNOWN) {
+    if (cfg.subsystem == ImageSubsystemUnknown) {
         if (cfg.dll) {
-            cfg.subsystem = IMAGE_SUBSYSTEM_WINDOWS_GUI;
+            cfg.subsystem = ImageSubsystemWindowsGui;
         } else {
-            cfg.subsystem = IMAGE_SUBSYSTEM_WINDOWS_CUI;
+            cfg.subsystem = ImageSubsystemWindowsCui;
         }
     }
     for (uint32_t i = 0; i < cfg.nincludes; i++)
@@ -784,7 +782,7 @@ static bool pe_resolve_run()
 
     do {
         for (uint32_t i = 0; i < cfg.nexports; i++) {
-            ld::pe_export *e = &cfg.exports[i];
+            ld::PeExport *e = &cfg.exports[i];
             if (e->forward_to)
                 continue;
             const char *name_2;
@@ -796,15 +794,15 @@ static bool pe_resolve_run()
             e->sym = pe_driver_undefined(name_2);
         }
         for (uint32_t i = 0; i < cfg.nalternate_names; i++) {
-            ld::pe_symbol *s = pe_sym_find(cfg.alternate_names[i].from);
-            if (s && s->kind == ld::PE_SYM_UNDEFINED && !s->weak_alias)
+            ld::PeSymbol *s = pe_sym_find(cfg.alternate_names[i].from);
+            if (s && s->kind == ld::PeSymUndefined && !s->weak_alias)
                 s->weak_alias = pe_driver_undefined(cfg.alternate_names[i].to);
         }
         if (pe_sym_find("_load_config_used"))
             pe_driver_undefined("_load_config_used");
         for (uint32_t i = 0; i < cfg.noptional_includes; i++) {
-            ld::pe_symbol *s = pe_sym_find(cfg.optional_includes[i]);
-            if (s && s->kind == ld::PE_SYM_LAZY_ARCHIVE)
+            ld::PeSymbol *s = pe_sym_find(cfg.optional_includes[i]);
+            if (s && s->kind == ld::PeSymLazyArchive)
                 pe_driver_undefined(cfg.optional_includes[i]);
         }
     } while (pe_run() && !pe_error_count);
@@ -827,7 +825,7 @@ static bool pe_resolve_run()
     /* crtend.o last: its chunks terminate lists */
     for (uint32_t i = 0; i < pe_object_count; i++)
         if (pe_is_crtend(pe_objects[i]->path) && !pe_objects[i]->parent) {
-            ld::pe_file *f = pe_objects[i];
+            ld::PeFile *f = pe_objects[i];
             memmove(&pe_objects[i], &pe_objects[i + 1],
                     (pe_object_count - i - 1) * sizeof *pe_objects);
             pe_objects[pe_object_count - 1] = f;
@@ -838,8 +836,8 @@ static bool pe_resolve_run()
         pe_exports_fixup();
 
     for (uint32_t i = 0; i < cfg.nalign_comm; i++) {
-        ld::pe_symbol *s = pe_sym_find(cfg.align_comm[i].name);
-        if (s && s->kind == ld::PE_SYM_COMMON && s->chunk) {
+        ld::PeSymbol *s = pe_sym_find(cfg.align_comm[i].name);
+        if (s && s->kind == ld::PeSymCommon && s->chunk) {
             uint32_t a = 1u << cfg.align_comm[i].align;
             if (s->chunk->align < a)
                 s->chunk->align = a;
@@ -851,7 +849,7 @@ static bool pe_resolve_run()
                                                     "__gcc_personality_v0",
                                                     "rust_eh_personality"};
         for (auto personalitie : personalities) {
-            ld::pe_symbol *d = pe_sym_find(personalitie);
+            ld::PeSymbol *d = pe_sym_find(personalitie);
             if (d && pe_sym_is_defined(d))
                 pe_gc_root_add(d);
         }

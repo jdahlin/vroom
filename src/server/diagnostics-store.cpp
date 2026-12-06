@@ -131,7 +131,7 @@ static const char *diagnostics_string_intern(const char *s, bool path)
     return vccd::diagnostics_string_text(e);
 }
 
-static bool diagnostics_key_is_seen(pp::diag_sink *s, uint64_t key)
+static bool diagnostics_key_is_seen(pp::DiagSink *s, uint64_t key)
 {
     bool dup = false;
 
@@ -212,8 +212,7 @@ static void diagnostics_json_string_append(vccd::DiagnosticsJob *j,
 }
 
 /* pp: one top-level record */
-static void diagnostics_record_add(pp::diag_sink *s,
-                                   const pp::diag_sink_record *r)
+static void diagnostics_record_add(pp::DiagSink *s, const pp::DiagSinkRecord *r)
 {
     auto *j = reinterpret_cast<vccd::DiagnosticsJob *>(s);
     vccd::DiagnosticsRecord d = {.level = static_cast<unsigned char>(r->level),
@@ -472,9 +471,9 @@ int diagnostics_query(const char *what, int fd, int errfd)
         for (auto entry : common::vspan(all, n))
             for (unsigned k = 0; k < entry->record_count; k++) {
                 const struct vccd::DiagnosticsRecord *r = &entry->records[k];
-                int err = r->level >= pp::DIAG_LEVEL_ERROR;
+                int err = r->level >= pp::DiagLevelError;
 
-                if (r->level < pp::DIAG_LEVEL_WARNING)
+                if (r->level < pp::DiagLevelWarning)
                     continue;
                 if (err) {
                     e++;

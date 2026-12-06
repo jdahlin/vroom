@@ -22,7 +22,7 @@ static inline bool codegen_identifier_is_equal(uint32_t id, const char *literal,
                                                size_t len)
 {
     uint64_t a = 0, b = 0;
-    const common::vident *v;
+    const common::Vident *v;
 
     if (!id || len > 16)
         return false;

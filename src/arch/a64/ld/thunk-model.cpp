@@ -72,12 +72,12 @@ VPRIV uint32_t a64_ld_thunk_relocation_find(ld::Context *ctx, uint32_t isec,
 
 VPRIV uint64_t a64_ld_thunk_address(ld::Context *ctx, uint32_t t)
 {
-    ld::a64_ld_thunk *th = &ctx->relocations.thunks.v[t];
+    ld::A64LdThunk *th = &ctx->relocations.thunks.v[t];
     return ld::input_section_address(ctx, th->thunk_section, th->offset);
 }
 VPRIV uint64_t a64_ld_thunk_destination(ld::Context *ctx, uint32_t t)
 {
-    ld::a64_ld_thunk *th = &ctx->relocations.thunks.v[t];
+    ld::A64LdThunk *th = &ctx->relocations.thunks.v[t];
     if (th->global_symbol != LD_NONE)
         return ld::global_symbol_address(ctx, th->global_symbol) +
                static_cast<uint64_t>(th->addend);

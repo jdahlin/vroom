@@ -25,45 +25,45 @@ namespace cplusplus
 namespace
 {
 
-enum class diagnostic_class : uint8_t {
-    ERROR,
-    WARNING,
+enum class DiagnosticClass : uint8_t {
+    Error,
+    Warning,
     EXTENSION,
-    EXTENSION_WARNING,
-    NOTE,
-    REMARK
+    ExtensionWarning,
+    Note,
+    Remark
 };
-enum class default_mapping : uint8_t { IGNORE, WARNING, ERROR, FATAL, NONE };
+enum class DefaultMapping : uint8_t { Ignore, Warning, Error, Fatal, None };
 
-struct diagnostic_description {
+struct DiagnosticDescription {
     const char *name;
-    diagnostic_class kind;
-    default_mapping mapping;
+    DiagnosticClass kind;
+    DefaultMapping mapping;
     const char *group;
     const char *format;
 };
 
-constexpr EnumArray<diagnostic_id, diagnostic_description> descriptions = {{
+constexpr EnumArray<DiagnosticId, DiagnosticDescription> descriptions = {{
 #define DIAGNOSTIC(name, class, mapping, group, format)                        \
-    {#name, diagnostic_class::class, default_mapping::mapping, group, format},
+    {#name, DiagnosticClass::class, DefaultMapping::mapping, group, format},
 #include "../../intro/diagnostic-messages.inc"
 #include "../../parser/diagnostic-messages.inc"
 #include "../diagnostic-messages.inc"
 #undef DIAGNOSTIC
 }};
 
-struct diagnostic_group_description {
+struct DiagnosticGroupDescription {
     const char *name;
     const char *subgroups; /* separated by spaces */
 };
 
-constexpr auto groups = std::to_array<diagnostic_group_description>({
+constexpr auto groups = std::to_array<DiagnosticGroupDescription>({
 #define DIAGNOSTIC_GROUP(name, subgroups) {name, subgroups},
 #include "../../intro/diagnostic-groups.inc"
 #undef DIAGNOSTIC_GROUP
 });
 
-const diagnostic_group_description *find_group(const char *name, size_t length)
+const DiagnosticGroupDescription *find_group(const char *name, size_t length)
 {
     for (const auto &g : groups)
         if (strlen(g.name) == length && !memcmp(g.name, name, length))
@@ -81,7 +81,7 @@ bool group_reaches(const char *setting, size_t length, const char *group,
         return true;
     if (strlen(group) == length && !memcmp(setting, group, length))
         return true;
-    const diagnostic_group_description *g = find_group(setting, length);
+    const DiagnosticGroupDescription *g = find_group(setting, length);
     if (!g || depth > 16)
         return false;
     for (const char *s = g->subgroups; *s;) {
@@ -98,7 +98,7 @@ bool group_reaches(const char *setting, size_t length, const char *group,
 
 } // namespace
 
-const char *diagnostic_name(diagnostic_id id)
+const char *diagnostic_name(DiagnosticId id)
 {
     return descriptions[id].name;
 }
@@ -107,12 +107,12 @@ bool diagnostic_group_exists(const char *name)
     return find_group(name, strlen(name)) != nullptr;
 }
 
-const char *diagnostic_group(diagnostic_id id)
+const char *diagnostic_group(DiagnosticId id)
 {
     return descriptions[id].group;
 }
 
-bool diagnostic_options::parse(const char *argument)
+bool DiagnosticOptions::parse(const char *argument)
 {
     group_outcome = {};
     if (!strcmp(argument, "-pedantic") || !strcmp(argument, "-Wpedantic"))
@@ -141,36 +141,36 @@ bool diagnostic_options::parse(const char *argument)
     return true;
 }
 
-diagnostic_severity diagnostic_options::severity(diagnostic_id id) const
+DiagnosticSeverity DiagnosticOptions::severity(DiagnosticId id) const
 {
-    const diagnostic_description &d = descriptions[id];
-    diagnostic_severity s;
+    const DiagnosticDescription &d = descriptions[id];
+    DiagnosticSeverity s;
 
     switch (d.mapping) {
-    case default_mapping::IGNORE:
-        s = diagnostic_severity::ignored;
+    case DefaultMapping::Ignore:
+        s = DiagnosticSeverity::ignored;
         break;
-    case default_mapping::WARNING:
-        s = diagnostic_severity::warning;
+    case DefaultMapping::Warning:
+        s = DiagnosticSeverity::Warning;
         break;
-    case default_mapping::ERROR:
-        s = diagnostic_severity::error;
+    case DefaultMapping::Error:
+        s = DiagnosticSeverity::Error;
         break;
-    case default_mapping::FATAL:
-        s = diagnostic_severity::fatal;
+    case DefaultMapping::Fatal:
+        s = DiagnosticSeverity::Fatal;
         break;
     default:
-        if (d.kind == diagnostic_class::REMARK)
-            return diagnostic_severity::ignored;
-        return diagnostic_severity::note;
+        if (d.kind == DiagnosticClass::Remark)
+            return DiagnosticSeverity::ignored;
+        return DiagnosticSeverity::Note;
     }
-    if (d.kind == diagnostic_class::ERROR)
+    if (d.kind == DiagnosticClass::Error)
         return s;
     bool explicit_setting = false;
     int error = 0;
     uint8_t &outcome = group_outcome[id];
     if (outcome) {
-        s = static_cast<diagnostic_severity>((outcome >> 1) & 7);
+        s = static_cast<DiagnosticSeverity>((outcome >> 1) & 7);
         explicit_setting = (outcome >> 4) & 1;
         error = ((outcome >> 5) & 3) - 1;
     } else {
@@ -182,15 +182,15 @@ diagnostic_severity diagnostic_options::severity(diagnostic_id id) const
                     if (group_settings[i].error) {
                         /* -Werror=x also enables x; -Wno-error=x only demotes */
                         error = group_settings[i].error;
-                        if (error > 0 && s == diagnostic_severity::ignored)
-                            s = diagnostic_severity::warning;
+                        if (error > 0 && s == DiagnosticSeverity::ignored)
+                            s = DiagnosticSeverity::Warning;
                         continue;
                     }
                     explicit_setting = true;
                     if (!group_settings[i].enabled)
-                        s = diagnostic_severity::ignored;
-                    else if (s == diagnostic_severity::ignored)
-                        s = diagnostic_severity::warning;
+                        s = DiagnosticSeverity::ignored;
+                    else if (s == DiagnosticSeverity::ignored)
+                        s = DiagnosticSeverity::Warning;
                 }
         outcome =
             static_cast<uint8_t>(1 | static_cast<unsigned>(s) << 1 |
@@ -198,38 +198,38 @@ diagnostic_severity diagnostic_options::severity(diagnostic_id id) const
                                  static_cast<unsigned>(error + 1) << 5);
     }
     /* -Wno-error=x: a warning that is an error by default is a warning */
-    if (error < 0 && s == diagnostic_severity::error &&
-        d.mapping == default_mapping::ERROR)
-        s = diagnostic_severity::warning;
-    if (!explicit_setting && (d.kind == diagnostic_class::EXTENSION ||
-                              d.kind == diagnostic_class::EXTENSION_WARNING)) {
+    if (error < 0 && s == DiagnosticSeverity::Error &&
+        d.mapping == DefaultMapping::Error)
+        s = DiagnosticSeverity::Warning;
+    if (!explicit_setting && (d.kind == DiagnosticClass::EXTENSION ||
+                              d.kind == DiagnosticClass::ExtensionWarning)) {
         if (pedantic_errors)
-            s = diagnostic_severity::error;
-        else if (pedantic && s == diagnostic_severity::ignored)
-            s = diagnostic_severity::warning;
+            s = DiagnosticSeverity::Error;
+        else if (pedantic && s == DiagnosticSeverity::ignored)
+            s = DiagnosticSeverity::Warning;
     }
-    if (s == diagnostic_severity::warning && no_warnings)
-        s = diagnostic_severity::ignored;
-    if (s == diagnostic_severity::warning &&
+    if (s == DiagnosticSeverity::Warning && no_warnings)
+        s = DiagnosticSeverity::ignored;
+    if (s == DiagnosticSeverity::Warning &&
         (error > 0 || (warnings_as_errors && error == 0)))
-        s = diagnostic_severity::error;
+        s = DiagnosticSeverity::Error;
     return s;
 }
 
-diagnostic_message &diagnostic_message::operator<<(int64_t value)
+DiagnosticMessage &DiagnosticMessage::operator<<(int64_t value)
 {
     if (argument_count < 4) {
-        diagnostic_argument &a = arguments[argument_count++];
+        DiagnosticArgument &a = arguments[argument_count++];
         a.is_integer = true;
         a.integer = value;
     }
     return *this;
 }
 
-diagnostic_message &diagnostic_message::text(const char *t, size_t length)
+DiagnosticMessage &DiagnosticMessage::text(const char *t, size_t length)
 {
     if (argument_count < 4) {
-        diagnostic_argument &a = arguments[argument_count++];
+        DiagnosticArgument &a = arguments[argument_count++];
         a.is_integer = false;
         size_t kept = length;
         if (kept > sizeof a.text)
@@ -240,18 +240,18 @@ diagnostic_message &diagnostic_message::text(const char *t, size_t length)
     return *this;
 }
 
-diagnostic_message &diagnostic_message::operator<<(const char *t)
+DiagnosticMessage &DiagnosticMessage::operator<<(const char *t)
 {
     return text(t, strlen(t));
 }
 
-bool diagnostic_consumer::map_group(const char *group,
-                                    diagnostic_severity severity)
+bool DiagnosticConsumer::map_group(const char *group,
+                                   DiagnosticSeverity severity)
 {
     if ((!find_group(group, strlen(group)) && strcmp(group, "everything")) ||
         strlen(group) >= 64)
         return false;
-    group_mapping m{};
+    GroupMapping m{};
     memcpy(m.group, group, strlen(group));
     m.severity = severity;
     mappings.append(m);
@@ -259,12 +259,12 @@ bool diagnostic_consumer::map_group(const char *group,
     return true;
 }
 
-void diagnostic_consumer::push_mappings()
+void DiagnosticConsumer::push_mappings()
 {
     mapping_pushes.append(static_cast<uint32_t>(mappings.size()));
 }
 
-bool diagnostic_consumer::pop_mappings()
+bool DiagnosticConsumer::pop_mappings()
 {
     if (mapping_pushes.empty())
         return false;
@@ -275,27 +275,27 @@ bool diagnostic_consumer::pop_mappings()
     return true;
 }
 
-diagnostic_message &diagnostic_consumer::issue(diagnostic_id id,
-                                               source_location location)
+DiagnosticMessage &DiagnosticConsumer::issue(DiagnosticId id,
+                                             source_location location)
 {
     return issue_as(id, location, severity_now(id));
 }
 
-diagnostic_severity diagnostic_consumer::severity_now(diagnostic_id id) const
+DiagnosticSeverity DiagnosticConsumer::severity_now(DiagnosticId id) const
 {
     if (severity_found_at[id] == mappings_version)
         return severity_found[id];
-    diagnostic_severity severity = options.severity(id);
+    DiagnosticSeverity severity = options.severity(id);
     /* the latest #pragma diagnostic that reaches the diagnostic's group */
-    const diagnostic_description &d = descriptions[id];
-    if (*d.group && severity != diagnostic_severity::note)
+    const DiagnosticDescription &d = descriptions[id];
+    if (*d.group && severity != DiagnosticSeverity::Note)
         for (size_t i = mappings.size(); i-- > 0;)
             if (group_reaches(mappings[i].group, strlen(mappings[i].group),
                               d.group, 0)) {
                 severity = mappings[i].severity;
-                if (severity == diagnostic_severity::warning &&
+                if (severity == DiagnosticSeverity::Warning &&
                     options.no_warnings)
-                    severity = diagnostic_severity::ignored;
+                    severity = DiagnosticSeverity::ignored;
                 break;
             }
     severity_found_at[id] = mappings_version;
@@ -303,45 +303,45 @@ diagnostic_severity diagnostic_consumer::severity_now(diagnostic_id id) const
     return severity;
 }
 
-void diagnostic_consumer::discard_since(size_t count)
+void DiagnosticConsumer::discard_since(size_t count)
 {
     for (size_t i = count; i < messages.size(); i++) {
-        if (messages[i].severity >= diagnostic_severity::error)
+        if (messages[i].severity >= DiagnosticSeverity::Error)
             error_count--;
-        if (messages[i].severity == diagnostic_severity::fatal)
+        if (messages[i].severity == DiagnosticSeverity::Fatal)
             fatal_count--;
-        else if (messages[i].severity == diagnostic_severity::warning)
+        else if (messages[i].severity == DiagnosticSeverity::Warning)
             warning_count--;
     }
     messages.resize(count);
 }
 
-diagnostic_message &diagnostic_consumer::issue_as(diagnostic_id id,
-                                                  source_location location,
-                                                  diagnostic_severity severity)
+DiagnosticMessage &DiagnosticConsumer::issue_as(DiagnosticId id,
+                                                source_location location,
+                                                DiagnosticSeverity severity)
 {
     /* clang: after a fatal error no diagnostic is issued */
-    if (suppressed || severity == diagnostic_severity::ignored || fatal_count) {
-        discarded = diagnostic_message{};
+    if (suppressed || severity == DiagnosticSeverity::ignored || fatal_count) {
+        discarded = DiagnosticMessage{};
         return discarded;
     }
-    diagnostic_message m{};
+    DiagnosticMessage m{};
     m.id = id;
     m.severity = severity;
     m.location = location + location_base;
     /* clang issues no warnings in system headers */
-    if (severity == diagnostic_severity::warning && files) {
-        const source_files::entry *e = files->find(m.location);
+    if (severity == DiagnosticSeverity::Warning && files) {
+        const SourceFiles::Entry *e = files->find(m.location);
         if (e && e->system_header) {
-            discarded = diagnostic_message{};
+            discarded = DiagnosticMessage{};
             return discarded;
         }
     }
-    if (severity >= diagnostic_severity::error)
+    if (severity >= DiagnosticSeverity::Error)
         error_count++;
-    if (severity == diagnostic_severity::fatal)
+    if (severity == DiagnosticSeverity::Fatal)
         fatal_count++;
-    else if (severity == diagnostic_severity::warning)
+    else if (severity == DiagnosticSeverity::Warning)
         warning_count++;
     return messages.append(m);
 }
@@ -371,7 +371,7 @@ void append_alternative(const char *body, size_t length, int64_t n,
     }
 }
 
-void append_argument(const diagnostic_argument &a, common::Buffer *out)
+void append_argument(const DiagnosticArgument &a, common::Buffer *out)
 {
     if (a.is_integer)
         common::buffer_format_append(out, "%lld",
@@ -386,7 +386,7 @@ void append_argument(const diagnostic_argument &a, common::Buffer *out)
    %sN (an 's' unless the argument is 1), %plural{1:a|:b}N */
 /* the format [f, end) with the arguments substituted; an alternative of a
    %select is itself a format (%1 inside %select{in %1|...}0) */
-static void format_into(const diagnostic_message &message, const char *f,
+static void format_into(const DiagnosticMessage &message, const char *f,
                         const char *end, common::Buffer *out)
 {
     while (f < end && *f) {
@@ -422,9 +422,9 @@ static void format_into(const diagnostic_message &message, const char *f,
             index = index * 10 + static_cast<unsigned>(*f++ - '0');
         if (index >= message.argument_count)
             continue;
-        const diagnostic_argument &a = message.arguments[index];
+        const DiagnosticArgument &a = message.arguments[index];
         if (name_length == 6 && !memcmp(name, "select", 6)) {
-            owned_buffer alternative;
+            OwnedBuffer alternative;
             append_alternative(body, body_length, a.integer, alternative.get());
             format_into(message, alternative.data(),
                         alternative.data() + alternative.size(), out);
@@ -451,19 +451,19 @@ static void format_into(const diagnostic_message &message, const char *f,
     }
 }
 
-void diagnostic_text(const diagnostic_message &message, common::Buffer *out)
+void diagnostic_text(const DiagnosticMessage &message, common::Buffer *out)
 {
     const char *f = descriptions[message.id].format;
     format_into(message, f, f + strlen(f), out);
 }
 
-void diagnostic_consumer::render(const diagnostic_message &message,
-                                 common::Buffer *out) const
+void DiagnosticConsumer::render(const DiagnosticMessage &message,
+                                common::Buffer *out) const
 {
     static constexpr auto severities =
-        enum_table<diagnostic_severity, const char *>(
+        enum_table<DiagnosticSeverity, const char *>(
             {"ignored", "note", "remark", "warning", "error", "fatal error"});
-    source_position p;
+    SourcePosition p;
     if (files)
         p = files->position(message.location);
     else

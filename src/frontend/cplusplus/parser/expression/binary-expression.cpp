@@ -77,13 +77,13 @@ namespace
  * passes that operand on.  A row's index is its level: logical-or-expression
  * is the lowest, pm-expression the highest, and above it is cast-expression.
  */
-struct binary_production {
+struct BinaryProduction {
     syntax_kind kind;
     std::array<preprocessing_op_or_punc, 4> operators;
     unsigned operator_count;
 };
 
-constexpr auto binary_productions = std::to_array<binary_production>({
+constexpr auto binary_productions = std::to_array<BinaryProduction>({
     {.kind = syntax_kind::logical_or_expression,
      .operators = {preprocessing_op_or_punc::BAR_BAR},
      .operator_count = 1},
@@ -134,10 +134,10 @@ constexpr unsigned binary_production_count =
     sizeof binary_productions / sizeof binary_productions[0];
 
 /* the level whose operator the token is; binary_production_count if it is none */
-unsigned level_of_operator(const token &t);
+unsigned level_of_operator(const Token &t);
 } // namespace
 
-bool parser::binary_operator_follows()
+bool Parser::binary_operator_follows()
 {
     return level_of_operator(peek()) != binary_production_count;
 }
@@ -145,9 +145,9 @@ namespace
 {
 
 /* the level whose operator the token is; binary_production_count if it is none */
-unsigned level_of_operator(const token &t)
+unsigned level_of_operator(const Token &t)
 {
-    if (t.kind != token_kind::operator_or_punctuator)
+    if (t.kind != TokenKind::OperatorOrPunctuator)
         return binary_production_count;
     preprocessing_op_or_punc op =
         preprocessing_op_or_punc_primary(t.op_or_punc);
@@ -172,7 +172,7 @@ unsigned level_of_operator(const token &t)
  * fold-operator before '...' is only in a fold-expression's parentheses
  * ([expr.prim.fold]).
  */
-node_index parser::binary_expression(unsigned lowest_level)
+node_index Parser::binary_expression(unsigned lowest_level)
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -211,7 +211,7 @@ node_index parser::binary_expression(unsigned lowest_level)
  *
  * [expr.comma]/1: "The comma operator groups left-to-right."
  */
-node_index parser::expression()
+node_index Parser::expression()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -243,7 +243,7 @@ node_index parser::expression()
  * are semantic; the grammar only leaves out the assignment and comma
  * operators.
  */
-node_index parser::constant_expression()
+node_index Parser::constant_expression()
 {
     return conditional_expression();
 }

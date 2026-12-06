@@ -63,16 +63,16 @@ VPRIV int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "divps", .pfx = 0, .op = 0x5e},
         };
 
-        if (nops == 2 && o[1].kind == as::XK_REG && o[1].cls == as::XR_XMM)
+        if (nops == 2 && o[1].kind == as::XkReg && o[1].cls == as::XrXmm)
             for (auto entry : sse)
                 if (!strcmp(mn, entry.n)) {
-                    if (o[0].kind == as::XK_EXPR)
-                        o[0].kind = as::XK_MEM;
+                    if (o[0].kind == as::XkExpr)
+                        o[0].kind = as::XkMem;
                     return as::x64_sse(a, entry.pfx, entry.op, 0, o[1].reg,
                                        &o[0]);
                 }
-        if (nops == 2 && (o[0].cls == as::XR_MM || o[1].cls == as::XR_MM)) {
-            int dst = o[1].kind == as::XK_REG && o[1].cls == as::XR_MM;
+        if (nops == 2 && (o[0].cls == as::XrMm || o[1].cls == as::XrMm)) {
+            int dst = o[1].kind == as::XkReg && o[1].cls == as::XrMm;
             int selected;
             if (dst) {
                 selected = 0;
@@ -87,12 +87,12 @@ VPRIV int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
                 selected_2 = 0;
             }
             int reg = o[selected_2].reg;
-            if (rm->kind == as::XK_EXPR)
-                rm->kind = as::XK_MEM;
-            if (!strcmp(mn, "movntq") && !dst && rm->kind == as::XK_MEM)
+            if (rm->kind == as::XkExpr)
+                rm->kind = as::XkMem;
+            if (!strcmp(mn, "movntq") && !dst && rm->kind == as::XkMem)
                 return as::x64_sse(a, 0, 0xe7, 0, reg, rm);
             if (!strcmp(mn, "movq") &&
-                (rm->kind == as::XK_MEM || rm->cls == as::XR_MM)) {
+                (rm->kind == as::XkMem || rm->cls == as::XrMm)) {
                 int selected_3;
                 if (dst) {
                     selected_3 = 0x6f;
@@ -103,8 +103,8 @@ VPRIV int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             int wide = !strcmp(mn, "movq");
             if ((!strcmp(mn, "movd") || wide) &&
-                (rm->kind == as::XK_MEM ||
-                 (rm->kind == as::XK_REG && rm->cls == as::XR_GPR &&
+                (rm->kind == as::XkMem ||
+                 (rm->kind == as::XkReg && rm->cls == as::XrGpr &&
                   rm->size == (wide ? 8 : 4)))) {
                 int selected_4;
                 if (dst) {
@@ -115,9 +115,9 @@ VPRIV int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
                 return as::x64_sse(a, 0, selected_4, wide, reg, rm);
             }
         }
-        if (nops == 2 && !strcmp(mn, "movntdq") && o[0].kind == as::XK_REG &&
-            o[0].cls == as::XR_XMM &&
-            (o[1].kind == as::XK_MEM || o[1].kind == as::XK_EXPR))
+        if (nops == 2 && !strcmp(mn, "movntdq") && o[0].kind == as::XkReg &&
+            o[0].cls == as::XrXmm &&
+            (o[1].kind == as::XkMem || o[1].kind == as::XkExpr))
             return as::x64_sse(a, 0x66, 0xe7, 0, o[0].reg, &o[1]);
         /* moves: load (reg dest) / store forms */
         {
@@ -139,37 +139,37 @@ VPRIV int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
                 for (auto entry : mv)
                     if (!strcmp(mn, entry.n)) {
                         for (auto &xop : common::vspan(o, 2))
-                            if (xop.kind == as::XK_EXPR)
-                                xop.kind = as::XK_MEM;
-                        if (o[1].kind == as::XK_REG && o[1].cls == as::XR_XMM &&
-                            !(o[0].kind == as::XK_REG && entry.ld == 0x28 &&
+                            if (xop.kind == as::XkExpr)
+                                xop.kind = as::XkMem;
+                        if (o[1].kind == as::XkReg && o[1].cls == as::XrXmm &&
+                            !(o[0].kind == as::XkReg && entry.ld == 0x28 &&
                               false))
                             return as::x64_sse(a, entry.pfx, entry.ld, 0,
                                                o[1].reg, &o[0]);
-                        if (o[0].kind == as::XK_REG && o[0].cls == as::XR_XMM)
+                        if (o[0].kind == as::XkReg && o[0].cls == as::XrXmm)
                             return as::x64_sse(a, entry.pfx, entry.st, 0,
                                                o[0].reg, &o[1]);
                     }
         }
         /* movd, movq between xmm and gpr/memory */
         if ((!strcmp(mn, "movd") || !strcmp(mn, "movq")) && nops == 2 &&
-            ((o[0].kind == as::XK_REG && o[0].cls == as::XR_XMM) ||
-             (o[1].kind == as::XK_REG && o[1].cls == as::XR_XMM))) {
+            ((o[0].kind == as::XkReg && o[0].cls == as::XrXmm) ||
+             (o[1].kind == as::XkReg && o[1].cls == as::XrXmm))) {
             int w = mn[3] == 'q';
 
             for (auto &xop : common::vspan(o, 2))
-                if (xop.kind == as::XK_EXPR)
-                    xop.kind = as::XK_MEM;
-            if (o[1].kind == as::XK_REG && o[1].cls == as::XR_XMM &&
-                o[0].kind == as::XK_REG && o[0].cls == as::XR_XMM)
+                if (xop.kind == as::XkExpr)
+                    xop.kind = as::XkMem;
+            if (o[1].kind == as::XkReg && o[1].cls == as::XrXmm &&
+                o[0].kind == as::XkReg && o[0].cls == as::XrXmm)
                 return as::x64_sse(a, 0xf3, 0x7e, 0, o[1].reg,
                                    &o[0]); /* movq xmm, xmm */
-            if (o[1].kind == as::XK_REG && o[1].cls == as::XR_XMM) {
-                if (w && o[0].kind == as::XK_MEM)
+            if (o[1].kind == as::XkReg && o[1].cls == as::XrXmm) {
+                if (w && o[0].kind == as::XkMem)
                     return as::x64_sse(a, 0xf3, 0x7e, 0, o[1].reg, &o[0]);
                 return as::x64_sse(a, 0x66, 0x6e, w, o[1].reg, &o[0]);
             }
-            if (w && o[1].kind == as::XK_MEM)
+            if (w && o[1].kind == as::XkMem)
                 return as::x64_sse(a, 0x66, 0xd6, 0, o[0].reg, &o[1]);
             return as::x64_sse(a, 0x66, 0x7e, w, o[0].reg, &o[1]);
         }
@@ -196,8 +196,8 @@ VPRIV int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
                     }
                 }
                 for (auto &xop : common::vspan(o, 2))
-                    if (xop.kind == as::XK_EXPR)
-                        xop.kind = as::XK_MEM;
+                    if (xop.kind == as::XkExpr)
+                        xop.kind = as::XkMem;
                 if (!strcmp(t.data(), "cvtsi2sd") ||
                     !strcmp(t.data(), "cvtsi2ss")) {
                     int selected_5;
@@ -231,7 +231,7 @@ VPRIV int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
             }
         }
     }
-    return as::X64_NEXT;
+    return as::X64Next;
 }
 
 VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
@@ -242,14 +242,14 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
     (void)a, (void)mn, (void)o, (void)nops, (void)stem, (void)sz, (void)cc;
     /* SSE4.1 byte blend has an implicit xmm0 mask (optional in AT&T). */
     if (!strcmp(mn, "pblendvb") &&
-        (nops == 2 || (nops == 3 && o[0].kind == as::XK_REG &&
-                       o[0].cls == as::XR_XMM && o[0].reg == 0))) {
+        (nops == 2 || (nops == 3 && o[0].kind == as::XkReg &&
+                       o[0].cls == as::XrXmm && o[0].reg == 0))) {
         as::XOp *src = &o[nops - 2], *dst = &o[nops - 1];
-        if (src->kind == as::XK_EXPR)
-            src->kind = as::XK_MEM;
-        if (dst->kind == as::XK_REG && dst->cls == as::XR_XMM &&
-            (src->kind == as::XK_MEM ||
-             (src->kind == as::XK_REG && src->cls == as::XR_XMM))) {
+        if (src->kind == as::XkExpr)
+            src->kind = as::XkMem;
+        if (dst->kind == as::XkReg && dst->cls == as::XrXmm &&
+            (src->kind == as::XkMem ||
+             (src->kind == as::XkReg && src->cls == as::XrXmm))) {
             auto ops = std::to_array<uint8_t>({0x0f, 0x38, 0x10});
             as::XForm f = F(.opsz16 = 1, .op = ops.data(), .nop = 3,
                             .reg = dst->reg, .rm = src);
@@ -257,16 +257,16 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
         }
     }
     /* SSE4.2 packed string comparisons: 66 0f 3a 60..63 /r ib. */
-    if (nops == 3 && o[0].kind == as::XK_IMM && o[2].kind == as::XK_REG &&
-        o[2].cls == as::XR_XMM) {
+    if (nops == 3 && o[0].kind == as::XkImm && o[2].kind == as::XkReg &&
+        o[2].cls == as::XrXmm) {
         static const auto names = std::to_array<const char *const>(
             {"pcmpestrm", "pcmpestri", "pcmpistrm", "pcmpistri"});
         for (unsigned k = 0; k < 4; k++)
             if (!strcmp(mn, names[k])) {
-                if (o[1].kind == as::XK_EXPR)
-                    o[1].kind = as::XK_MEM;
-                if (o[1].kind != as::XK_MEM &&
-                    !(o[1].kind == as::XK_REG && o[1].cls == as::XR_XMM))
+                if (o[1].kind == as::XkExpr)
+                    o[1].kind = as::XkMem;
+                if (o[1].kind != as::XkMem &&
+                    !(o[1].kind == as::XkReg && o[1].cls == as::XrXmm))
                     break;
                 int64_t imm = 0;
                 auto ops = std::to_array<uint8_t>(
@@ -360,19 +360,19 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
         as::XOp *src = nullptr, *dst = nullptr, *im = nullptr;
 
         /* op [imm,] xmm/m, xmm; sha256rnds2 writes its implicit %xmm0 first */
-        if (nops >= 2 && o[nops - 1].kind == as::XK_REG &&
-            o[nops - 1].cls == as::XR_XMM) {
+        if (nops >= 2 && o[nops - 1].kind == as::XkReg &&
+            o[nops - 1].cls == as::XrXmm) {
             dst = &o[nops - 1], src = &o[nops - 2];
-            if (nops == 3 && o[0].kind == as::XK_IMM)
+            if (nops == 3 && o[0].kind == as::XkImm)
                 im = &o[0];
-            else if (nops == 3 && !(o[0].kind == as::XK_REG &&
-                                    o[0].cls == as::XR_XMM && o[0].reg == 0 &&
+            else if (nops == 3 && !(o[0].kind == as::XkReg &&
+                                    o[0].cls == as::XrXmm && o[0].reg == 0 &&
                                     (!strcmp(mn, "sha256rnds2") ||
                                      !strncmp(mn, "blendv", 6))))
                 src = nullptr;
         }
-        if (src && (src->kind == as::XK_MEM || src->kind == as::XK_EXPR ||
-                    (src->kind == as::XK_REG && src->cls == as::XR_XMM)))
+        if (src && (src->kind == as::XkMem || src->kind == as::XkExpr ||
+                    (src->kind == as::XkReg && src->cls == as::XrXmm)))
             for (auto entry : x3)
                 if (!strcmp(mn, entry.n) && !!im == !!entry.imm) {
                     std::array<uint8_t, 3> ops = {0x0f, entry.map, entry.op};
@@ -381,8 +381,8 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
                                     .op = ops.data(), .nop = 3, .reg = dst->reg,
                                     .rm = src, .isz = im ? 1 : 0);
 
-                    if (src->kind == as::XK_EXPR)
-                        src->kind = as::XK_MEM;
+                    if (src->kind == as::XkExpr)
+                        src->kind = as::XkMem;
                     if (im) {
                         as::x64_imm(a, im, &f, &c);
                         f.imm = c;
@@ -390,12 +390,12 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
                     return as::x64_emit(a, &f);
                 }
         /* crc32[bwlq] r/m, r32/r64: f2 (66) 0f 38 f0/f1 */
-        if (!strncmp(mn, "crc32", 5) && nops == 2 && o[1].kind == as::XK_REG &&
-            o[1].cls == as::XR_GPR) {
+        if (!strncmp(mn, "crc32", 5) && nops == 2 && o[1].kind == as::XkReg &&
+            o[1].cls == as::XrGpr) {
             int z;
             if (mn[5]) {
                 z = as::sfxsize(mn[5]);
-            } else if (o[0].kind == as::XK_REG) {
+            } else if (o[0].kind == as::XkReg) {
                 z = static_cast<int>(o[0].size);
             } else {
                 z = 0;
@@ -411,21 +411,20 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
 
             if (!z || (mn[5] && mn[6]))
                 return as::error_report(a, "invalid operand for instruction");
-            if (o[0].kind == as::XK_EXPR)
-                o[0].kind = as::XK_MEM;
+            if (o[0].kind == as::XkExpr)
+                o[0].kind = as::XkMem;
             return as::x64_emit_form(
-                a,
-                F(.w = z == 8, .opsz16 = z == 2, .rep = 0xf2, .op = ops.data(),
-                  .nop = 3, .reg = o[1].reg, .rm = &o[0],
-                  .rex8 = z == 1 && o[0].kind == as::XK_REG && o[0].needrex));
+                a, F(.w = z == 8, .opsz16 = z == 2, .rep = 0xf2,
+                     .op = ops.data(), .nop = 3, .reg = o[1].reg, .rm = &o[0],
+                     .rex8 = z == 1 && o[0].kind == as::XkReg && o[0].needrex));
         }
         /* pinsrd/pextrd/pinsrq/pextrq/pextrb/pinsrb */
-        if (nops == 3 && o[0].kind == as::XK_IMM &&
+        if (nops == 3 && o[0].kind == as::XkImm &&
             (!strcmp(mn, "pinsrd") || !strcmp(mn, "pinsrq") ||
              !strcmp(mn, "pinsrb") || !strcmp(mn, "pextrd") ||
              !strcmp(mn, "pextrq") || !strcmp(mn, "pextrb") ||
              /* to memory only; to a register it is 0f c5, below */
-             (!strcmp(mn, "pextrw") && o[2].kind != as::XK_REG))) {
+             (!strcmp(mn, "pextrw") && o[2].kind != as::XkReg))) {
             bool ins = mn[1] == 'i';
             as::XOp *x = ins ? &o[2] : &o[1], *g = ins ? &o[1] : &o[2];
             uint8_t selected_2;
@@ -448,16 +447,16 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
             as::XForm f = F(.w = mn[5] == 'q', .opsz16 = 1, .op = ops.data(),
                             .nop = 3, .reg = x->reg, .rm = g, .isz = 1);
 
-            if (x->kind != as::XK_REG || x->cls != as::XR_XMM)
+            if (x->kind != as::XkReg || x->cls != as::XrXmm)
                 return as::error_report(a, "invalid operand for instruction");
-            if (g->kind == as::XK_EXPR)
-                g->kind = as::XK_MEM;
+            if (g->kind == as::XkExpr)
+                g->kind = as::XkMem;
             as::x64_imm(a, &o[0], &f, &c);
             f.imm = c;
             return as::x64_emit(a, &f);
         }
         /* rd/wr fs/gs base: f3 (rex.w) 0f ae /0../3 */
-        if (nops == 1 && o[0].kind == as::XK_REG && o[0].cls == as::XR_GPR &&
+        if (nops == 1 && o[0].kind == as::XkReg && o[0].cls == as::XrGpr &&
             (o[0].size == 8 || o[0].size == 4) &&
             (!strcmp(mn, "rdfsbase") || !strcmp(mn, "rdgsbase") ||
              !strcmp(mn, "wrfsbase") || !strcmp(mn, "wrgsbase"))) {
@@ -494,8 +493,8 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             std::array<uint8_t, 1> ops = {static_cast<uint8_t>(selected_3)};
 
-            if (o[0].kind == as::XK_EXPR)
-                o[0].kind = as::XK_MEM;
+            if (o[0].kind == as::XkExpr)
+                o[0].kind = as::XkMem;
             return as::x64_emit_form(a, F(.op = ops.data(), .nop = 1,
                                           .reg = !strcmp(mn, "fnsave")    ? 6
                                                  : !strcmp(mn, "frstor")  ? 4
@@ -504,7 +503,7 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
                                           .rm = &o[0]));
         }
     }
-    return as::X64_NEXT;
+    return as::X64Next;
 }
 
 VPRIV int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
@@ -627,10 +626,10 @@ VPRIV int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
             {.n = "pslldq", .op = 0x73, .d = 7},
         };
 
-        bool mm = nops == 2 && o[1].kind == as::XK_REG && o[1].cls == as::XR_MM;
-        if (nops == 2 && o[1].kind == as::XK_REG &&
-            (mm || o[1].cls == as::XR_XMM)) {
-            if (o[0].kind == as::XK_IMM) {
+        bool mm = nops == 2 && o[1].kind == as::XkReg && o[1].cls == as::XrMm;
+        if (nops == 2 && o[1].kind == as::XkReg &&
+            (mm || o[1].cls == as::XrXmm)) {
+            if (o[0].kind == as::XkImm) {
                 for (auto entry : pki)
                     if (!strcmp(mn, entry.n) &&
                         !(mm && entry.op == 0x73 && (entry.d & 1))) {
@@ -649,10 +648,10 @@ VPRIV int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
                 if (!strcmp(mn, entry.n) &&
                     (!mm ||
                      (mn[0] == 'p' && entry.op != 0x6c && entry.op != 0x6d)) &&
-                    (o[0].kind != as::XK_REG || o[0].cls == o[1].cls) &&
-                    o[0].kind != as::XK_IMM) {
-                    if (o[0].kind == as::XK_EXPR)
-                        o[0].kind = as::XK_MEM;
+                    (o[0].kind != as::XkReg || o[0].cls == o[1].cls) &&
+                    o[0].kind != as::XkImm) {
+                    if (o[0].kind == as::XkExpr)
+                        o[0].kind = as::XkMem;
                     int selected;
                     if (mm) {
                         selected = 0;
@@ -664,8 +663,8 @@ VPRIV int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
                 }
         }
         /* with an immediate: pshufd $k, src, dst; shufps; cmpXXss as cmpss $pred */
-        if (nops == 3 && o[0].kind == as::XK_IMM && o[2].kind == as::XK_REG &&
-            (o[2].cls == as::XR_XMM || o[2].cls == as::XR_MM)) {
+        if (nops == 3 && o[0].kind == as::XkImm && o[2].kind == as::XkReg &&
+            (o[2].cls == as::XrXmm || o[2].cls == as::XrMm)) {
             static const struct {
                 const char *n;
                 uint8_t pfx, op;
@@ -684,8 +683,8 @@ VPRIV int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
 
             for (auto entry : si)
                 if (!strcmp(mn, entry.n) &&
-                    (o[2].cls == as::XR_MM) == !strcmp(mn, "pshufw") &&
-                    (o[1].kind != as::XK_REG || o[1].cls == o[2].cls)) {
+                    (o[2].cls == as::XrMm) == !strcmp(mn, "pshufw") &&
+                    (o[1].kind != as::XkReg || o[1].cls == o[2].cls)) {
                     int64_t c = 0;
                     std::array<uint8_t, 2> ops = {0x0f, entry.op};
                     as::XForm f = F(.opsz16 = entry.pfx == 0x66,
@@ -693,15 +692,15 @@ VPRIV int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
                                     .op = ops.data(), .nop = 2, .reg = o[2].reg,
                                     .rm = &o[1], .isz = 1);
 
-                    if (o[1].kind == as::XK_EXPR)
-                        o[1].kind = as::XK_MEM;
+                    if (o[1].kind == as::XkExpr)
+                        o[1].kind = as::XkMem;
                     as::x64_imm(a, &o[0], &f, &c);
                     f.imm = c;
                     return as::x64_emit(a, &f);
                 }
         }
         /* pextrw $k, %xmm, %r32 (66 0f c5); pinsrw $k, %r32|m16, %xmm (66 0f c4) */
-        if (nops == 3 && o[0].kind == as::XK_IMM &&
+        if (nops == 3 && o[0].kind == as::XkImm &&
             (!strcmp(mn, "pextrw") || !strcmp(mn, "pinsrw"))) {
             int64_t c = 0;
             int ext = mn[1] == 'e';
@@ -709,15 +708,15 @@ VPRIV int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
                 F(.opsz16 = 1, .op = ext ? OPB("\x0f\xc5") : OPB("\x0f\xc4"),
                   .nop = 2, .reg = o[2].reg, .rm = &o[1], .isz = 1);
 
-            if (o[1].kind == as::XK_EXPR)
-                o[1].kind = as::XK_MEM;
+            if (o[1].kind == as::XkExpr)
+                o[1].kind = as::XkMem;
             as::x64_imm(a, &o[0], &f, &c);
             f.imm = c;
             return as::x64_emit(a, &f);
         }
         /* cmpeqss ...: the predicate in the name */
-        if (!strncmp(mn, "cmp", 3) && nops == 2 && o[1].kind == as::XK_REG &&
-            o[1].cls == as::XR_XMM) {
+        if (!strncmp(mn, "cmp", 3) && nops == 2 && o[1].kind == as::XkReg &&
+            o[1].cls == as::XrXmm) {
             static std::array<const char *const, 8> pr = {
                 "eq", "lt", "le", "unord", "neq", "nlt", "nle", "ord"};
             size_t n = strlen(mn);
@@ -747,8 +746,8 @@ VPRIV int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
                               .op = ops.data(), .nop = 2, .reg = o[1].reg,
                               .rm = &o[0], .imm = k, .isz = 1);
 
-                        if (o[0].kind == as::XK_EXPR)
-                            o[0].kind = as::XK_MEM;
+                        if (o[0].kind == as::XkExpr)
+                            o[0].kind = as::XkMem;
                         return as::x64_emit(a, &f);
                     }
             }
@@ -769,9 +768,9 @@ VPRIV int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
                 for (auto entry : lh)
                     if (!strcmp(mn, entry.n)) {
                         for (auto &xop : common::vspan(o, 2))
-                            if (xop.kind == as::XK_EXPR)
-                                xop.kind = as::XK_MEM;
-                        if (o[1].kind == as::XK_REG && o[1].cls == as::XR_XMM)
+                            if (xop.kind == as::XkExpr)
+                                xop.kind = as::XkMem;
+                        if (o[1].kind == as::XkReg && o[1].cls == as::XrXmm)
                             return as::x64_sse(a, entry.pfx, entry.ld, 0,
                                                o[1].reg, &o[0]);
                         return as::x64_sse(a, entry.pfx, entry.ld + 1, 0,
@@ -791,7 +790,7 @@ VPRIV int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops)
                                o[1].reg, &o[0]);
         }
     }
-    return as::X64_NEXT;
+    return as::X64Next;
 }
 
 } // namespace as

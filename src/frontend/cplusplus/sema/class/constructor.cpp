@@ -54,7 +54,7 @@ bool semantic_analysis::declares_special_member(entity_index c,
             return false;
         head = head[1];
     }
-    if (!head.is_token() || tokens[head.token()].kind != token_kind::identifier)
+    if (!head.is_token() || tokens[head.token()].kind != TokenKind::Identifier)
         return false;
     return tokens.identifier(head.token()) == entity_table[c].name;
 }
@@ -80,7 +80,7 @@ analysis_result semantic_analysis::member_template_declaration(
         return not_supported_because(n, "temp.mem",
                                      "a member template declaration without a "
                                      "template-head and a declaration");
-    owned_array<SyntaxRef> parameters;
+    OwnedArray<SyntaxRef> parameters;
     if (!template_head_list(n.template_head(), parameters) ||
         parameters.empty())
         return not_supported_because(
@@ -100,7 +100,7 @@ analysis_result semantic_analysis::member_template_declaration(
     /* [temp.mem]/2: a local class shall not have member templates; a nested
        class of a namespace-scope class may */
     entity_index top = entity_table[c].enclosing;
-    while (top && entity_table[top].kind == entity::Kind::class_type)
+    while (top && entity_table[top].kind == entity::Kind::ClassType)
         top = entity_table[top].enclosing;
     /* [temp.alias]/1: a member alias template, of a class of namespace
        scope: an alias template declared in the class's scope */
@@ -207,7 +207,7 @@ analysis_result semantic_analysis::member_template_declaration(
            analysed with the template's declarator, member_function_template;
            a template only declared records no explicit-ness, as with the
            keyword) */
-        specified s;
+        Specified s;
         VTRY(r, constructor_specifiers(inner[at], s, false));
         at++;
     }
@@ -231,7 +231,7 @@ analysis_result semantic_analysis::member_template_declaration(
  * analysed.
  */
 analysis_result semantic_analysis::constructor_specifiers(SyntaxRef seq,
-                                                          specified &s,
+                                                          Specified &s,
                                                           bool conditions)
 {
     for (SyntaxElement x : seq.elements()) {
@@ -294,7 +294,7 @@ analysis_result semantic_analysis::constructor_specifiers(SyntaxRef seq,
                 "or explicit");
         }
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -303,9 +303,9 @@ analysis_result semantic_analysis::constructor_specifiers(SyntaxRef seq,
  */
 analysis_result semantic_analysis::constructor_template_declarator(
     SyntaxRef definition, SyntaxElement d, qualified_type &type,
-    declarator_meaning &m)
+    DeclaratorMeaning &m)
 {
-    type = qualified_type::make(type_table.fundamental(fundamental_type::void_),
+    type = qualified_type::make(type_table.fundamental(FundamentalType::void_),
                                 cv_none);
     scoped_value<bool> allowed(enable_if_allowed, true);
     return declarator(definition, d, type, m);
@@ -322,19 +322,19 @@ analysis_result semantic_analysis::constructor_template_declarator(
 bool semantic_analysis::aggregate_value_stored(entity_index c,
                                                uint32_t value) const
 {
-    const semantic_node &n = semantics[value];
+    const SemanticNode &n = semantics[value];
     /* [class.base.init]/9.1: a constructor call initializes the member
        itself, never a copy of it, also when the copy is trivial (LLVM's
        CommandLineCommonOptions: OptionCategory's constructor registers
        `this`, which a temporary left on the stack) */
-    if (n.kind == semantic_node::Kind::construct)
+    if (n.kind == SemanticNode::Kind::construct)
         return false;
-    if (n.kind != semantic_node::Kind::initializer_list &&
-        n.kind != semantic_node::Kind::zero) {
+    if (n.kind != SemanticNode::Kind::initializer_list &&
+        n.kind != SemanticNode::Kind::zero) {
         /* [dcl.init]/17.6.1: a prvalue of the class itself (a call's
            result) initializes the member as the object; a trivial class's
            copy of it is the same */
-        if (n.category != value_category::prvalue ||
+        if (n.category != ValueCategory::Prvalue ||
             n.type.unqualified() != entity_table[c].type.unqualified())
             return false;
     }
@@ -350,51 +350,51 @@ bool semantic_analysis::aggregate_value_stored(entity_index c,
  */
 bool semantic_analysis::aggregate_built_in_place(uint32_t value) const
 {
-    const semantic_node &n = semantics[value];
-    if (n.kind != semantic_node::Kind::initializer_list)
+    const SemanticNode &n = semantics[value];
+    if (n.kind != SemanticNode::Kind::initializer_list)
         return false;
     const struct type &t = type_table[n.type.unqualified()];
-    if (t.kind == type::Kind::class_type) {
+    if (t.kind == type::Kind::ClassType) {
         const entity &c = entity_table[t.entity];
         if (c.union_ || n.count != c.member_count)
             return false;
     } else if (t.kind != type::Kind::array || n.count != t.bound) {
         return false;
     }
-    checked_span<const uint32_t> items = semantics.items(n.first);
+    CheckedSpan<const uint32_t> items = semantics.items(n.first);
     for (uint32_t i = 0; i < n.count; i++) {
         /* [dcl.init.aggr]/5.1: an element initialized from its default
            member initializer, the initializer's value (the lowering
            builds it in the element as it does a list's) */
         uint32_t element = items[i];
         if (semantics[element].kind ==
-            semantic_node::Kind::default_member_initializer)
+            SemanticNode::Kind::default_member_initializer)
             element = semantics[element].a;
-        const semantic_node &item = semantics[element];
-        if (item.kind == semantic_node::Kind::construct && !item.a)
+        const SemanticNode &item = semantics[element];
+        if (item.kind == SemanticNode::Kind::construct && !item.a)
             continue;
         const struct type &of = type_table[item.type.unqualified()];
-        if (of.kind != type::Kind::class_type && of.kind != type::Kind::array)
+        if (of.kind != type::Kind::ClassType && of.kind != type::Kind::array)
             continue;
-        if (of.kind == type::Kind::class_type && trivial_class(of.entity))
+        if (of.kind == type::Kind::ClassType && trivial_class(of.entity))
             continue;
         /* [dcl.init]/6.3: a zero-initialized array of scalars or trivial
            classes (int field[33] of a {}) */
         if (of.kind == type::Kind::array &&
-            item.kind == semantic_node::Kind::zero) {
+            item.kind == SemanticNode::Kind::zero) {
             const struct type *e = &of;
             while (e->kind == type::Kind::array)
                 e = &type_table[e->operand.unqualified()];
-            if (e->kind != type::Kind::class_type || trivial_class(e->entity))
+            if (e->kind != type::Kind::ClassType || trivial_class(e->entity))
                 continue;
         }
         /* [dcl.init]/17.6.1, [class.copy.elision]/1: a prvalue of the
            element's own class (a call's result, as std::array<T, 3>{
            T::create(a), ...}) initializes the element itself */
-        if (of.kind == type::Kind::class_type &&
-            item.kind != semantic_node::Kind::initializer_list &&
-            item.kind != semantic_node::Kind::zero &&
-            item.category == value_category::prvalue)
+        if (of.kind == type::Kind::ClassType &&
+            item.kind != SemanticNode::Kind::initializer_list &&
+            item.kind != SemanticNode::Kind::zero &&
+            item.category == ValueCategory::Prvalue)
             continue;
         if (!aggregate_built_in_place(element))
             return false;
@@ -412,44 +412,44 @@ semantic_analysis::default_array_initialization(token_index at, entity_index m,
     const struct type &record = type_table[entity_table[m].type.unqualified()];
     if (record.kind != type::Kind::array || !record.bound_known ||
         !record.bound)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     /* an array of arrays' elements as one sequence ([dcl.array]/6) */
     qualified_type et = record.operand;
     uint64_t bound = record.bound;
     while (type_table[et.unqualified()].kind == type::Kind::array) {
         const struct type &inner = type_table[et.unqualified()];
         if (!inner.bound_known || !inner.bound)
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         bound *= inner.bound;
         et = inner.operand;
     }
     const struct type &er = type_table[et.unqualified()];
-    if (er.kind != type::Kind::class_type || !has_constructors(er.entity) ||
+    if (er.kind != type::Kind::ClassType || !has_constructors(er.entity) ||
         trivial_defaulted_default_constructor(er.entity))
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     /* (the bound and element read before subobject and the pointer type
        add types, which may move record) */
-    expression_meaning arr;
+    ExpressionMeaning arr;
     VTRY(r, subobject(at, m, arr));
-    expression_meaning elem =
-        array_element_at_index(at, arr.node, et, value_category::lvalue);
-    owned_array<expression_meaning> none;
-    initialized_value value;
+    ExpressionMeaning elem =
+        array_element_at_index(at, arr.node, et, ValueCategory::Lvalue);
+    OwnedArray<ExpressionMeaning> none;
+    InitializedValue value;
     VTRY(r2, construct(current_declaration, et, none, elem.node, value));
     statement = array_loop_statement(
         at, bound, false,
-        statement_node(semantic_node::Kind::expression_statement, at,
+        statement_node(SemanticNode::Kind::expression_statement, at,
                        value.node));
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* whether a mem-initializer designates m, or, m being an anonymous union or
    struct, one of its members */
 bool semantic_analysis::member_designated(
     entity_index m,
-    const owned_array<designated_initialization> &designated) const
+    const OwnedArray<DesignatedInitialization> &designated) const
 {
-    for (const designated_initialization &d : designated)
+    for (const DesignatedInitialization &d : designated)
         for (entity_index target = d.member; target;
              target = entity_table[entity_table[target].enclosing]
                           .details()
@@ -461,10 +461,9 @@ bool semantic_analysis::member_designated(
 
 analysis_result semantic_analysis::anonymous_member_initializers(
     token_index at, entity_index anonymous,
-    const owned_array<designated_initialization> &designated,
-    uint32_t &statement)
+    const OwnedArray<DesignatedInitialization> &designated, uint32_t &statement)
 {
-    owned_array<uint32_t> statements;
+    OwnedArray<uint32_t> statements;
     uint32_t first = entity_table[anonymous].first_member;
     uint32_t count = entity_table[anonymous].member_count;
     /* [class.base.init]/9: no other variant member is initialized when
@@ -482,11 +481,11 @@ analysis_result semantic_analysis::anonymous_member_initializers(
         const struct type record =
             type_table[entity_table[m].type.unqualified()];
         entity_index inner = 0;
-        if (record.kind == type::Kind::class_type &&
+        if (record.kind == type::Kind::ClassType &&
             entity_table[record.entity].details().anonymous_object == m)
             inner = record.entity;
         uint32_t made = 0;
-        for (const designated_initialization &d : designated)
+        for (const DesignatedInitialization &d : designated)
             if (d.member == m)
                 made = d.statement;
         if (made) {
@@ -514,19 +513,19 @@ analysis_result semantic_analysis::anonymous_member_initializers(
             VTRY(r, default_member_initializer(at, m, made));
         } else if (inner) {
             VTRY(r, anonymous_member_initializers(at, inner, designated, made));
-        } else if (record.kind == type::Kind::class_type &&
+        } else if (record.kind == type::Kind::ClassType &&
                    has_constructors(record.entity) &&
                    !trivial_defaulted_default_constructor(record.entity) &&
                    !entity_table[anonymous].union_) {
             /* [class.base.init]/9.3: default-initialized, constructed in
                place as an ordinary member is (clang's unnamed struct) */
-            expression_meaning object;
+            ExpressionMeaning object;
             VTRY(r, subobject(at, m, object));
-            owned_array<expression_meaning> none;
-            initialized_value value;
+            OwnedArray<ExpressionMeaning> none;
+            InitializedValue value;
             VTRY(r2, construct(current_declaration, entity_table[m].type, none,
                                object.node, value));
-            made = statement_node(semantic_node::Kind::expression_statement, at,
+            made = statement_node(SemanticNode::Kind::expression_statement, at,
                                   value.node);
         } else if (!entity_table[anonymous].union_) {
             VTRY(r, default_array_initialization(at, m, made));
@@ -535,7 +534,7 @@ analysis_result semantic_analysis::anonymous_member_initializers(
             statements.append(made);
     }
     statement = block_statement(at, statements);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -555,16 +554,16 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
     const struct type record = type_table[type.unqualified()];
     SyntaxRef init = entity_table[e].details().default_initializer;
     /* before the analysis, which may move the tables */
-    bool constructed = record.kind == type::Kind::class_type &&
-                       has_constructors(record.entity);
-    expression_meaning object;
+    bool constructed =
+        record.kind == type::Kind::ClassType && has_constructors(record.entity);
+    ExpressionMeaning object;
     VTRY(r, subobject(at, e, object));
-    initialized_value value;
+    InitializedValue value;
     /* [ext:clang_source_location] a builtin in it is the constructor's */
-    struct bound_at {
+    struct BoundAt {
         token_index &place;
         token_index before;
-        ~bound_at()
+        ~BoundAt()
         {
             place = before;
         }
@@ -589,14 +588,14 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
     entity_table[e].initializer_active = false;
     if (r == analysis_result::ill_formed)
         member_initializer_failed = true;
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     /* [class.base.init]/11: "A temporary expression bound to a reference
        member from a default member initializer is ill-formed" */
-    if ((record.kind == type::Kind::lvalue_reference ||
-         record.kind == type::Kind::rvalue_reference) &&
-        semantics[value.node].kind == semantic_node::Kind::bind_reference &&
-        semantics[value.node].category == value_category::prvalue) {
+    if ((record.kind == type::Kind::LvalueReference ||
+         record.kind == type::Kind::RvalueReference) &&
+        semantics[value.node].kind == SemanticNode::Kind::bind_reference &&
+        semantics[value.node].category == ValueCategory::Prvalue) {
         /* [impl.clang] clang reports it where a constructor using the initializer is
            defined, and none is when the class is only declared: the
            implicit definition's is not reported here */
@@ -624,27 +623,27 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
        constructor zero-initializes the member itself, also one that
        cannot be copied (std::atomic<int> a{}) */
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
-        semantics[value.node].kind == semantic_node::Kind::zero &&
+        semantics[value.node].kind == SemanticNode::Kind::zero &&
         semantics[value.node].type.unqualified() == type.unqualified()) {
-        entity_table.set(entity_table[e], &entity_details::initializer_throws,
-                         entity_details::InitializerException::cannot_throw);
+        entity_table.set(entity_table[e], &EntityDetails::initializer_throws,
+                         EntityDetails::InitializerException::CannotThrow);
         statement = subobject_store(object, type, at, value.node, true);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
-        semantics[value.node].kind == semantic_node::Kind::call &&
-        semantics[value.node].category == value_category::prvalue &&
+        semantics[value.node].kind == SemanticNode::Kind::call &&
+        semantics[value.node].category == ValueCategory::Prvalue &&
         semantics[value.node].type.unqualified() == type.unqualified()) {
         statement = subobject_store(object, type, at, value.node, true);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
         aggregate_built_in_place(value.node)) {
         statement = subobject_store(object, type, at, value.node, true);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
-        (semantics[value.node].kind != semantic_node::Kind::construct ||
+        (semantics[value.node].kind != SemanticNode::Kind::construct ||
          semantics[value.node].a))
         /* [dcl.init]/17.6.1: a prvalue of the class, or no constructor
            call for the object: not analysed */
@@ -657,13 +656,13 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
     bool throwing = false;
     size_t unsupported_before = unsupported.size();
     if (potentially_throwing(init, value.node, throwing) ==
-        analysis_result::well_formed) {
-        entity_table.set(entity_table[e], &entity_details::initializer_throws,
-                         entity_details::InitializerException::cannot_throw);
+        analysis_result::WellFormed) {
+        entity_table.set(entity_table[e], &EntityDetails::initializer_throws,
+                         EntityDetails::InitializerException::CannotThrow);
         if (throwing)
             entity_table.set(entity_table[e],
-                             &entity_details::initializer_throws,
-                             entity_details::InitializerException::may_throw);
+                             &EntityDetails::initializer_throws,
+                             EntityDetails::InitializerException::MayThrow);
     }
     unsupported.resize(unsupported_before);
     if (constructed && !aggregate_value_stored(record.entity, value.node)) {
@@ -671,12 +670,12 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
            member itself (the object of the construct node: 0 until now,
            as for a declared variable) */
         semantics[value.node].a = object.node;
-        statement = statement_node(semantic_node::Kind::expression_statement,
-                                   at, value.node);
-        return analysis_result::well_formed;
+        statement = statement_node(SemanticNode::Kind::expression_statement, at,
+                                   value.node);
+        return analysis_result::WellFormed;
     }
     statement = subobject_store(object, type, at, value.node);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -688,7 +687,7 @@ semantic_analysis::default_member_initializer(token_index at, entity_index e,
 uint32_t semantic_analysis::trailing_default_arguments(entity_index k) const
 {
     uint32_t known = entity_table[k].details().default_arguments;
-    for (const pending_default_arguments &p : pending_defaults) {
+    for (const PendingDefaultArguments &p : pending_defaults) {
         if (p.function != k)
             continue;
         uint32_t trailing = 0;
@@ -719,8 +718,8 @@ bool semantic_analysis::copy_or_move_constructor(entity_index c,
     const struct type &p =
         type_table[type_table.parameters(entity_table[k].type.unqualified())[0]
                        .unqualified()];
-    return (p.kind == type::Kind::lvalue_reference ||
-            p.kind == type::Kind::rvalue_reference) &&
+    return (p.kind == type::Kind::LvalueReference ||
+            p.kind == type::Kind::RvalueReference) &&
            p.operand.unqualified() == entity_table[c].type.unqualified();
 }
 
@@ -741,10 +740,10 @@ bool semantic_analysis::constructor_takes_class(entity_index c,
         qualified_type p =
             type_table.parameters(entity_table[k].type.unqualified())[0];
         const struct type *t = &type_table[p.unqualified()];
-        if (t->kind == type::Kind::lvalue_reference ||
-            t->kind == type::Kind::rvalue_reference)
+        if (t->kind == type::Kind::LvalueReference ||
+            t->kind == type::Kind::RvalueReference)
             t = &type_table[t->operand.unqualified()];
-        if (t->kind != type::Kind::class_type)
+        if (t->kind != type::Kind::ClassType)
             continue;
         bool ambiguous = false;
         if (t->entity == from || base_step(from, t->entity, ambiguous))
@@ -762,7 +761,7 @@ bool semantic_analysis::declares_move_constructor(entity_index c) const
             continue;
         qualified_type p =
             type_table.parameters(entity_table[k].type.unqualified())[0];
-        if (type_table[p.unqualified()].kind == type::Kind::rvalue_reference)
+        if (type_table[p.unqualified()].kind == type::Kind::RvalueReference)
             return true;
     }
     return false;
@@ -777,7 +776,7 @@ bool semantic_analysis::user_declares_move_constructor(entity_index c) const
             continue;
         qualified_type p =
             type_table.parameters(entity_table[k].type.unqualified())[0];
-        if (type_table[p.unqualified()].kind == type::Kind::rvalue_reference)
+        if (type_table[p.unqualified()].kind == type::Kind::RvalueReference)
             return true;
     }
     return false;
@@ -791,7 +790,7 @@ bool semantic_analysis::user_declares_move_constructor(entity_index c) const
 bool semantic_analysis::trivial_implicit_move_declared(entity_index c)
 {
     const entity &x = entity_table[c];
-    if (!tokens.files.behavior.has(language_feature::rvalue_references) ||
+    if (!tokens.files.behavior.has(LanguageFeature::rvalue_references) ||
         !copies_bytes(c) || x.implicit_move_deleted ||
         x.defaulted_move_constructor || x.defaulted_copy_constructor ||
         x.defaulted_nonconst_copy_constructor ||
@@ -810,7 +809,7 @@ bool semantic_analysis::declares_copy_constructor(entity_index c) const
             continue;
         qualified_type p =
             type_table.parameters(entity_table[k].type.unqualified())[0];
-        if (type_table[p.unqualified()].kind == type::Kind::lvalue_reference)
+        if (type_table[p.unqualified()].kind == type::Kind::LvalueReference)
             return true;
     }
     return false;
@@ -825,8 +824,8 @@ bool semantic_analysis::declares_copy_constructor(entity_index c) const
  */
 bool semantic_analysis::function_specifiers_only(
     SyntaxRef seq, bool &constexpr_specified,
-    optional<bool &> virtual_specified, optional<bool &> explicit_specified,
-    optional<bool &> inline_specified)
+    Optional<bool &> virtual_specified, Optional<bool &> explicit_specified,
+    Optional<bool &> inline_specified)
 {
     constexpr_specified = false;
     bool virtual_seen = false, explicit_seen = false, inline_seen = false;
@@ -851,7 +850,7 @@ bool semantic_analysis::function_specifiers_only(
             analysis_result r =
                 bool_constant_expression(c, c[2], constant, value);
             unsupported.resize(unsupported_before);
-            if (r != analysis_result::well_formed || !constant)
+            if (r != analysis_result::WellFormed || !constant)
                 return false;
             explicit_seen = true;
             explicit_specified.value() = value;
@@ -898,10 +897,10 @@ bool semantic_analysis::function_specifiers_only(
 entity_index semantic_analysis::class_or_reference_to(qualified_type t) const
 {
     const struct type *record = &type_table[t.unqualified()];
-    if (record->kind == type::Kind::lvalue_reference ||
-        record->kind == type::Kind::rvalue_reference)
+    if (record->kind == type::Kind::LvalueReference ||
+        record->kind == type::Kind::RvalueReference)
         record = &type_table[record->operand.unqualified()];
-    if (record->kind != type::Kind::class_type)
+    if (record->kind != type::Kind::ClassType)
         return 0;
     return record->entity;
 }
@@ -921,8 +920,8 @@ analysis_result semantic_analysis::special_member_declarator(
     bool explicit_specified, bool inline_specified)
 {
     qualified_type type = qualified_type::make(
-        type_table.fundamental(fundamental_type::void_), cv_none);
-    declarator_meaning m;
+        type_table.fundamental(FundamentalType::void_), cv_none);
+    DeclaratorMeaning m;
     function_cv = cv_none;
     function_ref = RefQualifier::none;
     in_member_declarator = true;
@@ -931,7 +930,7 @@ analysis_result semantic_analysis::special_member_declarator(
     scoped_value<uint32_t> deferred(enable_ifs_deferred, 0);
     analysis_result r = declarator(declaration, d, type, m);
     in_member_declarator = false;
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     /* [ext:gnu_attributes] before the declaration (libc++'s
        _LIBCPP_HIDE_FROM_ABI) */
@@ -954,15 +953,15 @@ analysis_result semantic_analysis::special_member_declarator(
     /* [dcl.fct.default]: a member function's default arguments are a
        complete-class context ([class.mem]/6): analysed with the class
        complete (member_default_arguments) */
-    owned_array<parameter_meaning> listed;
+    OwnedArray<ParameterMeaning> listed;
     bool has_defaults = false;
-    for (const parameter_meaning &p : function_parameters) {
+    for (const ParameterMeaning &p : function_parameters) {
         listed.append(p);
         if (p.default_argument)
             has_defaults = true;
     }
     if (!m.has_id || m.qualifier || m.aligned ||
-        (m.gnu_flags & (GnuFlag::packed | GnuFlag::used)))
+        (m.gnu_flags & (GnuFlag::Packed | GnuFlag::used)))
         return not_supported_because(
             declaration, "class.ctor",
             "a constructor or destructor with a qualified or missing name, "
@@ -981,7 +980,7 @@ analysis_result semantic_analysis::special_member_declarator(
     if (f.variadic && m.destructor)
         return not_supported_because(declaration, "dcl.fct",
                                      "a variadic destructor");
-    checked_span<const qualified_type> parameters =
+    CheckedSpan<const qualified_type> parameters =
         type_table.parameters(type.unqualified());
     /* [over.load]/2: constructors whose trailing requires-clauses differ
        overload (as member_declarator's functions, whose clauses are not
@@ -993,9 +992,9 @@ analysis_result semantic_analysis::special_member_declarator(
             trailing_requires = true;
             requires_clause = child;
         }
-    entity::SpecialMember kind = entity::SpecialMember::constructor;
+    entity::SpecialMember kind = entity::SpecialMember::Constructor;
     if (m.destructor && constexpr_specified &&
-        !tokens.files.behavior.has(language_feature::constexpr_destructors))
+        !tokens.files.behavior.has(LanguageFeature::constexpr_destructors))
         return ill_formed(declaration, "a constexpr destructor requires C++20",
                           "dcl.constexpr");
     if (explicit_specified && m.destructor)
@@ -1018,7 +1017,7 @@ analysis_result semantic_analysis::special_member_declarator(
                                    "consteval",
                                    "dcl.constexpr");
     if (m.destructor) {
-        kind = entity::SpecialMember::destructor;
+        kind = entity::SpecialMember::Destructor;
         if (f.parameter_count)
             return ill_formed_at_token(m.id,
                                        "a prospective destructor shall take "
@@ -1066,8 +1065,8 @@ analysis_result semantic_analysis::special_member_declarator(
                 !entity_table[k].constraint_unsatisfied &&
                 /* [ext:gnu_attributes] [impl.clang] a constructor with
                    clang's enable_if is another than one without */
-                entity_table[k].gnu_flags.has(GnuFlag::enable_if) ==
-                    m.gnu_flags.has(GnuFlag::enable_if))
+                entity_table[k].gnu_flags.has(GnuFlag::EnableIf) ==
+                    m.gnu_flags.has(GnuFlag::EnableIf))
                 /* [class.mem]/5, [over.load] */
                 return ill_formed_at_token(m.id,
                                            "a member shall not be declared "
@@ -1091,19 +1090,19 @@ analysis_result semantic_analysis::special_member_declarator(
                                      "a constexpr constructor or destructor of "
                                      "a class with virtual bases");
     entity_index e =
-        entity_table.make(entity::Kind::function, entity_table[c].name, c);
+        entity_table.make(entity::Kind::Function, entity_table[c].name, c);
     entity &x = entity_table[e];
     x.type = type;
     x.trailing_requires = trailing_requires;
     if (requires_clause)
-        entity_table.set(x, &entity_details::trailing_constraint,
+        entity_table.set(x, &EntityDetails::trailing_constraint,
                          requires_clause);
     x.exceptions = resolved_exceptions(m.exceptions, type, m.gnu_flags);
     /* [class.mem]/6: a noexcept-specifier analysed at the class's closing
        } (member_noexcept_specifiers), as a member function's (abseil's
        FixedArray(const FixedArray&) noexcept(NoexceptCopyable())) */
     if (deferred_noexcept) {
-        pending_noexcept p;
+        PendingNoexcept p;
         p.function = e;
         p.specifier = deferred_noexcept;
         pending_noexcepts.append(p);
@@ -1116,12 +1115,12 @@ analysis_result semantic_analysis::special_member_declarator(
     if (m.id)
         used(m.id, c);
     /* [ext:gnu_attributes] its symbol's */
-    x.gnu_flags = m.gnu_flags & (gnu_function_symbol_flags |
-                                 GnuFlag::enable_if | GnuFlag::unavailable);
+    x.gnu_flags = m.gnu_flags & (gnu_function_symbol_flags | GnuFlag::EnableIf |
+                                 GnuFlag::Unavailable);
     /* (a condition evaluated per call has no mangled form kept, so the
        constructor's symbol is refused: all of them or none) */
     if (m.enable_if && !enable_ifs_deferred)
-        entity_table.set(x, &entity_details::enable_if, m.enable_if);
+        entity_table.set(x, &EntityDetails::enable_if, m.enable_if);
     x.abi_tag = m.abi_tag;
     x.explicit_ = explicit_specified;
     /* [class.mfct]/1: defined in its class, an inline member function;
@@ -1141,19 +1140,18 @@ analysis_result semantic_analysis::special_member_declarator(
         defer_default_arguments(e, declaration, listed);
     diagnose_if_declared(declaration, e);
     enable_if_declared(declaration, e);
-    if (kind == entity::SpecialMember::destructor) {
-        entity_table.set(entity_table[c], &entity_details::destructor, e);
+    if (kind == entity::SpecialMember::Destructor) {
+        entity_table.set(entity_table[c], &EntityDetails::destructor, e);
     } else if (!entity_table[c].details().first_constructor) {
-        entity_table.set(entity_table[c], &entity_details::first_constructor,
-                         e);
+        entity_table.set(entity_table[c], &EntityDetails::first_constructor, e);
     } else {
         entity_index k = entity_table[c].details().first_constructor;
         while (entity_table[k].details().next_constructor)
             k = entity_table[k].details().next_constructor;
-        entity_table.set(entity_table[k], &entity_details::next_constructor, e);
+        entity_table.set(entity_table[k], &EntityDetails::next_constructor, e);
     }
     last_declared = e;
-    if (kind == entity::SpecialMember::destructor) {
+    if (kind == entity::SpecialMember::Destructor) {
         /* [class.virtual]/7: a virtual destructor, declared so or
            overriding a base's ([class.dtor]/13) */
         /* virt_override, virt_final: the destructor's virt-specifier-seq
@@ -1163,7 +1161,7 @@ analysis_result semantic_analysis::special_member_declarator(
         virt_override = virt_final = virt_pure = false;
         return r3;
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -1202,15 +1200,15 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
             n, "dcl.fct.def.general",
             "a special member body that is neither deleted nor defaulted");
     qualified_type type = qualified_type::make(
-        type_table.fundamental(fundamental_type::void_), cv_none);
-    declarator_meaning m;
+        type_table.fundamental(FundamentalType::void_), cv_none);
+    DeclaratorMeaning m;
     function_cv = cv_none;
     function_ref = RefQualifier::none;
     in_member_declarator = true;
     function_parameters.clear();
     analysis_result r = declarator(n, d, type, m);
     in_member_declarator = false;
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     if (!m.has_id || m.qualifier || function_qualified() || m.aligned ||
         m.gnu_flags)
@@ -1221,7 +1219,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
     /* [class.ctor]/1, [class.dtor]/1: the injected-class-name */
     if (m.id)
         used(m.id, c);
-    for (const parameter_meaning &parameter : function_parameters)
+    for (const ParameterMeaning &parameter : function_parameters)
         if (parameter.default_argument)
             return ill_formed(
                 n, "a defaulted special member with a default argument",
@@ -1247,10 +1245,10 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
                                          "a defaulted destructor declared "
                                          "again, with parameters or explicit");
         if (!virtual_specified)
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         /* virtual ~X() = default: the implicit destructor's definition,
            virtual ([class.virtual]/7) */
-        declare_implicit(c, ImplicitMember::destructor);
+        declare_implicit(c, ImplicitMember::Destructor);
         entity_index e = entity_table[c].details().destructor;
         entity_table[e].access = access;
         if (constexpr_specified)
@@ -1266,7 +1264,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
         x.defaulted_default_constructor = true;
         x.explicit_default_constructor = explicit_specified;
         if (access != Access::public_) {
-            declare_implicit(c, ImplicitMember::default_constructor);
+            declare_implicit(c, ImplicitMember::DefaultConstructor);
             entity_index constructor =
                 entity_table[c].details().first_constructor;
             while (entity_table[constructor].details().next_constructor)
@@ -1274,9 +1272,9 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
                     entity_table[constructor].details().next_constructor;
             entity_table[constructor].access = access;
         }
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
-    checked_span<const qualified_type> parameters =
+    CheckedSpan<const qualified_type> parameters =
         type_table.parameters(type.unqualified());
     const struct type &first = type_table[parameters[0].unqualified()];
     /* explicit on a defaulted copy or move constructor takes it out of
@@ -1284,7 +1282,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
        program has no use for it: it is declared as the implicit one is
        ([impl.defects] a copy-initialization that should be ill-formed is
        accepted) */
-    if (f.parameter_count == 1 && first.kind == type::Kind::lvalue_reference &&
+    if (f.parameter_count == 1 && first.kind == type::Kind::LvalueReference &&
         first.operand.unqualified() == x.type.unqualified() &&
         first.operand.cv() == cv_const) {
         /* [class.copy.ctor]/7's X(const X&), as implicitly declared */
@@ -1296,7 +1294,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
                                .parameters(
                                    entity_table[k].type.unqualified())[0]
                                .unqualified()]
-                        .kind == type::Kind::lvalue_reference)
+                        .kind == type::Kind::LvalueReference)
                 return not_supported_because(
                     n, "class.mem",
                     "a defaulted copy constructor in a class with an earlier "
@@ -1304,14 +1302,14 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
         x.defaulted_copy_constructor = true;
         if (access > x.details().defaulted_constructor_access)
             entity_table.set(entity_table[c],
-                             &entity_details::defaulted_constructor_access,
+                             &EntityDetails::defaulted_constructor_access,
                              access);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     /* [class.copy.ctor]/3: X(X&&) = default, the move constructor as
        implicitly declared; its triviality is checked with the class's
        subobjects (implicit_special_members) */
-    if (f.parameter_count == 1 && first.kind == type::Kind::rvalue_reference &&
+    if (f.parameter_count == 1 && first.kind == type::Kind::RvalueReference &&
         first.operand == qualified_type::make(x.type.unqualified(), cv_none)) {
         if (x.defaulted_move_constructor || declares_move_constructor(c))
             return not_supported_because(n, "class.mem",
@@ -1320,9 +1318,9 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
         x.defaulted_move_constructor = true;
         if (access > x.details().defaulted_constructor_access)
             entity_table.set(entity_table[c],
-                             &entity_details::defaulted_constructor_access,
+                             &EntityDetails::defaulted_constructor_access,
                              access);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     /* [dcl.fct.def.default]/2: "The type T1 of an explicitly defaulted
        special member function F is allowed to differ from the type T2 it
@@ -1330,7 +1328,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
        reference to non-const first parameter where T2 has a reference to
        const" (C++20): X(X&) = default, declared as the implicit one of that
        form is, with the access it was written with */
-    if (f.parameter_count == 1 && first.kind == type::Kind::lvalue_reference &&
+    if (f.parameter_count == 1 && first.kind == type::Kind::LvalueReference &&
         first.operand == qualified_type::make(x.type.unqualified(), cv_none) &&
         !explicit_specified && !virtual_specified) {
         for (entity_index k : constructors_of(x)) {
@@ -1339,7 +1337,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
             const struct type &p = type_table
                 [type_table.parameters(entity_table[k].type.unqualified())[0]
                      .unqualified()];
-            if (p.kind == type::Kind::lvalue_reference &&
+            if (p.kind == type::Kind::LvalueReference &&
                 !p.operand.cv().has(cv_const))
                 return not_supported_because(
                     n, "class.mem",
@@ -1352,7 +1350,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
                 n, "dcl.fct.def.default",
                 "a defaulted X(X&) that is not public or declared twice");
         entity_table[c].defaulted_nonconst_copy_constructor = true;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     return not_supported_because(n, "dcl.fct.def.default",
                                  "a defaulted constructor that is no default, "
@@ -1374,7 +1372,7 @@ analysis_result semantic_analysis::defaulted_or_deleted_special_member(
 analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
                                                              SyntaxRef n,
                                                              SyntaxElement d,
-                                                             const specified &s,
+                                                             const Specified &s,
                                                              Access access)
 {
     if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.virtual_ ||
@@ -1388,14 +1386,14 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
             n, "dcl.fct.def.default",
             "a constexpr defaulted assignment in a class with virtual bases");
     qualified_type type = s.type;
-    declarator_meaning m;
+    DeclaratorMeaning m;
     function_cv = cv_none;
     function_ref = RefQualifier::none;
     in_member_declarator = true;
     function_parameters.clear();
     analysis_result r = declarator(n, d, type, m);
     in_member_declarator = false;
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     if (m.has_id && m.operator_function &&
         m.implemented != preprocessing_op_or_punc::EQUAL)
@@ -1409,20 +1407,20 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
        an assignment to an rvalue is not diagnosed, and one beside another
        user-declared assignment is refused (class_definition) */
     if (!m.has_id || m.qualifier || function_cv ||
-        function_ref == RefQualifier::rvalue || m.aligned ||
+        function_ref == RefQualifier::Rvalue || m.aligned ||
         !m.operator_function ||
         m.implemented != preprocessing_op_or_punc::EQUAL)
         return not_supported_because(
             n, "dcl.fct.def.default",
             "a defaulted function that is no operator, or is declared with "
             "a qualifier, cv-qualifier or alignment");
-    for (const parameter_meaning &parameter : function_parameters)
+    for (const ParameterMeaning &parameter : function_parameters)
         if (parameter.default_argument)
             return not_supported_because(
                 n, "dcl.fct.def.default",
                 "a defaulted assignment operator with a default argument");
     const struct type &f = type_table[type.unqualified()];
-    if (f.kind != type::Kind::function || f.variadic || f.parameter_count != 1)
+    if (f.kind != type::Kind::Function || f.variadic || f.parameter_count != 1)
         return not_supported_because(n, "dcl.fct.def.default",
                                      "a defaulted operator that is not a "
                                      "function of exactly one parameter");
@@ -1431,32 +1429,32 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
     const struct type &first =
         type_table[type_table.parameters(type.unqualified())[0].unqualified()];
     bool returns_itself =
-        !f.operand.cv() && result.kind == type::Kind::lvalue_reference &&
+        !f.operand.cv() && result.kind == type::Kind::LvalueReference &&
         result.operand == qualified_type::make(x.type.unqualified(), cv_none);
     /* [dcl.fct.def.default]/2: "if F is an assignment operator, and the
        return type of T1 differs from the return type of T2 or T1's
        parameter type is not a reference, the program is ill-formed" */
-    if (!returns_itself || (first.kind != type::Kind::lvalue_reference &&
-                            first.kind != type::Kind::rvalue_reference))
+    if (!returns_itself || (first.kind != type::Kind::LvalueReference &&
+                            first.kind != type::Kind::RvalueReference))
         return ill_formed(n,
                           "a defaulted assignment operator shall return X& and "
                           "take a reference",
                           "dcl.fct.def.default");
-    if (!((first.kind == type::Kind::lvalue_reference &&
+    if (!((first.kind == type::Kind::LvalueReference &&
            first.operand ==
                qualified_type::make(x.type.unqualified(), cv_const)) ||
           /* [class.copy.assign]/3: X& operator=(X&&) = default */
-          (first.kind == type::Kind::rvalue_reference &&
+          (first.kind == type::Kind::RvalueReference &&
            first.operand ==
                qualified_type::make(x.type.unqualified(), cv_none))))
         return not_supported_because(
             n, "dcl.fct.def.default",
             "a defaulted assignment whose parameter type is not the implicit "
             "declaration's");
-    bool move = first.kind == type::Kind::rvalue_reference;
+    bool move = first.kind == type::Kind::RvalueReference;
     /* a second one, or beside a user-declared copy assignment operator */
-    lookup_result found = lookup_qualified(
-        c, operator_name(preprocessing_op_or_punc::EQUAL), lookup_filter::any);
+    LookupResult found = lookup_qualified(
+        c, operator_name(preprocessing_op_or_punc::EQUAL), LookupFilter::Any);
     /* [class.member.lookup]: an operator= found in a base class is not a
        declaration of c; one copy and one move assignment operator may be
        defaulted ([class.copy.assign]/2, /3) */
@@ -1477,18 +1475,18 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
             n, "class.mem",
             "a defaulted assignment beside another declaration of that "
             "assignment, or with unknown lookup");
-    if (function_ref == RefQualifier::lvalue)
+    if (function_ref == RefQualifier::Lvalue)
         entity_table[c].defaulted_assignment_ref_qualified = true;
     if (move) {
         entity_table[c].defaulted_move_assignment = true;
-        entity_table.set(entity_table[c],
-                         &entity_details::defaulted_move_access, access);
+        entity_table.set(entity_table[c], &EntityDetails::defaulted_move_access,
+                         access);
     } else {
         entity_table[c].defaulted_copy_assignment = true;
-        entity_table.set(entity_table[c],
-                         &entity_details::defaulted_copy_access, access);
+        entity_table.set(entity_table[c], &EntityDetails::defaulted_copy_access,
+                         access);
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* The expressions of an expression-list, with each pack expansion
@@ -1497,8 +1495,8 @@ analysis_result semantic_analysis::defaulted_copy_assignment(entity_index c,
    syntax of every argument is appended, for the overload resolution of
    [over.match.ctor] and [over.ics.list] to initialize the parameter from it. */
 analysis_result semantic_analysis::expression_list_meanings(
-    SyntaxElement list, owned_array<expression_meaning> &out,
-    optional<owned_array<SyntaxElement> &> written)
+    SyntaxElement list, OwnedArray<ExpressionMeaning> &out,
+    Optional<OwnedArray<SyntaxElement> &> written)
 {
     auto items = list.items(syntax_kind::initializer_list);
     auto end = items.end();
@@ -1512,7 +1510,7 @@ analysis_result semantic_analysis::expression_list_meanings(
                     a, "over.match.list",
                     "a braced-init-list argument where none is taken, or "
                     "before an ellipsis");
-            out.append(expression_meaning());
+            out.append(ExpressionMeaning());
             written.value().append(a);
             continue;
         }
@@ -1522,7 +1520,7 @@ analysis_result semantic_analysis::expression_list_meanings(
                 "an ellipsis with no preceding argument");
         bool expands = i != end && (*i).is(preprocessing_op_or_punc::ELLIPSIS);
         if (!expands) {
-            expression_meaning e;
+            ExpressionMeaning e;
             /* [over.over]/1: an overload set's name stays the set, which
                each constructor's parameter converts (overload_set_sequence)
                and construct resolves (as call_with) */
@@ -1545,27 +1543,27 @@ analysis_result semantic_analysis::expression_list_meanings(
                 list, "temp.variadic",
                 "an argument pack expansion whose length is not known");
         for (uint32_t k = 0; k < count; k++) {
-            expression_meaning e;
+            ExpressionMeaning e;
             VTRY(r, expansion_element_expression(a, k, e));
             out.append(e);
             if (written)
                 written.value().append(a);
         }
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* a trivial copy or move constructor that is no entity (a trivial
    implicitly-declared one, or X(X&&) = default) as a candidate of
    [over.match.ctor]/1: void(parameter) with no function to call */
-semantic_analysis::overload_candidate
+semantic_analysis::OverloadCandidate
 semantic_analysis::trivial_constructor_candidate(qualified_type parameter)
 {
-    overload_candidate one;
+    OverloadCandidate one;
     one.type = qualified_type::make(
         type_table.function(
-            qualified_type::make(
-                type_table.fundamental(fundamental_type::void_), cv_none),
+            qualified_type::make(type_table.fundamental(FundamentalType::void_),
+                                 cv_none),
             {&parameter, 1}, false),
         cv_none);
     return one;
@@ -1575,7 +1573,7 @@ semantic_analysis::trivial_constructor_candidate(qualified_type parameter)
 bool semantic_analysis::parenthesized_argument(SyntaxElement list) const
 {
     token_index before = list.first_token() - 1;
-    return tokens[before].kind == token_kind::operator_or_punctuator &&
+    return tokens[before].kind == TokenKind::OperatorOrPunctuator &&
            preprocessing_op_or_punc_primary(tokens[before].op_or_punc) ==
                preprocessing_op_or_punc::LEFT_PARENTHESIS;
 }
@@ -1589,18 +1587,17 @@ bool semantic_analysis::parenthesized_argument(SyntaxElement list) const
  * ([over.best.ics]/4), and the declared constructors decide.
  */
 bool semantic_analysis::copy_argument_candidate(
-    entity_index c, const owned_array<expression_meaning> &arguments) const
+    entity_index c, const OwnedArray<ExpressionMeaning> &arguments) const
 {
     if (arguments.size() != 1)
         return false;
     const struct type &t = type_table[arguments[0].type.unqualified()];
-    if (t.kind == type::Kind::fundamental || t.kind == type::Kind::pointer ||
-        t.kind == type::Kind::enumeration || t.kind == type::Kind::array ||
-        t.kind == type::Kind::function ||
-        t.kind == type::Kind::pointer_to_member)
+    if (t.kind == type::Kind::Fundamental || t.kind == type::Kind::Pointer ||
+        t.kind == type::Kind::Enumeration || t.kind == type::Kind::array ||
+        t.kind == type::Kind::Function || t.kind == type::Kind::PointerToMember)
         return false;
     /* anything else not analysed is taken as a candidate */
-    if (t.kind != type::Kind::class_type)
+    if (t.kind != type::Kind::ClassType)
         return true;
     entity_index from = t.entity;
     bool ambiguous = false;
@@ -1627,8 +1624,8 @@ bool semantic_analysis::copy_argument_candidate(
    it is not user-provided */
 void semantic_analysis::mark_value_initialization(uint32_t node)
 {
-    semantic_node &made = semantics[node];
-    if (made.kind != semantic_node::Kind::construct || made.count)
+    SemanticNode &made = semantics[node];
+    if (made.kind != SemanticNode::Kind::construct || made.count)
         return;
     const entity &chosen = entity_table[made.entity_b()];
     /* [dcl.init]/8: zero-initialized first unless the default constructor
@@ -1647,7 +1644,7 @@ void semantic_analysis::mark_value_initialization(uint32_t node)
  */
 analysis_result
 semantic_analysis::immediate_construction(SyntaxRef at, qualified_type type,
-                                          initialized_value &result,
+                                          InitializedValue &result,
                                           bool into_object)
 {
     /* (the value stored instead of the object constructed in place) */
@@ -1661,12 +1658,12 @@ semantic_analysis::immediate_construction(SyntaxRef at, qualified_type type,
         evaluate_variable(type, result.node, semantics[result.node].at, data);
     /* (evaluated without the object it constructs: a value that keeps
        its address, this, would be constant for a static one) */
-    if (c == constness::not_constant && into_object)
+    if (c == constness::NotConstant && into_object)
         return not_supported_because(
             at, "expr.const",
             "an immediate construction into an object, evaluated without "
             "it");
-    if (c == constness::not_constant)
+    if (c == constness::NotConstant)
         return immediate_escalation(at,
                                     "an immediate invocation shall be a "
                                     "constant expression",
@@ -1676,21 +1673,20 @@ semantic_analysis::immediate_construction(SyntaxRef at, qualified_type type,
             at, "expr.const",
             "an immediate construction that is not evaluated");
     result.node = data;
-    result.evaluation = constness::unknown;
-    return analysis_result::well_formed;
+    result.evaluation = constness::Unknown;
+    return analysis_result::WellFormed;
 }
 
 analysis_result semantic_analysis::construct(
-    SyntaxRef at, qualified_type type,
-    owned_array<expression_meaning> &arguments, uint32_t object,
-    initialized_value &result, bool copy,
-    optional<const owned_array<SyntaxElement> &> written_arguments,
+    SyntaxRef at, qualified_type type, OwnedArray<ExpressionMeaning> &arguments,
+    uint32_t object, InitializedValue &result, bool copy,
+    Optional<const OwnedArray<SyntaxElement> &> written_arguments,
     bool nested_list)
 {
     entity_index c = type_table[type.unqualified()].entity;
     /* (a copy: instantiating a constructor template can move the table) */
     const entity x = entity_table[c];
-    if (x.kind != entity::Kind::class_type)
+    if (x.kind != entity::Kind::ClassType)
         return not_supported_because(
             at, "class.pre",
             "a construction of a type that is not known to be a class");
@@ -1716,7 +1712,7 @@ analysis_result semantic_analysis::construct(
        declared move constructor, which is better than the deleted copy
        constructor ([over.match.best]) */
     if (arguments.size() == 1 &&
-        arguments[0].category == value_category::xvalue &&
+        arguments[0].category == ValueCategory::Xvalue &&
         declares_move_constructor(c))
         moved = true;
     /* [over.best.ics]/4: a braced-init-list's elements do not reach a
@@ -1730,14 +1726,14 @@ analysis_result semantic_analysis::construct(
        forwarding reference better than the deleted X(const X&), which then
        loses (clang's OMPDeclarativeDirective<Decl> moved as a base) */
     if (arguments.size() == 1 &&
-        arguments[0].category != value_category::lvalue &&
+        arguments[0].category != ValueCategory::Lvalue &&
         has_user_constructor_template(c))
         moved = true;
     if (!arguments.empty() && x.implicit_copy_deleted && !moved && !listed &&
         !x.defaulted_move_constructor &&
         copy_argument_candidate(c, arguments)) {
         if (arguments.size() == 1 &&
-            arguments[0].category != value_category::prvalue &&
+            arguments[0].category != ValueCategory::Prvalue &&
             arguments[0].type.unqualified() == type.unqualified())
             return ill_formed(at,
                               "the implicitly-declared copy constructor is "
@@ -1750,13 +1746,13 @@ analysis_result semantic_analysis::construct(
     if (arguments.empty() && trivial_defaulted_default_constructor(c)) {
         /* [dcl.init]/8.2: value-initialization of a class with a trivial
            defaulted default constructor zero-initializes the object */
-        expression_meaning zero;
+        ExpressionMeaning zero;
         zero.type = qualified_type::make(type.unqualified(), cv_none);
-        zero.category = value_category::prvalue;
+        zero.category = ValueCategory::Prvalue;
         result.node =
-            expression_node(semantic_node::Kind::zero, zero, at.first_token());
+            expression_node(SemanticNode::Kind::zero, zero, at.first_token());
         result.evaluation = constness::constant;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     /* [temp.mem]/1: a constructor template only declared is a candidate
        too (member_template_declaration) */
@@ -1767,7 +1763,7 @@ analysis_result semantic_analysis::construct(
             "only declared");
     /* [over.match.ctor]/1: "the candidate functions are all the
        constructors of the class of the object being initialized" */
-    owned_array<overload_candidate> candidates;
+    OwnedArray<OverloadCandidate> candidates;
     for (entity_index k : constructors_of(x)) {
         /* [over.match.ctor]/1: "For copy-initialization (including
            default initialization in the context of copy-initialization),
@@ -1776,21 +1772,21 @@ analysis_result semantic_analysis::construct(
         if ((copy && entity_table[k].explicit_) ||
             entity_table[k].constraint_unsatisfied)
             continue;
-        overload_candidate one;
+        OverloadCandidate one;
         one.function = k;
         one.type = entity_table[k].type;
         candidates.append(one);
     }
     /* [temp.mem]/1: the constructor templates' specializations */
     size_t templates = candidates.size();
-    owned_array<uint32_t> first_arguments;
-    owned_array<template_argument> deduced;
+    OwnedArray<uint32_t> first_arguments;
+    OwnedArray<TemplateArgument> deduced;
     if (x.details().constructor_templates) {
         /* [temp.deduct.call]/1: a braced-init-list argument deduces from
            its elements */
-        owned_array<expression_meaning> deducing;
+        OwnedArray<ExpressionMeaning> deducing;
         for (size_t i = 0; i < arguments.size(); i++) {
-            expression_meaning e = arguments[i];
+            ExpressionMeaning e = arguments[i];
             if (written_arguments && i < written_arguments.value().size() &&
                 written_arguments.value()[i].is(
                     syntax_kind::braced_init_list)) {
@@ -1823,7 +1819,7 @@ analysis_result semantic_analysis::construct(
               type_table[type_table
                              .parameters(entity_table[k].type.unqualified())[0]
                              .unqualified()]
-                      .kind == type::Kind::rvalue_reference))
+                      .kind == type::Kind::RvalueReference))
             implicit_copy = false;
     size_t implicit_copy_index = SIZE_MAX;
     if (implicit_copy)
@@ -1881,12 +1877,12 @@ analysis_result semantic_analysis::construct(
     bool none_viable = false;
     bool may_convert = !copy && arguments.size() == 1 &&
                        type_table[arguments[0].type.unqualified()].kind ==
-                           type::Kind::class_type &&
+                           type::Kind::ClassType &&
                        arguments[0].type.unqualified() != type.unqualified() &&
                        !same_or_derived_class(arguments[0], c);
     if (may_convert) {
-        owned_array<expression_meaning> trial;
-        for (const expression_meaning &e : arguments)
+        OwnedArray<ExpressionMeaning> trial;
+        for (const ExpressionMeaning &e : arguments)
             trial.append(e);
         VTRY(tried, best_viable_function(at, candidates, none_value, trial,
                                          best, none_viable, true,
@@ -1910,11 +1906,11 @@ analysis_result semantic_analysis::construct(
     bool no_viable = false;
     bool try_paren_aggregate =
         !copy && !nested_list &&
-        tokens.files.behavior.edition >= standard_edition::cplusplus_20 &&
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus20 &&
         is_aggregate(c) &&
         !(written_arguments && written_arguments.value().size() == 1 &&
           written_arguments.value()[0].is(syntax_kind::braced_init_list));
-    optional<bool &> no_viable_out;
+    Optional<bool &> no_viable_out;
     if (try_paren_aggregate)
         no_viable_out = no_viable;
     VTRY(resolved, best_viable_function(at, candidates, none_value, arguments,
@@ -1975,16 +1971,16 @@ analysis_result semantic_analysis::construct(
                 /* user-defined conversion to c (e.g. Src::operator Dst()) */
                 qualified_type dst =
                     qualified_type::make(type.unqualified(), cv_none);
-                VTRY(r, initialize_with(at, arguments[0], dst, InitForm::copy)
+                VTRY(r, initialize_with(at, arguments[0], dst, InitForm::Copy)
                             .into(result));
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             }
         }
-        result.evaluation = constness::unknown;
+        result.evaluation = constness::Unknown;
         result.value = 0;
         VTRY(r, operand_value(at, arguments[0]));
         result.node = arguments[0].node;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (!accessible(chosen))
         return ill_formed(at,
@@ -1995,13 +1991,13 @@ analysis_result semantic_analysis::construct(
     /* [dcl.fct.def.delete]/2 */
     VTRY(deleted, deleted_use(at.first_token(), chosen));
     size_t n = arguments.size();
-    checked_span<const qualified_type> p =
+    CheckedSpan<const qualified_type> p =
         type_table.parameters(entity_table[chosen].type.unqualified());
-    owned_array<uint32_t> nodes;
+    OwnedArray<uint32_t> nodes;
     for (size_t i = 0; i < n; i++) {
         /* [over.match.ctor]: each parameter copy-initialized from its
            argument ([expr.call]/7) */
-        initialized_value one;
+        InitializedValue one;
         if (i >= p.size()) {
             /* [expr.call]/12 */
             if (written_arguments &&
@@ -2021,18 +2017,18 @@ analysis_result semantic_analysis::construct(
         } else if (arguments[i].overload_name && written_arguments &&
                    i < written_arguments.value().size()) {
             /* the overload set resolved for the parameter's type */
-            expression_meaning function_value;
+            ExpressionMeaning function_value;
             VTRY(targeted, target_expression(written_arguments.value()[i], p[i],
                                              function_value));
             VTRY(initialized,
-                 initialize_with(at, function_value, p[i], InitForm::copy)
+                 initialize_with(at, function_value, p[i], InitForm::Copy)
                      .into(one));
         } else if (arguments[i].overload_name) {
             return not_supported_because(
                 at, "over.over",
                 "an overload set argument of a construction not written");
         } else {
-            VTRY(r, initialize_with(at, arguments[i], p[i], InitForm::copy)
+            VTRY(r, initialize_with(at, arguments[i], p[i], InitForm::Copy)
                         .into(one));
         }
         nodes.append(one.node);
@@ -2057,18 +2053,18 @@ analysis_result semantic_analysis::construct(
             default_argument_nodes[k.details().first_default + i],
             at.first_token()));
     }
-    expression_meaning made;
+    ExpressionMeaning made;
     made.type = qualified_type::make(type.unqualified(), cv_none);
-    made.category = value_category::prvalue;
-    made.evaluation = constness::not_constant;
-    result.evaluation = constness::not_constant;
+    made.category = ValueCategory::Prvalue;
+    made.evaluation = constness::NotConstant;
+    result.evaluation = constness::NotConstant;
     /* [expr.const]/5.2: a constexpr constructor's invocation is the
        evaluator's (S6), and so is an implicit one's: it is constexpr when
        its definition would satisfy [dcl.constexpr]'s rules
        ([class.copy.ctor]/12), which is not decided here */
     if (entity_table[chosen].constexpr_ || entity_table[chosen].implicit) {
-        made.evaluation = constness::unknown;
-        result.evaluation = constness::unknown;
+        made.evaluation = constness::Unknown;
+        result.evaluation = constness::Unknown;
         constexpr_calls++;
     }
     result.value = 0;
@@ -2086,14 +2082,14 @@ analysis_result semantic_analysis::construct(
                                          "object");
         object = 0;
     }
-    result.node = expression_node(semantic_node::Kind::construct, made,
+    result.node = expression_node(SemanticNode::Kind::construct, made,
                                   at.first_token(), object, chosen.index());
     if (!nodes.empty()) {
         semantics.set_list(result.node, {&nodes[0], nodes.size()});
     }
     if (immediate)
         return immediate_construction(at, made.type, result, into_object);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -2116,12 +2112,12 @@ analysis_result semantic_analysis::construct(
  */
 analysis_result semantic_analysis::ctor_initializer(
     SyntaxElement list, uint32_t &built,
-    optional<const struct inherited_call &> inherited)
+    Optional<const struct InheritedCall &> inherited)
 {
     entity_index c = current_class();
     token_index at = current_declaration.first_token();
-    owned_array<SyntaxElement> items;
-    owned_array<bool> item_expands;
+    OwnedArray<SyntaxElement> items;
+    OwnedArray<bool> item_expands;
     for (uint32_t i = 0; list && i < list.size(); i++) {
         SyntaxElement item = list[i];
         if (item.is(syntax_kind::mem_initializer_list)) {
@@ -2172,9 +2168,9 @@ analysis_result semantic_analysis::ctor_initializer(
         token_index id = delegating_id;
         if (item[0].is_identifier())
             id = item[0].token();
-        owned_array<expression_meaning> arguments;
-        owned_array<SyntaxElement> listed_arguments;
-        initialized_value value;
+        OwnedArray<ExpressionMeaning> arguments;
+        OwnedArray<SyntaxElement> listed_arguments;
+        InitializedValue value;
         SyntaxElement braced = InitializerParts::after(item, 1).braced_list();
         /* ([class.abstract]/2: the delegation initializes the object under
            construction, which an abstract class's constructor has: no
@@ -2196,30 +2192,29 @@ analysis_result semantic_analysis::ctor_initializer(
             VTRY(r, construct(item, entity_table[c].type, arguments, 0, value,
                               false, listed_arguments));
         }
-        expression_meaning ptr;
+        ExpressionMeaning ptr;
         VTRY(pointed, this_pointer(id, ptr));
-        expression_meaning self;
+        ExpressionMeaning self;
         self.type = entity_table[c].type;
-        self.category = value_category::lvalue;
-        self.evaluation = constness::not_constant;
-        self.node = expression_node(semantic_node::Kind::indirection, self, id,
+        self.category = ValueCategory::Lvalue;
+        self.evaluation = constness::NotConstant;
+        self.node = expression_node(SemanticNode::Kind::indirection, self, id,
                                     ptr.node);
-        if (semantics[value.node].kind == semantic_node::Kind::construct &&
+        if (semantics[value.node].kind == SemanticNode::Kind::construct &&
             !semantics[value.node].a) {
             semantics[value.node].a = self.node;
-            built = statement_node(semantic_node::Kind::expression_statement,
-                                   id, value.node);
-            return analysis_result::well_formed;
+            built = statement_node(SemanticNode::Kind::expression_statement, id,
+                                   value.node);
+            return analysis_result::WellFormed;
         }
         if (semantics[value.node].type.unqualified() ==
             entity_table[c].type.unqualified()) {
             uint32_t copy = expression_node(
-                semantic_node::Kind::assignment, self, id, self.node,
-                value.node,
+                SemanticNode::Kind::assignment, self, id, self.node, value.node,
                 static_cast<uint8_t>(preprocessing_op_or_punc::EQUAL));
-            built = statement_node(semantic_node::Kind::expression_statement,
-                                   id, copy);
-            return analysis_result::well_formed;
+            built = statement_node(SemanticNode::Kind::expression_statement, id,
+                                   copy);
+            return analysis_result::WellFormed;
         }
         return not_supported_because(
             item, "class.base.init",
@@ -2230,20 +2225,20 @@ analysis_result semantic_analysis::ctor_initializer(
        base-specifier-list ... (13.3) Then, non-static data members are
        initialized in the order they were declared": the subobjects in that
        order */
-    owned_array<entity_index> subobjects;
+    OwnedArray<entity_index> subobjects;
     construction_order(c, subobjects);
     uint32_t base_count = 0;
     for (entity_index e : subobjects)
         if (entity_table[e].base_subobject)
             base_count++;
-    owned_array<uint32_t> initialized;
+    OwnedArray<uint32_t> initialized;
     initialized.resize(subobjects.size());
     for (uint32_t &i : initialized)
         i = 0;
     /* [class.base.init]/2: the distinct members of an anonymous struct
        share its unnamed object's slot: their initializations are collected,
        and run with those of the members not named (below) */
-    owned_array<designated_initialization> designated;
+    OwnedArray<DesignatedInitialization> designated;
     entity_index designated_member = 0;
     auto set_slot = [&](size_t slot, token_index where, uint32_t statement) {
         if (designated_member && designated_member != subobjects[slot])
@@ -2253,7 +2248,7 @@ analysis_result semantic_analysis::ctor_initializer(
             initialized[slot] = statement;
             return;
         }
-        owned_array<uint32_t> both;
+        OwnedArray<uint32_t> both;
         both.append(initialized[slot]);
         both.append(statement);
         initialized[slot] = block_statement(where, both);
@@ -2273,7 +2268,7 @@ analysis_result semantic_analysis::ctor_initializer(
                                              "whose length is not known");
         }
         for (uint32_t exp_k = 0; exp_k < times; exp_k++) {
-            expansion_scope scope(*this, item_expands[idx], exp_k);
+            ExpansionScope scope(*this, item_expands[idx], exp_k);
             token_index id = 0;
             uint32_t name = 0;
             entity_index e = 0;
@@ -2305,10 +2300,10 @@ analysis_result semantic_analysis::ctor_initializer(
                         "forms");
                 /* ([temp.variadic]/7: in a pack expansion a base pack's
                    name is its element) */
-                e = declared_in(c, name, lookup_filter::any);
+                e = declared_in(c, name, LookupFilter::Any);
             }
             entity_index found_name = e;
-            if (e && entity_table[e].kind == entity::Kind::typedef_name)
+            if (e && entity_table[e].kind == entity::Kind::TypedefName)
                 e = 0;
             if (!e) {
                 /* [class.base.init]/3: "A mem-initializer-list can initialize
@@ -2325,18 +2320,18 @@ analysis_result semantic_analysis::ctor_initializer(
                         entity_index own = 0;
                         if (!found_name)
                             own = lookup(name);
-                        if (own && entity_table[own].kind ==
-                                       entity::Kind::typedef_name)
+                        if (own &&
+                            entity_table[own].kind == entity::Kind::TypedefName)
                             found_name = own;
                     }
                     base = found_name;
                 }
                 if (base &&
-                    entity_table[base].kind == entity::Kind::typedef_name) {
+                    entity_table[base].kind == entity::Kind::TypedefName) {
                     const struct type &alias =
                         type_table[entity_table[base].type.unqualified()];
                     base = 0;
-                    if (alias.kind == type::Kind::class_type)
+                    if (alias.kind == type::Kind::ClassType)
                         base = alias.entity;
                 }
                 for (uint32_t i = 0;
@@ -2362,10 +2357,10 @@ analysis_result semantic_analysis::ctor_initializer(
                         "class.base.init");
                 /* [class.base.init]/2: "a direct or virtual base" */
                 if (!e && base &&
-                    entity_table[base].kind == entity::Kind::class_type)
+                    entity_table[base].kind == entity::Kind::ClassType)
                     e = virtual_base_of(c, base);
                 if (!e && base &&
-                    entity_table[base].kind == entity::Kind::class_type) {
+                    entity_table[base].kind == entity::Kind::ClassType) {
                     bool ambiguous = false;
                     if (base_step(c, base, ambiguous))
                         return ill_formed_at_token(
@@ -2442,13 +2437,13 @@ analysis_result semantic_analysis::ctor_initializer(
                     element = type_table[element.unqualified()].operand;
                 if (!written || written.list ||
                     type_table[element.unqualified()].kind ==
-                        type::Kind::class_type)
+                        type::Kind::ClassType)
                     return not_supported_because(
                         item, "class.base.init",
                         "an array member initializer that is not a "
                         "braced-init-list or () of scalars");
             }
-            expression_meaning object;
+            ExpressionMeaning object;
             VTRY(r, subobject(id, e, object));
             /* [impl.clang] a union's variant members are no potentially
                constructed subobjects ([class.base.init]/12), but clang
@@ -2457,7 +2452,7 @@ analysis_result semantic_analysis::ctor_initializer(
                deleted function") */
             if (entity_table[c].union_) {
                 entity_index k = element_class(type);
-                if (k && entity_table[k].kind == entity::Kind::class_type &&
+                if (k && entity_table[k].kind == entity::Kind::ClassType &&
                     destructor_deleted(k))
                     return ill_formed_at_token(
                         id,
@@ -2465,11 +2460,11 @@ analysis_result semantic_analysis::ctor_initializer(
                         "initializes is used and it is deleted",
                         "class.base.init");
             }
-            if (record.kind == type::Kind::class_type &&
+            if (record.kind == type::Kind::ClassType &&
                 has_constructors(record.entity)) {
                 /* [class.base.init]/7: direct-initialization: a constructor */
-                owned_array<expression_meaning> arguments;
-                owned_array<SyntaxElement> listed_arguments;
+                OwnedArray<ExpressionMeaning> arguments;
+                OwnedArray<SyntaxElement> listed_arguments;
                 SyntaxElement braced = written.braced_list();
                 if (!braced && written.list &&
                     written.list.is(syntax_kind::braced_init_list)) {
@@ -2502,19 +2497,19 @@ analysis_result semantic_analysis::ctor_initializer(
                                                  listed_arguments);
                 else if (braced) {
                     bool base = entity_table[e].base_subobject;
-                    initialized_value listed;
+                    InitializedValue listed;
                     r = with_value(constructing_base, base, [&] {
                         return list_initialization(braced, type, true, listed);
                     });
-                    if (r != analysis_result::well_formed)
+                    if (r != analysis_result::WellFormed)
                         return r;
                     if (semantics[listed.node].kind ==
-                            semantic_node::Kind::construct &&
+                            SemanticNode::Kind::construct &&
                         !semantics[listed.node].a) {
                         semantics[listed.node].a = object.node;
                         set_slot(slot, id,
                                  statement_node(
-                                     semantic_node::Kind::expression_statement,
+                                     SemanticNode::Kind::expression_statement,
                                      id, listed.node));
                         if (entity_table[e].virtual_base)
                             initialized[slot] =
@@ -2524,12 +2519,12 @@ analysis_result semantic_analysis::ctor_initializer(
                     /* [class.copy.elision]/1.3: a prvalue of the member's
                        class in braces (m{make()}) is the member itself, as
                        one in parentheses below */
-                    const semantic_node &element = semantics[listed.node];
+                    const SemanticNode &element = semantics[listed.node];
                     if (!base &&
-                        element.kind != semantic_node::Kind::initializer_list &&
-                        element.kind != semantic_node::Kind::zero &&
-                        element.kind != semantic_node::Kind::construct &&
-                        element.category == value_category::prvalue &&
+                        element.kind != SemanticNode::Kind::initializer_list &&
+                        element.kind != SemanticNode::Kind::zero &&
+                        element.kind != SemanticNode::Kind::construct &&
+                        element.category == ValueCategory::Prvalue &&
                         element.type.unqualified() == type.unqualified()) {
                         set_slot(slot, id,
                                  subobject_store(object, type, id, listed.node,
@@ -2564,12 +2559,12 @@ analysis_result semantic_analysis::ctor_initializer(
                         item, "class.base.init",
                         "a mem-initializer with neither parentheses contents "
                         "nor braces that is not handled");
-                if (r != analysis_result::well_formed)
+                if (r != analysis_result::WellFormed)
                     return r;
                 if (!entity_table[e].base_subobject && arguments.size() == 1 &&
                     !listed_arguments[0].is(syntax_kind::braced_init_list) &&
                     type_table[arguments[0].type.unqualified()].kind ==
-                        type::Kind::class_type &&
+                        type::Kind::ClassType &&
                     arguments[0].type.unqualified() != type.unqualified()) {
                     qualified_type unqualified =
                         qualified_type::make(type.unqualified(), cv_none);
@@ -2590,9 +2585,9 @@ analysis_result semantic_analysis::ctor_initializer(
                 bool elided =
                     !entity_table[e].base_subobject && arguments.size() == 1 &&
                     !listed_arguments[0].is(syntax_kind::braced_init_list) &&
-                    arguments[0].category == value_category::prvalue &&
+                    arguments[0].category == ValueCategory::Prvalue &&
                     arguments[0].type.unqualified() == type.unqualified();
-                initialized_value value;
+                InitializedValue value;
                 if (elided) {
                     /* [class.copy.elision]/1.3 ([dcl.init]/17.6.1): the
                        prvalue initializes the member itself, whatever its
@@ -2600,7 +2595,7 @@ analysis_result semantic_analysis::ctor_initializer(
                        initializer, initialize_with), also for a trivially
                        copyable class with a user-provided constructor */
                     VTRY(rv, initialize_with(item, arguments[0], type,
-                                             InitForm::direct)
+                                             InitForm::Direct)
                                  .into(value));
                     set_slot(
                         slot, id,
@@ -2614,12 +2609,12 @@ analysis_result semantic_analysis::ctor_initializer(
                                   false, listed_arguments);
                 }
                 constructing_base = false;
-                if (r != analysis_result::well_formed)
+                if (r != analysis_result::WellFormed)
                     return r;
                 if (arguments.empty())
                     mark_value_initialization(value.node);
                 if (semantics[value.node].kind !=
-                    semantic_node::Kind::construct) {
+                    SemanticNode::Kind::construct) {
                     /* [class.copy.ctor]/14: the implicit copy constructor of a
                        class that copies its bytes (construct gave the
                        argument's value): stored as for a member with no
@@ -2639,13 +2634,13 @@ analysis_result semantic_analysis::ctor_initializer(
                         "a mem-initializer where copy elision applies");
                 set_slot(
                     slot, id,
-                    statement_node(semantic_node::Kind::expression_statement,
-                                   id, value.node));
+                    statement_node(SemanticNode::Kind::expression_statement, id,
+                                   value.node));
                 if (entity_table[e].virtual_base)
                     initialized[slot] = complete_object(initialized[slot]);
                 continue;
             }
-            initialized_value value;
+            InitializedValue value;
             if (SyntaxElement braced = written.braced_list()) {
                 r = list_initialization(braced, type, true, value);
             } else if (written && !written.list &&
@@ -2656,16 +2651,16 @@ analysis_result semantic_analysis::ctor_initializer(
             } else if (written && !written.list) {
                 /* ( ): value-initialization ([dcl.init]/11): zero for the
                members analysis has */
-                expression_meaning zero;
+                ExpressionMeaning zero;
                 zero.type = qualified_type::make(type.unqualified(), cv_none);
                 zero.evaluation = constness::constant;
-                value.node = expression_node(semantic_node::Kind::zero, zero,
+                value.node = expression_node(SemanticNode::Kind::zero, zero,
                                              first_token(item));
             } else if (written.list) {
                 SyntaxElement init = written.list;
                 if (init.is(syntax_kind::initializer_list)) {
                     if (has_pack_expansion(init)) {
-                        owned_array<expression_meaning> expanded;
+                        OwnedArray<ExpressionMeaning> expanded;
                         VTRY(re, expression_list_meanings(init, expanded));
                         if (expanded.empty() &&
                             entity_table[e].base_subobject &&
@@ -2673,17 +2668,17 @@ analysis_result semantic_analysis::ctor_initializer(
                             continue; /* as ( ) of an empty base */
                         if (expanded.empty()) {
                             /* as ( ): value-initialization */
-                            expression_meaning zero;
+                            ExpressionMeaning zero;
                             zero.type = qualified_type::make(type.unqualified(),
                                                              cv_none);
                             zero.evaluation = constness::constant;
                             value.node =
-                                expression_node(semantic_node::Kind::zero, zero,
+                                expression_node(SemanticNode::Kind::zero, zero,
                                                 first_token(item));
                         } else if (expanded.size() == 1 &&
                                    !entity_table[e].base_subobject) {
                             r = initialize_with(item, expanded[0], type,
-                                                InitForm::direct)
+                                                InitForm::Direct)
                                     .into(value);
                         } else {
                             return not_supported_because(
@@ -2691,7 +2686,7 @@ analysis_result semantic_analysis::ctor_initializer(
                                 "a pack expansion inside the expression-list "
                                 "of a member initializer");
                         }
-                    } else if (record.kind != type::Kind::class_type) {
+                    } else if (record.kind != type::Kind::ClassType) {
                         return ill_formed(
                             item,
                             "if the entity being initialized does "
@@ -2714,12 +2709,12 @@ analysis_result semantic_analysis::ctor_initializer(
                        implicit copy constructor copies no byte
                        ([class.copy.ctor]/14), the expression is evaluated
                        for its effects */
-                    VTRY(rb, initialize_from(item, init, type, InitForm::direct,
+                    VTRY(rb, initialize_from(item, init, type, InitForm::Direct,
                                              value));
-                    set_slot(slot, id,
-                             statement_node(
-                                 semantic_node::Kind::expression_statement, id,
-                                 value.node));
+                    set_slot(
+                        slot, id,
+                        statement_node(SemanticNode::Kind::expression_statement,
+                                       id, value.node));
                     continue;
                 } else if (entity_table[e].base_subobject &&
                            init.is(syntax_kind::braced_init_list)) {
@@ -2734,24 +2729,24 @@ analysis_result semantic_analysis::ctor_initializer(
                    its bytes, where it has no tail padding a later member
                    may use; from another class (a derived one) not
                    analysed */
-                    expression_meaning source;
+                    ExpressionMeaning source;
                     VTRY(read, expression(init, source));
                     /* (of a class derived from the base: its base class
                        subobject, [over.match.ctor] picking the implicit
                        copy constructor, [conv.ptr]/3 (CodeGenFunction's
                        CodeGenTypeCache(cgm), cgm a CodeGenModule)) */
-                    if (record.kind == type::Kind::class_type &&
-                        source.category != value_category::prvalue &&
+                    if (record.kind == type::Kind::ClassType &&
+                        source.category != ValueCategory::Prvalue &&
                         source.type.unqualified() != type.unqualified() &&
                         type_table[source.type.unqualified()].kind ==
-                            type::Kind::class_type &&
+                            type::Kind::ClassType &&
                         derived_from(
                             type_table[source.type.unqualified()].entity,
                             record.entity))
                         VTRY_SET(read, to_base(first_token(init), record.entity,
                                                source));
                     const entity &base = entity_table[record.entity];
-                    if (record.kind != type::Kind::class_type ||
+                    if (record.kind != type::Kind::ClassType ||
                         source.type.unqualified() != type.unqualified() ||
                         !copies_bytes(record.entity) ||
                         base.details().data_size != base.object_size())
@@ -2759,10 +2754,10 @@ analysis_result semantic_analysis::ctor_initializer(
                             item, "class.base.init",
                             "a base class initialized from a single "
                             "expression that is not a constructor call");
-                    r = initialize_with(item, source, type, InitForm::direct)
+                    r = initialize_with(item, source, type, InitForm::Direct)
                             .into(value);
                 } else {
-                    r = initialize_from(item, init, type, InitForm::direct,
+                    r = initialize_from(item, init, type, InitForm::Direct,
                                         value);
                 }
             } else {
@@ -2770,16 +2765,16 @@ analysis_result semantic_analysis::ctor_initializer(
                     item, "class.base.init",
                     "a mem-initializer of an unhandled form");
             }
-            if (r != analysis_result::well_formed)
+            if (r != analysis_result::WellFormed)
                 return r;
             /* [class.base.init]/8: "A temporary expression bound to a
                reference member in a mem-initializer is ill-formed" */
-            if ((record.kind == type::Kind::lvalue_reference ||
-                 record.kind == type::Kind::rvalue_reference) &&
+            if ((record.kind == type::Kind::LvalueReference ||
+                 record.kind == type::Kind::RvalueReference) &&
                 value.node &&
                 semantics[value.node].kind ==
-                    semantic_node::Kind::bind_reference &&
-                semantics[value.node].category == value_category::prvalue)
+                    SemanticNode::Kind::bind_reference &&
+                semantics[value.node].category == ValueCategory::Prvalue)
                 return ill_formed(item,
                                   "a temporary expression bound to a "
                                   "reference member in a mem-initializer is "
@@ -2796,7 +2791,7 @@ analysis_result semantic_analysis::ctor_initializer(
     for (size_t i = 0; i < subobjects.size(); i++) {
         const struct type &record =
             type_table[entity_table[subobjects[i]].type.unqualified()];
-        if (!initialized[i] || record.kind != type::Kind::class_type ||
+        if (!initialized[i] || record.kind != type::Kind::ClassType ||
             entity_table[record.entity].details().anonymous_object !=
                 subobjects[i])
             continue;
@@ -2835,7 +2830,7 @@ analysis_result semantic_analysis::ctor_initializer(
             continue;
         if (union_member_designated && i != union_default)
             continue;
-        const dynamic_class *dynamic = dynamic_of(c);
+        const DynamicClass *dynamic = dynamic_of(c);
         if (entity_table[subobjects[i]].virtual_base && dynamic &&
             dynamic->abstract)
             /* [class.base.init]/9 (Note): "An abstract class is never a
@@ -2861,12 +2856,12 @@ analysis_result semantic_analysis::ctor_initializer(
         }
         qualified_type declared = entity_table[subobjects[i]].type;
         const struct type &record = type_table[declared.unqualified()];
-        if (record.kind == type::Kind::lvalue_reference ||
-            record.kind == type::Kind::rvalue_reference ||
+        if (record.kind == type::Kind::LvalueReference ||
+            record.kind == type::Kind::RvalueReference ||
             (declared.cv().has(cv_const) &&
-             (record.kind == type::Kind::fundamental ||
-              record.kind == type::Kind::pointer ||
-              record.kind == type::Kind::enumeration)))
+             (record.kind == type::Kind::Fundamental ||
+              record.kind == type::Kind::Pointer ||
+              record.kind == type::Kind::Enumeration)))
             /* [dcl.init]/12, /7: a reference default-initialized, or an
                object of const-qualified type that is no class */
             return ill_formed(current_declaration,
@@ -2881,8 +2876,8 @@ analysis_result semantic_analysis::ctor_initializer(
         entity_index own = function_state.function;
         bool user_provided =
             own && !entity_table[own].implicit && !declared_defaulted(own);
-        if (record.kind == type::Kind::class_type &&
-            entity_table[record.entity].kind == entity::Kind::class_type &&
+        if (record.kind == type::Kind::ClassType &&
+            entity_table[record.entity].kind == entity::Kind::ClassType &&
             !(user_provided &&
               entity_table[record.entity].details().anonymous_object ==
                   subobjects[i]) &&
@@ -2897,7 +2892,7 @@ analysis_result semantic_analysis::ctor_initializer(
              default_array_initialization(at, subobjects[i], initialized[i]));
         if (initialized[i])
             continue;
-        if (record.kind == type::Kind::class_type &&
+        if (record.kind == type::Kind::ClassType &&
             entity_table[record.entity].details().anonymous_object ==
                 subobjects[i] &&
             has_constructors(record.entity)) {
@@ -2917,12 +2912,12 @@ analysis_result semantic_analysis::ctor_initializer(
                  entity_table[current_class()].defaulted_default_constructor);
             if (constexpr_constructor &&
                 !tokens.files.behavior.has(
-                    language_feature::three_way_comparison_operator))
+                    LanguageFeature::three_way_comparison_operator))
                 for (size_t j = 0; j < subobjects.size(); j++) {
                     const struct type &other =
                         type_table[entity_table[subobjects[j]]
                                        .type.unqualified()];
-                    if (other.kind == type::Kind::class_type &&
+                    if (other.kind == type::Kind::ClassType &&
                         entity_table[other.entity].details().anonymous_object ==
                             subobjects[j] &&
                         !variant_initialized(subobjects[j]))
@@ -2937,29 +2932,29 @@ analysis_result semantic_analysis::ctor_initializer(
         }
         /* [class.default.ctor]/3: default-initialized through a trivial
            X() = default, it is left as it is */
-        if (record.kind != type::Kind::class_type ||
+        if (record.kind != type::Kind::ClassType ||
             !has_constructors(record.entity) ||
             trivial_defaulted_default_constructor(record.entity))
             continue;
-        expression_meaning object;
+        ExpressionMeaning object;
         VTRY(r, subobject(at, subobjects[i], object));
-        owned_array<expression_meaning> none;
-        initialized_value value;
+        OwnedArray<ExpressionMeaning> none;
+        InitializedValue value;
         constructing_base = entity_table[subobjects[i]].base_subobject;
         r = construct(current_declaration, entity_table[subobjects[i]].type,
                       none, object.node, value);
         constructing_base = false;
-        if (r != analysis_result::well_formed)
+        if (r != analysis_result::WellFormed)
             return r;
         initialized[i] = statement_node(
-            semantic_node::Kind::expression_statement, at, value.node);
+            SemanticNode::Kind::expression_statement, at, value.node);
         if (entity_table[subobjects[i]].virtual_base)
             initialized[i] = complete_object(initialized[i]);
     }
     /* [class.cdtor]/4: from the members' initialization on, a virtual
        call finds this class's final overriders: its virtual table pointer
        stored after the bases ([abi:vtable-ctor]) */
-    owned_array<uint32_t> statements;
+    OwnedArray<uint32_t> statements;
     for (uint32_t i = 0; i < initialized.size(); i++) {
         if (i == base_count)
             if (uint32_t store = vtable_pointer_store(c, at))
@@ -2971,20 +2966,20 @@ analysis_result semantic_analysis::ctor_initializer(
         if (uint32_t store = vtable_pointer_store(c, at))
             statements.append(store);
     built = block_statement(at, statements);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* the subobject e (a base or a non-static data member) of *this, an lvalue
    ([expr.prim.this], [expr.unary.op]/1, [expr.ref]/6.2) */
 analysis_result semantic_analysis::subobject(token_index at, entity_index e,
-                                             expression_meaning &m)
+                                             ExpressionMeaning &m)
 {
     if (!entity_table[e].base_subobject) {
         analysis_result r = implicit_member_access(at, e, m);
         type::Kind k = type_table[entity_table[e].type.unqualified()].kind;
-        if (r == analysis_result::well_formed &&
-            (k == type::Kind::lvalue_reference ||
-             k == type::Kind::rvalue_reference)) {
+        if (r == analysis_result::WellFormed &&
+            (k == type::Kind::LvalueReference ||
+             k == type::Kind::RvalueReference)) {
             /* a reference member is initialized itself ([dcl.init.ref]),
                not the object it would refer to ([expr.ref]/6.1) */
             m.type = entity_table[e].type;
@@ -2997,7 +2992,7 @@ analysis_result semantic_analysis::subobject(token_index at, entity_index e,
 }
 
 void semantic_analysis::construction_order(
-    entity_index c, owned_array<entity_index> &order) const
+    entity_index c, OwnedArray<entity_index> &order) const
 {
     const entity &x = entity_table[c];
     /* [class.base.init]/13.1: "First, and only for the constructor of the
@@ -3012,33 +3007,33 @@ void semantic_analysis::construction_order(
             order.append(member_index);
 }
 
-uint32_t semantic_analysis::subobject_store(const expression_meaning &object,
+uint32_t semantic_analysis::subobject_store(const ExpressionMeaning &object,
                                             qualified_type type, token_index at,
                                             uint32_t value, bool initializes)
 {
     /* [dcl.attr.nouniqueaddr]: an empty subobject may share its address with
        another member; do not write its padding byte */
     const struct type &r = type_table[type.unqualified()];
-    if (r.kind == type::Kind::class_type &&
+    if (r.kind == type::Kind::ClassType &&
         entity_table[r.entity].member_count == 0 &&
         entity_table[r.entity].details().base_count == 0 &&
         !entity_table[r.entity].details().dynamic)
-        return statement_node(semantic_node::Kind::expression_statement, at,
+        return statement_node(SemanticNode::Kind::expression_statement, at,
                               value);
-    expression_meaning stored = object;
+    ExpressionMeaning stored = object;
     stored.type = qualified_type::make(type.unqualified(), cv_none);
-    stored.evaluation = constness::not_constant;
+    stored.evaluation = constness::NotConstant;
     stored.entity = 0;
     uint32_t assigned = expression_node(
-        semantic_node::Kind::assignment, stored, at, object.node, value,
+        SemanticNode::Kind::assignment, stored, at, object.node, value,
         static_cast<uint8_t>(preprocessing_op_or_punc::EQUAL));
     /* a zero (a(), [dcl.init]/11) is stored only to initialize */
-    if (initializes || semantics[value].kind == semantic_node::Kind::zero)
+    if (initializes || semantics[value].kind == SemanticNode::Kind::zero)
         semantics[assigned].c = 1;
     /* a member's store of its initialization (the constant evaluator's
        places under initialization) */
     semantics[assigned].d = 1;
-    return statement_node(semantic_node::Kind::expression_statement, at,
+    return statement_node(SemanticNode::Kind::expression_statement, at,
                           assigned);
 }
 
@@ -3053,41 +3048,41 @@ uint32_t semantic_analysis::complete_object(uint32_t statement)
 
 uint32_t
 semantic_analysis::block_statement(token_index at,
-                                   const owned_array<uint32_t> &statements)
+                                   const OwnedArray<uint32_t> &statements)
 {
-    uint32_t built = statement_node(semantic_node::Kind::block, at);
+    uint32_t built = statement_node(SemanticNode::Kind::block, at);
     if (!statements.empty()) {
         semantics.set_list(built, {&statements[0], statements.size()});
     }
     return built;
 }
 
-expression_meaning
+ExpressionMeaning
 semantic_analysis::array_element_at_index(token_index at, uint32_t array,
                                           qualified_type element,
-                                          value_category category)
+                                          ValueCategory category)
 {
     /* [expr.sub]/2: E1[E2] is *((E1)+(E2)), E1 the array converted to a
        pointer ([conv.array]) */
-    expression_meaning pointer;
+    ExpressionMeaning pointer;
     pointer.type =
         qualified_type::make(type_table.pointer_to(element), cv_none);
-    pointer.category = value_category::prvalue;
-    pointer.evaluation = constness::not_constant;
-    pointer.node = expression_node(
-        semantic_node::Kind::conversion, pointer, at, array, 0,
-        static_cast<uint8_t>(conversion_kind::array_to_pointer));
-    expression_meaning index;
+    pointer.category = ValueCategory::Prvalue;
+    pointer.evaluation = constness::NotConstant;
+    pointer.node =
+        expression_node(SemanticNode::Kind::conversion, pointer, at, array, 0,
+                        static_cast<uint8_t>(ConversionKind::ArrayToPointer));
+    ExpressionMeaning index;
     index.type = qualified_type::make(
-        type_table.fundamental(fundamental_type::long_int), cv_none);
-    index.category = value_category::prvalue;
-    index.evaluation = constness::unknown;
-    index.node = expression_node(semantic_node::Kind::array_index, index, at);
-    expression_meaning result;
+        type_table.fundamental(FundamentalType::long_int), cv_none);
+    index.category = ValueCategory::Prvalue;
+    index.evaluation = constness::Unknown;
+    index.node = expression_node(SemanticNode::Kind::array_index, index, at);
+    ExpressionMeaning result;
     result.type = element;
     result.category = category;
-    result.evaluation = constness::not_constant;
-    result.node = expression_node(semantic_node::Kind::subscript, result, at,
+    result.evaluation = constness::NotConstant;
+    result.node = expression_node(SemanticNode::Kind::subscript, result, at,
                                   pointer.node, index.node);
     return result;
 }
@@ -3110,8 +3105,8 @@ bool semantic_analysis::flattened_array(qualified_type type, uint64_t &count,
 uint32_t semantic_analysis::array_loop_statement(token_index at, uint64_t count,
                                                  bool reverse, uint32_t body)
 {
-    uint32_t loop = statement_node(semantic_node::Kind::array_loop, at, body,
-                                   reverse, 0, 0);
+    uint32_t loop =
+        statement_node(SemanticNode::Kind::array_loop, at, body, reverse, 0, 0);
     semantics[loop].value = count;
     return loop;
 }
@@ -3119,7 +3114,7 @@ uint32_t semantic_analysis::array_loop_statement(token_index at, uint64_t count,
 /* the classes of the subobjects of class c (its bases' and its members',
    arrays' elements), in the order of their construction */
 void semantic_analysis::subobject_classes(entity_index c,
-                                          owned_array<entity_index> &out) const
+                                          OwnedArray<entity_index> &out) const
 {
     const entity &x = entity_table[c];
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
@@ -3139,7 +3134,7 @@ void semantic_analysis::subobject_classes(entity_index c,
         qualified_type t = m.type;
         while (type_table[t.unqualified()].kind == type::Kind::array)
             t = type_table[t.unqualified()].operand;
-        if (type_table[t.unqualified()].kind == type::Kind::class_type)
+        if (type_table[t.unqualified()].kind == type::Kind::ClassType)
             out.append(type_table[t.unqualified()].entity);
     }
 }
@@ -3157,7 +3152,7 @@ bool semantic_analysis::implicit_destructor_constexpr(entity_index c,
     if (!entity_table[destructor].implicit || depth > 64 ||
         entity_table[c].details().virtual_base_count)
         return false;
-    owned_array<entity_index> subobjects;
+    OwnedArray<entity_index> subobjects;
     subobject_classes(c, subobjects);
     for (entity_index sub : subobjects)
         if (!implicit_destructor_constexpr(sub, depth + 1))
@@ -3228,26 +3223,26 @@ bool semantic_analysis::subobject_destructor_inaccessible(entity_index c,
 analysis_result
 semantic_analysis::moved_by_template(SyntaxRef n, entity_index k, bool &moves)
 {
-    expression_meaning from;
-    from.category = value_category::xvalue;
+    ExpressionMeaning from;
+    from.category = ValueCategory::Xvalue;
     from.type = entity_table[k].type;
-    from.evaluation = constness::not_constant;
-    owned_array<overload_candidate> found;
+    from.evaluation = constness::NotConstant;
+    OwnedArray<OverloadCandidate> found;
     VTRY(probe,
          constructor_template_candidates(n, k, {&from, 1}, false, found));
-    for (const overload_candidate &candidate : found) {
+    for (const OverloadCandidate &candidate : found) {
         const struct type &parameter =
             type_table[type_table
                            .parameters(entity_table[candidate.function]
                                            .type.unqualified())[0]
                            .unqualified()];
         if (!entity_table[candidate.function].deleted &&
-            parameter.kind == type::Kind::rvalue_reference &&
+            parameter.kind == type::Kind::RvalueReference &&
             parameter.operand.unqualified() ==
                 entity_table[k].type.unqualified())
             moves = true;
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 analysis_result semantic_analysis::implicit_special_members(entity_index c,
@@ -3258,7 +3253,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
     /* [ext.clang] before C++11 a declared move constructor or assignment
        (&& an extension) does not delete the implicit copy members as
        [class.copy.ctor]/6 says: not analysed */
-    if (!tokens.files.behavior.has(language_feature::rvalue_references) &&
+    if (!tokens.files.behavior.has(LanguageFeature::rvalue_references) &&
         (declares_move_constructor(c) || declares_move_assignment(c)))
         return not_supported_because(
             n, "ext.clang",
@@ -3284,18 +3279,18 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
            destroyed (clang's error for a class whose destruction runs
            code) */
         const struct type &r = type_table[t.unqualified()];
-        if (r.kind == type::Kind::class_type && destroys(r.entity))
+        if (r.kind == type::Kind::ClassType && destroys(r.entity))
             return not_supported_because(
                 n, "class.ctor",
                 "a zero or unknown bound array member of a class with a "
                 "destructor");
     }
-    owned_array<entity_index> classes;
+    OwnedArray<entity_index> classes;
     subobject_classes(c, classes);
     /* [class.copy.assign]/12 before C++11: the implicit copy assignment
        operator that calls a subobject's user-declared one (clang defines
        it, and reports what its call breaks, at the class) */
-    if (!tokens.files.behavior.has(language_feature::rvalue_references))
+    if (!tokens.files.behavior.has(LanguageFeature::rvalue_references))
         for (entity_index k : classes)
             if (!assigned_bitwise(k))
                 return not_supported_because(
@@ -3416,7 +3411,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                                    .parameters(
                                        entity_table[q].type.unqualified())[0]
                                    .unqualified()]
-                        .kind == type::Kind::rvalue_reference;
+                        .kind == type::Kind::RvalueReference;
             if (is_move) {
                 move_seen = true;
                 if (usable)
@@ -3460,7 +3455,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
            arguments all have defaults and that takes no parameter (libc++'s
            unique_ptr()) is the subobject's default constructor */
         if (!default_ok && sub.details().constructor_templates && !sub.union_) {
-            owned_array<overload_candidate> found;
+            OwnedArray<OverloadCandidate> found;
             VTRY(probe,
                  constructor_template_candidates(n, k, {}, false, found));
             if (!found.empty())
@@ -3527,7 +3522,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
             /* C++03 has no deleted functions: the implicit default
                constructor's definition is ill-formed, reported at the
                class */
-            if (!tokens.files.behavior.has(language_feature::rvalue_references))
+            if (!tokens.files.behavior.has(LanguageFeature::rvalue_references))
                 return not_supported_because(
                     n, "class.default.ctor",
                     "a deleted implicit default constructor before C++11");
@@ -3542,7 +3537,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
         if (!copy_ok && (!declares_copy || x.defaulted_copy_constructor)) {
             /* C++03 has no deleted functions: [impl.clang] clang reports the
                implicit copy constructor's definition at the class */
-            if (!tokens.files.behavior.has(language_feature::rvalue_references))
+            if (!tokens.files.behavior.has(LanguageFeature::rvalue_references))
                 return not_supported_because(
                     n, "class.default.ctor",
                     "a deleted implicit copy constructor before C++11");
@@ -3580,7 +3575,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
             has_default = true;
     if (x.defaulted_default_constructor && user_constructors && construction &&
         !has_default)
-        declare_implicit(c, ImplicitMember::default_constructor);
+        declare_implicit(c, ImplicitMember::DefaultConstructor);
     /* [dcl.fct.def.default]/2: X(X&) = default is trivial when each
        subobject copies its bytes (no entity, construct); else it is declared
        as the implicit one of its form */
@@ -3591,7 +3586,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                 by_bytes = false;
         if (!by_bytes) {
             entity_table[c].defaulted_nonconst_copy_constructor = false;
-            declare_implicit(c, ImplicitMember::copy_constructor, true);
+            declare_implicit(c, ImplicitMember::CopyConstructor, true);
         }
     }
     bool user_copy = false;
@@ -3605,7 +3600,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                 [type_table.parameters(entity_table[k].type.unqualified())[0]
                      .unqualified()];
             if (entity_table[c].defaulted_copy_constructor &&
-                p.kind == type::Kind::lvalue_reference &&
+                p.kind == type::Kind::LvalueReference &&
                 !p.operand.cv().has(cv_const)) {
                 copy = true;
                 continue;
@@ -3618,7 +3613,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                move constructor's: trivial (no entity, construct copies the
                bytes) when the class is not dynamic and each subobject's
                copy is trivial, which copy says before this loop */
-            if (p.kind == type::Kind::rvalue_reference &&
+            if (p.kind == type::Kind::RvalueReference &&
                 entity_table[c].defaulted_copy_constructor &&
                 !entity_table[c].defaulted_move_constructor)
                 continue;
@@ -3667,7 +3662,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                ([over.match.funcs]/8) when a subobject can be neither
                moved nor copied: none is declared */
             if (!move_deleted)
-                declare_implicit(c, ImplicitMember::move_constructor);
+                declare_implicit(c, ImplicitMember::MoveConstructor);
             move_declared = false;
         }
     }
@@ -3701,7 +3696,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
         const entity &m = entity_table[member_index];
         if (m.kind == entity::Kind::variable && m.nonstatic_member &&
             type_table[m.type.unqualified()].kind ==
-                type::Kind::rvalue_reference)
+                type::Kind::RvalueReference)
             copy_deleted = true;
     }
     /* [class.copy.ctor]/10.2: "a potentially constructed subobject type
@@ -3720,7 +3715,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
             const struct type &p = type_table
                 [type_table.parameters(entity_table[f].type.unqualified())[0]
                      .unqualified()];
-            if (p.kind != type::Kind::lvalue_reference)
+            if (p.kind != type::Kind::LvalueReference)
                 continue;
             if (entity_table[f].deleted)
                 deleted_copy = true;
@@ -3751,7 +3746,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                 n, "dcl.fct.def.default",
                 "X(const X&) = default where a subobject's copy "
                 "constructor takes a non-const reference");
-        declare_implicit(c, ImplicitMember::copy_constructor, nonconst_copy);
+        declare_implicit(c, ImplicitMember::CopyConstructor, nonconst_copy);
     }
     /* [class.copy.ctor]/8: beside a constructor template the implicit
        X(X&&) is a constructor of its own even where each subobject moves
@@ -3771,13 +3766,13 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
         move_implicitly_declared && move_declared && move_deleted;
     /* C++03 has no move constructors ([class.copy.ctor]/3 is C++11's) */
     if (move_implicitly_declared && move_declared && !move_deleted &&
-        tokens.files.behavior.has(language_feature::rvalue_references)) {
+        tokens.files.behavior.has(LanguageFeature::rvalue_references)) {
         /* a union's variant members are not moved by analysis */
         if (entity_table[c].union_)
             return not_supported_because(
                 n, "class.copy.ctor",
                 "an implicit move constructor of a union");
-        declare_implicit(c, ImplicitMember::move_constructor);
+        declare_implicit(c, ImplicitMember::MoveConstructor);
     }
     if (!user_constructors && !entity_table[c].implicit_default_deleted &&
         (construction || entity_table[c].details().first_constructor)) {
@@ -3791,7 +3786,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
         if (default_constructor_deleted(c))
             entity_table[c].implicit_default_deleted = true;
         else
-            declare_implicit(c, ImplicitMember::default_constructor);
+            declare_implicit(c, ImplicitMember::DefaultConstructor);
     }
     if (entity_table[c].defaulted_default_constructor &&
         default_constructor_deleted(c)) {
@@ -3802,7 +3797,7 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
                 entity_table[k].deleted = true;
     }
     if (destruction && !entity_table[c].details().destructor)
-        declare_implicit(c, ImplicitMember::destructor);
+        declare_implicit(c, ImplicitMember::Destructor);
     VTRY(assignments, implicit_assignments(c));
     /* [class.copy.ctor]/8, /11: without a move constructor of its own the
        class would copy a subobject that can only be moved: its implicit
@@ -3810,12 +3805,12 @@ analysis_result semantic_analysis::implicit_special_members(entity_index c,
        after the assignments, which a user-declared one would delete) */
     if (move_implicitly_declared && !written_move && moved_by_bytes &&
         !move_declared && !move_deleted &&
-        tokens.files.behavior.has(language_feature::rvalue_references)) {
+        tokens.files.behavior.has(LanguageFeature::rvalue_references)) {
         if (!not_by_bytes && !entity_table[c].details().dynamic &&
             !entity_table[c].union_)
             entity_table[c].defaulted_move_constructor = true;
         else if (!entity_table[c].union_)
-            declare_implicit(c, ImplicitMember::move_constructor);
+            declare_implicit(c, ImplicitMember::MoveConstructor);
     }
     VTRY(accessible, defaulted_assignment_access(c, n));
     return inherit_constructors(c, n);
@@ -3847,17 +3842,17 @@ analysis_result semantic_analysis::inheriting_using(UsingDeclarator n,
             n, "class.inhctor.init",
             "inherited constructors with a virtual base or a base not found "
             "among the direct bases");
-    for (const inheriting_declaration &d : inheriting)
+    for (const InheritingDeclaration &d : inheriting)
         if (d.c == c && d.base == b)
             /* [namespace.udecl]/9: again */
-            return analysis_result::well_formed;
-    inheriting_declaration d;
+            return analysis_result::WellFormed;
+    InheritingDeclaration d;
     d.c = c;
     d.base = b;
     d.at = at;
     inheriting.append(d);
     entity_table[c].inherits_constructors = true;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -3907,12 +3902,12 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             if (!to) {
                 to = make_held_name(entity_table[c].name, c);
                 entity_table.set(entity_table[c],
-                                 &entity_details::constructor_templates, to);
+                                 &EntityDetails::constructor_templates, to);
             }
             for (size_t i = 0, m = function_templates.size(); i < m; i++)
                 if (function_templates.at_index(i).name == from &&
                     !function_templates.at_index(i).unusable) {
-                    function_template copy = function_templates.at_index(i);
+                    FunctionTemplate copy = function_templates.at_index(i);
                     copy.name = to;
                     function_templates.append(copy);
                 }
@@ -3935,7 +3930,7 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             entity_table[c].implicit_default_deleted = true;
         if (!user_declared && !has_default &&
             !entity_table[c].implicit_default_deleted)
-            declare_implicit(c, ImplicitMember::default_constructor);
+            declare_implicit(c, ImplicitMember::DefaultConstructor);
         bool base_default = false;
         for (entity_index k : constructors_of(base_class))
             if (!type_table[entity_table[k].type.unqualified()].parameter_count)
@@ -3955,7 +3950,7 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
                 return not_supported_because(n, "namespace.udecl",
                                              "a variadic inherited "
                                              "constructor");
-            owned_array<qualified_type> parameters;
+            OwnedArray<qualified_type> parameters;
             for (uint32_t i = 0; i < base_type.parameter_count; i++) {
                 parameters.append(type_table.parameters(
                     entity_table[k].type.unqualified())[i]);
@@ -3983,22 +3978,22 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             if (hidden)
                 continue;
             qualified_type v = qualified_type::make(
-                type_table.fundamental(fundamental_type::void_), cv_none);
+                type_table.fundamental(FundamentalType::void_), cv_none);
             qualified_type type = qualified_type::make(
                 type_table.function(
                     v, {parameters.data(), base_type.parameter_count}, false,
                     base_type.non_throwing),
                 cv_none);
-            entity_index e = entity_table.make(entity::Kind::function,
+            entity_index e = entity_table.make(entity::Kind::Function,
                                                entity_table[c].name, c);
             entity &f = entity_table[e];
             f.type = type;
             f.nonstatic_member = true;
-            f.special = entity::SpecialMember::constructor;
+            f.special = entity::SpecialMember::Constructor;
             f.inline_ = true;
             f.defined = true;
             f.implicit = true;
-            entity_table.set(f, &entity_details::inherited_constructor, k);
+            entity_table.set(f, &EntityDetails::inherited_constructor, k);
             f.linkage_of_name = entity_table[c].linkage_of_name;
             f.explicit_ = entity_table[k].explicit_;
             f.deleted = entity_table[k].deleted ||
@@ -4007,9 +4002,9 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             /* [dcl.fct.default]/1: a call that needs a default argument
                that was not analysed is refused, as of the base's */
             f.unknown_defaults = entity_table[k].unknown_defaults;
-            entity_table.set(f, &entity_details::first_default,
+            entity_table.set(f, &EntityDetails::first_default,
                              entity_table[k].details().first_default);
-            entity_table.set(f, &entity_details::default_arguments,
+            entity_table.set(f, &EntityDetails::default_arguments,
                              entity_table[k].details().default_arguments);
             /* (a nested class's base may be a member class whose
                defaults wait for the enclosing class's end) */
@@ -4022,16 +4017,16 @@ analysis_result semantic_analysis::inherit_constructors(entity_index c,
             entity_index last = entity_table[c].details().first_constructor;
             if (!last) {
                 entity_table.set(entity_table[c],
-                                 &entity_details::first_constructor, e);
+                                 &EntityDetails::first_constructor, e);
                 continue;
             }
             while (entity_table[last].details().next_constructor)
                 last = entity_table[last].details().next_constructor;
             entity_table.set(entity_table[last],
-                             &entity_details::next_constructor, e);
+                             &EntityDetails::next_constructor, e);
         }
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -4051,7 +4046,7 @@ void semantic_analysis::inherit_trivial_default_constructor(entity_index c)
         if (!type_table[entity_table[k].type.unqualified()].parameter_count)
             return;
     if (!default_constructor_deleted(c))
-        declare_implicit(c, ImplicitMember::default_constructor);
+        declare_implicit(c, ImplicitMember::DefaultConstructor);
 }
 
 /*
@@ -4068,7 +4063,7 @@ analysis_result semantic_analysis::inherit_specialization(SyntaxRef at,
     entity_index owner = entity_table[chosen].enclosing;
     /* the direct base that has it: its own, or one that inherits it */
     entity_index through = 0;
-    for (const inheriting_declaration &d : inheriting) {
+    for (const InheritingDeclaration &d : inheriting) {
         if (d.c != c)
             continue;
         entity_index b =
@@ -4081,47 +4076,47 @@ analysis_result semantic_analysis::inherit_specialization(SyntaxRef at,
             through = b;
     }
     if (!through)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     entity_index inner = chosen;
     if (through != owner) {
         VTRY(r, inherit_specialization(at, through, inner));
         if (inner == chosen)
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
     }
-    for (const inherited_specialization &s : inherited_specializations)
+    for (const InheritedSpecialization &s : inherited_specializations)
         if (s.c == c && s.inner == inner) {
             chosen = s.constructor;
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
     entity_index e =
-        entity_table.make(entity::Kind::function, entity_table[c].name, c);
+        entity_table.make(entity::Kind::Function, entity_table[c].name, c);
     const entity from = entity_table[inner];
     entity &f = entity_table[e];
     f.type = from.type;
     f.nonstatic_member = true;
-    f.special = entity::SpecialMember::constructor;
+    f.special = entity::SpecialMember::Constructor;
     f.inline_ = true;
     f.defined = true;
     f.implicit = true;
     f.constexpr_ = from.constexpr_;
-    entity_table.set(f, &entity_details::inherited_constructor, inner);
+    entity_table.set(f, &EntityDetails::inherited_constructor, inner);
     /* ([abi:mangling]: its name has the specialization's arguments) */
     f.instantiation = from.instantiation;
     f.linkage_of_name = entity_table[c].linkage_of_name;
     f.explicit_ = from.explicit_;
     f.deleted = from.deleted;
     f.access = from.access;
-    entity_table.set(f, &entity_details::first_default,
+    entity_table.set(f, &EntityDetails::first_default,
                      from.details().first_default);
-    entity_table.set(f, &entity_details::default_arguments,
+    entity_table.set(f, &EntityDetails::default_arguments,
                      from.details().default_arguments);
     inherited_specializations.append(
         {.c = c, .inner = inner, .constructor = e});
     chosen = e;
     if (from.deleted)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     /* a definition in the class's context, within the construction's */
-    instantiation_context context;
+    InstantiationContext context;
     enter_instantiation(context, entity_table[c].enclosing, at);
     scoped_value<entity_index> member_context(access_class, c);
     analysis_result r = define_defaulted_special_member(c, e, at);
@@ -4141,58 +4136,57 @@ analysis_result semantic_analysis::inherit_specialization(SyntaxRef at,
  * move, and the original caller destroys it.
  */
 analysis_result semantic_analysis::inherited_base_construct(
-    token_index at, const struct inherited_call &call, entity_index base,
+    token_index at, const struct InheritedCall &call, entity_index base,
     uint32_t &statement)
 {
-    expression_meaning object;
+    ExpressionMeaning object;
     VTRY(r, subobject(at, base, object));
     qualified_type base_type = entity_table[base].type;
     entity_index chosen = call.constructor;
     qualified_type function = entity_table[chosen].type;
-    owned_array<uint32_t> nodes;
+    OwnedArray<uint32_t> nodes;
     for (uint32_t i = 0; i < call.parameters->size(); i++) {
         entity_index p = (*call.parameters)[i];
         qualified_type declared = entity_table[p].type;
         const struct type kind = type_table[declared.unqualified()];
-        expression_meaning from;
+        ExpressionMeaning from;
         from.type = declared;
-        from.category = value_category::lvalue;
-        if (kind.kind == type::Kind::lvalue_reference) {
+        from.category = ValueCategory::Lvalue;
+        if (kind.kind == type::Kind::LvalueReference) {
             from.type = kind.operand;
-        } else if (kind.kind == type::Kind::rvalue_reference) {
+        } else if (kind.kind == type::Kind::RvalueReference) {
             from.type = kind.operand;
-            from.category = value_category::xvalue;
-        } else if (kind.kind == type::Kind::class_type) {
-            from.category = value_category::xvalue;
+            from.category = ValueCategory::Xvalue;
+        } else if (kind.kind == type::Kind::ClassType) {
+            from.category = ValueCategory::Xvalue;
         }
-        from.evaluation = constness::not_constant;
+        from.evaluation = constness::NotConstant;
         from.node =
-            expression_node(semantic_node::Kind::entity, from, at, p.index());
-        if (kind.kind == type::Kind::class_type &&
-            !trivial_class(kind.entity)) {
+            expression_node(SemanticNode::Kind::entity, from, at, p.index());
+        if (kind.kind == type::Kind::ClassType && !trivial_class(kind.entity)) {
             semantics[from.node].op = 1;
             nodes.append(from.node);
             continue;
         }
-        initialized_value one;
+        InitializedValue one;
         VTRY_SET(
             r, initialize_with(current_declaration, from,
                                type_table.parameters(function.unqualified())[i],
-                               InitForm::copy)
+                               InitForm::Copy)
                    .into(one));
         nodes.append(one.node);
     }
-    expression_meaning made;
+    ExpressionMeaning made;
     made.type = qualified_type::make(base_type.unqualified(), cv_none);
-    made.category = value_category::prvalue;
-    made.evaluation = constness::unknown;
-    uint32_t built = expression_node(semantic_node::Kind::construct, made, at,
+    made.category = ValueCategory::Prvalue;
+    made.evaluation = constness::Unknown;
+    uint32_t built = expression_node(SemanticNode::Kind::construct, made, at,
                                      object.node, chosen.index());
     if (!nodes.empty())
         semantics.set_list(built, {&nodes[0], nodes.size()});
     statement =
-        statement_node(semantic_node::Kind::expression_statement, at, built);
-    return analysis_result::well_formed;
+        statement_node(SemanticNode::Kind::expression_statement, at, built);
+    return analysis_result::WellFormed;
 }
 
 /* an implicitly-declared constructor (the copy constructor X(const X&)
@@ -4217,7 +4211,7 @@ bool semantic_analysis::has_const_copy_constructor(entity_index c) const
             type_table[type_table
                            .parameters(entity_table[k].type.unqualified())[0]
                            .unqualified()];
-        if (p.kind != type::Kind::lvalue_reference)
+        if (p.kind != type::Kind::LvalueReference)
             continue;
         any = true;
         if (p.operand.cv().has(cv_const))
@@ -4230,10 +4224,10 @@ void semantic_analysis::declare_implicit(entity_index c, ImplicitMember kind,
                                          bool nonconst)
 {
     qualified_type v = qualified_type::make(
-        type_table.fundamental(fundamental_type::void_), cv_none);
+        type_table.fundamental(FundamentalType::void_), cv_none);
     qualified_type parameter;
     size_t count = 0;
-    if (kind == ImplicitMember::copy_constructor) {
+    if (kind == ImplicitMember::CopyConstructor) {
         /* [class.copy.ctor]/7: "The implicitly-declared copy constructor
            for a class X will have the form X::X(const X&) if each potentially
            constructed subobject of a class type M (or array thereof) has a
@@ -4248,7 +4242,7 @@ void semantic_analysis::declare_implicit(entity_index c, ImplicitMember kind,
             cv_none);
         count = 1;
     }
-    if (kind == ImplicitMember::move_constructor) {
+    if (kind == ImplicitMember::MoveConstructor) {
         /* [class.copy.ctor]/3: "If the definition of a class X does not
            explicitly declare a move constructor, a non-explicit one will
            be implicitly declared as defaulted" with the form X::X(X&&) */
@@ -4261,46 +4255,45 @@ void semantic_analysis::declare_implicit(entity_index c, ImplicitMember kind,
     /* [except.spec]/8: an implicitly-declared destructor is non-throwing
        when its subobjects' are (all of the classes analysed); part of the
        type since C++17 */
-    bool destructor = kind == ImplicitMember::destructor;
+    bool destructor = kind == ImplicitMember::Destructor;
     bool non_throwing =
         destructor && tokens.files.behavior.has(
-                          language_feature::exception_specification_in_type);
+                          LanguageFeature::exception_specification_in_type);
     qualified_type type = qualified_type::make(
         type_table.function(v, {&parameter, count}, false, non_throwing),
         cv_none);
     entity_index e =
-        entity_table.make(entity::Kind::function, entity_table[c].name, c);
+        entity_table.make(entity::Kind::Function, entity_table[c].name, c);
     entity &f = entity_table[e];
     f.type = type;
     f.nonstatic_member = true;
-    f.special = entity::SpecialMember::constructor;
+    f.special = entity::SpecialMember::Constructor;
     if (destructor)
-        f.special = entity::SpecialMember::destructor;
+        f.special = entity::SpecialMember::Destructor;
     /* [except.spec]/8: an implicitly declared destructor's is non-throwing
        (its subobjects' are, of the classes analysed); /7's of the other
        special members is left unrecorded */
     if (destructor)
-        f.exceptions.allows = exception_specification::Allowance::none;
+        f.exceptions.allows = ExceptionSpecification::Allowance::none;
     f.inline_ = true;
     f.defined = true;
     f.implicit = true;
     f.linkage_of_name = entity_table[c].linkage_of_name;
     /* explicit X() = default */
-    f.explicit_ = kind == ImplicitMember::default_constructor &&
+    f.explicit_ = kind == ImplicitMember::DefaultConstructor &&
                   entity_table[c].explicit_default_constructor;
     if (destructor) {
-        entity_table.set(entity_table[c], &entity_details::destructor, e);
+        entity_table.set(entity_table[c], &EntityDetails::destructor, e);
         return;
     }
     if (!entity_table[c].details().first_constructor) {
-        entity_table.set(entity_table[c], &entity_details::first_constructor,
-                         e);
+        entity_table.set(entity_table[c], &EntityDetails::first_constructor, e);
         return;
     }
     entity_index k = entity_table[c].details().first_constructor;
     while (entity_table[k].details().next_constructor)
         k = entity_table[k].details().next_constructor;
-    entity_table.set(entity_table[k], &entity_details::next_constructor, e);
+    entity_table.set(entity_table[k], &EntityDetails::next_constructor, e);
 }
 
 /*
@@ -4326,16 +4319,16 @@ analysis_result semantic_analysis::define_defaulted_special_member(
         abstract_class(entity_table[c].type))
         after_declaration = false;
     if (after_declaration &&
-        entity_table[f].special == entity::SpecialMember::constructor &&
+        entity_table[f].special == entity::SpecialMember::Constructor &&
         !entity_table[c].union_) {
         /* [dcl.fct.def.default]/3: defaulted after its first declaration, a
            function that would be implicitly deleted is ill-formed; a
            subobject's deleted or inaccessible destructor deletes a
            constructor ([class.default.ctor]/2, [class.copy.ctor]/10) */
-        owned_array<entity_index> subobjects;
+        OwnedArray<entity_index> subobjects;
         subobject_classes(c, subobjects);
         for (entity_index sub : subobjects)
-            if (entity_table[sub].kind == entity::Kind::class_type &&
+            if (entity_table[sub].kind == entity::Kind::ClassType &&
                 (destructor_deleted(sub) ||
                  subobject_destructor_inaccessible(c, sub)))
                 return ill_formed(n,
@@ -4344,10 +4337,10 @@ analysis_result semantic_analysis::define_defaulted_special_member(
                                   "dcl.fct.def.default");
     }
     token_index at = n.first_token();
-    struct defining_scope {
+    struct DefiningScope {
         bool &flag;
         bool before;
-        ~defining_scope()
+        ~DefiningScope()
         {
             flag = before;
         }
@@ -4355,27 +4348,27 @@ analysis_result semantic_analysis::define_defaulted_special_member(
                   .before = defining_defaulted_member};
     defining_defaulted_member = true;
     /* defaulted on its first declaration: defined only when odr-used */
-    struct deferring_scope {
+    struct DeferringScope {
         entity_index &by;
         entity_index before;
-        ~deferring_scope()
+        ~DeferringScope()
         {
             by = before;
         }
     } deferring = {.by = needs_deferred_by, .before = needs_deferred_by};
     if (!after_declaration)
         needs_deferred_by = f;
-    synthesized_function sf;
+    SynthesizedFunction sf;
     begin_synthesized(
         sf, f,
-        qualified_type::make(type_table.fundamental(fundamental_type::void_),
+        qualified_type::make(type_table.fundamental(FundamentalType::void_),
                              cv_none),
         qualified_type::make(type_table.pointer_to(qualified_type::make(
                                  entity_table[c].type.unqualified(), cv_none)),
                              cv_none));
     const struct type &ft = type_table[entity_table[f].type.unqualified()];
     entity_index source = 0;
-    owned_array<entity_index> forwarded;
+    OwnedArray<entity_index> forwarded;
     if (entity_table[f].details().inherited_constructor) {
         for (uint32_t i = 0; i < ft.parameter_count; i++)
             forwarded.append(synthesized_variable(
@@ -4386,19 +4379,19 @@ analysis_result semantic_analysis::define_defaulted_special_member(
         source = synthesized_variable(
             sf, type_table.parameters(entity_table[f].type.unqualified())[0],
             true);
-    analysis_result r = analysis_result::well_formed;
+    analysis_result r = analysis_result::WellFormed;
     member_initializer_failed = false;
     uint32_t members = 0, destructions = 0;
-    if (entity_table[f].special == entity::SpecialMember::destructor) {
+    if (entity_table[f].special == entity::SpecialMember::Destructor) {
         /* [class.cdtor]/4: the destructor's virtual table pointer */
         if (!destructor_vtable_store_unneeded(c))
             members = vtable_pointer_store(c, at);
         destructions = subobject_destructions(c, at);
     } else if (entity_table[f].details().inherited_constructor) {
-        inherited_call call;
+        InheritedCall call;
         call.constructor = entity_table[f].details().inherited_constructor;
         call.parameters = &forwarded;
-        for (const inheriting_declaration &d : inheriting)
+        for (const InheritingDeclaration &d : inheriting)
             if (d.c == c &&
                 type_table[entity_table[d.base].type.unqualified()].entity ==
                     entity_table
@@ -4411,13 +4404,12 @@ analysis_result semantic_analysis::define_defaulted_special_member(
             type_table[type_table
                            .parameters(entity_table[f].type.unqualified())[0]
                            .unqualified()]
-                .kind == type::Kind::rvalue_reference;
+                .kind == type::Kind::RvalueReference;
         r = implicit_copy(c, n, source, members, move);
     } else
         r = ctor_initializer(SyntaxElement(), members);
-    finish_synthesized(sf, n, at,
-                       statement_node(semantic_node::Kind::block, at), members,
-                       destructions);
+    finish_synthesized(sf, n, at, statement_node(SemanticNode::Kind::block, at),
+                       members, destructions);
     if (r == analysis_result::ill_formed && after_declaration)
         return ill_formed(n,
                           "defaulting this function would delete it after "
@@ -4427,7 +4419,7 @@ analysis_result semantic_analysis::define_defaulted_special_member(
         /* [class.default.ctor]/2, [class.copy.ctor]/10: a defaulted
            special member that would be ill-formed is defined as
            deleted (an error only where it is used): not analysed */
-        if (entity_table[f].special == entity::SpecialMember::destructor)
+        if (entity_table[f].special == entity::SpecialMember::Destructor)
             return not_supported_because(n, "class.default.ctor",
                                          "a destructor that would be deleted");
         if (entity_table[f].details().inherited_constructor)
@@ -4453,7 +4445,7 @@ analysis_result semantic_analysis::define_defaulted_special_member(
 analysis_result semantic_analysis::implicit_definitions(entity_index c,
                                                         SyntaxRef n)
 {
-    owned_array<entity_index> implicit;
+    OwnedArray<entity_index> implicit;
     for (entity_index k : constructors_of(c))
         if (entity_table[k].implicit && !entity_table[k].deleted)
             implicit.append(k);
@@ -4465,7 +4457,7 @@ analysis_result semantic_analysis::implicit_definitions(entity_index c,
         if (!entity_table[f].member_definition_needed)
             needs_deferred_by = f;
         analysis_result r = define_defaulted_special_member(c, f, n);
-        if (r != analysis_result::well_formed)
+        if (r != analysis_result::WellFormed)
             return r;
     }
     return implicit_assignment_definitions(c, n);
@@ -4478,17 +4470,17 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
                                                  uint32_t &built, bool move)
 {
     token_index at = n.first_token();
-    owned_array<entity_index> order;
+    OwnedArray<entity_index> order;
     construction_order(c, order);
-    owned_array<uint32_t> statements;
+    OwnedArray<uint32_t> statements;
     for (entity_index e : order) {
-        expression_meaning from;
-        from.category = value_category::lvalue;
+        ExpressionMeaning from;
+        from.category = ValueCategory::Lvalue;
         from.type = type_table[entity_table[source].type.unqualified()].operand;
-        from.evaluation = constness::not_constant;
-        from.node = expression_node(semantic_node::Kind::entity, from, at,
+        from.evaluation = constness::NotConstant;
+        from.node = expression_node(SemanticNode::Kind::entity, from, at,
                                     source.index());
-        analysis_result r = analysis_result::well_formed;
+        analysis_result r = analysis_result::WellFormed;
         if (entity_table[e].base_subobject)
             r = base_subobject_of(at, e, from);
         else
@@ -4496,36 +4488,36 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
         /* [class.copy.ctor]/14: the move constructor initializes each
            subobject from "static_cast<T&&>(x_i)", an xvalue */
         if (move)
-            from.category = value_category::xvalue;
-        expression_meaning object;
+            from.category = ValueCategory::Xvalue;
+        ExpressionMeaning object;
         VTRY_SET(r, subobject(at, e, object));
         qualified_type type = entity_table[e].type;
         const struct type &record = type_table[type.unqualified()];
         uint64_t elements = 0;
         qualified_type et;
         if (flattened_array(type, elements, et) &&
-            type_table[et.unqualified()].kind == type::Kind::class_type &&
+            type_table[et.unqualified()].kind == type::Kind::ClassType &&
             !copies_bytes(type_table[et.unqualified()].entity)) {
             qualified_type from_et = qualified_type::make(
                 et.unqualified(), et.cv() | from.type.cv());
             /* [class.copy.ctor]/14: "if the member is an array, each
                element is direct-initialized with the corresponding
                subobject of x" */
-            value_category source_category = value_category::lvalue;
+            ValueCategory source_category = ValueCategory::Lvalue;
             if (move)
-                source_category = value_category::xvalue;
-            expression_meaning dst_elem = array_element_at_index(
-                at, object.node, et, value_category::lvalue);
-            owned_array<expression_meaning> arguments;
+                source_category = ValueCategory::Xvalue;
+            ExpressionMeaning dst_elem = array_element_at_index(
+                at, object.node, et, ValueCategory::Lvalue);
+            OwnedArray<ExpressionMeaning> arguments;
             arguments.append(array_element_at_index(at, from.node, from_et,
                                                     source_category));
-            initialized_value value;
+            InitializedValue value;
             r = construct(n, et, arguments, dst_elem.node, value);
             if (r == analysis_result::ill_formed)
                 return not_supported_because(
                     n, "class.copy.ctor",
                     "an array element's copy is ill-formed");
-            if (r != analysis_result::well_formed)
+            if (r != analysis_result::WellFormed)
                 return r;
             /* (a trivial constructor selected: the element's bytes) */
             uint32_t element = value.node;
@@ -4533,16 +4525,16 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
                 element = subobject_store(dst_elem, et, at, element);
             else
                 element = statement_node(
-                    semantic_node::Kind::expression_statement, at, element);
+                    SemanticNode::Kind::expression_statement, at, element);
             statements.append(
                 array_loop_statement(at, elements, false, element));
             continue;
         }
-        if (record.kind == type::Kind::class_type &&
+        if (record.kind == type::Kind::ClassType &&
             !copies_bytes(record.entity)) {
-            owned_array<expression_meaning> arguments;
+            OwnedArray<ExpressionMeaning> arguments;
             arguments.append(from);
-            initialized_value value;
+            InitializedValue value;
             constructing_base = entity_table[e].base_subobject;
             r = construct(n, type, arguments, object.node, value);
             constructing_base = false;
@@ -4560,7 +4552,7 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
                                   "a subobject's copy is deleted, ambiguous or "
                                   "inaccessible (defined as deleted)",
                                   "class.copy.ctor");
-            if (r != analysis_result::well_formed)
+            if (r != analysis_result::WellFormed)
                 return r;
             /* a trivial constructor selected where the class's copy is
                not (X(X&&) = default beside a user's X(const X&)): construct
@@ -4570,29 +4562,29 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
                     subobject_store(object, type, at, value.node));
             else
                 statements.append(statement_node(
-                    semantic_node::Kind::expression_statement, at, value.node));
+                    SemanticNode::Kind::expression_statement, at, value.node));
             if (entity_table[e].virtual_base)
                 statements.back() = complete_object(statements.back());
             continue;
         }
-        if (record.kind == type::Kind::lvalue_reference ||
-            record.kind == type::Kind::rvalue_reference) {
+        if (record.kind == type::Kind::LvalueReference ||
+            record.kind == type::Kind::RvalueReference) {
             /* [class.copy.ctor]/10.4: a copy constructor is deleted for a
                member of rvalue reference type; (/14) a reference member is
                direct-initialized from the source's, binding the same
                object ([dcl.init.ref]); for a move, "static_cast<T&&>(x_i)"
                with T an lvalue reference stays an lvalue ([dcl.ref]/6) */
-            if (record.kind == type::Kind::rvalue_reference && !move)
+            if (record.kind == type::Kind::RvalueReference && !move)
                 return not_supported_because(
                     n, "class.copy.ctor",
                     "a member of rvalue reference type (defined as deleted)");
-            if (record.kind == type::Kind::lvalue_reference)
-                from.category = value_category::lvalue;
-            VTRY_VALUE(bound, initialize_with(n, from, type, InitForm::direct));
+            if (record.kind == type::Kind::LvalueReference)
+                from.category = ValueCategory::Lvalue;
+            VTRY_VALUE(bound, initialize_with(n, from, type, InitForm::Direct));
             statements.append(subobject_store(object, type, at, bound.node));
             continue;
         }
-        if (record.kind == type::Kind::class_type &&
+        if (record.kind == type::Kind::ClassType &&
             entity_table[e].field == UINT32_MAX &&
             (!entity_table[e].virtual_base || empty_class(record.entity)))
             /* an empty base: no bytes */
@@ -4607,7 +4599,7 @@ analysis_result semantic_analysis::implicit_copy(entity_index c, SyntaxRef n,
     if (uint32_t store = vtable_pointer_store(c, at))
         statements.append(store);
     built = block_statement(at, statements);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -4625,9 +4617,9 @@ uint32_t semantic_analysis::subobject_destructions(entity_index c,
     /* a union's members are all variant members: none is destroyed */
     if (entity_table[c].union_)
         return 0;
-    owned_array<entity_index> order;
+    OwnedArray<entity_index> order;
     construction_order(c, order);
-    owned_array<uint32_t> statements;
+    OwnedArray<uint32_t> statements;
     for (size_t i = order.size(); i-- > 0;) {
         const struct type r =
             type_table[entity_table[order[i]].type.unqualified()];
@@ -4641,7 +4633,7 @@ uint32_t semantic_analysis::subobject_destructions(entity_index c,
             et = inner.operand;
         }
         if (r.kind == type::Kind::array && r.bound_known && bound > 0 &&
-            type_table[et.unqualified()].kind == type::Kind::class_type &&
+            type_table[et.unqualified()].kind == type::Kind::ClassType &&
             entity_table[type_table[et.unqualified()].entity]
                 .details()
                 .destructor) {
@@ -4649,28 +4641,28 @@ uint32_t semantic_analysis::subobject_destructions(entity_index c,
                 entity_table[type_table[et.unqualified()].entity]
                     .details()
                     .destructor;
-            expression_meaning arr;
-            if (subobject(at, order[i], arr) != analysis_result::well_formed)
+            ExpressionMeaning arr;
+            if (subobject(at, order[i], arr) != analysis_result::WellFormed)
                 return 0;
             /* [class.dtor]/13: "the elements of an array are destroyed in
                reverse order of their construction" */
-            expression_meaning elem = array_element_at_index(
-                at, arr.node, et, value_category::lvalue);
-            expression_meaning call;
+            ExpressionMeaning elem =
+                array_element_at_index(at, arr.node, et, ValueCategory::Lvalue);
+            ExpressionMeaning call;
             call.type = qualified_type::make(
-                type_table.fundamental(fundamental_type::void_), cv_none);
-            call.category = value_category::prvalue;
-            call.evaluation = constness::not_constant;
+                type_table.fundamental(FundamentalType::void_), cv_none);
+            call.category = ValueCategory::Prvalue;
+            call.evaluation = constness::NotConstant;
             uint32_t destroyed =
-                expression_node(semantic_node::Kind::destroy, call, at,
+                expression_node(SemanticNode::Kind::destroy, call, at,
                                 elem.node, destructor.index());
             statements.append(array_loop_statement(
                 at, bound, true,
-                statement_node(semantic_node::Kind::expression_statement, at,
+                statement_node(SemanticNode::Kind::expression_statement, at,
                                destroyed)));
             continue;
         }
-        if (r.kind != type::Kind::class_type ||
+        if (r.kind != type::Kind::ClassType ||
             !entity_table[r.entity].details().destructor)
             continue;
         /* (an anonymous union's members are variant members of c, which
@@ -4681,19 +4673,19 @@ uint32_t semantic_analysis::subobject_destructions(entity_index c,
             continue;
         /* read before subobject adds types, which may move r */
         entity_index destructor = entity_table[r.entity].details().destructor;
-        expression_meaning object;
-        if (subobject(at, order[i], object) != analysis_result::well_formed)
+        ExpressionMeaning object;
+        if (subobject(at, order[i], object) != analysis_result::WellFormed)
             return 0;
-        expression_meaning call;
+        ExpressionMeaning call;
         call.type = qualified_type::make(
-            type_table.fundamental(fundamental_type::void_), cv_none);
-        call.category = value_category::prvalue;
-        call.evaluation = constness::not_constant;
+            type_table.fundamental(FundamentalType::void_), cv_none);
+        call.category = ValueCategory::Prvalue;
+        call.evaluation = constness::NotConstant;
         uint32_t destroyed =
-            expression_node(semantic_node::Kind::destroy, call, at, object.node,
+            expression_node(SemanticNode::Kind::destroy, call, at, object.node,
                             destructor.index());
         statements.append(statement_node(
-            semantic_node::Kind::expression_statement, at, destroyed));
+            SemanticNode::Kind::expression_statement, at, destroyed));
         if (entity_table[order[i]].virtual_base)
             statements.back() = complete_object(statements.back());
     }
@@ -4729,8 +4721,8 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
                               "an explicitly-defaulted function cannot be "
                               "variadic",
                               "dcl.fct.def.default");
-        if (entity_table[f].special == entity::SpecialMember::constructor ||
-            entity_table[f].special == entity::SpecialMember::destructor)
+        if (entity_table[f].special == entity::SpecialMember::Constructor ||
+            entity_table[f].special == entity::SpecialMember::Destructor)
             return define_defaulted_special_member(c, f, definition, true);
     }
     if (body.deleted() && entity_table[last_declared].first_declaration !=
@@ -4744,20 +4736,20 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
                                      "a constructor or destructor definition "
                                      "without a compound-statement body");
     if (init && entity_table[last_declared].special !=
-                    entity::SpecialMember::constructor)
+                    entity::SpecialMember::Constructor)
         return ill_formed(init,
                           "a ctor-initializer shall appear only in the "
                           "definition of a constructor",
                           "class.base.init");
     entity_index self = last_declared;
     const entity &f = entity_table[last_declared];
-    if (f.constexpr_ && f.special == entity::SpecialMember::destructor &&
+    if (f.constexpr_ && f.special == entity::SpecialMember::Destructor &&
         !tokens.files.behavior.has(
-            language_feature::constexpr_without_constant_result)) {
+            LanguageFeature::constexpr_without_constant_result)) {
         /* [dcl.constexpr]/5: a constexpr destructor requires constexpr
            destructors for its class subobjects. A trivial destructor
            has no entity. */
-        owned_array<entity_index> subobjects;
+        OwnedArray<entity_index> subobjects;
         subobject_classes(f.enclosing, subobjects);
         for (entity_index sub : subobjects) {
             entity_index dtor = entity_table[sub].details().destructor;
@@ -4790,7 +4782,7 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
         definition, body.any_compound_statement(), init, body.try_handlers());
     /* (the body may have grown the entity table) */
     const entity &g = entity_table[self];
-    if (g.special == entity::SpecialMember::constructor && g.delegating) {
+    if (g.special == entity::SpecialMember::Constructor && g.delegating) {
         /* [except.ctor]/4: "If the compound-statement of the function-body
            of a delegating constructor for an object exits via an
            exception, the object's destructor is invoked": the class's own
@@ -4807,20 +4799,20 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
         entity_index dtor = entity_table[owner].details().destructor;
         if (dtor && !instantiation_depth) {
             entity_table.set(entity_table[dtor],
-                             &entity_details::member_needed_by, definition);
+                             &EntityDetails::member_needed_by, definition);
             mark_needed(dtor);
         }
     }
-    if (g.special == entity::SpecialMember::constructor &&
+    if (g.special == entity::SpecialMember::Constructor &&
         !entity_table[g.enclosing].union_ && !g.delegating) {
         /* [class.base.init]/12: "In a non-delegating constructor, the
            destructor for each potentially constructed subobject of class
            type is potentially invoked ([class.dtor])": one that is deleted
            makes the definition ill-formed ([dcl.fct.def.delete]/2) */
-        owned_array<entity_index> subobjects;
+        OwnedArray<entity_index> subobjects;
         subobject_classes(g.enclosing, subobjects);
         for (entity_index sub : subobjects)
-            if (entity_table[sub].kind == entity::Kind::class_type &&
+            if (entity_table[sub].kind == entity::Kind::ClassType &&
                 (destructor_deleted(sub) ||
                  subobject_destructor_inaccessible(g.enclosing, sub)))
                 return worse(result,
@@ -4834,12 +4826,12 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
            definition ([temp.inst]/4: an argument-dependent error in an
            instantiated one makes it ill-formed), those of an unnamed
            union's or struct's members too */
-        owned_array<entity_index> pending;
+        OwnedArray<entity_index> pending;
         for (entity_index sub : subobjects)
             pending.append(sub);
         for (size_t i = 0; i < pending.size(); i++) {
             entity_index sub = pending[i];
-            if (entity_table[sub].kind != entity::Kind::class_type)
+            if (entity_table[sub].kind != entity::Kind::ClassType)
                 continue;
             if (entity_table[sub].details().anonymous_object)
                 subobject_classes(sub, pending);
@@ -4847,7 +4839,7 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
             if (!dtor || instantiation_depth)
                 continue;
             entity_table.set(entity_table[dtor],
-                             &entity_details::member_needed_by, definition);
+                             &EntityDetails::member_needed_by, definition);
             mark_needed(dtor);
         }
     }
@@ -4877,13 +4869,13 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
             "an out-of-class special member definition of an unhandled form, "
             "such as at block scope");
     qualified_type type = qualified_type::make(
-        type_table.fundamental(fundamental_type::void_), cv_none);
+        type_table.fundamental(FundamentalType::void_), cv_none);
     SyntaxRef conversion = conversion_function_id_of(n);
     if (conversion) {
         VTRY(cr, qualified_conversion_type(n, conversion, type));
     }
     VTRY(attributes, refuse_unapplied_leading_attributes(n));
-    declarator_meaning m;
+    DeclaratorMeaning m;
     function_cv = cv_none;
     function_ref = RefQualifier::none;
     function_parameters.clear();
@@ -4894,24 +4886,24 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
     scoped_value<entity_index> member_context(access_class, context);
     analysis_result r = declarator(n, n[at], type, m);
     in_member_declarator = false;
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     /* [dcl.fct.default]/6: default arguments added to the class's
        declaration's (added_special_defaults, once the member is known) */
     bool added_defaults = false;
-    for (const parameter_meaning &p : function_parameters)
+    for (const ParameterMeaning &p : function_parameters)
         if (p.default_argument)
             added_defaults = true;
     VTRY_SET(r, refuse_unapplied_attributes(n, m.gnu_flags, m.section));
     entity_index c = m.qualifier;
     if (!c || !m.has_id || m.aligned ||
-        (m.gnu_flags & (GnuFlag::packed | GnuFlag::used)))
+        (m.gnu_flags & (GnuFlag::Packed | GnuFlag::used)))
         return not_supported_because(
             n, "dcl.fct.def.general",
             "an out-of-class special member with no class qualifier or name, "
             "or with alignment, packed or used");
     if (conversion && instantiating) {
-        specified s;
+        Specified s;
         s.constexpr_ = constexpr_specified;
         s.inline_ = inline_specified;
         entity_index e = 0;
@@ -4931,7 +4923,7 @@ analysis_result semantic_analysis::special_member_definition(SyntaxRef n,
         /* [temp.expl.spec]/1: the definition of an explicit
            specialization of a constructor template, which declares the
            specialization (named_specialization made it) */
-        specified s;
+        Specified s;
         s.constexpr_ = constexpr_specified;
         s.inline_ = inline_specified;
         entity_index e = 0;
@@ -5006,14 +4998,14 @@ analysis_result semantic_analysis::added_special_defaults(SyntaxRef n,
     bool was_copy = copy_or_move_constructor(c, k);
     uint32_t first_before = entity_table[k].details().first_default;
     uint32_t count_before = entity_table[k].details().default_arguments;
-    analysis_result r = analysis_result::well_formed;
+    analysis_result r = analysis_result::WellFormed;
     {
         scoped_value keep_declared(last_declared, k);
         scoped_value<entity_index> in_class(current_scope, c);
         scoped_value<bool> as_member(analysing_member_defaults, true);
-        r = default_arguments(n, k, entity::Kind::function);
+        r = default_arguments(n, k, entity::Kind::Function);
     }
-    if (r != analysis_result::well_formed) {
+    if (r != analysis_result::WellFormed) {
         entity_table[k].unknown_defaults = true;
         return r;
     }
@@ -5021,29 +5013,29 @@ analysis_result semantic_analysis::added_special_defaults(SyntaxRef n,
         (!was_copy && copy_or_move_constructor(c, k))) {
         /* (the constructor stays what the class declared: [impl.clang]
            its copies are the implicit copy constructor's) */
-        entity_table.set(entity_table[k], &entity_details::first_default,
+        entity_table.set(entity_table[k], &EntityDetails::first_default,
                          first_before);
-        entity_table.set(entity_table[k], &entity_details::default_arguments,
+        entity_table.set(entity_table[k], &EntityDetails::default_arguments,
                          count_before);
         return ill_formed(n,
                           "a default argument added outside the class shall "
                           "not make a default, copy or move constructor",
                           "dcl.fct.default");
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* the prvalue of class type type whose result object the node
    initializes */
 static void class_prvalue(qualified_type type, constness evaluation,
-                          uint32_t node, expression_meaning &m)
+                          uint32_t node, ExpressionMeaning &m)
 {
-    m = expression_meaning();
+    m = ExpressionMeaning();
     m.type = qualified_type::make(type.unqualified(), cv_none);
-    m.category = value_category::prvalue;
+    m.category = ValueCategory::Prvalue;
     m.evaluation = evaluation;
     if (m.evaluation == constness::constant)
-        m.evaluation = constness::not_constant;
+        m.evaluation = constness::NotConstant;
     m.node = node;
 }
 
@@ -5054,7 +5046,7 @@ static void class_prvalue(qualified_type type, constness evaluation,
  * and {}; a class without them only copied from its own type.
  */
 analysis_result semantic_analysis::class_conversion(SyntaxRef n, entity_index c,
-                                                    expression_meaning &m)
+                                                    ExpressionMeaning &m)
 {
     qualified_type type = entity_table[c].type;
     require_complete(c);
@@ -5067,16 +5059,16 @@ analysis_result semantic_analysis::class_conversion(SyntaxRef n, entity_index c,
     if (!entity_table[c].details().size)
         return not_supported_because(
             n, "expr.type.conv", "a type conversion to a class with no size");
-    owned_array<expression_meaning> arguments;
-    initialized_value value;
-    analysis_result r = analysis_result::well_formed;
+    OwnedArray<ExpressionMeaning> arguments;
+    InitializedValue value;
+    analysis_result r = analysis_result::WellFormed;
     InitializerParts written = InitializerParts::after(n, 1);
     if (SyntaxElement braced = written.braced_list()) {
         r = list_initialization(braced, type, true, value);
     } else {
-        owned_array<SyntaxElement> as_written;
+        OwnedArray<SyntaxElement> as_written;
         if (written.list) {
-            optional<owned_array<SyntaxElement> &> keep;
+            Optional<OwnedArray<SyntaxElement> &> keep;
             require_complete(c);
             if (entity_table[c].details().first_constructor || is_aggregate(c))
                 keep = as_written;
@@ -5087,12 +5079,12 @@ analysis_result semantic_analysis::class_conversion(SyntaxRef n, entity_index c,
                 n, "expr.type.conv",
                 "a type conversion with neither an expression-list nor braces");
         }
-        optional<const owned_array<SyntaxElement> &> lists;
+        Optional<const OwnedArray<SyntaxElement> &> lists;
         if (!as_written.empty())
             lists = as_written;
         return class_direct_initialization(n, c, arguments, m, lists);
     }
-    if (r == analysis_result::well_formed)
+    if (r == analysis_result::WellFormed)
         class_prvalue(type, value.evaluation, value.node, m);
     return r;
 }
@@ -5120,17 +5112,17 @@ bool semantic_analysis::sibling_specialization_constructor(
     /* one of the constructor templates takes the class template's own
        specializations (BigInt(const BigInt<O> &)), not a span or an array
        (base::Vector's) */
-    const record_chains &chains = held_templates();
+    const RecordChains &chains = held_templates();
     for (uint32_t i = chains.first(tc.details().constructor_templates); i;
          i = chains.after(i)) {
-        const function_template &f =
+        const FunctionTemplate &f =
             function_templates[template_ref::from_number(i)];
         type_index ft = entity_table[f.entity].type.unqualified();
         if (type_table[ft].parameter_count < 1)
             continue;
         type_index p0 = type_table.parameters(ft)[0].unqualified();
-        if (type_table[p0].kind == type::Kind::lvalue_reference ||
-            type_table[p0].kind == type::Kind::rvalue_reference)
+        if (type_table[p0].kind == type::Kind::LvalueReference ||
+            type_table[p0].kind == type::Kind::RvalueReference)
             p0 = type_table[p0].operand.unqualified();
         entity_index pc = type_table[p0].entity;
         if (pc && entity_table[pc].instantiation &&
@@ -5148,9 +5140,9 @@ bool semantic_analysis::sibling_specialization_constructor(
  * for a class T.
  */
 analysis_result semantic_analysis::class_direct_initialization(
-    SyntaxRef n, entity_index c, owned_array<expression_meaning> &arguments,
-    expression_meaning &m,
-    optional<const owned_array<SyntaxElement> &> written_arguments)
+    SyntaxRef n, entity_index c, OwnedArray<ExpressionMeaning> &arguments,
+    ExpressionMeaning &m,
+    Optional<const OwnedArray<SyntaxElement> &> written_arguments)
 {
     qualified_type type = entity_table[c].type;
     require_complete(c);
@@ -5164,18 +5156,18 @@ analysis_result semantic_analysis::class_direct_initialization(
        used to initialize the destination object": T(T(x)), auto(T(x)) are
        that prvalue, whatever T's copy and move constructors are */
     if (arguments.size() == 1 && arguments[0].node &&
-        arguments[0].category == value_category::prvalue &&
-        tokens.files.behavior.edition >= standard_edition::cplusplus_17 &&
+        arguments[0].category == ValueCategory::Prvalue &&
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus17 &&
         arguments[0].type.unqualified() == type.unqualified() &&
         !(written_arguments &&
           written_arguments.value()[0].is(syntax_kind::braced_init_list))) {
         m = arguments[0];
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (arguments.size() == 1 && arguments[0].node &&
-        tokens.files.behavior.edition >= standard_edition::cplusplus_17 &&
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus17 &&
         type_table[arguments[0].type.unqualified()].kind ==
-            type::Kind::class_type &&
+            type::Kind::ClassType &&
         type_table[arguments[0].type.unqualified()].entity != c &&
         /* [dcl.init]/17.6.2.2, [over.match.best]/2: a constructor
            that takes the argument's class (X(IC) = delete) beats the copy
@@ -5191,13 +5183,13 @@ analysis_result semantic_analysis::class_direct_initialization(
         /* a class derived from c: the copy or move constructor binds it
            ([dcl.init]/17.6.2), conversion functions are not looked at */
         !derived_from(type_table[arguments[0].type.unqualified()].entity, c)) {
-        conversion_sequence found;
+        ConversionSequence found;
         bool cannot_tell = false;
         bool convert = false;
         if (conversion_function_to_class(arguments[0], type, found,
                                          cannot_tell)) {
-            conversion_sequence s = class_sequence(arguments[0], type, true);
-            convert = s.kind == conversion_sequence::form::user_defined &&
+            ConversionSequence s = class_sequence(arguments[0], type, true);
+            convert = s.kind == ConversionSequence::Form::UserDefined &&
                       !s.ambiguous && s.function == found.function;
         } else {
             bool ambiguous = false, unknown = false;
@@ -5207,13 +5199,13 @@ analysis_result semantic_analysis::class_direct_initialization(
                 fn && entity_table[fn].explicit_ && !ambiguous && !unknown;
         }
         if (convert) {
-            expression_meaning conv = arguments[0];
+            ExpressionMeaning conv = arguments[0];
             VTRY_VALUE(converted,
                        conversion_function_call(n, conv, type, true));
             if (converted && conv.type.unqualified() == type.unqualified()) {
-                if (conv.category == value_category::prvalue) {
+                if (conv.category == ValueCategory::Prvalue) {
                     m = conv;
-                    return analysis_result::well_formed;
+                    return analysis_result::WellFormed;
                 }
                 /* [over.match.copy]/(1.2): the explicit conversion
                    function binds the copy or move constructor's reference
@@ -5226,8 +5218,8 @@ analysis_result semantic_analysis::class_direct_initialization(
             }
         }
     }
-    initialized_value value;
-    analysis_result r = analysis_result::well_formed;
+    InitializedValue value;
+    analysis_result r = analysis_result::WellFormed;
     if (arguments.size() == 1 && written_arguments &&
         written_arguments.value()[0].is(syntax_kind::braced_init_list) &&
         is_aggregate(c)) {
@@ -5236,7 +5228,7 @@ analysis_result semantic_analysis::class_direct_initialization(
            temporary ([over.ics.list]/9), before any parenthesized aggregate
            initialization; [impl.clang] the move elided, so the object is
            the list's */
-        copy_selection move = select_copy_constructor(c, true, false);
+        CopySelection move = select_copy_constructor(c, true, false);
         if (!move.known ||
             (move.constructor && entity_table[move.constructor].deleted))
             return not_supported_because(
@@ -5245,7 +5237,7 @@ analysis_result semantic_analysis::class_direct_initialization(
                 "deleted or not known");
         VTRY_SET(r, list_initialization(written_arguments.value()[0], type,
                                         false, value));
-        if (r == analysis_result::well_formed)
+        if (r == analysis_result::WellFormed)
             class_prvalue(type, value.evaluation, value.node, m);
         return r;
     }
@@ -5264,7 +5256,7 @@ analysis_result semantic_analysis::class_direct_initialization(
                one defined as deleted], the object is
                default-initialized": the deleted function called.
                C++03 reports it at the class */
-            if (!tokens.files.behavior.has(language_feature::rvalue_references))
+            if (!tokens.files.behavior.has(LanguageFeature::rvalue_references))
                 return not_supported_because(
                     n, "dcl.init",
                     "a value-initialization with a deleted default constructor "
@@ -5274,7 +5266,7 @@ analysis_result semantic_analysis::class_direct_initialization(
                               "constructor, which is defined as deleted",
                               "dcl.init");
         }
-        owned_array<SyntaxElement> none;
+        OwnedArray<SyntaxElement> none;
         r = list_initialization_of(n, none, type, true, value);
     } else if (!constructors) {
         /* T(x): "the type conversion expression is equivalent to the
@@ -5286,12 +5278,12 @@ analysis_result semantic_analysis::class_direct_initialization(
         if (arguments.size() != 1 ||
             (arguments[0].type.unqualified() != type.unqualified() &&
              (type_table[arguments[0].type.unqualified()].kind !=
-                  type::Kind::class_type ||
+                  type::Kind::ClassType ||
               !base_step(type_table[arguments[0].type.unqualified()].entity, c,
                          ambiguous)))) {
             if (is_aggregate(c) && written_arguments &&
                 tokens.files.behavior.has(
-                    language_feature::three_way_comparison_operator)) {
+                    LanguageFeature::three_way_comparison_operator)) {
                 r = parenthesized_values(n, type, arguments,
                                          written_arguments.value(), value);
             } else {
@@ -5301,7 +5293,7 @@ analysis_result semantic_analysis::class_direct_initialization(
                     "constructors from other than its own or a derived type");
             }
         } else {
-            r = initialize_with(n, arguments[0], type, InitForm::direct)
+            r = initialize_with(n, arguments[0], type, InitForm::Direct)
                     .into(value);
         }
     } else if (is_aggregate(c) && arguments.empty()) {
@@ -5318,8 +5310,8 @@ analysis_result semantic_analysis::class_direct_initialization(
             if (!entity_table[member_index].details().default_initializer)
                 overwritten = false;
         r = construct(n, type, arguments, 0, value, false, written_arguments);
-        if (r == analysis_result::well_formed && !overwritten) {
-            if (semantics[value.node].kind != semantic_node::Kind::construct)
+        if (r == analysis_result::WellFormed && !overwritten) {
+            if (semantics[value.node].kind != SemanticNode::Kind::construct)
                 return not_supported_because(
                     n, "dcl.init",
                     "a value-initialization that is not a constructor call");
@@ -5332,7 +5324,7 @@ analysis_result semantic_analysis::class_direct_initialization(
            initialization */
         if (written_arguments &&
             tokens.files.behavior.has(
-                language_feature::three_way_comparison_operator)) {
+                LanguageFeature::three_way_comparison_operator)) {
             r = parenthesized_values(n, type, arguments,
                                      written_arguments.value(), value);
         } else {
@@ -5342,10 +5334,10 @@ analysis_result semantic_analysis::class_direct_initialization(
         }
     } else {
         r = construct(n, type, arguments, 0, value, false, written_arguments);
-        if (r == analysis_result::well_formed && arguments.empty())
+        if (r == analysis_result::WellFormed && arguments.empty())
             mark_value_initialization(value.node);
     }
-    if (r == analysis_result::well_formed)
+    if (r == analysis_result::WellFormed)
         class_prvalue(type, value.evaluation, value.node, m);
     return r;
 }
@@ -5354,9 +5346,8 @@ analysis_result semantic_analysis::class_direct_initialization(
    ( expression-list ), where narrowing is allowed; one with a braced list
    among them goes through the list's rules */
 analysis_result semantic_analysis::parenthesized_values(
-    SyntaxRef n, qualified_type type,
-    owned_array<expression_meaning> &arguments,
-    const owned_array<SyntaxElement> &written, initialized_value &result)
+    SyntaxRef n, qualified_type type, OwnedArray<ExpressionMeaning> &arguments,
+    const OwnedArray<SyntaxElement> &written, InitializedValue &result)
 {
     for (SyntaxElement w : written)
         if (w.is(syntax_kind::braced_init_list))
@@ -5366,8 +5357,8 @@ analysis_result semantic_analysis::parenthesized_values(
     for (entity_index member_index : members_of(x)) {
         type::Kind k =
             type_table[entity_table[member_index].type.unqualified()].kind;
-        if (k == type::Kind::lvalue_reference ||
-            k == type::Kind::rvalue_reference)
+        if (k == type::Kind::LvalueReference ||
+            k == type::Kind::RvalueReference)
             return class_list_initialization(n, written, type, true, result);
     }
     return parenthesized_aggregate_initialization(n, type, arguments, result);

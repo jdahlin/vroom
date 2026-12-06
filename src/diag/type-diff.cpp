@@ -20,7 +20,7 @@ namespace pp
 /* the message with the parts in which its two quoted types differ highlighted
    (GCC 15's contrasting colours): the tokens of the first that are not in the
    second, and the other way round, after their common prefix and suffix */
-VPRIV void diag_type_diff_render(common::Buffer *b, const pp::diag_record *d,
+VPRIV void diag_type_diff_render(common::Buffer *b, const pp::DiagRecord *d,
                                  const char *plain)
 {
     const char *m = d->msg, *q[4];

@@ -7,12 +7,12 @@
 namespace codegen
 {
 /* __builtin_flt_rounds: VIR's only (the direct emitters lower it themselves) */
-VPRIV codegen_value virbuild_flt_rounds(codegen_context *e);
+VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e);
 /* arm64's hint and barrier builtins: the instruction word */
-VPRIV void virbuild_hint(codegen_context *e, uint32_t word);
+VPRIV void virbuild_hint(CodegenContext *e, uint32_t word);
 } // namespace codegen
 
-struct virbuild_walk_target {
+struct VirbuildWalkTarget {
     static constexpr auto op_un = &virbuild_un;
     static constexpr auto op_bin = &virbuild_bin;
     static constexpr auto op_treg = &virbuild_treg;

@@ -49,7 +49,7 @@ obj::ElfObj *elf_new()
     o->regs.base = static_cast<uint8_t *>(obj::reserve(SYMS_CAP));
     o->regs.cap = SYMS_CAP;
     common::region_asan_start(&o->regs); /* (used: 0, a fresh mapping) */
-    o->machine = obj::EM_AARCH64;
+    o->machine = obj::EmAarch64;
     obj::elf_reset(o);
     return o;
 }
@@ -190,11 +190,11 @@ void elf_define(obj::ElfObj *o, uint32_t s, uint32_t frag, uint64_t off)
 {
     obj::elf_reg(o, s);
     obj::ElfSym *y = obj::elf_symp(o, s);
-    if (y->flags & obj::ESYM_DEFINED) {
+    if (y->flags & obj::EsymDefined) {
         obj::elf_error(o, "symbol '%s' is already defined", y->name);
         return;
     }
-    y->flags |= obj::ESYM_DEFINED;
+    y->flags |= obj::EsymDefined;
     y->frag = frag;
     y->value = off;
 }
@@ -202,7 +202,7 @@ void elf_define(obj::ElfObj *o, uint32_t s, uint32_t frag, uint64_t off)
 void elf_define_abs(obj::ElfObj *o, uint32_t s, uint64_t v)
 {
     obj::ElfSym *y = obj::elf_symp(o, s);
-    y->flags |= obj::ESYM_DEFINED | obj::ESYM_ABS;
+    y->flags |= obj::EsymDefined | obj::EsymAbs;
     y->frag = 0;
     y->value = v;
 }
@@ -339,7 +339,7 @@ int elf_expr_op(int op, int64_t p, int64_t q, int64_t *r)
 void elf_size_expr(obj::ElfObj *o, uint32_t s, obj::ElfVal v)
 {
     obj::ElfSym *y = obj::elf_symp(o, s);
-    y->flags |= obj::ESYM_SIZE_EXPR;
+    y->flags |= obj::EsymSizeExpr;
     y->size_add = v.add;
     y->size_sub = v.sub;
     y->size_c = v.c;
@@ -442,15 +442,15 @@ uint32_t elf_section_create(obj::ElfObj *o, const char *name, uint32_t len,
         len); /* (COFF too: .secrel32 .debug_abbrev names the section) */
     if (!y)
         y = obj::elf_sym(o, name, len);
-    else if (obj::elf_symp(o, y)->flags & obj::ESYM_DEFINED)
+    else if (obj::elf_symp(o, y)->flags & obj::EsymDefined)
         y = obj::elf_sym_anon(o, s->name, len);
     obj::ElfSym *ys = obj::elf_symp(o, y);
-    ys->flags = static_cast<uint8_t>(obj::ESYM_DEFINED | obj::ESYM_SECTION |
-                                     (ys->flags & obj::ESYM_USED));
-    ys->type = obj::STT_SECTION;
+    ys->flags = static_cast<uint8_t>(obj::EsymDefined | obj::EsymSection |
+                                     (ys->flags & obj::EsymUsed));
+    ys->type = obj::SttSection;
     ys->frag = i;
     ys->value = 0;
-    ys->bind = obj::STB_LOCAL;
+    ys->bind = obj::StbLocal;
     obj::elf_reg(o, y);
     s->sym = y;
     return i;
@@ -497,7 +497,7 @@ uint32_t elf_split(obj::ElfObj *o, uint32_t frag)
 uint8_t *elf_grow_slow(obj::ElfObj *o, uint32_t frag, size_t n)
 {
     obj::ElfFrag *f = obj::elf_frag(o, frag);
-    if (obj::elf_sec(o, f->sec)->type == obj::SHT_NOBITS) {
+    if (obj::elf_sec(o, f->sec)->type == obj::ShtNobits) {
         obj::elf_error(o, "cannot emit data into NOBITS section '%s'",
                        obj::elf_sec(o, f->sec)->name);
         static std::array<uint8_t, 1 << 16> sink;
@@ -549,7 +549,7 @@ void elf_bytes(obj::ElfObj *o, uint32_t frag, const void *p, size_t n)
 void elf_fill(obj::ElfObj *o, uint32_t frag, uint64_t n, uint8_t v)
 {
     obj::ElfFrag *f = obj::elf_frag(o, frag);
-    if (obj::elf_sec(o, f->sec)->type == obj::SHT_NOBITS) {
+    if (obj::elf_sec(o, f->sec)->type == obj::ShtNobits) {
         if (v)
             obj::elf_error(o, "non-zero fill in NOBITS section");
         f->size += n;
@@ -586,7 +586,7 @@ void elf_align(obj::ElfObj *o, uint32_t frag, unsigned p2, int code,
              pad = (a - (f->size & (a - 1))) & (a - 1);
     if (!pad || (max && pad > max))
         return;
-    if (s->type == obj::SHT_NOBITS) {
+    if (s->type == obj::ShtNobits) {
         f->size += pad;
         return;
     }
@@ -595,7 +595,7 @@ void elf_align(obj::ElfObj *o, uint32_t frag, unsigned p2, int code,
         memset(p, fill, pad);
         return;
     }
-    if (o->machine == obj::EM_X86_64) {
+    if (o->machine == obj::EmX8664) {
         obj::elf_x86_nops(p, pad);
         return;
     }
@@ -646,7 +646,7 @@ void elf_x86_nops(uint8_t *p, uint64_t n)
 void elf_code_slow(obj::ElfObj *o, uint32_t frag)
 {
     obj::ElfSec *s = obj::elf_sec(o, obj::elf_frag(o, frag)->sec);
-    if (o->machine == obj::EM_X86_64) {
+    if (o->machine == obj::EmX8664) {
         s->map = 1;
         return;
     } /* (no mapping symbols, no minimum alignment) */
@@ -658,7 +658,7 @@ void elf_code_slow(obj::ElfObj *o, uint32_t frag)
 void elf_data_slow(obj::ElfObj *o, uint32_t frag)
 {
     obj::elf_sec(o, obj::elf_frag(o, frag)->sec)->map = 2;
-    if (o->machine == obj::EM_X86_64)
+    if (o->machine == obj::EmX8664)
         return;
     mapsym(o, frag, "$d");
 }
@@ -698,15 +698,15 @@ int pcrel_resolves_locally(obj::ElfObj *o, const obj::ElfSym *y)
 {
     if (o->format ==
         obj::
-            OBJ_COFF) /* MC keeps relocations to functions (incremental linking, /GUARD:CF) */
-        return y->coff_type >> 4 != obj::COFF_TYPE_FUNCTION >> 4;
-    return y->bind == obj::STB_LOCAL;
+            ObjCoff) /* MC keeps relocations to functions (incremental linking, /GUARD:CF) */
+        return y->coff_type >> 4 != obj::CoffTypeFunction >> 4;
+    return y->bind == obj::StbLocal;
 }
 
 int elf_sym_frag_off(obj::ElfObj *o, uint32_t s, uint32_t *frag, uint64_t *off)
 {
     obj::ElfSym *y = obj::elf_symp(o, s);
-    if (!(y->flags & obj::ESYM_DEFINED) || (y->flags & obj::ESYM_ABS))
+    if (!(y->flags & obj::EsymDefined) || (y->flags & obj::EsymAbs))
         return 0;
     *frag = y->frag;
     *off = y->value;
@@ -737,12 +737,12 @@ void elf_layout(obj::ElfObj *o)
     /* symbol sizes */
     for (uint32_t i = 1; i < o->nsym; i++) {
         obj::ElfSym *y = obj::elf_symp(o, i);
-        if (!(y->flags & obj::ESYM_SIZE_EXPR))
+        if (!(y->flags & obj::EsymSizeExpr))
             continue;
         int64_t v = y->size_c;
         if (y->size_add) {
             obj::ElfSym *a = obj::elf_symp(o, y->size_add);
-            if (a->flags & obj::ESYM_ABS)
+            if (a->flags & obj::EsymAbs)
                 v += static_cast<int64_t>(a->value);
             else if (obj::insec(a))
                 v += static_cast<int64_t>(obj::symoff(o, a));
@@ -754,7 +754,7 @@ void elf_layout(obj::ElfObj *o)
         }
         if (y->size_sub) {
             obj::ElfSym *b = obj::elf_symp(o, y->size_sub);
-            if (b->flags & obj::ESYM_ABS)
+            if (b->flags & obj::EsymAbs)
                 v -= static_cast<int64_t>(b->value);
             else if (obj::insec(b))
                 v -= static_cast<int64_t>(obj::symoff(o, b));
@@ -788,7 +788,7 @@ void elf_layout(obj::ElfObj *o)
                                  : nullptr;
             v[static_cast<size_t>(k)] = xv[static_cast<size_t>(k)]->c;
             if (a) {
-                if (a->flags & obj::ESYM_ABS)
+                if (a->flags & obj::EsymAbs)
                     v[static_cast<size_t>(k)] += static_cast<int64_t>(a->value);
                 else if (obj::insec(a) && b && obj::insec(b) &&
                          obj::symsec(o, a) == obj::symsec(o, b))
@@ -798,7 +798,7 @@ void elf_layout(obj::ElfObj *o)
                     ok = 0;
             }
             if (b && ok) {
-                if (b->flags & obj::ESYM_ABS)
+                if (b->flags & obj::EsymAbs)
                     v[static_cast<size_t>(k)] -= static_cast<int64_t>(b->value);
                 else if (obj::insec(b) && a)
                     v[static_cast<size_t>(k)] -=

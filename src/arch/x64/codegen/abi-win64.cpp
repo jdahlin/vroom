@@ -20,7 +20,7 @@
 #include "x64-internal.h"
 #include "common/span.h"
 
-static std::array<const uint8_t, 4> x64w_gpr = {RCX, RDX, R8, R9};
+static std::array<const uint8_t, 4> x64w_gpr = {Rcx, Rdx, R8, R9};
 
 VPRIV int x64w_argreg(int i)
 {
@@ -29,14 +29,14 @@ VPRIV int x64w_argreg(int i)
 
 /* the classes: n 1 one 8-byte word in a register (cls WALK_ARGUMENT_INTEGER or WALK_ARGUMENT_SSE); up: returned in xmm0
    (16 bytes), passed by reference; is_in_memory: by reference both ways; n 0 and not is_in_memory: nothing */
-VPRIV void x64w_classify(codegen_context *e, cc::ast_qualified_type t,
-                         walk_argument *a, bool unnamed)
+VPRIV void x64w_classify(CodegenContext *e, cc::AstQualifiedType t,
+                         WalkArgument *a, bool unnamed)
 {
     cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
     int k = KIND(c, t);
 
-    *a = VCC_LITERAL(walk_argument, .is_vector = codegen_type_is_vector(c, t),
+    *a = VCC_LITERAL(WalkArgument, .is_vector = codegen_type_is_vector(c, t),
                      .is_unnamed = unnamed,
                      .align = codegen_type_alignment(c, t) > 8
                                   ? codegen_type_alignment(c, t)
@@ -46,7 +46,7 @@ VPRIV void x64w_classify(codegen_context *e, cc::ast_qualified_type t,
         /* "Any argument that doesn't fit in 8 bytes, or is not 1, 2, 4, or 8 bytes, must be
 		   passed by reference" (an empty record too) */
         if (size == 1 || size == 2 || size == 4 || size == 8)
-            a->eightbyte_count = 1, a->classes[0] = WALK_ARGUMENT_INTEGER;
+            a->eightbyte_count = 1, a->classes[0] = WalkArgumentInteger;
         else
             a->is_in_memory = true;
         return;
@@ -56,9 +56,9 @@ VPRIV void x64w_classify(codegen_context *e, cc::ast_qualified_type t,
         /* one lane: LLVM scalarizes it, so the element's register (v1hi in rax, v1sf in xmm0) */
         a->eightbyte_count = 1;
         if (codegen_type_is_float(c, T(c, t)->base)) {
-            a->classes[0] = WALK_ARGUMENT_SSE;
+            a->classes[0] = WalkArgumentSse;
         } else {
-            a->classes[0] = WALK_ARGUMENT_INTEGER;
+            a->classes[0] = WalkArgumentInteger;
         }
         return;
     }
@@ -66,7 +66,7 @@ VPRIV void x64w_classify(codegen_context *e, cc::ast_qualified_type t,
         if (size <=
             16) /* by reference, returned in xmm0; LLVM widens a short one to 16 bytes, and
 				   reads it with an aligned 16-byte load */
-            a->eightbyte_count = 1, a->classes[0] = WALK_ARGUMENT_SSE,
+            a->eightbyte_count = 1, a->classes[0] = WalkArgumentSse,
             a->is_sse_up = true, a->align = 16;
         else if (size % 16 == 0 && size <= 64)
             a->is_in_memory = a->is_sse_up =
@@ -79,29 +79,28 @@ VPRIV void x64w_classify(codegen_context *e, cc::ast_qualified_type t,
         a->is_in_memory = true;
         return;
     }
-    if ((k == cc::AST_TYPE_INT128 || k == cc::AST_TYPE_UINT128) &&
+    if ((k == cc::AstTypeInt128 || k == cc::AstTypeUint128) &&
         !codegen_type_is_bitint(
             c, t)) { /* (_BitInt(65..128): by reference both ways) */
-        a->eightbyte_count = 1, a->classes[0] = WALK_ARGUMENT_SSE,
+        a->eightbyte_count = 1, a->classes[0] = WalkArgumentSse,
         a->is_sse_up = true; /* MinGW: returned in xmm0 */
         return;
     }
-    if (k == cc::AST_TYPE_LONG_DOUBLE && !CODEGEN_IS_WIN64(c)) {
+    if (k == cc::AstTypeLongDouble && !CODEGEN_IS_WIN64(c)) {
         a->is_in_memory = a->is_x87 =
             true; /* ms_abi elsewhere (no MinGW rule): by reference, returned in st(0) */
         return;
     }
-    if (k == cc::AST_TYPE_LONG_DOUBLE || k == cc::AST_TYPE_FLOAT128 ||
-        size > 8) {
+    if (k == cc::AstTypeLongDouble || k == cc::AstTypeFloat128 || size > 8) {
         a->is_in_memory = true;
         return;
     }
     a->eightbyte_count = 1;
     if (codegen_type_is_float(c, t)) {
-        a->classes[0] = WALK_ARGUMENT_SSE;
+        a->classes[0] = WalkArgumentSse;
     } else {
-        a->classes[0] = WALK_ARGUMENT_INTEGER;
+        a->classes[0] = WalkArgumentInteger;
     }
-    if (x64_target_has_no_simd(e) && a->classes[0] == WALK_ARGUMENT_SSE)
+    if (x64_target_has_no_simd(e) && a->classes[0] == WalkArgumentSse)
         x64_nofp(e);
 }

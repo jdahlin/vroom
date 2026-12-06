@@ -518,7 +518,7 @@ bool cfg_build(vir::Function *f)
     uint32_t *off = x->bs[0], *cnt = x->bs[1], *succ = x->sc, ne,
              n = f->block_count;
 
-    if (f->valid & vir::VIR_VALID_CFG)
+    if (f->valid & vir::VirValidCfg)
         return true;
     if (x->cfg_end == f->extra_count && x->cfg_end > x->cfg_mark)
         f->extra_count = x->cfg_mark; /* the lists of the last call: replaced */
@@ -544,7 +544,7 @@ bool cfg_build(vir::Function *f)
         }
     f->extra_count += ne;
     x->cfg_end = f->extra_count;
-    f->valid |= vir::VIR_VALID_CFG;
+    f->valid |= vir::VirValidCfg;
     return true;
 }
 
@@ -687,9 +687,9 @@ bool dominators_build(vir::Function *f)
     uint32_t n = f->block_count, np, *rpo = x->bs[2], *stk = x->bs[3],
              *rn = x->bs[4], *id = x->bs[5];
     uint32_t *off = x->bs[0], *succ = x->sc, *sz = x->bs[1], *nx = x->bs[3];
-    bool fresh = !(f->valid & vir::VIR_VALID_CFG);
+    bool fresh = !(f->valid & vir::VirValidCfg);
 
-    if (f->valid & vir::VIR_VALID_DOM)
+    if (f->valid & vir::VirValidDom)
         return vir::cfg_build(
             f); /* vir_dominators_build has always left the predecessor lists behind; canon's renumbering did not */
     if (!n || !vir::cfg_build(f))
@@ -722,7 +722,7 @@ bool dominators_build(vir::Function *f)
         nx[b] = f->blocks[b].preorder + 1;
         f->blocks[b].preorder_last = f->blocks[b].preorder + sz[b] - 1;
     }
-    f->valid |= vir::VIR_VALID_DOM;
+    f->valid |= vir::VirValidDom;
     return true;
 }
 
@@ -951,7 +951,7 @@ bool canon(vir::Function *f)
     f->extra_count = x->cfg_mark; /* the old predecessor lists */
     x->cfg_end = x->cfg_mark;
     f->valid = vir::
-        VIR_VALID_DOM; /* renumbered above; the predecessor lists are built when asked for */
+        VirValidDom; /* renumbered above; the predecessor lists are built when asked for */
     return true;
 }
 

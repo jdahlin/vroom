@@ -13,13 +13,13 @@ VPRIV void script_assignments_for_each(ld::Context *ctx,
 {
     for (uint32_t c = 0; c < ctx->script.commands.n; c++) {
         ld::Command *cm = &ctx->script.commands.v[c];
-        if (cm->kind == ld::LD_COMMAND_ASSIGNMENT) {
+        if (cm->kind == ld::LdCommandAssignment) {
             fn(ctx, cm->assignment);
             continue;
         }
         ld::OutputSection *os = &ctx->script.sections.v[cm->index];
         for (const auto &command : os->commands)
-            if (command.kind == ld::LD_COMMAND_ASSIGNMENT)
+            if (command.kind == ld::LdCommandAssignment)
                 fn(ctx, command.assignment);
     }
 }
@@ -56,11 +56,10 @@ static void script_symbol_declare(ld::Context *ctx, ld::Assignment *a)
         return;
     ld::script_symbol_insert(ctx, a->symbol);
     ld::GlobalSymbol *s = &ctx->symbols.globals[a->symbol];
-    s->state = ld::LD_SYMBOL_STATE_SCRIPT;
+    s->state = ld::LdSymbolStateScript;
     s->defined_by_script = 1;
-    s->expression_value =
-        VCC_LITERAL(ld::ExpressionValue, .kind = ld::LD_VALUE_KIND_ABSOLUTE,
-                    .alignment = 1);
+    s->expression_value = VCC_LITERAL(
+        ld::ExpressionValue, .kind = ld::LdValueKindAbsolute, .alignment = 1);
 }
 
 /* addScriptReferencedSymbolsToSymTable() + declareSymbols() */

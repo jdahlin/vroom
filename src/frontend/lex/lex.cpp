@@ -35,7 +35,7 @@
 namespace lex
 {
 
-static const char *const token_kind_names[lex::LEX_TOKEN_KIND_COUNT] = {
+static const char *const token_kind_names[lex::LexTokenKindCount] = {
     "eof",
     "raw_identifier",
     "numeric_constant",
@@ -103,7 +103,7 @@ static const char *const token_kind_names[lex::LEX_TOKEN_KIND_COUNT] = {
 
 const char *token_name(int kind)
 {
-    if (kind >= 0 && kind < lex::LEX_TOKEN_KIND_COUNT) {
+    if (kind >= 0 && kind < lex::LexTokenKindCount) {
         return lex::token_kind_names[kind];
     } else {
         return "?";
@@ -472,7 +472,7 @@ size_t lex_quote_find_avx2(const char *, size_t, uint8_t);
 static void simd_init_x86()
 {
     const char *cap = getenv("VCC_LEX_SIMD");
-    x86_features features, disabled;
+    X86Features features, disabled;
     const char *cpu;
     if (cap && !strcmp(cap, "scalar"))
         return;
@@ -496,39 +496,34 @@ static void simd_init_x86()
 /* ---- pass 2: tokens ------------------------------------------------- */
 
 enum {
-    LEX_CLASS_OTHER,
-    LEX_CLASS_WHITESPACE,
-    LEX_CLASS_NEWLINE,
-    LEX_CLASS_CARRIAGE_RETURN,
-    LEX_CLASS_NUL,
-    LEX_CLASS_IDENTIFIER,
-    LEX_CLASS_LITERAL_PREFIX,
-    LEX_CLASS_DIGIT,
-    LEX_CLASS_PUNCTUATOR,
-    LEX_CLASS_SINGLE_QUOTE,
-    LEX_CLASS_DOUBLE_QUOTE,
-    LEX_CLASS_BACKSLASH,
-    LEX_CLASS_HIGH_BIT,
+    LexClassOther,
+    LexClassWhitespace,
+    LexClassNewline,
+    LexClassCarriageReturn,
+    LexClassNul,
+    LexClassIdentifier,
+    LexClassLiteralPrefix,
+    LexClassDigit,
+    LexClassPunctuator,
+    LexClassSingleQuote,
+    LexClassDoubleQuote,
+    LexClassBackslash,
+    LexClassHighBit,
 };
 
 static uint8_t byte_class_table[256];
 static uint8_t identifier_byte_table[256];
 
 /* fast path classes and punctuator table */
-enum {
-    LEX_FAST_IDENTIFIER,
-    LEX_FAST_NUMBER,
-    LEX_FAST_PUNCTUATOR,
-    LEX_FAST_SLOW
-};
-enum { LEX_PUNCTUATOR_ALTERNATIVE = 1 << 11, LEX_PUNCTUATOR_SLOW = 1 << 12 };
+enum { LexFastIdentifier, LexFastNumber, LexFastPunctuator, LexFastSlow };
+enum { LexPunctuatorAlternative = 1 << 11, LexPunctuatorSlow = 1 << 12 };
 static uint8_t fast_class_table[256];
 static uint8_t
     punctuator_row_table[256]; /* row in ptab, 0 = not a punctuator */
 static uint16_t punctuator_table[27][256]; /* kind | len << 8 | PT_* */
 static struct {
     uint8_t c, kind, len;
-} punctuator_alternative_table[lex::LEX_TOKEN_KIND_COUNT];
+} punctuator_alternative_table[lex::LexTokenKindCount];
 static uint8_t punctuator_kind_table
     [1 << 16]; /* punctuator kind by its first two bytes (LE) */
 
@@ -538,101 +533,101 @@ static void tables_init()
     lex::simd_init_x86();
 #endif
     for (int c = 0; c < 256; c++) {
-        uint8_t k = lex::LEX_CLASS_OTHER;
+        uint8_t k = lex::LexClassOther;
 
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' ||
             c == '$')
-            k = lex::LEX_CLASS_IDENTIFIER;
+            k = lex::LexClassIdentifier;
         if (c == 'L' || c == 'u' || c == 'U' || c == 'R')
-            k = lex::LEX_CLASS_LITERAL_PREFIX;
+            k = lex::LexClassLiteralPrefix;
         if (c >= '0' && c <= '9')
-            k = lex::LEX_CLASS_DIGIT;
+            k = lex::LexClassDigit;
         if (c >= 0x80)
-            k = lex::LEX_CLASS_HIGH_BIT;
+            k = lex::LexClassHighBit;
         if (c && strchr("[](){}.&*+-~!/%<>^|?:;=,#", c))
-            k = lex::LEX_CLASS_PUNCTUATOR;
-        lex::identifier_byte_table[c] = k == lex::LEX_CLASS_IDENTIFIER ||
-                                        k == lex::LEX_CLASS_LITERAL_PREFIX ||
-                                        k == lex::LEX_CLASS_DIGIT;
+            k = lex::LexClassPunctuator;
+        lex::identifier_byte_table[c] = k == lex::LexClassIdentifier ||
+                                        k == lex::LexClassLiteralPrefix ||
+                                        k == lex::LexClassDigit;
         lex::byte_class_table[c] = k;
     }
     lex::byte_class_table[' '] = lex::byte_class_table['\t'] =
         lex::byte_class_table['\v'] = lex::byte_class_table['\f'] =
-            lex::LEX_CLASS_WHITESPACE;
-    lex::byte_class_table['\n'] = lex::LEX_CLASS_NEWLINE;
-    lex::byte_class_table['\r'] = lex::LEX_CLASS_CARRIAGE_RETURN;
-    lex::byte_class_table[0] = lex::LEX_CLASS_NUL;
-    lex::byte_class_table['\''] = lex::LEX_CLASS_SINGLE_QUOTE;
-    lex::byte_class_table['"'] = lex::LEX_CLASS_DOUBLE_QUOTE;
-    lex::byte_class_table['\\'] = lex::LEX_CLASS_BACKSLASH;
+            lex::LexClassWhitespace;
+    lex::byte_class_table['\n'] = lex::LexClassNewline;
+    lex::byte_class_table['\r'] = lex::LexClassCarriageReturn;
+    lex::byte_class_table[0] = lex::LexClassNul;
+    lex::byte_class_table['\''] = lex::LexClassSingleQuote;
+    lex::byte_class_table['"'] = lex::LexClassDoubleQuote;
+    lex::byte_class_table['\\'] = lex::LexClassBackslash;
 
     static const char pch[] = "[](){}~?;,.&|+-*^=!#:<>%/";
     static const struct {
         char a, b;
         uint8_t kind;
     } two[] = {
-        {.a = '&', .b = '&', .kind = lex::LEX_TOKEN_AMPERSAND_AMPERSAND},
-        {.a = '&', .b = '=', .kind = lex::LEX_TOKEN_AMPERSAND_EQUAL},
-        {.a = '|', .b = '|', .kind = lex::LEX_TOKEN_PIPE_PIPE},
-        {.a = '|', .b = '=', .kind = lex::LEX_TOKEN_PIPE_EQUAL},
-        {.a = '+', .b = '+', .kind = lex::LEX_TOKEN_PLUS_PLUS},
-        {.a = '+', .b = '=', .kind = lex::LEX_TOKEN_PLUS_EQUAL},
-        {.a = '-', .b = '>', .kind = lex::LEX_TOKEN_ARROW},
-        {.a = '-', .b = '-', .kind = lex::LEX_TOKEN_MINUS_MINUS},
-        {.a = '-', .b = '=', .kind = lex::LEX_TOKEN_MINUS_EQUAL},
-        {.a = '*', .b = '=', .kind = lex::LEX_TOKEN_STAR_EQUAL},
-        {.a = '^', .b = '=', .kind = lex::LEX_TOKEN_CARET_EQUAL},
-        {.a = '=', .b = '=', .kind = lex::LEX_TOKEN_EQUAL_EQUAL},
-        {.a = '!', .b = '=', .kind = lex::LEX_TOKEN_EXCLAMATION_EQUAL},
-        {.a = '#', .b = '#', .kind = lex::LEX_TOKEN_HASH_HASH},
-        {.a = ':', .b = ':', .kind = lex::LEX_TOKEN_COLON_COLON},
-        {.a = ':', .b = '>', .kind = lex::LEX_TOKEN_RIGHT_SQUARE},
-        {.a = '<', .b = '<', .kind = lex::LEX_TOKEN_LESS_LESS},
-        {.a = '<', .b = '=', .kind = lex::LEX_TOKEN_LESS_EQUAL},
-        {.a = '<', .b = ':', .kind = lex::LEX_TOKEN_LEFT_SQUARE},
-        {.a = '<', .b = '%', .kind = lex::LEX_TOKEN_LEFT_BRACE},
-        {.a = '>', .b = '>', .kind = lex::LEX_TOKEN_GREATER_GREATER},
-        {.a = '>', .b = '=', .kind = lex::LEX_TOKEN_GREATER_EQUAL},
-        {.a = '%', .b = '=', .kind = lex::LEX_TOKEN_PERCENT_EQUAL},
-        {.a = '%', .b = '>', .kind = lex::LEX_TOKEN_RIGHT_BRACE},
-        {.a = '/', .b = '=', .kind = lex::LEX_TOKEN_SLASH_EQUAL},
+        {.a = '&', .b = '&', .kind = lex::LexTokenAmpersandAmpersand},
+        {.a = '&', .b = '=', .kind = lex::LexTokenAmpersandEqual},
+        {.a = '|', .b = '|', .kind = lex::LexTokenPipePipe},
+        {.a = '|', .b = '=', .kind = lex::LexTokenPipeEqual},
+        {.a = '+', .b = '+', .kind = lex::LexTokenPlusPlus},
+        {.a = '+', .b = '=', .kind = lex::LexTokenPlusEqual},
+        {.a = '-', .b = '>', .kind = lex::LexTokenArrow},
+        {.a = '-', .b = '-', .kind = lex::LexTokenMinusMinus},
+        {.a = '-', .b = '=', .kind = lex::LexTokenMinusEqual},
+        {.a = '*', .b = '=', .kind = lex::LexTokenStarEqual},
+        {.a = '^', .b = '=', .kind = lex::LexTokenCaretEqual},
+        {.a = '=', .b = '=', .kind = lex::LexTokenEqualEqual},
+        {.a = '!', .b = '=', .kind = lex::LexTokenExclamationEqual},
+        {.a = '#', .b = '#', .kind = lex::LexTokenHashHash},
+        {.a = ':', .b = ':', .kind = lex::LexTokenColonColon},
+        {.a = ':', .b = '>', .kind = lex::LexTokenRightSquare},
+        {.a = '<', .b = '<', .kind = lex::LexTokenLessLess},
+        {.a = '<', .b = '=', .kind = lex::LexTokenLessEqual},
+        {.a = '<', .b = ':', .kind = lex::LexTokenLeftSquare},
+        {.a = '<', .b = '%', .kind = lex::LexTokenLeftBrace},
+        {.a = '>', .b = '>', .kind = lex::LexTokenGreaterGreater},
+        {.a = '>', .b = '=', .kind = lex::LexTokenGreaterEqual},
+        {.a = '%', .b = '=', .kind = lex::LexTokenPercentEqual},
+        {.a = '%', .b = '>', .kind = lex::LexTokenRightBrace},
+        {.a = '/', .b = '=', .kind = lex::LexTokenSlashEqual},
     };
     static const uint8_t one[] = {
-        lex::LEX_TOKEN_LEFT_SQUARE, lex::LEX_TOKEN_RIGHT_SQUARE,
-        lex::LEX_TOKEN_LEFT_PAREN,  lex::LEX_TOKEN_RIGHT_PAREN,
-        lex::LEX_TOKEN_LEFT_BRACE,  lex::LEX_TOKEN_RIGHT_BRACE,
-        lex::LEX_TOKEN_TILDE,       lex::LEX_TOKEN_QUESTION,
-        lex::LEX_TOKEN_SEMICOLON,   lex::LEX_TOKEN_COMMA,
-        lex::LEX_TOKEN_PERIOD,      lex::LEX_TOKEN_AMPERSAND,
-        lex::LEX_TOKEN_PIPE,        lex::LEX_TOKEN_PLUS,
-        lex::LEX_TOKEN_MINUS,       lex::LEX_TOKEN_STAR,
-        lex::LEX_TOKEN_CARET,       lex::LEX_TOKEN_EQUAL,
-        lex::LEX_TOKEN_EXCLAMATION, lex::LEX_TOKEN_HASH,
-        lex::LEX_TOKEN_COLON,       lex::LEX_TOKEN_LESS,
-        lex::LEX_TOKEN_GREATER,     lex::LEX_TOKEN_PERCENT,
-        lex::LEX_TOKEN_SLASH,
+        lex::LexTokenLeftSquare,  lex::LexTokenRightSquare,
+        lex::LexTokenLeftParen,   lex::LexTokenRightParen,
+        lex::LexTokenLeftBrace,   lex::LexTokenRightBrace,
+        lex::LexTokenTilde,       lex::LexTokenQuestion,
+        lex::LexTokenSemicolon,   lex::LexTokenComma,
+        lex::LexTokenPeriod,      lex::LexTokenAmpersand,
+        lex::LexTokenPipe,        lex::LexTokenPlus,
+        lex::LexTokenMinus,       lex::LexTokenStar,
+        lex::LexTokenCaret,       lex::LexTokenEqual,
+        lex::LexTokenExclamation, lex::LexTokenHash,
+        lex::LexTokenColon,       lex::LexTokenLess,
+        lex::LexTokenGreater,     lex::LexTokenPercent,
+        lex::LexTokenSlash,
     };
 
     for (unsigned char &c : lex::fast_class_table)
-        c = lex::LEX_FAST_SLOW;
+        c = lex::LexFastSlow;
     for (int c = 0; c < 256; c++)
         if (lex::identifier_byte_table[c]) {
             if (c >= '0' && c <= '9') {
-                lex::fast_class_table[c] = lex::LEX_FAST_NUMBER;
+                lex::fast_class_table[c] = lex::LexFastNumber;
             } else {
-                lex::fast_class_table[c] = lex::LEX_FAST_IDENTIFIER;
+                lex::fast_class_table[c] = lex::LexFastIdentifier;
             }
         }
     for (int i = 0; pch[i]; i++) {
         auto c = static_cast<uint8_t>(pch[i]);
 
-        lex::fast_class_table[c] = lex::LEX_FAST_PUNCTUATOR;
+        lex::fast_class_table[c] = lex::LexFastPunctuator;
         lex::punctuator_row_table[c] = static_cast<uint8_t>(i + 1);
         for (int d = 0; d < 256; d++)
             lex::punctuator_table[i + 1][d] =
                 static_cast<uint16_t>(one[i] | 1 << 8);
         lex::punctuator_table[i + 1]['\\'] |=
-            lex::LEX_PUNCTUATOR_SLOW; /* maybe a splice */
+            lex::LexPunctuatorSlow; /* maybe a splice */
     }
     for (auto i : two)
         lex::punctuator_table[lex::punctuator_row_table[static_cast<uint8_t>(
@@ -640,33 +635,33 @@ static void tables_init()
             static_cast<uint16_t>(i.kind | 2 << 8);
     /* three-character forms: decided by the third character */
     lex::punctuator_table[lex::punctuator_row_table['<']]['<'] |=
-        lex::LEX_PUNCTUATOR_ALTERNATIVE;
-    lex::punctuator_alternative_table[lex::LEX_TOKEN_LESS_LESS].c = '=',
-    lex::punctuator_alternative_table[lex::LEX_TOKEN_LESS_LESS].kind =
-        lex::LEX_TOKEN_LESS_LESS_EQUAL,
-    lex::punctuator_alternative_table[lex::LEX_TOKEN_LESS_LESS].len = 3;
+        lex::LexPunctuatorAlternative;
+    lex::punctuator_alternative_table[lex::LexTokenLessLess].c = '=',
+    lex::punctuator_alternative_table[lex::LexTokenLessLess].kind =
+        lex::LexTokenLessLessEqual,
+    lex::punctuator_alternative_table[lex::LexTokenLessLess].len = 3;
     lex::punctuator_table[lex::punctuator_row_table['>']]['>'] |=
-        lex::LEX_PUNCTUATOR_ALTERNATIVE;
-    lex::punctuator_alternative_table[lex::LEX_TOKEN_GREATER_GREATER].c = '=',
-    lex::punctuator_alternative_table[lex::LEX_TOKEN_GREATER_GREATER].kind =
-        lex::LEX_TOKEN_GREATER_GREATER_EQUAL,
-    lex::punctuator_alternative_table[lex::LEX_TOKEN_GREATER_GREATER].len = 3;
+        lex::LexPunctuatorAlternative;
+    lex::punctuator_alternative_table[lex::LexTokenGreaterGreater].c = '=',
+    lex::punctuator_alternative_table[lex::LexTokenGreaterGreater].kind =
+        lex::LexTokenGreaterGreaterEqual,
+    lex::punctuator_alternative_table[lex::LexTokenGreaterGreater].len = 3;
     lex::punctuator_table[lex::punctuator_row_table['.']]['.'] |=
-        lex::LEX_PUNCTUATOR_ALTERNATIVE; /* ".." is '.' unless "..." */
-    lex::punctuator_alternative_table[lex::LEX_TOKEN_PERIOD].c = '.',
-    lex::punctuator_alternative_table[lex::LEX_TOKEN_PERIOD].kind =
-        lex::LEX_TOKEN_ELLIPSIS,
-    lex::punctuator_alternative_table[lex::LEX_TOKEN_PERIOD].len = 3;
+        lex::LexPunctuatorAlternative; /* ".." is '.' unless "..." */
+    lex::punctuator_alternative_table[lex::LexTokenPeriod].c = '.',
+    lex::punctuator_alternative_table[lex::LexTokenPeriod].kind =
+        lex::LexTokenEllipsis,
+    lex::punctuator_alternative_table[lex::LexTokenPeriod].len = 3;
     /* to the handlers: comments, ".5", "%:" (maybe "%:%:") */
     lex::punctuator_table[lex::punctuator_row_table['/']]['*'] |=
-        lex::LEX_PUNCTUATOR_SLOW;
+        lex::LexPunctuatorSlow;
     lex::punctuator_table[lex::punctuator_row_table['/']]['/'] |=
-        lex::LEX_PUNCTUATOR_SLOW;
+        lex::LexPunctuatorSlow;
     lex::punctuator_table[lex::punctuator_row_table['%']][':'] |=
-        lex::LEX_PUNCTUATOR_SLOW;
+        lex::LexPunctuatorSlow;
     for (int d = '0'; d <= '9'; d++)
         lex::punctuator_table[lex::punctuator_row_table['.']][d] |=
-            lex::LEX_PUNCTUATOR_SLOW;
+            lex::LexPunctuatorSlow;
     for (int c = 0; c < 256; c++)
         for (int d = 0; d < 256; d++)
             lex::punctuator_kind_table[c | d << 8] = static_cast<uint8_t>(
@@ -681,14 +676,14 @@ static void tables_init()
             if (lex::identifier_byte_table[c]) {
                 if (c >= '0' && c <= '9') {
                     lex::punctuator_kind_table[c | d << 8] =
-                        lex::LEX_TOKEN_NUMBER;
+                        lex::LexTokenNumber;
                 } else {
                     lex::punctuator_kind_table[c | d << 8] =
-                        lex::LEX_TOKEN_IDENTIFIER;
+                        lex::LexTokenIdentifier;
                 }
             }
             if (c == '.' && d >= '0' && d <= '9')
-                lex::punctuator_kind_table[c | d << 8] = lex::LEX_TOKEN_NUMBER;
+                lex::punctuator_kind_table[c | d << 8] = lex::LexTokenNumber;
         }
 }
 
@@ -862,12 +857,12 @@ static size_t number_end(const char *s, size_t p, unsigned *fl)
                  d == '.' ||
                  ((d == '+' || d == '-') &&
                   lex::character_is_exponent(s[p - 1])))) {
-                *fl |= lex::LEX_TOKEN_FLAG_SPLICED;
+                *fl |= lex::LexTokenFlagSpliced;
                 p = q + 1;
                 continue;
             }
             if (q != p && (l = lex::identifier_extended_length(s, q, false))) {
-                *fl |= lex::LEX_TOKEN_FLAG_SPLICED;
+                *fl |= lex::LexTokenFlagSpliced;
                 p = q + l;
                 continue;
             }
@@ -883,11 +878,11 @@ static inline size_t identifier_end(const char *s, size_t p, unsigned *fl)
         size_t q = lex::splices_skip(s, p), l;
 
         if (q != p && lex::identifier_byte_table[static_cast<uint8_t>(s[q])]) {
-            *fl |= lex::LEX_TOKEN_FLAG_SPLICED;
+            *fl |= lex::LexTokenFlagSpliced;
             p = lex::number_run_end(s, q);
         } else if ((l = lex::identifier_extended_length(s, q, false))) {
             if (q != p)
-                *fl |= lex::LEX_TOKEN_FLAG_SPLICED;
+                *fl |= lex::LexTokenFlagSpliced;
             p = lex::number_run_end(s, q + l);
         } else {
             break;
@@ -914,14 +909,14 @@ static size_t quoted_end(const char *s, size_t n, size_t p, uint8_t q,
             size_t l = lex::splice_length(s, p);
 
             if (l) {
-                *fl |= lex::LEX_TOKEN_FLAG_SPLICED;
+                *fl |= lex::LexTokenFlagSpliced;
                 p += l;
                 continue;
             }
             /* escape: skip the next logical character */
             l = lex::splices_skip(s, p + 1);
             if (l != p + 1)
-                *fl |= lex::LEX_TOKEN_FLAG_SPLICED;
+                *fl |= lex::LexTokenFlagSpliced;
             if (s[l] == '\n' || s[l] == '\r' || l >= n) {
                 *bad = l;
                 return 0;
@@ -1018,20 +1013,20 @@ static __attribute__((noinline)) size_t literal_prefixed_end(
         uint8_t sq, dq;
     } pf[] = {
         {.s = "L",
-         .sq = lex::LEX_TOKEN_WIDE_CHARACTER,
-         .dq = lex::LEX_TOKEN_WIDE_STRING},
+         .sq = lex::LexTokenWideCharacter,
+         .dq = lex::LexTokenWideString},
         {.s = "u",
-         .sq = lex::LEX_TOKEN_UTF16_CHARACTER,
-         .dq = lex::LEX_TOKEN_UTF16_STRING},
+         .sq = lex::LexTokenUtf16Character,
+         .dq = lex::LexTokenUtf16String},
         {.s = "U",
-         .sq = lex::LEX_TOKEN_UTF32_CHARACTER,
-         .dq = lex::LEX_TOKEN_UTF32_STRING},
-        {.s = "u8", .sq = 0, .dq = lex::LEX_TOKEN_UTF8_STRING},
-        {.s = "R", .sq = 0, .dq = lex::LEX_TOKEN_STRING},
-        {.s = "LR", .sq = 0, .dq = lex::LEX_TOKEN_WIDE_STRING},
-        {.s = "uR", .sq = 0, .dq = lex::LEX_TOKEN_UTF16_STRING},
-        {.s = "UR", .sq = 0, .dq = lex::LEX_TOKEN_UTF32_STRING},
-        {.s = "u8R", .sq = 0, .dq = lex::LEX_TOKEN_UTF8_STRING},
+         .sq = lex::LexTokenUtf32Character,
+         .dq = lex::LexTokenUtf32String},
+        {.s = "u8", .sq = 0, .dq = lex::LexTokenUtf8String},
+        {.s = "R", .sq = 0, .dq = lex::LexTokenString},
+        {.s = "LR", .sq = 0, .dq = lex::LexTokenWideString},
+        {.s = "uR", .sq = 0, .dq = lex::LexTokenUtf16String},
+        {.s = "UR", .sq = 0, .dq = lex::LexTokenUtf32String},
+        {.s = "u8R", .sq = 0, .dq = lex::LexTokenUtf8String},
     };
     size_t q = s[p] == '\\' ? lex::splices_skip(s, p) : p, l = 0, a, b, bad;
     auto qc = static_cast<uint8_t>(s[q]);
@@ -1039,14 +1034,14 @@ static __attribute__((noinline)) size_t literal_prefixed_end(
 
     if (qc != '"' && qc != '\'')
         return 0;
-    if (p - st <= 3 && !(*fl & lex::LEX_TOKEN_FLAG_SPLICED)) {
+    if (p - st <= 3 && !(*fl & lex::LexTokenFlagSpliced)) {
         memcpy(pre, s + st, p - st);
         l = p - st;
     } else if (p - st < 64) {
         char tmp[64];
         lex::Token tt = {.off = static_cast<uint32_t>(st),
                          .len = static_cast<uint32_t>(p - st),
-                         .flags = lex::LEX_TOKEN_FLAG_SPLICED};
+                         .flags = lex::LexTokenFlagSpliced};
 
         l = lex::token_spell(s, &tt, tmp);
         if (l <= 3)
@@ -1061,7 +1056,7 @@ static __attribute__((noinline)) size_t literal_prefixed_end(
             a = lex::raw_string_end(s, n, q, &bad);
             *kind = pf[i].dq;
             if (a)
-                *fl |= lex::LEX_TOKEN_FLAG_RAW_STRING;
+                *fl |= lex::LexTokenFlagRawString;
         } else if (qc == '"') {
             a = lex::quoted_end(s, n, q, '"', fl, &bad);
             *kind = pf[i].dq;
@@ -1078,9 +1073,9 @@ static __attribute__((noinline)) size_t literal_prefixed_end(
             return 0;
         }
         if (q != p)
-            *fl |= lex::LEX_TOKEN_FLAG_SPLICED;
+            *fl |= lex::LexTokenFlagSpliced;
         if (!a) {
-            *kind = lex::LEX_TOKEN_UNKNOWN;
+            *kind = lex::LexTokenUnknown;
             a = bad;
         }
         return a;
@@ -1096,7 +1091,7 @@ static __attribute__((noinline)) uint32_t identifier_dirty_intern(const char *s,
     char tmp[4096];
     lex::Token tt = {.off = static_cast<uint32_t>(st),
                      .len = static_cast<uint32_t>(p - st),
-                     .flags = lex::LEX_TOKEN_FLAG_SPLICED};
+                     .flags = lex::LexTokenFlagSpliced};
     size_t l;
     if (p - st < sizeof(tmp)) {
         l = lex::token_spell(s, &tt, tmp);
@@ -1150,7 +1145,7 @@ static size_t blocks_classify(const char *s, size_t n, size_t nblk, size_t from,
 }
 
 /* a token with a splice before its first character starts at the splice */
-#define FLAGS() ((uint8_t)(fl | (gap != st ? lex::LEX_TOKEN_FLAG_SPLICED : 0)))
+#define FLAGS() ((uint8_t)(fl | (gap != st ? lex::LexTokenFlagSpliced : 0)))
 
 #define DISPATCH()                                                             \
     do {                                                                       \
@@ -1196,7 +1191,7 @@ __attribute__((destructor)) static void lex_statistics_dump(void)
     do {                                                                       \
         p = (e);                                                               \
         if (p - st != k) [[unlikely]]                                          \
-            fl |= lex::LEX_TOKEN_FLAG_SPLICED;                                 \
+            fl |= lex::LexTokenFlagSpliced;                                    \
         EMIT(K);                                                               \
     } while (0)
 
@@ -1214,7 +1209,7 @@ __attribute__((destructor)) static void lex_statistics_dump(void)
         uint32_t i_ = 0;                                                       \
         if (lex::identifiers_not_interned)                                     \
             [[unlikely]];                                                      \
-        else if (fl & lex::LEX_TOKEN_FLAG_SPLICED)                             \
+        else if (fl & lex::LexTokenFlagSpliced)                                \
             i_ = lex::identifier_dirty_intern(s, st, p);                       \
         else if (gap == st)                                                    \
             il[ni++] = (uint32_t)(uintptr_t)t;                                 \
@@ -1223,7 +1218,7 @@ __attribute__((destructor)) static void lex_statistics_dump(void)
         t->off = (uint32_t)gap;                                                \
         t->len = (uint32_t)(p - gap);                                          \
         t->id = i_;                                                            \
-        t->kind = lex::LEX_TOKEN_IDENTIFIER;                                   \
+        t->kind = lex::LexTokenIdentifier;                                     \
         t->flags = FLAGS();                                                    \
         t++;                                                                   \
         fl = 0;                                                                \
@@ -1240,7 +1235,7 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
     uint32_t *il = reinterpret_cast<uint32_t *>(
                  static_cast<uint64_t *>(lex_scratch) + LEX_MASK_COUNT * nb),
              ni = 0;
-    unsigned fl = lex::LEX_TOKEN_FLAG_LINE_START, kind;
+    unsigned fl = lex::LexTokenFlagLineStart, kind;
     common::InternCache *ic = common::intern_local();
     lex::Token *t = out;
     /*
@@ -1452,9 +1447,8 @@ fast:
                 (unsigned)std::countl_zero(static_cast<uint64_t>(rs));
 #endif
             const size_t at = p + o;
-            const unsigned f =
-                ((SP >> o) & 1) * lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
-                ((SOL >> o) & 1) * lex::LEX_TOKEN_FLAG_LINE_START;
+            const unsigned f = ((SP >> o) & 1) * lex::LexTokenFlagSpaceBefore |
+                               ((SOL >> o) & 1) * lex::LexTokenFlagLineStart;
             uint16_t c01;
 
             memcpy(&c01, s + at, 2);
@@ -1471,7 +1465,7 @@ fast:
             __asm__("" : "+r"(t));
 #endif
             il[ni] = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(t));
-            ni += kind2 == lex::LEX_TOKEN_IDENTIFIER;
+            ni += kind2 == lex::LexTokenIdentifier;
             t++;
 
 #if defined(__x86_64__)
@@ -1493,9 +1487,9 @@ fast:
 			 */
             if (lim < valid && !(~W & (~0ull << last) & ~(~0ull << lim))) {
                 if (lim > last)
-                    fl |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
+                    fl |= lex::LexTokenFlagSpaceBefore |
                           (NL & (~0ull << last) & ~(~0ull << lim)
-                               ? lex::LEX_TOKEN_FLAG_LINE_START
+                               ? lex::LexTokenFlagLineStart
                                : 0);
                 p = gap = p + lim;
                 DISPATCH();
@@ -1507,8 +1501,8 @@ fast:
             /* the first token needs a handler (or is longer than the window) */
             const auto o = static_cast<unsigned>(std::countr_zero(S));
 
-            fl |= ((SP >> o) & 1) * lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
-                  ((SOL >> o) & 1) * lex::LEX_TOKEN_FLAG_LINE_START;
+            fl |= ((SP >> o) & 1) * lex::LexTokenFlagSpaceBefore |
+                  ((SOL >> o) & 1) * lex::LexTokenFlagLineStart;
             p = gap = p + o;
             DISPATCH();
         }
@@ -1523,9 +1517,9 @@ fast:
             const unsigned o = selected_3; /* <= valid */
 
             if (o) {
-                fl |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
+                fl |= lex::LexTokenFlagSpaceBefore |
                       (NL & (o == 64 ? ~0ull : (1ull << o) - 1)
-                           ? lex::LEX_TOKEN_FLAG_LINE_START
+                           ? lex::LexTokenFlagLineStart
                            : 0);
                 p = gap = p + o;
             }
@@ -1550,17 +1544,17 @@ l_prefix:
     EMIT_IDENT();
 l_digit:
     p = lex::number_end(s, p + 1, &fl);
-    EMIT(lex::LEX_TOKEN_NUMBER);
+    EMIT(lex::LexTokenNumber);
 l_space: /* only after a NUL or a splice the masks did not cover */
-    fl |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
-          (s[p] == '\n' || s[p] == '\r' ? lex::LEX_TOKEN_FLAG_LINE_START : 0);
+    fl |= lex::LexTokenFlagSpaceBefore |
+          (s[p] == '\n' || s[p] == '\r' ? lex::LexTokenFlagLineStart : 0);
     gap = ++p;
     NEXT();
 l_nul:
     if (p >= n)
         goto done;
     gap = ++p;
-    fl |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE;
+    fl |= lex::LexTokenFlagSpaceBefore;
     NEXT();
 l_bslash:
     if ((q = lex::splice_length(s, p))) {
@@ -1588,169 +1582,169 @@ l_bslash:
     } else {
         p += 1;
     }
-    EMIT(lex::LEX_TOKEN_UNKNOWN);
+    EMIT(lex::LexTokenUnknown);
 l_dquote:
     q = lex::quoted_end(s, n, p, '"', &fl, &bad);
-    kind = lex::LEX_TOKEN_STRING;
+    kind = lex::LexTokenString;
     goto lit;
 l_squote:
     if (s[a = lex::character_next(s, p)] == '\'') {
         q = 0;
         bad = a + 1;
         if (a != p + 1)
-            fl |= lex::LEX_TOKEN_FLAG_SPLICED;
+            fl |= lex::LexTokenFlagSpliced;
     } else {
         q = lex::quoted_end(s, n, p, '\'', &fl, &bad);
     }
-    kind = lex::LEX_TOKEN_CHARACTER;
+    kind = lex::LexTokenCharacter;
 lit:
     if (q) {
         p = q;
         EMIT((uint8_t)kind);
     }
     p = bad;
-    EMIT(lex::LEX_TOKEN_UNKNOWN);
+    EMIT(lex::LexTokenUnknown);
 l_high:
     if ((q = lex::identifier_extended_length(s, p, true))) {
         p = lex::identifier_end(s, p + q, &fl);
         EMIT_IDENT();
     }
     p += lex::utf8_length(reinterpret_cast<const uint8_t *>(s) + p);
-    EMIT(lex::LEX_TOKEN_UNKNOWN);
+    EMIT(lex::LexTokenUnknown);
 l_other:
     p++;
-    EMIT(lex::LEX_TOKEN_UNKNOWN);
+    EMIT(lex::LexTokenUnknown);
 
 l_lsquare:
-    PUNCT(1, lex::LEX_TOKEN_LEFT_SQUARE, p + 1);
+    PUNCT(1, lex::LexTokenLeftSquare, p + 1);
 l_rsquare:
-    PUNCT(1, lex::LEX_TOKEN_RIGHT_SQUARE, p + 1);
+    PUNCT(1, lex::LexTokenRightSquare, p + 1);
 l_lparen:
-    PUNCT(1, lex::LEX_TOKEN_LEFT_PAREN, p + 1);
+    PUNCT(1, lex::LexTokenLeftParen, p + 1);
 l_rparen:
-    PUNCT(1, lex::LEX_TOKEN_RIGHT_PAREN, p + 1);
+    PUNCT(1, lex::LexTokenRightParen, p + 1);
 l_lbrace:
-    PUNCT(1, lex::LEX_TOKEN_LEFT_BRACE, p + 1);
+    PUNCT(1, lex::LexTokenLeftBrace, p + 1);
 l_rbrace:
-    PUNCT(1, lex::LEX_TOKEN_RIGHT_BRACE, p + 1);
+    PUNCT(1, lex::LexTokenRightBrace, p + 1);
 l_tilde:
-    PUNCT(1, lex::LEX_TOKEN_TILDE, p + 1);
+    PUNCT(1, lex::LexTokenTilde, p + 1);
 l_question:
-    PUNCT(1, lex::LEX_TOKEN_QUESTION, p + 1);
+    PUNCT(1, lex::LexTokenQuestion, p + 1);
 l_semi:
-    PUNCT(1, lex::LEX_TOKEN_SEMICOLON, p + 1);
+    PUNCT(1, lex::LexTokenSemicolon, p + 1);
 l_comma:
-    PUNCT(1, lex::LEX_TOKEN_COMMA, p + 1);
+    PUNCT(1, lex::LexTokenComma, p + 1);
 l_period:
     a = lex::character_next(s, p);
     if (s[a] >= '0' && s[a] <= '9') {
         if (a != p + 1)
-            fl |= lex::LEX_TOKEN_FLAG_SPLICED;
+            fl |= lex::LexTokenFlagSpliced;
         p = lex::number_end(s, a + 1, &fl);
-        EMIT(lex::LEX_TOKEN_NUMBER);
+        EMIT(lex::LexTokenNumber);
     }
     if (s[a] == '.' && s[b = lex::character_next(s, a)] == '.')
-        PUNCT(3, lex::LEX_TOKEN_ELLIPSIS, b + 1);
-    PUNCT(1, lex::LEX_TOKEN_PERIOD, p + 1);
+        PUNCT(3, lex::LexTokenEllipsis, b + 1);
+    PUNCT(1, lex::LexTokenPeriod, p + 1);
 l_amp:
     a = lex::character_next(s, p);
     if (s[a] == '&')
-        PUNCT(2, lex::LEX_TOKEN_AMPERSAND_AMPERSAND, a + 1);
+        PUNCT(2, lex::LexTokenAmpersandAmpersand, a + 1);
     if (s[a] == '=')
-        PUNCT(2, lex::LEX_TOKEN_AMPERSAND_EQUAL, a + 1);
-    PUNCT(1, lex::LEX_TOKEN_AMPERSAND, p + 1);
+        PUNCT(2, lex::LexTokenAmpersandEqual, a + 1);
+    PUNCT(1, lex::LexTokenAmpersand, p + 1);
 l_pipe:
     a = lex::character_next(s, p);
     if (s[a] == '|')
-        PUNCT(2, lex::LEX_TOKEN_PIPE_PIPE, a + 1);
+        PUNCT(2, lex::LexTokenPipePipe, a + 1);
     if (s[a] == '=')
-        PUNCT(2, lex::LEX_TOKEN_PIPE_EQUAL, a + 1);
-    PUNCT(1, lex::LEX_TOKEN_PIPE, p + 1);
+        PUNCT(2, lex::LexTokenPipeEqual, a + 1);
+    PUNCT(1, lex::LexTokenPipe, p + 1);
 l_plus:
     a = lex::character_next(s, p);
     if (s[a] == '+')
-        PUNCT(2, lex::LEX_TOKEN_PLUS_PLUS, a + 1);
+        PUNCT(2, lex::LexTokenPlusPlus, a + 1);
     if (s[a] == '=')
-        PUNCT(2, lex::LEX_TOKEN_PLUS_EQUAL, a + 1);
-    PUNCT(1, lex::LEX_TOKEN_PLUS, p + 1);
+        PUNCT(2, lex::LexTokenPlusEqual, a + 1);
+    PUNCT(1, lex::LexTokenPlus, p + 1);
 l_minus:
     a = lex::character_next(s, p);
     if (s[a] == '>')
-        PUNCT(2, lex::LEX_TOKEN_ARROW, a + 1);
+        PUNCT(2, lex::LexTokenArrow, a + 1);
     if (s[a] == '-')
-        PUNCT(2, lex::LEX_TOKEN_MINUS_MINUS, a + 1);
+        PUNCT(2, lex::LexTokenMinusMinus, a + 1);
     if (s[a] == '=')
-        PUNCT(2, lex::LEX_TOKEN_MINUS_EQUAL, a + 1);
-    PUNCT(1, lex::LEX_TOKEN_MINUS, p + 1);
+        PUNCT(2, lex::LexTokenMinusEqual, a + 1);
+    PUNCT(1, lex::LexTokenMinus, p + 1);
 l_star:
     a = lex::character_next(s, p);
     if (s[a] == '=')
-        PUNCT(2, lex::LEX_TOKEN_STAR_EQUAL, a + 1);
-    PUNCT(1, lex::LEX_TOKEN_STAR, p + 1);
+        PUNCT(2, lex::LexTokenStarEqual, a + 1);
+    PUNCT(1, lex::LexTokenStar, p + 1);
 l_caret:
     a = lex::character_next(s, p);
     if (s[a] == '=')
-        PUNCT(2, lex::LEX_TOKEN_CARET_EQUAL, a + 1);
-    PUNCT(1, lex::LEX_TOKEN_CARET, p + 1);
+        PUNCT(2, lex::LexTokenCaretEqual, a + 1);
+    PUNCT(1, lex::LexTokenCaret, p + 1);
 l_equal:
     a = lex::character_next(s, p);
     if (s[a] == '=')
-        PUNCT(2, lex::LEX_TOKEN_EQUAL_EQUAL, a + 1);
-    PUNCT(1, lex::LEX_TOKEN_EQUAL, p + 1);
+        PUNCT(2, lex::LexTokenEqualEqual, a + 1);
+    PUNCT(1, lex::LexTokenEqual, p + 1);
 l_exclaim:
     a = lex::character_next(s, p);
     if (s[a] == '=')
-        PUNCT(2, lex::LEX_TOKEN_EXCLAMATION_EQUAL, a + 1);
-    PUNCT(1, lex::LEX_TOKEN_EXCLAMATION, p + 1);
+        PUNCT(2, lex::LexTokenExclamationEqual, a + 1);
+    PUNCT(1, lex::LexTokenExclamation, p + 1);
 l_hash:
     a = lex::character_next(s, p);
     if (s[a] == '#')
-        PUNCT(2, lex::LEX_TOKEN_HASH_HASH, a + 1);
-    PUNCT(1, lex::LEX_TOKEN_HASH, p + 1);
+        PUNCT(2, lex::LexTokenHashHash, a + 1);
+    PUNCT(1, lex::LexTokenHash, p + 1);
 l_colon:
     a = lex::character_next(s, p);
     if (s[a] == ':')
-        PUNCT(2, lex::LEX_TOKEN_COLON_COLON, a + 1);
+        PUNCT(2, lex::LexTokenColonColon, a + 1);
     if (s[a] == '>' && digraphs)
-        PUNCT(2, lex::LEX_TOKEN_RIGHT_SQUARE, a + 1);
-    PUNCT(1, lex::LEX_TOKEN_COLON, p + 1);
+        PUNCT(2, lex::LexTokenRightSquare, a + 1);
+    PUNCT(1, lex::LexTokenColon, p + 1);
 l_less:
     a = lex::character_next(s, p);
     if (s[a] == '<') {
         if (s[b = lex::character_next(s, a)] == '=')
-            PUNCT(3, lex::LEX_TOKEN_LESS_LESS_EQUAL, b + 1);
-        PUNCT(2, lex::LEX_TOKEN_LESS_LESS, a + 1);
+            PUNCT(3, lex::LexTokenLessLessEqual, b + 1);
+        PUNCT(2, lex::LexTokenLessLess, a + 1);
     }
     if (s[a] == '=')
-        PUNCT(2, lex::LEX_TOKEN_LESS_EQUAL, a + 1);
+        PUNCT(2, lex::LexTokenLessEqual, a + 1);
     if (s[a] == ':' && digraphs)
-        PUNCT(2, lex::LEX_TOKEN_LEFT_SQUARE, a + 1);
+        PUNCT(2, lex::LexTokenLeftSquare, a + 1);
     if (s[a] == '%' && digraphs)
-        PUNCT(2, lex::LEX_TOKEN_LEFT_BRACE, a + 1);
-    PUNCT(1, lex::LEX_TOKEN_LESS, p + 1);
+        PUNCT(2, lex::LexTokenLeftBrace, a + 1);
+    PUNCT(1, lex::LexTokenLess, p + 1);
 l_greater:
     a = lex::character_next(s, p);
     if (s[a] == '>') {
         if (s[b = lex::character_next(s, a)] == '=')
-            PUNCT(3, lex::LEX_TOKEN_GREATER_GREATER_EQUAL, b + 1);
-        PUNCT(2, lex::LEX_TOKEN_GREATER_GREATER, a + 1);
+            PUNCT(3, lex::LexTokenGreaterGreaterEqual, b + 1);
+        PUNCT(2, lex::LexTokenGreaterGreater, a + 1);
     }
     if (s[a] == '=')
-        PUNCT(2, lex::LEX_TOKEN_GREATER_EQUAL, a + 1);
-    PUNCT(1, lex::LEX_TOKEN_GREATER, p + 1);
+        PUNCT(2, lex::LexTokenGreaterEqual, a + 1);
+    PUNCT(1, lex::LexTokenGreater, p + 1);
 l_percent:
     a = lex::character_next(s, p);
     if (s[a] == '=')
-        PUNCT(2, lex::LEX_TOKEN_PERCENT_EQUAL, a + 1);
+        PUNCT(2, lex::LexTokenPercentEqual, a + 1);
     if (s[a] == '>' && digraphs)
-        PUNCT(2, lex::LEX_TOKEN_RIGHT_BRACE, a + 1);
+        PUNCT(2, lex::LexTokenRightBrace, a + 1);
     if (s[a] == ':' && digraphs) {
         b = lex::character_next(s, a);
         if (s[b] == '%' && s[q = lex::character_next(s, b)] == ':')
-            PUNCT(4, lex::LEX_TOKEN_HASH_HASH, q + 1);
-        PUNCT(2, lex::LEX_TOKEN_HASH, a + 1);
+            PUNCT(4, lex::LexTokenHashHash, q + 1);
+        PUNCT(2, lex::LexTokenHash, a + 1);
     }
-    PUNCT(1, lex::LEX_TOKEN_PERCENT, p + 1);
+    PUNCT(1, lex::LexTokenPercent, p + 1);
 l_slash:
     a = lex::character_next(s, p);
     if (s[a] == '*') {
@@ -1760,7 +1754,7 @@ l_slash:
             if (q >= n) {
                 /* unterminated: an error token */
                 p = n;
-                EMIT(lex::LEX_TOKEN_UNKNOWN);
+                EMIT(lex::LexTokenUnknown);
             }
             if (s[q] == '*') {
                 q += 2;
@@ -1773,7 +1767,7 @@ l_slash:
             }
         }
         p = gap = q;
-        fl |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE;
+        fl |= lex::LexTokenFlagSpaceBefore;
         NEXT();
     }
     if (s[a] == '/') {
@@ -1808,18 +1802,18 @@ l_slash:
             selected_4 = n;
         }
         p = gap = selected_4;
-        fl |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE;
+        fl |= lex::LexTokenFlagSpaceBefore;
         NEXT();
     }
     if (s[a] == '=')
-        PUNCT(2, lex::LEX_TOKEN_SLASH_EQUAL, a + 1);
-    PUNCT(1, lex::LEX_TOKEN_SLASH, p + 1);
+        PUNCT(2, lex::LexTokenSlashEqual, a + 1);
+    PUNCT(1, lex::LexTokenSlash, p + 1);
 
 done:
     t->off = static_cast<uint32_t>(n);
     t->len = 0;
     t->id = 0;
-    t->kind = lex::LEX_TOKEN_EOF;
+    t->kind = lex::LexTokenEof;
     t->flags = static_cast<uint8_t>(fl);
     /* intern the clean identifiers: no unpredictable branches left here */
     STAT_T0();
@@ -1838,7 +1832,7 @@ size_t token_spell(const char *s, const lex::Token *t, char *buf)
 {
     size_t p = t->off, e = t->off + t->len, n = 0;
 
-    if (!(t->flags & lex::LEX_TOKEN_FLAG_SPLICED)) {
+    if (!(t->flags & lex::LexTokenFlagSpliced)) {
         memcpy(buf, s + p, t->len);
         return t->len;
     }
@@ -1849,7 +1843,7 @@ size_t token_spell(const char *s, const lex::Token *t, char *buf)
             p += l;
             continue;
         }
-        if ((t->flags & lex::LEX_TOKEN_FLAG_RAW_STRING) && s[p] == '"') {
+        if ((t->flags & lex::LexTokenFlagRawString) && s[p] == '"') {
             /* raw string body: splices are not removed */
             memcpy(buf + n, s + p, e - p);
             return n + (e - p);
@@ -2049,12 +2043,12 @@ int file_load_uncached(const char *path, lex::File *f)
  * a lexing thread has it; OK / MISSING: final.
  */
 enum {
-    LEX_CACHE_QUEUED,
-    LEX_CACHE_READING,
-    LEX_CACHE_READ,
-    LEX_CACHE_LOADING,
-    LEX_CACHE_OK,
-    LEX_CACHE_MISSING
+    LexCacheQueued,
+    LexCacheReading,
+    LexCacheRead,
+    LexCacheLoading,
+    LexCacheOk,
+    LexCacheMissing
 };
 
 struct CacheEntry {
@@ -2103,8 +2097,8 @@ static bool entry_fresh(const lex::CacheEntry *e, int st)
     struct stat s;
 
     if (stat(lex::cache_path(e), &s))
-        return st == lex::LEX_CACHE_MISSING;
-    if (st != lex::LEX_CACHE_OK)
+        return st == lex::LexCacheMissing;
+    if (st != lex::LexCacheOk)
         return false; /* it exists now */
     return S_ISREG(s.st_mode) && static_cast<uint64_t>(s.st_dev) == e->f.dev &&
            static_cast<uint64_t>(s.st_ino) == e->f.ino &&
@@ -2203,7 +2197,7 @@ static void cache_entry_publish(lex::CacheEntry *e, bool ok)
     if (ok && e->sm[1] + LEX_RACY_NANOSECONDS > lex::now_nanoseconds())
         std::atomic_store_explicit(&e->racy, 1, std::memory_order_relaxed);
     std::atomic_store_explicit(&e->state,
-                               ok ? lex::LEX_CACHE_OK : lex::LEX_CACHE_MISSING,
+                               ok ? lex::LexCacheOk : lex::LexCacheMissing,
                                std::memory_order_release);
 }
 
@@ -2441,7 +2435,7 @@ const lex::File *file_get(const char *path, size_t len)
 
     if (lex::file_get_hook != nullptr) [[unlikely]]
         return lex::file_get_hook(path, len);
-    e = lex::cache_entry_get(path, len, lex::LEX_CACHE_LOADING, &ins);
+    e = lex::cache_entry_get(path, len, lex::LexCacheLoading, &ins);
 
     if (ins) {
         bool ok = lex::file_load(&e->f, lex::cache_path(e), e->sm);
@@ -2457,14 +2451,14 @@ const lex::File *file_get(const char *path, size_t len)
         int st =
             std::atomic_load_explicit(&e->state, std::memory_order_acquire);
 
-        if (st == lex::LEX_CACHE_OK || st == lex::LEX_CACHE_MISSING) {
+        if (st == lex::LexCacheOk || st == lex::LexCacheMissing) {
             uint32_t cur = lex::vcache_epoch();
 
             if ((std::atomic_load_explicit(&e->epoch,
                                            std::memory_order_relaxed) == cur) &&
                 (!std::atomic_load_explicit(
                     &e->racy, std::memory_order_relaxed))) [[likely]] {
-                if (st == lex::LEX_CACHE_OK) {
+                if (st == lex::LexCacheOk) {
                     return &e->f;
                 } else {
                     return nullptr;
@@ -2480,7 +2474,7 @@ const lex::File *file_get(const char *path, size_t len)
                         std::memory_order_relaxed); /* old enough now */
                 std::atomic_store_explicit(&e->epoch, cur,
                                            std::memory_order_relaxed);
-                if (st == lex::LEX_CACHE_OK) {
+                if (st == lex::LexCacheOk) {
                     return &e->f;
                 } else {
                     return nullptr;
@@ -2489,9 +2483,9 @@ const lex::File *file_get(const char *path, size_t len)
             std::atomic_store_explicit(&e->dead, 1, std::memory_order_relaxed);
             return lex::file_get(path, len); /* a fresh entry, read now */
         }
-        if (st == lex::LEX_CACHE_QUEUED &&
-            lex::cache_entry_claim(e, lex::LEX_CACHE_QUEUED,
-                                   lex::LEX_CACHE_LOADING)) {
+        if (st == lex::LexCacheQueued &&
+            lex::cache_entry_claim(e, lex::LexCacheQueued,
+                                   lex::LexCacheLoading)) {
             /* not reached by the I/O threads yet: do it here */
             bool ok = lex::file_load(&e->f, lex::cache_path(e), e->sm);
 
@@ -2502,9 +2496,9 @@ const lex::File *file_get(const char *path, size_t len)
                 return nullptr;
             }
         }
-        if (st == lex::LEX_CACHE_READ &&
-            lex::cache_entry_claim(e, lex::LEX_CACHE_READ,
-                                   lex::LEX_CACHE_LOADING)) {
+        if (st == lex::LexCacheRead &&
+            lex::cache_entry_claim(e, lex::LexCacheRead,
+                                   lex::LexCacheLoading)) {
             lex::source_tokenize(&e->f, e->f.src, e->f.size);
             lex::cache_entry_publish(e, true);
             return &e->f;
@@ -2528,7 +2522,7 @@ const lex::File *file_get(const char *path, size_t len)
  * adds contention), so a few I/O threads open and read files that will be
  * needed, and the lexing threads only lex.
  */
-enum { LEX_PREFETCH_THREADS = 3 };
+enum { LexPrefetchThreads = 3 };
 static pthread_mutex_t prefetch_queue_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t prefetch_queue_condition = PTHREAD_COND_INITIALIZER;
 static lex::CacheEntry **prefetch_queue;
@@ -2550,8 +2544,8 @@ static void *prefetch_thread_run(void *arg)
         e = lex::prefetch_queue[lex::prefetch_queue_head++ %
                                 lex::prefetch_queue_capacity];
         pthread_mutex_unlock(&lex::prefetch_queue_mutex);
-        if (lex::cache_entry_claim(e, lex::LEX_CACHE_QUEUED,
-                                   lex::LEX_CACHE_READING)) {
+        if (lex::cache_entry_claim(e, lex::LexCacheQueued,
+                                   lex::LexCacheReading)) {
             const char *src;
             size_t size;
 
@@ -2564,7 +2558,7 @@ static void *prefetch_thread_run(void *arg)
                 e->sm[1] = id[3];
                 e->f.src = src;
                 e->f.size = static_cast<uint32_t>(size);
-                std::atomic_store_explicit(&e->state, lex::LEX_CACHE_READ,
+                std::atomic_store_explicit(&e->state, lex::LexCacheRead,
                                            std::memory_order_release);
             } else {
                 lex::cache_entry_publish(e, false);
@@ -2583,7 +2577,7 @@ static void prefetch_threads_start()
     if (e) {
         n = atoi(e);
     } else {
-        n = lex::LEX_PREFETCH_THREADS;
+        n = lex::LexPrefetchThreads;
     }
 
     pthread_attr_t at;
@@ -2592,8 +2586,7 @@ static void prefetch_threads_start()
        of address space each */
     pthread_attr_init(&at);
     pthread_attr_setstacksize(&at, LEX_PREFETCH_STACK);
-    for (int i = 0; i < (n > 0 && n <= 32 ? n : lex::LEX_PREFETCH_THREADS);
-         i++) {
+    for (int i = 0; i < (n > 0 && n <= 32 ? n : lex::LexPrefetchThreads); i++) {
         pthread_t t;
 
         pthread_create(&t, &at, lex::prefetch_thread_run, nullptr);
@@ -2611,7 +2604,7 @@ void file_prefetch(const char *path, size_t len)
 #ifdef __EMSCRIPTEN__
     return; /* no threads: the reader loads the file itself */
 #endif
-    e = lex::cache_entry_get(path, len, lex::LEX_CACHE_QUEUED, &ins);
+    e = lex::cache_entry_get(path, len, lex::LexCacheQueued, &ins);
     if (!ins)
         return;
     pthread_mutex_lock(&lex::prefetch_queue_mutex);

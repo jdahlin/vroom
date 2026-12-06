@@ -34,7 +34,7 @@ namespace cplusplus
  * nested-name-specifier shall be a class or enumeration type").
  * simple-template-id :: is P7's.
  */
-bool parser::nested_name_specifier_follows(unsigned ahead)
+bool Parser::nested_name_specifier_follows(unsigned ahead)
 {
     if (at(preprocessing_op_or_punc::COLON_COLON, ahead))
         return true;
@@ -59,8 +59,8 @@ bool parser::nested_name_specifier_follows(unsigned ahead)
  * a template-argument-list when [temp.names]/2-4 say so (names_template;
  * after a dependent specifier only after template).
  */
-static unsigned nested_component_length(parser &p, bool qualified, bool known,
-                                        scope_index scope, bool *arguments,
+static unsigned nested_component_length(Parser &p, bool qualified, bool known,
+                                        ScopeIndex scope, bool *arguments,
                                         bool *template_keyword)
 {
     unsigned i = 0;
@@ -88,7 +88,7 @@ static unsigned nested_component_length(parser &p, bool qualified, bool known,
         else
             kind = p.names.lookup_unqualified(name);
         names = p.names_template(kind, qualified, false) &&
-                kind != name_kind::function && kind != name_kind::not_declared;
+                kind != name_kind::Function && kind != name_kind::NotDeclared;
     }
     /* [temp.names]/2: a name is a template-name when lookup finds a
        template.  The parser cannot look into this type (an alias of a
@@ -108,7 +108,7 @@ static unsigned nested_component_length(parser &p, bool qualified, bool known,
     return end;
 }
 
-bool parser::ends_expression_at(unsigned ahead)
+bool Parser::ends_expression_at(unsigned ahead)
 {
     return at(preprocessing_op_or_punc::COMMA, ahead) ||
            at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, ahead) ||
@@ -117,12 +117,12 @@ bool parser::ends_expression_at(unsigned ahead)
            at(preprocessing_op_or_punc::SEMICOLON, ahead);
 }
 
-bool parser::same_template_id(token_index a, token_index b, uint32_t length)
+bool Parser::same_template_id(token_index a, token_index b, uint32_t length)
 {
     if (b + length > position)
         return false;
     for (uint32_t i = 0; i < length; i++) {
-        owned_buffer x, y;
+        OwnedBuffer x, y;
         tokens.spelling(a + i, x.get());
         tokens.spelling(b + i, y.get());
         if (x.size() != y.size() || memcmp(x.data(), y.data(), x.size()))
@@ -138,7 +138,7 @@ bool parser::same_template_id(token_index a, token_index b, uint32_t length)
  * *>.  The parser cannot resolve the names; a caller takes only a unique
  * match.
  */
-bool parser::same_unqualified_template_id(token_index a, uint32_t length_a,
+bool Parser::same_unqualified_template_id(token_index a, uint32_t length_a,
                                           token_index b, uint32_t length_b)
 {
     if (b + length_b > position)
@@ -147,23 +147,21 @@ bool parser::same_unqualified_template_id(token_index a, uint32_t length_a,
     for (;;) {
         while (
             i < length_a &&
-            ((tokens[a + i].kind == token_kind::identifier &&
-              i + 1 < length_a &&
+            ((tokens[a + i].kind == TokenKind::Identifier && i + 1 < length_a &&
               is_operator(tokens[a + i + 1],
                           preprocessing_op_or_punc::COLON_COLON)) ||
              is_operator(tokens[a + i], preprocessing_op_or_punc::COLON_COLON)))
             i++;
         while (
             k < length_b &&
-            ((tokens[b + k].kind == token_kind::identifier &&
-              k + 1 < length_b &&
+            ((tokens[b + k].kind == TokenKind::Identifier && k + 1 < length_b &&
               is_operator(tokens[b + k + 1],
                           preprocessing_op_or_punc::COLON_COLON)) ||
              is_operator(tokens[b + k], preprocessing_op_or_punc::COLON_COLON)))
             k++;
         if (i == length_a || k == length_b)
             return i == length_a && k == length_b;
-        owned_buffer x, y;
+        OwnedBuffer x, y;
         tokens.spelling(a + i, x.get());
         tokens.spelling(b + k, y.get());
         if (x.size() != y.size() || memcmp(x.data(), y.data(), x.size()))
@@ -173,7 +171,7 @@ bool parser::same_unqualified_template_id(token_index a, uint32_t length_a,
     }
 }
 
-node_index parser::nested_name_specifier(scope_index *scope, bool *known,
+node_index Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
                                          bool template_ids, bool member)
 {
     (void)template_ids;
@@ -186,7 +184,7 @@ node_index parser::nested_name_specifier(scope_index *scope, bool *known,
     last_qualifier_name = 0;
     if (at(preprocessing_op_or_punc::COLON_COLON)) {
         add_token();
-        *scope = declared_names::global_namespace;
+        *scope = DeclaredNames::global_namespace;
         qualified = true;
     } else if (at(standard_keyword::decltype_)) {
         uint64_t before = names.dependent_found;
@@ -213,8 +211,8 @@ node_index parser::nested_name_specifier(scope_index *scope, bool *known,
         if (template_keyword)
             add_token();
         uint32_t name = tokens.identifier(position);
-        scope_index found = 0;
-        name_kind kind = name_kind::not_declared;
+        ScopeIndex found = 0;
+        name_kind kind = name_kind::NotDeclared;
         bool found_dependent = false;
         if (*known) {
             if (qualified)
@@ -225,7 +223,7 @@ node_index parser::nested_name_specifier(scope_index *scope, bool *known,
                                                        found_dependent);
         }
         bool in_class =
-            qualified && *known && names.kind_of(*scope) == scope_kind::class_;
+            qualified && *known && names.kind_of(*scope) == ScopeKind::class_;
         size_t id_mark = begin_node();
         token_index id_first = position;
         add_token();
@@ -242,10 +240,10 @@ node_index parser::nested_name_specifier(scope_index *scope, bool *known,
             /* [temp.res]/4: a name after a dependent nested-name-specifier
                "is implicitly assumed to name a type"; after another type
                the parser cannot look into it is unknown */
-        } else if (kind == name_kind::namespace_name && !arguments) {
+        } else if (kind == name_kind::NamespaceName && !arguments) {
             *scope = found;
         } else if (kind == name_kind::template_name && arguments && found &&
-                   names.kind_of(found) == scope_kind::class_) {
+                   names.kind_of(found) == ScopeKind::class_) {
             /* a specialization of a class template: its members are looked
                up in the primary template, whose members the parser knows
                (the current instantiation, [temp.dep.type]/1, in an
@@ -258,7 +256,7 @@ node_index parser::nested_name_specifier(scope_index *scope, bool *known,
                members: those of the one these arguments name */
             bool exact = false;
             for (size_t i = specialization_regions.size(); i-- > 0;) {
-                const specialization_region &r = specialization_regions[i];
+                const SpecializationRegion &r = specialization_regions[i];
                 if (r.primary == found &&
                     same_template_id(r.first, id_first, r.end - r.first)) {
                     *scope = r.region;
@@ -268,10 +266,10 @@ node_index parser::nested_name_specifier(scope_index *scope, bool *known,
             }
             /* (the same arguments with other qualifiers: one such
                specialization only) */
-            scope_index loose{};
+            ScopeIndex loose{};
             uint32_t loose_count = 0;
             for (size_t i = specialization_regions.size(); !exact && i-- > 0;) {
-                const specialization_region &r = specialization_regions[i];
+                const SpecializationRegion &r = specialization_regions[i];
                 if (r.primary == found && same_unqualified_template_id(
                                               r.first, r.end - r.first,
                                               id_first, position - id_first)) {
@@ -281,20 +279,20 @@ node_index parser::nested_name_specifier(scope_index *scope, bool *known,
             }
             if (loose_count == 1)
                 *scope = loose;
-        } else if ((kind == name_kind::type_name ||
+        } else if ((kind == name_kind::TypeName ||
                     kind == name_kind::template_name) &&
-                   found && names.kind_of(found) == scope_kind::class_ &&
+                   found && names.kind_of(found) == ScopeKind::class_ &&
                    (!found_dependent || names.encloses_current(found))) {
             /* a class whose members the parser knows, or a class template's
                injected-class-name ([temp.local]/1) */
             *scope = found;
-        } else if (kind == name_kind::type_name ||
+        } else if (kind == name_kind::TypeName ||
                    kind == name_kind::template_name) {
             *known = false; /* an enumeration, a typedef-name, a
                                specialization */
             if (found_dependent || arguments_dependent)
                 qualifier_dependent = true;
-        } else if ((kind == name_kind::not_declared && (in_class || member)) ||
+        } else if ((kind == name_kind::NotDeclared && (in_class || member)) ||
                    template_keyword) {
             /* a member or base class the parser does not know */
             *known = false;
@@ -333,14 +331,14 @@ node_index parser::nested_name_specifier(scope_index *scope, bool *known,
  * ([basic.lookup.qual]), whose members the parser knows; a qualifier it
  * does not know leaves the name possible.
  */
-bool parser::member_name_may_be_template(uint32_t name, bool qualified,
-                                         bool known, scope_index scope)
+bool Parser::member_name_may_be_template(uint32_t name, bool qualified,
+                                         bool known, ScopeIndex scope)
 {
     if (qualified) {
         if (!known)
             return true;
         name_kind found = names.lookup_qualified(scope, name);
-        if (found == name_kind::not_declared)
+        if (found == name_kind::NotDeclared)
             return true;
         return is_template_kind(found);
     }
@@ -388,11 +386,11 @@ bool parser::member_name_may_be_template(uint32_t name, bool qualified,
  * are unknown here, a member of the object's class until types are known
  * (the class of the object expression is the semantic analysis's).
  */
-node_index parser::id_expression(bool member)
+node_index Parser::id_expression(bool member)
 {
     size_t mark = begin_node();
     token_index first = position;
-    scope_index scope = 0;
+    ScopeIndex scope = 0;
     bool known = true;
     node_index qualifier = 0;
     unsigned end = 0;
@@ -466,7 +464,7 @@ node_index parser::id_expression(bool member)
         finish_node(syntax_kind::unqualified_id, tilde_mark, tilde_first);
     } else if (at_identifier()) {
         uint32_t name = tokens.identifier(position);
-        name_kind kind = name_kind::not_declared;
+        name_kind kind = name_kind::NotDeclared;
         if (!member && known) {
             if (qualifier)
                 kind = names.lookup_qualified(scope, name);
@@ -477,7 +475,7 @@ node_index parser::id_expression(bool member)
         token_index id_first = position;
         add_token();
         /* (a name declared nowhere is analysis's to diagnose) */
-        if (kind == name_kind::not_declared && !template_keyword &&
+        if (kind == name_kind::NotDeclared && !template_keyword &&
             (qualifier || member || !known || !undeclared_for_certain(name)))
             unknown_name = true;
         /* [temp.names]/5: "A name prefixed by the keyword template shall be
@@ -507,7 +505,7 @@ node_index parser::id_expression(bool member)
                 if (failed())
                     return 0;
             } else if ((member || !known ||
-                        (qualifier && kind == name_kind::not_declared)) &&
+                        (qualifier && kind == name_kind::NotDeclared)) &&
                        !dependent_qualifier &&
                        (!member || member_name_may_be_template(
                                        name, qualifier != 0, known, scope))) {
@@ -532,14 +530,14 @@ node_index parser::id_expression(bool member)
                        member variable template) an operator/punctuator follows.
                        The token scan first: a speculative parse per '<' of
                        r.a < r.b && r.a < r.b && ... is exponential */
-                    tentative_parse attempt(*this);
+                    TentativeParse attempt(*this);
                     template_id_rest(id_mark, id_first,
                                      syntax_kind::simple_template_id);
                     if (!failed() &&
                         (at(preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
                          at(preprocessing_op_or_punc::COLON_COLON) ||
                          (maybe_var &&
-                          peek().kind == token_kind::operator_or_punctuator) ||
+                          peek().kind == TokenKind::OperatorOrPunctuator) ||
                          (ends_expression && ends_expression_at(0)))) {
                         attempt.commit();
                         unknown_name = false;
@@ -591,19 +589,19 @@ node_index parser::id_expression(bool member)
  * regions defined by its member definitions, even if the members are
  * defined lexically outside the class").
  */
-node_index parser::declarator_id(declarator_facts &facts)
+node_index Parser::declarator_id(DeclaratorFacts &facts)
 {
     /* [dcl.decl]/4: declarator-id: ..._opt id-expression, a function
        parameter pack ([temp.variadic]/3) */
     if (at(preprocessing_op_or_punc::ELLIPSIS)) {
-        if (!tokens.files.behavior.has(language_feature::variadic_templates))
+        if (!tokens.files.behavior.has(LanguageFeature::variadic_templates))
             return beyond_this_step();
         add_token();
         facts.pack = true;
     }
     size_t mark = begin_node();
     token_index first = position;
-    scope_index scope = 0;
+    ScopeIndex scope = 0;
     bool known = false;
     node_index qualifier = nested_name_specifier(&scope, &known);
     if (failed())
@@ -617,12 +615,12 @@ node_index parser::declarator_id(declarator_facts &facts)
        [namespace.memdef]/2); a friend declaration in a class still finds
        the class's names */
     if (qualifier && known &&
-        (names.kind_of(scope) == scope_kind::class_ ||
-         (names.kind_of(scope) == scope_kind::namespace_ &&
-          (names.kind_of(names.current()) == scope_kind::namespace_ ||
-           (names.kind_of(names.current()) == scope_kind::template_parameter &&
+        (names.kind_of(scope) == ScopeKind::class_ ||
+         (names.kind_of(scope) == ScopeKind::namespace_ &&
+          (names.kind_of(names.current()) == ScopeKind::namespace_ ||
+           (names.kind_of(names.current()) == ScopeKind::TemplateParameter &&
             names.kind_of(names.nearest_namespace_or_block()) ==
-                scope_kind::namespace_))))) {
+                ScopeKind::namespace_))))) {
         facts.has_member_of = true;
         facts.member_of = scope;
     }
@@ -661,7 +659,7 @@ node_index parser::declarator_id(declarator_facts &facts)
     /* [class.qual]/2: the name of a constructor after its class's
        nested-name-specifier names the constructor: no template-arguments */
     if (at(preprocessing_op_or_punc::LESS) && qualifier && !unqualified &&
-        tokens[position - 1].kind == token_kind::identifier &&
+        tokens[position - 1].kind == TokenKind::Identifier &&
         tokens.identifier(position - 1) == qualifier_name)
         return violates("no template-argument-list after a constructor's "
                         "name",
@@ -671,7 +669,7 @@ node_index parser::declarator_id(declarator_facts &facts)
            specialization's name ([temp.expl.spec], [temp.spec.partial]),
            which declares no new name */
         syntax_kind kind = syntax_kind::template_id;
-        if (tokens[facts.id_first].kind == token_kind::identifier &&
+        if (tokens[facts.id_first].kind == TokenKind::Identifier &&
             unqualified == 0)
             kind = syntax_kind::simple_template_id;
         template_id_rest(id_mark, facts.id_first, kind);

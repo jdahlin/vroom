@@ -30,11 +30,11 @@ namespace cplusplus
  * lambda-expression is lambda-expression.cpp's, fold-expression and
  * requires-expression fold-expression.cpp's.
  */
-node_index parser::primary_expression()
+node_index Parser::primary_expression()
 {
     /* a literal ([lex.literal.kinds]; true, false and nullptr are keywords
        that are literals) */
-    if (peek().literal != literal_kind::none || at(standard_keyword::this_)) {
+    if (peek().literal != LiteralKind::none || at(standard_keyword::this_)) {
         add_token();
         return 0;
     }
@@ -45,7 +45,7 @@ node_index parser::primary_expression()
                      ( compound-statement ) */
             size_t mark = begin_node();
             token_index first = position;
-            flag_set greater(greater_is_operator, true);
+            FlagSet greater(greater_is_operator, true);
             add_token();
             compound_statement();
             if (failed())
@@ -59,7 +59,7 @@ node_index parser::primary_expression()
             return fold_expression();
         size_t mark = begin_node();
         token_index first = position;
-        flag_set greater(greater_is_operator, true);
+        FlagSet greater(greater_is_operator, true);
         add_token();
         expression();
         if (failed())
@@ -83,27 +83,27 @@ node_index parser::primary_expression()
         return id_expression(false);
     if (at(standard_keyword::requires_))
         return requires_expression();
-    if (at(extension_keyword::type_trait)) /* [ext.clang] */
+    if (at(ExtensionKeyword::TypeTrait)) /* [ext.clang] */
         return clang_type_trait_expression();
-    if (at(extension_keyword::offsetof_)) /* [ext.gnu] */
+    if (at(ExtensionKeyword::Offsetof)) /* [ext.gnu] */
         return gnu_offsetof_expression();
-    if (at(extension_keyword::va_arg_)) /* [ext.gnu] */
+    if (at(ExtensionKeyword::va_arg_)) /* [ext.gnu] */
         return gnu_va_arg_expression();
-    if (at(extension_keyword::bit_cast)) /* [ext.clang] */
+    if (at(ExtensionKeyword::BitCast)) /* [ext.clang] */
         return clang_bit_cast_expression();
-    if (at(extension_keyword::convertvector)) /* [ext.clang] */
+    if (at(ExtensionKeyword::Convertvector)) /* [ext.clang] */
         return clang_convertvector_expression();
-    if (at(extension_keyword::predefined_name)) { /* [ext.clang] */
+    if (at(ExtensionKeyword::predefined_name)) { /* [ext.clang] */
         add_token();
         return 0;
     }
-    if (at(extension_keyword::source_location) || /* [ext.clang] */
-        at(extension_keyword::source_location_value))
+    if (at(ExtensionKeyword::source_location) || /* [ext.clang] */
+        at(ExtensionKeyword::SourceLocationValue))
         return clang_source_location_expression();
     switch (keyword_of(peek())) {
     /* an extension's keyword (__builtin_va_arg, __is_same, ...): P9 */
     case standard_keyword::template_:
-    case standard_keyword::extension:
+    case standard_keyword::Extension:
         return beyond_this_step();
     default:
         break;

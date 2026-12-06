@@ -7,26 +7,26 @@ namespace cc
 {
 
 enum {
-    CC_DECLARATOR_QUALIFIER_ATOMIC = 8
+    CcDeclaratorQualifierAtomic = 8
 }; /* dop.q: _Atomic on a pointer (beside Q_*) */
 
 /* ---------------- declarators ---------------- */
 
 /* GNU vector_size modifies the scalar leaf, retaining declarator layers. */
-CC_PRIVATE cc::ast_qualified_type
-declarator_vector_attribute_apply(cc::Context *c, cc::ast_qualified_type t,
+CC_PRIVATE cc::AstQualifiedType
+declarator_vector_attribute_apply(cc::Context *c, cc::AstQualifiedType t,
                                   uint32_t size, uint32_t loc)
 {
     int kind = AST_TYPE_KIND(c, t);
-    if (kind == cc::AST_TYPE_POINTER || kind == cc::AST_TYPE_ARRAY ||
-        kind == cc::AST_TYPE_FUNCTION) {
-        cc::ctype outer = *AST_TYPE(c, t);
+    if (kind == cc::AstTypePointer || kind == cc::AstTypeArray ||
+        kind == cc::AstTypeFunction) {
+        cc::Ctype outer = *AST_TYPE(c, t);
         outer.base =
             cc::declarator_vector_attribute_apply(c, outer.base, size, loc);
-        if (kind == cc::AST_TYPE_ARRAY) {
+        if (kind == cc::AstTypeArray) {
             outer.align = cc::type_alignment(c, outer.base);
             if (!(outer.flags &
-                  (cc::AST_TYPE_FLAG_VLA | cc::AST_TYPE_FLAG_INCOMPLETE)))
+                  (cc::AstTypeFlagVla | cc::AstTypeFlagIncomplete)))
                 outer.size = cc::type_size(c, outer.base) * outer.n;
         }
         return AST_QUALIFIED_TYPE(cc::type_intern(c, &outer),
@@ -38,7 +38,7 @@ declarator_vector_attribute_apply(cc::Context *c, cc::ast_qualified_type t,
             "vector integer elements wider than 128 bits are not supported");
         return t;
     }
-    if (kind == cc::AST_TYPE_BOOL || !cc::type_is_arithmetic(c, t) ||
+    if (kind == cc::AstTypeBool || !cc::type_is_arithmetic(c, t) ||
         cc::type_is_complex(c, t) || !cc::type_size(c, t) ||
         !vector_size_fits(size, cc::type_size(c, t))) {
         cc::report_error(c, loc, "invalid vector element type '%s'",
@@ -54,7 +54,7 @@ declarator_vector_attribute_apply(cc::Context *c, cc::ast_qualified_type t,
 /* false when the list did not end in its ')' (the declaration is invalid, clang) */
 static bool declarator_parameter_list_parse(cc::Context *c,
                                             cc::DeclaratorOperation *op,
-                                            const attrs *leading)
+                                            const Attrs *leading)
 {
     cc::IdList ptys, psyms;
     int fl = 0;
@@ -69,34 +69,33 @@ static bool declarator_parameter_list_parse(cc::Context *c,
     op->kr = false;
     if (!c->in_proto)
         c->nptag = 0;
-    if (cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN)) {
+    if (cc::token_is(c, lex::LexTokenRightParen)) {
         if (cc::keyword_map != cc::keyword_map_c23)
-            fl |= cc::AST_TYPE_FLAG_NO_PROTOTYPE;
+            fl |= cc::AstTypeFlagNoPrototype;
     } else if (cc::token_is_keyword(c, cc::KW_void) &&
-               cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_RIGHT_PAREN) {
+               cc::token_peek(c, 1)->kind == lex::LexTokenRightParen) {
         cc::next(c);
-    } else if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+    } else if (cc::token_is(c, lex::LexTokenIdentifier) &&
                !cc::token_keyword(cc::tok(c)) &&
                !cc::token_is_typedef_name(c, cc::tok(c)) &&
-               (cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_COMMA ||
-                cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_RIGHT_PAREN)) {
+               (cc::token_peek(c, 1)->kind == lex::LexTokenComma ||
+                cc::token_peek(c, 1)->kind == lex::LexTokenRightParen)) {
         /* K&R identifier list: int for now, the declarations before the body set the types */
-        fl |= cc::AST_TYPE_FLAG_NO_PROTOTYPE;
+        fl |= cc::AstTypeFlagNoPrototype;
         op->kr = true;
         for (;;) {
             uint32_t s;
 
-            if (!cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) ||
+            if (!cc::token_is(c, lex::LexTokenIdentifier) ||
                 cc::token_keyword(cc::tok(c)))
                 cc::report_fatal(c, cc::tok(c)->loc, "expected identifier");
-            s = cc::symbol_new(c, cc::AST_SYMBOL_VARIABLE, cc::tok(c)->id,
-                               cc::type_basic(cc::AST_TYPE_INT),
-                               cc::tok(c)->loc);
-            c->syms[s].flags |= cc::AST_SYMBOL_FLAG_PARAMETER;
-            c->syms[s].sc = cc::AST_STORAGE_AUTO;
+            s = cc::symbol_new(c, cc::AstSymbolVariable, cc::tok(c)->id,
+                               cc::type_basic(cc::AstTypeInt), cc::tok(c)->loc);
+            c->syms[s].flags |= cc::AstSymbolFlagParameter;
+            c->syms[s].sc = cc::AstStorageAuto;
             cc::id_list_append(c, &psyms, s);
             cc::next(c);
-            if (!cc::token_accept(c, lex::LEX_TOKEN_COMMA))
+            if (!cc::token_accept(c, lex::LexTokenComma))
                 break;
         }
     } else {
@@ -107,21 +106,21 @@ static bool declarator_parameter_list_parse(cc::Context *c,
             cc::DeclarationSpecifiers ds;
             cc::Declarator d;
             uint32_t first, nops, s;
-            cc::ast_qualified_type t;
+            cc::AstQualifiedType t;
 
-            if (cc::token_accept(c, lex::LEX_TOKEN_ELLIPSIS)) {
-                fl |= cc::AST_TYPE_FLAG_VARIADIC;
+            if (cc::token_accept(c, lex::LexTokenEllipsis)) {
+                fl |= cc::AstTypeFlagVariadic;
                 break;
             }
             if (!cc::declaration_specifiers_parse(c, &ds, true)) {
                 /* clang: an implicit-int parameter is only an error outside system headers */
-                if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+                if (cc::token_is(c, lex::LexTokenIdentifier) &&
                     !cc::token_keyword(cc::tok(c)) &&
                     pp::location_is_in_system_header(c->p, cc::tok(c)->loc)) {
                     memset(&ds, 0, sizeof(ds));
-                    ds.ty = cc::type_basic(cc::AST_TYPE_INT);
+                    ds.ty = cc::type_basic(cc::AstTypeInt);
                     ds.loc = cc::tok(c)->loc;
-                } else if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER)) {
+                } else if (cc::token_is(c, lex::LexTokenIdentifier)) {
                     cc::declaration_specifiers_unknown_type_report(c, &ds,
                                                                    true);
                 } else {
@@ -172,13 +171,12 @@ static bool declarator_parameter_list_parse(cc::Context *c,
 
                 if (fa) [[unlikely]] {
                     int conv;
-                    if (fa ==
-                        (CC_WIN64(c) ? cc::CC_FNABI_MS : cc::CC_FNABI_SYSV)) {
-                        conv = cc::CC_FNABI_DEFAULT;
+                    if (fa == (CC_WIN64(c) ? cc::CcFnabiMs : cc::CcFnabiSysv)) {
+                        conv = cc::CcFnabiDefault;
                     } else {
                         conv = static_cast<int>(fa);
                     }
-                    cc::ast_qualified_type ft = cc::ty_fnabi(c, t, conv);
+                    cc::AstQualifiedType ft = cc::ty_fnabi(c, t, conv);
 
                     if (ft)
                         t = ft;
@@ -189,7 +187,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
 
             int pk = AST_TYPE_KIND(c, t);
 
-            if (pk == cc::AST_TYPE_ARRAY) {
+            if (pk == cc::AstTypeArray) {
                 const cc::DeclaratorOperation *ad;
                 if (nops) {
                     ad = &c->dops[first + nops - 1];
@@ -204,7 +202,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                 }
 
                 /* int a[n++]: the size is still evaluated on entry (cc_function_definition_parse) */
-                if ((AST_TYPE(c, t)->flags & cc::AST_TYPE_FLAG_VLA) &&
+                if ((AST_TYPE(c, t)->flags & cc::AstTypeFlagVla) &&
                     AST_TYPE(c, t)->n &&
                     cc::expression_has_side_effects(c, AST_TYPE(c, t)->n))
                     vsize = AST_TYPE(c, t)->n;
@@ -212,11 +210,11 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                     AST_QUALIFIED_TYPE_INDEX(
                         cc::type_pointer(c, AST_TYPE(c, t)->base)),
                     q);
-            } else if (pk == cc::AST_TYPE_FUNCTION) {
+            } else if (pk == cc::AstTypeFunction) {
                 t = cc::type_pointer(c, t);
-            } else if (pk == cc::AST_TYPE_VOID) [[unlikely]] {
+            } else if (pk == cc::AstTypeVoid) [[unlikely]] {
                 if (!d.name && !ptys.n &&
-                    !cc::token_is(c, lex::LEX_TOKEN_COMMA) &&
+                    !cc::token_is(c, lex::LexTokenComma) &&
                     !AST_QUALIFIED_TYPE_QUALIFIERS(t))
                     break; /* "(void void)" after its error, "(void;": still no parameters */
                 /* "(int a, void)", "(void x)": clang's errors (where the name would be);
@@ -233,7 +231,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                 uint32_t o = cc::symbol_lookup(c, d.name);
 
                 if (o && c->syms[o].depth == c->depth &&
-                    (c->syms[o].flags & cc::AST_SYMBOL_FLAG_PARAMETER)) {
+                    (c->syms[o].flags & cc::AstSymbolFlagParameter)) {
                     cc::report_error(c, d.loc,
                                      "redefinition of parameter '%.*s'",
                                      CC_IDENTIFIER(d.name));
@@ -248,26 +246,26 @@ static bool declarator_parameter_list_parse(cc::Context *c,
             } else {
                 selected = ds.loc;
             }
-            s = cc::symbol_new(c, cc::AST_SYMBOL_VARIABLE, d.name, t, selected);
+            s = cc::symbol_new(c, cc::AstSymbolVariable, d.name, t, selected);
             c->syms[s].tdef = cc::typedef_sugar_declared(c, ds.tdef, ds.ty, t);
             c->syms[s].flags |=
-                cc::AST_SYMBOL_FLAG_PARAMETER |
-                ((d.at.nonnull | ds.at.nonnull) ? cc::AST_SYMBOL_FLAG_NONNULL
+                cc::AstSymbolFlagParameter |
+                ((d.at.nonnull | ds.at.nonnull) ? cc::AstSymbolFlagNonnull
                                                 : 0) |
-                (ds.invalid ? cc::AST_SYMBOL_FLAG_INVALID : 0);
+                (ds.invalid ? cc::AstSymbolFlagInvalid : 0);
             if (ds.invalid) [[unlikely]]
                 cc::report_delayed_bug(c, d.loc,
                                        "an invalid parameter without an error");
             c->syms[s].body =
                 vsize; /* parameters: a decayed VLA's size expression with side effects */
-            if (ds.sc == cc::AST_STORAGE_REGISTER) {
-                c->syms[s].sc = cc::AST_STORAGE_REGISTER;
+            if (ds.sc == cc::AstStorageRegister) {
+                c->syms[s].sc = cc::AstStorageRegister;
             } else {
-                c->syms[s].sc = cc::AST_STORAGE_AUTO;
+                c->syms[s].sc = cc::AstStorageAuto;
             }
             cc::symbol_bind(c, s);
             cc::id_list_append(c, &psyms, s);
-            if (!cc::token_accept(c, lex::LEX_TOKEN_COMMA))
+            if (!cc::token_accept(c, lex::LexTokenComma))
                 break;
         }
         c->in_proto--;
@@ -277,9 +275,9 @@ static bool declarator_parameter_list_parse(cc::Context *c,
             c, voidat,
             "'void' must be the first and only parameter if specified");
     cc::scope_close_prototype(c);
-    bool ok = cc::token_is(c, lex::LEX_TOKEN_RIGHT_PAREN);
+    bool ok = cc::token_is(c, lex::LexTokenRightParen);
 
-    cc::token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
+    cc::token_expect_match(c, lex::LexTokenRightParen, open);
     op->kind = 2;
     op->fl = static_cast<uint16_t>(fl);
     op->a = cc::id_list_freeze(c, &ptys);
@@ -306,13 +304,13 @@ static void declarator_array_suffix_parse(cc::Context *c,
             cc::next(c);
         } else if (kw == cc::KW_const || kw == cc::KW___const ||
                    kw == cc::KW___const__) {
-            q |= cc::AST_QUALIFIER_CONST, cc::next(c);
+            q |= cc::AstQualifierConst, cc::next(c);
         } else if (kw == cc::KW_volatile || kw == cc::KW___volatile__ ||
                    kw == cc::KW___volatile) {
-            q |= cc::AST_QUALIFIER_VOLATILE, cc::next(c);
+            q |= cc::AstQualifierVolatile, cc::next(c);
         } else if (kw == cc::KW_restrict || kw == cc::KW___restrict ||
                    kw == cc::KW___restrict__) {
-            q |= cc::AST_QUALIFIER_RESTRICT, cc::next(c);
+            q |= cc::AstQualifierRestrict, cc::next(c);
         } else if (cc::token_is_nullability(c, cc::tok(c))) {
             cc::next(c);
         } else {
@@ -323,44 +321,44 @@ static void declarator_array_suffix_parse(cc::Context *c,
     op->np =
         cc::tok(c)
             ->loc; /* where the size is written (an array of VLAs: its size node) */
-    if (cc::token_accept(c, lex::LEX_TOKEN_RIGHT_SQUARE)) {
-        op->fl = cc::AST_TYPE_FLAG_INCOMPLETE;
+    if (cc::token_accept(c, lex::LexTokenRightSquare)) {
+        op->fl = cc::AstTypeFlagIncomplete;
         return;
     }
-    if (cc::token_is(c, lex::LEX_TOKEN_STAR) &&
-        cc::token_peek(c, 1)->kind == lex::LEX_TOKEN_RIGHT_SQUARE) {
+    if (cc::token_is(c, lex::LexTokenStar) &&
+        cc::token_peek(c, 1)->kind == lex::LexTokenRightSquare) {
         cc::next(c), cc::next(c);
-        op->fl = cc::AST_TYPE_FLAG_VLA;
+        op->fl = cc::AstTypeFlagVla;
         op->a = 0;
         return;
     }
     {
         uint32_t n = cc::node_rvalue(c, cc::assignment_parse(c));
-        i128 v;
+        I128 v;
         cc::Value bound;
 
-        cc::token_expect(c, lex::LEX_TOKEN_RIGHT_SQUARE, "']'");
+        cc::token_expect(c, lex::LexTokenRightSquare, "']'");
         if (!cc::type_is_integer(c, AST_NODE(n)->ty)) {
-            pp::diag_span r = cc::node_range(c, n);
+            pp::DiagSpan r = cc::node_range(c, n);
 
             cc::report(c, "error", AST_NODE(n)->loc, &r, 1, nullptr, 0,
                        "size of array has non-integer type '%s'",
                        cc::tyname(c, AST_NODE(n)->ty));
             v = 1;
         } else if (!cc::constant_eval(c, n, &bound) ||
-                   bound.kind != cc::CC_VALUE_INTEGER ||
+                   bound.kind != cc::CcValueInteger ||
                    (!bound.ice && cc::expression_has_side_effects(c, n))) {
             /* Knowing the value of (callback(), 1) does not make its
 			   evaluation optional. Keep effectful bounds in the VLA type.
 			   An ICE may contain unevaluated calls in a short-circuit arm. */
-            op->fl = cc::AST_TYPE_FLAG_VLA;
+            op->fl = cc::AstTypeFlagVla;
             op->a = n;
             return;
         } else {
             v = bound.i;
         }
         if (v < 0) {
-            pp::diag_span r = cc::node_range(c, n);
+            pp::DiagSpan r = cc::node_range(c, n);
 
             if (name)
                 cc::report(c, "error", r.b, &r, 1, nullptr, 0,
@@ -382,18 +380,18 @@ static void declarator_array_suffix_parse(cc::Context *c,
 
 static bool declarator_nested_parse(cc::Context *c, bool abstract_ok)
 {
-    const pp::ptok *t = cc::token_peek(c, 1);
+    const pp::Ptok *t = cc::token_peek(c, 1);
     int kw = cc::token_keyword(t);
 
-    if (t->kind == lex::LEX_TOKEN_STAR || t->kind == lex::LEX_TOKEN_CARET)
+    if (t->kind == lex::LexTokenStar || t->kind == lex::LexTokenCaret)
         return true;
-    if (t->kind == lex::LEX_TOKEN_LEFT_PAREN)
+    if (t->kind == lex::LexTokenLeftParen)
         return true; /* "((": only a nested declarator (an abstract one or a named one) */
-    if (t->kind == lex::LEX_TOKEN_LEFT_SQUARE)
+    if (t->kind == lex::LexTokenLeftSquare)
         return abstract_ok;
     if (kw == cc::KW___attribute__ || kw == cc::KW___attribute)
         return true;
-    if (t->kind == lex::LEX_TOKEN_IDENTIFIER && !kw &&
+    if (t->kind == lex::LexTokenIdentifier && !kw &&
         !cc::token_is_typedef_name(c, t))
         return true;
     return false;
@@ -442,12 +440,12 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
     memset(d, 0, sizeof(*d));
     d->loc = cc::tok(c)->loc;
     for (;;) {
-        if (cc::token_is(c, lex::LEX_TOKEN_STAR) ||
+        if (cc::token_is(c, lex::LexTokenStar) ||
             cc::token_is(
                 c,
                 lex::
-                    LEX_TOKEN_CARET)) { /* ^: a block pointer (Darwin SDK prototypes) */
-            int q = 0, blk = cc::token_is(c, lex::LEX_TOKEN_CARET);
+                    LexTokenCaret)) { /* ^: a block pointer (Darwin SDK prototypes) */
+            int q = 0, blk = cc::token_is(c, lex::LexTokenCaret);
 
             cc::next(c);
 
@@ -456,22 +454,22 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
 
                 if (kw == cc::KW_const || kw == cc::KW___const ||
                     kw == cc::KW___const__)
-                    q |= cc::AST_QUALIFIER_CONST;
+                    q |= cc::AstQualifierConst;
                 else if (kw == cc::KW_volatile || kw == cc::KW___volatile__ ||
                          kw == cc::KW___volatile)
-                    q |= cc::AST_QUALIFIER_VOLATILE;
+                    q |= cc::AstQualifierVolatile;
                 else if (kw == cc::KW_restrict || kw == cc::KW___restrict ||
                          kw == cc::KW___restrict__)
-                    q |= cc::AST_QUALIFIER_RESTRICT;
+                    q |= cc::AstQualifierRestrict;
                 else if (kw == cc::KW__Atomic)
-                    q |= cc::CC_DECLARATOR_QUALIFIER_ATOMIC;
+                    q |= cc::CcDeclaratorQualifierAtomic;
                 else if (cc::token_is_nullability(c, cc::tok(c)))
                     ;
                 else if (kw == cc::KW___attribute__ ||
                          kw == cc::KW___attribute ||
-                         (cc::token_is(c, lex::LEX_TOKEN_LEFT_SQUARE) &&
+                         (cc::token_is(c, lex::LexTokenLeftSquare) &&
                           cc::token_peek(c, 1)->kind ==
-                              lex::LEX_TOKEN_LEFT_SQUARE)) {
+                              lex::LexTokenLeftSquare)) {
                     cc::attribute_list_parse(c, &d->at);
                     continue;
                 } else
@@ -481,9 +479,9 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
             if (static_cast<uint32_t>(np) == pcap)
                 ptrs = cc::declarator_operations_grow(
                     c, ptrs, static_cast<uint32_t>(np), &pcap, pcap + 1);
-            ptrs[np++] = VCC_LITERAL(
-                cc::DeclaratorOperation, .kind = 0, .q = (uint8_t)q,
-                .fl = (uint16_t)(blk ? cc::AST_TYPE_FLAG_BLOCK : 0));
+            ptrs[np++] =
+                VCC_LITERAL(cc::DeclaratorOperation, .kind = 0, .q = (uint8_t)q,
+                            .fl = (uint16_t)(blk ? cc::AstTypeFlagBlock : 0));
             continue;
         }
         if (cc::token_is_keyword(c, cc::KW___attribute__) ||
@@ -493,7 +491,7 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
         }
         break;
     }
-    if (cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN) &&
+    if (cc::token_is(c, lex::LexTokenLeftParen) &&
         cc::declarator_nested_parse(c, abstract_ok)) {
         uint32_t plb0 = cc::tok(c)->loc;
 
@@ -502,7 +500,7 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
         if (abstract_ok && cc::token_is_declaration_start(c, cc::tok(c))) {
             /* (attributes type ...) starts an abstract function parameter
 			   list, while (attributes *name) still groups a declarator. */
-            attrs leading = d->at;
+            Attrs leading = d->at;
             memset(&d->at, 0, sizeof d->at);
             if (!cc::declarator_parameter_list_parse(c, &sufs[ns], &leading))
                 d->invalid = true;
@@ -513,7 +511,7 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
             ns++;
         } else {
             cc::declarator_parse(c, &id, abstract_ok, &ifirst, &inops);
-            cc::token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, plb0);
+            cc::token_expect_match(c, lex::LexTokenRightParen, plb0);
             d->name = id.name;
             d->loc = id.loc;
             cc::attribute_merge(&d->at, &id.at);
@@ -524,7 +522,7 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
             }
             inner = true;
         }
-    } else if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+    } else if (cc::token_is(c, lex::LexTokenIdentifier) &&
                !cc::token_keyword(cc::tok(c))) {
         d->name = cc::tok(c)->id;
         d->loc = cc::tok(c)->loc;
@@ -539,9 +537,8 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
 		   declarator, and the name was expected after it */
         cc::report_fatal(
             c,
-            cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)
-                ? cc::token_peek(c, 1)->loc
-                : cc::tok(c)->loc,
+            cc::token_is(c, lex::LexTokenLeftParen) ? cc::token_peek(c, 1)->loc
+                                                    : cc::tok(c)->loc,
             c->in_struct
                 ? "expected member name or ';' after declaration specifiers"
                 : "expected identifier or '('");
@@ -551,12 +548,12 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
     }
     cc::attribute_list_parse(c, &d->at);
     for (;;) {
-        if (cc::token_accept(c, lex::LEX_TOKEN_LEFT_SQUARE)) {
+        if (cc::token_accept(c, lex::LexTokenLeftSquare)) {
             if (static_cast<uint32_t>(ns) == scap)
                 sufs = cc::declarator_operations_grow(
                     c, sufs, static_cast<uint32_t>(ns), &scap, scap + 1);
             cc::declarator_array_suffix_parse(c, &sufs[ns++], d->name);
-        } else if (cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) {
+        } else if (cc::token_is(c, lex::LexTokenLeftParen)) {
             uint32_t plb;
 
             cc::next(c);
@@ -615,32 +612,30 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
     }
 }
 
-CC_PRIVATE cc::ast_qualified_type declarator_apply(cc::Context *c,
-                                                   cc::ast_qualified_type t,
-                                                   uint32_t first,
-                                                   uint32_t nops)
+CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
+                                                 cc::AstQualifiedType t,
+                                                 uint32_t first, uint32_t nops)
 {
     for (uint32_t i = 0; i < nops; i++) {
         const cc::DeclaratorOperation *o = &c->dops[first + i];
 
         switch (o->kind) {
         case 0:
-            if (o->fl & cc::AST_TYPE_FLAG_BLOCK) {
-                cc::ctype b = {.kind = cc::AST_TYPE_POINTER,
-                               .flags = cc::AST_TYPE_FLAG_BLOCK,
+            if (o->fl & cc::AstTypeFlagBlock) {
+                cc::Ctype b = {.kind = cc::AstTypePointer,
+                               .flags = cc::AstTypeFlagBlock,
                                .align = CC_PTRSIZE(c),
                                .size = CC_PTRSIZE(c),
                                .base = t};
 
                 t = AST_QUALIFIED_TYPE(cc::type_intern(c, &b),
-                                       o->q & cc::AST_QUALIFIER_MASK);
+                                       o->q & cc::AstQualifierMask);
             } else {
                 t = AST_QUALIFIED_TYPE(
                     AST_QUALIFIED_TYPE_INDEX(cc::type_pointer(c, t)),
-                    o->q & cc::AST_QUALIFIER_MASK);
+                    o->q & cc::AstQualifierMask);
             }
-            if (o->q &
-                cc::CC_DECLARATOR_QUALIFIER_ATOMIC) /* AST_TYPE *_Atomic */
+            if (o->q & cc::CcDeclaratorQualifierAtomic) /* AST_TYPE *_Atomic */
                 t = cc::type_atomic(c, t, 0);
             break;
         case 1:
@@ -650,23 +645,23 @@ CC_PRIVATE cc::ast_qualified_type declarator_apply(cc::Context *c,
                                  cc::tyname(c, t));
                 cc::report_forward_note(c, t);
             }
-            if (AST_TYPE_KIND(c, t) == cc::AST_TYPE_SVE_BUILTIN)
+            if (AST_TYPE_KIND(c, t) == cc::AstTypeSveBuiltin)
                 cc::report_error(c, o->np,
                                  "array has sizeless element type '%s'",
                                  cc::tyname(c, t));
             if (cc::type_is_function(c, t))
                 cc::report_error(c, cc::tok(c)->loc,
                                  "array of functions is not allowed");
-            if (o->fl & cc::AST_TYPE_FLAG_VLA)
+            if (o->fl & cc::AstTypeFlagVla)
                 t = cc::type_vla(c, t, o->a);
-            else if ((AST_TYPE(c, t)->flags & cc::AST_TYPE_FLAG_VLA) &&
-                     !(o->fl & cc::AST_TYPE_FLAG_INCOMPLETE))
+            else if ((AST_TYPE(c, t)->flags & cc::AstTypeFlagVla) &&
+                     !(o->fl & cc::AstTypeFlagIncomplete))
                 /* int a[6][n]: an array of VLAs is one too (its size is known only at run time) */
                 t = cc::type_vla(
                     c, t,
                     cc::node_integer_new(
                         c,
-                        static_cast<i128>(static_cast<uint64_t>(o->a) |
+                        static_cast<I128>(static_cast<uint64_t>(o->a) |
                                           static_cast<uint64_t>(o->b) << 32),
                         c->t_size, o->np));
             else
@@ -688,12 +683,12 @@ CC_PRIVATE cc::ast_qualified_type declarator_apply(cc::Context *c,
     return t;
 }
 
-CC_PRIVATE cc::ast_qualified_type type_name_parse(cc::Context *c)
+CC_PRIVATE cc::AstQualifiedType type_name_parse(cc::Context *c)
 {
     cc::DeclarationSpecifiers ds;
     cc::Declarator d;
     uint32_t first, nops;
-    cc::ast_qualified_type t;
+    cc::AstQualifiedType t;
 
     c->in_tyname++;
     if (!cc::declaration_specifiers_parse(c, &ds, false))

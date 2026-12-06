@@ -21,14 +21,14 @@ VPRIV uint32_t symbol_intern(as::Context *a, const char *s, size_t n)
     uint32_t y = obj::elf_sym(a->object, s, static_cast<uint32_t>(n));
     obj::ElfSym *p = obj::elf_symp(a->object, y);
     if (!p->flags && n >= 2 && s[0] == '.' && s[1] == 'L')
-        p->flags |= obj::ESYM_TEMP;
+        p->flags |= obj::EsymTemp;
     return y;
 }
 
 VPRIV uint32_t symbol_temporary(as::Context *a)
 {
     uint32_t y = obj::elf_sym_anon(a->object, "", 0);
-    obj::elf_symp(a->object, y)->flags |= obj::ESYM_TEMP;
+    obj::elf_symp(a->object, y)->flags |= obj::EsymTemp;
     return y;
 }
 
@@ -115,30 +115,30 @@ VPRIV int directive_symbol_attribute(as::Context *a, const char *p,
         obj::ElfSym *s = obj::elf_symp(a->object, y);
         switch (what) {
         case 'g':
-            obj::elf_bind(a->object, y, obj::STB_GLOBAL);
+            obj::elf_bind(a->object, y, obj::StbGlobal);
             break;
         case 'w':
-            obj::elf_bind(a->object, y, obj::STB_WEAK);
+            obj::elf_bind(a->object, y, obj::StbWeak);
             break;
         case 'l':
-            obj::elf_bind(a->object, y, obj::STB_LOCAL);
+            obj::elf_bind(a->object, y, obj::StbLocal);
             break;
         case 'h':
-            obj::elf_vis(a->object, y, obj::STV_HIDDEN);
-            if (!(s->flags & obj::ESYM_BINDSET) && false) {
+            obj::elf_vis(a->object, y, obj::StvHidden);
+            if (!(s->flags & obj::EsymBindset) && false) {
             }
             break;
         case 'p':
-            obj::elf_vis(a->object, y, obj::STV_PROTECTED);
+            obj::elf_vis(a->object, y, obj::StvProtected);
             break;
         case 'i':
-            obj::elf_vis(a->object, y, obj::STV_INTERNAL);
+            obj::elf_vis(a->object, y, obj::StvInternal);
             break;
         case 'e':
             break;
         }
         if (what != 'e' && what != 'l')
-            s->flags &= ~obj::ESYM_TEMP; /* .globl .Lx makes it real */
+            s->flags &= ~obj::EsymTemp; /* .globl .Lx makes it real */
         p = as::whitespace_skip(p, e);
         if (p >= e)
             return 0;
@@ -165,20 +165,20 @@ VPRIV int directive_type(as::Context *a, const char *p, const char *e)
     as::Text t = {.text = s, .length = static_cast<uint32_t>(p - s)};
     int ty;
     if (as::text_equals(t, "function") || as::text_equals(t, "STT_FUNC"))
-        ty = obj::STT_FUNC;
+        ty = obj::SttFunc;
     else if (as::text_equals(t, "object") || as::text_equals(t, "STT_OBJECT"))
-        ty = obj::STT_OBJECT;
+        ty = obj::SttObject;
     else if (as::text_equals(t, "notype") || as::text_equals(t, "STT_NOTYPE"))
-        ty = obj::STT_NOTYPE;
+        ty = obj::SttNotype;
     else if (as::text_equals(t, "tls_object") || as::text_equals(t, "STT_TLS"))
-        ty = obj::STT_TLS;
+        ty = obj::SttTls;
     else if (as::text_equals(t, "gnu_indirect_function") ||
              as::text_equals(t, "STT_GNU_IFUNC"))
-        ty = obj::STT_GNU_IFUNC;
+        ty = obj::SttGnuIfunc;
     else if (as::text_equals(t, "common") || as::text_equals(t, "STT_COMMON"))
-        ty = obj::STT_OBJECT; /* MC: STT_COMMON is written as OBJECT */
+        ty = obj::SttObject; /* MC: STT_COMMON is written as OBJECT */
     else if (as::text_equals(t, "gnu_unique_object")) {
-        ty = obj::STT_OBJECT;
+        ty = obj::SttObject;
         obj::elf_bind(a->object, y, 10);
     } /* STB_GNU_UNIQUE */
     else
@@ -205,7 +205,7 @@ VPRIV int directive_size(as::Context *a, const char *p, const char *e)
     as::value_fold(a, &v);
     if (as::value_is_absolute(a, &v)) {
         obj::elf_symp(a->object, y)->size = static_cast<uint64_t>(v.c);
-        obj::elf_symp(a->object, y)->flags &= ~obj::ESYM_SIZE_EXPR;
+        obj::elf_symp(a->object, y)->flags &= ~obj::EsymSizeExpr;
     } else
         obj::elf_size_expr(a->object, y, v);
     return 0;
@@ -284,10 +284,10 @@ VPRIV void symver_finish(as::Context *a)
         uint32_t yo = symver.orig, yv = symver.ver;
         obj::ElfSym *s = obj::elf_symp(o, yo), *t = obj::elf_symp(o, yv);
         if (symver.rm == 2) { /* .weakref yo -> yv */
-            if (t->flags & obj::ESYM_DEFINED) {
+            if (t->flags & obj::EsymDefined) {
                 obj::elf_define(o, yo, t->frag, t->value);
-                s->flags |= (t->flags & obj::ESYM_ABS) | obj::ESYM_NOSYMTAB;
-                s->flags &= static_cast<uint8_t>(~obj::ESYM_USED);
+                s->flags |= (t->flags & obj::EsymAbs) | obj::EsymNosymtab;
+                s->flags &= static_cast<uint8_t>(~obj::EsymUsed);
                 if (t->alias) {
                     s->alias = t->alias;
                 } else {
@@ -296,8 +296,8 @@ VPRIV void symver_finish(as::Context *a)
                 continue;
             }
             /* only referenced through the alias: weak */
-            if (!t->reg && !(t->flags & obj::ESYM_BINDSET))
-                t->bind = obj::STB_WEAK;
+            if (!t->reg && !(t->flags & obj::EsymBindset))
+                t->bind = obj::StbWeak;
             auto *fx = reinterpret_cast<obj::ElfFix *>(o->fixes.base);
             for (uint32_t k = 0; k < o->nfix; k++) {
                 if (fx[k].v.add == yo) {
@@ -309,11 +309,11 @@ VPRIV void symver_finish(as::Context *a)
                     obj::elf_reg(o, yv);
                 }
             }
-            s->flags = static_cast<uint8_t>((s->flags & ~obj::ESYM_USED) |
-                                            obj::ESYM_NOSYMTAB);
+            s->flags = static_cast<uint8_t>((s->flags & ~obj::EsymUsed) |
+                                            obj::EsymNosymtab);
             continue;
         }
-        int def = (s->flags & obj::ESYM_DEFINED) != 0,
+        int def = (s->flags & obj::EsymDefined) != 0,
             rm = static_cast<int>(symver.rm);
         const char *at =
             static_cast<const char *>(memchr(t->name, '@', t->len));
@@ -339,7 +339,7 @@ VPRIV void symver_finish(as::Context *a)
         }
         if (def) {
             obj::elf_define(o, yv, s->frag, s->value);
-            t->flags |= s->flags & obj::ESYM_ABS;
+            t->flags |= s->flags & obj::EsymAbs;
             t->bind = s->bind;
             t->type = s->type;
             t->vis = s->vis;
@@ -348,7 +348,7 @@ VPRIV void symver_finish(as::Context *a)
             } else {
                 t->alias = yo;
             }
-            t->flags |= obj::ESYM_BINDSET;
+            t->flags |= obj::EsymBindset;
         }
         if (!def || rm) {
             /* references go to the versioned name; the original disappears */
@@ -359,10 +359,10 @@ VPRIV void symver_finish(as::Context *a)
                 if (elffix.v.sub == yo)
                     elffix.v.sub = yv;
             }
-            if (s->flags & obj::ESYM_USED)
-                t->flags |= obj::ESYM_USED;
-            s->flags = static_cast<uint8_t>((s->flags & ~obj::ESYM_USED) |
-                                            obj::ESYM_NOSYMTAB);
+            if (s->flags & obj::EsymUsed)
+                t->flags |= obj::EsymUsed;
+            s->flags = static_cast<uint8_t>((s->flags & ~obj::EsymUsed) |
+                                            obj::EsymNosymtab);
         }
     }
 }

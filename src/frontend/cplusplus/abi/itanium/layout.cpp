@@ -49,7 +49,7 @@ entity_index class_of_component(const semantic_analysis &a, const entity &m)
     qualified_type t = m.type;
     while (a.type_table[t.unqualified()].kind == type::Kind::array)
         t = a.type_table[t.unqualified()].operand;
-    if (a.type_table[t.unqualified()].kind != type::Kind::class_type)
+    if (a.type_table[t.unqualified()].kind != type::Kind::ClassType)
         return 0;
     return a.type_table[t.unqualified()].entity;
 }
@@ -63,7 +63,7 @@ entity_index class_of_component(const semantic_analysis &a, const entity &m)
 bool potentially_overlapping_class(const semantic_analysis &a, const entity &m)
 {
     return m.no_unique_address &&
-           a.type_table[m.type.unqualified()].kind == type::Kind::class_type;
+           a.type_table[m.type.unqualified()].kind == type::Kind::ClassType;
 }
 
 /*
@@ -134,8 +134,8 @@ bool pod_for_layout(const semantic_analysis &a, entity_index c)
         /* C++03 clause 9 paragraph 4: a POD-struct has no "non-static data members of
            type ... reference" */
         type::Kind kind = a.type_table[m.type.unqualified()].kind;
-        if (kind == type::Kind::lvalue_reference ||
-            kind == type::Kind::rvalue_reference)
+        if (kind == type::Kind::LvalueReference ||
+            kind == type::Kind::RvalueReference)
             return false;
         entity_index of = class_of_component(a, m);
         if (of && !pod_for_layout(a, of))
@@ -146,7 +146,7 @@ bool pod_for_layout(const semantic_analysis &a, entity_index c)
 
 /* an empty subobject placed in the class being laid out: its class and
    offset ([abi:class-types] II's component type conflicts) */
-struct empty_subobject {
+struct EmptySubobject {
     entity_index of;
     uint64_t offset;
 };
@@ -158,10 +158,10 @@ constexpr uint64_t most_recorded_elements = 4096;
 
 /* [abi:general]: the quantities of class C while its components are
    allocated */
-class class_layout
+class ClassLayout
 {
   public:
-    class_layout(semantic_analysis &analysis, entity_index c)
+    ClassLayout(semantic_analysis &analysis, entity_index c)
         : analysis(analysis), table(analysis.entity_table), c(c)
     {
     }
@@ -178,14 +178,14 @@ class class_layout
     };
     void indirect_primary_bases(entity_index of, entity_index anchor,
                                 uint64_t offset,
-                                owned_array<PrimaryClaim> &claims,
-                                owned_array<entity_index> &visited) const;
+                                OwnedArray<PrimaryClaim> &claims,
+                                OwnedArray<entity_index> &visited) const;
     const char *finalization();
     bool zero_size_members_only(const entity &x) const;
 
   private:
     semantic_analysis &analysis;
-    entities &table;
+    Entities &table;
     entity_index c;
     /* sizeof(C) and align(C) so far, in bytes */
     uint64_t size = 0;
@@ -209,7 +209,7 @@ class class_layout
             size = to;
     }
     /* [abi:class-types] II: the empty subobjects allocated so far */
-    owned_array<empty_subobject> empty_subobjects;
+    OwnedArray<EmptySubobject> empty_subobjects;
     /* set when a component has more empty subobjects than are recorded */
     bool too_many = false;
 
@@ -287,8 +287,8 @@ class class_layout
  * when f does.
  */
 template <typename F>
-bool class_layout::each_subobject(entity_index of, uint64_t at, bool complete,
-                                  F &&f)
+bool ClassLayout::each_subobject(entity_index of, uint64_t at, bool complete,
+                                 F &&f)
 {
     if (!f(of, at))
         return false;
@@ -333,7 +333,7 @@ bool class_layout::each_subobject(entity_index of, uint64_t at, bool complete,
  * same type have distinct addresses.  A subobject that is not empty
  * occupies bytes no other component of the class shares.
  */
-bool class_layout::conflicts(entity_index of, uint64_t at, bool complete)
+bool ClassLayout::conflicts(entity_index of, uint64_t at, bool complete)
 {
     bool found = false;
     each_subobject(of, at, complete, [&](entity_index d, uint64_t offset) {
@@ -351,11 +351,11 @@ bool class_layout::conflicts(entity_index of, uint64_t at, bool complete)
 }
 
 /* the empty subobjects of a component placed at `at` */
-void class_layout::record(entity_index of, uint64_t at, bool complete)
+void ClassLayout::record(entity_index of, uint64_t at, bool complete)
 {
     each_subobject(of, at, complete, [&](entity_index d, uint64_t offset) {
         if (empty_class(analysis, d))
-            empty_subobjects.append(empty_subobject{.of = d, .offset = offset});
+            empty_subobjects.append(EmptySubobject{.of = d, .offset = offset});
         return true;
     });
 }
@@ -368,7 +368,7 @@ void class_layout::record(entity_index of, uint64_t at, bool complete)
  * allocates the virtual table pointer at offset 0, the size and alignment
  * of a pointer.  A primary base may be a nearly empty virtual base.
  */
-const char *class_layout::initialization()
+const char *ClassLayout::initialization()
 {
     size = 0;
     alignment = 1;
@@ -377,7 +377,7 @@ const char *class_layout::initialization()
        bases and members (clang's) */
     if (table[c].details().requested_alignment)
         raise_alignment(table[c].details().requested_alignment);
-    const dynamic_class *d = analysis.dynamic_of(c);
+    const DynamicClass *d = analysis.dynamic_of(c);
     if (d && !d->primary_base) {
         uint64_t pointer = analysis.pointer_size();
         size = pointer;
@@ -402,7 +402,7 @@ const char *class_layout::initialization()
  */
 static uint64_t nonvirtual_size(semantic_analysis &analysis, entity_index of)
 {
-    const entities &table = analysis.entity_table;
+    const Entities &table = analysis.entity_table;
     const entity &d = table[of];
     uint64_t end = d.details().data_size;
     if (d.details().virtual_base_count)
@@ -431,7 +431,7 @@ static uint64_t nonvirtual_size(semantic_analysis &analysis, entity_index of)
  * bases takes its nvsize and nvalign, its virtual bases being the most
  * derived class's (III).
  */
-const char *class_layout::base(entity &b)
+const char *ClassLayout::base(entity &b)
 {
     entity_index of = class_of_component(analysis, b);
     const entity &d = table[of];
@@ -453,7 +453,7 @@ const char *class_layout::base(entity &b)
         while (conflicts(of, at, false))
             at += base_alignment;
     }
-    table.set(b, &entity_details::offset, at);
+    table.set(b, &EntityDetails::offset, at);
     record(of, at, false);
     if (empty) {
         raise_size(at + d.object_size());
@@ -477,7 +477,7 @@ const char *class_layout::base(entity &b)
  * its type's.  One wider than its type ([class.bit]/1's padding bits) is
  * unsupported where it is declared.
  */
-void class_layout::bit_field(entity &m, bool packed)
+void ClassLayout::bit_field(entity &m, bool packed)
 {
     uint64_t unit = analysis.size_of_type(m.type) * 8;
     uint64_t type_alignment = analysis.alignment_of_type(m.type);
@@ -497,8 +497,8 @@ void class_layout::bit_field(entity &m, bool packed)
     if (table[c].union_) {
         /* [class.union]/2: each member "as if it were the sole member of
            a non-union class": at offset 0, its bytes the union's data */
-        table.set(m, &entity_details::offset, 0);
-        table.set(m, &entity_details::bit_offset, 0);
+        table.set(m, &EntityDetails::offset, 0);
+        table.set(m, &EntityDetails::bit_offset, 0);
         uint64_t bits = align_up(m.details().bit_width, 8);
         if (bits > data_bits)
             data_bits = bits;
@@ -511,8 +511,8 @@ void class_layout::bit_field(entity &m, bool packed)
         (!m.details().bit_width ||
          (at % bit_alignment) + m.details().bit_width > unit))
         at = align_up(at, bit_alignment);
-    table.set(m, &entity_details::offset, at / 8);
-    table.set(m, &entity_details::bit_offset, at);
+    table.set(m, &EntityDetails::offset, at / 8);
+    table.set(m, &EntityDetails::bit_offset, at);
     data_bits = at + m.details().bit_width;
     raise_size(data_size());
     raise_alignment(class_alignment);
@@ -528,13 +528,13 @@ void class_layout::bit_field(entity &m, bool packed)
  * its size: a later member may use its tail padding (a POD for the
  * purpose of layout, [abi:pod], has none, its data size being its size).
  */
-void class_layout::potentially_overlapping_member(entity &m, entity_index of,
-                                                  uint64_t member_alignment)
+void ClassLayout::potentially_overlapping_member(entity &m, entity_index of,
+                                                 uint64_t member_alignment)
 {
     if (empty_class(analysis, of)) {
-        table.set(m, &entity_details::offset, 0);
+        table.set(m, &EntityDetails::offset, 0);
         if (conflicts(of, 0, true)) {
-            table.set(m, &entity_details::offset,
+            table.set(m, &EntityDetails::offset,
                       align_up(data_size(), member_alignment));
             while (conflicts(of, m.details().offset, true))
                 table.edit(m).offset += member_alignment;
@@ -542,7 +542,7 @@ void class_layout::potentially_overlapping_member(entity &m, entity_index of,
         record(of, m.details().offset, true);
         raise_size(m.details().offset + table[of].object_size());
     } else {
-        table.set(m, &entity_details::offset,
+        table.set(m, &EntityDetails::offset,
                   align_up(data_size(), member_alignment));
         while (conflicts(of, m.details().offset, true))
             table.edit(m).offset += member_alignment;
@@ -562,19 +562,19 @@ void class_layout::potentially_overlapping_member(entity &m, entity_index of,
  * raises a member's alignment; packed lowers it to one byte, which
  * aligned raises.
  */
-const char *class_layout::data_member(entity &m)
+const char *ClassLayout::data_member(entity &m)
 {
     uint64_t member_size = analysis.size_of_type(m.type);
     uint64_t member_alignment = analysis.alignment_of_type(m.type);
     type::Kind kind = analysis.type_table[m.type.unqualified()].kind;
-    if (kind == type::Kind::lvalue_reference ||
-        kind == type::Kind::rvalue_reference) {
+    if (kind == type::Kind::LvalueReference ||
+        kind == type::Kind::RvalueReference) {
         /* [abi:class-types]: a member of reference type is laid out as a
            pointer (clang's and GCC's) */
         member_size = analysis.pointer_size();
         member_alignment = member_size;
     }
-    if (m.gnu_flags.has(GnuFlag::packed))
+    if (m.gnu_flags.has(GnuFlag::Packed))
         member_alignment = 1;
     if (m.details().alignment > member_alignment)
         member_alignment = m.details().alignment;
@@ -583,17 +583,17 @@ const char *class_layout::data_member(entity &m)
     uint32_t cap = table[c].details().max_field_alignment;
     if (cap && member_alignment > cap) {
         member_alignment = cap;
-        m.gnu_flags |= GnuFlag::packed;
-        table.set(m, &entity_details::alignment, 0);
+        m.gnu_flags |= GnuFlag::Packed;
+        table.set(m, &EntityDetails::alignment, 0);
         if (cap > 1)
-            table.set(m, &entity_details::alignment, cap);
+            table.set(m, &EntityDetails::alignment, cap);
     }
     if (table[c].union_) {
         /* [class.union]/2: "The size of a union is sufficient to contain
            the largest of its non-static data members.  Each non-static
            data member is allocated as if it were the sole member of a
            non-union class." */
-        table.set(m, &entity_details::offset, 0);
+        table.set(m, &EntityDetails::offset, 0);
         if (member_size > data_size())
             data_bits = member_size * 8;
         else
@@ -613,7 +613,7 @@ const char *class_layout::data_member(entity &m)
             element = table[of].object_size();
             count = elements(m, of);
         }
-        table.set(m, &entity_details::offset,
+        table.set(m, &EntityDetails::offset,
                   align_up(data_size(), member_alignment));
         while (elements_conflict(of, m.details().offset, element, count))
             table.edit(m).offset += member_alignment;
@@ -635,13 +635,13 @@ const char *class_layout::data_member(entity &m)
  * A base that is not empty is also among the class's members
  * (entity::base_subobject), where it is skipped.
  */
-const char *class_layout::allocation_of_members()
+const char *ClassLayout::allocation_of_members()
 {
     const entity &x = table[c];
     /* [ext:gnu_attributes] a packed class's members have no padding; with
        a base or a virtual table pointer clang packs them too, in rules this
        does not follow yet */
-    if (x.gnu_flags.has(GnuFlag::packed) &&
+    if (x.gnu_flags.has(GnuFlag::Packed) &&
         (x.details().base_count || x.details().virtual_base_count ||
          x.details().dynamic))
         return "ext.gnu";
@@ -651,7 +651,7 @@ const char *class_layout::allocation_of_members()
         return "cpp.pragma";
     /* [abi:class-types] II: the primary base (virtual or non-virtual) is
        allocated first, at offset 0 */
-    const dynamic_class *dyn = analysis.dynamic_of(c);
+    const DynamicClass *dyn = analysis.dynamic_of(c);
     if (dyn && dyn->primary_base) {
         const char *rule = base(table[dyn->primary_base]);
         if (rule)
@@ -675,7 +675,7 @@ const char *class_layout::allocation_of_members()
                 return "cpp.pragma";
             /* a packed bit-field starts at the next bit whatever its
                type's alignment */
-            if ((m.gnu_flags | x.gnu_flags).has(GnuFlag::packed)) {
+            if ((m.gnu_flags | x.gnu_flags).has(GnuFlag::Packed)) {
                 /* (a zero-width one aligns to its type: not followed) */
                 if (!m.details().bit_width)
                     return "ext.gnu";
@@ -708,11 +708,11 @@ const char *class_layout::allocation_of_members()
  * virtual base once), that has it as its primary base (clang's and GCC's
  * choice when several do).
  */
-void class_layout::indirect_primary_bases(
+void ClassLayout::indirect_primary_bases(
     entity_index of, entity_index anchor, uint64_t offset,
-    owned_array<PrimaryClaim> &claims, owned_array<entity_index> &visited) const
+    OwnedArray<PrimaryClaim> &claims, OwnedArray<entity_index> &visited) const
 {
-    const dynamic_class *dyn = analysis.dynamic_of(of);
+    const DynamicClass *dyn = analysis.dynamic_of(of);
     if (dyn && dyn->primary_base && dyn->primary_is_virtual) {
         entity_index p = class_of_component(analysis, table[dyn->primary_base]);
         bool claimed = false;
@@ -741,18 +741,18 @@ void class_layout::indirect_primary_bases(
     }
 }
 
-const char *class_layout::virtual_base_allocation()
+const char *ClassLayout::virtual_base_allocation()
 {
     entity &x = table[c];
-    table.set(x, &entity_details::nv_size, size);
-    table.set(x, &entity_details::nv_alignment, alignment);
+    table.set(x, &EntityDetails::nv_size, size);
+    table.set(x, &EntityDetails::nv_alignment, alignment);
     if (!x.details().virtual_base_count)
         return nullptr;
-    owned_array<entity_index> order;
+    OwnedArray<entity_index> order;
     analysis.virtual_bases_in_graph_order(c, order);
-    const dynamic_class *dyn = analysis.dynamic_of(c);
-    owned_array<PrimaryClaim> claims;
-    owned_array<entity_index> visited, placed, work;
+    const DynamicClass *dyn = analysis.dynamic_of(c);
+    OwnedArray<PrimaryClaim> claims;
+    OwnedArray<entity_index> visited, placed, work;
     indirect_primary_bases(c, {}, 0, claims, visited);
     /* v placed: the indirect primary bases of its subobjects with it */
     auto place_with = [&](entity_index v) {
@@ -768,7 +768,7 @@ const char *class_layout::virtual_base_allocation()
                 if (k.anchor != a)
                     continue;
                 table.set(table[analysis.virtual_base_of(c, k.virtual_class)],
-                          &entity_details::offset, at + k.offset);
+                          &EntityDetails::offset, at + k.offset);
                 placed.append(k.virtual_class);
                 work.append(k.virtual_class);
             }
@@ -782,12 +782,12 @@ const char *class_layout::virtual_base_allocation()
             const entity &pb = table[dyn->primary_base];
             entity_index pk = class_of_component(analysis, pb);
             if (dyn->primary_is_virtual && pk == v) {
-                table.set(b, &entity_details::offset, pb.details().offset);
+                table.set(b, &EntityDetails::offset, pb.details().offset);
                 place_with(v);
                 continue;
             }
             if (analysis.primary_chain_has(pk, v)) {
-                table.set(b, &entity_details::offset,
+                table.set(b, &EntityDetails::offset,
                           pb.details().offset +
                               table[analysis.virtual_base_of(pk, v)]
                                   .details()
@@ -808,7 +808,7 @@ const char *class_layout::virtual_base_allocation()
                 claimed_offset = k.offset;
             }
         if (claimed && in_c) {
-            table.set(b, &entity_details::offset, claimed_offset);
+            table.set(b, &EntityDetails::offset, claimed_offset);
             place_with(v);
             continue;
         }
@@ -843,7 +843,7 @@ const char *class_layout::virtual_base_allocation()
  * size for a POD for the purpose of layout ([abi:pod]), whose tail
  * padding is not reused.
  */
-bool class_layout::zero_size_members_only(const entity &x) const
+bool ClassLayout::zero_size_members_only(const entity &x) const
 {
     if (x.details().dynamic || x.details().base_count ||
         x.details().virtual_base_count)
@@ -860,25 +860,25 @@ bool class_layout::zero_size_members_only(const entity &x) const
     return any;
 }
 
-const char *class_layout::finalization()
+const char *ClassLayout::finalization()
 {
     entity &x = table[c];
-    table.set(x, &entity_details::alignment, alignment);
+    table.set(x, &EntityDetails::alignment, alignment);
     raise_size(data_size());
-    table.set(x, &entity_details::size, align_up(size, alignment));
+    table.set(x, &EntityDetails::size, align_up(size, alignment));
     /* [ext:gnu_zero_length_array] a class whose data members are all arrays of
        zero elements or of unknown bound (flexible), or classes of such,
        with no base class or virtual table pointer, takes no bytes
        (clang's and GCC's) */
     x.no_bytes = !x.details().size && zero_size_members_only(x);
     if (!x.details().size)
-        table.set(x, &entity_details::size, alignment);
-    table.set(x, &entity_details::data_size, data_size());
+        table.set(x, &EntityDetails::size, alignment);
+    table.set(x, &EntityDetails::data_size, data_size());
     if (pod_for_layout(analysis, c))
-        table.set(x, &entity_details::data_size, x.object_size());
+        table.set(x, &EntityDetails::data_size, x.object_size());
     if (!x.details().virtual_base_count) {
-        table.set(x, &entity_details::nv_size, x.details().data_size);
-        table.set(x, &entity_details::nv_alignment, x.details().alignment);
+        table.set(x, &EntityDetails::nv_size, x.details().data_size);
+        table.set(x, &EntityDetails::nv_alignment, x.details().alignment);
     }
     return nullptr;
 }
@@ -887,7 +887,7 @@ const char *class_layout::finalization()
 
 const char *itanium_class_layout(semantic_analysis &analysis, entity_index c)
 {
-    class_layout layout(analysis, c);
+    ClassLayout layout(analysis, c);
     const char *rule = layout.initialization();
     if (!rule)
         rule = layout.allocation_of_members();
@@ -897,7 +897,7 @@ const char *itanium_class_layout(semantic_analysis &analysis, entity_index c)
         rule = layout.finalization();
     if (rule)
         analysis.entity_table.set(analysis.entity_table[c],
-                                  &entity_details::size, 0);
+                                  &EntityDetails::size, 0);
     return rule;
 }
 

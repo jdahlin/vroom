@@ -15,12 +15,12 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
 
     for (uint32_t g = 0; g < std::atomic_load(&ctx->symbols.count) && !any; g++)
         any = ctx->symbols.globals[g].common &&
-              ctx->symbols.globals[g].state == ld::LD_SYMBOL_STATE_OBJECT;
+              ctx->symbols.globals[g].state == ld::LdSymbolStateObject;
     if (!any)
         return;
     for (uint32_t g = 0; g < std::atomic_load(&ctx->symbols.count); g++)
         if (ctx->symbols.globals[g].common &&
-            ctx->symbols.globals[g].state == ld::LD_SYMBOL_STATE_OBJECT)
+            ctx->symbols.globals[g].state == ld::LdSymbolStateObject)
             ctx->symbols.globals[g].size = 0, ctx->symbols.globals[g].value = 1,
             ctx->symbols.globals[g].object = LD_NONE;
     for (uint32_t i = 0; i < ctx->inputs.real_object_count; i++) {
@@ -28,13 +28,13 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
 
         for (uint32_t k = o->file_bytes ? o->first_global_index : 0;
              o->file_bytes && k < o->symbol_count; k++) {
-            const ld::elf_symbol *y = &o->symbols[k];
+            const ld::ElfSymbol *y = &o->symbols[k];
             ld::GlobalSymbol *s =
                 &ctx->symbols
                      .globals[o->global_slots[k - o->first_global_index]];
 
-            if (y->st_shndx != ld::SHN_COMMON || !s->common ||
-                s->state != ld::LD_SYMBOL_STATE_OBJECT)
+            if (y->st_shndx != ld::ShnCommon || !s->common ||
+                s->state != ld::LdSymbolStateObject)
                 continue;
             if (y->st_value > s->value)
                 s->value = y->st_value; /* the alignment, until placed */
@@ -48,7 +48,7 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
 
         for (uint32_t k = o->file_bytes ? o->first_global_index : 0;
              o->file_bytes && k < o->symbol_count && !has; k++)
-            has = o->symbols[k].st_shndx == ld::SHN_COMMON;
+            has = o->symbols[k].st_shndx == ld::ShnCommon;
         /* every global the file names, references too, in its order */
         for (uint32_t k = o->first_global_index; has && k < o->symbol_count;
              k++) {
@@ -56,7 +56,7 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
                 &ctx->symbols
                      .globals[o->global_slots[k - o->first_global_index]];
 
-            if (!s->common || s->state != ld::LD_SYMBOL_STATE_OBJECT ||
+            if (!s->common || s->state != ld::LdSymbolStateObject ||
                 s->input_section != LD_NONE)
                 continue;
             uint32_t align;
@@ -66,8 +66,8 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
                 align = 1;
             }
             uint32_t is = ld::input_section_create(
-                ctx, "COMMON", ld::LD_SECTION_KIND_NORMAL, ld::SHT_NOBITS,
-                ld::SHF_ALLOC | ld::SHF_WRITE, align);
+                ctx, "COMMON", ld::LdSectionKindNormal, ld::ShtNobits,
+                ld::ShfAlloc | ld::ShfWrite, align);
 
             ctx->inputs.sections.v[is].size = s->size;
             ctx->inputs.sections.v[is].object = s->object;

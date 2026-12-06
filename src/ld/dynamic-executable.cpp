@@ -54,8 +54,7 @@ VPRIV uint32_t xstr_add(ld::Context *ctx, const char *str)
     return o;
 }
 
-VPRIV const ld::elf_symbol *g_dsosym(ld::Context *ctx,
-                                     const ld::GlobalSymbol *s)
+VPRIV const ld::ElfSymbol *g_dsosym(ld::Context *ctx, const ld::GlobalSymbol *s)
 {
     return &ctx->dso.dsos.v[s->dso1 - 1]->dsym[s->dsym];
 }
@@ -72,53 +71,52 @@ VPRIV void dyn_add_sections(ld::Context *ctx)
 
         memcpy(d, ctx->options.dynlinker, n);
         ctx->dyn.interp_isec = ld::input_section_create(
-            ctx, ".interp", ld::LD_SECTION_KIND_INTERPRETER, ld::SHT_PROGBITS,
-            ld::SHF_ALLOC, 1);
+            ctx, ".interp", ld::LdSectionKindInterpreter, ld::ShtProgbits,
+            ld::ShfAlloc, 1);
         ctx->inputs.sections.v[ctx->dyn.interp_isec].data = d;
         ctx->inputs.sections.v[ctx->dyn.interp_isec].size = n;
     }
     ctx->output.dynsym_section = ld::input_section_create(
-        ctx, ".dynsym", ld::LD_SECTION_KIND_DYNAMIC_SYMBOLS, ld::SHT_DYNSYM,
-        ld::SHF_ALLOC, 8);
+        ctx, ".dynsym", ld::LdSectionKindDynamicSymbols, ld::ShtDynsym,
+        ld::ShfAlloc, 8);
     ctx->inputs.sections.v[ctx->output.dynsym_section].entry_size =
-        sizeof(ld::elf_symbol);
+        sizeof(ld::ElfSymbol);
     ctx->output.versym_section = ld::input_section_create(
-        ctx, ".gnu.version", ld::LD_SECTION_KIND_SYMBOL_VERSIONS,
-        0x6fffffffu /* SHT_GNU_versym */, ld::SHF_ALLOC, 2);
+        ctx, ".gnu.version", ld::LdSectionKindSymbolVersions,
+        0x6fffffffu /* SHT_GNU_versym */, ld::ShfAlloc, 2);
     ctx->inputs.sections.v[ctx->output.versym_section].entry_size = 2;
     ctx->dyn.verneed_isec = ld::input_section_create(
-        ctx, ".gnu.version_r", ld::LD_SECTION_KIND_VERSION_REQUIREMENTS,
-        0x6ffffffeu, ld::SHF_ALLOC, 4);
+        ctx, ".gnu.version_r", ld::LdSectionKindVersionRequirements,
+        0x6ffffffeu, ld::ShfAlloc, 4);
     ctx->output.gnu_hash_section = ld::input_section_create(
-        ctx, ".gnu.hash", ld::LD_SECTION_KIND_GNU_HASH_TABLE,
-        0x6ffffff6u /* SHT_GNU_HASH */, ld::SHF_ALLOC, 8);
-    ctx->output.hash_section =
-        ld::input_section_create(ctx, ".hash", ld::LD_SECTION_KIND_HASH_TABLE,
-                                 ld::SHT_HASH, ld::SHF_ALLOC, 4);
+        ctx, ".gnu.hash", ld::LdSectionKindGnuHashTable,
+        0x6ffffff6u /* SHT_GNU_HASH */, ld::ShfAlloc, 8);
+    ctx->output.hash_section = ld::input_section_create(
+        ctx, ".hash", ld::LdSectionKindHashTable, ld::ShtHash, ld::ShfAlloc, 4);
     ctx->inputs.sections.v[ctx->output.hash_section].entry_size = 4;
     ctx->output.dynstr_section = ld::input_section_create(
-        ctx, ".dynstr", ld::LD_SECTION_KIND_DYNAMIC_STRINGS, ld::SHT_STRTAB,
-        ld::SHF_ALLOC, 1);
+        ctx, ".dynstr", ld::LdSectionKindDynamicStrings, ld::ShtStrtab,
+        ld::ShfAlloc, 1);
     ctx->output.rela_dyn_section = ld::input_section_create(
-        ctx, ".rela.dyn", ld::LD_SECTION_KIND_DYNAMIC_RELOCATIONS, ld::SHT_RELA,
-        ld::SHF_ALLOC, 8);
+        ctx, ".rela.dyn", ld::LdSectionKindDynamicRelocations, ld::ShtRela,
+        ld::ShfAlloc, 8);
     ctx->inputs.sections.v[ctx->output.rela_dyn_section].entry_size =
-        sizeof(ld::elf_rela);
+        sizeof(ld::ElfRela);
     ctx->dyn.relaplt_isec = ld::input_section_create(
-        ctx, ".rela.plt", ld::LD_SECTION_KIND_PLT_RELOCATIONS, ld::SHT_RELA,
-        ld::SHF_ALLOC, 8);
+        ctx, ".rela.plt", ld::LdSectionKindPltRelocations, ld::ShtRela,
+        ld::ShfAlloc, 8);
     ctx->inputs.sections.v[ctx->dyn.relaplt_isec].entry_size =
-        sizeof(ld::elf_rela);
+        sizeof(ld::ElfRela);
     ctx->dyn.plt_isec = ld::input_section_create(
-        ctx, ".plt", ld::LD_SECTION_KIND_PLT, ld::SHT_PROGBITS,
-        ld::SHF_ALLOC | ld::SHF_EXECINSTR, 16);
+        ctx, ".plt", ld::LdSectionKindPlt, ld::ShtProgbits,
+        ld::ShfAlloc | ld::ShfExecinstr, 16);
     ctx->output.dynamic_section = ld::input_section_create(
-        ctx, ".dynamic", ld::LD_SECTION_KIND_DYNAMIC, ld::SHT_DYNAMIC,
-        ld::SHF_ALLOC | ld::SHF_WRITE, 8);
+        ctx, ".dynamic", ld::LdSectionKindDynamic, ld::ShtDynamic,
+        ld::ShfAlloc | ld::ShfWrite, 8);
     ctx->inputs.sections.v[ctx->output.dynamic_section].entry_size = 16;
-    ctx->dyn.copy_isec = ld::input_section_create(
-        ctx, ".bss", ld::LD_SECTION_KIND_NORMAL, ld::SHT_NOBITS,
-        ld::SHF_ALLOC | ld::SHF_WRITE, 1);
+    ctx->dyn.copy_isec =
+        ld::input_section_create(ctx, ".bss", ld::LdSectionKindNormal,
+                                 ld::ShtNobits, ld::ShfAlloc | ld::ShfWrite, 1);
 }
 
 /* .got.plt: dynamic executables, and _GLOBAL_OFFSET_TABLE_ in a static one */
@@ -133,10 +131,10 @@ VPRIV void dyn_add_gotplt(ld::Context *ctx)
 
     if (ctx->dyn.dynexe ||
         (g != LD_NONE && ld::global_symbol_is_referenced(ctx, g) &&
-         ctx->symbols.globals[g].state == ld::LD_SYMBOL_STATE_UNDEFINED))
+         ctx->symbols.globals[g].state == ld::LdSymbolStateUndefined))
         ctx->dyn.gotplt_isec = ld::input_section_create(
-            ctx, ".got.plt", ld::LD_SECTION_KIND_GOT_PLT, ld::SHT_PROGBITS,
-            ld::SHF_ALLOC | ld::SHF_WRITE, 8);
+            ctx, ".got.plt", ld::LdSectionKindGotPlt, ld::ShtProgbits,
+            ld::ShfAlloc | ld::ShfWrite, 8);
 }
 
 /* ---- linker-defined symbols ---- */
@@ -175,22 +173,22 @@ VPRIV void define_reserved(ld::Context *ctx)
         uint32_t g = ld::global_name_find(ctx, reserved_names[i]);
 
         if (g == LD_NONE || !ld::global_symbol_is_referenced(ctx, g) ||
-            ctx->symbols.globals[g].state != ld::LD_SYMBOL_STATE_UNDEFINED)
+            ctx->symbols.globals[g].state != ld::LdSymbolStateUndefined)
             continue;
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
 
-        s->state = ld::LD_SYMBOL_STATE_SCRIPT;
+        s->state = ld::LdSymbolStateScript;
         s->dso1 = 0;
         s->object = LD_NONE;
         s->expression_value = VCC_LITERAL(
-            ld::ExpressionValue, .kind = ld::LD_VALUE_KIND_OUTPUT_SECTION,
+            ld::ExpressionValue, .kind = ld::LdValueKindOutputSection,
             .index = LD_OUTPUT_SECTION_AETHER, .value = 0,
             .alignment = 1); /* (not absolute; set after layout) */
-        s->type = ld::STT_NOTYPE;
+        s->type = ld::SttNotype;
         s->size = 0;
-        s->binding = ld::STB_GLOBAL;
+        s->binding = ld::StbGlobal;
         if (i <= 10)
-            s->visibility = ld::STV_HIDDEN;
+            s->visibility = ld::StvHidden;
         s->thunk = LD_NONE;
         s->version = 1;
         ctx->dyn.reserved_g[i] = g;
@@ -215,19 +213,19 @@ VPRIV void patch_reserved(ld::Context *ctx)
     for (auto output_section : ctx->layout.output_sections) {
         ld::OutputSection *os = &ctx->script.sections.v[output_section];
 
-        if (!(os->flags & ld::SHF_ALLOC))
+        if (!(os->flags & ld::ShfAlloc))
             continue;
         if (first == LD_NONE)
             first = output_section;
-        bool tbss = (os->flags & ld::SHF_TLS) && os->type == ld::SHT_NOBITS;
+        bool tbss = (os->flags & ld::ShfTls) && os->type == ld::ShtNobits;
 
-        if (os->flags & ld::SHF_EXECINSTR)
+        if (os->flags & ld::ShfExecinstr)
             etext = os->address + os->size;
-        if (os->type != ld::SHT_NOBITS)
+        if (os->type != ld::ShtNobits)
             edata = os->address + os->size;
         if (!tbss && os->address + os->size > end)
             end = os->address + os->size;
-        if (os->type == ld::SHT_NOBITS && !tbss && !have_bss &&
+        if (os->type == ld::ShtNobits && !tbss && !have_bss &&
             !strcmp(os->name, ".bss"))
             bss = os->address, have_bss = true;
     }
@@ -285,8 +283,8 @@ VPRIV void patch_reserved(ld::Context *ctx)
             v = end;
         ctx->symbols.globals[ctx->dyn.reserved_g[i]].expression_value =
             VCC_LITERAL(ld::ExpressionValue,
-                        .kind = ld::LD_VALUE_KIND_OUTPUT_SECTION,
-                        .index = first, .value = v - base, .alignment = 1);
+                        .kind = ld::LdValueKindOutputSection, .index = first,
+                        .value = v - base, .alignment = 1);
     }
 }
 
@@ -309,7 +307,7 @@ VPRIV ld::GlobalSymbol *dyn_imported(ld::Context *ctx, const ld::Object *o,
 }
 
 VPRIV void reloc_where(ld::Context *ctx, const ld::Object *o,
-                       const ld::InputSection *is, const ld::elf_rela *rl,
+                       const ld::InputSection *is, const ld::ElfRela *rl,
                        char *buf, size_t n)
 {
     (void)ctx;
@@ -319,42 +317,40 @@ VPRIV void reloc_where(ld::Context *ctx, const ld::Object *o,
 
 /* one relocation of the x86-64 scan; returns the dynamic relocations it needs in .rela.dyn */
 VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
-                              const ld::InputSection *is,
-                              const ld::elf_rela *rl,
+                              const ld::InputSection *is, const ld::ElfRela *rl,
                               const ld::RelocationTarget *t)
 {
     uint32_t type = static_cast<uint32_t>(rl->r_info), symi = rl->r_info >> 32;
     ld::GlobalSymbol *s = ld::dyn_imported(ctx, o, symi);
-    bool wr = is->flags & ld::SHF_WRITE;
+    bool wr = is->flags & ld::ShfWrite;
     std::array<char, 512> where;
 
-    if (!(is->flags & ld::SHF_ALLOC))
+    if (!(is->flags & ld::ShfAlloc))
         return 0;
     if (s) {
-        bool func =
-            s->type == ld::STT_FUNC || s->type == 10 /* STT_GNU_IFUNC */;
+        bool func = s->type == ld::SttFunc || s->type == 10 /* STT_GNU_IFUNC */;
 
         switch (type) {
-        case R_X86_64_PLT32:
-            if (func || s->type == ld::STT_NOTYPE)
+        case RX8664Plt32:
+            if (func || s->type == ld::SttNotype)
                 std::atomic_store_explicit(&s->needplt, 1,
                                            std::memory_order_relaxed);
             else
                 std::atomic_store_explicit(&s->needcopy, 1,
                                            std::memory_order_relaxed);
             return 0;
-        case R_X86_64_64:
+        case RX866464:
             if (wr)
                 return 1; /* symbolic */
             __attribute__((fallthrough));
-        case R_X86_64_PC32:
-        case R_X86_64_PC64:
-        case R_X86_64_32:
-        case R_X86_64_32S:
-        case R_X86_64_16:
-        case R_X86_64_PC16:
-        case R_X86_64_8:
-        case R_X86_64_PC8:
+        case RX8664Pc32:
+        case RX8664Pc64:
+        case RX866432:
+        case RX866432s:
+        case RX866416:
+        case RX8664Pc16:
+        case RX86648:
+        case RX8664Pc8:
             if (func) {
                 std::atomic_store_explicit(&s->needplt, 1,
                                            std::memory_order_relaxed);
@@ -364,13 +360,13 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
                 std::atomic_store_explicit(&s->needcopy, 1,
                                            std::memory_order_relaxed);
             return 0;
-        case R_X86_64_GOTTPOFF:
-        case R_X86_64_TLSGD:
-        case R_X86_64_TLSLD:
-        case R_X86_64_DTPOFF32:
-        case R_X86_64_DTPOFF64:
-        case R_X86_64_TPOFF32:
-        case R_X86_64_TPOFF64:
+        case RX8664Gottpoff:
+        case RX8664Tlsgd:
+        case RX8664Tlsld:
+        case RX8664Dtpoff32:
+        case RX8664Dtpoff64:
+        case RX8664Tpoff32:
+        case RX8664Tpoff64:
             ld::reloc_where(ctx, o, is, rl, where.data(), sizeof where);
             ld::error_report(
                 ctx,
@@ -387,7 +383,7 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
     if (!ctx->relocations.pic || t->is_absolute || t->is_undefined ||
         t->discarded)
         return 0;
-    if (type == R_X86_64_64) {
+    if (type == RX866464) {
         if (wr)
             return 1; /* R_X86_64_RELATIVE */
         ld::reloc_where(ctx, o, is, rl, where.data(), sizeof where);
@@ -395,10 +391,10 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
                          "%s: relocation R_X86_64_64 cannot be used in a "
                          "read-only section of a PIE; recompile with -fPIC",
                          where.data());
-    } else if (type == R_X86_64_32 || type == R_X86_64_32S) {
+    } else if (type == RX866432 || type == RX866432s) {
         ld::reloc_where(ctx, o, is, rl, where.data(), sizeof where);
         const char *selected;
-        if (type == R_X86_64_32S) {
+        if (type == RX866432s) {
             selected = "S";
         } else {
             selected = "";
@@ -414,19 +410,19 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
 
 /* in the relocation pass: R_X86_64_64's dynamic relocation (the count dyn_scan_reloc gave) */
 VPRIV void dyn_reloc64(ld::Context *ctx, const ld::Object *o,
-                       const ld::InputSection *is, const ld::elf_rela *rl,
+                       const ld::InputSection *is, const ld::ElfRela *rl,
                        const ld::RelocationTarget *t, uint64_t P,
-                       ld::elf_rela *dyn, uint32_t *nd)
+                       ld::ElfRela *dyn, uint32_t *nd)
 {
     uint32_t symi = rl->r_info >> 32;
     ld::GlobalSymbol *s = ld::dyn_imported(ctx, o, symi);
 
-    if (!dyn || !(is->flags & ld::SHF_ALLOC) || !(is->flags & ld::SHF_WRITE))
+    if (!dyn || !(is->flags & ld::ShfAlloc) || !(is->flags & ld::ShfWrite))
         return;
     if (s) {
         dyn[*nd].r_offset = P;
         dyn[*nd].r_info =
-            static_cast<uint64_t>(s->dynamic_index) << 32 | R_X86_64_64;
+            static_cast<uint64_t>(s->dynamic_index) << 32 | RX866464;
         dyn[*nd].r_addend = rl->r_addend;
         (*nd)++;
         return;
@@ -435,7 +431,7 @@ VPRIV void dyn_reloc64(ld::Context *ctx, const ld::Object *o,
         t->discarded)
         return;
     dyn[*nd].r_offset = P;
-    dyn[*nd].r_info = R_X86_64_RELATIVE;
+    dyn[*nd].r_info = RX8664Relative;
     dyn[*nd].r_addend = static_cast<int64_t>(t->address);
     (*nd)++;
 }
@@ -515,7 +511,7 @@ VPRIV void dyn_localize(ld::Context *ctx)
         uint32_t g = entry;
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
 
-        if (!s->dso1 || s->state != ld::LD_SYMBOL_STATE_UNDEFINED)
+        if (!s->dso1 || s->state != ld::LdSymbolStateUndefined)
             continue;
         if (s->needplt) {
             s->pltidx = ctx->dyn.plts.n;
@@ -526,17 +522,17 @@ VPRIV void dyn_localize(ld::Context *ctx)
         uint32_t g = ctx->symbols.order.v[i];
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
 
-        if (!s->dso1 || s->state != ld::LD_SYMBOL_STATE_UNDEFINED)
+        if (!s->dso1 || s->state != ld::LdSymbolStateUndefined)
             continue;
-        const ld::elf_symbol *y = ld::g_dsosym(ctx, s);
+        const ld::ElfSymbol *y = ld::g_dsosym(ctx, s);
 
         if (s->canon) {
-            s->state = ld::LD_SYMBOL_STATE_SCRIPT;
+            s->state = ld::LdSymbolStateScript;
             s->expression_value = VCC_LITERAL(
-                ld::ExpressionValue, .kind = ld::LD_VALUE_KIND_INPUT_SECTION,
+                ld::ExpressionValue, .kind = ld::LdValueKindInputSection,
                 .index = ctx->dyn.plt_isec,
                 .value = 16 * ((uint64_t)s->pltidx + 1), .alignment = 1);
-            s->type = ld::STT_FUNC;
+            s->type = ld::SttFunc;
         } else if (s->needcopy) {
             if (!y->st_size)
                 ld::warning_report(ctx,
@@ -561,17 +557,17 @@ VPRIV void dyn_localize(ld::Context *ctx)
                 const ld::Dso *so = ctx->dso.dsos.v[s->dso1 - 1];
 
                 for (uint32_t k = 1; k < so->ndsym; k++) {
-                    const ld::elf_symbol *z = &so->dsym[k];
+                    const ld::ElfSymbol *z = &so->dsym[k];
 
                     if (k == s->dsym || z->st_value != v ||
                         z->st_shndx != y->st_shndx || !ld::dso_sym_def(so, k) ||
-                        (z->st_info & 15) == ld::STT_FUNC)
+                        (z->st_info & 15) == ld::SttFunc)
                         continue;
                     const char *an = so->dstr + z->st_name;
                     uint32_t h = ld::global_name_find(ctx, an);
 
                     if (h != LD_NONE && (ctx->symbols.globals[h].state !=
-                                             ld::LD_SYMBOL_STATE_UNDEFINED ||
+                                             ld::LdSymbolStateUndefined ||
                                          ctx->symbols.globals[h].dso1))
                         continue; /* defined here, or imported: handled below */
                     if (h == LD_NONE) {
@@ -583,21 +579,21 @@ VPRIV void dyn_localize(ld::Context *ctx)
 
                     q->dso1 = s->dso1;
                     q->dsym = k;
-                    q->state = ld::LD_SYMBOL_STATE_SCRIPT;
+                    q->state = ld::LdSymbolStateScript;
                     q->expression_value =
                         VCC_LITERAL(ld::ExpressionValue,
-                                    .kind = ld::LD_VALUE_KIND_INPUT_SECTION,
+                                    .kind = ld::LdValueKindInputSection,
                                     .index = ctx->dyn.copy_isec, .value = coff,
                                     .alignment = 1);
                     q->needcopy = 2;
                     q->type = z->st_info & 15;
                     q->size = z->st_size;
-                    if (z->st_info >> 4 == ld::STB_WEAK) {
-                        q->binding = ld::STB_WEAK;
+                    if (z->st_info >> 4 == ld::StbWeak) {
+                        q->binding = ld::StbWeak;
                     } else {
-                        q->binding = ld::STB_GLOBAL;
+                        q->binding = ld::StbGlobal;
                     }
-                    q->visibility = ld::STV_DEFAULT;
+                    q->visibility = ld::StvDefault;
                     q->object = LD_NONE;
                     q->thunk = LD_NONE;
                     q->version = 1;
@@ -607,42 +603,42 @@ VPRIV void dyn_localize(ld::Context *ctx)
                 ld::GlobalSymbol *q = &ctx->symbols.globals[h];
 
                 if (h == g || q->dso1 != s->dso1 ||
-                    q->state != ld::LD_SYMBOL_STATE_UNDEFINED || q->canon)
+                    q->state != ld::LdSymbolStateUndefined || q->canon)
                     continue;
-                const ld::elf_symbol *z = ld::g_dsosym(ctx, q);
+                const ld::ElfSymbol *z = ld::g_dsosym(ctx, q);
 
                 if (z->st_value == v && z->st_shndx == y->st_shndx &&
-                    (z->st_info & 15) != ld::STT_FUNC) {
-                    q->state = ld::LD_SYMBOL_STATE_SCRIPT;
+                    (z->st_info & 15) != ld::SttFunc) {
+                    q->state = ld::LdSymbolStateScript;
                     q->expression_value =
                         VCC_LITERAL(ld::ExpressionValue,
-                                    .kind = ld::LD_VALUE_KIND_INPUT_SECTION,
+                                    .kind = ld::LdValueKindInputSection,
                                     .index = ctx->dyn.copy_isec, .value = coff,
                                     .alignment = 1);
                     q->needcopy = 2; /* an alias: no relocation of its own */
-                    if (z->st_info >> 4 == ld::STB_WEAK) {
-                        q->binding = ld::STB_WEAK;
+                    if (z->st_info >> 4 == ld::StbWeak) {
+                        q->binding = ld::StbWeak;
                     } else {
-                        q->binding = ld::STB_GLOBAL;
+                        q->binding = ld::StbGlobal;
                     }
-                    q->visibility = ld::STV_DEFAULT;
+                    q->visibility = ld::StvDefault;
                     q->object = LD_NONE;
                 }
             }
-            s->state = ld::LD_SYMBOL_STATE_SCRIPT;
+            s->state = ld::LdSymbolStateScript;
             s->expression_value = VCC_LITERAL(
-                ld::ExpressionValue, .kind = ld::LD_VALUE_KIND_INPUT_SECTION,
+                ld::ExpressionValue, .kind = ld::LdValueKindInputSection,
                 .index = ctx->dyn.copy_isec, .value = coff, .alignment = 1);
             s->needcopy = 1;
             coff += y->st_size;
         } else
             continue;
-        if (y->st_info >> 4 == ld::STB_WEAK) {
-            s->binding = ld::STB_WEAK;
+        if (y->st_info >> 4 == ld::StbWeak) {
+            s->binding = ld::StbWeak;
         } else {
-            s->binding = ld::STB_GLOBAL;
+            s->binding = ld::StbGlobal;
         }
-        s->visibility = ld::STV_DEFAULT;
+        s->visibility = ld::StvDefault;
         s->object = LD_NONE;
     }
     ctx->inputs.sections.v[ctx->dyn.copy_isec].size = coff;
@@ -669,13 +665,12 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
         const ld::Dso *so = ctx->dso.dsos.v[d];
 
         for (uint32_t k = 1; k < so->ndsym; k++)
-            if (so->dsym[k].st_shndx == ld::SHN_UNDEF) {
+            if (so->dsym[k].st_shndx == ld::ShnUndef) {
                 uint32_t g =
                     ld::global_name_find(ctx, so->dstr + so->dsym[k].st_name);
 
                 if (g != LD_NONE &&
-                    ctx->symbols.globals[g].state ==
-                        ld::LD_SYMBOL_STATE_OBJECT &&
+                    ctx->symbols.globals[g].state == ld::LdSymbolStateObject &&
                     !ctx->symbols.globals[g].demoted)
                     ctx->dyn.xexport[g] = 1;
             }
@@ -688,7 +683,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
         uint32_t g = ctx->symbols.order.v[i];
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
 
-        if (s->dso1 && s->state == ld::LD_SYMBOL_STATE_UNDEFINED &&
+        if (s->dso1 && s->state == ld::LdSymbolStateUndefined &&
             ld::global_symbol_is_referenced(ctx, g))
             VVEC_PUSH(ctx->dyn.xdsyms, g, ld::region_alloc);
     }
@@ -696,12 +691,12 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     for (auto entry : ctx->symbols.order) {
         uint32_t g = entry;
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
-        bool def = (s->dso1 && s->state == ld::LD_SYMBOL_STATE_SCRIPT) ||
-                   (s->state == ld::LD_SYMBOL_STATE_OBJECT && !s->demoted &&
+        bool def = (s->dso1 && s->state == ld::LdSymbolStateScript) ||
+                   (s->state == ld::LdSymbolStateObject && !s->demoted &&
                     (ctx->dyn.xexport[g] || ctx->options.export_dynamic) &&
-                    (s->visibility == ld::STV_DEFAULT ||
-                     s->visibility == ld::STV_PROTECTED) &&
-                    s->binding != ld::STB_LOCAL && s->version != 0);
+                    (s->visibility == ld::StvDefault ||
+                     s->visibility == ld::StvProtected) &&
+                    s->binding != ld::StbLocal && s->version != 0);
 
         if (def)
             VVEC_PUSH(ctx->dyn.xdsyms, g, ld::region_alloc);
@@ -796,11 +791,11 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
     bool init =
         ld::global_name_find(ctx, "_init") != LD_NONE &&
         ctx->symbols.globals[ld::global_name_find(ctx, "_init")].state ==
-            ld::LD_SYMBOL_STATE_OBJECT;
+            ld::LdSymbolStateObject;
     bool fini =
         ld::global_name_find(ctx, "_fini") != LD_NONE &&
         ctx->symbols.globals[ld::global_name_find(ctx, "_fini")].state ==
-            ld::LD_SYMBOL_STATE_OBJECT;
+            ld::LdSymbolStateObject;
 
     ctx->dyn.rpath = 0;
     if (ctx->options.rpath)
@@ -812,7 +807,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
         6 /* (pre)init/fini arrays */ + 2 /* FLAGS, FLAGS_1 */ + 1 /* NULL */;
 
     ctx->inputs.sections.v[ctx->output.dynsym_section].size =
-        static_cast<uint64_t>(n + 1) * sizeof(ld::elf_symbol);
+        static_cast<uint64_t>(n + 1) * sizeof(ld::ElfSymbol);
     ctx->inputs.sections.v[ctx->output.versym_section].size =
         static_cast<uint64_t>(n + 1) * 2;
     ctx->inputs.sections.v[ctx->dyn.verneed_isec].size =
@@ -826,7 +821,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
         static_cast<uint64_t>(nh) * 4;
     ctx->inputs.sections.v[ctx->output.dynstr_section].size = ctx->dyn.xstr.n;
     ctx->inputs.sections.v[ctx->dyn.relaplt_isec].size =
-        static_cast<uint64_t>(ctx->dyn.plts.n) * sizeof(ld::elf_rela);
+        static_cast<uint64_t>(ctx->dyn.plts.n) * sizeof(ld::ElfRela);
     if (ctx->dyn.plts.n) {
         ctx->inputs.sections.v[ctx->dyn.plt_isec].size =
             16 * (static_cast<uint64_t>(ctx->dyn.plts.n) + 1);
@@ -842,7 +837,7 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
 
     for (auto entry : common::vspan(ctx->dyn.xdsyms.v, n))
         if (ctx->symbols.globals[entry].needcopy == 1 &&
-            ctx->symbols.globals[entry].state == ld::LD_SYMBOL_STATE_SCRIPT)
+            ctx->symbols.globals[entry].state == ld::LdSymbolStateScript)
             nc++;
     ctx->inputs.sections.v[ctx->dyn.copy_isec].dynamic_relocation_count = nc;
     if (!ctx->dyn.plts.n) {
@@ -933,7 +928,7 @@ VPRIV void dyn_write_gotplt(ld::Context *ctx)
     uint64_t gva = ld::input_section_address(ctx, ctx->dyn.gotplt_isec, 0),
              pva = ld::input_section_address(ctx, ctx->dyn.plt_isec, 0);
     uint8_t *p = ld::isec_out(ctx, ctx->dyn.plt_isec);
-    auto *jr = static_cast<ld::elf_rela *>(
+    auto *jr = static_cast<ld::ElfRela *>(
         static_cast<void *>(ld::isec_out(ctx, ctx->dyn.relaplt_isec)));
 
     /* PLT0: pushq GOTPLT+8(%rip); jmp *GOTPLT+16(%rip); nopl 0(%rax) */
@@ -961,7 +956,7 @@ VPRIV void dyn_write_gotplt(ld::Context *ctx)
             static_cast<uint64_t>(
                 ctx->symbols.globals[ctx->dyn.plts.v[i]].dynamic_index)
                 << 32 |
-            R_X86_64_JUMP_SLOT;
+            RX8664JumpSlot;
         jr[i].r_addend = 0;
     }
 }
@@ -972,7 +967,7 @@ VPRIV void dyn_write(ld::Context *ctx)
     if (!ctx->dyn.dynexe)
         return;
     uint32_t n = ctx->dyn.xdsyms.n;
-    auto *ds = static_cast<ld::elf_symbol *>(
+    auto *ds = static_cast<ld::ElfSymbol *>(
         static_cast<void *>(ld::isec_out(ctx, ctx->output.dynsym_section)));
 
     if (ctx->dyn.interp_isec != LD_NONE &&
@@ -983,31 +978,31 @@ VPRIV void dyn_write(ld::Context *ctx)
     for (uint32_t i = 0; i < n; i++) {
         uint32_t g = ctx->dyn.xdsyms.v[i];
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
-        ld::elf_symbol *d = &ds[i + 1];
+        ld::ElfSymbol *d = &ds[i + 1];
 
         d->st_name = ctx->dyn.xname[i];
-        if (s->state == ld::LD_SYMBOL_STATE_UNDEFINED) {
-            d->st_other = ld::STV_DEFAULT;
+        if (s->state == ld::LdSymbolStateUndefined) {
+            d->st_other = ld::StvDefault;
         } else {
             d->st_other = s->visibility;
         }
-        if (s->state == ld::LD_SYMBOL_STATE_UNDEFINED) {
+        if (s->state == ld::LdSymbolStateUndefined) {
             d->st_info = static_cast<uint8_t>(s->binding << 4 | s->type);
             continue;
         }
         d->st_info = static_cast<uint8_t>(
             s->binding << 4 |
-            (s->type == 10 /* STT_GNU_IFUNC */ ? ld::STT_FUNC : s->type));
+            (s->type == 10 /* STT_GNU_IFUNC */ ? ld::SttFunc : s->type));
         d->st_value = ld::global_symbol_address(ctx, g);
         if (s->dso1 && s->canon)
             d->st_shndx = ld::
-                SHN_UNDEF; /* canonical PLT: undefined, with the entry's address */
-        else if (s->state == ld::LD_SYMBOL_STATE_SCRIPT)
+                ShnUndef; /* canonical PLT: undefined, with the entry's address */
+        else if (s->state == ld::LdSymbolStateScript)
             d->st_shndx = ld::symbol_section_index_of_input_section(
                 ctx, s->expression_value.index);
         else {
             if (s->input_section == LD_NONE) {
-                d->st_shndx = ld::SHN_ABS;
+                d->st_shndx = ld::ShnAbs;
             } else {
                 d->st_shndx = ld::symbol_section_index_of_input_section(
                     ctx, s->input_section);
@@ -1123,7 +1118,7 @@ VPRIV void dyn_write(ld::Context *ctx)
     if (ctx->dyn.copy_isec != LD_NONE &&
         ctx->inputs.sections.v[ctx->dyn.copy_isec].dynamic_relocation_count &&
         ctx->relocations.rela_dyn_buffer) {
-        ld::elf_rela *r =
+        ld::ElfRela *r =
             ctx->relocations.rela_dyn_buffer +
             ctx->inputs.sections.v[ctx->dyn.copy_isec].first_dynamic_relocation;
         uint32_t k = 0;
@@ -1131,12 +1126,12 @@ VPRIV void dyn_write(ld::Context *ctx)
         for (uint32_t i = 0; i < n; i++) {
             ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->dyn.xdsyms.v[i]];
 
-            if (s->needcopy != 1 || s->state != ld::LD_SYMBOL_STATE_SCRIPT)
+            if (s->needcopy != 1 || s->state != ld::LdSymbolStateScript)
                 continue;
             r[k].r_offset =
                 ld::global_symbol_address(ctx, ctx->dyn.xdsyms.v[i]);
             r[k].r_info =
-                static_cast<uint64_t>(s->dynamic_index) << 32 | R_X86_64_COPY;
+                static_cast<uint64_t>(s->dynamic_index) << 32 | RX8664Copy;
             r[k].r_addend = 0;
             k++;
         }
@@ -1164,8 +1159,8 @@ VPRIV void dyn_write(ld::Context *ctx)
         XDYN(7, ld::input_section_address(ctx, ctx->output.rela_dyn_section,
                                           0)); /* DT_RELA */
         XDYN(8, ctx->inputs.sections.v[ctx->output.rela_dyn_section]
-                    .size);            /* DT_RELASZ */
-        XDYN(9, sizeof(ld::elf_rela)); /* DT_RELAENT */
+                    .size);           /* DT_RELASZ */
+        XDYN(9, sizeof(ld::ElfRela)); /* DT_RELAENT */
     }
     if (ctx->dyn.plts.n) {
         XDYN(23, ld::input_section_address(ctx, ctx->dyn.relaplt_isec,
@@ -1178,7 +1173,7 @@ VPRIV void dyn_write(ld::Context *ctx)
     }
     XDYN(6, ld::input_section_address(ctx, ctx->output.dynsym_section,
                                       0)); /* DT_SYMTAB */
-    XDYN(11, sizeof(ld::elf_symbol));      /* DT_SYMENT */
+    XDYN(11, sizeof(ld::ElfSymbol));       /* DT_SYMENT */
     XDYN(5, ld::input_section_address(ctx, ctx->output.dynstr_section,
                                       0)); /* DT_STRTAB */
     XDYN(10, ctx->dyn.xstr.n);             /* DT_STRSZ */
@@ -1196,10 +1191,10 @@ VPRIV void dyn_write(ld::Context *ctx)
     uint32_t g;
 
     if ((g = ld::global_name_find(ctx, "_init")) != LD_NONE &&
-        ctx->symbols.globals[g].state == ld::LD_SYMBOL_STATE_OBJECT)
+        ctx->symbols.globals[g].state == ld::LdSymbolStateObject)
         XDYN(12, ld::global_symbol_address(ctx, g)); /* DT_INIT */
     if ((g = ld::global_name_find(ctx, "_fini")) != LD_NONE &&
-        ctx->symbols.globals[g].state == ld::LD_SYMBOL_STATE_OBJECT)
+        ctx->symbols.globals[g].state == ld::LdSymbolStateObject)
         XDYN(13, ld::global_symbol_address(ctx, g)); /* DT_FINI */
     static const struct {
         const char *name;
@@ -1245,7 +1240,7 @@ VPRIV uint64_t deflayout_dot(ld::Context *ctx, uint32_t oi, uint64_t d)
                       !ld::output_section_is_relro(ctx, oi));
 
         if (split) {
-            if (os->flags & ld::SHF_TLS)
+            if (os->flags & ld::ShfTls)
                 d = ld::value_align_up(d, pg) +
                     ld::value_align_up(d % pg, os->address_alignment);
             else

@@ -17,39 +17,39 @@
 
 /* facts about the pre-IR */
 enum {
-    VIRBUILD_FACT_ORDER =
+    VirbuildFactOrder =
         1, /* V->order: the reachable blocks, each once (virbuild_block_order_compute) */
-    VIRBUILD_FACT_PREDS =
+    VirbuildFactPreds =
         2, /* V->pr, pred, npred: distinct predecessors that agree with the successors (virbuild_block_predecessors_compute) */
-    VIRBUILD_FACT_DOMS =
+    VirbuildFactDoms =
         4, /* dominators: no pass keeps them yet (virbuild_function_simplify computes and frees its own) */
 };
 
 /* flags of a row */
 enum {
-    VIRBUILD_PASS_FLAG_REQUIRED =
+    VirbuildPassFlagRequired =
         1, /* later code relies on it: -fvir-passes cannot leave it out */
-    VIRBUILD_PASS_FLAG_THEN_TRIVIAL =
+    VirbuildPassFlagThenTrivial =
         2, /* when it changed something: virbuild_parameters_trivial_remove to a fixed point */
-    VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED =
+    VirbuildPassFlagIfPreviousChanged =
         4, /* runs only if the last row without this flag ran and changed something */
-    VIRBUILD_PASS_FLAG_VECTOR_GATE =
+    VirbuildPassFlagVectorGate =
         8, /* under the vectorizer's gate (-fvectorize, -fhoist-loop-constants, -mgeneral-regs-only), which
 					   the pass tests itself */
-    VIRBUILD_PASS_FLAG_FIXED_POINT =
+    VirbuildPassFlagFixedPoint =
         16, /* run again while it changes something (virbuild_parameters_trivial_remove) */
-    VIRBUILD_PASS_FLAG_CHANGE_UNKNOWN =
+    VirbuildPassFlagChangeUnknown =
         32, /* returns nothing: its "changed" is not counted */
-    VIRBUILD_PASS_FLAG_ON_VIR =
+    VirbuildPassFlagOnVir =
         64, /* works on VIR (V->f), not the pre-IR: checked by vir_verify */
-    PASS_OFF_BY_DEFAULT =
+    PassOffByDefault =
         128, /* skipped unless -fvir-passes says +NAME or only=...NAME */
 };
 
-struct virbuild_pass {
+struct VirbuildPass {
     const char *name; /* stable; -fvir-passes and the statistics use it */
     bool (*run)(
-        codegen_context *
+        CodegenContext *
             e); /* returns whether it changed anything; a failure is virbuild_fail */
     uint8_t needs; /* PIR_*: facts it reads */
     uint8_t makes; /* PIR_*: facts it computes */
@@ -64,13 +64,13 @@ struct virbuild_pass {
 /* (the switch -fvir-passes fills, virbuild_pass_switch, is the code generator's: codegen-internal.h) */
 
 /* pass-table.c */
-VPRIV const virbuild_pass *virbuild_pass_list(uint32_t *n);
-VPRIV bool virbuild_pass_step(codegen_context *e, const virbuild_pass *p);
-VPRIV bool virbuild_pass_step_instrumented(codegen_context *e, uint32_t i,
+VPRIV const VirbuildPass *virbuild_pass_list(uint32_t *n);
+VPRIV bool virbuild_pass_step(CodegenContext *e, const VirbuildPass *p);
+VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i,
                                            uint32_t *valid);
-VPRIV void virbuild_pass_note(codegen_unit *E, uint32_t row,
+VPRIV void virbuild_pass_note(CodegenUnit *E, uint32_t row,
                               uint64_t instructions);
-VPRIV void virbuild_pass_stats_print(codegen_unit *E);
+VPRIV void virbuild_pass_stats_print(CodegenUnit *E);
 /* the rows of virbuild_pass_note that are not passes: the whole build (walk, passes, to-vir,
    canon) and the lowering, so that a pass's share of either can be computed; the
    instructions spent timing the passes inside are taken off */
@@ -78,13 +78,13 @@ VPRIV void virbuild_pass_stats_print(codegen_unit *E);
 #define VIRBUILD_PASS_ROW_LOWER(n) ((n) + 1)
 
 /* pipeline.c */
-VPRIV void virbuild_blocks_seal(codegen_context *e);
-VPRIV void virbuild_slot_uses_compute(codegen_context *e);
-VPRIV bool virbuild_function_to_vir(codegen_context *e);
+VPRIV void virbuild_blocks_seal(CodegenContext *e);
+VPRIV void virbuild_slot_uses_compute(CodegenContext *e);
+VPRIV bool virbuild_function_to_vir(CodegenContext *e);
 
 /* preir-check.c: the pre-IR's invariants (preir.h, quality-vir-build.md section 2) as far as
    the facts in `valid` allow; NULL when they hold, else the first broken one (in buf) */
-VPRIV const char *virbuild_preir_check(codegen_context *e, uint32_t valid,
+VPRIV const char *virbuild_preir_check(CodegenContext *e, uint32_t valid,
                                        char *buf, size_t n);
 
 #endif

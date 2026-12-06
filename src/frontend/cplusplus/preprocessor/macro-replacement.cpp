@@ -40,7 +40,7 @@ uint32_t hash_spelling(const char *s, size_t n)
     return common::hash_bytes(s, n);
 }
 
-uint32_t preprocessor::identifier(const char *s, size_t n)
+uint32_t Preprocessor::identifier(const char *s, size_t n)
 {
     uint32_t h = hash_spelling(s, n);
     if (identifier_slots.size() < 2 * identifiers.size() + 16) {
@@ -61,7 +61,7 @@ uint32_t preprocessor::identifier(const char *s, size_t n)
     for (size_t k = h & mask;; k = (k + 1) & mask) {
         uint32_t slot = identifier_slots[k];
         if (!slot) {
-            identifier_entry e{};
+            IdentifierEntry e{};
             e.spelling_offset =
                 static_cast<uint32_t>(identifier_spellings.size());
             e.length = static_cast<uint32_t>(n);
@@ -73,7 +73,7 @@ uint32_t preprocessor::identifier(const char *s, size_t n)
             identifier_slots[k] = static_cast<uint32_t>(identifiers.size());
             return static_cast<uint32_t>(identifiers.size()) - 1;
         }
-        const identifier_entry &e = identifiers[slot - 1];
+        const IdentifierEntry &e = identifiers[slot - 1];
         if (e.hash == h && e.length == n &&
             !memcmp(identifier_spellings.data() + e.spelling_offset, s, n))
             return slot - 1;
@@ -161,7 +161,7 @@ size_t universal_character_name(const char *s, size_t n, size_t i, uint32_t *c)
 /* [lex.charset]/2: a universal-character-name designates the character
    whose code point it gives, so ü and the character itself spell one
    identifier: the table keys on its UTF-8 */
-uint32_t preprocessor::identifier(const preprocessing_token &t)
+uint32_t Preprocessor::identifier(const PreprocessingToken &t)
 {
     if (t.identifier)
         return t.identifier - 1;
@@ -171,7 +171,7 @@ uint32_t preprocessor::identifier(const preprocessing_token &t)
     size_t n = spelling_buffer.size();
     if (!memchr(s, '\\', n))
         return identifier(s, n);
-    owned_buffer canonical;
+    OwnedBuffer canonical;
     for (size_t i = 0; i < n;) {
         uint32_t c;
         size_t length = universal_character_name(s, n, i, &c);
@@ -184,17 +184,17 @@ uint32_t preprocessor::identifier(const preprocessing_token &t)
     return identifier(canonical.data(), canonical.size());
 }
 
-const char *preprocessor::identifier_spelling(uint32_t id, size_t *n) const
+const char *Preprocessor::identifier_spelling(uint32_t id, size_t *n) const
 {
     *n = identifiers[id].length;
     return identifier_spellings.data() + identifiers[id].spelling_offset;
 }
 
 /* [impl.clang] an identifier as clang prints one in a message: 'name' */
-diagnostic_message &preprocessor::quoted(diagnostic_message &m,
-                                         const preprocessing_token &t)
+DiagnosticMessage &Preprocessor::quoted(DiagnosticMessage &m,
+                                        const PreprocessingToken &t)
 {
-    owned_buffer s;
+    OwnedBuffer s;
     common::buffer_append(s.get(), "'", 1);
     files.spelling(t, s.get());
     common::buffer_append(s.get(), "'", 1);
@@ -211,20 +211,20 @@ diagnostic_message &preprocessor::quoted(diagnostic_message &m,
  * [cpp.predefined]/4 makes defining "defined" undefined behavior, an error
  * in clang ([impl.clang]).
  */
-bool preprocessor::check_macro_name(const preprocessing_token &name,
+bool Preprocessor::check_macro_name(const PreprocessingToken &name,
                                     bool definition)
 {
     if (is_end(name)) {
-        diagnostics.issue(diagnostic_id::err_pp_missing_macro_name,
+        diagnostics.issue(DiagnosticId::err_pp_missing_macro_name,
                           name.location);
         return false;
     }
     if (!is_identifier(name)) {
-        diagnostics.issue(diagnostic_id::err_pp_macro_not_identifier,
+        diagnostics.issue(DiagnosticId::err_pp_macro_not_identifier,
                           name.location);
         return false;
     }
-    owned_buffer s;
+    OwnedBuffer s;
     files.spelling(name, s.get());
     int k = lookup_keyword(behavior, s.data(), s.size());
     preprocessing_op_or_punc op;
@@ -233,15 +233,15 @@ bool preprocessor::check_macro_name(const preprocessing_token &name,
         char aka[8];
         snprintf(aka, sizeof aka, "'%s'",
                  preprocessing_op_or_punc_spelling(op));
-        diagnostic_id id = diagnostic_id::err_pp_operator_used_as_macro_name;
-        if (behavior.has(extension::microsoft_operator_name_macros))
-            id = diagnostic_id::ext_pp_operator_used_as_macro_name;
+        DiagnosticId id = DiagnosticId::err_pp_operator_used_as_macro_name;
+        if (behavior.has(Extension::microsoft_operator_name_macros))
+            id = DiagnosticId::ext_pp_operator_used_as_macro_name;
         quoted(diagnostics.issue(id, name.location), name) << aka;
-        if (!behavior.has(extension::microsoft_operator_name_macros))
+        if (!behavior.has(Extension::microsoft_operator_name_macros))
             return false; /* [ext.microsoft] otherwise */
     }
     if (s.size() == 7 && !memcmp(s.data(), "defined", 7)) {
-        diagnostics.issue(diagnostic_id::err_defined_macro_name, name.location);
+        diagnostics.issue(DiagnosticId::err_defined_macro_name, name.location);
         return false;
     }
     (void)definition;
@@ -253,9 +253,9 @@ bool preprocessor::check_macro_name(const preprocessing_token &name,
    #undef preprocessing directive, the behavior is undefined": [impl.clang] clang warns
    for its dynamic macros, and for __STDC*, __cplusplus and __cpp* from its
    predefined macros */
-bool preprocessor::is_language_defined(const macro_definition &m) const
+bool Preprocessor::is_language_defined(const MacroDefinition &m) const
 {
-    if (m.dynamic != dynamic_macro::none)
+    if (m.dynamic != DynamicMacro::none)
         return true;
     if (!m.predefined)
         return false;
@@ -273,8 +273,8 @@ bool preprocessor::is_language_defined(const macro_definition &m) const
  * considered identical."  /2: a function-like redefinition also needs "the
  * same number and spelling of parameters".
  */
-bool preprocessor::identical_definitions(const macro_definition &a,
-                                         const macro_definition &b) const
+bool Preprocessor::identical_definitions(const MacroDefinition &a,
+                                         const MacroDefinition &b) const
 {
     if (a.function_like != b.function_like || a.variadic != b.variadic ||
         a.parameter_count != b.parameter_count || a.length != b.length)
@@ -283,10 +283,10 @@ bool preprocessor::identical_definitions(const macro_definition &a,
         if (parameters[a.first_parameter + i] !=
             parameters[b.first_parameter + i])
             return false;
-    owned_buffer x, y;
+    OwnedBuffer x, y;
     for (uint32_t i = 0; i < a.length; i++) {
-        const replacement_element &p = elements[a.first_element + i];
-        const replacement_element &q = elements[b.first_element + i];
+        const ReplacementElement &p = elements[a.first_element + i];
+        const ReplacementElement &q = elements[b.first_element + i];
         if (i && (p.token.after_white_space || p.token.at_start_of_line) !=
                      (q.token.after_white_space || q.token.at_start_of_line))
             return false;
@@ -301,7 +301,7 @@ bool preprocessor::identical_definitions(const macro_definition &a,
 }
 
 /* the definition replacing a name's current one, or its first */
-int32_t preprocessor::add_definition(const macro_definition &m)
+int32_t Preprocessor::add_definition(const MacroDefinition &m)
 {
     macros.append(m);
     int32_t index = static_cast<int32_t>(macros.size()) - 1;
@@ -315,21 +315,21 @@ int32_t preprocessor::add_definition(const macro_definition &m)
  * identifier replacement-list new-line defines an object-like macro"; with
  * an lparen and an identifier-list, a function-like macro.
  */
-void preprocessor::directive_define(const preprocessing_token &directive)
+void Preprocessor::directive_define(const PreprocessingToken &directive)
 {
     (void)directive;
-    preprocessing_token name = directive_token();
+    PreprocessingToken name = directive_token();
     if (!check_macro_name(name, true)) {
         skip_rest_of_directive();
         return;
     }
-    macro_definition m;
+    MacroDefinition m;
     m.name = identifier(name);
     m.location = name.location;
     m.predefined = inclusions.back().file->index == predefines_file;
-    owned_array<uint32_t> names;
+    OwnedArray<uint32_t> names;
 
-    preprocessing_token t = directive_token();
+    PreprocessingToken t = directive_token();
     if (is_end(t)) {
     } else if (is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
                !t.after_white_space) {
@@ -343,18 +343,18 @@ void preprocessor::directive_define(const preprocessing_token &directive)
         /* [cpp.replace]/4: "There shall be white-space between the
            identifier and the replacement list in the definition of an
            object-like macro." */
-        if (behavior.has(language_feature::variadic_macros))
+        if (behavior.has(LanguageFeature::variadic_macros))
             diagnostics.issue(
-                diagnostic_id::ext_c99_whitespace_required_after_macro_name,
+                DiagnosticId::ext_c99_whitespace_required_after_macro_name,
                 t.location);
-        else if (t.kind == preprocessing_token_kind::other_character ||
+        else if (t.kind == PreprocessingTokenKind::OtherCharacter ||
                  is_operator(t, preprocessing_op_or_punc::AT))
             diagnostics.issue(
-                diagnostic_id::ext_missing_whitespace_after_macro_name,
+                DiagnosticId::ext_missing_whitespace_after_macro_name,
                 t.location);
         else
             diagnostics.issue(
-                diagnostic_id::warn_missing_whitespace_after_macro_name,
+                DiagnosticId::warn_missing_whitespace_after_macro_name,
                 t.location);
     }
 
@@ -376,7 +376,7 @@ void preprocessor::directive_define(const preprocessing_token &directive)
         return found;
     };
     for (; !is_end(t); t = directive_token(), first = false) {
-        replacement_element e{.token = t, .parameter = -1};
+        ReplacementElement e{.token = t, .parameter = -1};
         if (first)
             e.token.after_white_space = false;
         e.token.at_start_of_line = false;
@@ -389,11 +389,11 @@ void preprocessor::directive_define(const preprocessing_token &directive)
                shall occur only in the replacement-list of a function-like
                macro that uses the ellipsis notation in the parameters" */
             if (id == va_args && (!m.variadic || m.named_variadic))
-                diagnostics.issue(diagnostic_id::ext_pp_bad_vaargs_use,
+                diagnostics.issue(DiagnosticId::ext_pp_bad_vaargs_use,
                                   t.location);
             if (id == va_opt && m.variadic && !m.named_variadic) {
                 if (va_opt_depth >= 0) {
-                    diagnostics.issue(diagnostic_id::err_pp_vaopt_nested_use,
+                    diagnostics.issue(DiagnosticId::err_pp_vaopt_nested_use,
                                       t.location);
                     skip_rest_of_directive();
                     return;
@@ -403,7 +403,7 @@ void preprocessor::directive_define(const preprocessing_token &directive)
                 if (!is_operator(t,
                                  preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
                     diagnostics.issue(
-                        diagnostic_id::err_pp_missing_lparen_in_vaopt_use,
+                        DiagnosticId::err_pp_missing_lparen_in_vaopt_use,
                         t.location);
                     elements.resize(m.first_element);
                     skip_rest_of_directive();
@@ -416,7 +416,7 @@ void preprocessor::directive_define(const preprocessing_token &directive)
                 va_opt_start = elements.size();
                 continue;
             } else if (id == va_opt)
-                diagnostics.issue(diagnostic_id::ext_pp_bad_vaopt_use,
+                diagnostics.issue(DiagnosticId::ext_pp_bad_vaopt_use,
                                   t.location);
         }
         if (va_opt_depth >= 0) {
@@ -424,7 +424,7 @@ void preprocessor::directive_define(const preprocessing_token &directive)
                intervening pairs of matching left and right parentheses" */
             if (is_operator(t, preprocessing_op_or_punc::HASH_HASH) &&
                 elements.size() == va_opt_start) {
-                diagnostics.issue(diagnostic_id::err_vaopt_paste_at_start,
+                diagnostics.issue(DiagnosticId::err_vaopt_paste_at_start,
                                   t.location);
                 elements.resize(m.first_element);
                 skip_rest_of_directive();
@@ -438,7 +438,7 @@ void preprocessor::directive_define(const preprocessing_token &directive)
                 if (elements.size() > va_opt_start &&
                     is_operator(elements[elements.size() - 1].token,
                                 preprocessing_op_or_punc::HASH_HASH)) {
-                    diagnostics.issue(diagnostic_id::err_vaopt_paste_at_end,
+                    diagnostics.issue(DiagnosticId::err_vaopt_paste_at_end,
                                       t.location);
                     elements.resize(m.first_element);
                     skip_rest_of_directive();
@@ -461,7 +461,7 @@ void preprocessor::directive_define(const preprocessing_token &directive)
                 is_va_opt = id == va_opt && m.variadic && !m.named_variadic;
             }
             if (parameter < 0 && !is_va_opt) {
-                diagnostics.issue(diagnostic_id::err_pp_stringize_not_parameter,
+                diagnostics.issue(DiagnosticId::err_pp_stringize_not_parameter,
                                   t.location)
                     << 0;
                 elements.resize(m.first_element);
@@ -476,7 +476,7 @@ void preprocessor::directive_define(const preprocessing_token &directive)
                 if (!is_operator(t,
                                  preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
                     diagnostics.issue(
-                        diagnostic_id::err_pp_missing_lparen_in_vaopt_use,
+                        DiagnosticId::err_pp_missing_lparen_in_vaopt_use,
                         t.location);
                     elements.resize(m.first_element);
                     skip_rest_of_directive();
@@ -494,7 +494,7 @@ void preprocessor::directive_define(const preprocessing_token &directive)
         elements.append(e);
     }
     if (va_opt_depth >= 0) {
-        diagnostics.issue(diagnostic_id::err_pp_expected_after, t.location)
+        diagnostics.issue(DiagnosticId::err_pp_expected_after, t.location)
             << "'__VA_OPT__'"
             << "')'";
         elements.resize(m.first_element);
@@ -510,17 +510,16 @@ void preprocessor::directive_define(const preprocessing_token &directive)
        beginning or at the end of a replacement list for either form of
        macro definition." */
     if (m.length) {
-        const replacement_element &a = elements[m.first_element];
-        const replacement_element &z = elements[m.first_element + m.length - 1];
+        const ReplacementElement &a = elements[m.first_element];
+        const ReplacementElement &z = elements[m.first_element + m.length - 1];
         if (is_operator(a.token, preprocessing_op_or_punc::HASH_HASH)) {
-            diagnostics.issue(diagnostic_id::err_paste_at_start,
+            diagnostics.issue(DiagnosticId::err_paste_at_start,
                               a.token.location);
             elements.resize(m.first_element);
             return;
         }
         if (is_operator(z.token, preprocessing_op_or_punc::HASH_HASH)) {
-            diagnostics.issue(diagnostic_id::err_paste_at_end,
-                              z.token.location);
+            diagnostics.issue(DiagnosticId::err_paste_at_end, z.token.location);
             elements.resize(m.first_element);
             return;
         }
@@ -533,17 +532,17 @@ void preprocessor::directive_define(const preprocessing_token &directive)
        program is ill-formed": [impl.clang] clang warns */
     int32_t previous = identifiers[m.name].macro;
     if (previous >= 0 && !system_header_at(name.location) && !m.predefined) {
-        const macro_definition &old = macros[static_cast<size_t>(previous)];
+        const MacroDefinition &old = macros[static_cast<size_t>(previous)];
         if (is_language_defined(old))
-            diagnostics.issue(diagnostic_id::ext_pp_redef_builtin_macro,
+            diagnostics.issue(DiagnosticId::ext_pp_redef_builtin_macro,
                               name.location);
         /* [impl.clang] the other predefined macros may be redefined
            without a warning */
         else if (!old.predefined && !identical_definitions(m, old)) {
-            quoted(diagnostics.issue(diagnostic_id::ext_pp_macro_redef,
+            quoted(diagnostics.issue(DiagnosticId::ext_pp_macro_redef,
                                      name.location),
                    name);
-            diagnostics.issue(diagnostic_id::note_previous_definition,
+            diagnostics.issue(DiagnosticId::note_previous_definition,
                               old.location);
         }
     }
@@ -554,22 +553,22 @@ void preprocessor::directive_define(const preprocessing_token &directive)
        where it is defined */
     if (inclusions.size() == 1 && !m.predefined &&
         inclusions.back().file == main_file) {
-        diagnostic_severity s =
-            diagnostics.severity_now(diagnostic_id::pp_macro_not_used);
-        if (s != diagnostic_severity::ignored)
+        DiagnosticSeverity s =
+            diagnostics.severity_now(DiagnosticId::pp_macro_not_used);
+        if (s != DiagnosticSeverity::ignored)
             unused_candidates.append({.macro = index, .severity = s});
     }
 }
 
 /* the warning of a macro defined and never used, when its definition
    ends (#undef, a redefinition, the end of the main file) */
-void preprocessor::warn_unused_macro(int32_t macro)
+void Preprocessor::warn_unused_macro(int32_t macro)
 {
     for (size_t i = 0; i < unused_candidates.size(); i++)
         if (unused_candidates[i].macro == macro) {
             if (!macros[static_cast<size_t>(macro)].used)
                 diagnostics.issue_as(
-                    diagnostic_id::pp_macro_not_used,
+                    DiagnosticId::pp_macro_not_used,
                     macros[static_cast<size_t>(macro)].location,
                     unused_candidates[i].severity);
             unused_candidates[i] = unused_candidates.back();
@@ -578,7 +577,7 @@ void preprocessor::warn_unused_macro(int32_t macro)
         }
 }
 
-void preprocessor::warn_unused_macros()
+void Preprocessor::warn_unused_macros()
 {
     while (!unused_candidates.empty())
         warn_unused_macro(unused_candidates[0].macro);
@@ -592,15 +591,15 @@ void preprocessor::warn_unused_macros()
  * after the lparen; [cpp.replace]/7: "A parameter identifier in a
  * function-like macro shall be uniquely declared within its scope."
  */
-bool preprocessor::parameter_list(macro_definition &m,
-                                  owned_array<uint32_t> &names)
+bool Preprocessor::parameter_list(MacroDefinition &m,
+                                  OwnedArray<uint32_t> &names)
 {
     for (;;) {
-        preprocessing_token t = directive_token();
+        PreprocessingToken t = directive_token();
         if (is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
             if (names.empty())
                 return true;
-            diagnostics.issue(diagnostic_id::err_pp_expected_ident_in_arg_list,
+            diagnostics.issue(DiagnosticId::err_pp_expected_ident_in_arg_list,
                               t.location);
             return false;
         }
@@ -608,17 +607,15 @@ bool preprocessor::parameter_list(macro_definition &m,
             /* [cpp.replace]/12: '# define' identifier lparen '...' ')';
                C++11's (N1653), [ext:clang_later_edition_features] in
                C++98 */
-            if (behavior.has(language_feature::variadic_macros))
+            if (behavior.has(LanguageFeature::variadic_macros))
                 diagnostics.issue(
-                    diagnostic_id::warn_cxx98_compat_variadic_macro,
-                    t.location);
+                    DiagnosticId::warn_cxx98_compat_variadic_macro, t.location);
             else
-                diagnostics.issue(diagnostic_id::ext_variadic_macro,
-                                  t.location);
+                diagnostics.issue(DiagnosticId::ext_variadic_macro, t.location);
             t = directive_token();
             if (!is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
                 diagnostics.issue(
-                    diagnostic_id::err_pp_missing_rparen_in_macro_def,
+                    DiagnosticId::err_pp_missing_rparen_in_macro_def,
                     t.location);
                 return false;
             }
@@ -629,12 +626,12 @@ bool preprocessor::parameter_list(macro_definition &m,
             return true;
         }
         if (is_end(t)) {
-            diagnostics.issue(diagnostic_id::err_pp_missing_rparen_in_macro_def,
+            diagnostics.issue(DiagnosticId::err_pp_missing_rparen_in_macro_def,
                               t.location);
             return false;
         }
         if (!is_identifier(t)) {
-            diagnostics.issue(diagnostic_id::err_pp_invalid_tok_in_arg_list,
+            diagnostics.issue(DiagnosticId::err_pp_invalid_tok_in_arg_list,
                               t.location);
             return false;
         }
@@ -642,7 +639,7 @@ bool preprocessor::parameter_list(macro_definition &m,
         for (uint32_t n : names)
             if (n == id) {
                 quoted(diagnostics.issue(
-                           diagnostic_id::err_pp_duplicate_name_in_arg_list,
+                           DiagnosticId::err_pp_duplicate_name_in_arg_list,
                            t.location),
                        t);
                 return false;
@@ -654,15 +651,15 @@ bool preprocessor::parameter_list(macro_definition &m,
         if (is_operator(t, preprocessing_op_or_punc::COMMA))
             continue;
         if (is_operator(t, preprocessing_op_or_punc::ELLIPSIS) &&
-            behavior.has(extension::gnu_named_variadic_macro)) {
+            behavior.has(Extension::gnu_named_variadic_macro)) {
             /* [ext:gnu_named_variadic_macro] the variable arguments
                named by the last parameter */
-            diagnostics.issue(diagnostic_id::ext_named_variadic_macro,
+            diagnostics.issue(DiagnosticId::ext_named_variadic_macro,
                               t.location);
             t = directive_token();
             if (!is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
                 diagnostics.issue(
-                    diagnostic_id::err_pp_missing_rparen_in_macro_def,
+                    DiagnosticId::err_pp_missing_rparen_in_macro_def,
                     t.location);
                 return false;
             }
@@ -670,10 +667,10 @@ bool preprocessor::parameter_list(macro_definition &m,
             return true;
         }
         if (is_end(t))
-            diagnostics.issue(diagnostic_id::err_pp_missing_rparen_in_macro_def,
+            diagnostics.issue(DiagnosticId::err_pp_missing_rparen_in_macro_def,
                               t.location);
         else
-            diagnostics.issue(diagnostic_id::err_pp_expected_comma_in_arg_list,
+            diagnostics.issue(DiagnosticId::err_pp_expected_comma_in_arg_list,
                               t.location);
         return false;
     }
@@ -685,10 +682,10 @@ bool preprocessor::parameter_list(macro_definition &m,
  * macro name.  It is ignored if the specified identifier is not currently
  * defined as a macro name."
  */
-void preprocessor::directive_undef(const preprocessing_token &directive)
+void Preprocessor::directive_undef(const PreprocessingToken &directive)
 {
     (void)directive;
-    preprocessing_token name = directive_token();
+    PreprocessingToken name = directive_token();
     if (!check_macro_name(name, false)) {
         skip_rest_of_directive();
         return;
@@ -702,7 +699,7 @@ void preprocessor::directive_undef(const preprocessing_token &directive)
         bool in_predefines = inclusions.back().file->index == predefines_file;
         if (is_language_defined(macros[static_cast<size_t>(m)]) &&
             !system_header_at(name.location) && !in_predefines)
-            diagnostics.issue(diagnostic_id::ext_pp_undef_builtin_macro,
+            diagnostics.issue(DiagnosticId::ext_pp_undef_builtin_macro,
                               name.location);
         warn_unused_macro(m);
         identifiers[id].macro = -1;
@@ -727,22 +724,22 @@ void preprocessor::directive_undef(const preprocessing_token &directive)
  * matching inner parentheses do not separate arguments."  /15: the variable
  * arguments are one, commas included.
  */
-bool preprocessor::collect_arguments(const preprocessing_token &name,
-                                     const macro_definition &m,
-                                     owned_array<argument> &arguments,
-                                     owned_array<preprocessing_token> &tokens,
-                                     preprocessing_token *right_parenthesis)
+bool Preprocessor::collect_arguments(const PreprocessingToken &name,
+                                     const MacroDefinition &m,
+                                     OwnedArray<Argument> &arguments,
+                                     OwnedArray<PreprocessingToken> &tokens,
+                                     PreprocessingToken *right_parenthesis)
 {
     unsigned depth = 0;
     auto begin = static_cast<uint32_t>(tokens.size());
     variadic_elided = false;
     collecting_arguments++;
     for (;;) {
-        preprocessing_token t;
+        PreprocessingToken t;
         bool more = read_unexpanded(t);
-        if (!more || t.kind == preprocessing_token_kind::end_of_file) {
+        if (!more || t.kind == PreprocessingTokenKind::EndOfFile) {
             collecting_arguments--;
-            diagnostics.issue(diagnostic_id::err_unterm_macro_invoc,
+            diagnostics.issue(DiagnosticId::err_unterm_macro_invoc,
                               name.location);
             if (more)
                 unread_file_token(t);
@@ -781,10 +778,10 @@ bool preprocessor::collect_arguments(const preprocessing_token &name,
     if (m.variadic && m.parameter_count == 1 && arguments.size() == 1 &&
         arguments[0].begin == arguments[0].end)
         variadic_elided = true;
-    if (!behavior.has(language_feature::variadic_macros))
-        for (const argument &a : arguments)
+    if (!behavior.has(LanguageFeature::variadic_macros))
+        for (const Argument &a : arguments)
             if (a.begin == a.end && m.parameter_count)
-                diagnostics.issue(diagnostic_id::ext_empty_fnmacro_arg,
+                diagnostics.issue(DiagnosticId::ext_empty_fnmacro_arg,
                                   right_parenthesis->location);
 
     /* [cpp.replace]/5: "the number of arguments (including those arguments
@@ -795,12 +792,12 @@ bool preprocessor::collect_arguments(const preprocessing_token &name,
        (excluding the ...)." */
     size_t n = arguments.size();
     if (n > m.parameter_count) {
-        const argument &extra = arguments[m.parameter_count];
+        const Argument &extra = arguments[m.parameter_count];
         source_location at = right_parenthesis->location;
         if (extra.begin < extra.end)
             at = tokens[extra.begin].location;
-        diagnostics.issue(diagnostic_id::err_too_many_args_in_macro_invoc, at);
-        quoted(diagnostics.issue(diagnostic_id::note_macro_here, m.location),
+        diagnostics.issue(DiagnosticId::err_too_many_args_in_macro_invoc, at);
+        quoted(diagnostics.issue(DiagnosticId::note_macro_here, m.location),
                name);
         return false;
     }
@@ -809,12 +806,12 @@ bool preprocessor::collect_arguments(const preprocessing_token &name,
             /* the variable arguments left out: C++20's [cpp.replace]/5;
                [ext:clang_later_edition_features] before C++20 */
             if (!behavior.has(
-                    language_feature::variadic_arguments_may_be_omitted))
-                diagnostics.issue(diagnostic_id::ext_cxx_missing_varargs_arg,
+                    LanguageFeature::variadic_arguments_may_be_omitted))
+                diagnostics.issue(DiagnosticId::ext_cxx_missing_varargs_arg,
                                   right_parenthesis->location);
             else
                 diagnostics.issue(
-                    diagnostic_id::warn_cxx17_compat_missing_varargs_arg,
+                    DiagnosticId::warn_cxx17_compat_missing_varargs_arg,
                     right_parenthesis->location);
             auto at = static_cast<uint32_t>(tokens.size());
             arguments.append({.begin = at,
@@ -823,11 +820,10 @@ bool preprocessor::collect_arguments(const preprocessing_token &name,
                               .expanded_end = -1});
             variadic_elided = true;
         } else {
-            diagnostics.issue(diagnostic_id::err_too_few_args_in_macro_invoc,
+            diagnostics.issue(DiagnosticId::err_too_few_args_in_macro_invoc,
                               right_parenthesis->location);
-            quoted(
-                diagnostics.issue(diagnostic_id::note_macro_here, m.location),
-                name);
+            quoted(diagnostics.issue(DiagnosticId::note_macro_here, m.location),
+                   name);
             return false;
         }
     }

@@ -18,27 +18,27 @@
 namespace cplusplus
 {
 
-bool spelled_as(const source_files &files, const preprocessing_token &t,
+bool spelled_as(const SourceFiles &files, const PreprocessingToken &t,
                 const char *word)
 {
     if (!is_identifier(t))
         return false;
-    owned_buffer b;
+    OwnedBuffer b;
     files.spelling(t, b.get());
     return b.size() == strlen(word) && !memcmp(b.data(), word, b.size());
 }
 
 /* whether the token is the punctuator text */
-static bool punctuator_is(const source_files &files,
-                          const preprocessing_token &t, const char *text)
+static bool punctuator_is(const SourceFiles &files, const PreprocessingToken &t,
+                          const char *text)
 {
-    owned_buffer b;
+    OwnedBuffer b;
     files.spelling(t, b.get());
     return b.size() == strlen(text) && !memcmp(b.data(), text, b.size());
 }
 
 /* the first words of the pragmas clang knows, of any phase */
-static bool known_pragma(preprocessor &p, const preprocessing_token &t)
+static bool known_pragma(Preprocessor &p, const PreprocessingToken &t)
 {
     static constexpr auto known =
         std::to_array<const char *>({"once",
@@ -105,11 +105,11 @@ static bool known_pragma(preprocessor &p, const preprocessing_token &t)
  * "ms_struct on|off|reset", "options align=NAME" and "align".  A pack
  * value is kept for the layout; the others have no rules.
  */
-void preprocessor::layout_pragma_directive(const preprocessing_token *t,
+void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
                                            size_t count)
 {
     /* the packing a number token sets */
-    auto packing = [&](const preprocessing_token &n) -> uint8_t {
+    auto packing = [&](const PreprocessingToken &n) -> uint8_t {
         for (unsigned value = 1; value <= 16; value *= 2) {
             std::array<char, 4> spelled;
             snprintf(spelled.data(), sizeof spelled, "%u", value);
@@ -126,14 +126,14 @@ void preprocessor::layout_pragma_directive(const preprocessing_token *t,
         } else if (spelled_as(files, t[2], "push")) {
             files.pack_stack.append(files.pack_pragma);
             for (size_t i = 3; i < count; i++)
-                if (t[i].kind == preprocessing_token_kind::pp_number)
+                if (t[i].kind == PreprocessingTokenKind::PpNumber)
                     files.pack_pragma = packing(t[i]);
         } else if (spelled_as(files, t[2], "pop")) {
             if (files.pack_stack.size()) {
                 files.pack_pragma = files.pack_stack.back();
                 files.pack_stack.resize(files.pack_stack.size() - 1);
             }
-        } else if (t[2].kind == preprocessing_token_kind::pp_number) {
+        } else if (t[2].kind == PreprocessingTokenKind::PpNumber) {
             files.pack_pragma = packing(t[2]);
         } else if (punctuator_is(files, t[2], ")")) {
             files.pack_pragma = 0;
@@ -159,7 +159,7 @@ void preprocessor::layout_pragma_directive(const preprocessing_token *t,
  * #pragma clang attribute).  Only the target("...") attribute has an effect
  * here: it applies to every function defined until the pop.
  */
-void preprocessor::attribute_pragma_directive(const preprocessing_token *t,
+void Preprocessor::attribute_pragma_directive(const PreprocessingToken *t,
                                               size_t count)
 {
     size_t verb = 2;
@@ -185,18 +185,18 @@ void preprocessor::attribute_pragma_directive(const preprocessing_token *t,
         if (!punctuator_is(files, t[i + 1], "(") ||
             !is_string_literal(t[i + 2]))
             continue;
-        owned_buffer features;
+        OwnedBuffer features;
         /* the enclosing push's first, then these */
         if (files.target_pragma) {
             const char *outer =
                 files.target_strings.data() + files.target_pragma - 1;
-            owned_buffer copy;
+            OwnedBuffer copy;
             common::buffer_append(copy.get(), outer, strlen(outer));
             common::buffer_append(features.get(), copy.data(), copy.size());
             common::buffer_append(features.get(), ",", 1);
         }
         for (size_t k = i + 2; k < count && is_string_literal(t[k]); k++) {
-            owned_buffer spelling;
+            OwnedBuffer spelling;
             files.spelling(t[k], spelling.get());
             if (spelling.size() >= 2)
                 common::buffer_append(features.get(), spelling.data() + 1,
@@ -211,7 +211,7 @@ void preprocessor::attribute_pragma_directive(const preprocessing_token *t,
 }
 
 /* the pp-tokens of a pragma directive or of a _Pragma ([cpp.pragma.op]) */
-void preprocessor::execute_pragma(const preprocessing_token *t, size_t count,
+void Preprocessor::execute_pragma(const PreprocessingToken *t, size_t count,
                                   source_location at)
 {
     (void)at;
@@ -237,22 +237,22 @@ void preprocessor::execute_pragma(const preprocessing_token *t, size_t count,
     layout_pragma_directive(t, count);
     if (count > 1 && spelled_as(files, t[0], "clang") &&
         spelled_as(files, t[1], "attribute") &&
-        files.behavior.has(extension::clang_pragma_attribute))
+        files.behavior.has(Extension::clang_pragma_attribute))
         attribute_pragma_directive(t, count);
     if (!known_pragma(*this, t[0]))
-        diagnostics.issue(diagnostic_id::warn_pragma_ignored, t[0].location);
+        diagnostics.issue(DiagnosticId::warn_pragma_ignored, t[0].location);
 }
 
-void preprocessor::directive_pragma(const preprocessing_token &name)
+void Preprocessor::directive_pragma(const PreprocessingToken &name)
 {
-    owned_array<preprocessing_token> tokens;
-    for (preprocessing_token t = directive_token(); !is_end(t);
+    OwnedArray<PreprocessingToken> tokens;
+    for (PreprocessingToken t = directive_token(); !is_end(t);
          t = directive_token())
         tokens.append(t);
     /* where the directive's new-line is, after any comment: clang's end of
        a directive, where some of its pragma diagnostics are */
     pragma_end = directive_end;
-    if (const source_files::entry *e = files.find(directive_end)) {
+    if (const SourceFiles::Entry *e = files.find(directive_end)) {
         uint32_t at = directive_end - e->base;
         while (at < e->file.size && e->file.physical_characters[at] != '\n' &&
                e->file.physical_characters[at] != '\r')

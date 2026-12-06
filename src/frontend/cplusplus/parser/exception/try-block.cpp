@@ -30,7 +30,7 @@
 namespace cplusplus
 {
 
-node_index parser::try_block()
+node_index Parser::try_block()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -48,7 +48,7 @@ node_index parser::try_block()
 }
 
 /* one handler or more; one alone passes through */
-node_index parser::handler_seq()
+node_index Parser::handler_seq()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -67,14 +67,14 @@ node_index parser::handler_seq()
     return finish_node(syntax_kind::handler_seq, mark, first);
 }
 
-node_index parser::handler()
+node_index Parser::handler()
 {
     size_t mark = begin_node();
     token_index first = position;
     add_token(); /* catch */
     if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return expected("'(' after catch", "except.pre");
-    declarative_region scope(names, scope_kind::block);
+    DeclarativeRegion scope(names, ScopeKind::block);
     exception_declaration();
     if (failed())
         return 0;
@@ -95,7 +95,7 @@ node_index parser::handler()
  * declares a name is the declarator's to say ([dcl.name]/1: an
  * abstract-declarator is a declarator without the declarator-id).
  */
-node_index parser::exception_declaration()
+node_index Parser::exception_declaration()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -104,7 +104,7 @@ node_index parser::exception_declaration()
     attribute_specifier_seq();
     if (failed())
         return 0;
-    decl_specifier_facts specifiers;
+    DeclSpecifierFacts specifiers;
     specifiers.type_specifier_seq = true;
     decl_specifier_seq(specifiers, true);
     if (failed())
@@ -112,8 +112,8 @@ node_index parser::exception_declaration()
     if (!specifiers.node)
         return expected("a type-specifier-seq", "except.pre");
     if (!at(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
-        declarator_facts facts;
-        declarator(declarator_form::either, facts);
+        DeclaratorFacts facts;
+        declarator(DeclaratorForm::Either, facts);
         if (failed())
             return 0;
         if (facts.name && !facts.qualified_id)

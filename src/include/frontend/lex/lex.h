@@ -25,89 +25,86 @@ namespace lex
 {
 
 enum TokenKind {
-    LEX_TOKEN_EOF,
-    LEX_TOKEN_IDENTIFIER,
-    LEX_TOKEN_NUMBER,
-    LEX_TOKEN_CHARACTER,
-    LEX_TOKEN_WIDE_CHARACTER,
-    LEX_TOKEN_UTF8_CHARACTER,
-    LEX_TOKEN_UTF16_CHARACTER,
-    LEX_TOKEN_UTF32_CHARACTER,
-    LEX_TOKEN_STRING,
-    LEX_TOKEN_WIDE_STRING,
-    LEX_TOKEN_UTF8_STRING,
-    LEX_TOKEN_UTF16_STRING,
-    LEX_TOKEN_UTF32_STRING,
-    LEX_TOKEN_UNKNOWN,
+    LexTokenEof,
+    LexTokenIdentifier,
+    LexTokenNumber,
+    LexTokenCharacter,
+    LexTokenWideCharacter,
+    LexTokenUtf8Character,
+    LexTokenUtf16Character,
+    LexTokenUtf32Character,
+    LexTokenString,
+    LexTokenWideString,
+    LexTokenUtf8String,
+    LexTokenUtf16String,
+    LexTokenUtf32String,
+    LexTokenUnknown,
     /* punctuators */
-    LEX_TOKEN_LEFT_SQUARE,
-    LEX_TOKEN_RIGHT_SQUARE,
-    LEX_TOKEN_LEFT_PAREN,
-    LEX_TOKEN_RIGHT_PAREN,
-    LEX_TOKEN_LEFT_BRACE,
-    LEX_TOKEN_RIGHT_BRACE,
-    LEX_TOKEN_PERIOD,
-    LEX_TOKEN_ELLIPSIS,
-    LEX_TOKEN_AMPERSAND,
-    LEX_TOKEN_AMPERSAND_AMPERSAND,
-    LEX_TOKEN_AMPERSAND_EQUAL,
-    LEX_TOKEN_STAR,
-    LEX_TOKEN_STAR_EQUAL,
-    LEX_TOKEN_PLUS,
-    LEX_TOKEN_PLUS_PLUS,
-    LEX_TOKEN_PLUS_EQUAL,
-    LEX_TOKEN_MINUS,
-    LEX_TOKEN_ARROW,
-    LEX_TOKEN_MINUS_MINUS,
-    LEX_TOKEN_MINUS_EQUAL,
-    LEX_TOKEN_TILDE,
-    LEX_TOKEN_EXCLAMATION,
-    LEX_TOKEN_EXCLAMATION_EQUAL,
-    LEX_TOKEN_SLASH,
-    LEX_TOKEN_SLASH_EQUAL,
-    LEX_TOKEN_PERCENT,
-    LEX_TOKEN_PERCENT_EQUAL,
-    LEX_TOKEN_LESS,
-    LEX_TOKEN_LESS_LESS,
-    LEX_TOKEN_LESS_EQUAL,
-    LEX_TOKEN_LESS_LESS_EQUAL,
-    LEX_TOKEN_GREATER,
-    LEX_TOKEN_GREATER_GREATER,
-    LEX_TOKEN_GREATER_EQUAL,
-    LEX_TOKEN_GREATER_GREATER_EQUAL,
-    LEX_TOKEN_CARET,
-    LEX_TOKEN_CARET_EQUAL,
-    LEX_TOKEN_PIPE,
-    LEX_TOKEN_PIPE_PIPE,
-    LEX_TOKEN_PIPE_EQUAL,
-    LEX_TOKEN_QUESTION,
-    LEX_TOKEN_COLON,
-    LEX_TOKEN_COLON_COLON,
-    LEX_TOKEN_SEMICOLON,
-    LEX_TOKEN_EQUAL,
-    LEX_TOKEN_EQUAL_EQUAL,
-    LEX_TOKEN_COMMA,
-    LEX_TOKEN_HASH,
-    LEX_TOKEN_HASH_HASH,
-    LEX_TOKEN_KIND_COUNT
+    LexTokenLeftSquare,
+    LexTokenRightSquare,
+    LexTokenLeftParen,
+    LexTokenRightParen,
+    LexTokenLeftBrace,
+    LexTokenRightBrace,
+    LexTokenPeriod,
+    LexTokenEllipsis,
+    LexTokenAmpersand,
+    LexTokenAmpersandAmpersand,
+    LexTokenAmpersandEqual,
+    LexTokenStar,
+    LexTokenStarEqual,
+    LexTokenPlus,
+    LexTokenPlusPlus,
+    LexTokenPlusEqual,
+    LexTokenMinus,
+    LexTokenArrow,
+    LexTokenMinusMinus,
+    LexTokenMinusEqual,
+    LexTokenTilde,
+    LexTokenExclamation,
+    LexTokenExclamationEqual,
+    LexTokenSlash,
+    LexTokenSlashEqual,
+    LexTokenPercent,
+    LexTokenPercentEqual,
+    LexTokenLess,
+    LexTokenLessLess,
+    LexTokenLessEqual,
+    LexTokenLessLessEqual,
+    LexTokenGreater,
+    LexTokenGreaterGreater,
+    LexTokenGreaterEqual,
+    LexTokenGreaterGreaterEqual,
+    LexTokenCaret,
+    LexTokenCaretEqual,
+    LexTokenPipe,
+    LexTokenPipePipe,
+    LexTokenPipeEqual,
+    LexTokenQuestion,
+    LexTokenColon,
+    LexTokenColonColon,
+    LexTokenSemicolon,
+    LexTokenEqual,
+    LexTokenEqualEqual,
+    LexTokenComma,
+    LexTokenHash,
+    LexTokenHashHash,
+    LexTokenKindCount
 };
 
 enum {
-    LEX_TOKEN_FLAG_LINE_START =
-        1, /* first token on a (physical, unspliced) line */
-    LEX_TOKEN_FLAG_SPACE_BEFORE = 2, /* preceded by whitespace or a comment */
-    LEX_TOKEN_FLAG_SPLICED =
-        4, /* contains a line splice: use lex_token_spell() */
-    LEX_TOKEN_FLAG_RAW_STRING = 8, /* raw string literal */
+    LexTokenFlagLineStart = 1, /* first token on a (physical, unspliced) line */
+    LexTokenFlagSpaceBefore = 2, /* preceded by whitespace or a comment */
+    LexTokenFlagSpliced = 4, /* contains a line splice: use lex_token_spell() */
+    LexTokenFlagRawString = 8, /* raw string literal */
 };
 
 /* <, <=, >, >=, == or != */
 static inline bool token_is_comparison(int op)
 {
-    return op == lex::LEX_TOKEN_LESS || op == lex::LEX_TOKEN_LESS_EQUAL ||
-           op == lex::LEX_TOKEN_GREATER || op == lex::LEX_TOKEN_GREATER_EQUAL ||
-           op == lex::LEX_TOKEN_EQUAL_EQUAL ||
-           op == lex::LEX_TOKEN_EXCLAMATION_EQUAL;
+    return op == lex::LexTokenLess || op == lex::LexTokenLessEqual ||
+           op == lex::LexTokenGreater || op == lex::LexTokenGreaterEqual ||
+           op == lex::LexTokenEqualEqual || op == lex::LexTokenExclamationEqual;
 }
 
 struct Token {

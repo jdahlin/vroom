@@ -13,7 +13,7 @@
 namespace cplusplus
 {
 
-void parser::prefix_declarations(owned_array<node_index> *out)
+void Parser::prefix_declarations(OwnedArray<node_index> *out)
 {
     unit_begun = true;
     unit_mark = begin_node();
@@ -25,7 +25,7 @@ void parser::prefix_declarations(owned_array<node_index> *out)
             out->append(pending[i].node());
 }
 
-node_index parser::translation_unit()
+node_index Parser::translation_unit()
 {
     if (unit_begun) {
         while (!at_end())
@@ -40,9 +40,9 @@ node_index parser::translation_unit()
     size_t mark = begin_node();
     token_index first = position;
     /* the second alternative: a module unit ([module.unit]), from C++20 */
-    if (tokens.files.behavior.has(language_feature::modules) &&
+    if (tokens.files.behavior.has(LanguageFeature::modules) &&
         (at_module_declaration() ||
-         (at_phase4_keyword(preprocessing_token_kind::module_keyword) &&
+         (at_phase4_keyword(PreprocessingTokenKind::ModuleKeyword) &&
           at(preprocessing_op_or_punc::SEMICOLON, 1))))
         module_unit_rest(!at_module_declaration());
     else

@@ -37,75 +37,75 @@ namespace cc
 /* ---------------- types ---------------- */
 
 enum {
-    AST_TYPE_VOID,
-    AST_TYPE_BOOL,
-    AST_TYPE_CHAR,
-    AST_TYPE_SIGNED_CHAR,
-    AST_TYPE_UNSIGNED_CHAR,
-    AST_TYPE_SHORT,
-    AST_TYPE_UNSIGNED_SHORT,
-    AST_TYPE_INT,
-    AST_TYPE_UNSIGNED_INT,
-    AST_TYPE_LONG,
-    AST_TYPE_UNSIGNED_LONG,
-    AST_TYPE_LONG_LONG,
-    AST_TYPE_UNSIGNED_LONG_LONG,
-    AST_TYPE_INT128,
-    AST_TYPE_UINT128,
-    AST_TYPE_BFLOAT16,
-    AST_TYPE_FLOAT16,
-    AST_TYPE_FLOAT,
-    AST_TYPE_DOUBLE,
-    AST_TYPE_LONG_DOUBLE,
-    AST_TYPE_FLOAT128, /* __float128 (x86-64): binary128 */
-    AST_TYPE_POINTER,
-    AST_TYPE_ARRAY,
-    AST_TYPE_FUNCTION,
-    AST_TYPE_STRUCT,
-    AST_TYPE_UNION,
-    AST_TYPE_ENUM,
-    AST_TYPE_VECTOR, /* GNU vector_size: base element, n lanes */
-    AST_TYPE_SVE_BUILTIN, /* AArch64 builtin scalable type: sizeless; aux is its interned name */
-    AST_TYPE_BITINT,
-    AST_TYPE_UNSIGNED_BITINT, /* bit-precise integers wider than 128 bits */
-    AST_TYPE_KIND_COUNT
+    AstTypeVoid,
+    AstTypeBool,
+    AstTypeChar,
+    AstTypeSignedChar,
+    AstTypeUnsignedChar,
+    AstTypeShort,
+    AstTypeUnsignedShort,
+    AstTypeInt,
+    AstTypeUnsignedInt,
+    AstTypeLong,
+    AstTypeUnsignedLong,
+    AstTypeLongLong,
+    AstTypeUnsignedLongLong,
+    AstTypeInt128,
+    AstTypeUint128,
+    AstTypeBfloat16,
+    AstTypeFloat16,
+    AstTypeFloat,
+    AstTypeDouble,
+    AstTypeLongDouble,
+    AstTypeFloat128, /* __float128 (x86-64): binary128 */
+    AstTypePointer,
+    AstTypeArray,
+    AstTypeFunction,
+    AstTypeStruct,
+    AstTypeUnion,
+    AstTypeEnum,
+    AstTypeVector, /* GNU vector_size: base element, n lanes */
+    AstTypeSveBuiltin, /* AArch64 builtin scalable type: sizeless; aux is its interned name */
+    AstTypeBitint,
+    AstTypeUnsignedBitint, /* bit-precise integers wider than 128 bits */
+    AstTypeKindCount
 };
 
 enum {
-    AST_QUALIFIER_CONST = 1,
-    AST_QUALIFIER_VOLATILE = 2,
-    AST_QUALIFIER_RESTRICT = 4,
-    AST_QUALIFIER_MASK = 7
+    AstQualifierConst = 1,
+    AstQualifierVolatile = 2,
+    AstQualifierRestrict = 4,
+    AstQualifierMask = 7
 };
 
-using ast_qualified_type = uint32_t; /* (type index << 3) | Q_* */
+using AstQualifiedType = uint32_t; /* (type index << 3) | Q_* */
 #define AST_QUALIFIED_TYPE(i, q)                                               \
-    (((cc::ast_qualified_type)(i) << 3) | (cc::ast_qualified_type)(q))
+    (((cc::AstQualifiedType)(i) << 3) | (cc::AstQualifiedType)(q))
 #define AST_QUALIFIED_TYPE_INDEX(t) ((t) >> 3)
-#define AST_QUALIFIED_TYPE_QUALIFIERS(t) ((t) & cc::AST_QUALIFIER_MASK)
+#define AST_QUALIFIED_TYPE_QUALIFIERS(t) ((t) & cc::AstQualifierMask)
 #define AST_QUALIFIED_TYPE_UNQUALIFIED(t)                                      \
-    ((t) & ~(cc::ast_qualified_type)cc::AST_QUALIFIER_MASK)
+    ((t) & ~(cc::AstQualifiedType)cc::AstQualifierMask)
 
 enum {
-    AST_TYPE_FLAG_VARIADIC = 1,     /* function */
-    AST_TYPE_FLAG_NO_PROTOTYPE = 2, /* function: K&R "()" */
-    AST_TYPE_FLAG_INCOMPLETE = 4,   /* array of unknown size */
-    AST_TYPE_FLAG_VLA = 8,          /* variable length array (size in node n) */
-    AST_TYPE_FLAG_ALIGNED = 16,     /* aligned typedef variant */
-    AST_TYPE_FLAG_TRANSPARENT = 32, /* transparent_union */
-    AST_TYPE_FLAG_BLOCK =
+    AstTypeFlagVariadic = 1,     /* function */
+    AstTypeFlagNoPrototype = 2,  /* function: K&R "()" */
+    AstTypeFlagIncomplete = 4,   /* array of unknown size */
+    AstTypeFlagVla = 8,          /* variable length array (size in node n) */
+    AstTypeFlagAligned = 16,     /* aligned typedef variant */
+    AstTypeFlagTransparent = 32, /* transparent_union */
+    AstTypeFlagBlock =
         64, /* pointer: a block pointer (^, Darwin SDK prototypes only) */
-    AST_TYPE_FLAG_ATOMIC =
+    AstTypeFlagAtomic =
         128, /* _Atomic(T): n is T's index; clang's layout (cc_type_atomic) */
 };
 
-struct ctype {
+struct Ctype {
     uint8_t kind, flags;
     uint16_t
         ext; /* vector: ext_vector_type's element count (a distinct type, as clang), 0: GNU */
     uint32_t align; /* bytes */
     uint64_t size;  /* bytes; arrays: elem size * n */
-    cc::ast_qualified_type
+    cc::AstQualifiedType
         base; /* pointee / element / return / enum underlying */
     uint32_t
         n; /* integer: _BitInt precision (0: standard); array length; function: params; VLA: size node */
@@ -121,25 +121,25 @@ struct ctype {
  * one.  The va_list kinds: __builtin_va_list (System V: struct __va_list_tag[1]; Windows: char *) and
  * __builtin_ms_va_list (char *, every x86-64 OS); cc_valist_is_ms tells them apart.
  */
-enum { CC_FNABI_DEFAULT, CC_FNABI_MS, CC_FNABI_SYSV };
+enum { CcFnabiDefault, CcFnabiMs, CcFnabiSysv };
 /* dllimport / dllexport on a declaration (attrs.dll) */
-enum { CC_DLLIMPORT = 1, CC_DLLEXPORT = 2 };
+enum { CcDllimport = 1, CcDllexport = 2 };
 
 /* ---------------- records and enums ---------------- */
 
 /* -g: what a C++ construct lowered to C's was (a field's debug_kind, a symbol's attrs) */
 enum {
-    AST_DEBUG_PLAIN,
-    AST_DEBUG_BASE,             /* a base class subobject */
-    AST_DEBUG_HIDDEN,           /* padding, a virtual base's bytes */
-    AST_DEBUG_REFERENCE,        /* a pointer that is a T & */
-    AST_DEBUG_RVALUE_REFERENCE, /* ... T && */
+    AstDebugPlain,
+    AstDebugBase,            /* a base class subobject */
+    AstDebugHidden,          /* padding, a virtual base's bytes */
+    AstDebugReference,       /* a pointer that is a T & */
+    AstDebugRvalueReference, /* ... T && */
 };
 
-struct field {
+struct Field {
     uint32_t
         name; /* identifier id, 0 for anonymous members and unnamed bit-fields */
-    cc::ast_qualified_type ty;
+    cc::AstQualifiedType ty;
     uint64_t off; /* bits */
     uint32_t
         align; /* effective field alignment, including packed/aligned/pragma pack */
@@ -147,10 +147,9 @@ struct field {
     uint8_t bitfield;
     uint8_t invalid; /* its type was an error: uses say nothing more (clang) */
     uint8_t debug_kind; /* -g, C++: AST_DEBUG_*, what the field is to it */
-    cc::ast_qualified_type
-        debug_base; /* AST_DEBUG_BASE: the base class's struct
+    cc::AstQualifiedType debug_base; /* AST_DEBUG_BASE: the base class's struct
                                       (ty is bytes where its tail is reused) */
-    cc::ast_qualified_type debug_type; /* the type -g says in place of ty (0) */
+    cc::AstQualifiedType debug_type; /* the type -g says in place of ty (0) */
     uint32_t loc;
     uint32_t counted_by; /* counted_by(member): its identifier id */
     uint32_t
@@ -159,40 +158,39 @@ struct field {
 };
 
 enum {
-    AST_RECORD_FLAG_COMPLETE = 1,
-    AST_RECORD_FLAG_UNION = 2,
-    AST_RECORD_FLAG_PACKED = 4,
-    AST_RECORD_FLAG_FLEXIBLE = 8,
-    AST_RECORD_FLAG_ENUM = 16,
-    AST_RECORD_FLAG_BEING_DEFINED = 32,
-    AST_RECORD_FLAG_ENUM_FIXED = 256,
-    AST_RECORD_FLAG_ENUM_DEFINED = 512,
-    AST_RECORD_FLAG_ENUM_DECLARED = 1024,
-    AST_RECORD_FLAG_MS_STRUCT =
-        128, /* Microsoft allocation units for bit-fields */
-    AST_RECORD_FLAG_COMPLEX =
+    AstRecordFlagComplete = 1,
+    AstRecordFlagUnion = 2,
+    AstRecordFlagPacked = 4,
+    AstRecordFlagFlexible = 8,
+    AstRecordFlagEnum = 16,
+    AstRecordFlagBeingDefined = 32,
+    AstRecordFlagEnumFixed = 256,
+    AstRecordFlagEnumDefined = 512,
+    AstRecordFlagEnumDeclared = 1024,
+    AstRecordFlagMsStruct = 128, /* Microsoft allocation units for bit-fields */
+    AstRecordFlagComplex =
         64, /* _Complex T: struct { T re, im; } (AAPCS64 passes it like that) */
-    AST_RECORD_FLAG_GCC_STRUCT =
+    AstRecordFlagGccStruct =
         2048, /* gcc_struct: not the Microsoft layout, whatever -mms-bitfields and #pragma ms_struct say */
-    AST_RECORD_FLAG_MEMBER_POINTER =
+    AstRecordFlagMemberPointer =
         4096, /* C++'s T C::*: a struct of one or two longs (for C++) */
-    AST_RECORD_FLAG_ENUM_SCOPED =
+    AstRecordFlagEnumScoped =
         8192, /* C++'s enum class: no implicit conversion to an integer */
-    AST_RECORD_FLAG_CALLS_IN_MEMORY =
+    AstRecordFlagCallsInMemory =
         16384, /* C++'s class non-trivial for the purposes of calls: passed
                   and returned by address ([abi:calls]), whatever its size */
-    AST_RECORD_FLAG_NO_DATA =
+    AstRecordFlagNoData =
         32768, /* C++'s empty class: its one byte holds no value, which
                   x86-64's classification passes in no register */
 };
 
-struct tag {
+struct Tag {
     uint32_t name; /* identifier id, 0 if anonymous */
     uint32_t loc;
     uint32_t ty;    /* type index */
     uint32_t flags; /* RF_* */
     uint32_t nfield;
-    cc::field *f;
+    cc::Field *f;
     uint64_t size;     /* bytes */
     uint32_t align;    /* bytes */
     uint32_t maxalign; /* aligned() on the record, bytes */
@@ -220,79 +218,79 @@ struct tag {
 /* ---------------- symbols ---------------- */
 
 enum {
-    AST_SYMBOL_VARIABLE,
-    AST_SYMBOL_FUNCTION,
-    AST_SYMBOL_TYPEDEF,
-    AST_SYMBOL_ENUMERATOR,
-    AST_SYMBOL_BUILTIN,
-    AST_SYMBOL_BODY_ARGUMENT /* a builtin body's parameter: body is the node it stands for */
+    AstSymbolVariable,
+    AstSymbolFunction,
+    AstSymbolTypedef,
+    AstSymbolEnumerator,
+    AstSymbolBuiltin,
+    AstSymbolBodyArgument /* a builtin body's parameter: body is the node it stands for */
 };
 enum {
-    AST_STORAGE_NONE,
-    AST_STORAGE_EXTERN,
-    AST_STORAGE_STATIC,
-    AST_STORAGE_AUTO,
-    AST_STORAGE_REGISTER,
-    AST_STORAGE_TYPEDEF
+    AstStorageNone,
+    AstStorageExtern,
+    AstStorageStatic,
+    AstStorageAuto,
+    AstStorageRegister,
+    AstStorageTypedef
 };
 
 enum {
-    AST_SYMBOL_FLAG_DEFINED =
+    AstSymbolFlagDefined =
         1, /* function body / object definition (initialized) */
-    AST_SYMBOL_FLAG_TENTATIVE = 2,
-    AST_SYMBOL_FLAG_INLINE = 4,
-    AST_SYMBOL_FLAG_USED = 8, /* referenced */
-    AST_SYMBOL_FLAG_PARAMETER = 16,
-    AST_SYMBOL_FLAG_GLOBAL = 32, /* file scope or extern */
-    AST_SYMBOL_FLAG_GNU_INLINE = 64,
-    AST_SYMBOL_FLAG_NORETURN = 128,
-    AST_SYMBOL_FLAG_WEAK = 256,
-    AST_SYMBOL_FLAG_ALWAYS_INLINE = 512,
-    AST_SYMBOL_FLAG_NOINLINE = 1024,
-    AST_SYMBOL_FLAG_THREAD = 2048,
-    AST_SYMBOL_FLAG_ATTRIBUTE_USED = 4096,
-    AST_SYMBOL_FLAG_ADDRESS_TAKEN = 8192,
-    AST_SYMBOL_FLAG_INLINE_WITHOUT_EXTERN =
+    AstSymbolFlagTentative = 2,
+    AstSymbolFlagInline = 4,
+    AstSymbolFlagUsed = 8, /* referenced */
+    AstSymbolFlagParameter = 16,
+    AstSymbolFlagGlobal = 32, /* file scope or extern */
+    AstSymbolFlagGnuInline = 64,
+    AstSymbolFlagNoreturn = 128,
+    AstSymbolFlagWeak = 256,
+    AstSymbolFlagAlwaysInline = 512,
+    AstSymbolFlagNoinline = 1024,
+    AstSymbolFlagThread = 2048,
+    AstSymbolFlagAttributeUsed = 4096,
+    AstSymbolFlagAddressTaken = 8192,
+    AstSymbolFlagInlineWithoutExtern =
         16384, /* some declaration is 'inline' without 'extern' */
-    AST_SYMBOL_FLAG_NO_INSTRUMENT = 65536, /* no_instrument_function */
-    AST_SYMBOL_FLAG_OVERLOAD =
+    AstSymbolFlagNoInstrument = 65536, /* no_instrument_function */
+    AstSymbolFlagOverload =
         32768, /* __attribute__((overloadable)): mangled name, member of an overload set */
-    AST_SYMBOL_FLAG_LAZY = 1u
+    AstSymbolFlagLazy = 1u
         << 17, /* a header function whose body is kept as tokens, parsed only if referenced */
-    AST_SYMBOL_FLAG_REFERENCED = 1u
+    AstSymbolFlagReferenced = 1u
         << 18, /* named anywhere (also in sizeof/typeof): a lazy body must be parsed */
-    AST_SYMBOL_FLAG_DEPRECATED = 1u
+    AstSymbolFlagDeprecated = 1u
         << 19, /* deprecated: attrs record's depr/deprmsg */
-    AST_SYMBOL_FLAG_WARN_UNUSED_RESULT = 1u
+    AstSymbolFlagWarnUnusedResult = 1u
         << 20, /* warn_unused_result / nodiscard (attrs record's wur) */
-    AST_SYMBOL_FLAG_NONNULL = 1u << 21, /* a parameter declared nonnull */
-    AST_SYMBOL_FLAG_INVALID = 1u
+    AstSymbolFlagNonnull = 1u << 21, /* a parameter declared nonnull */
+    AstSymbolFlagInvalid = 1u
         << 23, /* declared with an error (incomplete type): uses report nothing more (clang) */
-    AST_SYMBOL_FLAG_OBJECT_SIZE_QUERY = 1u
+    AstSymbolFlagObjectSizeQuery = 1u
         << 24, /* function contains an object-size query */
-    AST_SYMBOL_FLAG_CONSTEXPR = 1u
+    AstSymbolFlagConstexpr = 1u
         << 26, /* C23 constant object: initializer is a constant expression */
-    AST_SYMBOL_FLAG_LINKONCE = 1u
+    AstSymbolFlagLinkonce = 1u
         << 28, /* C++: an inline function's or a template instance's definition (weak): emitted only if this TU refers to it */
-    AST_SYMBOL_FLAG_COMDAT = 1u
+    AstSymbolFlagComdat = 1u
         << 29, /* C++ vague linkage ([abi:vague-linkage]): on ELF a COMDAT group of its own, signature the symbol */
-    AST_SYMBOL_FLAG_EXTERNAL_DECLARATION = 1u
+    AstSymbolFlagExternalDeclaration = 1u
         << 27, /* function: a file-scope declaration without inline, or extern (C99 6.7.4p7: an inline definition is external) */
-    AST_SYMBOL_FLAG_OBJECT_SIZE_INITIALIZER = 1u
+    AstSymbolFlagObjectSizeInitializer = 1u
         << 25, /* local pointer has a certified immutable initializer */
-    AST_SYMBOL_FLAG_UNINITIALIZED_PENDING = 1u
+    AstSymbolFlagUninitializedPending = 1u
         << 22, /* -Wuninitialized: declared without an initializer, not yet assigned in the text */
-    AST_SYMBOL_FLAG_NOTHROW = 1u
+    AstSymbolFlagNothrow = 1u
         << 30, /* function: no exception leaves a call to it (C++ noexcept, as clang's nounwind): a call to it needs no landing pad */
 };
 
-struct sym {
+struct Sym {
     uint32_t name, loc;
     uint8_t kind, sc;
     uint16_t
         nref; /* local variable: references minus discarded assignments (clang's RefsMinusAssignments) */
     uint32_t flags;
-    cc::ast_qualified_type ty;
+    cc::AstQualifiedType ty;
     uint32_t align; /* aligned() on the declaration, bytes (0: none) */
     int64_t val;    /* enumerator value */
     uint32_t body;  /* function body / initializer node */
@@ -318,116 +316,116 @@ struct sym {
 /* ---------------- nodes ---------------- */
 
 enum {
-    AST_NODE_NONE,
+    AstNodeNone,
     /* expressions */
-    AST_NODE_NUMBER, /* a: constant pool index (integer); aux: AST_NUMBER_RADIX (a literal not written in decimal), AST_NUMBER_ENUMERATOR */
-    AST_NODE_FLOAT_NUMBER, /* a: constant pool index (double) */
-    AST_NODE_BITINT_NUMBER, /* a: immutable LE32 words in lists, b: full storage word count */
-    AST_NODE_STRING,   /* a: string index */
-    AST_NODE_VARIABLE, /* a: sym */
-    AST_NODE_MEMBER,   /* a: base (lvalue struct), b: tag, c: field index */
-    AST_NODE_INDEX,    /* a[b] (pointer + integer, already in that order) */
-    AST_NODE_CALL,    /* a: callee, b: list, c: count; aux: AST_CALL_MUSTTAIL */
-    AST_NODE_BUILTIN, /* aux: builtin id, b: list, c: count */
-    AST_NODE_CAST, /* aux: cast kind, a: operand, b: an explicit cast's typedef (sym, in a body) or 0; c: folded FP emit value or 0 */
-    AST_NODE_UNARY, /* aux: op (T_* kind), a: operand */
-    AST_NODE_ADDRESS,
-    AST_NODE_DEREFERENCE,
-    AST_NODE_PRE_INCREMENT,
-    AST_NODE_PRE_DECREMENT,
-    AST_NODE_POST_INCREMENT,
-    AST_NODE_POST_DECREMENT,
-    AST_NODE_BINARY, /* aux: op (T_* kind), a, b */
-    AST_NODE_LOGICAL_AND,
-    AST_NODE_LOGICAL_OR,
-    AST_NODE_ASSIGN, /* aux: 0 or the compound op (LEX_TOKEN_PLUS, ...), a, b */
-    AST_NODE_CONDITIONAL, /* a ? b : c (b == 0: GNU a ?: c) */
-    AST_NODE_COMMA,
-    AST_NODE_SIZEOF_VLA, /* a: expression, b: VLA type; aux=1 captures a new type-name bound */
-    AST_NODE_STATEMENT_EXPRESSION, /* a: compound statement */
-    AST_NODE_COMPOUND_LITERAL,     /* a: init, b: sym of the object */
-    AST_NODE_INITIALIZER, /* initializer list: b: struct/union (aux 0/2): c values; array (aux 1): c (lo, hi, value) */
-    AST_NODE_DESIGNATOR, /* aux: 0 field (b: tag, c: field) / 1 index range (a..b) */
-    AST_NODE_LABEL_ADDRESS, /* &&label: a: label */
-    AST_NODE_VA_ARG,        /* a: va_list expr */
-    AST_NODE_ZERO,          /* implicit zero initialization */
-    AST_NODE_COMPLEX, /* a + b i: a _Complex value from its parts (a, b of the element type) */
+    AstNodeNumber, /* a: constant pool index (integer); aux: AST_NUMBER_RADIX (a literal not written in decimal), AST_NUMBER_ENUMERATOR */
+    AstNodeFloatNumber, /* a: constant pool index (double) */
+    AstNodeBitintNumber, /* a: immutable LE32 words in lists, b: full storage word count */
+    AstNodeString,   /* a: string index */
+    AstNodeVariable, /* a: sym */
+    AstNodeMember,   /* a: base (lvalue struct), b: tag, c: field index */
+    AstNodeIndex,    /* a[b] (pointer + integer, already in that order) */
+    AstNodeCall,     /* a: callee, b: list, c: count; aux: AST_CALL_MUSTTAIL */
+    AstNodeBuiltin,  /* aux: builtin id, b: list, c: count */
+    AstNodeCast, /* aux: cast kind, a: operand, b: an explicit cast's typedef (sym, in a body) or 0; c: folded FP emit value or 0 */
+    AstNodeUnary, /* aux: op (T_* kind), a: operand */
+    AstNodeAddress,
+    AstNodeDereference,
+    AstNodePreIncrement,
+    AstNodePreDecrement,
+    AstNodePostIncrement,
+    AstNodePostDecrement,
+    AstNodeBinary, /* aux: op (T_* kind), a, b */
+    AstNodeLogicalAnd,
+    AstNodeLogicalOr,
+    AstNodeAssign, /* aux: 0 or the compound op (LEX_TOKEN_PLUS, ...), a, b */
+    AstNodeConditional, /* a ? b : c (b == 0: GNU a ?: c) */
+    AstNodeComma,
+    AstNodeSizeofVla, /* a: expression, b: VLA type; aux=1 captures a new type-name bound */
+    AstNodeStatementExpression, /* a: compound statement */
+    AstNodeCompoundLiteral,     /* a: init, b: sym of the object */
+    AstNodeInitializer, /* initializer list: b: struct/union (aux 0/2): c values; array (aux 1): c (lo, hi, value) */
+    AstNodeDesignator, /* aux: 0 field (b: tag, c: field) / 1 index range (a..b) */
+    AstNodeLabelAddress, /* &&label: a: label */
+    AstNodeVaArg,        /* a: va_list expr */
+    AstNodeZero,         /* implicit zero initialization */
+    AstNodeComplex, /* a + b i: a _Complex value from its parts (a, b of the element type) */
     /* an in-memory result, which a language may require to be built where
        it ends up (C++'s classes that are not trivially copyable) */
-    AST_NODE_RESULT_OBJECT, /* lvalue: the object the function's result is returned in; its function is not inlined */
-    AST_NODE_CALL_INTO, /* a: lvalue, b: AST_NODE_CALL: the call's result written there, never copied there */
+    AstNodeResultObject, /* lvalue: the object the function's result is returned in; its function is not inlined */
+    AstNodeCallInto, /* a: lvalue, b: AST_NODE_CALL: the call's result written there, never copied there */
     /* statements */
-    AST_NODE_BLOCK,      /* b: list, c: count */
-    AST_NODE_EXPRESSION, /* a */
-    AST_NODE_DECLARATION, /* a: sym, b: init or 0; aux=1: initializer supplies inferred-type bounds */
-    AST_NODE_IF,
-    AST_NODE_WHILE,
-    AST_NODE_DO,
-    AST_NODE_FOR,           /* a: init, b: cond, c: list of [step, body] */
-    AST_NODE_SWITCH,        /* a: cond, b: body */
-    AST_NODE_CASE,          /* a: lo, b: hi (pool), c: stmt */
-    AST_NODE_DEFAULT,       /* c: stmt */
-    AST_NODE_LABEL,         /* a: label, c: stmt */
-    AST_NODE_GOTO,          /* a: label */
-    AST_NODE_GOTO_INDIRECT, /* a: expr */
-    AST_NODE_BREAK,
-    AST_NODE_CONTINUE,
-    AST_NODE_RETURN, /* a: expr or 0 */
-    AST_NODE_ASM,    /* a: asm record */
-    AST_NODE_KIND_COUNT
+    AstNodeBlock,      /* b: list, c: count */
+    AstNodeExpression, /* a */
+    AstNodeDeclaration, /* a: sym, b: init or 0; aux=1: initializer supplies inferred-type bounds */
+    AstNodeIf,
+    AstNodeWhile,
+    AstNodeDo,
+    AstNodeFor,          /* a: init, b: cond, c: list of [step, body] */
+    AstNodeSwitch,       /* a: cond, b: body */
+    AstNodeCase,         /* a: lo, b: hi (pool), c: stmt */
+    AstNodeDefault,      /* c: stmt */
+    AstNodeLabel,        /* a: label, c: stmt */
+    AstNodeGoto,         /* a: label */
+    AstNodeGotoIndirect, /* a: expr */
+    AstNodeBreak,
+    AstNodeContinue,
+    AstNodeReturn, /* a: expr or 0 */
+    AstNodeAsm,    /* a: asm record */
+    AstNodeKindCount
 };
 
 enum {
-    AST_CAST_NOP, /* same representation (qualifiers, typedef variants, signedness) */
-    AST_CAST_INTEGER, /* integer -> integer */
-    AST_CAST_BOOL,    /* scalar -> _Bool */
-    AST_CAST_INTEGER_TO_FLOAT,
-    AST_CAST_FLOAT_TO_INTEGER,
-    AST_CAST_FLOAT_TO_FLOAT,
-    AST_CAST_POINTER_TO_INTEGER,
-    AST_CAST_INTEGER_TO_POINTER,
-    AST_CAST_POINTER_TO_POINTER,
-    AST_CAST_ARRAY_DECAY,    /* array -> pointer to first element */
-    AST_CAST_FUNCTION_DECAY, /* function -> pointer */
-    AST_CAST_VOID,           /* -> void */
-    AST_CAST_UNION,          /* -> transparent union / GNU cast to union */
-    AST_CAST_NULL_POINTER,   /* null pointer constant -> pointer */
-    AST_CAST_SPLAT, /* scalar (already the element type) -> every lane of an ext_vector_type */
-    AST_CAST_BIT_CAST, /* __builtin_bit_cast: a is the source object, without array decay */
-    AST_CAST_VECTOR_BITS, /* GNU vector -> scalar of the same size (the bits) */
-    AST_CAST_VECTOR_ADDRESS, /* GNU vector rvalue -> pointer to its first lane (v[i] on an rvalue) */
+    AstCastNop, /* same representation (qualifiers, typedef variants, signedness) */
+    AstCastInteger, /* integer -> integer */
+    AstCastBool,    /* scalar -> _Bool */
+    AstCastIntegerToFloat,
+    AstCastFloatToInteger,
+    AstCastFloatToFloat,
+    AstCastPointerToInteger,
+    AstCastIntegerToPointer,
+    AstCastPointerToPointer,
+    AstCastArrayDecay,    /* array -> pointer to first element */
+    AstCastFunctionDecay, /* function -> pointer */
+    AstCastVoid,          /* -> void */
+    AstCastUnion,         /* -> transparent union / GNU cast to union */
+    AstCastNullPointer,   /* null pointer constant -> pointer */
+    AstCastSplat, /* scalar (already the element type) -> every lane of an ext_vector_type */
+    AstCastBitCast, /* __builtin_bit_cast: a is the source object, without array decay */
+    AstCastVectorBits, /* GNU vector -> scalar of the same size (the bits) */
+    AstCastVectorAddress, /* GNU vector rvalue -> pointer to its first lane (v[i] on an rvalue) */
 };
 
 enum {
-    AST_NUMBER_RADIX = 1,
-    AST_NUMBER_ENUMERATOR = 2,
-    AST_NUMBER_NOT_ICE = 4,
-    AST_NUMBER_NOT_CONSTEXPR = 8
+    AstNumberRadix = 1,
+    AstNumberEnumerator = 2,
+    AstNumberNotIce = 4,
+    AstNumberNotConstexpr = 8
 }; /* AST_NODE_NUMBER aux: spelled not in decimal; an enumerator's value */
 enum {
-    AST_NODE_FLAG_LVALUE = 1,
-    AST_NODE_FLAG_BITFIELD = 2,
-    AST_NODE_FLAG_PARENTHESIZED = 4,
-    AST_NODE_FLAG_NULL_POINTER_CONSTANT = 8,
-    AST_NODE_FLAG_ERROR = 16,
-    AST_NODE_FLAG_FROM_MACRO = 32,
-    AST_NODE_FLAG_BOUNDS_CHECKED = 64,
-    AST_NODE_FLAG_OVERFLOW_REPORTED = 128
+    AstNodeFlagLvalue = 1,
+    AstNodeFlagBitfield = 2,
+    AstNodeFlagParenthesized = 4,
+    AstNodeFlagNullPointerConstant = 8,
+    AstNodeFlagError = 16,
+    AstNodeFlagFromMacro = 32,
+    AstNodeFlagBoundsChecked = 64,
+    AstNodeFlagOverflowReported = 128
 };
 /* AST_NODE_FLAG_OVERFLOW_REPORTED: a constant subexpression overflowed (-Winteger-overflow given once) */
 /* AST_NODE_FLAG_BOUNDS_CHECKED: a[CONST] already checked (-Warray-bounds) */
 /* AST_NODE_FLAG_FROM_MACRO: the operator came from a macro expansion (no style warnings) */ /* AST_NODE_FLAG_ERROR: stands in for an expression already diagnosed (no follow-on errors) */
 
 /* AST_NODE_CALL aux: a return statement's musttail call, a tail call or an error */
-enum { AST_CALL_MUSTTAIL = 1 };
+enum { AstCallMusttail = 1 };
 
 /* AST_NODE_COMMA result facts, attached by semantic lowering. NaNs are permitted. */
-enum { AST_NODE_COMMA_FP_NONNEGATIVE = 1 };
+enum { AstNodeCommaFpNonnegative = 1 };
 
-struct node {
+struct Node {
     uint8_t op, flags;
     uint16_t aux;
-    cc::ast_qualified_type ty;
+    cc::AstQualifiedType ty;
     uint32_t loc;
     uint32_t a, b, c;
 };
@@ -436,27 +434,27 @@ struct node {
 
 /* TLS models, in the order clang strengthens them (the larger wins) */
 enum {
-    CC_TLS_GLOBAL_DYNAMIC = 1,
-    CC_TLS_LOCAL_DYNAMIC,
-    CC_TLS_INITIAL_EXEC,
-    CC_TLS_LOCAL_EXEC
+    CcTlsGlobalDynamic = 1,
+    CcTlsLocalDynamic,
+    CcTlsInitialExec,
+    CcTlsLocalExec
 };
 static inline int tls_model_parse(const char *m)
 {
     if (!strcmp(m, "global-dynamic")) {
-        return cc::CC_TLS_GLOBAL_DYNAMIC;
+        return cc::CcTlsGlobalDynamic;
     } else if (!strcmp(m, "local-dynamic")) {
-        return cc::CC_TLS_LOCAL_DYNAMIC;
+        return cc::CcTlsLocalDynamic;
     } else if (!strcmp(m, "initial-exec")) {
-        return cc::CC_TLS_INITIAL_EXEC;
+        return cc::CcTlsInitialExec;
     } else if (!strcmp(m, "local-exec")) {
-        return cc::CC_TLS_LOCAL_EXEC;
+        return cc::CcTlsLocalExec;
     } else {
         return 0;
     }
 }
 
-enum { CC_DISABLED_BUILTIN_WORDS = 6 }; /* generated libbuiltins.inc indices */
+enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
 
 /*
  * The optimizations an option turns on or off, one row each: X(field, "NAME", LEVEL) is
@@ -487,12 +485,12 @@ struct Optimizations {
 
 enum {
 #define X(field, name, level) +1
-    CC_OPTIMIZATION_COUNT = 0 CC_OPTIMIZATIONS(X)
+    CcOptimizationCount = 0 CC_OPTIMIZATIONS(X)
 #undef X
 };
 
 /* -fvir-ccmp=: which pairs of compares the condition merge joins (codegen/vir/condition-merge.cpp) */
-enum { CC_CCMP_SELECT, CC_CCMP_ALL, CC_CCMP_NONE };
+enum { CcCcmpSelect, CcCcmpAll, CcCcmpNone };
 
 /* The developer's aids for VIR (-fvir-*, doc/OPTIMIZATION.md): what the tests and the
  * measuring harnesses ask for.  All zero by default; none changes the code of a function
@@ -556,7 +554,7 @@ struct
     int instrument; /* -finstrument-functions */
     int vcc_kernel; /* -fvcc-kernel (or -D__KERNEL__): error() calls left after folding are dropped */
     int lse;        /* target has LSE atomics (else ldaxr/stlxr loops) */
-    x86_features x86_features, x86_disabled, x86_raw, x86_override_on,
+    X86Features x86_features, x86_disabled, x86_raw, x86_override_on,
         x86_override_off;
     int x86_features_set; /* explicitly resolved by the driver; zero uses x86-64 */
     int general_regs_only; /* -mgeneral-regs-only: no FP/SIMD registers (variadic: no v0-v7 save area) */
@@ -565,8 +563,8 @@ struct
     int no_fp_contract; /* -ffp-contract=off: a * b + c is two operations (default on, as clang: fused within an expression) */
     int no_jump_tables; /* -fno-jump-tables: switches are compare trees */
     int no_builtin; /* -ffreestanding / -fno-builtin: abs() etc. are plain calls */
-    uint64_t disabled_builtins
-        [cc::CC_DISABLED_BUILTIN_WORDS]; /* -fno-builtin-NAME */
+    uint64_t
+        disabled_builtins[cc::CcDisabledBuiltinWords]; /* -fno-builtin-NAME */
     int wasm_sjlj; /* -mllvm -wasm-enable-sjlj: setjmp/longjmp through wasm exceptions */
     int implicit_fn; /* implicit function declarations allowed (... implicit-function-declaration) */
     int c2y; /* C2y additions, with the C23 keyword set */

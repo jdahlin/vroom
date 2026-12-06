@@ -9,17 +9,17 @@
 #include "lowering-driver.h"
 #include "common/span.h"
 
-struct virbuild_record_init {
+struct VirbuildRecordInit {
     uint32_t zero, fields[4], count;
 };
 
 /* Overwrite the copy at its original program point. All field values have
  * already been evaluated, including loads that might alias the destination. */
-static void virbuild_record_copy_replace(codegen_context *e, uint32_t b,
+static void virbuild_record_copy_replace(CodegenContext *e, uint32_t b,
                                          uint32_t q,
-                                         const virbuild_record_init *init)
+                                         const VirbuildRecordInit *init)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     vir::Insn copy = V->insns[q].insn;
     uint32_t next = V->insns[q].next, last = q;
     V->insns[q].insn =
@@ -55,17 +55,17 @@ static void virbuild_record_copy_replace(codegen_context *e, uint32_t b,
 
 /* ABI copies read whole words, including padding. When the word comes
  * from a real zero fill plus one low field, its value is already in SSA. */
-static bool virbuild_record_word_forward(codegen_context *e, uint32_t q,
+static bool virbuild_record_word_forward(CodegenContext *e, uint32_t q,
                                          uint32_t slot, int64_t size,
-                                         const virbuild_record_init *init)
+                                         const VirbuildRecordInit *init)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     vir::Insn load = V->insns[q].insn;
     vir::Insn address = V->insns[load.a].insn;
     if (load.type != vir::Type::I64 ||
         VIR_INSN_FLAG_WIDTH_LOG2(load.flags) != 3 ||
-        (load.flags & vir::VIR_INSN_FLAG_VOL) ||
-        address.op != vir::Op::Slotaddr || address.a != slot || address.c ||
+        (load.flags & vir::VirInsnFlagVol) || address.op != vir::Op::Slotaddr ||
+        address.a != slot || address.c ||
         static_cast<int64_t>(address.b) + 8 > size)
         return false;
     uint32_t field = 0, width = 0;
@@ -102,16 +102,16 @@ static bool virbuild_record_word_forward(codegen_context *e, uint32_t q,
 /* A wrapper returning a callee's memory result can pass its own ABI
  * result buffer. Count uses by slot, including derived slot addresses and
  * call/edge arguments, so another reader cannot observe the removed copy. */
-struct virbuild_copy_slot {
+struct VirbuildCopySlot {
     uint32_t count;
     bool escaped;
 };
 
-static virbuild_copy_slot *virbuild_slot_operand_counts(codegen_context *e)
+static VirbuildCopySlot *virbuild_slot_operand_counts(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
-    auto *uses = static_cast<virbuild_copy_slot *>(
-        calloc(V->slot_count, sizeof(virbuild_copy_slot)));
+    VirbuildContext *V = e->vir_builder;
+    auto *uses = static_cast<VirbuildCopySlot *>(
+        calloc(V->slot_count, sizeof(VirbuildCopySlot)));
     bool returns_twice = false;
     if (!uses)
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
@@ -129,7 +129,7 @@ static virbuild_copy_slot *virbuild_slot_operand_counts(codegen_context *e)
             const vir::Insn *value =
                 &V->insns[virbuild_value_resolve(V, *operand)].insn;
             if (value->op == vir::Op::Slotaddr) {
-                virbuild_copy_slot *slot = &uses[value->a];
+                VirbuildCopySlot *slot = &uses[value->a];
                 slot->count++;
                 if (!(operand == &in->a &&
                       (in->op == vir::Op::Load || in->op == vir::Op::Store ||
@@ -147,17 +147,17 @@ static virbuild_copy_slot *virbuild_slot_operand_counts(codegen_context *e)
     return uses;
 }
 
-static bool virbuild_record_call_forward(codegen_context *e, uint32_t call_id,
+static bool virbuild_record_call_forward(CodegenContext *e, uint32_t call_id,
                                          uint32_t copy_id,
-                                         virbuild_copy_slot **slot_uses)
+                                         VirbuildCopySlot **slot_uses)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     vir::Insn copy = V->insns[copy_id].insn, call = V->insns[call_id].insn;
     vir::Insn dst = V->insns[copy.a].insn, src = V->insns[copy.b].insn;
     bool returning = dst.op == vir::Op::Param && dst.a == VIR_GROUP_RESULT;
     if ((!returning && (dst.op != vir::Op::Slotaddr || dst.b || dst.c)) ||
         src.op != vir::Op::Slotaddr || src.b || src.c ||
-        VIR_GROUP_KIND(V->extra[call.b + 1]) != vir::VIR_GROUP_SRET ||
+        VIR_GROUP_KIND(V->extra[call.b + 1]) != vir::VirGroupSret ||
         virbuild_value_resolve(V, V->extra[call.c + 1]) != copy.b)
         return false;
     uint32_t callee = V->extra[call.b + 2];
@@ -194,7 +194,7 @@ static bool virbuild_record_call_forward(codegen_context *e, uint32_t call_id,
  * nothing else names (clang marks it noalias), or a local whose address goes
  * nowhere; either way D is not touched between $S's first use and the copy.
  */
-struct virbuild_retarget {
+struct VirbuildRetarget {
     uint32_t slot;        /* $S */
     uint32_t to;          /* $T, or VIRBUILD_BLOCK_NONE for the result */
     uint32_t destination; /* D's value; the result object's for it */
@@ -203,7 +203,7 @@ struct virbuild_retarget {
 };
 
 /* the slot an operand of q addresses, resolved: its slotaddr, else NULL */
-static const vir::Insn *virbuild_retarget_address(virbuild_context *V,
+static const vir::Insn *virbuild_retarget_address(VirbuildContext *V,
                                                   uint32_t operand)
 {
     const vir::Insn *a = &V->insns[virbuild_value_resolve(V, operand)].insn;
@@ -215,14 +215,14 @@ static const vir::Insn *virbuild_retarget_address(virbuild_context *V,
 
 /* the straight line of blocks that ends in the one with the copy: each but the
  * first has the one before it as its only predecessor */
-struct virbuild_straight_line {
+struct VirbuildStraightLine {
     const uint32_t *blocks;
     uint32_t count;
 };
 
 /* whether value points into D's object (the result, or $T), and where */
-static bool virbuild_retarget_points_in(virbuild_context *V,
-                                        const virbuild_retarget *r,
+static bool virbuild_retarget_points_in(VirbuildContext *V,
+                                        const VirbuildRetarget *r,
                                         uint32_t value, int64_t *offset)
 {
     const vir::Insn *in = &V->insns[virbuild_value_resolve(V, value)].insn;
@@ -246,8 +246,8 @@ static bool virbuild_retarget_points_in(virbuild_context *V,
 
 /* whether instruction q, with an operand pointing at offset in D's object,
  * leaves D's bytes alone: an access beside them, or the address of one */
-static bool virbuild_retarget_beside(virbuild_context *V,
-                                     const virbuild_retarget *r, uint32_t q,
+static bool virbuild_retarget_beside(VirbuildContext *V,
+                                     const VirbuildRetarget *r, uint32_t q,
                                      bool address, int64_t offset,
                                      int64_t bytes)
 {
@@ -269,10 +269,10 @@ static bool virbuild_retarget_beside(virbuild_context *V,
 
 /* whether every use of $S is before the copy on its straight line, and such
  * that D serves as well; *references counts them */
-static bool virbuild_retarget_allowed(virbuild_context *V,
-                                      virbuild_straight_line line,
-                                      uint32_t copy, const virbuild_retarget *r,
-                                      int64_t bytes, uint32_t *references)
+static bool virbuild_retarget_allowed(VirbuildContext *V,
+                                      VirbuildStraightLine line, uint32_t copy,
+                                      const VirbuildRetarget *r, int64_t bytes,
+                                      uint32_t *references)
 {
     bool started = false;
 
@@ -307,7 +307,7 @@ static bool virbuild_retarget_allowed(virbuild_context *V,
                 if (operand == &in->a && in->op == vir::Op::Memset &&
                     in->flags == VIRBUILD_MEMSET_LIFETIME_FLAG)
                     continue;
-                if (operand != &in->a || (in->flags & vir::VIR_INSN_FLAG_VOL) ||
+                if (operand != &in->a || (in->flags & vir::VirInsnFlagVol) ||
                     (in->op != vir::Op::Load && in->op != vir::Op::Store &&
                      in->op != vir::Op::Memcpy && in->op != vir::Op::Memset)) {
                     allowed = false;
@@ -339,11 +339,11 @@ static bool virbuild_retarget_allowed(virbuild_context *V,
     return true;
 }
 
-static bool virbuild_temporary_retarget(codegen_context *e,
-                                        virbuild_straight_line line,
-                                        uint32_t copy, virbuild_copy_slot *uses)
+static bool virbuild_temporary_retarget(CodegenContext *e,
+                                        VirbuildStraightLine line,
+                                        uint32_t copy, VirbuildCopySlot *uses)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     vir::Insn in = V->insns[copy].insn;
     uint32_t to = virbuild_value_resolve(V, in.a);
     vir::Insn dst = V->insns[to].insn;
@@ -355,11 +355,11 @@ static bool virbuild_temporary_retarget(codegen_context *e,
         static_cast<uint64_t>(bytes) > V->slots[source->a].size ||
         uses[source->a].escaped)
         return false;
-    virbuild_retarget r = {.slot = source->a,
-                           .to = VIRBUILD_BLOCK_NONE,
-                           .destination = to,
-                           .base = 0,
-                           .align = 1};
+    VirbuildRetarget r = {.slot = source->a,
+                          .to = VIRBUILD_BLOCK_NONE,
+                          .destination = to,
+                          .base = 0,
+                          .align = 1};
 
     if (dst.op == vir::Op::Slotaddr) {
         r.to = dst.a;
@@ -471,12 +471,12 @@ static bool virbuild_temporary_retarget(codegen_context *e,
     return true;
 }
 
-VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e)
+VPRIV bool virbuild_aggregate_copies_forward(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
-    virbuild_record_init init = {.zero = 0};
+    VirbuildContext *V = e->vir_builder;
+    VirbuildRecordInit init = {.zero = 0};
     uint32_t call = 0;
-    virbuild_copy_slot *slot_uses = nullptr;
+    VirbuildCopySlot *slot_uses = nullptr;
     uint32_t slot = 0, successor = VIRBUILD_BLOCK_NONE;
     int64_t size = 0;
     bool changed = false;
@@ -555,7 +555,7 @@ VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e)
                 init.zero = q;
                 init.count = 0;
             } else if (init.zero && in.op == vir::Op::Store &&
-                       !(in.flags & vir::VIR_INSN_FLAG_VOL) &&
+                       !(in.flags & vir::VirInsnFlagVol) &&
                        !vir::type_is_vector(V->insns[in.b].insn.type) &&
                        V->insns[in.a].insn.op == vir::Op::Slotaddr &&
                        V->insns[in.a].insn.a == slot &&
@@ -566,8 +566,7 @@ VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e)
                        init.count < 4) {
                 init.fields[init.count++] = q;
             } else if (vir::opcode_info(in.op).effects &
-                       (vir::VIR_EFFECT_W | vir::VIR_EFFECT_C |
-                        vir::VIR_EFFECT_A)) {
+                       (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA)) {
                 init.zero = 0;
             }
         }

@@ -21,8 +21,8 @@ VPRIV uint64_t headers_size(ld::Context *ctx)
     } else {
         selected = ctx->layout.program_headers.n;
     }
-    return sizeof(ld::elf_file_header) +
-           static_cast<uint64_t>(selected) * sizeof(ld::elf_program_header);
+    return sizeof(ld::ElfFileHeader) +
+           static_cast<uint64_t>(selected) * sizeof(ld::ElfProgramHeader);
 }
 
 /* ---------------- section assignment ---------------- */
@@ -63,12 +63,12 @@ VPRIV uint32_t input_section_description_match(ld::Context *ctx,
     uint32_t res = LD_NONE;
     for (uint32_t i = 0; i < ctx->script.commands.n && res == LD_NONE; i++) {
         ld::Command *c = &ctx->script.commands.v[i];
-        if (c->kind != ld::LD_COMMAND_OUTPUT_SECTION)
+        if (c->kind != ld::LdCommandOutputSection)
             continue;
         ld::OutputSection *os = &ctx->script.sections.v[c->index];
         for (uint32_t k = 0; k < os->commands.n && res == LD_NONE; k++) {
             ld::Command *cc = &os->commands.v[k];
-            if (cc->kind != ld::LD_COMMAND_INPUT_SECTION_DESCRIPTION)
+            if (cc->kind != ld::LdCommandInputSectionDescription)
                 continue;
             ld::InputSectionDescription *d =
                 &ctx->script.input_descriptions.v[cc->index];
@@ -124,9 +124,9 @@ VPRIV void section_ids_sort(ld::Context *ctx, uint32_t *ids, uint32_t n,
     for (uint32_t i = 0; i < n; i++) {
         const ld::InputSection *is = &ctx->inputs.sections.v[ids[i]];
         t[i] = VCC_LITERAL(ld::SectionSortEntry, .section = ids[i]);
-        if (order == ld::LD_SECTION_ORDER_NAME)
+        if (order == ld::LdSectionOrderName)
             t[i].name = is->name;
-        else if (order == ld::LD_SECTION_ORDER_ALIGNMENT_DESCENDING)
+        else if (order == ld::LdSectionOrderAlignmentDescending)
             t[i].key = UINT32_MAX - is->alignment;
         else
             t[i].key = ld::input_section_address(ctx, ids[i], 0);
@@ -143,12 +143,12 @@ VPRIV void section_commit(ld::Context *ctx, ld::OutputSection *os,
         if (!os->has_input) /* (lld's .eh_frame is PROGBITS, x86-64's input too) */
         {
             if (is->type == 0x70000001 && !ctx->options.relocatable) {
-                os->type = ld::SHT_PROGBITS;
+                os->type = ld::ShtProgbits;
             } else {
                 os->type = is->type;
             }
-        } else if (os->type != ld::SHT_NOBITS || is->type != ld::SHT_NOBITS)
-            os->type = ld::SHT_PROGBITS;
+        } else if (os->type != ld::ShtNobits || is->type != ld::ShtNobits)
+            os->type = ld::ShtProgbits;
     }
     if (!os->has_input) {
         os->has_input = true;
@@ -160,7 +160,7 @@ VPRIV void section_commit(ld::Context *ctx, ld::OutputSection *os,
         os->flags |= is->flags;
     }
     if (os->not_allocated)
-        os->flags &= ~static_cast<uint64_t>(ld::SHF_ALLOC);
+        os->flags &= ~static_cast<uint64_t>(ld::ShfAlloc);
     if (is->alignment > os->address_alignment)
         os->address_alignment = is->alignment;
 }
@@ -170,41 +170,41 @@ VPRIV void section_commit(ld::Context *ctx, ld::OutputSection *os,
  * non-allocated.  Orphans go next to the section whose rank shares the most
  * leading bits (lld getRankProximity) */
 enum {
-    LD_ORPHAN_RANK_WRITE = 1 << 14,
-    LD_ORPHAN_RANK_EXECUTE = 1 << 12,
-    LD_ORPHAN_RANK_READ_ONLY_DATA = 1 << 11,
-    LD_ORPHAN_RANK_NOT_RELRO = 1 << 9,
-    LD_ORPHAN_RANK_NOT_TLS = 1 << 8,
-    LD_ORPHAN_RANK_BSS = 1 << 7
+    LdOrphanRankWrite = 1 << 14,
+    LdOrphanRankExecute = 1 << 12,
+    LdOrphanRankReadOnlyData = 1 << 11,
+    LdOrphanRankNotRelro = 1 << 9,
+    LdOrphanRankNotTls = 1 << 8,
+    LdOrphanRankBss = 1 << 7
 };
 VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
                               const char *name)
 {
     int r;
 
-    if (!(flags & ld::SHF_ALLOC))
+    if (!(flags & ld::ShfAlloc))
         return -1;
-    if ((flags & ld::SHF_WRITE)) {
-        r = ld::LD_ORPHAN_RANK_WRITE;
-    } else if ((flags & ld::SHF_EXECINSTR)) {
-        r = ld::LD_ORPHAN_RANK_EXECUTE;
+    if ((flags & ld::ShfWrite)) {
+        r = ld::LdOrphanRankWrite;
+    } else if ((flags & ld::ShfExecinstr)) {
+        r = ld::LdOrphanRankExecute;
     } else {
-        r = ld::LD_ORPHAN_RANK_READ_ONLY_DATA;
+        r = ld::LdOrphanRankReadOnlyData;
     }
-    bool relro = (flags & ld::SHF_WRITE) &&
-                 ((flags & ld::SHF_TLS) || type == ld::SHT_INIT_ARRAY ||
-                  type == ld::SHT_FINI_ARRAY || type == ld::SHT_PREINIT_ARRAY ||
+    bool relro = (flags & ld::ShfWrite) &&
+                 ((flags & ld::ShfTls) || type == ld::ShtInitArray ||
+                  type == ld::ShtFiniArray || type == ld::ShtPreinitArray ||
                   !strcmp(name, ".got") || !strcmp(name, ".data.rel.ro") ||
                   !strcmp(name, ".bss.rel.ro") || !strcmp(name, ".ctors") ||
                   !strcmp(name, ".dtors") || !strcmp(name, ".jcr") ||
                   !strcmp(name, ".eh_frame") ||
                   (ctx->dyn.dynexe && !strcmp(name, ".dynamic")));
     if (!relro)
-        r |= ld::LD_ORPHAN_RANK_NOT_RELRO;
-    if (!(flags & ld::SHF_TLS))
-        r |= ld::LD_ORPHAN_RANK_NOT_TLS;
-    if (type == ld::SHT_NOBITS)
-        r |= ld::LD_ORPHAN_RANK_BSS;
+        r |= ld::LdOrphanRankNotRelro;
+    if (!(flags & ld::ShfTls))
+        r |= ld::LdOrphanRankNotTls;
+    if (type == ld::ShtNobits)
+        r |= ld::LdOrphanRankBss;
     return r;
 }
 
@@ -245,7 +245,7 @@ VPRIV int output_section_rank(ld::Context *ctx, uint32_t oi)
 {
     ld::OutputSection *os = &ctx->script.sections.v[oi];
     for (const auto &command : os->commands)
-        if (command.kind == ld::LD_COMMAND_INPUT_SECTION_DESCRIPTION &&
+        if (command.kind == ld::LdCommandInputSectionDescription &&
             ctx->script.input_descriptions.v[command.index].sections.n) {
             ld::InputSection *is =
                 &ctx->inputs.sections
@@ -311,15 +311,15 @@ VPRIV bool dynamic_synthetic(ld::Context *ctx, const ld::InputSection *is)
     if (!ctx->dyn.dynexe)
         return false;
     switch (is->kind) {
-    case ld::LD_SECTION_KIND_INTERPRETER:
-    case ld::LD_SECTION_KIND_DYNAMIC_SYMBOLS:
-    case ld::LD_SECTION_KIND_DYNAMIC_STRINGS:
-    case ld::LD_SECTION_KIND_HASH_TABLE:
-    case ld::LD_SECTION_KIND_GNU_HASH_TABLE:
-    case ld::LD_SECTION_KIND_SYMBOL_VERSIONS:
-    case ld::LD_SECTION_KIND_VERSION_REQUIREMENTS:
-    case ld::LD_SECTION_KIND_DYNAMIC_RELOCATIONS:
-    case ld::LD_SECTION_KIND_PLT_RELOCATIONS:
+    case ld::LdSectionKindInterpreter:
+    case ld::LdSectionKindDynamicSymbols:
+    case ld::LdSectionKindDynamicStrings:
+    case ld::LdSectionKindHashTable:
+    case ld::LdSectionKindGnuHashTable:
+    case ld::LdSectionKindSymbolVersions:
+    case ld::LdSectionKindVersionRequirements:
+    case ld::LdSectionKindDynamicRelocations:
+    case ld::LdSectionKindPltRelocations:
         return true;
     }
     return false;

@@ -21,21 +21,21 @@
 namespace cplusplus
 {
 
-bool parser::gnu_declarator_suffix_follows(const declarator_facts &facts)
+bool Parser::gnu_declarator_suffix_follows(const DeclaratorFacts &facts)
 {
     if (!facts.has_id)
         return false;
     if (at(standard_keyword::asm_) &&
         at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 1) &&
-        has(extension::gnu_asm_labels))
+        has(Extension::gnu_asm_labels))
         return true;
     return at_gnu_attribute();
 }
 
-node_index parser::gnu_declarator_suffix(size_t mark, token_index first,
-                                         declarator_facts &facts)
+node_index Parser::gnu_declarator_suffix(size_t mark, token_index first,
+                                         DeclaratorFacts &facts)
 {
-    if (at(standard_keyword::asm_) && has(extension::gnu_asm_labels)) {
+    if (at(standard_keyword::asm_) && has(Extension::gnu_asm_labels)) {
         size_t label_mark = begin_node();
         token_index label_first = position;
         add_token();
@@ -43,12 +43,12 @@ node_index parser::gnu_declarator_suffix(size_t mark, token_index first,
             return expected("'(' after asm", "ext.gnu");
         /* clang: "cannot use wide string literal in 'asm'", nor a unicode
            one, nor one with a ud-suffix */
-        bool ordinary = peek().kind == token_kind::literal &&
-                        peek().literal == literal_kind::string_literal;
+        bool ordinary = peek().kind == TokenKind::Literal &&
+                        peek().literal == LiteralKind::string_literal;
         size_t count = 0;
-        const preprocessing_token *piece = tokens.pieces(position, &count);
+        const PreprocessingToken *piece = tokens.pieces(position, &count);
         for (size_t i = 0; ordinary && i < count; i++)
-            ordinary = piece[i].prefix == encoding_prefix::none;
+            ordinary = piece[i].prefix == EncodingPrefix::none;
         if (!ordinary)
             return expected("an ordinary string-literal, the assembler name",
                             "ext.gnu");

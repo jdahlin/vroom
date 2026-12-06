@@ -290,16 +290,16 @@ static bool thin_archive_read(utils::Request *q, const char *abs,
     bool ok = adir != nullptr;
 
     if (common::archive_format_detect(d->p, d->n) !=
-        common::VARCHIVE_FORMAT_THIN) {
+        common::VarchiveFormatThin) {
         utils::error_report(q, "ar: error: %s: %s\n", shown,
                             "only thin archives are supported");
         return false;
     }
     common::archive_cursor_init(&cursor, d->p, d->n);
     while (ok && common::archive_member_next(&cursor, &member)) {
-        if (member.kind != common::VARCHIVE_MEMBER_FILE) {
+        if (member.kind != common::VarchiveMemberFile) {
             /* the symbol table, the names */
-        } else if (member.name_kind == common::VARCHIVE_NAME_LONG &&
+        } else if (member.name_kind == common::VarchiveNameLong &&
                    cursor.long_names) {
             utils::Member m = {.name = nullptr};
             VAUTOFREE char *nm = nullptr;
@@ -366,11 +366,11 @@ static bool member_file_add(utils::Request *q, const char *path,
         utils::error_report(q, "ar: error: %s: %s\n", path, strerror(errno));
         return false;
     }
-    if (q->thin && common::archive_format_detect(d.p, d.n) ==
-                       common::VARCHIVE_FORMAT_THIN) {
+    if (q->thin &&
+        common::archive_format_detect(d.p, d.n) == common::VarchiveFormatThin) {
         ok = utils::thin_archive_read(q, abs, path, &d, l);
     } else if (q->thin && common::archive_format_detect(d.p, d.n) ==
-                              common::VARCHIVE_FORMAT_REGULAR) {
+                              common::VarchiveFormatRegular) {
         utils::error_report(q, "ar: error: %s: %s\n", path,
                             "a regular archive cannot go into a thin one");
         ok = false;
@@ -545,11 +545,11 @@ static bool elf_symbols_read(const port::FileMapping *d, utils::SymbolTable *t,
  * (the same signature without it).  Files under 4 bytes are nothing.
  */
 enum FileType {
-    AR_FILE_OTHER,
-    AR_FILE_ELF,
-    AR_FILE_MACHO,
-    AR_FILE_COFF,
-    AR_FILE_COFF_IMPORT,
+    ArFileOther,
+    ArFileElf,
+    ArFileMacho,
+    ArFileCoff,
+    ArFileCoffImport,
 };
 
 static const unsigned char coff_bigobj_magic[16] = {
@@ -570,46 +570,46 @@ static const unsigned char coff_resource_magic[16] = {
 static utils::FileType file_type_identify(const unsigned char *p, size_t n)
 {
     if (n >= 4 && !memcmp(p, "\177ELF", 4))
-        return utils::AR_FILE_ELF;
+        return utils::ArFileElf;
     if (n < 4)
-        return utils::AR_FILE_OTHER;
+        return utils::ArFileOther;
     if (!memcmp(p, "\xfe\xed\xfa\xce", 4) ||
         !memcmp(p, "\xfe\xed\xfa\xcf", 4) ||
         !memcmp(p, "\xce\xfa\xed\xfe", 4) || !memcmp(p, "\xcf\xfa\xed\xfe", 4))
-        return utils::AR_FILE_MACHO;
+        return utils::ArFileMacho;
     switch (p[0]) {
     case 0x00:
         if (p[1] == 0 && p[2] == 0xff && p[3] == 0xff) {
             if (n < 28)
-                return utils::AR_FILE_COFF_IMPORT;
+                return utils::ArFileCoffImport;
             if (!memcmp(p + 12, utils::coff_bigobj_magic, 16))
-                return utils::AR_FILE_COFF;
+                return utils::ArFileCoff;
             if (!memcmp(p + 12, utils::coff_cl_gl_magic, 16))
-                return utils::AR_FILE_OTHER;
-            return utils::AR_FILE_COFF_IMPORT;
+                return utils::ArFileOther;
+            return utils::ArFileCoffImport;
         }
         if (n >= 16 && !memcmp(p, utils::coff_resource_magic, 16))
-            return utils::AR_FILE_OTHER;
+            return utils::ArFileOther;
         if (p[1] == 0) {
-            return utils::AR_FILE_COFF;
+            return utils::ArFileCoff;
         } else {
-            return utils::AR_FILE_OTHER;
+            return utils::ArFileOther;
         }
     case 0x64: /* x86-64, arm64 */
     {
         if (p[1] == 0x86 || p[1] == 0xaa) {
-            return utils::AR_FILE_COFF;
+            return utils::ArFileCoff;
         } else {
-            return utils::AR_FILE_OTHER;
+            return utils::ArFileOther;
         }
     }
     case 0x41: /* arm64ec */
     case 0x4e: /* arm64x */
     {
         if (p[1] == 0xa6) {
-            return utils::AR_FILE_COFF;
+            return utils::ArFileCoff;
         } else {
-            return utils::AR_FILE_OTHER;
+            return utils::ArFileOther;
         }
     }
     case 0xf0:
@@ -620,18 +620,18 @@ static utils::FileType file_type_identify(const unsigned char *p, size_t n)
     case 0x4c:
     case 0xc4:
         if (p[1] == 0x01)
-            return utils::AR_FILE_COFF;
+            return utils::ArFileCoff;
         __attribute__((fallthrough));
     case 0x90:
     case 0x68: {
         if (p[1] == 0x02) {
-            return utils::AR_FILE_COFF;
+            return utils::ArFileCoff;
         } else {
-            return utils::AR_FILE_OTHER;
+            return utils::ArFileOther;
         }
     }
     }
-    return utils::AR_FILE_OTHER;
+    return utils::ArFileOther;
 }
 
 /*
@@ -653,9 +653,9 @@ static void coff_machine_note(utils::SymbolTable *t, unsigned machine)
 }
 
 enum ReadResult {
-    AR_READ_OK,
-    AR_READ_MALFORMED, /* llvm-ar fails on it too */
-    AR_READ_UNSUPPORTED, /* llvm-ar would write a member var does not (ARM64EC's "/<ECSYMBOLS>/") */
+    ArReadOk,
+    ArReadMalformed, /* llvm-ar fails on it too */
+    ArReadUnsupported, /* llvm-ar would write a member var does not (ARM64EC's "/<ECSYMBOLS>/") */
 };
 
 /*
@@ -691,7 +691,7 @@ static utils::ReadResult coff_symbols_read(const unsigned char *p, size_t n,
         entry = 20;
     } else {
         if (n < 20)
-            return utils::AR_READ_MALFORMED;
+            return utils::ArReadMalformed;
         machine = utils::load_u16_le(p);
         sections = utils::load_u16_le(p + 2);
         table = utils::load_u32_le(p + 8);
@@ -701,30 +701,30 @@ static utils::ReadResult coff_symbols_read(const unsigned char *p, size_t n,
         if (sections == 0xffff) {
             t->any_object = true;
             utils::coff_machine_note(t, machine);
-            return utils::AR_READ_OK;
+            return utils::ArReadOk;
         }
     }
     if (section_table + sections * 40 > n)
-        return utils::AR_READ_MALFORMED;
+        return utils::ArReadMalformed;
     t->any_object = true;
     utils::coff_machine_note(t, machine);
     if (utils::coff_machine_is_arm64ec(machine))
-        return utils::AR_READ_UNSUPPORTED;
+        return utils::ArReadUnsupported;
     if (!table)
-        return utils::AR_READ_OK;
+        return utils::ArReadOk;
     /* llvm: the string table where the symbols end, in 32 bits; the symbols run
 	   from the table to it (one at most when it is before the table) */
     strtab =
         static_cast<uint32_t>(table + static_cast<uint32_t>(symbols * entry));
     if (strtab + 4 > n)
-        return utils::AR_READ_OK;
+        return utils::ArReadOk;
     strtab_size = utils::load_u32_le(p + strtab);
     if (strtab + strtab_size > n)
-        return utils::AR_READ_OK;
+        return utils::ArReadOk;
     if (strtab_size < 4)
         strtab_size = 4;
     if (strtab_size > 4 && p[strtab + strtab_size - 1] != 0)
-        return utils::AR_READ_OK;
+        return utils::ArReadOk;
     for (i = table; i != strtab && i + entry <= n;) {
         const unsigned char *s = p + i;
         unsigned storage = s[entry - 2], aux = s[entry - 1];
@@ -762,7 +762,7 @@ static utils::ReadResult coff_symbols_read(const unsigned char *p, size_t n,
             uint32_t offset = utils::load_u32_le(s + 4);
 
             if (strtab_size <= 4 || offset >= strtab_size)
-                return utils::AR_READ_MALFORMED;
+                return utils::ArReadMalformed;
             utils::symbol_add(
                 t, member, "", p + strtab + offset,
                 strnlen(reinterpret_cast<const char *>(p) + strtab + offset,
@@ -777,7 +777,7 @@ static utils::ReadResult coff_symbols_read(const unsigned char *p, size_t n,
             utils::symbol_add(t, member, "", s, length);
         }
     }
-    return utils::AR_READ_OK;
+    return utils::ArReadOk;
 }
 
 /*
@@ -807,11 +807,11 @@ static utils::ReadResult coff_import_symbols_read(const unsigned char *p,
     t->any_object = true;
     utils::coff_machine_note(t, n >= 8 ? utils::load_u16_le(p + 6) : 0);
     if (n >= 8 && utils::coff_machine_is_arm64ec(utils::load_u16_le(p + 6)))
-        return utils::AR_READ_UNSUPPORTED;
+        return utils::ArReadUnsupported;
     utils::symbol_add(t, member, "__imp_", name, length);
     if (n < 20 || (utils::load_u16_le(p + 18) & 3) != 1)
         utils::symbol_add(t, member, "", name, length);
-    return utils::AR_READ_OK;
+    return utils::ArReadOk;
 }
 
 /* ---------------- writing ---------------- */
@@ -844,7 +844,7 @@ static bool symbols_collect(utils::Request *q, const utils::MemberList *l,
 {
     for (size_t i = 0; i < l->count; i++) {
         port::FileMapping d;
-        utils::ReadResult r = utils::AR_READ_OK;
+        utils::ReadResult r = utils::ArReadOk;
         const char *why = "malformed ELF symbol table";
 
         if (!utils::member_map(&l->members[i], &d)) {
@@ -853,15 +853,15 @@ static bool symbols_collect(utils::Request *q, const utils::MemberList *l,
             return false;
         }
         switch (utils::file_type_identify(d.p, d.n)) {
-        case utils::AR_FILE_ELF:
+        case utils::ArFileElf:
             if (!utils::elf_symbols_read(&d, t, static_cast<uint32_t>(i)))
-                r = utils::AR_READ_MALFORMED;
+                r = utils::ArReadMalformed;
             break;
-        case utils::AR_FILE_COFF:
+        case utils::ArFileCoff:
             r = utils::coff_symbols_read(d.p, d.n, t, static_cast<uint32_t>(i));
             why = "malformed COFF object";
             break;
-        case utils::AR_FILE_COFF_IMPORT:
+        case utils::ArFileCoffImport:
             r = utils::coff_import_symbols_read(d.p, d.n, t,
                                                 static_cast<uint32_t>(i));
             break;
@@ -869,9 +869,9 @@ static bool symbols_collect(utils::Request *q, const utils::MemberList *l,
             break;
         }
         utils::member_unmap(&l->members[i], &d);
-        if (r == utils::AR_READ_UNSUPPORTED)
+        if (r == utils::ArReadUnsupported)
             why = "ARM64EC and ARM64X objects are not supported";
-        if (r != utils::AR_READ_OK) {
+        if (r != utils::ArReadOk) {
             utils::error_report(q, "ar: error: %s: %s\n", l->members[i].name,
                                 why);
             return false;
@@ -1176,33 +1176,33 @@ static void ar_request_finish(utils::Request *q)
  * "/SYM64/" (every symbol, one table).
  */
 enum Kind {
-    AR_KIND_GNU,
-    AR_KIND_COFF,
-    AR_KIND_BSD,
+    ArKindGnu,
+    ArKindCoff,
+    ArKindBsd,
 };
 
 /* llvm-ar's format for an archive whose first member is p[0, n) (its getKindFromMember) */
 static utils::Kind kind_of_member(const unsigned char *p, size_t n)
 {
     switch (utils::file_type_identify(p, n)) {
-    case utils::AR_FILE_ELF:
-        return utils::AR_KIND_GNU;
-    case utils::AR_FILE_COFF:
-        return utils::AR_KIND_COFF;
-    case utils::AR_FILE_COFF_IMPORT:
+    case utils::ArFileElf:
+        return utils::ArKindGnu;
+    case utils::ArFileCoff:
+        return utils::ArKindCoff;
+    case utils::ArFileCoffImport:
         if (n >=
             20) /* a record shorter than its header is no COFF to llvm-ar here */
-            return utils::AR_KIND_COFF;
+            return utils::ArKindCoff;
         break;
-    case utils::AR_FILE_MACHO:
-        return utils::AR_KIND_BSD;
+    case utils::ArFileMacho:
+        return utils::ArKindBsd;
     default:
         break;
     }
 #ifdef __APPLE__
     return AR_KIND_BSD; /* the host's: Darwin */
 #else
-    return utils::AR_KIND_GNU;
+    return utils::ArKindGnu;
 #endif
 }
 
@@ -1280,7 +1280,7 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
     int fd;
     bool ok = false;
 
-    if (kind == utils::AR_KIND_BSD) {
+    if (kind == utils::ArKindBsd) {
         if (!utils::bsd_symbol_table_build(q, &out, l, symtab))
             return false;
         goto write;
@@ -1300,10 +1300,10 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
 	   archive always (with no member left, two empty linker members) */
     if (l->count > 0xfffe)
         kind = utils::
-            AR_KIND_GNU; /* llvm-ar: the second linker member's 16-bit indices */
-    symtab = symtab && (syms.any_object || kind == utils::AR_KIND_COFF);
-    if (!symtab || kind != utils::AR_KIND_COFF) {
-        kind = utils::AR_KIND_GNU;
+            ArKindGnu; /* llvm-ar: the second linker member's 16-bit indices */
+    symtab = symtab && (syms.any_object || kind == utils::ArKindCoff);
+    if (!symtab || kind != utils::ArKindCoff) {
+        kind = utils::ArKindGnu;
     } else {
         long kept;
 
@@ -1357,13 +1357,13 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
                 w = 4;
             }
 
-            if (!utils::long_names_build(l, thin, kind == utils::AR_KIND_COFF,
+            if (!utils::long_names_build(l, thin, kind == utils::ArKindCoff,
                                          &names, name_offset)) {
                 utils::error_report(q, "ar: error: %s%s\n", "out of memory",
                                     "");
                 return false;
             }
-            if (symtab && kind == utils::AR_KIND_COFF) {
+            if (symtab && kind == utils::ArKindCoff) {
                 symsize = 4 + 4 * unique + unique_bytes;
                 symsize += symsize & 1;
                 symsize2 = 4 + 4 * static_cast<uint64_t>(l->count) + 4 +
@@ -1375,7 +1375,7 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
                 symsize += symsize & 1;
             }
             pos = 8 + (symtab ? 60 + symsize : 0) +
-                  (symtab && kind == utils::AR_KIND_COFF ? 60 + symsize2 : 0) +
+                  (symtab && kind == utils::ArKindCoff ? 60 + symsize2 : 0) +
                   (names.n || thin ? 60 + names.n : 0);
             for (i = 0; i < l->count; i++) {
                 mpos[i] = pos;
@@ -1386,11 +1386,11 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
             if (sym64 || !symtab || !l->count || mpos[l->count - 1] < thr)
                 break;
             sym64 = true;
-            kind = utils::AR_KIND_GNU;
+            kind = utils::ArKindGnu;
         }
         if (symtab) {
             uint64_t start = out.n;
-            bool coff = kind == utils::AR_KIND_COFF;
+            bool coff = kind == utils::ArKindCoff;
 
             const char *name_2;
             if (sym64) {
@@ -1580,9 +1580,8 @@ static bool regular_archive_read(utils::Request *q, const port::FileMapping *d,
     for (; common::archive_member_next(&cursor, &member);
          common::archive_cursor_advance(&cursor, &member), index++) {
         const auto *h = reinterpret_cast<const unsigned char *>(member.header);
-        bool linker_member =
-            member.kind == common::VARCHIVE_MEMBER_SYMBOL_TABLE &&
-            h[0] == '/' && h[1] == ' ';
+        bool linker_member = member.kind == common::VarchiveMemberSymbolTable &&
+                             h[0] == '/' && h[1] == ' ';
         char name[4096];
 
         if (!member.header_valid || !member.data_fits)
@@ -1591,12 +1590,12 @@ static bool regular_archive_read(utils::Request *q, const port::FileMapping *d,
             format->bsd = true;
         if (index == 0) {
             format->symbol_table =
-                member.kind == common::VARCHIVE_MEMBER_SYMBOL_TABLE;
+                member.kind == common::VarchiveMemberSymbolTable;
             first_linker_member = linker_member;
         } else if (index == 1 && first_linker_member && linker_member) {
             format->coff = true;
         }
-        if (member.kind != common::VARCHIVE_MEMBER_FILE)
+        if (member.kind != common::VarchiveMemberFile)
             continue;
         if (!member.name)
             goto bad;
@@ -1716,7 +1715,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
     VAUTOUNMAP port::FileMapping d = {.p = nullptr};
     bool have_old = false, regular_old = false;
     utils::OldFormat format = {.bsd = false};
-    utils::Kind kind = utils::AR_KIND_GNU;
+    utils::Kind kind = utils::ArKindGnu;
 
     /* ar rcs lib.a @lib.a.rsp (GN's archives): the file's words, as llvm-ar reads them */
     common::ResponseMemory *rsp = nullptr;
@@ -1829,7 +1828,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
     if (port::file_map(archive_abs, &d, &st)) {
         have_old = true;
         if (common::archive_format_detect(d.p, d.n) ==
-            common::VARCHIVE_FORMAT_REGULAR) {
+            common::VarchiveFormatRegular) {
             if (op == 't' || op == 'p' || op == 'x') {
                 return utils::regular_archive_operate(&q, &d, archive, op,
                                                       files, nfiles);
@@ -2020,13 +2019,13 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
         /* llvm-ar keeps the old archive's format; one with no symbol table could
 		   have been COFF, and is when its first member now is */
         if (format.bsd) {
-            kind = utils::AR_KIND_BSD;
+            kind = utils::ArKindBsd;
         } else if (format.coff) {
-            kind = utils::AR_KIND_COFF;
+            kind = utils::ArKindCoff;
         } else {
-            kind = utils::AR_KIND_GNU;
+            kind = utils::ArKindGnu;
         }
-        if (kind == utils::AR_KIND_GNU && !format.symbol_table && res.count) {
+        if (kind == utils::ArKindGnu && !format.symbol_table && res.count) {
             port::FileMapping fm;
 
             if (!utils::member_map(&res.members[0], &fm)) {
@@ -2034,8 +2033,8 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
                                     res.members[0].name, strerror(errno));
                 return rc;
             }
-            if (utils::kind_of_member(fm.p, fm.n) == utils::AR_KIND_COFF)
-                kind = utils::AR_KIND_COFF;
+            if (utils::kind_of_member(fm.p, fm.n) == utils::ArKindCoff)
+                kind = utils::ArKindCoff;
             utils::member_unmap(&res.members[0], &fm);
         }
     }

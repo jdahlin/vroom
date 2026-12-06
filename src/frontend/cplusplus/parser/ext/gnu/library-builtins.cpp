@@ -39,7 +39,7 @@ static bool names_clang_builtin_function(const char *spelling, size_t length)
 /* name is a builtin of vcc's C front end, which clang declares at its
    first use (a function's name to the parser), or any other clang builtin
    function */
-bool parser::names_compiler_builtin(uint32_t name)
+bool Parser::names_compiler_builtin(uint32_t name)
 {
     size_t length = 0;
     /* the identifier's number is the preprocessor's plus one */

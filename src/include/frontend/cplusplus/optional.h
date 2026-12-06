@@ -23,12 +23,12 @@ namespace cplusplus
 {
 
 /* none, as a value of its own: optional<T> o = none_value; */
-struct none_t {
-    explicit constexpr none_t(int)
+struct NoneT {
+    explicit constexpr NoneT(int)
     {
     }
 };
-inline constexpr none_t none_value{0};
+inline constexpr NoneT none_value{0};
 
 inline void check_present(bool present)
 {
@@ -38,21 +38,21 @@ inline void check_present(bool present)
 
 /* the index a table's optional reads as none; a table whose record 0 is a
    real record specialises it */
-template <typename Tag> struct index_none {
+template <typename Tag> struct IndexNone {
     static constexpr uint32_t value = 0;
 };
 
-template <typename T> class optional
+template <typename T> class Optional
 {
     static_assert(__is_trivially_copyable(T) && __is_trivially_destructible(T),
                   "optional holds trivially copyable values");
 
   public:
-    constexpr optional() = default;
-    constexpr optional(none_t)
+    constexpr Optional() = default;
+    constexpr Optional(NoneT)
     {
     }
-    constexpr optional(T v) : stored(v), present(true)
+    constexpr Optional(T v) : stored(v), present(true)
     {
     }
     explicit constexpr operator bool() const
@@ -79,7 +79,7 @@ template <typename T> class optional
         check_present(present);
         return &stored;
     }
-    friend constexpr bool operator==(optional a, optional b)
+    friend constexpr bool operator==(Optional a, Optional b)
     {
         if (a.present != b.present)
             return false;
@@ -93,17 +93,17 @@ template <typename T> class optional
     bool present = false;
 };
 
-template <typename Tag> class optional<table_index<Tag>>
+template <typename Tag> class Optional<TableIndex<Tag>>
 {
-    using index_type = table_index<Tag>;
-    static constexpr uint32_t none = index_none<Tag>::value;
+    using IndexType = TableIndex<Tag>;
+    static constexpr uint32_t none = IndexNone<Tag>::value;
 
   public:
-    constexpr optional() = default;
-    constexpr optional(none_t)
+    constexpr Optional() = default;
+    constexpr Optional(NoneT)
     {
     }
-    constexpr optional(index_type v) : stored(v)
+    constexpr Optional(IndexType v) : stored(v)
     {
     }
     explicit constexpr operator bool() const
@@ -114,31 +114,31 @@ template <typename Tag> class optional<table_index<Tag>>
     {
         return stored.index() != none;
     }
-    constexpr index_type value() const
+    constexpr IndexType value() const
     {
         check_present(has_value());
         return stored;
     }
-    constexpr index_type value_or(index_type otherwise) const
+    constexpr IndexType value_or(IndexType otherwise) const
     {
         if (has_value())
             return stored;
         return otherwise;
     }
-    friend constexpr bool operator==(optional, optional) = default;
+    friend constexpr bool operator==(Optional, Optional) = default;
 
   private:
-    index_type stored{none};
+    IndexType stored{none};
 };
 
-template <typename T> class optional<T &>
+template <typename T> class Optional<T &>
 {
   public:
-    constexpr optional() = default;
-    constexpr optional(none_t)
+    constexpr Optional() = default;
+    constexpr Optional(NoneT)
     {
     }
-    constexpr optional(T &v) : stored(&v)
+    constexpr Optional(T &v) : stored(&v)
     {
     }
     explicit constexpr operator bool() const
@@ -161,7 +161,7 @@ template <typename T> class optional<T &>
         return otherwise;
     }
     /* the same object, or both none */
-    friend constexpr bool operator==(optional, optional) = default;
+    friend constexpr bool operator==(Optional, Optional) = default;
 
   private:
     T *stored = nullptr;
@@ -169,8 +169,8 @@ template <typename T> class optional<T &>
 
 /* the shapes keep their sizes: an index stays 4 bytes, a reference one
    pointer */
-static_assert(sizeof(optional<table_index<struct optional_size_tag>>) == 4);
-static_assert(sizeof(optional<int &>) == sizeof(int *));
+static_assert(sizeof(Optional<TableIndex<struct OptionalSizeTag>>) == 4);
+static_assert(sizeof(Optional<int &>) == sizeof(int *));
 
 } // namespace cplusplus
 

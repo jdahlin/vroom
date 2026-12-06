@@ -14,18 +14,18 @@
 #include <array>
 #include "codegen-internal.h"
 
-VPRIV i128 codegen_integer_truncate(cc::Context *c, i128 v,
-                                    cc::ast_qualified_type t)
+VPRIV I128 codegen_integer_truncate(cc::Context *c, I128 v,
+                                    cc::AstQualifiedType t)
 {
     int k = KIND(c, t);
     unsigned bits;
 
-    if (k == cc::AST_TYPE_BOOL)
+    if (k == cc::AstTypeBool)
         return v != 0;
-    if (k == cc::AST_TYPE_POINTER)
-        return static_cast<i128>(static_cast<uint64_t>(v));
+    if (k == cc::AstTypePointer)
+        return static_cast<I128>(static_cast<uint64_t>(v));
     if (codegen_type_is_integer(c, t) && T(c, t)->n &&
-        !(T(c, t)->flags & cc::AST_TYPE_FLAG_ATOMIC)) {
+        !(T(c, t)->flags & cc::AstTypeFlagAtomic)) {
         bits = T(c, t)->n;
     } else {
         bits = static_cast<unsigned>(codegen_type_size(c, t)) * 8;
@@ -34,16 +34,16 @@ VPRIV i128 codegen_integer_truncate(cc::Context *c, i128 v,
         if (codegen_type_is_signed(c, t)) {
             return v;
         } else {
-            return static_cast<i128>(static_cast<u128>(v));
+            return static_cast<I128>(static_cast<U128>(v));
         }
     }
     {
-        u128 m = (static_cast<u128>(1) << bits) - 1;
-        u128 x = static_cast<u128>(v) & m;
+        U128 m = (static_cast<U128>(1) << bits) - 1;
+        U128 x = static_cast<U128>(v) & m;
 
         if (codegen_type_is_signed(c, t) && (x >> (bits - 1)) & 1)
-            return static_cast<i128>(x | ~m);
-        return static_cast<i128>(x);
+            return static_cast<I128>(x | ~m);
+        return static_cast<I128>(x);
     }
 }
 
@@ -132,9 +132,9 @@ VPRIV uint32_t codegen_symbol_canonical(cc::Context *c, uint32_t s)
     return s;
 }
 
-VPRIV const attrs *codegen_symbol_attributes(cc::Context *c, uint32_t s)
+VPRIV const Attrs *codegen_symbol_attributes(cc::Context *c, uint32_t s)
 {
-    static const attrs none = {.x86_features.bits[0] = 0};
+    static const Attrs none = {.x86_features.bits[0] = 0};
 
     if (c->syms[s].attrs) {
         return &c->attr[c->syms[s].attrs];
@@ -143,11 +143,11 @@ VPRIV const attrs *codegen_symbol_attributes(cc::Context *c, uint32_t s)
     }
 }
 
-VPRIV void codegen_symbol_name_append(cc::Context *c, common::tbuf *b,
+VPRIV void codegen_symbol_name_append(cc::Context *c, common::Tbuf *b,
                                       uint32_t s)
 {
-    const cc::sym *y;
-    const attrs *a;
+    const cc::Sym *y;
+    const Attrs *a;
 
     s = codegen_symbol_canonical(c, s);
     y = &c->syms[s];
@@ -182,8 +182,8 @@ VPRIV void codegen_symbol_name_append(cc::Context *c, common::tbuf *b,
         common::vtext_char_append(b, '"');
         common::vtext_append(b, common::intern_ents[y->name].s,
                              common::intern_ents[y->name].len);
-        if (y->depth > 0 && y->kind == cc::AST_SYMBOL_VARIABLE &&
-            y->sc == cc::AST_STORAGE_STATIC) {
+        if (y->depth > 0 && y->kind == cc::AstSymbolVariable &&
+            y->sc == cc::AstStorageStatic) {
             common::vtext_char_append(b, '.');
             common::vtext_unsigned_append(b, s);
         }
@@ -192,8 +192,8 @@ VPRIV void codegen_symbol_name_append(cc::Context *c, common::tbuf *b,
     }
     common::vtext_append(b, common::intern_ents[y->name].s,
                          common::intern_ents[y->name].len);
-    if (y->depth > 0 && y->kind == cc::AST_SYMBOL_VARIABLE &&
-        y->sc == cc::AST_STORAGE_STATIC) {
+    if (y->depth > 0 && y->kind == cc::AstSymbolVariable &&
+        y->sc == cc::AstStorageStatic) {
         common::vtext_char_append(b, '.');
         common::vtext_unsigned_append(b, s);
     }
@@ -202,7 +202,7 @@ VPRIV void codegen_symbol_name_append(cc::Context *c, common::tbuf *b,
 /* wasm/x86 assembly: non-ASCII names need quotes (asm labels are explicit). */
 VPRIV bool codegen_symbol_name_is_quoted(cc::Context *c, uint32_t s)
 {
-    const cc::sym *y;
+    const cc::Sym *y;
 
     s = codegen_symbol_canonical(c, s);
     y = &c->syms[s];
@@ -215,28 +215,28 @@ VPRIV bool codegen_symbol_name_is_quoted(cc::Context *c, uint32_t s)
     return false;
 }
 
-VPRIV void codegen_reference_name_append(cc::Context *c, common::tbuf *b,
+VPRIV void codegen_reference_name_append(cc::Context *c, common::Tbuf *b,
                                          uint32_t r)
 {
     uint32_t i = CODEGEN_REFERENCE_INDEX(r);
 
     switch (CODEGEN_REFERENCE_KIND(r)) {
-    case CODEGEN_REFERENCE_SYMBOL:
+    case CodegenReferenceSymbol:
         codegen_symbol_name_append(c, b, i);
         break;
-    case CODEGEN_REFERENCE_STRING:
+    case CodegenReferenceString:
         common::vtext_string_append(b, ".L.str.");
         common::vtext_unsigned_append(b, i);
         break;
-    case CODEGEN_REFERENCE_LABEL:
+    case CodegenReferenceLabel:
         common::vtext_string_append(b, ".Ltmp.lbl.");
         common::vtext_unsigned_append(b, i);
         break;
-    case CODEGEN_REFERENCE_TABLE:
+    case CodegenReferenceTable:
         common::vtext_string_append(b, ".Lswitch.values.");
         common::vtext_unsigned_append(b, i);
         break;
-    case CODEGEN_REFERENCE_NAME:
+    case CodegenReferenceName:
         if (CODEGEN_IS_DARWIN(c))
             common::vtext_char_append(b, '_');
         if (i >= 0x8000000u) {
@@ -253,7 +253,7 @@ VPRIV void codegen_reference_name_append(cc::Context *c, common::tbuf *b,
     }
 }
 
-VPRIV void codegen_reference_offset_append(cc::Context *c, common::tbuf *b,
+VPRIV void codegen_reference_offset_append(cc::Context *c, common::Tbuf *b,
                                            uint32_t r, int64_t off)
 {
     codegen_reference_name_append(c, b, r);

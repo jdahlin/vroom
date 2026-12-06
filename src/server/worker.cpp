@@ -25,9 +25,9 @@ static vccd::Worker *worker_buffers_get()
     static _Thread_local vccd::Worker w;
 
     if (!w.raw) {
-        w.raw = static_cast<char *>(mmap(
-            nullptr, sizeof(vccd_request_header) + VCCD_PROTOCOL_PAYLOAD_MAX,
-            PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
+        w.raw = static_cast<char *>(
+            mmap(nullptr, sizeof(VccdRequestHeader) + VCCD_PROTOCOL_PAYLOAD_MAX,
+                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
         w.strings = static_cast<char **>(
             mmap(nullptr, VCCD_STRINGS_MAX * sizeof(char *),
                  PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
@@ -54,7 +54,7 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
     got = vccd::request_receive(w, conn, &r);
     port::task_blocking_end();
     if (got) {
-        auto *h = reinterpret_cast<vccd_request_header *>(w->raw);
+        auto *h = reinterpret_cast<VccdRequestHeader *>(w->raw);
 
         bool mismatch = h->build_id && vccd::self_build_id &&
                         h->build_id != vccd::self_build_id;

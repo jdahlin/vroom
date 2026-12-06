@@ -28,7 +28,7 @@ namespace cplusplus
  * operand is an assignment-expression, which a conditional-expression is.
  * *conditional says which alternative matched.
  */
-node_index parser::conditional_expression(optional<bool &> conditional)
+node_index Parser::conditional_expression(Optional<bool &> conditional)
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -42,7 +42,7 @@ node_index parser::conditional_expression(optional<bool &> conditional)
     add_token();
     if (at(preprocessing_op_or_punc::COLON)) {
         /* [ext:gnu_conditional_omitted] a ? : c */
-        if (tokens.files.behavior.has(extension::gnu_conditional_omitted))
+        if (tokens.files.behavior.has(Extension::gnu_conditional_omitted))
             return gnu_conditional_omitted(mark, first, conditional);
         return beyond_this_step();
     }
@@ -69,9 +69,9 @@ node_index parser::conditional_expression(optional<bool &> conditional)
  * Its other alternatives, yield-expression and throw-expression, are
  * yield-expression.cpp's and throw-expression.cpp's.
  */
-node_index parser::assignment_expression()
+node_index Parser::assignment_expression()
 {
-    nesting_level level(*this);
+    NestingLevel level(*this);
     if (!nesting_within_limit("an expression nested no deeper than this "
                               "implementation's limit"))
         return 0;

@@ -13,19 +13,18 @@
 #include "common/span.h"
 
 /* Target-independent reasons a local must retain an addressable memory object. */
-VPRIV bool em_local_eligible(codegen_context *e, uint32_t s)
+VPRIV bool em_local_eligible(CodegenContext *e, uint32_t s)
 {
     cc::Context *c = e->compile_context;
-    const cc::sym *y = &c->syms[s];
-    const attrs *a = codegen_symbol_attributes(c, s);
-    cc::ast_qualified_type t = y->ty;
+    const cc::Sym *y = &c->syms[s];
+    const Attrs *a = codegen_symbol_attributes(c, s);
+    cc::AstQualifiedType t = y->ty;
 
     return codegen_symbol_is_local_variable(c, s) &&
-           y->sc != cc::AST_STORAGE_STATIC && y->sc != cc::AST_STORAGE_EXTERN &&
+           y->sc != cc::AstStorageStatic && y->sc != cc::AstStorageExtern &&
            !e->unit->local_needs_memory[s] &&
-           !(y->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) &&
-           !(AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AST_QUALIFIER_VOLATILE) &&
-           !(T(c, t)->flags &
-             (cc::AST_TYPE_FLAG_VLA | cc::AST_TYPE_FLAG_ATOMIC)) &&
-           !a->cleanup && !(y->sc == cc::AST_STORAGE_REGISTER && a->asmname);
+           !(y->flags & cc::AstSymbolFlagAddressTaken) &&
+           !(AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) &&
+           !(T(c, t)->flags & (cc::AstTypeFlagVla | cc::AstTypeFlagAtomic)) &&
+           !a->cleanup && !(y->sc == cc::AstStorageRegister && a->asmname);
 }

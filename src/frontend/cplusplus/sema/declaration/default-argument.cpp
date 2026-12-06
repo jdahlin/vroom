@@ -38,8 +38,8 @@ void semantic_analysis::block_defaults_open(entity_index f)
     b.count = entity_table[f].details().default_arguments;
     b.unknown = entity_table[f].unknown_defaults;
     block_default_saves.append(b);
-    entity_table.set(entity_table[f], &entity_details::first_default, 0u);
-    entity_table.set(entity_table[f], &entity_details::default_arguments, 0u);
+    entity_table.set(entity_table[f], &EntityDetails::first_default, 0u);
+    entity_table.set(entity_table[f], &EntityDetails::default_arguments, 0u);
     entity_table[f].unknown_defaults = false;
 }
 
@@ -51,9 +51,9 @@ void semantic_analysis::block_defaults_restore(entity_index scope)
             block_default_saves[block_default_saves.size() - 1];
         block_default_saves.resize(block_default_saves.size() - 1);
         entity_table.set(entity_table[b.function],
-                         &entity_details::first_default, b.first);
+                         &EntityDetails::first_default, b.first);
         entity_table.set(entity_table[b.function],
-                         &entity_details::default_arguments, b.count);
+                         &EntityDetails::default_arguments, b.count);
         entity_table[b.function].unknown_defaults = b.unknown;
     }
 }
@@ -63,40 +63,40 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
                                                      entity::Kind kind,
                                                      bool specialization)
 {
-    bool in_block = kind == entity::Kind::function && f && !specialization &&
+    bool in_block = kind == entity::Kind::Function && f && !specialization &&
                     !analysing_member_defaults && at_block_scope() &&
                     current_scope == block_defaults_scope &&
                     is_namespace(entity_table[f].enclosing);
     if (in_block)
         block_defaults_open(f);
-    else if (kind == entity::Kind::function && f && !specialization &&
+    else if (kind == entity::Kind::Function && f && !specialization &&
              entity_table[f].enclosing != current_scope)
         /* /4: a declaration in another scope has its own set */
         entity_table[f].unknown_defaults = true;
     bool any = false;
-    for (const parameter_meaning &p : function_parameters)
+    for (const ParameterMeaning &p : function_parameters)
         if (p.default_argument)
             any = true;
     if (!any)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     /* a default argument added after a using-declaration named the
        function (so by a redeclaration): the standard's using-declaration
        sees it, clang's does not [impl.clang] */
-    if (kind == entity::Kind::function && f && !specialization &&
+    if (kind == entity::Kind::Function && f && !specialization &&
         entity_table[f].named_by_using)
         return not_supported_because(
             n, "namespace.udecl",
             "a default argument added after a using-declaration of the "
             "function");
     /* [temp.spec]/6: a default argument is checked */
-    flag_set checked(explicit_declaration_names, false);
+    FlagSet checked(explicit_declaration_names, false);
     /* [temp.inst]/4: a function template specialization a default
        argument names is not "referenced in a context that requires a
        function definition to exist" until the argument is used in a
        call (clang's choice: the rule is [temp.inst]/11's "required") */
-    struct unevaluated_scope {
+    struct UnevaluatedScope {
         unsigned &depth;
-        ~unevaluated_scope()
+        ~UnevaluatedScope()
         {
             depth--;
         }
@@ -104,7 +104,7 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
     /* /3: "A default argument shall be specified only in the
        parameter-declaration-clause of a function declaration or
        lambda-declarator or in a template-parameter" */
-    if (kind != entity::Kind::function || !f)
+    if (kind != entity::Kind::Function || !f)
         return ill_formed(n,
                           "a default argument shall be specified only in the "
                           "parameter-declaration-clause of a function "
@@ -114,7 +114,7 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
        for one, makes entities, which moves the table) */
     const entity x = entity_table[f];
     bool member = analysing_member_defaults &&
-                  entity_table[x.enclosing].kind == entity::Kind::class_type;
+                  entity_table[x.enclosing].kind == entity::Kind::ClassType;
     /* ([temp.inst]/12: a specialization's are its template's, in the
        instantiation's scope wherever the call that names it is) */
     if (x.unknown_defaults ||
@@ -132,7 +132,7 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
             "parameters that do not match the function type's count");
     /* the default arguments the function has so far, and this
        declaration's */
-    owned_array<uint32_t> nodes;
+    OwnedArray<uint32_t> nodes;
     nodes.resize(count);
     for (size_t i = 0; i < count; i++) {
         nodes[i] = 0;
@@ -140,7 +140,7 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
             nodes[i] = default_argument_nodes[x.details().first_default + i];
     }
     for (size_t i = 0; i < count; i++) {
-        const parameter_meaning &p = function_parameters[i];
+        const ParameterMeaning &p = function_parameters[i];
         if (!p.default_argument)
             continue;
         /* /4 (Note 2): "A default argument cannot be redefined by a later
@@ -164,7 +164,7 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
         /* /8: "The keyword this shall not be used in a default argument of
            a member function" */
         for (token_index t = first; t < end && member; t++)
-            if (tokens[t].kind == token_kind::keyword &&
+            if (tokens[t].kind == TokenKind::keyword &&
                 this->syntax_parser.keyword_of(tokens[t]) ==
                     standard_keyword::this_)
                 return ill_formed(p.declaration,
@@ -177,7 +177,7 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
            a name that may be one is not analysed, except in an unevaluated
            operand ([expr.prim.id]/3: sizeof(m) is no use of the member) */
         auto unevaluated_operand = [&](token_index k) {
-            if (tokens[k].kind != token_kind::keyword)
+            if (tokens[k].kind != TokenKind::keyword)
                 return false;
             standard_keyword kw = this->syntax_parser.keyword_of(tokens[k]);
             return kw == standard_keyword::sizeof_ ||
@@ -220,7 +220,7 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
                                  preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
                         if (--level == 0)
                             break;
-                    } else if (tokens[j].kind == token_kind::identifier &&
+                    } else if (tokens[j].kind == TokenKind::Identifier &&
                                tokens.identifier(j) == name && j + 1 < end &&
                                (is_operator(tokens[j + 1],
                                             preprocessing_op_or_punc::COMMA) ||
@@ -250,7 +250,7 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
                     unevaluated_depth = -1;
                 continue;
             }
-            if (tokens[t].kind != token_kind::identifier ||
+            if (tokens[t].kind != TokenKind::Identifier ||
                 before_scope_operator(t))
                 continue;
             if (t > first &&
@@ -266,7 +266,7 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
                (the scope of a parameter's name begins after its
                declarator) */
             for (size_t q = 0; q <= i; q++) {
-                const parameter_meaning &prior = function_parameters[q];
+                const ParameterMeaning &prior = function_parameters[q];
                 if (!prior.id ||
                     tokens.identifier(t) != tokens.identifier(prior.id))
                     continue;
@@ -294,8 +294,8 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
             if (in_block) {
                 /* /9 (a block-scope declaration in a member function:
                    this is used by the name of a non-static member) */
-                lookup_result local = lookup_unqualified(tokens.identifier(t),
-                                                         lookup_filter::any);
+                LookupResult local =
+                    lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
                 if (local.entity && !local.ambiguous && !local.unknown &&
                     entity_table[local.entity].nonstatic_member)
                     return ill_formed_at_token(
@@ -307,8 +307,8 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
             }
             if (!member)
                 continue;
-            lookup_result found = lookup_qualified(
-                x.enclosing, tokens.identifier(t), lookup_filter::any);
+            LookupResult found = lookup_qualified(
+                x.enclosing, tokens.identifier(t), LookupFilter::Any);
             if (found.unknown || found.ambiguous)
                 return not_supported_because(
                     p.declaration, "dcl.fct.default",
@@ -330,13 +330,13 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
         }
         qualified_type type =
             type_table.parameters(entity_table[f].type.unqualified())[i];
-        initialized_value value;
+        InitializedValue value;
         /* [ext:clang_source_location] the call's place is the value of a
            builtin that names it */
         uint32_t site_nodes = call_site_nodes;
-        struct call_site_scope {
+        struct CallSiteScope {
             unsigned &depth;
-            ~call_site_scope()
+            ~CallSiteScope()
             {
                 depth--;
             }
@@ -358,28 +358,28 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
             /* (a function declarator analysed meanwhile, in a partial
                specialization the conversion matches, makes the parameters
                its own: the last declarator to finish is the function's) */
-            owned_array<parameter_meaning> declared;
-            for (const parameter_meaning &parameter : function_parameters)
+            OwnedArray<ParameterMeaning> declared;
+            for (const ParameterMeaning &parameter : function_parameters)
                 declared.append(parameter);
             analysis_result initialized = initialize_from(
-                p.declaration, p.default_argument, type, InitForm::copy, value);
+                p.declaration, p.default_argument, type, InitForm::Copy, value);
             function_parameters.clear();
-            for (const parameter_meaning &parameter : declared)
+            for (const ParameterMeaning &parameter : declared)
                 function_parameters.append(parameter);
             return initialized;
         });
-        if (r != analysis_result::well_formed)
+        if (r != analysis_result::WellFormed)
             return r;
         /* an argument that made no node (__builtin_source_location(), whose
            object is not made yet) is not a default argument a call may
            use: unknown, not absent ([over.match.viable]/2) */
         if (!value.node) {
             entity_table[f].unknown_defaults = true;
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         nodes[i] = wrap_call_site(value.node, first, site_nodes);
         if (default_argument_needed.size() != needs_before) {
-            default_argument_need_range needs;
+            DefaultArgumentNeedRange needs;
             needs.node = nodes[i];
             needs.first = static_cast<uint32_t>(needs_before);
             needs.count = static_cast<uint32_t>(default_argument_needed.size() -
@@ -412,41 +412,41 @@ analysis_result semantic_analysis::default_arguments(SyntaxRef n,
     }
     if (default_argument_nodes.empty())
         default_argument_nodes.append(0);
-    entity_table.set(entity_table[f], &entity_details::first_default,
+    entity_table.set(entity_table[f], &EntityDetails::first_default,
                      static_cast<uint32_t>(default_argument_nodes.size()));
     for (size_t i = 0; i < count; i++)
         default_argument_nodes.append(nodes[i]);
-    entity_table.set(entity_table[f], &entity_details::default_arguments,
+    entity_table.set(entity_table[f], &EntityDetails::default_arguments,
                      trailing);
     for (const InheritedDefaults &later : inherited_defaults)
         if (later.base == f) {
             entity_table.set(entity_table[later.inherited],
-                             &entity_details::first_default,
+                             &EntityDetails::first_default,
                              entity_table[f].details().first_default);
             entity_table.set(entity_table[later.inherited],
-                             &entity_details::default_arguments, trailing);
+                             &EntityDetails::default_arguments, trailing);
         }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 analysis_result semantic_analysis::member_default_arguments(entity_index c)
 {
     /* [temp.spec]/6: a default argument is checked */
-    flag_set checked(explicit_declaration_names, false);
-    analysis_result result = analysis_result::well_formed;
-    owned_array<pending_default_arguments> kept;
+    FlagSet checked(explicit_declaration_names, false);
+    analysis_result result = analysis_result::WellFormed;
+    OwnedArray<PendingDefaultArguments> kept;
     /* [class.mem]/6: "A complete-class context of a nested class is also a
        complete-class context of any enclosing class": the default
        arguments of a class nested in a class being defined wait for the
        enclosing class's closing } */
     if (defining_class && defining_class != c &&
-        entity_table[defining_class].kind == entity::Kind::class_type &&
+        entity_table[defining_class].kind == entity::Kind::ClassType &&
         entity_table[c].enclosing == defining_class)
-        return analysis_result::well_formed;
-    for (const pending_default_arguments &p : pending_defaults) {
+        return analysis_result::WellFormed;
+    for (const PendingDefaultArguments &p : pending_defaults) {
         entity_index owner = entity_table[p.function].enclosing;
         while (owner != c && owner &&
-               entity_table[owner].kind == entity::Kind::class_type &&
+               entity_table[owner].kind == entity::Kind::ClassType &&
                entity_table[owner].enclosing)
             owner = entity_table[owner].enclosing;
         if (owner != c) {
@@ -468,21 +468,21 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
                (a call that needs it is not supported) */
             size_t unsupported_before = unsupported.size();
             {
-                diagnostics_suppressed hush(diagnostics);
+                DiagnosticsSuppressed hush(diagnostics);
                 r = default_arguments(p.declaration, p.function,
-                                      entity::Kind::function);
+                                      entity::Kind::Function);
             }
-            if (r != analysis_result::well_formed) {
+            if (r != analysis_result::WellFormed) {
                 unsupported.resize(unsupported_before);
                 if (r == analysis_result::ill_formed)
                     entity_table[p.function].defaults_ill_formed = true;
-                r = analysis_result::well_formed;
+                r = analysis_result::WellFormed;
                 uint32_t written_from = 0;
                 while (written_from < p.count &&
                        !function_parameters[written_from].default_argument)
                     written_from++;
                 entity_table.set(entity_table[p.function],
-                                 &entity_details::unknown_defaults_from,
+                                 &EntityDetails::unknown_defaults_from,
                                  written_from);
                 /* the defaults of the last parameters alone, fewer each
                    time, until they are analysed: those before stay
@@ -495,21 +495,21 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
                             SyntaxElement();
                     entity_table[p.function].unknown_defaults = false;
                     entity_table.set(entity_table[p.function],
-                                     &entity_details::first_default, 0u);
+                                     &EntityDetails::first_default, 0u);
                     entity_table.set(entity_table[p.function],
-                                     &entity_details::default_arguments, 0u);
-                    analysis_result again = analysis_result::well_formed;
+                                     &EntityDetails::default_arguments, 0u);
+                    analysis_result again = analysis_result::WellFormed;
                     size_t retry_before = unsupported.size();
                     {
-                        diagnostics_suppressed hush(diagnostics);
+                        DiagnosticsSuppressed hush(diagnostics);
                         again = default_arguments(p.declaration, p.function,
-                                                  entity::Kind::function);
+                                                  entity::Kind::Function);
                     }
                     unsupported.resize(retry_before);
-                    if (again == analysis_result::well_formed) {
+                    if (again == analysis_result::WellFormed) {
                         entity_table.set(
                             entity_table[p.function],
-                            &entity_details::unknown_defaults_through, cut);
+                            &EntityDetails::unknown_defaults_through, cut);
                         break;
                     }
                 }
@@ -517,15 +517,15 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
             }
         } else {
             r = default_arguments(p.declaration, p.function,
-                                  entity::Kind::function);
-            if (r != analysis_result::well_formed)
+                                  entity::Kind::Function);
+            if (r != analysis_result::WellFormed)
                 entity_table[p.function].unknown_defaults = true;
         }
         analysing_member_defaults = false;
         result = worse(result, r);
     }
     pending_defaults.clear();
-    for (const pending_default_arguments &p : kept)
+    for (const PendingDefaultArguments &p : kept)
         pending_defaults.append(p);
     if (pending_defaults.empty())
         member_default_parameters.clear();
@@ -535,14 +535,14 @@ analysis_result semantic_analysis::member_default_arguments(entity_index c)
 
 void semantic_analysis::defer_default_arguments(
     entity_index f, SyntaxRef declaration,
-    const owned_array<parameter_meaning> &list)
+    const OwnedArray<ParameterMeaning> &list)
 {
-    pending_default_arguments p;
+    PendingDefaultArguments p;
     p.function = f;
     p.declaration = declaration;
     p.first = static_cast<uint32_t>(member_default_parameters.size());
     p.count = static_cast<uint32_t>(list.size());
-    for (const parameter_meaning &q : list)
+    for (const ParameterMeaning &q : list)
         member_default_parameters.append(q);
     pending_defaults.append(p);
 }
@@ -564,8 +564,7 @@ semantic_analysis::default_argument_literal(entity_index f, uint32_t i) const
         return w;
     uint32_t at = semantics[node].at.index();
     auto punctuator = [&](uint32_t t, preprocessing_op_or_punc op) {
-        return tokens[token_index(t)].kind ==
-                   token_kind::operator_or_punctuator &&
+        return tokens[token_index(t)].kind == TokenKind::OperatorOrPunctuator &&
                preprocessing_op_or_punc_primary(
                    tokens[token_index(t)].op_or_punc) == op;
     };
@@ -574,11 +573,11 @@ semantic_analysis::default_argument_literal(entity_index f, uint32_t i) const
                punctuator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS);
     };
     auto plain_literal = [&](uint32_t t) {
-        literal_kind k = tokens[token_index(t)].literal;
-        return k == literal_kind::integer_literal ||
-               k == literal_kind::character_literal ||
-               k == literal_kind::boolean_literal ||
-               k == literal_kind::pointer_literal;
+        LiteralKind k = tokens[token_index(t)].literal;
+        return k == LiteralKind::IntegerLiteral ||
+               k == LiteralKind::CharacterLiteral ||
+               k == LiteralKind::BooleanLiteral ||
+               k == LiteralKind::PointerLiteral;
     };
     for (uint32_t start = at; start + 1 >= at && start >= 1; start--) {
         if (!punctuator(start - 1, preprocessing_op_or_punc::EQUAL))
@@ -589,7 +588,7 @@ semantic_analysis::default_argument_literal(entity_index f, uint32_t i) const
             literal = start + 1;
         if (!plain_literal(literal) || !ends(literal + 1) || at > literal)
             continue;
-        const token &k = tokens[token_index(literal)];
+        const Token &k = tokens[token_index(literal)];
         w.literal = k.literal;
         w.type = k.type;
         w.value = tokens.files.value_of(k).value;

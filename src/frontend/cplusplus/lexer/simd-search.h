@@ -47,34 +47,34 @@ namespace cplusplus
 {
 
 /* which bytes a search stops at */
-enum class lex_stop : uint8_t {
-    line_comment,  /* \n \r \ ? NUL: the end of a // comment, a splice,
+enum class LexStop : uint8_t {
+    LineComment,  /* \n \r \ ? NUL: the end of a // comment, a splice,
                       a trigraph */
-    block_comment, /* * / \ ? NUL */
-    line_end,      /* \n \r NUL */
-    identifier,    /* anything but A-Z a-z 0-9 _ */
-    blank,         /* anything but a space or a horizontal tab */
+    BlockComment, /* * / \ ? NUL */
+    LineEnd,      /* \n \r NUL */
+    Identifier,   /* anything but A-Z a-z 0-9 _ */
+    Blank,        /* anything but a space or a horizontal tab */
 };
 
-inline bool lex_stops_at(lex_stop kind, unsigned char c)
+inline bool lex_stops_at(LexStop kind, unsigned char c)
 {
     switch (kind) {
-    case lex_stop::line_comment:
+    case LexStop::LineComment:
         return c == '\n' || c == '\r' || c == '\\' || c == '?' || !c;
-    case lex_stop::block_comment:
+    case LexStop::BlockComment:
         return c == '*' || c == '/' || c == '\\' || c == '?' || !c;
-    case lex_stop::line_end:
+    case LexStop::LineEnd:
         return c == '\n' || c == '\r' || !c;
-    case lex_stop::identifier:
+    case LexStop::Identifier:
         return !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
                  (c >= '0' && c <= '9') || c == '_');
-    case lex_stop::blank:
+    case LexStop::Blank:
         return c != ' ' && c != '\t';
     }
     return true;
 }
 
-inline uint32_t lex_search_scalar(lex_stop kind, const unsigned char *p,
+inline uint32_t lex_search_scalar(LexStop kind, const unsigned char *p,
                                   uint32_t at)
 {
     while (!lex_stops_at(kind, p[at]))
@@ -183,7 +183,7 @@ constexpr uint32_t lex_vector_bytes = 32;
 #define LEX_LOAD(p) _mm256_loadu_si256(reinterpret_cast<const __m256i *>(p))
 #define LEX_MASK(m) static_cast<uint32_t>(_mm256_movemask_epi8(m))
 #else
-using lex_vector = __m128i;
+using LexVector = __m128i;
 constexpr uint32_t lex_vector_bytes = 16;
 #define LEX_SET1(c) _mm_set1_epi8(static_cast<char>(c))
 #define LEX_EQ(a, b) _mm_cmpeq_epi8(a, b)
@@ -197,43 +197,43 @@ constexpr uint32_t lex_vector_bytes = 16;
 
 /* the bytes a search stops at, as a bit mask (identifier and blank: the
    bytes it does not stop at, inverted by the caller) */
-inline uint32_t lex_x86_stops(lex_stop kind, lex_vector v)
+inline uint32_t lex_x86_stops(LexStop kind, LexVector v)
 {
-    lex_vector zero = LEX_SET1(0);
+    LexVector zero = LEX_SET1(0);
     switch (kind) {
-    case lex_stop::line_comment:
+    case LexStop::LineComment:
         return LEX_MASK(LEX_OR(
             LEX_OR(LEX_EQ(v, LEX_SET1('\n')), LEX_EQ(v, LEX_SET1('\r'))),
             LEX_OR(LEX_OR(LEX_EQ(v, LEX_SET1('\\')), LEX_EQ(v, LEX_SET1('?'))),
                    LEX_EQ(v, zero))));
-    case lex_stop::block_comment:
+    case LexStop::BlockComment:
         return LEX_MASK(LEX_OR(
             LEX_OR(LEX_EQ(v, LEX_SET1('*')), LEX_EQ(v, LEX_SET1('/'))),
             LEX_OR(LEX_OR(LEX_EQ(v, LEX_SET1('\\')), LEX_EQ(v, LEX_SET1('?'))),
                    LEX_EQ(v, zero))));
-    case lex_stop::line_end:
+    case LexStop::LineEnd:
         return LEX_MASK(
             LEX_OR(LEX_OR(LEX_EQ(v, LEX_SET1('\n')), LEX_EQ(v, LEX_SET1('\r'))),
                    LEX_EQ(v, zero)));
-    case lex_stop::identifier: {
-        lex_vector lower = LEX_OR(v, LEX_SET1(0x20));
-        lex_vector letter = LEX_SUB(lower, LEX_SET1('a'));
-        lex_vector digit = LEX_SUB(v, LEX_SET1('0'));
+    case LexStop::Identifier: {
+        LexVector lower = LEX_OR(v, LEX_SET1(0x20));
+        LexVector letter = LEX_SUB(lower, LEX_SET1('a'));
+        LexVector digit = LEX_SUB(v, LEX_SET1('0'));
         /* Unsigned offsets in range are unchanged by clamping. */
-        lex_vector letters = LEX_EQ(LEX_MIN(letter, LEX_SET1(25)), letter);
-        lex_vector digits = LEX_EQ(LEX_MIN(digit, LEX_SET1(9)), digit);
-        lex_vector in =
+        LexVector letters = LEX_EQ(LEX_MIN(letter, LEX_SET1(25)), letter);
+        LexVector digits = LEX_EQ(LEX_MIN(digit, LEX_SET1(9)), digit);
+        LexVector in =
             LEX_OR(LEX_OR(letters, digits), LEX_EQ(v, LEX_SET1('_')));
         return ~LEX_MASK(in);
     }
-    case lex_stop::blank:
+    case LexStop::Blank:
         return ~LEX_MASK(
             LEX_OR(LEX_EQ(v, LEX_SET1(' ')), LEX_EQ(v, LEX_SET1('\t'))));
     }
     return ~uint32_t{0};
 }
 
-inline uint32_t lex_search(lex_stop kind, const unsigned char *p, uint32_t at)
+inline uint32_t lex_search(LexStop kind, const unsigned char *p, uint32_t at)
 {
     for (;; at += lex_vector_bytes) {
         uint32_t m = lex_x86_stops(kind, LEX_LOAD(p + at));

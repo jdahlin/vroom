@@ -16,7 +16,7 @@ static void merge_pieces_split(void *arg, size_t i)
     const uint8_t *d = is->data;
     uint64_t n = is->size, es = is->entry_size;
     uint32_t cnt = 0;
-    if (is->flags & ld::SHF_STRINGS) {
+    if (is->flags & ld::ShfStrings) {
         /* count */
         for (uint64_t p = 0; p < n;) {
             uint64_t q = p;

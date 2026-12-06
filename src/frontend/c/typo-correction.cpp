@@ -86,13 +86,13 @@ static uint32_t typo_symbol_find(cc::Context *c, uint32_t id, bool types,
         return 0;
     max = best = (n + 2) / 3;
     for (uint32_t i = 1; i < c->nsym; i++) {
-        const cc::sym *y = &c->syms[i];
+        const cc::Sym *y = &c->syms[i];
         int m, d;
         const char *t;
 
         if (!y->name || y->name == id ||
-            (y->kind == cc::AST_SYMBOL_TYPEDEF) != types ||
-            y->kind == cc::AST_SYMBOL_BUILTIN)
+            (y->kind == cc::AstSymbolTypedef) != types ||
+            y->kind == cc::AstSymbolBuiltin)
             continue;
         t = cc::identifier_name(y->name, &m);
         if (m > 1 && t[0] == '_' &&
@@ -120,7 +120,7 @@ static uint32_t typo_symbol_find(cc::Context *c, uint32_t id, bool types,
                  sizeof(cc::typo_keywords_type[0]);
         }
 
-        if (l && !(kws & cc::CC_TYPO_KEYWORDS_STATEMENT))
+        if (l && !(kws & cc::CcTypoKeywordsStatement))
             break;
         for (auto entry : common::vspan(v, nv)) {
             int m, d;
@@ -147,9 +147,9 @@ CC_PRIVATE uint32_t typo_keyword_find(cc::Context *c, uint32_t id, int kws)
 {
     uint32_t kw;
 
-    if (cc::tok(c)->flags & pp::PP_TOKEN_FLAG_FROM_MACRO)
+    if (cc::tok(c)->flags & pp::PpTokenFlagFromMacro)
         return 0;
-    cc::typo_symbol_find(c, id, kws == cc::CC_TYPO_KEYWORDS_TYPE, kws, &kw);
+    cc::typo_symbol_find(c, id, kws == cc::CcTypoKeywordsType, kws, &kw);
     return kw;
 }
 
@@ -204,7 +204,7 @@ static const char *typo_c23_word(cc::Context *c, uint32_t id)
     return nullptr;
 }
 
-CC_PRIVATE void typo_c23_word_help(cc::Context *c, pp::diag_record *d,
+CC_PRIVATE void typo_c23_word_help(cc::Context *c, pp::DiagRecord *d,
                                    uint32_t id)
 {
     const char *h = cc::typo_c23_word(c, id);
@@ -222,10 +222,10 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
 {
     /* clang does not correct a name from a macro expansion (and says where it was spelled) */
     bool mac = (cc::tok(c)->loc == loc ? cc::tok(c)->flags : c->prevflags) &
-               pp::PP_TOKEN_FLAG_FROM_MACRO;
+               pp::PpTokenFlagFromMacro;
     uint32_t k = 0,
              s = mac ? 0 : cc::typo_symbol_find(c, id, types, kw ? kws : 0, &k);
-    pp::diag_span r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
+    pp::DiagSpan r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
     bool tn =
         msg[1] ==
         'n'; /* "unknown type name", else "use of undeclared identifier" */
@@ -235,14 +235,14 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
     if (mac) {
         int m;
         const char *t = cc::identifier_name(id, &m);
-        pp::diag_info d = {.what = "error",
-                           .loc = loc,
-                           .r = &r,
-                           .nr = 1,
-                           .fx = nullptr,
-                           .nfx = 0,
-                           .ms = t,
-                           .mlen = static_cast<uint32_t>(m)};
+        pp::DiagInfo d = {.what = "error",
+                          .loc = loc,
+                          .r = &r,
+                          .nr = 1,
+                          .fx = nullptr,
+                          .nfx = 0,
+                          .ms = t,
+                          .mlen = static_cast<uint32_t>(m)};
 
         cc::report_error_limit(c), c->errors++, c->ndiag++;
         pp::diag_report_extended(c->p, &d,
@@ -263,11 +263,11 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
         const char *t = cc::identifier_name(selected, &m);
         char *fs = static_cast<char *>(
             cc::heap_allocate(c, static_cast<size_t>(m) + 1));
-        pp::diag_fixit fx;
+        pp::DiagFixit fx;
 
         memcpy(fs, t, static_cast<size_t>(m)), fs[m] = 0;
-        fx = VCC_LITERAL(pp::diag_fixit, r.b, r.e, fs,
-                         pp::DIAG_APPLICABILITY_MAYBE);
+        fx = VCC_LITERAL(pp::DiagFixit, r.b, r.e, fs,
+                         pp::DiagApplicabilityMaybe);
         cc::report(
             c, "error", loc, &r, 1, &fx, 1,
             tn ? "unknown type name '%.*s'; did you mean '%s'?"
@@ -281,11 +281,11 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
                    *w = cc::typo_c23_word(c, id);
 
         if (h || w) {
-            pp::diag_record *d;
+            pp::DiagRecord *d;
 
             cc::report_error_limit(c), c->errors++, c->ndiag++;
             d = pp::diag_record_begin(
-                c->p, pp::DIAG_LEVEL_ERROR, loc,
+                c->p, pp::DiagLevelError, loc,
                 tn ? "unknown type name '%.*s'"
                    : "use of undeclared identifier '%.*s'",
                 CC_IDENTIFIER(id));
@@ -308,9 +308,9 @@ CC_PRIVATE uint32_t undeclared_report(cc::Context *c, const char *msg,
     return s;
 }
 
-CC_PRIVATE bool token_is_typedef_name(cc::Context *c, const pp::ptok *t)
+CC_PRIVATE bool token_is_typedef_name(cc::Context *c, const pp::Ptok *t)
 {
-    if (t->kind != lex::LEX_TOKEN_IDENTIFIER || cc::token_keyword(t))
+    if (t->kind != lex::LexTokenIdentifier || cc::token_keyword(t))
         return false;
     return cc::symbol_is_typedef_identifier(c, t->id);
 }

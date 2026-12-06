@@ -22,39 +22,39 @@
 namespace ld
 {
 
-struct pe_chunk;
-struct pe_symbol;
-struct pe_file;
-struct pe_archive;
-struct pe_output;
+struct PeChunk;
+struct PeSymbol;
+struct PeFile;
+struct PeArchive;
+struct PeOutput;
 
 /* ---------------- chunks ---------------- */
 
-enum pe_chunk_kind {
-    PE_CHUNK_SECTION, /* a section of an object file */
-    PE_CHUNK_COMMON,  /* a COMMON symbol's storage */
+enum PeChunkKind {
+    PeChunkSection, /* a section of an object file */
+    PeChunkCommon,  /* a COMMON symbol's storage */
     /* synthetic chunks */
-    PE_CHUNK_IMPORT_DIRECTORY,   /* one import directory entry (20 bytes) */
-    PE_CHUNK_NULL,               /* zeros without data (lld's NullChunk) */
-    PE_CHUNK_LOOKUP,             /* ILT/IAT entry: RVA of a hint/name chunk */
-    PE_CHUNK_ORDINAL_ONLY,       /* ILT/IAT entry by ordinal */
-    PE_CHUNK_HINT_NAME,          /* hint + name, even size */
-    PE_CHUNK_STRING,             /* a NUL-terminated string */
-    PE_CHUNK_IMPORT_THUNK,       /* jmp *__imp_X(%rip) */
-    PE_CHUNK_ABSOLUTE_POINTER,   /* a constant pointer-sized value */
-    PE_CHUNK_PSEUDO_RELOC_TABLE, /* MinGW runtime pseudo relocations, v2 */
-    PE_CHUNK_EMPTY,              /* size 0 (a label) */
-    PE_CHUNK_DEBUG_DIRECTORY,
-    PE_CHUNK_CODEVIEW_RECORD, /* RSDS + build id */
-    PE_CHUNK_BASEREL_BLOCK,
-    PE_CHUNK_LOCAL_IMPORT, /* __imp_X for a locally defined X: a pointer to it */
-    PE_CHUNK_EXPORT_DIRECTORY,
-    PE_CHUNK_EXPORT_ADDRESS_TABLE,
-    PE_CHUNK_EXPORT_NAME_POINTERS,
-    PE_CHUNK_EXPORT_ORDINALS,
+    PeChunkImportDirectory,  /* one import directory entry (20 bytes) */
+    PeChunkNull,             /* zeros without data (lld's NullChunk) */
+    PeChunkLookup,           /* ILT/IAT entry: RVA of a hint/name chunk */
+    PeChunkOrdinalOnly,      /* ILT/IAT entry by ordinal */
+    PeChunkHintName,         /* hint + name, even size */
+    PeChunkString,           /* a NUL-terminated string */
+    PeChunkImportThunk,      /* jmp *__imp_X(%rip) */
+    PeChunkAbsolutePointer,  /* a constant pointer-sized value */
+    PeChunkPseudoRelocTable, /* MinGW runtime pseudo relocations, v2 */
+    PeChunkEmpty,            /* size 0 (a label) */
+    PeChunkDebugDirectory,
+    PeChunkCodeviewRecord, /* RSDS + build id */
+    PeChunkBaserelBlock,
+    PeChunkLocalImport, /* __imp_X for a locally defined X: a pointer to it */
+    PeChunkExportDirectory,
+    PeChunkExportAddressTable,
+    PeChunkExportNamePointers,
+    PeChunkExportOrdinals,
 };
 
-struct pe_chunk {
+struct PeChunk {
     uint8_t kind;
     bool live;
     bool has_data;
@@ -68,24 +68,24 @@ struct pe_chunk {
     uint32_t size;
     uint32_t rva;
     uint32_t order; /* creation order (stable sorts) */
-    ld::pe_output *os;
-    ld::pe_file *file;
+    ld::PeOutput *os;
+    ld::PeFile *file;
     /* section chunks */
     const uint8_t *data;   /* contents (NULL when !has_data) */
     const uint8_t *relocs; /* COFF relocation records */
     uint32_t nrelocs;
     uint32_t section_index;
-    ld::pe_chunk *assoc_first, *assoc_next; /* associative children */
-    ld::pe_symbol *leader;                  /* COMDAT leader */
+    ld::PeChunk *assoc_first, *assoc_next; /* associative children */
+    ld::PeSymbol *leader;                  /* COMDAT leader */
     /* synthetic payload */
-    ld::pe_symbol *
+    ld::PeSymbol *
         sym; /* thunk: the __imp_ symbol; local import: the target; common: its symbol */
-    ld::pe_chunk *
+    ld::PeChunk *
         target; /* lookup: its hint/name chunk; import directory: lookup table */
-    ld::pe_chunk *target2; /* import directory: address table */
-    ld::pe_chunk *target3; /* import directory: the DLL name */
-    uint64_t value;        /* absolute pointer value; ordinal; hint */
-    const char *str;       /* string, hint/name name */
+    ld::PeChunk *target2; /* import directory: address table */
+    ld::PeChunk *target3; /* import directory: the DLL name */
+    uint64_t value;       /* absolute pointer value; ordinal; hint */
+    const char *str;      /* string, hint/name name */
     uint8_t
         *bytes; /* prebuilt contents (base relocation block, export tables) */
     void *aux;  /* pseudo relocation list, debug records, export model */
@@ -94,19 +94,19 @@ struct pe_chunk {
 
 /* ---------------- symbols ---------------- */
 
-enum pe_symbol_kind {
-    PE_SYM_UNDEFINED,
-    PE_SYM_LAZY_ARCHIVE, /* a member of an archive defines it */
-    PE_SYM_REGULAR,      /* defined in a section chunk */
-    PE_SYM_COMMON,
-    PE_SYM_ABSOLUTE,
-    PE_SYM_SYNTHETIC, /* defined by the linker in a synthetic chunk (or at RVA 0) */
-    PE_SYM_IMPORT_DATA,  /* __imp_X: the IAT slot */
-    PE_SYM_IMPORT_THUNK, /* X: the jmp through the IAT slot */
-    PE_SYM_LOCAL_IMPORT, /* __imp_X for a defined X */
+enum PeSymbolKind {
+    PeSymUndefined,
+    PeSymLazyArchive, /* a member of an archive defines it */
+    PeSymRegular,     /* defined in a section chunk */
+    PeSymCommon,
+    PeSymAbsolute,
+    PeSymSynthetic, /* defined by the linker in a synthetic chunk (or at RVA 0) */
+    PeSymImportData,  /* __imp_X: the IAT slot */
+    PeSymImportThunk, /* X: the jmp through the IAT slot */
+    PeSymLocalImport, /* __imp_X for a defined X */
 };
 
-struct pe_symbol {
+struct PeSymbol {
     const char *name;
     uint32_t name_len;
     uint8_t kind;
@@ -124,32 +124,32 @@ struct pe_symbol {
         storage_class; /* of the defining COFF symbol (or 0: not a COFF definition) */
     uint16_t type;
     uint64_t value; /* offset in chunk; absolute VA; common size */
-    ld::pe_chunk *chunk;
-    ld::pe_file *file;         /* defining (or referencing) file */
-    ld::pe_symbol *weak_alias; /* undefined: the weak external's default */
-    ld::pe_archive *archive;   /* lazy: where */
+    ld::PeChunk *chunk;
+    ld::PeFile *file;         /* defining (or referencing) file */
+    ld::PeSymbol *weak_alias; /* undefined: the weak external's default */
+    ld::PeArchive *archive;   /* lazy: where */
     uint32_t member_offset;
-    ld::pe_symbol *wrapped; /* import thunk: the __imp_ symbol */
-    ld::pe_symbol *hash_next;
+    ld::PeSymbol *wrapped; /* import thunk: the __imp_ symbol */
+    ld::PeSymbol *hash_next;
 };
 
 /* ---------------- files ---------------- */
 
-enum pe_file_kind { PE_FILE_OBJECT, PE_FILE_IMPORT };
+enum PeFileKind { PeFileObject, PeFileImport };
 
-struct pe_export {
+struct PeExport {
     const char *name;        /* exported name */
     const char *symbol_name; /* the symbol it refers to */
     const char *forward_to;
-    ld::pe_symbol *sym;
-    ld::pe_chunk *forward_chunk;
+    ld::PeSymbol *sym;
+    ld::PeChunk *forward_chunk;
     uint16_t ordinal;
     uint16_t
         given_ordinal; /* as written (.def @N, -export:,@N): the import library's hint */
     bool data, private_, no_name, constant, from_directive;
 };
 
-struct pe_file {
+struct PeFile {
     uint8_t kind;
     bool live; /* import file: has an IAT entry */
     bool thunk_live;
@@ -160,17 +160,17 @@ struct pe_file {
     uint32_t order;
     /* objects */
     uint32_t nsections;
-    coff_section_header *sections; /* [1..nsections] */
+    CoffSectionHeader *sections; /* [1..nsections] */
     const char **
         secnames; /* [1..nsections]: full names (long ones from the string table) */
     const uint8_t *symtab;
     uint32_t nsyms;
     const char *strtab;
     uint32_t strtab_size;
-    ld::pe_chunk **
+    ld::PeChunk **
         sparse; /* per section: its chunk, NULL (discarded) or PE_PENDING_COMDAT */
-    ld::pe_symbol **syms; /* per symbol index */
-    ld::pe_chunk **chunks;
+    ld::PeSymbol **syms; /* per symbol index */
+    ld::PeChunk **chunks;
     uint32_t nchunks, chunk_capacity;
     const char *directives;
     size_t directives_len;
@@ -181,11 +181,11 @@ struct pe_file {
     uint16_t hint;
     uint8_t import_type;
     uint8_t name_type;
-    ld::pe_symbol *imp_sym, *thunk_sym;
-    ld::pe_chunk *location; /* the IAT slot (address table entry) */
+    ld::PeSymbol *imp_sym, *thunk_sym;
+    ld::PeChunk *location; /* the IAT slot (address table entry) */
 };
 
-struct pe_archive {
+struct PeArchive {
     const char *path;
     const uint8_t *data;
     size_t size;
@@ -202,17 +202,17 @@ struct pe_archive {
 
 /* ---------------- output ---------------- */
 
-struct pe_partial {
+struct PePartial {
     const char *name;
     uint32_t chars;
-    ld::pe_chunk **chunks;
+    ld::PeChunk **chunks;
     uint32_t nchunks, capacity;
 };
 
-struct pe_output {
+struct PeOutput {
     const char *name;
     uint32_t chars; /* characteristics written to the header */
-    ld::pe_chunk **chunks;
+    ld::PeChunk **chunks;
     uint32_t nchunks, capacity;
     uint32_t rva, virtual_size, raw_size, file_offset;
     uint32_t index;         /* 1-based once assigned */
@@ -223,7 +223,7 @@ struct pe_output {
 
 /* ---------------- configuration ---------------- */
 
-struct pe_config {
+struct PeConfig {
     const char *output;
     bool dll;
     uint64_t image_base;
@@ -264,7 +264,7 @@ struct pe_config {
     bool exclude_libs_all;
     const char **exclude_symbols;
     uint32_t nexclude_symbols;
-    ld::pe_export *exports;
+    ld::PeExport *exports;
     uint32_t nexports, export_capacity;
     struct {
         const char *name;
@@ -281,7 +281,7 @@ struct pe_config {
     uint32_t nmerges;
 };
 
-#define PE_PENDING_COMDAT ((ld::pe_chunk *)1)
+#define PE_PENDING_COMDAT ((ld::PeChunk *)1)
 
 } // namespace ld
 #endif

@@ -17,26 +17,26 @@ namespace cplusplus
 /* left becomes the concatenation of left and right; false if they do not
    form one preprocessing token: [impl.clang] an error, both kept
    ([ext:microsoft_invalid_paste]: a warning) */
-bool preprocessor::concatenate(preprocessing_token &left,
-                               const preprocessing_token &right,
+bool Preprocessor::concatenate(PreprocessingToken &left,
+                               const PreprocessingToken &right,
                                source_location at)
 {
-    if (right.kind == preprocessing_token_kind::placemarker)
+    if (right.kind == PreprocessingTokenKind::Placemarker)
         return true;
-    if (left.kind == preprocessing_token_kind::placemarker) {
+    if (left.kind == PreprocessingTokenKind::Placemarker) {
         bool white_space = left.after_white_space;
         left = right;
         left.after_white_space = white_space;
         return true;
     }
-    owned_buffer text;
+    OwnedBuffer text;
     files.spelling(left, text.get());
     files.spelling(right, text.get());
-    preprocessing_token result;
+    PreprocessingToken result;
     if (!spelled(text.data(), text.size(), &result)) {
-        diagnostic_id id = diagnostic_id::err_pp_bad_paste;
-        if (behavior.has(extension::microsoft_invalid_paste))
-            id = diagnostic_id::ext_pp_bad_paste_ms;
+        DiagnosticId id = DiagnosticId::err_pp_bad_paste;
+        if (behavior.has(Extension::microsoft_invalid_paste))
+            id = DiagnosticId::ext_pp_bad_paste_ms;
         diagnostics.issue(id, at).text(text.data(), text.size());
         return false;
     }

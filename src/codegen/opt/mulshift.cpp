@@ -9,10 +9,10 @@
 #include <bit>
 #include "../codegen-internal.h"
 
-VPRIV bool em_mulshift(cc::Context *c, cc::ast_qualified_type ty, int *op,
-                       i128 *rhs)
+VPRIV bool em_mulshift(cc::Context *c, cc::AstQualifiedType ty, int *op,
+                       I128 *rhs)
 {
-    if (*op != lex::LEX_TOKEN_STAR || !codegen_type_is_integer(c, ty) ||
+    if (*op != lex::LexTokenStar || !codegen_type_is_integer(c, ty) ||
         codegen_type_is_bitint(c, ty))
         return false;
     uint64_t size = codegen_type_size(c, ty);
@@ -26,7 +26,7 @@ VPRIV bool em_mulshift(cc::Context *c, cc::ast_qualified_type ty, int *op,
     }
     if (factor < 2 || (factor & (factor - 1)))
         return false;
-    *op = lex::LEX_TOKEN_LESS_LESS;
+    *op = lex::LexTokenLessLess;
     *rhs = std::countr_zero(factor);
     return true;
 }

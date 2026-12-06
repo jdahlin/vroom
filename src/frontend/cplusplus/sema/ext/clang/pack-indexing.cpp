@@ -44,7 +44,7 @@ analysis_result semantic_analysis::pack_index(SyntaxRef n, uint32_t &element,
             return not_supported_because(
                 n, "ext.clang", "an index into a pack that has no rules here");
         dependent = true;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     SyntaxElement index = n[3];
     token_index first = first_token(index);
@@ -53,16 +53,16 @@ analysis_result semantic_analysis::pack_index(SyntaxRef n, uint32_t &element,
         end = index.end_token();
     if (names_dependent_entity(first, end)) {
         dependent = true;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
-    expression_meaning m;
+    ExpressionMeaning m;
     analysis_result r = expression(index, m);
-    if (r == analysis_result::well_formed)
+    if (r == analysis_result::WellFormed)
         VTRY_SET(r, operand_value(n, m));
     bool constant = false;
     if (is_integral(m.type)) {
         VTRY_SET(r, converted_constant_expression(
-                        n, m, fundamental_type::unsigned_long_int, constant));
+                        n, m, FundamentalType::unsigned_long_int, constant));
     }
     if (!constant)
         return ill_formed(n,
@@ -75,7 +75,7 @@ analysis_result semantic_analysis::pack_index(SyntaxRef n, uint32_t &element,
                           "size of the pack",
                           "ext.clang");
     element = static_cast<uint32_t>(m.value);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* [ext:clang_pack_indexing] T...[I] as a type */
@@ -89,26 +89,26 @@ analysis_result semantic_analysis::pack_index_type(SyntaxRef n,
     if (dependent) {
         /* [temp.dep.type]: a type known by how it is written */
         type = qualified_type::make(dependent_written_type(n), cv_none);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     token_index name = n[0].token();
-    expansion_scope scope(*this, true, element, true);
-    lookup_result found =
-        lookup_unqualified(tokens.identifier(name), lookup_filter::types);
+    ExpansionScope scope(*this, true, element, true);
+    LookupResult found =
+        lookup_unqualified(tokens.identifier(name), LookupFilter::Types);
     if (!found.entity ||
-        entity_table[found.entity].kind != entity::Kind::typedef_name)
+        entity_table[found.entity].kind != entity::Kind::TypedefName)
         return not_supported_because(
             n, "ext.clang",
             "a pack-index-specifier whose element is not an analysed type");
     qualified_type t = entity_table[found.entity].type;
     type = qualified_type::make(t.unqualified(), cv_none);
     cv |= t.cv();
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* [ext:clang_pack_indexing] E...[I] as an expression */
 analysis_result semantic_analysis::pack_index_expression(SyntaxRef n,
-                                                         expression_meaning &m)
+                                                         ExpressionMeaning &m)
 {
     uint32_t element = 0;
     bool dependent = false;
@@ -116,11 +116,11 @@ analysis_result semantic_analysis::pack_index_expression(SyntaxRef n,
     if (dependent)
         return not_supported_because(n, "temp.dep.expr",
                                      "a type-dependent pack indexing");
-    expansion_scope scope(*this, true, element);
-    lookup_result found =
-        lookup_unqualified(tokens.identifier(n[0].token()), lookup_filter::any);
+    ExpansionScope scope(*this, true, element);
+    LookupResult found =
+        lookup_unqualified(tokens.identifier(n[0].token()), LookupFilter::Any);
     if (found.entity &&
-        entity_table[found.entity].kind == entity::Kind::typedef_name)
+        entity_table[found.entity].kind == entity::Kind::TypedefName)
         return not_supported_because(
             n, "expr.type.conv",
             "a pack-index-specifier as the type of a conversion");

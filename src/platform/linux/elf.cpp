@@ -71,28 +71,26 @@ VPRIV void elf_reloc(obj::ElfObj *o, Out *w, obj::ElfFix *x, uint64_t P,
 	 * so "" + 1 could land in the next string */
     /* GOT and TLS relocations name the symbol (MC); TLS ones make it STT_TLS */
     int tls = type >= 523 && type <= 573;
-    int keep = tls || type == R_AARCH64_ADR_GOT_PAGE ||
-               type == R_AARCH64_LD64_GOT_LO12_NC ||
-               type == R_AARCH64_GOT_LD_PREL19;
+    int keep = tls || type == RAarch64AdrGotPage ||
+               type == RAarch64Ld64GotLo12Nc || type == RAarch64GotLdPrel19;
 
-    if (o->machine == obj::EM_X86_64)
+    if (o->machine == obj::EmX8664)
         keep = obj::x64_keepsym(type, &tls) ||
                x->pad; /* (sym@PLT names sym, MC) */
-    if (a && tls && a->type == obj::STT_NOTYPE)
-        a->type = obj::STT_TLS;
-    if (a && !keep && obj::insec(a) && a->bind == obj::STB_LOCAL &&
-        !(a->flags & obj::ESYM_SECTION) && a->type != obj::STT_GNU_IFUNC &&
-        !(add &&
-          (obj::elf_sec(o, obj::symsec(o, a))->flags & obj::SHF_MERGE))) {
+    if (a && tls && a->type == obj::SttNotype)
+        a->type = obj::SttTls;
+    if (a && !keep && obj::insec(a) && a->bind == obj::StbLocal &&
+        !(a->flags & obj::EsymSection) && a->type != obj::SttGnuIfunc &&
+        !(add && (obj::elf_sec(o, obj::symsec(o, a))->flags & obj::ShfMerge))) {
         add += static_cast<int64_t>(obj::symoff(o, a));
         aid = obj::elf_sec(o, obj::symsec(o, a))->sym;
-        obj::elf_symp(o, aid)->flags |= obj::ESYM_USED;
+        obj::elf_symp(o, aid)->flags |= obj::EsymUsed;
     } else if (a) {
-        if ((a->flags & obj::ESYM_TEMP) && !obj::insec(a)) {
+        if ((a->flags & obj::EsymTemp) && !obj::insec(a)) {
             obj::elf_error(o, "undefined temporary symbol '%s'", a->name);
             return;
         }
-        a->flags |= obj::ESYM_USED;
+        a->flags |= obj::EsymUsed;
     }
     Rel *r = &w->rel[w->nrel++];
     r->off = P;
@@ -129,7 +127,7 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w);
 
 size_t elf_finish(obj::ElfObj *o)
 {
-    if (o->format == obj::OBJ_COFF)
+    if (o->format == obj::ObjCoff)
         return obj::coff_finish(o);
     Out *w = static_cast<Out *>(obj::rpush(&o->arena, sizeof *w, 8));
     *w = out_of(o);
@@ -175,7 +173,7 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
         se->gidx = 1;
         ngroup++;
         obj::ElfSym *g = obj::elf_symp(o, se->group);
-        if (!(g->flags & obj::ESYM_DEFINED) && !g->common) {
+        if (!(g->flags & obj::EsymDefined) && !g->common) {
             g->common = 2;
             g->value = s;
         }
@@ -190,18 +188,18 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
         uint32_t i = rl[r];
         obj::ElfSym *y = obj::elf_symp(o, i);
         int in;
-        if (y->flags & obj::ESYM_SECTION)
-            in = (y->flags & obj::ESYM_USED) != 0;
-        else if (y->flags & obj::ESYM_USED)
+        if (y->flags & obj::EsymSection)
+            in = (y->flags & obj::EsymUsed) != 0;
+        else if (y->flags & obj::EsymUsed)
             in = 1;
         else
-            in = !(y->flags & (obj::ESYM_TEMP | obj::ESYM_NOSYMTAB));
+            in = !(y->flags & (obj::EsymTemp | obj::EsymNosymtab));
         if (!in)
             continue;
-        if (!(y->flags & obj::ESYM_DEFINED) && y->common != 2 &&
-            y->bind == obj::STB_LOCAL)
-            y->bind = obj::STB_GLOBAL;
-        if (y->bind == obj::STB_LOCAL)
+        if (!(y->flags & obj::EsymDefined) && y->common != 2 &&
+            y->bind == obj::StbLocal)
+            y->bind = obj::StbGlobal;
+        if (y->bind == obj::StbLocal)
             w->symtab[nl++] = i;
         else
             glob[ng++] = i;
@@ -209,7 +207,7 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
     { /* STT_FILE symbols first (MC) */
         uint32_t k = 0;
         for (uint32_t i = 0; i < nl; i++)
-            if (obj::elf_symp(o, w->symtab[i])->type == obj::STT_FILE) {
+            if (obj::elf_symp(o, w->symtab[i])->type == obj::SttFile) {
                 uint32_t t = w->symtab[i];
                 memmove(w->symtab + k + 1, w->symtab + k,
                         (i - k) * sizeof(uint32_t));
@@ -250,8 +248,7 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
             obj::ElfSym *y = obj::elf_symp(o, id);
             if (!y->idx || y->idx > w->nsymtab || w->symtab[y->idx - 1] != id) {
                 /* not in the table (a temporary): its section's symbol (MC) */
-                if (!(y->flags & obj::ESYM_DEFINED) ||
-                    (y->flags & obj::ESYM_ABS))
+                if (!(y->flags & obj::EsymDefined) || (y->flags & obj::EsymAbs))
                     continue;
                 id = obj::elf_sec(o, obj::symsec(o, y))->sym;
                 y = obj::elf_symp(o, id);
@@ -301,7 +298,7 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
     sv[nstr++] = VCC_LITERAL(common::StringRef, ".strtab", 7, &w->strtab_name);
     for (uint32_t k = 0; k < w->nsymtab; k++) {
         obj::ElfSym *y = obj::elf_symp(o, w->symtab[k]);
-        if (y->flags & obj::ESYM_SECTION) {
+        if (y->flags & obj::EsymSection) {
             symname[k] = 0;
             continue;
         }
@@ -326,7 +323,7 @@ static size_t elf_finish_tail(obj::ElfObj *o, Out *w)
         obj::ElfSec *se = obj::elf_sec(o, s);
         off = al(off, static_cast<uint64_t>(1) << se->align);
         w->secoff[s] = off;
-        if (se->type != obj::SHT_NOBITS)
+        if (se->type != obj::ShtNobits)
             off += se->size;
     }
     for (uint32_t s = 1; s < ns; s++) {
@@ -402,7 +399,7 @@ static void shdr(uint8_t *p, uint32_t name, uint32_t type, uint64_t flags,
 
 void elf_emit(obj::ElfObj *o, uint8_t *b)
 {
-    if (o->format == obj::OBJ_COFF) {
+    if (o->format == obj::ObjCoff) {
         obj::coff_emit(o, b);
         return;
     }
@@ -423,7 +420,7 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
     /* section data */
     for (uint32_t s = 1; s < ns; s++) {
         obj::ElfSec *se = obj::elf_sec(o, s);
-        if (se->type == obj::SHT_NOBITS)
+        if (se->type == obj::ShtNobits)
             continue;
         obj::elf_section_bytes_copy(o, s, b + w->secoff[s]);
     }
@@ -433,7 +430,7 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
         obj::ElfSym *s = obj::elf_symp(o, w->symtab[k]);
         uint16_t shndx = 0;
         uint64_t val = 0;
-        if (s->flags & obj::ESYM_ABS) {
+        if (s->flags & obj::EsymAbs) {
             shndx = 0xfff1;
             val = s->value;
         } else if (s->common == 1) {
@@ -442,7 +439,7 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
         } else if (s->common == 2)
             shndx = static_cast<uint16_t>(
                 obj::elf_sec(o, static_cast<uint32_t>(s->value))->gidx);
-        else if (s->flags & obj::ESYM_DEFINED) {
+        else if (s->flags & obj::EsymDefined) {
             shndx =
                 static_cast<uint16_t>(obj::elf_sec(o, obj::symsec(o, s))->idx);
             val = obj::symoff(o, s);
@@ -453,36 +450,36 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
             obj::ElfSym *b2 = obj::elf_symp(o, s->alias);
             uint8_t t = b2->type;
             switch (type) {
-            case obj::STT_GNU_IFUNC:
-                if (t == obj::STT_FUNC || t == obj::STT_OBJECT ||
-                    t == obj::STT_NOTYPE || t == obj::STT_TLS)
-                    t = obj::STT_GNU_IFUNC;
+            case obj::SttGnuIfunc:
+                if (t == obj::SttFunc || t == obj::SttObject ||
+                    t == obj::SttNotype || t == obj::SttTls)
+                    t = obj::SttGnuIfunc;
                 break;
-            case obj::STT_FUNC:
-                if (t == obj::STT_OBJECT || t == obj::STT_NOTYPE ||
-                    t == obj::STT_TLS)
-                    t = obj::STT_FUNC;
+            case obj::SttFunc:
+                if (t == obj::SttObject || t == obj::SttNotype ||
+                    t == obj::SttTls)
+                    t = obj::SttFunc;
                 break;
-            case obj::STT_OBJECT:
-                if (t == obj::STT_NOTYPE)
-                    t = obj::STT_OBJECT;
+            case obj::SttObject:
+                if (t == obj::SttNotype)
+                    t = obj::SttObject;
                 break;
-            case obj::STT_TLS:
-                if (t == obj::STT_OBJECT || t == obj::STT_NOTYPE ||
-                    t == obj::STT_GNU_IFUNC || t == obj::STT_FUNC)
-                    t = obj::STT_TLS;
+            case obj::SttTls:
+                if (t == obj::SttObject || t == obj::SttNotype ||
+                    t == obj::SttGnuIfunc || t == obj::SttFunc)
+                    t = obj::SttTls;
                 break;
             }
             type = t;
-            if (!size && !(s->flags & obj::ESYM_SIZE_EXPR))
+            if (!size && !(s->flags & obj::EsymSizeExpr))
                 size = b2->size;
         }
-        if ((type == obj::STT_NOTYPE || type == obj::STT_OBJECT) &&
-            (s->flags & obj::ESYM_DEFINED) && !(s->flags & obj::ESYM_ABS) &&
-            (obj::elf_sec(o, obj::symsec(o, s))->flags & obj::SHF_TLS))
+        if ((type == obj::SttNotype || type == obj::SttObject) &&
+            (s->flags & obj::EsymDefined) && !(s->flags & obj::EsymAbs) &&
+            (obj::elf_sec(o, obj::symsec(o, s))->flags & obj::ShfTls))
             type = obj::
-                STT_TLS; /* MC: labels in a TLS section (CombineSymbolTypes keeps TLS over OBJECT) */
-        if (type == obj::STT_GNU_IFUNC || s->bind == 10)
+                SttTls; /* MC: labels in a TLS section (CombineSymbolTypes keeps TLS over OBJECT) */
+        if (type == obj::SttGnuIfunc || s->bind == 10)
             b[7] = 3; /* ELFOSABI_GNU (MC) */
         p32(y, s->size_sub);
         y[4] = static_cast<uint8_t>(s->bind << 4 | type);
@@ -510,8 +507,8 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
     memcpy(b + w->stroff, w->strtab, w->strsize);
     /* headers */
     uint8_t *h = b + w->shoff;
-    shdr(h + 64, w->strtab_name, obj::SHT_STRTAB, 0, w->stroff, w->strsize, 0,
-         0, 1, 0);
+    shdr(h + 64, w->strtab_name, obj::ShtStrtab, 0, w->stroff, w->strsize, 0, 0,
+         1, 0);
     for (uint32_t s = 1; s < ns; s++) {
         obj::ElfSec *se = obj::elf_sec(o, s);
         if (se->gidx) {
@@ -540,18 +537,17 @@ void elf_emit(obj::ElfObj *o, uint8_t *b)
                  : 0,
              0, static_cast<uint64_t>(1) << se->align, se->entsize);
         if (se->rela_idx)
-            shdr(h + 64 * se->rela_idx, w->relaname[s], obj::SHT_RELA,
-                 (se->flags & obj::SHF_GROUP) ? obj::SHF_GROUP
-                                              : obj::SHF_INFO_LINK,
+            shdr(h + 64 * se->rela_idx, w->relaname[s], obj::ShtRela,
+                 (se->flags & obj::ShfGroup) ? obj::ShfGroup : obj::ShfInfoLink,
                  w->relaoff[s], 24 * static_cast<uint64_t>(se->nfix_reloc),
                  w->symtab_idx, se->idx, 8, 24);
     }
     if (w->as_idx) {
         memcpy(b + w->as_off, w->as_data, w->as_size);
         shdr(h + 64 * w->as_idx, w->as_name, 0x6fff4c03 /* SHT_LLVM_ADDRSIG */,
-             obj::SHF_EXCLUDE, w->as_off, w->as_size, w->symtab_idx, 0, 1, 0);
+             obj::ShfExclude, w->as_off, w->as_size, w->symtab_idx, 0, 1, 0);
     }
-    shdr(h + 64 * w->symtab_idx, w->symtab_name, obj::SHT_SYMTAB, 0, w->symoff_,
+    shdr(h + 64 * w->symtab_idx, w->symtab_name, obj::ShtSymtab, 0, w->symoff_,
          24 * static_cast<uint64_t>(w->nsymtab + 1), 1, w->nlocal + 1, 8, 24);
 }
 

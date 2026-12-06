@@ -21,7 +21,7 @@ namespace cplusplus
  * declarator-id."  So '(' followed by ')', '...' or anything that starts a
  * decl-specifier-seq (a type-name among them) is parameters.
  */
-bool parser::parameters_follow(declarator_form form)
+bool Parser::parameters_follow(DeclaratorForm form)
 {
     if (!at(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return false;
@@ -40,11 +40,11 @@ bool parser::parameters_follow(declarator_form form)
     return specifier;
 }
 
-node_index parser::parameters_and_qualifiers(optional<scope_index &> parameters)
+node_index Parser::parameters_and_qualifiers(Optional<ScopeIndex &> parameters)
 {
     /* [temp.names]/3: a > in brackets nested in a template-argument-list
        is an operator */
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     size_t mark = begin_node();
     token_index first = position;
     add_token();
@@ -55,14 +55,14 @@ node_index parser::parameters_and_qualifiers(optional<scope_index &> parameters)
        potential scope ends at the end of that function declarator": the
        noexcept-specifier is in it, and so is the trailing-return-type
        (declarator.cpp enters the scope again for it) */
-    struct parameter_scope {
-        declared_names &names;
-        ~parameter_scope()
+    struct ParameterScope {
+        DeclaredNames &names;
+        ~ParameterScope()
         {
             names.leave();
         }
     } scope{names};
-    scope_index made = names.enter(scope_kind::function_prototype);
+    ScopeIndex made = names.enter(ScopeKind::FunctionPrototype);
     if (parameters)
         parameters.value() = made;
     explicit_object_clause = true;
@@ -103,7 +103,7 @@ node_index parser::parameters_and_qualifiers(optional<scope_index &> parameters)
  *
  * Nothing when the clause is empty.
  */
-node_index parser::parameter_declaration_clause()
+node_index Parser::parameter_declaration_clause()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -162,7 +162,7 @@ node_index parser::parameter_declaration_clause()
  * parameter-declaration this initializer-clause is used as a default
  * argument."
  */
-node_index parser::parameter_declaration()
+node_index Parser::parameter_declaration()
 {
     bool explicit_object = explicit_object_ok;
     explicit_object_ok = false;
@@ -171,7 +171,7 @@ node_index parser::parameter_declaration()
     {
         /* [ext.gnu] clang: in a parameter-declaration the standard's
            attribute-specifiers come before GCC's */
-        flag_set ordered(standard_attributes_first, true);
+        FlagSet ordered(standard_attributes_first, true);
         attribute_specifier_seq();
     }
     if (failed())
@@ -192,12 +192,12 @@ node_index parser::parameter_declaration()
             return beyond_this_step();
         add_token();
     }
-    decl_specifier_facts specifiers;
+    DeclSpecifierFacts specifiers;
     /* [temp.res]/5: where the parameter's context says (a member's,
        a requires-expression's, a template-parameter's ...) */
     specifiers.implicit_typename =
         parameters_implicit_typename &&
-        tokens.files.behavior.has(language_feature::implicit_typename);
+        tokens.files.behavior.has(LanguageFeature::implicit_typename);
     decl_specifier_seq(specifiers, false);
     if (failed())
         return 0;
@@ -208,15 +208,15 @@ node_index parser::parameter_declaration()
     if (specifiers.typedef_)
         return violates("no typedef in a parameter-declaration", "dcl.typedef",
                         specifiers.typedef_at);
-    declarator_facts facts;
-    declarator(declarator_form::either, facts);
+    DeclaratorFacts facts;
+    declarator(DeclaratorForm::Either, facts);
     if (failed())
         return 0;
     if (facts.name && !facts.qualified_id)
         names.declare_in(names.current(), facts.name, name_kind::other);
     if (accept(preprocessing_op_or_punc::EQUAL)) {
         /* [temp.res]/5: not in a default argument */
-        flag_set implicit(parameters_implicit_typename, false);
+        FlagSet implicit(parameters_implicit_typename, false);
         if (list_initialization_missing())
             return 0;
         if (collecting_members) {
@@ -229,7 +229,7 @@ node_index parser::parameter_declaration()
                 preprocessing_op_or_punc::ELLIPSIS};
             unparsed_until(stops, 3);
         } else if (member_declarator_context) {
-            complete_class_context context(names);
+            CompleteClassContext context(names);
             initializer_clause();
         } else {
             initializer_clause();

@@ -29,7 +29,7 @@ namespace
  * for's init-statement, condition and expression.
  */
 
-struct statement_parts {
+struct StatementParts {
     SyntaxElement init, condition, expression, body, otherwise;
     bool has_init = false, has_condition = false, has_expression = false,
          has_otherwise = false;
@@ -55,7 +55,7 @@ analysis_result semantic_analysis::consteval_if_statement(SelectionStatement n,
                                      "an if consteval with too few parts");
     token_index at = n[0].token();
     uint32_t evaluated = 0, run = 0;
-    analysis_result result = analysis_result::well_formed;
+    analysis_result result = analysis_result::WellFormed;
     {
         scoped_value<bool> immediate(consteval_branch,
                                      consteval_branch || !negated);
@@ -76,7 +76,7 @@ analysis_result semantic_analysis::consteval_if_statement(SelectionStatement n,
         else
             run = made;
     }
-    built = statement_node(semantic_node::Kind::if_statement, at, 0, evaluated,
+    built = statement_node(SemanticNode::Kind::if_statement, at, 0, evaluated,
                            run, 0);
     semantics[built].op = 2;
     return result;
@@ -113,9 +113,9 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
         !n[open].is(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return not_supported_because(n, "stmt.if", "a missing parenthesis");
     bool is_switch = n[0].keyword() == standard_keyword::switch_;
-    statement_parts parts;
+    StatementParts parts;
     uint32_t i = open + 1;
-    owned_array<SyntaxElement> inside;
+    OwnedArray<SyntaxElement> inside;
     for (; i < n.size(); i++) {
         if (n[i].is(preprocessing_op_or_punc::RIGHT_PARENTHESIS))
             break;
@@ -138,12 +138,12 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
     if ((parts.has_init && !parts.init.is(syntax_kind::expression_statement)) ||
         parts.condition.is(syntax_kind::condition))
         statement_scope = open_scope(0, false);
-    analysis_result result = analysis_result::well_formed;
+    analysis_result result = analysis_result::WellFormed;
     uint32_t init = 0, body = 0, otherwise = 0;
     if (parts.has_init)
         result = with_value(declarations_claimable, false,
                             [&] { return statement(parts.init, init); });
-    expression_meaning m;
+    ExpressionMeaning m;
     analysis_result c = condition(parts.condition, is_switch, m);
     result = worse(result, c);
     token_index at = n[0].token();
@@ -156,18 +156,18 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
         bool constant = false;
         /* (a declaration's: its converted value, [stmt.pre]/4, the
            variable's initialization the statement's to keep) */
-        expression_meaning value = m;
-        if (c == analysis_result::well_formed &&
+        ExpressionMeaning value = m;
+        if (c == analysis_result::WellFormed &&
             parts.condition.is(syntax_kind::condition)) {
             value.node = semantics[m.node].b;
             value.entity = 0;
-            value.evaluation = constness::unknown;
+            value.evaluation = constness::Unknown;
         }
-        if (c == analysis_result::well_formed)
+        if (c == analysis_result::WellFormed)
             result = worse(result, constant_expression(node_of(parts.condition),
                                                        value, constant));
-        if (c == analysis_result::well_formed && !constant &&
-            result == analysis_result::well_formed)
+        if (c == analysis_result::WellFormed && !constant &&
+            result == analysis_result::WellFormed)
             result = ill_formed(node_of(parts.condition),
                                 "the condition of if constexpr shall be a "
                                 "contextually converted constant expression "
@@ -178,17 +178,17 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
            condition is not analysed (or not constant yet): neither is */
         if (result == analysis_result::unsupported && function_state.deducing) {
             current_scope = outer;
-            built = statement_node(semantic_node::Kind::if_statement, at,
-                                   m.node, 0, 0, init);
+            built = statement_node(SemanticNode::Kind::if_statement, at, m.node,
+                                   0, 0, init);
             return worse(result, analysis_result::unsupported);
         }
         bool taken = constant && value.value != 0;
         /* (no call of the conversion at run time: the declaration, then the
            value it gave, [impl.clang]) */
-        if (constant && result == analysis_result::well_formed &&
+        if (constant && result == analysis_result::WellFormed &&
             parts.condition.is(syntax_kind::condition)) {
             const uint32_t folded = expression_node(
-                semantic_node::Kind::constant, value, semantics[m.node].at);
+                SemanticNode::Kind::constant, value, semantics[m.node].at);
             semantics[folded].value = value.value;
             semantics[folded].evaluation = constness::constant;
             semantics[m.node].b = folded;
@@ -205,10 +205,10 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
                 return substatement(s, statement_scope, node);
             /* (a statement of the tree that does nothing, not an absent
                one) */
-            node = statement_node(semantic_node::Kind::null_statement,
+            node = statement_node(SemanticNode::Kind::null_statement,
                                   s.first_token());
             if (templated)
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             scoped_value<unsigned> unused(unevaluated, unevaluated + 1);
             scoped_value<bool> skipped(function_state.discarded, true);
             uint32_t dropped = 0;
@@ -222,8 +222,8 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
            if constexpr (HasCachedHash<NodeTy>::value) N->recalculateHash()) */
         if (!known && templated && result == analysis_result::unsupported) {
             current_scope = outer;
-            built = statement_node(semantic_node::Kind::if_statement, at,
-                                   m.node, 0, 0, init);
+            built = statement_node(SemanticNode::Kind::if_statement, at, m.node,
+                                   0, 0, init);
             return result;
         }
         result =
@@ -232,7 +232,7 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
             result = worse(result, substatement_of(parts.otherwise,
                                                    known && taken, otherwise));
         current_scope = outer;
-        built = statement_node(semantic_node::Kind::if_statement, at, m.node,
+        built = statement_node(SemanticNode::Kind::if_statement, at, m.node,
                                body, otherwise, init);
         return result;
     }
@@ -242,28 +242,28 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
             result = worse(result, substatement(parts.otherwise,
                                                 statement_scope, otherwise));
         current_scope = outer;
-        built = statement_node(semantic_node::Kind::if_statement, at, m.node,
+        built = statement_node(SemanticNode::Kind::if_statement, at, m.node,
                                body, otherwise, init);
         /* [impl.clang]: CodeGen folds a condition that evaluates to a
            constant (CodeGenFunction::EmitIfStmt's
            ConstantFoldsToSimpleInteger) and emits only the substatement
            it selects, even at -O0: the variables read only in the
            condition are not referred to, so not emitted */
-        constant_value v;
-        if (c == analysis_result::well_formed &&
-            result == analysis_result::well_formed &&
+        ConstantValue v;
+        if (c == analysis_result::WellFormed &&
+            result == analysis_result::WellFormed &&
             !parts.condition.is(syntax_kind::condition) &&
             evaluate_value(m.node, v, false) == constness::constant &&
-            v.kind == constant_value::Kind::integer) {
+            v.kind == ConstantValue::Kind::Integer) {
             semantics[built].op = 1;
             semantics[built].value = v.integer != 0;
         }
         return result;
     }
-    switch_record sw;
-    if (c == analysis_result::well_formed)
+    SwitchRecord sw;
+    if (c == analysis_result::WellFormed)
         sw.type = fundamental_of(m.type);
-    if (c == analysis_result::well_formed)
+    if (c == analysis_result::WellFormed)
         sw.enumeration = switched_enumeration;
     sw.point.scope = current_scope;
     sw.point.at = n[i].token();
@@ -275,27 +275,27 @@ analysis_result semantic_analysis::selection_statement(SelectionStatement n,
     function_state.case_values.resize(sw.first_value);
     function_state.switches.resize(function_state.switches.size() - 1);
     current_scope = outer;
-    built = statement_node(semantic_node::Kind::switch_statement, at, m.node,
+    built = statement_node(SemanticNode::Kind::switch_statement, at, m.node,
                            body, 0, init);
     /* [impl.clang]: CodeGen folds a switch's condition as an if's
        (CodeGenFunction::EmitSwitchStmt): the converted value of a condition
        that declares too, its declaration kept.  The condition stays in the
        tree: a constant evaluation of the function evaluates it
        ([expr.const]/5), where std::is_constant_evaluated() differs */
-    if (c == analysis_result::well_formed &&
-        result == analysis_result::well_formed) {
+    if (c == analysis_result::WellFormed &&
+        result == analysis_result::WellFormed) {
         uint32_t condition_value = m.node;
         if (parts.condition.is(syntax_kind::condition))
             condition_value = semantics[m.node].b;
-        constant_value v;
+        ConstantValue v;
         if (evaluate_value(condition_value, v, false) == constness::constant &&
-            v.kind == constant_value::Kind::integer) {
-            expression_meaning value = m;
+            v.kind == ConstantValue::Kind::Integer) {
+            ExpressionMeaning value = m;
             value.node = condition_value;
             value.entity = 0;
             value.value = static_cast<uint64_t>(v.integer);
             const uint32_t folded = expression_node(
-                semantic_node::Kind::constant, value, semantics[m.node].at);
+                SemanticNode::Kind::constant, value, semantics[m.node].at);
             semantics[folded].value = value.value;
             semantics[folded].evaluation = constness::constant;
             semantics[built].c = folded;

@@ -6,24 +6,24 @@
 namespace cc
 {
 
-static int builtin_classify_type(cc::Context *c, cc::ast_qualified_type t)
+static int builtin_classify_type(cc::Context *c, cc::AstQualifiedType t)
 {
     switch (AST_TYPE_KIND(c, t)) {
-    case cc::AST_TYPE_VOID:
+    case cc::AstTypeVoid:
         return 0;
-    case cc::AST_TYPE_BOOL:
+    case cc::AstTypeBool:
         return 4;
-    case cc::AST_TYPE_ENUM:
+    case cc::AstTypeEnum:
         return 3;
-    case cc::AST_TYPE_POINTER:
+    case cc::AstTypePointer:
         return 5;
-    case cc::AST_TYPE_STRUCT:
+    case cc::AstTypeStruct:
         return 12;
-    case cc::AST_TYPE_UNION:
+    case cc::AstTypeUnion:
         return 13;
-    case cc::AST_TYPE_ARRAY:
+    case cc::AstTypeArray:
         return 5;
-    case cc::AST_TYPE_FUNCTION:
+    case cc::AstTypeFunction:
         return 5;
     default:
         if (cc::type_is_float(c, t))
@@ -45,9 +45,9 @@ static int builtin_integer_operation(unsigned id)
     case cc::CC_BUILTIN_CTZL:
     case cc::CC_BUILTIN_CTZLL:
         return vfold_ctz;
-    case cc::CC_BUILTIN_FFS:
-    case cc::CC_BUILTIN_FFSL:
-    case cc::CC_BUILTIN_FFSLL:
+    case cc::CcBuiltinFfs:
+    case cc::CcBuiltinFfsl:
+    case cc::CcBuiltinFfsll:
         return vfold_ffs;
     case cc::CC_BUILTIN_POPCOUNT:
     case cc::CC_BUILTIN_POPCOUNTL:
@@ -81,7 +81,7 @@ static int builtin_integer_operation(unsigned id)
     case cc::CC_BUILTIN_ROTR64:
         return vfold_rotate_right;
     default:
-        return vfold_none;
+        return VfoldNone;
     }
 }
 
@@ -94,62 +94,62 @@ static int builtin_integer_operation(unsigned id)
  */
 CC_PRIVATE bool builtin_is_pure(unsigned id)
 {
-    if (cc::builtin_integer_operation(id) != vfold_none)
+    if (cc::builtin_integer_operation(id) != VfoldNone)
         return true;
     switch (id) {
-    case cc::CC_BUILTIN_CLASSIFY_TYPE:
-    case cc::CC_BUILTIN_CONSTANT_P:
-    case cc::CC_BUILTIN_EH_RETURN_DATA_REGNO:
-    case cc::CC_BUILTIN_EXPECT:
-    case cc::CC_BUILTIN_EXPECT_PROB:
-    case cc::CC_BUILTIN_ISNAN:
-    case cc::CC_BUILTIN_ISINF:
-    case cc::CC_BUILTIN_ISINF_SIGN:
-    case cc::CC_BUILTIN_ISFINITE:
-    case cc::CC_BUILTIN_ISNORMAL:
-    case cc::CC_BUILTIN_SIGNBIT:
-    case cc::CC_BUILTIN_ISSIGNALING:
-    case cc::CC_BUILTIN_ISGREATER:
-    case cc::CC_BUILTIN_ISGREATEREQUAL:
-    case cc::CC_BUILTIN_ISLESS:
-    case cc::CC_BUILTIN_ISLESSEQUAL:
-    case cc::CC_BUILTIN_ISLESSGREATER:
-    case cc::CC_BUILTIN_ISUNORDERED:
-    case cc::CC_BUILTIN_OBJECT_SIZE:
-    case cc::CC_BUILTIN_DYNAMIC_OBJECT_SIZE:
+    case cc::CcBuiltinClassifyType:
+    case cc::CcBuiltinConstantP:
+    case cc::CcBuiltinEhReturnDataRegno:
+    case cc::CcBuiltinExpect:
+    case cc::CcBuiltinExpectProb:
+    case cc::CcBuiltinIsnan:
+    case cc::CcBuiltinIsinf:
+    case cc::CcBuiltinIsinfSign:
+    case cc::CcBuiltinIsfinite:
+    case cc::CcBuiltinIsnormal:
+    case cc::CcBuiltinSignbit:
+    case cc::CcBuiltinIssignaling:
+    case cc::CcBuiltinIsgreater:
+    case cc::CcBuiltinIsgreaterequal:
+    case cc::CcBuiltinIsless:
+    case cc::CcBuiltinIslessequal:
+    case cc::CcBuiltinIslessgreater:
+    case cc::CcBuiltinIsunordered:
+    case cc::CcBuiltinObjectSize:
+    case cc::CcBuiltinDynamicObjectSize:
         return true;
     default:
         return false;
     }
 }
 
-CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::node *x, cc::Value *v)
+CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
 {
     const uint32_t *arg = &c->lists[x->b];
     cc::Value a;
 
-    v->kind = cc::CC_VALUE_INTEGER;
+    v->kind = cc::CcValueInteger;
     v->ice = true;
     switch (x->aux) {
-    case cc::CC_BUILTIN_OBJECT_SIZE:
-    case cc::CC_BUILTIN_DYNAMIC_OBJECT_SIZE: {
+    case cc::CcBuiltinObjectSize:
+    case cc::CcBuiltinDynamicObjectSize: {
         cc::ObjectBound b;
-        if (!cc::constant_eval(c, arg[1], &a) || a.kind != cc::CC_VALUE_INTEGER)
+        if (!cc::constant_eval(c, arg[1], &a) || a.kind != cc::CcValueInteger)
             return false;
         if (cc::builtin_object_size_pointer_bound(c, arg[0], &b, 0,
                                                   static_cast<unsigned>(a.i))) {
-            i128 selected;
+            I128 selected;
             if ((a.i & 1) && (b.whole < 0 || b.sub < b.whole)) {
                 selected = b.sub;
             } else {
                 selected = b.whole;
             }
-            const i128 end = selected;
+            const I128 end = selected;
             if (end < 0) {
                 if (a.i & 2) {
                     v->i = 0;
                 } else {
-                    v->i = static_cast<i128>(static_cast<uint64_t>(-1));
+                    v->i = static_cast<I128>(static_cast<uint64_t>(-1));
                 }
             } else if (b.offset < 0 || b.offset > end) {
                 v->i = 0;
@@ -160,89 +160,89 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::node *x, cc::Value *v)
             if (a.i & 2) {
                 v->i = 0;
             } else {
-                v->i = static_cast<i128>(static_cast<uint64_t>(-1));
+                v->i = static_cast<I128>(static_cast<uint64_t>(-1));
             }
         }
         v->ice = false;
         return true;
     }
-    case cc::CC_BUILTIN_CONSTANT_P:
+    case cc::CcBuiltinConstantP:
         if (cc::constant_eval(c, arg[0], &a) &&
-            (a.kind == cc::CC_VALUE_INTEGER || a.kind == cc::CC_VALUE_FLOAT ||
-             (a.kind == cc::CC_VALUE_ADDRESS && a.str && a.i == 0)))
+            (a.kind == cc::CcValueInteger || a.kind == cc::CcValueFloat ||
+             (a.kind == cc::CcValueAddress && a.str && a.i == 0)))
             v->i = 1;
         else
             v->i = 0;
         return true;
-    case cc::CC_BUILTIN_EH_RETURN_DATA_REGNO:
+    case cc::CcBuiltinEhReturnDataRegno:
         /* the DWARF register number of exception data N: N, for the two
            data registers of x86-64 (rax, rdx) and arm64 (x0, x1) */
-        if (!cc::constant_eval(c, arg[0], v) ||
-            v->kind != cc::CC_VALUE_INTEGER || (v->i != 0 && v->i != 1))
+        if (!cc::constant_eval(c, arg[0], v) || v->kind != cc::CcValueInteger ||
+            (v->i != 0 && v->i != 1))
             return false;
         return true;
-    case cc::CC_BUILTIN_EXPECT:
-    case cc::CC_BUILTIN_EXPECT_PROB:
+    case cc::CcBuiltinExpect:
+    case cc::CcBuiltinExpectProb:
         if (!cc::constant_eval(c, arg[0], v))
             return false;
-        v->ice = v->ice && v->kind == cc::CC_VALUE_INTEGER;
+        v->ice = v->ice && v->kind == cc::CcValueInteger;
         return true;
-    case cc::CC_BUILTIN_CLASSIFY_TYPE:
+    case cc::CcBuiltinClassifyType:
         v->i = cc::builtin_classify_type(c, AST_NODE(arg[0])->ty);
         return true;
-    case cc::CC_BUILTIN_STRLEN: {
+    case cc::CcBuiltinStrlen: {
         uint32_t s = arg[0];
 
-        while (AST_NODE(s)->op == cc::AST_NODE_CAST)
+        while (AST_NODE(s)->op == cc::AstNodeCast)
             s = AST_NODE(s)->a;
-        if (AST_NODE(s)->op != cc::AST_NODE_STRING)
+        if (AST_NODE(s)->op != cc::AstNodeString)
             return false;
-        v->i = static_cast<i128>(strlen(c->strs[AST_NODE(s)->a].s));
+        v->i = static_cast<I128>(strlen(c->strs[AST_NODE(s)->a].s));
         v->ice =
             true; /* clang: an integer constant expression (the kernel's __is_constexpr
 				   picks __builtin_strlen over __fortify_strlen in static initializers);
 				   the library strlen("...") only folds (const.c) */
         return true;
     }
-    case cc::CC_BUILTIN_HUGE_VAL:
-    case cc::CC_BUILTIN_HUGE_VALF:
-    case cc::CC_BUILTIN_INF:
-    case cc::CC_BUILTIN_INFF:
-        v->kind = cc::CC_VALUE_FLOAT,
+    case cc::CcBuiltinHugeVal:
+    case cc::CcBuiltinHugeValf:
+    case cc::CcBuiltinInf:
+    case cc::CcBuiltinInff:
+        v->kind = cc::CcValueFloat,
         v->f = std::numeric_limits<double>::infinity(), v->ice = false;
         return true;
-    case cc::CC_BUILTIN_NAN:
-    case cc::CC_BUILTIN_NANF:
-    case cc::CC_BUILTIN_NANS: {
+    case cc::CcBuiltinNan:
+    case cc::CcBuiltinNanf:
+    case cc::CcBuiltinNans: {
         uint32_t n = arg[0];
-        while (AST_NODE(n)->op == cc::AST_NODE_CAST)
+        while (AST_NODE(n)->op == cc::AstNodeCast)
             n = AST_NODE(n)->a;
-        if (AST_NODE(n)->op != cc::AST_NODE_STRING)
+        if (AST_NODE(n)->op != cc::AstNodeString)
             return false;
         const char *text = c->strs[AST_NODE(n)->a].s;
-        int p = AST_TYPE_KIND(c, x->ty) == cc::AST_TYPE_FLOAT16  ? 10
-                : AST_TYPE_KIND(c, x->ty) == cc::AST_TYPE_FLOAT  ? 23
-                : AST_TYPE_KIND(c, x->ty) == cc::AST_TYPE_DOUBLE ? 52
-                : c->o->target == pp::PP_DARWIN                  ? 52
-                : CC_X86_64(c)                                   ? 63
-                                                                 : 112;
-        if (!common::softfloat_nan_payload(
-                text, p, x->aux == cc::CC_BUILTIN_NANS, &v->q))
+        int p = AST_TYPE_KIND(c, x->ty) == cc::AstTypeFloat16  ? 10
+                : AST_TYPE_KIND(c, x->ty) == cc::AstTypeFloat  ? 23
+                : AST_TYPE_KIND(c, x->ty) == cc::AstTypeDouble ? 52
+                : c->o->target == pp::PpDarwin                 ? 52
+                : CC_X86_64(c)                                 ? 63
+                                                               : 112;
+        if (!common::softfloat_nan_payload(text, p, x->aux == cc::CcBuiltinNans,
+                                           &v->q))
             return false;
-        v->kind = cc::CC_VALUE_FLOAT, v->ld = true,
+        v->kind = cc::CcValueFloat, v->ld = true,
         v->f = common::softfloat_to_double(v->q), v->ice = false;
         return true;
     }
-    case cc::CC_BUILTIN_ISNAN:
-    case cc::CC_BUILTIN_ISINF:
-    case cc::CC_BUILTIN_ISINF_SIGN:
-    case cc::CC_BUILTIN_ISFINITE:
-    case cc::CC_BUILTIN_ISNORMAL:
-    case cc::CC_BUILTIN_SIGNBIT: {
+    case cc::CcBuiltinIsnan:
+    case cc::CcBuiltinIsinf:
+    case cc::CcBuiltinIsinfSign:
+    case cc::CcBuiltinIsfinite:
+    case cc::CcBuiltinIsnormal:
+    case cc::CcBuiltinSignbit: {
         if (cc::builtin_has_effects(c, arg[0], true) ||
-            !cc::constant_eval(c, arg[0], &a) || a.kind != cc::CC_VALUE_FLOAT)
+            !cc::constant_eval(c, arg[0], &a) || a.kind != cc::CcValueFloat)
             return false;
-        u128 q;
+        U128 q;
         if (a.ld) {
             q = a.q;
         } else {
@@ -251,25 +251,23 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::node *x, cc::Value *v)
         unsigned exponent = static_cast<unsigned>(q >> 112) & 0x7fff;
         int kind = AST_TYPE_KIND(c, AST_NODE(arg[0])->ty);
         unsigned minimum;
-        if (kind == cc::AST_TYPE_FLOAT16) {
+        if (kind == cc::AstTypeFloat16) {
             minimum = static_cast<unsigned int>(16383 - 14);
-        } else if (kind == cc::AST_TYPE_FLOAT ||
-                   kind == cc::AST_TYPE_BFLOAT16) {
+        } else if (kind == cc::AstTypeFloat || kind == cc::AstTypeBfloat16) {
             minimum = static_cast<unsigned int>(16383 - 126);
-        } else if (kind == cc::AST_TYPE_DOUBLE ||
-                   c->o->target == pp::PP_DARWIN) {
+        } else if (kind == cc::AstTypeDouble || c->o->target == pp::PpDarwin) {
             minimum = static_cast<unsigned int>(16383 - 1022);
         } else {
             minimum = 1;
         }
         switch (x->aux) {
-        case cc::CC_BUILTIN_ISNAN:
+        case cc::CcBuiltinIsnan:
             v->i = common::softfloat_is_nan(q);
             break;
-        case cc::CC_BUILTIN_ISINF:
+        case cc::CcBuiltinIsinf:
             v->i = common::softfloat_is_infinity(q);
             break;
-        case cc::CC_BUILTIN_ISINF_SIGN: {
+        case cc::CcBuiltinIsinfSign: {
             if (common::softfloat_is_infinity(q)) {
                 if (q >> 127) {
                     v->i = -1;
@@ -280,10 +278,10 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::node *x, cc::Value *v)
                 v->i = 0;
             }
         } break;
-        case cc::CC_BUILTIN_ISFINITE:
+        case cc::CcBuiltinIsfinite:
             v->i = exponent != 0x7fff;
             break;
-        case cc::CC_BUILTIN_ISNORMAL:
+        case cc::CcBuiltinIsnormal:
             v->i = exponent >= minimum && exponent != 0x7fff;
             break;
         default:
@@ -293,33 +291,33 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::node *x, cc::Value *v)
         v->ice = false;
         return true;
     }
-    case cc::CC_BUILTIN_ISGREATER:
-    case cc::CC_BUILTIN_ISGREATEREQUAL:
-    case cc::CC_BUILTIN_ISLESS:
-    case cc::CC_BUILTIN_ISLESSEQUAL:
-    case cc::CC_BUILTIN_ISLESSGREATER:
-    case cc::CC_BUILTIN_ISUNORDERED: {
+    case cc::CcBuiltinIsgreater:
+    case cc::CcBuiltinIsgreaterequal:
+    case cc::CcBuiltinIsless:
+    case cc::CcBuiltinIslessequal:
+    case cc::CcBuiltinIslessgreater:
+    case cc::CcBuiltinIsunordered: {
         cc::Value b;
         if (x->c != 2 || cc::builtin_has_effects(c, arg[0], true) ||
             cc::builtin_has_effects(c, arg[1], true) ||
             !cc::constant_eval(c, arg[0], &a) ||
             !cc::constant_eval(c, arg[1], &b) ||
-            (a.kind != cc::CC_VALUE_FLOAT && a.kind != cc::CC_VALUE_INTEGER) ||
-            (b.kind != cc::CC_VALUE_FLOAT && b.kind != cc::CC_VALUE_INTEGER))
+            (a.kind != cc::CcValueFloat && a.kind != cc::CcValueInteger) ||
+            (b.kind != cc::CcValueFloat && b.kind != cc::CcValueInteger))
             return false;
         int p = 0;
         for (unsigned i = 0; i < 2; i++)
             if (cc::type_is_float(c, AST_NODE(arg[i])->ty)) {
                 int kind = AST_TYPE_KIND(c, AST_NODE(arg[i])->ty);
                 int bits;
-                if (kind == cc::AST_TYPE_BFLOAT16) {
+                if (kind == cc::AstTypeBfloat16) {
                     bits = 7;
-                } else if (kind == cc::AST_TYPE_FLOAT16) {
+                } else if (kind == cc::AstTypeFloat16) {
                     bits = 10;
-                } else if (kind == cc::AST_TYPE_FLOAT) {
+                } else if (kind == cc::AstTypeFloat) {
                     bits = 23;
-                } else if (kind == cc::AST_TYPE_DOUBLE ||
-                           c->o->target == pp::PP_DARWIN) {
+                } else if (kind == cc::AstTypeDouble ||
+                           c->o->target == pp::PpDarwin) {
                     bits = 52;
                 } else {
                     bits = cc::float_precision_bits(c, AST_NODE(arg[i])->ty);
@@ -329,8 +327,8 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::node *x, cc::Value *v)
             }
         if (!p)
             return false;
-        u128 l;
-        if (a.kind == cc::CC_VALUE_FLOAT) {
+        U128 l;
+        if (a.kind == cc::CcValueFloat) {
             if (a.ld) {
                 l = a.q;
             } else {
@@ -340,8 +338,8 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::node *x, cc::Value *v)
             l = common::softfloat_of_integer_with_precision(
                 a.i, cc::type_is_signed(c, AST_NODE(arg[0])->ty), p);
         }
-        u128 r;
-        if (b.kind == cc::CC_VALUE_FLOAT) {
+        U128 r;
+        if (b.kind == cc::CcValueFloat) {
             if (b.ld) {
                 r = b.q;
             } else {
@@ -353,19 +351,19 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::node *x, cc::Value *v)
         }
         int order = common::softfloat_compare(l, r);
         switch (x->aux) {
-        case cc::CC_BUILTIN_ISGREATER:
+        case cc::CcBuiltinIsgreater:
             v->i = order == 1;
             break;
-        case cc::CC_BUILTIN_ISGREATEREQUAL:
+        case cc::CcBuiltinIsgreaterequal:
             v->i = order == 1 || order == 0;
             break;
-        case cc::CC_BUILTIN_ISLESS:
+        case cc::CcBuiltinIsless:
             v->i = order == -1;
             break;
-        case cc::CC_BUILTIN_ISLESSEQUAL:
+        case cc::CcBuiltinIslessequal:
             v->i = order == -1 || order == 0;
             break;
-        case cc::CC_BUILTIN_ISLESSGREATER:
+        case cc::CcBuiltinIslessgreater:
             v->i = order == -1 || order == 1;
             break;
         default:
@@ -375,12 +373,12 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::node *x, cc::Value *v)
         v->ice = false;
         return true;
     }
-    case cc::CC_BUILTIN_ISSIGNALING:
-        if (!cc::constant_eval(c, arg[0], &a) || a.kind != cc::CC_VALUE_FLOAT)
+    case cc::CcBuiltinIssignaling:
+        if (!cc::constant_eval(c, arg[0], &a) || a.kind != cc::CcValueFloat)
             return false;
         if (a.ld) {
-            v->i = static_cast<i128>(common::softfloat_is_nan(a.q) &&
-                                     !(a.q & (static_cast<u128>(1) << 111)));
+            v->i = static_cast<I128>(common::softfloat_is_nan(a.q) &&
+                                     !(a.q & (static_cast<U128>(1) << 111)));
         } else {
             v->i = 0;
         }
@@ -392,9 +390,9 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::node *x, cc::Value *v)
     case cc::CC_BUILTIN_CTZ:
     case cc::CC_BUILTIN_CTZL:
     case cc::CC_BUILTIN_CTZLL:
-    case cc::CC_BUILTIN_FFS:
-    case cc::CC_BUILTIN_FFSL:
-    case cc::CC_BUILTIN_FFSLL:
+    case cc::CcBuiltinFfs:
+    case cc::CcBuiltinFfsl:
+    case cc::CcBuiltinFfsll:
     case cc::CC_BUILTIN_POPCOUNT:
     case cc::CC_BUILTIN_POPCOUNTL:
     case cc::CC_BUILTIN_POPCOUNTLL:
@@ -419,31 +417,31 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::node *x, cc::Value *v)
     case cc::CC_BUILTIN_CLRSB:
     case cc::CC_BUILTIN_CLRSBL:
     case cc::CC_BUILTIN_CLRSBLL: {
-        cc::ast_qualified_type at;
+        cc::AstQualifiedType at;
         unsigned bits;
-        u128 u, r = 0;
+        U128 u, r = 0;
         int operation = cc::builtin_integer_operation(x->aux);
 
-        if (!cc::constant_eval(c, arg[0], &a) || a.kind != cc::CC_VALUE_INTEGER)
+        if (!cc::constant_eval(c, arg[0], &a) || a.kind != cc::CcValueInteger)
             return false;
         at = AST_NODE(arg[0])->ty;
         bits = static_cast<unsigned>(cc::type_size(c, at)) * 8;
-        u = static_cast<u128>(
+        u = static_cast<U128>(
             cc::constant_truncate(c, a.i, cc::type_unsigned(c, at)));
         v->ice = a.ice;
         if (operation == vfold_rotate_left || operation == vfold_rotate_right) {
             cc::Value count;
 
             if (x->c != 2 || !cc::constant_eval(c, arg[1], &count) ||
-                count.kind != cc::CC_VALUE_INTEGER)
+                count.kind != cc::CcValueInteger)
                 return false;
-            r = vfold_rotate(u, bits, static_cast<u128>(count.i),
+            r = vfold_rotate(u, bits, static_cast<U128>(count.i),
                              operation == vfold_rotate_right);
             v->ice = v->ice && count.ice;
         } else if (!vfold_integer(operation, u, bits, &r)) {
             return false; /* clz and ctz of 0 are undefined */
         }
-        v->i = cc::constant_truncate(c, static_cast<i128>(r), x->ty);
+        v->i = cc::constant_truncate(c, static_cast<I128>(r), x->ty);
         return true;
     }
     default:

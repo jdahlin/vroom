@@ -1,8 +1,8 @@
 /* One shifted ADD for a profitable shared constant-multiply recipe. */
 #include "../../../codegen/codegen-internal.h"
 
-VPRIV bool a64_mulconst(codegen_context *e, cc::ast_qualified_type ty, int r,
-                        i128 rhs)
+VPRIV bool a64_mulconst(CodegenContext *e, cc::AstQualifiedType ty, int r,
+                        I128 rhs)
 {
     cc::Context *c = e->compile_context;
     if (e->unit->options->opt < 1 || e->unit->cleanups_disabled ||
@@ -14,7 +14,7 @@ VPRIV bool a64_mulconst(codegen_context *e, cc::ast_qualified_type ty, int r,
     unsigned shift = em_mulconst(static_cast<unsigned>(size) * 8, rhs);
     if (!shift)
         return false;
-    a64_record_emit_three_registers_shifted(e, A64_OP_ADD, size == 8, r, r, r,
-                                            0, static_cast<int>(shift));
+    a64_record_emit_three_registers_shifted(e, A64OpAdd, size == 8, r, r, r, 0,
+                                            static_cast<int>(shift));
     return true;
 }

@@ -48,7 +48,7 @@ analysis_result semantic_analysis::deleted_definition(SyntaxRef n,
                           "dcl.fct.def.delete");
     x.deleted = true;
     x.inline_ = true;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* clang: "'f' is unavailable" for a use of an entity declared with the
@@ -57,8 +57,8 @@ analysis_result semantic_analysis::deleted_definition(SyntaxRef n,
 analysis_result semantic_analysis::unavailable_use(token_index at,
                                                    entity_index e)
 {
-    if (!entity_table[e].gnu_flags.has(GnuFlag::unavailable))
-        return analysis_result::well_formed;
+    if (!entity_table[e].gnu_flags.has(GnuFlag::Unavailable))
+        return analysis_result::WellFormed;
     /* clang delays the diagnostic in an unavailable function, and in a member
        of an unavailable class; a default argument is analysed before the
        function's attributes are all known */
@@ -69,8 +69,8 @@ analysis_result semantic_analysis::unavailable_use(token_index at,
     if (function_state.active && function_state.function)
         for (entity_index c = function_state.function; c;
              c = entity_table[c].enclosing)
-            if (entity_table[c].gnu_flags.has(GnuFlag::unavailable))
-                return analysis_result::well_formed;
+            if (entity_table[c].gnu_flags.has(GnuFlag::Unavailable))
+                return analysis_result::WellFormed;
     return ill_formed_at_token(at, "the entity is declared unavailable",
                                "ext.gnu");
 }
@@ -79,7 +79,7 @@ analysis_result semantic_analysis::deleted_use(token_index at, entity_index f)
 {
     VTRY(u, unavailable_use(at, f));
     if (!declared_deleted(f))
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     /* /2 */
     deleted_references++;
     deleted_reference_at = at;

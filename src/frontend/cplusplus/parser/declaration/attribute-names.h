@@ -18,9 +18,9 @@ namespace
  * The standard attributes ([dcl.attr]) and what their attribute-token
  * allows of an attribute-argument-clause.
  */
-enum class standard_arguments {
+enum class StandardArguments {
     /* not one of the standard's attribute-tokens */
-    not_standard,
+    NotStandard,
     /* "no attribute-argument-clause shall be present" */
     none,
     /* "An attribute-argument-clause may be present and, if present, it
@@ -28,9 +28,9 @@ enum class standard_arguments {
     string_literal,
 };
 
-struct standard_attribute {
+struct StandardAttribute {
     const char *token;
-    standard_arguments arguments;
+    StandardArguments arguments;
     const char *subclause;
     /* what its subclause says it may appertain to (other: a parameter,
        typedef-name, namespace, enumerator, label) */
@@ -42,57 +42,57 @@ struct standard_attribute {
    an enumerator" */
 constexpr AttributeSubjects declared_entities =
     AttributeSubject::class_ | AttributeSubject::variable |
-    AttributeSubject::data_member | AttributeSubject::function |
-    AttributeSubject::enumeration | AttributeSubject::other;
+    AttributeSubject::DataMember | AttributeSubject::Function |
+    AttributeSubject::Enumeration | AttributeSubject::other;
 
 /*
  * "It shall appear at most once in each attribute-list", which each of
  * these subclauses says in n4861, is not checked: P2156R1 (C++23) removed
  * it, and implementations apply that to every edition.
  */
-constexpr standard_attribute standard_attributes[] = {
+constexpr StandardAttribute standard_attributes[] = {
     {.token = "carries_dependency",
-     .arguments = standard_arguments::none,
+     .arguments = StandardArguments::none,
      .subclause = "dcl.attr.depend",
-     .subjects = AttributeSubject::function | AttributeSubject::other},
+     .subjects = AttributeSubject::Function | AttributeSubject::other},
     {.token = "deprecated",
-     .arguments = standard_arguments::string_literal,
+     .arguments = StandardArguments::string_literal,
      .subclause = "dcl.attr.deprecated",
      .subjects = declared_entities},
     {.token = "fallthrough",
-     .arguments = standard_arguments::none,
+     .arguments = StandardArguments::none,
      .subclause = "dcl.attr.fallthrough",
      .subjects = AttributeSubject::statement},
     {.token = "likely",
-     .arguments = standard_arguments::none,
+     .arguments = StandardArguments::none,
      .subclause = "dcl.attr.likelihood",
      .subjects = AttributeSubject::statement | AttributeSubject::other},
     {.token = "unlikely",
-     .arguments = standard_arguments::none,
+     .arguments = StandardArguments::none,
      .subclause = "dcl.attr.likelihood",
      .subjects = AttributeSubject::statement | AttributeSubject::other},
     {.token = "maybe_unused",
-     .arguments = standard_arguments::none,
+     .arguments = StandardArguments::none,
      .subclause = "dcl.attr.unused",
      .subjects = declared_entities},
     {.token = "nodiscard",
-     .arguments = standard_arguments::string_literal,
+     .arguments = StandardArguments::string_literal,
      .subclause = "dcl.attr.nodiscard",
-     .subjects = AttributeSubject::function | AttributeSubject::class_ |
-                 AttributeSubject::enumeration},
+     .subjects = AttributeSubject::Function | AttributeSubject::class_ |
+                 AttributeSubject::Enumeration},
     {.token = "noreturn",
-     .arguments = standard_arguments::none,
+     .arguments = StandardArguments::none,
      .subclause = "dcl.attr.noreturn",
-     .subjects = AttributeSubject::function},
+     .subjects = AttributeSubject::Function},
     {.token = "no_unique_address",
-     .arguments = standard_arguments::none,
+     .arguments = StandardArguments::none,
      .subclause = "dcl.attr.nouniqueaddr",
-     .subjects = AttributeSubject::data_member},
+     .subjects = AttributeSubject::DataMember},
 };
 
-const standard_attribute *find_standard_attribute(const char *s, size_t n)
+const StandardAttribute *find_standard_attribute(const char *s, size_t n)
 {
-    for (const standard_attribute &a : standard_attributes)
+    for (const StandardAttribute &a : standard_attributes)
         if (strlen(a.token) == n && !memcmp(a.token, s, n))
             return &a;
     return nullptr;
@@ -100,7 +100,7 @@ const standard_attribute *find_standard_attribute(const char *s, size_t n)
 
 /* an attribute-token's identifier without the __ before and after that
    implementations allow ([dcl.attr.grammar]/5 reserves them) */
-void attribute_name(const owned_buffer &spelling, const char **name,
+void attribute_name(const OwnedBuffer &spelling, const char **name,
                     size_t *length)
 {
     *name = spelling.data();

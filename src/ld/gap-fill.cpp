@@ -18,15 +18,15 @@ static void gap_fill(uint8_t *b, uint64_t n, const uint8_t f[4])
 VPRIV void gap_fills_write(ld::Context *ctx)
 {
     for (uint32_t c = 0; c < ctx->script.commands.n; c++) {
-        if (ctx->script.commands.v[c].kind != ld::LD_COMMAND_OUTPUT_SECTION)
+        if (ctx->script.commands.v[c].kind != ld::LdCommandOutputSection)
             continue;
         ld::OutputSection *os =
             &ctx->script.sections.v[ctx->script.commands.v[c].index];
         /* without =FILL lld pads executable sections with the target's trap
 		   instruction: int3 on x86-64 */
         bool trap =
-            !os->fill && ctx->inputs.x86 && (os->flags & ld::SHF_EXECINSTR);
-        if (!os->live || (!os->fill && !trap) || os->type == ld::SHT_NOBITS)
+            !os->fill && ctx->inputs.x86 && (os->flags & ld::ShfExecinstr);
+        if (!os->live || (!os->fill && !trap) || os->type == ld::ShtNobits)
             continue;
         uint32_t v;
         if (trap) {
@@ -44,7 +44,7 @@ VPRIV void gap_fills_write(ld::Context *ctx)
         uint8_t *b = ctx->output.image + os->offset;
         uint64_t at = 0;
         for (const auto &command : os->commands) {
-            if (command.kind != ld::LD_COMMAND_INPUT_SECTION_DESCRIPTION)
+            if (command.kind != ld::LdCommandInputSectionDescription)
                 continue;
             ld::InputSectionDescription *d =
                 &ctx->script.input_descriptions.v[command.index];

@@ -19,12 +19,12 @@
 namespace cplusplus
 {
 
-node_index parser::typename_specifier()
+node_index Parser::typename_specifier()
 {
     size_t mark = begin_node();
     token_index first = position;
     add_token(); /* typename */
-    scope_index scope = 0;
+    ScopeIndex scope = 0;
     bool known = false;
     node_index qualifier = nested_name_specifier(&scope, &known);
     if (failed())
@@ -32,7 +32,7 @@ node_index parser::typename_specifier()
     if (!qualifier) {
         /* typename before another decl-specifier: Microsoft's extension,
            P9's */
-        const implementation_defined_behavior &b = tokens.files.behavior;
+        const ImplementationDefinedBehavior &b = tokens.files.behavior;
         if (b.microsoft_extensions || b.microsoft_compatibility)
             return beyond_this_step();
         return expected("a nested-name-specifier after typename", "temp.res");
@@ -51,7 +51,7 @@ node_index parser::typename_specifier()
     bool arguments = template_keyword;
     /* what a name the parser can look up names: a typedef-name of this
        type names its members too (typedef typename std::list<V> List;) */
-    scope_index region = 0;
+    ScopeIndex region = 0;
     if (known)
         names.lookup_qualified(scope, tokens.identifier(name_first), region);
     if (!arguments && at(preprocessing_op_or_punc::LESS)) {

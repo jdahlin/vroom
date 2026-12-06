@@ -8,16 +8,16 @@ inline constexpr auto EM_VALUES_SLOTS = 32;
 /* The caller assigns immutable nonzero IDs to operand values. Redefinitions
  * get fresh IDs; a table reset is required before an ID can be reused. Keys
  * describe only operations the caller has proved pure and nontrapping. */
-struct em_value_key {
+struct EmValueKey {
     uint32_t operation, type, left, right;
     uint64_t immediate;
 };
-struct em_value_entry {
-    em_value_key key;
+struct EmValueEntry {
+    EmValueKey key;
     uint32_t value;
 };
-struct em_value_table {
-    em_value_entry entries[EM_VALUES_SLOTS];
+struct EmValueTable {
+    EmValueEntry entries[EM_VALUES_SLOTS];
     uint32_t budget;
     bool active;
 };
@@ -26,10 +26,10 @@ struct em_value_table {
  * On budget exhaustion all lookups fail until the next reset. A returned ID
  * is an abstract value, not a live machine register: each adapter must prove
  * that a usable location still holds it before eliminating an operation. */
-VPRIV void em_values_reset(em_value_table *t, uint32_t budget)
+VPRIV void em_values_reset(EmValueTable *t, uint32_t budget)
     __attribute__((unused));
-VPRIV uint32_t em_values_lookup(em_value_table *t, em_value_key key)
+VPRIV uint32_t em_values_lookup(EmValueTable *t, EmValueKey key)
     __attribute__((unused));
-VPRIV bool em_values_insert(em_value_table *t, em_value_key key, uint32_t value)
+VPRIV bool em_values_insert(EmValueTable *t, EmValueKey key, uint32_t value)
     __attribute__((unused));
 #endif

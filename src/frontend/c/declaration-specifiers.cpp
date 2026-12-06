@@ -28,7 +28,7 @@ CC_PRIVATE void declaration_specifiers_unknown_type_report(
     c->undecl_ty = 0;
     s = cc::undeclared_report(
         c, ud ? "use of undeclared identifier" : "unknown type name",
-        cc::tok(c)->id, loc, true, ud ? 0 : cc::CC_TYPO_KEYWORDS_TYPE,
+        cc::tok(c)->id, loc, true, ud ? 0 : cc::CcTypoKeywordsType,
         ud ? nullptr : &kw);
     if (ud)
         kw = 0;
@@ -43,30 +43,30 @@ CC_PRIVATE void declaration_specifiers_unknown_type_report(
     if (s) {
         ds->ty = c->syms[s].ty;
     } else {
-        ds->ty = cc::type_basic(cc::AST_TYPE_INT);
+        ds->ty = cc::type_basic(cc::AstTypeInt);
     }
     ds->loc = loc;
     ds->has_type = true;
     ds->invalid = !s;
 }
 
-CC_PRIVATE bool token_is_type_start(cc::Context *c, const pp::ptok *t)
+CC_PRIVATE bool token_is_type_start(cc::Context *c, const pp::Ptok *t)
 {
-    if (t->kind != lex::LEX_TOKEN_IDENTIFIER)
+    if (t->kind != lex::LexTokenIdentifier)
         return false;
-    if (t->id < cc::KW_END && cc::keyword_map[t->id])
+    if (t->id < cc::KwEnd && cc::keyword_map[t->id])
         return cc::keyword_class[cc::keyword_map[t->id]] &
-               cc::CC_KEYWORD_CLASS_STARTS_TYPE;
+               cc::CcKeywordClassStartsType;
     return cc::symbol_is_typedef_identifier(c, t->id);
 }
 
-CC_PRIVATE bool token_is_declaration_start(cc::Context *c, const pp::ptok *t)
+CC_PRIVATE bool token_is_declaration_start(cc::Context *c, const pp::Ptok *t)
 {
-    if (t->kind != lex::LEX_TOKEN_IDENTIFIER)
+    if (t->kind != lex::LexTokenIdentifier)
         return false;
-    if (t->id < cc::KW_END && cc::keyword_map[t->id])
+    if (t->id < cc::KwEnd && cc::keyword_map[t->id])
         return cc::keyword_class[cc::keyword_map[t->id]] &
-               cc::CC_KEYWORD_CLASS_STARTS_DECLARATION;
+               cc::CcKeywordClassStartsDeclaration;
     return cc::symbol_is_typedef_identifier(c, t->id);
 }
 
@@ -74,7 +74,7 @@ CC_PRIVATE uint32_t tag_new(cc::Context *c, int kind, uint32_t name,
                             uint32_t loc)
 {
     uint32_t ti = c->ntag++, t;
-    cc::tag *r = &c->tags[ti];
+    cc::Tag *r = &c->tags[ti];
 
     memset(r, 0, sizeof(*r));
     r->name = name;
@@ -82,14 +82,14 @@ CC_PRIVATE uint32_t tag_new(cc::Context *c, int kind, uint32_t name,
     t = cc::type_new(c, kind);
     c->ty[t].aux = ti;
     c->ty[t].align = 1;
-    if (kind == cc::AST_TYPE_ENUM) {
-        c->ty[t].base = cc::type_basic(cc::AST_TYPE_UNSIGNED_INT);
+    if (kind == cc::AstTypeEnum) {
+        c->ty[t].base = cc::type_basic(cc::AstTypeUnsignedInt);
         c->ty[t].size = 4;
         c->ty[t].align = 4;
-        r->flags |= cc::AST_RECORD_FLAG_ENUM;
+        r->flags |= cc::AstRecordFlagEnum;
     }
-    if (kind == cc::AST_TYPE_UNION)
-        r->flags |= cc::AST_RECORD_FLAG_UNION;
+    if (kind == cc::AstTypeUnion)
+        r->flags |= cc::AstRecordFlagUnion;
     r->ty = t;
     return ti;
 }
@@ -106,7 +106,7 @@ static uint32_t tag_lookup_or_new(cc::Context *c, int kind, uint32_t name,
     }
 
     if (s) {
-        cc::sym *y = &c->syms[s];
+        cc::Sym *y = &c->syms[s];
         auto ti = static_cast<uint32_t>(y->val);
         int k = c->ty[c->tags[ti].ty].kind;
 
@@ -124,7 +124,7 @@ static uint32_t tag_lookup_or_new(cc::Context *c, int kind, uint32_t name,
     {
         uint32_t ti = cc::tag_new(c, kind, name, loc);
 
-        if (kind == cc::AST_TYPE_ENUM && !define) /* (clang -pedantic) */
+        if (kind == cc::AstTypeEnum && !define) /* (clang -pedantic) */
             CC_REPORT_EXTENSION(
                 c, "pedantic", NULL, loc,
                 "ISO C forbids forward references to 'enum' types");
@@ -133,13 +133,13 @@ static uint32_t tag_lookup_or_new(cc::Context *c, int kind, uint32_t name,
                                nullptr, 0,
                                "declaration of '%s %.*s' will not be visible "
                                "outside of this function",
-                               kind == cc::AST_TYPE_STRUCT  ? "struct"
-                               : kind == cc::AST_TYPE_UNION ? "union"
-                                                            : "enum",
+                               kind == cc::AstTypeStruct  ? "struct"
+                               : kind == cc::AstTypeUnion ? "union"
+                                                          : "enum",
                                CC_IDENTIFIER(name));
         if (name) {
             uint32_t ns =
-                cc::symbol_new(c, cc::CC_SYMBOL_NAMESPACE_TAG, name,
+                cc::symbol_new(c, cc::CcSymbolNamespaceTag, name,
                                AST_QUALIFIED_TYPE(c->tags[ti].ty, 0), loc);
 
             c->syms[ns].val = ti;
@@ -150,7 +150,7 @@ static uint32_t tag_lookup_or_new(cc::Context *c, int kind, uint32_t name,
     }
 }
 
-static cc::ast_qualified_type
+static cc::AstQualifiedType
 declaration_specifiers_integer_type(cc::Context *c, int nlong, int sgn,
                                     int base, uint32_t loc)
 {
@@ -159,29 +159,29 @@ declaration_specifiers_integer_type(cc::Context *c, int nlong, int sgn,
     case cc::KW_char: {
         int selected;
         if (sgn == 0) {
-            selected = cc::AST_TYPE_CHAR;
+            selected = cc::AstTypeChar;
         } else if (sgn > 0) {
-            selected = cc::AST_TYPE_SIGNED_CHAR;
+            selected = cc::AstTypeSignedChar;
         } else {
-            selected = cc::AST_TYPE_UNSIGNED_CHAR;
+            selected = cc::AstTypeUnsignedChar;
         }
         return cc::type_basic(selected);
     }
     case cc::KW_short: {
         int selected_2;
         if (sgn < 0) {
-            selected_2 = cc::AST_TYPE_UNSIGNED_SHORT;
+            selected_2 = cc::AstTypeUnsignedShort;
         } else {
-            selected_2 = cc::AST_TYPE_SHORT;
+            selected_2 = cc::AstTypeShort;
         }
         return cc::type_basic(selected_2);
     }
     case cc::KW___int128: {
         int selected_3;
         if (sgn < 0) {
-            selected_3 = cc::AST_TYPE_UINT128;
+            selected_3 = cc::AstTypeUint128;
         } else {
-            selected_3 = cc::AST_TYPE_INT128;
+            selected_3 = cc::AstTypeInt128;
         }
         return cc::type_basic(selected_3);
     }
@@ -189,9 +189,9 @@ declaration_specifiers_integer_type(cc::Context *c, int nlong, int sgn,
         if (nlong == 1) {
             int selected_4;
             if (sgn < 0) {
-                selected_4 = cc::AST_TYPE_UNSIGNED_LONG;
+                selected_4 = cc::AstTypeUnsignedLong;
             } else {
-                selected_4 = cc::AST_TYPE_LONG;
+                selected_4 = cc::AstTypeLong;
             }
             return cc::type_basic(selected_4);
         }
@@ -200,17 +200,17 @@ declaration_specifiers_integer_type(cc::Context *c, int nlong, int sgn,
                 cc::report_error(c, loc, "'long long long' is invalid");
             int selected_5;
             if (sgn < 0) {
-                selected_5 = cc::AST_TYPE_UNSIGNED_LONG_LONG;
+                selected_5 = cc::AstTypeUnsignedLongLong;
             } else {
-                selected_5 = cc::AST_TYPE_LONG_LONG;
+                selected_5 = cc::AstTypeLongLong;
             }
             return cc::type_basic(selected_5);
         }
         int selected_6;
         if (sgn < 0) {
-            selected_6 = cc::AST_TYPE_UNSIGNED_INT;
+            selected_6 = cc::AstTypeUnsignedInt;
         } else {
-            selected_6 = cc::AST_TYPE_INT;
+            selected_6 = cc::AstTypeInt;
         }
         return cc::type_basic(selected_6);
     }
@@ -219,25 +219,25 @@ declaration_specifiers_integer_type(cc::Context *c, int nlong, int sgn,
 /* A variably modified typeof expression is evaluated once. Fresh capture
    nodes read the original dimensions' saved values after that evaluation,
    even when the operand changes their bound variables. */
-static cc::ast_qualified_type declaration_specifiers_typeof_evaluated(
-    cc::Context *c, cc::ast_qualified_type ty, uint32_t *operand, uint32_t loc)
+static cc::AstQualifiedType
+declaration_specifiers_typeof_evaluated(cc::Context *c, cc::AstQualifiedType ty,
+                                        uint32_t *operand, uint32_t loc)
 {
-    cc::ctype t = *AST_TYPE(c, ty);
+    cc::Ctype t = *AST_TYPE(c, ty);
     bool changed = false;
 
-    if (t.kind != cc::AST_TYPE_POINTER && t.kind != cc::AST_TYPE_ARRAY)
+    if (t.kind != cc::AstTypePointer && t.kind != cc::AstTypeArray)
         return ty;
-    if (t.kind == cc::AST_TYPE_ARRAY && (t.flags & cc::AST_TYPE_FLAG_VLA) &&
-        t.n) {
-        cc::ast_qualified_type dimension =
-            cc::type_vla(c, cc::type_basic(cc::AST_TYPE_CHAR), t.n);
+    if (t.kind == cc::AstTypeArray && (t.flags & cc::AstTypeFlagVla) && t.n) {
+        cc::AstQualifiedType dimension =
+            cc::type_vla(c, cc::type_basic(cc::AstTypeChar), t.n);
 
-        t.n = cc::node_new_operands(c, cc::AST_NODE_SIZEOF_VLA, c->t_size, loc,
+        t.n = cc::node_new_operands(c, cc::AstNodeSizeofVla, c->t_size, loc,
                                     *operand, dimension);
         *operand = 0;
         changed = true;
     }
-    cc::ast_qualified_type base =
+    cc::AstQualifiedType base =
         cc::declaration_specifiers_typeof_evaluated(c, t.base, operand, loc);
 
     if (!changed && base == t.base)
@@ -247,10 +247,10 @@ static cc::ast_qualified_type declaration_specifiers_typeof_evaluated(
                               AST_QUALIFIED_TYPE_QUALIFIERS(ty));
 }
 
-static cc::ast_qualified_type
-declaration_specifiers_typeof_parse(cc::Context *c, bool unqual)
+static cc::AstQualifiedType declaration_specifiers_typeof_parse(cc::Context *c,
+                                                                bool unqual)
 {
-    cc::ast_qualified_type t;
+    cc::AstQualifiedType t;
     uint32_t open;
 
     cc::next(c);
@@ -271,7 +271,7 @@ declaration_specifiers_typeof_parse(cc::Context *c, bool unqual)
         t = cc::declaration_specifiers_typeof_evaluated(c, AST_NODE(n)->ty, &n,
                                                         loc);
     }
-    cc::token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
+    cc::token_expect_match(c, lex::LexTokenRightParen, open);
     if (unqual) {
         return AST_QUALIFIED_TYPE_UNQUALIFIED(t);
     } else {
@@ -281,19 +281,19 @@ declaration_specifiers_typeof_parse(cc::Context *c, bool unqual)
 
 /* a token that may follow the name in a declarator (clang's
    isValidAfterIdentifierInDeclarator): "static x = 4" is implicit int, not a typo */
-static bool token_is_valid_after_declarator_identifier(const pp::ptok *t)
+static bool token_is_valid_after_declarator_identifier(const pp::Ptok *t)
 {
     int kw = cc::token_keyword(t);
 
     switch (t->kind) {
-    case lex::LEX_TOKEN_LEFT_SQUARE:
-    case lex::LEX_TOKEN_LEFT_PAREN:
-    case lex::LEX_TOKEN_RIGHT_PAREN:
-    case lex::LEX_TOKEN_SEMICOLON:
-    case lex::LEX_TOKEN_COMMA:
-    case lex::LEX_TOKEN_EQUAL:
-    case lex::LEX_TOKEN_LEFT_BRACE:
-    case lex::LEX_TOKEN_COLON:
+    case lex::LexTokenLeftSquare:
+    case lex::LexTokenLeftParen:
+    case lex::LexTokenRightParen:
+    case lex::LexTokenSemicolon:
+    case lex::LexTokenComma:
+    case lex::LexTokenEqual:
+    case lex::LexTokenLeftBrace:
+    case lex::LexTokenColon:
         return true;
     default:
         return kw == cc::KW_asm || kw == cc::KW___asm__ || kw == cc::KW___asm;
@@ -303,7 +303,7 @@ static bool token_is_valid_after_declarator_identifier(const pp::ptok *t)
 /* clang: signed/unsigned or long on a type that has none: "'void' cannot be signed or
    unsigned", "'long struct' is invalid"; returns CC_WIDTH_SIGN_DROP_SIGN / CC_WIDTH_SIGN_DROP_LONG for what to drop
    (on as the type without them).  No pointers: sgn and nlong stay in registers */
-enum { CC_WIDTH_SIGN_DROP_SIGN = 1, CC_WIDTH_SIGN_DROP_LONG = 2 };
+enum { CcWidthSignDropSign = 1, CcWidthSignDropLong = 2 };
 static __attribute__((noinline, cold)) int
 declaration_specifiers_width_sign_report(cc::Context *c, int sgn, int nlong,
                                          int kw, cc::DeclarationSpecifiers *ds)
@@ -314,12 +314,12 @@ declaration_specifiers_width_sign_report(cc::Context *c, int sgn, int nlong,
         kw != cc::KW___int128) {
         cc::report_error(c, ds->sgnloc, "'%.*s' cannot be signed or unsigned",
                          CC_IDENTIFIER(kw));
-        r |= cc::CC_WIDTH_SIGN_DROP_SIGN;
+        r |= cc::CcWidthSignDropSign;
     }
     if (nlong && kw != cc::KW_int && !(kw == cc::KW_double && nlong == 1)) {
         cc::report_error(c, ds->longloc, "'%s%.*s' is invalid",
                          nlong > 1 ? "long long " : "long ", CC_IDENTIFIER(kw));
-        r |= cc::CC_WIDTH_SIGN_DROP_LONG;
+        r |= cc::CcWidthSignDropLong;
     }
     ds->invalid |=
         r != 0; /* clang: an invalid type, the declaration is invalid */
@@ -367,8 +367,8 @@ static bool
 declaration_specifiers_tag_ends_line(cc::Context *c,
                                      const cc::DeclarationSpecifiers *ds)
 {
-    if (!ds->tag_bare ||
-        !(cc::tok(c)->flags & lex::LEX_TOKEN_FLAG_LINE_START) || c->in_tyname)
+    if (!ds->tag_bare || !(cc::tok(c)->flags & lex::LexTokenFlagLineStart) ||
+        c->in_tyname)
         return false;
     cc::declaration_specifiers_tag_semicolon_recover(
         c, AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->tags[ds->tagdecl].ty, 0)));
@@ -381,9 +381,9 @@ declaration_specifiers_tag_width_report(cc::Context *c,
 {
     int k = AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->tags[ds->tagdecl].ty, 0));
     const char *tn;
-    if (k == cc::AST_TYPE_ENUM) {
+    if (k == cc::AstTypeEnum) {
         tn = "enum";
-    } else if (k == cc::AST_TYPE_UNION) {
+    } else if (k == cc::AstTypeUnion) {
         tn = "union";
     } else {
         tn = "struct";
@@ -439,24 +439,24 @@ declaration_specifiers_base_clash(cc::Context *c, int base, int kw, int nlong,
 static __attribute__((noinline, cold)) bool
 declaration_specifiers_is_valid_after_tag(cc::Context *c)
 {
-    const pp::ptok *t = cc::tok(c);
+    const pp::Ptok *t = cc::tok(c);
     int kw;
 
     switch (t->kind) {
-    case lex::LEX_TOKEN_SEMICOLON:
-    case lex::LEX_TOKEN_STAR:
-    case lex::LEX_TOKEN_AMPERSAND:
-    case lex::LEX_TOKEN_AMPERSAND_AMPERSAND:
-    case lex::LEX_TOKEN_RIGHT_PAREN:
-    case lex::LEX_TOKEN_LEFT_PAREN:
-    case lex::LEX_TOKEN_COMMA:
-    case lex::LEX_TOKEN_LEFT_SQUARE:
-    case lex::LEX_TOKEN_ELLIPSIS:
-    case lex::LEX_TOKEN_RIGHT_BRACE:
+    case lex::LexTokenSemicolon:
+    case lex::LexTokenStar:
+    case lex::LexTokenAmpersand:
+    case lex::LexTokenAmpersandAmpersand:
+    case lex::LexTokenRightParen:
+    case lex::LexTokenLeftParen:
+    case lex::LexTokenComma:
+    case lex::LexTokenLeftSquare:
+    case lex::LexTokenEllipsis:
+    case lex::LexTokenRightBrace:
         return true;
-    case lex::LEX_TOKEN_COLON:
+    case lex::LexTokenColon:
         return c->in_struct;
-    case lex::LEX_TOKEN_IDENTIFIER:
+    case lex::LexTokenIdentifier:
         break;
     default:
         return false;
@@ -488,16 +488,15 @@ declaration_specifiers_is_valid_after_tag(cc::Context *c)
     case cc::KW__Thread_local:
     case cc::KW_constexpr: {
         /* likely the next declaration's, unless a type specifier follows (isKnownToBeTypeSpecifier) */
-        const pp::ptok *n = cc::token_peek(c, 1);
+        const pp::Ptok *n = cc::token_peek(c, 1);
         int k;
-        if (n->kind == lex::LEX_TOKEN_IDENTIFIER) {
+        if (n->kind == lex::LexTokenIdentifier) {
             k = cc::token_keyword(n);
         } else {
             k = 0;
         }
 
-        return !(k &&
-                 (cc::keyword_class[k] & cc::CC_KEYWORD_CLASS_STARTS_TYPE) &&
+        return !(k && (cc::keyword_class[k] & cc::CcKeywordClassStartsType) &&
                  !(k == cc::KW_const || k == cc::KW___const__ ||
                    k == cc::KW___const || k == cc::KW_volatile ||
                    k == cc::KW___volatile__ || k == cc::KW___volatile ||
@@ -518,29 +517,29 @@ static __attribute__((noinline, cold)) void
 declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
 {
     uint32_t e;
-    if (c->prevflags & pp::PP_TOKEN_FLAG_FROM_MACRO) {
+    if (c->prevflags & pp::PpTokenFlagFromMacro) {
         e = cc::tok(c)->loc;
     } else {
         e = pp::token_end_find(c->p, c->prevloc);
     }
-    pp::diag_fixit fx = {
+    pp::DiagFixit fx = {
         .b = e,
         .e = e,
         .s = ";",
         .app = pp::
-            DIAG_APPLICABILITY_MAYBE}; /* (a guess: often two names in a row) */
-    pp::ptok *t = c->tk;
+            DiagApplicabilityMaybe}; /* (a guess: often two names in a row) */
+    pp::Ptok *t = c->tk;
 
     const char *selected;
-    if (kind == cc::AST_TYPE_ENUM) {
+    if (kind == cc::AstTypeEnum) {
         selected = "enum";
-    } else if (kind == cc::AST_TYPE_UNION) {
+    } else if (kind == cc::AstTypeUnion) {
         selected = "union";
     } else {
         selected = "struct";
     }
     cc::report(c, "error", e, nullptr, 0, &fx,
-               !(c->prevflags & pp::PP_TOKEN_FLAG_FROM_MACRO),
+               !(c->prevflags & pp::PpTokenFlagFromMacro),
                "expected ';' after %s", selected);
     cc::token_peek(c, 0);
     if (c->ntk >= 4)
@@ -549,8 +548,8 @@ declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
         c->ntk = 1;
     memmove(t + 1, t, static_cast<size_t>(c->ntk) * sizeof(*t));
     c->ntk++;
-    t[0] = VCC_LITERAL(pp::ptok, .s = ";", .len = 1, .loc = e,
-                       .kind = lex::LEX_TOKEN_SEMICOLON);
+    t[0] = VCC_LITERAL(pp::Ptok, .s = ";", .len = 1, .loc = e,
+                       .kind = lex::LexTokenSemicolon);
 }
 
 /* after a struct, union or enum body: clang's missing ';' when what follows cannot
@@ -558,7 +557,7 @@ declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
 static __attribute__((noinline)) void
 declaration_specifiers_tag_body_end(cc::Context *c, int kind)
 {
-    if (cc::token_is(c, lex::LEX_TOKEN_SEMICOLON) || c->in_tyname ||
+    if (cc::token_is(c, lex::LexTokenSemicolon) || c->in_tyname ||
         cc::declaration_specifiers_is_valid_after_tag(c)) [[likely]]
         return;
     cc::declaration_specifiers_tag_semicolon_recover(c, kind);
@@ -569,7 +568,7 @@ declaration_specifiers_tag_body_end(cc::Context *c, int kind)
 static __attribute__((noinline, cold)) void declaration_specifiers_clash_report(
     cc::Context *c, const cc::DeclarationSpecifiers *ds, int base)
 {
-    const pp::ptok *t = cc::tok(c);
+    const pp::Ptok *t = cc::tok(c);
     int kw = cc::token_keyword(t);
 
     if (!base && cc::declaration_specifiers_tag_ends_line(c, ds))
@@ -584,21 +583,21 @@ static __attribute__((noinline, cold)) void declaration_specifiers_clash_report(
             c, t->loc,
             "cannot combine with previous '%s' declaration specifier",
             AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->tags[ds->tagdecl].ty, 0)) ==
-                    cc::AST_TYPE_ENUM
+                    cc::AstTypeEnum
                 ? "enum"
             : AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->tags[ds->tagdecl].ty,
-                                                  0)) == cc::AST_TYPE_UNION
+                                                  0)) == cc::AstTypeUnion
                 ? "union"
                 : "struct");
     cc::next(c);
     if (kw == cc::KW_struct || kw == cc::KW_union || kw == cc::KW_enum) {
-        attrs a = {.x86_features.bits[0] = 0};
+        Attrs a = {.x86_features.bits[0] = 0};
 
         cc::attribute_list_parse(c, &a);
-        if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+        if (cc::token_is(c, lex::LexTokenIdentifier) &&
             !cc::token_keyword(cc::tok(c)))
             cc::next(c);
-        if (cc::token_is(c, lex::LEX_TOKEN_LEFT_BRACE))
+        if (cc::token_is(c, lex::LexTokenLeftBrace))
             cc::token_skip_balanced(c);
     }
 }
@@ -606,12 +605,12 @@ static __attribute__((noinline, cold)) void declaration_specifiers_clash_report(
 /* clang's ParseImplicitInt: "static in f(void)", "const unsigne long *p": after
    specifiers without a type, an unknown name where only a type fits is an unknown
    type name.  0: not one; CC_DECLARATION_SPECIFIERS_KEYWORD_ONLY: a keyword typo, rewritten; else the type */
-#define CC_DECLARATION_SPECIFIERS_KEYWORD_ONLY ((cc::ast_qualified_type)~0u)
-static __attribute__((noinline, cold)) cc::ast_qualified_type
+#define CC_DECLARATION_SPECIFIERS_KEYWORD_ONLY ((cc::AstQualifiedType)~0u)
+static __attribute__((noinline, cold)) cc::AstQualifiedType
 declaration_specifiers_implicit_int_name(cc::Context *c,
                                          cc::DeclarationSpecifiers *ds)
 {
-    pp::ptok *t;
+    pp::Ptok *t;
     uint32_t kwc, s;
 
     if (cc::token_keyword(cc::tok(c)) ||
@@ -619,7 +618,7 @@ declaration_specifiers_implicit_int_name(cc::Context *c,
         return 0;
     t = cc::tok(c);
     s = cc::undeclared_report(c, "unknown type name", t->id, t->loc, true,
-                              cc::CC_TYPO_KEYWORDS_TYPE, &kwc);
+                              cc::CcTypoKeywordsType, &kwc);
     if (kwc) {
         t->id = kwc; /* on as the keyword */
         return CC_DECLARATION_SPECIFIERS_KEYWORD_ONLY;
@@ -629,7 +628,7 @@ declaration_specifiers_implicit_int_name(cc::Context *c,
     if (s) {
         return c->syms[s].ty;
     } else {
-        return cc::type_basic(cc::AST_TYPE_INT);
+        return cc::type_basic(cc::AstTypeInt);
     }
 }
 
@@ -640,15 +639,15 @@ declaration_specifiers_implicit_int_error(cc::Context *c)
     uint32_t i = 0, at = cc::tok(c)->loc;
 
     /* Context::tk holds 4 tokens: peek no further than tk[3] */
-    while (i < 3 && (cc::token_peek(c, static_cast<int>(i))->kind ==
-                         lex::LEX_TOKEN_STAR ||
-                     cc::token_peek(c, static_cast<int>(i))->kind ==
-                         lex::LEX_TOKEN_LEFT_PAREN ||
-                     cc::token_kind_is_qualifier(cc::token_keyword(
-                         cc::token_peek(c, static_cast<int>(i))))))
+    while (i < 3 &&
+           (cc::token_peek(c, static_cast<int>(i))->kind == lex::LexTokenStar ||
+            cc::token_peek(c, static_cast<int>(i))->kind ==
+                lex::LexTokenLeftParen ||
+            cc::token_kind_is_qualifier(
+                cc::token_keyword(cc::token_peek(c, static_cast<int>(i))))))
         i++;
     if (cc::token_peek(c, static_cast<int>(i))->kind ==
-            lex::LEX_TOKEN_IDENTIFIER &&
+            lex::LexTokenIdentifier &&
         !cc::token_keyword(cc::token_peek(c, static_cast<int>(i))))
         at = cc::token_peek(c, static_cast<int>(i))->loc;
     if (c->o->std == 23)
@@ -668,7 +667,7 @@ CC_PRIVATE bool declaration_specifiers_parse(cc::Context *c,
     int nlong = 0, sgn = 0, base = 0, q = 0;
     unsigned bitwidth = 0;
     bool any = false, cplx = false, c23auto = false;
-    cc::ast_qualified_type named = 0;
+    cc::AstQualifiedType named = 0;
     bool have_named = false;
     uint32_t atomic = 0; /* the _Atomic qualifier's location */
 
@@ -680,7 +679,7 @@ CC_PRIVATE bool declaration_specifiers_parse(cc::Context *c,
     }
 again:
     for (;;) {
-        pp::ptok *t = cc::tok(c);
+        pp::Ptok *t = cc::tok(c);
         int kw = cc::token_keyword(t);
 
         if (cc::token_at_standard_attribute(c)) {
@@ -693,11 +692,11 @@ again:
                 continue;
             }
             if (!have_named && !base && !nlong && !sgn &&
-                t->kind == lex::LEX_TOKEN_IDENTIFIER &&
+                t->kind == lex::LexTokenIdentifier &&
                 cc::symbol_is_typedef_identifier(c, t->id)) {
                 uint32_t ts = cc::symbol_lookup(c, t->id);
 
-                if (c->syms[ts].flags & cc::AST_SYMBOL_FLAG_DEPRECATED)
+                if (c->syms[ts].flags & cc::AstSymbolFlagDeprecated)
                     [[unlikely]]
                     cc::deprecated_use_report(c, t->loc, t->id,
                                               &c->attr[c->syms[ts].attrs],
@@ -705,8 +704,8 @@ again:
                 named = c->syms[ts].ty;
                 ds->tdef = ts;
                 ds->tdef_loc = t->loc;
-                c->syms[ts].flags |= cc::
-                    AST_SYMBOL_FLAG_REFERENCED; /* (-Wunused-local-typedef) */
+                c->syms[ts].flags |=
+                    cc::AstSymbolFlagReferenced; /* (-Wunused-local-typedef) */
                 have_named = true;
                 any = true;
                 cc::next(c);
@@ -722,15 +721,15 @@ again:
         case cc::KW_register: {
             int sc;
             if (kw == cc::KW_typedef) {
-                sc = cc::AST_STORAGE_TYPEDEF;
+                sc = cc::AstStorageTypedef;
             } else if (kw == cc::KW_extern) {
-                sc = cc::AST_STORAGE_EXTERN;
+                sc = cc::AstStorageExtern;
             } else if (kw == cc::KW_static) {
-                sc = cc::AST_STORAGE_STATIC;
+                sc = cc::AstStorageStatic;
             } else if (kw == cc::KW_auto) {
-                sc = cc::AST_STORAGE_AUTO;
+                sc = cc::AstStorageAuto;
             } else {
-                sc = cc::AST_STORAGE_REGISTER;
+                sc = cc::AstStorageRegister;
             }
 
             if (!allow_sc)
@@ -773,29 +772,29 @@ again:
         case cc::KW_const:
         case cc::KW___const__:
         case cc::KW___const:
-            q |= cc::AST_QUALIFIER_CONST;
+            q |= cc::AstQualifierConst;
             break;
         case cc::KW_volatile:
         case cc::KW___volatile__:
         case cc::KW___volatile:
-            q |= cc::AST_QUALIFIER_VOLATILE;
+            q |= cc::AstQualifierVolatile;
             break;
         case cc::KW_restrict:
         case cc::KW___restrict__:
         case cc::KW___restrict:
-            q |= cc::AST_QUALIFIER_RESTRICT;
+            q |= cc::AstQualifierRestrict;
             break;
         case cc::KW__Atomic: {
             uint32_t aloc = t->loc;
 
             cc::next(c);
-            if (cc::token_is(c, lex::LEX_TOKEN_LEFT_PAREN)) {
+            if (cc::token_is(c, lex::LexTokenLeftParen)) {
                 uint32_t open = cc::tok(c)->loc;
 
                 cc::next(c);
-                cc::ast_qualified_type operand = cc::type_name_parse(c);
+                cc::AstQualifiedType operand = cc::type_name_parse(c);
 
-                if (AST_TYPE(c, operand)->flags & cc::AST_TYPE_FLAG_ATOMIC) {
+                if (AST_TYPE(c, operand)->flags & cc::AstTypeFlagAtomic) {
                     cc::report_error(
                         c, aloc,
                         "_Atomic cannot be applied to atomic type '%s'",
@@ -812,7 +811,7 @@ again:
                 named = cc::type_atomic(c, operand, aloc);
                 ds->invalid |= c->errors != errors;
                 have_named = true;
-                cc::token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
+                cc::token_expect_match(c, lex::LexTokenRightParen, open);
                 any = true;
             } else {
                 if (aloc) {
@@ -837,12 +836,12 @@ again:
             if (cc::token_is_type_start(c, cc::tok(c))) {
                 a = cc::type_alignment(c, cc::type_name_parse(c));
             } else {
-                i128 v;
+                I128 v;
                 uint32_t vn = 0;
 
                 cc::constant_expression_parse(c, &v, &vn);
                 if (v < 0 || (v & (v - 1))) { /* 0: no effect (C11) */
-                    pp::diag_span r = cc::node_range(c, vn);
+                    pp::DiagSpan r = cc::node_range(c, vn);
 
                     int selected;
                     if (vn) {
@@ -859,13 +858,13 @@ again:
                     a = static_cast<uint32_t>(v);
                 }
             }
-            cc::token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
+            cc::token_expect_match(c, lex::LexTokenRightParen, open);
             if (a > ds->align)
                 ds->align = a;
             continue;
         }
         case cc::KW__BitInt: {
-            i128 width = 0;
+            I128 width = 0;
             uint32_t loc = t->loc, open;
 
             if (t->id == cc::KW__ExtInt)
@@ -882,7 +881,7 @@ again:
             cc::next(c);
             open = cc::token_expect_left_paren(c);
             cc::constant_expression_parse(c, &width, nullptr);
-            cc::token_expect_match(c, lex::LEX_TOKEN_RIGHT_PAREN, open);
+            cc::token_expect_match(c, lex::LexTokenRightParen, open);
             if (width < 1 || width > 8388608) {
                 cc::report_error(c, loc,
                                  "_BitInt width must be between 1 and 8388608");
@@ -918,10 +917,10 @@ again:
                 int w = cc::declaration_specifiers_width_sign_report(
                     c, sgn, nlong, kw, ds);
 
-                if (w & cc::CC_WIDTH_SIGN_DROP_SIGN) {
+                if (w & cc::CcWidthSignDropSign) {
                     sgn = 0;
                 }
-                if (w & cc::CC_WIDTH_SIGN_DROP_LONG) {
+                if (w & cc::CcWidthSignDropLong) {
                     nlong = 0;
                 }
             }
@@ -987,21 +986,21 @@ again:
             ds->auto_type = true;
             any = true;
             have_named = true;
-            named = cc::type_basic(cc::AST_TYPE_INT);
+            named = cc::type_basic(cc::AstTypeInt);
             break;
         case cc::KW_struct:
         case cc::KW_union:
         case cc::KW_enum: {
             int kind;
             if (kw == cc::KW_struct) {
-                kind = cc::AST_TYPE_STRUCT;
+                kind = cc::AstTypeStruct;
             } else if (kw == cc::KW_union) {
-                kind = cc::AST_TYPE_UNION;
+                kind = cc::AstTypeUnion;
             } else {
-                kind = cc::AST_TYPE_ENUM;
+                kind = cc::AstTypeEnum;
             }
             uint32_t loc = t->loc, name = 0, ti;
-            attrs pre = {.x86_features.bits[0] = 0},
+            Attrs pre = {.x86_features.bits[0] = 0},
                   post = {.x86_features.bits[0] = 0};
             bool body;
 
@@ -1018,28 +1017,28 @@ again:
             }
             cc::next(c);
             cc::attribute_list_parse(c, &pre);
-            if (cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+            if (cc::token_is(c, lex::LexTokenIdentifier) &&
                 !cc::token_keyword(cc::tok(c))) {
                 name = cc::tok(c)->id;
                 loc = cc::tok(c)->loc;
                 cc::next(c);
             }
-            body = cc::token_is(c, lex::LEX_TOKEN_LEFT_BRACE) ||
-                   (kind == cc::AST_TYPE_ENUM &&
-                    cc::token_is(c, lex::LEX_TOKEN_COLON));
+            body = cc::token_is(c, lex::LexTokenLeftBrace) ||
+                   (kind == cc::AstTypeEnum &&
+                    cc::token_is(c, lex::LexTokenColon));
             ti = cc::tag_lookup_or_new(
                 c, kind, name, loc, body,
-                !body && cc::token_is(c, lex::LEX_TOKEN_SEMICOLON) &&
+                !body && cc::token_is(c, lex::LexTokenSemicolon) &&
                     !c->in_struct);
             if (!body && c->tags[ti].depr)
                 cc::deprecated_use_report(
                     c, loc, name, &c->attr[c->tags[ti].depr], c->tags[ti].loc);
             if (body) {
-                cc::tag *r = &c->tags[ti];
+                cc::Tag *r = &c->tags[ti];
 
                 cc::tag_deprecate(c, ti, &pre);
-                if ((r->flags & cc::AST_RECORD_FLAG_COMPLETE) &&
-                    kind != cc::AST_TYPE_ENUM) {
+                if ((r->flags & cc::AstRecordFlagComplete) &&
+                    kind != cc::AstTypeEnum) {
                     cc::report_error(c, loc, "redefinition of '%.*s'",
                                      CC_IDENTIFIER(name));
                     cc::report_note(c, r->loc, "previous definition is here");
@@ -1048,28 +1047,28 @@ again:
                      * contain itself */
                     ti = cc::tag_lookup_or_new(c, kind, 0, loc, true, false);
                 }
-                if (kind == cc::AST_TYPE_ENUM) {
+                if (kind == cc::AstTypeEnum) {
                     cc::attribute_merge(&post, &pre);
                     cc::enum_body_parse(c, ti, &post, loc);
                     cc::declaration_specifiers_tag_body_end(c, kind);
                 } else {
                     CC_REPLAY_TAG_WRITE_LOG(c, ti);
                     c->tags[ti].flags |=
-                        (pre.packed ? cc::AST_RECORD_FLAG_PACKED : 0) |
+                        (pre.packed ? cc::AstRecordFlagPacked : 0) |
                         ((pre.ms_struct || c->ms_struct)
-                             ? cc::AST_RECORD_FLAG_MS_STRUCT
+                             ? cc::AstRecordFlagMsStruct
                              : 0) |
-                        (pre.gcc_struct ? cc::AST_RECORD_FLAG_GCC_STRUCT : 0);
+                        (pre.gcc_struct ? cc::AstRecordFlagGccStruct : 0);
                     c->tags[ti].maxalign = pre.aligned;
                     cc::record_body_parse(c, ti);
-                    if (kind == cc::AST_TYPE_UNION && pre.transparent)
+                    if (kind == cc::AstTypeUnion && pre.transparent)
                         c->ty[c->tags[ti].ty].flags |=
-                            cc::AST_TYPE_FLAG_TRANSPARENT;
+                            cc::AstTypeFlagTransparent;
                     cc::declaration_specifiers_tag_body_end(c, kind);
                     if (cc::extension_is_enabled(c, "gnu-empty-struct",
                                                  cc::warning_group_gnu))
                         [[unlikely]] {
-                        const cc::tag *r2 = &c->tags[ti];
+                        const cc::Tag *r2 = &c->tags[ti];
                         bool named2 = false;
 
                         for (uint32_t i = 0; i < r2->nfield && !named2; i++)
@@ -1084,15 +1083,14 @@ again:
                                     ? "%s without named members is a GNU "
                                       "extension"
                                     : "empty %s is a GNU extension",
-                                kind == cc::AST_TYPE_UNION ? "union"
-                                                           : "struct");
+                                kind == cc::AstTypeUnion ? "union" : "struct");
                     }
                 }
             } else {
                 ds->tag_bare = true;
             }
-            if (kind == cc::AST_TYPE_ENUM)
-                c->tags[ti].flags |= cc::AST_RECORD_FLAG_ENUM_DECLARED;
+            if (kind == cc::AstTypeEnum)
+                c->tags[ti].flags |= cc::AstRecordFlagEnumDeclared;
             ds->tagdecl = ti;
             named = AST_QUALIFIED_TYPE(c->tags[ti].ty, 0);
             have_named = true;
@@ -1122,10 +1120,10 @@ again:
     }
 done:
     /* any: also a base, width, sign, _Complex or named type */
-    if (!any && cc::token_is(c, lex::LEX_TOKEN_IDENTIFIER) &&
+    if (!any && cc::token_is(c, lex::LexTokenIdentifier) &&
         (q || atomic || ds->sc || ds->inline_ || ds->noreturn || ds->thread))
         [[unlikely]] {
-        cc::ast_qualified_type it =
+        cc::AstQualifiedType it =
             cc::declaration_specifiers_implicit_int_name(c, ds);
 
         if (it) {
@@ -1151,29 +1149,29 @@ done:
         }
         ds->ty = cc::type_bitint(c, bitwidth, sgn < 0);
     } else if (base == cc::KW_void) {
-        ds->ty = cc::type_basic(cc::AST_TYPE_VOID);
+        ds->ty = cc::type_basic(cc::AstTypeVoid);
     } else if (base == cc::KW__Bool) {
-        ds->ty = cc::type_basic(cc::AST_TYPE_BOOL);
+        ds->ty = cc::type_basic(cc::AstTypeBool);
     } else if (base == cc::KW_float) {
-        ds->ty = cc::type_basic(cc::AST_TYPE_FLOAT);
+        ds->ty = cc::type_basic(cc::AstTypeFloat);
     } else if (base == cc::KW___bf16) {
-        ds->ty = cc::type_basic(cc::AST_TYPE_BFLOAT16);
+        ds->ty = cc::type_basic(cc::AstTypeBfloat16);
     } else if (base == cc::KW__Float16 || base == cc::KW___fp16) {
-        ds->ty = cc::type_basic(cc::AST_TYPE_FLOAT16);
+        ds->ty = cc::type_basic(cc::AstTypeFloat16);
     } else if (base == cc::KW_double) {
         int selected_2;
         if (nlong) {
-            selected_2 = cc::AST_TYPE_LONG_DOUBLE;
+            selected_2 = cc::AstTypeLongDouble;
         } else {
-            selected_2 = cc::AST_TYPE_DOUBLE;
+            selected_2 = cc::AstTypeDouble;
         }
         ds->ty = cc::type_basic(selected_2);
     } else if (base == cc::KW___float128) {
         if (!CC_X86_64(c))
             cc::report_error(c, ds->loc,
                              "__float128 is not supported on this target");
-        ds->ty = cc::type_basic(CC_X86_64(c) ? cc::AST_TYPE_FLOAT128
-                                             : cc::AST_TYPE_LONG_DOUBLE);
+        ds->ty = cc::type_basic(CC_X86_64(c) ? cc::AstTypeFloat128
+                                             : cc::AstTypeLongDouble);
     } else {
         if (!any) [[unlikely]] {
             if (c23auto && !nlong && !sgn && !cplx) {
@@ -1188,14 +1186,14 @@ done:
     }
     if (c23auto && !ds->auto_type && !ds->sc)
         [[unlikely]] /* C23 "auto int x": the storage class */
-        ds->sc = cc::AST_STORAGE_AUTO, ds->sckw = cc::KW_auto;
+        ds->sc = cc::AstStorageAuto, ds->sckw = cc::KW_auto;
     if (cplx) {
         if (!base && !nlong && !sgn && !have_named)
             ds->ty = cc::type_basic(
-                cc::AST_TYPE_DOUBLE); /* plain _Complex: double (GNU) */
+                cc::AstTypeDouble); /* plain _Complex: double (GNU) */
         if (cc::type_is_integer(c, ds->ty) && AST_TYPE(c, ds->ty)->n)
             cc::report_error(c, ds->loc, "'_Complex _BitInt' is invalid");
-        else if (AST_TYPE_KIND(c, ds->ty) == cc::AST_TYPE_BFLOAT16)
+        else if (AST_TYPE_KIND(c, ds->ty) == cc::AstTypeBfloat16)
             cc::report_error(c, ds->loc, "_Complex __bf16 is invalid");
         else if (!cc::type_is_arithmetic(c, ds->ty))
             cc::report_error(c, ds->loc,

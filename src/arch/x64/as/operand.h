@@ -12,38 +12,38 @@
 namespace as
 {
 enum {
-    XR_NONE,
-    XR_GPR,
-    XR_XMM,
-    XR_ST,
-    XR_SEG,
-    XR_RIP,
-    XR_CR,
-    XR_DR,
-    XR_ZMM,
-    XR_MASK,
-    XR_MM
+    XrNone,
+    XrGpr,
+    XrXmm,
+    XrSt,
+    XrSeg,
+    XrRip,
+    XrCr,
+    XrDr,
+    XrZmm,
+    XrMask,
+    XrMm
 };
 enum {
-    XK_REG,
-    XK_IMM,
-    XK_MEM,
-    XK_EXPR
+    XkReg,
+    XkImm,
+    XkMem,
+    XkExpr
 }; /* XK_EXPR: a bare expression (branch target, absolute memory) */
 /* relocation modifiers: sym@MOD */
 enum {
-    XM_NONE,
-    XM_PLT,
-    XM_GOTPCREL,
-    XM_TPOFF,
-    XM_GOTTPOFF,
-    XM_TLSGD,
-    XM_TLSLD,
-    XM_DTPOFF,
-    XM_GOTOFF,
-    XM_GOT,
-    XM_IMGREL,
-    XM_SECREL
+    XmNone,
+    XmPlt,
+    XmGotpcrel,
+    XmTpoff,
+    XmGottpoff,
+    XmTlsgd,
+    XmTlsld,
+    XmDtpoff,
+    XmGotoff,
+    XmGot,
+    XmImgrel,
+    XmSecrel
 }; /* (the last two: COFF) */
 
 struct XOp {
@@ -64,19 +64,19 @@ struct XOp {
 int x64_insn(as::Context *a, char *mn, as::XOp *o, int nops);
 /* ALU values are the x86 encoding's group digits. */
 enum X64Op {
-    X64O_ADD,
-    X64O_OR,
-    X64O_ADC,
-    X64O_SBB,
-    X64O_AND,
-    X64O_SUB,
-    X64O_XOR,
-    X64O_CMP,
-    X64O_MOV,
-    X64O_LEA,
-    X64O_MOVSX,
-    X64O_MOVZX,
-    X64O_TEST
+    X64oAdd,
+    X64oOr,
+    X64oAdc,
+    X64oSbb,
+    X64oAnd,
+    X64oSub,
+    X64oXor,
+    X64oCmp,
+    X64oMov,
+    X64oLea,
+    X64oMovsx,
+    X64oMovzx,
+    X64oTest
 };
 int x64_op(as::Context *a, as::X64Op op, int size, as::XOp *o);
 int x64_mov_immediate(as::Context *a, int reg, int size, int64_t value);
@@ -84,7 +84,7 @@ int x64_mov_immediate(as::Context *a, int reg, int size, int64_t value);
  * and -1 is a direct call. */
 int x64_direct_branch(as::Context *a, int condition, uint32_t symbol, int mod);
 /* Encode SETcc or CMOVcc with the condition nibble from the compiler record. */
-enum X64ConditionOp { X64O_SETCC, X64O_CMOV };
+enum X64ConditionOp { X64oSetcc, X64oCmov };
 int x64_condition(as::Context *a, as::X64ConditionOp op, int condition,
                   int size, as::XOp *operands);
 

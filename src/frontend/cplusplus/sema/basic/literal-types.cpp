@@ -22,10 +22,10 @@ namespace
    unknown */
 constness both(constness a, constness b)
 {
-    if (a == constness::not_constant || b == constness::not_constant)
-        return constness::not_constant;
-    if (a == constness::unknown || b == constness::unknown)
-        return constness::unknown;
+    if (a == constness::NotConstant || b == constness::NotConstant)
+        return constness::NotConstant;
+    if (a == constness::Unknown || b == constness::Unknown)
+        return constness::Unknown;
     return constness::constant;
 }
 
@@ -49,7 +49,7 @@ constness semantic_analysis::literal_type(qualified_type t) const
     switch (record.kind) {
     case type::Kind::array:
         return literal_type(record.operand);
-    case type::Kind::class_type:
+    case type::Kind::ClassType:
         return literal_class(record.entity);
     default:
         /* void, the scalar types ([basic.types]/9: arithmetic,
@@ -76,11 +76,11 @@ constness semantic_analysis::implicit_default_constexpr(entity_index c) const
     require_complete(c);
     const entity &x = entity_table[c];
     if (!x.defined)
-        return constness::unknown;
+        return constness::Unknown;
     if (x.details().virtual_base_count)
-        return constness::not_constant;
+        return constness::NotConstant;
     bool uninitialized_allowed =
-        tokens.files.behavior.has(language_feature::constexpr_destructors);
+        tokens.files.behavior.has(LanguageFeature::constexpr_destructors);
     constness result = constness::constant;
     auto subobject_class = [&](entity_index k) {
         if (is_aggregate(k)) {
@@ -90,7 +90,7 @@ constness semantic_analysis::implicit_default_constexpr(entity_index c) const
         }
         const entity &y = entity_table[k];
         if (y.details().constructor_templates)
-            return constness::unknown;
+            return constness::Unknown;
         bool declared = false;
         for (entity_index f : constructors_of(y)) {
             if (entity_table[f].implicit)
@@ -100,20 +100,20 @@ constness semantic_analysis::implicit_default_constexpr(entity_index c) const
                      .parameter_count) {
                 if (entity_table[f].constexpr_)
                     return constness::constant;
-                return constness::not_constant;
+                return constness::NotConstant;
             }
         }
         if (declared)
             /* none without parameters (one with default arguments is not
                followed) */
-            return constness::unknown;
+            return constness::Unknown;
         return implicit_default_constexpr(k);
     };
     for (entity_index base : bases_of(x)) {
         qualified_type b = entity_table[base].type;
         const struct type &bk = type_table[b.unqualified()];
-        if (bk.kind != type::Kind::class_type)
-            return constness::unknown;
+        if (bk.kind != type::Kind::ClassType)
+            return constness::Unknown;
         result = both(result, subobject_class(bk.entity));
     }
     bool union_initialized = false;
@@ -130,7 +130,7 @@ constness semantic_analysis::implicit_default_constexpr(entity_index c) const
         while (type_table[t.unqualified()].kind == type::Kind::array)
             t = type_table[t.unqualified()].operand;
         const struct type &mk = type_table[t.unqualified()];
-        if (mk.kind == type::Kind::class_type) {
+        if (mk.kind == type::Kind::ClassType) {
             constness k = subobject_class(mk.entity);
             if (x.union_) {
                 if (k == constness::constant)
@@ -139,12 +139,12 @@ constness semantic_analysis::implicit_default_constexpr(entity_index c) const
             }
             result = both(result, k);
         } else if (!x.union_ && !uninitialized_allowed) {
-            result = constness::not_constant;
+            result = constness::NotConstant;
         }
     }
     if (x.union_ && x.member_count && !union_initialized &&
         !uninitialized_allowed)
-        result = constness::not_constant;
+        result = constness::NotConstant;
     return result;
 }
 
@@ -153,7 +153,7 @@ constness semantic_analysis::literal_class(entity_index c) const
     require_complete(c);
     const entity &x = entity_table[c];
     if (!x.defined)
-        return constness::unknown;
+        return constness::Unknown;
     /* "it has a constexpr destructor": before C++20 a trivial one
        ([dcl.constexpr]/3, C++17's [basic.types]/10.5.1); one with a body
        is constexpr only if declared so ([dcl.constexpr]/1) */
@@ -162,12 +162,12 @@ constness semantic_analysis::literal_class(entity_index c) const
         !entity_table[x.details().destructor].implicit) {
         const entity &d = entity_table[x.details().destructor];
         bool provided = d.definition && semantics[d.definition].kind ==
-                                            semantic_node::Kind::function_body;
+                                            SemanticNode::Kind::function_body;
         if (provided && !d.constexpr_)
-            return constness::not_constant;
+            return constness::NotConstant;
         if (!provided ||
-            !tokens.files.behavior.has(language_feature::constexpr_destructors))
-            result = constness::unknown;
+            !tokens.files.behavior.has(LanguageFeature::constexpr_destructors))
+            result = constness::Unknown;
     }
     /* "an aggregate type, or has at least one constexpr constructor ...
        that is not a copy or move constructor" */
@@ -175,10 +175,10 @@ constness semantic_analysis::literal_class(entity_index c) const
         /* the implicitly declared ones: constexpr when they would satisfy
            a constexpr constructor's requirements ([class.default.ctor]/4,
            [class.copy.ctor]/12), which analysis does not check */
-        constness constructor = constness::unknown;
+        constness constructor = constness::Unknown;
         for (entity_index k : constructors_of(x))
             if (!entity_table[k].implicit)
-                constructor = constness::not_constant;
+                constructor = constness::NotConstant;
         for (entity_index k : constructors_of(x))
             if (entity_table[k].constexpr_ && !copy_or_move_constructor(c, k))
                 constructor = constness::constant;
@@ -207,20 +207,20 @@ constness semantic_analysis::literal_class(entity_index c) const
         for (entity_index k : constructors_of(x))
             if (declared && entity_table[k].implicit &&
                 !copy_or_move_constructor(c, k) &&
-                constructor == constness::not_constant)
-                constructor = constness::unknown;
+                constructor == constness::NotConstant)
+                constructor = constness::Unknown;
         /* "or constructor template", never a copy or move one: one not
            declared constexpr here is not decided */
         if (x.details().constructor_templates &&
             constructor != constness::constant) {
-            constructor = constness::unknown;
+            constructor = constness::Unknown;
             /* the templates of that name, through the index of them by
                name (a scan of every template made this most of V8's
                analysis) */
-            const record_chains &chains = held_templates();
+            const RecordChains &chains = held_templates();
             for (uint32_t i = chains.first(x.details().constructor_templates);
                  i; i = chains.after(i)) {
-                const function_template &f =
+                const FunctionTemplate &f =
                     function_templates[template_ref::from_number(i)];
                 if (entity_table[f.entity].constexpr_)
                     constructor = constness::constant;
@@ -237,30 +237,30 @@ constness semantic_analysis::literal_class(entity_index c) const
        member of a class with a non-trivial one has it deleted, and is
        not literal (clang's __is_literal, llvm-project issue 85550) */
     if (x.union_ &&
-        !tokens.files.behavior.has(language_feature::constexpr_destructors)) {
+        !tokens.files.behavior.has(LanguageFeature::constexpr_destructors)) {
         for (entity_index member_index : members_of(x)) {
             qualified_type m = entity_table[member_index].type;
             while (type_table[m.unqualified()].kind == type::Kind::array)
                 m = type_table[m.unqualified()].operand;
             const struct type &mk = type_table[m.unqualified()];
-            if (mk.kind == type::Kind::class_type && destroys(mk.entity))
-                return constness::not_constant;
+            if (mk.kind == type::Kind::ClassType && destroys(mk.entity))
+                return constness::NotConstant;
         }
     }
     if (x.union_ && x.member_count)
-        members = constness::not_constant;
+        members = constness::NotConstant;
     for (entity_index member_index : members_of(x)) {
         qualified_type m = entity_table[member_index].type;
-        constness literal = constness::not_constant;
+        constness literal = constness::NotConstant;
         if (!m.cv().has(cv_volatile))
             literal = literal_type(m);
         if (!x.union_)
             members = both(members, literal);
         else if (literal == constness::constant)
             members = constness::constant;
-        else if (literal == constness::unknown &&
-                 members == constness::not_constant)
-            members = constness::unknown;
+        else if (literal == constness::Unknown &&
+                 members == constness::NotConstant)
+            members = constness::Unknown;
     }
     for (entity_index base : bases_of(x))
         members = both(members, literal_type(entity_table[base].type));

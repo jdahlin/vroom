@@ -37,7 +37,7 @@ namespace cplusplus
  * changes programs that are ill-formed without it (a character of neither
  * XID property is a preprocessing token of its own, [lex.pptoken]/1).
  */
-static constexpr code_point_range mathematical_notation_start_ranges[] = {
+static constexpr CodePointRange mathematical_notation_start_ranges[] = {
     {.first = 0x2202, .last = 0x2202},   {.first = 0x2207, .last = 0x2207},
     {.first = 0x221E, .last = 0x221E},   {.first = 0x1D6C1, .last = 0x1D6C1},
     {.first = 0x1D6DB, .last = 0x1D6DB}, {.first = 0x1D6FB, .last = 0x1D6FB},
@@ -46,7 +46,7 @@ static constexpr code_point_range mathematical_notation_start_ranges[] = {
     {.first = 0x1D789, .last = 0x1D789}, {.first = 0x1D7A9, .last = 0x1D7A9},
     {.first = 0x1D7C3, .last = 0x1D7C3},
 };
-static constexpr code_point_range mathematical_notation_continue_ranges[] = {
+static constexpr CodePointRange mathematical_notation_continue_ranges[] = {
     {.first = 0x00B2, .last = 0x00B3}, {.first = 0x00B9, .last = 0x00B9},
     {.first = 0x2070, .last = 0x2070}, {.first = 0x2074, .last = 0x207E},
     {.first = 0x2080, .last = 0x208E},
@@ -70,7 +70,7 @@ static bool is_mathematical_notation(uint32_t code_point, bool first)
  * invisible (clang's list, Lexer.cpp): a warning, since the identifier is
  * well-formed but unlikely to be meant.  0: invisible.
  */
-static constexpr struct homoglyph {
+static constexpr struct Homoglyph {
     uint32_t code_point;
     char looks_like;
 } homoglyphs[] = {
@@ -138,7 +138,7 @@ VPRIV size_t format_code_point(uint32_t code_point, char out[12])
  * warnings for it.
  */
 /* whether a code point may start an identifier (first) or continue one */
-static bool identifier_character_allowed(const lexer &l, uint32_t code_point,
+static bool identifier_character_allowed(const Lexer &l, uint32_t code_point,
                                          bool first)
 {
     if (first)
@@ -158,7 +158,7 @@ static bool in_xid_ranges(uint32_t code_point, bool first)
         sizeof xid_continue_ranges / sizeof *xid_continue_ranges, code_point);
 }
 
-bool lexer::accept_extended_identifier_character(uint32_t code_point,
+bool Lexer::accept_extended_identifier_character(uint32_t code_point,
                                                  bool first, source_location at,
                                                  bool written_in_utf8)
 {
@@ -166,22 +166,21 @@ bool lexer::accept_extended_identifier_character(uint32_t code_point,
     if (identifier_character_allowed(*this, code_point, first)) {
         if (code_point >= 0x80 && !in_xid_ranges(code_point, first)) {
             size_t n = format_code_point(code_point, hex.data());
-            diagnostics.issue(diagnostic_id::ext_mathematical_notation, at)
+            diagnostics.issue(DiagnosticId::ext_mathematical_notation, at)
                 .text(hex.data(), n);
         }
         if (written_in_utf8)
-            for (const homoglyph &h : homoglyphs)
+            for (const Homoglyph &h : homoglyphs)
                 if (h.code_point == code_point) {
                     size_t n = format_code_point(code_point, hex.data());
                     if (h.looks_like)
                         diagnostics
-                            .issue(diagnostic_id::warn_utf8_symbol_homoglyph,
-                                   at)
+                            .issue(DiagnosticId::warn_utf8_symbol_homoglyph, at)
                             .text(hex.data(), n)
                             .text(&h.looks_like, 1);
                     else
                         diagnostics
-                            .issue(diagnostic_id::warn_utf8_symbol_zero_width,
+                            .issue(DiagnosticId::warn_utf8_symbol_zero_width,
                                    at)
                             .text(hex.data(), n);
                 }
@@ -190,7 +189,7 @@ bool lexer::accept_extended_identifier_character(uint32_t code_point,
     return false;
 }
 
-bool lexer::is_identifier_start(uint32_t code_point) const
+bool Lexer::is_identifier_start(uint32_t code_point) const
 {
     if (code_point < 0x80)
         return is_nondigit(static_cast<unsigned char>(code_point)) ||
@@ -202,7 +201,7 @@ bool lexer::is_identifier_start(uint32_t code_point) const
                          code_point);
 }
 
-bool lexer::is_identifier_continue(uint32_t code_point) const
+bool Lexer::is_identifier_continue(uint32_t code_point) const
 {
     if (code_point < 0x80)
         return is_nondigit(static_cast<unsigned char>(code_point)) ||
@@ -221,7 +220,7 @@ bool lexer::is_identifier_continue(uint32_t code_point) const
  * universal-character-name, or an extended character in UTF-8; the
  * identifier ends before the first character that is none of them.
  */
-uint32_t lexer::scan_identifier(uint32_t at, bool *spelling_differs)
+uint32_t Lexer::scan_identifier(uint32_t at, bool *spelling_differs)
 {
     const unsigned char *p = file.physical_characters;
     bool first = true;
@@ -230,16 +229,16 @@ uint32_t lexer::scan_identifier(uint32_t at, bool *spelling_differs)
         /* the common case: a run of physical nondigits and digits */
         if (is_nondigit(c) || is_digit(c)) {
             /* OPTIMIZATION: the rest of the run (simd-search.h) */
-            at = lex_search(lex_stop::identifier, p, at + 1);
+            at = lex_search(LexStop::Identifier, p, at + 1);
             first = false;
             continue;
         }
-        translation_character t = peek(at);
+        TranslationCharacter t = peek(at);
         if (!t.extent)
             return at;
         if (t.character == '$' && behavior.dollar_in_identifier) {
             /* [lex.name]/1 has no '$': clang allows it as an extension */
-            diagnostics.issue(diagnostic_id::ext_dollar_in_identifier, at);
+            diagnostics.issue(DiagnosticId::ext_dollar_in_identifier, at);
         } else if (t.character == '\\') {
             uint32_t code_point,
                 n = scan_universal_character_name(at, &code_point, false);

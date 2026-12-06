@@ -19,12 +19,12 @@ namespace cplusplus
  * ( type-id ) before it the cast notation of [expr.cast].  The tokens that
  * begin a primary-expression, a postfix-expression or a unary-expression.
  */
-bool parser::cast_expression_follows()
+bool Parser::cast_expression_follows()
 {
-    const token &t = peek();
-    if (t.kind == token_kind::identifier || t.literal != literal_kind::none)
+    const Token &t = peek();
+    if (t.kind == TokenKind::Identifier || t.literal != LiteralKind::none)
         return true;
-    if (t.kind == token_kind::keyword) {
+    if (t.kind == TokenKind::keyword) {
         switch (keyword_of(t)) {
         case standard_keyword::this_:
         case standard_keyword::sizeof_:
@@ -58,7 +58,7 @@ bool parser::cast_expression_follows()
         case standard_keyword::double_:
         case standard_keyword::void_:
         /* an extension's keyword may be an operand (__func__, a builtin) */
-        case standard_keyword::extension:
+        case standard_keyword::Extension:
             return true;
         default:
             return false;
@@ -97,21 +97,21 @@ bool parser::cast_expression_follows()
  * x).  Otherwise what they are depends on the names, and the parse fails
  * as a later step's.
  */
-bool parser::parenthesized_type_id(bool cast)
+bool Parser::parenthesized_type_id(bool cast)
 {
     /* [ext:gnu_extension_keyword] __extension__ begins a unary-expression,
        never a type-id: ( __extension__ ... ) is a parenthesized expression
        (glibc's CPU_ISSET_S) */
-    if (at(extension_keyword::extension, 1))
+    if (at(ExtensionKeyword::Extension, 1))
         return false;
     /* [temp.names]/3: a > in brackets nested in a template-argument-list
        is an operator */
-    flag_set greater(greater_is_operator, true);
-    failure_state failed_with;
+    FlagSet greater(greater_is_operator, true);
+    FailureState failed_with;
     bool compound_literal = false;
     bool as_types = unknown_names_are_types;
     {
-        tentative_parse attempt(*this);
+        TentativeParse attempt(*this);
         unknown_names_are_types = false;
         add_token();
         type_id();
@@ -124,7 +124,7 @@ bool parser::parenthesized_type_id(bool cast)
             compound_literal = at(preprocessing_op_or_punc::LEFT_BRACE);
             /* [ext:gnu_compound_literals] (ext/gnu/compound-literal.cpp) */
             if (compound_literal &&
-                tokens.files.behavior.has(extension::gnu_compound_literals)) {
+                tokens.files.behavior.has(Extension::gnu_compound_literals)) {
                 attempt.commit();
                 return true;
             }
@@ -140,7 +140,7 @@ bool parser::parenthesized_type_id(bool cast)
     if (failed_with.failed && failed_with.beyond_step) {
         bool possible = false;
         {
-            tentative_parse attempt(*this);
+            TentativeParse attempt(*this);
             unknown_names_are_types = true;
             add_token();
             type_id();

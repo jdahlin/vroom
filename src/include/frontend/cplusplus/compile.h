@@ -22,7 +22,7 @@ struct CplusplusDelta {
     int argument_count;
 };
 
-struct cplusplus_compile_options {
+struct CplusplusCompileOptions {
     const char *path; /* the main file, as the command line names it */
     /* the directory relative paths are read from, or NULL: the process's */
     const char *directory;
@@ -67,7 +67,7 @@ struct cplusplus_compile_options {
    -fcxx-dump= the outputs asked for go to co->outfd, the translation unit
    is taken only as far as they need, and code is generated only when -S or
    -c asks for it too */
-int cplusplus_compile(const struct cplusplus_compile_options *o, pp::Context *p,
+int cplusplus_compile(const struct CplusplusCompileOptions *o, pp::Context *p,
                       const cc::Options *co);
 
 /* the text of a file that the front end reads in place of the file's on
@@ -75,10 +75,9 @@ int cplusplus_compile(const struct cplusplus_compile_options *o, pp::Context *p,
    every translation unit of its second pass.  Set while no translation unit
    runs; the hook is called from any thread, and the text must stay as it is
    until the hook is unset */
-using cplusplus_source_overlay = const char *(*)(void *context,
-                                                 const char *path,
-                                                 size_t *length);
-void cplusplus_source_overlay_set(cplusplus_source_overlay hook, void *context);
+using CplusplusSourceOverlay = const char *(*)(void *context, const char *path,
+                                               size_t *length);
+void cplusplus_source_overlay_set(CplusplusSourceOverlay hook, void *context);
 
 #ifdef __cplusplus
 }

@@ -17,12 +17,12 @@
 namespace cplusplus
 {
 
-node_index parser::compound_statement()
+node_index Parser::compound_statement()
 {
     size_t mark = begin_node();
     token_index first = position;
     add_token(); /* { */
-    declarative_region block(names, scope_kind::block);
+    DeclarativeRegion block(names, ScopeKind::block);
     size_t sequence_mark = begin_node();
     token_index sequence_first = position;
     unsigned count = 0;

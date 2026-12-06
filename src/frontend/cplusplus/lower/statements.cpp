@@ -7,47 +7,47 @@ namespace cplusplus::lowering
 
 /* ---- statements ----------------------------------------------------- */
 
-uint32_t c_lowering::block(const uint32_t *items, uint32_t count)
+uint32_t CLowering::block(const uint32_t *items, uint32_t count)
 {
-    return cc::ast_builder_node(c, cc::AST_NODE_BLOCK, void_type, 0,
+    return cc::ast_builder_node(c, cc::AstNodeBlock, void_type, 0,
                                 cc::ast_builder_list(c, items, count), count, 0,
                                 0);
 }
 
 /* a case, default or identifier label */
-static bool is_label(semantic_node::Kind k)
+static bool is_label(SemanticNode::Kind k)
 {
-    return k == semantic_node::Kind::identifier_label ||
-           k == semantic_node::Kind::case_label ||
-           k == semantic_node::Kind::default_label;
+    return k == SemanticNode::Kind::identifier_label ||
+           k == SemanticNode::Kind::case_label ||
+           k == SemanticNode::Kind::default_label;
 }
 
 /* labels, one or more, of a declaration-statement (of one declarator or
    several: `case 1: T a, b;` declares both in the block, [stmt.label]/1) */
-bool c_lowering::labels_declaration(uint32_t item) const
+bool CLowering::labels_declaration(uint32_t item) const
 {
     if (!is_label(node(item).kind))
         return false;
     while (is_label(node(item).kind))
         item = node(item).a;
-    return node(item).kind == semantic_node::Kind::declaration_statement ||
-           node(item).kind == semantic_node::Kind::declarations;
+    return node(item).kind == SemanticNode::Kind::declaration_statement ||
+           node(item).kind == SemanticNode::Kind::declarations;
 }
 
 /* label item on an empty statement */
-uint32_t c_lowering::empty_label(uint32_t item)
+uint32_t CLowering::empty_label(uint32_t item)
 {
-    const semantic_node &n = node(item);
+    const SemanticNode &n = node(item);
     uint32_t empty = c_statement(c, 0);
-    if (n.kind == semantic_node::Kind::case_label) {
+    if (n.kind == SemanticNode::Kind::case_label) {
         auto lo = static_cast<int64_t>(n.value);
         int64_t hi = lo;
         if (n.b)
             hi = static_cast<int64_t>(node(n.b).value);
         return cc::ast_builder_case_range(c, lo, hi, empty);
     }
-    if (n.kind == semantic_node::Kind::default_label)
-        return cc::ast_builder_node(c, cc::AST_NODE_DEFAULT, void_type, 0, 0,
+    if (n.kind == SemanticNode::Kind::default_label)
+        return cc::ast_builder_node(c, cc::AstNodeDefault, void_type, 0, 0,
                                     empty, 0, 0);
     return cc::ast_builder_label_define(
         c, label(static_cast<uint32_t>(n.value)), empty);
@@ -55,10 +55,10 @@ uint32_t c_lowering::empty_label(uint32_t item)
 
 /* a block's statements; a declaration of several variables is one
    statement per variable, in the block's scope */
-void c_lowering::block_items(uint32_t first, uint32_t count,
-                             owned_array<uint32_t> &out)
+void CLowering::block_items(uint32_t first, uint32_t count,
+                            OwnedArray<uint32_t> &out)
 {
-    checked_span<const uint32_t> items = analysis.semantics.items(first);
+    CheckedSpan<const uint32_t> items = analysis.semantics.items(first);
     /* after a return, up to a statement that may hold a label */
     bool returned = false;
     for (uint32_t i = 0; i < count; i++) {
@@ -73,17 +73,17 @@ void c_lowering::block_items(uint32_t first, uint32_t count,
             }
         if (item != items[i])
             returned = false;
-        const semantic_node &s = node(item);
-        if (s.kind == semantic_node::Kind::declarations) {
+        const SemanticNode &s = node(item);
+        if (s.kind == SemanticNode::Kind::declarations) {
             block_items(s.first, s.count, out);
             continue;
         }
-        if (s.kind == semantic_node::Kind::return_statement)
+        if (s.kind == SemanticNode::Kind::return_statement)
             returned = true;
-        else if (s.kind != semantic_node::Kind::declaration_statement &&
-                 s.kind != semantic_node::Kind::expression_statement)
+        else if (s.kind != SemanticNode::Kind::declaration_statement &&
+                 s.kind != SemanticNode::Kind::expression_statement)
             returned = false;
-        if (s.kind == semantic_node::Kind::declaration_statement) {
+        if (s.kind == SemanticNode::Kind::declaration_statement) {
             if (returned && unreached_static(s))
                 continue;
             declaration_items(s, out);
@@ -96,14 +96,14 @@ void c_lowering::block_items(uint32_t first, uint32_t count,
 /* [stmt.dcl]/4: control never passes through this declaration, so a
    dynamically initialized static is defined with no guard and no
    initialization ([impl.clang] as clang's -O0) */
-bool c_lowering::unreached_static(const semantic_node &n)
+bool CLowering::unreached_static(const SemanticNode &n)
 {
     const entity &x = analysis.entity_table[n.entity_a()];
     if (x.automatic || !n.b || constant_initializer(n.b))
         return false;
     uint32_t s = symbol(n.entity_a(), n.at);
     if (s) {
-        cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
+        cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
         cc::ast_builder_symbol_keep(c, s);
     }
     return true;
@@ -111,15 +111,15 @@ bool c_lowering::unreached_static(const semantic_node &n)
 
 /* a variable declared in a block, and its constructor's call; one with a
    destructor is live until the block ends ([stmt.dcl]/2) */
-void c_lowering::declaration_items(const semantic_node &n,
-                                   owned_array<uint32_t> &out)
+void CLowering::declaration_items(const SemanticNode &n,
+                                  OwnedArray<uint32_t> &out)
 {
     /* the initializer is a full-expression ([intro.execution]/5.3): the
        temporaries of its arguments before the declaration, destroyed
        after it */
-    located here(c, tokens.location(n.at));
-    collection k = collect(true);
-    owned_array<uint32_t> items, after;
+    Located here(c, tokens.location(n.at));
+    Collection k = collect(true);
+    OwnedArray<uint32_t> items, after;
     initialized_declaration(n, items);
     collected(k, out, after);
     for (uint32_t i : items)
@@ -128,31 +128,31 @@ void c_lowering::declaration_items(const semantic_node &n,
         out.append(a);
 }
 
-void c_lowering::initialized_declaration(const semantic_node &n,
-                                         owned_array<uint32_t> &out)
+void CLowering::initialized_declaration(const SemanticNode &n,
+                                        OwnedArray<uint32_t> &out)
 {
     /* [ext:clang_vla] a typedef of a variably modified type: its bounds
        are evaluated here, as C's typedef has them */
     const entity &declared = analysis.entity_table[n.entity_a()];
-    if (declared.kind == entity::Kind::typedef_name) {
-        located here(c, tokens.location(n.at));
-        uint32_t s = cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, "", 0,
+    if (declared.kind == entity::Kind::TypedefName) {
+        Located here(c, tokens.location(n.at));
+        uint32_t s = cc::ast_builder_symbol(c, cc::AstSymbolVariable, "", 0,
                                             type(declared.type, n.at),
-                                            cc::AST_STORAGE_TYPEDEF, 0, 1);
+                                            cc::AstStorageTypedef, 0, 1);
         out.append(c_declare(c, s));
         /* (a pointer to member is an offset or a function pair in C, which
            keeps no array type: the bounds of its member's are evaluated
            apart) */
         qualified_type t = declared.type;
-        while (record(t).kind == type::Kind::pointer ||
+        while (record(t).kind == type::Kind::Pointer ||
                record(t).kind == type::Kind::array ||
-               record(t).kind == type::Kind::lvalue_reference ||
-               record(t).kind == type::Kind::rvalue_reference)
+               record(t).kind == type::Kind::LvalueReference ||
+               record(t).kind == type::Kind::RvalueReference)
             t = record(t).operand;
-        if (record(t).kind == type::Kind::pointer_to_member &&
+        if (record(t).kind == type::Kind::PointerToMember &&
             analysis.has_variable_bound(record(t).operand)) {
-            cc::ast_qualified_type int_t =
-                cc::ast_builder_type_basic(cc::AST_TYPE_INT);
+            cc::AstQualifiedType int_t =
+                cc::ast_builder_type_basic(cc::AstTypeInt);
             out.append(
                 c_statement(c, cc::ast_builder_vla_bounds_evaluated(
                                    c, type(record(t).operand, n.at),
@@ -168,17 +168,17 @@ void c_lowering::initialized_declaration(const semantic_node &n,
 
 /* [class.copy.elision]/1.1 elides the copy of a return only: leaving the
    variable's scope otherwise destroys it ([stmt.jump]/2, [except.ctor]/1) */
-void c_lowering::named_return_cleanup(entity_index e, token_index at,
-                                      owned_array<uint32_t> &out)
+void CLowering::named_return_cleanup(entity_index e, token_index at,
+                                     OwnedArray<uint32_t> &out)
 {
     const entity &x = analysis.entity_table[e];
     qualified_type element;
     entity_index destructor = element_destructor(x.type, element);
     if (element_count(x.type, element))
         return;
-    cc::ast_qualified_type vp = pointer_to(void_type), t = type(x.type, at);
-    scope_record r;
-    r.kind = scope_record::Kind::object;
+    cc::AstQualifiedType vp = pointer_to(void_type), t = type(x.type, at);
+    ScopeRecord r;
+    r.kind = ScopeRecord::Kind::Object;
     r.object_type = x.type;
     r.owner = e;
     r.in_result = true;
@@ -191,19 +191,19 @@ void c_lowering::named_return_cleanup(entity_index e, token_index at,
     }
     out.append(c_declare(c, r.guard,
                          cast(address_of(result_node(t), pointer_to(t)), vp,
-                              cc::AST_CAST_POINTER_TO_POINTER)));
+                              cc::AstCastPointerToPointer)));
     live.append(r);
 }
 
-void c_lowering::initialized_variable(const semantic_node &n,
-                                      owned_array<uint32_t> &out)
+void CLowering::initialized_variable(const SemanticNode &n,
+                                     OwnedArray<uint32_t> &out)
 {
     entity_index e = n.entity_a();
     const entity &x = analysis.entity_table[e];
     qualified_type object;
     entity_index destructor = element_destructor(x.type, object);
     if (n.b && x.automatic &&
-        node(n.b).kind == semantic_node::Kind::bind_reference) {
+        node(n.b).kind == SemanticNode::Kind::bind_reference) {
         /* [class.temporary]/6: "The temporary object to which the
            reference is bound ... persists for the lifetime of the
            reference" (through the base subobjects it names) */
@@ -216,9 +216,9 @@ void c_lowering::initialized_variable(const semantic_node &n,
         /* [dcl.init.list]/6: the backing array lives as long as the
            initializer_list object */
         uint32_t list = n.b;
-        if (node(list).kind == semantic_node::Kind::bind_reference)
+        if (node(list).kind == SemanticNode::Kind::bind_reference)
             list = node(list).a;
-        if (const semantic_node *array = backing_array(list))
+        if (const SemanticNode *array = backing_array(list))
             extended_temporary = array;
     }
     if (!x.automatic && (destructor || (n.b && !constant_initializer(n.b)))) {
@@ -230,7 +230,7 @@ void c_lowering::initialized_variable(const semantic_node &n,
     if (e == named_return && named_return) {
         /* [class.copy.elision]/1.1: the variable is the result object */
         if (n.b) {
-            cc::ast_qualified_type t = type(x.type, n.at);
+            cc::AstQualifiedType t = type(x.type, n.at);
             uint32_t at = c_local(c, pointer_to(t));
             uint32_t made = initialize_into(at, x.type, t, n.b, true);
             if (!made)
@@ -240,8 +240,8 @@ void c_lowering::initialized_variable(const semantic_node &n,
             out.append(c_statement(c, made));
         }
     } else if (!n.b ||
-               (node(n.b).kind != semantic_node::Kind::construct &&
-                !(node(n.b).kind == semantic_node::Kind::initializer_list &&
+               (node(n.b).kind != SemanticNode::Kind::construct &&
+                !(node(n.b).kind == SemanticNode::Kind::initializer_list &&
                   piecewise_initializer(n.b)) &&
                 !built_in_place(x.type)) ||
                !x.automatic) {
@@ -258,8 +258,8 @@ void c_lowering::initialized_variable(const semantic_node &n,
     if (destructor && e == named_return && named_return)
         named_return_cleanup(e, n.at, out);
     if (destructor && e != named_return) {
-        scope_record r;
-        r.kind = scope_record::Kind::object;
+        ScopeRecord r;
+        r.kind = ScopeRecord::Kind::Object;
         r.symbol = symbol(e, n.at);
         r.object_type = x.type;
         r.owner = e;
@@ -271,10 +271,10 @@ void c_lowering::initialized_variable(const semantic_node &n,
 
 /* a block: its statements, then the destructor calls of the objects it
    declared ([stmt.dcl]/2); prefix (if any) first */
-uint32_t c_lowering::scoped_block(const semantic_node &n, uint32_t prefix)
+uint32_t CLowering::scoped_block(const SemanticNode &n, uint32_t prefix)
 {
     size_t mark = live.size();
-    owned_array<uint32_t> items;
+    OwnedArray<uint32_t> items;
     if (prefix)
         items.append(prefix);
     block_items(n.first, n.count, items);
@@ -285,13 +285,13 @@ uint32_t c_lowering::scoped_block(const semantic_node &n, uint32_t prefix)
 
 /* the substatement of an iteration or switch statement, which a break (and
    for a loop, a continue) leaves */
-uint32_t c_lowering::loop_body(uint32_t n, bool is_switch)
+uint32_t CLowering::loop_body(uint32_t n, bool is_switch)
 {
     size_t mark = live.size();
-    scope_record r;
-    r.kind = scope_record::Kind::loop;
+    ScopeRecord r;
+    r.kind = ScopeRecord::Kind::Loop;
     if (is_switch)
-        r.kind = scope_record::Kind::switch_;
+        r.kind = ScopeRecord::Kind::switch_;
     live.append(r);
     uint32_t s = statement(n);
     live.resize(mark);
@@ -308,11 +308,11 @@ uint32_t c_lowering::loop_body(uint32_t n, bool is_switch)
  * step and is destroyed before the next test; without one, C's own loop.
  * A condition's temporaries are those of its full-expression.
  */
-uint32_t c_lowering::loop(uint32_t cond_node, uint32_t step_node,
-                          uint32_t body_node, token_index at)
+uint32_t CLowering::loop(uint32_t cond_node, uint32_t step_node,
+                         uint32_t body_node, token_index at)
 {
     bool declares = cond_node && node(cond_node).kind ==
-                                     semantic_node::Kind::condition_declaration;
+                                     SemanticNode::Kind::condition_declaration;
     if (!declares) {
         uint32_t cond = 0, step = 0;
         if (cond_node) {
@@ -327,18 +327,18 @@ uint32_t c_lowering::loop(uint32_t cond_node, uint32_t step_node,
         }
         uint32_t body = loop_body(body_node, false);
         if (!step_node && cond)
-            return cc::ast_builder_node(c, cc::AST_NODE_WHILE, void_type, cond,
+            return cc::ast_builder_node(c, cc::AstNodeWhile, void_type, cond,
                                         body, 0, 0, 0);
         std::array<uint32_t, 2> step_body = {step, body};
         return cc::ast_builder_node(
-            c, cc::AST_NODE_FOR, void_type, 0, cond,
+            c, cc::AstNodeFor, void_type, 0, cond,
             cc::ast_builder_list(c, step_body.data(), 2), 0, 0);
     }
     size_t mark = live.size();
-    scope_record r;
-    r.kind = scope_record::Kind::loop;
+    ScopeRecord r;
+    r.kind = ScopeRecord::Kind::Loop;
     live.append(r);
-    owned_array<uint32_t> items;
+    OwnedArray<uint32_t> items;
     uint32_t cond = condition(cond_node, items);
     if (!cond)
         return 0;
@@ -347,10 +347,10 @@ uint32_t c_lowering::loop(uint32_t cond_node, uint32_t step_node,
         live[mark].continue_mark = live.size();
     }
     uint32_t body = statement(body_node);
-    owned_array<uint32_t> leave;
+    OwnedArray<uint32_t> leave;
     destroy(mark + 1, leave, at);
     leave.append(
-        cc::ast_builder_node(c, cc::AST_NODE_BREAK, void_type, 0, 0, 0, 0, 0));
+        cc::ast_builder_node(c, cc::AstNodeBreak, void_type, 0, 0, 0, 0, 0));
     items.append(if_statement(cond, body, block(leave)));
     if (step_node) {
         uint32_t step = full_value(step_node, true);
@@ -362,7 +362,7 @@ uint32_t c_lowering::loop(uint32_t cond_node, uint32_t step_node,
     destroy(mark + 1, items, at);
     live.resize(mark);
     std::array<uint32_t, 2> step_body = {0, block(items)};
-    return cc::ast_builder_node(c, cc::AST_NODE_FOR, void_type, 0, 0,
+    return cc::ast_builder_node(c, cc::AstNodeFor, void_type, 0, 0,
                                 cc::ast_builder_list(c, step_body.data(), 2), 0,
                                 0);
 }
@@ -374,7 +374,7 @@ uint32_t c_lowering::loop(uint32_t cond_node, uint32_t step_node,
 /* the glvalue a constexpr reference variable e is bound to, when it is an
    object of static storage duration (an address the linker resolves); 0
    otherwise */
-uint32_t c_lowering::constant_reference_referent(entity_index e) const
+uint32_t CLowering::constant_reference_referent(entity_index e) const
 {
     const entity &x = analysis.entity_table[e];
     if (x.kind != entity::Kind::variable || !is_reference(x.type) ||
@@ -387,20 +387,20 @@ uint32_t c_lowering::constant_reference_referent(entity_index e) const
     if ((!x.constexpr_ || x.usable != constness::constant) &&
         (x.automatic || x.c11_thread_local || x.nonstatic_member))
         return 0;
-    const semantic_node &d = node(x.definition);
-    if (d.kind != semantic_node::Kind::bind_reference || !d.a ||
+    const SemanticNode &d = node(x.definition);
+    if (d.kind != SemanticNode::Kind::bind_reference || !d.a ||
         !is_glvalue(node(d.a)) || !static_lvalue(d.a))
         return 0;
     return d.a;
 }
 
-bool c_lowering::static_lvalue(uint32_t n) const
+bool CLowering::static_lvalue(uint32_t n) const
 {
-    const semantic_node &x = node(n);
+    const SemanticNode &x = node(n);
     switch (x.kind) {
-    case semantic_node::Kind::string_literal:
+    case SemanticNode::Kind::string_literal:
         return true;
-    case semantic_node::Kind::entity: {
+    case SemanticNode::Kind::entity: {
         const entity &e = analysis.entity_table[x.entity_a()];
         if (is_reference(e.type))
             return constant_reference_referent(x.entity_a()) != 0 ||
@@ -408,22 +408,22 @@ bool c_lowering::static_lvalue(uint32_t n) const
                     !e.c11_thread_local && !e.nonstatic_member &&
                     e.definition && constant_extended_temporary(e.definition));
         /* (a thread's object has no address the linker resolves) */
-        return e.kind == entity::Kind::function ||
+        return e.kind == entity::Kind::Function ||
                (e.kind == entity::Kind::variable && !e.automatic &&
                 !e.nonstatic_member && !e.c11_thread_local);
     }
-    case semantic_node::Kind::member:
+    case SemanticNode::Kind::member:
         return static_lvalue(x.a);
     /* [ext:gnu_complex] __real and __imag of a glvalue: a part of it */
-    case semantic_node::Kind::complex_part:
+    case SemanticNode::Kind::complex_part:
         return is_glvalue(node(x.a)) && static_lvalue(x.a);
-    case semantic_node::Kind::subscript:
+    case SemanticNode::Kind::subscript:
         return address_constant(x.a) && constant_offset(x.b);
-    case semantic_node::Kind::indirection:
+    case SemanticNode::Kind::indirection:
         return address_constant(x.a);
     /* [expr.cond]/4: a glvalue conditional whose condition is a constant
        designates one operand, known statically when both are */
-    case semantic_node::Kind::conditional:
+    case SemanticNode::Kind::conditional:
         return node(x.a).evaluation == constness::constant &&
                static_lvalue(x.b) && static_lvalue(x.c);
     default:
@@ -434,10 +434,10 @@ bool c_lowering::static_lvalue(uint32_t n) const
 /* the integer an address constant adds to an address ([expr.const]/11):
    a literal, or an expression constant_initializer folds (a const
    variable's read, its conversions and arithmetic) */
-bool c_lowering::constant_offset(uint32_t n) const
+bool CLowering::constant_offset(uint32_t n) const
 {
-    const semantic_node &x = node(n);
-    if (x.kind == semantic_node::Kind::constant)
+    const SemanticNode &x = node(n);
+    if (x.kind == SemanticNode::Kind::constant)
         return true;
     return !address_constant(n) && constant_initializer(n);
 }
@@ -446,45 +446,45 @@ bool c_lowering::constant_offset(uint32_t n) const
    contains the address of an object with static storage duration, ... the
    address of a non-immediate function, or a null pointer value": an
    address the linker resolves */
-bool c_lowering::address_constant(uint32_t n) const
+bool CLowering::address_constant(uint32_t n) const
 {
-    const semantic_node &x = node(n);
+    const SemanticNode &x = node(n);
     switch (x.kind) {
-    case semantic_node::Kind::label_address:
+    case SemanticNode::Kind::label_address:
         /* the linker resolves it ([ext:gnu_labels_as_values]) */
         return true;
-    case semantic_node::Kind::address:
+    case SemanticNode::Kind::address:
         return static_lvalue(x.a);
-    case semantic_node::Kind::conversion:
-        switch (static_cast<conversion_kind>(x.op)) {
-        case conversion_kind::array_to_pointer:
-        case conversion_kind::function_to_pointer:
+    case SemanticNode::Kind::conversion:
+        switch (static_cast<ConversionKind>(x.op)) {
+        case ConversionKind::ArrayToPointer:
+        case ConversionKind::FunctionToPointer:
             return static_lvalue(x.a);
-        case conversion_kind::lvalue_to_rvalue:
-            if (node(x.a).kind == semantic_node::Kind::entity) {
+        case ConversionKind::LvalueToRvalue:
+            if (node(x.a).kind == SemanticNode::Kind::entity) {
                 const entity &e = analysis.entity_table[node(x.a).entity_a()];
                 if (e.kind == entity::Kind::variable && e.constexpr_ &&
                     e.definition && address_constant(e.definition))
                     return true;
             }
             return false;
-        case conversion_kind::pointer:
-        case conversion_kind::qualification_cast:
-        case conversion_kind::pointer_cast:
+        case ConversionKind::Pointer:
+        case ConversionKind::QualificationCast:
+        case ConversionKind::PointerCast:
             return address_constant(x.a);
-        case conversion_kind::derived_to_base:
+        case ConversionKind::DerivedToBase:
             /* a virtual base's offset is read from the virtual table */
             return !analysis.entity_table[x.entity_b()].virtual_base &&
                    address_constant(x.a);
         default:
             return false;
         }
-    case semantic_node::Kind::binary: {
+    case SemanticNode::Kind::binary: {
         /* E1 + E2, E1 - E2 of a pointer and a constant integer */
-        if (record(x.type).kind != type::Kind::pointer)
+        if (record(x.type).kind != type::Kind::Pointer)
             return false;
-        const semantic_node &a = node(x.a);
-        if (record(a.type).kind == type::Kind::pointer)
+        const SemanticNode &a = node(x.a);
+        if (record(a.type).kind == type::Kind::Pointer)
             return address_constant(x.a) && constant_offset(x.b);
         return address_constant(x.b) && constant_offset(x.a);
     }
@@ -496,20 +496,20 @@ bool c_lowering::address_constant(uint32_t n) const
 /* the address of a variable of static storage duration (or a member of
    one) or of a function, none of them weak: never a null pointer, and
    evaluating it has no effect */
-bool c_lowering::nonnull_address(uint32_t n) const
+bool CLowering::nonnull_address(uint32_t n) const
 {
-    const semantic_node &x = node(n);
+    const SemanticNode &x = node(n);
     uint32_t object = 0;
-    if (x.kind == semantic_node::Kind::address)
+    if (x.kind == SemanticNode::Kind::address)
         object = x.a;
-    else if (x.kind == semantic_node::Kind::conversion) {
-        switch (static_cast<conversion_kind>(x.op)) {
-        case conversion_kind::array_to_pointer:
-        case conversion_kind::function_to_pointer:
+    else if (x.kind == SemanticNode::Kind::conversion) {
+        switch (static_cast<ConversionKind>(x.op)) {
+        case ConversionKind::ArrayToPointer:
+        case ConversionKind::FunctionToPointer:
             object = x.a;
             break;
-        case conversion_kind::pointer:
-        case conversion_kind::qualification_cast:
+        case ConversionKind::Pointer:
+        case ConversionKind::QualificationCast:
             return nonnull_address(x.a);
         default:
             return false;
@@ -517,26 +517,25 @@ bool c_lowering::nonnull_address(uint32_t n) const
     } else {
         return false;
     }
-    while (node(object).kind == semantic_node::Kind::member)
+    while (node(object).kind == SemanticNode::Kind::member)
         object = node(object).a;
-    const semantic_node &o = node(object);
-    if (o.kind != semantic_node::Kind::entity)
+    const SemanticNode &o = node(object);
+    if (o.kind != SemanticNode::Kind::entity)
         return false;
     const entity &e = analysis.entity_table[o.entity_a()];
-    if (is_reference(e.type) || e.gnu_flags.has(GnuFlag::weak))
+    if (is_reference(e.type) || e.gnu_flags.has(GnuFlag::Weak))
         return false;
-    return e.kind == entity::Kind::function ||
+    return e.kind == entity::Kind::Function ||
            (e.kind == entity::Kind::variable && !e.automatic &&
             !e.nonstatic_member);
 }
 
 /* a null pointer constant converted to a pointer ([conv.ptr]/1) */
-bool c_lowering::null_pointer(uint32_t n) const
+bool CLowering::null_pointer(uint32_t n) const
 {
-    const semantic_node &x = node(n);
-    return x.kind == semantic_node::Kind::conversion &&
-           static_cast<conversion_kind>(x.op) ==
-               conversion_kind::null_pointer &&
+    const SemanticNode &x = node(n);
+    return x.kind == SemanticNode::Kind::conversion &&
+           static_cast<ConversionKind>(x.op) == ConversionKind::NullPointer &&
            node(x.a).evaluation == constness::constant;
 }
 
@@ -544,18 +543,18 @@ bool c_lowering::null_pointer(uint32_t n) const
    has: a call, a constructor, an assignment, a variable's value.  An
    initializer without any that analysis could not fold (clang folds an
    out-of-range shift, say) is not lowered as dynamic initialization */
-bool c_lowering::needs_run_time(uint32_t n) const
+bool CLowering::needs_run_time(uint32_t n) const
 {
     if (!n)
         return false;
-    const semantic_node &x = node(n);
+    const SemanticNode &x = node(n);
     switch (x.kind) {
-    case semantic_node::Kind::call:
-    case semantic_node::Kind::construct:
-    case semantic_node::Kind::assignment:
-    case semantic_node::Kind::increment:
+    case SemanticNode::Kind::call:
+    case SemanticNode::Kind::construct:
+    case SemanticNode::Kind::assignment:
+    case SemanticNode::Kind::increment:
         return true;
-    case semantic_node::Kind::bind_reference:
+    case SemanticNode::Kind::bind_reference:
         /* [class.temporary]/6: a temporary of static storage, made and
            its destructor registered when the program starts */
         if (!is_glvalue(node(x.a)))
@@ -563,39 +562,39 @@ bool c_lowering::needs_run_time(uint32_t n) const
         /* [basic.start.dynamic]: a reference variable whose object is not
            known statically (it is bound by a call) is read when the
            initialization runs */
-        if (node(x.a).kind == semantic_node::Kind::entity &&
+        if (node(x.a).kind == SemanticNode::Kind::entity &&
             is_reference(analysis.entity_table[node(x.a).entity_a()].type) &&
             !static_lvalue(x.a))
             return true;
         break;
-    case semantic_node::Kind::conversion:
-        if (static_cast<conversion_kind>(x.op) ==
-                conversion_kind::lvalue_to_rvalue &&
+    case SemanticNode::Kind::conversion:
+        if (static_cast<ConversionKind>(x.op) ==
+                ConversionKind::LvalueToRvalue &&
             !constant_initializer(n))
             return true;
         break;
     default:
         break;
     }
-    if (x.kind == semantic_node::Kind::address ||
-        x.kind == semantic_node::Kind::bind_reference) {
+    if (x.kind == SemanticNode::Kind::address ||
+        x.kind == SemanticNode::Kind::bind_reference) {
         /* [basic.stc.thread]: a thread's object (or a member of it) has its
            address at run time */
         uint32_t object = x.a;
-        while (node(object).kind == semantic_node::Kind::member)
+        while (node(object).kind == SemanticNode::Kind::member)
             object = node(object).a;
-        if (node(object).kind == semantic_node::Kind::entity &&
+        if (node(object).kind == SemanticNode::Kind::entity &&
             analysis.entity_table[node(object).entity_a()].c11_thread_local)
             return true;
     }
-    if (x.kind == semantic_node::Kind::entity ||
-        x.kind == semantic_node::Kind::member ||
-        x.kind == semantic_node::Kind::member_pointer)
+    if (x.kind == SemanticNode::Kind::entity ||
+        x.kind == SemanticNode::Kind::member ||
+        x.kind == SemanticNode::Kind::member_pointer)
         return false;
     if (needs_run_time(x.a) || needs_run_time(x.b) || needs_run_time(x.c) ||
         needs_run_time(x.d))
         return true;
-    checked_span<const uint32_t> items = analysis.semantics.items(x.first);
+    CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
     for (uint32_t i = 0; i < x.count; i++)
         if (needs_run_time(items[i]))
             return true;
@@ -607,52 +606,51 @@ bool c_lowering::needs_run_time(uint32_t n) const
    whose value the analysis evaluated but does not keep in its 64 bits
    (libc++'s __pow10_128: __uint128_t(10000000000000000000) * 10): the
    initializer as written, which C folds as a constant expression too */
-bool c_lowering::wide_constant_arithmetic(uint32_t n) const
+bool CLowering::wide_constant_arithmetic(uint32_t n) const
 {
-    const semantic_node &x = node(n);
-    if (x.kind == semantic_node::Kind::constant)
+    const SemanticNode &x = node(n);
+    if (x.kind == SemanticNode::Kind::constant)
         return true;
     const struct type &t = record(x.type);
-    if (t.kind != type::Kind::fundamental ||
-        (t.fundamental != fundamental_type::int128 &&
-         t.fundamental != fundamental_type::unsigned_int128) ||
-        x.evaluation == constness::not_constant)
+    if (t.kind != type::Kind::Fundamental ||
+        (t.fundamental != FundamentalType::int128 &&
+         t.fundamental != FundamentalType::unsigned_int128) ||
+        x.evaluation == constness::NotConstant)
         return false;
-    if (x.kind == semantic_node::Kind::conversion)
-        return static_cast<conversion_kind>(x.op) ==
-                   conversion_kind::integral &&
-               (node(x.a).kind == semantic_node::Kind::constant ||
+    if (x.kind == SemanticNode::Kind::conversion)
+        return static_cast<ConversionKind>(x.op) == ConversionKind::Integral &&
+               (node(x.a).kind == SemanticNode::Kind::constant ||
                 wide_constant_arithmetic(x.a));
-    if (x.kind == semantic_node::Kind::unary)
+    if (x.kind == SemanticNode::Kind::unary)
         return wide_constant_arithmetic(x.a);
-    if (x.kind == semantic_node::Kind::binary)
+    if (x.kind == SemanticNode::Kind::binary)
         return wide_constant_arithmetic(x.a) && wide_constant_arithmetic(x.b);
     return false;
 }
 
-bool c_lowering::constant_initializer(uint32_t n) const
+bool CLowering::constant_initializer(uint32_t n) const
 {
-    const semantic_node &x = node(n);
+    const SemanticNode &x = node(n);
     if (wide_constant_arithmetic(n))
         return true;
     switch (x.kind) {
-    case semantic_node::Kind::constant:
-    case semantic_node::Kind::zero:
-    case semantic_node::Kind::string_literal:
+    case SemanticNode::Kind::constant:
+    case SemanticNode::Kind::zero:
+    case SemanticNode::Kind::string_literal:
         return true;
-    case semantic_node::Kind::initializer_list: {
-        checked_span<const uint32_t> items = analysis.semantics.items(x.first);
+    case SemanticNode::Kind::initializer_list: {
+        CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
         for (uint32_t i = 0; i < x.count; i++)
             if (!constant_initializer(items[i]))
                 return false;
         return true;
     }
-    case semantic_node::Kind::member_pointer:
+    case SemanticNode::Kind::member_pointer:
     /* [ext:clang_source_location] a number, or the address of data of
        its own (source_location) */
-    case semantic_node::Kind::source_location:
+    case SemanticNode::Kind::source_location:
         return true;
-    case semantic_node::Kind::conversion: {
+    case SemanticNode::Kind::conversion: {
         if (address_constant(n))
             return true;
         entity_index member = 0;
@@ -663,32 +661,32 @@ bool c_lowering::constant_initializer(uint32_t n) const
            reinterpret_cast<T*>(1)) or pointer-to-integer cast of an address
            constant (e.g. reinterpret_cast<uintptr_t>(&fn)) is emitted as
            constant data */
-        if (record(x.type).kind == type::Kind::pointer && x.a &&
+        if (record(x.type).kind == type::Kind::Pointer && x.a &&
             node(x.a).evaluation == constness::constant &&
-            record(node(x.a).type).kind == type::Kind::fundamental)
+            record(node(x.a).type).kind == type::Kind::Fundamental)
             return true;
-        if (record(x.type).kind == type::Kind::fundamental && x.a &&
+        if (record(x.type).kind == type::Kind::Fundamental && x.a &&
             address_constant(x.a))
             return true;
         /* a pointer converted to another pointer type ([conv.qual]) is
            constant data when what it converts is (a constant integer
            cast to a pointer, then to const) */
-        if (record(x.type).kind == type::Kind::pointer && x.a &&
-            record(node(x.a).type).kind == type::Kind::pointer &&
-            (static_cast<conversion_kind>(x.op) == conversion_kind::pointer ||
-             static_cast<conversion_kind>(x.op) ==
-                 conversion_kind::qualification_cast ||
-             static_cast<conversion_kind>(x.op) ==
-                 conversion_kind::pointer_cast) &&
+        if (record(x.type).kind == type::Kind::Pointer && x.a &&
+            record(node(x.a).type).kind == type::Kind::Pointer &&
+            (static_cast<ConversionKind>(x.op) == ConversionKind::Pointer ||
+             static_cast<ConversionKind>(x.op) ==
+                 ConversionKind::QualificationCast ||
+             static_cast<ConversionKind>(x.op) ==
+                 ConversionKind::PointerCast) &&
             constant_initializer(x.a))
             return true;
         /* a read of a variable is code, unless read() folds it */
         return x.evaluation == constness::constant &&
-               (static_cast<conversion_kind>(x.op) !=
-                    conversion_kind::lvalue_to_rvalue ||
+               (static_cast<ConversionKind>(x.op) !=
+                    ConversionKind::LvalueToRvalue ||
                 folded_read(node(x.a)));
     }
-    case semantic_node::Kind::bind_reference:
+    case SemanticNode::Kind::bind_reference:
         /* a reference bound to an object of static storage duration */
         return static_lvalue(x.a);
     default:
@@ -698,7 +696,7 @@ bool c_lowering::constant_initializer(uint32_t n) const
 
 /* a variable declared in a block: an automatic one is a C declaration, a
    static one's symbol holds its initializer */
-uint32_t c_lowering::declaration(const semantic_node &n)
+uint32_t CLowering::declaration(const SemanticNode &n)
 {
     entity_index e = n.entity_a();
     const entity &x = analysis.entity_table[e];
@@ -707,7 +705,7 @@ uint32_t c_lowering::declaration(const semantic_node &n)
         return 0;
     uint32_t init = 0;
     if (!x.automatic && !n.b && holds_data_member_pointer(x.type)) {
-        if (record(x.type).kind != type::Kind::pointer_to_member)
+        if (record(x.type).kind != type::Kind::PointerToMember)
             return fail("a pointer to data member zero-initialized as part "
                         "of an object",
                         n.at);
@@ -721,7 +719,7 @@ uint32_t c_lowering::declaration(const semantic_node &n)
             return 0;
     }
     if (!x.automatic) {
-        cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
+        cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
         /* [impl.clang]: a static local is emitted with its function,
            referred to or not; an inline function's where the function is
            (its declaration in the body) */
@@ -739,11 +737,11 @@ uint32_t c_lowering::declaration(const semantic_node &n)
 /* [stmt.pre]/4: a condition that declares is that declaration (its
    initializer a full-expression, its variable live in the statement),
    then the variable's value as the condition */
-uint32_t c_lowering::condition(uint32_t n, owned_array<uint32_t> &out,
-                               bool in_block)
+uint32_t CLowering::condition(uint32_t n, OwnedArray<uint32_t> &out,
+                              bool in_block)
 {
-    const semantic_node &x = node(n);
-    if (x.kind == semantic_node::Kind::condition_declaration) {
+    const SemanticNode &x = node(n);
+    if (x.kind == SemanticNode::Kind::condition_declaration) {
         declaration_items(node(x.a), out);
         n = x.b;
     }
@@ -755,12 +753,12 @@ uint32_t c_lowering::condition(uint32_t n, owned_array<uint32_t> &out,
     }
     /* (in out's block, where the temporaries' unwinding guards go
        ([except.ctor]/1): the value held, then the temporaries destroyed) */
-    owned_array<uint32_t> after;
+    OwnedArray<uint32_t> after;
     uint32_t value = full_expression(n, false, out, after, true);
     if (!value)
         return 0;
     if (!after.empty()) {
-        cc::ast_qualified_type held_type = ast_unqualified_type(type_of(value));
+        cc::AstQualifiedType held_type = ast_unqualified_type(type_of(value));
         uint32_t held = c_local(c, held_type);
         out.append(c_declare(c, held, value));
         for (uint32_t a : after)
@@ -773,34 +771,34 @@ uint32_t c_lowering::condition(uint32_t n, owned_array<uint32_t> &out,
 /* [impl.clang]: whether the statement s has a label in it (CodeGen's
    ContainsLabel), which a jump may reach: a case or default label too,
    unless it belongs to a switch inside s (ignore_cases) */
-bool c_lowering::contains_label(uint32_t s, bool ignore_cases) const
+bool CLowering::contains_label(uint32_t s, bool ignore_cases) const
 {
     if (!s || s >= analysis.semantics.size())
         return false;
-    const semantic_node &n = node(s);
-    if (n.kind < semantic_node::Kind::block ||
-        n.kind > semantic_node::Kind::null_statement)
+    const SemanticNode &n = node(s);
+    if (n.kind < SemanticNode::Kind::block ||
+        n.kind > SemanticNode::Kind::null_statement)
         return false;
     switch (n.kind) {
-    case semantic_node::Kind::identifier_label:
+    case SemanticNode::Kind::identifier_label:
         return true;
-    case semantic_node::Kind::case_label:
-    case semantic_node::Kind::default_label:
+    case SemanticNode::Kind::case_label:
+    case SemanticNode::Kind::default_label:
         if (!ignore_cases)
             return true;
         break;
-    case semantic_node::Kind::switch_statement:
+    case SemanticNode::Kind::switch_statement:
         ignore_cases = true;
         break;
-    case semantic_node::Kind::block:
-    case semantic_node::Kind::declarations: {
-        checked_span<const uint32_t> items = analysis.semantics.items(n.first);
+    case SemanticNode::Kind::block:
+    case SemanticNode::Kind::declarations: {
+        CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
         for (uint32_t i = 0; i < n.count; i++)
             if (contains_label(items[i], ignore_cases))
                 return true;
         return false;
     }
-    case semantic_node::Kind::declaration_statement:
+    case SemanticNode::Kind::declaration_statement:
         return false;
     default:
         break;
@@ -813,45 +811,45 @@ bool c_lowering::contains_label(uint32_t s, bool ignore_cases) const
 
 /* [stmt.if]/3, [stmt.switch]/7, [stmt.for]/1: an init-statement before
    the statement, its variables in the statement's scope */
-void c_lowering::init_statement(uint32_t n, owned_array<uint32_t> &out)
+void CLowering::init_statement(uint32_t n, OwnedArray<uint32_t> &out)
 {
     if (!n)
         return;
-    const semantic_node &first = node(n);
-    if (first.kind == semantic_node::Kind::declarations)
+    const SemanticNode &first = node(n);
+    if (first.kind == SemanticNode::Kind::declarations)
         block_items(first.first, first.count, out);
-    else if (first.kind == semantic_node::Kind::declaration_statement)
+    else if (first.kind == SemanticNode::Kind::declaration_statement)
         declaration_items(first, out);
-    else if (first.kind != semantic_node::Kind::null_statement)
+    else if (first.kind != SemanticNode::Kind::null_statement)
         out.append(statement(n));
 }
 
 /* the automatic variables in scope at each label of the function, for a
    goto's [stmt.dcl]/2: a block's declarations before the label and those
    of the statements around it (an init-statement's, a condition's) */
-void c_lowering::label_scopes(uint32_t s, owned_array<uint32_t> &path)
+void CLowering::label_scopes(uint32_t s, OwnedArray<uint32_t> &path)
 {
     if (!s || s >= analysis.semantics.size())
         return;
-    const semantic_node &n = node(s);
-    if (n.kind == semantic_node::Kind::condition_declaration) {
+    const SemanticNode &n = node(s);
+    if (n.kind == SemanticNode::Kind::condition_declaration) {
         label_scopes(n.a, path);
         return;
     }
-    if (n.kind < semantic_node::Kind::block ||
-        n.kind > semantic_node::Kind::null_statement)
+    if (n.kind < SemanticNode::Kind::block ||
+        n.kind > SemanticNode::Kind::null_statement)
         return;
     switch (n.kind) {
-    case semantic_node::Kind::declarations: {
-        checked_span<const uint32_t> items = analysis.semantics.items(n.first);
+    case SemanticNode::Kind::declarations: {
+        CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
         for (uint32_t i = 0; i < n.count; i++)
             label_scopes(items[i], path);
         return;
     }
-    case semantic_node::Kind::declaration_statement:
+    case SemanticNode::Kind::declaration_statement:
         path.append(n.a);
         return;
-    case semantic_node::Kind::identifier_label:
+    case SemanticNode::Kind::identifier_label:
         label_paths.append(static_cast<uint32_t>(n.value));
         label_paths.append(static_cast<uint32_t>(path.size()));
         for (uint32_t e : path)
@@ -862,8 +860,8 @@ void c_lowering::label_scopes(uint32_t s, owned_array<uint32_t> &path)
         break;
     }
     size_t mark = path.size();
-    if (n.kind == semantic_node::Kind::block) {
-        checked_span<const uint32_t> items = analysis.semantics.items(n.first);
+    if (n.kind == SemanticNode::Kind::block) {
+        CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
         for (uint32_t i = 0; i < n.count; i++)
             label_scopes(items[i], path);
     } else {
@@ -876,7 +874,7 @@ void c_lowering::label_scopes(uint32_t s, owned_array<uint32_t> &path)
     path.resize(mark);
 }
 
-bool c_lowering::in_label_scope(uint32_t identifier, entity_index e) const
+bool CLowering::in_label_scope(uint32_t identifier, entity_index e) const
 {
     for (size_t i = 0; i + 1 < label_paths.size();) {
         uint32_t count = label_paths[i + 1];
@@ -891,14 +889,14 @@ bool c_lowering::in_label_scope(uint32_t identifier, entity_index e) const
     return false;
 }
 
-uint32_t c_lowering::label(uint32_t identifier)
+uint32_t CLowering::label(uint32_t identifier)
 {
-    for (const label_record &l : labels)
+    for (const LabelRecord &l : labels)
         if (l.identifier == identifier)
             return l.label;
     size_t length = 0;
     const char *s = tokens.pp.identifier_spelling(identifier - 1, &length);
-    label_record made;
+    LabelRecord made;
     made.identifier = identifier;
     made.label = cc::ast_builder_label(c, s, length);
     labels.append(made);
@@ -915,16 +913,16 @@ uint32_t c_lowering::label(uint32_t identifier)
  * operand that is not a scalar (a class or union object, which C's code
  * generator cannot put in a register).
  */
-uint32_t c_lowering::asm_statement(const semantic_node &n)
+uint32_t CLowering::asm_statement(const SemanticNode &n)
 {
     if (n.value & 4)
         return fail("an asm goto statement (labels as asm operands)", n.at);
-    checked_span<const uint32_t> items = analysis.semantics.items(n.first);
-    checked_span<const uint32_t> clobbers = analysis.semantics.items(n.b);
+    CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
+    CheckedSpan<const uint32_t> clobbers = analysis.semantics.items(n.b);
     /* the strings, in one buffer: the template, then each operand's name
        and constraint, then the clobbers */
-    owned_buffer pool;
-    owned_array<size_t> ends; /* where each string ends, from 0 */
+    OwnedBuffer pool;
+    OwnedArray<size_t> ends; /* where each string ends, from 0 */
     ends.append(0);
     auto written = [&](token_index t, bool characters) {
         if (characters)
@@ -935,17 +933,17 @@ uint32_t c_lowering::asm_statement(const semantic_node &n)
     };
     written(n.at, true);
     for (uint32_t i = 0; i < n.count; i++) {
-        const semantic_node &o = node(items[i]);
+        const SemanticNode &o = node(items[i]);
         written(static_cast<token_index>(o.b), false);
         written(o.at, true);
         const struct type &t = record(o.type);
         /* ([ext:gnu_asm_statements] a class or vector operand, as C's: in a register
            when its size is one, memory otherwise, the code generator's
            rules; hwy::float16_t in PreventElision's "+r") */
-        if (t.kind != type::Kind::fundamental &&
-            t.kind != type::Kind::pointer &&
-            t.kind != type::Kind::enumeration &&
-            t.kind != type::Kind::class_type && !is_vector_kind(t.kind))
+        if (t.kind != type::Kind::Fundamental &&
+            t.kind != type::Kind::Pointer &&
+            t.kind != type::Kind::Enumeration &&
+            t.kind != type::Kind::ClassType && !is_vector_kind(t.kind))
             return fail("an asm operand that is not of a scalar, class or "
                         "vector type",
                         o.at);
@@ -953,16 +951,16 @@ uint32_t c_lowering::asm_statement(const semantic_node &n)
     for (uint32_t i = 0; i < n.c; i++)
         written(token_index{clobbers[i]}, true);
     auto text = [&](size_t index) {
-        cc::ast_builder_asm_text t;
+        cc::AstBuilderAsmText t;
         t.text = pool.data() + ends[index];
         t.length = ends[index + 1] - ends[index];
         return t;
     };
-    collection k = collect();
-    owned_array<cc::ast_builder_asm_operand> operands;
+    Collection k = collect();
+    OwnedArray<cc::AstBuilderAsmOperand> operands;
     for (uint32_t i = 0; i < n.count; i++) {
-        const semantic_node &o = node(items[i]);
-        cc::ast_builder_asm_operand made;
+        const SemanticNode &o = node(items[i]);
+        cc::AstBuilderAsmOperand made;
         made.name = text(1 + 2 * i);
         if (!o.b)
             made.name.text = nullptr;
@@ -977,13 +975,13 @@ uint32_t c_lowering::asm_statement(const semantic_node &n)
             return 0;
         operands.append(made);
     }
-    owned_array<cc::ast_builder_asm_text> clobber_text;
+    OwnedArray<cc::AstBuilderAsmText> clobber_text;
     for (uint32_t i = 0; i < n.c; i++)
         clobber_text.append(text(1 + 2 * n.count + i));
     uint32_t made = cc::ast_builder_asm(c, text(0), n.value & 1, n.value & 2,
                                         n.value & 8, operands.data(), n.a,
                                         n.count, clobber_text.data(), n.c);
-    owned_array<uint32_t> before, after;
+    OwnedArray<uint32_t> before, after;
     collected(k, before, after);
     if (before.empty() && after.empty())
         return made;
@@ -995,27 +993,26 @@ uint32_t c_lowering::asm_statement(const semantic_node &n)
 
 /* { long i; for (i = 0; i < count; i++) body } (or last first), body's
    array_index the variable i */
-uint32_t c_lowering::array_loop(const semantic_node &n)
+uint32_t CLowering::array_loop(const SemanticNode &n)
 {
-    cc::ast_qualified_type index_type =
-        cc::ast_builder_type_basic(cc::AST_TYPE_LONG);
+    cc::AstQualifiedType index_type =
+        cc::ast_builder_type_basic(cc::AstTypeLong);
     uint32_t i = c_local(c, index_type);
     uint32_t enclosing = array_index_symbol;
     array_index_symbol = i;
-    partial_array elements = member_array;
-    member_array = partial_array();
+    PartialArray elements = member_array;
+    member_array = PartialArray();
     uint32_t built = 0;
     if (elements.guard) {
         /* the elements before this one are built */
-        const semantic_node &each = node(node(n.a).a);
+        const SemanticNode &each = node(node(n.a).a);
         uint32_t lvalue = expression(each.a);
         if (!lvalue)
             return 0;
-        cc::ast_qualified_type pointer = pointer_to(type(each.type, each.at));
-        uint32_t first =
-            make(cc::AST_NODE_BINARY, pointer, address_of(lvalue, pointer),
-                 to_ptrdiff(c_variable(c, i, index_type)), 0,
-                 lex::LEX_TOKEN_MINUS, 0);
+        cc::AstQualifiedType pointer = pointer_to(type(each.type, each.at));
+        uint32_t first = make(
+            cc::AstNodeBinary, pointer, address_of(lvalue, pointer),
+            to_ptrdiff(c_variable(c, i, index_type)), 0, lex::LexTokenMinus, 0);
         built = c_statement(c, partial_array_set(elements, first,
                                                  c_variable(c, i, index_type)));
     }
@@ -1036,17 +1033,17 @@ uint32_t c_lowering::array_loop(const semantic_node &n)
     return block(items.data(), 2);
 }
 
-uint32_t c_lowering::statement(uint32_t index)
+uint32_t CLowering::statement(uint32_t index)
 {
     if (failure.what || !index)
         return 0;
-    const semantic_node &n = node(index);
-    located here(c, tokens.location(n.at));
+    const SemanticNode &n = node(index);
+    Located here(c, tokens.location(n.at));
     switch (n.kind) {
-    case semantic_node::Kind::block:
-    case semantic_node::Kind::declarations:
+    case SemanticNode::Kind::block:
+    case SemanticNode::Kind::declarations:
         return scoped_block(n, 0);
-    case semantic_node::Kind::expression_statement: {
+    case SemanticNode::Kind::expression_statement: {
         if ((n.d == semantic_analysis::complete_object_only &&
              structor_variant == 2) ||
             (n.d != semantic_analysis::complete_object_only &&
@@ -1056,7 +1053,7 @@ uint32_t c_lowering::statement(uint32_t index)
                destructor, which runs the rest as the base object one,
                variant 3) */
             return c_statement(c, 0);
-        owned_array<uint32_t> items, after;
+        OwnedArray<uint32_t> items, after;
         materialize_discarded = n.c != 0;
         uint32_t e = full_expression(n.a, true, items, after, true);
         materialize_discarded = false;
@@ -1069,29 +1066,29 @@ uint32_t c_lowering::statement(uint32_t index)
             items.append(a);
         return block(items);
     }
-    case semantic_node::Kind::assume_statement:
-    case semantic_node::Kind::null_statement:
+    case SemanticNode::Kind::assume_statement:
+    case SemanticNode::Kind::null_statement:
         return c_statement(c, 0);
-    case semantic_node::Kind::array_loop:
+    case SemanticNode::Kind::array_loop:
         return array_loop(n);
-    case semantic_node::Kind::try_statement:
+    case SemanticNode::Kind::try_statement:
         return try_statement(n);
-    case semantic_node::Kind::gnu_asm_statement:
+    case SemanticNode::Kind::gnu_asm_statement:
         return asm_statement(n);
-    case semantic_node::Kind::declaration_statement: {
+    case SemanticNode::Kind::declaration_statement: {
         /* a substatement that is a declaration: [stmt.pre]/2 its own block
            scope */
         size_t mark = live.size();
-        owned_array<uint32_t> items;
+        OwnedArray<uint32_t> items;
         declaration_items(n, items);
         destroy(mark, items, n.at);
         live.resize(mark);
         return block(items);
     }
-    case semantic_node::Kind::if_statement:
-    case semantic_node::Kind::switch_statement: {
+    case SemanticNode::Kind::if_statement:
+    case SemanticNode::Kind::switch_statement: {
         /* if consteval: at run time only the other substatement */
-        if (n.kind == semantic_node::Kind::if_statement && n.op == 2) {
+        if (n.kind == SemanticNode::Kind::if_statement && n.op == 2) {
             if (n.c)
                 return statement(n.c);
             return c_statement(c, 0);
@@ -1101,15 +1098,15 @@ uint32_t c_lowering::statement(uint32_t index)
            that declares likewise ([stmt.select]: its scope is the
            statement), its variables destroyed after it */
         size_t mark = live.size();
-        owned_array<uint32_t> items;
+        OwnedArray<uint32_t> items;
         init_statement(n.d, items);
         /* [impl.clang]: a switch's constant condition (c) stands for the
            condition's evaluation; a declaration in it is still made */
         uint32_t selector = n.a;
-        if (n.kind == semantic_node::Kind::switch_statement && n.c) {
+        if (n.kind == SemanticNode::Kind::switch_statement && n.c) {
             selector = n.c;
-            const semantic_node &declares = node(n.a);
-            if (declares.kind == semantic_node::Kind::condition_declaration)
+            const SemanticNode &declares = node(n.a);
+            if (declares.kind == SemanticNode::Kind::condition_declaration)
                 declaration_items(node(declares.a), items);
         }
         uint32_t cond = condition(selector, items);
@@ -1123,15 +1120,15 @@ uint32_t c_lowering::statement(uint32_t index)
             taken = n.c;
             dead = n.b;
         }
-        if (n.kind == semantic_node::Kind::if_statement && n.op == 1 &&
+        if (n.kind == SemanticNode::Kind::if_statement && n.op == 1 &&
             !contains_label(dead, false)) {
             made = c_statement(c, 0);
             if (taken)
                 made = statement(taken);
-        } else if (n.kind == semantic_node::Kind::if_statement)
+        } else if (n.kind == SemanticNode::Kind::if_statement)
             made = if_statement(cond, statement(n.b), statement(n.c));
         else
-            made = cc::ast_builder_node(c, cc::AST_NODE_SWITCH, void_type, cond,
+            made = cc::ast_builder_node(c, cc::AstNodeSwitch, void_type, cond,
                                         loop_body(n.b, true), 0, 0, 0);
         if (items.empty() && live.size() == mark)
             return made;
@@ -1140,21 +1137,21 @@ uint32_t c_lowering::statement(uint32_t index)
         live.resize(mark);
         return block(items);
     }
-    case semantic_node::Kind::while_statement:
+    case SemanticNode::Kind::while_statement:
         return loop(n.a, 0, n.b, n.at);
-    case semantic_node::Kind::do_statement: {
+    case SemanticNode::Kind::do_statement: {
         uint32_t body = loop_body(n.a, false);
         uint32_t cond = full_value(n.b, false);
         if (!cond)
             return 0;
-        return cc::ast_builder_node(c, cc::AST_NODE_DO, void_type, truth(cond),
+        return cc::ast_builder_node(c, cc::AstNodeDo, void_type, truth(cond),
                                     body, 0, 0, 0);
     }
-    case semantic_node::Kind::for_statement: {
+    case SemanticNode::Kind::for_statement: {
         /* [stmt.for]/1: { init-statement while (condition) { statement
            expression ; } } */
         size_t mark = live.size();
-        owned_array<uint32_t> items;
+        OwnedArray<uint32_t> items;
         init_statement(n.a, items);
         uint32_t made = loop(n.b, n.c, n.d, n.at);
         if (items.empty() && live.size() == mark)
@@ -1164,50 +1161,50 @@ uint32_t c_lowering::statement(uint32_t index)
         live.resize(mark);
         return block(items);
     }
-    case semantic_node::Kind::case_label: {
+    case SemanticNode::Kind::case_label: {
         auto lo = static_cast<int64_t>(n.value);
         int64_t hi = lo;
         if (n.b)
             hi = static_cast<int64_t>(node(n.b).value);
         return cc::ast_builder_case_range(c, lo, hi, statement(n.a));
     }
-    case semantic_node::Kind::default_label:
-        return cc::ast_builder_node(c, cc::AST_NODE_DEFAULT, void_type, 0, 0,
+    case SemanticNode::Kind::default_label:
+        return cc::ast_builder_node(c, cc::AstNodeDefault, void_type, 0, 0,
                                     statement(n.a), 0, 0);
-    case semantic_node::Kind::identifier_label: {
+    case SemanticNode::Kind::identifier_label: {
         uint32_t l = label(static_cast<uint32_t>(n.value));
         return cc::ast_builder_label_define(c, l, statement(n.a));
     }
-    case semantic_node::Kind::goto_statement: {
+    case SemanticNode::Kind::goto_statement: {
         /* [stmt.dcl]/2: the objects live here and not at the label are
            destroyed, last constructed first; those the label has in scope
            are the first ones live (a jump into an object's scope past its
            declaration is ill-formed, [stmt.dcl]/3) */
         auto identifier = static_cast<uint32_t>(n.value);
-        uint32_t jump = cc::ast_builder_node(c, cc::AST_NODE_GOTO, void_type,
+        uint32_t jump = cc::ast_builder_node(c, cc::AstNodeGoto, void_type,
                                              label(identifier), 0, 0, 0, 0);
         if (!leaving_objects())
             return jump;
         if (!label_paths_made) {
-            owned_array<uint32_t> path;
+            OwnedArray<uint32_t> path;
             label_scopes(function_root, path);
             label_paths_made = true;
         }
         size_t from = live.size();
         for (size_t i = 0; i < live.size(); i++)
-            if (live[i].kind == scope_record::Kind::object &&
+            if (live[i].kind == ScopeRecord::Kind::Object &&
                 !in_label_scope(identifier, live[i].owner)) {
                 from = i;
                 break;
             }
         if (from == live.size())
             return jump;
-        owned_array<uint32_t> items;
+        OwnedArray<uint32_t> items;
         destroy(from, items, n.at);
         items.append(jump);
         return block(items);
     }
-    case semantic_node::Kind::indirect_goto_statement: {
+    case SemanticNode::Kind::indirect_goto_statement: {
         /* [ext:gnu_labels_as_values]: no object's destructor runs: every
            possible target (a label whose address is taken) is in the
            scope of each object live here, which the analysis checked
@@ -1220,33 +1217,33 @@ uint32_t c_lowering::statement(uint32_t index)
             return 0;
         return cc::ast_builder_goto_indirect(c, address);
     }
-    case semantic_node::Kind::break_statement:
-    case semantic_node::Kind::continue_statement: {
-        bool is_break = n.kind == semantic_node::Kind::break_statement;
-        int op = cc::AST_NODE_CONTINUE;
+    case SemanticNode::Kind::break_statement:
+    case SemanticNode::Kind::continue_statement: {
+        bool is_break = n.kind == SemanticNode::Kind::break_statement;
+        int op = cc::AstNodeContinue;
         if (is_break)
-            op = cc::AST_NODE_BREAK;
+            op = cc::AstNodeBreak;
         uint32_t jump = cc::ast_builder_node(c, op, void_type, 0, 0, 0, 0, 0);
         size_t mark = leaving(is_break);
         if (!is_break && mark && live[mark - 1].continue_label) {
             /* to the step, the condition's variable still live */
             jump =
-                cc::ast_builder_node(c, cc::AST_NODE_GOTO, void_type,
+                cc::ast_builder_node(c, cc::AstNodeGoto, void_type,
                                      live[mark - 1].continue_label, 0, 0, 0, 0);
             mark = live[mark - 1].continue_mark;
         }
         if (mark >= live.size())
             return jump;
-        owned_array<uint32_t> items;
+        OwnedArray<uint32_t> items;
         destroy(mark, items, n.at);
         items.append(jump);
         return block(items);
     }
-    case semantic_node::Kind::return_statement: {
+    case SemanticNode::Kind::return_statement: {
         uint32_t value = 0;
         /* (the value is the result object itself, built in place) */
         bool in_result = false;
-        owned_array<uint32_t> items, after;
+        OwnedArray<uint32_t> items, after;
         if (n.op == 1) {
             /* [[clang::musttail]]: the call and nothing after it */
             if (n.a)
@@ -1260,8 +1257,8 @@ uint32_t c_lowering::statement(uint32_t index)
                             "(an object or temporary to destroy or hold, a "
                             "result returned in memory, a builtin)",
                             n.at);
-            return cc::ast_builder_node(c, cc::AST_NODE_RETURN, void_type,
-                                        value, 0, 0, 0, 0);
+            return cc::ast_builder_node(c, cc::AstNodeReturn, void_type, value,
+                                        0, 0, 0, 0);
         }
         if (n.a && named_return && returned_variable(n.a) == named_return) {
             /* the variable is the result object: its bytes are the
@@ -1271,8 +1268,8 @@ uint32_t c_lowering::statement(uint32_t index)
             in_result = true;
         } else if (n.a && returned_in_place.unqualified()) {
             /* [stmt.return]/3, [abi:calls]: built in the result object */
-            collection k = collect(true);
-            cc::ast_qualified_type t = type(returned_in_place, n.at);
+            Collection k = collect(true);
+            cc::AstQualifiedType t = type(returned_in_place, n.at);
             uint32_t at = c_local(c, pointer_to(t));
             uint32_t made =
                 initialize_into(at, returned_in_place, t, n.a, true);
@@ -1281,7 +1278,7 @@ uint32_t c_lowering::statement(uint32_t index)
             std::array<uint32_t, 3> stmts = {
                 c_declare(c, at, address_of(result_node(t), pointer_to(t))),
                 c_statement(c, made),
-                cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, t,
+                cc::ast_builder_node(c, cc::AstNodeExpression, t,
                                      result_node(t), 0, 0, 0, 0)};
             value = statement_expression(t, block(stmts.data(), 3));
             collected(k, items, after);
@@ -1289,21 +1286,21 @@ uint32_t c_lowering::statement(uint32_t index)
                 return 0;
             in_result = true;
         } else if (n.a &&
-                   node(n.a).kind == semantic_node::Kind::initializer_list) {
+                   node(n.a).kind == SemanticNode::Kind::initializer_list) {
             /* a class's result initialized by a braced-init-list
                ([stmt.return]/2, [dcl.init.list]/3.4): its value; the
                temporaries of its full-expression ([class.temporary]/4)
                made before it and destroyed after */
-            collection k = collect(true);
+            Collection k = collect(true);
             if (piecewise_initializer(n.a)) {
-                cc::ast_qualified_type t = type(node(n.a).type, n.at);
+                cc::AstQualifiedType t = type(node(n.a).type, n.at);
                 uint32_t temp = c_local(c, t);
                 uint32_t made = initialize_into(temp, node(n.a).type, t, n.a);
                 if (!made)
                     return 0;
                 std::array<uint32_t, 3> stmts = {
                     c_declare(c, temp), c_statement(c, made),
-                    cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, t,
+                    cc::ast_builder_node(c, cc::AstNodeExpression, t,
                                          c_variable(c, temp, t), 0, 0, 0, 0)};
                 value = statement_expression(t, block(stmts.data(), 3));
             } else {
@@ -1318,8 +1315,8 @@ uint32_t c_lowering::statement(uint32_t index)
                 return 0;
         }
         if (!leaving_objects() && items.empty())
-            return cc::ast_builder_node(c, cc::AST_NODE_RETURN, void_type,
-                                        value, 0, 0, 0, 0);
+            return cc::ast_builder_node(c, cc::AstNodeReturn, void_type, value,
+                                        0, 0, 0, 0);
         /* [stmt.return]/3: "The copy-initialization of the result of the
            call is sequenced before the destruction of temporaries at the
            end of the full-expression established by the operand of the
@@ -1332,11 +1329,11 @@ uint32_t c_lowering::statement(uint32_t index)
                update it (LLVM's TrackingVH unlinking a local's handle
                from the list the result's handles are in): never a copy
                of its bytes held across them and stored back */
-            cc::ast_qualified_type t = type_of(value);
+            cc::AstQualifiedType t = type_of(value);
             items.append(c_statement(c, value));
             result = result_node(t);
         } else if (value && ast_unqualified_type(type_of(value)) != void_type) {
-            cc::ast_qualified_type t = type_of(value);
+            cc::AstQualifiedType t = type_of(value);
             uint32_t held = c_local(c, t);
             items.append(c_declare(c, held, value));
             result = c_variable(c, held, t);
@@ -1346,11 +1343,11 @@ uint32_t c_lowering::statement(uint32_t index)
         for (uint32_t a : after)
             items.append(a);
         if (n.a && named_return && returned_variable(n.a) == named_return)
-            for (const scope_record &r : live)
+            for (const ScopeRecord &r : live)
                 if (r.in_result)
                     items.append(c_statement(c, guard_clear(r.guard)));
         destroy(0, items, n.at);
-        items.append(cc::ast_builder_node(c, cc::AST_NODE_RETURN, void_type,
+        items.append(cc::ast_builder_node(c, cc::AstNodeReturn, void_type,
                                           result, 0, 0, 0, 0));
         return block(items);
     }

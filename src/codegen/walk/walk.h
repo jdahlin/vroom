@@ -29,8 +29,8 @@
  * nothing (n 0, not mem: an empty record).  Its bytes are in the frame slot
  * slot (8-byte words; a scalar extended to 64 bits).
  */
-enum { WALK_ARGUMENT_INTEGER, WALK_ARGUMENT_SSE };
-struct walk_argument {
+enum { WalkArgumentInteger, WalkArgumentSse };
+struct WalkArgument {
     /* its pieces: eightbytes, or (piece_bytes nonzero) a homogeneous
        floating-point aggregate's members of that size (AAPCS64) */
     uint8_t eightbyte_count, classes[4], piece_bytes;
@@ -52,65 +52,65 @@ struct walk_argument {
 #define WALK_LOOP_MAX 1024
 #define WALK_CASE_MAX (1u << 20)
 
-struct walk_loop {
+struct WalkLoop {
     uint32_t break_label, continue_label;
     int cleanup_depth;
 }; /* cdepth: the cleanups live at its entry */
 #define WALK_CLEANUP_MAX 4096
-struct walk_case {
-    i128 low, high;
+struct WalkCase {
+    I128 low, high;
     uint32_t node;
 };
 
 /* an inlined call: where its returns go */
-struct walk_array_element {
+struct WalkArrayElement {
     uint32_t symbol, generation, instance;
     int64_t index;
-    i128 value;
+    I128 value;
 }; /* a[K] = constant (wkst.ael) */
 
-struct walk_inline_call {
-    walk_inline_call *outer;
+struct WalkInlineCall {
+    WalkInlineCall *outer;
     uint32_t function, end_label, instance, call;
-    cc::ast_qualified_type return_type;
+    cc::AstQualifiedType return_type;
     int64_t
         return_slot; /* the result's slot (a value held by address: its object) */
     int cleanup_base; /* the cleanups live at the call */
     int vla_base;     /* caller VLA saves must outlive callee alloca */
     bool any_return,
         constant_is_ok; /* a return seen; every return so far the constant cst */
-    codegen_value constant;
-    walk_array_element caller_array_elements
+    CodegenValue constant;
+    WalkArrayElement caller_array_elements
         [16]; /* the caller's known array elements at the call (restored after the copy) */
     int caller_array_element_count;
 };
 
 #define WALK_TEMPORARY_SLOT_MAX 1024
 
-struct walk_local_slot_entry {
+struct WalkLocalSlotEntry {
     int64_t offset;
     uint32_t size, align, symbol;
 };
 
-struct walk_temporary_slot {
+struct WalkTemporarySlot {
     int64_t offset;
     uint32_t size, align;
 };
 
-struct walk_state {
+struct WalkState {
     int64_t frame_offset; /* bytes of locals below the frame base so far */
     uint32_t frame_alignment;
     /* Temporary slots: one handed out inside a statement is dead when the
 	   statement ends (statement expressions give their value outside the
 	   inner statements), so later statements reuse it.  tu: those of the
 	   statements being walked (a stack, marked per statement); tf: free. */
-    walk_temporary_slot temporary_slots_in_use[WALK_TEMPORARY_SLOT_MAX],
+    WalkTemporarySlot temporary_slots_in_use[WALK_TEMPORARY_SLOT_MAX],
         temporary_slots_free[WALK_TEMPORARY_SLOT_MAX];
     uint32_t temporary_slot_in_use_count, temporary_slot_free_count,
         statement_depth;
     /* the locals of the inline copies being walked: free (and unbound) when
 	   the copy ends; inlocal: inside a copy's parameters or body */
-    walk_local_slot_entry local_slots[WALK_TEMPORARY_SLOT_MAX];
+    WalkLocalSlotEntry local_slots[WALK_TEMPORARY_SLOT_MAX];
     uint32_t local_slot_count, inline_local_depth;
     uint32_t label_count; /* local labels handed out in this function (1..) */
     uint32_t generation;  /* bindings below are valid when their gen is this */
@@ -128,13 +128,13 @@ struct walk_state {
     int64_t *vla_offsets;
     uint32_t *
         vla_zero_generations; /* per sym (a VLA): its saved sp was zeroed on entry when zgen == gen */
-    walk_loop loop[WALK_LOOP_MAX];
+    WalkLoop loop[WALK_LOOP_MAX];
     int loop_count;
-    walk_case *cases;
+    WalkCase *cases;
     uint32_t case_count;
     uint32_t return_label;
-    cc::ast_qualified_type return_type;
-    walk_argument return_record; /* a record result: as the ABI returns it */
+    cc::AstQualifiedType return_type;
+    WalkArgument return_record; /* a record result: as the ABI returns it */
     uint32_t function_symbol;
     uint32_t *
         cleanups; /* variables with __attribute__((cleanup)) in scope, innermost last; grown (no limit: a fold's temporaries) */
@@ -152,7 +152,7 @@ struct walk_state {
     uint32_t cleanup_node_count, cleanup_node_capacity;
     /* C++ exceptions (options->eh, x86-64): each call's bounds and the innermost cleanup node live there (0: none),
 	   marks .Lvcceh<fn>_<n> (X64_OP_EHMARK); the landing pads' marks per node; eh_fn: this function has a table */
-    struct walk_eh_site {
+    struct WalkEhSite {
         uint32_t begin, end, node;
     } *eh_sites; /* grown by walk_eh_site_new: every call of a function with a table has one */
     uint32_t eh_site_capacity;
@@ -164,7 +164,7 @@ struct walk_state {
         eh_action; /* VIR's lowering: per landing pad node (per block, as eh_pad), its call site action (eh_vir) */
     uint32_t eh_action_capacity;
     uint8_t eh_vir;
-    codegen_eh_lsda
+    CodegenEhLsda
         eh_lsda; /* the catch types and actions (codegen/eh-table.cpp) */
     uint8_t *
         eh_seen; /* the printer: per mark, written (passes after the walker may delete a call; calloc'ed) */
@@ -173,26 +173,26 @@ struct walk_state {
     /* Constants for locals or parameters never written, bound per sym when kgen == gen. */
     uint32_t *constant_generations;
     uint32_t last_all_ones_vector_sym;
-    codegen_value *constant_values;
+    CodegenValue *constant_values;
     /* locals never written whose initializer was a constant only once generated (an inlined call's result,
        float a = move(1)): __builtin_constant_p's 1, as clang's optimizer folds it; kgen == gen */
     uint32_t *constant_p_generations;
     /* inlining: the copy being generated (0: the function itself), labels per copy */
     uint32_t instance, instance_count, *label_instances, *case_instances;
-    walk_inline_call *
+    WalkInlineCall *
         inline_call; /* the innermost inlined call, NULL in the function itself */
     int depth;
     bool
         condition_jumped; /* walk_condition_emit jumped whatever the condition (AST_NODE_IF: the branch it skips is dead) */
     /* a[K] = constant for local arrays used only as a[CONST] (no CODEGEN_SYMBOL_ARRAY_ESCAPES): straight-line
 	   code only (a label drops them all), as arm64's ael */
-    walk_array_element array_elements[16];
+    WalkArrayElement array_elements[16];
     int array_element_count;
     /* a parameter of an inlined copy that is written later, bound to its constant argument
 	   until its first write or a label: only an asm "i" operand reads it (rip_rel_ptr) */
     struct {
         uint32_t symbol, generation, instance;
-        codegen_value value;
+        CodegenValue value;
     } parameter_constants[16];
     int parameter_constant_count;
     /* -fstack-protector*: the canary's slot (made first: above every local), and whether this
@@ -209,7 +209,7 @@ namespace codegen
 /* Frame storage given back (a statement's temporaries, an inline copy's
    locals, a block's locals at the block's end): ranges [offset, offset +
    size) below the frame base, merged with their neighbours. */
-static inline void walk_slot_free_give(walk_state *W, int64_t offset,
+static inline void walk_slot_free_give(WalkState *W, int64_t offset,
                                        uint64_t size)
 {
     if (!size)
@@ -217,7 +217,7 @@ static inline void walk_slot_free_give(walk_state *W, int64_t offset,
     for (bool merged = true; merged;) {
         merged = false;
         for (uint32_t i = 0; i < W->temporary_slot_free_count; i++) {
-            walk_temporary_slot f = W->temporary_slots_free[i];
+            WalkTemporarySlot f = W->temporary_slots_free[i];
 
             if (f.offset + static_cast<int64_t>(f.size) == offset)
                 offset = f.offset;
@@ -233,12 +233,12 @@ static inline void walk_slot_free_give(walk_state *W, int64_t offset,
     if (W->temporary_slot_free_count < WALK_TEMPORARY_SLOT_MAX &&
         size <= UINT32_MAX)
         W->temporary_slots_free[W->temporary_slot_free_count++] = VCC_LITERAL(
-            struct walk_temporary_slot, offset, static_cast<uint32_t>(size), 1);
+            struct WalkTemporarySlot, offset, static_cast<uint32_t>(size), 1);
 }
 
 /* size bytes aligned to align from the free ranges: the smallest range they
    fit in, its rest given back; false when none fits */
-static inline bool walk_slot_free_take(walk_state *W, uint64_t size,
+static inline bool walk_slot_free_take(WalkState *W, uint64_t size,
                                        uint32_t align, int64_t *offset)
 {
     uint32_t best = UINT32_MAX;
@@ -247,7 +247,7 @@ static inline bool walk_slot_free_take(walk_state *W, uint64_t size,
     if (align < 1)
         align = 1;
     for (uint32_t i = 0; i < W->temporary_slot_free_count; i++) {
-        walk_temporary_slot f = W->temporary_slots_free[i];
+        WalkTemporarySlot f = W->temporary_slots_free[i];
         /* offsets are negative: round up toward the frame base */
         int64_t start = f.offset & ~static_cast<int64_t>(align - 1);
 
@@ -263,7 +263,7 @@ static inline bool walk_slot_free_take(walk_state *W, uint64_t size,
     }
     if (best == UINT32_MAX)
         return false;
-    walk_temporary_slot f = W->temporary_slots_free[best];
+    WalkTemporarySlot f = W->temporary_slots_free[best];
 
     W->temporary_slots_free[best] =
         W->temporary_slots_free[--W->temporary_slot_free_count];
@@ -285,30 +285,27 @@ static inline bool walk_slot_free_take(walk_state *W, uint64_t size,
    WALK_LOWER(params), WALK_LOWER(va_start) or WALK_LOWER(va_arg) is for (e->msabi; PLAN-win64.md WIN2): fty a function
    type or a pointer to one, 0 the target's own (library helpers).  Set right before each: the
    evaluation of an argument may make other calls in between.  (em_: one copy for both walkers) */
-static inline void em_abi(codegen_context *e, cc::ast_qualified_type fty)
+static inline void em_abi(CodegenContext *e, cc::AstQualifiedType fty)
 {
     e->msabi = CODEGEN_IS_X64(e->compile_context) &&
-               (fty ? cc::func_abi(e->compile_context, fty) == cc::CC_FNABI_MS
+               (fty ? cc::func_abi(e->compile_context, fty) == cc::CcFnabiMs
                     : CODEGEN_IS_WIN64(e->compile_context));
 }
 
+enum { WalkFloatCompareUnordered = 0x10000, WalkFloatCompareOrderedNotEqual };
 enum {
-    WALK_FLOAT_COMPARE_UNORDERED = 0x10000,
-    WALK_FLOAT_COMPARE_ORDERED_NOT_EQUAL
+    WalkAtomicLoad,
+    WalkAtomicStore,
+    WalkAtomicExchange,
+    WalkAtomicAdd,
+    WalkAtomicCompareExchange,
+    WalkAtomicFence
 };
 enum {
-    WALK_ATOMIC_LOAD,
-    WALK_ATOMIC_STORE,
-    WALK_ATOMIC_EXCHANGE,
-    WALK_ATOMIC_ADD,
-    WALK_ATOMIC_COMPARE_EXCHANGE,
-    WALK_ATOMIC_FENCE
-};
-enum {
-    WALK_SLOT_TEMPORARY,
-    WALK_SLOT_LOCAL,
-    WALK_SLOT_PARAMETER,
-    WALK_SLOT_FUNCTION
+    WalkSlotTemporary,
+    WalkSlotLocal,
+    WalkSlotParameter,
+    WalkSlotFunction
 }; /* WALK_SLOT_FUNCTION: lives for the whole function */
 #endif
 

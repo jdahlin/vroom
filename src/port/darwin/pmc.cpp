@@ -139,7 +139,7 @@ void pmc_read(uint64_t v[PMC_N])
 #include <stdint.h>
 #include "port/darwin/pmc.h"
 
-const char *pmc_names[PMC_N] = {"cycles", "instructions"};
+const char *pmc_names[PmcN] = {"cycles", "instructions"};
 int pmc_n = 2;
 
 int pmc_init(const char *events)
@@ -147,9 +147,9 @@ int pmc_init(const char *events)
     (void)events;
     return -1;
 }
-void pmc_read(uint64_t v[PMC_N])
+void pmc_read(uint64_t v[PmcN])
 {
-    for (int i = 0; i < PMC_N; i++)
+    for (int i = 0; i < PmcN; i++)
         v[i] = 0;
 }
 #endif

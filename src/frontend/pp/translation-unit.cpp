@@ -24,40 +24,39 @@ static const struct {
     const char *n;
     int b;
 } builtin_macro_names[] = {
-    {.n = "__FILE__", .b = pp::PP_BUILTIN_FILE},
-    {.n = "__LINE__", .b = pp::PP_BUILTIN_LINE},
-    {.n = "__COUNTER__", .b = pp::PP_BUILTIN_COUNTER},
-    {.n = "__DATE__", .b = pp::PP_BUILTIN_DATE},
-    {.n = "__TIME__", .b = pp::PP_BUILTIN_TIME},
-    {.n = "__TIMESTAMP__", .b = pp::PP_BUILTIN_TIMESTAMP},
-    {.n = "__BASE_FILE__", .b = pp::PP_BUILTIN_BASE_FILE},
-    {.n = "__FILE_NAME__", .b = pp::PP_BUILTIN_FILE_NAME},
-    {.n = "__INCLUDE_LEVEL__", .b = pp::PP_BUILTIN_INCLUDE_LEVEL},
-    {.n = "_Pragma", .b = pp::PP_BUILTIN_PRAGMA},
-    {.n = "__FLT_EVAL_METHOD__", .b = pp::PP_BUILTIN_FLT_EVAL_METHOD},
-    {.n = "__has_attribute", .b = pp::PP_BUILTIN_HAS_ATTRIBUTE},
-    {.n = "__has_builtin", .b = pp::PP_BUILTIN_HAS_BUILTIN},
-    {.n = "__has_feature", .b = pp::PP_BUILTIN_HAS_FEATURE},
-    {.n = "__has_extension", .b = pp::PP_BUILTIN_HAS_EXTENSION},
-    {.n = "__has_c_attribute", .b = pp::PP_BUILTIN_HAS_C_ATTRIBUTE},
+    {.n = "__FILE__", .b = pp::PpBuiltinFile},
+    {.n = "__LINE__", .b = pp::PpBuiltinLine},
+    {.n = "__COUNTER__", .b = pp::PpBuiltinCounter},
+    {.n = "__DATE__", .b = pp::PpBuiltinDate},
+    {.n = "__TIME__", .b = pp::PpBuiltinTime},
+    {.n = "__TIMESTAMP__", .b = pp::PpBuiltinTimestamp},
+    {.n = "__BASE_FILE__", .b = pp::PpBuiltinBaseFile},
+    {.n = "__FILE_NAME__", .b = pp::PpBuiltinFileName},
+    {.n = "__INCLUDE_LEVEL__", .b = pp::PpBuiltinIncludeLevel},
+    {.n = "_Pragma", .b = pp::PpBuiltinPragma},
+    {.n = "__FLT_EVAL_METHOD__", .b = pp::PpBuiltinFltEvalMethod},
+    {.n = "__has_attribute", .b = pp::PpBuiltinHasAttribute},
+    {.n = "__has_builtin", .b = pp::PpBuiltinHasBuiltin},
+    {.n = "__has_feature", .b = pp::PpBuiltinHasFeature},
+    {.n = "__has_extension", .b = pp::PpBuiltinHasExtension},
+    {.n = "__has_c_attribute", .b = pp::PpBuiltinHasCAttribute},
     {.n = "__has_cpp_attribute",
-     .b = pp::PP_BUILTIN_HAS_CPP_ATTRIBUTE}, /* one per language, as clang */
-    {.n = "__has_declspec_attribute",
-     .b = pp::PP_BUILTIN_HAS_DECLSPEC_ATTRIBUTE},
-    {.n = "__has_warning", .b = pp::PP_BUILTIN_HAS_WARNING},
-    {.n = "__is_identifier", .b = pp::PP_BUILTIN_IS_IDENTIFIER},
-    {.n = "__has_include", .b = pp::PP_BUILTIN_HAS_INCLUDE},
-    {.n = "__has_include_next", .b = pp::PP_BUILTIN_HAS_INCLUDE_NEXT},
-    {.n = "__has_embed", .b = pp::PP_BUILTIN_HAS_EMBED},
-    {.n = "__has_constexpr_builtin", .b = pp::PP_BUILTIN_HAS_CONSTEXPR_BUILTIN},
-    {.n = "__is_target_arch", .b = pp::PP_BUILTIN_IS_TARGET_ARCHITECTURE},
-    {.n = "__is_target_os", .b = pp::PP_BUILTIN_IS_TARGET_OS},
-    {.n = "__is_target_vendor", .b = pp::PP_BUILTIN_IS_TARGET_VENDOR},
-    {.n = "__is_target_environment", .b = pp::PP_BUILTIN_IS_TARGET_ENVIRONMENT},
-    {.n = "__is_target_variant_os", .b = pp::PP_BUILTIN_IS_TARGET_VARIANT_OS},
+     .b = pp::PpBuiltinHasCppAttribute}, /* one per language, as clang */
+    {.n = "__has_declspec_attribute", .b = pp::PpBuiltinHasDeclspecAttribute},
+    {.n = "__has_warning", .b = pp::PpBuiltinHasWarning},
+    {.n = "__is_identifier", .b = pp::PpBuiltinIsIdentifier},
+    {.n = "__has_include", .b = pp::PpBuiltinHasInclude},
+    {.n = "__has_include_next", .b = pp::PpBuiltinHasIncludeNext},
+    {.n = "__has_embed", .b = pp::PpBuiltinHasEmbed},
+    {.n = "__has_constexpr_builtin", .b = pp::PpBuiltinHasConstexprBuiltin},
+    {.n = "__is_target_arch", .b = pp::PpBuiltinIsTargetArchitecture},
+    {.n = "__is_target_os", .b = pp::PpBuiltinIsTargetOs},
+    {.n = "__is_target_vendor", .b = pp::PpBuiltinIsTargetVendor},
+    {.n = "__is_target_environment", .b = pp::PpBuiltinIsTargetEnvironment},
+    {.n = "__is_target_variant_os", .b = pp::PpBuiltinIsTargetVariantOs},
     {.n = "__is_target_variant_environment",
-     .b = pp::PP_BUILTIN_IS_TARGET_VARIANT_ENVIRONMENT},
-    {.n = "__building_module", .b = pp::PP_BUILTIN_BUILDING_MODULE},
+     .b = pp::PpBuiltinIsTargetVariantEnvironment},
+    {.n = "__building_module", .b = pp::PpBuiltinBuildingModule},
 };
 
 static const pp::Macro *builtin_macros[sizeof(pp::builtin_macro_names) /
@@ -72,7 +71,7 @@ static void builtin_macros_init()
             static_cast<pp::Macro *>(pp::shared_allocate(sizeof(pp::Macro)));
 
         memset(m, 0, sizeof(*m));
-        m->kind = pp::PP_MACRO_BUILTIN;
+        m->kind = pp::PpMacroBuiltin;
         m->builtin = static_cast<uint8_t>(pp::builtin_macro_names[i].b);
         m->name = common::intern_cstr(pp::builtin_macro_names[i].n);
         m->body = pp::macro_empty_body;
@@ -139,9 +138,9 @@ pp::Context *pp_open(const pp::Opts *o)
     p->diagnostic_color =
         o->diag_color > 0 ||
         (o->diag_color == 0 && isatty(o->errfd ? o->errfd : 2));
-    p->contexts = static_cast<pp::pp_context *>(port::job_region_acquire(
+    p->contexts = static_cast<pp::PpContext *>(port::job_region_acquire(
         &pp::translation_unit_regions[1],
-        PP_CONTEXT_MAX * sizeof(pp::pp_context), "pp.cx"));
+        PP_CONTEXT_MAX * sizeof(pp::PpContext), "pp.cx"));
     common::region_init(
         &p->permanent_region,
         port::job_region_acquire(&pp::translation_unit_regions[2], 1ull << 30,
@@ -158,9 +157,9 @@ pp::Context *pp_open(const pp::Opts *o)
     if (!pp::header_cache_signatures_get(o, &p->options_signature,
                                          p->search_path_signatures))
         p->options_signature = PP_HEADER_CACHE_NONE;
-    p->scratch_tokens = static_cast<pp::ptok *>(port::job_region_acquire(
+    p->scratch_tokens = static_cast<pp::Ptok *>(port::job_region_acquire(
         &pp::translation_unit_regions[4],
-        PP_SCRATCH_TOKENS_MAX * sizeof(pp::ptok), "pp.sv"));
+        PP_SCRATCH_TOKENS_MAX * sizeof(pp::Ptok), "pp.sv"));
     p->files = static_cast<pp::FileEntry *>(
         port::job_region_acquire(&pp::translation_unit_regions[5],
                                  (1u << 20) * sizeof(pp::FileEntry), "pp.fe"));
@@ -182,9 +181,9 @@ pp::Context *pp_open(const pp::Opts *o)
              i++) {
             int selected;
             if (o->cxx) {
-                selected = pp::PP_BUILTIN_HAS_C_ATTRIBUTE;
+                selected = pp::PpBuiltinHasCAttribute;
             } else {
-                selected = pp::PP_BUILTIN_HAS_CPP_ATTRIBUTE;
+                selected = pp::PpBuiltinHasCppAttribute;
             }
             if (pp::builtin_macro_names[i].b != selected)
                 pp::macro_table_set(p, pp::builtin_macros[i]->name,
@@ -379,7 +378,7 @@ void pp_close(pp::Context *p)
             pp::recording_spare_spellings = p->recording.spellings;
         } else {
             munmap(p->recording.tokens,
-                   PP_HEADER_CACHE_TOKEN_MAX * sizeof(pp::ptok));
+                   PP_HEADER_CACHE_TOKEN_MAX * sizeof(pp::Ptok));
             munmap(p->recording.spellings, PP_HEADER_CACHE_SPELLING_BYTES_MAX);
         }
     }

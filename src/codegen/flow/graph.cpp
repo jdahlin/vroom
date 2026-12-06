@@ -2,8 +2,8 @@
 #include "../codegen-internal.h"
 #include "common/span.h"
 
-VPRIV bool em_flow_build(em_flow_graph *g, uint32_t blocks,
-                         const em_flow_edge *edges, uint32_t count,
+VPRIV bool em_flow_build(EmFlowGraph *g, uint32_t blocks,
+                         const EmFlowEdge *edges, uint32_t count,
                          bool predecessors)
 {
     g->valid = false;
@@ -104,7 +104,7 @@ VPRIV bool em_flow_build(em_flow_graph *g, uint32_t blocks,
     return true;
 }
 
-VPRIV void em_flow_graph_free(em_flow_graph *g)
+VPRIV void em_flow_graph_free(EmFlowGraph *g)
 {
     free(g->storage);
     memset(g, 0, sizeof(*g));

@@ -18,7 +18,7 @@
 namespace common
 {
 
-struct vident {
+struct Vident {
     const char *s;
     uint32_t len;
     uint32_t hash;
@@ -26,7 +26,7 @@ struct vident {
 };
 
 /* the interned identifiers, indexed by id (do not hold across inserts) */
-extern common::vident *intern_ents;
+extern common::Vident *intern_ents;
 
 /* the names that take ids 1..n, in order: call before the first vintern_init */
 void intern_preset(const char *const *names, size_t n);

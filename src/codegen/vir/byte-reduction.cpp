@@ -7,10 +7,10 @@
 #include "simplify.h"
 #include "common/span.h"
 
-VPRIV bool virbuild_byte_or_reduce(virbuild_vectorize_state *S)
+VPRIV bool virbuild_byte_or_reduce(VirbuildVectorizeState *S)
 {
-    codegen_context *e = S->context;
-    virbuild_context *V = e->vir_builder;
+    CodegenContext *e = S->context;
+    VirbuildContext *V = e->vir_builder;
     uint32_t h = S->header, pre = S->predecessor;
     vir::Insn entry = V->insns[V->blocks[pre].terminator].insn;
     if (entry.op != vir::Op::Br || entry.a != h)
@@ -75,7 +75,7 @@ VPRIV bool virbuild_byte_or_reduce(virbuild_vectorize_state *S)
     if ((left != acc && right != acc) ||
         V->insns[load].insn.op != vir::Op::Load ||
         (V->insns[load].insn.flags &
-         (vir::VIR_INSN_FLAG_VOL | vir::VIR_INSN_FLAG_MS | 3)))
+         (vir::VirInsnFlagVol | vir::VirInsnFlagMs | 3)))
         return false;
     uint32_t addr = virbuild_value_resolve(V, V->insns[load].insn.a);
     vir::Insn ptr = V->insns[addr].insn;

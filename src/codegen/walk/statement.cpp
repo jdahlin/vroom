@@ -23,21 +23,21 @@
 /* Array element constants are local to a straight-line region. Forget them at
    every control-flow join/loop header rather than guessing predecessor facts. */
 template <class Target>
-void walk_label_place_t(codegen_context *e, uint32_t label)
+void walk_label_place_t(CodegenContext *e, uint32_t label)
 {
     e->known_values_valid = 0;
     Target::op_label(e, label);
 }
 
-template <class Target> walk_state *walk_state_get_t(codegen_context *e)
+template <class Target> WalkState *walk_state_get_t(CodegenContext *e)
 {
     cc::Context *c = e->compile_context;
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
 
     if (!W) {
-        W = static_cast<walk_state *>(calloc(1, sizeof *W));
-        W->cases = static_cast<walk_case *>(
-            codegen_memory_reserve(WALK_CASE_MAX * sizeof(walk_case)));
+        W = static_cast<WalkState *>(calloc(1, sizeof *W));
+        W->cases = static_cast<WalkCase *>(
+            codegen_memory_reserve(WALK_CASE_MAX * sizeof(WalkCase)));
         e->walk_state = W;
     }
     if (!W->symbol_generations) {
@@ -60,9 +60,8 @@ template <class Target> walk_state *walk_state_get_t(codegen_context *e)
         W->constant_generations =
             static_cast<uint32_t *>(codegen_memory_reserve(
                 (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t)));
-        W->constant_values =
-            static_cast<codegen_value *>(codegen_memory_reserve(
-                (static_cast<size_t>(c->nsym) + 64) * sizeof(codegen_value)));
+        W->constant_values = static_cast<CodegenValue *>(codegen_memory_reserve(
+            (static_cast<size_t>(c->nsym) + 64) * sizeof(CodegenValue)));
         W->constant_p_generations =
             static_cast<uint32_t *>(codegen_memory_reserve(
                 (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t)));
@@ -95,10 +94,10 @@ template <class Target> walk_state *walk_state_get_t(codegen_context *e)
 }
 
 /* the walker's and the lowering's state of this ecx, given back (the TU is done) */
-template <class Target> static void walk_context_free_t(codegen_context *e)
+template <class Target> static void walk_context_free_t(CodegenContext *e)
 {
     cc::Context *c = e->compile_context;
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
 
     Target::op_ecx_free(e);
     if (!W)
@@ -121,7 +120,7 @@ template <class Target> static void walk_context_free_t(codegen_context *e)
         munmap(W->constant_generations,
                (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t));
         munmap(W->constant_values,
-               (static_cast<size_t>(c->nsym) + 64) * sizeof(codegen_value));
+               (static_cast<size_t>(c->nsym) + 64) * sizeof(CodegenValue));
         munmap(W->constant_p_generations,
                (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t));
         munmap(W->label_instances,
@@ -145,7 +144,7 @@ template <class Target> static void walk_context_free_t(codegen_context *e)
         munmap(W->vla_offsets,
                (static_cast<size_t>(c->nnode) + 64) * sizeof(int64_t));
     }
-    munmap(W->cases, WALK_CASE_MAX * sizeof(walk_case));
+    munmap(W->cases, WALK_CASE_MAX * sizeof(WalkCase));
     free(W->cleanups);
     free(W->cleanup_nodes);
     free(W);
@@ -154,9 +153,9 @@ template <class Target> static void walk_context_free_t(codegen_context *e)
 
 /* a temporary frame slot: from the free ranges when one fits, else new */
 template <class Target>
-int64_t walk_slot_temporary_t(codegen_context *e, uint64_t size, uint32_t align)
+int64_t walk_slot_temporary_t(CodegenContext *e, uint64_t size, uint32_t align)
 {
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
     int64_t o;
 
     if (!W->statement_depth || size > UINT32_MAX)
@@ -164,29 +163,28 @@ int64_t walk_slot_temporary_t(codegen_context *e, uint64_t size, uint32_t align)
     if (align < 1)
         align = 1;
     if (codegen::walk_slot_free_take(W, size, align, &o))
-        Target::op_slot(e, o, size, align, WALK_SLOT_TEMPORARY);
+        Target::op_slot(e, o, size, align, WalkSlotTemporary);
     else
         o = walk_slot_permanent_kind_t<Target>(e, size, align,
-                                               WALK_SLOT_TEMPORARY);
+                                               WalkSlotTemporary);
     if (W->temporary_slot_in_use_count < WALK_TEMPORARY_SLOT_MAX)
         W->temporary_slots_in_use[W->temporary_slot_in_use_count++] =
-            VCC_LITERAL(struct walk_temporary_slot, o, (uint32_t)size, align);
+            VCC_LITERAL(struct WalkTemporarySlot, o, (uint32_t)size, align);
     return o;
 }
 
 /* a frame slot of size bytes for the whole function: its offset from the frame base (negative) */
 template <class Target>
-int64_t walk_slot_permanent_t(codegen_context *e, uint64_t size, uint32_t align)
+int64_t walk_slot_permanent_t(CodegenContext *e, uint64_t size, uint32_t align)
 {
-    return walk_slot_permanent_kind_t<Target>(e, size, align,
-                                              WALK_SLOT_FUNCTION);
+    return walk_slot_permanent_kind_t<Target>(e, size, align, WalkSlotFunction);
 }
 
 template <class Target>
-int64_t walk_slot_permanent_kind_t(codegen_context *e, uint64_t size,
+int64_t walk_slot_permanent_kind_t(CodegenContext *e, uint64_t size,
                                    uint32_t align, int kind)
 {
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
     int64_t o;
 
     if (align < 1)
@@ -206,7 +204,7 @@ int64_t walk_slot_permanent_kind_t(codegen_context *e, uint64_t size,
     return -static_cast<int64_t>(o);
 }
 
-template <class Target> uint32_t walk_label_new_t(codegen_context *e)
+template <class Target> uint32_t walk_label_new_t(CodegenContext *e)
 {
     return ++e->walk_state->label_count;
 }
@@ -214,11 +212,11 @@ template <class Target> uint32_t walk_label_new_t(codegen_context *e)
 /* the label at `i` of a table the walker keeps across functions: a new one the first time this
    function (generation) and this inlined instance asks for it */
 template <class Target>
-static uint32_t walk_label_slot_get_t(codegen_context *e, uint32_t *generations,
+static uint32_t walk_label_slot_get_t(CodegenContext *e, uint32_t *generations,
                                       uint32_t *instances, uint32_t *labels,
                                       uint32_t i)
 {
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
 
     if (generations[i] != W->generation || instances[i] != W->instance) {
         generations[i] = W->generation;
@@ -229,18 +227,18 @@ static uint32_t walk_label_slot_get_t(codegen_context *e, uint32_t *generations,
 }
 
 template <class Target>
-static uint32_t walk_user_label_find_t(codegen_context *e, uint32_t l)
+static uint32_t walk_user_label_find_t(CodegenContext *e, uint32_t l)
 {
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
 
     return walk_label_slot_get_t<Target>(e, W->label_generations,
                                          W->label_instances, W->user_labels, l);
 }
 
 template <class Target>
-static uint32_t walk_case_label_get_t(codegen_context *e, uint32_t n)
+static uint32_t walk_case_label_get_t(CodegenContext *e, uint32_t n)
 {
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
 
     return walk_label_slot_get_t<Target>(e, W->case_generations,
                                          W->case_instances, W->case_labels, n);
@@ -251,27 +249,26 @@ static uint32_t walk_case_label_get_t(codegen_context *e, uint32_t n)
 template <class Target>
 static bool walk_initializer_is_zero_t(cc::Context *c, uint32_t v)
 {
-    const cc::node *x = N(v);
+    const cc::Node *x = N(v);
 
-    if (!v || x->op == cc::AST_NODE_ZERO)
+    if (!v || x->op == cc::AstNodeZero)
         return true;
-    if (x->op == cc::AST_NODE_NUMBER)
+    if (x->op == cc::AstNodeNumber)
         return c->ipool[x->a] == 0;
-    if (x->op == cc::AST_NODE_CAST &&
-        (x->aux == cc::AST_CAST_INTEGER || x->aux == cc::AST_CAST_NOP ||
-         x->aux == cc::AST_CAST_NULL_POINTER ||
-         x->aux == cc::AST_CAST_INTEGER_TO_POINTER))
-        return x->aux == cc::AST_CAST_NULL_POINTER ||
+    if (x->op == cc::AstNodeCast &&
+        (x->aux == cc::AstCastInteger || x->aux == cc::AstCastNop ||
+         x->aux == cc::AstCastNullPointer ||
+         x->aux == cc::AstCastIntegerToPointer))
+        return x->aux == cc::AstCastNullPointer ||
                walk_initializer_is_zero_t<Target>(c, x->a);
     return false;
 }
 
 /* the address of d (a frame slot or a symbol) in a new temporary */
 template <class Target>
-static int walk_lvalue_address_get_t(codegen_context *e,
-                                     const codegen_lvalue *d)
+static int walk_lvalue_address_get_t(CodegenContext *e, const CodegenLvalue *d)
 {
-    if (d->kind == CODEGEN_LVALUE_REGISTER)
+    if (d->kind == CodegenLvalueRegister)
         codegen_fatal_report(
             e, e->current_location,
             "internal error: an initializer through a register");
@@ -281,26 +278,26 @@ static int walk_lvalue_address_get_t(codegen_context *e,
 /* the elements of init stored into the (already zeroed) object at d */
 template <class Target>
 static void
-walk_initializer_elements_store_t(codegen_context *e, const codegen_lvalue *d,
-                                  cc::ast_qualified_type ty, uint32_t init)
+walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
+                                  cc::AstQualifiedType ty, uint32_t init)
 {
     cc::Context *c = e->compile_context;
-    const cc::node *x = N(init);
+    const cc::Node *x = N(init);
 
-    if (!init || x->op == cc::AST_NODE_ZERO)
+    if (!init || x->op == cc::AstNodeZero)
         return;
-    if (x->op == cc::AST_NODE_INITIALIZER) {
+    if (x->op == cc::AstNodeInitializer) {
         const uint32_t *v = &c->lists[x->b];
 
         if (x->aux == 1) {
-            cc::ast_qualified_type et = T(c, ty)->base;
+            cc::AstQualifiedType et = T(c, ty)->base;
             uint64_t es = codegen_type_size(c, et);
 
             for (uint32_t i = 0; i < x->c; i++) {
                 uint32_t lo = v[3 * i], hi = v[3 * i + 1], vi = v[3 * i + 2];
 
                 for (uint64_t k = lo; k <= hi; k++) {
-                    codegen_lvalue el = *d;
+                    CodegenLvalue el = *d;
 
                     if (codegen_type_is_bool_vector(c, ty)) {
                         el.offset += static_cast<int64_t>(k / 8);
@@ -315,11 +312,11 @@ walk_initializer_elements_store_t(codegen_context *e, const codegen_lvalue *d,
             return;
         }
         {
-            const cc::tag *r = &c->tags[T(c, ty)->aux];
+            const cc::Tag *r = &c->tags[T(c, ty)->aux];
 
             for (uint32_t i = 0; i < x->c && i < r->nfield; i++) {
-                const cc::field *f = &r->f[i];
-                codegen_lvalue el = *d;
+                const cc::Field *f = &r->f[i];
+                CodegenLvalue el = *d;
 
                 if ((x->aux == 2 && i != x->a) || !v[i])
                     continue;
@@ -341,15 +338,15 @@ walk_initializer_elements_store_t(codegen_context *e, const codegen_lvalue *d,
         }
         return;
     }
-    if (x->op == cc::AST_NODE_STRING && codegen_type_is_array(c, ty)) {
+    if (x->op == cc::AstNodeString && codegen_type_is_array(c, ty)) {
         /* the literal's bytes (up to the array's size; the rest is zero) */
-        const cstr *s = &c->strs[x->a];
+        const Cstr *s = &c->strs[x->a];
         uint64_t n = static_cast<uint64_t>(s->n) * s->esz,
                  cap = codegen_type_size(c, ty);
-        codegen_lvalue src = {.kind = CODEGEN_LVALUE_SYMBOL,
-                              .align = s->esz,
-                              .reference = CODEGEN_REFERENCE_MAKE(
-                                  CODEGEN_REFERENCE_STRING, x->a)};
+        CodegenLvalue src = {
+            .kind = CodegenLvalueSymbol,
+            .align = s->esz,
+            .reference = CODEGEN_REFERENCE_MAKE(CodegenReferenceString, x->a)};
         int rd, rs;
 
         if (n > cap)
@@ -367,13 +364,13 @@ walk_initializer_elements_store_t(codegen_context *e, const codegen_lvalue *d,
         return;
     if (walk_type_is_in_memory_t<Target>(e, ty)) {
         /* another object's bytes (a struct variable, a call's result ...) */
-        codegen_value v = walk_value_emit_t<Target>(e, init);
+        CodegenValue v = walk_value_emit_t<Target>(e, init);
         int rs = walk_value_to_register_t<Target>(e, &v),
             rd = walk_lvalue_address_get_t<Target>(e, d);
 
         uint64_t bytes = codegen_type_size(c, ty);
         if (codegen_type_is_record(c, ty) &&
-            (T(c, ty)->flags & cc::AST_TYPE_FLAG_ATOMIC)) {
+            (T(c, ty)->flags & cc::AstTypeFlagAtomic)) {
             /* Initialization is not a concurrent store; copy only the source
 			   payload and initialize any padding added by _Atomic. */
             Target::op_zero(e, rd, bytes);
@@ -388,7 +385,7 @@ walk_initializer_elements_store_t(codegen_context *e, const codegen_lvalue *d,
         return;
     }
     {
-        codegen_value v = walk_value_emit_t<Target>(e, init);
+        CodegenValue v = walk_value_emit_t<Target>(e, init);
         int r = walk_value_to_register_t<Target>(e, &v);
 
         Target::op_store(e, r, d, walk_type_size_t<Target>(c, ty));
@@ -397,18 +394,18 @@ walk_initializer_elements_store_t(codegen_context *e, const codegen_lvalue *d,
 }
 
 template <class Target>
-void walk_initializer_emit_t(codegen_context *e, const codegen_lvalue *d,
-                             cc::ast_qualified_type t, uint32_t init)
+void walk_initializer_emit_t(CodegenContext *e, const CodegenLvalue *d,
+                             cc::AstQualifiedType t, uint32_t init)
 {
     cc::Context *c = e->compile_context;
-    const cc::node *x = N(init);
+    const cc::Node *x = N(init);
     int vol =
-        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AST_QUALIFIER_VOLATILE) != 0;
+        (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierVolatile) != 0;
 
     if (!init)
         return;
-    if (x->op == cc::AST_NODE_INITIALIZER || x->op == cc::AST_NODE_ZERO ||
-        (x->op == cc::AST_NODE_STRING && codegen_type_is_array(c, t))) {
+    if (x->op == cc::AstNodeInitializer || x->op == cc::AstNodeZero ||
+        (x->op == cc::AstNodeString && codegen_type_is_array(c, t))) {
         int rd = walk_lvalue_address_get_t<Target>(e, d);
 
         Target::op_zero(e, rd, codegen_type_size(c, t));
@@ -428,7 +425,7 @@ void walk_initializer_emit_t(codegen_context *e, const codegen_lvalue *d,
     }
     {
         /* a scalar: stored whatever its value (the object was not zeroed) */
-        codegen_value v = walk_value_emit_t<Target>(e, init);
+        CodegenValue v = walk_value_emit_t<Target>(e, init);
         int r = walk_value_to_register_t<Target>(e, &v);
 
         e->volatile_untag_depth += vol;
@@ -442,29 +439,29 @@ void walk_initializer_emit_t(codegen_context *e, const codegen_lvalue *d,
 
 /* fn(v) of a function taking one pointer, v the 8 bytes in frame slot `slot` (a cleanup, _Unwind_Resume) */
 template <class Target>
-static void walk_call_slot_argument_t(codegen_context *e, uint32_t fn,
+static void walk_call_slot_argument_t(CodegenContext *e, uint32_t fn,
                                       int64_t slot)
 {
     cc::Context *c = e->compile_context;
-    walk_argument a;
-    codegen_value r;
+    WalkArgument a;
+    CodegenValue r;
 
     em_abi(e, c->syms[fn].ty);
     Target::op_classify(e, e->compile_context->t_size, &a, false);
     a.slot = slot;
-    codegen_reference_note(
-        e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, fn));
+    codegen_reference_note(e,
+                           CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, fn));
     e->has_calls = true;
     em_abi(e, c->syms[fn].ty);
-    r = Target::op_call(e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL, fn),
+    r = Target::op_call(e, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, fn),
                         nullptr, &a, 1, false, nullptr,
-                        codegen_type_primitive(cc::AST_TYPE_VOID));
+                        codegen_type_primitive(cc::AstTypeVoid));
     walk_value_free_t<Target>(e, &r);
 }
 
 /* cleanup(f) variable s: f(&s) */
 template <class Target>
-static void walk_cleanup_call_t(codegen_context *e, uint32_t s)
+static void walk_cleanup_call_t(CodegenContext *e, uint32_t s)
 {
     cc::Context *c = e->compile_context;
     uint32_t fn;
@@ -472,13 +469,12 @@ static void walk_cleanup_call_t(codegen_context *e, uint32_t s)
     if (codegen_symbol_attributes(c, s)->catch_count)
         return; /* (a catch scope: nothing to run when its block is left) */
     fn = codegen_symbol_canonical(c, codegen_symbol_attributes(c, s)->cleanup);
-    codegen_lvalue l = {.kind = CODEGEN_LVALUE_FRAME,
-                        .align = 8,
-                        .offset = walk_local_slot_t<Target>(e, s)};
+    CodegenLvalue l = {.kind = CodegenLvalueFrame,
+                       .align = 8,
+                       .offset = walk_local_slot_t<Target>(e, s)};
     int64_t slot = walk_slot_temporary_t<Target>(e, 8, 8);
     int ra = Target::op_laddr(e, &l);
-    codegen_lvalue d = {
-        .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = slot};
+    CodegenLvalue d = {.kind = CodegenLvalueFrame, .align = 8, .offset = slot};
 
     Target::op_store(e, ra, &d, 8);
     Target::op_tfree(e, ra);
@@ -486,9 +482,9 @@ static void walk_cleanup_call_t(codegen_context *e, uint32_t s)
 }
 
 /* cleanup(f) variables: f(&var), innermost first, down to depth `to` (the stack stays) */
-template <class Target> void walk_cleanups_run_t(codegen_context *e, int to)
+template <class Target> void walk_cleanups_run_t(CodegenContext *e, int to)
 {
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
 
     for (int i = W->cleanup_count; i-- > to;) {
         int old = W->eh_cleanup_limit;
@@ -502,9 +498,9 @@ template <class Target> void walk_cleanups_run_t(codegen_context *e, int to)
 /* exceptions: what a call made now unwinds into: 0 nothing (no cleanup live; _Unwind_Resume in a
    pad), UINT32_MAX the terminate pad (a cleanup's call in a landing pad), else the node of the
    innermost live cleanup (a cleanup running on the normal path covers only the ones below it) */
-template <class Target> static uint32_t walk_eh_call_node_t(codegen_context *e)
+template <class Target> static uint32_t walk_eh_call_node_t(CodegenContext *e)
 {
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
     int live = W->cleanup_count;
 
     if (!W->eh_fn)
@@ -529,27 +525,27 @@ template <class Target> static uint32_t walk_eh_call_node_t(codegen_context *e)
 namespace codegen
 {
 template <class Target>
-static void walk_constant_local_bind_t(codegen_context *e, uint32_t s,
+static void walk_constant_local_bind_t(CodegenContext *e, uint32_t s,
                                        uint32_t init)
 {
     cc::Context *c = e->compile_context;
-    const cc::sym *y = &c->syms[s];
+    const cc::Sym *y = &c->syms[s];
     uint8_t f = e->unit->symbol_flags[s];
     cc::Value cv;
 
-    if ((f & (CODEGEN_SYMBOL_WRITTEN | CODEGEN_SYMBOL_CONSTANT_MULTIPLE)) ||
+    if ((f & (CodegenSymbolWritten | CodegenSymbolConstantMultiple)) ||
         !codegen_type_is_integer(c, y->ty) ||
         walk_type_is_wide_t<Target>(c, y->ty) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AST_QUALIFIER_VOLATILE) ||
-        (T(c, y->ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) ||
-        (y->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) ||
-        y->sc == cc::AST_STORAGE_REGISTER ||
+        (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AstQualifierVolatile) ||
+        (T(c, y->ty)->flags & cc::AstTypeFlagAtomic) ||
+        (y->flags & cc::AstSymbolFlagAddressTaken) ||
+        y->sc == cc::AstStorageRegister ||
         codegen_symbol_attributes(c, s)->cleanup ||
         codegen_expression_has_side_effects(c, init) ||
-        !cc::eval(c, init, &cv) || cv.kind != cc::CC_VALUE_INTEGER)
+        !cc::eval(c, init, &cv) || cv.kind != cc::CcValueInteger)
         return;
     cv.i = codegen_integer_truncate(c, cv.i, y->ty);
-    if ((f & CODEGEN_SYMBOL_CONSTANT_WRITTEN) &&
+    if ((f & CodegenSymbolConstantWritten) &&
         e->unit->constant_written_values[s] != cv.i)
         return;
     e->walk_state->constant_generations[s] = e->walk_state->generation;
@@ -558,20 +554,20 @@ static void walk_constant_local_bind_t(codegen_context *e, uint32_t s,
 } // namespace codegen
 
 template <class Target>
-static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
+static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
 {
     cc::Context *c = e->compile_context;
     uint32_t s = x->a;
-    const cc::sym *y = &c->syms[s];
+    const cc::Sym *y = &c->syms[s];
 
     walk_array_elements_clear_t<Target>(e, s);
 
     if (!x->aux && codegen_type_is_variably_modified(c, y->ty)) [[unlikely]]
         walk_vla_sizes_evaluate_t<Target>(e, y->ty, false);
-    if (y->kind != cc::AST_SYMBOL_VARIABLE || y->sc == cc::AST_STORAGE_STATIC ||
-        y->sc == cc::AST_STORAGE_EXTERN || y->sc == cc::AST_STORAGE_TYPEDEF)
+    if (y->kind != cc::AstSymbolVariable || y->sc == cc::AstStorageStatic ||
+        y->sc == cc::AstStorageExtern || y->sc == cc::AstStorageTypedef)
         return;
-    if (T(c, y->ty)->flags & cc::AST_TYPE_FLAG_VLA) {
+    if (T(c, y->ty)->flags & cc::AstTypeFlagVla) {
         walk_vla_declare_t<Target>(e, s, x->b != 0);
         return;
     }
@@ -584,9 +580,9 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
         }
         unsigned recipe = em_unused_init(e, x, selected, 64);
 
-        if (recipe != EM_UNUSED_KEEP) {
-            if (recipe == EM_UNUSED_EVAL) {
-                codegen_value v = walk_value_emit_t<Target>(e, x->b);
+        if (recipe != EmUnusedKeep) {
+            if (recipe == EmUnusedEval) {
+                CodegenValue v = walk_value_emit_t<Target>(e, x->b);
 
                 walk_value_free_t<Target>(e, &v);
             }
@@ -599,13 +595,13 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
     if (e->unit->options->opt && !x->b && codegen_type_is_integer(c, y->ty) &&
         !walk_type_is_in_memory_t<Target>(e, y->ty) &&
         !(e->unit->symbol_flags[s] &
-          (CODEGEN_SYMBOL_WRITTEN | CODEGEN_SYMBOL_CONSTANT_WRITTEN |
-           CODEGEN_SYMBOL_CONSTANT_MULTIPLE)) &&
+          (CodegenSymbolWritten | CodegenSymbolConstantWritten |
+           CodegenSymbolConstantMultiple)) &&
         !e->unit->local_needs_memory[s] &&
-        !(AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AST_QUALIFIER_VOLATILE) &&
-        !(T(c, y->ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) &&
-        !(y->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) &&
-        y->sc != cc::AST_STORAGE_REGISTER &&
+        !(AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AstQualifierVolatile) &&
+        !(T(c, y->ty)->flags & cc::AstTypeFlagAtomic) &&
+        !(y->flags & cc::AstSymbolFlagAddressTaken) &&
+        y->sc != cc::AstStorageRegister &&
         !codegen_symbol_attributes(c, s)->cleanup) {
         e->walk_state->constant_generations[s] = e->walk_state->generation;
         e->walk_state->constant_values[s] = codegen_value_constant(0);
@@ -618,16 +614,15 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
         cc::Value cv;
         uint8_t f = e->unit->symbol_flags[s];
 
-        if (!(f &
-              (CODEGEN_SYMBOL_WRITTEN | CODEGEN_SYMBOL_CONSTANT_MULTIPLE)) &&
+        if (!(f & (CodegenSymbolWritten | CodegenSymbolConstantMultiple)) &&
             !(AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) &
-              cc::AST_QUALIFIER_VOLATILE) &&
-            y->sc != cc::AST_STORAGE_REGISTER &&
+              cc::AstQualifierVolatile) &&
+            y->sc != cc::AstStorageRegister &&
             (codegen_type_is_integer(c, y->ty) ||
              codegen_type_is_pointer(c, y->ty)) &&
             !walk_type_is_in_memory_t<Target>(e, y->ty) &&
-            cc::eval(c, x->b, &cv) && cv.kind == cc::CC_VALUE_INTEGER &&
-            (!(f & CODEGEN_SYMBOL_CONSTANT_WRITTEN) ||
+            cc::eval(c, x->b, &cv) && cv.kind == cc::CcValueInteger &&
+            (!(f & CodegenSymbolConstantWritten) ||
              (codegen_type_is_integer(c, y->ty) &&
               e->unit->constant_written_values[s] ==
                   codegen_integer_truncate(c, cv.i, y->ty)))) {
@@ -639,17 +634,17 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
         }
     }
     e->walk_state->constant_p_generations[s] = 0;
-    if (x->b && !(y->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) &&
+    if (x->b && !(y->flags & cc::AstSymbolFlagAddressTaken) &&
         !(e->unit->symbol_flags[s] &
-          (CODEGEN_SYMBOL_WRITTEN | CODEGEN_SYMBOL_CONSTANT_WRITTEN)) &&
+          (CodegenSymbolWritten | CodegenSymbolConstantWritten)) &&
         codegen_type_is_vector(c, y->ty)) {
         uint32_t vec_init = x->b;
-        while (vec_init && (N(vec_init)->op == cc::AST_NODE_CAST ||
-                            N(vec_init)->op == cc::AST_NODE_COMPOUND_LITERAL))
+        while (vec_init && (N(vec_init)->op == cc::AstNodeCast ||
+                            N(vec_init)->op == cc::AstNodeCompoundLiteral))
             vec_init = N(vec_init)->a;
-        if (vec_init && N(vec_init)->op == cc::AST_NODE_INITIALIZER &&
+        if (vec_init && N(vec_init)->op == cc::AstNodeInitializer &&
             N(vec_init)->c > 0) {
-            const cc::node *in = N(vec_init);
+            const cc::Node *in = N(vec_init);
             const uint32_t *items = &c->lists[in->b];
             uint64_t covered = 0;
             bool ok = true;
@@ -658,8 +653,8 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
                     uint32_t lo = items[ti * 3], hi = items[ti * 3 + 1],
                              val = items[ti * 3 + 2];
                     cc::Value v;
-                    if (!cc::eval(c, val, &v) ||
-                        v.kind != cc::CC_VALUE_INTEGER || v.i != -1) {
+                    if (!cc::eval(c, val, &v) || v.kind != cc::CcValueInteger ||
+                        v.i != -1) {
                         ok = false;
                         break;
                     }
@@ -669,7 +664,7 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
                 for (uint32_t ti = 0; ti < in->c; ti++) {
                     cc::Value v;
                     if (!cc::eval(c, items[ti], &v) ||
-                        v.kind != cc::CC_VALUE_INTEGER || v.i != -1) {
+                        v.kind != cc::CcValueInteger || v.i != -1) {
                         ok = false;
                         break;
                     }
@@ -684,13 +679,13 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
     }
     if (e->unit->options->opt && x->b &&
         !(e->unit->symbol_flags[s] &
-          (CODEGEN_SYMBOL_WRITTEN | CODEGEN_SYMBOL_CONSTANT_WRITTEN |
-           CODEGEN_SYMBOL_CONSTANT_MULTIPLE)) &&
+          (CodegenSymbolWritten | CodegenSymbolConstantWritten |
+           CodegenSymbolConstantMultiple)) &&
         !e->unit->local_needs_memory[s] &&
-        !(AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AST_QUALIFIER_VOLATILE) &&
-        !(T(c, y->ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) &&
-        !(y->flags & cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN) &&
-        y->sc != cc::AST_STORAGE_REGISTER &&
+        !(AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AstQualifierVolatile) &&
+        !(T(c, y->ty)->flags & cc::AstTypeFlagAtomic) &&
+        !(y->flags & cc::AstSymbolFlagAddressTaken) &&
+        y->sc != cc::AstStorageRegister &&
         !codegen_symbol_attributes(c, s)->cleanup &&
         !walk_type_is_in_memory_t<Target>(e, y->ty) &&
         !walk_type_is_wide_t<Target>(c, y->ty) &&
@@ -699,32 +694,31 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
            bit cast, takes the general path) */
         ((codegen_type_is_integer(c, y->ty) &&
           codegen_type_is_integer(c, N(x->b)->ty)) ||
-         (codegen_type_is_float(c, y->ty) && N(x->b)->op == cc::AST_NODE_CAST &&
-          N(x->b)->aux == cc::AST_CAST_INTEGER_TO_FLOAT &&
+         (codegen_type_is_float(c, y->ty) && N(x->b)->op == cc::AstNodeCast &&
+          N(x->b)->aux == cc::AstCastIntegerToFloat &&
           codegen_type_is_integer(c, N(N(x->b)->a)->ty))) &&
-        KIND(c, N(x->b)->ty) != cc::AST_TYPE_BOOL &&
-        KIND(c, y->ty) != cc::AST_TYPE_BOOL) {
+        KIND(c, N(x->b)->ty) != cc::AstTypeBool &&
+        KIND(c, y->ty) != cc::AstTypeBool) {
         /* a local never written: its initializer generated first; a constant (a call inlined to one, int k =
            move(2)) is the local's value, stored nowhere, and a float's (float a = move(1)) is known constant */
         uint32_t init = x->b;
 
-        if (codegen_type_is_float(c, y->ty) &&
-            N(init)->op == cc::AST_NODE_CAST &&
-            N(init)->aux == cc::AST_CAST_INTEGER_TO_FLOAT &&
+        if (codegen_type_is_float(c, y->ty) && N(init)->op == cc::AstNodeCast &&
+            N(init)->aux == cc::AstCastIntegerToFloat &&
             codegen_type_is_integer(c, N(N(init)->a)->ty) &&
             !walk_type_is_wide_t<Target>(c, N(N(init)->a)->ty) &&
-            KIND(c, N(N(init)->a)->ty) != cc::AST_TYPE_BOOL)
+            KIND(c, N(N(init)->a)->ty) != cc::AstTypeBool)
             init =
                 N(init)
                     ->a; /* (float a = move(1): the integer converted, its constant seen) */
-        codegen_value v = walk_value_emit_t<Target>(e, init);
+        CodegenValue v = walk_value_emit_t<Target>(e, init);
 
-        if (v.kind == CODEGEN_VALUE_CONSTANT) {
+        if (v.kind == CodegenValueConstant) {
             if (codegen_type_is_integer(c, y->ty)) {
-                codegen_value k =
+                CodegenValue k =
                     walk_value_convert_t<Target>(e, v, N(init)->ty, y->ty);
 
-                if (k.kind == CODEGEN_VALUE_CONSTANT) {
+                if (k.kind == CodegenValueConstant) {
                     e->walk_state->constant_generations[s] =
                         e->walk_state->generation;
                     e->walk_state->constant_values[s] = k;
@@ -738,9 +732,9 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
                     e->walk_state->generation;
         }
         {
-            codegen_lvalue l = {.kind = CODEGEN_LVALUE_FRAME,
-                                .align = codegen_symbol_alignment(c, s)};
-            codegen_value cv =
+            CodegenLvalue l = {.kind = CodegenLvalueFrame,
+                               .align = codegen_symbol_alignment(c, s)};
+            CodegenValue cv =
                 walk_value_convert_t<Target>(e, v, N(init)->ty, y->ty);
 
             if (!Target::op_local(e, s, &l))
@@ -750,14 +744,14 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
         return;
     }
     {
-        codegen_lvalue l = {.kind = CODEGEN_LVALUE_FRAME,
-                            .align = codegen_symbol_alignment(c, s)};
+        CodegenLvalue l = {.kind = CodegenLvalueFrame,
+                           .align = codegen_symbol_alignment(c, s)};
 
         if (!Target::op_local(e, s, &l))
             l.offset = walk_local_slot_t<Target>(e, s);
         if (!x->b && e->unit->options->autozero &&
             codegen_type_size(c, y->ty) &&
-            !(y->sc == cc::AST_STORAGE_REGISTER &&
+            !(y->sc == cc::AstStorageRegister &&
               codegen_symbol_attributes(c, s)->asmname)) {
             /* -ftrivial-auto-var-init=zero: a local without an initializer starts as zeros
 			   (a scalar by a store: it may live in a register) */
@@ -768,9 +762,9 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
                 Target::op_zero(e, rd, codegen_type_size(c, y->ty));
                 Target::op_tfree(e, rd);
             } else {
-                codegen_value z = walk_value_convert_t<Target>(
+                CodegenValue z = walk_value_convert_t<Target>(
                     e, codegen_value_constant(0),
-                    codegen_type_primitive(cc::AST_TYPE_INT), y->ty);
+                    codegen_type_primitive(cc::AstTypeInt), y->ty);
 
                 walk_lvalue_store_t<Target>(e, &l, y->ty, &z);
             }
@@ -782,7 +776,7 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
             codegen::walk_constant_local_bind_t<Target>(e, s, x->b);
     }
     if (codegen_symbol_attributes(c, s)->cleanup) {
-        walk_state *W = e->walk_state;
+        WalkState *W = e->walk_state;
 
         VVECTOR_NEED(W->cleanups, W->cleanup_count, W->cleanup_capacity, 1);
         W->cleanups[W->cleanup_count++] = s;
@@ -796,36 +790,35 @@ static void walk_declaration_emit_t(codegen_context *e, const cc::node *x)
  * not freed by a goto back.)
  */
 template <class Target>
-static void walk_vla_scan_t(codegen_context *e, uint32_t n, uint32_t *top)
+static void walk_vla_scan_t(CodegenContext *e, uint32_t n, uint32_t *top)
 {
     cc::Context *c = e->compile_context;
-    walk_state *W = e->walk_state;
-    const cc::node *x;
+    WalkState *W = e->walk_state;
+    const cc::Node *x;
 
     if (!n)
         return;
     x = N(n);
     switch (x->op) {
-    case cc::AST_NODE_DECLARATION: {
-        const cc::sym *y = &c->syms[x->a];
+    case cc::AstNodeDeclaration: {
+        const cc::Sym *y = &c->syms[x->a];
 
-        if (y->kind == cc::AST_SYMBOL_VARIABLE &&
-            y->sc != cc::AST_STORAGE_TYPEDEF &&
-            y->sc != cc::AST_STORAGE_STATIC &&
-            y->sc != cc::AST_STORAGE_EXTERN &&
-            (T(c, y->ty)->flags & cc::AST_TYPE_FLAG_VLA)) {
-            codegen_lvalue l = {.kind = CODEGEN_LVALUE_FRAME,
-                                .align = 8,
-                                .offset =
-                                    walk_local_slot_t<Target>(e, x->a) + 8};
-            codegen_value z = codegen_value_constant(0);
+        if (y->kind == cc::AstSymbolVariable &&
+            y->sc != cc::AstStorageTypedef && y->sc != cc::AstStorageStatic &&
+            y->sc != cc::AstStorageExtern &&
+            (T(c, y->ty)->flags & cc::AstTypeFlagVla)) {
+            CodegenLvalue l = {.kind = CodegenLvalueFrame,
+                               .align = 8,
+                               .offset =
+                                   walk_local_slot_t<Target>(e, x->a) + 8};
+            CodegenValue z = codegen_value_constant(0);
             int r = Target::op_toreg(e, &z);
 
             Target::op_store(e, r, &l, 8);
             Target::op_tfree(e, r);
             W->vla_zero_generations[x->a] = W->generation;
         }
-        if (y->kind == cc::AST_SYMBOL_VARIABLE &&
+        if (y->kind == cc::AstSymbolVariable &&
             codegen_symbol_attributes(c, x->a)->cleanup) {
             /* (every one: one left out would not be run by a goto or
                an unwind) */
@@ -841,34 +834,34 @@ static void walk_vla_scan_t(codegen_context *e, uint32_t n, uint32_t *top)
         }
         return;
     }
-    case cc::AST_NODE_BLOCK: {
+    case cc::AstNodeBlock: {
         uint32_t t = *top;
 
         for (uint32_t i = 0; i < x->c; i++)
             walk_vla_scan_t<Target>(e, c->lists[x->b + i], &t);
         return;
     }
-    case cc::AST_NODE_IF: {
+    case cc::AstNodeIf: {
         uint32_t t = *top, u = *top;
 
         walk_vla_scan_t<Target>(e, x->b, &t);
         walk_vla_scan_t<Target>(e, x->c, &u);
         return;
     }
-    case cc::AST_NODE_WHILE:
-    case cc::AST_NODE_DO:
-    case cc::AST_NODE_SWITCH: {
+    case cc::AstNodeWhile:
+    case cc::AstNodeDo:
+    case cc::AstNodeSwitch: {
         uint32_t t = *top;
 
         walk_vla_scan_t<Target>(e, x->b, &t);
         return;
     }
-    case cc::AST_NODE_FOR: {
+    case cc::AstNodeFor: {
         uint32_t t = *top;
 
         /* a cleanup variable of the first clause is around the body's labels
 		   (scoped_guard: the step's goto into the body runs no cleanup) */
-        if (x->a && N(x->a)->op == cc::AST_NODE_BLOCK)
+        if (x->a && N(x->a)->op == cc::AstNodeBlock)
             for (uint32_t i = 0; i < N(x->a)->c; i++)
                 walk_vla_scan_t<Target>(e, c->lists[N(x->a)->b + i], &t);
         else
@@ -876,13 +869,13 @@ static void walk_vla_scan_t(codegen_context *e, uint32_t n, uint32_t *top)
         walk_vla_scan_t<Target>(e, c->lists[x->c + 1], &t);
         return;
     }
-    case cc::AST_NODE_LABEL:
+    case cc::AstNodeLabel:
         W->label_cleanup_nodes[x->a] = *top;
         W->label_cleanup_generations[x->a] = W->generation;
         walk_vla_scan_t<Target>(e, x->c, top);
         return;
-    case cc::AST_NODE_CASE:
-    case cc::AST_NODE_DEFAULT:
+    case cc::AstNodeCase:
+    case cc::AstNodeDefault:
         walk_vla_scan_t<Target>(e, x->c, top);
         return;
     default:
@@ -898,94 +891,93 @@ bool walk_branch_entry_check_t(cc::Context *c, uint32_t n)
 {
     if (!n)
         return false;
-    const cc::node *x = N(n);
+    const cc::Node *x = N(n);
     switch (x->op) {
-    case cc::AST_NODE_NONE:
-    case cc::AST_NODE_NUMBER:
-    case cc::AST_NODE_BITINT_NUMBER:
-    case cc::AST_NODE_FLOAT_NUMBER:
-    case cc::AST_NODE_STRING:
-    case cc::AST_NODE_VARIABLE:
-    case cc::AST_NODE_LABEL_ADDRESS:
-    case cc::AST_NODE_ZERO:
-    case cc::AST_NODE_GOTO:
-    case cc::AST_NODE_BREAK:
-    case cc::AST_NODE_CONTINUE:
+    case cc::AstNodeNone:
+    case cc::AstNodeNumber:
+    case cc::AstNodeBitintNumber:
+    case cc::AstNodeFloatNumber:
+    case cc::AstNodeString:
+    case cc::AstNodeVariable:
+    case cc::AstNodeLabelAddress:
+    case cc::AstNodeZero:
+    case cc::AstNodeGoto:
+    case cc::AstNodeBreak:
+    case cc::AstNodeContinue:
         return false;
-    case cc::AST_NODE_LABEL:
-    case cc::AST_NODE_CASE:
-    case cc::AST_NODE_DEFAULT:
+    case cc::AstNodeLabel:
+    case cc::AstNodeCase:
+    case cc::AstNodeDefault:
         return true;
-    case cc::AST_NODE_BLOCK:
-    case cc::AST_NODE_BUILTIN:
+    case cc::AstNodeBlock:
+    case cc::AstNodeBuiltin:
         for (uint32_t i = 0; i < x->c; i++)
             if (walk_branch_entry_check_t<Target>(c, c->lists[x->b + i]))
                 return true;
         return false;
-    case cc::AST_NODE_CALL:
+    case cc::AstNodeCall:
         if (walk_branch_entry_check_t<Target>(c, x->a))
             return true;
         for (uint32_t i = 0; i < x->c; i++)
             if (walk_branch_entry_check_t<Target>(c, c->lists[x->b + i]))
                 return true;
         return false;
-    case cc::AST_NODE_MEMBER:
-    case cc::AST_NODE_UNARY:
-    case cc::AST_NODE_ADDRESS:
-    case cc::AST_NODE_DEREFERENCE:
-    case cc::AST_NODE_PRE_INCREMENT:
-    case cc::AST_NODE_PRE_DECREMENT:
-    case cc::AST_NODE_POST_INCREMENT:
-    case cc::AST_NODE_POST_DECREMENT:
-    case cc::AST_NODE_STATEMENT_EXPRESSION:
-    case cc::AST_NODE_VA_ARG:
-    case cc::AST_NODE_EXPRESSION:
-    case cc::AST_NODE_RETURN:
-    case cc::AST_NODE_GOTO_INDIRECT:
+    case cc::AstNodeMember:
+    case cc::AstNodeUnary:
+    case cc::AstNodeAddress:
+    case cc::AstNodeDereference:
+    case cc::AstNodePreIncrement:
+    case cc::AstNodePreDecrement:
+    case cc::AstNodePostIncrement:
+    case cc::AstNodePostDecrement:
+    case cc::AstNodeStatementExpression:
+    case cc::AstNodeVaArg:
+    case cc::AstNodeExpression:
+    case cc::AstNodeReturn:
+    case cc::AstNodeGotoIndirect:
         return walk_branch_entry_check_t<Target>(c, x->a);
-    case cc::AST_NODE_CAST:
-        return (T(c, x->ty)->flags & cc::AST_TYPE_FLAG_VLA) ||
+    case cc::AstNodeCast:
+        return (T(c, x->ty)->flags & cc::AstTypeFlagVla) ||
                walk_branch_entry_check_t<Target>(c, x->a);
-    case cc::AST_NODE_INDEX:
-    case cc::AST_NODE_BINARY:
-    case cc::AST_NODE_LOGICAL_AND:
-    case cc::AST_NODE_LOGICAL_OR:
-    case cc::AST_NODE_ASSIGN:
-    case cc::AST_NODE_COMMA:
-    case cc::AST_NODE_COMPLEX:
-    case cc::AST_NODE_WHILE:
-    case cc::AST_NODE_DO:
-    case cc::AST_NODE_SWITCH:
+    case cc::AstNodeIndex:
+    case cc::AstNodeBinary:
+    case cc::AstNodeLogicalAnd:
+    case cc::AstNodeLogicalOr:
+    case cc::AstNodeAssign:
+    case cc::AstNodeComma:
+    case cc::AstNodeComplex:
+    case cc::AstNodeWhile:
+    case cc::AstNodeDo:
+    case cc::AstNodeSwitch:
         return walk_branch_entry_check_t<Target>(c, x->a) ||
                walk_branch_entry_check_t<Target>(c, x->b);
-    case cc::AST_NODE_CONDITIONAL:
-    case cc::AST_NODE_IF:
+    case cc::AstNodeConditional:
+    case cc::AstNodeIf:
         return walk_branch_entry_check_t<Target>(c, x->a) ||
                walk_branch_entry_check_t<Target>(c, x->b) ||
                walk_branch_entry_check_t<Target>(c, x->c);
-    case cc::AST_NODE_FOR:
+    case cc::AstNodeFor:
         return walk_branch_entry_check_t<Target>(c, x->a) ||
                walk_branch_entry_check_t<Target>(c, x->b) ||
                walk_branch_entry_check_t<Target>(c, c->lists[x->c]) ||
                walk_branch_entry_check_t<Target>(c, c->lists[x->c + 1]);
-    case cc::AST_NODE_ASM: {
-        const ast_asm_statement *a = &c->asms[x->a];
+    case cc::AstNodeAsm: {
+        const AstAsmStatement *a = &c->asms[x->a];
         for (uint32_t i = 0; i < a->nout + a->nin; i++)
             if (walk_branch_entry_check_t<Target>(c, a->ops[i].expr))
                 return true;
         return false;
     }
-    case cc::AST_NODE_DECLARATION: {
+    case cc::AstNodeDeclaration: {
         /* (a VLA or a cleanup variable needs its scope walked; else only its initializer) */
-        const cc::sym *y = &c->syms[x->a];
+        const cc::Sym *y = &c->syms[x->a];
 
-        if (y->kind == cc::AST_SYMBOL_VARIABLE &&
-            ((T(c, y->ty)->flags & cc::AST_TYPE_FLAG_VLA) ||
+        if (y->kind == cc::AstSymbolVariable &&
+            ((T(c, y->ty)->flags & cc::AstTypeFlagVla) ||
              codegen_symbol_attributes(c, x->a)->cleanup))
             return true;
-        return y->kind == cc::AST_SYMBOL_VARIABLE &&
-               y->sc != cc::AST_STORAGE_STATIC &&
-               y->sc != cc::AST_STORAGE_EXTERN &&
+        return y->kind == cc::AstSymbolVariable &&
+               y->sc != cc::AstStorageStatic && y->sc != cc::AstStorageExtern &&
                walk_branch_entry_check_t<Target>(c, x->b);
     }
     default:
@@ -996,41 +988,41 @@ bool walk_branch_entry_check_t(cc::Context *c, uint32_t n)
 /* ---------------- switch ---------------- */
 
 template <class Target>
-static void walk_cases_collect_t(codegen_context *e, uint32_t n)
+static void walk_cases_collect_t(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
-    walk_state *W = e->walk_state;
-    const cc::node *x;
+    WalkState *W = e->walk_state;
+    const cc::Node *x;
 
     if (!n)
         return;
     x = N(n);
     switch (x->op) {
-    case cc::AST_NODE_CASE:
-    case cc::AST_NODE_DEFAULT:
+    case cc::AstNodeCase:
+    case cc::AstNodeDefault:
         if (W->case_count == WALK_CASE_MAX)
             codegen_fatal_report(e, x->loc, "too many case labels");
-        W->cases[W->case_count++] = VCC_LITERAL(
-            walk_case, x->op == cc::AST_NODE_CASE ? c->ipool[x->a] : 0,
-            x->op == cc::AST_NODE_CASE ? c->ipool[x->b] : 0, n);
+        W->cases[W->case_count++] =
+            VCC_LITERAL(WalkCase, x->op == cc::AstNodeCase ? c->ipool[x->a] : 0,
+                        x->op == cc::AstNodeCase ? c->ipool[x->b] : 0, n);
         walk_cases_collect_t<Target>(e, x->c);
         return;
-    case cc::AST_NODE_BLOCK:
+    case cc::AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)
             walk_cases_collect_t<Target>(e, c->lists[x->b + i]);
         return;
-    case cc::AST_NODE_IF:
+    case cc::AstNodeIf:
         walk_cases_collect_t<Target>(e, x->b);
         walk_cases_collect_t<Target>(e, x->c);
         return;
-    case cc::AST_NODE_WHILE:
-    case cc::AST_NODE_DO:
+    case cc::AstNodeWhile:
+    case cc::AstNodeDo:
         walk_cases_collect_t<Target>(e, x->b);
         return;
-    case cc::AST_NODE_FOR:
+    case cc::AstNodeFor:
         walk_cases_collect_t<Target>(e, c->lists[x->c + 1]);
         return;
-    case cc::AST_NODE_LABEL:
+    case cc::AstNodeLabel:
         walk_cases_collect_t<Target>(e, x->c);
         return;
     default:
@@ -1041,8 +1033,8 @@ static void walk_cases_collect_t(codegen_context *e, uint32_t n)
 /* Every terminal dispatch jumps, so laying out the right subtree first does
  * not introduce a path into the left subtree or the source-order case body. */
 template <class Target>
-static void walk_switch_tree_emit_t(codegen_context *e,
-                                    const em_switch_case *cases, uint32_t n,
+static void walk_switch_tree_emit_t(CodegenContext *e,
+                                    const EmSwitchCase *cases, uint32_t n,
                                     int r, int w, bool sg, uint32_t dflt)
 {
     if (!n) {
@@ -1050,11 +1042,11 @@ static void walk_switch_tree_emit_t(codegen_context *e,
         return;
     }
     uint32_t mid = n / 2;
-    const em_switch_case *k = &cases[mid];
-    codegen_value v = {.kind = CODEGEN_VALUE_REGISTER,
-                       .register_number = static_cast<uint8_t>(r)};
+    const EmSwitchCase *k = &cases[mid];
+    CodegenValue v = {.kind = CodegenValueRegister,
+                      .register_number = static_cast<uint8_t>(r)};
     if (n == 1 && k->lo == k->hi) {
-        Target::op_cmpbr(e, lex::LEX_TOKEN_EQUAL_EQUAL, w, sg, v,
+        Target::op_cmpbr(e, lex::LexTokenEqualEqual, w, sg, v,
                          codegen_value_constant(k->lo), k->target);
         Target::op_tkeep(e, r);
         Target::op_jump(e, dflt);
@@ -1066,10 +1058,10 @@ static void walk_switch_tree_emit_t(codegen_context *e,
     } else {
         left = dflt;
     }
-    Target::op_cmpbr(e, lex::LEX_TOKEN_LESS, w, sg, v,
+    Target::op_cmpbr(e, lex::LexTokenLess, w, sg, v,
                      codegen_value_constant(k->lo), left);
     Target::op_tkeep(e, r);
-    Target::op_cmpbr(e, lex::LEX_TOKEN_LESS_EQUAL, w, sg, v,
+    Target::op_cmpbr(e, lex::LexTokenLessEqual, w, sg, v,
                      codegen_value_constant(k->hi), k->target);
     Target::op_tkeep(e, r);
     walk_switch_tree_emit_t<Target>(e, k + 1, n - mid - 1, r, w, sg, dflt);
@@ -1081,14 +1073,14 @@ static void walk_switch_tree_emit_t(codegen_context *e,
 
 /* Evaluate once; small and wide switches retain their comparison chain. */
 template <class Target>
-static void walk_switch_emit_t(codegen_context *e, uint32_t n)
+static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
 {
     if (walker_switch_values<Target>(e, n))
         return;
     cc::Context *c = e->compile_context;
-    walk_state *W = e->walk_state;
-    const cc::node *x = N(n);
-    cc::ast_qualified_type ct = N(x->a)->ty;
+    WalkState *W = e->walk_state;
+    const cc::Node *x = N(n);
+    cc::AstQualifiedType ct = N(x->a)->ty;
     int w;
     if (walk_type_size_t<Target>(c, ct) > 4) {
         w = 8;
@@ -1098,7 +1090,7 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
     bool sg = walk_type_is_signed_t<Target>(c, ct);
     uint32_t c0 = W->case_count, lbrk = walk_label_new_t<Target>(e),
              ldef = lbrk;
-    codegen_value v;
+    CodegenValue v;
     int r;
 
     if (!codegen_expression_has_side_effects(c, x->a) &&
@@ -1108,24 +1100,24 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
 		   the others dead as clang -O2 drops them (their __bad_size() calls) */
         bool on0 = W->switch_is_constant;
         uint32_t sel0 = W->switch_selected_case, sel = 0;
-        i128 k;
+        I128 k;
 
         v = walk_value_emit_t<Target>(e, x->a);
-        if (v.kind == CODEGEN_VALUE_CONSTANT) {
+        if (v.kind == CodegenValueConstant) {
             k = codegen_integer_truncate(c, v.integer, ct);
             walk_cases_collect_t<Target>(e, x->b);
             for (uint32_t i = c0; i < W->case_count && !sel; i++)
-                if (N(W->cases[i].node)->op == cc::AST_NODE_CASE &&
+                if (N(W->cases[i].node)->op == cc::AstNodeCase &&
                     W->cases[i].low <= k && k <= W->cases[i].high)
                     sel = W->cases[i].node;
             for (uint32_t i = c0; i < W->case_count && !sel; i++)
-                if (N(W->cases[i].node)->op == cc::AST_NODE_DEFAULT)
+                if (N(W->cases[i].node)->op == cc::AstNodeDefault)
                     sel = W->cases[i].node;
             W->case_count = c0;
             if (W->loop_count == WALK_LOOP_MAX)
                 codegen_fatal_report(e, x->loc, "statements nested too deeply");
             W->loop[W->loop_count++] =
-                VCC_LITERAL(walk_loop, lbrk, 0, W->cleanup_count);
+                VCC_LITERAL(WalkLoop, lbrk, 0, W->cleanup_count);
             W->switch_is_constant = true, W->switch_selected_case = sel;
             Target::op_jump(
                 e,
@@ -1150,13 +1142,13 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
         !e->unit->cleanups_disabled &&
         !walk_type_is_in_memory_t<Target>(e, ct) &&
         !codegen_type_is_bitint(c, ct)) {
-        em_switch_bitset_recipe recipe;
+        EmSwitchBitsetRecipe recipe;
         bitset = em_switch_bitset_plan(
             c, x->b, count, static_cast<unsigned>(w) * 8, sg, &recipe);
         if (bitset) {
             /* Discover the default only after the bounded proof succeeds. */
             for (uint32_t i = c0; i < W->case_count; i++)
-                if (N(W->cases[i].node)->op == cc::AST_NODE_DEFAULT)
+                if (N(W->cases[i].node)->op == cc::AstNodeDefault)
                     ldef = walk_case_label_get_t<Target>(e, W->cases[i].node);
             Target::op_switch_bitset(
                 e, r, w, &recipe, walk_case_label_get_t<Target>(e, recipe.node),
@@ -1169,25 +1161,25 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
         !codegen_type_is_bitint(c, ct) && count >= 4) {
         uint32_t nc = 0;
         for (uint32_t i = c0; i < W->case_count; i++)
-            nc += N(W->cases[i].node)->op != cc::AST_NODE_DEFAULT;
-        auto *cases = static_cast<em_switch_case *>(
-            nc >= 4 ? malloc(nc * sizeof(em_switch_case)) : nullptr);
+            nc += N(W->cases[i].node)->op != cc::AstNodeDefault;
+        auto *cases = static_cast<EmSwitchCase *>(
+            nc >= 4 ? malloc(nc * sizeof(EmSwitchCase)) : nullptr);
         uint32_t j = 0;
         bool ranges = false;
         for (uint32_t i = c0; cases && i < W->case_count; i++) {
-            walk_case *k = &W->cases[i];
+            WalkCase *k = &W->cases[i];
             uint32_t l = walk_case_label_get_t<Target>(e, k->node);
-            if (N(k->node)->op == cc::AST_NODE_DEFAULT)
+            if (N(k->node)->op == cc::AstNodeDefault)
                 ldef = l;
             else {
-                cases[j++] = VCC_LITERAL(em_switch_case, k->low, k->high, l);
+                cases[j++] = VCC_LITERAL(EmSwitchCase, k->low, k->high, l);
                 ranges |= k->low != k->high;
             }
         }
         if (cases &&
             em_switch_prepare(cases, j, static_cast<unsigned>(w) * 8, sg) &&
             em_switch_strategy(j, cases[0].lo, cases[j - 1].hi, ranges, true) ==
-                EM_SWITCH_TABLE) {
+                EmSwitchTable) {
             if (e->is_reachable)
                 Target::op_switch_table(e, r, w, cases, j, ldef);
             table = true;
@@ -1196,23 +1188,22 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
     }
     if (e->unit->options->opt && !e->unit->cleanups_disabled && count >= 8)
         for (uint32_t i = c0; i < W->case_count; i++)
-            count -= N(W->cases[i].node)->op == cc::AST_NODE_DEFAULT;
-    bool tree =
-        !bitset && !table && e->unit->options->opt >= 1 &&
-        !e->unit->cleanups_disabled &&
-        em_switch_strategy(count, 0, 0, false, false) == EM_SWITCH_TREE &&
-        !walk_type_is_in_memory_t<Target>(e, ct);
+            count -= N(W->cases[i].node)->op == cc::AstNodeDefault;
+    bool tree = !bitset && !table && e->unit->options->opt >= 1 &&
+                !e->unit->cleanups_disabled &&
+                em_switch_strategy(count, 0, 0, false, false) == EmSwitchTree &&
+                !walk_type_is_in_memory_t<Target>(e, ct);
     if (tree) {
-        auto *cases = static_cast<em_switch_case *>(
-            malloc(count * sizeof(em_switch_case)));
+        auto *cases =
+            static_cast<EmSwitchCase *>(malloc(count * sizeof(EmSwitchCase)));
         uint32_t j = 0;
         for (uint32_t i = c0; cases && i < W->case_count; i++) {
-            walk_case *k = &W->cases[i];
+            WalkCase *k = &W->cases[i];
             uint32_t l = walk_case_label_get_t<Target>(e, k->node);
-            if (N(k->node)->op == cc::AST_NODE_DEFAULT)
+            if (N(k->node)->op == cc::AstNodeDefault)
                 ldef = l;
             else
-                cases[j++] = VCC_LITERAL(em_switch_case, k->low, k->high, l);
+                cases[j++] = VCC_LITERAL(EmSwitchCase, k->low, k->high, l);
         }
         /* A default label is not a comparison. */
         tree = cases &&
@@ -1223,33 +1214,33 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
     }
     for (uint32_t i = c0; !tree && !bitset && !table && i < W->case_count;
          i++) {
-        walk_case *k = &W->cases[i];
+        WalkCase *k = &W->cases[i];
         uint32_t l = walk_case_label_get_t<Target>(e, k->node);
 
-        if (N(k->node)->op == cc::AST_NODE_DEFAULT) {
+        if (N(k->node)->op == cc::AstNodeDefault) {
             ldef = l;
             continue;
         }
         if (walk_type_is_in_memory_t<Target>(e, ct)) {
             /* __int128: each test a 0/1 value (the value is an object, r its address) */
-            codegen_value t =
+            CodegenValue t =
                 codegen_type_is_bitint_big(c, ct)
                     ? Target::op_bigcmp(
                           e,
-                          k->low == k->high ? lex::LEX_TOKEN_EQUAL_EQUAL
-                                            : lex::LEX_TOKEN_GREATER_EQUAL,
+                          k->low == k->high ? lex::LexTokenEqualEqual
+                                            : lex::LexTokenGreaterEqual,
                           ct,
-                          VCC_LITERAL(codegen_value,
-                                      .kind = CODEGEN_VALUE_REGISTER,
+                          VCC_LITERAL(CodegenValue,
+                                      .kind = CodegenValueRegister,
                                       .register_number = (uint8_t)r),
                           codegen_value_constant(k->low))
                     : Target::op_wcmp(
                           e,
-                          k->low == k->high ? lex::LEX_TOKEN_EQUAL_EQUAL
-                                            : lex::LEX_TOKEN_GREATER_EQUAL,
+                          k->low == k->high ? lex::LexTokenEqualEqual
+                                            : lex::LexTokenGreaterEqual,
                           sg,
-                          VCC_LITERAL(codegen_value,
-                                      .kind = CODEGEN_VALUE_REGISTER,
+                          VCC_LITERAL(CodegenValue,
+                                      .kind = CodegenValueRegister,
                                       .register_number = (uint8_t)r),
                           codegen_value_constant(k->low));
             uint32_t skip = walk_label_new_t<Target>(e);
@@ -1262,24 +1253,24 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
             Target::op_brz(e, t, 4, false, skip);
             t = codegen_type_is_bitint_big(c, ct)
                     ? Target::op_bigcmp(
-                          e, lex::LEX_TOKEN_LESS_EQUAL, ct,
-                          VCC_LITERAL(codegen_value,
-                                      .kind = CODEGEN_VALUE_REGISTER,
+                          e, lex::LexTokenLessEqual, ct,
+                          VCC_LITERAL(CodegenValue,
+                                      .kind = CodegenValueRegister,
                                       .register_number = (uint8_t)r),
                           codegen_value_constant(k->high))
                     : Target::op_wcmp(
-                          e, lex::LEX_TOKEN_LESS_EQUAL, sg,
-                          VCC_LITERAL(codegen_value,
-                                      .kind = CODEGEN_VALUE_REGISTER,
+                          e, lex::LexTokenLessEqual, sg,
+                          VCC_LITERAL(CodegenValue,
+                                      .kind = CodegenValueRegister,
                                       .register_number = (uint8_t)r),
                           codegen_value_constant(k->high));
             Target::op_tkeep(e, r);
             Target::op_brz(e, t, 4, true, l);
             walk_label_place_t<Target>(e, skip);
         } else if (k->low == k->high) {
-            Target::op_cmpbr(e, lex::LEX_TOKEN_EQUAL_EQUAL, w, sg,
-                             VCC_LITERAL(codegen_value,
-                                         .kind = CODEGEN_VALUE_REGISTER,
+            Target::op_cmpbr(e, lex::LexTokenEqualEqual, w, sg,
+                             VCC_LITERAL(CodegenValue,
+                                         .kind = CodegenValueRegister,
                                          .register_number = (uint8_t)r),
                              codegen_value_constant(k->low), l);
             Target::op_tkeep(e, r);
@@ -1287,15 +1278,15 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
             /* lo <= v <= hi */
             uint32_t skip = walk_label_new_t<Target>(e);
 
-            Target::op_cmpbr(e, lex::LEX_TOKEN_LESS, w, sg,
-                             VCC_LITERAL(codegen_value,
-                                         .kind = CODEGEN_VALUE_REGISTER,
+            Target::op_cmpbr(e, lex::LexTokenLess, w, sg,
+                             VCC_LITERAL(CodegenValue,
+                                         .kind = CodegenValueRegister,
                                          .register_number = (uint8_t)r),
                              codegen_value_constant(k->low), skip);
             Target::op_tkeep(e, r);
-            Target::op_cmpbr(e, lex::LEX_TOKEN_LESS_EQUAL, w, sg,
-                             VCC_LITERAL(codegen_value,
-                                         .kind = CODEGEN_VALUE_REGISTER,
+            Target::op_cmpbr(e, lex::LexTokenLessEqual, w, sg,
+                             VCC_LITERAL(CodegenValue,
+                                         .kind = CodegenValueRegister,
                                          .register_number = (uint8_t)r),
                              codegen_value_constant(k->high), l);
             Target::op_tkeep(e, r);
@@ -1308,8 +1299,7 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
         Target::op_jump(e, ldef);
     if (W->loop_count == WALK_LOOP_MAX)
         codegen_fatal_report(e, x->loc, "statements nested too deeply");
-    W->loop[W->loop_count++] =
-        VCC_LITERAL(walk_loop, lbrk, 0, W->cleanup_count);
+    W->loop[W->loop_count++] = VCC_LITERAL(WalkLoop, lbrk, 0, W->cleanup_count);
     {
         bool on0 = W->switch_is_constant;
 
@@ -1324,21 +1314,21 @@ static void walk_switch_emit_t(codegen_context *e, uint32_t n)
 /* ---------------- statements ---------------- */
 
 template <class Target>
-static void walk_loop_push_t(codegen_context *e, uint32_t brk, uint32_t cont)
+static void walk_loop_push_t(CodegenContext *e, uint32_t brk, uint32_t cont)
 {
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
 
     if (W->loop_count == WALK_LOOP_MAX)
         codegen_fatal_report(e, e->current_location,
                              "statements nested too deeply");
     W->loop[W->loop_count++] =
-        VCC_LITERAL(walk_loop, brk, cont, W->cleanup_count);
+        VCC_LITERAL(WalkLoop, brk, cont, W->cleanup_count);
 }
 
 template <class Target>
-static void walk_goto_emit_t(codegen_context *e, uint32_t label)
+static void walk_goto_emit_t(CodegenContext *e, uint32_t label)
 {
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
 
     if (W->cleanup_count) {
         /* the cleanups of the scopes left: those not around the target label */
@@ -1373,17 +1363,17 @@ static void walk_goto_emit_t(codegen_context *e, uint32_t label)
    Keep that suffix, including its normal fallthrough, without retaining dead
    calls before the first label. Unknown containers remain conservative. */
 template <class Target>
-static bool walk_statement_entries_emit_t(codegen_context *e, uint32_t n)
+static bool walk_statement_entries_emit_t(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
     if (!walk_branch_entry_check_t<Target>(c, n))
         return false;
-    const cc::node *x = N(n);
-    if (x->op == cc::AST_NODE_BLOCK) {
+    const cc::Node *x = N(n);
+    if (x->op == cc::AstNodeBlock) {
         /* Declarations carry cleanup/VLA scope bookkeeping even when their
 		   initialization is bypassed; retain the normal block traversal. */
         for (uint32_t i = 0; i < x->c; i++)
-            if (N(c->lists[x->b + i])->op == cc::AST_NODE_DECLARATION) {
+            if (N(c->lists[x->b + i])->op == cc::AstNodeDeclaration) {
                 walk_statement_emit_t<Target>(e, n);
                 return true;
             }
@@ -1397,8 +1387,7 @@ static bool walk_statement_entries_emit_t(codegen_context *e, uint32_t n)
         }
         return live;
     }
-    if (x->op == cc::AST_NODE_IF &&
-        !walk_branch_entry_check_t<Target>(c, x->a)) {
+    if (x->op == cc::AstNodeIf && !walk_branch_entry_check_t<Target>(c, x->a)) {
         uint32_t end = walk_label_new_t<Target>(e);
         bool left = walk_statement_entries_emit_t<Target>(e, x->b);
         if (left)
@@ -1413,7 +1402,7 @@ static bool walk_statement_entries_emit_t(codegen_context *e, uint32_t n)
 }
 
 template <class Target>
-static void walk_constant_if_emit_t(codegen_context *e, const cc::node *x,
+static void walk_constant_if_emit_t(CodegenContext *e, const cc::Node *x,
                                     bool truth)
 {
     cc::Context *c = e->compile_context;
@@ -1449,25 +1438,25 @@ namespace codegen
    cleanup variable's offset, and storage it shares is dead whenever the
    variable is live. */
 template <class Target>
-static void walk_block_locals_free_t(codegen_context *e, const cc::node *x)
+static void walk_block_locals_free_t(CodegenContext *e, const cc::Node *x)
 {
     cc::Context *c = e->compile_context;
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
 
     if (W->inline_local_depth ||
         (e->unit->node_flags[c->syms[W->function_symbol].body] &
-         CODEGEN_NODE_CALLS_SETJMP))
+         CodegenNodeCallsSetjmp))
         return;
     for (uint32_t i = 0; i < x->c; i++) {
-        const cc::node *d = N(c->lists[x->b + i]);
+        const cc::Node *d = N(c->lists[x->b + i]);
         uint32_t s = d->a;
 
-        if (d->op != cc::AST_NODE_DECLARATION ||
-            c->syms[s].kind != cc::AST_SYMBOL_VARIABLE ||
-            c->syms[s].sc == cc::AST_STORAGE_TYPEDEF ||
-            c->syms[s].sc == cc::AST_STORAGE_STATIC ||
-            c->syms[s].sc == cc::AST_STORAGE_EXTERN ||
-            (T(c, c->syms[s].ty)->flags & cc::AST_TYPE_FLAG_VLA) ||
+        if (d->op != cc::AstNodeDeclaration ||
+            c->syms[s].kind != cc::AstSymbolVariable ||
+            c->syms[s].sc == cc::AstStorageTypedef ||
+            c->syms[s].sc == cc::AstStorageStatic ||
+            c->syms[s].sc == cc::AstStorageExtern ||
+            (T(c, c->syms[s].ty)->flags & cc::AstTypeFlagVla) ||
             W->symbol_generations[s] != W->generation ||
             W->symbol_freed_generations[s] == W->generation)
             continue;
@@ -1483,9 +1472,9 @@ static void walk_block_locals_free_t(codegen_context *e, const cc::node *x)
 } // namespace codegen
 
 template <class Target>
-void walk_statement_emit_t(codegen_context *e, uint32_t n)
+void walk_statement_emit_t(CodegenContext *e, uint32_t n)
 {
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
     uint32_t mark = W->temporary_slot_in_use_count;
 
     W->statement_depth++;
@@ -1496,7 +1485,7 @@ void walk_statement_emit_t(codegen_context *e, uint32_t n)
     W->statement_depth--;
     /* the statement's temporaries are free for the next ones */
     while (W->temporary_slot_in_use_count > mark) {
-        walk_temporary_slot t =
+        WalkTemporarySlot t =
             W->temporary_slots_in_use[--W->temporary_slot_in_use_count];
 
         codegen::walk_slot_free_give(W, t.offset, t.size);
@@ -1504,37 +1493,36 @@ void walk_statement_emit_t(codegen_context *e, uint32_t n)
 }
 
 template <class Target>
-static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
+static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
-    walk_state *W = e->walk_state;
-    const cc::node *x;
+    WalkState *W = e->walk_state;
+    const cc::Node *x;
 
     if (!n)
         return;
     x = N(n);
-    if (!e->is_reachable &&
-        !(e->unit->node_flags[n] & CODEGEN_NODE_HAS_LABEL) &&
-        x->op != cc::AST_NODE_BLOCK)
+    if (!e->is_reachable && !(e->unit->node_flags[n] & CodegenNodeHasLabel) &&
+        x->op != cc::AstNodeBlock)
         return; /* unreachable and no label or case in it: nothing to generate */
     e->current_location = x->loc;
-    if (e->unit->options->debug && x->op != cc::AST_NODE_BLOCK) [[unlikely]]
+    if (e->unit->options->debug && x->op != cc::AstNodeBlock) [[unlikely]]
         Target::op_dbgrow(e, x->loc);
     switch (x->op) {
-    case cc::AST_NODE_BLOCK: {
+    case cc::AstNodeBlock: {
         uint32_t vs =
             0; /* the block's first VLA: its saved sp is restored at the end */
         int cmark = W->cleanup_count, vmark = W->vla_count;
 
         for (uint32_t i = 0; i < x->c; i++) {
-            const cc::node *d = N(c->lists[x->b + i]);
+            const cc::Node *d = N(c->lists[x->b + i]);
 
-            if (!vs && d->op == cc::AST_NODE_DECLARATION &&
-                c->syms[d->a].kind == cc::AST_SYMBOL_VARIABLE &&
-                c->syms[d->a].sc != cc::AST_STORAGE_TYPEDEF &&
-                c->syms[d->a].sc != cc::AST_STORAGE_STATIC &&
-                c->syms[d->a].sc != cc::AST_STORAGE_EXTERN &&
-                (T(c, c->syms[d->a].ty)->flags & cc::AST_TYPE_FLAG_VLA))
+            if (!vs && d->op == cc::AstNodeDeclaration &&
+                c->syms[d->a].kind == cc::AstSymbolVariable &&
+                c->syms[d->a].sc != cc::AstStorageTypedef &&
+                c->syms[d->a].sc != cc::AstStorageStatic &&
+                c->syms[d->a].sc != cc::AstStorageExtern &&
+                (T(c, c->syms[d->a].ty)->flags & cc::AstTypeFlagVla))
                 vs = d->a;
             uint32_t from, to;
             if (i && em_block_value_reuse(e, x, 0, i, &from, &to)) {
@@ -1547,12 +1535,12 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
             } else {
                 walk_statement_emit_t<Target>(e, c->lists[x->b + i]);
             }
-            if (d->op == cc::AST_NODE_DECLARATION &&
-                c->syms[d->a].kind == cc::AST_SYMBOL_VARIABLE &&
-                c->syms[d->a].sc != cc::AST_STORAGE_TYPEDEF &&
-                c->syms[d->a].sc != cc::AST_STORAGE_STATIC &&
-                c->syms[d->a].sc != cc::AST_STORAGE_EXTERN &&
-                (T(c, c->syms[d->a].ty)->flags & cc::AST_TYPE_FLAG_VLA)) {
+            if (d->op == cc::AstNodeDeclaration &&
+                c->syms[d->a].kind == cc::AstSymbolVariable &&
+                c->syms[d->a].sc != cc::AstStorageTypedef &&
+                c->syms[d->a].sc != cc::AstStorageStatic &&
+                c->syms[d->a].sc != cc::AstStorageExtern &&
+                (T(c, c->syms[d->a].ty)->flags & cc::AstTypeFlagVla)) {
                 if (W->vla_count == WALK_CLEANUP_MAX)
                     codegen_fatal_report(e, d->loc,
                                          "too many cleanup variables in scope");
@@ -1565,9 +1553,9 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
             W->cleanup_count = cmark;
         }
         if (vs) {
-            codegen_lvalue l = {.kind = CODEGEN_LVALUE_FRAME,
-                                .align = 8,
-                                .offset = walk_local_slot_t<Target>(e, vs) + 8};
+            CodegenLvalue l = {.kind = CodegenLvalueFrame,
+                               .align = 8,
+                               .offset = walk_local_slot_t<Target>(e, vs) + 8};
             int r = Target::op_treg(e);
 
             Target::op_load(e, r, &l, 8, false);
@@ -1575,20 +1563,20 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
             /* left the normal way: a later entry (the next turn of a loop) has nothing of
                this instance to free, and freeing to its sp would free an alloca made since */
             for (uint32_t k = 0; k < x->c; k++) {
-                const cc::node *d = N(c->lists[x->b + k]);
+                const cc::Node *d = N(c->lists[x->b + k]);
 
-                if (d->op != cc::AST_NODE_DECLARATION ||
-                    c->syms[d->a].kind != cc::AST_SYMBOL_VARIABLE ||
-                    c->syms[d->a].sc == cc::AST_STORAGE_TYPEDEF ||
-                    c->syms[d->a].sc == cc::AST_STORAGE_STATIC ||
-                    c->syms[d->a].sc == cc::AST_STORAGE_EXTERN ||
-                    !(T(c, c->syms[d->a].ty)->flags & cc::AST_TYPE_FLAG_VLA))
+                if (d->op != cc::AstNodeDeclaration ||
+                    c->syms[d->a].kind != cc::AstSymbolVariable ||
+                    c->syms[d->a].sc == cc::AstStorageTypedef ||
+                    c->syms[d->a].sc == cc::AstStorageStatic ||
+                    c->syms[d->a].sc == cc::AstStorageExtern ||
+                    !(T(c, c->syms[d->a].ty)->flags & cc::AstTypeFlagVla))
                     continue;
-                codegen_lvalue z = {.kind = CODEGEN_LVALUE_FRAME,
-                                    .align = 8,
-                                    .offset =
-                                        walk_local_slot_t<Target>(e, d->a) + 8};
-                codegen_value zero = codegen_value_constant(0);
+                CodegenLvalue z = {.kind = CodegenLvalueFrame,
+                                   .align = 8,
+                                   .offset =
+                                       walk_local_slot_t<Target>(e, d->a) + 8};
+                CodegenValue zero = codegen_value_constant(0);
                 int rz = Target::op_toreg(e, &zero);
 
                 Target::op_store(e, rz, &z, 8);
@@ -1598,53 +1586,53 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
         codegen::walk_block_locals_free_t<Target>(e, x);
         return;
     }
-    case cc::AST_NODE_EXPRESSION:
+    case cc::AstNodeExpression:
         if (x->a && e->unit->options->opt &&
             !codegen_expression_has_side_effects(c, x->a)) {
             /* a plain load whose value is dropped: not even made, as clang -O2 ((void)RCU) */
             uint32_t t = x->a;
 
-            while (N(t)->op == cc::AST_NODE_CAST && N(t)->a)
+            while (N(t)->op == cc::AstNodeCast && N(t)->a)
                 t = N(t)->a;
-            if (N(t)->op == cc::AST_NODE_VARIABLE ||
-                N(t)->op == cc::AST_NODE_NUMBER)
+            if (N(t)->op == cc::AstNodeVariable ||
+                N(t)->op == cc::AstNodeNumber)
                 return;
         }
         if (x->a) {
-            codegen_value v = walk_value_emit_t<Target>(e, x->a);
+            CodegenValue v = walk_value_emit_t<Target>(e, x->a);
 
             walk_value_free_t<Target>(e, &v);
         }
         return;
-    case cc::AST_NODE_DECLARATION:
+    case cc::AstNodeDeclaration:
         walk_declaration_emit_t<Target>(e, x);
         return;
-    case cc::AST_NODE_IF: {
+    case cc::AstNodeIf: {
         cc::Value cv;
         int known = walk_condition_fold_t<Target>(e, x->a);
         if (known >= 0) {
             walk_constant_if_emit_t<Target>(e, x, known);
             return;
         }
-        codegen_value test = codegen_value_none();
+        CodegenValue test = codegen_value_none();
         uint32_t tc = x->a;
 
-        while ((N(tc)->op == cc::AST_NODE_CAST && N(tc)->a) ||
-               (N(tc)->op == cc::AST_NODE_UNARY &&
-                N(tc)->aux == lex::LEX_TOKEN_EXCLAMATION))
+        while ((N(tc)->op == cc::AstNodeCast && N(tc)->a) ||
+               (N(tc)->op == cc::AstNodeUnary &&
+                N(tc)->aux == lex::LexTokenExclamation))
             tc = N(tc)->a;
         /* (a call too: an inlined function or a folded builtin may give a constant,
 		   if (!__builtin_strcmp(op, "<")), if (dax_mapping(m))) */
-        if ((cc::eval(c, x->a, &cv) && cv.kind == cc::CC_VALUE_INTEGER) ||
+        if ((cc::eval(c, x->a, &cv) && cv.kind == cc::CcValueInteger) ||
             walk_expression_is_constant_t<Target>(e, x->a) ||
-            N(tc)->op == cc::AST_NODE_CALL ||
-            (N(tc)->op == cc::AST_NODE_STATEMENT_EXPRESSION &&
+            N(tc)->op == cc::AstNodeCall ||
+            (N(tc)->op == cc::AstNodeStatementExpression &&
              !(e->unit->node_flags[tc] &
-               CODEGEN_NODE_HAS_LABEL))) { /* (WARN_ON_ONCE(1): a constant from a statement expression) */
+               CodegenNodeHasLabel))) { /* (WARN_ON_ONCE(1): a constant from a statement expression) */
             /* Front-end constant_p can change after binding inline arguments.
 			   Trust the generated value and retain condition effects exactly once. */
             test = walk_value_emit_t<Target>(e, x->a);
-            if (test.kind == CODEGEN_VALUE_CONSTANT) {
+            if (test.kind == CodegenValueConstant) {
                 walk_constant_if_emit_t<Target>(e, x, test.integer != 0);
                 return;
             }
@@ -1652,11 +1640,11 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
         uint32_t lelse = walk_label_new_t<Target>(e),
                  lend = walk_label_new_t<Target>(e);
 
-        if (test.kind == CODEGEN_VALUE_NONE) {
+        if (test.kind == CodegenValueNone) {
             e->walk_state->condition_jumped = false;
             walk_condition_emit_t<Target>(e, x->a, false, lelse);
             if (e->walk_state->condition_jumped && e->is_reachable &&
-                !(e->unit->node_flags[x->b] & CODEGEN_NODE_HAS_LABEL)) {
+                !(e->unit->node_flags[x->b] & CodegenNodeHasLabel)) {
                 /* false whatever its operands (0 << x != 0, a dead && operand): the then branch is dead */
                 e->walk_state->condition_jumped = false;
                 walk_label_place_t<Target>(e, lelse);
@@ -1669,7 +1657,7 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
             Target::op_brz(e,
                            walk_value_convert_t<Target>(
                                e, test, N(x->a)->ty,
-                               codegen_type_primitive(cc::AST_TYPE_BOOL)),
+                               codegen_type_primitive(cc::AstTypeBool)),
                            4, false, lelse);
         }
         walk_statement_emit_t<Target>(e, x->b);
@@ -1683,7 +1671,7 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
         }
         return;
     }
-    case cc::AST_NODE_WHILE: {
+    case cc::AstNodeWhile: {
         uint32_t lhead = walk_label_new_t<Target>(e),
                  lbrk = walk_label_new_t<Target>(e);
 
@@ -1696,7 +1684,7 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
         walk_label_place_t<Target>(e, lbrk);
         return;
     }
-    case cc::AST_NODE_DO: {
+    case cc::AstNodeDo: {
         uint32_t lhead = walk_label_new_t<Target>(e),
                  lcont = walk_label_new_t<Target>(e),
                  lbrk = walk_label_new_t<Target>(e);
@@ -1710,7 +1698,7 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
         walk_label_place_t<Target>(e, lbrk);
         return;
     }
-    case cc::AST_NODE_FOR: {
+    case cc::AstNodeFor: {
         uint32_t lhead = walk_label_new_t<Target>(e),
                  lcont = walk_label_new_t<Target>(e),
                  lbrk = walk_label_new_t<Target>(e);
@@ -1720,7 +1708,7 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
 
         if (x->a &&
             N(x->a)->op ==
-                cc::AST_NODE_BLOCK) /* declarations: in scope until the loop ends */
+                cc::AstNodeBlock) /* declarations: in scope until the loop ends */
             for (uint32_t i = 0; i < N(x->a)->c; i++)
                 walk_statement_emit_t<Target>(e, c->lists[N(x->a)->b + i]);
         else
@@ -1733,7 +1721,7 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
         W->loop_count--;
         walk_label_place_t<Target>(e, lcont);
         if (step) {
-            codegen_value v = walk_value_emit_t<Target>(e, step);
+            CodegenValue v = walk_value_emit_t<Target>(e, step);
 
             walk_value_free_t<Target>(e, &v);
         }
@@ -1745,44 +1733,44 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
         }
         return;
     }
-    case cc::AST_NODE_SWITCH:
+    case cc::AstNodeSwitch:
         walk_switch_emit_t<Target>(e, n);
         return;
-    case cc::AST_NODE_CASE:
-    case cc::AST_NODE_DEFAULT:
+    case cc::AstNodeCase:
+    case cc::AstNodeDefault:
         if (!W->switch_is_constant || n == W->switch_selected_case)
             walk_label_place_t<Target>(
                 e, walk_case_label_get_t<Target>(
                        e, n)); /* (a constant switch: the selected case only) */
         walk_statement_emit_t<Target>(e, x->c);
         return;
-    case cc::AST_NODE_LABEL:
+    case cc::AstNodeLabel:
         walk_label_place_t<Target>(e, walk_user_label_find_t<Target>(e, x->a));
         if (c->labels[x->a].addr_taken)
             Target::op_named(
                 e,
                 CODEGEN_REFERENCE_MAKE(
-                    CODEGEN_REFERENCE_LABEL,
+                    CodegenReferenceLabel,
                     x->a)); /* &&label: .Ltmp.lbl.N, as data initializers name it */
         walk_statement_emit_t<Target>(e, x->c);
         return;
-    case cc::AST_NODE_GOTO:
+    case cc::AstNodeGoto:
         walk_goto_emit_t<Target>(e, x->a);
         e->is_reachable =
             false; /* (what follows is dead until a label: not emitted) */
         return;
-    case cc::AST_NODE_BREAK:
-    case cc::AST_NODE_CONTINUE: {
+    case cc::AstNodeBreak:
+    case cc::AstNodeContinue: {
         int i = W->loop_count - 1;
 
-        while (i >= 0 && x->op == cc::AST_NODE_CONTINUE &&
+        while (i >= 0 && x->op == cc::AstNodeContinue &&
                !W->loop[i].continue_label)
             i--;
         if (i < 0)
             codegen_fatal_report(e, x->loc, "break/continue outside a loop");
         walk_cleanups_run_t<Target>(e, W->loop[i].cleanup_depth);
         uint32_t selected_2;
-        if (x->op == cc::AST_NODE_BREAK) {
+        if (x->op == cc::AstNodeBreak) {
             selected_2 = W->loop[i].break_label;
         } else {
             selected_2 = W->loop[i].continue_label;
@@ -1791,46 +1779,46 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
         e->is_reachable = false;
         return;
     }
-    case cc::AST_NODE_RETURN:
+    case cc::AstNodeReturn:
         if (Target::op_tail_return(e, x->a)) {
             e->is_reachable = false;
             return;
         }
         if (W->inline_call) {
             /* an inlined call's return: the value to its slot, then past the body */
-            walk_inline_call *I = W->inline_call;
+            WalkInlineCall *I = W->inline_call;
             bool cleaned = false;
 
-            if (x->a && KIND(c, I->return_type) != cc::AST_TYPE_VOID) {
-                const cc::node *result = N(x->a);
-                codegen_lvalue t = {.kind = CODEGEN_LVALUE_FRAME,
-                                    .align = 16,
-                                    .offset = I->return_slot};
+            if (x->a && KIND(c, I->return_type) != cc::AstTypeVoid) {
+                const cc::Node *result = N(x->a);
+                CodegenLvalue t = {.kind = CodegenLvalueFrame,
+                                   .align = 16,
+                                   .offset = I->return_slot};
 
                 /* The inline result slot is private until the call finishes. */
-                if (result->op == cc::AST_NODE_COMPOUND_LITERAL &&
+                if (result->op == cc::AstNodeCompoundLiteral &&
                     result->ty == I->return_type &&
                     codegen_type_is_record(c, result->ty) &&
                     !AST_QUALIFIED_TYPE_QUALIFIERS(result->ty) &&
-                    !(T(c, result->ty)->flags & cc::AST_TYPE_FLAG_ATOMIC) &&
+                    !(T(c, result->ty)->flags & cc::AstTypeFlagAtomic) &&
                     codegen_symbol_is_local_variable(c, result->b)) {
                     t.align = codegen_type_alignment(c, result->ty);
                     walk_initializer_emit_t<Target>(e, &t, result->ty,
                                                     result->a);
                     I->constant_is_ok = false;
                 } else {
-                    codegen_value v = walk_value_emit_t<Target>(e, x->a);
+                    CodegenValue v = walk_value_emit_t<Target>(e, x->a);
 
                     /* a local returned in memory with cleanups to run: they
                        run first, and their changes are seen, as for the
                        call itself (clang returns the local in place) */
                     if (walk_type_is_in_memory_t<Target>(e, I->return_type) &&
                         W->cleanup_count > I->cleanup_base &&
-                        result->op == cc::AST_NODE_VARIABLE &&
+                        result->op == cc::AstNodeVariable &&
                         codegen_symbol_is_local_variable(c, result->a)) {
                         int r = walk_value_to_register_t<Target>(e, &v);
-                        codegen_lvalue keep = {
-                            .kind = CODEGEN_LVALUE_FRAME,
+                        CodegenLvalue keep = {
+                            .kind = CodegenLvalueFrame,
                             .align = 8,
                             .offset = walk_slot_temporary_t<Target>(e, 8, 8)};
 
@@ -1842,7 +1830,7 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
                         Target::op_load(e, r, &keep, 8, false);
                         v = walk_value_from_register_t<Target>(r);
                     }
-                    if (v.kind == CODEGEN_VALUE_CONSTANT &&
+                    if (v.kind == CodegenValueConstant &&
                         (!I->any_return ||
                          (I->constant_is_ok &&
                           I->constant.integer == v.integer)) &&
@@ -1867,7 +1855,7 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
                 }
                 I->any_return = true;
             } else if (x->a) {
-                codegen_value v = walk_value_emit_t<Target>(e, x->a);
+                CodegenValue v = walk_value_emit_t<Target>(e, x->a);
 
                 walk_value_free_t<Target>(e, &v);
             }
@@ -1879,16 +1867,16 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
         }
         if (x->a && walk_type_is_in_memory_t<Target>(e, W->return_type)) {
             /* the object's address; a size not a multiple of 8 through a slot of whole words */
-            codegen_value v = walk_value_emit_t<Target>(e, x->a);
+            CodegenValue v = walk_value_emit_t<Target>(e, x->a);
             int r = walk_value_to_register_t<Target>(e, &v);
 
             if (W->cleanup_count) {
                 /* the cleanups run after the value is taken: a copy, except of a local
 				   itself (clang returns it in place: the cleanups' changes are seen) */
-                if (!(N(x->a)->op == cc::AST_NODE_VARIABLE &&
+                if (!(N(x->a)->op == cc::AstNodeVariable &&
                       codegen_symbol_is_local_variable(c, N(x->a)->a))) {
-                    codegen_lvalue t = {
-                        .kind = CODEGEN_LVALUE_FRAME,
+                    CodegenLvalue t = {
+                        .kind = CodegenLvalueFrame,
                         .align = 16,
                         .offset = walk_slot_temporary_t<Target>(
                             e, codegen_type_size(c, W->return_type), 16)};
@@ -1903,8 +1891,8 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
             }
 
             if (!W->return_record.is_in_memory && W->return_record.size % 8) {
-                codegen_lvalue t = {
-                    .kind = CODEGEN_LVALUE_FRAME,
+                CodegenLvalue t = {
+                    .kind = CodegenLvalueFrame,
                     .align = 8,
                     .offset = walk_slot_temporary_t<Target>(
                         e,
@@ -1917,22 +1905,22 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
                 r = rt;
             }
             Target::op_retrec(e, r, &W->return_record, W->return_label);
-        } else if (x->a && KIND(c, W->return_type) != cc::AST_TYPE_VOID) {
-            codegen_value v = walk_value_emit_t<Target>(e, x->a);
+        } else if (x->a && KIND(c, W->return_type) != cc::AstTypeVoid) {
+            CodegenValue v = walk_value_emit_t<Target>(e, x->a);
 
             if (W->cleanup_count) {
                 /* the value parked while the cleanups run */
-                codegen_lvalue t = {.kind = CODEGEN_LVALUE_FRAME,
-                                    .align = 8,
-                                    .offset =
-                                        walk_slot_temporary_t<Target>(e, 8, 8)};
+                CodegenLvalue t = {.kind = CodegenLvalueFrame,
+                                   .align = 8,
+                                   .offset =
+                                       walk_slot_temporary_t<Target>(e, 8, 8)};
                 int r = walk_value_to_register_t<Target>(e, &v);
 
                 Target::op_store(e, r, &t, 8);
                 Target::op_tfree(e, r);
                 walk_cleanups_run_t<Target>(e, 0);
                 v = VCC_LITERAL(
-                    codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+                    CodegenValue, .kind = CodegenValueRegister,
                     .register_number =
                         (uint8_t)(codegen_type_is_float(c, W->return_type)
                                       ? Target::op_ftreg(e)
@@ -1942,20 +1930,19 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
             Target::op_ret(e, &v, W->return_type, W->return_label);
         } else {
             if (x->a) {
-                codegen_value v = walk_value_emit_t<Target>(e, x->a);
+                CodegenValue v = walk_value_emit_t<Target>(e, x->a);
 
                 walk_value_free_t<Target>(e, &v);
             }
             walk_cleanups_run_t<Target>(e, 0);
-            Target::op_ret(e, nullptr,
-                           codegen_type_primitive(cc::AST_TYPE_VOID),
+            Target::op_ret(e, nullptr, codegen_type_primitive(cc::AstTypeVoid),
                            W->return_label);
         }
         e->is_reachable = false;
         return;
-    case cc::AST_NODE_ASM: {
+    case cc::AstNodeAsm: {
         e->known_values_valid = 0;
-        const ast_asm_statement *a = &c->asms[x->a];
+        const AstAsmStatement *a = &c->asms[x->a];
         bool empty = a->tmpl && !*c->strs[a->tmpl - 1].s && !a->nout &&
                      !a->nin && !a->go;
 
@@ -1973,8 +1960,8 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
         Target::op_asm(e, n);
         return;
     }
-    case cc::AST_NODE_GOTO_INDIRECT: {
-        codegen_value v = walk_value_emit_t<Target>(e, x->a);
+    case cc::AstNodeGotoIndirect: {
+        CodegenValue v = walk_value_emit_t<Target>(e, x->a);
 
         Target::op_jumpr(e, walk_value_to_register_t<Target>(e, &v));
         return;
@@ -1990,10 +1977,9 @@ static void walk_statement_emit_inner_t(codegen_context *e, uint32_t n)
 #define WALK_INLINE_NODE_MAX 40 /* AST nodes: a few statements (as arm64) */
 
 template <class Target>
-bool walk_symbol_constant_get_t(codegen_context *e, uint32_t s,
-                                codegen_value *v)
+bool walk_symbol_constant_get_t(CodegenContext *e, uint32_t s, CodegenValue *v)
 {
-    walk_state *W = e->walk_state;
+    WalkState *W = e->walk_state;
 
     if (W->constant_generations[s] != W->generation)
         return false;
@@ -2009,15 +1995,15 @@ bool walk_symbol_constant_get_t(codegen_context *e, uint32_t s,
  */
 /* whether a function of type t passes or returns a 32-byte vector */
 template <class Target>
-static bool walk_passes_wide_vector_t(cc::Context *c, cc::ast_qualified_type t)
+static bool walk_passes_wide_vector_t(cc::Context *c, cc::AstQualifiedType t)
 {
-    const cc::ctype *ft = T(c, t);
+    const cc::Ctype *ft = T(c, t);
 
     if (codegen_type_is_vector(c, ft->base) &&
         codegen_type_size(c, ft->base) == 32)
         return true;
     for (uint32_t i = 0; i < ft->n; i++) {
-        cc::ast_qualified_type p = c->params[ft->aux + i];
+        cc::AstQualifiedType p = c->params[ft->aux + i];
         if (codegen_type_is_vector(c, p) && codegen_type_size(c, p) == 32)
             return true;
     }
@@ -2027,15 +2013,14 @@ static bool walk_passes_wide_vector_t(cc::Context *c, cc::ast_qualified_type t)
 /* a tiny static function clang would inline: no opaque inline asm, no locals aligned above 16
    (either could need registers the caller's frame holds) */
 template <class Target>
-bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
+bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
 {
     cc::Context *c = e->compile_context;
-    const cc::sym *y = &c->syms[s];
-    const cc::ctype *ft = T(c, y->ty);
+    const cc::Sym *y = &c->syms[s];
+    const cc::Ctype *ft = T(c, y->ty);
 
-    if (!(y->flags & cc::AST_SYMBOL_FLAG_DEFINED) || !y->body ||
-        (ft->flags &
-         (cc::AST_TYPE_FLAG_VARIADIC | cc::AST_TYPE_FLAG_NO_PROTOTYPE)) ||
+    if (!(y->flags & cc::AstSymbolFlagDefined) || !y->body ||
+        (ft->flags & (cc::AstTypeFlagVariadic | cc::AstTypeFlagNoPrototype)) ||
         N(y->body)->aux > 64)
         return false;
     if (CODEGEN_IS_X64(c)) {
@@ -2045,10 +2030,10 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
         } else {
             caller = e->walk_state->function_symbol;
         }
-        x86_features need = cc::x86_features_get(c, s),
-                     have = cc::x86_features_get(c, caller);
+        X86Features need = cc::x86_features_get(c, s),
+                    have = cc::x86_features_get(c, caller);
         if (!x86_features_subset(need, have)) {
-            if (y->flags & cc::AST_SYMBOL_FLAG_ALWAYS_INLINE)
+            if (y->flags & cc::AstSymbolFlagAlwaysInline)
                 for (unsigned bit = 0; bit < X86_FEATURE_COUNT; bit++)
                     if (x86_feature_has(need, bit) &&
                         !x86_feature_has(have, bit))
@@ -2074,30 +2059,30 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
     /* VIR passes no 32-byte vector: a static function that does is inlined
        whatever its shape, as its call would take the caller out of VIR */
     bool wide = false;
-    wide = e->vir_try && CODEGEN_IS_X64(c) && y->sc == cc::AST_STORAGE_STATIC &&
+    wide = e->vir_try && CODEGEN_IS_X64(c) && y->sc == cc::AstStorageStatic &&
            walk_passes_wide_vector_t<Target>(c, y->ty);
-    if (!(y->flags & cc::AST_SYMBOL_FLAG_ALWAYS_INLINE)) {
+    if (!(y->flags & cc::AstSymbolFlagAlwaysInline)) {
         uint32_t lim = WALK_INLINE_NODE_MAX;
 
         if (!e->unit->options->opt)
             return false;
-        if (y->flags & cc::AST_SYMBOL_FLAG_NOINLINE)
+        if (y->flags & cc::AstSymbolFlagNoinline)
             return false;
         if (codegen::inline_frame_too_large(e->unit, c, s))
             return false;
         /* VIR inlines an external function of this unit too, as clang, unless
 		 * it is weak; the direct emitter only static and inline ones */
-        bool external = !(y->flags & (cc::AST_SYMBOL_FLAG_INLINE |
-                                      cc::AST_SYMBOL_FLAG_LINKONCE)) &&
-                        y->sc != cc::AST_STORAGE_STATIC;
+        bool external = !(y->flags & (cc::AstSymbolFlagInline |
+                                      cc::AstSymbolFlagLinkonce)) &&
+                        y->sc != cc::AstStorageStatic;
         bool vir_walk = false;
         vir_walk = e->vir_try;
-        if (external && (!vir_walk || (y->flags & cc::AST_SYMBOL_FLAG_WEAK)))
+        if (external && (!vir_walk || (y->flags & cc::AstSymbolFlagWeak)))
             return false;
         /* each copy keeps a by-value record in the caller's frame, one per
 		 * call: a large one stays a call (gcc bounds the frame's growth) */
         for (uint32_t i = 0; external && i < N(y->body)->aux; i++) {
-            cc::ast_qualified_type pt = c->syms[c->lists[N(y->body)->a + i]].ty;
+            cc::AstQualifiedType pt = c->syms[c->lists[N(y->body)->a + i]].ty;
 
             if (codegen_type_is_record(c, pt) && codegen_type_size(c, pt) > 256)
                 return false;
@@ -2121,7 +2106,7 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
 
             codegen_function_walk_ensure(e->unit, c, caller);
             once =
-                (e->unit->once[s] & 1) && y->sc == cc::AST_STORAGE_STATIC &&
+                (e->unit->once[s] & 1) && y->sc == cc::AstStorageStatic &&
                 !codegen_symbol_attributes(c, s)->used &&
                 e->unit->function_node_counts[caller] <= WALK_INLINE_ONCE_MAX;
             /* a call in no loop is run seldom, so only a small callee earns
@@ -2138,8 +2123,8 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
             lim = WALK_INLINE_VIR_MAX;
             if (once)
                 lim = WALK_INLINE_ONCE_MAX;
-            else if (!(y->flags & (cc::AST_SYMBOL_FLAG_INLINE |
-                                   cc::AST_SYMBOL_FLAG_LINKONCE)) &&
+            else if (!(y->flags &
+                       (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce)) &&
                      !in_loop)
                 lim = WALK_INLINE_VIR_OUTSIDE_LOOP_MAX;
             /* codegen_inline_size includes the same constant-argument sites bottom-up,
@@ -2164,16 +2149,15 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
             return false; /* (a tiny static function too, as clang: an empty stub drops its arguments) */
         if (!wide &&
             !(y->flags &
-              (cc::AST_SYMBOL_FLAG_INLINE | cc::AST_SYMBOL_FLAG_LINKONCE)) &&
+              (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce)) &&
             !codegen_statement_is_tiny(c, y->body, true))
             return false;
     }
     codegen_function_walk_ensure(e->unit, c, s);
-    if (e->unit->symbol_flags[s] & CODEGEN_SYMBOL_NO_INLINE)
+    if (e->unit->symbol_flags[s] & CodegenSymbolNoInline)
         return false;
     /* VIR names each address-taken label once per function: no copies */
-    if (e->vir_try &&
-        (e->unit->node_flags[y->body] & CODEGEN_NODE_LABEL_ADDRESS))
+    if (e->vir_try && (e->unit->node_flags[y->body] & CodegenNodeLabelAddress))
         return false;
     if (e->vir_try && e->unit->once && (e->unit->once[s] & 2))
         return false; /* (calls setjmp: prepass.c) */
@@ -2186,29 +2170,29 @@ bool walk_call_can_inline_t(codegen_context *e, uint32_t s, uint32_t call)
                                         ? e->walk_state->inline_call->function
                                         : e->walk_state->function_symbol))
         return false; /* (its own recursion group: codegen_recursion_group) */
-    for (walk_inline_call *I = e->walk_state->inline_call; I; I = I->outer)
+    for (WalkInlineCall *I = e->walk_state->inline_call; I; I = I->outer)
         if (I->function == s)
             return false;
     return true;
 }
 
 template <class Target>
-codegen_value walk_call_inline_t(codegen_context *e, uint32_t n, uint32_t s)
+CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
 {
     cc::Context *c = e->compile_context;
-    walk_state *W = e->walk_state;
-    const cc::node *x = N(n), *body = N(c->syms[s].body);
-    walk_inline_call I = {.outer = W->inline_call,
-                          .function = s,
-                          .end_label = walk_label_new_t<Target>(e),
-                          .call = n,
-                          .return_type = T(c, c->syms[s].ty)->base,
-                          .cleanup_base = W->cleanup_count,
-                          .vla_base = W->vla_count,
-                          .constant_is_ok = true};
+    WalkState *W = e->walk_state;
+    const cc::Node *x = N(n), *body = N(c->syms[s].body);
+    WalkInlineCall I = {.outer = W->inline_call,
+                        .function = s,
+                        .end_label = walk_label_new_t<Target>(e),
+                        .call = n,
+                        .return_type = T(c, c->syms[s].ty)->base,
+                        .cleanup_base = W->cleanup_count,
+                        .vla_base = W->vla_count,
+                        .constant_is_ok = true};
     uint32_t inst0 = W->instance;
     int64_t saved_sp = 0;
-    codegen_value res;
+    CodegenValue res;
 
     uint32_t lmark = 0;
 
@@ -2216,7 +2200,7 @@ codegen_value walk_call_inline_t(codegen_context *e, uint32_t n, uint32_t s)
            sizeof I.caller_array_elements),
         I.caller_array_element_count = W->array_element_count;
     codegen_function_prepass_request(e, s);
-    if (KIND(c, I.return_type) != cc::AST_TYPE_VOID)
+    if (KIND(c, I.return_type) != cc::AstTypeVoid)
         I.return_slot = walk_slot_temporary_t<Target>(
             e,
             codegen_type_size(c, I.return_type)
@@ -2228,16 +2212,16 @@ codegen_value walk_call_inline_t(codegen_context *e, uint32_t n, uint32_t s)
     /* the arguments in order, each parked (a constant kept), then bound to the parameters: an
 	   argument that inlines the same function again cannot overwrite them */
     {
-        std::array<codegen_value, 64> av;
+        std::array<CodegenValue, 64> av;
         std::array<int64_t, 64> as;
 
         for (uint32_t i = 0; i < body->aux; i++) {
             uint32_t p = c->lists[body->a + i];
-            cc::ast_qualified_type pt = c->syms[p].ty;
+            cc::AstQualifiedType pt = c->syms[p].ty;
             /* an argument the copy never reads, without side effects: not evaluated, as clang
 			   (the kernel's __acquire_shared_ctx_lock(RCU): RCU is an extern never defined) */
-            codegen_value v =
-                i < x->c && ((e->unit->symbol_flags[p] & CODEGEN_SYMBOL_USED) ||
+            CodegenValue v =
+                i < x->c && ((e->unit->symbol_flags[p] & CodegenSymbolUsed) ||
                              codegen_expression_has_side_effects(
                                  c, c->lists[x->b + i]) ||
                              walk_type_is_in_memory_t<Target>(e, pt) ||
@@ -2247,15 +2231,15 @@ codegen_value walk_call_inline_t(codegen_context *e, uint32_t n, uint32_t s)
 
             as[i] = 0;
             /* (an address constant, &key, stays one too: an asm "i" operand in the copy) */
-            bool kaddr = v.kind == CODEGEN_VALUE_ADDRESS &&
+            bool kaddr = v.kind == CodegenValueAddress &&
                          codegen_type_is_pointer(c, pt) &&
                          !walk_symbol_address_may_be_zero_t<Target>(c, v);
 
-            if ((v.kind != CODEGEN_VALUE_CONSTANT && !kaddr) ||
+            if ((v.kind != CodegenValueConstant && !kaddr) ||
                 walk_type_is_in_memory_t<Target>(e, pt) ||
                 codegen_type_is_float(c, pt)) {
-                codegen_lvalue l = {
-                    .kind = CODEGEN_LVALUE_FRAME,
+                CodegenLvalue l = {
+                    .kind = CodegenLvalueFrame,
                     .align = 8,
                     .offset = walk_slot_temporary_t<Target>(
                         e,
@@ -2283,20 +2267,20 @@ codegen_value walk_call_inline_t(codegen_context *e, uint32_t n, uint32_t s)
         W->inline_local_depth++;
         for (uint32_t i = 0; i < body->aux; i++) {
             uint32_t p = c->lists[body->a + i];
-            cc::ast_qualified_type pt = c->syms[p].ty;
-            codegen_lvalue l,
-                t = {.kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = as[i]};
-            codegen_value v;
+            cc::AstQualifiedType pt = c->syms[p].ty;
+            CodegenLvalue l,
+                t = {.kind = CodegenLvalueFrame, .align = 8, .offset = as[i]};
+            CodegenValue v;
 
             if (!as[i] &&
                 !(e->unit->symbol_flags[p] &
-                  (CODEGEN_SYMBOL_WRITTEN | CODEGEN_SYMBOL_CONSTANT_WRITTEN)) &&
+                  (CodegenSymbolWritten | CodegenSymbolConstantWritten)) &&
                 !(AST_QUALIFIED_TYPE_QUALIFIERS(pt) &
-                  cc::AST_QUALIFIER_VOLATILE) &&
+                  cc::AstQualifierVolatile) &&
                 !codegen_symbol_attributes(c, p)->cleanup) {
                 W->constant_generations[p] = W->generation;
                 W->constant_values[p] =
-                    av[i].kind == CODEGEN_VALUE_ADDRESS
+                    av[i].kind == CodegenValueAddress
                         ? av[i]
                         : codegen_value_constant(
                               codegen_integer_truncate(c, av[i].integer, pt));
@@ -2306,13 +2290,13 @@ codegen_value walk_call_inline_t(codegen_context *e, uint32_t n, uint32_t s)
 			   (VIR), else the frame slot */
             W->instance = W->instance_count + 1;
             if (!Target::op_local(e, p, &l))
-                l = VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_FRAME,
+                l = VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueFrame,
                                 .align = codegen_symbol_alignment(c, p),
                                 .offset = walk_local_slot_t<Target>(e, p));
             W->instance = inst0;
             W->constant_generations[p] = 0;
-            if ((av[i].kind == CODEGEN_VALUE_CONSTANT ||
-                 (av[i].kind == CODEGEN_VALUE_ADDRESS &&
+            if ((av[i].kind == CodegenValueConstant ||
+                 (av[i].kind == CodegenValueAddress &&
                   codegen_type_is_pointer(c, pt) &&
                   !walk_symbol_address_may_be_zero_t<Target>(c, av[i]))) &&
                 !walk_type_is_in_memory_t<Target>(e, pt) &&
@@ -2361,11 +2345,11 @@ codegen_value walk_call_inline_t(codegen_context *e, uint32_t n, uint32_t s)
         walk_vla_scan_t<Target>(e, c->syms[s].body, &top);
     }
     /* alloca belongs to this function instance, including its early returns. */
-    if (e->unit->node_flags[c->syms[s].body] & CODEGEN_NODE_HAS_ALLOCA) {
-        codegen_lvalue l = {.kind = CODEGEN_LVALUE_FRAME,
-                            .align = 8,
-                            .offset = saved_sp =
-                                walk_slot_temporary_t<Target>(e, 8, 8)};
+    if (e->unit->node_flags[c->syms[s].body] & CodegenNodeHasAlloca) {
+        CodegenLvalue l = {.kind = CodegenLvalueFrame,
+                           .align = 8,
+                           .offset = saved_sp =
+                               walk_slot_temporary_t<Target>(e, 8, 8)};
         int r = Target::op_spget(e);
         Target::op_store(e, r, &l, 8);
         Target::op_tfree(e, r);
@@ -2382,7 +2366,7 @@ codegen_value walk_call_inline_t(codegen_context *e, uint32_t n, uint32_t s)
     W->inline_local_depth--;
     /* the copy's locals and parameters are dead: their slots free, the symbols unbound */
     while (W->local_slot_count > lmark) {
-        walk_local_slot_entry l = W->local_slots[--W->local_slot_count];
+        WalkLocalSlotEntry l = W->local_slots[--W->local_slot_count];
 
         W->symbol_generations[l.symbol] = 0;
         codegen::walk_slot_free_give(W, l.offset, l.size);
@@ -2391,8 +2375,8 @@ codegen_value walk_call_inline_t(codegen_context *e, uint32_t n, uint32_t s)
     W->instance = inst0;
     walk_label_place_t<Target>(e, I.end_label);
     if (saved_sp) {
-        codegen_lvalue l = {
-            .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = saved_sp};
+        CodegenLvalue l = {
+            .kind = CodegenLvalueFrame, .align = 8, .offset = saved_sp};
         int r = Target::op_treg(e);
         Target::op_load(e, r, &l, 8, false);
         Target::op_spset(e, r);
@@ -2402,19 +2386,19 @@ codegen_value walk_call_inline_t(codegen_context *e, uint32_t n, uint32_t s)
     memcpy(W->array_elements, I.caller_array_elements,
            sizeof I.caller_array_elements),
         W->array_element_count = I.caller_array_element_count;
-    if (KIND(c, I.return_type) == cc::AST_TYPE_VOID)
+    if (KIND(c, I.return_type) == cc::AstTypeVoid)
         return codegen_value_constant(0);
     if (I.any_return && I.constant_is_ok)
         return I.constant;
     {
-        codegen_lvalue t = {
-            .kind = CODEGEN_LVALUE_FRAME, .align = 16, .offset = I.return_slot};
+        CodegenLvalue t = {
+            .kind = CodegenLvalueFrame, .align = 16, .offset = I.return_slot};
 
         if (walk_type_is_in_memory_t<Target>(e, I.return_type))
-            return VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+            return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
                                .register_number =
                                    (uint8_t)Target::op_laddr(e, &t));
-        res = VCC_LITERAL(codegen_value, .kind = CODEGEN_VALUE_REGISTER,
+        res = VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
                           .register_number =
                               (uint8_t)(codegen_type_is_float(c, I.return_type)
                                             ? Target::op_ftreg(e)
@@ -2431,25 +2415,25 @@ codegen_value walk_call_inline_t(codegen_context *e, uint32_t n, uint32_t s)
 template <class Target>
 static bool walk_function_is_main_t(cc::Context *c, uint32_t s)
 {
-    const cc::sym *y = &c->syms[s];
+    const cc::Sym *y = &c->syms[s];
 
-    return y->depth == 0 && y->sc != cc::AST_STORAGE_STATIC &&
+    return y->depth == 0 && y->sc != cc::AstStorageStatic &&
            CODEGEN_IDENTIFIER_IS(y->name, "main");
 }
 
 template <class Target>
-static void walk_function_emit_t(codegen_context *e, uint32_t s)
+static void walk_function_emit_t(CodegenContext *e, uint32_t s)
 {
     em_switch_values_reset(e);
     cc::Context *c = e->compile_context;
-    const cc::sym *y = &c->syms[s];
-    const cc::ctype *ft = T(c, y->ty);
-    const cc::node *body = N(y->body);
-    walk_state *W = walk_state_get_t<Target>(e);
-    walk_argument pabuf[256];
-    auto *pa = static_cast<walk_argument *>(
+    const cc::Sym *y = &c->syms[s];
+    const cc::Ctype *ft = T(c, y->ty);
+    const cc::Node *body = N(y->body);
+    WalkState *W = walk_state_get_t<Target>(e);
+    WalkArgument pabuf[256];
+    auto *pa = static_cast<WalkArgument *>(
         body->aux > sizeof pabuf / sizeof *pabuf
-            ? malloc(static_cast<size_t>(body->aux) * sizeof(walk_argument))
+            ? malloc(static_cast<size_t>(body->aux) * sizeof(WalkArgument))
             : pabuf);
 
     codegen_function_prepass_request(e, s);
@@ -2465,7 +2449,7 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
     W->return_type = ft->base;
     W->function_symbol = s;
     e->known_value_count = e->array_element_count = e->known_values_valid = 0;
-    W->return_record = VCC_LITERAL(walk_argument, 0);
+    W->return_record = VCC_LITERAL(WalkArgument, 0);
     W->cleanup_count = W->vla_count = 0;
     W->instance = 0;
     W->inline_call = nullptr;
@@ -2489,10 +2473,10 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
         W->canary = 0;
     }
     W->stack_pointer_needed = e->unit->options->sprot == 3;
-    if (KIND(c, W->return_type) != cc::AST_TYPE_VOID) {
+    if (KIND(c, W->return_type) != cc::AstTypeVoid) {
         int k = KIND(c, W->return_type);
 
-        if (((k == cc::AST_TYPE_INT128 || k == cc::AST_TYPE_UINT128) &&
+        if (((k == cc::AstTypeInt128 || k == cc::AstTypeUint128) &&
              !Target::op_i128mem()))
             codegen_fatal_report(e, y->loc,
                                  "x86-64: this return type is not supported "
@@ -2509,31 +2493,30 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
     /* Parameters: slots unless the lowering selected a persistent register home. */
     for (uint32_t i = 0; i < body->aux; i++) {
         uint32_t p = c->lists[body->a + i];
-        cc::ast_qualified_type pt = c->syms[p].ty;
+        cc::AstQualifiedType pt = c->syms[p].ty;
         int k = KIND(c, pt);
 
-        if (((k == cc::AST_TYPE_INT128 || k == cc::AST_TYPE_UINT128) &&
+        if (((k == cc::AstTypeInt128 || k == cc::AstTypeUint128) &&
              !Target::op_i128mem()))
             codegen_fatal_report(e, c->syms[p].loc,
                                  "x86-64: this parameter type is not supported "
                                  "yet (PLAN-x86.md X3)");
-        if ((ft->flags & cc::AST_TYPE_FLAG_NO_PROTOTYPE) &&
-            k == cc::AST_TYPE_FLOAT)
+        if ((ft->flags & cc::AstTypeFlagNoPrototype) && k == cc::AstTypeFloat)
             pt = codegen_type_primitive(
-                cc::AST_TYPE_DOUBLE); /* K&R: received as the caller promoted it */
+                cc::AstTypeDouble); /* K&R: received as the caller promoted it */
         Target::op_classify(e, pt, &pa[i], false);
-        codegen_lvalue home;
+        CodegenLvalue home;
         if (Target::op_local(e, p, &home)) {
             pa[i].slot = 0;
         } else if (Target::op_byref(e, p)) {
-            pa[i].slot = walk_slot_permanent_kind_t<Target>(
-                e, 8, 8, WALK_SLOT_PARAMETER);
+            pa[i].slot =
+                walk_slot_permanent_kind_t<Target>(e, 8, 8, WalkSlotParameter);
         } else {
             pa[i].slot = walk_slot_permanent_kind_t<Target>(
                 e,
                 pa[i].size > 8 ? (pa[i].size + 7) & ~static_cast<uint64_t>(7)
                                : 8,
-                pa[i].align, WALK_SLOT_PARAMETER);
+                pa[i].align, WalkSlotParameter);
         } /* (sdepth is 0: walk_slot_temporary was walk_slot_permanent) */
     }
     em_abi(e, y->ty);
@@ -2541,7 +2524,7 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
                       walk_type_is_in_memory_t<Target>(e, W->return_type)
                           ? &W->return_record
                           : nullptr,
-                      (ft->flags & cc::AST_TYPE_FLAG_VARIADIC) != 0);
+                      (ft->flags & cc::AstTypeFlagVariadic) != 0);
     for (uint32_t i = 0; i < body->aux; i++) {
         uint32_t p = c->lists[body->a + i];
 
@@ -2554,27 +2537,26 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
             codegen_debug_local_add(e, p, pa[i].slot, false, byref);
         }
         /* (a parameter in a lowering's variable, VIR's: op_params narrowed it) */
-        if ((ft->flags & cc::AST_TYPE_FLAG_NO_PROTOTYPE) && pa[i].slot &&
-            KIND(c, c->syms[p].ty) == cc::AST_TYPE_FLOAT) {
+        if ((ft->flags & cc::AstTypeFlagNoPrototype) && pa[i].slot &&
+            KIND(c, c->syms[p].ty) == cc::AstTypeFloat) {
             /* the double narrowed to the float the parameter is, in place */
-            codegen_lvalue l = {
-                .kind = CODEGEN_LVALUE_FRAME, .align = 8, .offset = pa[i].slot};
-            codegen_value v = {.kind = CODEGEN_VALUE_REGISTER,
-                               .register_number =
-                                   static_cast<uint8_t>(Target::op_ftreg(e))};
+            CodegenLvalue l = {
+                .kind = CodegenLvalueFrame, .align = 8, .offset = pa[i].slot};
+            CodegenValue v = {.kind = CodegenValueRegister,
+                              .register_number =
+                                  static_cast<uint8_t>(Target::op_ftreg(e))};
             int r;
 
             Target::op_load(e, v.register_number, &l, 8, false);
-            v = Target::op_cvt(e, v,
-                               codegen_type_primitive(cc::AST_TYPE_DOUBLE),
-                               codegen_type_primitive(cc::AST_TYPE_FLOAT));
+            v = Target::op_cvt(e, v, codegen_type_primitive(cc::AstTypeDouble),
+                               codegen_type_primitive(cc::AstTypeFloat));
             r = v.register_number;
             Target::op_store(e, r, &l, 4);
             Target::op_tfree(e, r);
         }
     }
     for (uint32_t i = 0; i < body->aux; i++) { /* int (*a)[n]: n as on entry */
-        cc::ast_qualified_type pt = c->syms[c->lists[body->a + i]].ty;
+        cc::AstQualifiedType pt = c->syms[c->lists[body->a + i]].ty;
 
         if (codegen_type_is_variably_modified(c, pt)) [[unlikely]]
             walk_vla_sizes_evaluate_t<Target>(e, pt, true);
@@ -2597,11 +2579,11 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
     em_tail_sites_find(e, s);
     walk_statement_emit_t<Target>(e, y->body);
     if (walk_function_is_main_t<Target>(c, s) &&
-        KIND(c, W->return_type) == cc::AST_TYPE_INT) {
-        codegen_value z = codegen_value_constant(0);
+        KIND(c, W->return_type) == cc::AstTypeInt) {
+        CodegenValue z = codegen_value_constant(0);
 
         Target::op_ret(
-            e, &z, codegen_type_primitive(cc::AST_TYPE_INT),
+            e, &z, codegen_type_primitive(cc::AstTypeInt),
             W->return_label); /* falling off the end of main returns 0 */
     }
     if (W->eh_fn)
@@ -2613,96 +2595,96 @@ static void walk_function_emit_t(codegen_context *e, uint32_t s)
 }
 
 /* for the walker files compiled on their own */
-template bool walk_branch_entry_check_t<virbuild_walk_target>(cc::Context *c,
-                                                              uint32_t n);
-template bool walk_call_can_inline_t<virbuild_walk_target>(codegen_context *e,
-                                                           uint32_t s,
-                                                           uint32_t call);
-template codegen_value
-walk_call_inline_t<virbuild_walk_target>(codegen_context *e, uint32_t n,
-                                         uint32_t s);
-template void walk_cleanups_run_t<virbuild_walk_target>(codegen_context *e,
-                                                        int to);
-template void walk_initializer_emit_t<virbuild_walk_target>(
-    codegen_context *e, const codegen_lvalue *d, cc::ast_qualified_type t,
+template bool walk_branch_entry_check_t<VirbuildWalkTarget>(cc::Context *c,
+                                                            uint32_t n);
+template bool walk_call_can_inline_t<VirbuildWalkTarget>(CodegenContext *e,
+                                                         uint32_t s,
+                                                         uint32_t call);
+template CodegenValue walk_call_inline_t<VirbuildWalkTarget>(CodegenContext *e,
+                                                             uint32_t n,
+                                                             uint32_t s);
+template void walk_cleanups_run_t<VirbuildWalkTarget>(CodegenContext *e,
+                                                      int to);
+template void walk_initializer_emit_t<VirbuildWalkTarget>(
+    CodegenContext *e, const CodegenLvalue *d, cc::AstQualifiedType t,
     uint32_t init);
-template uint32_t walk_label_new_t<virbuild_walk_target>(codegen_context *e);
-template void walk_label_place_t<virbuild_walk_target>(codegen_context *e,
-                                                       uint32_t label);
-template int64_t walk_slot_permanent_t<virbuild_walk_target>(codegen_context *e,
-                                                             uint64_t size,
-                                                             uint32_t align);
-template int64_t walk_slot_permanent_kind_t<virbuild_walk_target>(
-    codegen_context *e, uint64_t size, uint32_t align, int kind);
-template int64_t walk_slot_temporary_t<virbuild_walk_target>(codegen_context *e,
-                                                             uint64_t size,
-                                                             uint32_t align);
-template walk_state *walk_state_get_t<virbuild_walk_target>(codegen_context *e);
-template void walk_statement_emit_t<virbuild_walk_target>(codegen_context *e,
-                                                          uint32_t n);
-template bool
-walk_symbol_constant_get_t<virbuild_walk_target>(codegen_context *e, uint32_t s,
-                                                 codegen_value *v);
+template uint32_t walk_label_new_t<VirbuildWalkTarget>(CodegenContext *e);
+template void walk_label_place_t<VirbuildWalkTarget>(CodegenContext *e,
+                                                     uint32_t label);
+template int64_t walk_slot_permanent_t<VirbuildWalkTarget>(CodegenContext *e,
+                                                           uint64_t size,
+                                                           uint32_t align);
+template int64_t
+walk_slot_permanent_kind_t<VirbuildWalkTarget>(CodegenContext *e, uint64_t size,
+                                               uint32_t align, int kind);
+template int64_t walk_slot_temporary_t<VirbuildWalkTarget>(CodegenContext *e,
+                                                           uint64_t size,
+                                                           uint32_t align);
+template WalkState *walk_state_get_t<VirbuildWalkTarget>(CodegenContext *e);
+template void walk_statement_emit_t<VirbuildWalkTarget>(CodegenContext *e,
+                                                        uint32_t n);
+template bool walk_symbol_constant_get_t<VirbuildWalkTarget>(CodegenContext *e,
+                                                             uint32_t s,
+                                                             CodegenValue *v);
 
 /* what code outside the walker calls: this instantiation's target */
-VPRIV void virbuild_walk_call_slot_argument(codegen_context *e, uint32_t fn,
+VPRIV void virbuild_walk_call_slot_argument(CodegenContext *e, uint32_t fn,
                                             int64_t slot)
 {
-    return walk_call_slot_argument_t<virbuild_walk_target>(e, fn, slot);
+    return walk_call_slot_argument_t<VirbuildWalkTarget>(e, fn, slot);
 }
 
-VPRIV void virbuild_walk_cleanup_call(codegen_context *e, uint32_t s)
+VPRIV void virbuild_walk_cleanup_call(CodegenContext *e, uint32_t s)
 {
-    return walk_cleanup_call_t<virbuild_walk_target>(e, s);
+    return walk_cleanup_call_t<VirbuildWalkTarget>(e, s);
 }
 
-VPRIV void virbuild_walk_context_free(codegen_context *e)
+VPRIV void virbuild_walk_context_free(CodegenContext *e)
 {
-    return walk_context_free_t<virbuild_walk_target>(e);
+    return walk_context_free_t<VirbuildWalkTarget>(e);
 }
 
-VPRIV uint32_t virbuild_walk_eh_call_node(codegen_context *e)
+VPRIV uint32_t virbuild_walk_eh_call_node(CodegenContext *e)
 {
-    return walk_eh_call_node_t<virbuild_walk_target>(e);
+    return walk_eh_call_node_t<VirbuildWalkTarget>(e);
 }
 
-VPRIV uint32_t virbuild_walk_label_new(codegen_context *e)
+VPRIV uint32_t virbuild_walk_label_new(CodegenContext *e)
 {
-    return walk_label_new_t<virbuild_walk_target>(e);
+    return walk_label_new_t<VirbuildWalkTarget>(e);
 }
 
-VPRIV void virbuild_walk_function_emit(codegen_context *e, uint32_t s)
+VPRIV void virbuild_walk_function_emit(CodegenContext *e, uint32_t s)
 {
-    return walk_function_emit_t<virbuild_walk_target>(e, s);
+    return walk_function_emit_t<VirbuildWalkTarget>(e, s);
 }
 
-VPRIV int64_t virbuild_walk_slot_permanent(codegen_context *e, uint64_t size,
+VPRIV int64_t virbuild_walk_slot_permanent(CodegenContext *e, uint64_t size,
                                            uint32_t align)
 {
-    return walk_slot_permanent_t<virbuild_walk_target>(e, size, align);
+    return walk_slot_permanent_t<VirbuildWalkTarget>(e, size, align);
 }
 
-VPRIV int64_t virbuild_walk_slot_temporary(codegen_context *e, uint64_t size,
+VPRIV int64_t virbuild_walk_slot_temporary(CodegenContext *e, uint64_t size,
                                            uint32_t align)
 {
-    return walk_slot_temporary_t<virbuild_walk_target>(e, size, align);
+    return walk_slot_temporary_t<VirbuildWalkTarget>(e, size, align);
 }
 
-VPRIV void virbuild_walk_initializer_emit(codegen_context *e,
-                                          const codegen_lvalue *d,
-                                          cc::ast_qualified_type t,
-                                          uint32_t init)
+VPRIV void virbuild_walk_initializer_emit(CodegenContext *e,
+                                          const CodegenLvalue *d,
+                                          cc::AstQualifiedType t, uint32_t init)
 {
-    walk_initializer_emit_t<virbuild_walk_target>(e, d, t, init);
+    walk_initializer_emit_t<VirbuildWalkTarget>(e, d, t, init);
 }
 
-VPRIV uint32_t virbuild_walk_user_label_find(codegen_context *e, uint32_t l)
+VPRIV uint32_t virbuild_walk_user_label_find(CodegenContext *e, uint32_t l)
 {
-    return walk_user_label_find_t<virbuild_walk_target>(e, l);
+    return walk_user_label_find_t<VirbuildWalkTarget>(e, l);
 }
 
-VPRIV int64_t walk_slot_permanent(codegen_context *e, uint64_t size,
+VPRIV int64_t walk_slot_permanent(CodegenContext *e, uint64_t size,
                                   uint32_t align)
 {
-    return walk_slot_permanent_t<virbuild_walk_target>(e, size, align);
+    return walk_slot_permanent_t<VirbuildWalkTarget>(e, size, align);
 }

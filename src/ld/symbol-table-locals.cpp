@@ -8,25 +8,25 @@ namespace ld
 /* ---------------- symbol table ---------------- */
 
 static bool local_symbol_is_kept(ld::Context *ctx, const ld::Object *o,
-                                 const ld::elf_symbol *y)
+                                 const ld::ElfSymbol *y)
 {
     uint8_t type = y->st_info & 15;
-    if (type == ld::STT_SECTION)
+    if (type == ld::SttSection)
         return false;
     const char *n = o->string_table + y->st_name;
     if (ctx->options.discard_all)
         return false;
-    if (y->st_shndx == ld::SHN_UNDEF)
+    if (y->st_shndx == ld::ShnUndef)
         return false; /* not a Defined */
-    if (y->st_shndx != ld::SHN_ABS && y->st_shndx < 0xff00) {
+    if (y->st_shndx != ld::ShnAbs && y->st_shndx < 0xff00) {
         uint32_t s = o->first_input_section + y->st_shndx;
         ld::InputSection *is = &ctx->inputs.sections.v[s];
         uint32_t os = ld::input_section_output_section(ctx, s);
-        if (is->kind == ld::LD_SECTION_KIND_NONE || os == LD_NONE ||
+        if (is->kind == ld::LdSectionKindNone || os == LD_NONE ||
             os == LD_OUTPUT_SECTION_DISCARD)
             return false;
         if (n[0] == '.' && n[1] == 'L' &&
-            (ctx->options.discard_locals || (is->flags & ld::SHF_MERGE)))
+            (ctx->options.discard_locals || (is->flags & ld::ShfMerge)))
             return false;
     } else if (n[0] == '.' && n[1] == 'L' && ctx->options.discard_locals) {
         return false;
@@ -85,7 +85,7 @@ VPRIV uint16_t symbol_section_index_of_input_section(ld::Context *ctx,
         ctx->script.sections.v[os].section_header_index);
 }
 
-VPRIV void symbol_record_store(ld::elf_symbol *d, uint8_t *strbuf,
+VPRIV void symbol_record_store(ld::ElfSymbol *d, uint8_t *strbuf,
                                uint64_t *stroff, const char *name, uint8_t info,
                                uint8_t other, uint16_t shndx, uint64_t val,
                                uint64_t size)

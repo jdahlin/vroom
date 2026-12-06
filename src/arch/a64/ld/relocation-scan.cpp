@@ -18,35 +18,34 @@ VPRIV void a64_ld_relocation_target_classify(ld::Context *ctx,
     if (symidx >= o->first_global_index) {
         uint32_t g = o->global_slots[symidx - o->first_global_index];
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
-        if (s->state == ld::LD_SYMBOL_STATE_UNDEFINED || s->demoted) {
+        if (s->state == ld::LdSymbolStateUndefined || s->demoted) {
             t->is_undefined = t->is_absolute = true;
             return;
         }
         t->is_absolute = ld::global_symbol_is_absolute(ctx, g);
         return;
     }
-    const ld::elf_symbol *y = &o->symbols[symidx];
-    if (y->st_shndx == ld::SHN_ABS) {
+    const ld::ElfSymbol *y = &o->symbols[symidx];
+    if (y->st_shndx == ld::ShnAbs) {
         t->is_absolute = true;
         return;
     }
-    if (y->st_shndx == ld::SHN_UNDEF || y->st_shndx >= 0xff00) {
+    if (y->st_shndx == ld::ShnUndef || y->st_shndx >= 0xff00) {
         t->is_undefined = t->is_absolute = true;
         return;
     }
     uint32_t sec = o->first_input_section + y->st_shndx;
     uint32_t os = ld::input_section_output_section(ctx, sec);
     t->is_absolute = false;
-    t->discarded =
-        ctx->inputs.sections.v[sec].kind == ld::LD_SECTION_KIND_NONE ||
-        os == LD_OUTPUT_SECTION_DISCARD || os == LD_NONE;
+    t->discarded = ctx->inputs.sections.v[sec].kind == ld::LdSectionKindNone ||
+                   os == LD_OUTPUT_SECTION_DISCARD || os == LD_NONE;
 }
 
 VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     ld::InputSection *is = &ctx->inputs.sections.v[i];
-    if (!is->rela_count || is->kind == ld::LD_SECTION_KIND_NONE ||
+    if (!is->rela_count || is->kind == ld::LdSectionKindNone ||
         is->object == LD_NONE)
         return;
     uint32_t os =
@@ -57,7 +56,7 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
     uint32_t n = 0;
     ld::RelocationTarget t;
     for (auto &rela : is->rela_range()) {
-        const ld::elf_rela *rl = &rela;
+        const ld::ElfRela *rl = &rela;
         uint32_t type = static_cast<uint32_t>(rl->r_info),
                  symi = rl->r_info >> 32;
         if (symi >= o->symbol_count) {
@@ -66,7 +65,7 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
             continue;
         }
         ld::a64_ld_relocation_target_classify(ctx, o, symi, &t);
-        if (symi >= o->first_global_index && (is->flags & ld::SHF_ALLOC) &&
+        if (symi >= o->first_global_index && (is->flags & ld::ShfAlloc) &&
             ctx->symbols.globals[o->global_slots[symi - o->first_global_index]]
                 .demoted)
             /* lld: its winning definition is in a dropped COMDAT member or /DISCARD/ */
@@ -83,20 +82,20 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
                            .object]
                     ->path,
                 o->path);
-        else if (t.discarded && (is->flags & ld::SHF_ALLOC))
+        else if (t.discarded && (is->flags & ld::ShfAlloc))
             ld::error_report(
                 ctx, "%s:(%s+0x%llx): relocation refers to a discarded section",
                 o->path, is->name,
                 static_cast<unsigned long long>(rl->r_offset));
         switch (type) {
-        case ld::R_AARCH64_ABS64:
-            if (ctx->relocations.pic && (is->flags & ld::SHF_ALLOC) &&
+        case ld::RAarch64Abs64:
+            if (ctx->relocations.pic && (is->flags & ld::ShfAlloc) &&
                 !t.is_absolute)
                 n++;
             break;
-        case ld::R_AARCH64_ABS32:
-        case ld::R_AARCH64_ABS16:
-            if (ctx->relocations.pic && (is->flags & ld::SHF_ALLOC) &&
+        case ld::RAarch64Abs32:
+        case ld::RAarch64Abs16:
+            if (ctx->relocations.pic && (is->flags & ld::ShfAlloc) &&
                 !t.is_absolute && !t.is_undefined)
                 ld::error_report(
                     ctx,
@@ -106,24 +105,24 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
                     o->path, is->name,
                     static_cast<unsigned long long>(rl->r_offset));
             break;
-        case ld::R_AARCH64_NONE:
-        case ld::R_AARCH64_PREL64:
-        case ld::R_AARCH64_PREL32:
-        case ld::R_AARCH64_PREL16:
-        case ld::R_AARCH64_CALL26:
-        case ld::R_AARCH64_JUMP26:
-        case ld::R_AARCH64_ADR_PREL_PG_HI21:
-        case ld::R_AARCH64_ADR_PREL_LO21:
-        case ld::R_AARCH64_ADD_ABS_LO12_NC:
-        case ld::R_AARCH64_LDST8_ABS_LO12_NC:
-        case ld::R_AARCH64_LDST16_ABS_LO12_NC:
-        case ld::R_AARCH64_LDST32_ABS_LO12_NC:
-        case ld::R_AARCH64_LDST64_ABS_LO12_NC:
-        case ld::R_AARCH64_LDST128_ABS_LO12_NC:
-        case ld::R_AARCH64_LD_PREL_LO19:
+        case ld::RAarch64None:
+        case ld::RAarch64Prel64:
+        case ld::RAarch64Prel32:
+        case ld::RAarch64Prel16:
+        case ld::RAarch64Call26:
+        case ld::RAarch64Jump26:
+        case ld::RAarch64AdrPrelPgHi21:
+        case ld::RAarch64AdrPrelLo21:
+        case ld::RAarch64AddAbsLo12Nc:
+        case ld::RAarch64Ldst8AbsLo12Nc:
+        case ld::RAarch64Ldst16AbsLo12Nc:
+        case ld::RAarch64Ldst32AbsLo12Nc:
+        case ld::RAarch64Ldst64AbsLo12Nc:
+        case ld::RAarch64Ldst128AbsLo12Nc:
+        case ld::RAarch64LdPrelLo19:
             break;
-        case ld::R_AARCH64_ADR_GOT_PAGE:
-        case ld::R_AARCH64_LD64_GOT_LO12_NC:
+        case ld::RAarch64AdrGotPage:
+        case ld::RAarch64Ld64GotLo12Nc:
             if (symi < o->first_global_index)
                 std::atomic_store_explicit(&o->local_needs_got[symi], 1,
                                            std::memory_order_relaxed);
@@ -135,16 +134,16 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
                     1);
             break;
         /* TLS: local-exec, and initial-exec/TLSDESC relaxed to it (an executable, as lld) */
-        case ld::R_AARCH64_TLSLE_ADD_TPREL_HI12:
-        case ld::R_AARCH64_TLSLE_ADD_TPREL_LO12:
-        case ld::R_AARCH64_TLSLE_ADD_TPREL_LO12_NC:
-        case ld::R_AARCH64_TLSIE_ADR_GOTTPREL_PAGE21:
-        case ld::R_AARCH64_TLSIE_LD64_GOTTPREL_LO12_NC:
-        case ld::R_AARCH64_TLSDESC_ADR_PAGE21:
-        case ld::R_AARCH64_TLSDESC_LD64_LO12:
-        case ld::R_AARCH64_TLSDESC_ADD_LO12:
-        case ld::R_AARCH64_TLSDESC_CALL:
-        case ld::R_AARCH64_TLS_DTPREL64:
+        case ld::RAarch64TlsleAddTprelHi12:
+        case ld::RAarch64TlsleAddTprelLo12:
+        case ld::RAarch64TlsleAddTprelLo12Nc:
+        case ld::RAarch64TlsieAdrGottprelPage21:
+        case ld::RAarch64TlsieLd64GottprelLo12Nc:
+        case ld::RAarch64TlsdescAdrPage21:
+        case ld::RAarch64TlsdescLd64Lo12:
+        case ld::RAarch64TlsdescAddLo12:
+        case ld::RAarch64TlsdescCall:
+        case ld::RAarch64TlsDtprel64:
             if (ctx->options.shared || ctx->options.relocatable)
                 ld::error_report(
                     ctx,

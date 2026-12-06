@@ -14,10 +14,10 @@
 #include "codegen-internal.h"
 
 /* the .file number of a presumed file name (1-based; under dmu, shared by the threads) */
-static uint32_t codegen_debug_file_find(codegen_context *e, const char *name,
+static uint32_t codegen_debug_file_find(CodegenContext *e, const char *name,
                                         uint32_t len)
 {
-    codegen_unit *E = e->unit;
+    CodegenUnit *E = e->unit;
     uint32_t f = 0;
 
     const char *mf = E->options->dbg_name;
@@ -52,7 +52,7 @@ static uint32_t codegen_debug_file_find(codegen_context *e, const char *name,
     return f;
 }
 
-VPRIV bool codegen_debug_location_get(codegen_context *e, uint32_t loc,
+VPRIV bool codegen_debug_location_get(CodegenContext *e, uint32_t loc,
                                       uint32_t *file, uint32_t *line,
                                       uint32_t *col)
 {
@@ -77,7 +77,7 @@ VPRIV bool codegen_debug_location_get(codegen_context *e, uint32_t loc,
     return true;
 }
 
-VPRIV void codegen_debug_row_add(codegen_context *e, uint32_t loc)
+VPRIV void codegen_debug_row_add(CodegenContext *e, uint32_t loc)
 {
     uint32_t file, line, col;
 
@@ -93,14 +93,14 @@ VPRIV void codegen_debug_row_add(codegen_context *e, uint32_t loc)
         } else {
             e->debug_row_capacity = 256;
         }
-        e->debug_rows = static_cast<codegen_debug_row *>(realloc(
+        e->debug_rows = static_cast<CodegenDebugRow *>(realloc(
             e->debug_rows, e->debug_row_capacity * sizeof *e->debug_rows));
     }
     e->debug_rows[e->debug_row_count++] =
-        VCC_LITERAL(struct codegen_debug_row, e->record_count, file, line, col);
+        VCC_LITERAL(struct CodegenDebugRow, e->record_count, file, line, col);
 }
 
-VPRIV void codegen_debug_rows_remap(codegen_context *e, uint32_t *j, uint32_t k,
+VPRIV void codegen_debug_rows_remap(CodegenContext *e, uint32_t *j, uint32_t k,
                                     uint32_t n)
 {
     /* compaction: record k (kept or dropped) is followed by new index n; rows at it move there */

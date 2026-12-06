@@ -140,9 +140,9 @@ int a64_cond(const char *s, size_t n)
             conds[static_cast<size_t>(i)][1] == b)
             return i;
     if (a == 'c' && b == 's')
-        return A64_HS;
+        return A64Hs;
     if (a == 'c' && b == 'c')
-        return A64_LO;
+        return A64Lo;
     return -1;
 }
 
@@ -213,19 +213,19 @@ struct Ctx {
 
 static int isreg(const A64Op *o)
 {
-    return o->kind == A64O_REG;
+    return o->kind == A64oReg;
 }
 static int isgpr(const A64Op *o)
 {
-    return o->kind == A64O_REG && (o->cls == A64_X || o->cls == A64_W);
+    return o->kind == A64oReg && (o->cls == A64X || o->cls == A64W);
 }
 static int isx(const A64Op *o)
 {
-    return o->kind == A64O_REG && o->cls == A64_X;
+    return o->kind == A64oReg && o->cls == A64X;
 }
 static int isw(const A64Op *o)
 {
-    return o->kind == A64O_REG && o->cls == A64_W;
+    return o->kind == A64oReg && o->cls == A64W;
 }
 static int issp(const A64Op *o)
 {
@@ -237,11 +237,11 @@ static int iszr(const A64Op *o)
 }
 static int isimm(const A64Op *o)
 {
-    return o->kind == A64O_IMM;
+    return o->kind == A64oImm;
 }
 static int iscimm(const A64Op *o)
 {
-    return o->kind == A64O_IMM && !o->hassym && !o->mod;
+    return o->kind == A64oImm && !o->hassym && !o->mod;
 }
 static unsigned R(const A64Op *o)
 {
@@ -263,30 +263,30 @@ static int gpr_nosp(const A64Op *o)
 
 static unsigned arr_q(unsigned arr)
 {
-    return arr == A64_16B || arr == A64_8H || arr == A64_4S || arr == A64_2D ||
-           arr == A64_1Q;
+    return arr == A6416b || arr == A648h || arr == A644s || arr == A642d ||
+           arr == A641q;
 }
 static int arr_size(unsigned arr)
 {
     switch (arr) {
-    case A64_8B:
-    case A64_16B:
-    case A64_ELB:
+    case A648b:
+    case A6416b:
+    case A64Elb:
         return 0;
-    case A64_4H:
-    case A64_8H:
-    case A64_ELH:
+    case A644h:
+    case A648h:
+    case A64Elh:
         return 1;
-    case A64_2S:
-    case A64_4S:
-    case A64_ELS:
+    case A642s:
+    case A644s:
+    case A64Els:
         return 2;
-    case A64_1D:
-    case A64_2D:
-    case A64_ELD:
+    case A641d:
+    case A642d:
+    case A64Eld:
         return 3;
-    case A64_1Q:
-    case A64_ELQ:
+    case A641q:
+    case A64Elq:
         return 4;
     }
     return -1;
@@ -303,84 +303,84 @@ static int arr_bits(unsigned arr)
 /* ---------------------------------------------------------------- classes */
 
 enum {
-    K_ADDSUB,
-    K_CMP,
-    K_NEG,
-    K_LOGIC,
-    K_TST,
-    K_MOV,
-    K_MOVW,
-    K_SHIFT,
-    K_BFX,
-    K_BFM,
-    K_BFI,
-    K_ADR,
-    K_B,
-    K_BCOND,
-    K_CBZ,
-    K_TBZ,
-    K_BR,
-    K_RET,
-    K_LDST,
-    K_LDSTU,
-    K_LDSTT,
-    K_LDP,
-    K_LDX,
-    K_STX,
-    K_PRFM,
-    K_FIXED,
-    K_HINT,
-    K_BTI,
-    K_EXC,
-    K_BARRIER,
-    K_MSR,
-    K_MRS,
-    K_DC,
-    K_IC,
-    K_TLBI,
-    K_SYS,
-    K_CSEL,
-    K_CSET,
-    K_CNEG,
-    K_CCMP,
-    K_DP1,
-    K_MUL,
-    K_CRC,
-    K_DP2,
-    K_EXTR,
-    K_VLD1,
-    K_VREV,
-    K_DUP,
-    K_EXT,
-    K_MOVI,
-    K_VSHIFT,
-    K_VPERM,
-    K_PMULL,
-    K_FMOV,
-    K_SHA3,
-    K_SHA2,
-    K_CPY,
-    K_SET,
-    K_V3,
-    K_UMOV,
-    K_AT,
-    K_RDVL,
-    K_PREG,
-    K_V2,
-    K_TBL,
-    K_SHA512,
-    K_LDR_REP,
-    K_INS,
-    K_MTE,
-    K_MTEM,
-    K_VNOT,
-    K_SMOV,
-    K_ACROSS,
-    K_VMISC,
-    K_ADDP,
-    K_IALIAS,
-    K_PAC,
-    K_FP,
+    KAddsub,
+    KCmp,
+    KNeg,
+    KLogic,
+    KTst,
+    KMov,
+    KMovw,
+    KShift,
+    KBfx,
+    KBfm,
+    KBfi,
+    KAdr,
+    KB,
+    KBcond,
+    KCbz,
+    KTbz,
+    KBr,
+    KRet,
+    KLdst,
+    KLdstu,
+    KLdstt,
+    KLdp,
+    KLdx,
+    KStx,
+    KPrfm,
+    KFixed,
+    KHint,
+    KBti,
+    KExc,
+    KBarrier,
+    KMsr,
+    KMrs,
+    KDc,
+    KIc,
+    KTlbi,
+    KSys,
+    KCsel,
+    KCset,
+    KCneg,
+    KCcmp,
+    KDp1,
+    KMul,
+    KCrc,
+    KDp2,
+    KExtr,
+    KVld1,
+    KVrev,
+    KDup,
+    KExt,
+    KMovi,
+    KVshift,
+    KVperm,
+    KPmull,
+    KFmov,
+    KSha3,
+    KSha2,
+    KCpy,
+    KSet,
+    KV3,
+    KUmov,
+    KAt,
+    KRdvl,
+    KPreg,
+    KV2,
+    KTbl,
+    KSha512,
+    KLdrRep,
+    KIns,
+    KMte,
+    KMtem,
+    KVnot,
+    KSmov,
+    KAcross,
+    KVmisc,
+    KAddp,
+    KIalias,
+    KPac,
+    KFp,
 };
 
 struct Mn {
@@ -392,437 +392,437 @@ struct Mn {
 
 /* sorted by name */
 static const auto mns = std::to_array<const Mn>({
-    {.name = "abs", .k = K_IALIAS, .base = 0x5ac02000, .x = 3},
-    {.name = "adc", .k = K_DP2, .base = 0x1a000000, .x = 0},
-    {.name = "adcs", .k = K_DP2, .base = 0x3a000000, .x = 0},
-    {.name = "add", .k = K_ADDSUB, .base = 0, .x = 0},
-    {.name = "addg", .k = K_PAC, .base = 0x91800000, .x = 17},
-    {.name = "addp", .k = K_ADDP, .base = 0x0e20bc00, .x = 0},
-    {.name = "adds", .k = K_ADDSUB, .base = 1, .x = 0},
-    {.name = "addv", .k = K_ACROSS, .base = 0x0e31b800, .x = 0},
-    {.name = "adr", .k = K_ADR, .base = 0x10000000, .x = 0},
-    {.name = "adrp", .k = K_ADR, .base = 0x90000000, .x = 1},
-    {.name = "aesd", .k = K_V2, .base = 0x4e285800, .x = 0},
-    {.name = "aese", .k = K_V2, .base = 0x4e284800, .x = 0},
-    {.name = "aesimc", .k = K_V2, .base = 0x4e287800, .x = 0},
-    {.name = "aesmc", .k = K_V2, .base = 0x4e286800, .x = 0},
-    {.name = "and", .k = K_LOGIC, .base = 0, .x = 0},
-    {.name = "ands", .k = K_LOGIC, .base = 3, .x = 0},
-    {.name = "asr", .k = K_SHIFT, .base = 2, .x = 0},
-    {.name = "at", .k = K_AT, .base = 0, .x = 0},
-    {.name = "autda", .k = K_PAC, .base = 0xdac11800, .x = 3},
-    {.name = "autdb", .k = K_PAC, .base = 0xdac11c00, .x = 3},
-    {.name = "autdza", .k = K_PAC, .base = 0xdac13be0, .x = 1},
-    {.name = "autdzb", .k = K_PAC, .base = 0xdac13fe0, .x = 1},
-    {.name = "autia", .k = K_PAC, .base = 0xdac11000, .x = 3},
-    {.name = "autia1716", .k = K_FIXED, .base = 0xd503219f, .x = 0},
-    {.name = "autiasp", .k = K_FIXED, .base = 0xd50323bf, .x = 0},
-    {.name = "autiaz", .k = K_FIXED, .base = 0xd503239f, .x = 0},
-    {.name = "autib", .k = K_PAC, .base = 0xdac11400, .x = 3},
-    {.name = "autib1716", .k = K_FIXED, .base = 0xd50321df, .x = 0},
-    {.name = "autibsp", .k = K_FIXED, .base = 0xd50323ff, .x = 0},
-    {.name = "autibz", .k = K_FIXED, .base = 0xd50323df, .x = 0},
-    {.name = "autiza", .k = K_PAC, .base = 0xdac133e0, .x = 1},
-    {.name = "autizb", .k = K_PAC, .base = 0xdac137e0, .x = 1},
-    {.name = "b", .k = K_B, .base = 0x14000000, .x = R_AARCH64_JUMP26},
-    {.name = "bcax", .k = K_SHA512, .base = 0xce200000, .x = 3},
-    {.name = "bfc", .k = K_IALIAS, .base = 0, .x = 5},
-    {.name = "bfi", .k = K_BFI, .base = 1, .x = 0},
-    {.name = "bfm", .k = K_BFM, .base = 1, .x = 0},
-    {.name = "bfxil", .k = K_BFX, .base = 1, .x = 0},
-    {.name = "bic", .k = K_LOGIC, .base = 0, .x = 1},
-    {.name = "bics", .k = K_LOGIC, .base = 3, .x = 1},
-    {.name = "bif", .k = K_V3, .base = 0x2ee01c00, .x = 0},
-    {.name = "bit", .k = K_V3, .base = 0x2ea01c00, .x = 0},
-    {.name = "bl", .k = K_B, .base = 0x94000000, .x = R_AARCH64_CALL26},
-    {.name = "blr", .k = K_BR, .base = 0xd63f0000, .x = 0},
-    {.name = "blraa", .k = K_PAC, .base = 0xd73f0800, .x = 4},
-    {.name = "blraaz", .k = K_PAC, .base = 0xd63f081f, .x = 2},
-    {.name = "blrab", .k = K_PAC, .base = 0xd73f0c00, .x = 4},
-    {.name = "blrabz", .k = K_PAC, .base = 0xd63f0c1f, .x = 2},
-    {.name = "br", .k = K_BR, .base = 0xd61f0000, .x = 0},
-    {.name = "braa", .k = K_PAC, .base = 0xd71f0800, .x = 4},
-    {.name = "braaz", .k = K_PAC, .base = 0xd61f081f, .x = 2},
-    {.name = "brab", .k = K_PAC, .base = 0xd71f0c00, .x = 4},
-    {.name = "brabz", .k = K_PAC, .base = 0xd61f0c1f, .x = 2},
-    {.name = "brk", .k = K_EXC, .base = 0xd4200000, .x = 0},
-    {.name = "bsl", .k = K_V3, .base = 0x2e601c00, .x = 0},
-    {.name = "bti", .k = K_BTI, .base = 0xd503241f, .x = 0},
-    {.name = "cbnz", .k = K_CBZ, .base = 0x35000000, .x = 0},
-    {.name = "cbz", .k = K_CBZ, .base = 0x34000000, .x = 0},
-    {.name = "ccmn", .k = K_CCMP, .base = 0x3a400000, .x = 0},
-    {.name = "ccmp", .k = K_CCMP, .base = 0x7a400000, .x = 0},
-    {.name = "chkfeat", .k = K_PAC, .base = 0xd503251f, .x = 8},
-    {.name = "cinc", .k = K_CNEG, .base = 0x1a800400, .x = 0},
-    {.name = "cinv", .k = K_CNEG, .base = 0x5a800000, .x = 0},
-    {.name = "clrbhb", .k = K_FIXED, .base = 0xd50322df, .x = 0},
-    {.name = "clrex", .k = K_FIXED, .base = 0xd5033f5f, .x = 0},
-    {.name = "cls", .k = K_DP1, .base = 0x5ac01400, .x = 0},
-    {.name = "clz", .k = K_DP1, .base = 0x5ac01000, .x = 0},
-    {.name = "cmeq", .k = K_VPERM, .base = 0x2e208c00, .x = 0},
-    {.name = "cmge", .k = K_VPERM, .base = 0x0e203c00, .x = 0},
-    {.name = "cmgt", .k = K_VPERM, .base = 0x0e203400, .x = 0},
-    {.name = "cmhi", .k = K_VPERM, .base = 0x2e203400, .x = 0},
-    {.name = "cmhs", .k = K_VPERM, .base = 0x2e203c00, .x = 0},
-    {.name = "cmn", .k = K_CMP, .base = 1, .x = 0},
-    {.name = "cmp", .k = K_CMP, .base = 3, .x = 0},
-    {.name = "cmpp", .k = K_PAC, .base = 0xbac0001f, .x = 20},
-    {.name = "cmtst", .k = K_VPERM, .base = 0x0e208c00, .x = 0},
-    {.name = "cneg", .k = K_CNEG, .base = 0x5a800400, .x = 0},
-    {.name = "cnt", .k = K_IALIAS, .base = 0x5ac01c00, .x = 3},
-    {.name = "cpye", .k = K_CPY, .base = 0x1d800400, .x = 0},
-    {.name = "cpyen", .k = K_CPY, .base = 0x1d800400, .x = 12},
-    {.name = "cpyern", .k = K_CPY, .base = 0x1d800400, .x = 8},
-    {.name = "cpyert", .k = K_CPY, .base = 0x1d800400, .x = 2},
-    {.name = "cpyewn", .k = K_CPY, .base = 0x1d800400, .x = 4},
-    {.name = "cpyewt", .k = K_CPY, .base = 0x1d800400, .x = 1},
-    {.name = "cpyfe", .k = K_CPY, .base = 0x19800400, .x = 0},
-    {.name = "cpyfen", .k = K_CPY, .base = 0x19800400, .x = 12},
-    {.name = "cpyfern", .k = K_CPY, .base = 0x19800400, .x = 8},
-    {.name = "cpyfert", .k = K_CPY, .base = 0x19800400, .x = 2},
-    {.name = "cpyfewn", .k = K_CPY, .base = 0x19800400, .x = 4},
-    {.name = "cpyfewt", .k = K_CPY, .base = 0x19800400, .x = 1},
-    {.name = "cpyfm", .k = K_CPY, .base = 0x19400400, .x = 0},
-    {.name = "cpyfmn", .k = K_CPY, .base = 0x19400400, .x = 12},
-    {.name = "cpyfmrn", .k = K_CPY, .base = 0x19400400, .x = 8},
-    {.name = "cpyfmrt", .k = K_CPY, .base = 0x19400400, .x = 2},
-    {.name = "cpyfmwn", .k = K_CPY, .base = 0x19400400, .x = 4},
-    {.name = "cpyfmwt", .k = K_CPY, .base = 0x19400400, .x = 1},
-    {.name = "cpyfp", .k = K_CPY, .base = 0x19000400, .x = 0},
-    {.name = "cpyfpn", .k = K_CPY, .base = 0x19000400, .x = 12},
-    {.name = "cpyfprn", .k = K_CPY, .base = 0x19000400, .x = 8},
-    {.name = "cpyfprt", .k = K_CPY, .base = 0x19000400, .x = 2},
-    {.name = "cpyfpwn", .k = K_CPY, .base = 0x19000400, .x = 4},
-    {.name = "cpyfpwt", .k = K_CPY, .base = 0x19000400, .x = 1},
-    {.name = "cpym", .k = K_CPY, .base = 0x1d400400, .x = 0},
-    {.name = "cpymn", .k = K_CPY, .base = 0x1d400400, .x = 12},
-    {.name = "cpymrn", .k = K_CPY, .base = 0x1d400400, .x = 8},
-    {.name = "cpymrt", .k = K_CPY, .base = 0x1d400400, .x = 2},
-    {.name = "cpymwn", .k = K_CPY, .base = 0x1d400400, .x = 4},
-    {.name = "cpymwt", .k = K_CPY, .base = 0x1d400400, .x = 1},
-    {.name = "cpyp", .k = K_CPY, .base = 0x1d000400, .x = 0},
-    {.name = "cpypn", .k = K_CPY, .base = 0x1d000400, .x = 12},
-    {.name = "cpyprn", .k = K_CPY, .base = 0x1d000400, .x = 8},
-    {.name = "cpyprt", .k = K_CPY, .base = 0x1d000400, .x = 2},
-    {.name = "cpypwn", .k = K_CPY, .base = 0x1d000400, .x = 4},
-    {.name = "cpypwt", .k = K_CPY, .base = 0x1d000400, .x = 1},
-    {.name = "crc32b", .k = K_CRC, .base = 0x1ac04000, .x = 0},
-    {.name = "crc32cb", .k = K_CRC, .base = 0x1ac05000, .x = 0},
-    {.name = "crc32ch", .k = K_CRC, .base = 0x1ac05400, .x = 0},
-    {.name = "crc32cw", .k = K_CRC, .base = 0x1ac05800, .x = 0},
-    {.name = "crc32cx", .k = K_CRC, .base = 0x9ac05c00, .x = 1},
-    {.name = "crc32h", .k = K_CRC, .base = 0x1ac04400, .x = 0},
-    {.name = "crc32w", .k = K_CRC, .base = 0x1ac04800, .x = 0},
-    {.name = "crc32x", .k = K_CRC, .base = 0x9ac04c00, .x = 1},
-    {.name = "csdb", .k = K_FIXED, .base = 0xd503229f, .x = 0},
-    {.name = "csel", .k = K_CSEL, .base = 0x1a800000, .x = 0},
-    {.name = "cset", .k = K_CSET, .base = 0x1a9f07e0, .x = 0},
-    {.name = "csetm", .k = K_CSET, .base = 0x5a9f03e0, .x = 0},
-    {.name = "csinc", .k = K_CSEL, .base = 0x1a800400, .x = 0},
-    {.name = "csinv", .k = K_CSEL, .base = 0x5a800000, .x = 0},
-    {.name = "csneg", .k = K_CSEL, .base = 0x5a800400, .x = 0},
-    {.name = "ctz", .k = K_IALIAS, .base = 0x5ac01800, .x = 3},
-    {.name = "dc", .k = K_DC, .base = 0, .x = 0},
-    {.name = "dgh", .k = K_FIXED, .base = 0xd50320df, .x = 0},
-    {.name = "dmb", .k = K_BARRIER, .base = 0xd50330bf, .x = 0},
-    {.name = "dsb", .k = K_BARRIER, .base = 0xd503309f, .x = 0},
-    {.name = "dup", .k = K_DUP, .base = 0, .x = 0},
-    {.name = "eon", .k = K_LOGIC, .base = 2, .x = 1},
-    {.name = "eor", .k = K_LOGIC, .base = 2, .x = 0},
-    {.name = "eor3", .k = K_SHA512, .base = 0xce000000, .x = 3},
-    {.name = "eret", .k = K_FIXED, .base = 0xd69f03e0, .x = 0},
-    {.name = "eretaa", .k = K_FIXED, .base = 0xd69f0bff, .x = 0},
-    {.name = "eretab", .k = K_FIXED, .base = 0xd69f0fff, .x = 0},
-    {.name = "esb", .k = K_FIXED, .base = 0xd503221f, .x = 0},
-    {.name = "ext", .k = K_EXT, .base = 0x2e000000, .x = 0},
-    {.name = "extr", .k = K_EXTR, .base = 0x13800000, .x = 0},
-    {.name = "fabs", .k = K_FP, .base = 0x1e20c000, .x = 2},
-    {.name = "fadd", .k = K_FP, .base = 0x1e202800, .x = 1},
-    {.name = "fccmp", .k = K_FP, .base = 0x1e200400, .x = 5},
-    {.name = "fccmpe", .k = K_FP, .base = 0x1e200410, .x = 5},
-    {.name = "fcmp", .k = K_FP, .base = 0x1e202000, .x = 4},
-    {.name = "fcmpe", .k = K_FP, .base = 0x1e202010, .x = 4},
-    {.name = "fcsel", .k = K_FP, .base = 0x1e200c00, .x = 6},
-    {.name = "fcvt", .k = K_FP, .base = 0x1e224000, .x = 9},
-    {.name = "fcvtas", .k = K_FP, .base = 0x1e240000, .x = 7},
-    {.name = "fcvtau", .k = K_FP, .base = 0x1e250000, .x = 7},
-    {.name = "fcvtms", .k = K_FP, .base = 0x1e300000, .x = 7},
-    {.name = "fcvtmu", .k = K_FP, .base = 0x1e310000, .x = 7},
-    {.name = "fcvtns", .k = K_FP, .base = 0x1e200000, .x = 7},
-    {.name = "fcvtnu", .k = K_FP, .base = 0x1e210000, .x = 7},
-    {.name = "fcvtps", .k = K_FP, .base = 0x1e280000, .x = 7},
-    {.name = "fcvtpu", .k = K_FP, .base = 0x1e290000, .x = 7},
-    {.name = "fcvtzs", .k = K_FP, .base = 0x1e380000, .x = 7},
-    {.name = "fcvtzu", .k = K_FP, .base = 0x1e390000, .x = 7},
-    {.name = "fdiv", .k = K_FP, .base = 0x1e201800, .x = 1},
-    {.name = "fmadd", .k = K_FP, .base = 0x1f000000, .x = 3},
-    {.name = "fmax", .k = K_FP, .base = 0x1e204800, .x = 1},
-    {.name = "fmaxnm", .k = K_FP, .base = 0x1e206800, .x = 1},
-    {.name = "fmin", .k = K_FP, .base = 0x1e205800, .x = 1},
-    {.name = "fminnm", .k = K_FP, .base = 0x1e207800, .x = 1},
-    {.name = "fmov", .k = K_FMOV, .base = 0, .x = 0},
-    {.name = "fmsub", .k = K_FP, .base = 0x1f008000, .x = 3},
-    {.name = "fmul", .k = K_FP, .base = 0x1e200800, .x = 1},
-    {.name = "fneg", .k = K_FP, .base = 0x1e214000, .x = 2},
-    {.name = "fnmadd", .k = K_FP, .base = 0x1f200000, .x = 3},
-    {.name = "fnmsub", .k = K_FP, .base = 0x1f208000, .x = 3},
-    {.name = "fnmul", .k = K_FP, .base = 0x1e208800, .x = 1},
-    {.name = "frinta", .k = K_FP, .base = 0x1e264000, .x = 2},
-    {.name = "frinti", .k = K_FP, .base = 0x1e27c000, .x = 2},
-    {.name = "frintm", .k = K_FP, .base = 0x1e254000, .x = 2},
-    {.name = "frintn", .k = K_FP, .base = 0x1e244000, .x = 2},
-    {.name = "frintp", .k = K_FP, .base = 0x1e24c000, .x = 2},
-    {.name = "frintx", .k = K_FP, .base = 0x1e274000, .x = 2},
-    {.name = "frintz", .k = K_FP, .base = 0x1e25c000, .x = 2},
-    {.name = "fsqrt", .k = K_FP, .base = 0x1e21c000, .x = 2},
-    {.name = "fsub", .k = K_FP, .base = 0x1e203800, .x = 1},
-    {.name = "gmi", .k = K_PAC, .base = 0x9ac01400, .x = 5},
-    {.name = "hint", .k = K_HINT, .base = 0xd503201f, .x = 0},
-    {.name = "hlt", .k = K_EXC, .base = 0xd4400000, .x = 0},
-    {.name = "hvc", .k = K_EXC, .base = 0xd4000002, .x = 0},
-    {.name = "ic", .k = K_IC, .base = 0, .x = 0},
-    {.name = "ins", .k = K_INS, .base = 0, .x = 0},
-    {.name = "irg", .k = K_PAC, .base = 0x9ac01000, .x = 16},
-    {.name = "isb", .k = K_BARRIER, .base = 0xd50330df, .x = 1},
-    {.name = "ld1", .k = K_VLD1, .base = 0x0c400000, .x = 0},
-    {.name = "ld1r", .k = K_LDR_REP, .base = 0x0d40c000, .x = 1},
-    {.name = "ld2", .k = K_VLD1, .base = 0x0c400000, .x = 2},
-    {.name = "ld2r", .k = K_LDR_REP, .base = 0x0d60c000, .x = 2},
-    {.name = "ld3", .k = K_VLD1, .base = 0x0c400000, .x = 3},
-    {.name = "ld3r", .k = K_LDR_REP, .base = 0x0d40e000, .x = 3},
-    {.name = "ld4", .k = K_VLD1, .base = 0x0c400000, .x = 4},
-    {.name = "ld4r", .k = K_LDR_REP, .base = 0x0d60e000, .x = 4},
-    {.name = "ldapur", .k = K_PAC, .base = 0x99400000, .x = 12},
-    {.name = "ldapurb", .k = K_PAC, .base = 0x19400000, .x = 11},
-    {.name = "ldapurh", .k = K_PAC, .base = 0x59400000, .x = 11},
-    {.name = "ldapursb", .k = K_PAC, .base = 0x19800000, .x = 13},
-    {.name = "ldapursh", .k = K_PAC, .base = 0x59800000, .x = 13},
-    {.name = "ldapursw", .k = K_PAC, .base = 0x99800000, .x = 14},
-    {.name = "ldaxr", .k = K_LDX, .base = 0x085ffc00, .x = 0},
-    {.name = "ldg", .k = K_MTE, .base = 0xd9600000, .x = 1},
-    {.name = "ldgm", .k = K_MTEM, .base = 0xd9e00000, .x = 0},
-    {.name = "ldnp", .k = K_LDP, .base = 0, .x = 1 | 2},
-    {.name = "ldp", .k = K_LDP, .base = 0, .x = 1},
-    {.name = "ldpsw", .k = K_LDP, .base = 0, .x = 1 | 4},
-    {.name = "ldr", .k = K_LDST, .base = 0x01, .x = 0xff},
-    {.name = "ldraa", .k = K_PAC, .base = 0xf8200400, .x = 6},
-    {.name = "ldrab", .k = K_PAC, .base = 0xf8a00400, .x = 6},
-    {.name = "ldrb", .k = K_LDST, .base = 0x01, .x = 0},
-    {.name = "ldrh", .k = K_LDST, .base = 0x01, .x = 1},
-    {.name = "ldrsb", .k = K_LDST, .base = 0x02, .x = 0},
-    {.name = "ldrsh", .k = K_LDST, .base = 0x02, .x = 1},
-    {.name = "ldrsw", .k = K_LDST, .base = 0x02, .x = 2},
-    {.name = "ldtr", .k = K_LDSTT, .base = 0x01, .x = 0xff},
-    {.name = "ldtrb", .k = K_LDSTT, .base = 0x01, .x = 0},
-    {.name = "ldtrh", .k = K_LDSTT, .base = 0x01, .x = 1},
-    {.name = "ldur", .k = K_LDSTU, .base = 0x01, .x = 0xff},
-    {.name = "ldurb", .k = K_LDSTU, .base = 0x01, .x = 0},
-    {.name = "ldurh", .k = K_LDSTU, .base = 0x01, .x = 1},
-    {.name = "ldursb", .k = K_LDSTU, .base = 0x02, .x = 0},
-    {.name = "ldursh", .k = K_LDSTU, .base = 0x02, .x = 1},
-    {.name = "ldursw", .k = K_LDSTU, .base = 0x02, .x = 2},
-    {.name = "ldxr", .k = K_LDX, .base = 0x085f7c00, .x = 0},
-    {.name = "lsl", .k = K_SHIFT, .base = 0, .x = 0},
-    {.name = "lsr", .k = K_SHIFT, .base = 1, .x = 0},
-    {.name = "madd", .k = K_MUL, .base = 0x1b000000, .x = 1},
-    {.name = "mneg", .k = K_MUL, .base = 0x1b00fc00, .x = 0},
-    {.name = "mov", .k = K_MOV, .base = 0, .x = 0},
-    {.name = "movi", .k = K_MOVI, .base = 0, .x = 0},
-    {.name = "movk", .k = K_MOVW, .base = 0x72800000, .x = 0},
-    {.name = "movn", .k = K_MOVW, .base = 0x12800000, .x = 0},
-    {.name = "movz", .k = K_MOVW, .base = 0x52800000, .x = 0},
-    {.name = "mrs", .k = K_MRS, .base = 0xd5300000, .x = 0},
-    {.name = "msr", .k = K_MSR, .base = 0xd5100000, .x = 0},
-    {.name = "msub", .k = K_MUL, .base = 0x1b008000, .x = 1},
-    {.name = "mul", .k = K_MUL, .base = 0x1b007c00, .x = 0},
-    {.name = "mvn", .k = K_NEG, .base = 0x2a2003e0, .x = 1},
-    {.name = "mvni", .k = K_MOVI, .base = 0x00000000, .x = 1},
-    {.name = "neg", .k = K_NEG, .base = 0x4b0003e0, .x = 0},
-    {.name = "negs", .k = K_NEG, .base = 0x6b0003e0, .x = 0},
-    {.name = "ngc", .k = K_IALIAS, .base = 0x5a0003e0, .x = 2},
-    {.name = "ngcs", .k = K_IALIAS, .base = 0x7a0003e0, .x = 2},
-    {.name = "nop", .k = K_FIXED, .base = 0xd503201f, .x = 0},
-    {.name = "not", .k = K_VNOT, .base = 0x2e205800, .x = 0},
-    {.name = "orn", .k = K_LOGIC, .base = 1, .x = 1},
-    {.name = "orr", .k = K_LOGIC, .base = 1, .x = 0},
-    {.name = "pacda", .k = K_PAC, .base = 0xdac10800, .x = 3},
-    {.name = "pacdb", .k = K_PAC, .base = 0xdac10c00, .x = 3},
-    {.name = "pacdza", .k = K_PAC, .base = 0xdac12be0, .x = 1},
-    {.name = "pacdzb", .k = K_PAC, .base = 0xdac12fe0, .x = 1},
-    {.name = "pacga", .k = K_PAC, .base = 0x9ac03000, .x = 5},
-    {.name = "pacia", .k = K_PAC, .base = 0xdac10000, .x = 3},
-    {.name = "pacia1716", .k = K_FIXED, .base = 0xd503211f, .x = 0},
-    {.name = "paciasp", .k = K_FIXED, .base = 0xd503233f, .x = 0},
-    {.name = "paciaz", .k = K_FIXED, .base = 0xd503231f, .x = 0},
-    {.name = "pacib", .k = K_PAC, .base = 0xdac10400, .x = 3},
-    {.name = "pacib1716", .k = K_FIXED, .base = 0xd503215f, .x = 0},
-    {.name = "pacibsp", .k = K_FIXED, .base = 0xd503237f, .x = 0},
-    {.name = "pacibz", .k = K_FIXED, .base = 0xd503235f, .x = 0},
-    {.name = "paciza", .k = K_PAC, .base = 0xdac123e0, .x = 1},
-    {.name = "pacizb", .k = K_PAC, .base = 0xdac127e0, .x = 1},
-    {.name = "pfalse", .k = K_PREG, .base = 0x2518e400, .x = 0},
-    {.name = "pmul", .k = K_V3, .base = 0x2e209c00, .x = 1},
-    {.name = "pmull", .k = K_PMULL, .base = 0x0e20e000, .x = 0},
-    {.name = "pmull2", .k = K_PMULL, .base = 0x4e20e000, .x = 0},
-    {.name = "prfm", .k = K_PRFM, .base = 0, .x = 0},
-    {.name = "prfum", .k = K_PAC, .base = 0xf8800000, .x = 15},
-    {.name = "psb", .k = K_PAC, .base = 0xd503223f, .x = 7},
-    {.name = "pssbb", .k = K_FIXED, .base = 0xd503349f, .x = 0},
-    {.name = "rbit", .k = K_DP1, .base = 0x5ac00000, .x = 0},
-    {.name = "rdffr", .k = K_PREG, .base = 0x2519f000, .x = 0},
-    {.name = "rdsvl", .k = K_RDVL, .base = 0x04bf5800, .x = 0},
-    {.name = "rdvl", .k = K_RDVL, .base = 0x04bf5000, .x = 0},
-    {.name = "ret", .k = K_RET, .base = 0xd65f0000, .x = 0},
-    {.name = "retaa", .k = K_FIXED, .base = 0xd65f0bff, .x = 0},
-    {.name = "retab", .k = K_FIXED, .base = 0xd65f0fff, .x = 0},
-    {.name = "rev", .k = K_DP1, .base = 0x5ac00800, .x = 1},
-    {.name = "rev16", .k = K_VREV, .base = 0x0e201800, .x = 0x5ac00400},
-    {.name = "rev32", .k = K_VREV, .base = 0x2e200800, .x = 0xdac00800},
-    {.name = "rev64", .k = K_VREV, .base = 0x0e200800, .x = 0xdac00c00},
-    {.name = "ror", .k = K_SHIFT, .base = 3, .x = 0},
-    {.name = "saddlv", .k = K_ACROSS, .base = 0x0e303800, .x = 1},
-    {.name = "sb", .k = K_FIXED, .base = 0xd50330ff, .x = 0},
-    {.name = "sbc", .k = K_DP2, .base = 0x5a000000, .x = 0},
-    {.name = "sbcs", .k = K_DP2, .base = 0x7a000000, .x = 0},
-    {.name = "sbfiz", .k = K_BFI, .base = 0, .x = 0},
-    {.name = "sbfm", .k = K_BFM, .base = 0, .x = 0},
-    {.name = "sbfx", .k = K_BFX, .base = 0, .x = 0},
-    {.name = "scvtf", .k = K_FP, .base = 0x1e220000, .x = 8},
-    {.name = "sdiv", .k = K_DP2, .base = 0x1ac00c00, .x = 0},
-    {.name = "sete", .k = K_SET, .base = 0x19c08400, .x = 0},
-    {.name = "seten", .k = K_SET, .base = 0x19c08400, .x = 2},
-    {.name = "setet", .k = K_SET, .base = 0x19c08400, .x = 1},
-    {.name = "setetn", .k = K_SET, .base = 0x19c08400, .x = 3},
-    {.name = "setffr", .k = K_FIXED, .base = 0x252c9000, .x = 0},
-    {.name = "setm", .k = K_SET, .base = 0x19c04400, .x = 0},
-    {.name = "setmn", .k = K_SET, .base = 0x19c04400, .x = 2},
-    {.name = "setmt", .k = K_SET, .base = 0x19c04400, .x = 1},
-    {.name = "setmtn", .k = K_SET, .base = 0x19c04400, .x = 3},
-    {.name = "setp", .k = K_SET, .base = 0x19c00400, .x = 0},
-    {.name = "setpn", .k = K_SET, .base = 0x19c00400, .x = 2},
-    {.name = "setpt", .k = K_SET, .base = 0x19c00400, .x = 1},
-    {.name = "setptn", .k = K_SET, .base = 0x19c00400, .x = 3},
-    {.name = "sev", .k = K_FIXED, .base = 0xd503209f, .x = 0},
-    {.name = "sevl", .k = K_FIXED, .base = 0xd50320bf, .x = 0},
-    {.name = "sha1c", .k = K_SHA3, .base = 0x5e000000, .x = 0},
-    {.name = "sha1h", .k = K_SHA2, .base = 0x5e280800, .x = 0},
-    {.name = "sha1m", .k = K_SHA3, .base = 0x5e002000, .x = 0},
-    {.name = "sha1p", .k = K_SHA3, .base = 0x5e001000, .x = 0},
-    {.name = "sha1su0", .k = K_SHA3, .base = 0x5e003000, .x = 1},
-    {.name = "sha1su1", .k = K_SHA2, .base = 0x5e281800, .x = 1},
-    {.name = "sha256h", .k = K_SHA3, .base = 0x5e004000, .x = 2},
-    {.name = "sha256h2", .k = K_SHA3, .base = 0x5e005000, .x = 2},
-    {.name = "sha256su0", .k = K_SHA2, .base = 0x5e282800, .x = 1},
-    {.name = "sha256su1", .k = K_SHA3, .base = 0x5e006000, .x = 1},
-    {.name = "sha512h", .k = K_SHA512, .base = 0xce608000, .x = 0},
-    {.name = "sha512h2", .k = K_SHA512, .base = 0xce608400, .x = 0},
-    {.name = "sha512su0", .k = K_SHA512, .base = 0xcec08000, .x = 1},
-    {.name = "sha512su1", .k = K_SHA512, .base = 0xce608800, .x = 2},
-    {.name = "shl", .k = K_VSHIFT, .base = 0x0f005400, .x = 0},
-    {.name = "sli", .k = K_VSHIFT, .base = 0x2f005400, .x = 0},
-    {.name = "smaddl", .k = K_MUL, .base = 0x9b200000, .x = 3},
-    {.name = "smax", .k = K_IALIAS, .base = 0x1ac06000, .x = 4},
-    {.name = "smaxv", .k = K_ACROSS, .base = 0x0e30a800, .x = 0},
-    {.name = "smc", .k = K_EXC, .base = 0xd4000003, .x = 0},
-    {.name = "smin", .k = K_IALIAS, .base = 0x1ac06800, .x = 4},
-    {.name = "sminv", .k = K_ACROSS, .base = 0x0e31a800, .x = 0},
-    {.name = "smnegl", .k = K_MUL, .base = 0x9b20fc00, .x = 2},
-    {.name = "smov", .k = K_SMOV, .base = 0x0e002c00, .x = 0},
-    {.name = "smsubl", .k = K_MUL, .base = 0x9b208000, .x = 3},
-    {.name = "smulh", .k = K_DP2, .base = 0x9b407c00, .x = 1},
-    {.name = "smull", .k = K_MUL, .base = 0x9b207c00, .x = 2},
-    {.name = "sri", .k = K_VSHIFT, .base = 0x2f004400, .x = 1},
-    {.name = "srshr", .k = K_VSHIFT, .base = 0x0f002400, .x = 1},
-    {.name = "srsra", .k = K_VSHIFT, .base = 0x0f003400, .x = 1},
-    {.name = "ssbb", .k = K_FIXED, .base = 0xd503309f, .x = 0},
-    {.name = "sshr", .k = K_VSHIFT, .base = 0x0f000400, .x = 1},
-    {.name = "ssra", .k = K_VSHIFT, .base = 0x0f001400, .x = 1},
-    {.name = "st1", .k = K_VLD1, .base = 0x0c000000, .x = 0},
-    {.name = "st2", .k = K_VLD1, .base = 0x0c000000, .x = 2},
-    {.name = "st2g", .k = K_MTE, .base = 0xd9a00000, .x = 0},
-    {.name = "st3", .k = K_VLD1, .base = 0x0c000000, .x = 3},
-    {.name = "st4", .k = K_VLD1, .base = 0x0c000000, .x = 4},
-    {.name = "stg", .k = K_MTE, .base = 0xd9200000, .x = 0},
-    {.name = "stgm", .k = K_MTEM, .base = 0xd9a00000, .x = 0},
-    {.name = "stgp", .k = K_PAC, .base = 0x69000000, .x = 21},
-    {.name = "stlur", .k = K_PAC, .base = 0x99000000, .x = 12},
-    {.name = "stlurb", .k = K_PAC, .base = 0x19000000, .x = 11},
-    {.name = "stlurh", .k = K_PAC, .base = 0x59000000, .x = 11},
-    {.name = "stlxr", .k = K_STX, .base = 0x0800fc00, .x = 0},
-    {.name = "stnp", .k = K_LDP, .base = 0, .x = 2},
-    {.name = "stp", .k = K_LDP, .base = 0, .x = 0},
-    {.name = "str", .k = K_LDST, .base = 0x00, .x = 0xff},
-    {.name = "strb", .k = K_LDST, .base = 0x00, .x = 0},
-    {.name = "strh", .k = K_LDST, .base = 0x00, .x = 1},
-    {.name = "sttr", .k = K_LDSTT, .base = 0x00, .x = 0xff},
-    {.name = "sttrb", .k = K_LDSTT, .base = 0x00, .x = 0},
-    {.name = "sttrh", .k = K_LDSTT, .base = 0x00, .x = 1},
-    {.name = "stur", .k = K_LDSTU, .base = 0x00, .x = 0xff},
-    {.name = "sturb", .k = K_LDSTU, .base = 0x00, .x = 0},
-    {.name = "sturh", .k = K_LDSTU, .base = 0x00, .x = 1},
-    {.name = "stxr", .k = K_STX, .base = 0x08007c00, .x = 0},
-    {.name = "stz2g", .k = K_MTE, .base = 0xd9e00000, .x = 0},
-    {.name = "stzg", .k = K_MTE, .base = 0xd9600000, .x = 0},
-    {.name = "stzgm", .k = K_MTEM, .base = 0xd9200000, .x = 0},
-    {.name = "sub", .k = K_ADDSUB, .base = 2, .x = 0},
-    {.name = "subg", .k = K_PAC, .base = 0xd1800000, .x = 17},
-    {.name = "subp", .k = K_PAC, .base = 0x9ac00000, .x = 5},
-    {.name = "subps", .k = K_PAC, .base = 0xbac00000, .x = 5},
-    {.name = "subs", .k = K_ADDSUB, .base = 3, .x = 0},
-    {.name = "svc", .k = K_EXC, .base = 0xd4000001, .x = 0},
-    {.name = "sxtb", .k = K_IALIAS, .base = 0, .x = 0x07},
-    {.name = "sxth", .k = K_IALIAS, .base = 0, .x = 0x0f},
-    {.name = "sxtw", .k = K_IALIAS, .base = 0, .x = 0x1f},
-    {.name = "sys", .k = K_SYS, .base = 0xd5080000, .x = 0},
-    {.name = "sysl", .k = K_PAC, .base = 0xd5280000, .x = 10},
-    {.name = "tbl", .k = K_TBL, .base = 0x0e000000, .x = 0},
-    {.name = "tbnz", .k = K_TBZ, .base = 0x37000000, .x = 0},
-    {.name = "tbx", .k = K_TBL, .base = 0x0e001000, .x = 0},
-    {.name = "tbz", .k = K_TBZ, .base = 0x36000000, .x = 0},
-    {.name = "tlbi", .k = K_TLBI, .base = 0, .x = 0},
-    {.name = "trn1", .k = K_VPERM, .base = 0x0e002800, .x = 0},
-    {.name = "trn2", .k = K_VPERM, .base = 0x0e006800, .x = 0},
-    {.name = "tsb", .k = K_PAC, .base = 0xd503225f, .x = 7},
-    {.name = "tst", .k = K_TST, .base = 0, .x = 0},
-    {.name = "uadalp", .k = K_VMISC, .base = 0x2e206800, .x = 1},
-    {.name = "uaddlp", .k = K_VMISC, .base = 0x2e202800, .x = 1},
-    {.name = "uaddlv", .k = K_ACROSS, .base = 0x2e303800, .x = 1},
-    {.name = "ubfiz", .k = K_BFI, .base = 2, .x = 0},
-    {.name = "ubfm", .k = K_BFM, .base = 2, .x = 0},
-    {.name = "ubfx", .k = K_BFX, .base = 2, .x = 0},
-    {.name = "ucvtf", .k = K_FP, .base = 0x1e230000, .x = 8},
-    {.name = "udiv", .k = K_DP2, .base = 0x1ac00800, .x = 0},
-    {.name = "umaddl", .k = K_MUL, .base = 0x9ba00000, .x = 3},
-    {.name = "umax", .k = K_IALIAS, .base = 0x1ac06400, .x = 4},
-    {.name = "umaxv", .k = K_ACROSS, .base = 0x2e30a800, .x = 0},
-    {.name = "umin", .k = K_IALIAS, .base = 0x1ac06c00, .x = 4},
-    {.name = "uminv", .k = K_ACROSS, .base = 0x2e31a800, .x = 0},
-    {.name = "umnegl", .k = K_MUL, .base = 0x9ba0fc00, .x = 2},
-    {.name = "umov", .k = K_UMOV, .base = 0, .x = 0},
-    {.name = "umsubl", .k = K_MUL, .base = 0x9ba08000, .x = 3},
-    {.name = "umulh", .k = K_DP2, .base = 0x9bc07c00, .x = 1},
-    {.name = "umull", .k = K_MUL, .base = 0x9ba07c00, .x = 2},
-    {.name = "uqsub", .k = K_VPERM, .base = 0x2e202c00, .x = 0},
-    {.name = "urshr", .k = K_VSHIFT, .base = 0x2f002400, .x = 1},
-    {.name = "ursra", .k = K_VSHIFT, .base = 0x2f003400, .x = 1},
-    {.name = "ushr", .k = K_VSHIFT, .base = 0x2f000400, .x = 1},
-    {.name = "usra", .k = K_VSHIFT, .base = 0x2f001400, .x = 1},
-    {.name = "uxtb", .k = K_IALIAS, .base = 2, .x = 0x07},
-    {.name = "uxth", .k = K_IALIAS, .base = 2, .x = 0x0f},
-    {.name = "uxtw", .k = K_IALIAS, .base = 2, .x = 0x1f},
-    {.name = "uzp1", .k = K_VPERM, .base = 0x0e001800, .x = 0},
-    {.name = "uzp2", .k = K_VPERM, .base = 0x0e005800, .x = 0},
-    {.name = "wfe", .k = K_FIXED, .base = 0xd503205f, .x = 0},
-    {.name = "wfet", .k = K_PAC, .base = 0xd5031000, .x = 1},
-    {.name = "wfi", .k = K_FIXED, .base = 0xd503207f, .x = 0},
-    {.name = "wfit", .k = K_PAC, .base = 0xd5031020, .x = 1},
-    {.name = "wrffr", .k = K_PREG, .base = 0x25289000, .x = 5},
-    {.name = "xpacd", .k = K_PAC, .base = 0xdac147e0, .x = 1},
-    {.name = "xpaci", .k = K_PAC, .base = 0xdac143e0, .x = 1},
-    {.name = "xpaclri", .k = K_FIXED, .base = 0xd50320ff, .x = 0},
-    {.name = "yield", .k = K_FIXED, .base = 0xd503203f, .x = 0},
-    {.name = "zip1", .k = K_VPERM, .base = 0x0e003800, .x = 0},
-    {.name = "zip2", .k = K_VPERM, .base = 0x0e007800, .x = 0},
+    {.name = "abs", .k = KIalias, .base = 0x5ac02000, .x = 3},
+    {.name = "adc", .k = KDp2, .base = 0x1a000000, .x = 0},
+    {.name = "adcs", .k = KDp2, .base = 0x3a000000, .x = 0},
+    {.name = "add", .k = KAddsub, .base = 0, .x = 0},
+    {.name = "addg", .k = KPac, .base = 0x91800000, .x = 17},
+    {.name = "addp", .k = KAddp, .base = 0x0e20bc00, .x = 0},
+    {.name = "adds", .k = KAddsub, .base = 1, .x = 0},
+    {.name = "addv", .k = KAcross, .base = 0x0e31b800, .x = 0},
+    {.name = "adr", .k = KAdr, .base = 0x10000000, .x = 0},
+    {.name = "adrp", .k = KAdr, .base = 0x90000000, .x = 1},
+    {.name = "aesd", .k = KV2, .base = 0x4e285800, .x = 0},
+    {.name = "aese", .k = KV2, .base = 0x4e284800, .x = 0},
+    {.name = "aesimc", .k = KV2, .base = 0x4e287800, .x = 0},
+    {.name = "aesmc", .k = KV2, .base = 0x4e286800, .x = 0},
+    {.name = "and", .k = KLogic, .base = 0, .x = 0},
+    {.name = "ands", .k = KLogic, .base = 3, .x = 0},
+    {.name = "asr", .k = KShift, .base = 2, .x = 0},
+    {.name = "at", .k = KAt, .base = 0, .x = 0},
+    {.name = "autda", .k = KPac, .base = 0xdac11800, .x = 3},
+    {.name = "autdb", .k = KPac, .base = 0xdac11c00, .x = 3},
+    {.name = "autdza", .k = KPac, .base = 0xdac13be0, .x = 1},
+    {.name = "autdzb", .k = KPac, .base = 0xdac13fe0, .x = 1},
+    {.name = "autia", .k = KPac, .base = 0xdac11000, .x = 3},
+    {.name = "autia1716", .k = KFixed, .base = 0xd503219f, .x = 0},
+    {.name = "autiasp", .k = KFixed, .base = 0xd50323bf, .x = 0},
+    {.name = "autiaz", .k = KFixed, .base = 0xd503239f, .x = 0},
+    {.name = "autib", .k = KPac, .base = 0xdac11400, .x = 3},
+    {.name = "autib1716", .k = KFixed, .base = 0xd50321df, .x = 0},
+    {.name = "autibsp", .k = KFixed, .base = 0xd50323ff, .x = 0},
+    {.name = "autibz", .k = KFixed, .base = 0xd50323df, .x = 0},
+    {.name = "autiza", .k = KPac, .base = 0xdac133e0, .x = 1},
+    {.name = "autizb", .k = KPac, .base = 0xdac137e0, .x = 1},
+    {.name = "b", .k = KB, .base = 0x14000000, .x = RAarch64Jump26},
+    {.name = "bcax", .k = KSha512, .base = 0xce200000, .x = 3},
+    {.name = "bfc", .k = KIalias, .base = 0, .x = 5},
+    {.name = "bfi", .k = KBfi, .base = 1, .x = 0},
+    {.name = "bfm", .k = KBfm, .base = 1, .x = 0},
+    {.name = "bfxil", .k = KBfx, .base = 1, .x = 0},
+    {.name = "bic", .k = KLogic, .base = 0, .x = 1},
+    {.name = "bics", .k = KLogic, .base = 3, .x = 1},
+    {.name = "bif", .k = KV3, .base = 0x2ee01c00, .x = 0},
+    {.name = "bit", .k = KV3, .base = 0x2ea01c00, .x = 0},
+    {.name = "bl", .k = KB, .base = 0x94000000, .x = RAarch64Call26},
+    {.name = "blr", .k = KBr, .base = 0xd63f0000, .x = 0},
+    {.name = "blraa", .k = KPac, .base = 0xd73f0800, .x = 4},
+    {.name = "blraaz", .k = KPac, .base = 0xd63f081f, .x = 2},
+    {.name = "blrab", .k = KPac, .base = 0xd73f0c00, .x = 4},
+    {.name = "blrabz", .k = KPac, .base = 0xd63f0c1f, .x = 2},
+    {.name = "br", .k = KBr, .base = 0xd61f0000, .x = 0},
+    {.name = "braa", .k = KPac, .base = 0xd71f0800, .x = 4},
+    {.name = "braaz", .k = KPac, .base = 0xd61f081f, .x = 2},
+    {.name = "brab", .k = KPac, .base = 0xd71f0c00, .x = 4},
+    {.name = "brabz", .k = KPac, .base = 0xd61f0c1f, .x = 2},
+    {.name = "brk", .k = KExc, .base = 0xd4200000, .x = 0},
+    {.name = "bsl", .k = KV3, .base = 0x2e601c00, .x = 0},
+    {.name = "bti", .k = KBti, .base = 0xd503241f, .x = 0},
+    {.name = "cbnz", .k = KCbz, .base = 0x35000000, .x = 0},
+    {.name = "cbz", .k = KCbz, .base = 0x34000000, .x = 0},
+    {.name = "ccmn", .k = KCcmp, .base = 0x3a400000, .x = 0},
+    {.name = "ccmp", .k = KCcmp, .base = 0x7a400000, .x = 0},
+    {.name = "chkfeat", .k = KPac, .base = 0xd503251f, .x = 8},
+    {.name = "cinc", .k = KCneg, .base = 0x1a800400, .x = 0},
+    {.name = "cinv", .k = KCneg, .base = 0x5a800000, .x = 0},
+    {.name = "clrbhb", .k = KFixed, .base = 0xd50322df, .x = 0},
+    {.name = "clrex", .k = KFixed, .base = 0xd5033f5f, .x = 0},
+    {.name = "cls", .k = KDp1, .base = 0x5ac01400, .x = 0},
+    {.name = "clz", .k = KDp1, .base = 0x5ac01000, .x = 0},
+    {.name = "cmeq", .k = KVperm, .base = 0x2e208c00, .x = 0},
+    {.name = "cmge", .k = KVperm, .base = 0x0e203c00, .x = 0},
+    {.name = "cmgt", .k = KVperm, .base = 0x0e203400, .x = 0},
+    {.name = "cmhi", .k = KVperm, .base = 0x2e203400, .x = 0},
+    {.name = "cmhs", .k = KVperm, .base = 0x2e203c00, .x = 0},
+    {.name = "cmn", .k = KCmp, .base = 1, .x = 0},
+    {.name = "cmp", .k = KCmp, .base = 3, .x = 0},
+    {.name = "cmpp", .k = KPac, .base = 0xbac0001f, .x = 20},
+    {.name = "cmtst", .k = KVperm, .base = 0x0e208c00, .x = 0},
+    {.name = "cneg", .k = KCneg, .base = 0x5a800400, .x = 0},
+    {.name = "cnt", .k = KIalias, .base = 0x5ac01c00, .x = 3},
+    {.name = "cpye", .k = KCpy, .base = 0x1d800400, .x = 0},
+    {.name = "cpyen", .k = KCpy, .base = 0x1d800400, .x = 12},
+    {.name = "cpyern", .k = KCpy, .base = 0x1d800400, .x = 8},
+    {.name = "cpyert", .k = KCpy, .base = 0x1d800400, .x = 2},
+    {.name = "cpyewn", .k = KCpy, .base = 0x1d800400, .x = 4},
+    {.name = "cpyewt", .k = KCpy, .base = 0x1d800400, .x = 1},
+    {.name = "cpyfe", .k = KCpy, .base = 0x19800400, .x = 0},
+    {.name = "cpyfen", .k = KCpy, .base = 0x19800400, .x = 12},
+    {.name = "cpyfern", .k = KCpy, .base = 0x19800400, .x = 8},
+    {.name = "cpyfert", .k = KCpy, .base = 0x19800400, .x = 2},
+    {.name = "cpyfewn", .k = KCpy, .base = 0x19800400, .x = 4},
+    {.name = "cpyfewt", .k = KCpy, .base = 0x19800400, .x = 1},
+    {.name = "cpyfm", .k = KCpy, .base = 0x19400400, .x = 0},
+    {.name = "cpyfmn", .k = KCpy, .base = 0x19400400, .x = 12},
+    {.name = "cpyfmrn", .k = KCpy, .base = 0x19400400, .x = 8},
+    {.name = "cpyfmrt", .k = KCpy, .base = 0x19400400, .x = 2},
+    {.name = "cpyfmwn", .k = KCpy, .base = 0x19400400, .x = 4},
+    {.name = "cpyfmwt", .k = KCpy, .base = 0x19400400, .x = 1},
+    {.name = "cpyfp", .k = KCpy, .base = 0x19000400, .x = 0},
+    {.name = "cpyfpn", .k = KCpy, .base = 0x19000400, .x = 12},
+    {.name = "cpyfprn", .k = KCpy, .base = 0x19000400, .x = 8},
+    {.name = "cpyfprt", .k = KCpy, .base = 0x19000400, .x = 2},
+    {.name = "cpyfpwn", .k = KCpy, .base = 0x19000400, .x = 4},
+    {.name = "cpyfpwt", .k = KCpy, .base = 0x19000400, .x = 1},
+    {.name = "cpym", .k = KCpy, .base = 0x1d400400, .x = 0},
+    {.name = "cpymn", .k = KCpy, .base = 0x1d400400, .x = 12},
+    {.name = "cpymrn", .k = KCpy, .base = 0x1d400400, .x = 8},
+    {.name = "cpymrt", .k = KCpy, .base = 0x1d400400, .x = 2},
+    {.name = "cpymwn", .k = KCpy, .base = 0x1d400400, .x = 4},
+    {.name = "cpymwt", .k = KCpy, .base = 0x1d400400, .x = 1},
+    {.name = "cpyp", .k = KCpy, .base = 0x1d000400, .x = 0},
+    {.name = "cpypn", .k = KCpy, .base = 0x1d000400, .x = 12},
+    {.name = "cpyprn", .k = KCpy, .base = 0x1d000400, .x = 8},
+    {.name = "cpyprt", .k = KCpy, .base = 0x1d000400, .x = 2},
+    {.name = "cpypwn", .k = KCpy, .base = 0x1d000400, .x = 4},
+    {.name = "cpypwt", .k = KCpy, .base = 0x1d000400, .x = 1},
+    {.name = "crc32b", .k = KCrc, .base = 0x1ac04000, .x = 0},
+    {.name = "crc32cb", .k = KCrc, .base = 0x1ac05000, .x = 0},
+    {.name = "crc32ch", .k = KCrc, .base = 0x1ac05400, .x = 0},
+    {.name = "crc32cw", .k = KCrc, .base = 0x1ac05800, .x = 0},
+    {.name = "crc32cx", .k = KCrc, .base = 0x9ac05c00, .x = 1},
+    {.name = "crc32h", .k = KCrc, .base = 0x1ac04400, .x = 0},
+    {.name = "crc32w", .k = KCrc, .base = 0x1ac04800, .x = 0},
+    {.name = "crc32x", .k = KCrc, .base = 0x9ac04c00, .x = 1},
+    {.name = "csdb", .k = KFixed, .base = 0xd503229f, .x = 0},
+    {.name = "csel", .k = KCsel, .base = 0x1a800000, .x = 0},
+    {.name = "cset", .k = KCset, .base = 0x1a9f07e0, .x = 0},
+    {.name = "csetm", .k = KCset, .base = 0x5a9f03e0, .x = 0},
+    {.name = "csinc", .k = KCsel, .base = 0x1a800400, .x = 0},
+    {.name = "csinv", .k = KCsel, .base = 0x5a800000, .x = 0},
+    {.name = "csneg", .k = KCsel, .base = 0x5a800400, .x = 0},
+    {.name = "ctz", .k = KIalias, .base = 0x5ac01800, .x = 3},
+    {.name = "dc", .k = KDc, .base = 0, .x = 0},
+    {.name = "dgh", .k = KFixed, .base = 0xd50320df, .x = 0},
+    {.name = "dmb", .k = KBarrier, .base = 0xd50330bf, .x = 0},
+    {.name = "dsb", .k = KBarrier, .base = 0xd503309f, .x = 0},
+    {.name = "dup", .k = KDup, .base = 0, .x = 0},
+    {.name = "eon", .k = KLogic, .base = 2, .x = 1},
+    {.name = "eor", .k = KLogic, .base = 2, .x = 0},
+    {.name = "eor3", .k = KSha512, .base = 0xce000000, .x = 3},
+    {.name = "eret", .k = KFixed, .base = 0xd69f03e0, .x = 0},
+    {.name = "eretaa", .k = KFixed, .base = 0xd69f0bff, .x = 0},
+    {.name = "eretab", .k = KFixed, .base = 0xd69f0fff, .x = 0},
+    {.name = "esb", .k = KFixed, .base = 0xd503221f, .x = 0},
+    {.name = "ext", .k = KExt, .base = 0x2e000000, .x = 0},
+    {.name = "extr", .k = KExtr, .base = 0x13800000, .x = 0},
+    {.name = "fabs", .k = KFp, .base = 0x1e20c000, .x = 2},
+    {.name = "fadd", .k = KFp, .base = 0x1e202800, .x = 1},
+    {.name = "fccmp", .k = KFp, .base = 0x1e200400, .x = 5},
+    {.name = "fccmpe", .k = KFp, .base = 0x1e200410, .x = 5},
+    {.name = "fcmp", .k = KFp, .base = 0x1e202000, .x = 4},
+    {.name = "fcmpe", .k = KFp, .base = 0x1e202010, .x = 4},
+    {.name = "fcsel", .k = KFp, .base = 0x1e200c00, .x = 6},
+    {.name = "fcvt", .k = KFp, .base = 0x1e224000, .x = 9},
+    {.name = "fcvtas", .k = KFp, .base = 0x1e240000, .x = 7},
+    {.name = "fcvtau", .k = KFp, .base = 0x1e250000, .x = 7},
+    {.name = "fcvtms", .k = KFp, .base = 0x1e300000, .x = 7},
+    {.name = "fcvtmu", .k = KFp, .base = 0x1e310000, .x = 7},
+    {.name = "fcvtns", .k = KFp, .base = 0x1e200000, .x = 7},
+    {.name = "fcvtnu", .k = KFp, .base = 0x1e210000, .x = 7},
+    {.name = "fcvtps", .k = KFp, .base = 0x1e280000, .x = 7},
+    {.name = "fcvtpu", .k = KFp, .base = 0x1e290000, .x = 7},
+    {.name = "fcvtzs", .k = KFp, .base = 0x1e380000, .x = 7},
+    {.name = "fcvtzu", .k = KFp, .base = 0x1e390000, .x = 7},
+    {.name = "fdiv", .k = KFp, .base = 0x1e201800, .x = 1},
+    {.name = "fmadd", .k = KFp, .base = 0x1f000000, .x = 3},
+    {.name = "fmax", .k = KFp, .base = 0x1e204800, .x = 1},
+    {.name = "fmaxnm", .k = KFp, .base = 0x1e206800, .x = 1},
+    {.name = "fmin", .k = KFp, .base = 0x1e205800, .x = 1},
+    {.name = "fminnm", .k = KFp, .base = 0x1e207800, .x = 1},
+    {.name = "fmov", .k = KFmov, .base = 0, .x = 0},
+    {.name = "fmsub", .k = KFp, .base = 0x1f008000, .x = 3},
+    {.name = "fmul", .k = KFp, .base = 0x1e200800, .x = 1},
+    {.name = "fneg", .k = KFp, .base = 0x1e214000, .x = 2},
+    {.name = "fnmadd", .k = KFp, .base = 0x1f200000, .x = 3},
+    {.name = "fnmsub", .k = KFp, .base = 0x1f208000, .x = 3},
+    {.name = "fnmul", .k = KFp, .base = 0x1e208800, .x = 1},
+    {.name = "frinta", .k = KFp, .base = 0x1e264000, .x = 2},
+    {.name = "frinti", .k = KFp, .base = 0x1e27c000, .x = 2},
+    {.name = "frintm", .k = KFp, .base = 0x1e254000, .x = 2},
+    {.name = "frintn", .k = KFp, .base = 0x1e244000, .x = 2},
+    {.name = "frintp", .k = KFp, .base = 0x1e24c000, .x = 2},
+    {.name = "frintx", .k = KFp, .base = 0x1e274000, .x = 2},
+    {.name = "frintz", .k = KFp, .base = 0x1e25c000, .x = 2},
+    {.name = "fsqrt", .k = KFp, .base = 0x1e21c000, .x = 2},
+    {.name = "fsub", .k = KFp, .base = 0x1e203800, .x = 1},
+    {.name = "gmi", .k = KPac, .base = 0x9ac01400, .x = 5},
+    {.name = "hint", .k = KHint, .base = 0xd503201f, .x = 0},
+    {.name = "hlt", .k = KExc, .base = 0xd4400000, .x = 0},
+    {.name = "hvc", .k = KExc, .base = 0xd4000002, .x = 0},
+    {.name = "ic", .k = KIc, .base = 0, .x = 0},
+    {.name = "ins", .k = KIns, .base = 0, .x = 0},
+    {.name = "irg", .k = KPac, .base = 0x9ac01000, .x = 16},
+    {.name = "isb", .k = KBarrier, .base = 0xd50330df, .x = 1},
+    {.name = "ld1", .k = KVld1, .base = 0x0c400000, .x = 0},
+    {.name = "ld1r", .k = KLdrRep, .base = 0x0d40c000, .x = 1},
+    {.name = "ld2", .k = KVld1, .base = 0x0c400000, .x = 2},
+    {.name = "ld2r", .k = KLdrRep, .base = 0x0d60c000, .x = 2},
+    {.name = "ld3", .k = KVld1, .base = 0x0c400000, .x = 3},
+    {.name = "ld3r", .k = KLdrRep, .base = 0x0d40e000, .x = 3},
+    {.name = "ld4", .k = KVld1, .base = 0x0c400000, .x = 4},
+    {.name = "ld4r", .k = KLdrRep, .base = 0x0d60e000, .x = 4},
+    {.name = "ldapur", .k = KPac, .base = 0x99400000, .x = 12},
+    {.name = "ldapurb", .k = KPac, .base = 0x19400000, .x = 11},
+    {.name = "ldapurh", .k = KPac, .base = 0x59400000, .x = 11},
+    {.name = "ldapursb", .k = KPac, .base = 0x19800000, .x = 13},
+    {.name = "ldapursh", .k = KPac, .base = 0x59800000, .x = 13},
+    {.name = "ldapursw", .k = KPac, .base = 0x99800000, .x = 14},
+    {.name = "ldaxr", .k = KLdx, .base = 0x085ffc00, .x = 0},
+    {.name = "ldg", .k = KMte, .base = 0xd9600000, .x = 1},
+    {.name = "ldgm", .k = KMtem, .base = 0xd9e00000, .x = 0},
+    {.name = "ldnp", .k = KLdp, .base = 0, .x = 1 | 2},
+    {.name = "ldp", .k = KLdp, .base = 0, .x = 1},
+    {.name = "ldpsw", .k = KLdp, .base = 0, .x = 1 | 4},
+    {.name = "ldr", .k = KLdst, .base = 0x01, .x = 0xff},
+    {.name = "ldraa", .k = KPac, .base = 0xf8200400, .x = 6},
+    {.name = "ldrab", .k = KPac, .base = 0xf8a00400, .x = 6},
+    {.name = "ldrb", .k = KLdst, .base = 0x01, .x = 0},
+    {.name = "ldrh", .k = KLdst, .base = 0x01, .x = 1},
+    {.name = "ldrsb", .k = KLdst, .base = 0x02, .x = 0},
+    {.name = "ldrsh", .k = KLdst, .base = 0x02, .x = 1},
+    {.name = "ldrsw", .k = KLdst, .base = 0x02, .x = 2},
+    {.name = "ldtr", .k = KLdstt, .base = 0x01, .x = 0xff},
+    {.name = "ldtrb", .k = KLdstt, .base = 0x01, .x = 0},
+    {.name = "ldtrh", .k = KLdstt, .base = 0x01, .x = 1},
+    {.name = "ldur", .k = KLdstu, .base = 0x01, .x = 0xff},
+    {.name = "ldurb", .k = KLdstu, .base = 0x01, .x = 0},
+    {.name = "ldurh", .k = KLdstu, .base = 0x01, .x = 1},
+    {.name = "ldursb", .k = KLdstu, .base = 0x02, .x = 0},
+    {.name = "ldursh", .k = KLdstu, .base = 0x02, .x = 1},
+    {.name = "ldursw", .k = KLdstu, .base = 0x02, .x = 2},
+    {.name = "ldxr", .k = KLdx, .base = 0x085f7c00, .x = 0},
+    {.name = "lsl", .k = KShift, .base = 0, .x = 0},
+    {.name = "lsr", .k = KShift, .base = 1, .x = 0},
+    {.name = "madd", .k = KMul, .base = 0x1b000000, .x = 1},
+    {.name = "mneg", .k = KMul, .base = 0x1b00fc00, .x = 0},
+    {.name = "mov", .k = KMov, .base = 0, .x = 0},
+    {.name = "movi", .k = KMovi, .base = 0, .x = 0},
+    {.name = "movk", .k = KMovw, .base = 0x72800000, .x = 0},
+    {.name = "movn", .k = KMovw, .base = 0x12800000, .x = 0},
+    {.name = "movz", .k = KMovw, .base = 0x52800000, .x = 0},
+    {.name = "mrs", .k = KMrs, .base = 0xd5300000, .x = 0},
+    {.name = "msr", .k = KMsr, .base = 0xd5100000, .x = 0},
+    {.name = "msub", .k = KMul, .base = 0x1b008000, .x = 1},
+    {.name = "mul", .k = KMul, .base = 0x1b007c00, .x = 0},
+    {.name = "mvn", .k = KNeg, .base = 0x2a2003e0, .x = 1},
+    {.name = "mvni", .k = KMovi, .base = 0x00000000, .x = 1},
+    {.name = "neg", .k = KNeg, .base = 0x4b0003e0, .x = 0},
+    {.name = "negs", .k = KNeg, .base = 0x6b0003e0, .x = 0},
+    {.name = "ngc", .k = KIalias, .base = 0x5a0003e0, .x = 2},
+    {.name = "ngcs", .k = KIalias, .base = 0x7a0003e0, .x = 2},
+    {.name = "nop", .k = KFixed, .base = 0xd503201f, .x = 0},
+    {.name = "not", .k = KVnot, .base = 0x2e205800, .x = 0},
+    {.name = "orn", .k = KLogic, .base = 1, .x = 1},
+    {.name = "orr", .k = KLogic, .base = 1, .x = 0},
+    {.name = "pacda", .k = KPac, .base = 0xdac10800, .x = 3},
+    {.name = "pacdb", .k = KPac, .base = 0xdac10c00, .x = 3},
+    {.name = "pacdza", .k = KPac, .base = 0xdac12be0, .x = 1},
+    {.name = "pacdzb", .k = KPac, .base = 0xdac12fe0, .x = 1},
+    {.name = "pacga", .k = KPac, .base = 0x9ac03000, .x = 5},
+    {.name = "pacia", .k = KPac, .base = 0xdac10000, .x = 3},
+    {.name = "pacia1716", .k = KFixed, .base = 0xd503211f, .x = 0},
+    {.name = "paciasp", .k = KFixed, .base = 0xd503233f, .x = 0},
+    {.name = "paciaz", .k = KFixed, .base = 0xd503231f, .x = 0},
+    {.name = "pacib", .k = KPac, .base = 0xdac10400, .x = 3},
+    {.name = "pacib1716", .k = KFixed, .base = 0xd503215f, .x = 0},
+    {.name = "pacibsp", .k = KFixed, .base = 0xd503237f, .x = 0},
+    {.name = "pacibz", .k = KFixed, .base = 0xd503235f, .x = 0},
+    {.name = "paciza", .k = KPac, .base = 0xdac123e0, .x = 1},
+    {.name = "pacizb", .k = KPac, .base = 0xdac127e0, .x = 1},
+    {.name = "pfalse", .k = KPreg, .base = 0x2518e400, .x = 0},
+    {.name = "pmul", .k = KV3, .base = 0x2e209c00, .x = 1},
+    {.name = "pmull", .k = KPmull, .base = 0x0e20e000, .x = 0},
+    {.name = "pmull2", .k = KPmull, .base = 0x4e20e000, .x = 0},
+    {.name = "prfm", .k = KPrfm, .base = 0, .x = 0},
+    {.name = "prfum", .k = KPac, .base = 0xf8800000, .x = 15},
+    {.name = "psb", .k = KPac, .base = 0xd503223f, .x = 7},
+    {.name = "pssbb", .k = KFixed, .base = 0xd503349f, .x = 0},
+    {.name = "rbit", .k = KDp1, .base = 0x5ac00000, .x = 0},
+    {.name = "rdffr", .k = KPreg, .base = 0x2519f000, .x = 0},
+    {.name = "rdsvl", .k = KRdvl, .base = 0x04bf5800, .x = 0},
+    {.name = "rdvl", .k = KRdvl, .base = 0x04bf5000, .x = 0},
+    {.name = "ret", .k = KRet, .base = 0xd65f0000, .x = 0},
+    {.name = "retaa", .k = KFixed, .base = 0xd65f0bff, .x = 0},
+    {.name = "retab", .k = KFixed, .base = 0xd65f0fff, .x = 0},
+    {.name = "rev", .k = KDp1, .base = 0x5ac00800, .x = 1},
+    {.name = "rev16", .k = KVrev, .base = 0x0e201800, .x = 0x5ac00400},
+    {.name = "rev32", .k = KVrev, .base = 0x2e200800, .x = 0xdac00800},
+    {.name = "rev64", .k = KVrev, .base = 0x0e200800, .x = 0xdac00c00},
+    {.name = "ror", .k = KShift, .base = 3, .x = 0},
+    {.name = "saddlv", .k = KAcross, .base = 0x0e303800, .x = 1},
+    {.name = "sb", .k = KFixed, .base = 0xd50330ff, .x = 0},
+    {.name = "sbc", .k = KDp2, .base = 0x5a000000, .x = 0},
+    {.name = "sbcs", .k = KDp2, .base = 0x7a000000, .x = 0},
+    {.name = "sbfiz", .k = KBfi, .base = 0, .x = 0},
+    {.name = "sbfm", .k = KBfm, .base = 0, .x = 0},
+    {.name = "sbfx", .k = KBfx, .base = 0, .x = 0},
+    {.name = "scvtf", .k = KFp, .base = 0x1e220000, .x = 8},
+    {.name = "sdiv", .k = KDp2, .base = 0x1ac00c00, .x = 0},
+    {.name = "sete", .k = KSet, .base = 0x19c08400, .x = 0},
+    {.name = "seten", .k = KSet, .base = 0x19c08400, .x = 2},
+    {.name = "setet", .k = KSet, .base = 0x19c08400, .x = 1},
+    {.name = "setetn", .k = KSet, .base = 0x19c08400, .x = 3},
+    {.name = "setffr", .k = KFixed, .base = 0x252c9000, .x = 0},
+    {.name = "setm", .k = KSet, .base = 0x19c04400, .x = 0},
+    {.name = "setmn", .k = KSet, .base = 0x19c04400, .x = 2},
+    {.name = "setmt", .k = KSet, .base = 0x19c04400, .x = 1},
+    {.name = "setmtn", .k = KSet, .base = 0x19c04400, .x = 3},
+    {.name = "setp", .k = KSet, .base = 0x19c00400, .x = 0},
+    {.name = "setpn", .k = KSet, .base = 0x19c00400, .x = 2},
+    {.name = "setpt", .k = KSet, .base = 0x19c00400, .x = 1},
+    {.name = "setptn", .k = KSet, .base = 0x19c00400, .x = 3},
+    {.name = "sev", .k = KFixed, .base = 0xd503209f, .x = 0},
+    {.name = "sevl", .k = KFixed, .base = 0xd50320bf, .x = 0},
+    {.name = "sha1c", .k = KSha3, .base = 0x5e000000, .x = 0},
+    {.name = "sha1h", .k = KSha2, .base = 0x5e280800, .x = 0},
+    {.name = "sha1m", .k = KSha3, .base = 0x5e002000, .x = 0},
+    {.name = "sha1p", .k = KSha3, .base = 0x5e001000, .x = 0},
+    {.name = "sha1su0", .k = KSha3, .base = 0x5e003000, .x = 1},
+    {.name = "sha1su1", .k = KSha2, .base = 0x5e281800, .x = 1},
+    {.name = "sha256h", .k = KSha3, .base = 0x5e004000, .x = 2},
+    {.name = "sha256h2", .k = KSha3, .base = 0x5e005000, .x = 2},
+    {.name = "sha256su0", .k = KSha2, .base = 0x5e282800, .x = 1},
+    {.name = "sha256su1", .k = KSha3, .base = 0x5e006000, .x = 1},
+    {.name = "sha512h", .k = KSha512, .base = 0xce608000, .x = 0},
+    {.name = "sha512h2", .k = KSha512, .base = 0xce608400, .x = 0},
+    {.name = "sha512su0", .k = KSha512, .base = 0xcec08000, .x = 1},
+    {.name = "sha512su1", .k = KSha512, .base = 0xce608800, .x = 2},
+    {.name = "shl", .k = KVshift, .base = 0x0f005400, .x = 0},
+    {.name = "sli", .k = KVshift, .base = 0x2f005400, .x = 0},
+    {.name = "smaddl", .k = KMul, .base = 0x9b200000, .x = 3},
+    {.name = "smax", .k = KIalias, .base = 0x1ac06000, .x = 4},
+    {.name = "smaxv", .k = KAcross, .base = 0x0e30a800, .x = 0},
+    {.name = "smc", .k = KExc, .base = 0xd4000003, .x = 0},
+    {.name = "smin", .k = KIalias, .base = 0x1ac06800, .x = 4},
+    {.name = "sminv", .k = KAcross, .base = 0x0e31a800, .x = 0},
+    {.name = "smnegl", .k = KMul, .base = 0x9b20fc00, .x = 2},
+    {.name = "smov", .k = KSmov, .base = 0x0e002c00, .x = 0},
+    {.name = "smsubl", .k = KMul, .base = 0x9b208000, .x = 3},
+    {.name = "smulh", .k = KDp2, .base = 0x9b407c00, .x = 1},
+    {.name = "smull", .k = KMul, .base = 0x9b207c00, .x = 2},
+    {.name = "sri", .k = KVshift, .base = 0x2f004400, .x = 1},
+    {.name = "srshr", .k = KVshift, .base = 0x0f002400, .x = 1},
+    {.name = "srsra", .k = KVshift, .base = 0x0f003400, .x = 1},
+    {.name = "ssbb", .k = KFixed, .base = 0xd503309f, .x = 0},
+    {.name = "sshr", .k = KVshift, .base = 0x0f000400, .x = 1},
+    {.name = "ssra", .k = KVshift, .base = 0x0f001400, .x = 1},
+    {.name = "st1", .k = KVld1, .base = 0x0c000000, .x = 0},
+    {.name = "st2", .k = KVld1, .base = 0x0c000000, .x = 2},
+    {.name = "st2g", .k = KMte, .base = 0xd9a00000, .x = 0},
+    {.name = "st3", .k = KVld1, .base = 0x0c000000, .x = 3},
+    {.name = "st4", .k = KVld1, .base = 0x0c000000, .x = 4},
+    {.name = "stg", .k = KMte, .base = 0xd9200000, .x = 0},
+    {.name = "stgm", .k = KMtem, .base = 0xd9a00000, .x = 0},
+    {.name = "stgp", .k = KPac, .base = 0x69000000, .x = 21},
+    {.name = "stlur", .k = KPac, .base = 0x99000000, .x = 12},
+    {.name = "stlurb", .k = KPac, .base = 0x19000000, .x = 11},
+    {.name = "stlurh", .k = KPac, .base = 0x59000000, .x = 11},
+    {.name = "stlxr", .k = KStx, .base = 0x0800fc00, .x = 0},
+    {.name = "stnp", .k = KLdp, .base = 0, .x = 2},
+    {.name = "stp", .k = KLdp, .base = 0, .x = 0},
+    {.name = "str", .k = KLdst, .base = 0x00, .x = 0xff},
+    {.name = "strb", .k = KLdst, .base = 0x00, .x = 0},
+    {.name = "strh", .k = KLdst, .base = 0x00, .x = 1},
+    {.name = "sttr", .k = KLdstt, .base = 0x00, .x = 0xff},
+    {.name = "sttrb", .k = KLdstt, .base = 0x00, .x = 0},
+    {.name = "sttrh", .k = KLdstt, .base = 0x00, .x = 1},
+    {.name = "stur", .k = KLdstu, .base = 0x00, .x = 0xff},
+    {.name = "sturb", .k = KLdstu, .base = 0x00, .x = 0},
+    {.name = "sturh", .k = KLdstu, .base = 0x00, .x = 1},
+    {.name = "stxr", .k = KStx, .base = 0x08007c00, .x = 0},
+    {.name = "stz2g", .k = KMte, .base = 0xd9e00000, .x = 0},
+    {.name = "stzg", .k = KMte, .base = 0xd9600000, .x = 0},
+    {.name = "stzgm", .k = KMtem, .base = 0xd9200000, .x = 0},
+    {.name = "sub", .k = KAddsub, .base = 2, .x = 0},
+    {.name = "subg", .k = KPac, .base = 0xd1800000, .x = 17},
+    {.name = "subp", .k = KPac, .base = 0x9ac00000, .x = 5},
+    {.name = "subps", .k = KPac, .base = 0xbac00000, .x = 5},
+    {.name = "subs", .k = KAddsub, .base = 3, .x = 0},
+    {.name = "svc", .k = KExc, .base = 0xd4000001, .x = 0},
+    {.name = "sxtb", .k = KIalias, .base = 0, .x = 0x07},
+    {.name = "sxth", .k = KIalias, .base = 0, .x = 0x0f},
+    {.name = "sxtw", .k = KIalias, .base = 0, .x = 0x1f},
+    {.name = "sys", .k = KSys, .base = 0xd5080000, .x = 0},
+    {.name = "sysl", .k = KPac, .base = 0xd5280000, .x = 10},
+    {.name = "tbl", .k = KTbl, .base = 0x0e000000, .x = 0},
+    {.name = "tbnz", .k = KTbz, .base = 0x37000000, .x = 0},
+    {.name = "tbx", .k = KTbl, .base = 0x0e001000, .x = 0},
+    {.name = "tbz", .k = KTbz, .base = 0x36000000, .x = 0},
+    {.name = "tlbi", .k = KTlbi, .base = 0, .x = 0},
+    {.name = "trn1", .k = KVperm, .base = 0x0e002800, .x = 0},
+    {.name = "trn2", .k = KVperm, .base = 0x0e006800, .x = 0},
+    {.name = "tsb", .k = KPac, .base = 0xd503225f, .x = 7},
+    {.name = "tst", .k = KTst, .base = 0, .x = 0},
+    {.name = "uadalp", .k = KVmisc, .base = 0x2e206800, .x = 1},
+    {.name = "uaddlp", .k = KVmisc, .base = 0x2e202800, .x = 1},
+    {.name = "uaddlv", .k = KAcross, .base = 0x2e303800, .x = 1},
+    {.name = "ubfiz", .k = KBfi, .base = 2, .x = 0},
+    {.name = "ubfm", .k = KBfm, .base = 2, .x = 0},
+    {.name = "ubfx", .k = KBfx, .base = 2, .x = 0},
+    {.name = "ucvtf", .k = KFp, .base = 0x1e230000, .x = 8},
+    {.name = "udiv", .k = KDp2, .base = 0x1ac00800, .x = 0},
+    {.name = "umaddl", .k = KMul, .base = 0x9ba00000, .x = 3},
+    {.name = "umax", .k = KIalias, .base = 0x1ac06400, .x = 4},
+    {.name = "umaxv", .k = KAcross, .base = 0x2e30a800, .x = 0},
+    {.name = "umin", .k = KIalias, .base = 0x1ac06c00, .x = 4},
+    {.name = "uminv", .k = KAcross, .base = 0x2e31a800, .x = 0},
+    {.name = "umnegl", .k = KMul, .base = 0x9ba0fc00, .x = 2},
+    {.name = "umov", .k = KUmov, .base = 0, .x = 0},
+    {.name = "umsubl", .k = KMul, .base = 0x9ba08000, .x = 3},
+    {.name = "umulh", .k = KDp2, .base = 0x9bc07c00, .x = 1},
+    {.name = "umull", .k = KMul, .base = 0x9ba07c00, .x = 2},
+    {.name = "uqsub", .k = KVperm, .base = 0x2e202c00, .x = 0},
+    {.name = "urshr", .k = KVshift, .base = 0x2f002400, .x = 1},
+    {.name = "ursra", .k = KVshift, .base = 0x2f003400, .x = 1},
+    {.name = "ushr", .k = KVshift, .base = 0x2f000400, .x = 1},
+    {.name = "usra", .k = KVshift, .base = 0x2f001400, .x = 1},
+    {.name = "uxtb", .k = KIalias, .base = 2, .x = 0x07},
+    {.name = "uxth", .k = KIalias, .base = 2, .x = 0x0f},
+    {.name = "uxtw", .k = KIalias, .base = 2, .x = 0x1f},
+    {.name = "uzp1", .k = KVperm, .base = 0x0e001800, .x = 0},
+    {.name = "uzp2", .k = KVperm, .base = 0x0e005800, .x = 0},
+    {.name = "wfe", .k = KFixed, .base = 0xd503205f, .x = 0},
+    {.name = "wfet", .k = KPac, .base = 0xd5031000, .x = 1},
+    {.name = "wfi", .k = KFixed, .base = 0xd503207f, .x = 0},
+    {.name = "wfit", .k = KPac, .base = 0xd5031020, .x = 1},
+    {.name = "wrffr", .k = KPreg, .base = 0x25289000, .x = 5},
+    {.name = "xpacd", .k = KPac, .base = 0xdac147e0, .x = 1},
+    {.name = "xpaci", .k = KPac, .base = 0xdac143e0, .x = 1},
+    {.name = "xpaclri", .k = KFixed, .base = 0xd50320ff, .x = 0},
+    {.name = "yield", .k = KFixed, .base = 0xd503203f, .x = 0},
+    {.name = "zip1", .k = KVperm, .base = 0x0e003800, .x = 0},
+    {.name = "zip2", .k = KVperm, .base = 0x0e007800, .x = 0},
 });
 
 /* case-insensitive hash table over mns (built once) */
@@ -861,7 +861,7 @@ static int addsub_imm(Ctx *c, int sf, int op, int s, unsigned rd, unsigned rn,
 {
     int lsl12 = 0;
     if (sh) {
-        if (sh->kind != A64O_SHIFT || sh->shift != A64_LSL ||
+        if (sh->kind != A64oShift || sh->shift != A64Lsl ||
             (sh->imm != 0 && sh->imm != 12))
             BADOPS;
         lsl12 = sh->imm == 12;
@@ -869,31 +869,31 @@ static int addsub_imm(Ctx *c, int sf, int op, int s, unsigned rd, unsigned rn,
     if (im->hassym || im->mod) {
         uint32_t r;
         switch (im->mod) {
-        case A64_MOD_LO12:
-            r = R_AARCH64_ADD_ABS_LO12_NC;
+        case A64ModLo12:
+            r = RAarch64AddAbsLo12Nc;
             break;
-        case A64_MOD_TLSDESC_LO12:
-            r = R_AARCH64_TLSDESC_ADD_LO12;
+        case A64ModTlsdescLo12:
+            r = RAarch64TlsdescAddLo12;
             break;
-        case A64_MOD_TPREL_HI12:
-            r = R_AARCH64_TLSLE_ADD_TPREL_HI12;
+        case A64ModTprelHi12:
+            r = RAarch64TlsleAddTprelHi12;
             lsl12 = 1;
             break;
-        case A64_MOD_TPREL_LO12:
-            r = R_AARCH64_TLSLE_ADD_TPREL_LO12;
+        case A64ModTprelLo12:
+            r = RAarch64TlsleAddTprelLo12;
             break;
-        case A64_MOD_TPREL_LO12_NC:
-            r = R_AARCH64_TLSLE_ADD_TPREL_LO12_NC;
+        case A64ModTprelLo12Nc:
+            r = RAarch64TlsleAddTprelLo12Nc;
             break;
-        case A64_MOD_DTPREL_HI12:
-            r = R_AARCH64_TLSLD_ADD_DTPREL_HI12;
+        case A64ModDtprelHi12:
+            r = RAarch64TlsldAddDtprelHi12;
             lsl12 = 1;
             break;
-        case A64_MOD_DTPREL_LO12:
-            r = R_AARCH64_TLSLD_ADD_DTPREL_LO12;
+        case A64ModDtprelLo12:
+            r = RAarch64TlsldAddDtprelLo12;
             break;
-        case A64_MOD_DTPREL_LO12_NC:
-            r = R_AARCH64_TLSLD_ADD_DTPREL_LO12_NC;
+        case A64ModDtprelLo12Nc:
+            r = RAarch64TlsldAddDtprelLo12Nc;
             break;
         default:
             FAIL("invalid immediate");
@@ -930,39 +930,39 @@ static int ext_option(const A64Op *sh, int sf, unsigned *opt, unsigned *amt,
         } else {
             o = 2;
         }
-    } else if (sh->kind != A64O_SHIFT)
+    } else if (sh->kind != A64oShift)
         return -1;
     else {
         switch (sh->shift) {
-        case A64_LSL: {
+        case A64Lsl: {
             if (sf) {
                 o = 3;
             } else {
                 o = 2;
             }
         } break;
-        case A64_UXTB:
+        case A64Uxtb:
             o = 0;
             break;
-        case A64_UXTH:
+        case A64Uxth:
             o = 1;
             break;
-        case A64_UXTW:
+        case A64Uxtw:
             o = 2;
             break;
-        case A64_UXTX:
+        case A64Uxtx:
             o = 3;
             break;
-        case A64_SXTB:
+        case A64Sxtb:
             o = 4;
             break;
-        case A64_SXTH:
+        case A64Sxth:
             o = 5;
             break;
-        case A64_SXTW:
+        case A64Sxtw:
             o = 6;
             break;
-        case A64_SXTX:
+        case A64Sxtx:
             o = 7;
             break;
         default:
@@ -985,7 +985,7 @@ static int addsub_reg(Ctx *c, int sf, int op, int s, const A64Op *d,
                       const A64Op *n, const A64Op *m, const A64Op *sh)
 {
     int ext =
-        issp(d) || issp(n) || (sf && isw(m)) || (sh && sh->shift >= A64_UXTB);
+        issp(d) || issp(n) || (sf && isw(m)) || (sh && sh->shift >= A64Uxtb);
     if (ext) {
         unsigned opt, amt;
         if (ext_option(sh, sf, &opt, &amt, isw(m)))
@@ -998,7 +998,7 @@ static int addsub_reg(Ctx *c, int sf, int op, int s, const A64Op *d,
     }
     unsigned st = 0, amt = 0;
     if (sh) {
-        if (sh->kind != A64O_SHIFT || sh->shift > A64_ASR)
+        if (sh->kind != A64oShift || sh->shift > A64Asr)
             BADOPS;
         st = sh->shift;
         amt = static_cast<unsigned>(sh->imm);
@@ -1018,8 +1018,8 @@ static int addsub_reg(Ctx *c, int sf, int op, int s, const A64Op *d,
 static int vec3(Ctx *c, uint32_t base, int sized)
 {
     const A64Op *o = c->op;
-    if (c->n != 3 || o[0].kind != A64O_VREG || o[1].kind != A64O_VREG ||
-        o[2].kind != A64O_VREG)
+    if (c->n != 3 || o[0].kind != A64oVreg || o[1].kind != A64oVreg ||
+        o[2].kind != A64oVreg)
         BADOPS;
     int sz = arr_size(o[0].arr);
     if (sz < 0 || sz > 3)
@@ -1034,7 +1034,7 @@ static int k_addsub(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
     int op = static_cast<int>(m->base >> 1), s = static_cast<int>(m->base & 1);
-    if (c->n == 3 && o[0].kind == A64O_VREG) {
+    if (c->n == 3 && o[0].kind == A64oVreg) {
         uint32_t base_2;
         if (op) {
             base_2 = 0x2e208400;
@@ -1043,7 +1043,7 @@ static int k_addsub(Ctx *c, const Mn *m)
         }
         return vec3(c, base_2, 1);
     }
-    if (c->n == 3 && isreg(&o[0]) && o[0].cls == A64_D) {
+    if (c->n == 3 && isreg(&o[0]) && o[0].cls == A64D) {
         *c->out = (op ? 0x7ee08400u : 0x5ee08400u) | R(&o[2]) << 16 |
                   R(&o[1]) << 5 | R(&o[0]);
         return 0;
@@ -1099,10 +1099,9 @@ static int k_vnot(Ctx *c, const Mn *m);
 static int k_neg(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (m->x && c->n == 2 &&
-        o[0].kind == A64O_VREG) { /* mvn Vd.T, Vn.T = not */
+    if (m->x && c->n == 2 && o[0].kind == A64oVreg) { /* mvn Vd.T, Vn.T = not */
         static const Mn vnot = {
-            .name = "not", .k = K_VNOT, .base = 0x2e205800, .x = 0};
+            .name = "not", .k = KVnot, .base = 0x2e205800, .x = 0};
         return k_vnot(c, &vnot);
     }
     if (c->n < 2 || c->n > 3 || !gpr_nosp(&o[0]) || !gpr_nosp(&o[1]))
@@ -1110,7 +1109,7 @@ static int k_neg(Ctx *c, const Mn *m)
     int sf = isx(&o[0]);
     unsigned st = 0, amt = 0;
     if (c->n == 3) {
-        if (o[2].kind != A64O_SHIFT || o[2].shift > (m->x ? A64_ROR : A64_ASR))
+        if (o[2].kind != A64oShift || o[2].shift > (m->x ? A64Ror : A64Asr))
             BADOPS;
         st = o[2].shift;
         amt = static_cast<unsigned>(o[2].imm);
@@ -1125,7 +1124,7 @@ static int logic_reg(Ctx *c, int sf, unsigned opc, int n, unsigned rd,
 {
     unsigned st = 0, amt = 0;
     if (sh) {
-        if (sh->kind != A64O_SHIFT || sh->shift > A64_ROR)
+        if (sh->kind != A64oShift || sh->shift > A64Ror)
             BADOPS;
         st = sh->shift;
         amt = static_cast<unsigned>(sh->imm);
@@ -1147,14 +1146,14 @@ static int k_logic(Ctx *c, const Mn *m)
     const A64Op *o = c->op;
     unsigned opc = m->base;
     int inv = static_cast<int>(m->x);
-    if (o[0].kind == A64O_VREG && c->n >= 2 && iscimm(&o[1]) &&
+    if (o[0].kind == A64oVreg && c->n >= 2 && iscimm(&o[1]) &&
         (opc == 1 && !inv ? 1 : opc == 0 && inv)) {
         /* orr/bic Vd.T, #imm8{, lsl #n}: modified immediate */
         int sz = arr_size(o[0].arr);
         unsigned sh = 0, cmode;
         auto v = static_cast<uint64_t>(o[1].imm);
         if (c->n == 3) {
-            if (o[2].kind != A64O_SHIFT || o[2].shift != A64_LSL)
+            if (o[2].kind != A64oShift || o[2].shift != A64Lsl)
                 BADOPS;
             sh = static_cast<unsigned>(o[2].imm);
         } else if (c->n != 2)
@@ -1177,7 +1176,7 @@ static int k_logic(Ctx *c, const Mn *m)
                   static_cast<unsigned>(v & 31) << 5 | R(&o[0]);
         return 0;
     }
-    if (c->n == 3 && o[0].kind == A64O_VREG) {
+    if (c->n == 3 && o[0].kind == A64oVreg) {
         static const uint32_t vb[4][2] = {{0x0e201c00, 0x0e601c00},
                                           {0x0ea01c00, 0x0ee01c00},
                                           {0x2e201c00, 0},
@@ -1185,7 +1184,7 @@ static int k_logic(Ctx *c, const Mn *m)
         uint32_t b = vb[opc][inv];
         if (!b)
             BADOPS;
-        if (o[1].kind != A64O_VREG || o[2].kind != A64O_VREG)
+        if (o[1].kind != A64oVreg || o[2].kind != A64oVreg)
             BADOPS;
         *c->out = b | arr_q(o[0].arr) << 30 | R(&o[2]) << 16 | R(&o[1]) << 5 |
                   R(&o[0]);
@@ -1292,7 +1291,7 @@ static int k_umov(Ctx *c, const Mn *m)
     (void)m;
     const A64Op *o = c->op;
     unsigned imm5;
-    if (c->n != 2 || !gpr_nosp(&o[0]) || o[1].kind != A64O_VELEM)
+    if (c->n != 2 || !gpr_nosp(&o[0]) || o[1].kind != A64oVelem)
         BADOPS;
     int sz = velem_imm5(&o[1], &imm5);
     if (sz < 0)
@@ -1307,12 +1306,12 @@ static int k_mov(Ctx *c, const Mn *m)
     const A64Op *o = c->op;
     if (c->n != 2)
         BADOPS;
-    if (o[0].kind == A64O_VREG && o[1].kind == A64O_VREG) {
+    if (o[0].kind == A64oVreg && o[1].kind == A64oVreg) {
         *c->out = 0x0ea01c00u | arr_q(o[0].arr) << 30 | R(&o[1]) << 16 |
                   R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    if (o[0].kind == A64O_VELEM) {
+    if (o[0].kind == A64oVelem) {
         unsigned imm5;
         int sz = velem_imm5(&o[0], &imm5);
         if (sz < 0)
@@ -1321,7 +1320,7 @@ static int k_mov(Ctx *c, const Mn *m)
             *c->out = 0x4e001c00u | imm5 << 16 | R(&o[1]) << 5 | R(&o[0]);
             return 0;
         }
-        if (o[1].kind == A64O_VELEM) {
+        if (o[1].kind == A64oVelem) {
             unsigned imm4 = (static_cast<unsigned>(o[1].idx) << sz) & 15;
             *c->out = 0x6e000400u | imm5 << 16 | imm4 << 11 | R(&o[1]) << 5 |
                       R(&o[0]);
@@ -1329,7 +1328,7 @@ static int k_mov(Ctx *c, const Mn *m)
         }
         BADOPS;
     }
-    if (o[1].kind == A64O_VELEM) {
+    if (o[1].kind == A64oVelem) {
         if (isgpr(&o[0]))
             return k_umov(c, m);
         if (isreg(&o[0])) { /* dup scalar */
@@ -1372,8 +1371,8 @@ static int k_movw(Ctx *c, const Mn *m)
     int sf = isx(&o[0]);
     unsigned hw = 0;
     if (c->n == 3) {
-        if (o[2].kind != A64O_SHIFT || o[2].shift != A64_LSL ||
-            (o[2].imm & 15) || o[2].imm > (sf ? 48 : 16))
+        if (o[2].kind != A64oShift || o[2].shift != A64Lsl || (o[2].imm & 15) ||
+            o[2].imm > (sf ? 48 : 16))
             BADOPS;
         hw = static_cast<unsigned>(o[2].imm) / 16;
     }
@@ -1384,84 +1383,59 @@ static int k_movw(Ctx *c, const Mn *m)
             uint8_t sgn;
             uint32_t r;
         } g[] = {
-            [A64_MOD_ABS_G0] = {.hw = 0, .sgn = 0, .r = R_AARCH64_MOVW_UABS_G0},
-            [A64_MOD_ABS_G0_NC] = {.hw = 0,
-                                   .sgn = 0,
-                                   .r = R_AARCH64_MOVW_UABS_G0_NC},
-            [A64_MOD_ABS_G1] = {.hw = 1, .sgn = 0, .r = R_AARCH64_MOVW_UABS_G1},
-            [A64_MOD_ABS_G1_NC] = {.hw = 1,
-                                   .sgn = 0,
-                                   .r = R_AARCH64_MOVW_UABS_G1_NC},
-            [A64_MOD_ABS_G2] = {.hw = 2, .sgn = 0, .r = R_AARCH64_MOVW_UABS_G2},
-            [A64_MOD_ABS_G2_NC] = {.hw = 2,
-                                   .sgn = 0,
-                                   .r = R_AARCH64_MOVW_UABS_G2_NC},
-            [A64_MOD_ABS_G3] = {.hw = 3, .sgn = 0, .r = R_AARCH64_MOVW_UABS_G3},
-            [A64_MOD_ABS_G0_S] = {.hw = 0,
-                                  .sgn = 1,
-                                  .r = R_AARCH64_MOVW_SABS_G0},
-            [A64_MOD_ABS_G1_S] = {.hw = 1,
-                                  .sgn = 1,
-                                  .r = R_AARCH64_MOVW_SABS_G1},
-            [A64_MOD_ABS_G2_S] = {.hw = 2,
-                                  .sgn = 1,
-                                  .r = R_AARCH64_MOVW_SABS_G2},
-            [A64_MOD_GOTTPREL_G1] = {.hw = 1,
-                                     .sgn = 0,
-                                     .r = R_AARCH64_TLSIE_MOVW_GOTTPREL_G1},
-            [A64_MOD_GOTTPREL_G0_NC] =
-                {.hw = 0, .sgn = 0, .r = R_AARCH64_TLSIE_MOVW_GOTTPREL_G0_NC},
-            [A64_MOD_TPREL_G2] = {.hw = 2,
+            [A64ModAbsG0] = {.hw = 0, .sgn = 0, .r = RAarch64MovwUabsG0},
+            [A64ModAbsG0Nc] = {.hw = 0, .sgn = 0, .r = RAarch64MovwUabsG0Nc},
+            [A64ModAbsG1] = {.hw = 1, .sgn = 0, .r = RAarch64MovwUabsG1},
+            [A64ModAbsG1Nc] = {.hw = 1, .sgn = 0, .r = RAarch64MovwUabsG1Nc},
+            [A64ModAbsG2] = {.hw = 2, .sgn = 0, .r = RAarch64MovwUabsG2},
+            [A64ModAbsG2Nc] = {.hw = 2, .sgn = 0, .r = RAarch64MovwUabsG2Nc},
+            [A64ModAbsG3] = {.hw = 3, .sgn = 0, .r = RAarch64MovwUabsG3},
+            [A64ModAbsG0S] = {.hw = 0, .sgn = 1, .r = RAarch64MovwSabsG0},
+            [A64ModAbsG1S] = {.hw = 1, .sgn = 1, .r = RAarch64MovwSabsG1},
+            [A64ModAbsG2S] = {.hw = 2, .sgn = 1, .r = RAarch64MovwSabsG2},
+            [A64ModGottprelG1] = {.hw = 1,
                                   .sgn = 0,
-                                  .r = R_AARCH64_TLSLE_MOVW_TPREL_G2},
-            [A64_MOD_TPREL_G1] = {.hw = 1,
+                                  .r = RAarch64TlsieMovwGottprelG1},
+            [A64ModGottprelG0Nc] = {.hw = 0,
+                                    .sgn = 0,
+                                    .r = RAarch64TlsieMovwGottprelG0Nc},
+            [A64ModTprelG2] = {.hw = 2,
+                               .sgn = 0,
+                               .r = RAarch64TlsleMovwTprelG2},
+            [A64ModTprelG1] = {.hw = 1,
+                               .sgn = 0,
+                               .r = RAarch64TlsleMovwTprelG1},
+            [A64ModTprelG1Nc] = {.hw = 1,
+                                 .sgn = 0,
+                                 .r = RAarch64TlsleMovwTprelG1Nc},
+            [A64ModTprelG0] = {.hw = 0,
+                               .sgn = 0,
+                               .r = RAarch64TlsleMovwTprelG0},
+            [A64ModTprelG0Nc] = {.hw = 0,
+                                 .sgn = 0,
+                                 .r = RAarch64TlsleMovwTprelG0Nc},
+            [A64ModDtprelG2] = {.hw = 2,
+                                .sgn = 0,
+                                .r = RAarch64TlsldMovwDtprelG2},
+            [A64ModDtprelG1] = {.hw = 1,
+                                .sgn = 0,
+                                .r = RAarch64TlsldMovwDtprelG1},
+            [A64ModDtprelG1Nc] = {.hw = 1,
                                   .sgn = 0,
-                                  .r = R_AARCH64_TLSLE_MOVW_TPREL_G1},
-            [A64_MOD_TPREL_G1_NC] = {.hw = 1,
-                                     .sgn = 0,
-                                     .r = R_AARCH64_TLSLE_MOVW_TPREL_G1_NC},
-            [A64_MOD_TPREL_G0] = {.hw = 0,
+                                  .r = RAarch64TlsldMovwDtprelG1Nc},
+            [A64ModDtprelG0] = {.hw = 0,
+                                .sgn = 0,
+                                .r = RAarch64TlsldMovwDtprelG0},
+            [A64ModDtprelG0Nc] = {.hw = 0,
                                   .sgn = 0,
-                                  .r = R_AARCH64_TLSLE_MOVW_TPREL_G0},
-            [A64_MOD_TPREL_G0_NC] = {.hw = 0,
-                                     .sgn = 0,
-                                     .r = R_AARCH64_TLSLE_MOVW_TPREL_G0_NC},
-            [A64_MOD_DTPREL_G2] = {.hw = 2,
-                                   .sgn = 0,
-                                   .r = R_AARCH64_TLSLD_MOVW_DTPREL_G2},
-            [A64_MOD_DTPREL_G1] = {.hw = 1,
-                                   .sgn = 0,
-                                   .r = R_AARCH64_TLSLD_MOVW_DTPREL_G1},
-            [A64_MOD_DTPREL_G1_NC] = {.hw = 1,
-                                      .sgn = 0,
-                                      .r = R_AARCH64_TLSLD_MOVW_DTPREL_G1_NC},
-            [A64_MOD_DTPREL_G0] = {.hw = 0,
-                                   .sgn = 0,
-                                   .r = R_AARCH64_TLSLD_MOVW_DTPREL_G0},
-            [A64_MOD_DTPREL_G0_NC] = {.hw = 0,
-                                      .sgn = 0,
-                                      .r = R_AARCH64_TLSLD_MOVW_DTPREL_G0_NC},
-            [A64_MOD_PREL_G3] = {.hw = 3,
-                                 .sgn = 0,
-                                 .r = R_AARCH64_MOVW_PREL_G3},
-            [A64_MOD_PREL_G2] = {.hw = 2,
-                                 .sgn = 0,
-                                 .r = R_AARCH64_MOVW_PREL_G2},
-            [A64_MOD_PREL_G2_NC] = {.hw = 2,
-                                    .sgn = 0,
-                                    .r = R_AARCH64_MOVW_PREL_G2_NC},
-            [A64_MOD_PREL_G1] = {.hw = 1,
-                                 .sgn = 0,
-                                 .r = R_AARCH64_MOVW_PREL_G1},
-            [A64_MOD_PREL_G1_NC] = {.hw = 1,
-                                    .sgn = 0,
-                                    .r = R_AARCH64_MOVW_PREL_G1_NC},
-            [A64_MOD_PREL_G0] = {.hw = 0,
-                                 .sgn = 0,
-                                 .r = R_AARCH64_MOVW_PREL_G0},
-            [A64_MOD_PREL_G0_NC] = {.hw = 0,
-                                    .sgn = 0,
-                                    .r = R_AARCH64_MOVW_PREL_G0_NC},
+                                  .r = RAarch64TlsldMovwDtprelG0Nc},
+            [A64ModPrelG3] = {.hw = 3, .sgn = 0, .r = RAarch64MovwPrelG3},
+            [A64ModPrelG2] = {.hw = 2, .sgn = 0, .r = RAarch64MovwPrelG2},
+            [A64ModPrelG2Nc] = {.hw = 2, .sgn = 0, .r = RAarch64MovwPrelG2Nc},
+            [A64ModPrelG1] = {.hw = 1, .sgn = 0, .r = RAarch64MovwPrelG1},
+            [A64ModPrelG1Nc] = {.hw = 1, .sgn = 0, .r = RAarch64MovwPrelG1Nc},
+            [A64ModPrelG0] = {.hw = 0, .sgn = 0, .r = RAarch64MovwPrelG0},
+            [A64ModPrelG0Nc] = {.hw = 0, .sgn = 0, .r = RAarch64MovwPrelG0Nc},
         };
         if (o[1].mod >= sizeof g / sizeof g[0] || !g[o[1].mod].r || c->n == 3)
             FAIL("invalid relocation specifier");
@@ -1483,13 +1457,13 @@ static int k_movw(Ctx *c, const Mn *m)
         *c->out = base | R(&o[0]);
         switch (
             o[1].mod) { /* MC: a checked TLS group in movz is written as movn */
-        case A64_MOD_GOTTPREL_G1:
-        case A64_MOD_TPREL_G2:
-        case A64_MOD_TPREL_G1:
-        case A64_MOD_TPREL_G0:
-        case A64_MOD_DTPREL_G2:
-        case A64_MOD_DTPREL_G1:
-        case A64_MOD_DTPREL_G0:
+        case A64ModGottprelG1:
+        case A64ModTprelG2:
+        case A64ModTprelG1:
+        case A64ModTprelG0:
+        case A64ModDtprelG2:
+        case A64ModDtprelG1:
+        case A64ModDtprelG0:
             if ((*c->out & 0x60000000u) == 0x40000000u)
                 *c->out &= ~0x40000000u;
             break;
@@ -1633,10 +1607,10 @@ static int k_vnot(Ctx *c, const Mn *m);
 static int k_dp1(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n == 2 && o[0].kind == A64O_VREG &&
+    if (c->n == 2 && o[0].kind == A64oVreg &&
         m->base == 0x5ac00000) { /* rbit Vd.8b|16b, Vn */
         static const Mn vrbit = {
-            .name = "rbit", .k = K_VNOT, .base = 0x2e605800, .x = 0};
+            .name = "rbit", .k = KVnot, .base = 0x2e605800, .x = 0};
         return k_vnot(c, &vrbit);
     }
     if (c->n != 2 || !gpr_nosp(&o[0]) || !gpr_nosp(&o[1]))
@@ -1701,7 +1675,7 @@ static int k_crc(Ctx *c, const Mn *m)
 
 static int getcond(const A64Op *o)
 {
-    if (o->kind != A64O_NAME)
+    if (o->kind != A64oName)
         return -1;
     return a64_cond(o->name, o->nlen);
 }
@@ -1799,23 +1773,23 @@ static int k_adr(Ctx *c, const Mn *m)
         return 0;
     }
     if (m->x) {
-        if (o[1].mod == A64_MOD_GOT)
-            return setfix(c, R_AARCH64_ADR_GOT_PAGE, &o[1]);
-        if (o[1].mod == A64_MOD_TLVP)
-            return setfix(c, R_VCC_TLVP_PAGE21, &o[1]);
-        if (o[1].mod == A64_MOD_TLSDESC)
-            return setfix(c, R_AARCH64_TLSDESC_ADR_PAGE21, &o[1]);
-        if (o[1].mod == A64_MOD_GOTTPREL)
-            return setfix(c, R_AARCH64_TLSIE_ADR_GOTTPREL_PAGE21, &o[1]);
-        if (o[1].mod == A64_MOD_PG_HI21_NC)
-            return setfix(c, R_AARCH64_ADR_PREL_PG_HI21_NC, &o[1]);
-        if (o[1].mod && o[1].mod != A64_MOD_PG_HI21)
+        if (o[1].mod == A64ModGot)
+            return setfix(c, RAarch64AdrGotPage, &o[1]);
+        if (o[1].mod == A64ModTlvp)
+            return setfix(c, RVccTlvpPage21, &o[1]);
+        if (o[1].mod == A64ModTlsdesc)
+            return setfix(c, RAarch64TlsdescAdrPage21, &o[1]);
+        if (o[1].mod == A64ModGottprel)
+            return setfix(c, RAarch64TlsieAdrGottprelPage21, &o[1]);
+        if (o[1].mod == A64ModPgHi21Nc)
+            return setfix(c, RAarch64AdrPrelPgHi21Nc, &o[1]);
+        if (o[1].mod && o[1].mod != A64ModPgHi21)
             FAIL("invalid relocation specifier");
-        return setfix(c, R_AARCH64_ADR_PREL_PG_HI21, &o[1]);
+        return setfix(c, RAarch64AdrPrelPgHi21, &o[1]);
     }
     if (o[1].mod)
         FAIL("invalid relocation specifier");
-    return setfix(c, R_AARCH64_ADR_PREL_LO21, &o[1]);
+    return setfix(c, RAarch64AdrPrelLo21, &o[1]);
 }
 
 static int k_b(Ctx *c, const Mn *m)
@@ -1833,7 +1807,7 @@ static int bcond(Ctx *c, int cc)
     if (c->n != 1 || !isimm(&o[0]) || o[0].mod)
         BADOPS;
     *c->out = 0x54000000u | static_cast<unsigned>(cc);
-    return setfix(c, R_AARCH64_CONDBR19, &o[0]);
+    return setfix(c, RAarch64Condbr19, &o[0]);
 }
 
 static int k_cbz(Ctx *c, const Mn *m)
@@ -1842,7 +1816,7 @@ static int k_cbz(Ctx *c, const Mn *m)
     if (c->n != 2 || !gpr_nosp(&o[0]) || !isimm(&o[1]))
         BADOPS;
     *c->out = m->base | static_cast<uint32_t>(isx(&o[0])) << 31 | R(&o[0]);
-    return setfix(c, R_AARCH64_CONDBR19, &o[1]);
+    return setfix(c, RAarch64Condbr19, &o[1]);
 }
 
 static int k_tbz(Ctx *c, const Mn *m)
@@ -1854,7 +1828,7 @@ static int k_tbz(Ctx *c, const Mn *m)
     if (bit >= (isx(&o[0]) ? 64u : 32u))
         FAIL("immediate out of range");
     *c->out = m->base | (bit >> 5) << 31 | (bit & 31) << 19 | R(&o[0]);
-    return setfix(c, R_AARCH64_TSTBR14, &o[2]);
+    return setfix(c, RAarch64Tstbr14, &o[2]);
 }
 
 static int k_br(Ctx *c, const Mn *m)
@@ -1889,29 +1863,29 @@ static int ldst_reg(const A64Op *r, int load, unsigned *size, unsigned *v,
     *v = 0;
     *opc = static_cast<unsigned>(load);
     switch (r->cls) {
-    case A64_X:
+    case A64X:
         *size = 3;
         break;
-    case A64_W:
+    case A64W:
         *size = 2;
         break;
-    case A64_B:
+    case A64B:
         *size = 0;
         *v = 1;
         break;
-    case A64_H:
+    case A64H:
         *size = 1;
         *v = 1;
         break;
-    case A64_S:
+    case A64S:
         *size = 2;
         *v = 1;
         break;
-    case A64_D:
+    case A64D:
         *size = 3;
         *v = 1;
         break;
-    case A64_Q:
+    case A64Q:
         *size = 0;
         *v = 1;
         *opc = 2 | static_cast<unsigned>(load);
@@ -1923,11 +1897,11 @@ static int ldst_reg(const A64Op *r, int load, unsigned *size, unsigned *v,
 }
 
 static const auto lo12_reloc = std::to_array<const uint32_t>({
-    R_AARCH64_LDST8_ABS_LO12_NC,
-    R_AARCH64_LDST16_ABS_LO12_NC,
-    R_AARCH64_LDST32_ABS_LO12_NC,
-    R_AARCH64_LDST64_ABS_LO12_NC,
-    R_AARCH64_LDST128_ABS_LO12_NC,
+    RAarch64Ldst8AbsLo12Nc,
+    RAarch64Ldst16AbsLo12Nc,
+    RAarch64Ldst32AbsLo12Nc,
+    RAarch64Ldst64AbsLo12Nc,
+    RAarch64Ldst128AbsLo12Nc,
 });
 
 static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
@@ -1936,7 +1910,7 @@ static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
 {
     unsigned rn = mem->reg;
     if (post) {
-        if (mem->mode != A64M_OFF || mem->hasamt || !iscimm(post))
+        if (mem->mode != A64mOff || mem->hasamt || !iscimm(post))
             return -1;
         int64_t off = post->imm;
         if (off < -256 || off > 255) {
@@ -1947,29 +1921,29 @@ static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
                                 static_cast<int>(off));
         return 0;
     }
-    if (mem->mode == A64M_REG) {
+    if (mem->mode == A64mReg) {
         if (unscaled_only)
             return -1;
         unsigned option, s = 0;
         switch (mem->shift) {
-        case A64_LSL:
+        case A64Lsl:
             option = 3;
-            if (mem->idxcls != A64_X)
+            if (mem->idxcls != A64X)
                 return -1;
             break;
-        case A64_UXTW:
+        case A64Uxtw:
             option = 2;
-            if (mem->idxcls != A64_W)
+            if (mem->idxcls != A64W)
                 return -1;
             break;
-        case A64_SXTW:
+        case A64Sxtw:
             option = 6;
-            if (mem->idxcls != A64_W)
+            if (mem->idxcls != A64W)
                 return -1;
             break;
-        case A64_SXTX:
+        case A64Sxtx:
             option = 7;
-            if (mem->idxcls != A64_X)
+            if (mem->idxcls != A64X)
                 return -1;
             break;
         default:
@@ -1982,7 +1956,7 @@ static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
                 return -1;
             else
                 s = 0;
-            if (mem->shift == A64_LSL && mem->imm == 0)
+            if (mem->shift == A64Lsl && mem->imm == 0)
                 s = 0;
         }
         *c->out = 0x38200800u | size << 30 | v << 26 | opc << 22 |
@@ -1990,42 +1964,39 @@ static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
                   s << 12 | rn << 5 | rt;
         return 0;
     }
-    if ((mem->mod == A64_MOD_GOT_LO12 || mem->mod == A64_MOD_TLVP_LO12) &&
-        scale == 3 && opc == 1 && !v && mem->mode == A64M_OFF &&
+    if ((mem->mod == A64ModGotLo12 || mem->mod == A64ModTlvpLo12) &&
+        scale == 3 && opc == 1 && !v && mem->mode == A64mOff &&
         !unscaled_only) {
         *c->out = a64_ldst_uoff(size, 0, opc, rt, rn, 0);
-        if (mem->mod == A64_MOD_TLVP_LO12) {
-            c->fix->type = R_VCC_TLVP_PAGEOFF12;
+        if (mem->mod == A64ModTlvpLo12) {
+            c->fix->type = RVccTlvpPageoff12;
         } else {
-            c->fix->type = R_AARCH64_LD64_GOT_LO12_NC;
+            c->fix->type = RAarch64Ld64GotLo12Nc;
         }
         c->fix->v = mem->v;
         return 0;
     }
-    if ((mem->mod == A64_MOD_GOTTPREL_LO12_NC ||
-         mem->mod == A64_MOD_TLSDESC_LO12) &&
-        scale == 3 && opc == 1 && !v && mem->mode == A64M_OFF &&
+    if ((mem->mod == A64ModGottprelLo12Nc || mem->mod == A64ModTlsdescLo12) &&
+        scale == 3 && opc == 1 && !v && mem->mode == A64mOff &&
         !unscaled_only) {
         *c->out = a64_ldst_uoff(size, 0, opc, rt, rn, 0);
-        if (mem->mod == A64_MOD_TLSDESC_LO12) {
-            c->fix->type = R_AARCH64_TLSDESC_LD64_LO12;
+        if (mem->mod == A64ModTlsdescLo12) {
+            c->fix->type = RAarch64TlsdescLd64Lo12;
         } else {
-            c->fix->type = R_AARCH64_TLSIE_LD64_GOTTPREL_LO12_NC;
+            c->fix->type = RAarch64TlsieLd64GottprelLo12Nc;
         }
         c->fix->v = mem->v;
         return 0;
     }
-    if (mem->mod >= A64_MOD_TPREL_LO12 && mem->mod <= A64_MOD_DTPREL_LO12_NC &&
-        mem->mod != A64_MOD_DTPREL_G2 &&
-        (mem->mod == A64_MOD_TPREL_LO12 || mem->mod == A64_MOD_TPREL_LO12_NC ||
-         mem->mod == A64_MOD_DTPREL_LO12 ||
-         mem->mod == A64_MOD_DTPREL_LO12_NC)) {
-        if (mem->mode != A64M_OFF || unscaled_only)
+    if (mem->mod >= A64ModTprelLo12 && mem->mod <= A64ModDtprelLo12Nc &&
+        mem->mod != A64ModDtprelG2 &&
+        (mem->mod == A64ModTprelLo12 || mem->mod == A64ModTprelLo12Nc ||
+         mem->mod == A64ModDtprelLo12 || mem->mod == A64ModDtprelLo12Nc)) {
+        if (mem->mode != A64mOff || unscaled_only)
             return -1;
-        int nc = mem->mod == A64_MOD_TPREL_LO12_NC ||
-                 mem->mod == A64_MOD_DTPREL_LO12_NC;
-        int tp =
-            mem->mod == A64_MOD_TPREL_LO12 || mem->mod == A64_MOD_TPREL_LO12_NC;
+        int nc =
+            mem->mod == A64ModTprelLo12Nc || mem->mod == A64ModDtprelLo12Nc;
+        int tp = mem->mod == A64ModTprelLo12 || mem->mod == A64ModTprelLo12Nc;
         uint32_t r;
         if (scale == 4) {
             if (tp) {
@@ -2034,8 +2005,8 @@ static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
                 r = 572u;
             }
         } else {
-            r = (tp ? R_AARCH64_TLSLE_LDST8_TPREL_LO12
-                    : R_AARCH64_TLSLD_LDST8_DTPREL_LO12) +
+            r = (tp ? RAarch64TlsleLdst8TprelLo12
+                    : RAarch64TlsldLdst8DtprelLo12) +
                 2u * static_cast<unsigned>(scale);
         }
         *c->out = a64_ldst_uoff(size, static_cast<int>(v), opc, rt, rn, 0);
@@ -2044,7 +2015,7 @@ static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
         return 0;
     }
     if (mem->hassym || mem->mod) {
-        if (mem->mod != A64_MOD_LO12 || mem->mode != A64M_OFF || unscaled_only)
+        if (mem->mod != A64ModLo12 || mem->mode != A64mOff || unscaled_only)
             return -1;
         *c->out = a64_ldst_uoff(size, static_cast<int>(v), opc, rt, rn, 0);
         c->fix->type = lo12_reloc[static_cast<size_t>(scale)];
@@ -2052,7 +2023,7 @@ static int ldst_common(Ctx *c, unsigned size, unsigned v, unsigned opc,
         return 0;
     }
     int64_t off = mem->imm;
-    if (mem->mode == A64M_PRE) {
+    if (mem->mode == A64mPre) {
         if (off < -256 || off > 255) {
             *c->err = "index must be an integer in range [-256, 255].";
             return -2;
@@ -2086,16 +2057,16 @@ static int k_ldst(Ctx *c, const Mn *m)
     if (c->n < 2 || c->n > 3)
         BADOPS;
     if (m->x == 0xff && c->n == 2 && isreg(&o[0]) &&
-        (o[0].cls == A64_Z || o[0].cls == A64_P)) {
+        (o[0].cls == A64Z || o[0].cls == A64P)) {
         /* SVE ldr/str Zt|Pt, [Xn{, #imm, mul vl}] */
         const A64Op *mm = &o[1];
-        if (o[0].arr || mm->kind != A64O_MEM || mm->mode != A64M_OFF ||
+        if (o[0].arr || mm->kind != A64oMem || mm->mode != A64mOff ||
             mm->hassym || mm->mod || (mm->imm && !mm->mulvl) ||
             mm->imm < -256 || mm->imm > 255)
             BADOPS;
         uint32_t i9 = static_cast<uint32_t>(mm->imm) & 0x1ff;
         *c->out = (load ? 0x85800000u : 0xe5800000u) |
-                  (o[0].cls == A64_Z ? 0x4000u : 0) | (i9 >> 3) << 16 |
+                  (o[0].cls == A64Z ? 0x4000u : 0) | (i9 >> 3) << 16 |
                   (i9 & 7) << 10 | static_cast<unsigned>(mm->reg) << 5 |
                   R(&o[0]);
         return 0;
@@ -2107,19 +2078,19 @@ static int k_ldst(Ctx *c, const Mn *m)
                 BADOPS;
             uint32_t b;
             switch (o[0].cls) {
-            case A64_W:
+            case A64W:
                 b = 0x18000000;
                 break;
-            case A64_X:
+            case A64X:
                 b = 0x58000000;
                 break;
-            case A64_S:
+            case A64S:
                 b = 0x1c000000;
                 break;
-            case A64_D:
+            case A64D:
                 b = 0x5c000000;
                 break;
-            case A64_Q:
+            case A64Q:
                 b = 0x9c000000;
                 break;
             default:
@@ -2133,15 +2104,15 @@ static int k_ldst(Ctx *c, const Mn *m)
                 *c->out |= static_cast<uint32_t>((v2 >> 2) & 0x7ffff) << 5;
                 return 0;
             }
-            if (o[1].mod == A64_MOD_GOT)
-                return setfix(c, R_AARCH64_GOT_LD_PREL19, &o[1]);
-            if (o[1].mod == A64_MOD_GOTTPREL)
-                return setfix(c, R_AARCH64_TLSIE_LD_GOTTPREL_PREL19, &o[1]);
-            if (o[1].mod == A64_MOD_TLSDESC)
-                return setfix(c, R_AARCH64_LD_PREL_LO19, &o[1]); /* as MC */
+            if (o[1].mod == A64ModGot)
+                return setfix(c, RAarch64GotLdPrel19, &o[1]);
+            if (o[1].mod == A64ModGottprel)
+                return setfix(c, RAarch64TlsieLdGottprelPrel19, &o[1]);
+            if (o[1].mod == A64ModTlsdesc)
+                return setfix(c, RAarch64LdPrelLo19, &o[1]); /* as MC */
             if (o[1].mod)
                 FAIL("unsupported literal");
-            return setfix(c, R_AARCH64_LD_PREL_LO19, &o[1]);
+            return setfix(c, RAarch64LdPrelLo19, &o[1]);
         }
         scale = ldst_reg(&o[0], load, &size, &v, &opc);
         if (scale < 0)
@@ -2166,7 +2137,7 @@ static int k_ldst(Ctx *c, const Mn *m)
             opc = static_cast<unsigned>(load);
         }
     }
-    if (o[1].kind != A64O_MEM)
+    if (o[1].kind != A64oMem)
         BADOPS;
     int r = ldst_common(c, size, v, opc, scale, R(&o[0]), &o[1],
                         c->n == 3 ? &o[2] : nullptr, 0);
@@ -2185,7 +2156,7 @@ static int k_ldstu(Ctx *c, const Mn *m)
     int load = static_cast<int>(m->base & 1);
     unsigned size, v, opc;
     int scale;
-    if (c->n != 2 || o[1].kind != A64O_MEM || o[1].mode != A64M_OFF)
+    if (c->n != 2 || o[1].kind != A64oMem || o[1].mode != A64mOff)
         BADOPS;
     if (m->x == 0xff) {
         scale = ldst_reg(&o[0], load, &size, &v, &opc);
@@ -2224,7 +2195,7 @@ static int k_ldstt(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
     unsigned size;
-    if (c->n != 2 || o[1].kind != A64O_MEM || o[1].mode != A64M_OFF ||
+    if (c->n != 2 || o[1].kind != A64oMem || o[1].mode != A64mOff ||
         o[1].hassym || !gpr_nosp(&o[0]))
         BADOPS;
     if (m->x == 0xff) {
@@ -2252,29 +2223,29 @@ static int k_ldp(Ctx *c, const Mn *m)
     const A64Op *o = c->op;
     int load = m->x & 1, nt = (m->x & 2) != 0;
     if (c->n < 3 || c->n > 4 || !isreg(&o[0]) || !isreg(&o[1]) ||
-        o[0].cls != o[1].cls || o[2].kind != A64O_MEM)
+        o[0].cls != o[1].cls || o[2].kind != A64oMem)
         BADOPS;
     unsigned opc, v = 0, scale;
     switch (o[0].cls) {
-    case A64_W:
+    case A64W:
         opc = 0;
         scale = 2;
         break;
-    case A64_X:
+    case A64X:
         opc = 2;
         scale = 3;
         break;
-    case A64_S:
+    case A64S:
         opc = 0;
         v = 1;
         scale = 2;
         break;
-    case A64_D:
+    case A64D:
         opc = 1;
         v = 1;
         scale = 3;
         break;
-    case A64_Q:
+    case A64Q:
         opc = 2;
         v = 1;
         scale = 4;
@@ -2283,7 +2254,7 @@ static int k_ldp(Ctx *c, const Mn *m)
         BADOPS;
     }
     if (m->x & 4) {
-        if (o[0].cls != A64_X)
+        if (o[0].cls != A64X)
             BADOPS;
         opc = 1;
         scale = 2;
@@ -2294,14 +2265,14 @@ static int k_ldp(Ctx *c, const Mn *m)
     unsigned mode;
     int64_t off;
     if (c->n == 4) {
-        if (mem->mode != A64M_OFF || mem->hasamt || !iscimm(&o[3]) || nt)
+        if (mem->mode != A64mOff || mem->hasamt || !iscimm(&o[3]) || nt)
             BADOPS;
         mode = 1;
         off = o[3].imm;
     } else {
-        if (mem->mode == A64M_REG || mem->hassym)
+        if (mem->mode == A64mReg || mem->hassym)
             BADOPS;
-        if (mem->mode == A64M_PRE) {
+        if (mem->mode == A64mPre) {
             mode = 3;
         } else {
             mode = 2;
@@ -2323,8 +2294,8 @@ static int k_ldp(Ctx *c, const Mn *m)
 static int k_ldx(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 2 || !gpr_nosp(&o[0]) || o[1].kind != A64O_MEM ||
-        o[1].mode != A64M_OFF || o[1].imm || o[1].hassym)
+    if (c->n != 2 || !gpr_nosp(&o[0]) || o[1].kind != A64oMem ||
+        o[1].mode != A64mOff || o[1].imm || o[1].hassym)
         BADOPS;
     *c->out = m->base | (isx(&o[0]) ? 0xc0000000u : 0x80000000u) |
               static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
@@ -2335,7 +2306,7 @@ static int k_stx(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
     if (c->n != 3 || !isw(&o[0]) || o[0].sp || !gpr_nosp(&o[1]) ||
-        o[2].kind != A64O_MEM || o[2].mode != A64M_OFF || o[2].imm)
+        o[2].kind != A64oMem || o[2].mode != A64mOff || o[2].imm)
         BADOPS;
     *c->out = m->base | (isx(&o[1]) ? 0xc0000000u : 0x80000000u) |
               R(&o[0]) << 16 | static_cast<unsigned>(o[2].reg) << 5 | R(&o[1]);
@@ -2370,10 +2341,10 @@ static int k_prfm(Ctx *c, const Mn *m)
 {
     (void)m;
     const A64Op *o = c->op;
-    if (c->n != 2 || o[1].kind != A64O_MEM)
+    if (c->n != 2 || o[1].kind != A64oMem)
         BADOPS;
     int op;
-    if (o[0].kind == A64O_NAME)
+    if (o[0].kind == A64oName)
         op = prfop(o[0].name, o[0].nlen);
     else if (iscimm(&o[0]))
         op = static_cast<int>(o[0].imm);
@@ -2397,8 +2368,8 @@ static int k_prfm(Ctx *c, const Mn *m)
 static int k_vld1(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n < 2 || c->n > 3 || o[0].kind != A64O_LIST ||
-        o[1].kind != A64O_MEM || o[1].mode != A64M_OFF || o[1].hasamt)
+    if (c->n < 2 || c->n > 3 || o[0].kind != A64oList || o[1].kind != A64oMem ||
+        o[1].mode != A64mOff || o[1].hasamt)
         BADOPS;
     static std::array<const uint32_t, 5> opcode = {0, 0x7000, 0xa000, 0x6000,
                                                    0x2000};
@@ -2411,28 +2382,28 @@ static int k_vld1(Ctx *c, const Mn *m)
     if (o[0].hasidx) { /* one lane: {Vt.T, ...}[i] (element arrangement) */
         unsigned i = o[0].idx, qs, op3, sb;
         switch (o[0].arr) {
-        case A64_ELB:
+        case A64Elb:
             if (i > 15)
                 BADOPS;
             op3 = 0;
             qs = i >> 2;
             sb = i & 3;
             break;
-        case A64_ELH:
+        case A64Elh:
             if (i > 7)
                 BADOPS;
             op3 = 2;
             qs = i >> 1;
             sb = (i & 1) << 1;
             break;
-        case A64_ELS:
+        case A64Els:
             if (i > 3)
                 BADOPS;
             op3 = 4;
             qs = i;
             sb = 0;
             break;
-        case A64_ELD:
+        case A64Eld:
             if (i > 1)
                 BADOPS;
             op3 = 4;
@@ -2507,7 +2478,7 @@ static int k_bti(Ctx *c, const Mn *m)
     unsigned t = 0;
     if (c->n == 1) {
         const A64Op *o = c->op;
-        if (o->kind != A64O_NAME)
+        if (o->kind != A64oName)
             BADOPS;
         if (o->nlen == 1 && (o->name[0] | 32) == 'c')
             t = 1;
@@ -2541,7 +2512,7 @@ static int barrier_opt(const A64Op *o)
     static std::array<const char *, 16> t = {
         nullptr, "oshld", "oshst", "osh", nullptr, "nshld", "nshst", "nsh",
         nullptr, "ishld", "ishst", "ish", nullptr, "ld",    "st",    "sy"};
-    if (o->kind == A64O_NAME) {
+    if (o->kind == A64oName) {
         for (int i = 0; i < 16; i++)
             if (t[static_cast<size_t>(i)] &&
                 strlen(t[static_cast<size_t>(i)]) == o->nlen &&
@@ -2561,7 +2532,7 @@ static int k_barrier(Ctx *c, const Mn *m)
         op = barrier_opt(&c->op[0]);
         if (op < 0)
             FAIL("invalid barrier option");
-        if (m->x && op != 15 && c->op[0].kind == A64O_NAME)
+        if (m->x && op != 15 && c->op[0].kind == A64oName)
             FAIL("'sy' or #imm operand expected");
     } else if (c->n || !m->x)
         BADOPS;
@@ -2586,7 +2557,7 @@ static const struct {
 static int k_msr(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 2 || o[0].kind != A64O_NAME)
+    if (c->n != 2 || o[0].kind != A64oName)
         BADOPS;
     if (iscimm(&o[1])) {
         for (auto entry : pstate) {
@@ -2616,7 +2587,7 @@ static int k_msr(Ctx *c, const Mn *m)
 static int k_mrs(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 2 || !isx(&o[0]) || o[0].sp || o[1].kind != A64O_NAME)
+    if (c->n != 2 || !isx(&o[0]) || o[0].sp || o[1].kind != A64oName)
         BADOPS;
     int r = a64_sysreg(o[1].name, o[1].nlen, 0);
     if (r < 0)
@@ -2710,10 +2681,10 @@ static const auto tlbiops = std::to_array<const SysOp>({
     {.n = "rvaale1os", .op1 = 0, .crn = 8, .crm = 5, .op2 = 7, .needreg = 1},
 });
 
-static int sysop(Ctx *c, common::vspan_range<const SysOp> t)
+static int sysop(Ctx *c, common::VspanRange<const SysOp> t)
 {
     const A64Op *o = c->op;
-    if (c->n < 1 || c->n > 2 || o[0].kind != A64O_NAME)
+    if (c->n < 1 || c->n > 2 || o[0].kind != A64oName)
         BADOPS;
     for (auto &entry : t) {
         if (strlen(entry.n) != o[0].nlen ||
@@ -2768,7 +2739,7 @@ static int k_rdvl(Ctx *c, const Mn *m)
 static int k_preg(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 1 || !isreg(&o[0]) || o[0].cls != A64_P || o[0].arr != A64_ELB)
+    if (c->n != 1 || !isreg(&o[0]) || o[0].cls != A64P || o[0].arr != A64Elb)
         BADOPS;
     *c->out = m->base | R(&o[0]) << m->x;
     return 0;
@@ -2791,7 +2762,7 @@ static int k_tlbi(Ctx *c, const Mn *m)
 
 static int cname(const A64Op *o)
 {
-    if (o->kind != A64O_NAME || o->nlen < 2 || (o->name[0] | 32) != 'c')
+    if (o->kind != A64oName || o->nlen < 2 || (o->name[0] | 32) != 'c')
         return -1;
     return cinum(o->name + 1, o->nlen - 1, 15);
 }
@@ -2822,8 +2793,8 @@ static int k_sys(Ctx *c, const Mn *m)
 static int k_cpy(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 3 || o[0].kind != A64O_MEM || o[0].mode != A64M_PRE ||
-        o[0].hasamt || o[1].kind != A64O_MEM || o[1].mode != A64M_PRE ||
+    if (c->n != 3 || o[0].kind != A64oMem || o[0].mode != A64mPre ||
+        o[0].hasamt || o[1].kind != A64oMem || o[1].mode != A64mPre ||
         o[1].hasamt || !isx(&o[2]) || !o[2].wb || o[2].sp)
         BADOPS;
     unsigned d = o[0].reg, s = o[1].reg, n = o[2].reg;
@@ -2836,7 +2807,7 @@ static int k_cpy(Ctx *c, const Mn *m)
 static int k_set(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 3 || o[0].kind != A64O_MEM || o[0].mode != A64M_PRE ||
+    if (c->n != 3 || o[0].kind != A64oMem || o[0].mode != A64mPre ||
         o[0].hasamt || !isx(&o[1]) || !o[1].wb || !isx(&o[2]) || o[1].sp ||
         o[2].sp)
         BADOPS;
@@ -2860,7 +2831,7 @@ static int k_vrev(Ctx *c, const Mn *m)
         *c->out = b | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    if (c->n != 2 || o[0].kind != A64O_VREG || o[1].kind != A64O_VREG)
+    if (c->n != 2 || o[0].kind != A64oVreg || o[1].kind != A64oVreg)
         BADOPS;
     int sz = arr_size(o[0].arr);
     if (sz < 0 || sz > 2)
@@ -2874,7 +2845,7 @@ static int k_dup(Ctx *c, const Mn *m)
 {
     (void)m;
     const A64Op *o = c->op;
-    if (c->n != 2 || o[0].kind != A64O_VREG)
+    if (c->n != 2 || o[0].kind != A64oVreg)
         BADOPS;
     int sz = arr_size(o[0].arr);
     if (sz < 0 || sz > 3)
@@ -2885,7 +2856,7 @@ static int k_dup(Ctx *c, const Mn *m)
                   R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    if (o[1].kind == A64O_VELEM) {
+    if (o[1].kind == A64oVelem) {
         velem_imm5(&o[1], &imm5);
         *c->out = 0x0e000400u | arr_q(o[0].arr) << 30 | imm5 << 16 |
                   R(&o[1]) << 5 | R(&o[0]);
@@ -2897,8 +2868,8 @@ static int k_dup(Ctx *c, const Mn *m)
 static int k_ext(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 4 || o[0].kind != A64O_VREG || o[1].kind != A64O_VREG ||
-        o[2].kind != A64O_VREG || !iscimm(&o[3]))
+    if (c->n != 4 || o[0].kind != A64oVreg || o[1].kind != A64oVreg ||
+        o[2].kind != A64oVreg || !iscimm(&o[3]))
         BADOPS;
     *c->out = m->base | arr_q(o[0].arr) << 30 | R(&o[2]) << 16 |
               (static_cast<unsigned>(o[3].imm) & 15) << 11 | R(&o[1]) << 5 |
@@ -2909,8 +2880,7 @@ static int k_ext(Ctx *c, const Mn *m)
 /* AdvSIMD three-same, sized; x=1: no .2d (umin, umax) */
 static int k_vperm(Ctx *c, const Mn *m)
 {
-    if (m->x && c->n == 3 && c->op[0].kind == A64O_VREG &&
-        c->op[0].arr == A64_2D)
+    if (m->x && c->n == 3 && c->op[0].kind == A64oVreg && c->op[0].arr == A642d)
         BADOPS;
     return vec3(c, m->base, 1);
 }
@@ -2918,13 +2888,13 @@ static int k_vperm(Ctx *c, const Mn *m)
 static int k_pmull(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 3 || o[0].kind != A64O_VREG || o[1].kind != A64O_VREG ||
-        o[2].kind != A64O_VREG)
+    if (c->n != 3 || o[0].kind != A64oVreg || o[1].kind != A64oVreg ||
+        o[2].kind != A64oVreg)
         BADOPS;
     unsigned sz;
-    if (o[0].arr == A64_1Q)
+    if (o[0].arr == A641q)
         sz = 3;
-    else if (o[0].arr == A64_8H)
+    else if (o[0].arr == A648h)
         sz = 0;
     else
         BADOPS;
@@ -2935,7 +2905,7 @@ static int k_pmull(Ctx *c, const Mn *m)
 static int k_vshift(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 3 || o[0].kind != A64O_VREG || o[1].kind != A64O_VREG ||
+    if (c->n != 3 || o[0].kind != A64oVreg || o[1].kind != A64oVreg ||
         !iscimm(&o[2]))
         BADOPS;
     int sz = arr_size(o[0].arr);
@@ -2959,7 +2929,7 @@ static int k_vshift(Ctx *c, const Mn *m)
 static int k_movi(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (!m->x && c->n == 2 && isreg(&o[0]) && o[0].cls == A64_D &&
+    if (!m->x && c->n == 2 && isreg(&o[0]) && o[0].cls == A64D &&
         iscimm(&o[1])) { /* movi Dd, #bytemask */
         uint64_t v = static_cast<uint64_t>(o[1].imm), abc = 0;
         for (int i = 0; i < 8; i++) {
@@ -2973,15 +2943,15 @@ static int k_movi(Ctx *c, const Mn *m)
                   static_cast<unsigned>(abc & 31) << 5 | R(&o[0]);
         return 0;
     }
-    if (c->n < 2 || c->n > 3 || o[0].kind != A64O_VREG || !iscimm(&o[1]))
+    if (c->n < 2 || c->n > 3 || o[0].kind != A64oVreg || !iscimm(&o[1]))
         BADOPS;
-    if (m->x && (o[0].arr == A64_2D || arr_size(o[0].arr) == 0))
+    if (m->x && (o[0].arr == A642d || arr_size(o[0].arr) == 0))
         BADOPS; /* mvni: H and S */
     auto v = static_cast<uint64_t>(o[1].imm);
     unsigned q = arr_q(o[0].arr), op = m->x, cmode;
     uint64_t abc;
     int sz = arr_size(o[0].arr);
-    if (o[0].arr == A64_2D) {
+    if (o[0].arr == A642d) {
         /* each byte 0x00 or 0xff */
         abc = 0;
         for (int i = 0; i < 8; i++) {
@@ -3001,11 +2971,11 @@ static int k_movi(Ctx *c, const Mn *m)
     } else {
         unsigned sh = 0, msl = 0;
         if (c->n == 3) {
-            if (o[2].kind != A64O_SHIFT ||
-                (o[2].shift != A64_LSL && o[2].shift != A64_MSL))
+            if (o[2].kind != A64oShift ||
+                (o[2].shift != A64Lsl && o[2].shift != A64Msl))
                 BADOPS;
             sh = static_cast<unsigned>(o[2].imm);
-            msl = o[2].shift == A64_MSL;
+            msl = o[2].shift == A64Msl;
         }
         if (v > 0xff)
             FAIL("immediate out of range");
@@ -3038,11 +3008,11 @@ static int ftype(const A64Op *o)
 {
     if (!isreg(o))
         return -1;
-    if (o->cls == A64_S) {
+    if (o->cls == A64S) {
         return 0;
-    } else if (o->cls == A64_D) {
+    } else if (o->cls == A64D) {
         return 1;
-    } else if (o->cls == A64_H) {
+    } else if (o->cls == A64H) {
         return 3;
     } else {
         return -1;
@@ -3108,7 +3078,7 @@ static int k_fp(Ctx *c, const Mn *m)
                       R(&o[1]) << 16 | R(&o[0]) << 5;
             return 0;
         }
-        if ((o[1].kind == A64O_FIMM && o[1].fimm == 0) ||
+        if ((o[1].kind == A64oFimm && o[1].fimm == 0) ||
             (isimm(&o[1]) && !o[1].hassym && !o[1].imm)) {
             *c->out =
                 m->base | 8 | static_cast<uint32_t>(t) << 22 | R(&o[0]) << 5;
@@ -3217,9 +3187,9 @@ static int k_fmov(Ctx *c, const Mn *m)
     (void)m;
     const A64Op *o = c->op;
     if (c->n == 2 && ftype(&o[0]) >= 0 &&
-        (o[1].kind == A64O_FIMM || (isimm(&o[1]) && !o[1].hassym))) {
+        (o[1].kind == A64oFimm || (isimm(&o[1]) && !o[1].hassym))) {
         double v;
-        if (o[1].kind == A64O_FIMM) {
+        if (o[1].kind == A64oFimm) {
             v = o[1].fimm;
         } else {
             v = static_cast<double>(o[1].imm);
@@ -3233,41 +3203,41 @@ static int k_fmov(Ctx *c, const Mn *m)
     }
     if (c->n != 2 || !isreg(&o[0]) || !isreg(&o[1]))
         BADOPS;
-    if (o[0].cls == A64_H && (isw(&o[1]) || isx(&o[1]))) {
+    if (o[0].cls == A64H && (isw(&o[1]) || isx(&o[1]))) {
         *c->out = 0x1ee70000u | static_cast<uint32_t>(isx(&o[1])) << 31 |
                   R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    if ((isw(&o[0]) || isx(&o[0])) && o[1].cls == A64_H) {
+    if ((isw(&o[0]) || isx(&o[0])) && o[1].cls == A64H) {
         *c->out = 0x1ee60000u | static_cast<uint32_t>(isx(&o[0])) << 31 |
                   R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    if (o[0].cls == A64_H && o[1].cls == A64_H) {
+    if (o[0].cls == A64H && o[1].cls == A64H) {
         *c->out = 0x1ee04000u | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    if (o[0].cls == A64_D && isx(&o[1])) {
+    if (o[0].cls == A64D && isx(&o[1])) {
         *c->out = 0x9e670000u | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    if (isx(&o[0]) && o[1].cls == A64_D) {
+    if (isx(&o[0]) && o[1].cls == A64D) {
         *c->out = 0x9e660000u | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    if (o[0].cls == A64_S && isw(&o[1])) {
+    if (o[0].cls == A64S && isw(&o[1])) {
         *c->out = 0x1e270000u | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    if (isw(&o[0]) && o[1].cls == A64_S) {
+    if (isw(&o[0]) && o[1].cls == A64S) {
         *c->out = 0x1e260000u | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    if (o[0].cls == A64_D && o[1].cls == A64_D) {
+    if (o[0].cls == A64D && o[1].cls == A64D) {
         *c->out = 0x1e604000u | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    if (o[0].cls == A64_S && o[1].cls == A64_S) {
+    if (o[0].cls == A64S && o[1].cls == A64S) {
         *c->out = 0x1e204000u | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
@@ -3278,18 +3248,18 @@ static int k_fmov(Ctx *c, const Mn *m)
 static int k_sha3(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 3 || o[2].kind != A64O_VREG || o[2].arr != A64_4S)
+    if (c->n != 3 || o[2].kind != A64oVreg || o[2].arr != A644s)
         BADOPS;
     if (m->x == 1) {
-        if (o[0].kind != A64O_VREG || o[1].kind != A64O_VREG)
+        if (o[0].kind != A64oVreg || o[1].kind != A64oVreg)
             BADOPS;
     } else if (m->x == 2) {
-        if (!isreg(&o[0]) || o[0].cls != A64_Q || !isreg(&o[1]) ||
-            o[1].cls != A64_Q)
+        if (!isreg(&o[0]) || o[0].cls != A64Q || !isreg(&o[1]) ||
+            o[1].cls != A64Q)
             BADOPS;
     } else {
-        if (!isreg(&o[0]) || o[0].cls != A64_Q || !isreg(&o[1]) ||
-            o[1].cls != A64_S)
+        if (!isreg(&o[0]) || o[0].cls != A64Q || !isreg(&o[1]) ||
+            o[1].cls != A64S)
             BADOPS;
     }
     *c->out = m->base | R(&o[2]) << 16 | R(&o[1]) << 5 | R(&o[0]);
@@ -3302,10 +3272,10 @@ static int k_sha2(Ctx *c, const Mn *m)
     if (c->n != 2)
         BADOPS;
     if (m->x) {
-        if (o[0].kind != A64O_VREG || o[1].kind != A64O_VREG)
+        if (o[0].kind != A64oVreg || o[1].kind != A64oVreg)
             BADOPS;
-    } else if (!isreg(&o[0]) || o[0].cls != A64_S || !isreg(&o[1]) ||
-               o[1].cls != A64_S)
+    } else if (!isreg(&o[0]) || o[0].cls != A64S || !isreg(&o[1]) ||
+               o[1].cls != A64S)
         BADOPS;
     *c->out = m->base | R(&o[1]) << 5 | R(&o[0]);
     return 0;
@@ -3315,7 +3285,7 @@ static int k_sha2(Ctx *c, const Mn *m)
 
 static int mem0(const A64Op *o)
 {
-    return o->kind == A64O_MEM && o->mode == A64M_OFF && !o->imm && !o->hassym;
+    return o->kind == A64oMem && o->mode == A64mOff && !o->imm && !o->hassym;
 }
 
 /* size suffix b/h at s[0..n): -1 none, else size; *rest = chars consumed */
@@ -3539,7 +3509,7 @@ static int k_smov(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
     unsigned imm5;
-    if (c->n != 2 || !gpr_nosp(&o[0]) || o[1].kind != A64O_VELEM)
+    if (c->n != 2 || !gpr_nosp(&o[0]) || o[1].kind != A64oVelem)
         BADOPS;
     int sz = velem_imm5(&o[1], &imm5);
     if (sz < 0 || sz > 2 || (sz == 2 && !isx(&o[0])))
@@ -3553,11 +3523,11 @@ static int k_smov(Ctx *c, const Mn *m)
 static int k_across(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    static const uint8_t cls_of[3] = {A64_B, A64_H, A64_S};
-    if (c->n != 2 || !isreg(&o[0]) || o[1].kind != A64O_VREG)
+    static const uint8_t cls_of[3] = {A64B, A64H, A64S};
+    if (c->n != 2 || !isreg(&o[0]) || o[1].kind != A64oVreg)
         BADOPS;
     int sz = arr_size(o[1].arr);
-    static const uint8_t cls_long[3] = {A64_H, A64_S, A64_D};
+    static const uint8_t cls_long[3] = {A64H, A64S, A64D};
     if (sz < 0 || sz > 2 || (sz == 2 && !arr_q(o[1].arr)) ||
         o[0].cls != (m->x ? cls_long : cls_of)[sz])
         BADOPS;
@@ -3573,11 +3543,11 @@ static int k_across(Ctx *c, const Mn *m)
 static int k_vmisc(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 2 || o[0].kind != A64O_VREG || o[1].kind != A64O_VREG)
+    if (c->n != 2 || o[0].kind != A64oVreg || o[1].kind != A64oVreg)
         BADOPS;
     int sz = arr_size(o[1].arr);
     if (!m->x) {
-        if (o[0].arr != o[1].arr || (o[1].arr != A64_8B && o[1].arr != A64_16B))
+        if (o[0].arr != o[1].arr || (o[1].arr != A648b && o[1].arr != A6416b))
             BADOPS;
     } else if (sz < 0 || sz > 2 || arr_size(o[0].arr) != sz + 1 ||
                arr_q(o[0].arr) != arr_q(o[1].arr)) {
@@ -3595,7 +3565,7 @@ static int pac_x(const A64Op *o, int sp)
 }
 static int pac_mem9(Ctx *c, const A64Op *o) /* [Xn|sp{, #simm9}] */
 {
-    if (o->kind != A64O_MEM || o->mode != A64M_OFF || o->hassym)
+    if (o->kind != A64oMem || o->mode != A64mOff || o->hassym)
         return -1;
     if (o->imm < -256 || o->imm > 255) {
         *c->err = "index must be an integer in range [-256, 255].";
@@ -3637,20 +3607,20 @@ static int k_pac(Ctx *c, const Mn *m)
         *c->out = b | R(&o[2]) << 16 | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     case 6: { /* ldraa Xt, [Xn|sp{, #simm10*8}]{!} */
-        if (c->n != 2 || !pac_x(&o[0], 0) || o[1].kind != A64O_MEM ||
-            o[1].hassym || (o[1].mode != A64M_OFF && o[1].mode != A64M_PRE))
+        if (c->n != 2 || !pac_x(&o[0], 0) || o[1].kind != A64oMem ||
+            o[1].hassym || (o[1].mode != A64mOff && o[1].mode != A64mPre))
             BADOPS;
         int64_t v = o[1].imm;
         if (v & 7 || v < -4096 || v > 4088)
             FAIL("index must be a multiple of 8 in range [-4096, 4088].");
         unsigned u = static_cast<unsigned>(v / 8) & 0x3ff;
         *c->out = b | (u >> 9) << 22 | (u & 0x1ff) << 12 |
-                  static_cast<unsigned>((o[1].mode == A64M_PRE) << 11) |
+                  static_cast<unsigned>((o[1].mode == A64mPre) << 11) |
                   static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
         return 0;
     }
     case 7: /* psb/tsb csync */
-        if (c->n != 1 || o[0].kind != A64O_NAME || o[0].nlen != 5 ||
+        if (c->n != 1 || o[0].kind != A64oName || o[0].nlen != 5 ||
             strncasecmp(o[0].name, "csync", 5))
             BADOPS;
         *c->out = b;
@@ -3696,7 +3666,7 @@ static int k_pac(Ctx *c, const Mn *m)
         int op;
         if (c->n != 2)
             BADOPS;
-        if (o[0].kind == A64O_NAME)
+        if (o[0].kind == A64oName)
             op = prfop(o[0].name, o[0].nlen);
         else if (iscimm(&o[0]))
             op = static_cast<int>(o[0].imm);
@@ -3740,17 +3710,17 @@ static int k_pac(Ctx *c, const Mn *m)
         return 0;
     case 21: { /* stgp Xt1, Xt2, [Xn|sp{, #imm7*16}]{!} | [Xn|sp], #imm7*16 */
         if (c->n < 3 || c->n > 4 || !pac_x(&o[0], 0) || !pac_x(&o[1], 0) ||
-            o[2].kind != A64O_MEM || o[2].hassym)
+            o[2].kind != A64oMem || o[2].hassym)
             BADOPS;
         int64_t v = o[2].imm;
         uint32_t mode = 0x01000000; /* signed offset */
         if (c->n == 4) {
-            if (o[2].mode != A64M_OFF || v || !iscimm(&o[3]))
+            if (o[2].mode != A64mOff || v || !iscimm(&o[3]))
                 BADOPS;
             v = o[3].imm, mode = 0x00800000;
-        } else if (o[2].mode == A64M_PRE)
+        } else if (o[2].mode == A64mPre)
             mode = 0x01800000;
-        else if (o[2].mode != A64M_OFF)
+        else if (o[2].mode != A64mOff)
             BADOPS;
         if (v & 15 || v < -1024 || v > 1008)
             FAIL("index must be a multiple of 16 in range [-1024, 1008].");
@@ -3768,11 +3738,11 @@ static int k_ialias(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
 
-    if (c->n >= 2 && o[0].kind == A64O_VREG) {
+    if (c->n >= 2 && o[0].kind == A64oVreg) {
         static const Mn
-            vcnt = {.name = "cnt", .k = K_VMISC, .base = 0x0e205800, .x = 0},
-            vumax = {.name = "umax", .k = K_VPERM, .base = 0x2e206400, .x = 1},
-            vumin = {.name = "umin", .k = K_VPERM, .base = 0x2e206c00, .x = 1};
+            vcnt = {.name = "cnt", .k = KVmisc, .base = 0x0e205800, .x = 0},
+            vumax = {.name = "umax", .k = KVperm, .base = 0x2e206400, .x = 1},
+            vumin = {.name = "umin", .k = KVperm, .base = 0x2e206c00, .x = 1};
 
         if (m->x == 3 && m->base == 0x5ac01c00)
             return k_vmisc(c, &vcnt);
@@ -3852,12 +3822,12 @@ static int k_ialias(Ctx *c, const Mn *m)
 static int k_addp(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n == 2 && isreg(&o[0]) && o[0].cls == A64_D &&
-        o[1].kind == A64O_VREG && o[1].arr == A64_2D) {
+    if (c->n == 2 && isreg(&o[0]) && o[0].cls == A64D &&
+        o[1].kind == A64oVreg && o[1].arr == A642d) {
         *c->out = 0x5ef1b800u | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    if (c->n == 3 && o[0].kind == A64O_VREG && o[0].arr == A64_1D)
+    if (c->n == 3 && o[0].kind == A64oVreg && o[0].arr == A641d)
         BADOPS;
     return vec3(c, m->base, 1);
 }
@@ -3866,8 +3836,8 @@ static int k_addp(Ctx *c, const Mn *m)
 static int k_vnot(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 2 || o[0].kind != A64O_VREG || o[1].kind != A64O_VREG ||
-        (o[0].arr != A64_8B && o[0].arr != A64_16B) || o[1].arr != o[0].arr)
+    if (c->n != 2 || o[0].kind != A64oVreg || o[1].kind != A64oVreg ||
+        (o[0].arr != A648b && o[0].arr != A6416b) || o[1].arr != o[0].arr)
         BADOPS;
     *c->out = m->base | arr_q(o[0].arr) << 30 | R(&o[1]) << 5 | R(&o[0]);
     return 0;
@@ -3877,8 +3847,8 @@ static int k_vnot(Ctx *c, const Mn *m)
 static int k_v2(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 2 || o[0].kind != A64O_VREG || o[1].kind != A64O_VREG ||
-        o[0].arr != A64_16B || o[1].arr != A64_16B)
+    if (c->n != 2 || o[0].kind != A64oVreg || o[1].kind != A64oVreg ||
+        o[0].arr != A6416b || o[1].arr != A6416b)
         BADOPS;
     *c->out = m->base | R(&o[1]) << 5 | R(&o[0]);
     return 0;
@@ -3888,10 +3858,10 @@ static int k_v2(Ctx *c, const Mn *m)
 static int k_v3(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 3 || o[0].kind != A64O_VREG || o[1].kind != A64O_VREG ||
-        o[2].kind != A64O_VREG)
+    if (c->n != 3 || o[0].kind != A64oVreg || o[1].kind != A64oVreg ||
+        o[2].kind != A64oVreg)
         BADOPS;
-    if (o[0].arr != A64_8B && o[0].arr != A64_16B)
+    if (o[0].arr != A648b && o[0].arr != A6416b)
         BADOPS;
     if (o[1].arr != o[0].arr || o[2].arr != o[0].arr)
         BADOPS;
@@ -3904,11 +3874,11 @@ static int k_v3(Ctx *c, const Mn *m)
 static int k_tbl(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 3 || o[0].kind != A64O_VREG || o[1].kind != A64O_LIST ||
-        o[2].kind != A64O_VREG)
+    if (c->n != 3 || o[0].kind != A64oVreg || o[1].kind != A64oList ||
+        o[2].kind != A64oVreg)
         BADOPS;
-    if ((o[0].arr != A64_8B && o[0].arr != A64_16B) || o[2].arr != o[0].arr ||
-        o[1].arr != A64_16B || o[1].hasidx)
+    if ((o[0].arr != A648b && o[0].arr != A6416b) || o[2].arr != o[0].arr ||
+        o[1].arr != A6416b || o[1].hasidx)
         BADOPS;
     if (o[1].nregs < 1 || o[1].nregs > 4)
         BADOPS;
@@ -3926,27 +3896,27 @@ static int k_sha512(Ctx *c, const Mn *m)
         if (c->n != 4)
             BADOPS;
         for (int i = 0; i < 4; i++)
-            if (o[i].kind != A64O_VREG || o[i].arr != A64_16B)
+            if (o[i].kind != A64oVreg || o[i].arr != A6416b)
                 BADOPS;
         *c->out = m->base | R(&o[2]) << 16 | R(&o[3]) << 10 | R(&o[1]) << 5 |
                   R(&o[0]);
         return 0;
     }
     if (m->x == 1) {
-        if (c->n != 2 || o[0].kind != A64O_VREG || o[1].kind != A64O_VREG ||
-            o[0].arr != A64_2D || o[1].arr != A64_2D)
+        if (c->n != 2 || o[0].kind != A64oVreg || o[1].kind != A64oVreg ||
+            o[0].arr != A642d || o[1].arr != A642d)
             BADOPS;
         *c->out = m->base | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    if (c->n != 3 || o[2].kind != A64O_VREG || o[2].arr != A64_2D)
+    if (c->n != 3 || o[2].kind != A64oVreg || o[2].arr != A642d)
         BADOPS;
     if (m->x == 2) {
-        if (o[0].kind != A64O_VREG || o[1].kind != A64O_VREG ||
-            o[0].arr != A64_2D || o[1].arr != A64_2D)
+        if (o[0].kind != A64oVreg || o[1].kind != A64oVreg ||
+            o[0].arr != A642d || o[1].arr != A642d)
             BADOPS;
-    } else if (!isreg(&o[0]) || o[0].cls != A64_Q || !isreg(&o[1]) ||
-               o[1].cls != A64_Q)
+    } else if (!isreg(&o[0]) || o[0].cls != A64Q || !isreg(&o[1]) ||
+               o[1].cls != A64Q)
         BADOPS;
     *c->out = m->base | R(&o[2]) << 16 | R(&o[1]) << 5 | R(&o[0]);
     return 0;
@@ -3956,9 +3926,8 @@ static int k_sha512(Ctx *c, const Mn *m)
 static int k_ldr_rep(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n < 2 || c->n > 3 || o[0].kind != A64O_LIST || o[0].hasidx ||
-        o[1].kind != A64O_MEM || o[1].mode != A64M_OFF || o[1].hasamt ||
-        o[1].imm)
+    if (c->n < 2 || c->n > 3 || o[0].kind != A64oList || o[0].hasidx ||
+        o[1].kind != A64oMem || o[1].mode != A64mOff || o[1].hasamt || o[1].imm)
         BADOPS;
     unsigned nr = o[0].nregs;
     int sz = arr_size(o[0].arr);
@@ -3985,7 +3954,7 @@ static int k_ldr_rep(Ctx *c, const Mn *m)
 /* ins Vd.T[i], Rn / ins Vd.T[i], Vn.T[j]: the mov aliases */
 static int k_ins(Ctx *c, const Mn *m)
 {
-    if (c->n != 2 || c->op[0].kind != A64O_VELEM)
+    if (c->n != 2 || c->op[0].kind != A64oVelem)
         BADOPS;
     return k_mov(c, m);
 }
@@ -3994,16 +3963,16 @@ static int k_ins(Ctx *c, const Mn *m)
 static int k_mte(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n < 2 || c->n > 3 || !isx(&o[0]) || o[1].kind != A64O_MEM ||
-        o[1].mode == A64M_REG || o[1].hassym)
+    if (c->n < 2 || c->n > 3 || !isx(&o[0]) || o[1].kind != A64oMem ||
+        o[1].mode == A64mReg || o[1].hassym)
         BADOPS;
     int64_t off = o[1].imm;
     unsigned mode = 2; /* signed offset */
     if (c->n == 3) {
-        if (o[1].mode != A64M_OFF || off || !iscimm(&o[2]))
+        if (o[1].mode != A64mOff || off || !iscimm(&o[2]))
             BADOPS;
         off = o[2].imm, mode = 1;
-    } else if (o[1].mode == A64M_PRE)
+    } else if (o[1].mode == A64mPre)
         mode = 3;
     if (off & 15 || off < -4096 || off > 4080)
         FAIL("index must be a multiple of 16 in range [-4096, 4080]");
@@ -4019,8 +3988,8 @@ static int k_mte(Ctx *c, const Mn *m)
 static int k_mtem(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    if (c->n != 2 || !isx(&o[0]) || o[0].sp || o[1].kind != A64O_MEM ||
-        o[1].mode != A64M_OFF || o[1].imm || o[1].hassym)
+    if (c->n != 2 || !isx(&o[0]) || o[0].sp || o[1].kind != A64oMem ||
+        o[1].mode != A64mOff || o[1].imm || o[1].hassym)
         BADOPS;
     *c->out = m->base | static_cast<unsigned>(o[1].reg) << 5 | R(&o[0]);
     return 0;
@@ -4104,705 +4073,705 @@ static int k_lsui(Ctx *c, const char *mn, size_t n, int *r)
  * vector (some share a name with a scalar instruction: mul, neg, fadd).
  * Returns 1 when the operands are not this form (the normal table goes on). */
 enum {
-    VS_SAME = 1,
-    VS_FSAME,
-    VS_MISC,
-    VS_FMISC,
-    VS_CMZ,
-    VS_LONG,
-    VS_SHLL,
-    VS_XTN,
-    VS_SHRN,
-    VS_FMOV
+    VsSame = 1,
+    VsFsame,
+    VsMisc,
+    VsFmisc,
+    VsCmz,
+    VsLong,
+    VsShll,
+    VsXtn,
+    VsShrn,
+    VsFmov
 };
 struct Vf {
     const char *name;
     uint8_t sub, fl;
     uint32_t base, b2, b3;
 };
-enum { VF_NO2D = 1, VF_NOB = 2, VF_WIDE = 4, VF_BHS = 8 };
+enum { VfNo2d = 1, VfNob = 2, VfWide = 4, VfBhs = 8 };
 static const auto vtab = std::to_array<const Vf>({
     /* sorted by name */
     {.name = "abs",
-     .sub = VS_MISC,
+     .sub = VsMisc,
      .fl = 0,
      .base = 0x0e20b800,
      .b2 = 0,
      .b3 = 0},
     {.name = "cmeq",
-     .sub = VS_CMZ,
+     .sub = VsCmz,
      .fl = 0,
      .base = 0x0e209800,
      .b2 = 0,
      .b3 = 0},
     {.name = "cmge",
-     .sub = VS_CMZ,
+     .sub = VsCmz,
      .fl = 0,
      .base = 0x2e208800,
      .b2 = 0,
      .b3 = 0},
     {.name = "cmgt",
-     .sub = VS_CMZ,
+     .sub = VsCmz,
      .fl = 0,
      .base = 0x0e208800,
      .b2 = 0,
      .b3 = 0},
     {.name = "cmle",
-     .sub = VS_CMZ,
+     .sub = VsCmz,
      .fl = 0,
      .base = 0x2e209800,
      .b2 = 0,
      .b3 = 0},
     {.name = "cmlt",
-     .sub = VS_CMZ,
+     .sub = VsCmz,
      .fl = 0,
      .base = 0x0e20a800,
      .b2 = 0,
      .b3 = 0},
     {.name = "fabd",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x2ea0d400,
      .b2 = 0,
      .b3 = 0},
     {.name = "fabs",
-     .sub = VS_FMISC,
+     .sub = VsFmisc,
      .fl = 0,
      .base = 0x0ea0f800,
      .b2 = 0,
      .b3 = 0},
     {.name = "facge",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x2e20ec00,
      .b2 = 0,
      .b3 = 0},
     {.name = "facgt",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x2ea0ec00,
      .b2 = 0,
      .b3 = 0},
     {.name = "fadd",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x0e20d400,
      .b2 = 0,
      .b3 = 0},
     {.name = "faddp",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x2e20d400,
      .b2 = 0,
      .b3 = 0},
     {.name = "fcmeq",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x0e20e400,
      .b2 = 0,
      .b3 = 0x0ea0d800},
     {.name = "fcmge",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x2e20e400,
      .b2 = 0,
      .b3 = 0x2ea0c800},
     {.name = "fcmgt",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x2ea0e400,
      .b2 = 0,
      .b3 = 0x0ea0c800},
     {.name = "fcmle",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0,
      .b2 = 0,
      .b3 = 0x2ea0d800},
     {.name = "fcmlt",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0,
      .b2 = 0,
      .b3 = 0x0ea0e800},
     {.name = "fcvtzs",
-     .sub = VS_FMISC,
+     .sub = VsFmisc,
      .fl = 0,
      .base = 0x0ea1b800,
      .b2 = 0,
      .b3 = 0},
     {.name = "fcvtzu",
-     .sub = VS_FMISC,
+     .sub = VsFmisc,
      .fl = 0,
      .base = 0x2ea1b800,
      .b2 = 0,
      .b3 = 0},
     {.name = "fdiv",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x2e20fc00,
      .b2 = 0,
      .b3 = 0},
     {.name = "fmax",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x0e20f400,
      .b2 = 0,
      .b3 = 0},
     {.name = "fmaxnm",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x0e20c400,
      .b2 = 0,
      .b3 = 0},
     {.name = "fmaxnmp",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x2e20c400,
      .b2 = 0,
      .b3 = 0},
     {.name = "fmaxp",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x2e20f400,
      .b2 = 0,
      .b3 = 0},
     {.name = "fmin",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x0ea0f400,
      .b2 = 0,
      .b3 = 0},
     {.name = "fminnm",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x0ea0c400,
      .b2 = 0,
      .b3 = 0},
     {.name = "fminnmp",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x2ea0c400,
      .b2 = 0,
      .b3 = 0},
     {.name = "fminp",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x2ea0f400,
      .b2 = 0,
      .b3 = 0},
     {.name = "fmla",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x0e20cc00,
      .b2 = 0x0f801000,
      .b3 = 0},
     {.name = "fmls",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x0ea0cc00,
      .b2 = 0x0f805000,
      .b3 = 0},
     {.name = "fmov",
-     .sub = VS_FMOV,
+     .sub = VsFmov,
      .fl = 0,
      .base = 0x0f00f400,
      .b2 = 0,
      .b3 = 0},
     {.name = "fmul",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x2e20dc00,
      .b2 = 0x0f809000,
      .b3 = 0},
     {.name = "fneg",
-     .sub = VS_FMISC,
+     .sub = VsFmisc,
      .fl = 0,
      .base = 0x2ea0f800,
      .b2 = 0,
      .b3 = 0},
     {.name = "frinta",
-     .sub = VS_FMISC,
+     .sub = VsFmisc,
      .fl = 0,
      .base = 0x2e218800,
      .b2 = 0,
      .b3 = 0},
     {.name = "frinti",
-     .sub = VS_FMISC,
+     .sub = VsFmisc,
      .fl = 0,
      .base = 0x2ea19800,
      .b2 = 0,
      .b3 = 0},
     {.name = "frintm",
-     .sub = VS_FMISC,
+     .sub = VsFmisc,
      .fl = 0,
      .base = 0x0e219800,
      .b2 = 0,
      .b3 = 0},
     {.name = "frintn",
-     .sub = VS_FMISC,
+     .sub = VsFmisc,
      .fl = 0,
      .base = 0x0e218800,
      .b2 = 0,
      .b3 = 0},
     {.name = "frintp",
-     .sub = VS_FMISC,
+     .sub = VsFmisc,
      .fl = 0,
      .base = 0x0ea18800,
      .b2 = 0,
      .b3 = 0},
     {.name = "frintx",
-     .sub = VS_FMISC,
+     .sub = VsFmisc,
      .fl = 0,
      .base = 0x2e219800,
      .b2 = 0,
      .b3 = 0},
     {.name = "frintz",
-     .sub = VS_FMISC,
+     .sub = VsFmisc,
      .fl = 0,
      .base = 0x0ea19800,
      .b2 = 0,
      .b3 = 0},
     {.name = "fsqrt",
-     .sub = VS_FMISC,
+     .sub = VsFmisc,
      .fl = 0,
      .base = 0x2ea1f800,
      .b2 = 0,
      .b3 = 0},
     {.name = "fsub",
-     .sub = VS_FSAME,
+     .sub = VsFsame,
      .fl = 0,
      .base = 0x0ea0d400,
      .b2 = 0,
      .b3 = 0},
     {.name = "mla",
-     .sub = VS_SAME,
-     .fl = VF_NO2D,
+     .sub = VsSame,
+     .fl = VfNo2d,
      .base = 0x0e209400,
      .b2 = 0x2f000000,
      .b3 = 0},
     {.name = "mls",
-     .sub = VS_SAME,
-     .fl = VF_NO2D,
+     .sub = VsSame,
+     .fl = VfNo2d,
      .base = 0x2e209400,
      .b2 = 0x2f004000,
      .b3 = 0},
     {.name = "mul",
-     .sub = VS_SAME,
-     .fl = VF_NO2D,
+     .sub = VsSame,
+     .fl = VfNo2d,
      .base = 0x0e209c00,
      .b2 = 0x0f008000,
      .b3 = 0},
     {.name = "neg",
-     .sub = VS_MISC,
+     .sub = VsMisc,
      .fl = 0,
      .base = 0x2e20b800,
      .b2 = 0,
      .b3 = 0},
     {.name = "rshrn",
-     .sub = VS_SHRN,
+     .sub = VsShrn,
      .fl = 0,
      .base = 0x0f008c00,
      .b2 = 0,
      .b3 = 0},
     {.name = "rshrn2",
-     .sub = VS_SHRN,
+     .sub = VsShrn,
      .fl = 0,
      .base = 0x4f008c00,
      .b2 = 0,
      .b3 = 0},
     {.name = "sabal",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x0e205000,
      .b2 = 0,
      .b3 = 0},
     {.name = "sabal2",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x4e205000,
      .b2 = 0,
      .b3 = 0},
     {.name = "sabd",
-     .sub = VS_SAME,
-     .fl = VF_NO2D,
+     .sub = VsSame,
+     .fl = VfNo2d,
      .base = 0x0e207400,
      .b2 = 0,
      .b3 = 0},
     {.name = "sabdl",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x0e207000,
      .b2 = 0,
      .b3 = 0},
     {.name = "sabdl2",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x4e207000,
      .b2 = 0,
      .b3 = 0},
     {.name = "saddl",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x0e200000,
      .b2 = 0,
      .b3 = 0},
     {.name = "saddl2",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x4e200000,
      .b2 = 0,
      .b3 = 0},
     {.name = "saddw",
-     .sub = VS_LONG,
-     .fl = VF_WIDE,
+     .sub = VsLong,
+     .fl = VfWide,
      .base = 0x0e201000,
      .b2 = 0,
      .b3 = 0},
     {.name = "saddw2",
-     .sub = VS_LONG,
-     .fl = VF_WIDE,
+     .sub = VsLong,
+     .fl = VfWide,
      .base = 0x4e201000,
      .b2 = 0,
      .b3 = 0},
     {.name = "scvtf",
-     .sub = VS_FMISC,
+     .sub = VsFmisc,
      .fl = 0,
      .base = 0x0e21d800,
      .b2 = 0,
      .b3 = 0},
     {.name = "shrn",
-     .sub = VS_SHRN,
+     .sub = VsShrn,
      .fl = 0,
      .base = 0x0f008400,
      .b2 = 0,
      .b3 = 0},
     {.name = "shrn2",
-     .sub = VS_SHRN,
+     .sub = VsShrn,
      .fl = 0,
      .base = 0x4f008400,
      .b2 = 0,
      .b3 = 0},
     {.name = "smax",
-     .sub = VS_SAME,
-     .fl = VF_NO2D,
+     .sub = VsSame,
+     .fl = VfNo2d,
      .base = 0x0e206400,
      .b2 = 0,
      .b3 = 0},
     {.name = "smaxp",
-     .sub = VS_SAME,
-     .fl = VF_NO2D,
+     .sub = VsSame,
+     .fl = VfNo2d,
      .base = 0x0e20a400,
      .b2 = 0,
      .b3 = 0},
     {.name = "smin",
-     .sub = VS_SAME,
-     .fl = VF_NO2D,
+     .sub = VsSame,
+     .fl = VfNo2d,
      .base = 0x0e206c00,
      .b2 = 0,
      .b3 = 0},
     {.name = "sminp",
-     .sub = VS_SAME,
-     .fl = VF_NO2D,
+     .sub = VsSame,
+     .fl = VfNo2d,
      .base = 0x0e20ac00,
      .b2 = 0,
      .b3 = 0},
     {.name = "smlal",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x0e208000,
      .b2 = 0x0f002000,
      .b3 = 0},
     {.name = "smlal2",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x4e208000,
      .b2 = 0x4f002000,
      .b3 = 0},
     {.name = "smlsl",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x0e20a000,
      .b2 = 0x0f006000,
      .b3 = 0},
     {.name = "smlsl2",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x4e20a000,
      .b2 = 0x4f006000,
      .b3 = 0},
     {.name = "smull",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x0e20c000,
      .b2 = 0x0f00a000,
      .b3 = 0},
     {.name = "smull2",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x4e20c000,
      .b2 = 0x4f00a000,
      .b3 = 0},
     {.name = "sqxtn",
-     .sub = VS_XTN,
+     .sub = VsXtn,
      .fl = 0,
      .base = 0x0e214800,
      .b2 = 0,
      .b3 = 0},
     {.name = "sqxtn2",
-     .sub = VS_XTN,
+     .sub = VsXtn,
      .fl = 0,
      .base = 0x4e214800,
      .b2 = 0,
      .b3 = 0},
     {.name = "sqxtun",
-     .sub = VS_XTN,
+     .sub = VsXtn,
      .fl = 0,
      .base = 0x2e212800,
      .b2 = 0,
      .b3 = 0},
     {.name = "sqxtun2",
-     .sub = VS_XTN,
+     .sub = VsXtn,
      .fl = 0,
      .base = 0x6e212800,
      .b2 = 0,
      .b3 = 0},
     {.name = "sshl",
-     .sub = VS_SAME,
+     .sub = VsSame,
      .fl = 0,
      .base = 0x0e204400,
      .b2 = 0,
      .b3 = 0},
     {.name = "sshll",
-     .sub = VS_SHLL,
+     .sub = VsShll,
      .fl = 0,
      .base = 0x0f00a400,
      .b2 = 0,
      .b3 = 0},
     {.name = "sshll2",
-     .sub = VS_SHLL,
+     .sub = VsShll,
      .fl = 0,
      .base = 0x4f00a400,
      .b2 = 0,
      .b3 = 0},
     {.name = "ssubl",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x0e202000,
      .b2 = 0,
      .b3 = 0},
     {.name = "ssubl2",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x4e202000,
      .b2 = 0,
      .b3 = 0},
     {.name = "ssubw",
-     .sub = VS_LONG,
-     .fl = VF_WIDE,
+     .sub = VsLong,
+     .fl = VfWide,
      .base = 0x0e203000,
      .b2 = 0,
      .b3 = 0},
     {.name = "ssubw2",
-     .sub = VS_LONG,
-     .fl = VF_WIDE,
+     .sub = VsLong,
+     .fl = VfWide,
      .base = 0x4e203000,
      .b2 = 0,
      .b3 = 0},
     {.name = "sxtl",
-     .sub = VS_SHLL,
+     .sub = VsShll,
      .fl = 0,
      .base = 0x0f00a400,
      .b2 = 0,
      .b3 = 0},
     {.name = "sxtl2",
-     .sub = VS_SHLL,
+     .sub = VsShll,
      .fl = 0,
      .base = 0x4f00a400,
      .b2 = 0,
      .b3 = 0},
     {.name = "uabal",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x2e205000,
      .b2 = 0,
      .b3 = 0},
     {.name = "uabal2",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x6e205000,
      .b2 = 0,
      .b3 = 0},
     {.name = "uabd",
-     .sub = VS_SAME,
-     .fl = VF_NO2D,
+     .sub = VsSame,
+     .fl = VfNo2d,
      .base = 0x2e207400,
      .b2 = 0,
      .b3 = 0},
     {.name = "uabdl",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x2e207000,
      .b2 = 0,
      .b3 = 0},
     {.name = "uabdl2",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x6e207000,
      .b2 = 0,
      .b3 = 0},
     {.name = "uaddl",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x2e200000,
      .b2 = 0,
      .b3 = 0},
     {.name = "uaddl2",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x6e200000,
      .b2 = 0,
      .b3 = 0},
     {.name = "uaddw",
-     .sub = VS_LONG,
-     .fl = VF_WIDE,
+     .sub = VsLong,
+     .fl = VfWide,
      .base = 0x2e201000,
      .b2 = 0,
      .b3 = 0},
     {.name = "uaddw2",
-     .sub = VS_LONG,
-     .fl = VF_WIDE,
+     .sub = VsLong,
+     .fl = VfWide,
      .base = 0x6e201000,
      .b2 = 0,
      .b3 = 0},
     {.name = "ucvtf",
-     .sub = VS_FMISC,
+     .sub = VsFmisc,
      .fl = 0,
      .base = 0x2e21d800,
      .b2 = 0,
      .b3 = 0},
     {.name = "umaxp",
-     .sub = VS_SAME,
-     .fl = VF_NO2D,
+     .sub = VsSame,
+     .fl = VfNo2d,
      .base = 0x2e20a400,
      .b2 = 0,
      .b3 = 0},
     {.name = "uminp",
-     .sub = VS_SAME,
-     .fl = VF_NO2D,
+     .sub = VsSame,
+     .fl = VfNo2d,
      .base = 0x2e20ac00,
      .b2 = 0,
      .b3 = 0},
     {.name = "umlal",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x2e208000,
      .b2 = 0x2f002000,
      .b3 = 0},
     {.name = "umlal2",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x6e208000,
      .b2 = 0x6f002000,
      .b3 = 0},
     {.name = "umlsl",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x2e20a000,
      .b2 = 0x2f006000,
      .b3 = 0},
     {.name = "umlsl2",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x6e20a000,
      .b2 = 0x6f006000,
      .b3 = 0},
     {.name = "umull",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x2e20c000,
      .b2 = 0x2f00a000,
      .b3 = 0},
     {.name = "umull2",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x6e20c000,
      .b2 = 0x6f00a000,
      .b3 = 0},
     {.name = "uqxtn",
-     .sub = VS_XTN,
+     .sub = VsXtn,
      .fl = 0,
      .base = 0x2e214800,
      .b2 = 0,
      .b3 = 0},
     {.name = "uqxtn2",
-     .sub = VS_XTN,
+     .sub = VsXtn,
      .fl = 0,
      .base = 0x6e214800,
      .b2 = 0,
      .b3 = 0},
     {.name = "ushl",
-     .sub = VS_SAME,
+     .sub = VsSame,
      .fl = 0,
      .base = 0x2e204400,
      .b2 = 0,
      .b3 = 0},
     {.name = "ushll",
-     .sub = VS_SHLL,
+     .sub = VsShll,
      .fl = 0,
      .base = 0x2f00a400,
      .b2 = 0,
      .b3 = 0},
     {.name = "ushll2",
-     .sub = VS_SHLL,
+     .sub = VsShll,
      .fl = 0,
      .base = 0x6f00a400,
      .b2 = 0,
      .b3 = 0},
     {.name = "usubl",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x2e202000,
      .b2 = 0,
      .b3 = 0},
     {.name = "usubl2",
-     .sub = VS_LONG,
+     .sub = VsLong,
      .fl = 0,
      .base = 0x6e202000,
      .b2 = 0,
      .b3 = 0},
     {.name = "usubw",
-     .sub = VS_LONG,
-     .fl = VF_WIDE,
+     .sub = VsLong,
+     .fl = VfWide,
      .base = 0x2e203000,
      .b2 = 0,
      .b3 = 0},
     {.name = "usubw2",
-     .sub = VS_LONG,
-     .fl = VF_WIDE,
+     .sub = VsLong,
+     .fl = VfWide,
      .base = 0x6e203000,
      .b2 = 0,
      .b3 = 0},
     {.name = "uxtl",
-     .sub = VS_SHLL,
+     .sub = VsShll,
      .fl = 0,
      .base = 0x2f00a400,
      .b2 = 0,
      .b3 = 0},
     {.name = "uxtl2",
-     .sub = VS_SHLL,
+     .sub = VsShll,
      .fl = 0,
      .base = 0x6f00a400,
      .b2 = 0,
      .b3 = 0},
     {.name = "xtn",
-     .sub = VS_XTN,
+     .sub = VsXtn,
      .fl = 0,
      .base = 0x0e212800,
      .b2 = 0,
      .b3 = 0},
     {.name = "xtn2",
-     .sub = VS_XTN,
+     .sub = VsXtn,
      .fl = 0,
      .base = 0x4e212800,
      .b2 = 0,
@@ -4829,11 +4798,11 @@ static const Vf *vlookup(const char *mn, size_t n)
 
 static int isvec(const A64Op *o)
 {
-    return o->kind == A64O_VREG && o->arr && o->arr < A64_1Q;
+    return o->kind == A64oVreg && o->arr && o->arr < A641q;
 }
 static int iszero(const A64Op *o)
 {
-    return (o->kind == A64O_FIMM && o->fimm == 0) ||
+    return (o->kind == A64oFimm && o->fimm == 0) ||
            (isimm(o) && !o->hassym && !o->imm);
 }
 
@@ -4841,15 +4810,15 @@ static int iszero(const A64Op *o)
 static int arr_wide(unsigned arr)
 {
     switch (arr) {
-    case A64_8B:
-    case A64_16B:
-        return A64_8H;
-    case A64_4H:
-    case A64_8H:
-        return A64_4S;
-    case A64_2S:
-    case A64_4S:
-        return A64_2D;
+    case A648b:
+    case A6416b:
+        return A648h;
+    case A644h:
+    case A648h:
+        return A644s;
+    case A642s:
+    case A644s:
+        return A642d;
     }
     return -1;
 }
@@ -4859,14 +4828,13 @@ static int k_simd(Ctx *c, const Vf *v)
     const A64Op *o = c->op;
     int q2 = (v->base >> 30) & 1; /* the "2" (upper half) forms */
     switch (v->sub) {
-    case VS_SAME: {
+    case VsSame: {
         if (c->n != 3 || !isvec(&o[0]) || !isvec(&o[1]) || o[1].arr != o[0].arr)
             return 1;
         int sz = arr_size(o[0].arr);
-        if (o[2].kind == A64O_VELEM &&
-            v->b2) { /* by element: H (v0-v15) or S */
+        if (o[2].kind == A64oVelem && v->b2) { /* by element: H (v0-v15) or S */
             unsigned i = o[2].idx, r = o[2].reg;
-            if (o[2].arr != A64_ELB + sz)
+            if (o[2].arr != A64Elb + sz)
                 BADOPS; /* the lane is Vn's element size */
             if (sz == 1) {
                 if (i > 7 || r > 15)
@@ -4883,28 +4851,28 @@ static int k_simd(Ctx *c, const Vf *v)
             return 0;
         }
         if (!isvec(&o[2]) || o[2].arr != o[0].arr || sz < 0 ||
-            ((v->fl & VF_NO2D) && sz == 3))
+            ((v->fl & VfNo2d) && sz == 3))
             return 1;
         *c->out = v->base | arr_q(o[0].arr) << 30 |
                   static_cast<uint32_t>(sz) << 22 | R(&o[2]) << 16 |
                   R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    case VS_FSAME: {
+    case VsFsame: {
         if (c->n != 3 || !isvec(&o[0]) || !isvec(&o[1]) || o[1].arr != o[0].arr)
             return 1;
         unsigned a = o[0].arr;
-        if ((a == A64_4H || a == A64_8H) && v->base && isvec(&o[2]) &&
+        if ((a == A644h || a == A648h) && v->base && isvec(&o[2]) &&
             o[2].arr == a) { /* FP16: 0 Q U 01110 a 10 Rm 00 opc 1 Rn Rd */
             *c->out = ((v->base & ~0x0020c000u) | 0x00400000u) |
                       arr_q(a) << 30 | R(&o[2]) << 16 | R(&o[1]) << 5 |
                       R(&o[0]);
             return 0;
         }
-        if (a != A64_2S && a != A64_4S && a != A64_2D)
+        if (a != A642s && a != A644s && a != A642d)
             return 1;
-        unsigned sz = a == A64_2D;
-        if (o[2].kind == A64O_VELEM && v->b2) {
+        unsigned sz = a == A642d;
+        if (o[2].kind == A64oVelem && v->b2) {
             unsigned i = o[2].idx;
             if (sz ? i > 1 : i > 3)
                 BADOPS;
@@ -4924,12 +4892,12 @@ static int k_simd(Ctx *c, const Vf *v)
                   R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    case VS_MISC:
-    case VS_CMZ: {
-        if (c->n != (v->sub == VS_CMZ ? 3 : 2) || !isvec(&o[0]) ||
+    case VsMisc:
+    case VsCmz: {
+        if (c->n != (v->sub == VsCmz ? 3 : 2) || !isvec(&o[0]) ||
             !isvec(&o[1]) || o[1].arr != o[0].arr)
             return 1;
-        if (v->sub == VS_CMZ && !iszero(&o[2]))
+        if (v->sub == VsCmz && !iszero(&o[2]))
             return 1;
         int sz = arr_size(o[0].arr);
         if (sz == 3 && !arr_q(o[0].arr))
@@ -4938,31 +4906,31 @@ static int k_simd(Ctx *c, const Vf *v)
                   static_cast<uint32_t>(sz) << 22 | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    case VS_FMISC: {
+    case VsFmisc: {
         if (c->n != 2 || !isvec(&o[0]) || !isvec(&o[1]) || o[1].arr != o[0].arr)
             return 1;
         unsigned a = o[0].arr;
-        if (a == A64_4H || a == A64_8H) { /* FP16: bits 22..17 = 111100 */
+        if (a == A644h || a == A648h) { /* FP16: bits 22..17 = 111100 */
             *c->out = (v->base & ~(0x3fu << 17)) | 0x3cu << 17 |
                       arr_q(a) << 30 | R(&o[1]) << 5 | R(&o[0]);
             return 0;
         }
-        if (a != A64_2S && a != A64_4S && a != A64_2D)
+        if (a != A642s && a != A644s && a != A642d)
             BADOPS;
         *c->out = v->base | arr_q(a) << 30 |
-                  static_cast<uint32_t>(a == A64_2D) << 22 | R(&o[1]) << 5 |
+                  static_cast<uint32_t>(a == A642d) << 22 | R(&o[1]) << 5 |
                   R(&o[0]);
         return 0;
     }
-    case VS_LONG: { /* Vd wide; Vn narrow (wide for the w forms), Vm narrow */
+    case VsLong: { /* Vd wide; Vn narrow (wide for the w forms), Vm narrow */
         if (c->n == 3 && isvec(&o[0]) && isvec(&o[1]) &&
-            o[2].kind == A64O_VELEM && v->b2) {
+            o[2].kind == A64oVelem && v->b2) {
             /* by element (smull Vd.2d, Vn.2s, Vm.s[i]): H (v0-v15) or S lanes */
             unsigned na = o[1].arr, i = o[2].idx, r = o[2].reg;
             int sz = arr_size(na);
             if (arr_q(na) != static_cast<unsigned>(q2) ||
                 arr_wide(na) != static_cast<int>(o[0].arr) ||
-                o[2].arr != A64_ELB + sz)
+                o[2].arr != A64Elb + sz)
                 BADOPS;
             if (sz == 1) {
                 if (i > 7 || r > 15)
@@ -4984,13 +4952,13 @@ static int k_simd(Ctx *c, const Vf *v)
         if (arr_q(na) != static_cast<unsigned>(q2) ||
             arr_wide(na) != static_cast<int>(o[0].arr))
             BADOPS;
-        if ((v->fl & VF_WIDE) ? o[1].arr != o[0].arr : o[1].arr != na)
+        if ((v->fl & VfWide) ? o[1].arr != o[0].arr : o[1].arr != na)
             BADOPS;
         *c->out = v->base | static_cast<uint32_t>(arr_size(na)) << 22 |
                   R(&o[2]) << 16 | R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    case VS_SHLL: { /* sshll Vd.wide, Vn.narrow, #sh ; sxtl = #0 */
+    case VsShll: { /* sshll Vd.wide, Vn.narrow, #sh ; sxtl = #0 */
         int ext = v->name[1] == 'x';
         if (c->n != (ext ? 2 : 3) || !isvec(&o[0]) || !isvec(&o[1]))
             return 1;
@@ -5011,16 +4979,16 @@ static int k_simd(Ctx *c, const Vf *v)
                   R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    case VS_XTN:
-    case VS_SHRN: { /* Vd.narrow, Vn.wide [, #sh] */
-        if (c->n != (v->sub == VS_SHRN ? 3 : 2) || !isvec(&o[0]) ||
+    case VsXtn:
+    case VsShrn: { /* Vd.narrow, Vn.wide [, #sh] */
+        if (c->n != (v->sub == VsShrn ? 3 : 2) || !isvec(&o[0]) ||
             !isvec(&o[1]))
             return 1;
         unsigned na = o[0].arr;
         if (arr_q(na) != static_cast<unsigned>(q2) ||
             arr_wide(na) != static_cast<int>(o[1].arr))
             BADOPS;
-        if (v->sub == VS_XTN) {
+        if (v->sub == VsXtn) {
             *c->out = v->base | static_cast<uint32_t>(arr_size(na)) << 22 |
                       R(&o[1]) << 5 | R(&o[0]);
             return 0;
@@ -5035,15 +5003,15 @@ static int k_simd(Ctx *c, const Vf *v)
                   R(&o[1]) << 5 | R(&o[0]);
         return 0;
     }
-    case VS_FMOV: { /* fmov Vd.2s|4s|2d, #imm */
+    case VsFmov: { /* fmov Vd.2s|4s|2d, #imm */
         if (c->n != 2 || !isvec(&o[0]) ||
-            (o[1].kind != A64O_FIMM && !(isimm(&o[1]) && !o[1].hassym)))
+            (o[1].kind != A64oFimm && !(isimm(&o[1]) && !o[1].hassym)))
             return 1;
         unsigned a = o[0].arr, imm8;
-        if (a != A64_2S && a != A64_4S && a != A64_2D)
+        if (a != A642s && a != A644s && a != A642d)
             BADOPS;
         double d;
-        if (o[1].kind == A64O_FIMM) {
+        if (o[1].kind == A64oFimm) {
             d = o[1].fimm;
         } else {
             d = static_cast<double>(o[1].imm);
@@ -5051,7 +5019,7 @@ static int k_simd(Ctx *c, const Vf *v)
         if (fp_imm8(d, &imm8))
             FAIL("expected compatible register or floating-point constant");
         *c->out = v->base | arr_q(a) << 30 |
-                  static_cast<uint32_t>(a == A64_2D) << 29 | (imm8 >> 5) << 16 |
+                  static_cast<uint32_t>(a == A642d) << 29 | (imm8 >> 5) << 16 |
                   (imm8 & 31) << 5 | R(&o[0]);
         return 0;
     }
@@ -5072,7 +5040,7 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
     const Mn *m = lookup(mn, n);
     /* none of the table's names is a b.cond, an LSUI form or an atomic,
 	 * except the exclusives, which k_atomic encodes */
-    if (!m || m->k == K_LDX || m->k == K_STX) {
+    if (!m || m->k == KLdx || m->k == KStx) {
         /* b.cond / bcond */
         if (n >= 3 && (mn[0] | 32) == 'b') {
             int cc = -1;
@@ -5094,7 +5062,7 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         if (r != 1)
             return r;
     }
-    if (nop == 2 && op[0].kind == A64O_VREG && op[1].kind == A64O_VREG &&
+    if (nop == 2 && op[0].kind == A64oVreg && op[1].kind == A64oVreg &&
         n >= 5 && mn[0] == 'f' && mn[1] == 'c' && mn[2] == 'v' &&
         mn[3] == 't') {
         /* fcvtn{2} / fcvtxn{2} (narrow), fcvtl{2} (long) */
@@ -5107,9 +5075,9 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
                      d = nar ? op[1].arr
                              : op[0].arr; /* narrow side, wide side */
             int sz;
-            if (d == A64_2D) {
+            if (d == A642d) {
                 sz = 1;
-            } else if (d == A64_4S) {
+            } else if (d == A644s) {
                 sz = 0;
             } else {
                 sz = -1;
@@ -5117,14 +5085,14 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
             unsigned want;
             if (sz) {
                 if (two) {
-                    want = A64_4S;
+                    want = A644s;
                 } else {
-                    want = A64_2S;
+                    want = A642s;
                 }
             } else if (two) {
-                want = A64_8H;
+                want = A648h;
             } else {
-                want = A64_4H;
+                want = A644h;
             }
             if (sz < 0 || w != want || (len == 6 && !sz)) {
                 *err = "invalid operand for instruction";
@@ -5144,8 +5112,8 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
             return 0;
         }
     }
-    if (nop == 2 && op[0].kind == A64O_REG && op[1].kind == A64O_VREG &&
-        n >= 5 && mn[0] == 'f' && mn[n - 1] == 'p') {
+    if (nop == 2 && op[0].kind == A64oReg && op[1].kind == A64oVreg && n >= 5 &&
+        mn[0] == 'f' && mn[n - 1] == 'p') {
         /* faddp/fmaxp/fminp/fmaxnmp/fminnmp Vd, Vn.2T (scalar pairwise) */
         static const struct {
             const char *n;
@@ -5159,9 +5127,9 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
             if (strlen(entry.n) == n && !memcmp(entry.n, mn, n)) {
                 unsigned cl = op[0].cls, a = op[1].arr;
                 uint32_t b = entry.b;
-                if (cl == A64_S && a == A64_2S)
+                if (cl == A64S && a == A642s)
                     ;
-                else if (cl == A64_D && a == A64_2D)
+                else if (cl == A64D && a == A642d)
                     b |= 1u << 22;
                 else {
                     *err = "invalid operand for instruction";
@@ -5171,9 +5139,9 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
                 return 0;
             }
     }
-    if (nop == 3 && op[0].kind == A64O_REG && op[2].kind == A64O_VELEM &&
-        n >= 4 && mn[0] == 'f' && (op[0].cls == A64_S || op[0].cls == A64_D) &&
-        op[1].kind == A64O_REG && op[1].cls == op[0].cls) {
+    if (nop == 3 && op[0].kind == A64oReg && op[2].kind == A64oVelem &&
+        n >= 4 && mn[0] == 'f' && (op[0].cls == A64S || op[0].cls == A64D) &&
+        op[1].kind == A64oReg && op[1].cls == op[0].cls) {
         /* fmul/fmla/fmls/fmulx Sd|Dd, Sn|Dn, Vm.T[i] */
         uint32_t b;
         if (n == 4 && !memcmp(mn, "fmul", 4)) {
@@ -5188,9 +5156,9 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
             b = 0;
         }
         if (b) {
-            int d = op[0].cls == A64_D;
+            int d = op[0].cls == A64D;
             unsigned i = op[2].idx;
-            if (op[2].arr != (d ? A64_ELD : A64_ELS) || i > (d ? 1u : 3u)) {
+            if (op[2].arr != (d ? A64Eld : A64Els) || i > (d ? 1u : 3u)) {
                 *err = "invalid operand for instruction";
                 return -1;
             }
@@ -5201,14 +5169,14 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
             return 0;
         }
     }
-    if (nop == 3 && op[0].kind == A64O_VREG && n >= 4 &&
+    if (nop == 3 && op[0].kind == A64oVreg && n >= 4 &&
         !memcmp(mn + n - 3, "dot", 3) &&
         (n == 4 ? mn[0] == 's' || mn[0] == 'u'
                 : n == 5 && !memcmp(mn, "usdot", 5))) {
         /* sdot/udot/usdot Vd.2s|4s, Vn.8b|16b, Vm.8b|16b */
-        int q = op[0].arr == A64_4S;
-        if (!(q || op[0].arr == A64_2S) || op[1].kind != A64O_VREG ||
-            op[2].kind != A64O_VREG || op[1].arr != (q ? A64_16B : A64_8B) ||
+        int q = op[0].arr == A644s;
+        if (!(q || op[0].arr == A642s) || op[1].kind != A64oVreg ||
+            op[2].kind != A64oVreg || op[1].arr != (q ? A6416b : A648b) ||
             op[2].arr != op[1].arr) {
             *err = "invalid operand for instruction";
             return -1;
@@ -5226,7 +5194,7 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
                static_cast<uint32_t>(op[1].reg) << 5 | op[0].reg;
         return 0;
     }
-    if (nop && op[0].kind == A64O_VREG) {
+    if (nop && op[0].kind == A64oVreg) {
         const Vf *v = vlookup(mn, n);
         if (v) {
             int r = k_simd(&c, v);
@@ -5243,159 +5211,159 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
         return -1;
     }
     switch (m->k) {
-    case K_ADDSUB:
+    case KAddsub:
         return k_addsub(&c, m);
-    case K_CMP:
+    case KCmp:
         return k_cmp(&c, m);
-    case K_NEG:
+    case KNeg:
         return k_neg(&c, m);
-    case K_LOGIC:
+    case KLogic:
         return k_logic(&c, m);
-    case K_TST:
+    case KTst:
         return k_tst(&c, m);
-    case K_MOV:
+    case KMov:
         return k_mov(&c, m);
-    case K_MOVW:
+    case KMovw:
         return k_movw(&c, m);
-    case K_SHIFT:
+    case KShift:
         return k_shift(&c, m);
-    case K_BFX:
+    case KBfx:
         return k_bfx(&c, m);
-    case K_BFM:
+    case KBfm:
         return k_bfm(&c, m);
-    case K_BFI:
+    case KBfi:
         return k_bfi(&c, m);
-    case K_EXTR:
+    case KExtr:
         return k_extr(&c, m);
-    case K_ADR:
+    case KAdr:
         return k_adr(&c, m);
-    case K_B:
+    case KB:
         return k_b(&c, m);
-    case K_CBZ:
+    case KCbz:
         return k_cbz(&c, m);
-    case K_TBZ:
+    case KTbz:
         return k_tbz(&c, m);
-    case K_BR:
+    case KBr:
         return k_br(&c, m);
-    case K_RET:
+    case KRet:
         return k_ret(&c, m);
-    case K_LDST:
+    case KLdst:
         return k_ldst(&c, m);
-    case K_LDSTU:
+    case KLdstu:
         return k_ldstu(&c, m);
-    case K_LDSTT:
+    case KLdstt:
         return k_ldstt(&c, m);
-    case K_LDP:
+    case KLdp:
         return k_ldp(&c, m);
-    case K_LDX:
+    case KLdx:
         return k_ldx(&c, m);
-    case K_STX:
+    case KStx:
         return k_stx(&c, m);
-    case K_PRFM:
+    case KPrfm:
         return k_prfm(&c, m);
-    case K_FIXED:
+    case KFixed:
         return k_fixed(&c, m);
-    case K_HINT:
+    case KHint:
         return k_hint(&c, m);
-    case K_BTI:
+    case KBti:
         return k_bti(&c, m);
-    case K_EXC:
+    case KExc:
         return k_exc(&c, m);
-    case K_BARRIER:
+    case KBarrier:
         return k_barrier(&c, m);
-    case K_MSR:
+    case KMsr:
         return k_msr(&c, m);
-    case K_MRS:
+    case KMrs:
         return k_mrs(&c, m);
-    case K_DC:
+    case KDc:
         return k_dc(&c, m);
-    case K_IC:
+    case KIc:
         return k_ic(&c, m);
-    case K_TLBI:
+    case KTlbi:
         return k_tlbi(&c, m);
-    case K_SYS:
+    case KSys:
         return k_sys(&c, m);
-    case K_CSEL:
+    case KCsel:
         return k_csel(&c, m);
-    case K_CSET:
+    case KCset:
         return k_cset(&c, m);
-    case K_CNEG:
+    case KCneg:
         return k_cneg(&c, m);
-    case K_CCMP:
+    case KCcmp:
         return k_ccmp(&c, m);
-    case K_DP1:
+    case KDp1:
         return k_dp1(&c, m);
-    case K_DP2:
+    case KDp2:
         return k_dp2(&c, m);
-    case K_MUL:
+    case KMul:
         return k_mul(&c, m);
-    case K_IALIAS:
+    case KIalias:
         return k_ialias(&c, m);
-    case K_PAC:
+    case KPac:
         return k_pac(&c, m);
-    case K_CRC:
+    case KCrc:
         return k_crc(&c, m);
-    case K_VLD1:
+    case KVld1:
         return k_vld1(&c, m);
-    case K_VREV:
+    case KVrev:
         return k_vrev(&c, m);
-    case K_DUP:
+    case KDup:
         return k_dup(&c, m);
-    case K_EXT:
+    case KExt:
         return k_ext(&c, m);
-    case K_MOVI:
+    case KMovi:
         return k_movi(&c, m);
-    case K_VSHIFT:
+    case KVshift:
         return k_vshift(&c, m);
-    case K_VPERM:
+    case KVperm:
         return k_vperm(&c, m);
-    case K_PMULL:
+    case KPmull:
         return k_pmull(&c, m);
-    case K_FMOV:
+    case KFmov:
         return k_fmov(&c, m);
-    case K_FP:
+    case KFp:
         return k_fp(&c, m);
-    case K_SHA3:
+    case KSha3:
         return k_sha3(&c, m);
-    case K_SHA2:
+    case KSha2:
         return k_sha2(&c, m);
-    case K_CPY:
+    case KCpy:
         return k_cpy(&c, m);
-    case K_SET:
+    case KSet:
         return k_set(&c, m);
-    case K_UMOV:
+    case KUmov:
         return k_umov(&c, m);
-    case K_AT:
+    case KAt:
         return k_at(&c, m);
-    case K_RDVL:
+    case KRdvl:
         return k_rdvl(&c, m);
-    case K_PREG:
+    case KPreg:
         return k_preg(&c, m);
-    case K_V2:
+    case KV2:
         return k_v2(&c, m);
-    case K_V3:
+    case KV3:
         return k_v3(&c, m);
-    case K_TBL:
+    case KTbl:
         return k_tbl(&c, m);
-    case K_SHA512:
+    case KSha512:
         return k_sha512(&c, m);
-    case K_LDR_REP:
+    case KLdrRep:
         return k_ldr_rep(&c, m);
-    case K_INS:
+    case KIns:
         return k_ins(&c, m);
-    case K_MTE:
+    case KMte:
         return k_mte(&c, m);
-    case K_MTEM:
+    case KMtem:
         return k_mtem(&c, m);
-    case K_VNOT:
+    case KVnot:
         return k_vnot(&c, m);
-    case K_SMOV:
+    case KSmov:
         return k_smov(&c, m);
-    case K_ACROSS:
+    case KAcross:
         return k_across(&c, m);
-    case K_VMISC:
+    case KVmisc:
         return k_vmisc(&c, m);
-    case K_ADDP:
+    case KAddp:
         return k_addp(&c, m);
     }
     *err = "internal: unhandled class";

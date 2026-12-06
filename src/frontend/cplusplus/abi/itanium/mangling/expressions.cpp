@@ -51,7 +51,7 @@ bool itanium_mangler::expr_primary_of_variable(entity_index t,
     if (!target || analysis.entity_table[target].kind != entity::Kind::variable)
         return false;
     entity_index of = analysis.entity_table[target].enclosing;
-    if (of && analysis.entity_table[of].kind == entity::Kind::class_type &&
+    if (of && analysis.entity_table[of].kind == entity::Kind::ClassType &&
         analysis.entity_table[of].instantiation)
         return expr_primary_of_pattern_member(target);
     return expr_primary_external(target);
@@ -67,7 +67,7 @@ bool itanium_mangler::partial_pattern_args(entity_index specialization)
         return true;
     /* (the class's level: T_, not a leveled parameter) */
     scoped_value<entity_index> in_level(leveled_template, entity_index());
-    enc.write(terminal::I_template_args);
+    enc.write(Terminal::I_template_args);
     for (uint32_t i = 0; i < count; i++) {
         qualified_type argument;
         bool is_value = false;
@@ -83,7 +83,7 @@ bool itanium_mangler::partial_pattern_args(entity_index specialization)
             return false;
         }
     }
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
     return true;
 }
 
@@ -96,15 +96,15 @@ bool itanium_mangler::partial_pattern_args(entity_index specialization)
    the template's as a prefix */
 bool itanium_mangler::expr_primary_of_pattern_member(entity_index member)
 {
-    const entities &table = analysis.entity_table;
+    const Entities &table = analysis.entity_table;
     entity_index of = table[member].enclosing;
     entity_index written = analysis.specialized_template(of);
     entity_index space = table[of].enclosing;
-    if (space && table[space].kind != entity::Kind::namespace_entity)
+    if (space && table[space].kind != entity::Kind::NamespaceEntity)
         return refuse("a member of a member class template in a "
                       "requires-clause");
-    enc.write(terminal::L_Z_external_name);
-    enc.write(terminal::N_nested_name);
+    enc.write(Terminal::L_Z_external_name);
+    enc.write(Terminal::N_nested_name);
     size_t seen = enc.candidate_count();
     for (size_t i = 0; i < enc.candidate_count(); i++)
         if (enc.candidate_at(i).pattern && enc.candidate_at(i).scope == written)
@@ -117,7 +117,7 @@ bool itanium_mangler::expr_primary_of_pattern_member(entity_index member)
                 return false;
             if (!source_name(table[of].name))
                 return false;
-            mangling_candidate c;
+            ManglingCandidate c;
             c.scope = written;
             enc.add_candidate(c);
         }
@@ -128,7 +128,7 @@ bool itanium_mangler::expr_primary_of_pattern_member(entity_index member)
             return false;
         if (!source_name(table[of].name))
             return false;
-        mangling_candidate c;
+        ManglingCandidate c;
         c.scope = written;
         c.pattern = true;
         enc.add_candidate(c);
@@ -137,8 +137,8 @@ bool itanium_mangler::expr_primary_of_pattern_member(entity_index member)
         return false;
     if (!source_name(table[member].name))
         return false;
-    enc.write(terminal::E_end);
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
+    enc.write(Terminal::E_end);
     return true;
 }
 
@@ -177,7 +177,7 @@ void itanium_mangler::refuse_expression(SyntaxElement x)
         }
         if (t != first)
             common::buffer_string_append(refused_text.get(), " ");
-        owned_buffer spelled;
+        OwnedBuffer spelled;
         analysis.token_spelling(t, spelled.get());
         common::buffer_append(refused_text.get(), spelled.data(),
                               spelled.size());
@@ -210,7 +210,7 @@ bool itanium_mangler::expr_primary_of_enumerator(entity_index e)
    pointer), the value in decimal */
 bool itanium_mangler::expr_primary_of_integer_literal(token_index token)
 {
-    owned_buffer spelling;
+    OwnedBuffer spelling;
     analysis.token_spelling(token, spelling.get());
     const char *p = spelling.data();
     const char *end = p + spelling.size();
@@ -257,13 +257,13 @@ bool itanium_mangler::expr_primary_of_integer_literal(token_index token)
     if (!digits || longs > 2)
         return false;
     /* int, unsigned, long, unsigned long, long long, unsigned long long */
-    static const auto ranks = std::to_array<const fundamental_type>({
-        fundamental_type::int_,
-        fundamental_type::unsigned_int,
-        fundamental_type::long_int,
-        fundamental_type::unsigned_long_int,
-        fundamental_type::long_long_int,
-        fundamental_type::unsigned_long_long_int,
+    static const auto ranks = std::to_array<const FundamentalType>({
+        FundamentalType::int_,
+        FundamentalType::unsigned_int,
+        FundamentalType::long_int,
+        FundamentalType::unsigned_long_int,
+        FundamentalType::long_long_int,
+        FundamentalType::unsigned_long_long_int,
     });
     unsigned long_bits = static_cast<unsigned>(analysis.pointer_size()) * 8;
     const auto widths = std::to_array<const unsigned>({32, long_bits, 64});
@@ -292,10 +292,10 @@ bool itanium_mangler::expr_primary_of_integer_literal(token_index token)
  */
 bool itanium_mangler::expr_primary_external(entity_index e)
 {
-    enc.write(terminal::L_Z_external_name);
+    enc.write(Terminal::L_Z_external_name);
     if (!encoding(e))
         return false;
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
     return true;
 }
 
@@ -310,14 +310,14 @@ bool itanium_mangler::expr_primary_external(entity_index e)
 bool itanium_mangler::expr_primary_value(qualified_type t, bool negative,
                                          uint64_t magnitude)
 {
-    enc.write(terminal::L_expr_primary);
+    enc.write(Terminal::L_expr_primary);
     return type(t) && expr_primary_end(negative, magnitude);
 }
 
-bool itanium_mangler::expr_primary_value(fundamental_type t, bool negative,
+bool itanium_mangler::expr_primary_value(FundamentalType t, bool negative,
                                          uint64_t magnitude)
 {
-    enc.write(terminal::L_expr_primary);
+    enc.write(Terminal::L_expr_primary);
     return builtin_type(t) && expr_primary_end(negative, magnitude);
 }
 
@@ -325,7 +325,7 @@ bool itanium_mangler::expr_primary_value(fundamental_type t, bool negative,
 bool itanium_mangler::expr_primary_end(bool negative, uint64_t magnitude)
 {
     enc.value_number(negative, magnitude);
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
     return true;
 }
 
@@ -333,9 +333,9 @@ bool itanium_mangler::expr_primary_end(bool negative, uint64_t magnitude)
    ([abi:mangling.literal]: its type alone) */
 void itanium_mangler::expr_primary_nullptr()
 {
-    enc.write(terminal::L_expr_primary);
-    builtin_type(fundamental_type::std_nullptr_t);
-    enc.write(terminal::E_end);
+    enc.write(Terminal::L_expr_primary);
+    builtin_type(FundamentalType::std_nullptr_t);
+    enc.write(Terminal::E_end);
 }
 
 /* [abi:mangle.function-param]:
@@ -349,21 +349,21 @@ void itanium_mangler::function_param(uint32_t position, Qualifiers cv,
                                      bool outer)
 {
     if (outer) {
-        enc.write(terminal::fL_outer_function_param);
+        enc.write(Terminal::fL_outer_function_param);
         enc.number(0);
-        enc.write(terminal::p_parameter_of_level);
+        enc.write(Terminal::p_parameter_of_level);
     } else {
-        enc.write(terminal::fp_function_param);
+        enc.write(Terminal::fp_function_param);
     }
     if (cv.has(cv_restrict))
-        enc.write(terminal::r_restrict_qualifier);
+        enc.write(Terminal::r_restrict_qualifier);
     if (cv.has(cv_volatile))
-        enc.write(terminal::V_volatile_qualifier);
+        enc.write(Terminal::V_volatile_qualifier);
     if (cv.has(cv_const))
-        enc.write(terminal::K_const_qualifier);
+        enc.write(Terminal::K_const_qualifier);
     if (position > 1)
         enc.number(position - 2);
-    enc.write(terminal::underscore);
+    enc.write(Terminal::underscore);
 }
 
 /*
@@ -384,19 +384,19 @@ void itanium_mangler::referenced_function_param(uint32_t position)
         function_param(position);
         return;
     }
-    enc.write(terminal::fL_outer_function_param);
+    enc.write(Terminal::fL_outer_function_param);
     enc.number(level - 1);
-    enc.write(terminal::p_parameter_of_level);
+    enc.write(Terminal::p_parameter_of_level);
     if (position > 1)
         enc.number(position - 2);
-    enc.write(terminal::underscore);
+    enc.write(Terminal::underscore);
 }
 
 /* [abi:expressions] <expression> ::= sZ <template-param>, sizeof... of a
    parameter pack */
 void itanium_mangler::sizeof_pack(uint64_t position)
 {
-    enc.write(terminal::sZ_sizeof_pack);
+    enc.write(Terminal::sZ_sizeof_pack);
     template_param(position);
 }
 

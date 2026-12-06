@@ -35,7 +35,7 @@ namespace cplusplus
  * operator= is a special member function depends on its parameters'
  * types: a semantic rule.
  */
-void parser::defaultable_declarator(const declarator_facts &declarator,
+void Parser::defaultable_declarator(const DeclaratorFacts &declarator,
                                     bool member)
 {
     if (!declarator.has_id || declarator.qualified_id)
@@ -59,14 +59,14 @@ void parser::defaultable_declarator(const declarator_facts &declarator,
              preprocessing_op_or_punc::LESS_EQUAL,
              preprocessing_op_or_punc::GREATER_EQUAL,
              preprocessing_op_or_punc::SPACESHIP});
-    const token &op = tokens[at_id + 1];
+    const Token &op = tokens[at_id + 1];
     if (is_operator(op, preprocessing_op_or_punc::EQUAL))
         return;
     for (preprocessing_op_or_punc c : comparisons) {
         if (!is_operator(op, c))
             continue;
         if (!tokens.files.behavior.has(
-                language_feature::three_way_comparison_operator))
+                LanguageFeature::three_way_comparison_operator))
             beyond_this_step();
         return;
     }
@@ -82,13 +82,12 @@ void parser::defaultable_declarator(const declarator_facts &declarator,
  *     function-body:
  *         = delete ( string-literal ) ;
  */
-node_index parser::function_body(const declarator_facts &declarator,
-                                 bool member)
+node_index Parser::function_body(const DeclaratorFacts &declarator, bool member)
 {
     /* [temp.res]/4: a member-declaration's parameters assume
        typename, not those of a declaration in its body (in a block,
        E e(UP::f()); is a variable: UP::f no type without typename) */
-    flag_set implicit(parameters_implicit_typename, false);
+    FlagSet implicit(parameters_implicit_typename, false);
     size_t mark = begin_node();
     token_index first = position;
     bool function_try = at(standard_keyword::try_);
@@ -142,7 +141,7 @@ node_index parser::function_body(const declarator_facts &declarator,
         unsigned contexts = names.complete_contexts;
         if (member)
             names.complete_contexts++;
-        scope_index enclosing = names.current();
+        ScopeIndex enclosing = names.current();
         if (declarator.has_parameters)
             names.reenter(declarator.parameters);
         if (function_try)
@@ -181,12 +180,12 @@ node_index parser::function_body(const declarator_facts &declarator,
                = delete deleted-function-message_opt ;   (P2573R2)
            with deleted-function-message: ( string-literal ); in an earlier
            edition [ext:clang_deleted_function_message] (above) */
-        const implementation_defined_behavior &b = tokens.files.behavior;
+        const ImplementationDefinedBehavior &b = tokens.files.behavior;
         if (deleted && at(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
-            (b.has(language_feature::deleted_function_message) ||
-             b.has(extension::clang_deleted_function_message))) {
+            (b.has(LanguageFeature::deleted_function_message) ||
+             b.has(Extension::clang_deleted_function_message))) {
             add_token();
-            if (peek().literal != literal_kind::string_literal)
+            if (peek().literal != LiteralKind::string_literal)
                 return expected("a string-literal", "dcl.fct.def.delete");
             add_token();
             if (!accept(preprocessing_op_or_punc::RIGHT_PARENTHESIS))

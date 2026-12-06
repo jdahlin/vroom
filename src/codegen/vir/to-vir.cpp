@@ -5,10 +5,10 @@
 #include "preir.h"
 
 /* pre-IR value v in VIR (constants made on first use) */
-static uint32_t virbuild_to_vir_value(codegen_context *e, uint32_t v)
+static uint32_t virbuild_to_vir_value(CodegenContext *e, uint32_t v)
 {
-    virbuild_context *V = e->vir_builder;
-    virbuild_preir_insn *q;
+    VirbuildContext *V = e->vir_builder;
+    VirbuildPreirInsn *q;
 
     v = virbuild_value_resolve(V, v);
     if (V->value_map[v])
@@ -19,7 +19,7 @@ static uint32_t virbuild_to_vir_value(codegen_context *e, uint32_t v)
         return 0;
     }
     if (q->insn.op == vir::Op::Slotaddr) {
-        virbuild_preir_slot *s = &V->slots[q->insn.a];
+        VirbuildPreirSlot *s = &V->slots[q->insn.a];
 
         if (s->final_slot == VIRBUILD_BLOCK_NONE)
             s->final_slot = vir::slot_add(&V->f, s->size, s->align,
@@ -32,14 +32,14 @@ static uint32_t virbuild_to_vir_value(codegen_context *e, uint32_t v)
                                                q->insn.a, q->insn.b, q->insn.c);
 }
 
-static uint32_t virbuild_to_vir_block(virbuild_context *V, uint32_t b)
+static uint32_t virbuild_to_vir_block(VirbuildContext *V, uint32_t b)
 {
     return V->blocks[b].final_block;
 }
 
-VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i, uint32_t b)
+VPRIV bool virbuild_to_vir_insn_emit(CodegenContext *e, uint32_t i, uint32_t b)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     vir::Function *f = &V->f;
     vir::Insn in = V->insns[i].insn;
     const vir::OpcodeInfo *oi = &vir::opcode_info(in.op);

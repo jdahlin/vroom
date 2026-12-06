@@ -17,7 +17,7 @@ VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
         t->key = g;
         t->is_global = true;
-        if (s->state == ld::LD_SYMBOL_STATE_UNDEFINED || s->demoted) {
+        if (s->state == ld::LdSymbolStateUndefined || s->demoted) {
             t->is_undefined = true;
             t->is_absolute = true;
             t->symbol_address = 0;
@@ -26,10 +26,10 @@ VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
         }
         t->is_absolute = ld::global_symbol_is_absolute(ctx, g);
         t->symbol_address = ld::global_symbol_address(ctx, g);
-        if (s->state == ld::LD_SYMBOL_STATE_OBJECT &&
+        if (s->state == ld::LdSymbolStateObject &&
             s->input_section != LD_NONE) {
             ld::InputSection *is = &ctx->inputs.sections.v[s->input_section];
-            if (is->kind == ld::LD_SECTION_KIND_MERGE_INPUT) {
+            if (is->kind == ld::LdSectionKindMergeInput) {
                 t->address = ld::input_section_address(
                     ctx, s->input_section,
                     s->value + static_cast<uint64_t>(addend));
@@ -43,16 +43,16 @@ VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
         t->address = t->symbol_address + static_cast<uint64_t>(addend);
         return;
     }
-    const ld::elf_symbol *y = &o->symbols[symidx];
+    const ld::ElfSymbol *y = &o->symbols[symidx];
     t->key = symidx;
     t->is_global = false;
-    if (y->st_shndx == ld::SHN_ABS) {
+    if (y->st_shndx == ld::ShnAbs) {
         t->is_absolute = true;
         t->symbol_address = y->st_value;
         t->address = t->symbol_address + static_cast<uint64_t>(addend);
         return;
     }
-    if (y->st_shndx == ld::SHN_UNDEF || y->st_shndx >= 0xff00) {
+    if (y->st_shndx == ld::ShnUndef || y->st_shndx >= 0xff00) {
         t->is_undefined = true;
         t->is_absolute = true;
         t->symbol_address = 0;
@@ -63,18 +63,18 @@ VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
     ld::InputSection *is = &ctx->inputs.sections.v[sec];
     t->is_absolute = false;
     uint32_t os = ld::input_section_output_section(ctx, sec);
-    if (is->kind == ld::LD_SECTION_KIND_NONE ||
-        os == LD_OUTPUT_SECTION_DISCARD || os == LD_NONE) {
+    if (is->kind == ld::LdSectionKindNone || os == LD_OUTPUT_SECTION_DISCARD ||
+        os == LD_NONE) {
         t->discarded = true;
         t->symbol_address = 0;
         t->address = static_cast<uint64_t>(addend);
         return;
     }
-    if ((y->st_info & 15) == ld::STT_SECTION) {
+    if ((y->st_info & 15) == ld::SttSection) {
         t->symbol_address = ld::input_section_address(ctx, sec, 0);
         t->address =
             ld::input_section_address(ctx, sec, static_cast<uint64_t>(addend));
-        if (is->kind != ld::LD_SECTION_KIND_MERGE_INPUT)
+        if (is->kind != ld::LdSectionKindMergeInput)
             t->address = t->symbol_address + static_cast<uint64_t>(addend);
         return;
     }
@@ -94,8 +94,8 @@ static void input_section_final_address_set(void *arg, size_t i)
     ld::InputSection *is = &ctx->inputs.sections.v[i];
     uint32_t os =
         ld::input_section_output_section(ctx, static_cast<uint32_t>(i));
-    if (is->kind == ld::LD_SECTION_KIND_NONE ||
-        is->kind == ld::LD_SECTION_KIND_MERGE_INPUT || os == LD_NONE ||
+    if (is->kind == ld::LdSectionKindNone ||
+        is->kind == ld::LdSectionKindMergeInput || os == LD_NONE ||
         os == LD_OUTPUT_SECTION_DISCARD) {
         ctx->relocations.final_section_addresses[i] = UINT64_MAX;
     } else {
@@ -107,7 +107,7 @@ static void global_symbol_final_address_set(void *arg, size_t g)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
-    s->is_undefined = s->state == ld::LD_SYMBOL_STATE_UNDEFINED || s->demoted;
+    s->is_undefined = s->state == ld::LdSymbolStateUndefined || s->demoted;
     if (!s->is_undefined) {
         s->is_absolute =
             ld::global_symbol_is_absolute(ctx, static_cast<uint32_t>(g));

@@ -27,33 +27,33 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
     static const char *const g[] = {"unused", "all", "most", nullptr};
 
     for (uint32_t i = m; i < c->nsstack; i++) {
-        cc::sym *y = &c->syms[c->sstack[i]];
-        const attrs *a;
+        cc::Sym *y = &c->syms[c->sstack[i]];
+        const Attrs *a;
         if (y->attrs) {
             a = &c->attr[y->attrs];
         } else {
             a = nullptr;
         }
-        pp::diag_span r;
+        pp::DiagSpan r;
 
-        if (y->kind != cc::AST_SYMBOL_VARIABLE || !y->name ||
-            (y->flags & (cc::AST_SYMBOL_FLAG_PARAMETER |
-                         cc::AST_SYMBOL_FLAG_ATTRIBUTE_USED)) ||
-            y->sc == cc::AST_STORAGE_EXTERN ||
+        if (y->kind != cc::AstSymbolVariable || !y->name ||
+            (y->flags &
+             (cc::AstSymbolFlagParameter | cc::AstSymbolFlagAttributeUsed)) ||
+            y->sc == cc::AstStorageExtern ||
             (a && (a->unused || a->cleanup || a->used)))
             continue;
         if (y->flags &
-            cc::AST_SYMBOL_FLAG_REFERENCED) { /* -Wunused-but-set-variable: only assigned */
+            cc::AstSymbolFlagReferenced) { /* -Wunused-but-set-variable: only assigned */
             if (!y->nref) {
-                pp::diag_info d = {.what = "warning",
-                                   .loc = y->loc,
-                                   .r = nullptr,
-                                   .nr = 0,
-                                   .fx = nullptr,
-                                   .nfx = 0,
-                                   .ms = cc::identifier_string(y->name),
-                                   .mlen = static_cast<uint32_t>(
-                                       cc::identifier_length(y->name))};
+                pp::DiagInfo d = {.what = "warning",
+                                  .loc = y->loc,
+                                  .r = nullptr,
+                                  .nr = 0,
+                                  .fx = nullptr,
+                                  .nfx = 0,
+                                  .ms = cc::identifier_string(y->name),
+                                  .mlen = static_cast<uint32_t>(
+                                      cc::identifier_length(y->name))};
                 static const char *const gb[] = {"unused-but-set", "unused",
                                                  "all", "most", nullptr};
 
@@ -63,10 +63,9 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
             }
             continue;
         }
-        r = VCC_LITERAL(pp::diag_span, y->loc,
-                        pp::token_end_find(c->p, y->loc));
+        r = VCC_LITERAL(pp::DiagSpan, y->loc, pp::token_end_find(c->p, y->loc));
         {
-            pp::diag_info d = {
+            pp::DiagInfo d = {
                 .what = "warning",
                 .loc = y->loc,
                 .r = &r,
@@ -99,32 +98,32 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
                 c, c->strs[c->attr[c->syms[i].attrs].alias - 1].s);
 
             if (t)
-                c->syms[t].flags |= cc::AST_SYMBOL_FLAG_USED;
+                c->syms[t].flags |= cc::AstSymbolFlagUsed;
         }
     for (uint32_t i = 1; i < c->nsym; i++) {
-        const cc::sym *y = &c->syms[i];
+        const cc::Sym *y = &c->syms[i];
         uint32_t at;
         bool ref = false, used = false, skip = false,
-             fn = y->kind == cc::AST_SYMBOL_FUNCTION;
+             fn = y->kind == cc::AstSymbolFunction;
 
-        if ((y->kind != cc::AST_SYMBOL_VARIABLE && !fn) || y->depth ||
-            y->sc != cc::AST_STORAGE_STATIC || !y->name ||
+        if ((y->kind != cc::AstSymbolVariable && !fn) || y->depth ||
+            y->sc != cc::AstStorageStatic || !y->name ||
             cc::symbol_lookup(c, y->name) != i ||
-            (y->flags & cc::AST_SYMBOL_FLAG_OVERLOAD))
+            (y->flags & cc::AstSymbolFlagOverload))
             continue;
         for (uint32_t s = i; s; s = c->syms[s].next) {
-            const cc::sym *z = &c->syms[s];
-            const attrs *a;
+            const cc::Sym *z = &c->syms[s];
+            const Attrs *a;
             if (z->attrs) {
                 a = &c->attr[z->attrs];
             } else {
                 a = nullptr;
             }
 
-            ref |= (z->flags & cc::AST_SYMBOL_FLAG_REFERENCED) != 0;
-            used |= (z->flags & (cc::AST_SYMBOL_FLAG_ATTRIBUTE_USED |
-                                 cc::AST_SYMBOL_FLAG_USED |
-                                 cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN)) != 0;
+            ref |= (z->flags & cc::AstSymbolFlagReferenced) != 0;
+            used |= (z->flags &
+                     (cc::AstSymbolFlagAttributeUsed | cc::AstSymbolFlagUsed |
+                      cc::AstSymbolFlagAddressTaken)) != 0;
             skip |= a && (a->unused || a->used || a->alias || a->constructor ||
                           a->destructor);
         }
@@ -139,10 +138,10 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
                 at) /* clang: also a non-inline header function (vcc: its references from unparsed lazy bodies are unknown) */)
             continue;
         {
-            cc::ast_qualified_type t = y->ty;
+            cc::AstQualifiedType t = y->ty;
             bool k = false;
-            pp::diag_span r = {.b = at, .e = pp::token_end_find(c->p, at)};
-            pp::diag_info d = {
+            pp::DiagSpan r = {.b = at, .e = pp::token_end_find(c->p, at)};
+            pp::DiagInfo d = {
                 .what = "warning",
                 .loc = at,
                 .r = &r,
@@ -153,13 +152,13 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
                 .mlen = static_cast<uint32_t>(cc::identifier_length(y->name))};
 
             if (!fn) {
-                while (AST_TYPE_KIND(c, t) == cc::AST_TYPE_ARRAY)
+                while (AST_TYPE_KIND(c, t) == cc::AstTypeArray)
                     t = AST_QUALIFIED_TYPE(
                         AST_QUALIFIED_TYPE_INDEX(AST_TYPE(c, t)->base),
                         AST_QUALIFIED_TYPE_QUALIFIERS(AST_TYPE(c, t)->base) |
                             AST_QUALIFIED_TYPE_QUALIFIERS(t));
                 k = (AST_QUALIFIED_TYPE_QUALIFIERS(t) &
-                     cc::AST_QUALIFIER_CONST) != 0;
+                     cc::AstQualifierConst) != 0;
             }
             if (ref) { /* named only where it is not evaluated (sizeof, typeof) */
                 static const char *const gu[] = {"unused-function", "unused",
@@ -191,20 +190,20 @@ CC_PRIVATE void unused_typedefs_report(cc::Context *c)
     if (c->errors || pp::error_count(c->p))
         return;
     for (uint32_t i = 1; i < c->nsym; i++) {
-        const cc::sym *y = &c->syms[i];
-        const attrs *a;
+        const cc::Sym *y = &c->syms[i];
+        const Attrs *a;
         if (y->attrs) {
             a = &c->attr[y->attrs];
         } else {
             a = nullptr;
         }
 
-        if (y->kind != cc::AST_SYMBOL_TYPEDEF || !y->depth || !y->name ||
-            (y->flags & cc::AST_SYMBOL_FLAG_REFERENCED) ||
+        if (y->kind != cc::AstSymbolTypedef || !y->depth || !y->name ||
+            (y->flags & cc::AstSymbolFlagReferenced) ||
             (a && (a->unused || a->used)))
             continue;
         {
-            pp::diag_info d = {
+            pp::DiagInfo d = {
                 .what = "warning",
                 .loc = y->loc,
                 .r = nullptr,

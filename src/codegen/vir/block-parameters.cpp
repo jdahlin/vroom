@@ -5,8 +5,7 @@
 #include "common/span.h"
 
 /* p's one value other than itself, 0 none (its operands are all p), VIRBUILD_BLOCK_NONE two or more */
-static uint32_t virbuild_parameter_trivial_value(virbuild_context *V,
-                                                 uint32_t p)
+static uint32_t virbuild_parameter_trivial_value(VirbuildContext *V, uint32_t p)
 {
     uint32_t same = 0, npred = V->blocks[V->insns[p].block].predecessor_count;
 
@@ -26,14 +25,14 @@ static uint32_t virbuild_parameter_trivial_value(virbuild_context *V,
 /* a parameter all of whose operands are one value (or itself) is that value.  A worklist
  * (Braun et al.'s tryRemoveTrivialPhi): removing one parameter rechecks only the
  * parameters that read it, so a nest of N loops costs O(N), not one sweep per level */
-VPRIV bool virbuild_parameters_trivial_remove(codegen_context *e)
+VPRIV bool virbuild_parameters_trivial_remove(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint32_t np = V->insn_count, nedge = 0, nw = 0;
     bool any = false;
 
     for (auto entry : V->block_order_range()) {
-        virbuild_preir_block *k = &V->blocks[entry];
+        VirbuildPreirBlock *k = &V->blocks[entry];
 
         for (uint32_t p = k->first_parameter; p; p = V->insns[p].next)
             if (V->forward[p] == p)
@@ -58,7 +57,7 @@ VPRIV bool virbuild_parameters_trivial_remove(codegen_context *e)
     uint32_t ne = 0;
 
     for (uint32_t i = 0; i < V->block_order_count; i++) {
-        virbuild_preir_block *k = &V->blocks[V->block_order[i]];
+        VirbuildPreirBlock *k = &V->blocks[V->block_order[i]];
 
         for (uint32_t p = k->first_parameter; p; p = V->insns[p].next) {
             if (V->forward[p] != p)
@@ -135,7 +134,7 @@ VPRIV bool virbuild_parameters_trivial_remove(codegen_context *e)
 
 /* parameters nothing reads but other parameters (Braun's phi cycles, a local of a loop
  * that every path writes before reading) go: they would hold a register through the loop */
-static void virbuild_parameter_live_mark(virbuild_context *V, uint32_t *stk,
+static void virbuild_parameter_live_mark(VirbuildContext *V, uint32_t *stk,
                                          uint32_t *n, uint32_t v)
 {
     v = virbuild_value_resolve(V, v);
@@ -146,9 +145,9 @@ static void virbuild_parameter_live_mark(virbuild_context *V, uint32_t *stk,
     }
 }
 
-VPRIV void virbuild_parameters_dead_remove(codegen_context *e)
+VPRIV void virbuild_parameters_dead_remove(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint32_t *stk, n = 0;
 
     VIRBUILD_ARRAY_GROW(V->value_map, 0, V->value_map_capacity,
@@ -197,7 +196,7 @@ VPRIV void virbuild_parameters_dead_remove(codegen_context *e)
                                          V->extra[V->insns[p].insn.b + j]);
     }
     for (auto entry : V->block_order_range()) {
-        virbuild_preir_block *k = &V->blocks[entry];
+        VirbuildPreirBlock *k = &V->blocks[entry];
 
         for (uint32_t p = k->first_parameter; p; p = V->insns[p].next)
             if (V->forward[p] == p && !V->value_map[p])

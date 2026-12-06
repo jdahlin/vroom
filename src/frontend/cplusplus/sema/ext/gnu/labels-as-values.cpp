@@ -29,28 +29,28 @@ namespace cplusplus
    is looked up when the function is complete (it may be defined later:
    check_indirect_gotos) */
 analysis_result semantic_analysis::gnu_label_address(SyntaxRef n,
-                                                     expression_meaning &m)
+                                                     ExpressionMeaning &m)
 {
     if (!function_state.active || n.size() != 2 || !n[1].is_identifier())
         return not_supported_because(
             n, "ext.gnu",
             "a label address outside a function body or without a label name");
-    goto_record g;
+    GotoRecord g;
     g.name = tokens.identifier(n[1].token());
     g.point.scope = current_scope;
     g.point.at = n[0].token();
     g.node = n;
     function_state.label_addresses.append(g);
     qualified_type pointee = qualified_type::make(
-        type_table.fundamental(fundamental_type::void_), cv_none);
-    m = expression_meaning();
+        type_table.fundamental(FundamentalType::void_), cv_none);
+    m = ExpressionMeaning();
     m.type = qualified_type::make(type_table.pointer_to(pointee), cv_none);
-    m.category = value_category::prvalue;
-    m.evaluation = constness::not_constant;
+    m.category = ValueCategory::Prvalue;
+    m.evaluation = constness::NotConstant;
     m.node =
-        expression_node(semantic_node::Kind::label_address, m, n[0].token());
+        expression_node(SemanticNode::Kind::label_address, m, n[0].token());
     semantics[m.node].value = g.name;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* [ext:gnu_labels_as_values] goto * expression ;: the operand is
@@ -63,20 +63,20 @@ analysis_result semantic_analysis::gnu_computed_goto(SyntaxRef n,
         return not_supported_because(
             n, "ext.gnu",
             "a computed goto outside a function body or of unrecognized form");
-    expression_meaning m;
+    ExpressionMeaning m;
     VTRY(r, expression(n[2], m));
     VTRY_SET(r, operand_value(n, m));
     qualified_type pointee = qualified_type::make(
-        type_table.fundamental(fundamental_type::void_), cv_const);
+        type_table.fundamental(FundamentalType::void_), cv_const);
     qualified_type target =
         qualified_type::make(type_table.pointer_to(pointee), cv_none);
     VTRY_SET(r, implicit_conversion(n, m, target, false));
-    goto_record g;
+    GotoRecord g;
     g.point.scope = current_scope;
     g.point.at = n[0].token();
     g.node = n;
     function_state.indirect_gotos.append(g);
-    built = statement_node(semantic_node::Kind::indirect_goto_statement,
+    built = statement_node(SemanticNode::Kind::indirect_goto_statement,
                            n[0].token(), m.node);
     return r;
 }
@@ -89,10 +89,10 @@ analysis_result semantic_analysis::gnu_computed_goto(SyntaxRef n,
    taken has no target (clang's err_indirect_goto_without_addrlabel) */
 analysis_result semantic_analysis::check_indirect_gotos()
 {
-    analysis_result result = analysis_result::well_formed;
-    for (const goto_record &a : function_state.label_addresses) {
+    analysis_result result = analysis_result::WellFormed;
+    for (const GotoRecord &a : function_state.label_addresses) {
         bool found = false;
-        for (const label_record &l : function_state.labels)
+        for (const LabelRecord &l : function_state.labels)
             if (l.name == a.name)
                 found = true;
         if (!found)
@@ -108,10 +108,10 @@ analysis_result semantic_analysis::check_indirect_gotos()
                                         "indirect goto in a function with no "
                                         "address-of-label expressions",
                                         "ext.gnu"));
-    for (const goto_record &g : function_state.indirect_gotos)
-        for (const goto_record &a : function_state.label_addresses) {
-            optional<const label_record &> target;
-            for (const label_record &l : function_state.labels)
+    for (const GotoRecord &g : function_state.indirect_gotos)
+        for (const GotoRecord &a : function_state.label_addresses) {
+            Optional<const LabelRecord &> target;
+            for (const LabelRecord &l : function_state.labels)
                 if (l.name == a.name && !target)
                     target = l;
             if (!target)
@@ -125,7 +125,7 @@ analysis_result semantic_analysis::check_indirect_gotos()
                 continue;
             }
             bool exits = false;
-            for (const jump_point &v : function_state.destroyed)
+            for (const JumpPoint &v : function_state.destroyed)
                 if (in_scope(v, g.point) && !in_scope(v, target.value().point))
                     exits = true;
             if (exits) {
@@ -141,8 +141,7 @@ analysis_result semantic_analysis::check_indirect_gotos()
                 /* Microsoft's modes make the jump past a trivially
                    initialized variable a warning, which analysis does
                    not tell apart */
-                const implementation_defined_behavior &b =
-                    tokens.files.behavior;
+                const ImplementationDefinedBehavior &b = tokens.files.behavior;
                 if (b.microsoft_extensions || b.microsoft_compatibility) {
                     result =
                         worse(result, not_supported_because(

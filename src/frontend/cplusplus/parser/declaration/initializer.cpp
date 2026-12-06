@@ -24,7 +24,7 @@ namespace cplusplus
  * initializer_opt: nothing (0, no failure) when no initializer starts
  * here.  A braced-init-list passes through as its own node.
  */
-node_index parser::initializer()
+node_index Parser::initializer()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -64,10 +64,10 @@ node_index parser::initializer()
  * right operand of an assignment) it is [ext.clang] clang's extension of
  * C++03, which is P9's.
  */
-bool parser::list_initialization_missing()
+bool Parser::list_initialization_missing()
 {
     if (!at(preprocessing_op_or_punc::LEFT_BRACE) ||
-        tokens.files.behavior.has(language_feature::list_initialization))
+        tokens.files.behavior.has(LanguageFeature::list_initialization))
         return false;
     beyond_this_step();
     return true;
@@ -84,7 +84,7 @@ bool parser::list_initialization_missing()
  *
  * Both alternatives pass their operand on.
  */
-node_index parser::initializer_clause()
+node_index Parser::initializer_clause()
 {
     if (at(preprocessing_op_or_punc::LEFT_BRACE))
         return braced_init_list();
@@ -102,12 +102,12 @@ node_index parser::initializer_clause()
  * empty."  A '.' begins a designator, and nothing else in an
  * initializer-clause does, so the first token says which list it is.
  */
-node_index parser::braced_init_list()
+node_index Parser::braced_init_list()
 {
     /* [temp.names]/3: a > in brackets nested in a template-argument-list
        is an operator */
-    flag_set greater(greater_is_operator, true);
-    nesting_level level(*this);
+    FlagSet greater(greater_is_operator, true);
+    NestingLevel level(*this);
     if (!nesting_within_limit("an initializer nested no deeper than this "
                               "implementation's limit"))
         return 0;
@@ -122,7 +122,7 @@ node_index parser::braced_init_list()
             /* P0329R4 (C++20); before it [ext.clang] C99's designators,
                clang's extension: P9 */
             if (!tokens.files.behavior.has(
-                    language_feature::designated_initializers))
+                    LanguageFeature::designated_initializers))
                 return beyond_this_step();
             designated_initializer_list();
         } else {
@@ -146,7 +146,7 @@ node_index parser::braced_init_list()
  * passes it on.  In braces, a ',' before the '}' is the braced-init-list's.
  * The ... of a pack expansion ([temp.variadic]) is P7's.
  */
-node_index parser::initializer_list(bool in_braces)
+node_index Parser::initializer_list(bool in_braces)
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -196,7 +196,7 @@ node_index parser::initializer_list(bool in_braces)
  * As for initializer-list, a list of one clause passes it on and the ','
  * before the '}' is the braced-init-list's.
  */
-node_index parser::designated_initializer_list()
+node_index Parser::designated_initializer_list()
 {
     size_t mark = begin_node();
     token_index first = position;

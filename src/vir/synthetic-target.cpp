@@ -43,12 +43,12 @@ static uint32_t synth_arguments_assign(const vir::SyntheticTarget *t,
     const uint32_t *w = &f->extra[sig];
     uint32_t ng = VIR_SIGNATURE_GROUP_COUNT(w[0]), nw = 0, ri = 0, fi = 0;
 
-    if (VIR_GROUP_KIND(w[1]) == vir::VIR_GROUP_SRET) {
+    if (VIR_GROUP_KIND(w[1]) == vir::VirGroupSret) {
         if (nw < max) {
             if (ri < t->allocatable_integer_count) {
                 reg[nw] = VIR_REGISTER_MAKE(0, ri);
             } else {
-                reg[nw] = vir::VIR_REGISTER_NONE;
+                reg[nw] = vir::VirRegisterNone;
             }
         }
         ri += ri < t->allocatable_integer_count;
@@ -60,24 +60,24 @@ static uint32_t synth_arguments_assign(const vir::SyntheticTarget *t,
 
         if (grp0)
             grp0[g] = nw;
-        if (k == vir::VIR_GROUP_MEM) {
+        if (k == vir::VirGroupMem) {
             if (nw < max)
-                reg[nw] = vir::VIR_REGISTER_NONE;
+                reg[nw] = vir::VirRegisterNone;
             nw++;
             continue;
         }
-        if (k != vir::VIR_GROUP_REG)
+        if (k != vir::VirGroupReg)
             continue;
         for (uint32_t p = 0; p < np; p++)
-            VIR_GROUP_CLASS(w0, p) == vir::VIR_CLASS_INT ? ni++ : nf++;
+            VIR_GROUP_CLASS(w0, p) == vir::VirClassInt ? ni++ : nf++;
         bool fits = ri + ni <= t->allocatable_integer_count &&
                     fi + nf <= t->allocatable_float_count;
 
         for (uint32_t p = 0; p < np; p++) {
-            uint8_t r = vir::VIR_REGISTER_NONE;
+            uint8_t r = vir::VirRegisterNone;
 
             if (fits)
-                r = VIR_GROUP_CLASS(w0, p) == vir::VIR_CLASS_INT
+                r = VIR_GROUP_CLASS(w0, p) == vir::VirClassInt
                         ? VIR_REGISTER_MAKE(0, ri++)
                         : VIR_REGISTER_MAKE(1, fi++);
             if (nw < max)
@@ -94,22 +94,22 @@ static uint8_t synth_return_register(const vir::Function *f, uint32_t sig,
 {
     uint32_t w0 = f->extra[sig + 1], ni = 0, nf = 0;
 
-    if (VIR_GROUP_KIND(w0) != vir::VIR_GROUP_REG ||
+    if (VIR_GROUP_KIND(w0) != vir::VirGroupReg ||
         p >= VIR_GROUP_PIECE_COUNT(w0))
-        return vir::VIR_REGISTER_NONE;
+        return vir::VirRegisterNone;
     for (uint32_t i = 0; i < p; i++)
-        VIR_GROUP_CLASS(w0, i) == vir::VIR_CLASS_INT ? ni++ : nf++;
-    if (VIR_GROUP_CLASS(w0, p) == vir::VIR_CLASS_INT) {
+        VIR_GROUP_CLASS(w0, i) == vir::VirClassInt ? ni++ : nf++;
+    if (VIR_GROUP_CLASS(w0, p) == vir::VirClassInt) {
         if (ni < 2) {
             return VIR_REGISTER_MAKE(0, ni);
         } else {
-            return vir::VIR_REGISTER_NONE;
+            return vir::VirRegisterNone;
         }
     }
     if (nf < 2) {
         return VIR_REGISTER_MAKE(1, nf);
     } else {
-        return vir::VIR_REGISTER_NONE;
+        return vir::VirRegisterNone;
     }
 }
 
@@ -128,7 +128,7 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
             if (t->allocatable_integer_count) {
                 x->result = VIR_REGISTER_MAKE(0, 0);
             } else {
-                x->result = vir::VIR_REGISTER_NONE;
+                x->result = vir::VirRegisterNone;
             }
             return;
         }
@@ -139,7 +139,7 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
         if (VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]) <= 256 &&
             in->a < 256 &&
             VIR_GROUP_KIND(f->extra[f->signature + 3 + 2 * in->a]) ==
-                vir::VIR_GROUP_REG &&
+                vir::VirGroupReg &&
             gi[in->a] + in->b < n &&
             gi[in->a] + in->b < VIR_REGISTER_CONSTRAINT_MAX)
             x->result = reg[gi[in->a] + in->b];
@@ -154,11 +154,11 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
                                                 : VIR_REGISTER_CONSTRAINT_MAX);
         for (uint32_t i = 1; i < x->operand_count; i++) {
             x->operands[i] = reg[i - 1];
-            if (reg[i - 1] == vir::VIR_REGISTER_NONE)
+            if (reg[i - 1] == vir::VirRegisterNone)
                 x->mem |= 1u
                           << i; /* on the stack: stored from wherever it is */
         }
-        x->flags |= vir::VIR_CONSTRAINT_FLAG_REST_MEMORY;
+        x->flags |= vir::VirConstraintFlagRestMemory;
         if (f->insns[in->a].op == vir::Op::Symaddr)
             x->mem |= 1;
         x->clobbered[0] = t->registers.alloc[0] & ~t->registers.callee[0];
@@ -201,7 +201,7 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Lshr:
     case vir::Op::Ashr:
         if (t->is_x86) {
-            x->flags |= vir::VIR_CONSTRAINT_FLAG_TIED;
+            x->flags |= vir::VirConstraintFlagTied;
             if (!vir::synth_value_is_integer_constant(f, in->b)) {
                 x->operand_count = 2;
                 x->operands[1] = VIR_REGISTER_MAKE(0, 2);
@@ -216,14 +216,14 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Or:
     case vir::Op::Xor:
         if (t->is_x86)
-            x->flags |= vir::VIR_CONSTRAINT_FLAG_TIED |
-                        vir::VIR_CONSTRAINT_FLAG_COMMUTATIVE;
+            x->flags |=
+                vir::VirConstraintFlagTied | vir::VirConstraintFlagCommutative;
         if (vir::synth_value_is_integer_constant(f, in->b))
             x->mem |= 2;
         return;
     case vir::Op::Sub:
         if (t->is_x86)
-            x->flags |= vir::VIR_CONSTRAINT_FLAG_TIED;
+            x->flags |= vir::VirConstraintFlagTied;
         if (vir::synth_value_is_integer_constant(f, in->b))
             x->mem |= 2;
         return;
@@ -240,18 +240,18 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Neg:
     case vir::Op::Not:
         if (t->is_x86)
-            x->flags |= vir::VIR_CONSTRAINT_FLAG_TIED;
+            x->flags |= vir::VirConstraintFlagTied;
         return;
     case vir::Op::Fadd:
     case vir::Op::Fmul:
         if (t->is_x86)
-            x->flags |= vir::VIR_CONSTRAINT_FLAG_TIED |
-                        vir::VIR_CONSTRAINT_FLAG_COMMUTATIVE;
+            x->flags |=
+                vir::VirConstraintFlagTied | vir::VirConstraintFlagCommutative;
         return;
     case vir::Op::Fsub:
     case vir::Op::Fdiv:
         if (t->is_x86)
-            x->flags |= vir::VIR_CONSTRAINT_FLAG_TIED;
+            x->flags |= vir::VirConstraintFlagTied;
         return;
     default:
         return;

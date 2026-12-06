@@ -55,15 +55,15 @@ extern char **environ;
 #include "port/task.h"
 #include "frontend/cplusplus/owned.h"
 
-struct vpp_job {
+struct VppJob {
     char **argv;
     int argc;
     int status;
     double milliseconds;
-    port::Perf total_counters, phase_counters[driver::DRIVER_PHASE_COUNT];
+    port::Perf total_counters, phase_counters[driver::DriverPhaseCount];
 };
 
-static vpp_job *vpp_jobs;
+static VppJob *vpp_jobs;
 static int vpp_job_count, vpp_compare_mode, vpp_warmup;
 static const char *vpp_batch_directory;
 
@@ -81,12 +81,12 @@ static int vpp_null_fd =
 /* one TU of the batch, on whichever thread of the pool takes it */
 static void vpp_job_run(void *arg, size_t k)
 {
-    vpp_job *j = &vpp_jobs[k];
+    VppJob *j = &vpp_jobs[k];
     driver::Environment e = {.cwd = vpp_batch_directory,
                              .outfd = vpp_null_fd,
                              .errfd =
                                  getenv("VPP_BATCH_ERR") ? 2 : vpp_null_fd};
-    port::Perf v0, ph0[driver::DRIVER_PHASE_COUNT];
+    port::Perf v0, ph0[driver::DriverPhaseCount];
     double t0;
 
     (void)arg;
@@ -97,7 +97,7 @@ static void vpp_job_run(void *arg, size_t k)
     j->status = driver::job_run(j->argc, j->argv, &e);
     j->total_counters = port::performance_subtract(port::performance_now(), v0);
     j->milliseconds = (vpp_clock_seconds() - t0) * 1e3;
-    for (int i = 0; i < driver::DRIVER_PHASE_COUNT; i++)
+    for (int i = 0; i < driver::DriverPhaseCount; i++)
         j->phase_counters[i] =
             port::performance_subtract(driver::phase_counters[i], ph0[i]);
 }
@@ -119,7 +119,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
     char *s, *e;
     double t0, wall, sum = 0;
     port::Perf tot = {.ins = 0, .cyc = 0},
-               ph[driver::DRIVER_PHASE_COUNT] = {{.ins = 0, .cyc = 0}};
+               ph[driver::DriverPhaseCount] = {{.ins = 0, .cyc = 0}};
     int bad = 0;
 
     if (fd < 0 || fstat(fd, &st)) {
@@ -133,13 +133,13 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
     close(fd);
     for (char *c = s; *c; c++)
         vpp_job_count += *c == '\n';
-    vpp_jobs = static_cast<vpp_job *>(
+    vpp_jobs = static_cast<VppJob *>(
         calloc(static_cast<size_t>(vpp_job_count), sizeof(*vpp_jobs)));
     vpp_job_count = 0;
     for (char *l = s; *l; l = e + 1) {
         int n = 1;
         char *ref, *c;
-        vpp_job *j;
+        VppJob *j;
 
         e = strchr(l, '\n');
         if (!e)
@@ -177,7 +177,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
         sum += vpp_jobs[i].milliseconds;
         tot.ins += vpp_jobs[i].total_counters.ins;
         tot.cyc += vpp_jobs[i].total_counters.cyc;
-        for (int k = 0; k < driver::DRIVER_PHASE_COUNT; k++) {
+        for (int k = 0; k < driver::DriverPhaseCount; k++) {
             ph[k].ins += vpp_jobs[i].phase_counters[k].ins;
             ph[k].cyc += vpp_jobs[i].phase_counters[k].cyc;
         }
@@ -221,12 +221,10 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
             "%llu, obj %llu instructions; emit %llu cycles\n",
             static_cast<unsigned long long>(tot.ins),
             static_cast<unsigned long long>(tot.cyc),
-            static_cast<unsigned long long>(
-                ph[driver::DRIVER_PHASE_COMPILE].ins),
-            static_cast<unsigned long long>(ph[driver::DRIVER_PHASE_EMIT].ins),
-            static_cast<unsigned long long>(
-                ph[driver::DRIVER_PHASE_OBJECT].ins),
-            static_cast<unsigned long long>(ph[driver::DRIVER_PHASE_EMIT].cyc));
+            static_cast<unsigned long long>(ph[driver::DriverPhaseCompile].ins),
+            static_cast<unsigned long long>(ph[driver::DriverPhaseEmit].ins),
+            static_cast<unsigned long long>(ph[driver::DriverPhaseObject].ins),
+            static_cast<unsigned long long>(ph[driver::DriverPhaseEmit].cyc));
         if (driver::object_bytes)
             printf("-c: cc_run %.0f ms (codegen+as %.0f ms), finish+write %.0f "
                    "ms, %.1f MB objects\n",
@@ -238,7 +236,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
             printf("-c: %.1f M tokens to the parser, %.1f M skipped by the "
                    "decl cache; %.0f instructions per token\n",
                    driver::tokens_taken / 1e6, driver::tokens_skipped / 1e6,
-                   static_cast<double>(ph[driver::DRIVER_PHASE_COMPILE].ins) /
+                   static_cast<double>(ph[driver::DriverPhaseCompile].ins) /
                        (double)driver::tokens_taken);
     }
     if (statsf) {
@@ -249,7 +247,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
             return 2;
         }
         for (int i = 0; i < vpp_job_count; i++) {
-            vpp_job *j = &vpp_jobs[i];
+            VppJob *j = &vpp_jobs[i];
             const char *mf = j->argv[j->argc - 1];
 
             for (int k = j->argc - 1; k > 0; k--)
@@ -263,11 +261,11 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
                     static_cast<unsigned long long>(j->total_counters.ins),
                     static_cast<unsigned long long>(j->total_counters.cyc),
                     static_cast<unsigned long long>(
-                        j->phase_counters[driver::DRIVER_PHASE_COMPILE].ins),
+                        j->phase_counters[driver::DriverPhaseCompile].ins),
                     static_cast<unsigned long long>(
-                        j->phase_counters[driver::DRIVER_PHASE_EMIT].ins),
+                        j->phase_counters[driver::DriverPhaseEmit].ins),
                     static_cast<unsigned long long>(
-                        j->phase_counters[driver::DRIVER_PHASE_OBJECT].ins),
+                        j->phase_counters[driver::DriverPhaseObject].ins),
                     mf);
         }
         fclose(f);
@@ -300,47 +298,39 @@ static int vpp_vlink_spawn(int argc, char **argv, void *ctx)
     return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
 }
 
-enum {
-    OPT_CMP_FILES = 1,
-    OPT_BATCH,
-    OPT_J,
-    OPT_C,
-    OPT_CMP,
-    OPT_WARM,
-    OPT_STATS
-};
-static const common::cmdlib_option vpp_options[] = {
-    {.id = OPT_CMP_FILES,
+enum { OptCmpFiles = 1, OptBatch, OptJ, OptC, OptCmp, OptWarm, OptStats };
+static const common::CmdlibOption vpp_options[] = {
+    {.id = OptCmpFiles,
      .spelling = "--cmp-files",
      .metavar = "FILE",
      .description = "Compare tokens with the second file.",
      .attached = false},
-    {.id = OPT_BATCH,
+    {.id = OptBatch,
      .spelling = "--batch",
      .metavar = "LIST",
      .description = "Run the listed compiler jobs.",
      .attached = false},
-    {.id = OPT_J,
+    {.id = OptJ,
      .spelling = "-j",
      .metavar = "N",
      .description = "Batch worker count.",
      .attached = false},
-    {.id = OPT_C,
+    {.id = OptC,
      .spelling = "-C",
      .metavar = "DIR",
      .description = "Batch working directory.",
      .attached = false},
-    {.id = OPT_CMP,
+    {.id = OptCmp,
      .spelling = "--cmp",
      .metavar = nullptr,
      .description = "Compare batch outputs.",
      .attached = false},
-    {.id = OPT_WARM,
+    {.id = OptWarm,
      .spelling = "--warm",
      .metavar = "N",
      .description = "Set batch warmup count.",
      .attached = false},
-    {.id = OPT_STATS,
+    {.id = OptStats,
      .spelling = "--stats",
      .metavar = "FILE",
      .description = "Write batch statistics.",
@@ -369,7 +359,7 @@ int main(int argc, char **argv)
 
     int command =
         common::cmdlib_match(vpp_options, argc - 1, argv + 1, nullptr);
-    if (argc == 4 && command == OPT_CMP_FILES) {
+    if (argc == 4 && command == OptCmpFiles) {
         int fd = open(argv[2], O_RDONLY);
         struct stat st;
 
@@ -381,22 +371,22 @@ int main(int argc, char **argv)
                                            PROT_READ, MAP_PRIVATE, fd, 0)),
             static_cast<size_t>(st.st_size), argv[3]);
     }
-    if (argc >= 3 && command == OPT_BATCH) {
+    if (argc >= 3 && command == OptBatch) {
         int nthr = port::task_jobs_from_environment(6);
         const char *statsf = nullptr;
 
         for (int i = 3; i < argc; i++) {
             int option =
                 common::cmdlib_match(vpp_options, argc - i, argv + i, nullptr);
-            if (option == OPT_J)
+            if (option == OptJ)
                 nthr = atoi(argv[++i]);
-            else if (option == OPT_C)
+            else if (option == OptC)
                 vpp_batch_directory = argv[++i];
-            else if (option == OPT_CMP)
+            else if (option == OptCmp)
                 vpp_compare_mode = 1;
-            else if (option == OPT_WARM)
+            else if (option == OptWarm)
                 vpp_warmup = atoi(argv[++i]);
-            else if (option == OPT_STATS)
+            else if (option == OptStats)
                 statsf = argv[++i];
         }
         return vpp_batch_run(argv[2], nthr, statsf);

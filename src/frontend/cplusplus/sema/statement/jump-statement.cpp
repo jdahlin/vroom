@@ -43,8 +43,8 @@ analysis_result semantic_analysis::jump_statement(JumpStatement n,
                               "the break statement shall occur only in an "
                               "iteration-statement or a switch statement",
                               "stmt.break");
-        built = statement_node(semantic_node::Kind::break_statement, at);
-        return analysis_result::well_formed;
+        built = statement_node(SemanticNode::Kind::break_statement, at);
+        return analysis_result::WellFormed;
     case standard_keyword::continue_:
         /* [stmt.cont]/1: "The continue statement shall occur only in an
            iteration-statement" */
@@ -53,29 +53,29 @@ analysis_result semantic_analysis::jump_statement(JumpStatement n,
                               "the continue statement shall occur only in an "
                               "iteration-statement",
                               "stmt.cont");
-        built = statement_node(semantic_node::Kind::continue_statement, at);
-        return analysis_result::well_formed;
+        built = statement_node(SemanticNode::Kind::continue_statement, at);
+        return analysis_result::WellFormed;
     case standard_keyword::goto_: {
         if (n.size() != 3 || !n[1].is_identifier())
             /* GNU's computed goto */
             return not_supported_because(n, "stmt.goto",
                                          "a goto that is not to an identifier");
-        goto_record g;
+        GotoRecord g;
         g.name = tokens.identifier(n[1].token());
         g.point.scope = current_scope;
         g.point.at = n[0].token();
         g.point.region = jump_region;
         g.node = n;
         function_state.gotos.append(g);
-        built = statement_node(semantic_node::Kind::goto_statement, at);
+        built = statement_node(SemanticNode::Kind::goto_statement, at);
         semantics[built].value = g.name;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     case standard_keyword::return_: {
         uint32_t operand = 0;
         analysis_result r = return_statement(n, operand);
         built =
-            statement_node(semantic_node::Kind::return_statement, at, operand);
+            statement_node(SemanticNode::Kind::return_statement, at, operand);
         return r;
     }
     default:
@@ -108,14 +108,14 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
                           "of the function-try-block of a constructor",
                           "except.handle");
     qualified_type returns = function_state.returns;
-    bool returns_void = fundamental_of(returns) == fundamental_type::void_;
+    bool returns_void = fundamental_of(returns) == FundamentalType::void_;
     /* [stmt.if]/2, [dcl.spec.auto]: a discarded return statement neither
        deduces nor, where the type is not deduced yet, is checked against
        it */
     if (function_state.deducing && function_state.discarded) {
-        expression_meaning dropped;
+        ExpressionMeaning dropped;
         if (n.size() != 3 || n[1].is(syntax_kind::braced_init_list))
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         return expression(n[1], dropped);
     }
     if (function_state.deducing && n.size() == 2) {
@@ -133,15 +133,15 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
                           "dcl.type.auto.deduct");
     if (n.size() == 2) {
         if (returns_void)
-            return analysis_result::well_formed;
-        return extension_used(diagnostic_id::sema_return_without_value,
+            return analysis_result::WellFormed;
+        return extension_used(DiagnosticId::sema_return_without_value,
                               n[0].token());
     }
     if (n.size() != 3)
         return not_supported_because(n, "stmt.return",
                                      "a return statement of unexpected shape");
     SyntaxElement operand = n[1];
-    initialized_value result;
+    InitializedValue result;
     if (operand.is(syntax_kind::braced_init_list)) {
         if (returns_void)
             return ill_formed(n,
@@ -160,7 +160,7 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
        name it is an xvalue in C++23 and is first tried as an rvalue in
        C++11 to C++20; for a reference result that decides whether the
        initialization is well-formed, which analysis does not follow */
-    expression_meaning m;
+    ExpressionMeaning m;
     bool decltype_auto = false;
     if (function_state.deducing &&
         contains_placeholder(function_state.declared_returns, decltype_auto) &&
@@ -174,10 +174,10 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
             "decltype(auto) returning a parenthesized movable entity");
     if (function_state.deducing) {
         analysis_result r = expression(operand, m);
-        if (r == analysis_result::well_formed)
+        if (r == analysis_result::WellFormed)
             VTRY_SET(r, deduce_return(n, m, names_entity(operand)));
         returns = function_state.returns;
-        returns_void = fundamental_of(returns) == fundamental_type::void_;
+        returns_void = fundamental_of(returns) == FundamentalType::void_;
     }
     /* [stmt.return]/2: "the destructor for the returned object is
        potentially invoked ([class.dtor], [except.ctor])": a private or
@@ -196,8 +196,8 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
     }
     type::Kind result_kind = type_table[returns.unqualified()].kind;
     entity_index movable = implicitly_movable(operand);
-    bool reference_result = result_kind == type::Kind::lvalue_reference ||
-                            result_kind == type::Kind::rvalue_reference;
+    bool reference_result = result_kind == type::Kind::LvalueReference ||
+                            result_kind == type::Kind::RvalueReference;
     /* a dependent reference type is bound when instantiated, and clang
        accepts an instantiation of a forwarding function (std::move) in the
        old modes that a plain function is refused in: not analysed */
@@ -209,7 +209,7 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
             n, "class.copy.elision",
             "an implicit move into a dependent or instantiated reference");
     /* [over.over]/1: "the return value of a function" */
-    analysis_result r = analysis_result::well_formed;
+    analysis_result r = analysis_result::WellFormed;
     if (!function_state.deducing)
         VTRY_SET(r, target_expression(operand, returns, m));
     const struct type &object = type_table[m.type.unqualified()];
@@ -217,10 +217,10 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
        clang's rvalue treatment of a returned name follows neither C++03
        nor C++11 exactly: not analysed where a class involved takes an
        rvalue (a move constructor, or a constructor template) */
-    if (movable && object.kind == type::Kind::class_type &&
-        !tokens.files.behavior.has(language_feature::rvalue_references)) {
+    if (movable && object.kind == type::Kind::ClassType &&
+        !tokens.files.behavior.has(LanguageFeature::rvalue_references)) {
         auto takes_rvalue = [&](entity_index c) {
-            owned_array<entity_index> classes;
+            OwnedArray<entity_index> classes;
             subobject_classes(c, classes);
             classes.append(c);
             for (entity_index k : classes) {
@@ -233,14 +233,14 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
                     auto p = type_table.parameters(
                         entity_table[f].type.unqualified());
                     if (p.size() && type_table[p[0].unqualified()].kind ==
-                                        type::Kind::rvalue_reference)
+                                        type::Kind::RvalueReference)
                         return true;
                 }
             }
             return false;
         };
         if (takes_rvalue(object.entity) ||
-            (result_kind == type::Kind::class_type &&
+            (result_kind == type::Kind::ClassType &&
              takes_rvalue(type_table[returns.unqualified()].entity)))
             return not_supported_because(
                 n, "ext.clang",
@@ -255,17 +255,17 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
            a reference has none).  C++23's feature set is that of
            multidimensional_subscript */
         if (tokens.files.behavior.has(
-                language_feature::multidimensional_subscript) &&
-            m.category == value_category::lvalue)
-            m.category = value_category::xvalue;
-    } else if (movable && m.category == value_category::lvalue &&
-               object.kind == type::Kind::class_type &&
-               result_kind == type::Kind::class_type &&
-               tokens.files.behavior.has(language_feature::rvalue_references) &&
+                LanguageFeature::multidimensional_subscript) &&
+            m.category == ValueCategory::Lvalue)
+            m.category = ValueCategory::Xvalue;
+    } else if (movable && m.category == ValueCategory::Lvalue &&
+               object.kind == type::Kind::ClassType &&
+               result_kind == type::Kind::ClassType &&
+               tokens.files.behavior.has(LanguageFeature::rvalue_references) &&
                m.type.unqualified() != returns.unqualified()) {
         VTRY_SET(r, move_to_other_class(n, m, returns));
-    } else if (movable && m.category == value_category::lvalue &&
-               object.kind == type::Kind::class_type &&
+    } else if (movable && m.category == ValueCategory::Lvalue &&
+               object.kind == type::Kind::ClassType &&
                (declares_move_constructor(object.entity) ||
                 /* (X(X&&) = default: no entity when trivial) */
                 entity_table[object.entity].defaulted_move_constructor ||
@@ -280,14 +280,14 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
            result that is no class, by a conversion function, is not
            analysed) */
         if (m.type.unqualified() == returns.unqualified())
-            m.category = value_category::xvalue;
+            m.category = ValueCategory::Xvalue;
         else if (!conversion_ignores_value_category(object.entity))
             return not_supported_because(
                 n, "class.copy.elision",
                 "an implicit move that converts to another type");
-    } else if (movable && m.category == value_category::lvalue &&
-               object.kind == type::Kind::class_type &&
-               tokens.files.behavior.has(language_feature::rvalue_references) &&
+    } else if (movable && m.category == ValueCategory::Lvalue &&
+               object.kind == type::Kind::ClassType &&
+               tokens.files.behavior.has(LanguageFeature::rvalue_references) &&
                !copies_bytes(object.entity) &&
                !declares_copy_constructor(object.entity) &&
                !entity_table[object.entity].defaulted_copy_constructor &&
@@ -300,7 +300,7 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
         /* [class.copy.elision]/3, [class.copy.ctor]/8: an implicitly-declared
            move constructor is selected for an xvalue of the same class type. */
         if (m.type.unqualified() == returns.unqualified())
-            m.category = value_category::xvalue;
+            m.category = ValueCategory::Xvalue;
         else if (!conversion_ignores_value_category(object.entity))
             return not_supported_because(
                 n, "class.copy.elision",
@@ -309,12 +309,12 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
     /* a void operand, or (an extension) one in a function returning void,
        is evaluated and discarded */
     operand_node = m.node;
-    bool void_operand = m.category == value_category::prvalue &&
-                        fundamental_of(m.type) == fundamental_type::void_;
+    bool void_operand = m.category == ValueCategory::Prvalue &&
+                        fundamental_of(m.type) == FundamentalType::void_;
     if (returns_void) {
         if (void_operand)
-            return analysis_result::well_formed;
-        return extension_used(diagnostic_id::sema_return_with_value,
+            return analysis_result::WellFormed;
+        return extension_used(DiagnosticId::sema_return_with_value,
                               n[0].token());
     }
     if (void_operand)
@@ -323,7 +323,7 @@ analysis_result semantic_analysis::return_statement(SyntaxRef n,
                           "shall be used only in a function whose return "
                           "type is cv void",
                           "stmt.return");
-    r = initialize_with(n, m, returns, InitForm::copy).into(result);
+    r = initialize_with(n, m, returns, InitForm::Copy).into(result);
     operand_node = result.node;
     return r;
 }
@@ -350,24 +350,24 @@ bool semantic_analysis::template_beside_deleted_copy(entity_index c) const
  * operand is an xvalue and has no second resolution (P2266R3).
  */
 analysis_result semantic_analysis::move_to_other_class(SyntaxRef n,
-                                                       expression_meaning &m,
+                                                       ExpressionMeaning &m,
                                                        qualified_type returns)
 {
-    expression_meaning rvalue = m;
-    rvalue.category = value_category::xvalue;
+    ExpressionMeaning rvalue = m;
+    rvalue.category = ValueCategory::Xvalue;
     if (!tokens.files.behavior.has(
-            language_feature::multidimensional_subscript)) {
-        conversion_sequence first =
+            LanguageFeature::multidimensional_subscript)) {
+        ConversionSequence first =
             implicit_conversion_sequence(rvalue, returns, true);
-        if (first.kind == conversion_sequence::form::bad)
-            return analysis_result::well_formed;
-        if (first.kind == conversion_sequence::form::unknown)
+        if (first.kind == ConversionSequence::Form::Bad)
+            return analysis_result::WellFormed;
+        if (first.kind == ConversionSequence::Form::Unknown)
             return not_supported_because(
                 n, "class.copy.elision",
                 "an implicit move whose first overload resolution is unknown");
     }
     m = rvalue;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -383,7 +383,7 @@ entity_index semantic_analysis::implicitly_movable(SyntaxElement operand)
            named.size() == 3)
         named = named[1];
     if (!named.is_token() ||
-        tokens[named.token()].kind != token_kind::identifier)
+        tokens[named.token()].kind != TokenKind::Identifier)
         return 0;
     entity_index e = lookup(tokens.identifier(named.token()));
     if (!e || !entity_table[e].automatic)
@@ -392,15 +392,15 @@ entity_index semantic_analysis::implicitly_movable(SyntaxElement operand)
        innermost function or lambda. A captured local belongs to the
        enclosing function. */
     entity_index owner = entity_table[e].enclosing;
-    while (owner && entity_table[owner].kind != entity::Kind::function)
+    while (owner && entity_table[owner].kind != entity::Kind::Function)
         owner = entity_table[owner].enclosing;
     if (owner != function_state.function)
         return 0;
     qualified_type t = entity_table[e].type;
     const struct type &k = type_table[t.unqualified()];
-    if (k.kind == type::Kind::lvalue_reference)
+    if (k.kind == type::Kind::LvalueReference)
         return 0;
-    if (k.kind == type::Kind::rvalue_reference)
+    if (k.kind == type::Kind::RvalueReference)
         t = k.operand;
     if (t.cv().has(cv_volatile))
         return 0;

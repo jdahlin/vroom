@@ -15,7 +15,7 @@ static const char *spelling_suggestion_try(ld::Context *ctx, const char *cand,
     uint32_t g = ld::global_name_find(ctx, cand);
 
     if (g != LD_NONE &&
-        ctx->symbols.globals[g].state == ld::LD_SYMBOL_STATE_OBJECT &&
+        ctx->symbols.globals[g].state == ld::LdSymbolStateObject &&
         ctx->symbols.globals[g].object != LD_NONE) {
         *where = ctx->inputs.objects.v[ctx->symbols.globals[g].object]->path;
         return ld::global_name(ctx, g);
@@ -84,13 +84,13 @@ static void reference_location_describe(common::Buffer *b, ld::Object *o,
     std::array<char, 4096> obj;
 
     for (uint32_t k = 1; k < o->first_global_index && !src; k++)
-        if ((o->symbols[k].st_info & 15) == ld::STT_FILE)
+        if ((o->symbols[k].st_info & 15) == ld::SttFile)
             src = o->string_table + o->symbols[k].st_name;
     for (uint32_t k = 1; k < o->symbol_count && !fn; k++) {
-        const ld::elf_symbol *y = &o->symbols[k];
+        const ld::ElfSymbol *y = &o->symbols[k];
         uint8_t t = y->st_info & 15;
 
-        if (y->st_shndx == sec && t != ld::STT_SECTION && t != ld::STT_FILE &&
+        if (y->st_shndx == sec && t != ld::SttSection && t != ld::SttFile &&
             o->string_table[y->st_name] && o->string_table[y->st_name] != '$' &&
             y->st_value <= off && off < y->st_value + y->st_size)
             fn = o->string_table + y->st_name;
@@ -128,15 +128,15 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
         ld::Object *o = object;
 
         for (uint32_t k = 1; k < o->section_header_count; k++) {
-            const ld::elf_section_header *h = &o->section_headers[k];
+            const ld::ElfSectionHeader *h = &o->section_headers[k];
 
-            if (h->sh_type != ld::SHT_RELA ||
+            if (h->sh_type != ld::ShtRela ||
                 h->sh_info >= o->section_header_count ||
-                !(o->section_headers[h->sh_info].sh_flags & ld::SHF_ALLOC))
+                !(o->section_headers[h->sh_info].sh_flags & ld::ShfAlloc))
                 continue;
-            const auto *r = reinterpret_cast<const ld::elf_rela *>(
+            const auto *r = reinterpret_cast<const ld::ElfRela *>(
                 o->file_bytes + h->sh_offset);
-            for (uint64_t j = 0; j < h->sh_size / sizeof(ld::elf_rela); j++) {
+            for (uint64_t j = 0; j < h->sh_size / sizeof(ld::ElfRela); j++) {
                 auto si = static_cast<uint32_t>(r[j].r_info >> 32);
 
                 if (si < o->first_global_index || si >= o->symbol_count ||
@@ -178,8 +178,8 @@ VPRIV void undefined_symbols_report(ld::Context *ctx)
     uint32_t n = 0;
     for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
         ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
-        if (s->state != ld::LD_SYMBOL_STATE_UNDEFINED ||
-            s->binding == ld::STB_WEAK || s->dso1)
+        if (s->state != ld::LdSymbolStateUndefined ||
+            s->binding == ld::StbWeak || s->dso1)
             continue;
         if ((ld::key_load(&s->first_occurrence) >> 32) >=
             ctx->inputs.objects.n) /* referenced only by the script */

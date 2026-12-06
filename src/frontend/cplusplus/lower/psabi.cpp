@@ -9,13 +9,13 @@ namespace cplusplus::lowering
 
 /* the first token from at that is no function or storage specifier and no
    GNU attribute */
-token_index c_lowering::type_specifier_token(token_index at) const
+token_index CLowering::type_specifier_token(token_index at) const
 {
     static const auto specifiers = std::to_array<const char *const>(
         {"inline", "__inline", "__inline__", "static", "extern", "constexpr",
          "consteval", "virtual", "explicit", "friend", "__extension__"});
     for (;;) {
-        owned_buffer word;
+        OwnedBuffer word;
         analysis.token_spelling(at, word.get());
         common::buffer_append(word.get(), "", 1);
         bool skipped = false;
@@ -29,7 +29,7 @@ token_index c_lowering::type_specifier_token(token_index at) const
             return at;
         unsigned depth = 0;
         do {
-            owned_buffer next;
+            OwnedBuffer next;
             analysis.token_spelling(++at, next.get());
             if (next.size() == 1 && next.data()[0] == '(')
                 depth++;
@@ -42,13 +42,13 @@ token_index c_lowering::type_specifier_token(token_index at) const
 
 /* the first token in [first, end) that declares parameter e: its name with
    what may follow a parameter's name; first if none */
-token_index c_lowering::parameter_token(entity_index e, token_index first,
-                                        token_index end) const
+token_index CLowering::parameter_token(entity_index e, token_index first,
+                                       token_index end) const
 {
     for (token_index t = first; e && t < end; t++) {
         if (tokens.identifier(t) != analysis.entity_table[e].name)
             continue;
-        owned_buffer next;
+        OwnedBuffer next;
         analysis.token_spelling(t + 1, next.get());
         if (next.size() == 1 && strchr(",)=[", next.data()[0]))
             return t;
@@ -58,12 +58,12 @@ token_index c_lowering::parameter_token(entity_index e, token_index first,
 
 /* [impl.clang] clang reports a result where the return type is written and
    a parameter at its name */
-void c_lowering::psabi_definition(entity_index e, uint32_t s,
-                                  const semantic_node &body,
-                                  const owned_array<uint32_t> &parameters)
+void CLowering::psabi_definition(entity_index e, uint32_t s,
+                                 const SemanticNode &body,
+                                 const OwnedArray<uint32_t> &parameters)
 {
-    const struct ast *a = cc::ast_builder_ast(c);
-    cc::ast_qualified_type result =
+    const struct Ast *a = cc::ast_builder_ast(c);
+    cc::AstQualifiedType result =
         a->ty[AST_QUALIFIED_TYPE_INDEX(a->syms[s].ty)].base;
     bool wanted = cc::ast_builder_psabi_wanted(c, result);
     for (uint32_t p : parameters)
@@ -103,20 +103,20 @@ void c_lowering::psabi_definition(entity_index e, uint32_t s,
     } else
         first = body.at;
 
-    cc::ast_builder_psabi_site(c, cc::AST_BUILDER_PSABI_RESULT, s,
+    cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiResult, s,
                                tokens.location(result_at));
-    checked_span<const uint32_t> items = analysis.semantics.items(body.first);
+    CheckedSpan<const uint32_t> items = analysis.semantics.items(body.first);
     for (uint32_t i = 0; i < body.count && i < parameters.size(); i++) {
         token_index at = parameter_token(entity_index_in(items[i]), first, end);
-        cc::ast_builder_psabi_site(c, cc::AST_BUILDER_PSABI_PARAMETER,
+        cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiParameter,
                                    parameters[i], tokens.location(at));
     }
 }
 
-bool c_lowering::psabi_call_wanted(uint32_t call) const
+bool CLowering::psabi_call_wanted(uint32_t call) const
 {
-    const struct ast *a = cc::ast_builder_ast(c);
-    const struct cc::node &made = a->nodes[call];
+    const struct Ast *a = cc::ast_builder_ast(c);
+    const struct cc::Node &made = a->nodes[call];
     bool wanted = cc::ast_builder_psabi_wanted(c, made.ty);
     for (uint32_t i = 0; i < made.c; i++)
         wanted |=
@@ -125,45 +125,45 @@ bool c_lowering::psabi_call_wanted(uint32_t call) const
 }
 
 /* the declared name, where at is its initializer's '(' or '{' */
-token_index c_lowering::name_before(token_index at) const
+token_index CLowering::name_before(token_index at) const
 {
-    owned_buffer word;
+    OwnedBuffer word;
     analysis.token_spelling(at, word.get());
     if (at && word.size() == 1 && strchr("({", word.data()[0]))
         return at - 1;
     return at;
 }
 
-void c_lowering::psabi_constructor_call(token_index at, uint32_t call)
+void CLowering::psabi_constructor_call(token_index at, uint32_t call)
 {
     if (psabi_call_wanted(call) && !analysis.token_in_system_header(at))
-        cc::ast_builder_psabi_site(c, cc::AST_BUILDER_PSABI_CALL, call,
+        cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiCall, call,
                                    tokens.location(name_before(at)));
 }
 
 /* [impl.clang] at the member's name in a member access, else where the
    (qualified) name starts (an overloaded operator: where vcc's node is).  A call through a pointer is not checked */
-void c_lowering::psabi_call(const semantic_node &n, uint32_t call)
+void CLowering::psabi_call(const SemanticNode &n, uint32_t call)
 {
     if (!psabi_call_wanted(call) ||
-        record(node(n.a).type).kind == type::Kind::pointer ||
+        record(node(n.a).type).kind == type::Kind::Pointer ||
         analysis.token_in_system_header(n.at))
         return;
     uint32_t named = n.a;
-    if (node(named).kind == semantic_node::Kind::conversion)
+    if (node(named).kind == SemanticNode::Kind::conversion)
         named = node(named).a;
     token_index at = n.at;
     if (node(named).at)
         at = node(named).at;
     auto spelled = [&](token_index t, const char *text) {
-        owned_buffer word;
+        OwnedBuffer word;
         analysis.token_spelling(t, word.get());
         return word.size() == strlen(text) &&
                !memcmp(word.data(), text, word.size());
     };
     /* an operator expression: the node is at the operator, which is no name
        and no parenthesis */
-    owned_buffer word;
+    OwnedBuffer word;
     analysis.token_spelling(n.at, word.get());
     if (word.size() && ispunct(static_cast<unsigned char>(word.data()[0])) &&
         word.data()[0] != '_' && !spelled(n.at, "(") && !spelled(n.at, "{") &&
@@ -175,7 +175,7 @@ void c_lowering::psabi_call(const semantic_node &n, uint32_t call)
         while (at.index() > 2 && spelled(at - 1, "::"))
             at -= 2;
     }
-    cc::ast_builder_psabi_site(c, cc::AST_BUILDER_PSABI_CALL, call,
+    cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiCall, call,
                                tokens.location(at));
 }
 

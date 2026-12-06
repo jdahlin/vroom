@@ -17,7 +17,7 @@
  * into cmp + ccmp, so a compare that is a cbz or tbz on its own (against 0 or -1)
  * is left as its own branch.  Repeated: a && b && c is one chain.
  */
-static bool virbuild_condition_is_zero_test(virbuild_context *V, uint32_t c)
+static bool virbuild_condition_is_zero_test(VirbuildContext *V, uint32_t c)
 {
     const vir::Insn *in = &V->insns[c].insn;
     int cc = in->flags & 15;
@@ -36,11 +36,11 @@ static bool virbuild_condition_is_zero_test(virbuild_context *V, uint32_t c)
 /* v is a condition the lowering reads from the flags: a compare, or and/or of such a
  * condition and a compare; all in block b, each read once */
 static bool
-virbuild_condition_is_chainable(virbuild_context *V, uint32_t v, uint32_t block,
-                                common::vspan_range<const uint32_t> cnt)
+virbuild_condition_is_chainable(VirbuildContext *V, uint32_t v, uint32_t block,
+                                common::VspanRange<const uint32_t> cnt)
 {
     for (;;) {
-        const virbuild_preir_insn *x = &V->insns[v];
+        const VirbuildPreirInsn *x = &V->insns[v];
         uint32_t r;
 
         if (x->block != block || cnt[v] != 1)
@@ -68,7 +68,7 @@ struct ThreadedEdge {
 };
 
 /* the argument of old edge from -> b for parameter bp, or 0 */
-static uint32_t virbuild_old_argument(const virbuild_context *V, uint32_t bp,
+static uint32_t virbuild_old_argument(const VirbuildContext *V, uint32_t bp,
                                       uint32_t b, uint32_t from,
                                       const uint32_t *old_preds,
                                       const uint32_t *old_first,
@@ -81,9 +81,9 @@ static uint32_t virbuild_old_argument(const virbuild_context *V, uint32_t bp,
 }
 
 static void virbuild_predecessors_rebuild_preserving_bparams(
-    codegen_context *e, const ThreadedEdge *edges, uint32_t nedges)
+    CodegenContext *e, const ThreadedEdge *edges, uint32_t nedges)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint32_t nb = V->block_count, old_pc = V->predecessor_count;
     auto *old_preds = static_cast<uint32_t *>(
         malloc((static_cast<size_t>(old_pc) + 1) * sizeof(uint32_t)));
@@ -108,7 +108,7 @@ static void virbuild_predecessors_rebuild_preserving_bparams(
     uint32_t *tmp = nullptr;
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i];
-        virbuild_preir_block *kb = &V->blocks[b];
+        VirbuildPreirBlock *kb = &V->blocks[b];
         if (!kb->first_parameter || !kb->predecessor_count)
             continue;
         if (kb->predecessor_count > tmp_cap) {
@@ -153,9 +153,9 @@ static void virbuild_predecessors_rebuild_preserving_bparams(
 }
 } // namespace
 
-VPRIV bool virbuild_conditions_merge(codegen_context *e)
+VPRIV bool virbuild_conditions_merge(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint64_t ncnt =
         static_cast<uint64_t>(V->insn_count) + V->block_order_count + 1;
     /* the use counts, then the threaded edges (at most one per predecessor edge) */
@@ -192,7 +192,7 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
     /* Constant/non-null branch folding: brif(const_or_slotaddr, T, F) -> br. */
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i];
-        virbuild_preir_block *kb = &V->blocks[b];
+        VirbuildPreirBlock *kb = &V->blocks[b];
         uint32_t tm = kb->terminator;
         if (!kb->is_reachable || !tm || V->insns[tm].insn.op != vir::Op::Brif)
             continue;
@@ -219,7 +219,7 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
     }
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t M = V->block_order[i];
-        virbuild_preir_block *km = &V->blocks[M];
+        VirbuildPreirBlock *km = &V->blocks[M];
         uint32_t tm = km->terminator;
         if (!km->is_reachable || !km->first_parameter ||
             !km->predecessor_count || !tm ||
@@ -375,9 +375,9 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
                     int mode = e->unit->options->vir_aid.ccmp;
                     uint32_t dn = 0;
 
-                    if (mode == cc::CC_CCMP_NONE)
+                    if (mode == cc::CcCcmpNone)
                         continue;
-                    if (mode == cc::CC_CCMP_SELECT) {
+                    if (mode == cc::CcCcmpSelect) {
                         bool ex = virbuild_arm_is_hoistable(V, X, S, 0, &dn);
                         uint32_t jx;
                         if (ex) {
@@ -385,7 +385,7 @@ VPRIV bool virbuild_conditions_merge(codegen_context *e)
                         } else {
                             jx = VIRBUILD_BLOCK_NONE;
                         }
-                        const virbuild_preir_block *ko = &V->blocks[O];
+                        const VirbuildPreirBlock *ko = &V->blocks[O];
 
                         bool eo =
                             ko->terminator &&

@@ -8,19 +8,19 @@ namespace pp
 /* ---------------- tokens ---------------- */
 
 _Static_assert(offsetof(lex::Token, id) == offsetof(lex::Token, len) + 4 &&
-                   offsetof(pp::ptok, id) == offsetof(pp::ptok, len) + 4 &&
+                   offsetof(pp::Ptok, id) == offsetof(pp::Ptok, len) + 4 &&
                    offsetof(lex::Token, flags) ==
                        offsetof(lex::Token, kind) + 1 &&
-                   offsetof(pp::ptok, kind) == offsetof(pp::ptok, loc) + 4 &&
-                   offsetof(pp::ptok, flags) == offsetof(pp::ptok, kind) + 1 &&
-                   offsetof(pp::ptok, ctr) == offsetof(pp::ptok, kind) + 2 &&
+                   offsetof(pp::Ptok, kind) == offsetof(pp::Ptok, loc) + 4 &&
+                   offsetof(pp::Ptok, flags) == offsetof(pp::Ptok, kind) + 1 &&
+                   offsetof(pp::Ptok, ctr) == offsetof(pp::Ptok, kind) + 2 &&
                    sizeof(lex::Token) == offsetof(lex::Token, kind) + 4,
                "vfill's layout");
 
-static inline void token_eof_make(pp::ptok *t)
+static inline void token_eof_make(pp::Ptok *t)
 {
     memset(t, 0, sizeof(*t));
-    t->kind = lex::LEX_TOKEN_EOF;
+    t->kind = lex::LexTokenEof;
 }
 
 static size_t splice_length(const char *s, size_t i, size_t n)
@@ -40,11 +40,11 @@ static size_t splice_length(const char *s, size_t i, size_t n)
     return 0;
 }
 
-const char *token_spell(const pp::ptok *t, char *buf, size_t *len)
+const char *token_spell(const pp::Ptok *t, char *buf, size_t *len)
 {
     size_t n = 0, l;
 
-    if (!(t->flags & lex::LEX_TOKEN_FLAG_SPLICED)) {
+    if (!(t->flags & lex::LexTokenFlagSpliced)) {
         *len = t->len;
         return t->s;
     }
@@ -60,7 +60,7 @@ const char *token_spell(const pp::ptok *t, char *buf, size_t *len)
 }
 
 /* clean spelling appended to dst; returns the new end */
-VPRIV char *token_spell_to(char *dst, const pp::ptok *t)
+VPRIV char *token_spell_to(char *dst, const pp::Ptok *t)
 {
     size_t n;
     const char *s = pp::token_spell(t, dst, &n);
@@ -71,24 +71,24 @@ VPRIV char *token_spell_to(char *dst, const pp::ptok *t)
 }
 
 /* sv[base..svn) to tmp; svn = base */
-VPRIV pp::ptok *scratch_tokens_take(pp::Context *p, size_t base, uint32_t *n)
+VPRIV pp::Ptok *scratch_tokens_take(pp::Context *p, size_t base, uint32_t *n)
 {
     size_t k = p->scratch_token_count - base;
-    auto *r = static_cast<pp::ptok *>(common::arena_alloc(
-        &p->temporary_region, (k ? k : 1) * sizeof(pp::ptok)));
+    auto *r = static_cast<pp::Ptok *>(common::arena_alloc(
+        &p->temporary_region, (k ? k : 1) * sizeof(pp::Ptok)));
 
-    memcpy(r, p->scratch_tokens + base, k * sizeof(pp::ptok));
+    memcpy(r, p->scratch_tokens + base, k * sizeof(pp::Ptok));
     p->scratch_token_count = base;
     *n = static_cast<uint32_t>(k);
     return r;
 }
 
-VPRIV void context_tokens_push(pp::Context *p, const pp::ptok *t, uint32_t n,
+VPRIV void context_tokens_push(pp::Context *p, const pp::Ptok *t, uint32_t n,
                                uint32_t mid, uint8_t first, int barrier)
 {
-    pp::pp_context *c = pp::context_push(p);
+    pp::PpContext *c = pp::context_push(p);
 
-    c->type = pp::PP_CONTEXT_TOKENS;
+    c->type = pp::PpContextTokens;
     c->tokens = t;
     c->count = n;
     c->macro_to_enable = mid;
@@ -98,12 +98,12 @@ VPRIV void context_tokens_push(pp::Context *p, const pp::ptok *t, uint32_t n,
 }
 
 /* tokens [b, e) of the current directive line as a barrier context */
-VPRIV void context_directive_line_push(pp::Context *p, const pp::pp_context *fc,
+VPRIV void context_directive_line_push(pp::Context *p, const pp::PpContext *fc,
                                        uint32_t b, uint32_t e)
 {
-    pp::pp_context *c = pp::context_push(p);
+    pp::PpContext *c = pp::context_push(p);
 
-    c->type = pp::PP_CONTEXT_LEXED;
+    c->type = pp::PpContextLexed;
     c->lexed_tokens = fc->lexed_tokens + b;
     if (e > b) {
         c->count = e - b;
@@ -120,9 +120,9 @@ VPRIV void context_directive_line_push(pp::Context *p, const pp::pp_context *fc,
 VPRIV void context_pop_to(pp::Context *p, int d)
 {
     while (p->context_depth > d) {
-        pp::pp_context *c = &p->contexts[p->context_depth - 1];
+        pp::PpContext *c = &p->contexts[p->context_depth - 1];
 
-        if (c->type == pp::PP_CONTEXT_FILE) {
+        if (c->type == pp::PpContextFile) {
             p->file_context_count--;
         } else if (c->macro_to_enable) {
             pp::macro_table_enable(p, c->macro_to_enable);
@@ -149,15 +149,15 @@ VPRIV void top_event_record(pp::Context *p, const void *e, uint32_t base,
 }
 
 /* the next token, no macro expansion; runs directives in file contexts */
-VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::ptok *t)
+VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::Ptok *t)
 {
     for (;;) {
-        pp::pp_context *c = &p->contexts[p->context_depth - 1];
+        pp::PpContext *c = &p->contexts[p->context_depth - 1];
 
         if (c->index < c->count) [[likely]] {
-            if (c->type == pp::PP_CONTEXT_TOKENS) {
+            if (c->type == pp::PpContextTokens) {
                 *t = c->tokens[c->index++];
-            } else if (c->type == pp::PP_CONTEXT_LEXED) {
+            } else if (c->type == pp::PpContextLexed) {
                 const lex::Token *v = &c->lexed_tokens[c->index++];
 
                 uint32_t selected;
@@ -167,15 +167,15 @@ VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::ptok *t)
                     selected = c->location;
                 }
                 pp::token_fill_from_lexer(t, v, c->source, selected);
-            } else if (c->type == pp::PP_CONTEXT_SERVED) {
+            } else if (c->type == pp::PpContextServed) {
                 if (pp::header_cache_serve_child(p, c))
                     continue;
                 pp::header_cache_serve_token(p, c, t);
             } else {
                 const lex::Token *v = &c->lexed_tokens[c->index];
 
-                if ((v->flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
-                    v->kind == lex::LEX_TOKEN_HASH) [[unlikely]] {
+                if ((v->flags & lex::LexTokenFlagLineStart) &&
+                    v->kind == lex::LexTokenHash) [[unlikely]] {
                     if (pp::directive_run(p, c, t))
                         return;
                     continue;
@@ -185,8 +185,8 @@ VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::ptok *t)
                                           c->location + v->off);
             }
             if (c->first_flags) {
-                t->flags = (t->flags & ~(lex::LEX_TOKEN_FLAG_LINE_START |
-                                         lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) |
+                t->flags = (t->flags & ~(lex::LexTokenFlagLineStart |
+                                         lex::LexTokenFlagSpaceBefore)) |
                            (c->first_flags & 3);
                 c->first_flags = 0;
             }
@@ -196,7 +196,7 @@ VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::ptok *t)
             }
             return;
         }
-        if (c->type == pp::PP_CONTEXT_SERVED) {
+        if (c->type == pp::PpContextServed) {
             if (pp::header_cache_serve_child(p, c))
                 continue;
             if (c->top_level)
@@ -212,7 +212,7 @@ VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::ptok *t)
             pp::token_eof_make(t);
             return;
         }
-        if (c->type == pp::PP_CONTEXT_FILE) {
+        if (c->type == pp::PpContextFile) {
             if (p->output_text_mode > 1) [[unlikely]]
                 pp::comments_flush(p, c, c->source + c->lex_file->size);
             if (p->file_context_count == 1) {
@@ -236,8 +236,8 @@ VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::ptok *t)
             pp::macro_table_enable(p, c->macro_to_enable);
         if (c->first_flags)
             p->owed_spacing |= c->first_flags & 3;
-        if (c->type == pp::PP_CONTEXT_TOKENS && c->trailing_space)
-            p->owed_spacing |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE;
+        if (c->type == pp::PpContextTokens && c->trailing_space)
+            p->owed_spacing |= lex::LexTokenFlagSpaceBefore;
         p->context_depth--;
         if (p->line_start_name_active &&
             p->context_depth <= p->line_start_context_depth &&
@@ -248,20 +248,19 @@ VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::ptok *t)
 }
 
 /* pp_token_raw_fast_next's fallback: pops exhausted macro contexts (as pp_token_raw_next() does) without pp_token_raw_next()'s frame */
-VPRIV __attribute__((noinline)) void token_raw_pop(pp::Context *p, pp::ptok *t)
+VPRIV __attribute__((noinline)) void token_raw_pop(pp::Context *p, pp::Ptok *t)
 {
-    pp::pp_context *c = &p->contexts[p->context_depth - 1];
+    pp::PpContext *c = &p->contexts[p->context_depth - 1];
 
-    while (
-        c->index >= c->count &&
-        (c->type == pp::PP_CONTEXT_TOKENS || c->type == pp::PP_CONTEXT_LEXED) &&
-        !c->barrier) {
+    while (c->index >= c->count &&
+           (c->type == pp::PpContextTokens || c->type == pp::PpContextLexed) &&
+           !c->barrier) {
         if (c->macro_to_enable)
             pp::macro_table_enable(p, c->macro_to_enable);
         if (c->first_flags)
             p->owed_spacing |= c->first_flags & 3;
-        if (c->type == pp::PP_CONTEXT_TOKENS && c->trailing_space)
-            p->owed_spacing |= lex::LEX_TOKEN_FLAG_SPACE_BEFORE;
+        if (c->type == pp::PpContextTokens && c->trailing_space)
+            p->owed_spacing |= lex::LexTokenFlagSpaceBefore;
         p->context_depth--;
         if (p->line_start_name_active &&
             p->context_depth <= p->line_start_context_depth &&
@@ -279,20 +278,20 @@ VPRIV __attribute__((noinline)) void token_raw_pop(pp::Context *p, pp::ptok *t)
 static bool next_is_left_paren(const pp::Context *p)
 {
     for (int d = p->context_depth - 1; d >= 0; d--) {
-        const pp::pp_context *c = &p->contexts[d];
+        const pp::PpContext *c = &p->contexts[d];
 
         if (c->index < c->count) {
             int selected;
-            if (c->type == pp::PP_CONTEXT_TOKENS) {
+            if (c->type == pp::PpContextTokens) {
                 selected = static_cast<int>(c->tokens[c->index].kind);
-            } else if (c->type == pp::PP_CONTEXT_SERVED) {
+            } else if (c->type == pp::PpContextServed) {
                 selected = static_cast<int>(c->stored_tokens[c->index].kind);
             } else {
                 selected = static_cast<int>(c->lexed_tokens[c->index].kind);
             }
-            return selected == lex::LEX_TOKEN_LEFT_PAREN;
+            return selected == lex::LexTokenLeftParen;
         }
-        if (c->type == pp::PP_CONTEXT_FILE || c->barrier)
+        if (c->type == pp::PpContextFile || c->barrier)
             return false;
     }
     return false;
@@ -300,17 +299,17 @@ static bool next_is_left_paren(const pp::Context *p)
 
 /* pp_token_expanded_next() from an identifier t whose entry e is a macro (or disabled) */
 VPRIV __attribute__((noinline)) void
-token_expanded_next_slow(pp::Context *p, pp::ptok *t, uintptr_t e)
+token_expanded_next_slow(pp::Context *p, pp::Ptok *t, uintptr_t e)
 {
     for (;;) {
         const pp::Macro *m;
 
         if (e & 1) {
-            t->flags |= pp::PP_TOKEN_FLAG_NO_EXPAND;
+            t->flags |= pp::PpTokenFlagNoExpand;
             return;
         }
         m = reinterpret_cast<const pp::Macro *>(e);
-        if (m->kind == pp::PP_MACRO_FUNCTION_LIKE && !pp::next_is_left_paren(p))
+        if (m->kind == pp::PpMacroFunctionLike && !pp::next_is_left_paren(p))
             return;
         switch (pp::macro_expand(p, m, t)) {
         case 1:
@@ -321,8 +320,8 @@ token_expanded_next_slow(pp::Context *p, pp::ptok *t, uintptr_t e)
         default:
             break; /* t is the next raw token */
         }
-        if (t->kind != lex::LEX_TOKEN_IDENTIFIER ||
-            (t->flags & pp::PP_TOKEN_FLAG_NO_EXPAND))
+        if (t->kind != lex::LexTokenIdentifier ||
+            (t->flags & pp::PpTokenFlagNoExpand))
             return;
         e = pp::macro_read_token(p, t, 0);
         if (!e) [[likely]]
@@ -336,28 +335,27 @@ token_expanded_next_slow(pp::Context *p, pp::ptok *t, uintptr_t e)
  * (vcc's lexer is shared with C, where '$' is one: the split is made here.)
  */
 VPRIV __attribute__((noinline, cold)) void dollar_split(pp::Context *p,
-                                                        pp::ptok *t)
+                                                        pp::Ptok *t)
 {
     uint32_t id;
 
-    if (t->len < 2 || t->s[0] != '$' ||
-        (t->flags & lex::LEX_TOKEN_FLAG_SPLICED) || t->s[1] == '$' ||
-        (t->s[1] >= '0' && t->s[1] <= '9'))
+    if (t->len < 2 || t->s[0] != '$' || (t->flags & lex::LexTokenFlagSpliced) ||
+        t->s[1] == '$' || (t->s[1] >= '0' && t->s[1] <= '9'))
         return;
     id = common::intern_find(t->s + 1, t->len - 1,
                              common::intern_hash(t->s + 1, t->len - 1));
     if (!id || !pp::macro_table_get(p, id))
         return;
     {
-        auto *n = static_cast<pp::ptok *>(
-            common::arena_alloc(&p->temporary_region, sizeof(pp::ptok)));
+        auto *n = static_cast<pp::Ptok *>(
+            common::arena_alloc(&p->temporary_region, sizeof(pp::Ptok)));
 
         *n = *t;
         n->s = t->s + 1, n->len = t->len - 1, n->id = id, n->loc = t->loc + 1;
-        n->flags &= static_cast<uint8_t>(~(lex::LEX_TOKEN_FLAG_LINE_START |
-                                           lex::LEX_TOKEN_FLAG_SPACE_BEFORE));
+        n->flags &= static_cast<uint8_t>(
+            ~(lex::LexTokenFlagLineStart | lex::LexTokenFlagSpaceBefore));
         pp::context_tokens_push(p, n, 1, 0, 0, 0);
-        t->len = 1, t->id = 0, t->kind = lex::LEX_TOKEN_UNKNOWN;
+        t->len = 1, t->id = 0, t->kind = lex::LexTokenUnknown;
     }
 }
 

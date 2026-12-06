@@ -139,20 +139,20 @@ static void parse_names_free(vir::ParseNames *m)
 /* ---------------- tokens ---------------- */
 
 enum {
-    VIR_PARSE_TOKEN_EOF,
-    VIR_PARSE_TOKEN_NL,
-    VIR_PARSE_TOKEN_ID,
-    VIR_PARSE_TOKEN_INT,
-    VIR_PARSE_TOKEN_FLT,
-    VIR_PARSE_TOKEN_STR,
-    VIR_PARSE_TOKEN_SYM,
-    VIR_PARSE_TOKEN_SLOT,
-    VIR_PARSE_TOKEN_ASM,
-    VIR_PARSE_TOKEN_SIG,
-    VIR_PARSE_TOKEN_PUNCT,
-    VIR_PARSE_TOKEN_ARROW,
-    VIR_PARSE_TOKEN_DOTS,
-    VIR_PARSE_TOKEN_DOTDOT
+    VirParseTokenEof,
+    VirParseTokenNl,
+    VirParseTokenId,
+    VirParseTokenInt,
+    VirParseTokenFlt,
+    VirParseTokenStr,
+    VirParseTokenSym,
+    VirParseTokenSlot,
+    VirParseTokenAsm,
+    VirParseTokenSig,
+    VirParseTokenPunct,
+    VirParseTokenArrow,
+    VirParseTokenDots,
+    VirParseTokenDotdot
 };
 
 struct ParseToken {
@@ -164,13 +164,13 @@ struct ParseToken {
 
 /* a pop: an operand as written; resolved when the function is complete */
 enum {
-    VIR_PARSE_OPERAND_KIND_NAME,
-    VIR_PARSE_OPERAND_KIND_INT,
-    VIR_PARSE_OPERAND_KIND_FLT,
-    VIR_PARSE_OPERAND_KIND_BITS,
-    VIR_PARSE_OPERAND_KIND_SYM,
-    VIR_PARSE_OPERAND_KIND_SLOT,
-    VIR_PARSE_OPERAND_KIND_LABEL
+    VirParseOperandKindName,
+    VirParseOperandKindInt,
+    VirParseOperandKindFlt,
+    VirParseOperandKindBits,
+    VirParseOperandKindSym,
+    VirParseOperandKindSlot,
+    VirParseOperandKindLabel
 };
 struct ParseOperandRecord {
     uint8_t kind, is_negative;
@@ -182,11 +182,11 @@ struct ParseOperandRecord {
     int64_t addend; /* addend of a symbol or slot */
 };
 
-enum { VIR_PARSE_FIXUP_VAL, VIR_PARSE_FIXUP_BLK };
+enum { VirParseFixupVal, VirParseFixupBlk };
 enum {
-    VIR_PARSE_LIST_MODE_POS,
-    VIR_PARSE_LIST_MODE_LIST,
-    VIR_PARSE_LIST_MODE_BR
+    VirParseListModePos,
+    VirParseListModeList,
+    VirParseListModeBr
 }; /* how the wanted type of a value is known */
 struct ParseFixup {
     uint8_t kind, mode,
@@ -335,7 +335,7 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
             line++;
             ls = c;
             if (!nl) {
-                t.kind = vir::VIR_PARSE_TOKEN_NL;
+                t.kind = vir::VirParseTokenNl;
                 t.len = 1;
                 VIR_PARSE_VECTOR_PUSH(p->tokens, t);
                 nl = true;
@@ -346,7 +346,7 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
         if (vir::parse_character_is_identifier_start(*c)) {
             while (c < end && vir::parse_character_is_identifier(*c))
                 c++;
-            t.kind = vir::VIR_PARSE_TOKEN_ID;
+            t.kind = vir::VirParseTokenId;
         } else if (*c >= '0' && *c <= '9') {
             uint64_t v = 0;
             bool ovf = false, flt = false;
@@ -384,7 +384,7 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
                     while (q < end && *q >= '0' && *q <= '9')
                         q++;
                     c = q;
-                    t.kind = vir::VIR_PARSE_TOKEN_FLT;
+                    t.kind = vir::VirParseTokenFlt;
                 } else {
                     for (c += 2; c < end && vir::parse_hex_digit_value(*c) >= 0;
                          c++) {
@@ -393,7 +393,7 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
                         v = v << 4 | static_cast<uint64_t>(
                                          vir::parse_hex_digit_value(*c));
                     }
-                    t.kind = vir::VIR_PARSE_TOKEN_INT;
+                    t.kind = vir::VirParseTokenInt;
                 }
             } else {
                 for (; c < end && *c >= '0' && *c <= '9'; c++) {
@@ -403,7 +403,7 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
                         ovf = true;
                     v = v * 10 + d;
                 }
-                t.kind = vir::VIR_PARSE_TOKEN_INT;
+                t.kind = vir::VirParseTokenInt;
             }
             if (ovf ||
                 (c < end && (vir::parse_character_is_identifier_start(*c) ||
@@ -416,7 +416,7 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
             }
             t.value = v;
         } else if (*c == '"') {
-            t.kind = vir::VIR_PARSE_TOKEN_STR;
+            t.kind = vir::VirParseTokenStr;
             t.value = p->block_name_count;
             c++;
             for (;;) {
@@ -514,17 +514,17 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
             continue;
         } else if (*c == '@' || *c == '$' || *c == '!' || *c == '%') {
             if (*c == '@') {
-                t.kind = vir::VIR_PARSE_TOKEN_SYM;
+                t.kind = vir::VirParseTokenSym;
             } else if (*c == '$') {
-                t.kind = vir::VIR_PARSE_TOKEN_SLOT;
+                t.kind = vir::VirParseTokenSlot;
             } else if (*c == '!') {
-                t.kind = vir::VIR_PARSE_TOKEN_ASM;
+                t.kind = vir::VirParseTokenAsm;
             } else {
-                t.kind = vir::VIR_PARSE_TOKEN_SIG;
+                t.kind = vir::VirParseTokenSig;
             }
             c++;
             t.string = c;
-            while (c < end && (t.kind == vir::VIR_PARSE_TOKEN_SYM
+            while (c < end && (t.kind == vir::VirParseTokenSym
                                    ? vir::parse_character_is_symbol(*c)
                                    : vir::parse_character_is_identifier(*c)))
                 c++;
@@ -540,16 +540,16 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
             continue;
         } else if (c + 2 < end + 0 && c[0] == '.' && c[1] == '.' &&
                    c[2] == '.') {
-            t.kind = vir::VIR_PARSE_TOKEN_DOTS;
+            t.kind = vir::VirParseTokenDots;
             c += 3;
         } else if (c + 1 < end && c[0] == '.' && c[1] == '.') {
-            t.kind = vir::VIR_PARSE_TOKEN_DOTDOT;
+            t.kind = vir::VirParseTokenDotdot;
             c += 2;
         } else if (c + 1 < end && c[0] == '-' && c[1] == '>') {
-            t.kind = vir::VIR_PARSE_TOKEN_ARROW;
+            t.kind = vir::VirParseTokenArrow;
             c += 2;
         } else if (strchr(",:=(){}[]&+-.", *c) && *c) {
-            t.kind = vir::VIR_PARSE_TOKEN_PUNCT;
+            t.kind = vir::VirParseTokenPunct;
             t.character = static_cast<uint8_t>(*c++);
         } else {
             p->error_record->line = t.line;
@@ -566,12 +566,12 @@ static void parse_tokens_lex(vir::ParseState *p, const char *src, size_t n)
         vir::ParseToken t = {.kind = 0};
 
         if (!nl) {
-            t.kind = vir::VIR_PARSE_TOKEN_NL;
+            t.kind = vir::VirParseTokenNl;
             t.line = line;
             t.column = static_cast<uint32_t>(c - ls) + 1;
             VIR_PARSE_VECTOR_PUSH(p->tokens, t);
         }
-        t.kind = vir::VIR_PARSE_TOKEN_EOF;
+        t.kind = vir::VirParseTokenEof;
         t.line = line;
         t.column = static_cast<uint32_t>(c - ls) + 1;
         VIR_PARSE_VECTOR_PUSH(p->tokens, t);
@@ -598,17 +598,17 @@ static vir::ParseToken *parse_token_next(vir::ParseState *p)
 {
     vir::ParseToken *t = vir::parse_token_current(p);
 
-    if (t->kind != vir::VIR_PARSE_TOKEN_EOF)
+    if (t->kind != vir::VirParseTokenEof)
         p->position++;
     return t;
 }
 static bool parse_token_is_punctuation(const vir::ParseToken *t, char ch)
 {
-    return t->kind == vir::VIR_PARSE_TOKEN_PUNCT && t->character == ch;
+    return t->kind == vir::VirParseTokenPunct && t->character == ch;
 }
 static bool parse_token_is_identifier(const vir::ParseToken *t, const char *s)
 {
-    return t->kind == vir::VIR_PARSE_TOKEN_ID && strlen(s) == t->len &&
+    return t->kind == vir::VirParseTokenId && strlen(s) == t->len &&
            !memcmp(t->string, s, t->len);
 }
 static bool parse_punctuation_accept(vir::ParseState *p, char ch)
@@ -639,11 +639,11 @@ static void parse_keyword_expect(vir::ParseState *p, const char *kw)
 }
 static void parse_newline_expect(vir::ParseState *p)
 {
-    if (vir::parse_token_current(p)->kind != vir::VIR_PARSE_TOKEN_NL &&
-        vir::parse_token_current(p)->kind != vir::VIR_PARSE_TOKEN_EOF)
+    if (vir::parse_token_current(p)->kind != vir::VirParseTokenNl &&
+        vir::parse_token_current(p)->kind != vir::VirParseTokenEof)
         VIR_PARSE_ERROR(p, vir::parse_token_current(p),
                         "unexpected text at the end of the line");
-    if (vir::parse_token_current(p)->kind == vir::VIR_PARSE_TOKEN_NL)
+    if (vir::parse_token_current(p)->kind == vir::VirParseTokenNl)
         p->position++;
 }
 
@@ -655,7 +655,7 @@ static uint64_t parse_integer_expect(vir::ParseState *p, bool allow_neg,
 
     if (allow_neg && vir::parse_punctuation_accept(p, '-'))
         ng = true;
-    t = vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_INT, "an integer");
+    t = vir::parse_token_kind_expect(p, vir::VirParseTokenInt, "an integer");
     if (neg)
         *neg = ng;
     if (ng && t->value > static_cast<uint64_t>(INT64_MAX) + 1)
@@ -682,7 +682,7 @@ static uint32_t parse_unsigned_expect(vir::ParseState *p, const char *what,
 static vir::Type parse_token_type(const vir::ParseToken *t)
 {
     for (uint32_t i = 1; i < vir::type_count; i++)
-        if (t->kind == vir::VIR_PARSE_TOKEN_ID &&
+        if (t->kind == vir::VirParseTokenId &&
             strlen(vir::type_names[i]) == t->len &&
             !memcmp(vir::type_names[i], t->string, t->len))
             return static_cast<vir::Type>(i);
@@ -738,11 +738,11 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
     *w1 = 0;
     if (vir::parse_token_is_identifier(t, "none")) {
         p->position++;
-        return VIR_GROUP_WORD0(vir::VIR_GROUP_NONE, 0, 0, 0, 0, 0, 0);
+        return VIR_GROUP_WORD0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0);
     }
     if (vir::parse_token_is_identifier(t, "sret")) {
         p->position++;
-        return VIR_GROUP_WORD0(vir::VIR_GROUP_SRET, 0, 0, 0, 0, 0, 0);
+        return VIR_GROUP_WORD0(vir::VirGroupSret, 0, 0, 0, 0, 0, 0);
     }
     if (vir::parse_token_is_identifier(t, "mem")) {
         uint64_t sz, al;
@@ -757,7 +757,7 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
         at = vir::parse_token_current(p);
         al = vir::parse_integer_expect(p, false, nullptr);
         *w1 = VIR_GROUP_WORD1(sz, vir::parse_alignment_log2(p, at, al, 15));
-        return VIR_GROUP_WORD0(vir::VIR_GROUP_MEM, 0, 0, 0, 0, 0, 0);
+        return VIR_GROUP_WORD0(vir::VirGroupMem, 0, 0, 0, 0, 0, 0);
     }
     {
         std::array<uint32_t, 8> cl = {0, 0, 0, 0, 0, 0, 0, 0};
@@ -767,17 +767,17 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
             vir::ParseToken *pt = vir::parse_token_current(p);
             uint32_t c;
             if (vir::parse_token_is_identifier(pt, "int")) {
-                c = vir::VIR_CLASS_INT;
+                c = vir::VirClassInt;
             } else if (vir::parse_token_is_identifier(pt, "f32")) {
-                c = vir::VIR_CLASS_F32;
+                c = vir::VirClassF32;
             } else if (vir::parse_token_is_identifier(pt, "v128")) {
-                c = vir::VIR_CLASS_V128;
+                c = vir::VirClassV128;
             } else if (vir::parse_token_is_identifier(pt, "v256")) {
-                c = vir::VIR_CLASS_V256;
+                c = vir::VirClassV256;
             } else if (vir::parse_token_is_identifier(pt, "v512")) {
-                c = vir::VIR_CLASS_V512;
+                c = vir::VirClassV512;
             } else if (vir::parse_token_is_identifier(pt, "f64")) {
-                c = vir::VIR_CLASS_F64;
+                c = vir::VirClassF64;
             } else {
                 c = 0;
             }
@@ -795,8 +795,8 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
             if (!vir::parse_punctuation_accept(p, ':'))
                 break;
         }
-        return VIR_GROUP_WORD0(vir::VIR_GROUP_REG, n, cl[0], cl[1], cl[2],
-                               cl[3], 0);
+        return VIR_GROUP_WORD0(vir::VirGroupReg, n, cl[0], cl[1], cl[2], cl[3],
+                               0);
     }
 }
 
@@ -808,7 +808,7 @@ static void parse_signature_declaration(vir::ParseState *p)
     PV(uint32_t) w = {.v = nullptr};
 
     vir::parse_token_next(p);
-    nt = vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_SIG,
+    nt = vir::parse_token_kind_expect(p, vir::VirParseTokenSig,
                                       "a signature name (%name)");
     e = vir::parse_name_get(&p->signature_name, nt->string, nt->len, &isnew);
     if (!isnew)
@@ -820,8 +820,7 @@ static void parse_signature_declaration(vir::ParseState *p)
         for (;;) {
             uint32_t w0;
 
-            if (vir::parse_token_current(p)->kind ==
-                vir::VIR_PARSE_TOKEN_DOTS) {
+            if (vir::parse_token_current(p)->kind == vir::VirParseTokenDots) {
                 p->position++;
                 var = 1;
                 break;
@@ -838,7 +837,7 @@ static void parse_signature_declaration(vir::ParseState *p)
         }
     }
     vir::parse_punctuation_expect(p, ')');
-    vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_ARROW, "`->`");
+    vir::parse_token_kind_expect(p, vir::VirParseTokenArrow, "`->`");
     res0 = vir::parse_group(p, &res1);
     vir::parse_newline_expect(p);
     {
@@ -887,13 +886,13 @@ static void parse_asm_declaration(vir::ParseState *p)
 
     memset(&a, 0, sizeof(a));
     vir::parse_token_next(p);
-    nt = vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_ASM,
+    nt = vir::parse_token_kind_expect(p, vir::VirParseTokenAsm,
                                       "an asm template name (!name)");
     e = vir::parse_name_get(&p->asm_name, nt->string, nt->len, &isnew);
     if (!isnew)
         VIR_PARSE_ERROR(p, nt, "asm template !%.*s declared twice",
                         (int)nt->len, nt->string);
-    st = vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_STR,
+    st = vir::parse_token_kind_expect(p, vir::VirParseTokenStr,
                                       "the template string");
     {
         size_t n;
@@ -908,7 +907,7 @@ static void parse_asm_declaration(vir::ParseState *p)
         if (!vir::parse_token_is_punctuation(vir::parse_token_current(p), ')'))
             for (;;) {
                 vir::ParseToken *s = vir::parse_token_kind_expect(
-                    p, vir::VIR_PARSE_TOKEN_STR, "a string");
+                    p, vir::VirParseTokenStr, "a string");
                 size_t n;
                 const char *c = vir::parse_token_string(p, s, &n);
 
@@ -969,7 +968,7 @@ static void parse_data_declaration(vir::ParseState *p)
     vir::Unit *u = p->unit;
 
     vir::parse_token_next(p);
-    st = vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_SYM,
+    st = vir::parse_token_kind_expect(p, vir::VirParseTokenSym,
                                       "a symbol (@name)");
     vir::SymbolKind kind_2 = vir::SymbolKind::Data;
     if (tls)
@@ -1000,7 +999,7 @@ static void parse_data_declaration(vir::ParseState *p)
                 size_t n;
 
                 p->position++;
-                b = vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_STR,
+                b = vir::parse_token_kind_expect(p, vir::VirParseTokenStr,
                                                  "a string");
                 it.type = 0xfe;
                 it.bytes = vir::parse_token_string(p, b, &n);
@@ -1016,7 +1015,7 @@ static void parse_data_declaration(vir::ParseState *p)
                 p->position++;
                 it.type = std::to_underlying(ty);
                 if (ty == vir::Type::Ptr && vir::parse_token_current(p)->kind ==
-                                                vir::VIR_PARSE_TOKEN_SYM) {
+                                                vir::VirParseTokenSym) {
                     vir::ParseToken *y = vir::parse_token_next(p);
 
                     it.symbol = vir::parse_symbol_reference(p, y) + 1;
@@ -1037,7 +1036,7 @@ static void parse_data_declaration(vir::ParseState *p)
                     vir::ParseToken *f = vir::parse_token_current(p);
                     std::array<char, 96> tmp;
 
-                    if (f->kind == vir::VIR_PARSE_TOKEN_ID &&
+                    if (f->kind == vir::VirParseTokenId &&
                         vir::parse_token_is_identifier(f, "bits") &&
                         vir::parse_token_is_punctuation(
                             vir::parse_token_peek(p, 1), ':')) {
@@ -1046,8 +1045,8 @@ static void parse_data_declaration(vir::ParseState *p)
                     } else {
                         double d;
 
-                        if (f->kind != vir::VIR_PARSE_TOKEN_FLT &&
-                            f->kind != vir::VIR_PARSE_TOKEN_INT)
+                        if (f->kind != vir::VirParseTokenFlt &&
+                            f->kind != vir::VirParseTokenInt)
                             VIR_PARSE_ERROR(
                                 p, f, "expected a floating-point constant");
                         if (f->len >= sizeof(tmp))
@@ -1133,7 +1132,7 @@ static uint32_t parse_block_reference(vir::ParseState *p)
 {
     vir::ParseToken *t = vir::parse_token_current(p);
 
-    if (t->kind != vir::VIR_PARSE_TOKEN_ID || t->len < 2 || t->string[0] != 'b')
+    if (t->kind != vir::VirParseTokenId || t->len < 2 || t->string[0] != 'b')
         VIR_PARSE_ERROR(p, t, "expected a block (bN)");
     p->position++;
     return vir::parse_name_reference(p, &p->block_records, t);
@@ -1149,22 +1148,22 @@ static uint32_t parse_operand_read(vir::ParseState *p)
     memset(&o, 0, sizeof(o));
     o.line = t->line;
     o.column = t->column;
-    if (t->kind == vir::VIR_PARSE_TOKEN_ID &&
+    if (t->kind == vir::VirParseTokenId &&
         !(vir::parse_token_is_identifier(t, "bits") &&
           vir::parse_token_is_punctuation(vir::parse_token_peek(p, 1), ':') &&
-          vir::parse_token_peek(p, 2)->kind == vir::VIR_PARSE_TOKEN_INT)) {
+          vir::parse_token_peek(p, 2)->kind == vir::VirParseTokenInt)) {
         vir::parse_value_name_check(p, t);
         p->position++;
-        o.kind = vir::VIR_PARSE_OPERAND_KIND_NAME;
+        o.kind = vir::VirParseOperandKindName;
         o.id = vir::parse_name_reference(p, &p->values, t);
         return vir::parse_operand_push(p, o);
     }
-    if (t->kind == vir::VIR_PARSE_TOKEN_ID) { /* bits:0x... */
+    if (t->kind == vir::VirParseTokenId) { /* bits:0x... */
         p->position += 2;
-        o.kind = vir::VIR_PARSE_OPERAND_KIND_BITS;
+        o.kind = vir::VirParseOperandKindBits;
         o.value = vir::parse_integer_expect(p, false, nullptr);
-    } else if (t->kind == vir::VIR_PARSE_TOKEN_SYM ||
-               t->kind == vir::VIR_PARSE_TOKEN_SLOT) {
+    } else if (t->kind == vir::VirParseTokenSym ||
+               t->kind == vir::VirParseTokenSlot) {
         bool ng = false;
 
         p->position++;
@@ -1179,8 +1178,8 @@ static uint32_t parse_operand_read(vir::ParseState *p)
             if (ng)
                 o.addend = -o.addend;
         }
-        if (t->kind == vir::VIR_PARSE_TOKEN_SYM) {
-            o.kind = vir::VIR_PARSE_OPERAND_KIND_SYM;
+        if (t->kind == vir::VirParseTokenSym) {
+            o.kind = vir::VirParseOperandKindSym;
             o.id = vir::parse_symbol_reference(p, t);
         } else {
             bool isnew;
@@ -1190,7 +1189,7 @@ static uint32_t parse_operand_read(vir::ParseState *p)
             if (isnew || !p->slot_names.entries.v[e].state)
                 VIR_PARSE_ERROR(p, t, "undefined slot $%.*s", (int)t->len,
                                 t->string);
-            o.kind = vir::VIR_PARSE_OPERAND_KIND_SLOT;
+            o.kind = vir::VirParseOperandKindSlot;
             o.id = p->slot_names.entries.v[e].id;
         }
     } else if (vir::parse_token_is_punctuation(t, '&')) {
@@ -1198,29 +1197,29 @@ static uint32_t parse_operand_read(vir::ParseState *p)
 
         p->position++;
         b = vir::parse_token_current(p);
-        if (b->kind != vir::VIR_PARSE_TOKEN_ID || b->len < 2 ||
+        if (b->kind != vir::VirParseTokenId || b->len < 2 ||
             b->string[0] != 'b')
             VIR_PARSE_ERROR(p, b, "expected a block (bN) after `&`");
         p->position++;
-        o.kind = vir::VIR_PARSE_OPERAND_KIND_LABEL;
+        o.kind = vir::VirParseOperandKindLabel;
         o.id = vir::parse_name_reference(p, &p->block_records, b);
     } else if (vir::parse_token_is_punctuation(t, '-') ||
-               t->kind == vir::VIR_PARSE_TOKEN_INT ||
-               t->kind == vir::VIR_PARSE_TOKEN_FLT) {
+               t->kind == vir::VirParseTokenInt ||
+               t->kind == vir::VirParseTokenFlt) {
         vir::ParseToken *n;
 
         if (vir::parse_punctuation_accept(p, '-'))
             neg = true;
         n = vir::parse_token_current(p);
-        if (n->kind == vir::VIR_PARSE_TOKEN_INT) {
-            o.kind = vir::VIR_PARSE_OPERAND_KIND_INT;
+        if (n->kind == vir::VirParseTokenInt) {
+            o.kind = vir::VirParseOperandKindInt;
             o.value = vir::parse_integer_expect(p, false, nullptr);
             if (neg) {
                 if (o.value > static_cast<uint64_t>(INT64_MAX) + 1)
                     VIR_PARSE_ERROR(p, n, "integer constant too large");
                 o.value = -o.value;
             }
-        } else if (n->kind == vir::VIR_PARSE_TOKEN_FLT) {
+        } else if (n->kind == vir::VirParseTokenFlt) {
             std::array<char, 96> tmp;
             double d;
 
@@ -1232,7 +1231,7 @@ static uint32_t parse_operand_read(vir::ParseState *p)
             if (neg)
                 d = -d;
             p->position++;
-            o.kind = vir::VIR_PARSE_OPERAND_KIND_FLT;
+            o.kind = vir::VirParseOperandKindFlt;
             memcpy(&o.value, &d, 8);
         } else {
             VIR_PARSE_ERROR(p, n, "expected a constant");
@@ -1261,8 +1260,8 @@ static void parse_fixup_add(vir::ParseState *p, vir::ParseFixup x)
 static uint32_t parse_field_value(vir::ParseState *p, uint32_t fld)
 {
     uint32_t po = vir::parse_operand_read(p);
-    vir::ParseFixup x = {.kind = vir::VIR_PARSE_FIXUP_VAL,
-                         .mode = vir::VIR_PARSE_LIST_MODE_POS,
+    vir::ParseFixup x = {.kind = vir::VirParseFixupVal,
+                         .mode = vir::VirParseListModePos,
                          .field = static_cast<uint8_t>(fld),
                          .kind_code = p->blocks.n,
                          .position = 0,
@@ -1280,7 +1279,7 @@ static uint32_t parse_field_block(vir::ParseState *p, uint32_t fld)
 {
     vir::ParseToken *t = vir::parse_token_current(p);
     uint32_t bn = vir::parse_block_reference(p);
-    vir::ParseFixup x = {.kind = vir::VIR_PARSE_FIXUP_BLK,
+    vir::ParseFixup x = {.kind = vir::VirParseFixupBlk,
                          .mode = 0,
                          .field = static_cast<uint8_t>(fld),
                          .kind_code = p->blocks.n,
@@ -1299,7 +1298,7 @@ static uint32_t parse_field_block(vir::ParseState *p, uint32_t fld)
 static void parse_list_value(vir::ParseState *p, uint32_t at, uint32_t mode,
                              uint32_t aux, uint32_t idx, uint32_t po)
 {
-    vir::ParseFixup x = {.kind = vir::VIR_PARSE_FIXUP_VAL,
+    vir::ParseFixup x = {.kind = vir::VirParseFixupVal,
                          .mode = static_cast<uint8_t>(mode),
                          .field = 3,
                          .kind_code = p->blocks.n,
@@ -1316,7 +1315,7 @@ static void parse_list_value(vir::ParseState *p, uint32_t at, uint32_t mode,
 static void parse_list_block(vir::ParseState *p, uint32_t at, uint32_t bn,
                              vir::ParseToken *t)
 {
-    vir::ParseFixup x = {.kind = vir::VIR_PARSE_FIXUP_BLK,
+    vir::ParseFixup x = {.kind = vir::VirParseFixupBlk,
                          .mode = 0,
                          .field = 3,
                          .kind_code = p->blocks.n,
@@ -1334,9 +1333,9 @@ static void parse_list_block(vir::ParseState *p, uint32_t at, uint32_t bn,
 
 static bool parse_form_has_low_bit_fields(uint32_t form)
 {
-    return form == vir::VIR_FORM_LOAD || form == vir::VIR_FORM_STORE ||
-           form == vir::VIR_FORM_ATOM || form == vir::VIR_FORM_EXT ||
-           form == vir::VIR_FORM_CC;
+    return form == vir::VirFormLoad || form == vir::VirFormStore ||
+           form == vir::VirFormAtom || form == vir::VirFormExt ||
+           form == vir::VirFormCc;
 }
 
 static void parse_flags(vir::ParseState *p, vir::Insn *in)
@@ -1347,19 +1346,19 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
         uint32_t bit;
         bool low;
     } F[] = {
-        {.n = "nsw", .bit = vir::VIR_INSN_FLAG_NSW, .low = true},
-        {.n = "nuw", .bit = vir::VIR_INSN_FLAG_NUW, .low = true},
-        {.n = "exact", .bit = vir::VIR_INSN_FLAG_EXACT, .low = true},
-        {.n = "nz", .bit = vir::VIR_INSN_FLAG_NZ, .low = true},
-        {.n = "volatile", .bit = vir::VIR_INSN_FLAG_VOL, .low = false},
-        {.n = "noreturn", .bit = vir::VIR_INSN_FLAG_CALL_NORETURN, .low = true},
-        {.n = "pure", .bit = vir::VIR_INSN_FLAG_CALL_PURE, .low = true},
-        {.n = "const", .bit = vir::VIR_INSN_FLAG_CALL_CONST, .low = true},
-        {.n = "musttail", .bit = vir::VIR_INSN_FLAG_CALL_MUSTTAIL, .low = true},
-        {.n = "likely", .bit = vir::VIR_INSN_FLAG_LIKELY, .low = true},
-        {.n = "unlikely", .bit = vir::VIR_INSN_FLAG_UNLIKELY, .low = true},
-        {.n = "negp", .bit = vir::VIR_INSN_FLAG_NEGP, .low = true},
-        {.n = "negc", .bit = vir::VIR_INSN_FLAG_NEGC, .low = true},
+        {.n = "nsw", .bit = vir::VirInsnFlagNsw, .low = true},
+        {.n = "nuw", .bit = vir::VirInsnFlagNuw, .low = true},
+        {.n = "exact", .bit = vir::VirInsnFlagExact, .low = true},
+        {.n = "nz", .bit = vir::VirInsnFlagNz, .low = true},
+        {.n = "volatile", .bit = vir::VirInsnFlagVol, .low = false},
+        {.n = "noreturn", .bit = vir::VirInsnFlagCallNoreturn, .low = true},
+        {.n = "pure", .bit = vir::VirInsnFlagCallPure, .low = true},
+        {.n = "const", .bit = vir::VirInsnFlagCallConst, .low = true},
+        {.n = "musttail", .bit = vir::VirInsnFlagCallMusttail, .low = true},
+        {.n = "likely", .bit = vir::VirInsnFlagLikely, .low = true},
+        {.n = "unlikely", .bit = vir::VirInsnFlagUnlikely, .low = true},
+        {.n = "negp", .bit = vir::VirInsnFlagNegp, .low = true},
+        {.n = "negc", .bit = vir::VirInsnFlagNegc, .low = true},
     };
     int nalign = 0;
 
@@ -1367,7 +1366,7 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
         vir::ParseToken *t = vir::parse_token_current(p);
         bool found = false;
 
-        if (t->kind != vir::VIR_PARSE_TOKEN_ID)
+        if (t->kind != vir::VirParseTokenId)
             return;
         if (vir::parse_token_is_identifier(t, "align")) {
             vir::ParseToken *at;
@@ -1378,12 +1377,12 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
             l = vir::parse_alignment_log2(
                 p, at, vir::parse_integer_expect(p, false, nullptr), 15);
             switch (oi->form) {
-            case vir::VIR_FORM_LOAD:
-            case vir::VIR_FORM_STORE:
-            case vir::VIR_FORM_ATOM:
+            case vir::VirFormLoad:
+            case vir::VirFormStore:
+            case vir::VirFormAtom:
                 in->flags = static_cast<uint16_t>((in->flags & ~0xf0) | l << 4);
                 break;
-            case vir::VIR_FORM_MEMCPY:
+            case vir::VirFormMemcpy:
                 if (in->op == vir::Op::Memcpy && nalign == 1) {
                     in->flags =
                         static_cast<uint16_t>((in->flags & ~0xf00) | l << 8);
@@ -1497,7 +1496,7 @@ static void parse_memory_suffix(vir::ParseState *p, vir::ParseToken *t,
             VIR_PARSE_ERROR(p, t, "%s has no sign suffix",
                             vir::opcode_info(in->op).name);
         if (sfx[i] == 's')
-            in->flags |= vir::VIR_INSN_FLAG_MS;
+            in->flags |= vir::VirInsnFlagMs;
         i++;
     } else if (sign_req) {
         VIR_PARSE_ERROR(p, t, "expected `s` or `u` after the width");
@@ -1515,9 +1514,8 @@ static void parse_operand_list(vir::ParseState *p, uint32_t term, uint32_t mode,
     if (!(term == 1 ? vir::parse_token_is_punctuation(
                           vir::parse_token_current(p), ')')
           : term == 2
-              ? vir::parse_token_current(p)->kind == vir::VIR_PARSE_TOKEN_NL ||
-                    vir::parse_token_current(p)->kind ==
-                        vir::VIR_PARSE_TOKEN_EOF
+              ? vir::parse_token_current(p)->kind == vir::VirParseTokenNl ||
+                    vir::parse_token_current(p)->kind == vir::VirParseTokenEof
               : false))
         for (;;) {
             VIR_PARSE_VECTOR_PUSH(p->scratch, vir::parse_operand_read(p));
@@ -1551,13 +1549,13 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
     in.type = rty;
     if (!p->in_function || !p->parsed_block.n)
         VIR_PARSE_ERROR(p, ot, "an instruction must be inside a block");
-    if (sfx && oi->form != vir::VIR_FORM_CC && oi->form != vir::VIR_FORM_EXT &&
-        oi->form != vir::VIR_FORM_LOAD && oi->form != vir::VIR_FORM_STORE &&
-        oi->form != vir::VIR_FORM_ATOM)
+    if (sfx && oi->form != vir::VirFormCc && oi->form != vir::VirFormExt &&
+        oi->form != vir::VirFormLoad && oi->form != vir::VirFormStore &&
+        oi->form != vir::VirFormAtom)
         VIR_PARSE_ERROR(p, ot, "%s takes no suffix", oi->name);
     switch (oi->form) {
     case vir::
-        VIR_FORM_CONST: { /* a named constant: it becomes an entry of the constant region as written */
+        VirFormConst: { /* a named constant: it becomes an entry of the constant region as written */
         vir::ParseConstantDefinition d;
         uint32_t po = vir::parse_operand_read(p);
 
@@ -1573,10 +1571,10 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         return; /* the caller records the name */
     }
     case vir::
-        VIR_FORM_BPARAM: /* normally written in the block header; here it is a stray one (verifier rule S4) */
-    case vir::VIR_FORM_NONE:
+        VirFormBparam: /* normally written in the block header; here it is a stray one (verifier rule S4) */
+    case vir::VirFormNone:
         break;
-    case vir::VIR_FORM_CC: {
+    case vir::VirFormCc: {
         uint32_t cc = ~0u;
 
         if (!sfx)
@@ -1601,7 +1599,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         in.b = vir::parse_field_value(p, 1);
         break;
     }
-    case vir::VIR_FORM_EXT: {
+    case vir::VirFormExt: {
         uint32_t w;
 
         if (!sfx || sl < 2 || sfx[0] < '1' || sfx[0] > '8' ||
@@ -1615,21 +1613,21 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
                                    : w == 2 ? 1
                                    : w == 4 ? 2
                                             : 3) |
-                                  (sfx[1] == 's' ? vir::VIR_INSN_FLAG_MS : 0));
+                                  (sfx[1] == 's' ? vir::VirInsnFlagMs : 0));
         in.a = vir::parse_field_value(p, 0);
         break;
     }
-    case vir::VIR_FORM_LOAD:
+    case vir::VirFormLoad:
         vir::parse_memory_suffix(p, ot, sfx, sl, &in, true, false);
         in.a = vir::parse_field_value(p, 0);
         break;
-    case vir::VIR_FORM_STORE:
+    case vir::VirFormStore:
         vir::parse_memory_suffix(p, ot, sfx, sl, &in, false, false);
         in.a = vir::parse_field_value(p, 0);
         vir::parse_punctuation_expect(p, ',');
         in.b = vir::parse_field_value(p, 1);
         break;
-    case vir::VIR_FORM_ATOM:
+    case vir::VirFormAtom:
         vir::parse_memory_suffix(p, ot, sfx, sl, &in, false, false);
         for (uint32_t k = 0;
              k < 3 && oi->operand_kinds[k] != vir::VIR_OPERAND_KIND_NONE; k++) {
@@ -1646,14 +1644,14 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
                 in.c = v;
         }
         break;
-    case vir::VIR_FORM_MEMCPY:
+    case vir::VirFormMemcpy:
         in.a = vir::parse_field_value(p, 0);
         vir::parse_punctuation_expect(p, ',');
         in.b = vir::parse_field_value(p, 1);
         vir::parse_punctuation_expect(p, ',');
         in.c = vir::parse_field_value(p, 2);
         break;
-    case vir::VIR_FORM_PARAM: {
+    case vir::VirFormParam: {
         vir::ParseToken *g = vir::parse_token_current(p);
 
         in.a = vir::parse_unsigned_expect(p, "the group", 0xffff);
@@ -1662,16 +1660,16 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         in.b = vir::parse_unsigned_expect(p, "the piece", 0xffff);
         break;
     }
-    case vir::VIR_FORM_TLS: {
+    case vir::VirFormTls: {
         vir::ParseToken *s = vir::parse_token_kind_expect(
-            p, vir::VIR_PARSE_TOKEN_SYM, "a symbol (@name)");
+            p, vir::VirParseTokenSym, "a symbol (@name)");
 
         in.a = vir::parse_symbol_reference(p, s);
         vir::parse_punctuation_expect(p, ',');
         in.b = vir::parse_unsigned_expect(p, "the model", UINT32_MAX);
         break;
     }
-    case vir::VIR_FORM_VAARG: {
+    case vir::VirFormVaarg: {
         uint32_t w0;
         uint32_t w1;
         std::array<uint32_t, 2> g;
@@ -1684,15 +1682,15 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         in.b = vir::extra_add(&p->function, g.data(), 2);
         break;
     }
-    case vir::VIR_FORM_CALL:
-    case vir::VIR_FORM_INVOKE: {
+    case vir::VirFormCall:
+    case vir::VirFormInvoke: {
         vir::ParseToken *st;
         bool isnew;
         uint32_t e, si, n, off;
-        bool invoke = oi->form == vir::VIR_FORM_INVOKE;
+        bool invoke = oi->form == vir::VirFormInvoke;
 
         in.a = vir::parse_field_value(p, 0);
-        st = vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_SIG,
+        st = vir::parse_token_kind_expect(p, vir::VirParseTokenSig,
                                           "a signature (%name)");
         e = vir::parse_name_get(&p->signature_name, st->string, st->len,
                                 &isnew);
@@ -1707,7 +1705,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
                 p->unit->signatures[si].count);
         in.b = p->signature_offset.v[si];
         vir::parse_punctuation_expect(p, '(');
-        vir::parse_operand_list(p, 1, vir::VIR_PARSE_LIST_MODE_LIST, 0, &n);
+        vir::parse_operand_list(p, 1, vir::VirParseListModeList, 0, &n);
         vir::parse_punctuation_expect(p, ')');
         {
             /* invoke: the normal and the unwind block after the values */
@@ -1726,13 +1724,13 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         }
         in.c = off;
         for (uint32_t i = 0; i < n; i++)
-            vir::parse_list_value(p, off + 1 + i, vir::VIR_PARSE_LIST_MODE_LIST,
-                                  0, i, p->scratch.v[i]);
+            vir::parse_list_value(p, off + 1 + i, vir::VirParseListModeList, 0,
+                                  i, p->scratch.v[i]);
         if (invoke) {
             vir::ParseToken *nt, *ut;
             uint32_t normal, unwind;
 
-            vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_ARROW, "`->`");
+            vir::parse_token_kind_expect(p, vir::VirParseTokenArrow, "`->`");
             nt = vir::parse_token_current(p);
             normal = vir::parse_block_reference(p);
             vir::parse_keyword_expect(p, "unwind");
@@ -1743,7 +1741,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         }
         break;
     }
-    case vir::VIR_FORM_LANDINGPAD: {
+    case vir::VirFormLandingpad: {
         PV(uint32_t) w = {.v = nullptr};
         uint32_t flags = 0;
 
@@ -1769,7 +1767,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
                     p->position++;
                 word = vir::parse_symbol_reference(
                            p, vir::parse_token_kind_expect(
-                                  p, vir::VIR_PARSE_TOKEN_SYM,
+                                  p, vir::VirParseTokenSym,
                                   "the caught type's symbol (@name)")) +
                        1;
                 if (marker)
@@ -1790,15 +1788,15 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         VIR_PARSE_VECTOR_FREE(w);
         break;
     }
-    case vir::VIR_FORM_SYMBOL:
+    case vir::VirFormSymbol:
         in.a = vir::parse_symbol_reference(
-            p, vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_SYM,
+            p, vir::parse_token_kind_expect(p, vir::VirParseTokenSym,
                                             "a symbol (@name)"));
         break;
-    case vir::VIR_FORM_ASM:
-    case vir::VIR_FORM_ASMGOTO: {
+    case vir::VirFormAsm:
+    case vir::VirFormAsmgoto: {
         vir::ParseToken *tt = vir::parse_token_kind_expect(
-            p, vir::VIR_PARSE_TOKEN_ASM, "an asm template (!name)");
+            p, vir::VirParseTokenAsm, "an asm template (!name)");
         bool isnew;
         uint32_t e = vir::parse_name_get(&p->asm_name, tt->string, tt->len,
                                          &isnew),
@@ -1853,15 +1851,15 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         in.b = off;
         for (uint32_t i = 0; i < ni; i++)
             vir::parse_list_value(p, off + 2 + no + 2 * i + 1,
-                                  vir::VIR_PARSE_LIST_MODE_LIST, 0, i, vs.v[i]);
+                                  vir::VirParseListModeList, 0, i, vs.v[i]);
         VIR_PARSE_VECTOR_FREE(w);
         VIR_PARSE_VECTOR_FREE(vs);
-        if (oi->form == vir::VIR_FORM_ASMGOTO) {
+        if (oi->form == vir::VirFormAsmgoto) {
             uint32_t ft, nl2 = 0, loff;
             PV(uint32_t) ls = {.v = nullptr};
             vir::ParseToken *ftt;
 
-            vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_ARROW, "`->`");
+            vir::parse_token_kind_expect(p, vir::VirParseTokenArrow, "`->`");
             ftt = vir::parse_token_current(p);
             ft = vir::parse_block_reference(p);
             vir::parse_punctuation_expect(p, '[');
@@ -1898,11 +1896,11 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         }
         break;
     }
-    case vir::VIR_FORM_BR: {
+    case vir::VirFormBr: {
         vir::ParseToken *bt = vir::parse_token_current(p);
         uint32_t bn = vir::parse_block_reference(p), n = 0, off = 0;
 
-        vir::ParseFixup x = {.kind = vir::VIR_PARSE_FIXUP_BLK,
+        vir::ParseFixup x = {.kind = vir::VirParseFixupBlk,
                              .mode = 0,
                              .field = 0,
                              .kind_code = p->blocks.n,
@@ -1915,23 +1913,22 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
 
         vir::parse_fixup_add(p, x);
         if (vir::parse_punctuation_accept(p, '(')) {
-            vir::parse_operand_list(p, 1, vir::VIR_PARSE_LIST_MODE_BR, bn, &n);
+            vir::parse_operand_list(p, 1, vir::VirParseListModeBr, bn, &n);
             vir::parse_punctuation_expect(p, ')');
             if (n) {
                 off =
                     vir::extra_add(&p->function, p->scratch.v,
                                    n); /* the words hold pop indices for now */
                 for (uint32_t i = 0; i < n; i++)
-                    vir::parse_list_value(p, off + i,
-                                          vir::VIR_PARSE_LIST_MODE_BR, bn, i,
-                                          p->scratch.v[i]);
+                    vir::parse_list_value(p, off + i, vir::VirParseListModeBr,
+                                          bn, i, p->scratch.v[i]);
             }
         }
         in.c = off;
         pos.count = n;
         break;
     }
-    case vir::VIR_FORM_SWITCH: {
+    case vir::VirFormSwitch: {
         uint32_t bd;
         vir::ParseToken *bt;
 
@@ -1940,7 +1937,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         bt = vir::parse_token_current(p);
         bd = vir::parse_block_reference(p);
         {
-            vir::ParseFixup x = {.kind = vir::VIR_PARSE_FIXUP_BLK,
+            vir::ParseFixup x = {.kind = vir::VirParseFixupBlk,
                                  .mode = 0,
                                  .field = 1,
                                  .kind_code = p->blocks.n,
@@ -1964,7 +1961,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
                 c.low = vir::parse_integer_expect(p, true, &n1);
                 c.high = c.low;
                 if (vir::parse_token_current(p)->kind ==
-                    vir::VIR_PARSE_TOKEN_DOTDOT) {
+                    vir::VirParseTokenDotdot) {
                     p->position++;
                     c.high = vir::parse_integer_expect(p, true, &n2);
                     (void)n2;
@@ -1984,7 +1981,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         pos.column_end = p->switch_cases.n;
         break;
     }
-    case vir::VIR_FORM_IBR: {
+    case vir::VirFormIbr: {
         uint32_t n = 0, off;
         PV(uint32_t) ls = {.v = nullptr};
         PV(vir::ParseToken *) lts = {.v = nullptr};
@@ -2019,10 +2016,10 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         VIR_PARSE_VECTOR_FREE(lts);
         break;
     }
-    case vir::VIR_FORM_RET: {
+    case vir::VirFormRet: {
         uint32_t n, off;
 
-        vir::parse_operand_list(p, 2, vir::VIR_PARSE_LIST_MODE_LIST, 0, &n);
+        vir::parse_operand_list(p, 2, vir::VirParseListModeList, 0, &n);
         {
             auto *all =
                 static_cast<uint32_t *>(calloc(static_cast<size_t>(n) + 1, 4));
@@ -2035,8 +2032,8 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
         }
         in.c = off;
         for (uint32_t i = 0; i < n; i++)
-            vir::parse_list_value(p, off + 1 + i, vir::VIR_PARSE_LIST_MODE_LIST,
-                                  0, i, p->scratch.v[i]);
+            vir::parse_list_value(p, off + 1 + i, vir::VirParseListModeList, 0,
+                                  i, p->scratch.v[i]);
         break;
     }
     default: { /* VIR_FORM_STD: the operands the table lists, in order */
@@ -2165,16 +2162,16 @@ static void parse_block_header(vir::ParseState *p)
 
         if (vir::parse_token_is_identifier(t, "loop"))
             p->parsed_block.v[p->parsed_block.n - 1].flags |=
-                vir::VIR_BLOCK_FLAG_LOOP;
+                vir::VirBlockFlagLoop;
         else if (vir::parse_token_is_identifier(t, "addr"))
             p->parsed_block.v[p->parsed_block.n - 1].flags |=
-                vir::VIR_BLOCK_FLAG_ADDR;
+                vir::VirBlockFlagAddr;
         else if (vir::parse_token_is_identifier(t, "cold"))
             p->parsed_block.v[p->parsed_block.n - 1].flags |=
-                vir::VIR_BLOCK_FLAG_COLD;
+                vir::VirBlockFlagCold;
         else if (vir::parse_token_is_identifier(t, "lpad"))
             p->parsed_block.v[p->parsed_block.n - 1].flags |=
-                vir::VIR_BLOCK_FLAG_LPAD;
+                vir::VirBlockFlagLpad;
         else
             break;
         p->position++;
@@ -2187,7 +2184,7 @@ static void parse_block_header(vir::ParseState *p)
 static vir::Type parse_operand_type(vir::ParseState *p,
                                     const vir::ParseOperandRecord *o)
 {
-    if (o->kind == vir::VIR_PARSE_OPERAND_KIND_NAME) {
+    if (o->kind == vir::VirParseOperandKindName) {
         const vir::ParseNameEntry *e = &p->values.entries.v[o->id];
 
         if (!e->state)
@@ -2215,7 +2212,7 @@ static uint32_t parse_constant_make(vir::ParseState *p,
         vir::parse_error_at(p, o->line, o->column,
                             "a `:type` suffix is required here");
     switch (o->kind) {
-    case vir::VIR_PARSE_OPERAND_KIND_INT:
+    case vir::VirParseOperandKindInt:
         if (ty != vir::Type::I32 && ty != vir::Type::I64 &&
             ty != vir::Type::Ptr)
             vir::parse_error_at(
@@ -2238,8 +2235,8 @@ static uint32_t parse_constant_make(vir::ParseState *p,
             c = static_cast<uint32_t>(x >> 32);
         }
         break;
-    case vir::VIR_PARSE_OPERAND_KIND_FLT:
-    case vir::VIR_PARSE_OPERAND_KIND_BITS: {
+    case vir::VirParseOperandKindFlt:
+    case vir::VirParseOperandKindBits: {
         if (ty != vir::Type::F32 && ty != vir::Type::F64)
             vir::parse_error_at(
                 p, o->line, o->column,
@@ -2247,8 +2244,7 @@ static uint32_t parse_constant_make(vir::ParseState *p,
                 vir::type_name(ty));
         op = vir::Op::Fconst;
         x = o->value;
-        if (o->kind == vir::VIR_PARSE_OPERAND_KIND_FLT &&
-            ty == vir::Type::F32) {
+        if (o->kind == vir::VirParseOperandKindFlt && ty == vir::Type::F32) {
             double d;
             float fl;
 
@@ -2271,13 +2267,13 @@ static uint32_t parse_constant_make(vir::ParseState *p,
         }
         break;
     }
-    case vir::VIR_PARSE_OPERAND_KIND_SYM:
-    case vir::VIR_PARSE_OPERAND_KIND_SLOT:
+    case vir::VirParseOperandKindSym:
+    case vir::VirParseOperandKindSlot:
         if (ty != vir::Type::Ptr)
             vir::parse_error_at(p, o->line, o->column,
                                 "an address constant has type ptr, not %s",
                                 vir::type_name(ty));
-        if (o->kind == vir::VIR_PARSE_OPERAND_KIND_SYM) {
+        if (o->kind == vir::VirParseOperandKindSym) {
             op = vir::Op::Symaddr;
         } else {
             op = vir::Op::Slotaddr;
@@ -2348,10 +2344,10 @@ static void parse_function_finish(vir::ParseState *p,
         vir::Type ty, ity;
 
         VIR_PARSE_VECTOR_PUSH(pc, 0);
-        if (x->kind != vir::VIR_PARSE_FIXUP_VAL)
+        if (x->kind != vir::VirParseFixupVal)
             continue;
         o = &p->operands.v[x->operand];
-        if (o->kind == vir::VIR_PARSE_OPERAND_KIND_NAME) {
+        if (o->kind == vir::VirParseOperandKindName) {
             vir::parse_operand_type(p, o); /* reports an undefined name */
             continue;
         }
@@ -2359,7 +2355,7 @@ static void parse_function_finish(vir::ParseState *p,
         op = p->blocks.v[k].op;
         ity = p->blocks.v[k].type;
         ty = o->type;
-        if (ty == vir::Type::Void && x->mode == vir::VIR_PARSE_LIST_MODE_POS) {
+        if (ty == vir::Type::Void && x->mode == vir::VirParseListModePos) {
             ty = vir::operand_type_fixed(op, ity, x->field);
             if (ty == vir::Type::Void &&
                 (op == vir::Op::Icmp ||
@@ -2367,25 +2363,24 @@ static void parse_function_finish(vir::ParseState *p,
                 for (uint32_t j = 0; j < p->fixups.n; j++) {
                     vir::ParseFixup *y = &p->fixups.v[j];
 
-                    if (j != i && y->kind == vir::VIR_PARSE_FIXUP_VAL &&
+                    if (j != i && y->kind == vir::VirParseFixupVal &&
                         y->kind_code == k &&
-                        y->mode == vir::VIR_PARSE_LIST_MODE_POS &&
+                        y->mode == vir::VirParseListModePos &&
                         y->field != x->field)
                         ty = vir::parse_operand_type(
                             p, &p->operands.v[y->operand]);
                 }
             }
         } else if (ty == vir::Type::Void &&
-                   x->mode == vir::VIR_PARSE_LIST_MODE_BR) {
+                   x->mode == vir::VirParseListModeBr) {
             uint32_t tb = p->block_records.entries.v[x->auxiliary].id;
 
             if (x->index < p->parsed_block.v[tb].parameter_count)
                 ty = p->blocks.v[p->parsed_block.v[tb].first + x->index].type;
         }
-        if (ty == vir::Type::Void &&
-            (o->kind == vir::VIR_PARSE_OPERAND_KIND_SYM ||
-             o->kind == vir::VIR_PARSE_OPERAND_KIND_SLOT ||
-             o->kind == vir::VIR_PARSE_OPERAND_KIND_LABEL))
+        if (ty == vir::Type::Void && (o->kind == vir::VirParseOperandKindSym ||
+                                      o->kind == vir::VirParseOperandKindSlot ||
+                                      o->kind == vir::VirParseOperandKindLabel))
             ty = vir::Type::
                 Ptr; /* an address is a pointer, whatever the position */
         pc.v[i] = vir::parse_constant_make(p, o, ty, false);
@@ -2397,10 +2392,10 @@ static void parse_function_finish(vir::ParseState *p,
         uint32_t v;
         uint32_t *dst;
 
-        if (x->kind == vir::VIR_PARSE_FIXUP_VAL) {
+        if (x->kind == vir::VirParseFixupVal) {
             const vir::ParseOperandRecord *o = &p->operands.v[x->operand];
 
-            if (o->kind == vir::VIR_PARSE_OPERAND_KIND_NAME) {
+            if (o->kind == vir::VirParseOperandKindName) {
                 const vir::ParseNameEntry *e = &p->values.entries.v[o->id];
 
                 if (e->state == 1) {
@@ -2520,7 +2515,7 @@ static uint32_t parse_function_signature(vir::ParseState *p,
     bool isnew;
     uint32_t e, si;
 
-    if (t->kind != vir::VIR_PARSE_TOKEN_SIG)
+    if (t->kind != vir::VirParseTokenSig)
         VIR_PARSE_ERROR(p, t, "expected the function's signature (%%name)");
     e = vir::parse_name_get(&p->signature_name, t->string, t->len, &isnew);
     if (isnew || !p->signature_name.entries.v[e].state)
@@ -2542,35 +2537,35 @@ static void parse_function(vir::ParseState *p)
     bool slots_open = true;
 
     vir::parse_token_next(p);
-    st = vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_SYM,
+    st = vir::parse_token_kind_expect(p, vir::VirParseTokenSym,
                                       "a symbol (@name)");
     vir::parse_symbol_define(p, st, vir::SymbolKind::Function);
     sym = vir::parse_symbol_reference(p, st);
     gt = vir::parse_token_current(p);
-    if (gt->kind != vir::VIR_PARSE_TOKEN_SIG)
+    if (gt->kind != vir::VirParseTokenSig)
         VIR_PARSE_ERROR(p, gt, "expected the function's signature (%%name)");
     p->position++;
     for (;;) {
         vir::ParseToken *t = vir::parse_token_current(p);
 
         if (vir::parse_token_is_identifier(t, "nofp"))
-            fl |= vir::VIR_FUNCTION_FLAG_NOFP;
+            fl |= vir::VirFunctionFlagNofp;
         else if (vir::parse_token_is_identifier(t, "fenv"))
-            fl |= vir::VIR_FUNCTION_FLAG_FENV;
+            fl |= vir::VirFunctionFlagFenv;
         else if (vir::parse_token_is_identifier(t, "nullinvalid"))
-            fl |= vir::VIR_FUNCTION_FLAG_NULLINVALID;
+            fl |= vir::VirFunctionFlagNullinvalid;
         else if (vir::parse_token_is_identifier(t, "noreturn"))
-            fl |= vir::VIR_FUNCTION_FLAG_NORETURN;
+            fl |= vir::VirFunctionFlagNoreturn;
         else if (vir::parse_token_is_identifier(t, "local"))
-            fl |= vir::VIR_FUNCTION_FLAG_LOCAL;
+            fl |= vir::VirFunctionFlagLocal;
         else if (vir::parse_token_is_identifier(t, "exposure"))
-            fl |= vir::VIR_FUNCTION_FLAG_EXPOSURE;
+            fl |= vir::VirFunctionFlagExposure;
         else if (vir::parse_token_is_identifier(t, "personality")) {
             p->position++;
-            fl |= vir::VIR_FUNCTION_FLAG_EH;
+            fl |= vir::VirFunctionFlagEh;
             personality = vir::parse_symbol_reference(
                 p, vir::parse_token_kind_expect(
-                       p, vir::VIR_PARSE_TOKEN_SYM,
+                       p, vir::VirParseTokenSym,
                        "the personality routine (@name)"));
             continue;
         } else
@@ -2588,15 +2583,15 @@ static void parse_function(vir::ParseState *p)
     p->function.signature = p->signature_offset.v[si];
     if (VIR_SIGNATURE_IS_VARIADIC(
             p->unit->signature_words[p->unit->signatures[si].offset]))
-        p->function.flags |= vir::VIR_FUNCTION_FLAG_VARIADIC;
+        p->function.flags |= vir::VirFunctionFlagVariadic;
     for (;;) {
         vir::ParseToken *t = vir::parse_token_current(p);
 
-        if (t->kind == vir::VIR_PARSE_TOKEN_NL) {
+        if (t->kind == vir::VirParseTokenNl) {
             p->position++;
             continue;
         }
-        if (t->kind == vir::VIR_PARSE_TOKEN_EOF)
+        if (t->kind == vir::VirParseTokenEof)
             VIR_PARSE_ERROR(p, t, "the function is not closed (`}` expected)");
         if (vir::parse_token_is_punctuation(t, '}')) {
             p->position++;
@@ -2615,7 +2610,7 @@ static void parse_function(vir::ParseState *p)
                 VIR_PARSE_ERROR(p, t,
                                 "slots are declared before the first block");
             p->position++;
-            nt = vir::parse_token_kind_expect(p, vir::VIR_PARSE_TOKEN_SLOT,
+            nt = vir::parse_token_kind_expect(p, vir::VirParseTokenSlot,
                                               "a slot ($N)");
             e = vir::parse_name_get(&p->slot_names, nt->string, nt->len,
                                     &isnew);
@@ -2640,11 +2635,11 @@ static void parse_function(vir::ParseState *p)
                 } else if (vir::parse_token_is_identifier(
                                vir::parse_token_current(p), "param")) {
                     p->position++;
-                    sfl |= vir::VIR_SLOT_FLAG_PARAM;
+                    sfl |= vir::VirSlotFlagParam;
                 } else if (vir::parse_token_is_identifier(
                                vir::parse_token_current(p), "exposed")) {
                     p->position++;
-                    sfl |= vir::VIR_SLOT_FLAG_EXPOSED;
+                    sfl |= vir::VirSlotFlagExposed;
                 } else {
                     break;
                 }
@@ -2662,17 +2657,17 @@ static void parse_function(vir::ParseState *p)
             vir::ParseToken *t1 = vir::parse_token_peek(p, 1),
                             *t2 = vir::parse_token_peek(p, 2),
                             *t3 = vir::parse_token_peek(p, 3);
-            bool hdr = t->kind == vir::VIR_PARSE_TOKEN_ID &&
+            bool hdr = t->kind == vir::VirParseTokenId &&
                        (vir::parse_token_is_punctuation(t1, '(') ||
                         vir::parse_token_is_identifier(t1, "loop") ||
                         vir::parse_token_is_identifier(t1, "addr") ||
                         vir::parse_token_is_identifier(t1, "cold") ||
                         vir::parse_token_is_identifier(t1, "lpad") ||
                         (vir::parse_token_is_punctuation(t1, ':') &&
-                         (t2->kind == vir::VIR_PARSE_TOKEN_NL ||
-                          t2->kind == vir::VIR_PARSE_TOKEN_EOF)));
+                         (t2->kind == vir::VirParseTokenNl ||
+                          t2->kind == vir::VirParseTokenEof)));
 
-            if (hdr && t->kind == vir::VIR_PARSE_TOKEN_ID &&
+            if (hdr && t->kind == vir::VirParseTokenId &&
                 !vir::parse_token_is_punctuation(t1, '(')) {
                 /* `b1 loop:` or `b1:` */
             }
@@ -2681,7 +2676,7 @@ static void parse_function(vir::ParseState *p)
                 vir::parse_block_header(p);
                 continue;
             }
-            if (t->kind == vir::VIR_PARSE_TOKEN_ID &&
+            if (t->kind == vir::VirParseTokenId &&
                 vir::parse_token_is_punctuation(t1, ':') &&
                 vir::parse_token_type(t2) != vir::Type::Void &&
                 vir::parse_token_is_punctuation(t3, '=')) { /* vN:T = op ... */
@@ -2691,8 +2686,7 @@ static void parse_function(vir::ParseState *p)
 
                 vir::parse_value_name_check(p, vt);
                 p->position += 4;
-                if (vir::parse_token_current(p)->kind !=
-                    vir::VIR_PARSE_TOKEN_ID)
+                if (vir::parse_token_current(p)->kind != vir::VirParseTokenId)
                     VIR_PARSE_ERROR(p, vir::parse_token_current(p),
                                     "expected an instruction");
                 vir::parse_insn(p, ty);
@@ -2706,11 +2700,11 @@ static void parse_function(vir::ParseState *p)
                 }
                 continue;
             }
-            if (t->kind != vir::VIR_PARSE_TOKEN_ID)
+            if (t->kind != vir::VirParseTokenId)
                 VIR_PARSE_ERROR(p, t,
                                 "expected a block, an instruction or `}`");
             if (vir::parse_token_is_punctuation(t1, ':') &&
-                t2->kind == vir::VIR_PARSE_TOKEN_ID &&
+                t2->kind == vir::VirParseTokenId &&
                 vir::parse_token_is_punctuation(t3, '=') &&
                 vir::parse_token_type(t2) == vir::Type::Void)
                 VIR_PARSE_ERROR(
@@ -2723,8 +2717,8 @@ static void parse_function(vir::ParseState *p)
                                                   t->string
                                             : t->len)) &&
                 t->string[0] == 'b' &&
-                (t1->kind == vir::VIR_PARSE_TOKEN_NL ||
-                 t1->kind == vir::VIR_PARSE_TOKEN_EOF))
+                (t1->kind == vir::VirParseTokenNl ||
+                 t1->kind == vir::VirParseTokenEof))
                 VIR_PARSE_ERROR(p, t1, "expected `:` after the block name");
             vir::parse_insn(p, vir::Type::Void);
             if (p->constant_definitions.n &&
@@ -2776,7 +2770,7 @@ bool parse(vir::Unit *u, const char *src, size_t n, vir::ParseError *err)
         return false;
     }
     vir::parse_tokens_lex(&p, src, n);
-    while (vir::parse_token_current(&p)->kind == vir::VIR_PARSE_TOKEN_NL)
+    while (vir::parse_token_current(&p)->kind == vir::VirParseTokenNl)
         p.position++;
     vir::parse_keyword_expect(&p, "vir");
     u->version = 0;
@@ -2794,8 +2788,8 @@ bool parse(vir::Unit *u, const char *src, size_t n, vir::ParseError *err)
         vir::ParseToken *a = vir::parse_token_current(&p), *b = a;
         vir::Target tg = vir::Target::None;
 
-        while (b->kind != vir::VIR_PARSE_TOKEN_NL &&
-               b->kind != vir::VIR_PARSE_TOKEN_EOF)
+        while (b->kind != vir::VirParseTokenNl &&
+               b->kind != vir::VirParseTokenEof)
             b++;
         if (b == a)
             VIR_PARSE_ERROR(&p, a, "expected a target");
@@ -2817,13 +2811,13 @@ bool parse(vir::Unit *u, const char *src, size_t n, vir::ParseError *err)
     vir::parse_newline_expect(&p);
     for (;;) {
         t = vir::parse_token_current(&p);
-        if (t->kind == vir::VIR_PARSE_TOKEN_NL) {
+        if (t->kind == vir::VirParseTokenNl) {
             p.position++;
             continue;
         }
-        if (t->kind == vir::VIR_PARSE_TOKEN_EOF)
+        if (t->kind == vir::VirParseTokenEof)
             break;
-        if (t->kind != vir::VIR_PARSE_TOKEN_ID)
+        if (t->kind != vir::VirParseTokenId)
             VIR_PARSE_ERROR(
                 &p, t,
                 "expected a declaration (sig, asm, data, tdata, extern, func)");
@@ -2838,7 +2832,7 @@ bool parse(vir::Unit *u, const char *src, size_t n, vir::ParseError *err)
             vir::ParseToken *s;
 
             p.position++;
-            s = vir::parse_token_kind_expect(&p, vir::VIR_PARSE_TOKEN_SYM,
+            s = vir::parse_token_kind_expect(&p, vir::VirParseTokenSym,
                                              "a symbol (@name)");
             vir::parse_symbol_define(&p, s, vir::SymbolKind::Extern);
             vir::parse_newline_expect(&p);

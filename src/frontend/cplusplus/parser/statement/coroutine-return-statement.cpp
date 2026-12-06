@@ -13,7 +13,7 @@
 namespace cplusplus
 {
 
-node_index parser::coroutine_return_statement()
+node_index Parser::coroutine_return_statement()
 {
     size_t mark = begin_node();
     token_index first = position;

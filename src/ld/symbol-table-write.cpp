@@ -9,23 +9,22 @@ namespace ld
 
 /* ---------------- symbol table ---------------- */
 
-static void global_symbol_record_store(ld::Context *ctx, ld::elf_symbol *d,
+static void global_symbol_record_store(ld::Context *ctx, ld::ElfSymbol *d,
                                        uint64_t stroff, uint32_t g, bool local)
 {
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
     uint8_t bind;
     if (local) {
-        bind = ld::STB_LOCAL;
+        bind = ld::StbLocal;
     } else {
         bind = s->binding;
     }
     uint16_t shndx;
     uint64_t val, size = s->size;
-    if (s->state == ld::LD_SYMBOL_STATE_SCRIPT) {
-        if (s->expression_value.kind == ld::LD_VALUE_KIND_ABSOLUTE) {
-            shndx = ld::SHN_ABS;
-        } else if (s->expression_value.kind ==
-                   ld::LD_VALUE_KIND_OUTPUT_SECTION) {
+    if (s->state == ld::LdSymbolStateScript) {
+        if (s->expression_value.kind == ld::LdValueKindAbsolute) {
+            shndx = ld::ShnAbs;
+        } else if (s->expression_value.kind == ld::LdValueKindOutputSection) {
             shndx = static_cast<uint16_t>(ld::output_section_header_index(
                 ctx, s->expression_value.index));
         } else {
@@ -34,16 +33,16 @@ static void global_symbol_record_store(ld::Context *ctx, ld::elf_symbol *d,
         }
         val = ld::global_symbol_address(ctx, g);
         size = 0;
-    } else if (s->state == ld::LD_SYMBOL_STATE_OBJECT && !s->demoted) {
+    } else if (s->state == ld::LdSymbolStateObject && !s->demoted) {
         if (s->input_section == LD_NONE) {
-            shndx = ld::SHN_ABS;
+            shndx = ld::ShnAbs;
         } else {
             shndx = ld::symbol_section_index_of_input_section(ctx,
                                                               s->input_section);
         }
         val = ld::global_symbol_address(ctx, g);
     } else {
-        shndx = ld::SHN_UNDEF;
+        shndx = ld::ShnUndef;
         val = 0;
         size = 0;
     }
@@ -60,18 +59,18 @@ static void local_symbols_write(void *arg, size_t i)
     ld::Object *o = ctx->inputs.objects.v[i];
     if (!o->file_bytes || !o->kept_local_count)
         return;
-    ld::elf_symbol *d =
-        reinterpret_cast<ld::elf_symbol *>(ctx->symbol_table.symtab) +
+    ld::ElfSymbol *d =
+        reinterpret_cast<ld::ElfSymbol *>(ctx->symbol_table.symtab) +
         o->first_local_output_index;
     uint64_t so = o->string_offset;
     for (const auto &kept_local :
          common::vspan(o->kept_locals, o->kept_local_count)) {
-        const ld::elf_symbol *y = &o->symbols[kept_local[0]];
+        const ld::ElfSymbol *y = &o->symbols[kept_local[0]];
         uint32_t l = kept_local[1];
         uint16_t shndx;
         uint64_t val;
-        if (y->st_shndx == ld::SHN_ABS) {
-            shndx = ld::SHN_ABS;
+        if (y->st_shndx == ld::ShnAbs) {
+            shndx = ld::ShnAbs;
             val = y->st_value;
         } else {
             uint32_t sec = o->first_input_section + y->st_shndx;
@@ -101,7 +100,7 @@ static void global_symbols_write(void *arg, size_t c)
     for (uint32_t i = b; i < e; i++)
         ld::global_symbol_record_store(
             ctx,
-            reinterpret_cast<ld::elf_symbol *>(ctx->symbol_table.symtab) +
+            reinterpret_cast<ld::ElfSymbol *>(ctx->symbol_table.symtab) +
                 ctx->symbol_table.globals[i].index,
             ctx->symbol_table.globals[i].string_offset,
             ctx->symbol_table.globals[i].global_symbol,
@@ -112,16 +111,16 @@ VPRIV bool global_symbol_is_in_symbol_table(ld::Context *ctx, uint32_t g)
 {
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
     /* isUsedInRegularObj: referenced by an object or the script */
-    return s->state != ld::LD_SYMBOL_STATE_UNDEFINED ||
+    return s->state != ld::LdSymbolStateUndefined ||
            ld::key_load(&s->first_occurrence) != UINT64_MAX;
 }
 VPRIV bool global_symbol_is_local(ld::Context *ctx, uint32_t g)
 {
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
-    if (s->version == 0 && s->state != ld::LD_SYMBOL_STATE_UNDEFINED &&
+    if (s->version == 0 && s->state != ld::LdSymbolStateUndefined &&
         !s->demoted) /* VERSION local: */
         return true;
-    return s->visibility == ld::STV_HIDDEN || s->visibility == ld::STV_INTERNAL;
+    return s->visibility == ld::StvHidden || s->visibility == ld::StvInternal;
 }
 
 /*
@@ -147,7 +146,7 @@ VPRIV void symbol_table_build(ld::Context *ctx)
         if (ld::global_symbol_is_local(ctx, g)) {
             nhid++;
             ld::GlobalSymbol *s = &ctx->symbols.globals[g];
-            if (s->state == ld::LD_SYMBOL_STATE_OBJECT)
+            if (s->state == ld::LdSymbolStateObject)
                 hcount[s->object]++;
         }
     }
@@ -183,10 +182,10 @@ VPRIV void symbol_table_build(ld::Context *ctx)
             continue;
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
         uint32_t at;
-        if (s->state == ld::LD_SYMBOL_STATE_OBJECT &&
+        if (s->state == ld::LdSymbolStateObject &&
             ctx->inputs.objects.v[s->object]->kept_local_count) {
             at = hnext[s->object]++;
-        } else if (s->state == ld::LD_SYMBOL_STATE_OBJECT) {
+        } else if (s->state == ld::LdSymbolStateObject) {
             if (grp_next[s->object] == LD_NONE) {
                 grp_next[s->object] = static_cast<uint32_t>(idx);
                 idx += hcount[s->object];
@@ -227,7 +226,7 @@ VPRIV void symbol_table_build(ld::Context *ctx)
     ctx->symbol_table.string_size = tstr;
     ld::InputSection *st = &ctx->inputs.sections.v[ctx->output.symtab_section],
                      *ss = &ctx->inputs.sections.v[ctx->output.strtab_section];
-    st->size = ctx->symbol_table.symbol_count * sizeof(ld::elf_symbol);
+    st->size = ctx->symbol_table.symbol_count * sizeof(ld::ElfSymbol);
     ss->size = ctx->symbol_table.string_size;
     ctx->symbol_table.first_thunk_symbol = thunk0;
     ctx->symbol_table.first_thunk_string = gstr;
@@ -253,17 +252,17 @@ VPRIV void symbol_table_fill(ld::Context *ctx)
         ctx->inputs.sections.v[ctx->output.strtab_section].offset;
     uint64_t so = ctx->symbol_table.first_thunk_string;
     for (uint32_t t = 0; t < ctx->relocations.thunks.n; t++) {
-        ld::a64_ld_thunk *th = &ctx->relocations.thunks.v[t];
-        ld::elf_symbol *d = static_cast<ld::elf_symbol *>(
-                                static_cast<void *>(ctx->symbol_table.symtab)) +
-                            ctx->symbol_table.first_thunk_symbol + 2 * t;
+        ld::A64LdThunk *th = &ctx->relocations.thunks.v[t];
+        ld::ElfSymbol *d = static_cast<ld::ElfSymbol *>(
+                               static_cast<void *>(ctx->symbol_table.symtab)) +
+                           ctx->symbol_table.first_thunk_symbol + 2 * t;
         uint16_t shndx =
             ld::symbol_section_index_of_input_section(ctx, th->thunk_section);
         ld::symbol_record_store(d, ctx->symbol_table.strtab, &so, th->name,
-                                ld::STB_LOCAL << 4 | ld::STT_FUNC, 0, shndx,
+                                ld::StbLocal << 4 | ld::SttFunc, 0, shndx,
                                 ld::a64_ld_thunk_address(ctx, t), th->size);
         ld::symbol_record_store(d + 1, ctx->symbol_table.strtab, &so, "$x",
-                                ld::STB_LOCAL << 4 | ld::STT_NOTYPE, 0, shndx,
+                                ld::StbLocal << 4 | ld::SttNotype, 0, shndx,
                                 ld::a64_ld_thunk_address(ctx, t), 0);
     }
     ld::parallel_for(ctx->inputs.objects.n, ld::local_symbols_write, ctx);

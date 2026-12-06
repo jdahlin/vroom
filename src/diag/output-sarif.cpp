@@ -101,7 +101,7 @@ static bool diag_sarif_physical_location_append(pp::Context *p,
 }
 
 static void diag_sarif_result_append(pp::Context *p, common::Buffer *b,
-                                     const pp::diag_record *d,
+                                     const pp::DiagRecord *d,
                                      const char *const *rules, uint32_t nrules)
 {
     uint32_t rule = 0, nrel = 0, id = 1;
@@ -119,9 +119,9 @@ static void diag_sarif_result_append(pp::Context *p, common::Buffer *b,
     }
     pp::diag_json_cstring_append(b, selected);
     const char *selected_2;
-    if (d->level >= pp::DIAG_LEVEL_ERROR) {
+    if (d->level >= pp::DiagLevelError) {
         selected_2 = "error";
-    } else if (d->level == pp::DIAG_LEVEL_WARNING) {
+    } else if (d->level == pp::DiagLevelWarning) {
         selected_2 = "warning";
     } else {
         selected_2 = "note";
@@ -202,7 +202,7 @@ static void diag_sarif_result_append(pp::Context *p, common::Buffer *b,
             }
             common::buffer_string_append(b, "}");
         }
-        for (const pp::diag_record *k = d->kids; k; k = k->next) {
+        for (const pp::DiagRecord *k = d->kids; k; k = k->next) {
             common::Buffer s = {.p = nullptr};
 
             common::buffer_format_append(b, "%s{\"id\":%u,", nrel++ ? "," : "",
@@ -267,7 +267,7 @@ VPRIV void diag_sarif_log_write(pp::Context *p, common::Buffer *b)
     std::array<const char *, 512> rules;
     uint32_t nr = 0;
 
-    for (const pp::diag_record *d = p->diagnostic_head; d; d = d->next) {
+    for (const pp::DiagRecord *d = p->diagnostic_head; d; d = d->next) {
         const char *id;
         if (d->id) {
             id = d->id;
@@ -330,7 +330,7 @@ VPRIV void diag_sarif_log_write(pp::Context *p, common::Buffer *b)
         pp::diag_json_cstring_append(b, p->options->argv[i]);
     }
     common::buffer_string_append(b, "]}],\"results\":[");
-    for (const pp::diag_record *d = p->diagnostic_head; d; d = d->next) {
+    for (const pp::DiagRecord *d = p->diagnostic_head; d; d = d->next) {
         diag_sarif_result_append(p, b, d, rules.data(), nr);
         if (d->next)
             common::buffer_string_append(b, ",");

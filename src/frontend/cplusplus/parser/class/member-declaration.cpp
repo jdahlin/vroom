@@ -50,11 +50,11 @@ namespace
 
 /* the token at tokens[ahead] is the integer-literal 0, spelled so: the
    pure-specifier's '0' is that token, not any literal whose value is 0 */
-bool spelled_zero(parser &p, unsigned ahead)
+bool spelled_zero(Parser &p, unsigned ahead)
 {
-    if (p.peek(ahead).literal != literal_kind::integer_literal)
+    if (p.peek(ahead).literal != LiteralKind::IntegerLiteral)
         return false;
-    owned_buffer spelling;
+    OwnedBuffer spelling;
     p.tokens.spelling(p.position + ahead, spelling.get());
     return spelling.size() == 1 && spelling.data()[0] == '0';
 }
@@ -73,20 +73,20 @@ bool is_access_specifier(standard_keyword k)
  * identifiers are used explicitly rather than using the identifier grammar
  * production."  Table 4: final, import, module, override.
  */
-bool parser::at_word(const char *word, unsigned ahead)
+bool Parser::at_word(const char *word, unsigned ahead)
 {
     if (!at_identifier(ahead))
         return false;
-    owned_buffer spelling;
+    OwnedBuffer spelling;
     tokens.spelling(position + ahead, spelling.get());
     size_t n = strlen(word);
     return spelling.size() == n && !memcmp(spelling.data(), word, n);
 }
 
 /* whether the current token, a keyword too, is spelled word */
-bool parser::spelled(const char *word)
+bool Parser::spelled(const char *word)
 {
-    owned_buffer spelling;
+    OwnedBuffer spelling;
     tokens.spelling(position, spelling.get());
     size_t n = strlen(word);
     return spelling.size() == n && !memcmp(spelling.data(), word, n);
@@ -97,7 +97,7 @@ bool parser::spelled(const char *word)
  *         override
  *         final
  */
-bool parser::at_virt_specifier(unsigned ahead)
+bool Parser::at_virt_specifier(unsigned ahead)
 {
     return at_word("override", ahead) || at_word("final", ahead);
 }
@@ -114,11 +114,11 @@ bool parser::at_virt_specifier(unsigned ahead)
  * One virt-specifier alone passes through as its token.  N3272 (C++11); before
  * it they are [ext.clang] clang's extension, P9's.
  */
-node_index parser::virt_specifier_seq()
+node_index Parser::virt_specifier_seq()
 {
     if (!at_virt_specifier())
         return 0;
-    if (!tokens.files.behavior.has(language_feature::override_control))
+    if (!tokens.files.behavior.has(LanguageFeature::override_control))
         return beyond_this_step();
     size_t mark = begin_node();
     token_index first = position;
@@ -160,7 +160,7 @@ node_index parser::virt_specifier_seq()
  * hold can be a parameter-declaration-clause; S (*p) and S (x), with x
  * declared and no type, declare a member of type S.
  */
-bool parser::constructor_parameters_follow(unsigned ahead)
+bool Parser::constructor_parameters_follow(unsigned ahead)
 {
     /* noptr-declarator: declarator-id attribute-specifier-seq_opt
        ([dcl.decl]/4): the attributes appertain to the constructor */
@@ -194,7 +194,7 @@ bool parser::constructor_parameters_follow(unsigned ahead)
  * bound in the scope of the class (template) itself; this is known as the
  * injected-class-name."
  */
-node_index parser::class_body(uint32_t name, scope_index region,
+node_index Parser::class_body(uint32_t name, ScopeIndex region,
                               bool specialization)
 {
     /* [class.union.anon]/1: the members of an unnamed class that declares
@@ -209,11 +209,11 @@ node_index parser::class_body(uint32_t name, scope_index region,
            the same: a member function body before it may name them
            ([class.mem]/6, the complete-class context) */
         if (name) {
-            tentative_parse names_only(*this);
-            scope_index outer = names.current();
+            TentativeParse names_only(*this);
+            ScopeIndex outer = names.current();
             add_token(); /* { */
             names.reenter(region);
-            names.declare(name, name_kind::type_name, region);
+            names.declare(name, name_kind::TypeName, region);
             uint32_t enclosing_class = member_class_name;
             member_class_name = name;
             enclosing_braces++;
@@ -226,12 +226,12 @@ node_index parser::class_body(uint32_t name, scope_index region,
         return unparsed_group();
     }
     add_token(); /* { */
-    scope_index outer = names.current();
+    ScopeIndex outer = names.current();
     /* [temp.local]/1: a class template's injected-class-name is a
        template-name, or a type-name without template arguments; a
        specialization's, O<true>, is the template's too */
-    name_kind injected = name_kind::type_name;
-    if (name && (specialization || declared_kind(name_kind::type_name) ==
+    name_kind injected = name_kind::TypeName;
+    if (name && (specialization || declared_kind(name_kind::TypeName) ==
                                        name_kind::template_name))
         injected = name_kind::template_name;
     names.reenter(region);
@@ -240,10 +240,10 @@ node_index parser::class_body(uint32_t name, scope_index region,
     uint32_t enclosing_class = member_class_name;
     member_class_name = name;
     enclosing_braces++;
-    scope_index complete = 0;
+    ScopeIndex complete = 0;
     {
-        tentative_parse first_pass(*this);
-        flag_set collecting(collecting_members, true);
+        TentativeParse first_pass(*this);
+        FlagSet collecting(collecting_members, true);
         member_specification();
         complete = names.snapshot(region);
     }
@@ -268,7 +268,7 @@ node_index parser::class_body(uint32_t name, scope_index region,
  *         protected
  *         public
  */
-node_index parser::member_specification()
+node_index Parser::member_specification()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -289,9 +289,9 @@ node_index parser::member_specification()
     return finish_node(syntax_kind::member_specification, mark, first);
 }
 
-node_index parser::member_declaration()
+node_index Parser::member_declaration()
 {
-    return recover_declaration(&parser::member_declaration_alternative);
+    return recover_declaration(&Parser::member_declaration_alternative);
 }
 
 /*
@@ -299,13 +299,13 @@ node_index parser::member_declaration()
  * ones.  template-declaration, explicit-specialization and deduction-guide
  * are P7's.
  */
-node_index parser::member_declaration_alternative()
+node_index Parser::member_declaration_alternative()
 {
-    if (at(extension_keyword::extension)) /* [ext.gnu] */
-        return gnu_extension_prefixed(&parser::member_declaration_alternative);
+    if (at(ExtensionKeyword::Extension)) /* [ext.gnu] */
+        return gnu_extension_prefixed(&Parser::member_declaration_alternative);
     /* [temp.res]/5: "a parameter-declaration in a member-declaration,
        unless that parameter-declaration appears in a default argument" */
-    flag_set implicit(parameters_implicit_typename, true);
+    FlagSet implicit(parameters_implicit_typename, true);
     size_t mark = begin_node();
     token_index first = position;
     if (at(preprocessing_op_or_punc::SEMICOLON)) {
@@ -316,7 +316,7 @@ node_index parser::member_declaration_alternative()
     if (shared_declaration_alternative(&shared))
         return shared;
     if (at(standard_keyword::template_))
-        return template_declaration(&parser::member_declaration_alternative);
+        return template_declaration(&Parser::member_declaration_alternative);
     if (deduction_guide_follows())
         return deduction_guide();
     /* [module.interface]/1: "An export-declaration shall appear only at
@@ -336,12 +336,12 @@ node_index parser::member_declaration_alternative()
     node_index attributes = attribute_specifier_seq();
     if (failed())
         return 0;
-    decl_specifier_facts specifiers;
+    DeclSpecifierFacts specifiers;
     specifiers.constructor_name = member_class_name;
     /* [temp.res]/5: "a decl-specifier of the decl-specifier-seq of a
        member-declaration" */
     specifiers.implicit_typename =
-        tokens.files.behavior.has(language_feature::implicit_typename);
+        tokens.files.behavior.has(LanguageFeature::implicit_typename);
     decl_specifier_seq(specifiers, false);
     if (failed())
         return 0;
@@ -431,7 +431,7 @@ node_index parser::member_declaration_alternative()
  * requires-clause is P7's.  [basic.scope.pdecl]/1: a member is declared
  * after its declarator, before its initializer.
  */
-node_index parser::member_declarator(const decl_specifier_facts &specifiers,
+node_index Parser::member_declarator(const DeclSpecifierFacts &specifiers,
                                      size_t mark, token_index first,
                                      bool first_one, bool *definition)
 {
@@ -466,7 +466,7 @@ node_index parser::member_declarator(const decl_specifier_facts &specifiers,
             at(preprocessing_op_or_punc::LEFT_BRACE)) {
             /* P0683R1 (C++20); before it [ext.clang] clang's extension */
             if (!tokens.files.behavior.has(
-                    language_feature::bit_field_default_member_initializers))
+                    LanguageFeature::bit_field_default_member_initializers))
                 return beyond_this_step();
             if (collecting_members) {
                 if (at(preprocessing_op_or_punc::LEFT_BRACE)) {
@@ -479,7 +479,7 @@ node_index parser::member_declarator(const decl_specifier_facts &specifiers,
                     unparsed_until(stops, 2);
                 }
             } else {
-                complete_class_context context(names);
+                CompleteClassContext context(names);
                 initializer();
             }
             if (failed())
@@ -488,10 +488,10 @@ node_index parser::member_declarator(const decl_specifier_facts &specifiers,
         return finish_node(syntax_kind::member_declarator, mark, first);
     }
 
-    declarator_facts facts;
+    DeclaratorFacts facts;
     {
-        flag_set context(member_declarator_context, true);
-        declarator(declarator_form::concrete, facts);
+        FlagSet context(member_declarator_context, true);
+        declarator(DeclaratorForm::Concrete, facts);
     }
     if (failed())
         return 0;
@@ -503,7 +503,7 @@ node_index parser::member_declarator(const decl_specifier_facts &specifiers,
     if (facts.name && !facts.qualified_id && !specifiers.friend_ &&
         facts.name != member_class_name)
         declare_declarator(specifiers, facts);
-    bool function = facts.first == derivation::function;
+    bool function = facts.first == Derivation::Function;
     if (facts.name && specifiers.friend_ && function)
         friend_names.append(facts.name);
     bool virt = false;
@@ -546,7 +546,7 @@ node_index parser::member_declarator(const decl_specifier_facts &specifiers,
         more = true;
         /* a function body after the pure-specifier is Microsoft's
            extension, P9's */
-        const implementation_defined_behavior &b = tokens.files.behavior;
+        const ImplementationDefinedBehavior &b = tokens.files.behavior;
         if (at(preprocessing_op_or_punc::LEFT_BRACE) &&
             (b.microsoft_extensions || b.microsoft_compatibility))
             return beyond_this_step();
@@ -558,12 +558,12 @@ node_index parser::member_declarator(const decl_specifier_facts &specifiers,
            non-static one [ext.clang] clang's extension, P9's */
         if (!specifiers.static_ &&
             !tokens.files.behavior.has(
-                language_feature::default_member_initializers))
+                LanguageFeature::default_member_initializers))
             return beyond_this_step();
         /* [dcl.array]/7: "An array bound may also be omitted when an
            object (but not a non-static data member) of array type is
            initialized": declarator-id [ ] */
-        if (!specifiers.static_ && facts.first == derivation::array &&
+        if (!specifiers.static_ && facts.first == Derivation::array &&
             facts.has_id &&
             is_operator(tokens[facts.id_last + 1],
                         preprocessing_op_or_punc::LEFT_BRACKET) &&
@@ -582,7 +582,7 @@ node_index parser::member_declarator(const decl_specifier_facts &specifiers,
                 unparsed_until(stops, 2);
             }
         } else {
-            complete_class_context context(names);
+            CompleteClassContext context(names);
             initializer();
         }
         if (failed())

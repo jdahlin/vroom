@@ -61,29 +61,29 @@ namespace pp
 /* ---------------- per-file skeleton ---------------- */
 
 enum {
-    PP_DIRECTIVE_OTHER,
-    PP_DIRECTIVE_NULL,
-    PP_DIRECTIVE_IF,
-    PP_DIRECTIVE_IFDEF,
-    PP_DIRECTIVE_IFNDEF,
-    PP_DIRECTIVE_ELIF,
-    PP_DIRECTIVE_ELIFDEF,
-    PP_DIRECTIVE_ELIFNDEF,
-    PP_DIRECTIVE_ELSE,
-    PP_DIRECTIVE_ENDIF,
-    PP_DIRECTIVE_DEFINE,
-    PP_DIRECTIVE_UNDEF,
-    PP_DIRECTIVE_INCLUDE,
-    PP_DIRECTIVE_INCLUDE_NEXT,
-    PP_DIRECTIVE_IMPORT,
-    PP_DIRECTIVE_PRAGMA,
-    PP_DIRECTIVE_ERROR,
-    PP_DIRECTIVE_WARNING,
-    PP_DIRECTIVE_LINE,
-    PP_DIRECTIVE_LINE_MARKER,
-    PP_DIRECTIVE_IDENT,
-    PP_DIRECTIVE_IMACROS,
-    PP_DIRECTIVE_EMBED,
+    PpDirectiveOther,
+    PpDirectiveNull,
+    PpDirectiveIf,
+    PpDirectiveIfdef,
+    PpDirectiveIfndef,
+    PpDirectiveElif,
+    PpDirectiveElifdef,
+    PpDirectiveElifndef,
+    PpDirectiveElse,
+    PpDirectiveEndif,
+    PpDirectiveDefine,
+    PpDirectiveUndef,
+    PpDirectiveInclude,
+    PpDirectiveIncludeNext,
+    PpDirectiveImport,
+    PpDirectivePragma,
+    PpDirectiveError,
+    PpDirectiveWarning,
+    PpDirectiveLine,
+    PpDirectiveLineMarker,
+    PpDirectiveIdent,
+    PpDirectiveImacros,
+    PpDirectiveEmbed,
 };
 
 struct DirectiveSpan {
@@ -116,50 +116,50 @@ struct Skeleton {
 
 /* ---------------- macros ---------------- */
 
-enum { PP_MACRO_OBJECT_LIKE, PP_MACRO_FUNCTION_LIKE, PP_MACRO_BUILTIN };
+enum { PpMacroObjectLike, PpMacroFunctionLike, PpMacroBuiltin };
 enum {
-    PP_MACRO_FLAG_VARIADIC = 1,
-    PP_MACRO_FLAG_PASTE = 2,
-    PP_MACRO_FLAG_VA_OPT = 4,
-    PP_MACRO_FLAG_BAD_HASH =
+    PpMacroFlagVariadic = 1,
+    PpMacroFlagPaste = 2,
+    PpMacroFlagVaOpt = 4,
+    PpMacroFlagBadHash =
         8, /* '#' not before a parameter: an error unless assembler */
-    PP_MACRO_FLAG_HAS_HASH = 16, /* a '#' in the body */
-    PP_MACRO_FLAG_UNKNOWN_TOKEN =
+    PpMacroFlagHasHash = 16, /* a '#' in the body */
+    PpMacroFlagUnknownToken =
         32, /* an unknown token in the body (-Winvalid-pp-token) */
 };
 enum {
-    PP_BUILTIN_NONE,
-    PP_BUILTIN_FILE,
-    PP_BUILTIN_LINE,
-    PP_BUILTIN_COUNTER,
-    PP_BUILTIN_DATE,
-    PP_BUILTIN_TIME,
-    PP_BUILTIN_TIMESTAMP,
-    PP_BUILTIN_BASE_FILE,
-    PP_BUILTIN_FILE_NAME,
-    PP_BUILTIN_INCLUDE_LEVEL,
-    PP_BUILTIN_FLT_EVAL_METHOD,
-    PP_BUILTIN_PRAGMA,
-    PP_BUILTIN_HAS_ATTRIBUTE,
-    PP_BUILTIN_HAS_BUILTIN,
-    PP_BUILTIN_HAS_FEATURE,
-    PP_BUILTIN_HAS_EXTENSION,
-    PP_BUILTIN_HAS_C_ATTRIBUTE,
-    PP_BUILTIN_HAS_CPP_ATTRIBUTE,
-    PP_BUILTIN_HAS_DECLSPEC_ATTRIBUTE,
-    PP_BUILTIN_HAS_WARNING,
-    PP_BUILTIN_HAS_CONSTEXPR_BUILTIN,
-    PP_BUILTIN_IS_TARGET_ARCHITECTURE,
-    PP_BUILTIN_IS_TARGET_OS,
-    PP_BUILTIN_IS_TARGET_VENDOR,
-    PP_BUILTIN_IS_TARGET_ENVIRONMENT,
-    PP_BUILTIN_IS_TARGET_VARIANT_OS,
-    PP_BUILTIN_IS_TARGET_VARIANT_ENVIRONMENT,
-    PP_BUILTIN_BUILDING_MODULE,
-    PP_BUILTIN_IS_IDENTIFIER,
-    PP_BUILTIN_HAS_INCLUDE,
-    PP_BUILTIN_HAS_INCLUDE_NEXT,
-    PP_BUILTIN_HAS_EMBED,
+    PpBuiltinNone,
+    PpBuiltinFile,
+    PpBuiltinLine,
+    PpBuiltinCounter,
+    PpBuiltinDate,
+    PpBuiltinTime,
+    PpBuiltinTimestamp,
+    PpBuiltinBaseFile,
+    PpBuiltinFileName,
+    PpBuiltinIncludeLevel,
+    PpBuiltinFltEvalMethod,
+    PpBuiltinPragma,
+    PpBuiltinHasAttribute,
+    PpBuiltinHasBuiltin,
+    PpBuiltinHasFeature,
+    PpBuiltinHasExtension,
+    PpBuiltinHasCAttribute,
+    PpBuiltinHasCppAttribute,
+    PpBuiltinHasDeclspecAttribute,
+    PpBuiltinHasWarning,
+    PpBuiltinHasConstexprBuiltin,
+    PpBuiltinIsTargetArchitecture,
+    PpBuiltinIsTargetOs,
+    PpBuiltinIsTargetVendor,
+    PpBuiltinIsTargetEnvironment,
+    PpBuiltinIsTargetVariantOs,
+    PpBuiltinIsTargetVariantEnvironment,
+    PpBuiltinBuildingModule,
+    PpBuiltinIsIdentifier,
+    PpBuiltinHasInclude,
+    PpBuiltinHasIncludeNext,
+    PpBuiltinHasEmbed,
 };
 
 /*
@@ -188,14 +188,9 @@ inline constexpr auto PP_MACRO_PAGE_BITS = 11;
 
 /* ---------------- contexts ---------------- */
 
-enum {
-    PP_CONTEXT_FILE,
-    PP_CONTEXT_LEXED,
-    PP_CONTEXT_TOKENS,
-    PP_CONTEXT_SERVED
-};
+enum { PpContextFile, PpContextLexed, PpContextTokens, PpContextServed };
 
-struct pp_context {
+struct PpContext {
     uint8_t type;
     uint8_t
         barrier; /* yields LEX_TOKEN_EOF when exhausted instead of popping */
@@ -210,7 +205,7 @@ struct pp_context {
         location; /* PP_CONTEXT_FILE: file base; PP_CONTEXT_LEXED: expansion loc */
     uint32_t macro_to_enable; /* macro to re-enable when popped */
     const lex::Token *lexed_tokens;
-    const pp::ptok *tokens;
+    const pp::Ptok *tokens;
     const struct HeaderCacheToken *
         stored_tokens; /* PP_CONTEXT_SERVED: the entry's own tokens (pt: its escapes) */
     const char *source; /* (PP_CONTEXT_SERVED: the shared region's base) */
@@ -266,7 +261,7 @@ namespace pp
 
 /* -pedantic warnings on hot paths (__COUNTER__, every #define of a variadic macro): their
    command-line state, once per TU, so the common case (off, no pragmas) is one test */
-enum { PP_WARNING_C2Y, PP_WARNING_VARIADIC_MACRO, PP_WARNING_COUNT };
+enum { PpWarningC2y, PpWarningVariadicMacro, PpWarningCount };
 
 struct Recording {
     int on; /* n > 0 */
@@ -295,7 +290,7 @@ struct Recording {
     pp::HeaderCacheCounterProvenance
         *counter_provenance; /* indexed by ptok.ctr */
     uint32_t counter_provenance_count;
-    pp::ptok *tokens; /* tokens handed out (token mode) */
+    pp::Ptok *tokens; /* tokens handed out (token mode) */
     uint32_t token_count;
     char *spellings; /* their spellings that live in per-TU memory */
     size_t spelling_bytes;
@@ -314,18 +309,18 @@ struct DiagnosticNode {
     char name[59];
 };
 
-struct macro_define_record;
+struct MacroDefineRecord;
 struct Context {
     uintptr_t *macro_directory[PP_MACRO_DIRECTORY_SIZE];
     const pp::Opts *options;
-    pp::pp_context *contexts;
+    pp::PpContext *contexts;
     int context_depth, file_context_count;
     common::Arena permanent_region, temporary_region;
     bool
         keep_macro_text; /* VCC_FIELD_USES: a main-file macro keeps its body in the file text (no canonical copy) */
     bool
         temporary_held; /* the consumer holds earlier tokens: tmp is not reset (pp_temporary_hold) */
-    pp::ptok *scratch_tokens; /* scratch token stack */
+    pp::Ptok *scratch_tokens; /* scratch token stack */
     size_t scratch_token_count;
     pp::FileEntry *files;
     uint32_t file_count, next_location_base;
@@ -370,13 +365,13 @@ struct Context {
         diagnostic_current, diagnostic_stack_depth, diagnostic_stack[64];
     uint32_t
         diagnostic_enabling_count; /* "warning"/"error" nodes: only they turn a warning on */
-    struct macro_define_record *
+    struct MacroDefineRecord *
         macro_definition_sites; /* every #define's site, by name (built for a macro note) */
     uint32_t macro_definition_site_count, macro_definition_site_capacity,
         macro_definition_site_files;
     const void *warning_cache_options; /* the options wc[] was computed for */
     bool warning_cache
-        [pp::PP_WARNING_COUNT]; /* -pedantic warnings on hot paths: on (command line) */
+        [pp::PpWarningCount]; /* -pedantic warnings on hot paths: on (command line) */
     lex::File builtin_file;
     const char *base_file_name;
     uint32_t base_file_name_length;
@@ -387,15 +382,15 @@ struct Context {
     bool diagnostic_last_is_note;
     uint32_t
         diagnostic_last_file; /* the file of the last diagnostic + 1 (for "In file included from") */
-    pp::diag_record *diagnostic_head,
+    pp::DiagRecord *diagnostic_head,
         *diagnostic_tail; /* the TU's diagnostic records (in perm) */
     bool
         diagnostic_track; /* VCC_TRACK_DIAG: vcc's call site after each diagnostic */
     bool
         diagnostic_finished; /* diag_finish ran (JSON flushed, SARIF written) */
-    pp::diag_record *
+    pp::DiagRecord *
         diagnostic_pending_structured; /* -fdiagnostics-format=json: the record not yet written */
-    pp::diag_record *
+    pp::DiagRecord *
         diagnostic_pending_text; /* vcc's text style: the record not yet rendered (its notes may follow) */
     uint32_t
         diagnostic_previous_location; /* clang's LastLoc + 1 (0: none) and LastLevel: the previous record's */
@@ -523,12 +518,12 @@ VPRIV const void *header_cache_blob_get(pp::Context *p, const void *s,
 /* text-output.c: line markers, comments, the output buffer */
 VPRIV bool output_line_move(pp::Context *p, uint32_t line, bool req);
 VPRIV void output_newline(pp::Context *p);
-VPRIV void comments_flush(pp::Context *p, pp::pp_context *c, const char *upto);
+VPRIV void comments_flush(pp::Context *p, pp::PpContext *c, const char *upto);
 VPRIV __attribute__((cold)) void comments_skip_to(pp::Context *p,
-                                                  const pp::ptok *rp);
+                                                  const pp::Ptok *rp);
 VPRIV const char *comment_line_end(const char *s);
 VPRIV unsigned token_column(const pp::Context *p, uint32_t loc);
-VPRIV void output_file_change(pp::Context *p, const pp::pp_context *from,
+VPRIV void output_file_change(pp::Context *p, const pp::PpContext *from,
                               int enter);
 VPRIV void line_marker_builtin_count(pp::Context *p);
 VPRIV void line_marker_file_enter(pp::Context *p, const pp::FileEntry *e);
@@ -546,13 +541,13 @@ VPRIV const char *location_presumed_name(const pp::Context *p, uint32_t fe,
 VPRIV __attribute__((format(printf, 4, 5))) void
 diag_report(pp::Context *p, uint32_t loc, const char *what, const char *fmt,
             ...);
-void diag_report_extended(pp::Context *p, const pp::diag_info *d,
+void diag_report_extended(pp::Context *p, const pp::DiagInfo *d,
                           const char *fmt, ...);
 bool diag_warning_report(pp::Context *p, const char *flag, bool on,
-                         const char *const *groups, pp::diag_info *d,
+                         const char *const *groups, pp::DiagInfo *d,
                          const char *fmt, ...);
 VPRIV bool location_is_object_macro(pp::Context *p, uint32_t loc);
-VPRIV void directive_extra_token_warn(pp::Context *p, const pp::pp_context *c,
+VPRIV void directive_extra_token_warn(pp::Context *p, const pp::PpContext *c,
                                       uint32_t name, uint32_t i);
 void diag_summary_print(pp::Context *p);
 VPRIV const pp::FileEntry *location_file_entry(const pp::Context *p,
@@ -570,11 +565,11 @@ struct Buffer;
 namespace pp
 {
 VPRIV void diag_clang_record_render(pp::Context *p, common::Buffer *b,
-                                    const pp::diag_record *d);
+                                    const pp::DiagRecord *d);
 VPRIV bool diag_head_render(pp::Context *p, common::Buffer *b,
-                            const pp::diag_record *d, const pp::FileEntry **ep);
+                            const pp::DiagRecord *d, const pp::FileEntry **ep);
 VPRIV void diag_fixits_parseable_render(pp::Context *p, common::Buffer *b,
-                                        const pp::diag_record *d);
+                                        const pp::DiagRecord *d);
 VPRIV uint32_t diag_columns_width(const char *s, uint32_t b, uint32_t e,
                                   uint32_t col);
 VPRIV void diag_text_char_repeat(common::Buffer *b, char c, int n);
@@ -584,12 +579,12 @@ VPRIV void diag_include_stack_render(pp::Context *p, common::Buffer *b,
    their notes can fold into the snippet), the narrated style, the type diff */
 VPRIV void diag_vcc_flush(pp::Context *p);
 VPRIV void diag_narrated_render(pp::Context *p, common::Buffer *b,
-                                pp::diag_record *d);
+                                pp::DiagRecord *d);
 VPRIV void diag_record_render_plain(pp::Context *p, common::Buffer *b,
-                                    pp::diag_record *d);
+                                    pp::DiagRecord *d);
 VPRIV void diag_record_render_color(pp::Context *p, common::Buffer *b,
-                                    pp::diag_record *d);
-VPRIV void diag_type_diff_render(common::Buffer *b, const pp::diag_record *d,
+                                    pp::DiagRecord *d);
+VPRIV void diag_type_diff_render(common::Buffer *b, const pp::DiagRecord *d,
                                  const char *plain);
 /* moved apart by the split of the diagnostics engine, still one unity TU */
 VPRIV __attribute__((noinline, cold)) void
@@ -599,19 +594,19 @@ VPRIV void diag_json_cstring_append(common::Buffer *b, const char *s);
 VPRIV void diag_html_page_write(pp::Context *p, common::Buffer *b);
 VPRIV void diag_sarif_log_write(pp::Context *p, common::Buffer *b);
 VPRIV int diag_level_from_name(const char *what);
-VPRIV void diag_record_note_append(pp::diag_record *d, pp::diag_record *k);
-VPRIV void diag_record_note_insert(pp::diag_record *top, pp::diag_record *after,
-                                   pp::diag_record *n);
+VPRIV void diag_record_note_append(pp::DiagRecord *d, pp::DiagRecord *k);
+VPRIV void diag_record_note_insert(pp::DiagRecord *top, pp::DiagRecord *after,
+                                   pp::DiagRecord *n);
 VPRIV void diag_clang_render(pp::Context *p, common::Buffer *b,
-                             pp::diag_record *d);
+                             pp::DiagRecord *d);
 VPRIV void diag_report_site_text(common::Buffer *b, const void *pc);
 VPRIV void diag_narrated_record_render(pp::Context *p, common::Buffer *b,
-                                       const pp::diag_record *d);
+                                       const pp::DiagRecord *d);
 VPRIV uint32_t lstart(const char *s, uint32_t off);
 VPRIV uint32_t lend(const char *s, uint32_t size, uint32_t ls);
 VPRIV bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e);
-VPRIV void expansion_notes_adjust(pp::Context *p, pp::diag_record *top,
-                                  pp::diag_record *d);
+VPRIV void expansion_notes_adjust(pp::Context *p, pp::DiagRecord *top,
+                                  pp::DiagRecord *d);
 /* diagout.c: JSON lines and SARIF */
 VPRIV void diag_json_record_flush(pp::Context *p);
 VPRIV void diag_fixit_output(pp::Context *p);
@@ -646,9 +641,9 @@ VPRIV uint16_t header_cache_counter_provenance_new(pp::Context *p, uint32_t val,
 VPRIV uint16_t header_cache_counter_provenance_chain(pp::Context *p, uint16_t a,
                                                      uint32_t d, uint16_t tail);
 VPRIV __attribute__((noinline)) void
-header_cache_counter_read_record(pp::Context *p, const pp::ptok *t,
+header_cache_counter_read_record(pp::Context *p, const pp::Ptok *t,
                                  uintptr_t e);
-static inline uintptr_t macro_read_token(pp::Context *p, const pp::ptok *t,
+static inline uintptr_t macro_read_token(pp::Context *p, const pp::Ptok *t,
                                          int def);
 static inline uintptr_t macro_read(pp::Context *p, uint32_t id);
 static inline bool macro_is_defined(pp::Context *p, uint32_t id);
@@ -665,17 +660,17 @@ VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
                                                const char *spath, uint8_t sys,
                                                bool make);
 /* token.c */
-static inline void token_fill_from_lexer(pp::ptok *t, const lex::Token *v,
+static inline void token_fill_from_lexer(pp::Ptok *t, const lex::Token *v,
                                          const char *src, uint32_t loc);
-const char *token_spell(const pp::ptok *t, char *buf, size_t *len);
-VPRIV char *token_spell_to(char *dst, const pp::ptok *t);
-static inline char *token_spell_to_padded(char *dst, const pp::ptok *t);
-static inline void scratch_token_push(pp::Context *p, const pp::ptok *t);
-VPRIV pp::ptok *scratch_tokens_take(pp::Context *p, size_t base, uint32_t *n);
-static inline pp::pp_context *context_push(pp::Context *p);
-VPRIV void context_tokens_push(pp::Context *p, const pp::ptok *t, uint32_t n,
+const char *token_spell(const pp::Ptok *t, char *buf, size_t *len);
+VPRIV char *token_spell_to(char *dst, const pp::Ptok *t);
+static inline char *token_spell_to_padded(char *dst, const pp::Ptok *t);
+static inline void scratch_token_push(pp::Context *p, const pp::Ptok *t);
+VPRIV pp::Ptok *scratch_tokens_take(pp::Context *p, size_t base, uint32_t *n);
+static inline pp::PpContext *context_push(pp::Context *p);
+VPRIV void context_tokens_push(pp::Context *p, const pp::Ptok *t, uint32_t n,
                                uint32_t mid, uint8_t first, int barrier);
-VPRIV void context_directive_line_push(pp::Context *p, const pp::pp_context *fc,
+VPRIV void context_directive_line_push(pp::Context *p, const pp::PpContext *fc,
                                        uint32_t b, uint32_t e);
 VPRIV void context_pop_to(pp::Context *p, int d);
 inline constexpr auto PP_COVERAGE_HIT_MAX = 65536;
@@ -688,39 +683,39 @@ VPRIV void top_event_record(pp::Context *p, const void *e, uint32_t base,
                             unsigned ctr, uint8_t end, uint8_t hit);
 /* token.c */
 VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p,
-                                                    pp::ptok *t);
+                                                    pp::Ptok *t);
 static inline __attribute__((always_inline)) bool
-token_raw_plain_next(pp::Context *p, pp::pp_context *c, pp::ptok *t);
-VPRIV __attribute__((noinline)) void token_raw_pop(pp::Context *p, pp::ptok *t);
+token_raw_plain_next(pp::Context *p, pp::PpContext *c, pp::Ptok *t);
+VPRIV __attribute__((noinline)) void token_raw_pop(pp::Context *p, pp::Ptok *t);
 static inline __attribute__((always_inline)) void
-token_raw_fast_next(pp::Context *p, pp::ptok *t);
+token_raw_fast_next(pp::Context *p, pp::Ptok *t);
 VPRIV __attribute__((noinline)) void
-token_expanded_next_slow(pp::Context *p, pp::ptok *t, uintptr_t e);
+token_expanded_next_slow(pp::Context *p, pp::Ptok *t, uintptr_t e);
 static inline __attribute__((always_inline)) void
-token_expanded_next(pp::Context *p, pp::ptok *t);
+token_expanded_next(pp::Context *p, pp::Ptok *t);
 /* expand.c */
 VPRIV void macro_note_at(pp::Context *p, const pp::Macro *m, uint32_t before,
                          const char *msg);
 VPRIV bool kind_is_string_literal(int k);
 extern const uint8_t identifier_character_table[256];
 static inline bool character_is_identifier(unsigned char c);
-VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::ptok *t);
+VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t);
 /* builtin.c */
-VPRIV const pp::pp_context *file_context_current(const pp::Context *p);
+VPRIV const pp::PpContext *file_context_current(const pp::Context *p);
 VPRIV bool header_name_read(pp::Context *p, char *buf, size_t cap, size_t *len,
-                            bool *angled, pp::ptok *t);
-VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::ptok *t);
+                            bool *angled, pp::Ptok *t);
+VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t);
 /* ifexpr.c */
-VPRIV pp::IfValue number_parse(pp::Context *p, const pp::ptok *t);
-VPRIV bool if_evaluate(pp::Context *p, const pp::pp_context *fc, uint32_t b,
+VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t);
+VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
                        uint32_t e);
-VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::ptok *t, uint32_t n,
+VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
                               uint64_t *v);
 /* include.c: pstrdup, used by embed.c; embed.c: #embed */
 VPRIV char *string_copy(pp::Context *p, const char *s, size_t n);
-VPRIV void embed_run(pp::Context *p, pp::pp_context *c, uint32_t b, uint32_t e,
+VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
                      uint32_t loc, uint32_t nloc);
-VPRIV int embed_has_query(pp::Context *p, const pp::pp_context *fc,
+VPRIV int embed_has_query(pp::Context *p, const pp::PpContext *fc,
                           uint32_t loc);
 /* directive.c */
 VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
@@ -730,12 +725,12 @@ VPRIV void *memory_permanent_allocate(void *a, size_t n);
 VPRIV void *memory_shared_allocate(void *a, size_t n);
 /* macro.c */
 extern const lex::Token macro_empty_body[1];
-VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
+VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                         uint32_t e);
 /* include.c */
 VPRIV const lex::File *path_try(const pp::Opts *o, const char *path,
                                 size_t len);
-VPRIV const lex::File *include_find(pp::Context *p, const pp::pp_context *from,
+VPRIV const lex::File *include_find(pp::Context *p, const pp::PpContext *from,
                                     const char *name, size_t nlen, bool angled,
                                     bool next, int32_t *sdir, const char **path,
                                     const pp::IncludeAnswer **ie);
@@ -752,12 +747,12 @@ VPRIV void header_cache_text_serve(pp::Context *p,
                                    unsigned base);
 static inline void header_cache_text_start(pp::Context *p, uint8_t sol);
 /* header-cache-serve.c, header-cache-record.c, header-cache-publish.c */
-VPRIV bool header_cache_serve_child(pp::Context *p, pp::pp_context *c);
-VPRIV void header_cache_serve_token(pp::Context *p, pp::pp_context *c,
-                                    pp::ptok *t);
-VPRIV void header_cache_token_record(pp::Context *p, const pp::ptok *t);
+VPRIV bool header_cache_serve_child(pp::Context *p, pp::PpContext *c);
+VPRIV void header_cache_serve_token(pp::Context *p, pp::PpContext *c,
+                                    pp::Ptok *t);
+VPRIV void header_cache_token_record(pp::Context *p, const pp::Ptok *t);
 VPRIV bool header_cache_entry_serve(pp::Context *p, pp::HeaderCacheKey *k);
-extern _Thread_local pp::ptok *recording_spare_tokens;
+extern _Thread_local pp::Ptok *recording_spare_tokens;
 extern _Thread_local char *recording_spare_spellings;
 extern _Thread_local pp::RecordingSpareBufferSet recording_spare_buffers;
 VPRIV void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k);
@@ -767,12 +762,12 @@ VPRIV void header_cache_child_attach(pp::Context *p,
 /* include.c */
 VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
                       int32_t sdir);
-VPRIV void include_run(pp::Context *p, pp::pp_context *c, uint32_t b,
-                       uint32_t e, int kind, uint32_t loc);
+VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
+                       int kind, uint32_t loc);
 /* directive.c */
 VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
-                     pp::ptok *out, uint32_t sloc);
-VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out);
+                     pp::Ptok *out, uint32_t sloc);
+VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out);
 VPRIV bool diag_snippet_is_padded_at(const char *s, uint32_t ls, uint32_t le,
                                      uint32_t x);
 
@@ -867,12 +862,12 @@ static inline void header_cache_touch_read(pp::Context *p, uint32_t id,
     if (!t)
         return;
     if (isnew) {
-        t->flags = pp::PP_HEADER_CACHE_TOUCH_READ | g;
+        t->flags = pp::PpHeaderCacheTouchRead | g;
         t->v = v;
     } else if (v != PP_HEADER_CACHE_DEFINED &&
-               (t->flags & pp::PP_HEADER_CACHE_TOUCH_READ) &&
+               (t->flags & pp::PpHeaderCacheTouchRead) &&
                t->v == PP_HEADER_CACHE_DEFINED &&
-               !(t->flags & pp::PP_HEADER_CACHE_TOUCH_WRITE)) {
+               !(t->flags & pp::PpHeaderCacheTouchWrite)) {
         t->v =
             v; /* defined-only so far; unwritten, so this is the entry value */
     }
@@ -884,12 +879,11 @@ static inline void header_cache_touch_write(pp::Context *p, uint32_t id)
     pp::HeaderCacheTouchRecord *t = pp::header_cache_touch(p, id, &isnew);
 
     if (t)
-        t->flags |=
-            pp::PP_HEADER_CACHE_TOUCH_WRITE | pp::PP_HEADER_CACHE_TOUCH_OWN;
+        t->flags |= pp::PpHeaderCacheTouchWrite | pp::PpHeaderCacheTouchOwn;
 }
 
 /* the entry for token t's identifier, as an expansion reads it */
-static inline uintptr_t macro_read_token(pp::Context *p, const pp::ptok *t,
+static inline uintptr_t macro_read_token(pp::Context *p, const pp::Ptok *t,
                                          int def)
 {
     uintptr_t e = pp::macro_table_get(p, t->id);
@@ -947,7 +941,7 @@ static inline void output_append_character(pp::Context *p, char ch)
 }
 
 /* three stores: s, len|id, loc|kind|flags|ctr (little endian) */
-static inline void token_fill_from_lexer(pp::ptok *t, const lex::Token *v,
+static inline void token_fill_from_lexer(pp::Ptok *t, const lex::Token *v,
                                          const char *src, uint32_t loc)
 {
     uint64_t li, lk;
@@ -955,10 +949,10 @@ static inline void token_fill_from_lexer(pp::ptok *t, const lex::Token *v,
 
     memcpy(&li, &v->len, 8);
     memcpy(&kf, &v->kind, 4);
-    kf &= 0xffu | static_cast<uint32_t>(lex::LEX_TOKEN_FLAG_LINE_START |
-                                        lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
-                                        lex::LEX_TOKEN_FLAG_SPLICED |
-                                        lex::LEX_TOKEN_FLAG_RAW_STRING)
+    kf &= 0xffu | static_cast<uint32_t>(lex::LexTokenFlagLineStart |
+                                        lex::LexTokenFlagSpaceBefore |
+                                        lex::LexTokenFlagSpliced |
+                                        lex::LexTokenFlagRawString)
                       << 8; /* ctr = 0 */
     lk = loc | static_cast<uint64_t>(kf) << 32;
     t->s = src + v->off;
@@ -971,43 +965,43 @@ static inline void token_fill_from_lexer(pp::ptok *t, const lex::Token *v,
  * spelling is copied as 16 bytes (spellings are readable 16 bytes past their
  * end: file text is padded, and so is every spelling pp makes)
  */
-static inline char *token_spell_to_padded(char *dst, const pp::ptok *t)
+static inline char *token_spell_to_padded(char *dst, const pp::Ptok *t)
 {
-    if (!(t->flags & lex::LEX_TOKEN_FLAG_SPLICED) && t->len <= 16) [[likely]] {
+    if (!(t->flags & lex::LexTokenFlagSpliced) && t->len <= 16) [[likely]] {
         memcpy(dst, t->s, 16);
         return dst + t->len;
     }
     return pp::token_spell_to(dst, t);
 }
 
-static inline void scratch_token_push(pp::Context *p, const pp::ptok *t)
+static inline void scratch_token_push(pp::Context *p, const pp::Ptok *t)
 {
     if (p->scratch_token_count == PP_SCRATCH_TOKENS_MAX) [[unlikely]]
         PP_FATAL(p, 0, "macro expansion too large");
     p->scratch_tokens[p->scratch_token_count++] = *t;
 }
 
-static inline pp::pp_context *context_push(pp::Context *p)
+static inline pp::PpContext *context_push(pp::Context *p)
 {
-    pp::pp_context *c;
+    pp::PpContext *c;
 
     if (p->context_depth == PP_CONTEXT_MAX) [[unlikely]]
         PP_FATAL(p, 0, "macro expansion or #include nesting too deep");
     c = &p->contexts[p->context_depth++];
-    memset(c, 0, offsetof(pp::pp_context, lex_file));
+    memset(c, 0, offsetof(pp::PpContext, lex_file));
     return c;
 }
 
 /* the next token of the top context if it is plain (nothing owed, no directive) */
 static inline __attribute__((always_inline)) bool
-token_raw_plain_next(pp::Context *p, pp::pp_context *c, pp::ptok *t)
+token_raw_plain_next(pp::Context *p, pp::PpContext *c, pp::Ptok *t)
 {
     if (c->index < c->count && !(c->first_flags | p->owed_spacing)) [[likely]] {
-        if (c->type == pp::PP_CONTEXT_TOKENS) [[likely]] {
+        if (c->type == pp::PpContextTokens) [[likely]] {
             *t = c->tokens[c->index++];
             return true;
         }
-        if (c->type == pp::PP_CONTEXT_LEXED) {
+        if (c->type == pp::PpContextLexed) {
             const lex::Token *v = &c->lexed_tokens[c->index++];
 
             uint32_t selected;
@@ -1019,11 +1013,11 @@ token_raw_plain_next(pp::Context *p, pp::pp_context *c, pp::ptok *t)
             pp::token_fill_from_lexer(t, v, c->source, selected);
             return true;
         }
-        if (c->type == pp::PP_CONTEXT_FILE) {
+        if (c->type == pp::PpContextFile) {
             const lex::Token *v = &c->lexed_tokens[c->index];
 
-            if (!((v->flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
-                  v->kind == lex::LEX_TOKEN_HASH)) [[likely]] {
+            if (!((v->flags & lex::LexTokenFlagLineStart) &&
+                  v->kind == lex::LexTokenHash)) [[likely]] {
                 c->index++;
                 pp::token_fill_from_lexer(t, v, c->source,
                                           c->location + v->off);
@@ -1036,7 +1030,7 @@ token_raw_plain_next(pp::Context *p, pp::pp_context *c, pp::ptok *t)
 
 /* pp_token_raw_next(), inline: a macro context's next token with nothing owed (most tokens) */
 static inline __attribute__((always_inline)) void
-token_raw_fast_next(pp::Context *p, pp::ptok *t)
+token_raw_fast_next(pp::Context *p, pp::Ptok *t)
 {
     if (pp::token_raw_plain_next(p, &p->contexts[p->context_depth - 1], t))
         [[likely]]
@@ -1046,16 +1040,16 @@ token_raw_fast_next(pp::Context *p, pp::ptok *t)
 
 /* the next fully expanded token */
 VPRIV __attribute__((noinline, cold)) void dollar_split(pp::Context *p,
-                                                        pp::ptok *t);
+                                                        pp::Ptok *t);
 
 static inline __attribute__((always_inline)) void
-token_expanded_next(pp::Context *p, pp::ptok *t)
+token_expanded_next(pp::Context *p, pp::Ptok *t)
 {
     uintptr_t e;
 
     pp::token_raw_fast_next(p, t);
-    if (t->kind != lex::LEX_TOKEN_IDENTIFIER ||
-        (t->flags & pp::PP_TOKEN_FLAG_NO_EXPAND))
+    if (t->kind != lex::LexTokenIdentifier ||
+        (t->flags & pp::PpTokenFlagNoExpand))
         return;
     e = pp::macro_read_token(p, t, 0);
     if (!e) [[likely]] {
@@ -1067,7 +1061,7 @@ token_expanded_next(pp::Context *p, pp::ptok *t)
 }
 
 static inline __attribute__((always_inline)) void
-token_next_resetting_temporary(pp::Context *p, pp::ptok *t)
+token_next_resetting_temporary(pp::Context *p, pp::Ptok *t)
 {
     if (p->context_depth == p->file_context_count && !p->scratch_token_count &&
         !p->temporary_held)

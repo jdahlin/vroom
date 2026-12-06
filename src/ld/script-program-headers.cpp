@@ -18,7 +18,7 @@ VPRIV void script_program_headers_create(ld::Context *ctx)
                            ctx, ld::expression_eval(ctx, h->flags)))
                      : 0);
         ctx->layout.program_header_sections.v[k].includes_headers =
-            (h->file_header || h->program_headers) && h->type == ld::PT_LOAD;
+            (h->file_header || h->program_headers) && h->type == ld::PtLoad;
     }
     const char **cur = nullptr;
     uint32_t ncur = 0;
@@ -27,7 +27,7 @@ VPRIV void script_program_headers_create(ld::Context *ctx)
         uint32_t oi = ctx->layout.output_sections.v[i];
         ld::OutputSection *os = &ctx->script.sections.v[oi];
         os->load_segment = -1;
-        if (!(os->flags & ld::SHF_ALLOC))
+        if (!(os->flags & ld::ShfAlloc))
             continue;
         if (os->address < min)
             min = os->address;

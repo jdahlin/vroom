@@ -125,7 +125,7 @@ static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
 }
 
 /* #pragma: pack and weak change semantics; the rest is ignored here */
-CC_PRIVATE void pragma_parse(cc::Context *c, const pp::ptok *t)
+CC_PRIVATE void pragma_parse(cc::Context *c, const pp::Ptok *t)
 {
     const char *s = t->s, *e = t->s + t->len;
 
@@ -169,8 +169,8 @@ CC_PRIVATE void pragma_parse(cc::Context *c, const pp::ptok *t)
                 keep = static_cast<char *>(cc::heap_allocate(c, n + 1));
                 memcpy(keep, a, n);
                 keep[n] = 0;
-                c->strs[c->nstr] = VCC_LITERAL(cstr, keep, (uint32_t)(n + 1), 1,
-                                               lex::LEX_TOKEN_STRING);
+                c->strs[c->nstr] = VCC_LITERAL(Cstr, keep, (uint32_t)(n + 1), 1,
+                                               lex::LexTokenString);
                 c->visstk[c->nvis++] =
                     ++c->nstr; /* (string index + 1, as attrs.visibility) */
             }

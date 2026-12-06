@@ -26,7 +26,7 @@ constexpr auto VIRBUILD_UNROLL_PARAMETERS = 24;
 /* the loop's values an early exit's block reads */
 constexpr auto VIRBUILD_UNROLL_EXIT_VALUES = 16;
 
-struct virbuild_unroll_loop {
+struct VirbuildUnrollLoop {
     uint32_t header, entry, exit;
     uint32_t entry_index, latch_index;      /* in the header's predecessors */
     uint32_t block[VIRBUILD_UNROLL_BLOCKS]; /* the header, then the chain */
@@ -54,8 +54,7 @@ struct virbuild_unroll_loop {
 
 static bool virbuild_unroll_copyable(const vir::Insn *in)
 {
-    if (vir::opcode_info(in->op).effects &
-        (vir::VIR_EFFECT_C | vir::VIR_EFFECT_T))
+    if (vir::opcode_info(in->op).effects & (vir::VirEffectC | vir::VirEffectT))
         return false;
     switch (in->op) {
     case vir::Op::Call:
@@ -77,12 +76,12 @@ static bool virbuild_unroll_copyable(const vir::Insn *in)
         return false;
     default:
         return !(in->op == vir::Op::Load || in->op == vir::Op::Store) ||
-               !(in->flags & vir::VIR_INSN_FLAG_VOL);
+               !(in->flags & vir::VirInsnFlagVol);
     }
 }
 
 /* the instructions a copy of L's blocks has; false when one cannot be copied */
-static bool virbuild_unroll_count(virbuild_context *V, virbuild_unroll_loop *L)
+static bool virbuild_unroll_count(VirbuildContext *V, VirbuildUnrollLoop *L)
 {
     L->size = 0;
     L->has_vector = false;
@@ -104,10 +103,10 @@ namespace
 {
 
 /* whether x can be an early exit's block: reached from the chain alone, no parameters */
-bool virbuild_unroll_exit_block(virbuild_context *V,
-                                const virbuild_unroll_loop *L, uint32_t x)
+bool virbuild_unroll_exit_block(VirbuildContext *V, const VirbuildUnrollLoop *L,
+                                uint32_t x)
 {
-    const virbuild_preir_block *k = &V->blocks[x];
+    const VirbuildPreirBlock *k = &V->blocks[x];
 
     if (x == L->header || x == L->exit || k->predecessor_count != 1 ||
         k->is_landing_pad || !k->terminator)
@@ -119,13 +118,13 @@ bool virbuild_unroll_exit_block(virbuild_context *V,
 }
 
 /* whether the chain from block b (its index in L->block: at) leads back to the header */
-bool virbuild_unroll_chain_from(virbuild_context *V, virbuild_unroll_loop *L,
+bool virbuild_unroll_chain_from(VirbuildContext *V, VirbuildUnrollLoop *L,
                                 uint32_t b, uint32_t at)
 {
     L->block_count = at;
     if (b == L->header)
         return at > 1;
-    const virbuild_preir_block *k = &V->blocks[b];
+    const VirbuildPreirBlock *k = &V->blocks[b];
 
     if (at == VIRBUILD_UNROLL_BLOCKS || b == L->exit ||
         k->predecessor_count != 1 || !k->terminator || k->is_landing_pad)
@@ -163,7 +162,7 @@ bool virbuild_unroll_chain_from(virbuild_context *V, virbuild_unroll_loop *L,
 }
 
 /* whether the block after the header's branch starts a chain back to the header */
-bool virbuild_unroll_chain(virbuild_context *V, virbuild_unroll_loop *L,
+bool virbuild_unroll_chain(VirbuildContext *V, VirbuildUnrollLoop *L,
                            uint32_t b)
 {
     L->block[0] = L->header;
@@ -177,8 +176,8 @@ bool virbuild_unroll_chain(virbuild_context *V, virbuild_unroll_loop *L,
     return true;
 }
 
-bool virbuild_unroll_in_loop(const virbuild_context *V,
-                             const virbuild_unroll_loop *L, uint32_t v)
+bool virbuild_unroll_in_loop(const VirbuildContext *V,
+                             const VirbuildUnrollLoop *L, uint32_t v)
 {
     uint32_t b = V->insns[v].block;
 
@@ -190,9 +189,8 @@ bool virbuild_unroll_in_loop(const virbuild_context *V,
 
 /* the blocks only from reaches, from included: their single-predecessor successors, at most
    VIRBUILD_UNROLL_BLOCKS of them */
-uint32_t virbuild_unroll_region(virbuild_context *V,
-                                const virbuild_unroll_loop *L, uint32_t from,
-                                uint32_t *region)
+uint32_t virbuild_unroll_region(VirbuildContext *V, const VirbuildUnrollLoop *L,
+                                uint32_t from, uint32_t *region)
 {
     uint32_t count = 0;
 
@@ -216,7 +214,7 @@ uint32_t virbuild_unroll_region(virbuild_context *V,
 /* with early exits, the copies no longer all reach the code after the loop: the loop's values
    may be read in an early exit's block (made its parameters) and after the header's exit (the
    last copy's), and nowhere else; false when they are */
-bool virbuild_unroll_exit_uses(virbuild_context *V, virbuild_unroll_loop *L)
+bool virbuild_unroll_exit_uses(VirbuildContext *V, VirbuildUnrollLoop *L)
 {
     /* the blocks only the header's exit reaches */
     std::array<uint32_t, VIRBUILD_UNROLL_BLOCKS> after;
@@ -310,7 +308,7 @@ bool virbuild_unroll_exit_uses(virbuild_context *V, virbuild_unroll_loop *L)
 } // namespace
 
 /* the loop's counter and trip count from the header's branch; false when not constant */
-static bool virbuild_unroll_trips(virbuild_context *V, virbuild_unroll_loop *L,
+static bool virbuild_unroll_trips(VirbuildContext *V, VirbuildUnrollLoop *L,
                                   bool continues_when_true)
 {
     const vir::Insn *branch = &V->insns[V->blocks[L->header].terminator].insn;
@@ -362,10 +360,10 @@ static bool virbuild_unroll_trips(virbuild_context *V, virbuild_unroll_loop *L,
     return false;
 }
 
-static bool virbuild_unroll_find(virbuild_context *V, virbuild_unroll_loop *L,
+static bool virbuild_unroll_find(VirbuildContext *V, VirbuildUnrollLoop *L,
                                  uint32_t h)
 {
-    const virbuild_preir_block *k = &V->blocks[h];
+    const VirbuildPreirBlock *k = &V->blocks[h];
 
     if (!k->is_reachable || k->predecessor_count != 2 || !k->terminator ||
         k->is_landing_pad || V->insns[k->terminator].insn.op != vir::Op::Brif)
@@ -398,7 +396,7 @@ static bool virbuild_unroll_find(virbuild_context *V, virbuild_unroll_loop *L,
             return false;
         L->entry_index = 1 - L->latch_index;
         L->entry = V->predecessors[k->predecessor_first + L->entry_index];
-        const virbuild_preir_block *entry = &V->blocks[L->entry];
+        const VirbuildPreirBlock *entry = &V->blocks[L->entry];
 
         if (L->entry == latch || !entry->terminator ||
             V->insns[entry->terminator].insn.op != vir::Op::Br)
@@ -414,8 +412,8 @@ static bool virbuild_unroll_find(virbuild_context *V, virbuild_unroll_loop *L,
 }
 
 /* v in the copy being made */
-static uint32_t virbuild_unroll_value(virbuild_context *V,
-                                      const virbuild_unroll_loop *L, uint32_t v)
+static uint32_t virbuild_unroll_value(VirbuildContext *V,
+                                      const VirbuildUnrollLoop *L, uint32_t v)
 {
     v = virbuild_value_resolve(V, v);
     for (uint32_t i = 0; i < L->mapped; i++)
@@ -424,7 +422,7 @@ static uint32_t virbuild_unroll_value(virbuild_context *V,
     return v;
 }
 
-static void virbuild_unroll_map(virbuild_unroll_loop *L, uint32_t from,
+static void virbuild_unroll_map(VirbuildUnrollLoop *L, uint32_t from,
                                 uint32_t to)
 {
     for (uint32_t i = 0; i < L->mapped; i++)
@@ -437,10 +435,10 @@ static void virbuild_unroll_map(virbuild_unroll_loop *L, uint32_t from,
 }
 
 /* one copy of block b's instructions at the end of block into */
-static void virbuild_unroll_copy(codegen_context *e, virbuild_unroll_loop *L,
+static void virbuild_unroll_copy(CodegenContext *e, VirbuildUnrollLoop *L,
                                  uint32_t b, uint32_t into)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
 
     for (uint32_t q = V->blocks[b].first_insn; q; q = V->insns[q].next) {
         if (virbuild_value_resolve(V, q) != q ||
@@ -467,10 +465,10 @@ namespace
 {
 
 /* the predecessors of block b: a new list of count, filled by the caller */
-uint32_t *virbuild_unroll_predecessors_new(codegen_context *e, uint32_t b,
+uint32_t *virbuild_unroll_predecessors_new(CodegenContext *e, uint32_t b,
                                            uint32_t count)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
 
     if (V->predecessor_count + count > V->predecessor_capacity) {
         uint32_t capacity = V->predecessor_capacity * 2 + count + 16;
@@ -489,11 +487,11 @@ uint32_t *virbuild_unroll_predecessors_new(codegen_context *e, uint32_t b,
 
 /* the copy's block into ends in the chain block i's brif: its early exit or on to a new block,
    which it returns; the exit's parameters get this copy's values */
-uint32_t virbuild_unroll_side_exit(codegen_context *e, virbuild_unroll_loop *L,
+uint32_t virbuild_unroll_side_exit(CodegenContext *e, VirbuildUnrollLoop *L,
                                    uint32_t i, uint32_t into, uint32_t trip,
                                    uint32_t **parameter)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     vir::Insn branch = V->insns[V->blocks[L->block[i]].terminator].insn;
     uint32_t on = virbuild_block_new(e);
     uint32_t x = L->side_exit[i];
@@ -517,9 +515,9 @@ uint32_t virbuild_unroll_side_exit(codegen_context *e, virbuild_unroll_loop *L,
 
 } // namespace
 
-static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
+static void virbuild_unroll_apply(CodegenContext *e, VirbuildUnrollLoop *L)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     std::array<uint32_t, VIRBUILD_UNROLL_PARAMETERS> value;
     vir::Type type = V->insns[L->parameter[L->counter]].insn.type;
     int64_t counter = L->first;
@@ -547,7 +545,7 @@ static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
         }
         /* its region's reads of them (not the new parameters') */
         for (uint32_t r = 0; r < L->exit_region_count[i]; r++) {
-            const virbuild_preir_block *k = &V->blocks[L->exit_region[i][r]];
+            const VirbuildPreirBlock *k = &V->blocks[L->exit_region[i][r]];
             for (int list = 0; list < 3; list++) {
                 uint32_t y = k->first_parameter;
                 if (list == 1)
@@ -607,7 +605,7 @@ static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
                                        static_cast<uint64_t>(L->step));
     }
     /* the exit now follows the entry block */
-    virbuild_preir_block *exit = &V->blocks[L->exit];
+    VirbuildPreirBlock *exit = &V->blocks[L->exit];
 
     for (uint32_t j = 0; j < exit->predecessor_count; j++)
         if (V->predecessors[exit->predecessor_first + j] == L->header) {
@@ -626,7 +624,7 @@ static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
             e, vir::Op::Br, vir::Type::Void, 0, L->exit, 0, 0, into);
     /* what the loop defined is what its last copy did, for those after it */
     for (uint32_t i = 0; i < L->block_count; i++) {
-        virbuild_preir_block *k = &V->blocks[L->block[i]];
+        VirbuildPreirBlock *k = &V->blocks[L->block[i]];
 
         for (uint32_t p = k->first_parameter; p; p = V->insns[p].next)
             if (V->forward[p] == p)
@@ -649,10 +647,10 @@ static void virbuild_unroll_apply(codegen_context *e, virbuild_unroll_loop *L)
     }
 }
 
-VPRIV bool virbuild_loops_unroll(codegen_context *e)
+VPRIV bool virbuild_loops_unroll(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
-    virbuild_unroll_loop L;
+    VirbuildContext *V = e->vir_builder;
+    VirbuildUnrollLoop L;
     bool changed = false;
 
     if (V->indirect_dispatch && V->indirect_dispatch != VIRBUILD_BLOCK_NONE)

@@ -10,39 +10,39 @@
 #include "../codegen-internal.h"
 #include "common/span.h"
 
-VPRIV int em_switch_strategy(uint32_t n, i128 lo, i128 hi, bool ranges,
+VPRIV int em_switch_strategy(uint32_t n, I128 lo, I128 hi, bool ranges,
                              bool tables)
 {
     /* Compare in unsigned 128 bits: even extreme signed/unsigned 64-bit
 	 * endpoints cannot overflow. A table remains bounded to 65536 entries. */
-    u128 span = static_cast<u128>(hi) - static_cast<u128>(lo);
+    U128 span = static_cast<U128>(hi) - static_cast<U128>(lo);
     if (tables && n >= 4 && !ranges && hi >= lo &&
-        span < static_cast<u128>(4) * n + 8 && span < 65536)
-        return EM_SWITCH_TABLE;
+        span < static_cast<U128>(4) * n + 8 && span < 65536)
+        return EmSwitchTable;
     if (n >= 8) {
-        return EM_SWITCH_TREE;
+        return EmSwitchTree;
     } else {
-        return EM_SWITCH_LINEAR;
+        return EmSwitchLinear;
     }
 }
 
-static i128 em_switch_normalize(i128 v, unsigned bits, bool sg)
+static I128 em_switch_normalize(I128 v, unsigned bits, bool sg)
 {
     uint64_t mask = bits == 64 ? UINT64_MAX : UINT32_MAX;
     uint64_t u = static_cast<uint64_t>(v) & mask;
     if (sg && (u & (UINT64_C(1) << (bits - 1))))
-        return static_cast<i128>(u) - (static_cast<i128>(1) << bits);
-    return static_cast<i128>(u);
+        return static_cast<I128>(u) - (static_cast<I128>(1) << bits);
+    return static_cast<I128>(u);
 }
 
 static int em_switch_compare(const void *a, const void *b)
 {
-    const auto *x = static_cast<const em_switch_case *>(a),
-               *y = static_cast<const em_switch_case *>(b);
+    const auto *x = static_cast<const EmSwitchCase *>(a),
+               *y = static_cast<const EmSwitchCase *>(b);
     return (x->lo > y->lo) - (x->lo < y->lo);
 }
 
-VPRIV bool em_switch_prepare(em_switch_case *cases, uint32_t n, unsigned bits,
+VPRIV bool em_switch_prepare(EmSwitchCase *cases, uint32_t n, unsigned bits,
                              bool sg)
 {
     for (auto &entry : common::vspan(cases, n)) {
@@ -60,11 +60,11 @@ VPRIV bool em_switch_prepare(em_switch_case *cases, uint32_t n, unsigned bits,
 
 VPRIV bool em_switch_bitset_plan(cc::Context *c, uint32_t body,
                                  uint32_t nlabels, unsigned bits, bool sg,
-                                 em_switch_bitset_recipe *out)
+                                 EmSwitchBitsetRecipe *out)
 {
-    const cc::node *b = &c->nodes[body];
-    em_switch_bitset_recipe r = {.lo = 0};
-    i128 hi = 0;
+    const cc::Node *b = &c->nodes[body];
+    EmSwitchBitsetRecipe r = {.lo = 0};
+    I128 hi = 0;
     uint32_t cases = 0, defaults = 0;
     bool ended = false;
 
@@ -72,18 +72,18 @@ VPRIV bool em_switch_bitset_plan(cc::Context *c, uint32_t body,
 	 * traversal. Count agreement with the existing collector rejects any case
 	 * hidden in a nested statement. Allocation and sorting are unnecessary. */
     if ((bits != 32 && bits != 64) || nlabels < 4 || nlabels > 65 ||
-        b->op != cc::AST_NODE_BLOCK || b->c > 128)
+        b->op != cc::AstNodeBlock || b->c > 128)
         return false;
     for (uint32_t i = 0; i < b->c; i++) {
         uint32_t id = c->lists[b->b + i];
-        const cc::node *s = &c->nodes[id];
+        const cc::Node *s = &c->nodes[id];
 
-        if (s->op != cc::AST_NODE_CASE) {
-            defaults += s->op == cc::AST_NODE_DEFAULT;
+        if (s->op != cc::AstNodeCase) {
+            defaults += s->op == cc::AstNodeDefault;
             if (cases) {
                 /* A default in the empty label run shares its destination;
 				 * membership then adds no useful dispatch. */
-                if (!ended && s->op == cc::AST_NODE_DEFAULT)
+                if (!ended && s->op == cc::AstNodeDefault)
                     return false;
                 ended = true;
             }
@@ -91,15 +91,15 @@ VPRIV bool em_switch_bitset_plan(cc::Context *c, uint32_t body,
         }
         if (ended || cases == 64)
             return false;
-        i128 lo = em_switch_normalize(c->ipool[s->a], bits, sg);
-        i128 top = em_switch_normalize(c->ipool[s->b], bits, sg);
+        I128 lo = em_switch_normalize(c->ipool[s->a], bits, sg);
+        I128 top = em_switch_normalize(c->ipool[s->b], bits, sg);
         if (lo > top)
             return false;
         if (!cases) {
             r.lo = lo;
             hi = top;
         }
-        i128 base;
+        I128 base;
         if (lo < r.lo) {
             base = lo;
         } else {
@@ -107,7 +107,7 @@ VPRIV bool em_switch_bitset_plan(cc::Context *c, uint32_t body,
         }
         if (top > hi)
             hi = top;
-        if (static_cast<u128>(hi) - static_cast<u128>(base) >= 64)
+        if (static_cast<U128>(hi) - static_cast<U128>(base) >= 64)
             return false;
         if (base < r.lo)
             r.mask <<= static_cast<unsigned>(r.lo - base);

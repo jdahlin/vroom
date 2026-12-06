@@ -22,11 +22,11 @@ namespace cplusplus
  * alternative: [dcl.ambig.res]/2 makes it the type-id when it can be one.
  * After a new-placement a '(' is the second alternative's.
  */
-node_index parser::new_expression()
+node_index Parser::new_expression()
 {
     /* [temp.names]/3: a > in brackets nested in a template-argument-list
        is an operator */
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     size_t mark = begin_node();
     token_index first = position;
     accept(preprocessing_op_or_punc::COLON_COLON);
@@ -93,15 +93,15 @@ node_index parser::new_expression()
  * possible sequence of new-declarators", so a ptr-operator or '[' after the
  * type-specifier-seq is always the new-declarator's.
  */
-node_index parser::new_type_id()
+node_index Parser::new_type_id()
 {
     size_t mark = begin_node();
     token_index first = position;
-    decl_specifier_facts specifiers;
+    DeclSpecifierFacts specifiers;
     specifiers.type_specifier_seq = true;
     /* [temp.res]/5: "a type-id in a new-expression" */
     specifiers.implicit_typename =
-        tokens.files.behavior.has(language_feature::implicit_typename);
+        tokens.files.behavior.has(LanguageFeature::implicit_typename);
     decl_specifier_seq(specifiers, true);
     if (failed())
         return 0;
@@ -129,15 +129,15 @@ node_index parser::new_type_id()
  * Before C++11 (N2118) && is no ptr-operator, so new int && b is a
  * logical-and-expression there.
  */
-node_index parser::new_declarator()
+node_index Parser::new_declarator()
 {
     size_t mark = begin_node();
     token_index first = position;
     if (at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND) &&
-        !tokens.files.behavior.has(language_feature::rvalue_references))
+        !tokens.files.behavior.has(LanguageFeature::rvalue_references))
         return 0;
     if (at_ptr_operator()) {
-        derivation kind = derivation::none;
+        Derivation kind = Derivation::none;
         ptr_operator(&kind);
         if (failed())
             return 0;

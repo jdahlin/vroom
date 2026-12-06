@@ -45,7 +45,7 @@ namespace cplusplus
 
 /* ref-qualifier_opt [ after a decl-specifier-seq: no declarator starts
    with [ ([dcl.attr.grammar]/7: [[ is an attribute-specifier's) */
-bool parser::structured_binding_follows()
+bool Parser::structured_binding_follows()
 {
     unsigned i = 0;
     if (at(preprocessing_op_or_punc::AMPERSAND) ||
@@ -61,9 +61,9 @@ bool parser::structured_binding_follows()
  * identifier.  Structured bindings are C++17's (P0217R3); in an earlier
  * edition they are clang's extension, P9's.
  */
-node_index parser::structured_binding_identifiers()
+node_index Parser::structured_binding_identifiers()
 {
-    if (!tokens.files.behavior.has(language_feature::structured_bindings))
+    if (!tokens.files.behavior.has(LanguageFeature::structured_bindings))
         return beyond_this_step();
     if (!accept(preprocessing_op_or_punc::AMPERSAND))
         accept(preprocessing_op_or_punc::AMPERSAND_AMPERSAND);

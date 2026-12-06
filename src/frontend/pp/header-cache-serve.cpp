@@ -11,9 +11,9 @@ static void header_cache_serve_push(pp::Context *p,
                                     uint32_t base, unsigned cbase, uint8_t top,
                                     uint8_t norec)
 {
-    pp::pp_context *c = pp::context_push(p);
+    pp::PpContext *c = pp::context_push(p);
 
-    c->type = pp::PP_CONTEXT_SERVED;
+    c->type = pp::PpContextServed;
     c->stored_tokens = e->own_tokens;
     c->tokens = e->escape_tokens;
     c->source = pp::shared_base();
@@ -27,7 +27,7 @@ static void header_cache_serve_push(pp::Context *p,
 }
 
 /* a child entry's tokens go before the next own token: pushed */
-VPRIV bool header_cache_serve_child(pp::Context *p, pp::pp_context *c)
+VPRIV bool header_cache_serve_child(pp::Context *p, pp::PpContext *c)
 {
     const pp::HeaderCacheEntry *e = c->entry;
     const pp::HeaderCacheSegment *g;
@@ -46,7 +46,7 @@ VPRIV bool header_cache_serve_child(pp::Context *p, pp::pp_context *c)
 static __attribute__((noinline)) void
 header_cache_counter_spell(pp::Context *p, const pp::HeaderCacheEntry *e,
                            uint32_t *ci, uint32_t k, unsigned cbase,
-                           pp::ptok *t)
+                           pp::Ptok *t)
 {
     char *b = static_cast<char *>(
              common::arena_alloc(&p->permanent_region, t->len + 24 * 4 + 32)),
@@ -67,12 +67,12 @@ header_cache_counter_spell(pp::Context *p, const pp::HeaderCacheEntry *e,
     memset(w, 0, 16);
     t->s = b;
     t->len = static_cast<uint32_t>(w - b);
-    if (t->kind == lex::LEX_TOKEN_IDENTIFIER)
+    if (t->kind == lex::LexTokenIdentifier)
         t->id = common::intern_copy(b, t->len);
 }
 
-VPRIV void header_cache_serve_token(pp::Context *p, pp::pp_context *c,
-                                    pp::ptok *t)
+VPRIV void header_cache_serve_token(pp::Context *p, pp::PpContext *c,
+                                    pp::Ptok *t)
 {
     const pp::HeaderCacheEntry *e = c->entry;
 
@@ -80,9 +80,9 @@ VPRIV void header_cache_serve_token(pp::Context *p, pp::pp_context *c,
                                 c->source, c->location);
     t->ctr = 0;
     p->token_unrecorded = c->unrecorded;
-    if (t->kind == lex::LEX_TOKEN_IDENTIFIER)
+    if (t->kind == lex::LexTokenIdentifier)
         t->flags |= pp::
-            PP_TOKEN_FLAG_NO_EXPAND; /* handed out as recorded: expanded already */
+            PpTokenFlagNoExpand; /* handed out as recorded: expanded already */
     if (c->next_counter_run < e->counter_run_count &&
         e->counter_runs[c->next_counter_run].off == c->index) [[unlikely]]
         pp::header_cache_counter_spell(p, e, &c->next_counter_run, c->index,
@@ -92,19 +92,19 @@ VPRIV void header_cache_serve_token(pp::Context *p, pp::pp_context *c,
 
 /* ---------------- lazy bodies (pp.h) ---------------- */
 
-int lazy_body_skip(pp::Context *p, const pp::ptok *lb, pp::Lazy *z)
+int lazy_body_skip(pp::Context *p, const pp::Ptok *lb, pp::Lazy *z)
 {
-    pp::pp_context *c = &p->contexts[p->context_depth - 1];
+    pp::PpContext *c = &p->contexts[p->context_depth - 1];
     const pp::HeaderCacheEntry *e;
     uint32_t k, lo, hi;
 
-    if (c->type != pp::PP_CONTEXT_SERVED || !c->index ||
-        lb->kind != lex::LEX_TOKEN_LEFT_BRACE || p->owed_spacing ||
+    if (c->type != pp::PpContextServed || !c->index ||
+        lb->kind != lex::LexTokenLeftBrace || p->owed_spacing ||
         (p->recording.on && !c->unrecorded))
         return 0;
     e = c->entry;
     k = c->index - 1;
-    if (e->own_tokens[k].kind != lex::LEX_TOKEN_LEFT_BRACE ||
+    if (e->own_tokens[k].kind != lex::LexTokenLeftBrace ||
         !e->own_tokens[k].loc ||
         lb->loc != c->location + e->own_tokens[k].loc - 1)
         return 0;
@@ -135,15 +135,15 @@ int lazy_body_skip(pp::Context *p, const pp::ptok *lb, pp::Lazy *z)
     return 1;
 }
 
-void lazy_body_token_get(pp::Context *p, pp::Lazy *z, pp::ptok *t)
+void lazy_body_token_get(pp::Context *p, pp::Lazy *z, pp::Ptok *t)
 {
     const auto *e = static_cast<const pp::HeaderCacheEntry *>(z->e);
     uint32_t k = z->k++;
 
     pp::header_cache_token_load(t, &e->own_tokens[k], e->escape_tokens,
                                 pp::shared_base(), z->base);
-    if (t->kind == lex::LEX_TOKEN_IDENTIFIER)
-        t->flags |= pp::PP_TOKEN_FLAG_NO_EXPAND;
+    if (t->kind == lex::LexTokenIdentifier)
+        t->flags |= pp::PpTokenFlagNoExpand;
     while (z->ci < e->counter_run_count && e->counter_runs[z->ci].off < k)
         z->ci++;
     if (z->ci < e->counter_run_count && e->counter_runs[z->ci].off == k)
@@ -295,7 +295,7 @@ static void header_cache_miss_explain(const pp::Context *p,
 
     PP_HEADER_CACHE_VECTOR_FOR(e->guard_reads, pp::HeaderCacheRead, x)
     if (!n && (pp::macro_table_get(p, x->id) != 0) != (x->value != 0)) {
-        const common::vident *d = &common::intern_ents[x->id];
+        const common::Vident *d = &common::intern_ents[x->id];
 
         const char *selected;
         if (x->value) {
@@ -313,7 +313,7 @@ static void header_cache_miss_explain(const pp::Context *p,
                          e->once_marks[i].f->path);
     PP_HEADER_CACHE_VECTOR_FOR(e->undefined_reads, uint32_t, x)
     if (!n && pp::macro_table_get(p, *x)) {
-        const common::vident *d = &common::intern_ents[*x];
+        const common::Vident *d = &common::intern_ents[*x];
 
         n = snprintf(b.data(), sizeof(b), "hc-miss %s: %.*s undef/def\n",
                      k->spath, static_cast<int>(d->len), d->s);
@@ -325,7 +325,7 @@ static void header_cache_miss_explain(const pp::Context *p,
                   v = x->value;
 
         if (!n && (v == PP_HEADER_CACHE_DEFINED ? !c : c != v)) {
-            const common::vident *d = &common::intern_ents[x->id];
+            const common::Vident *d = &common::intern_ents[x->id];
 
             const char *selected_2;
             if (c) {

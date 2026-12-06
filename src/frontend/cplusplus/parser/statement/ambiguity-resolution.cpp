@@ -17,10 +17,10 @@ namespace cplusplus
  * about (an expression's functional cast, [expr.type.conv]); a name that
  * is declared and not a type begins an expression.
  */
-parser::reading parser::reading_at(unsigned ahead)
+Parser::Reading Parser::reading_at(unsigned ahead)
 {
     /* [ext.gnu] __extension__ before either: what follows it decides */
-    if (at(extension_keyword::extension, ahead))
+    if (at(ExtensionKeyword::Extension, ahead))
         return reading_at(ahead + 1);
     standard_keyword k = keyword_of(peek(ahead));
     switch (k) {
@@ -50,53 +50,53 @@ parser::reading parser::reading_at(unsigned ahead)
     case standard_keyword::typename_:
     case standard_keyword::template_:
     case standard_keyword::concept_:
-        return reading::declaration;
+        return Reading::Declaration;
     case standard_keyword::auto_:
         /* placeholder-type-specifier; auto(x) and auto{x} are P0849R8's
            functional casts (C++23), which the expression reading leaves to
            a later step */
         if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS, ahead + 1) ||
             at(preprocessing_op_or_punc::LEFT_BRACE, ahead + 1))
-            return reading::either;
-        return reading::declaration;
+            return Reading::Either;
+        return Reading::Declaration;
     case standard_keyword::decltype_:
     /* an extension's keyword: either reading is P9's */
-    case standard_keyword::extension:
-        return reading::either;
+    case standard_keyword::Extension:
+        return Reading::Either;
     default:
         break;
     }
     if (is_simple_type_keyword(k)) {
         if (at(preprocessing_op_or_punc::LEFT_PARENTHESIS, ahead + 1) ||
             at(preprocessing_op_or_punc::LEFT_BRACE, ahead + 1))
-            return reading::either;
-        return reading::declaration;
+            return Reading::Either;
+        return Reading::Declaration;
     }
     /* ::operator new(n): a declaration's declarator-id in a block is not
        qualified ([dcl.meaning]/1), so this is an expression */
     if (at(preprocessing_op_or_punc::COLON_COLON, ahead) &&
         at(standard_keyword::operator_, ahead + 1))
-        return reading::expression;
+        return Reading::expression;
     if (at_identifier(ahead) ||
         at(preprocessing_op_or_punc::COLON_COLON, ahead)) {
         /* a '<' after a name is read by what the name is (id_expression,
            decl_specifier_seq) */
         unsigned length = 0;
         switch (classify_name(ahead, &length, false)) {
-        case name_class::type:
-            return reading::either;
+        case NameClass::type:
+            return Reading::Either;
         /* a concept-name: C<T> is an expression, C auto x a declaration */
-        case name_class::concept_:
-            return reading::either;
+        case NameClass::concept_:
+            return Reading::Either;
         /* [temp.res]/2: a dependent name without typename is assumed not
            to name a type */
-        case name_class::dependent:
-        case name_class::not_a_type:
-        case name_class::none:
-            return reading::expression;
-        case name_class::unknown:
+        case NameClass::Dependent:
+        case NameClass::NotAType:
+        case NameClass::none:
+            return Reading::expression;
+        case NameClass::Unknown:
             if (call_of_undeclared_name(ahead))
-                return reading::expression;
+                return Reading::expression;
             /* a name declared nowhere names no type ([stmt.ambig]/1 needs
                a type-name to begin a declaration): as clang [impl.clang],
                the statement is a declaration with that unknown type name
@@ -111,15 +111,15 @@ parser::reading parser::reading_at(unsigned ahead)
                       at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND,
                          ahead + 1)) &&
                      at_identifier(ahead + 2)))
-                    return reading::declaration;
-                return reading::expression;
+                    return Reading::Declaration;
+                return Reading::expression;
             }
-            return reading::unknown;
-        case name_class::constructor:
-            return reading::unknown;
+            return Reading::Unknown;
+        case NameClass::Constructor:
+            return Reading::Unknown;
         }
     }
-    return reading::expression;
+    return Reading::expression;
 }
 
 /*
@@ -129,16 +129,16 @@ parser::reading parser::reading_at(unsigned ahead)
  * arguments).  As a declaration, T(x); would need T declared and would
  * declare x anew, hiding the object x: not read so.
  */
-bool parser::call_of_undeclared_name(unsigned ahead)
+bool Parser::call_of_undeclared_name(unsigned ahead)
 {
     if (!at_identifier(ahead) ||
         !at(preprocessing_op_or_punc::LEFT_PARENTHESIS, ahead + 1))
         return false;
     uint32_t name = tokens.identifier(position + ahead);
-    scope_index found = 0;
+    ScopeIndex found = 0;
     bool dependent = false;
     if (names.lookup_unqualified(name, found, dependent) !=
-        name_kind::not_declared)
+        name_kind::NotDeclared)
         return false;
     if (names.in_class_with_unresolved_base()) {
         /* a member function of a class with a base the parser cannot look
@@ -162,7 +162,7 @@ bool parser::call_of_undeclared_name(unsigned ahead)
     for (unsigned i = ahead + 2;; i += 2) {
         unsigned length = 0;
         if (!at_identifier(i) ||
-            classify_name(i, &length, false) != name_class::not_a_type ||
+            classify_name(i, &length, false) != NameClass::NotAType ||
             length != 1)
             return false;
         if (at(preprocessing_op_or_punc::RIGHT_PARENTHESIS, i + 1))

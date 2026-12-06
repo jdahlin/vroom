@@ -47,11 +47,11 @@ VPRIV void archive_add(ld::Context *ctx, const char *path, const uint8_t *b,
                              path, m.header_offset);
             return;
         }
-        if (m.kind == common::VARCHIVE_MEMBER_LONG_NAMES && !m.data_fits) {
+        if (m.kind == common::VarchiveMemberLongNames && !m.data_fits) {
             ld::error_report(ctx, "%s: archive member // is truncated", path);
             return;
         }
-        if (m.kind != common::VARCHIVE_MEMBER_FILE)
+        if (m.kind != common::VarchiveMemberFile)
             continue;
         if (!m.name) {
             int field = 16;

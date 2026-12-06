@@ -13,28 +13,28 @@
 namespace cplusplus
 {
 
-void preprocessor::microsoft_define_dynamic_macros()
+void Preprocessor::microsoft_define_dynamic_macros()
 {
-    define_dynamic("__pragma", dynamic_macro::microsoft_pragma, false);
+    define_dynamic("__pragma", DynamicMacro::MicrosoftPragma, false);
 }
 
-bool preprocessor::microsoft_pragma_operator(const preprocessing_token &name)
+bool Preprocessor::microsoft_pragma_operator(const PreprocessingToken &name)
 {
-    preprocessing_token t;
+    PreprocessingToken t;
     if (!read_unexpanded(t) ||
         !is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS)) {
-        quoted(diagnostics.issue(diagnostic_id::err_pp_expected_after,
+        quoted(diagnostics.issue(DiagnosticId::err_pp_expected_after,
                                  name.location),
                name)
             << "'('";
         return true;
     }
-    owned_array<preprocessing_token> tokens;
+    OwnedArray<PreprocessingToken> tokens;
     unsigned depth = 0;
     for (;;) {
         if (!read_unexpanded(t) ||
-            t.kind == preprocessing_token_kind::end_of_file) {
-            diagnostics.issue(diagnostic_id::err_unterminated___pragma,
+            t.kind == PreprocessingTokenKind::EndOfFile) {
+            diagnostics.issue(DiagnosticId::err_unterminated___pragma,
                               name.location);
             return true;
         }

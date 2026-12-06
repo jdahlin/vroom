@@ -10,14 +10,14 @@ namespace cplusplus::lowering
 /* the value of the semantic node value held in a variable of type t,
    declared and assigned in items (a pointer converted to t): its symbol,
    0 on failure */
-uint32_t c_lowering::held_value(uint32_t value, cc::ast_qualified_type t,
-                                owned_array<uint32_t> &items)
+uint32_t CLowering::held_value(uint32_t value, cc::AstQualifiedType t,
+                               OwnedArray<uint32_t> &items)
 {
     uint32_t lowered = expression(value);
     if (!lowered)
         return 0;
-    if (record(node(value).type).kind == type::Kind::pointer)
-        lowered = cast(lowered, t, cc::AST_CAST_POINTER_TO_POINTER);
+    if (record(node(value).type).kind == type::Kind::Pointer)
+        lowered = cast(lowered, t, cc::AstCastPointerToPointer);
     uint32_t symbol = c_local(c, t);
     items.append(c_declare(c, symbol));
     uint32_t variable = c_variable(c, symbol, t);
@@ -28,12 +28,12 @@ uint32_t c_lowering::held_value(uint32_t value, cc::ast_qualified_type t,
 /* [expr.new]: ({ T *p = (T *)allocation; initialization of *p; p; }), the
    initialization skipped when p is null and the allocation function may
    return null ([expr.new]/20) */
-uint32_t c_lowering::new_object(const semantic_node &n)
+uint32_t CLowering::new_object(const SemanticNode &n)
 {
     if (!in_function)
         return fail("a new-expression outside a function", n.at);
-    cc::ast_qualified_type t = type(n.type, n.at);
-    owned_array<uint32_t> items;
+    cc::AstQualifiedType t = type(n.type, n.at);
+    OwnedArray<uint32_t> items;
     if (n.d)
         return new_array(n, t);
     if (!placement_arguments_save(n, t, items))
@@ -50,7 +50,7 @@ uint32_t c_lowering::new_object(const semantic_node &n)
         saved_arguments.clear();
         if (failure.what)
             return 0;
-        allocation bound(*this, symbol, t, count_symbol);
+        Allocation bound(*this, symbol, t, count_symbol);
         uint32_t done = initialize_into(
             symbol, object,
             type(qualified_type::make(object.unqualified(), cv_none), n.at),
@@ -64,39 +64,39 @@ uint32_t c_lowering::new_object(const semantic_node &n)
         if (guard)
             items.append(c_statement(c, guard_clear(guard)));
     }
-    items.append(cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, t, variable(),
+    items.append(cc::ast_builder_node(c, cc::AstNodeExpression, t, variable(),
                                       0, 0, 0, 0));
     return statement_expression(t, block(items));
 }
 
-uint32_t c_lowering::element_loop(uint32_t first, cc::ast_qualified_type object,
-                                  cc::ast_qualified_type size, uint32_t count,
-                                  bool reverse, uint32_t each,
-                                  qualified_type built_type)
+uint32_t CLowering::element_loop(uint32_t first, cc::AstQualifiedType object,
+                                 cc::AstQualifiedType size, uint32_t count,
+                                 bool reverse, uint32_t each,
+                                 qualified_type built_type)
 {
-    cc::ast_qualified_type pointer = pointer_to(object);
+    cc::AstQualifiedType pointer = pointer_to(object);
     uint32_t i = c_local(c, size);
     uint32_t element = c_local(c, pointer);
     auto index = [&] { return c_variable(c, i, size); };
     auto counted = [&] { return c_variable(c, count, size); };
-    allocation bound(*this, element, pointer, count_symbol);
+    Allocation bound(*this, element, pointer, count_symbol);
     /* [class.temporary]/4: a default argument's temporaries are destroyed
        "before the construction of the next array element" (no unwinding
        guards inside the loop yet) */
     bool guarded = temporaries_in_block;
-    collection own = collect(false);
+    Collection own = collect(false);
     uint32_t done = expression(each);
-    owned_array<uint32_t> own_before, after;
+    OwnedArray<uint32_t> own_before, after;
     collected(own, own_before, after);
     if (!done)
         return 0;
     uint32_t at_index =
-        make(cc::AST_NODE_INDEX, object, c_variable(c, first, pointer),
-             to_ptrdiff(index()), 0, 0, cc::AST_NODE_FLAG_LVALUE);
-    partial_array built;
+        make(cc::AstNodeIndex, object, c_variable(c, first, pointer),
+             to_ptrdiff(index()), 0, 0, cc::AstNodeFlagLvalue);
+    PartialArray built;
     if (built_type != qualified_type() && guarded)
         built = partial_array_cleanup(built_type, token_index(), temporaries);
-    owned_array<uint32_t> body_items;
+    OwnedArray<uint32_t> body_items;
     body_items.append(
         c_statement(c, assign(pointer, c_variable(c, element, pointer),
                               address_of(at_index, pointer))));
@@ -108,10 +108,10 @@ uint32_t c_lowering::element_loop(uint32_t first, cc::ast_qualified_type object,
         uint64_t each_holds = element_count(built_type, innermost);
         uint32_t built_before = to_ptrdiff(index());
         if (each_holds)
-            built_before = make(cc::AST_NODE_BINARY, size, index(),
+            built_before = make(cc::AstNodeBinary, size, index(),
                                 cc::ast_builder_integer(
                                     c, size, static_cast<int64_t>(each_holds)),
-                                0, lex::LEX_TOKEN_STAR, 0);
+                                0, lex::LexTokenStar, 0);
         body_items.append(c_statement(
             c, partial_array_set(built, c_variable(c, first, pointer),
                                  built_before)));
@@ -121,7 +121,7 @@ uint32_t c_lowering::element_loop(uint32_t first, cc::ast_qualified_type object,
     body_items.append(c_statement(c, done));
     for (uint32_t a : after)
         body_items.append(a);
-    owned_array<uint32_t> items;
+    OwnedArray<uint32_t> items;
     items.append(c_declare(c, i));
     items.append(c_declare(c, element));
     items.append(counted_loop(i, size, counted(), reverse, block(body_items)));
@@ -131,8 +131,8 @@ uint32_t c_lowering::element_loop(uint32_t first, cc::ast_qualified_type object,
 }
 
 /* a variable symbol declared in items, assigned value if any */
-static uint32_t declared_symbol(cc::Context *c, owned_array<uint32_t> &items,
-                                cc::ast_qualified_type t)
+static uint32_t declared_symbol(cc::Context *c, OwnedArray<uint32_t> &items,
+                                cc::AstQualifiedType t)
 {
     uint32_t s = c_local(c, t);
     items.append(c_declare(c, s));
@@ -141,49 +141,49 @@ static uint32_t declared_symbol(cc::Context *c, owned_array<uint32_t> &items,
 
 /* [dcl.init]/6: memset (first, 0, count * sizeof (element)); zero is not a
    null pointer to data member ([abi:data-member-pointers]) */
-uint32_t c_lowering::zero_elements(qualified_type element, uint32_t first,
-                                   uint32_t count, cc::ast_qualified_type size,
-                                   token_index at)
+uint32_t CLowering::zero_elements(qualified_type element, uint32_t first,
+                                  uint32_t count, cc::AstQualifiedType size,
+                                  token_index at)
 {
     if (holds_data_member_pointer(element))
         return fail("a zero-initialized array with a pointer to data member "
                     "in it",
                     at);
-    cc::ast_qualified_type v = pointer_to(void_type);
-    std::array<cc::ast_qualified_type, 3> parameters = {
-        v, cc::ast_builder_type_basic(cc::AST_TYPE_INT), size};
+    cc::AstQualifiedType v = pointer_to(void_type);
+    std::array<cc::AstQualifiedType, 3> parameters = {
+        v, cc::ast_builder_type_basic(cc::AstTypeInt), size};
     uint32_t bytes =
-        make(cc::AST_NODE_BINARY, size, c_variable(c, count, size),
+        make(cc::AstNodeBinary, size, c_variable(c, count, size),
              cc::ast_builder_integer(
                  c, size, static_cast<int64_t>(analysis.size_of_type(element))),
-             0, lex::LEX_TOKEN_STAR, 0);
-    cc::ast_qualified_type pointer = pointer_to(type(element, at));
+             0, lex::LexTokenStar, 0);
+    cc::AstQualifiedType pointer = pointer_to(type(element, at));
     std::array<uint32_t, 3> arguments = {
-        cast(c_variable(c, first, pointer), v, cc::AST_CAST_POINTER_TO_POINTER),
+        cast(c_variable(c, first, pointer), v, cc::AstCastPointerToPointer),
         cc::ast_builder_integer(c, parameters[1], 0), bytes};
     uint32_t call = runtime_call(memset_function, "memset", v,
                                  parameters.data(), arguments.data(), 3);
     if (!call)
         return 0;
-    return cast(call, void_type, cc::AST_CAST_VOID);
+    return cast(call, void_type, cc::AstCastVoid);
 }
 
 /* [expr.new]/22 and [abi:array-cookies]: ({ size_t k = count; char *raw =
    allocation; T *p = (T *)raw; if (raw) { *(size_t *)raw = k; p = (T *)(raw
    + cookie); for each element: its initialization; } p; }), the test only
    when the allocation function may return null */
-uint32_t c_lowering::new_array(const semantic_node &n, cc::ast_qualified_type t)
+uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
 {
-    if (target_id == pp::PP_DARWIN && n.value)
+    if (target_id == pp::PpDarwin && n.value)
         /* Apple's arm64 cookie has the element size too */
         return fail("an array cookie of Apple's arm64 ABI", n.at);
-    cc::ast_qualified_type size =
+    cc::AstQualifiedType size =
         ast_unqualified_type(type(node(n.d).type, n.at));
-    cc::ast_qualified_type bytes =
-        pointer_to(cc::ast_builder_type_basic(cc::AST_TYPE_CHAR));
+    cc::AstQualifiedType bytes =
+        pointer_to(cc::ast_builder_type_basic(cc::AstTypeChar));
     qualified_type element = record(n.type).operand;
-    cc::ast_qualified_type object = type(element, n.at);
-    owned_array<uint32_t> items;
+    cc::AstQualifiedType object = type(element, n.at);
+    OwnedArray<uint32_t> items;
     uint32_t count = held_value(n.d, size, items);
     if (!count)
         return 0;
@@ -192,7 +192,7 @@ uint32_t c_lowering::new_array(const semantic_node &n, cc::ast_qualified_type t)
         return 0;
     uint32_t raw = 0;
     {
-        allocation bound(*this, allocated_symbol, allocated_type, count);
+        Allocation bound(*this, allocated_symbol, allocated_type, count);
         raw = held_value(n.a, bytes, items);
     }
     if (!raw) {
@@ -205,18 +205,18 @@ uint32_t c_lowering::new_array(const semantic_node &n, cc::ast_qualified_type t)
     saved_arguments.clear();
     if (failure.what)
         return 0;
-    auto variable = [&](uint32_t s, cc::ast_qualified_type st) {
+    auto variable = [&](uint32_t s, cc::AstQualifiedType st) {
         return c_variable(c, s, st);
     };
     uint32_t p = declared_symbol(c, items, t);
-    items.append(c_statement(c, assign(t, variable(p, t),
-                                       cast(variable(raw, bytes), t,
-                                            cc::AST_CAST_POINTER_TO_POINTER))));
-    owned_array<uint32_t> body;
+    items.append(c_statement(
+        c, assign(t, variable(p, t),
+                  cast(variable(raw, bytes), t, cc::AstCastPointerToPointer))));
+    OwnedArray<uint32_t> body;
     if (n.value) {
-        cc::ast_qualified_type counts = pointer_to(size);
+        cc::AstQualifiedType counts = pointer_to(size);
         uint32_t stored = dereference(
-            cast(variable(raw, bytes), counts, cc::AST_CAST_POINTER_TO_POINTER),
+            cast(variable(raw, bytes), counts, cc::AstCastPointerToPointer),
             size);
         body.append(
             c_statement(c, assign(size, stored, variable(count, size))));
@@ -225,20 +225,20 @@ uint32_t c_lowering::new_array(const semantic_node &n, cc::ast_qualified_type t)
                       offset_pointer(variable(raw, bytes),
                                      static_cast<int64_t>(n.value), t))));
     }
-    if (n.b && node(n.b).kind == semantic_node::Kind::zero) {
+    if (n.b && node(n.b).kind == SemanticNode::Kind::zero) {
         /* [dcl.init]/8: the elements zero-initialized, all at once */
         uint32_t zeroed = zero_elements(element, p, count, size, n.at);
         if (!zeroed)
             return 0;
         body.append(c_statement(c, zeroed));
-    } else if (n.b && node(n.b).kind == semantic_node::Kind::initializer_list) {
+    } else if (n.b && node(n.b).kind == SemanticNode::Kind::initializer_list) {
         /* [dcl.init.aggr]: the listed elements in order, the rest zero */
         uint32_t zeroed = zero_elements(element, p, count, size, n.at);
         qualified_type whole = node(n.b).type;
-        cc::ast_qualified_type listed_type = type(whole, n.at);
+        cc::AstQualifiedType listed_type = type(whole, n.at);
         uint32_t target =
             dereference(cast(variable(p, t), pointer_to(listed_type),
-                             cc::AST_CAST_POINTER_TO_POINTER),
+                             cc::AstCastPointerToPointer),
                         listed_type);
         uint32_t listed = initialize_list_into(target, whole, listed_type, n.b);
         if (!zeroed || !listed)
@@ -260,7 +260,7 @@ uint32_t c_lowering::new_array(const semantic_node &n, cc::ast_qualified_type t)
     }
     if (guard)
         items.append(c_statement(c, guard_clear(guard)));
-    items.append(cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, t,
+    items.append(cc::ast_builder_node(c, cc::AstNodeExpression, t,
                                       variable(p, t), 0, 0, 0, 0));
     return statement_expression(t, block(items));
 }
@@ -268,26 +268,26 @@ uint32_t c_lowering::new_array(const semantic_node &n, cc::ast_qualified_type t)
 /* [expr.delete]/6, /7 and [abi:array-cookies]: ({ T *p = operand; if (p) {
    char *raw = (char *)p - cookie; size_t k = *(size_t *)raw; each element,
    last first: its destruction; deallocation (raw, k * size + cookie); } }) */
-uint32_t c_lowering::delete_array(const semantic_node &n)
+uint32_t CLowering::delete_array(const SemanticNode &n)
 {
-    if (target_id == pp::PP_DARWIN)
+    if (target_id == pp::PpDarwin)
         return fail("an array cookie of Apple's arm64 ABI", n.at);
-    cc::ast_qualified_type t = type(n.computation, n.at);
-    cc::ast_qualified_type size =
-        cc::ast_builder_type_basic(cc::AST_TYPE_UNSIGNED_LONG);
-    cc::ast_qualified_type bytes =
-        pointer_to(cc::ast_builder_type_basic(cc::AST_TYPE_CHAR));
+    cc::AstQualifiedType t = type(n.computation, n.at);
+    cc::AstQualifiedType size =
+        cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
+    cc::AstQualifiedType bytes =
+        pointer_to(cc::ast_builder_type_basic(cc::AstTypeChar));
     qualified_type element = record(n.computation).operand;
-    cc::ast_qualified_type object =
+    cc::AstQualifiedType object =
         type(qualified_type::make(element.unqualified(), cv_none), n.at);
-    owned_array<uint32_t> items;
+    OwnedArray<uint32_t> items;
     uint32_t p = held_value(n.a, t, items);
     if (!p)
         return 0;
-    auto variable = [&](uint32_t s, cc::ast_qualified_type st) {
+    auto variable = [&](uint32_t s, cc::AstQualifiedType st) {
         return c_variable(c, s, st);
     };
-    owned_array<uint32_t> body;
+    OwnedArray<uint32_t> body;
     uint32_t raw = declared_symbol(c, body, bytes);
     body.append(c_statement(
         c, assign(bytes, variable(raw, bytes),
@@ -295,7 +295,7 @@ uint32_t c_lowering::delete_array(const semantic_node &n)
                                  bytes))));
     uint32_t count = declared_symbol(c, body, size);
     uint32_t stored = dereference(cast(variable(raw, bytes), pointer_to(size),
-                                       cc::AST_CAST_POINTER_TO_POINTER),
+                                       cc::AstCastPointerToPointer),
                                   size);
     body.append(c_statement(c, assign(size, variable(count, size), stored)));
     /* [expr.delete]/7: the deallocation function is called whether or not an element's destructor
@@ -320,7 +320,7 @@ uint32_t c_lowering::delete_array(const semantic_node &n)
     }
     if (guard)
         body.append(c_statement(c, guard_clear(guard)));
-    allocation bound(*this, raw, bytes, count);
+    Allocation bound(*this, raw, bytes, count);
     uint32_t deallocated = expression(n.c);
     if (!deallocated)
         return 0;
@@ -332,12 +332,12 @@ uint32_t c_lowering::delete_array(const semantic_node &n)
 /* [expr.new]/9: ({ size_t k = count; k > SIZE_MAX / size ? SIZE_MAX : k *
    size; }): a size no allocation function can give when the product does
    not fit, as clang passes */
-uint32_t c_lowering::array_size(const semantic_node &n)
+uint32_t CLowering::array_size(const SemanticNode &n)
 {
     if (n.value == 1 && !n.d)
         return expression(n.a);
-    cc::ast_qualified_type t = ast_unqualified_type(type(n.type, n.at));
-    owned_array<uint32_t> items;
+    cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
+    OwnedArray<uint32_t> items;
     uint32_t symbol = held_value(n.a, t, items);
     if (!symbol)
         return 0;
@@ -347,30 +347,30 @@ uint32_t c_lowering::array_size(const semantic_node &n)
     };
     /* with an array cookie of d bytes: k > (SIZE_MAX - d) / size */
     uint32_t too_large =
-        make(cc::AST_NODE_BINARY, cc::ast_builder_type_basic(cc::AST_TYPE_INT),
+        make(cc::AstNodeBinary, cc::ast_builder_type_basic(cc::AstTypeInt),
              variable(), constant((UINT64_MAX - n.d) / n.value), 0,
-             lex::LEX_TOKEN_GREATER, 0);
-    uint32_t product = make(cc::AST_NODE_BINARY, t, variable(),
-                            constant(n.value), 0, lex::LEX_TOKEN_STAR, 0);
+             lex::LexTokenGreater, 0);
+    uint32_t product = make(cc::AstNodeBinary, t, variable(), constant(n.value),
+                            0, lex::LexTokenStar, 0);
     if (n.d)
-        product = make(cc::AST_NODE_BINARY, t, product, constant(n.d), 0,
-                       lex::LEX_TOKEN_PLUS, 0);
-    uint32_t chosen = make(cc::AST_NODE_CONDITIONAL, t, too_large,
+        product = make(cc::AstNodeBinary, t, product, constant(n.d), 0,
+                       lex::LexTokenPlus, 0);
+    uint32_t chosen = make(cc::AstNodeConditional, t, too_large,
                            constant(UINT64_MAX), product, 0, 0);
-    items.append(cc::ast_builder_node(c, cc::AST_NODE_EXPRESSION, t, chosen, 0,
-                                      0, 0, 0));
+    items.append(
+        cc::ast_builder_node(c, cc::AstNodeExpression, t, chosen, 0, 0, 0, 0));
     return statement_expression(t, block(items));
 }
 
 /* [expr.delete]: ({ T *p = operand; if (p) { p->~T(); deallocation; } }) */
-uint32_t c_lowering::delete_object(const semantic_node &n)
+uint32_t CLowering::delete_object(const SemanticNode &n)
 {
     if (!in_function)
         return fail("a delete-expression outside a function", n.at);
     if (n.d)
         return delete_array(n);
-    cc::ast_qualified_type t = type(n.computation, n.at);
-    owned_array<uint32_t> items;
+    cc::AstQualifiedType t = type(n.computation, n.at);
+    OwnedArray<uint32_t> items;
     uint32_t symbol = held_value(n.a, t, items);
     if (!symbol)
         return 0;
@@ -387,14 +387,14 @@ uint32_t c_lowering::delete_object(const semantic_node &n)
         if (!callee)
             return 0;
         uint32_t argument = variable();
-        uint32_t call = make(cc::AST_NODE_CALL, void_type, callee,
+        uint32_t call = make(cc::AstNodeCall, void_type, callee,
                              cc::ast_builder_list(c, &argument, 1), 1, 0, 0);
         body[0] = c_statement(c, call);
         items.append(if_statement(truth(variable()), block(body.data(), 1), 0));
         return statement_expression(void_type, block(items));
     }
     /* [expr.delete]/7: freed when the destructor throws too */
-    owned_array<uint32_t> guarded;
+    OwnedArray<uint32_t> guarded;
     uint32_t guard = 0;
     if (n.b && destructor_may_throw(record(n.computation).operand) &&
         saved_arguments.empty()) {
@@ -402,7 +402,7 @@ uint32_t c_lowering::delete_object(const semantic_node &n)
         if (failure.what)
             return 0;
     }
-    allocation bound(*this, symbol, t, count_symbol);
+    Allocation bound(*this, symbol, t, count_symbol);
     if (n.b)
         destroyed = expression(n.b);
     deallocated = expression(n.c);

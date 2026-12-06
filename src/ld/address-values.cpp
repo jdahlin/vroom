@@ -45,7 +45,7 @@ static uint64_t input_section_output_offset(ld::Context *ctx, uint32_t s,
                                             uint64_t off)
 {
     ld::InputSection *is = &ctx->inputs.sections.v[s];
-    if (is->kind == ld::LD_SECTION_KIND_MERGE_INPUT) {
+    if (is->kind == ld::LdSectionKindMergeInput) {
         ld::MergeInput *m = &ctx->inputs.merge_inputs.v[is->auxiliary_index];
         uint32_t p = ld::merge_piece_find(m, off);
         return ctx->inputs.sections.v[m->synthetic_section].offset +
@@ -56,7 +56,7 @@ static uint64_t input_section_output_offset(ld::Context *ctx, uint32_t s,
 VPRIV uint32_t input_section_output_section(ld::Context *ctx, uint32_t s)
 {
     ld::InputSection *is = &ctx->inputs.sections.v[s];
-    if (is->kind == ld::LD_SECTION_KIND_MERGE_INPUT &&
+    if (is->kind == ld::LdSectionKindMergeInput &&
         is->output_section !=
             LD_OUTPUT_SECTION_DISCARD) /* a discarded one has no MergeIn */
         return ctx->inputs.sections
@@ -78,9 +78,9 @@ VPRIV uint64_t expression_value_section_address(ld::Context *ctx,
                                                 ld::ExpressionValue v)
 {
     switch (v.kind) {
-    case ld::LD_VALUE_KIND_OUTPUT_SECTION:
+    case ld::LdValueKindOutputSection:
         return ld::output_section_address(ctx, v.index);
-    case ld::LD_VALUE_KIND_INPUT_SECTION:
+    case ld::LdValueKindInputSection:
         return ld::input_section_address(ctx, v.index, 0);
     default:
         return 0;
@@ -90,10 +90,10 @@ VPRIV uint64_t expression_value_resolve(ld::Context *ctx, ld::ExpressionValue v)
 {
     uint64_t x;
     switch (v.kind) {
-    case ld::LD_VALUE_KIND_OUTPUT_SECTION:
+    case ld::LdValueKindOutputSection:
         x = ld::output_section_address(ctx, v.index) + v.value;
         break;
-    case ld::LD_VALUE_KIND_INPUT_SECTION:
+    case ld::LdValueKindInputSection:
         x = ld::input_section_address(ctx, v.index, v.value);
         break;
     default:
@@ -109,11 +109,11 @@ VPRIV uint64_t expression_value_section_offset(ld::Context *ctx,
 }
 VPRIV bool expression_value_is_absolute(ld::ExpressionValue v)
 {
-    return v.force_absolute || v.kind == ld::LD_VALUE_KIND_ABSOLUTE;
+    return v.force_absolute || v.kind == ld::LdValueKindAbsolute;
 }
 VPRIV ld::ExpressionValue expression_value_absolute_make(uint64_t x)
 {
-    return VCC_LITERAL(ld::ExpressionValue, .kind = ld::LD_VALUE_KIND_ABSOLUTE,
+    return VCC_LITERAL(ld::ExpressionValue, .kind = ld::LdValueKindAbsolute,
                        .value = x, .alignment = 1);
 }
 VPRIV ld::ExpressionValue
@@ -130,18 +130,18 @@ VPRIV ld::ExpressionValue global_symbol_expression_value(ld::Context *ctx,
 {
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
     ld::ExpressionValue v = {.type = s->type, .alignment = 1};
-    if (s->state == ld::LD_SYMBOL_STATE_SCRIPT) {
+    if (s->state == ld::LdSymbolStateScript) {
         v.kind = s->expression_value.kind;
         v.index = s->expression_value.index;
         v.value = s->expression_value.value;
         return v;
     }
-    if (s->state == ld::LD_SYMBOL_STATE_OBJECT && !s->demoted) {
+    if (s->state == ld::LdSymbolStateObject && !s->demoted) {
         if (s->input_section == LD_NONE) {
-            v.kind = ld::LD_VALUE_KIND_ABSOLUTE;
+            v.kind = ld::LdValueKindAbsolute;
             v.value = s->value;
         } else {
-            v.kind = ld::LD_VALUE_KIND_INPUT_SECTION;
+            v.kind = ld::LdValueKindInputSection;
             v.index = s->input_section;
             v.value = s->value;
         }
@@ -157,11 +157,10 @@ VPRIV uint64_t global_symbol_address(ld::Context *ctx, uint32_t g)
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
     if (s->thunk != LD_NONE && false)
         return 0;
-    if (s->state == ld::LD_SYMBOL_STATE_SCRIPT) {
-        if (s->expression_value.kind == ld::LD_VALUE_KIND_ABSOLUTE) {
+    if (s->state == ld::LdSymbolStateScript) {
+        if (s->expression_value.kind == ld::LdValueKindAbsolute) {
             return s->expression_value.value;
-        } else if (s->expression_value.kind ==
-                   ld::LD_VALUE_KIND_OUTPUT_SECTION) {
+        } else if (s->expression_value.kind == ld::LdValueKindOutputSection) {
             return ld::output_section_address(ctx, s->expression_value.index) +
                    s->expression_value.value;
         } else {
@@ -169,7 +168,7 @@ VPRIV uint64_t global_symbol_address(ld::Context *ctx, uint32_t g)
                                              s->expression_value.value);
         }
     }
-    if (s->state == ld::LD_SYMBOL_STATE_OBJECT && !s->demoted) {
+    if (s->state == ld::LdSymbolStateObject && !s->demoted) {
         if (s->input_section == LD_NONE) {
             return s->value;
         } else {
@@ -181,9 +180,9 @@ VPRIV uint64_t global_symbol_address(ld::Context *ctx, uint32_t g)
 VPRIV bool global_symbol_is_absolute(ld::Context *ctx, uint32_t g)
 {
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
-    if (s->state == ld::LD_SYMBOL_STATE_SCRIPT)
-        return s->expression_value.kind == ld::LD_VALUE_KIND_ABSOLUTE;
-    if (s->state == ld::LD_SYMBOL_STATE_OBJECT && !s->demoted)
+    if (s->state == ld::LdSymbolStateScript)
+        return s->expression_value.kind == ld::LdValueKindAbsolute;
+    if (s->state == ld::LdSymbolStateObject && !s->demoted)
         return s->input_section == LD_NONE;
     return true;
 }

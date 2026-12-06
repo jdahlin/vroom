@@ -25,11 +25,11 @@ VPRIV void stubs_collect(ld::Context *ctx)
         for (uint32_t s = o->first_global_index; s < o->symbol_count; s++) {
             uint32_t g = o->global_slots[s - o->first_global_index];
             ld::GlobalSymbol *gs = &ctx->symbols.globals[g];
-            if (o->symbols[s].st_shndx != ld::SHN_UNDEF ||
+            if (o->symbols[s].st_shndx != ld::ShnUndef ||
                 ld::global_symbol_is_defined_by_object(ctx, g) ||
                 gs->hidden_by_script || gs->duplicate)
                 continue;
-            if ((o->symbols[s].st_info >> 4) == ld::STB_WEAK)
+            if ((o->symbols[s].st_info >> 4) == ld::StbWeak)
                 continue;
             gs->duplicate = 1;
             VVEC_PUSH(names, ld::global_name(ctx, g), ld::region_alloc);

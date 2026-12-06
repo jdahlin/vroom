@@ -25,9 +25,9 @@ semantic_analysis::counts_the_object(SyntaxRef parameters)
 {
     for (token_index t = parameters.first_token(); t < parameters.end_token();
          t++) {
-        if (tokens[t].kind != token_kind::identifier)
+        if (tokens[t].kind != TokenKind::Identifier)
             continue;
-        owned_buffer spelling;
+        OwnedBuffer spelling;
         tokens.spelling(t, spelling.get());
         auto is = [&](const char *name) {
             return spelling.size() == strlen(name) &&
@@ -60,14 +60,14 @@ analysis_result semantic_analysis::parameter_declaration(
        decl-specifier-seq appertains to the parameter: those without effect
        (libc++'s [[__maybe_unused__]]), and GCC's whose rules set nothing
        (libc++'s __attribute__((noescape))), are left out */
-    using punct = preprocessing_op_or_punc;
+    using Punct = preprocessing_op_or_punc;
     uint32_t lead = 0;
     while (n[lead].is_node()) {
         auto c = n[lead];
         if (c.gnu_attribute_specifier()) {
             gnu_attributes g;
             VTRY(r, gnu_attribute_specifier(c, g));
-            if ((g.flags.without(GnuFlag::default_visibility)) || g.aligned ||
+            if ((g.flags.without(GnuFlag::DefaultVisibility)) || g.aligned ||
                 g.section || g.abi_tag)
                 break;
         } else if (!c.is(syntax_kind::attribute_specifier_seq,
@@ -90,7 +90,7 @@ analysis_result semantic_analysis::parameter_declaration(
     if (!at(0).decl_specifier_seq())
         return not_supported_because(
             n, "dcl.attr", "a parameter without a decl-specifier-seq");
-    specified s;
+    Specified s;
     /* [dcl.spec.auto]/3: auto before a declarator with a
        trailing-return-type (void g(auto (*f)() -> int)), no generic
        parameter type placeholder ([dcl.spec.auto]/2) */
@@ -99,7 +99,7 @@ analysis_result semantic_analysis::parameter_declaration(
     analysis_result r = with_value(parameter_specifiers, true, [&] {
         return decl_specifier_seq(at(0), s, true);
     });
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     /* [dcl.type]/3: "at least one defining-type-specifier that is not a
        cv-qualifier shall appear in a complete type-specifier-seq or a
@@ -124,7 +124,7 @@ analysis_result semantic_analysis::parameter_declaration(
        argument" (default_arguments analyses it) */
     uint32_t declarator_count = child_count;
     for (uint32_t i = 1; i + 1 < child_count; i++)
-        if (at(i).is(punct::EQUAL)) {
+        if (at(i).is(Punct::EQUAL)) {
             if (i + 2 != child_count)
                 return not_supported_because(
                     n, "dcl.fct.default",
@@ -137,7 +137,7 @@ analysis_result semantic_analysis::parameter_declaration(
     if (declarator_count > 2)
         return not_supported_because(
             n, "dcl.fct", "a parameter-declaration with extra parts");
-    declarator_meaning m;
+    DeclaratorMeaning m;
     pack_declarator = true;
     {
         /* [ext:clang_vla] a parameter's array bound may read an earlier
@@ -146,7 +146,7 @@ analysis_result semantic_analysis::parameter_declaration(
         r = declarator(n, at(1), type, m);
     }
     pack_declarator = false;
-    if (r == analysis_result::well_formed) {
+    if (r == analysis_result::WellFormed) {
         VTRY_SET(r, misplaced_function_qualifiers(n, type, false));
     }
     declared_pack = m.pack;
@@ -156,7 +156,7 @@ analysis_result semantic_analysis::parameter_declaration(
     /* [ext:gnu_attributes] an attribute on a parameter: noreturn changes
        the type of the function it points to, the others have no rules for
        a parameter */
-    if (r == analysis_result::well_formed &&
+    if (r == analysis_result::WellFormed &&
         (m.gnu_flags || m.aligned || m.section || m.asm_label))
         return not_supported_because(
             n, "ext.gnu", "a GNU attribute or asm label on a parameter");
@@ -180,9 +180,9 @@ analysis_result semantic_analysis::misplaced_function_qualifiers(
     SyntaxRef n, qualified_type type, bool member)
 {
     const struct type &f = type_table[type.unqualified()];
-    if (f.kind != type::Kind::function ||
+    if (f.kind != type::Kind::Function ||
         (!f.function_cv && f.function_ref == RefQualifier::none))
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     if (member)
         return not_supported_because(
             n, "dcl.fct", "a member's parameter of a qualified function type");
@@ -210,7 +210,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
     /* [dcl.fct]/11: "Functions shall not have a return type of type array or
        function" */
     type::Kind returned = type_table[type.unqualified()].kind;
-    if (returned == type::Kind::array || returned == type::Kind::function) {
+    if (returned == type::Kind::array || returned == type::Kind::Function) {
         /* a qualified function type is the more specific rule's */
         VTRY(r, misplaced_function_qualifiers(parameters, type, false));
         return ill_formed(parameters,
@@ -222,13 +222,13 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
        keeps its specification */
     const bool guide = forming_guide_type;
     forming_guide_type = false;
-    using punct = preprocessing_op_or_punc;
+    using Punct = preprocessing_op_or_punc;
     /* the parameter-declarations and the ellipsis, from the clause and its
        list: ( clause ) is the first and last child */
-    owned_array<SyntaxRef> declarations2;
+    OwnedArray<SyntaxRef> declarations2;
     bool variadic = false, closed = false;
     token_index clause_ellipsis = 0;
-    owned_array<SyntaxElement> work;
+    OwnedArray<SyntaxElement> work;
     Qualifiers cv = cv_none, type_cv = cv_none;
     RefQualifier ref = RefQualifier::none, type_ref = RefQualifier::none;
     bool may_qualify = in_member_declarator;
@@ -237,7 +237,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
     SyntaxRef exceptions = 0, dynamic_exceptions = 0;
     for (uint32_t i = parameters.size(); i-- > 0;) {
         auto c = parameters[i];
-        if (c.is(punct::RIGHT_PARENTHESIS)) {
+        if (c.is(Punct::RIGHT_PARENTHESIS)) {
             closed = true;
         } else if (!closed) {
             /* a lambda-declarator's decl-specifier-seq (mutable, constexpr,
@@ -245,7 +245,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
             if (parameters.lambda_declarator() &&
                 (c.decl_specifier_seq() || c.trailing_return_type() ||
                  (c.is_token() &&
-                  tokens[c.token()].kind == token_kind::keyword)))
+                  tokens[c.token()].kind == TokenKind::keyword)))
                 continue;
             /* [ext:gnu_attributes] after the parameters: the
                declarator's (declarator takes them) */
@@ -295,10 +295,10 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
             }
             /* [dcl.fct]/1 ref-qualifier: a member function's own is kept
                beside its cv-qualifier-seq (function_ref) */
-            if (c.is(punct::AMPERSAND) || c.is(punct::AMPERSAND_AMPERSAND)) {
-                RefQualifier written = RefQualifier::rvalue;
-                if (c.is(punct::AMPERSAND))
-                    written = RefQualifier::lvalue;
+            if (c.is(Punct::AMPERSAND) || c.is(Punct::AMPERSAND_AMPERSAND)) {
+                RefQualifier written = RefQualifier::Rvalue;
+                if (c.is(Punct::AMPERSAND))
+                    written = RefQualifier::Lvalue;
                 if (may_qualify) {
                     if (ref != RefQualifier::none)
                         return not_supported_because(parameters, "dcl.fct",
@@ -345,16 +345,16 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
     /* a function declarator of the parameters is not the member's */
     in_member_declarator = false;
     for (auto c : parameters.elements()) {
-        if (c.is(punct::RIGHT_PARENTHESIS))
+        if (c.is(Punct::RIGHT_PARENTHESIS))
             break;
-        if (!c.is(punct::LEFT_PARENTHESIS))
+        if (!c.is(Punct::LEFT_PARENTHESIS))
             work.append(c);
     }
     for (size_t k = 0; k < work.size(); k++) {
         auto c = work[k];
-        if (c.is(punct::COMMA))
+        if (c.is(Punct::COMMA))
             continue;
-        if (c.is(punct::ELLIPSIS)) {
+        if (c.is(Punct::ELLIPSIS)) {
             variadic = true;
             clause_ellipsis = c.token();
             continue;
@@ -371,8 +371,8 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                 "an unexpected item in a parameter list");
         declarations2.append(c);
     }
-    owned_array<qualified_type> list;
-    owned_array<parameter_meaning> named;
+    OwnedArray<qualified_type> list;
+    OwnedArray<ParameterMeaning> named;
     uint32_t empty_pack = 0;
     /* [dcl.fct]/6 (C++23): only the first parameter of a member function's
        declarator may be `this T x` */
@@ -392,7 +392,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         if (!has_this)
             continue;
         if (k || !may_qualify || variadic ||
-            tokens.files.behavior.edition < standard_edition::cplusplus_23)
+            tokens.files.behavior.edition < StandardEdition::Cplusplus23)
             return ill_formed(declarations2[k],
                               "an explicit object parameter that "
                               "is not the first of a member "
@@ -464,15 +464,15 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                             bound_elements, names_own_pack);
             uint32_t pack_name = 0;
             if (!clause_expansion &&
-                tokens[ellipsis + 1].kind == token_kind::identifier)
+                tokens[ellipsis + 1].kind == TokenKind::Identifier)
                 pack_name = tokens.identifier(ellipsis + 1);
             for (uint32_t e = 0; e < elements; e++) {
                 {
-                    expansion_scope scope(*this, true, e);
+                    ExpansionScope scope(*this, true, e);
                     r = parameter_declaration(declarations2[k], t, unnamed, id,
                                               default_argument);
                 }
-                if (r != analysis_result::well_formed)
+                if (r != analysis_result::WellFormed)
                     return r;
                 if ((!clause_expansion && declared_pack != ellipsis) ||
                     default_argument ||
@@ -481,18 +481,18 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                         declarations2[k], "temp.variadic",
                         "a parameter pack form that is not expanded");
                 const struct type &element = type_table[t.unqualified()];
-                if ((element.kind == type::Kind::fundamental &&
-                     element.fundamental == fundamental_type::void_))
+                if ((element.kind == type::Kind::Fundamental &&
+                     element.fundamental == FundamentalType::void_))
                     return not_supported_because(
                         declarations2[k], "temp.variadic",
                         "a parameter pack expanding to void");
                 if (element.kind == type::Kind::array)
                     t = qualified_type::make(
                         type_table.pointer_to(element.operand), cv_none);
-                else if (element.kind == type::Kind::function)
+                else if (element.kind == type::Kind::Function)
                     t = qualified_type::make(type_table.pointer_to(t), cv_none);
                 list.append(qualified_type::make(t.unqualified(), cv_none));
-                parameter_meaning parameter;
+                ParameterMeaning parameter;
                 parameter.type = t;
                 parameter.declaration = declarations2[k];
                 parameter.pack_name = pack_name;
@@ -518,7 +518,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         bool parameter_dependent = argument_named;
         argument_named = named_before || parameter_dependent;
         current_scope = outer;
-        if (r != analysis_result::well_formed)
+        if (r != analysis_result::WellFormed)
             return r;
         if (k == 0 && explicit_object) {
             /* [dcl.fct]/6 (C++23): the explicit object parameter */
@@ -533,8 +533,8 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                                   "have a default argument",
                                   "dcl.fct.default");
             const struct type &object = type_table[t.unqualified()];
-            if (object.kind == type::Kind::fundamental &&
-                object.fundamental == fundamental_type::void_)
+            if (object.kind == type::Kind::Fundamental &&
+                object.fundamental == FundamentalType::void_)
                 return ill_formed(declarations2[k],
                                   "an explicit object parameter shall not "
                                   "have type void",
@@ -567,8 +567,8 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
                 cv_none);
         }
         const struct type &record = type_table[t.unqualified()];
-        bool is_void = record.kind == type::Kind::fundamental &&
-                       record.fundamental == fundamental_type::void_;
+        bool is_void = record.kind == type::Kind::Fundamental &&
+                       record.fundamental == FundamentalType::void_;
         if (is_void) {
             /* [dcl.fct]/4: "A parameter list consisting of a single unnamed
                parameter of non-dependent type void is equivalent to an
@@ -602,14 +602,14 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         if (record.kind == type::Kind::array)
             t = qualified_type::make(type_table.pointer_to(record.operand),
                                      cv_none);
-        else if (record.kind == type::Kind::function)
+        else if (record.kind == type::Kind::Function)
             t = qualified_type::make(type_table.pointer_to(t), cv_none);
         if (has_variable_bound(t))
             return not_supported_because(
                 declarations2[k], "dcl.array",
                 "a parameter of variably modified type");
         list.append(qualified_type::make(t.unqualified(), cv_none));
-        parameter_meaning parameter;
+        ParameterMeaning parameter;
         parameter.id = id;
         if (id && keep_instantiation_uses)
             plain_names.append(id);
@@ -631,7 +631,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
     /* the last function declarator to finish is a function definition's
        own: the ones in its parameters finish before it */
     function_parameters.clear();
-    for (const parameter_meaning &parameter : named)
+    for (const ParameterMeaning &parameter : named)
         function_parameters.append(parameter);
     function_empty_pack = empty_pack;
     function_cv = cv;
@@ -639,7 +639,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
     function_explicit_object = explicit_object;
     /* [except.spec]/1: none written, the function's implicit one
        (resolved_exceptions) */
-    exception_specification value;
+    ExceptionSpecification value;
     value.written = specified_exceptions;
     /* [temp.inst]/15: the exception specification of a specialization's
        member function is instantiated when it is needed, not with the class:
@@ -647,7 +647,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
        made it with the class) */
     if (dynamic_exceptions &&
         !(may_qualify &&
-          tokens.files.behavior.has(language_feature::rvalue_references) &&
+          tokens.files.behavior.has(LanguageFeature::rvalue_references) &&
           defining_class && entity_table[defining_class].instantiation)) {
         /* [diff.cpp14.except]/1: removed from C++17; clang's error,
            -Wno-dynamic-exception-spec turns it off, and keeps the
@@ -655,18 +655,18 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
            arguments, not of a specialization's */
         if (analysing &&
             !tokens.files.behavior.has(
-                language_feature::dynamic_exception_specifications)) {
+                LanguageFeature::dynamic_exception_specifications)) {
             VTRY(r, recoverable_extension_used(
-                        diagnostic_id::sema_dynamic_exception_specification,
+                        DiagnosticId::sema_dynamic_exception_specification,
                         dynamic_exceptions.first_token()));
         }
-        owned_array<uint32_t> types;
+        OwnedArray<uint32_t> types;
         VTRY(r,
              dynamic_exception_types(dynamic_exceptions, may_qualify, types));
         value = dynamic_exception_value(dynamic_exceptions, types);
     } else if (dynamic_exceptions) {
         /* not analysed with the declaration ([temp.inst]/15) */
-        value.allows = exception_specification::Allowance::unknown;
+        value.allows = ExceptionSpecification::Allowance::Unknown;
     }
     deferred_noexcept = SyntaxRef();
     /* [temp.inst]/15's specification, which is not instantiated yet: one
@@ -688,13 +688,13 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
            the candidate viable (llvm's cl::apply(O, Ms...) finding
            std::apply by ADL, whose noexcept names tuple_size_v<M>) */
         bool tentative = substituting && substituting_function_declarator;
-        substitution_mark noexcept_mark = mark_substitution();
+        SubstitutionMark noexcept_mark = mark_substitution();
         size_t unsupported_before = unsupported.size();
         /* (the expression may name a function type, whose declarator
            takes function_parameters for its own: libc++'s equal_to<void>
            over optionals, through a nested instantiation) */
-        owned_array<parameter_meaning> own_parameters;
-        for (const parameter_meaning &p : function_parameters)
+        OwnedArray<ParameterMeaning> own_parameters;
+        for (const ParameterMeaning &p : function_parameters)
             own_parameters.append(p);
         Qualifiers own_cv = function_cv;
         RefQualifier own_ref = function_ref;
@@ -702,12 +702,12 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         analysis_result specified =
             parameter_scope_noexcept(exceptions, may_qualify, non_throwing);
         function_parameters =
-            static_cast<owned_array<parameter_meaning> &&>(own_parameters);
+            static_cast<OwnedArray<ParameterMeaning> &&>(own_parameters);
         function_cv = own_cv;
         function_ref = own_ref;
         function_empty_pack = own_empty_pack;
         bool failed = false;
-        if (specified != analysis_result::well_formed) {
+        if (specified != analysis_result::WellFormed) {
             if (!tentative)
                 return specified;
             undo_substitution(noexcept_mark);
@@ -717,11 +717,11 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
         if (failed ||
             dependent_exception_specifications.size() != dependent_before ||
             deferred_noexcept)
-            value.allows = exception_specification::Allowance::unknown;
+            value.allows = ExceptionSpecification::Allowance::Unknown;
         else if (non_throwing)
-            value.allows = exception_specification::Allowance::none;
+            value.allows = ExceptionSpecification::Allowance::none;
         else
-            value.allows = exception_specification::Allowance::all;
+            value.allows = ExceptionSpecification::Allowance::All;
     }
     function_exceptions = value;
     if (abstract_class(type)) {
@@ -742,13 +742,13 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
     /* [except.spec]/2: part of the type since C++17 (P0012R1); before it
        a function's own, which nothing analysed asks about */
     if (!tokens.files.behavior.has(
-            language_feature::exception_specification_in_type))
+            LanguageFeature::exception_specification_in_type))
         non_throwing = false;
     type = qualified_type::make(
         type_table.function(type, {list.data(), list.size()}, variadic,
                             non_throwing, type_cv, type_ref),
         cv_none);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -765,7 +765,7 @@ analysis_result semantic_analysis::function(SyntaxRef parameters,
  */
 analysis_result
 semantic_analysis::dynamic_exception_types(SyntaxRef n, bool member,
-                                           owned_array<uint32_t> &types)
+                                           OwnedArray<uint32_t> &types)
 {
     for (auto c : n.elements()) {
         if (c.is(syntax_kind::type_id_list)) {
@@ -780,29 +780,29 @@ semantic_analysis::dynamic_exception_types(SyntaxRef n, bool member,
         qualified_type base = type;
         const struct type *t = &type_table[base.unqualified()];
         bool through = false;
-        if (t->kind == type::Kind::pointer ||
-            t->kind == type::Kind::lvalue_reference) {
+        if (t->kind == type::Kind::Pointer ||
+            t->kind == type::Kind::LvalueReference) {
             through = true;
             base = t->operand;
             t = &type_table[base.unqualified()];
         }
-        if (t->kind == type::Kind::fundamental &&
-            (t->fundamental != fundamental_type::void_ || through))
+        if (t->kind == type::Kind::Fundamental &&
+            (t->fundamental != FundamentalType::void_ || through))
             continue;
-        if (t->kind == type::Kind::enumeration ||
-            t->kind == type::Kind::pointer_to_member ||
-            t->kind == type::Kind::template_parameter ||
-            t->kind == type::Kind::dependent)
+        if (t->kind == type::Kind::Enumeration ||
+            t->kind == type::Kind::PointerToMember ||
+            t->kind == type::Kind::TemplateParameter ||
+            t->kind == type::Kind::Dependent)
             continue;
-        if (t->kind == type::Kind::class_type &&
-            entity_table[t->entity].kind == entity::Kind::class_type &&
+        if (t->kind == type::Kind::ClassType &&
+            entity_table[t->entity].kind == entity::Kind::ClassType &&
             (member || size_of_type(base)))
             continue;
         return not_supported_because(
             c, "except.spec",
             "a dynamic exception specification type of this kind");
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* [dcl.fct]/22: "An abbreviated function template is equivalent to a
@@ -858,7 +858,7 @@ static bool trailing_return_declarator(SyntaxElement parameter)
 /* the parameter-declarations of a parameter-declaration-clause (or its
    list) and the "..." tokens, in order */
 static void flatten_parameters(SyntaxElement n,
-                               owned_array<SyntaxElement> &items)
+                               OwnedArray<SyntaxElement> &items)
 {
     for (auto c : n.elements()) {
         if (c.is(syntax_kind::parameter_declaration_clause,
@@ -870,7 +870,7 @@ static void flatten_parameters(SyntaxElement n,
 }
 
 bool semantic_analysis::abbreviated_parameters(
-    SyntaxRef declaration, owned_array<SyntaxRef> &parameters) const
+    SyntaxRef declaration, OwnedArray<SyntaxRef> &parameters) const
 {
     auto d = declaration;
     if (d.template_declaration()) {
@@ -900,9 +900,9 @@ bool semantic_analysis::abbreviated_parameters(
    of list (a parameters-and-qualifiers or a lambda-declarator), in order:
    abbreviated_parameters' */
 bool semantic_analysis::abbreviated_clause(
-    SyntaxElement list, owned_array<SyntaxRef> &parameters) const
+    SyntaxElement list, OwnedArray<SyntaxRef> &parameters) const
 {
-    owned_array<SyntaxElement> items;
+    OwnedArray<SyntaxElement> items;
     flatten_parameters(list, items);
     for (size_t i = 0; i < items.size(); i++) {
         auto c = items[i];
@@ -976,7 +976,7 @@ bool semantic_analysis::invented_parameter_type(SyntaxRef seq,
                                                 qualified_type &type) const
 {
     entity_index e = lookup(invented_parameter_name(seq));
-    if (!e || entity_table[e].kind != entity::Kind::typedef_name)
+    if (!e || entity_table[e].kind != entity::Kind::TypedefName)
         return false;
     type = entity_table[e].type;
     return true;

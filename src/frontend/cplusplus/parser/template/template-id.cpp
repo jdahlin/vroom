@@ -40,41 +40,41 @@ namespace cplusplus
  * /4: after the keyword template, "a < token is always assumed to introduce
  * a template-argument-list".
  */
-bool parser::names_template(name_kind kind, bool qualified,
+bool Parser::names_template(name_kind kind, bool qualified,
                             bool template_keyword)
 {
     if (template_keyword || is_template_kind(kind))
         return true;
     return !qualified &&
-           (kind == name_kind::function || kind == name_kind::not_declared) &&
+           (kind == name_kind::Function || kind == name_kind::NotDeclared) &&
            tokens.files.behavior.has(
-               language_feature::function_names_before_less);
+               LanguageFeature::function_names_before_less);
 }
 
-name_kind parser::lookup_qualified_or_specialization(
-    scope_index scope, uint32_t name, optional<scope_index &> found,
-    optional<bool &> dependent, bool nested) const
+name_kind Parser::lookup_qualified_or_specialization(
+    ScopeIndex scope, uint32_t name, Optional<ScopeIndex &> found,
+    Optional<bool &> dependent, bool nested) const
 {
-    auto lookup = [&](scope_index in) {
+    auto lookup = [&](ScopeIndex in) {
         if (nested)
             return names.lookup_qualified_nested(in, name, found, dependent);
         return names.lookup_qualified(in, name, found, dependent);
     };
     name_kind kind = lookup(scope);
-    if (kind != name_kind::not_declared)
+    if (kind != name_kind::NotDeclared)
         return kind;
     for (size_t s = specialization_regions.size(); s-- > 0;) {
         const auto &r = specialization_regions[s];
         if (r.primary != scope)
             continue;
         kind = lookup(r.region);
-        if (kind != name_kind::not_declared)
+        if (kind != name_kind::NotDeclared)
             return kind;
     }
-    return name_kind::not_declared;
+    return name_kind::NotDeclared;
 }
 
-name_kind parser::declared_kind(name_kind plain)
+name_kind Parser::declared_kind(name_kind plain)
 {
     if (template_scope != names.declaring_scope())
         return plain;
@@ -83,12 +83,12 @@ name_kind parser::declared_kind(name_kind plain)
        export-declaration. In a function template declaration, the last
        component of the declarator-id shall not be a template-id." */
     switch (plain) {
-    case name_kind::type_name:
+    case name_kind::TypeName:
         return name_kind::template_name;
-    case name_kind::function:
-        return name_kind::function_template;
+    case name_kind::Function:
+        return name_kind::FunctionTemplate;
     case name_kind::other:
-        return name_kind::variable_template;
+        return name_kind::VariableTemplate;
     default:
         return plain;
     }
@@ -101,10 +101,10 @@ name_kind parser::declared_kind(name_kind plain)
  * C<sizeof(T) < 4>; after an unqualified name declared as a variable or
  * enumerator, as in C<x < 4>.
  */
-bool parser::less_than_operator(unsigned i)
+bool Parser::less_than_operator(unsigned i)
 {
-    const token &before = peek(i - 1);
-    if (before.kind == token_kind::literal)
+    const Token &before = peek(i - 1);
+    if (before.kind == TokenKind::Literal)
         return true;
     if (is_operator(before, preprocessing_op_or_punc::RIGHT_PARENTHESIS))
         return !(i >= 3 &&
@@ -138,15 +138,15 @@ bool parser::less_than_operator(unsigned i)
  * A '>=' is the operator, as after an expression in the parse
  * (binary_expression); it is split only after a type-id.
  */
-unsigned parser::angle_group_end(unsigned ahead)
+unsigned Parser::angle_group_end(unsigned ahead)
 {
     bool right_angles =
-        tokens.files.behavior.has(language_feature::right_angle_brackets);
+        tokens.files.behavior.has(LanguageFeature::right_angle_brackets);
     unsigned depth = 0;
     for (unsigned i = ahead;; i++) {
         if (tokens.at_end(position + i))
             return 0;
-        const token &t = peek(i);
+        const Token &t = peek(i);
         if (is_operator(t, preprocessing_op_or_punc::LESS)) {
             if (i == ahead || !less_than_operator(i))
                 depth++;
@@ -191,12 +191,12 @@ unsigned parser::angle_group_end(unsigned ahead)
  * holds for the > that begins a >= or >>= (clang splits those as well).
  * Before C++11 a >> is the shift operator ([diff.cpp03.temp]/1).
  */
-bool parser::at_closing_angle()
+bool Parser::at_closing_angle()
 {
     if (at(preprocessing_op_or_punc::GREATER) ||
         at(preprocessing_op_or_punc::GREATER_EQUAL))
         return true;
-    if (!tokens.files.behavior.has(language_feature::right_angle_brackets))
+    if (!tokens.files.behavior.has(LanguageFeature::right_angle_brackets))
         return false;
     return at(preprocessing_op_or_punc::GREATER_GREATER) ||
            at(preprocessing_op_or_punc::GREATER_GREATER_EQUAL);
@@ -207,14 +207,14 @@ bool parser::at_closing_angle()
  * that a '(' or a '::' follows: the only template-id a speculative parse
  * after a name of unknown kind keeps.
  */
-bool parser::angle_group_follows_call()
+bool Parser::angle_group_follows_call()
 {
     unsigned end = angle_group_end(0);
     return end && (at(preprocessing_op_or_punc::LEFT_PARENTHESIS, end) ||
                    at(preprocessing_op_or_punc::COLON_COLON, end));
 }
 
-bool parser::accept_closing_angle()
+bool Parser::accept_closing_angle()
 {
     if (at(preprocessing_op_or_punc::GREATER))
         return accept(preprocessing_op_or_punc::GREATER);
@@ -222,7 +222,7 @@ bool parser::accept_closing_angle()
         return false;
     /* the first '>' of the token ends the list; the rest is the current
        token until it is consumed */
-    token rest = peek();
+    Token rest = peek();
     switch (preprocessing_op_or_punc_primary(rest.op_or_punc)) {
     case preprocessing_op_or_punc::GREATER_GREATER:
         rest.op_or_punc = preprocessing_op_or_punc::GREATER;
@@ -234,7 +234,7 @@ bool parser::accept_closing_angle()
         rest.op_or_punc = preprocessing_op_or_punc::GREATER_EQUAL;
         break;
     }
-    pending.append(syntax_child::token(position));
+    pending.append(SyntaxChild::token(position));
     tree.split_tokens.append(position);
     split_active = true;
     split_rest = rest;
@@ -245,16 +245,16 @@ bool parser::accept_closing_angle()
  * The name since mark (an identifier, an operator-function-id or a
  * literal-operator-id), then < template-argument-list_opt >.
  */
-node_index parser::template_id_rest(size_t mark, token_index first,
+node_index Parser::template_id_rest(size_t mark, token_index first,
                                     syntax_kind kind)
 {
-    nesting_level level(*this);
+    NestingLevel level(*this);
     if (!nesting_within_limit("template-argument-lists nested no deeper "
                               "than this implementation's limit"))
         return 0;
     add_token(); /* < */
     {
-        flag_set greater(greater_is_operator, false);
+        FlagSet greater(greater_is_operator, false);
         if (!at_closing_angle()) {
             template_argument_list();
             if (failed())
@@ -271,7 +271,7 @@ node_index parser::template_id_rest(size_t mark, token_index first,
  * ellipsis.  [temp.variadic]/5: "A pack expansion consists of a pattern
  * and an ellipsis"; a template-argument followed by ... is one (C++11).
  */
-node_index parser::template_argument_list()
+node_index Parser::template_argument_list()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -283,8 +283,7 @@ node_index parser::template_argument_list()
             return 0;
         count++;
         if (at(preprocessing_op_or_punc::ELLIPSIS)) {
-            if (!tokens.files.behavior.has(
-                    language_feature::variadic_templates))
+            if (!tokens.files.behavior.has(LanguageFeature::variadic_templates))
                 return beyond_this_step();
             add_token();
             expansion = true;
@@ -305,15 +304,15 @@ node_index parser::template_argument_list()
  * The third alternative, id-expression (a template template argument,
  * [temp.arg.template]/1), is an expression's id-expression to the parser.
  */
-node_index parser::template_argument()
+node_index Parser::template_argument()
 {
     /* template-argument: braced-init-list (CWG2450, a C++26
        production): a later edition's */
     if (at(preprocessing_op_or_punc::LEFT_BRACE))
         return beyond_this_step();
-    failure_state as_type;
+    FailureState as_type;
     {
-        tentative_parse attempt(*this);
+        TentativeParse attempt(*this);
         node_index n = type_id();
         if (!failed() &&
             (at(preprocessing_op_or_punc::COMMA) ||
@@ -325,9 +324,9 @@ node_index parser::template_argument()
             expected("',' or '>' after the template-argument", "temp.names");
         as_type = failure;
     }
-    failure_state as_expression;
+    FailureState as_expression;
     {
-        tentative_parse attempt(*this);
+        TentativeParse attempt(*this);
         node_index n = constant_expression();
         if (!failed()) {
             attempt.commit();

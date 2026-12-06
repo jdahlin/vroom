@@ -10,7 +10,7 @@ namespace codegen
 {
 
 /* an SVE operand's load or store (descriptor d) as text */
-VPRIV void a64_vir_sve_access(common::tbuf *rb, const char *op, uint32_t d)
+VPRIV void a64_vir_sve_access(common::Tbuf *rb, const char *op, uint32_t d)
 {
     common::vtext_string_append(rb, op);
     common::vtext_char_append(rb, '\t');
@@ -29,7 +29,7 @@ VPRIV void a64_vir_sve_access(common::tbuf *rb, const char *op, uint32_t d)
 
 /* a 16-byte register operand's pair (descriptor d: its first register in
    bits 27 and up) loaded or stored at its address */
-VPRIV void a64_vir_pair_access(common::tbuf *rb, const char *op, uint32_t d)
+VPRIV void a64_vir_pair_access(common::Tbuf *rb, const char *op, uint32_t d)
 {
     common::vtext_string_append(rb, op);
     common::vtext_char_append(rb, '\t');
@@ -46,16 +46,16 @@ VPRIV void a64_vir_pair_access(common::tbuf *rb, const char *op, uint32_t d)
 
 /* an asm or asmgoto (block b's terminator: its labels the successors', the
    fallthrough a branch, as an invoke's normal edge) */
-VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
-                             const vir::Insn *in, uint8_t res)
+VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
+                             uint8_t res)
 {
-    codegen_context *e = L->context;
+    CodegenContext *e = L->context;
     const vir::Function *f = L->function;
     cc::Context *c = e->compile_context;
-    const ast_asm_statement *a = &c->asms[in->a];
+    const AstAsmStatement *a = &c->asms[in->a];
     uint32_t nops = a->nout + a->nin;
     uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];
-    auto *op = VALLOCA(a64_asm_operand, nops + 1);
+    auto *op = VALLOCA(A64AsmOperand, nops + 1);
     std::array<uint64_t, 2> masks = {
         (1ull << 18) | (1ull << 29) | (1ull << 30),
         f->extra[in->b + 2 + no + 2 * ni]}; /* reads, writes */
@@ -78,7 +78,7 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
             a64_vir_successor_label(L, b, 1 + k, f->extra[in->c + 2 + k]);
         e->label_reference_counts[labels[k]] |= CODEGEN_LABEL_EXTERNAL;
     }
-    memset(op, 0, (nops + 1) * sizeof(a64_asm_operand));
+    memset(op, 0, (nops + 1) * sizeof(A64AsmOperand));
     for (uint32_t k = 0; k < nops; k++) {
         op[k].type = N(a->ops[k].expr)->ty;
         op[k].name = a->ops[k].name;
@@ -86,7 +86,7 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
     }
     for (uint32_t k = 0; k < no; k++) {
         uint32_t d = f->extra[in->b + 2 + k];
-        a64_asm_operand *o = &op[vir_asm_descriptor_index(d)];
+        A64AsmOperand *o = &op[vir_asm_descriptor_index(d)];
 
         o->kind = static_cast<uint8_t>(vir_asm_descriptor_kind(d));
         o->register_number = static_cast<uint8_t>(
@@ -96,19 +96,19 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
         uint32_t d = f->extra[in->b + 2 + no + 2 * j],
                  v = f->extra[in->b + 3 + no + 2 * j];
         uint8_t r = vir_asm_descriptor_register(d);
-        a64_asm_operand *o = &op[vir_asm_descriptor_index(d)];
+        A64AsmOperand *o = &op[vir_asm_descriptor_index(d)];
 
-        if (r != vir::VIR_REGISTER_NONE) {
+        if (r != vir::VirRegisterNone) {
             if (j >= L->operand_count || L->operand_registers[j] != r)
                 a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
             if (!VIR_REGISTER_CLASS(r))
                 masks[0] |= 1ull << VIR_REGISTER_NUMBER(r);
         }
-        if (vir_asm_descriptor_kind(d) == A64_ASM_OPERAND_OUTPUT_SLOT) {
+        if (vir_asm_descriptor_kind(d) == A64AsmOperandOutputSlot) {
             slot_outputs[nslot] = o->register_number;
             /* (a vector output's: its size's register name) */
             slot_prefixes[nslot] = 'x';
-            if (o->kind == A64_ASM_OPERAND_VECTOR_REGISTER) {
+            if (o->kind == A64AsmOperandVectorRegister) {
                 uint64_t size = codegen_type_size(c, o->type);
 
                 slot_prefixes[nslot] = 'q';
@@ -121,16 +121,16 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
                 static_cast<uint8_t>(VIR_REGISTER_NUMBER(r));
             continue;
         }
-        if (vir_asm_descriptor_kind(d) == A64_ASM_OPERAND_PAIR) {
-            o->kind = A64_ASM_OPERAND_REGISTER;
+        if (vir_asm_descriptor_kind(d) == A64AsmOperandPair) {
+            o->kind = A64AsmOperandRegister;
             o->register_number = static_cast<uint8_t>(d >> 27);
             o->is_wide = true;
             o->value.register_high = static_cast<uint8_t>((d >> 27) + 1);
             pairs[npairs++] = d;
             continue;
         }
-        if (vir_asm_descriptor_kind(d) == A64_ASM_OPERAND_SVE) {
-            o->kind = A64_ASM_OPERAND_VECTOR_REGISTER;
+        if (vir_asm_descriptor_kind(d) == A64AsmOperandSve) {
+            o->kind = A64AsmOperandVectorRegister;
             o->register_number = static_cast<uint8_t>(vir_asm_sve_number(d));
             sve[nsve++] = d;
             continue;
@@ -141,26 +141,26 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
             continue;
         }
         o->kind = static_cast<uint8_t>(vir_asm_descriptor_kind(d));
-        if (r != vir::VIR_REGISTER_NONE) {
+        if (r != vir::VirRegisterNone) {
             o->register_number = static_cast<uint8_t>(VIR_REGISTER_NUMBER(r));
             continue;
         }
-        if (o->kind == A64_ASM_OPERAND_ZERO)
+        if (o->kind == A64AsmOperandZero)
             continue;
         if (!a64_vir_value_is_constant(f, v))
             a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
         const vir::Insn *k = &f->insns[v];
         if (k->op == vir::Op::Symaddr) {
-            o->value.kind = CODEGEN_VALUE_ADDRESS;
+            o->value.kind = CodegenValueAddress;
             o->value.reference = k->a;
-            o->value.integer = static_cast<i128>(a64_vir_constant_bits(k));
+            o->value.integer = static_cast<I128>(a64_vir_constant_bits(k));
         } else if (k->op == vir::Op::Iconst) {
             o->value = codegen_value_constant(a64_vir_constant_integer(k));
         } else {
             a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
         }
     }
-    common::tbuf *rb = &e->raw;
+    common::Tbuf *rb = &e->raw;
     size_t start = rb->n;
     /* asm goto with outputs: the template's labels are trampolines in the
        text that store the outputs (lower-asm.cpp), as the fallthrough does */
@@ -234,7 +234,7 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
         memcpy(bytes.data(), masks.data(), sizeof masks);
         common::vtext_append(rb, bytes.data(), sizeof bytes);
     }
-    a64_record *rec = a64_record_emit(e, A64_OP_RAW);
+    A64Record *rec = a64_record_emit(e, A64OpRaw);
     rec->offset = static_cast<int32_t>(start);
     rec->reference = length;
     rec->condition = 1;
@@ -255,7 +255,7 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
             a64_jump_emit(e, a64_vir_successor_label(L, b, 0, fall));
         return;
     }
-    if (no == 1 && res != vir::VIR_REGISTER_NONE) {
+    if (no == 1 && res != vir::VirRegisterNone) {
         uint8_t r = vir_asm_output_register(f, in, 0);
 
         codegen::a64_vir_register_copy(L, res, r);

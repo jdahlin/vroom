@@ -15,7 +15,7 @@
 namespace cplusplus
 {
 
-node_index parser::labeled_statement()
+node_index Parser::labeled_statement()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -38,7 +38,7 @@ node_index parser::labeled_statement()
     if (!accept(preprocessing_op_or_punc::COLON))
         return expected("':' after the label", "stmt.label");
     if (at(preprocessing_op_or_punc::RIGHT_BRACE)) {
-        if (!tokens.files.behavior.has(language_feature::labels_anywhere))
+        if (!tokens.files.behavior.has(LanguageFeature::labels_anywhere))
             return beyond_this_step();
     } else {
         /* [implimits]: a run of case labels (case A: case B: ... s;, a

@@ -19,46 +19,46 @@
 namespace cplusplus
 {
 
-void preprocessor::gnu_pragma_diagnostic(const preprocessing_token *t,
+void Preprocessor::gnu_pragma_diagnostic(const PreprocessingToken *t,
                                          size_t count)
 {
     /* t[0] is "diagnostic"; the kind is not macro-replaced */
     /* [impl.clang] these warnings are at the end of the directive */
     if (count < 2 || !is_identifier(t[1])) {
-        diagnostics.issue(diagnostic_id::warn_pragma_diagnostic_invalid,
+        diagnostics.issue(DiagnosticId::warn_pragma_diagnostic_invalid,
                           pragma_end);
         return;
     }
-    const preprocessing_token &kind = t[1];
+    const PreprocessingToken &kind = t[1];
     if (spelled_as(files, kind, "push") || spelled_as(files, kind, "pop")) {
         if (spelled_as(files, kind, "push"))
             diagnostics.push_mappings();
         else if (!diagnostics.pop_mappings())
-            diagnostics.issue(diagnostic_id::warn_pragma_diagnostic_cannot_pop,
+            diagnostics.issue(DiagnosticId::warn_pragma_diagnostic_cannot_pop,
                               pragma_end);
         if (count > 2)
             diagnostics.issue(
-                diagnostic_id::warn_pragma_diagnostic_invalid_token,
+                DiagnosticId::warn_pragma_diagnostic_invalid_token,
                 t[2].location);
         return;
     }
-    diagnostic_severity severity;
+    DiagnosticSeverity severity;
     if (spelled_as(files, kind, "ignored"))
-        severity = diagnostic_severity::ignored;
+        severity = DiagnosticSeverity::ignored;
     else if (spelled_as(files, kind, "warning"))
-        severity = diagnostic_severity::warning;
+        severity = DiagnosticSeverity::Warning;
     else if (spelled_as(files, kind, "error"))
-        severity = diagnostic_severity::error;
+        severity = DiagnosticSeverity::Error;
     else if (spelled_as(files, kind, "fatal"))
-        severity = diagnostic_severity::fatal;
+        severity = DiagnosticSeverity::Fatal;
     else {
         /* at the token after the kind */
-        diagnostics.issue(diagnostic_id::warn_pragma_diagnostic_invalid,
+        diagnostics.issue(DiagnosticId::warn_pragma_diagnostic_invalid,
                           location_of(t, count, 2, pragma_end));
         return;
     }
     /* the option: string literals, concatenated */
-    owned_buffer option, piece;
+    OwnedBuffer option, piece;
     size_t i = 2;
     for (; i < count && is_string_literal(t[i]); i++) {
         if (!string_contents(t[i], piece))
@@ -66,20 +66,20 @@ void preprocessor::gnu_pragma_diagnostic(const preprocessing_token *t,
         common::buffer_append(option.get(), piece.data(), piece.size());
     }
     if (i == 2) {
-        (diagnostics.issue(diagnostic_id::err_expected_string_literal,
+        (diagnostics.issue(DiagnosticId::err_expected_string_literal,
                            location_of(t, count, i, directive_end))
          << 0)
             << "pragma diagnostic";
         return;
     }
     if (i < count) {
-        diagnostics.issue(diagnostic_id::warn_pragma_diagnostic_invalid_token,
+        diagnostics.issue(DiagnosticId::warn_pragma_diagnostic_invalid_token,
                           t[i].location);
         return;
     }
     if (option.size() < 3 || option.data()[0] != '-' ||
         (option.data()[1] != 'W' && option.data()[1] != 'R')) {
-        diagnostics.issue(diagnostic_id::warn_pragma_diagnostic_invalid_option,
+        diagnostics.issue(DiagnosticId::warn_pragma_diagnostic_invalid_option,
                           t[2].location);
         return;
     }
@@ -88,7 +88,7 @@ void preprocessor::gnu_pragma_diagnostic(const preprocessing_token *t,
              static_cast<int>(option.size()) - 2, option.data() + 2);
     if (!diagnostics.map_group(group.data(), severity))
         diagnostics
-            .issue(diagnostic_id::warn_pragma_diagnostic_unknown_warning,
+            .issue(DiagnosticId::warn_pragma_diagnostic_unknown_warning,
                    t[2].location)
             .text(option.data(), option.size());
 }

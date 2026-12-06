@@ -18,7 +18,7 @@ namespace cc
  * constant: the item's flags), of any other conversion a '*' is a scalar.
  * The data is the argument after default promotions; a conversion without
  * an argument has no item, an argument without a conversion is not evaluated. */
-enum { CC_BUILTIN_OS_LOG_MAX = 64 };
+enum { CcBuiltinOsLogMax = 64 };
 struct BuiltinOsLogItem {
     uint8_t desc, size;
     int arg;
@@ -35,7 +35,7 @@ static int builtin_os_log_layout(cc::Context *c, const char *f, size_t len,
 
 #define CC_BUILTIN_OS_LOG_ADD(D, ARG, IMM, SZ)                                 \
     do {                                                                       \
-        if (n == cc::CC_BUILTIN_OS_LOG_MAX) {                                  \
+        if (n == cc::CcBuiltinOsLogMax) {                                      \
             cc::report_error(c, loc,                                           \
                              "os_log() format has too many arguments");        \
             return -1;                                                         \
@@ -236,9 +236,9 @@ static int builtin_os_log_layout(cc::Context *c, const char *f, size_t len,
 static uint32_t builtin_os_log_argument(cc::Context *c, uint32_t a)
 {
     a = cc::node_rvalue(c, cc::conversion_decay(c, a));
-    if (AST_TYPE_KIND(c, AST_NODE(a)->ty) == cc::AST_TYPE_FLOAT)
-        return cc::cast_insert(c, a, cc::type_basic(cc::AST_TYPE_DOUBLE),
-                               cc::AST_CAST_FLOAT_TO_FLOAT);
+    if (AST_TYPE_KIND(c, AST_NODE(a)->ty) == cc::AstTypeFloat)
+        return cc::cast_insert(c, a, cc::type_basic(cc::AstTypeDouble),
+                               cc::AstCastFloatToFloat);
     if (cc::type_is_integer(c, AST_NODE(a)->ty))
         return cc::conversion_apply(c, a, cc::type_promote(c, AST_NODE(a)->ty));
     return a;
@@ -249,7 +249,7 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
     cc::IdList args;
     cc::builtin_arguments_parse(c, &args);
     unsigned first;
-    if (id == cc::CC_BUILTIN_OS_LOG_FORMAT) {
+    if (id == cc::CcBuiltinOsLogFormat) {
         first = 1;
     } else {
         first = 0;
@@ -259,9 +259,9 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
         return cc::node_error_new(c, loc);
     }
     uint32_t s = args.v[first];
-    while (AST_NODE(s)->op == cc::AST_NODE_CAST)
+    while (AST_NODE(s)->op == cc::AstNodeCast)
         s = AST_NODE(s)->a;
-    if (AST_NODE(s)->op != cc::AST_NODE_STRING) {
+    if (AST_NODE(s)->op != cc::AstNodeString) {
         cc::report_error(c, AST_NODE(args.v[first])->loc,
                          "os_log() format must be a string literal");
         return cc::node_error_new(c, loc);
@@ -271,7 +271,7 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
     unsigned nva = args.n - first - 1;
     for (auto &entry : common::vspan(va, nva))
         entry = cc::builtin_os_log_argument(c, entry);
-    std::array<cc::BuiltinOsLogItem, cc::CC_BUILTIN_OS_LOG_MAX> it;
+    std::array<cc::BuiltinOsLogItem, cc::CcBuiltinOsLogMax> it;
     int n = cc::builtin_os_log_layout(c, f, strlen(f), va, nva, it.data(), loc);
     if (n < 0)
         return cc::node_error_new(c, loc);
@@ -284,14 +284,14 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
         if (item.desc >> 4)
             summary |= 2;
     }
-    if (id == cc::CC_BUILTIN_OS_LOG_SIZE)
+    if (id == cc::CcBuiltinOsLogSize)
         return cc::node_integer_new(c, size, c->t_size, loc);
 
     /* ({ unsigned char *p = buf; p[0] = summary; ...; *(AST_TYPE *)(p + k) = arg; ...; (void *)p; }) */
     cc::IdList body;
     cc::id_list_init(&body);
-    cc::ast_qualified_type u8p =
-        cc::type_pointer(c, cc::type_basic(cc::AST_TYPE_UNSIGNED_CHAR));
+    cc::AstQualifiedType u8p =
+        cc::type_pointer(c, cc::type_basic(cc::AstTypeUnsignedChar));
     uint32_t buf = cc::node_rvalue(c, cc::conversion_decay(c, args.v[0]));
     if (!cc::type_is_pointer(c, AST_NODE(buf)->ty)) {
         cc::report_error(c, AST_NODE(args.v[0])->loc,
@@ -299,15 +299,14 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
         return cc::node_error_new(c, loc);
     }
     uint32_t p = cc::lowering_local_new(
-        c, &body, u8p, cc::cast_insert(c, buf, u8p, cc::AST_CAST_NOP), loc);
+        c, &body, u8p, cc::cast_insert(c, buf, u8p, cc::AstCastNop), loc);
 #define CC_BUILTIN_OS_LOG_AT(OFF)                                              \
     cc::dereference_build(                                                     \
         c,                                                                     \
-        cc::binary_build(                                                      \
-            c, lex::LEX_TOKEN_PLUS, cc::node_rvalue(c, p),                     \
-            cc::node_integer_new(c, (OFF), cc::type_basic(cc::AST_TYPE_LONG),  \
-                                 loc),                                         \
-            loc),                                                              \
+        cc::binary_build(c, lex::LexTokenPlus, cc::node_rvalue(c, p),          \
+                         cc::node_integer_new(                                 \
+                             c, (OFF), cc::type_basic(cc::AstTypeLong), loc),  \
+                         loc),                                                 \
         loc)
 #define CC_BUILTIN_OS_LOG_BYTE(OFF, V)                                         \
     cc::lowering_statement_append(                                             \
@@ -315,7 +314,7 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
         cc::assignment_build(                                                  \
             c, 0, CC_BUILTIN_OS_LOG_AT(OFF),                                   \
             cc::node_integer_new(                                              \
-                c, (V), cc::type_basic(cc::AST_TYPE_UNSIGNED_CHAR), loc),      \
+                c, (V), cc::type_basic(cc::AstTypeUnsignedChar), loc),         \
             loc),                                                              \
         loc)
     CC_BUILTIN_OS_LOG_BYTE(0, summary);
@@ -331,24 +330,24 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
                 v = va[it[static_cast<size_t>(i)].arg];
             } else {
                 v = cc::node_integer_new(
-                    c, static_cast<i128>(it[static_cast<size_t>(i)].imm),
+                    c, static_cast<I128>(it[static_cast<size_t>(i)].imm),
                     it[static_cast<size_t>(i)].size == 8
-                        ? cc::type_basic(cc::AST_TYPE_UNSIGNED_LONG_LONG)
-                        : cc::type_basic(cc::AST_TYPE_UNSIGNED_INT),
+                        ? cc::type_basic(cc::AstTypeUnsignedLongLong)
+                        : cc::type_basic(cc::AstTypeUnsignedInt),
                     loc);
             }
-            cc::ast_qualified_type t = AST_NODE(v)->ty;
+            cc::AstQualifiedType t = AST_NODE(v)->ty;
             uint32_t at = cc::binary_build(
-                c, lex::LEX_TOKEN_PLUS, cc::node_rvalue(c, p),
-                cc::node_integer_new(c, static_cast<i128>(off),
-                                     cc::type_basic(cc::AST_TYPE_LONG), loc),
+                c, lex::LexTokenPlus, cc::node_rvalue(c, p),
+                cc::node_integer_new(c, static_cast<I128>(off),
+                                     cc::type_basic(cc::AstTypeLong), loc),
                 loc);
             uint32_t dst = cc::dereference_build(
                 c,
                 cc::cast_insert(
                     c, at,
                     cc::type_pointer(c, AST_QUALIFIED_TYPE_UNQUALIFIED(t)),
-                    cc::AST_CAST_NOP),
+                    cc::AstCastNop),
                 loc);
             cc::lowering_statement_append(
                 c, &body, cc::assignment_build(c, 0, dst, v, loc), loc);
@@ -358,14 +357,14 @@ CC_PRIVATE uint32_t builtin_os_log_build(cc::Context *c, int id, uint32_t loc)
     /* an argument without a conversion is not evaluated (clang) */
 #undef CC_BUILTIN_OS_LOG_BYTE
 #undef CC_BUILTIN_OS_LOG_AT
-    cc::ast_qualified_type vp =
-        cc::type_pointer(c, cc::type_basic(cc::AST_TYPE_VOID));
+    cc::AstQualifiedType vp =
+        cc::type_pointer(c, cc::type_basic(cc::AstTypeVoid));
     cc::lowering_statement_append(
-        c, &body,
-        cc::cast_insert(c, cc::node_rvalue(c, p), vp, cc::AST_CAST_NOP), loc);
-    uint32_t block = cc::statement_new(c, cc::AST_NODE_BLOCK, loc, 0,
+        c, &body, cc::cast_insert(c, cc::node_rvalue(c, p), vp, cc::AstCastNop),
+        loc);
+    uint32_t block = cc::statement_new(c, cc::AstNodeBlock, loc, 0,
                                        cc::id_list_freeze(c, &body), body.n);
-    uint32_t out = cc::node_new(c, cc::AST_NODE_STATEMENT_EXPRESSION, vp, loc);
+    uint32_t out = cc::node_new(c, cc::AstNodeStatementExpression, vp, loc);
     AST_NODE(out)->a = block;
     return out;
 }

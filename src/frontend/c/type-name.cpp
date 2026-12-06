@@ -10,33 +10,33 @@ namespace cc
 CC_PRIVATE const char *type_integer_name(int k)
 {
     switch (k) {
-    case cc::AST_TYPE_BOOL:
+    case cc::AstTypeBool:
         return "_Bool";
-    case cc::AST_TYPE_CHAR:
+    case cc::AstTypeChar:
         return "char";
-    case cc::AST_TYPE_SIGNED_CHAR:
+    case cc::AstTypeSignedChar:
         return "signed char";
-    case cc::AST_TYPE_UNSIGNED_CHAR:
+    case cc::AstTypeUnsignedChar:
         return "unsigned char";
-    case cc::AST_TYPE_SHORT:
+    case cc::AstTypeShort:
         return "short";
-    case cc::AST_TYPE_UNSIGNED_SHORT:
+    case cc::AstTypeUnsignedShort:
         return "unsigned short";
-    case cc::AST_TYPE_INT:
+    case cc::AstTypeInt:
         return "int";
-    case cc::AST_TYPE_UNSIGNED_INT:
+    case cc::AstTypeUnsignedInt:
         return "unsigned int";
-    case cc::AST_TYPE_LONG:
+    case cc::AstTypeLong:
         return "long";
-    case cc::AST_TYPE_UNSIGNED_LONG:
+    case cc::AstTypeUnsignedLong:
         return "unsigned long";
-    case cc::AST_TYPE_LONG_LONG:
+    case cc::AstTypeLongLong:
         return "long long";
-    case cc::AST_TYPE_UNSIGNED_LONG_LONG:
+    case cc::AstTypeUnsignedLongLong:
         return "unsigned long long";
-    case cc::AST_TYPE_INT128:
+    case cc::AstTypeInt128:
         return "__int128";
-    case cc::AST_TYPE_UINT128:
+    case cc::AstTypeUint128:
         return "unsigned __int128";
     default:
         return nullptr;
@@ -52,25 +52,25 @@ CC_PRIVATE const char *type_integer_name(int k)
 
 static void type_qualifiers_spell(common::Buffer *b, int q)
 {
-    if (q & cc::AST_QUALIFIER_CONST)
+    if (q & cc::AstQualifierConst)
         common::buffer_string_append(b, "const ");
-    if (q & cc::AST_QUALIFIER_VOLATILE)
+    if (q & cc::AstQualifierVolatile)
         common::buffer_string_append(b, "volatile ");
-    if (q & cc::AST_QUALIFIER_RESTRICT)
+    if (q & cc::AstQualifierRestrict)
         common::buffer_string_append(b, "restrict ");
 }
 
 /* out = spelling of t around the declarator text inner */
-CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
+CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
                            const char *inner, common::Buffer *out, bool *ok)
 {
-    const cc::ctype *x = AST_TYPE(c, t);
+    const cc::Ctype *x = AST_TYPE(c, t);
     SPELLING(b);
 
     if (port::
             stack_guard_low()) /* int ******...*x spells one pointer per frame */
         cc::report_fatal(c, cc::tok(c)->loc, "type nested too deeply");
-    if (x->kind == cc::AST_TYPE_ARRAY && c->valist_tag &&
+    if (x->kind == cc::AstTypeArray && c->valist_tag &&
         AST_TYPE(c, c->t_valist)->canon == x->canon) {
         /* x86-64's __va_list_tag[1] is spelled by its typedef, the struct as itself */
         cc::type_qualifiers_spell(&b, AST_QUALIFIED_TYPE_QUALIFIERS(t));
@@ -83,7 +83,7 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
         return;
     }
     switch (x->kind) {
-    case cc::AST_TYPE_SVE_BUILTIN:
+    case cc::AstTypeSveBuiltin:
         cc::type_qualifiers_spell(&b, AST_QUALIFIED_TYPE_QUALIFIERS(t));
         common::buffer_append(
             &b, cc::identifier_string(x->aux),
@@ -94,21 +94,21 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
         }
         common::buffer_append(out, b.p, b.n);
         return;
-    case cc::AST_TYPE_POINTER: {
+    case cc::AstTypePointer: {
         SPELLING(in);
-        const cc::ctype *bt = AST_TYPE(c, x->base);
+        const cc::Ctype *bt = AST_TYPE(c, x->base);
         /* __builtin_va_list * (x86-64: an array spelled by its typedef) */
-        bool wrap = (bt->kind == cc::AST_TYPE_ARRAY &&
+        bool wrap = (bt->kind == cc::AstTypeArray &&
                      !(c->valist_tag &&
                        AST_TYPE(c, c->t_valist)->canon == bt->canon)) ||
-                    bt->kind == cc::AST_TYPE_FUNCTION;
+                    bt->kind == cc::AstTypeFunction;
 
         if (wrap)
             common::buffer_string_append(
-                &in, x->flags & cc::AST_TYPE_FLAG_BLOCK ? "(^" : "(*");
+                &in, x->flags & cc::AstTypeFlagBlock ? "(^" : "(*");
         else
             common::buffer_string_append(
-                &in, x->flags & cc::AST_TYPE_FLAG_BLOCK ? "^" : "*");
+                &in, x->flags & cc::AstTypeFlagBlock ? "^" : "*");
         if (AST_QUALIFIED_TYPE_QUALIFIERS(
                 t)) { /* clang: "int *const", "int *const *", "int *const p" */
             cc::type_qualifiers_spell(&in, AST_QUALIFIED_TYPE_QUALIFIERS(t));
@@ -121,12 +121,12 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
         cc::type_spell(c, x->base, in.p, out, ok);
         return;
     }
-    case cc::AST_TYPE_ARRAY: {
+    case cc::AstTypeArray: {
         SPELLING(in);
         std::array<char, 32> n;
 
         common::buffer_string_append(&in, inner);
-        if (x->flags & (cc::AST_TYPE_FLAG_INCOMPLETE | cc::AST_TYPE_FLAG_VLA))
+        if (x->flags & (cc::AstTypeFlagIncomplete | cc::AstTypeFlagVla))
             common::buffer_string_append(&in, "[]");
         else {
             snprintf(
@@ -142,13 +142,13 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
             in.p, out, ok);
         return;
     }
-    case cc::AST_TYPE_FUNCTION: {
+    case cc::AstTypeFunction: {
         SPELLING(in);
 
         common::buffer_string_append(&in, inner);
         common::buffer_string_append(&in, "(");
-        if (x->flags & cc::AST_TYPE_FLAG_NO_PROTOTYPE) {
-        } else if (!x->n && !(x->flags & cc::AST_TYPE_FLAG_VARIADIC)) {
+        if (x->flags & cc::AstTypeFlagNoPrototype) {
+        } else if (!x->n && !(x->flags & cc::AstTypeFlagVariadic)) {
             common::buffer_string_append(&in, "void");
         } else {
             for (uint32_t i = 0; i < x->n; i++) {
@@ -159,19 +159,19 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
                 cc::type_spell(c, c->params[x->aux + i], "", &p, ok);
                 common::buffer_append(&in, p.p, p.n);
             }
-            if (x->flags & cc::AST_TYPE_FLAG_VARIADIC)
+            if (x->flags & cc::AstTypeFlagVariadic)
                 common::buffer_string_append(&in, ", ...");
         }
         common::buffer_string_append(&in, ")");
         if (x->ext) /* x86-64: the other calling convention, as clang prints it */
             common::buffer_string_append(
-                &in, x->ext == cc::CC_FNABI_MS ? " __attribute__((ms_abi))"
-                                               : " __attribute__((sysv_abi))");
+                &in, x->ext == cc::CcFnabiMs ? " __attribute__((ms_abi))"
+                                             : " __attribute__((sysv_abi))");
         x = AST_TYPE(c, t);
         cc::type_spell(c, x->base, in.p, out, ok);
         return;
     }
-    case cc::AST_TYPE_VECTOR: {
+    case cc::AstTypeVector: {
         /* clang without the typedef: __attribute__((__vector_size__(4 * sizeof(int)))) int */
         SPELLING(el);
         std::array<char, 96> n;
@@ -180,7 +180,7 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
         cc::type_spell(c, x->base, "", &el, ok);
         /* clang keeps the typedef name (vcc: the first typedef of this vector type) */
         for (uint32_t i = 1; i < c->nsym && !td; i++)
-            if (c->syms[i].kind == cc::AST_SYMBOL_TYPEDEF && c->syms[i].name &&
+            if (c->syms[i].kind == cc::AstSymbolTypedef && c->syms[i].name &&
                 AST_QUALIFIED_TYPE_INDEX(c->syms[i].ty) ==
                     AST_QUALIFIED_TYPE_INDEX(t) &&
                 !AST_QUALIFIED_TYPE_QUALIFIERS(c->syms[i].ty))
@@ -224,36 +224,36 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
     }
     cc::type_qualifiers_spell(&b, AST_QUALIFIED_TYPE_QUALIFIERS(t));
     switch (x->kind) {
-    case cc::AST_TYPE_VOID:
+    case cc::AstTypeVoid:
         common::buffer_string_append(&b, "void");
         break;
-    case cc::AST_TYPE_BFLOAT16:
+    case cc::AstTypeBfloat16:
         common::buffer_string_append(&b, "__bf16");
         break;
-    case cc::AST_TYPE_FLOAT16:
+    case cc::AstTypeFloat16:
         common::buffer_string_append(&b, "_Float16");
         break;
-    case cc::AST_TYPE_FLOAT:
+    case cc::AstTypeFloat:
         common::buffer_string_append(&b, "float");
         break;
-    case cc::AST_TYPE_DOUBLE:
+    case cc::AstTypeDouble:
         common::buffer_string_append(&b, "double");
         break;
-    case cc::AST_TYPE_LONG_DOUBLE:
+    case cc::AstTypeLongDouble:
         common::buffer_string_append(&b, "long double");
         break;
-    case cc::AST_TYPE_FLOAT128:
+    case cc::AstTypeFloat128:
         common::buffer_string_append(&b, "__float128");
         break;
-    case cc::AST_TYPE_STRUCT:
-    case cc::AST_TYPE_UNION:
-    case cc::AST_TYPE_ENUM: {
-        const cc::tag *r = &c->tags[x->aux];
+    case cc::AstTypeStruct:
+    case cc::AstTypeUnion:
+    case cc::AstTypeEnum: {
+        const cc::Tag *r = &c->tags[x->aux];
         std::array<char, 256> nb;
 
         if (x->aux == c->valist_tag && c->valist_tag) {
             common::buffer_string_append(&b, AST_TYPE_KIND(c, c->t_valist) ==
-                                                     cc::AST_TYPE_ARRAY
+                                                     cc::AstTypeArray
                                                  ? "struct __va_list_tag"
                                                  : "__builtin_va_list");
         } else if (r->name) {
@@ -262,15 +262,15 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
             if (!s || static_cast<uint32_t>(c->syms[s].val) != x->aux)
                 *ok = false;
             snprintf(nb.data(), sizeof(nb), "%s %.*s",
-                     x->kind == cc::AST_TYPE_STRUCT  ? "struct"
-                     : x->kind == cc::AST_TYPE_UNION ? "union"
-                                                     : "enum",
+                     x->kind == cc::AstTypeStruct  ? "struct"
+                     : x->kind == cc::AstTypeUnion ? "union"
+                                                   : "enum",
                      CC_IDENTIFIER(r->name));
             common::buffer_string_append(&b, nb.data());
         } else if (r->typedef_name) {
             uint32_t s = cc::symbol_lookup(c, r->typedef_name);
 
-            if (!s || c->syms[s].kind != cc::AST_SYMBOL_TYPEDEF ||
+            if (!s || c->syms[s].kind != cc::AstSymbolTypedef ||
                 AST_TYPE(c, c->syms[s].ty)->canon != AST_TYPE(c, t)->canon)
                 *ok = false;
             snprintf(nb.data(), sizeof(nb), "%.*s",
@@ -285,7 +285,7 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::ast_qualified_type t,
         const char *n = cc::type_integer_name(x->kind);
 
         if (cc::type_kind_is_integer(x->kind) && x->n &&
-            !(x->flags & cc::AST_TYPE_FLAG_ATOMIC)) {
+            !(x->flags & cc::AstTypeFlagAtomic)) {
             std::array<char, 64> bn;
 
             snprintf(bn.data(), sizeof(bn), "%s_BitInt(%u)",
@@ -328,7 +328,7 @@ static common::Buffer *type_name_buffer(cc::Context *c)
 }
 
 /* t as clang spells it in diagnostics (buffers in rotation: tybuf) */
-CC_PRIVATE const char *tyname(cc::Context *c, cc::ast_qualified_type t)
+CC_PRIVATE const char *tyname(cc::Context *c, cc::AstQualifiedType t)
 {
     bool ok = true;
     common::Buffer *o = cc::type_name_buffer(c);
@@ -337,7 +337,7 @@ CC_PRIVATE const char *tyname(cc::Context *c, cc::ast_qualified_type t)
     return o->p;
 }
 
-const char *type_diagnostic_name(cc::Context *c, cc::ast_qualified_type t)
+const char *type_diagnostic_name(cc::Context *c, cc::AstQualifiedType t)
 {
     return cc::tyname(c, t);
 }

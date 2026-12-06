@@ -14,14 +14,14 @@ namespace cplusplus
  * The literal 0 is the one integer that converts: as in ast::node, it makes
  * index 0, which a condition reads as false.
  */
-template <typename Tag> class table_index
+template <typename Tag> class TableIndex
 {
   public:
-    constexpr table_index() = default;
-    constexpr table_index(decltype(nullptr))
+    constexpr TableIndex() = default;
+    constexpr TableIndex(decltype(nullptr))
     {
     }
-    explicit constexpr table_index(uint32_t index) : value(index)
+    explicit constexpr TableIndex(uint32_t index) : value(index)
     {
     }
     constexpr uint32_t index() const
@@ -32,75 +32,75 @@ template <typename Tag> class table_index
     {
         return value != 0;
     }
-    friend constexpr bool operator==(table_index, table_index) = default;
+    friend constexpr bool operator==(TableIndex, TableIndex) = default;
     /* records are made in order: indexes of one table compare, step to the
        next record and take an offset within a run of records */
-    friend constexpr bool operator<(table_index a, table_index b)
+    friend constexpr bool operator<(TableIndex a, TableIndex b)
     {
         return a.value < b.value;
     }
-    friend constexpr bool operator<=(table_index a, table_index b)
+    friend constexpr bool operator<=(TableIndex a, TableIndex b)
     {
         return a.value <= b.value;
     }
-    friend constexpr bool operator>(table_index a, table_index b)
+    friend constexpr bool operator>(TableIndex a, TableIndex b)
     {
         return a.value > b.value;
     }
-    friend constexpr bool operator>=(table_index a, table_index b)
+    friend constexpr bool operator>=(TableIndex a, TableIndex b)
     {
         return a.value >= b.value;
     }
-    constexpr table_index &operator++()
+    constexpr TableIndex &operator++()
     {
         value++;
         return *this;
     }
-    constexpr table_index operator++(int)
+    constexpr TableIndex operator++(int)
     {
-        table_index old = *this;
+        TableIndex old = *this;
         value++;
         return old;
     }
-    friend constexpr table_index operator-(table_index i, uint32_t offset)
+    friend constexpr TableIndex operator-(TableIndex i, uint32_t offset)
     {
-        return table_index(i.value - offset);
+        return TableIndex(i.value - offset);
     }
-    friend constexpr uint32_t operator-(table_index a, table_index b)
+    friend constexpr uint32_t operator-(TableIndex a, TableIndex b)
     {
         return a.value - b.value;
     }
-    constexpr table_index &operator--()
+    constexpr TableIndex &operator--()
     {
         value--;
         return *this;
     }
-    constexpr table_index operator--(int)
+    constexpr TableIndex operator--(int)
     {
-        table_index old = *this;
+        TableIndex old = *this;
         value--;
         return old;
     }
-    constexpr table_index &operator-=(uint32_t offset)
+    constexpr TableIndex &operator-=(uint32_t offset)
     {
         value -= offset;
         return *this;
     }
-    constexpr table_index &operator+=(uint32_t offset)
+    constexpr TableIndex &operator+=(uint32_t offset)
     {
         value += offset;
         return *this;
     }
-    friend constexpr table_index operator+(table_index i, uint32_t offset)
+    friend constexpr TableIndex operator+(TableIndex i, uint32_t offset)
     {
-        return table_index(i.value + offset);
+        return TableIndex(i.value + offset);
     }
 
   private:
     uint32_t value = 0;
 };
 
-template <typename Tag> constexpr size_t table_slot(table_index<Tag> i)
+template <typename Tag> constexpr size_t table_slot(TableIndex<Tag> i)
 {
     return i.index();
 }
@@ -110,22 +110,22 @@ template <typename Tag> constexpr size_t table_slot(table_index<Tag> i)
  * record's index plus one, so that 0 is none, as a type of its own for each
  * table.  record_table (owned.h) takes it as a subscript.
  */
-template <typename Tag> class record_ref
+template <typename Tag> class RecordRef
 {
   public:
-    constexpr record_ref() = default;
-    constexpr record_ref(decltype(nullptr))
+    constexpr RecordRef() = default;
+    constexpr RecordRef(decltype(nullptr))
     {
     }
     /* the record at index (0-based) */
-    static constexpr record_ref at(size_t index)
+    static constexpr RecordRef at(size_t index)
     {
         return from_number(static_cast<uint32_t>(index + 1));
     }
     /* from number(), as a word that holds it gives it back */
-    static constexpr record_ref from_number(uint32_t number)
+    static constexpr RecordRef from_number(uint32_t number)
     {
-        record_ref r;
+        RecordRef r;
         r.value = number;
         return r;
     }
@@ -142,20 +142,20 @@ template <typename Tag> class record_ref
     {
         return value != 0;
     }
-    friend constexpr bool operator==(record_ref, record_ref) = default;
+    friend constexpr bool operator==(RecordRef, RecordRef) = default;
 
   private:
     uint32_t value = 0;
 };
 
 /* a chain's key (record_chains) */
-template <typename Tag> constexpr size_t table_slot(record_ref<Tag> r)
+template <typename Tag> constexpr size_t table_slot(RecordRef<Tag> r)
 {
     return r.number();
 }
 
-using template_ref = record_ref<struct function_template_tag>;
-using instantiation_ref = record_ref<struct instantiation_tag>;
+using template_ref = RecordRef<struct FunctionTemplateTag>;
+using InstantiationRef = RecordRef<struct InstantiationTag>;
 
 } // namespace cplusplus
 

@@ -79,34 +79,34 @@ static bool peer_is_us(int c)
 #endif
 }
 
-enum { OPT_SOCK = 1, OPT_LISTEN_FD, OPT_LD, OPT_LLD, OPT_J, OPT_SHARED_POOL };
-static const common::cmdlib_option options[] = {
-    {.id = vccd::OPT_SOCK,
+enum { OptSock = 1, OptListenFd, OptLd, OptLld, OptJ, OptSharedPool };
+static const common::CmdlibOption options[] = {
+    {.id = vccd::OptSock,
      .spelling = "--sock",
      .metavar = "PATH",
      .description = "Listen on a Unix socket.",
      .attached = false},
-    {.id = vccd::OPT_LISTEN_FD,
+    {.id = vccd::OptListenFd,
      .spelling = "--listen-fd",
      .metavar = "FD",
      .description = "Use an inherited listener.",
      .attached = false},
-    {.id = vccd::OPT_LD,
+    {.id = vccd::OptLd,
      .spelling = "--ld",
      .metavar = "PROG",
      .description = "Run an external linker.",
      .attached = false},
-    {.id = vccd::OPT_LLD,
+    {.id = vccd::OptLld,
      .spelling = "--lld",
      .metavar = "PROG",
      .description = "Alias for --ld.",
      .attached = false},
-    {.id = vccd::OPT_J,
+    {.id = vccd::OptJ,
      .spelling = "-j",
      .metavar = "N",
      .description = "Set the worker count.",
      .attached = false},
-    {.id = vccd::OPT_SHARED_POOL,
+    {.id = vccd::OptSharedPool,
      .spelling = "--shared-pool",
      .metavar = nullptr,
      .description = "Share workers across jobs.",
@@ -145,17 +145,17 @@ int main(int argc, char **argv)
     for (i = 1; i < argc; i++) {
         int option =
             common::cmdlib_match(vccd::options, argc - i, argv + i, nullptr);
-        if (option == vccd::OPT_SOCK)
+        if (option == vccd::OptSock)
             sock = argv[++i];
-        else if (option == vccd::OPT_LISTEN_FD)
+        else if (option == vccd::OptListenFd)
             listen_fd = atoi(argv[++i]);
-        else if (option == vccd::OPT_LD)
+        else if (option == vccd::OptLd)
             vccd::linker_backend = argv[++i];
-        else if (option == vccd::OPT_LLD)
+        else if (option == vccd::OptLld)
             vccd::linker_backend = argv[++i]; /* (old name of --ld) */
-        else if (option == vccd::OPT_J)
+        else if (option == vccd::OptJ)
             nworkers = jobs = atoi(argv[++i]);
-        else if (option == vccd::OPT_SHARED_POOL)
+        else if (option == vccd::OptSharedPool)
             shared_pool = true;
         else {
             fprintf(stderr, "usage: vccd [--sock P] [--ld P] [-j N] "

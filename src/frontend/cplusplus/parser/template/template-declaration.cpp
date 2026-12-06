@@ -56,22 +56,21 @@ namespace
 
 /* RAII: a template-parameter scope searched by every lookup while the
    template-declaration that made it is parsed */
-struct template_parameters_in_effect {
-    declared_names &names;
-    template_parameters_in_effect(declared_names &names, scope_index region)
+struct TemplateParametersInEffect {
+    DeclaredNames &names;
+    TemplateParametersInEffect(DeclaredNames &names, ScopeIndex region)
         : names(names)
     {
         names.template_parameters_in_effect.append(region);
     }
-    ~template_parameters_in_effect()
+    ~TemplateParametersInEffect()
     {
         names.template_parameters_in_effect.resize(
             names.template_parameters_in_effect.size() - 1);
     }
-    template_parameters_in_effect(const template_parameters_in_effect &) =
-        delete;
-    template_parameters_in_effect &
-    operator=(const template_parameters_in_effect &) = delete;
+    TemplateParametersInEffect(const TemplateParametersInEffect &) = delete;
+    TemplateParametersInEffect &
+    operator=(const TemplateParametersInEffect &) = delete;
 };
 
 } // namespace
@@ -81,7 +80,7 @@ struct template_parameters_in_effect {
  * explicit-specialization (template < >) or an explicit-instantiation
  * (template not followed by <).
  */
-node_index parser::template_declaration(node_index (parser::*declaration)())
+node_index Parser::template_declaration(node_index (Parser::*declaration)())
 {
     if (!at(preprocessing_op_or_punc::LESS, 1))
         return explicit_instantiation(declaration);
@@ -94,18 +93,18 @@ node_index parser::template_declaration(node_index (parser::*declaration)())
         add_token();
         add_token();
         add_token();
-        scoped_value<optional<scope_index>> none(template_scope, none_value);
-        scoped_value<optional<scope_index>> single(single_declarator_scope,
-                                                   names.declaring_scope());
-        flag_set explicit_(explicit_declaration, true);
-        flag_set not_instantiation(explicit_instantiation_, false);
+        scoped_value<Optional<ScopeIndex>> none(template_scope, none_value);
+        scoped_value<Optional<ScopeIndex>> single(single_declarator_scope,
+                                                  names.declaring_scope());
+        FlagSet explicit_(explicit_declaration, true);
+        FlagSet not_instantiation(explicit_instantiation_, false);
         (this->*declaration)();
         if (failed())
             return 0;
         return finish_node(syntax_kind::explicit_specialization, mark, first);
     }
-    declarative_region parameters(names, scope_kind::template_parameter);
-    template_parameters_in_effect in_effect(names, names.current());
+    DeclarativeRegion parameters(names, ScopeKind::TemplateParameter);
+    TemplateParametersInEffect in_effect(names, names.current());
     template_head();
     if (failed())
         return 0;
@@ -116,12 +115,12 @@ node_index parser::template_declaration(node_index (parser::*declaration)())
         return violates("a declaration that declares a name in a "
                         "template-declaration",
                         "temp.pre", position);
-    scoped_value<optional<scope_index>> scope(template_scope,
+    scoped_value<Optional<ScopeIndex>> scope(template_scope,
+                                             names.declaring_scope());
+    scoped_value<Optional<ScopeIndex>> single(single_declarator_scope,
                                               names.declaring_scope());
-    scoped_value<optional<scope_index>> single(single_declarator_scope,
-                                               names.declaring_scope());
-    flag_set not_explicit(explicit_declaration, false);
-    flag_set not_instantiation(explicit_instantiation_, false);
+    FlagSet not_explicit(explicit_declaration, false);
+    FlagSet not_instantiation(explicit_instantiation_, false);
     if (at(standard_keyword::concept_))
         concept_definition();
     else
@@ -138,21 +137,21 @@ node_index parser::template_declaration(node_index (parser::*declaration)())
  * names a specialization that is declared already: it declares nothing
  * new (declared_names keeps a template's kind, declare_in).
  */
-node_index parser::explicit_instantiation(node_index (parser::*declaration)())
+node_index Parser::explicit_instantiation(node_index (Parser::*declaration)())
 {
     size_t mark = begin_node();
     token_index first = position;
     if (at(standard_keyword::extern_)) {
-        if (!tokens.files.behavior.has(language_feature::extern_templates))
+        if (!tokens.files.behavior.has(LanguageFeature::extern_templates))
             return beyond_this_step();
         add_token();
     }
     add_token(); /* template */
-    scoped_value<optional<scope_index>> none(template_scope, none_value);
-    scoped_value<optional<scope_index>> single(single_declarator_scope,
-                                               names.declaring_scope());
-    flag_set explicit_(explicit_declaration, true);
-    flag_set instantiation(explicit_instantiation_, true);
+    scoped_value<Optional<ScopeIndex>> none(template_scope, none_value);
+    scoped_value<Optional<ScopeIndex>> single(single_declarator_scope,
+                                              names.declaring_scope());
+    FlagSet explicit_(explicit_declaration, true);
+    FlagSet instantiation(explicit_instantiation_, true);
     /* [temp.explicit]/3: the declaration is no explicit-instantiation, an
        explicit-specialization or a template-declaration of its own */
     if (at(standard_keyword::template_))
@@ -171,8 +170,8 @@ node_index parser::explicit_instantiation(node_index (parser::*declaration)())
     return finish_node(syntax_kind::explicit_instantiation, mark, first);
 }
 
-bool parser::template_declarator_violates(
-    const decl_specifier_facts &specifiers, bool first)
+bool Parser::template_declarator_violates(const DeclSpecifierFacts &specifiers,
+                                          bool first)
 {
     if (names.declaring_scope() != single_declarator_scope)
         return false;
@@ -193,7 +192,7 @@ bool parser::template_declarator_violates(
     return false;
 }
 
-node_index parser::template_head()
+node_index Parser::template_head()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -205,11 +204,11 @@ node_index parser::template_head()
            non-type template-parameter, the first non-nested > is taken as
            the end of the template-parameter-list rather than a greater-than
            operator." */
-        flag_set greater(greater_is_operator, false);
+        FlagSet greater(greater_is_operator, false);
         /* [class.mem]/6: a default template-argument is no complete-class
            context, so a member template's is read in the first pass over
            the member-specification too (member-declaration.cpp) */
-        flag_set collecting(collecting_members, false);
+        FlagSet collecting(collecting_members, false);
         if (at_closing_angle())
             return expected("a template-parameter", "temp.pre");
         template_parameter_list();
@@ -226,7 +225,7 @@ node_index parser::template_head()
     return finish_node(syntax_kind::template_head, mark, first);
 }
 
-node_index parser::template_parameter_list()
+node_index Parser::template_parameter_list()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -251,9 +250,9 @@ node_index parser::template_parameter_list()
  * requires f(x) and requires !C<T> are not this grammar ([temp.pre]/... a
  * parenthesized expression is).  P0734R0 (C++20).
  */
-node_index parser::requires_clause()
+node_index Parser::requires_clause()
 {
-    if (!tokens.files.behavior.has(language_feature::concepts))
+    if (!tokens.files.behavior.has(LanguageFeature::concepts))
         return beyond_this_step();
     size_t mark = begin_node();
     token_index first = position;
@@ -264,9 +263,9 @@ node_index parser::requires_clause()
     return finish_node(syntax_kind::requires_clause, mark, first);
 }
 
-node_index parser::constraint_logical_or_expression()
+node_index Parser::constraint_logical_or_expression()
 {
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     /* clang's reading of [temp.pre]/9: a primary-expression followed by
        what would continue an expression (a binary operator other than &&
        and ||, a postfix operator, or a type's braced-init-list) needs
@@ -277,7 +276,7 @@ node_index parser::constraint_logical_or_expression()
         /* a dependent qualified name without typename names a value
            ([temp.res]/5), so T::v { is no braced-init-list of a type */
         bool type = at_identifier() &&
-                    classify_name(0, &length, false) == name_class::type;
+                    classify_name(0, &length, false) == NameClass::type;
         node_index n = primary_expression();
         if (failed())
             return 0;

@@ -95,7 +95,7 @@ static int lextest_dump(const char *arg)
         printf("%s\t", lex::token_name(t->kind));
         lextest_stringify(buf, l);
         printf("\t%zu:%zu\t%d\n", line, t->off - bol + 1,
-               !!(t->flags & lex::LEX_TOKEN_FLAG_LINE_START));
+               !!(t->flags & lex::LexTokenFlagLineStart));
     }
     free(buf);
     return 0;
@@ -242,7 +242,7 @@ static int lextest_core(const char *list, int repetitions)
         lex::identifiers_not_interned = 0;
     }
     int pmc = getenv("PMC") && !pmc_init(getenv("PMC"));
-    uint64_t c0[PMC_N], c1[PMC_N], cb[PMC_N] = {0};
+    uint64_t c0[PmcN], c1[PmcN], cb[PmcN] = {0};
     port::Perf vbest = {.ins = ~0ull, .cyc = ~0ull}, v0;
     uint64_t h = 1469598103934665603ull;
 
@@ -267,7 +267,7 @@ static int lextest_core(const char *list, int repetitions)
             pmc_read(c1);
         if (t0 < best) {
             best = t0;
-            for (int j = 0; j < PMC_N; j++)
+            for (int j = 0; j < PmcN; j++)
                 cb[j] = c1[j] - c0[j];
         }
     }
@@ -320,7 +320,7 @@ static int lextest_identifier_check(const char *list)
             const lex::Token *t = &f->tok[j];
             size_t l;
 
-            if (t->kind != lex::LEX_TOKEN_IDENTIFIER)
+            if (t->kind != lex::LexTokenIdentifier)
                 continue;
             n++;
             l = lex::token_spell(f->src, t, buf);
@@ -339,39 +339,39 @@ static int lextest_identifier_check(const char *list)
     return bad != 0;
 }
 
-enum { OPT_DUMP = 1, OPT_BENCH, OPT_IDCHECK, OPT_CORE, OPT_J, OPT_R, OPT_P };
-static const common::cmdlib_option lextest_options[] = {
-    {.id = OPT_DUMP,
+enum { OptDump = 1, OptBench, OptIdcheck, OptCore, OptJ, OptR, OptP };
+static const common::CmdlibOption lextest_options[] = {
+    {.id = OptDump,
      .spelling = "dump",
      .metavar = "FILE...",
      .description = "Dump tokens.",
      .attached = false},
-    {.id = OPT_BENCH,
+    {.id = OptBench,
      .spelling = "bench",
      .metavar = "LIST",
      .description = "Benchmark the files in LIST.",
      .attached = false},
-    {.id = OPT_IDCHECK,
+    {.id = OptIdcheck,
      .spelling = "idcheck",
      .metavar = "LIST",
      .description = "Check identifier spellings.",
      .attached = false},
-    {.id = OPT_CORE,
+    {.id = OptCore,
      .spelling = "core",
      .metavar = "LIST",
      .description = "Measure single-core lexing (optional trailing REPS).",
      .attached = false},
-    {.id = OPT_J,
+    {.id = OptJ,
      .spelling = "-j",
      .metavar = "N",
      .description = "Benchmark with N threads.",
      .attached = false},
-    {.id = OPT_R,
+    {.id = OptR,
      .spelling = "-r",
      .metavar = "N",
      .description = "Repeat uncached lexing N times.",
      .attached = false},
-    {.id = OPT_P,
+    {.id = OptP,
      .spelling = "-p",
      .metavar = nullptr,
      .description = "Prefetch benchmark inputs.",
@@ -395,24 +395,24 @@ int main(int argc, char **argv)
     common::intern_init();
     int command =
         common::cmdlib_match(lextest_options, argc - 1, argv + 1, nullptr);
-    if (argc >= 3 && command == OPT_DUMP) {
+    if (argc >= 3 && command == OptDump) {
         int rc = 0;
 
         for (int i = 2; i < argc; i++)
             rc |= lextest_dump(argv[i]);
         return rc;
     }
-    if (argc >= 3 && command == OPT_BENCH) {
+    if (argc >= 3 && command == OptBench) {
         int nthr = 8, a = 2;
 
         for (;;) {
             int option = common::cmdlib_match(lextest_options, argc - a - 1,
                                               argv + a, nullptr);
-            if (option == OPT_J)
+            if (option == OptJ)
                 nthr = atoi(argv[++a]);
-            else if (option == OPT_R)
+            else if (option == OptR)
                 lextest_repetitions = static_cast<size_t>(atoi(argv[++a]));
-            else if (option == OPT_P)
+            else if (option == OptP)
                 lextest_prefetch = 1;
             else
                 break;
@@ -422,9 +422,9 @@ int main(int argc, char **argv)
             return 2;
         return lextest_bench(nthr, argv[a]);
     }
-    if (argc >= 3 && command == OPT_IDCHECK)
+    if (argc >= 3 && command == OptIdcheck)
         return lextest_identifier_check(argv[2]);
-    if (argc >= 3 && command == OPT_CORE) {
+    if (argc >= 3 && command == OptCore) {
         int repetitions;
         if (argc > 3) {
             repetitions = atoi(argv[3]);

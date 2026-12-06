@@ -17,7 +17,7 @@
 namespace cplusplus
 {
 
-types::types()
+Types::Types()
 {
     records.append(type());
     slots.resize(64);
@@ -25,8 +25,8 @@ types::types()
         slot = 0;
 }
 
-uint32_t types::hash(const type &t,
-                     checked_span<const qualified_type> parameters) const
+uint32_t Types::hash(const type &t,
+                     CheckedSpan<const qualified_type> parameters) const
 {
     /* the record's members as words: its padding is not part of the type */
     std::array<uint32_t, 10> key = {static_cast<uint32_t>(t.kind),
@@ -50,7 +50,7 @@ uint32_t types::hash(const type &t,
     return h;
 }
 
-bool types::same(const type &a, checked_span<const qualified_type> a_parameters,
+bool Types::same(const type &a, CheckedSpan<const qualified_type> a_parameters,
                  type_index b) const
 {
     const type &other = records[b];
@@ -63,14 +63,14 @@ bool types::same(const type &a, checked_span<const qualified_type> a_parameters,
         a.variable_bound != other.variable_bound ||
         a.parameter_count != other.parameter_count)
         return false;
-    checked_span<const qualified_type> b_parameters = parameters(b);
+    CheckedSpan<const qualified_type> b_parameters = parameters(b);
     for (uint32_t i = 0; i < a.parameter_count; i++)
         if (!(a_parameters[i] == b_parameters[i]))
             return false;
     return true;
 }
 
-void types::grow()
+void Types::grow()
 {
     size_t size = slots.size() * 2;
     slots.resize(size);
@@ -85,8 +85,8 @@ void types::grow()
     }
 }
 
-type_index types::intern(const type &t,
-                         checked_span<const qualified_type> parameters)
+type_index Types::intern(const type &t,
+                         CheckedSpan<const qualified_type> parameters)
 {
     size_t mask = slots.size() - 1;
     size_t i = hash(t, parameters) & mask;
@@ -108,43 +108,43 @@ type_index types::intern(const type &t,
     return index;
 }
 
-type_index types::fundamental(fundamental_type which)
+type_index Types::fundamental(FundamentalType which)
 {
     type t;
-    t.kind = type::Kind::fundamental;
+    t.kind = type::Kind::Fundamental;
     t.fundamental = which;
     return intern(t, {});
 }
 
 /* [dcl.ptr]/1: "pointer to T" */
-type_index types::pointer_to(qualified_type pointee)
+type_index Types::pointer_to(qualified_type pointee)
 {
     type t;
-    t.kind = type::Kind::pointer;
+    t.kind = type::Kind::Pointer;
     t.operand = pointee;
     return intern(t, {});
 }
 
 /* [dcl.ref]/1: "lvalue reference to T" */
-type_index types::lvalue_reference_to(qualified_type referred)
+type_index Types::lvalue_reference_to(qualified_type referred)
 {
     type t;
-    t.kind = type::Kind::lvalue_reference;
+    t.kind = type::Kind::LvalueReference;
     t.operand = referred;
     return intern(t, {});
 }
 
 /* [dcl.ref]/1: "rvalue reference to T" */
-type_index types::rvalue_reference_to(qualified_type referred)
+type_index Types::rvalue_reference_to(qualified_type referred)
 {
     type t;
-    t.kind = type::Kind::rvalue_reference;
+    t.kind = type::Kind::RvalueReference;
     t.operand = referred;
     return intern(t, {});
 }
 
 /* [dcl.array]/1: "array of N T" */
-type_index types::array_of(qualified_type element, uint64_t bound)
+type_index Types::array_of(qualified_type element, uint64_t bound)
 {
     type t;
     t.kind = type::Kind::array;
@@ -156,7 +156,7 @@ type_index types::array_of(qualified_type element, uint64_t bound)
 
 /* [temp.deduct.type]/8's T[i]: an array whose bound is a non-type
    template-parameter (its entity) */
-type_index types::array_of_parameter_bound(qualified_type element,
+type_index Types::array_of_parameter_bound(qualified_type element,
                                            uint32_t parameter,
                                            uint64_t expression)
 {
@@ -171,7 +171,7 @@ type_index types::array_of_parameter_bound(qualified_type element,
 
 /* [ext:clang_vla] a variable length array: the bound is a node, whose
    value no table knows */
-type_index types::array_of_variable_bound(qualified_type element, uint32_t node)
+type_index Types::array_of_variable_bound(qualified_type element, uint32_t node)
 {
     type t;
     t.kind = type::Kind::array;
@@ -183,7 +183,7 @@ type_index types::array_of_variable_bound(qualified_type element, uint32_t node)
 }
 
 /* [dcl.array]/1: "array of unknown bound of T" */
-type_index types::array_of_unknown_bound_of(qualified_type element)
+type_index Types::array_of_unknown_bound_of(qualified_type element)
 {
     type t;
     t.kind = type::Kind::array;
@@ -192,13 +192,13 @@ type_index types::array_of_unknown_bound_of(qualified_type element)
 }
 
 /* [dcl.fct]/1: "function of parameter-type-list returning T" */
-type_index types::function(qualified_type result,
-                           checked_span<const qualified_type> parameters,
+type_index Types::function(qualified_type result,
+                           CheckedSpan<const qualified_type> parameters,
                            bool variadic, bool non_throwing,
                            Qualifiers function_cv, RefQualifier function_ref)
 {
     type t;
-    t.kind = type::Kind::function;
+    t.kind = type::Kind::Function;
     t.operand = result;
     t.variadic = variadic;
     t.non_throwing = non_throwing;
@@ -208,7 +208,7 @@ type_index types::function(qualified_type result,
     return intern(t, parameters);
 }
 
-type_index types::function_qualified(type_index f, Qualifiers function_cv,
+type_index Types::function_qualified(type_index f, Qualifiers function_cv,
                                      RefQualifier function_ref)
 {
     type t = records[f];
@@ -219,7 +219,7 @@ type_index types::function_qualified(type_index f, Qualifiers function_cv,
 
 /* a class ([class.name]/1: "A class definition introduces a new type") or
    an enumeration ([dcl.enum]/1: "a distinct type"): one type per entity */
-type_index types::of_entity(type::Kind kind, entity_index entity)
+type_index Types::of_entity(type::Kind kind, entity_index entity)
 {
     type t;
     t.kind = kind;
@@ -228,11 +228,11 @@ type_index types::of_entity(type::Kind kind, entity_index entity)
 }
 
 /* [dcl.mptr]/1: "pointer to member of class nested-name-specifier of type T" */
-type_index types::pointer_to_member(entity_index class_entity,
+type_index Types::pointer_to_member(entity_index class_entity,
                                     qualified_type member)
 {
     type t;
-    t.kind = type::Kind::pointer_to_member;
+    t.kind = type::Kind::PointerToMember;
     t.entity = class_entity;
     t.operand = member;
     return intern(t, {});
@@ -241,11 +241,11 @@ type_index types::pointer_to_member(entity_index class_entity,
 /* [dcl.mptr]/1 in a template's own declaration: a pointer to member of a
    class that is a dependent type ([temp.dep.type]/9), a template parameter
    or a member of one: R (C::*)(); its class is the type class_type */
-type_index types::dependent_pointer_to_member(type_index class_type,
+type_index Types::dependent_pointer_to_member(type_index class_type,
                                               qualified_type member)
 {
     type t;
-    t.kind = type::Kind::pointer_to_member;
+    t.kind = type::Kind::PointerToMember;
     t.bound = class_type.index();
     t.operand = member;
     return intern(t, {});
@@ -253,22 +253,22 @@ type_index types::dependent_pointer_to_member(type_index class_type,
 
 /* [temp.variadic]/5: "A pack expansion consists of a pattern and an
    ellipsis" */
-type_index types::pack_expansion_of(qualified_type pattern)
+type_index Types::pack_expansion_of(qualified_type pattern)
 {
     type t;
-    t.kind = type::Kind::pack_expansion;
+    t.kind = type::Kind::PackExpansion;
     t.operand = pattern;
     return intern(t, {});
 }
 
 /* [ext:clang_bit_int] _BitInt(width), or _BitInt(N) of the parameter N */
-type_index types::bit_int(uint64_t width, uint32_t parameter, bool is_unsigned)
+type_index Types::bit_int(uint64_t width, uint32_t parameter, bool is_unsigned)
 {
     type t;
-    t.kind = type::Kind::bit_int;
+    t.kind = type::Kind::BitInt;
     /* (fundamental_type::unsigned_int marks unsigned _BitInt) */
     if (is_unsigned)
-        t.fundamental = fundamental_type::unsigned_int;
+        t.fundamental = FundamentalType::unsigned_int;
     t.bound = width;
     t.entity = entity_index{parameter};
     return intern(t, {});
@@ -276,11 +276,11 @@ type_index types::bit_int(uint64_t width, uint32_t parameter, bool is_unsigned)
 
 /* [ext:clang_ext_vector_type] element
    __attribute__((ext_vector_type(count))), or of the parameter N */
-type_index types::ext_vector_of(qualified_type element, uint64_t count,
+type_index Types::ext_vector_of(qualified_type element, uint64_t count,
                                 uint32_t parameter)
 {
     type t;
-    t.kind = type::Kind::ext_vector;
+    t.kind = type::Kind::ExtVector;
     t.operand = element;
     t.bound = count;
     t.entity = entity_index{parameter};
@@ -288,38 +288,38 @@ type_index types::ext_vector_of(qualified_type element, uint64_t count,
 }
 
 /* [ext:gnu_vector_size] a vector of count elements */
-type_index types::vector_of(qualified_type element, uint64_t count)
+type_index Types::vector_of(qualified_type element, uint64_t count)
 {
     type t;
-    t.kind = type::Kind::vector;
+    t.kind = type::Kind::Vector;
     t.operand = element;
     t.bound = count;
     return intern(t, {});
 }
 
 /* [ext:clang_blocks] T (^)(...): a block pointer to a function type */
-type_index types::block_pointer_to(qualified_type function)
+type_index Types::block_pointer_to(qualified_type function)
 {
     type t;
-    t.kind = type::Kind::block_pointer;
+    t.kind = type::Kind::BlockPointer;
     t.operand = function;
     return intern(t, {});
 }
 
 /* [ext:clang_atomic] _Atomic(T) */
-type_index types::atomic_of(qualified_type value)
+type_index Types::atomic_of(qualified_type value)
 {
     type t;
-    t.kind = type::Kind::atomic;
+    t.kind = type::Kind::Atomic;
     t.operand = value;
     return intern(t, {});
 }
 
 /* [ext:gnu_complex] _Complex T */
-type_index types::complex_of(qualified_type value)
+type_index Types::complex_of(qualified_type value)
 {
     type t;
-    t.kind = type::Kind::complex;
+    t.kind = type::Kind::Complex;
     t.operand = value;
     return intern(t, {});
 }

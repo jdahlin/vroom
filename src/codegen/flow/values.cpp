@@ -5,7 +5,7 @@
 _Static_assert((EM_VALUES_SLOTS & (EM_VALUES_SLOTS - 1)) == 0,
                "value table size must be a power of two");
 
-static uint32_t em_values_hash(em_value_key k)
+static uint32_t em_values_hash(EmValueKey k)
 {
     uint64_t h = (static_cast<uint64_t>(k.operation) << 32) | k.type;
     h ^= static_cast<uint64_t>(k.left) * UINT64_C(0x9e3779b185ebca87);
@@ -15,7 +15,7 @@ static uint32_t em_values_hash(em_value_key k)
     return static_cast<uint32_t>(h) & (EM_VALUES_SLOTS - 1);
 }
 
-static bool em_values_step(em_value_table *t)
+static bool em_values_step(EmValueTable *t)
 {
     if (!t->active || !t->budget) {
         t->active = false;
@@ -25,19 +25,19 @@ static bool em_values_step(em_value_table *t)
     return true;
 }
 
-VPRIV void em_values_reset(em_value_table *t, uint32_t budget)
+VPRIV void em_values_reset(EmValueTable *t, uint32_t budget)
 {
     memset(t->entries, 0, sizeof(t->entries));
     t->budget = budget;
     t->active = budget != 0;
 }
 
-VPRIV uint32_t em_values_lookup(em_value_table *t, em_value_key key)
+VPRIV uint32_t em_values_lookup(EmValueTable *t, EmValueKey key)
 {
     if (!em_values_step(t))
         return 0;
-    const em_value_entry *e = &t->entries[em_values_hash(key)];
-    const em_value_key *k = &e->key;
+    const EmValueEntry *e = &t->entries[em_values_hash(key)];
+    const EmValueKey *k = &e->key;
     if (e->value && k->operation == key.operation && k->type == key.type &&
         k->left == key.left && k->right == key.right &&
         k->immediate == key.immediate) {
@@ -47,11 +47,11 @@ VPRIV uint32_t em_values_lookup(em_value_table *t, em_value_key key)
     }
 }
 
-VPRIV bool em_values_insert(em_value_table *t, em_value_key key, uint32_t value)
+VPRIV bool em_values_insert(EmValueTable *t, EmValueKey key, uint32_t value)
 {
     if (!em_values_step(t) || !value)
         return false;
     t->entries[em_values_hash(key)] =
-        VCC_LITERAL(em_value_entry, .key = key, .value = value);
+        VCC_LITERAL(EmValueEntry, .key = key, .value = value);
     return true;
 }

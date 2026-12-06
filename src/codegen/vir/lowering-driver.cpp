@@ -4,18 +4,18 @@
 #include "common/span.h"
 
 /* callee k (a symbol's address) returns twice: setjmp headers do not universally attach returns_twice to their declaration */
-VPRIV bool virbuild_call_returns_twice(codegen_context *e,
+VPRIV bool virbuild_call_returns_twice(CodegenContext *e,
                                        const vir::Insn *callee)
 {
     cc::Context *c = e->compile_context;
     uint32_t s;
 
     if (callee->op != vir::Op::Symaddr ||
-        CODEGEN_REFERENCE_KIND(callee->a) != CODEGEN_REFERENCE_SYMBOL)
+        CODEGEN_REFERENCE_KIND(callee->a) != CodegenReferenceSymbol)
         return false;
     s = codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(callee->a));
     return (codegen_symbol_attributes(c, s)->flags &
-            CC_ATTRIBUTE_FLAG_TAIL_RETURNS_TWICE) ||
+            CcAttributeFlagTailReturnsTwice) ||
            CODEGEN_IDENTIFIER_IS(c->syms[s].name, "setjmp") ||
            CODEGEN_IDENTIFIER_IS(c->syms[s].name, "_setjmp") ||
            CODEGEN_IDENTIFIER_IS(c->syms[s].name, "sigsetjmp") ||
@@ -23,7 +23,7 @@ VPRIV bool virbuild_call_returns_twice(codegen_context *e,
 }
 
 /* the edits at position pos, from *ei on */
-static void virbuild_edits(const virbuild_lowering *d, uint32_t *ei,
+static void virbuild_edits(const VirbuildLowering *d, uint32_t *ei,
                            uint32_t end, uint32_t pos)
 {
     const vir::AllocOut *o = d->o;
@@ -32,16 +32,16 @@ static void virbuild_edits(const virbuild_lowering *d, uint32_t *ei,
         d->target->edit(d->ctx, &o->edit[*ei]);
 }
 
-VPRIV void virbuild_lower_edge_block(const virbuild_lowering *d, uint32_t label,
+VPRIV void virbuild_lower_edge_block(const VirbuildLowering *d, uint32_t label,
                                      uint32_t g)
 {
     d->target->label(d->ctx, label);
     d->target->edge_moves(d->ctx, g);
 }
 
-VPRIV void virbuild_lower_block(const virbuild_lowering *d, uint32_t b)
+VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
 {
-    const virbuild_lowering_target *t = d->target;
+    const VirbuildLoweringTarget *t = d->target;
     void *ctx = d->ctx;
     vir::Function *f = d->f;
     const vir::AllocOut *o = d->o;
@@ -75,14 +75,14 @@ VPRIV void virbuild_lower_block(const virbuild_lowering *d, uint32_t b)
             uint32_t v = k->first + q;
 
             if (o->slot[v] != VIR_BLOCK_NONE && o->spill_defined[v] &&
-                r != vir::VIR_REGISTER_NONE)
+                r != vir::VirRegisterNone)
                 t->result_spill(ctx, r, o->slot[v]);
         }
     for (uint32_t i = first; i < last; i++) {
         vir::Insn x = f->insns[i];
         vir::OperandIterator it;
         uint32_t *p, n = 0;
-        uint8_t res = vir::VIR_REGISTER_NONE;
+        uint8_t res = vir::VirRegisterNone;
         bool result = x.type != vir::Type::Void && x.type != vir::Type::Multi;
 
         if (d->skip_at && i == *d->skip_at)
@@ -120,7 +120,7 @@ VPRIV void virbuild_lower_block(const virbuild_lowering *d, uint32_t b)
             pos += n + result;
         }
         /* (an invoke ends its block: its lowering stores the result, before the jump) */
-        if (res != vir::VIR_REGISTER_NONE && o->slot[i] != VIR_BLOCK_NONE &&
+        if (res != vir::VirRegisterNone && o->slot[i] != VIR_BLOCK_NONE &&
             o->spill_defined[i] && x.op != vir::Op::Invoke)
             t->result_spill(ctx, res, o->slot[i]);
     }
@@ -132,7 +132,7 @@ VPRIV void virbuild_lower_block(const virbuild_lowering *d, uint32_t b)
 
 /* whether a block of b's loop that the layout puts at or after b jumps back to it: the top
  * of a loop as laid out (after rotation, not the loop's header) */
-static bool virbuild_block_tops_loop(const virbuild_lowering *d, uint32_t b)
+static bool virbuild_block_tops_loop(const VirbuildLowering *d, uint32_t b)
 {
     const vir::Function *f = d->f;
     const vir::Block *k = &f->blocks[b];
@@ -145,9 +145,9 @@ static bool virbuild_block_tops_loop(const virbuild_lowering *d, uint32_t b)
     return false;
 }
 
-VPRIV void virbuild_lower_body(const virbuild_lowering *d)
+VPRIV void virbuild_lower_body(const VirbuildLowering *d)
 {
-    const virbuild_lowering_target *t = d->target;
+    const VirbuildLoweringTarget *t = d->target;
     vir::Function *f = d->f;
 
     vir::layout_chases_compute(f, d->o, d->chase, d->path);
@@ -179,7 +179,7 @@ VPRIV void virbuild_lower_body(const virbuild_lowering *d)
  * itself does not, but then what is loaded from that slot counts as such an address.  d (one byte per instruction) may
  * arrive with the instructions already marked that are addresses in the frame.
  */
-VPRIV const char *virbuild_tail_call_reason(codegen_context *e,
+VPRIV const char *virbuild_tail_call_reason(CodegenContext *e,
                                             const vir::Function *f, uint8_t *d)
 {
     bool ch = true;
@@ -342,7 +342,7 @@ static bool virbuild_call_results_returned(const vir::Function *f, uint32_t b,
            walker's record): nothing reads it once the function returns */
         while (j < k->first + k->insn_count &&
                f->insns[j].op == vir::Op::Store &&
-               !(f->insns[j].flags & vir::VIR_INSN_FLAG_VOL) &&
+               !(f->insns[j].flags & vir::VirInsnFlagVol) &&
                f->insns[f->insns[j].a].op == vir::Op::Slotaddr)
             j++;
         if (j >= k->first + k->insn_count)
@@ -377,7 +377,7 @@ static bool virbuild_call_results_returned(const vir::Function *f, uint32_t b,
 
 /* the call at i, in b, is a sibling call: what the ret after it returns is its result (or
  * nothing), also through brs to blocks of only what passes the result on */
-VPRIV bool virbuild_call_is_sibling(codegen_context *e, const vir::Function *f,
+VPRIV bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
                                     bool ret32, bool tail, uint32_t b,
                                     uint32_t i)
 {
@@ -389,7 +389,7 @@ VPRIV bool virbuild_call_is_sibling(codegen_context *e, const vir::Function *f,
         vir::Op::Invoke) /* (its frame must stay for the landing pad) */
         return false;
     if (!tail || (t->op == vir::Op::Symaddr &&
-                  CODEGEN_REFERENCE_KIND(t->a) == CODEGEN_REFERENCE_SYMBOL &&
+                  CODEGEN_REFERENCE_KIND(t->a) == CodegenReferenceSymbol &&
                   !em_tail_target_ok(e, codegen_symbol_canonical(
                                             e->compile_context,
                                             CODEGEN_REFERENCE_INDEX(t->a)))))
@@ -397,7 +397,7 @@ VPRIV bool virbuild_call_is_sibling(codegen_context *e, const vir::Function *f,
     /* a result in memory: the callee writes where this call says, which a
        jump would not tell it (arm64's x8 is no argument register of a tail
        call; x86-64 would return that address, not this function's own) */
-    if (VIR_GROUP_KIND(f->extra[f->insns[i].b + 1]) == vir::VIR_GROUP_SRET)
+    if (VIR_GROUP_KIND(f->extra[f->insns[i].b + 1]) == vir::VirGroupSret)
         return false;
     if (f->insns[i].type == vir::Type::Multi)
         return virbuild_call_results_returned(f, b, i);

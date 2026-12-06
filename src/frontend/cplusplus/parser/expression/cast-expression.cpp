@@ -17,11 +17,11 @@ namespace cplusplus
  * [dcl.ambig.res]/2's rule, ambiguity-resolution.cpp.  The first alternative
  * passes its unary-expression on.
  */
-node_index parser::cast_expression()
+node_index Parser::cast_expression()
 {
     /* as for assignment-expression: here for the casts and unary
        operators, which nest without one */
-    nesting_level level(*this);
+    NestingLevel level(*this);
     if (!nesting_within_limit("an expression nested no deeper than this "
                               "implementation's limit"))
         return 0;

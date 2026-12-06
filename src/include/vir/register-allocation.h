@@ -28,16 +28,16 @@ namespace vir
 {
 
 enum {
-    VIR_REGISTER_NONE = 0xff,
-    VIR_REGISTER_SCRATCH0 = 0xfe,
-    VIR_REGISTER_SCRATCH1 = 0xfd
+    VirRegisterNone = 0xff,
+    VirRegisterScratch0 = 0xfe,
+    VirRegisterScratch1 = 0xfd
 };
 #define VIR_REGISTER_CLASS(r)                                                  \
     ((r) >> 6 & 1) /* 0 integer, 1 float (not for VR_* specials) */
 #define VIR_REGISTER_NUMBER(r) ((r) & 63)
 #define VIR_REGISTER_MAKE(c, n) ((uint8_t)((unsigned)(c) << 6 | (unsigned)(n)))
 #define VIR_REGISTER_SCRATCH(c)                                                \
-    ((c) ? vir::VIR_REGISTER_SCRATCH1 : vir::VIR_REGISTER_SCRATCH0)
+    ((c) ? vir::VirRegisterScratch1 : vir::VirRegisterScratch0)
 
 /* the register class of a value type: 1 for f32/f64 and vectors, 0 otherwise */
 static inline uint32_t register_class(vir::Type ty)
@@ -49,11 +49,11 @@ static inline uint32_t register_class(vir::Type ty)
 /* ---- 15.1: what the target says about one instruction ---- */
 #define VIR_REGISTER_CONSTRAINT_MAX 32
 enum {
-    VIR_CONSTRAINT_FLAG_TIED =
+    VirConstraintFlagTied =
         1, /* the result must be in the first operand's register (x86 two-address) */
-    VIR_CONSTRAINT_FLAG_COMMUTATIVE =
+    VirConstraintFlagCommutative =
         2, /* the first two operands may be swapped */
-    VIR_CONSTRAINT_FLAG_REST_MEMORY =
+    VirConstraintFlagRestMemory =
         4 /* operands past nopnd need no register (stack-passed call arguments) */
 };
 struct RegisterConstraint {
@@ -76,18 +76,18 @@ static inline void fix_clear(vir::RegisterConstraint *x)
 {
     *x = VCC_LITERAL(vir::RegisterConstraint, 0);
     for (auto &operand : x->operands)
-        operand = vir::VIR_REGISTER_NONE;
-    x->result = vir::VIR_REGISTER_NONE;
+        operand = vir::VirRegisterNone;
+    x->result = vir::VirRegisterNone;
 }
 /* x says nothing: as fix_clear left it */
 static inline bool fix_is_clear(const vir::RegisterConstraint *x)
 {
-    if (x->operand_count || x->result != vir::VIR_REGISTER_NONE || x->flags ||
+    if (x->operand_count || x->result != vir::VirRegisterNone || x->flags ||
         x->mem || x->clobbered[0] || x->clobbered[1] || x->edge_clobbered[0] ||
         x->edge_clobbered[1])
         return false;
     for (uint8_t operand : x->operands)
-        if (operand != vir::VIR_REGISTER_NONE)
+        if (operand != vir::VirRegisterNone)
             return false;
     return true;
 }
@@ -125,12 +125,12 @@ bool loops_build(vir::Function *f, vir::Loops *lp);
 
 /* ---- 15.2: the output ---- */
 enum {
-    VIR_EDIT_RELOAD,
-    VIR_EDIT_REMATERIALIZE,
-    VIR_EDIT_MOVE,
-    VIR_EDIT_SWAP,
-    VIR_EDIT_EXCHANGE,
-    VIR_EDIT_STORE
+    VirEditReload,
+    VirEditRematerialize,
+    VirEditMove,
+    VirEditSwap,
+    VirEditExchange,
+    VirEditStore
 };
 struct Edit {     /* 12 bytes */
     uint32_t pos; /* before instruction pos (VIR_EDIT_SWAP: of it) */

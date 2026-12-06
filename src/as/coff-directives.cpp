@@ -56,16 +56,16 @@ static int coff_section_flags(as::Context *a, const char *s, const char *e,
                               uint32_t *out)
 {
     enum {
-        ALLOC = 1,
-        CODE = 2,
-        LOAD = 4,
-        INIT = 8,
-        SHARED = 16,
-        NOLOAD = 32,
-        NOREAD = 64,
-        NOWRITE = 128,
-        DISCARD = 256,
-        INFO = 512
+        Alloc = 1,
+        Code = 2,
+        Load = 4,
+        Init = 8,
+        Shared = 16,
+        Noload = 32,
+        Noread = 64,
+        Nowrite = 128,
+        Discard = 256,
+        Info = 512
     };
     unsigned f = 0;
     int ro_removed = 0;
@@ -74,84 +74,84 @@ static int coff_section_flags(as::Context *a, const char *s, const char *e,
         case 'a':
             break;
         case 'b':
-            f |= ALLOC;
-            if (f & INIT)
+            f |= Alloc;
+            if (f & Init)
                 return as::error_report(
                     a, "conflicting section flags 'b' and 'd'.");
-            f &= ~static_cast<unsigned>(LOAD);
+            f &= ~static_cast<unsigned>(Load);
             break;
         case 'd':
-            f |= INIT;
-            if (f & ALLOC)
+            f |= Init;
+            if (f & Alloc)
                 return as::error_report(
                     a, "conflicting section flags 'b' and 'd'.");
-            f &= ~static_cast<unsigned>(NOWRITE);
-            if (!(f & NOLOAD))
-                f |= LOAD;
+            f &= ~static_cast<unsigned>(Nowrite);
+            if (!(f & Noload))
+                f |= Load;
             break;
         case 'n':
-            f |= NOLOAD;
-            f &= ~static_cast<unsigned>(LOAD);
+            f |= Noload;
+            f &= ~static_cast<unsigned>(Load);
             break;
         case 'D':
-            f |= DISCARD;
+            f |= Discard;
             break;
         case 'r':
             ro_removed = 0;
-            f |= NOWRITE;
-            if (!(f & CODE))
-                f |= INIT;
-            if (!(f & NOLOAD))
-                f |= LOAD;
+            f |= Nowrite;
+            if (!(f & Code))
+                f |= Init;
+            if (!(f & Noload))
+                f |= Load;
             break;
         case 's':
-            f |= SHARED | INIT;
-            f &= ~static_cast<unsigned>(NOWRITE);
-            if (!(f & NOLOAD))
-                f |= LOAD;
+            f |= Shared | Init;
+            f &= ~static_cast<unsigned>(Nowrite);
+            if (!(f & Noload))
+                f |= Load;
             break;
         case 'w':
-            f &= ~static_cast<unsigned>(NOWRITE);
+            f &= ~static_cast<unsigned>(Nowrite);
             ro_removed = 1;
             break;
         case 'x':
-            f |= CODE;
-            if (!(f & NOLOAD))
-                f |= LOAD;
+            f |= Code;
+            if (!(f & Noload))
+                f |= Load;
             if (!ro_removed)
-                f |= NOWRITE;
+                f |= Nowrite;
             break;
         case 'y':
-            f |= NOREAD | NOWRITE;
+            f |= Noread | Nowrite;
             break;
         case 'i':
-            f |= INFO;
+            f |= Info;
             break;
         default:
             return as::error_report(a, "unknown flag");
         }
     }
     if (!f)
-        f = INIT;
+        f = Init;
     uint32_t c = 0;
-    if (f & CODE)
-        c |= obj::COFF_SCN_CODE | obj::COFF_SCN_EXECUTE;
-    if (f & INIT)
-        c |= obj::COFF_SCN_INIT_DATA;
-    if ((f & ALLOC) && !(f & LOAD))
-        c |= obj::COFF_SCN_UNINIT_DATA;
-    if (f & NOLOAD)
-        c |= obj::COFF_SCN_LNK_REMOVE;
-    if (f & DISCARD)
-        c |= obj::COFF_SCN_DISCARDABLE;
-    if (!(f & NOREAD))
-        c |= obj::COFF_SCN_READ;
-    if (!(f & NOWRITE))
-        c |= obj::COFF_SCN_WRITE;
-    if (f & SHARED)
-        c |= obj::COFF_SCN_SHARED;
-    if (f & INFO)
-        c |= obj::COFF_SCN_LNK_INFO;
+    if (f & Code)
+        c |= obj::CoffScnCode | obj::CoffScnExecute;
+    if (f & Init)
+        c |= obj::CoffScnInitData;
+    if ((f & Alloc) && !(f & Load))
+        c |= obj::CoffScnUninitData;
+    if (f & Noload)
+        c |= obj::CoffScnLnkRemove;
+    if (f & Discard)
+        c |= obj::CoffScnDiscardable;
+    if (!(f & Noread))
+        c |= obj::CoffScnRead;
+    if (!(f & Nowrite))
+        c |= obj::CoffScnWrite;
+    if (f & Shared)
+        c |= obj::CoffScnShared;
+    if (f & Info)
+        c |= obj::CoffScnLnkInfo;
     *out = c;
     return 0;
 }
@@ -178,8 +178,8 @@ static int coff_section(as::Context *a, const char *p, const char *e, int push)
         return as::error_report(a, "expected identifier in directive");
     if (as::name_parse(a, &p, e, &name))
         return -1;
-    uint32_t chars = obj::COFF_SCN_INIT_DATA | obj::COFF_SCN_READ |
-                     obj::COFF_SCN_WRITE,
+    uint32_t chars =
+                 obj::CoffScnInitData | obj::CoffScnRead | obj::CoffScnWrite,
              comdat = 0;
     int selection = 0;
     int64_t unique_id = -1;
@@ -196,7 +196,7 @@ static int coff_section(as::Context *a, const char *p, const char *e, int push)
         if (as::coff_section_flags(a, s, p, &chars))
             return -1;
         if (name.length >= 6 && !memcmp(name.text, ".debug", 6))
-            chars |= obj::COFF_SCN_DISCARDABLE; /* (MC: implicitly) */
+            chars |= obj::CoffScnDiscardable; /* (MC: implicitly) */
         p = as::whitespace_skip(p + 1, e);
     }
     if (p < e && *p == ',') {
@@ -212,7 +212,7 @@ static int coff_section(as::Context *a, const char *p, const char *e, int push)
         if (!selection)
             return as::error_report(a, "unrecognized COMDAT type '%.*s'",
                                     static_cast<int>(t.length), t.text);
-        chars |= obj::COFF_SCN_LNK_COMDAT;
+        chars |= obj::CoffScnLnkComdat;
         p = as::whitespace_skip(p + t.length, e);
         if (p >= e || *p != ',')
             return as::error_report(a, "expected comma in directive");
@@ -263,7 +263,7 @@ static int coff_section(as::Context *a, const char *p, const char *e, int push)
 
 static int coff_linkonce(as::Context *a, const char *p, const char *e)
 {
-    int selection = obj::COFF_SELECT_ANY;
+    int selection = obj::CoffSelectAny;
     p = as::whitespace_skip(p, e);
     if (p < e && as::char_is_identifier_start(static_cast<unsigned char>(*p))) {
         as::Text t = as::coff_word(p, e);
@@ -275,16 +275,16 @@ static int coff_linkonce(as::Context *a, const char *p, const char *e)
     }
     obj::ElfSec *se = obj::elf_sec(
         a->object, obj::elf_frag(a->object, a->fragment_current)->sec);
-    if (selection == obj::COFF_SELECT_ASSOCIATIVE)
+    if (selection == obj::CoffSelectAssociative)
         return as::error_report(
             a, "cannot make section associative with .linkonce");
-    if (se->flags & obj::COFF_SCN_LNK_COMDAT)
+    if (se->flags & obj::CoffScnLnkComdat)
         return as::error_report(a, "section '%s' is already linkonce",
                                 se->name);
     if (as::coff_end_check(a, p, e))
         return -1;
     se->comdat = static_cast<uint8_t>(selection);
-    se->flags |= obj::COFF_SCN_LNK_COMDAT;
+    se->flags |= obj::CoffScnLnkComdat;
     return 0;
 }
 
@@ -389,7 +389,7 @@ static int coff_rva(as::Context *a, const char *p, const char *e)
         as::Value v = {
             .add = as::symbol_intern(a, n.text, n.length), .sub = 0, .c = off};
         obj::elf_reg(a->object, v.add);
-        if (as::value_emit_relocation(a, 4, &v, R_VCC_COFF_IMGREL32))
+        if (as::value_emit_relocation(a, 4, &v, RVccCoffImgrel32))
             return -1;
         p = as::whitespace_skip(p, e);
         if (p >= e)
@@ -410,7 +410,7 @@ static int coff_weak(as::Context *a, const char *p, const char *e,
             return -1;
         uint32_t y = as::symbol_intern(a, n.text, n.length);
         obj::elf_reg(a->object, y);
-        obj::elf_bind(a->object, y, obj::STB_WEAK);
+        obj::elf_bind(a->object, y, obj::StbWeak);
         obj::elf_symp(a->object, y)->coff_weak =
             static_cast<uint8_t>(characteristics);
         p = as::whitespace_skip(p, e);
@@ -699,15 +699,15 @@ VPRIV int directive_coff(as::Context *a, as::Text w, const char *p,
         return 1;
     }
     if (IS("secrel32")) {
-        *rc = as::coff_symbol_reference(a, p, e, 4, R_VCC_COFF_SECREL32, 1);
+        *rc = as::coff_symbol_reference(a, p, e, 4, RVccCoffSecrel32, 1);
         return 1;
     }
     if (IS("secidx")) {
-        *rc = as::coff_symbol_reference(a, p, e, 2, R_VCC_COFF_SECTION, 0);
+        *rc = as::coff_symbol_reference(a, p, e, 2, RVccCoffSection, 0);
         return 1;
     }
     if (IS("symidx")) {
-        *rc = as::coff_symbol_reference(a, p, e, 4, R_VCC_COFF_SYMIDX, 0);
+        *rc = as::coff_symbol_reference(a, p, e, 4, RVccCoffSymidx, 0);
         return 1;
     }
     if (IS("rva")) {

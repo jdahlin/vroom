@@ -27,7 +27,7 @@ namespace cplusplus
 
 /* whether the variable declared at variable is in scope at at: declared
    before it, in its scope or one enclosing it */
-bool semantic_analysis::in_scope(jump_point variable, jump_point at) const
+bool semantic_analysis::in_scope(JumpPoint variable, JumpPoint at) const
 {
     if (variable.at >= at.at)
         return false;
@@ -48,9 +48,9 @@ bool semantic_analysis::in_scope(jump_point variable, jump_point at) const
  * initialization".  The variables analysis has types for have vacuous
  * initialization exactly when they have no initializer.
  */
-bool semantic_analysis::jump_bypasses(jump_point from, jump_point to) const
+bool semantic_analysis::jump_bypasses(JumpPoint from, JumpPoint to) const
 {
-    for (const jump_point &v : function_state.initialized)
+    for (const JumpPoint &v : function_state.initialized)
         if (in_scope(v, to) && !in_scope(v, from))
             return true;
     return false;

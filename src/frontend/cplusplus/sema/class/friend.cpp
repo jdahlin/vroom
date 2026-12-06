@@ -53,7 +53,7 @@ namespace cplusplus
    befriend_template. */
 void semantic_analysis::befriend(entity_index c, entity_index e)
 {
-    friend_record f;
+    FriendRecord f;
     f.granting = c;
     f.befriended = e;
     friends.append(f);
@@ -64,7 +64,7 @@ void semantic_analysis::befriend(entity_index c, entity_index e)
 void semantic_analysis::befriend_by_name(entity_index c, entity_index scope,
                                          uint32_t name)
 {
-    friend_record f;
+    FriendRecord f;
     f.granting = c;
     f.scope = scope;
     f.name = name;
@@ -75,14 +75,14 @@ void semantic_analysis::befriend_by_name(entity_index c, entity_index scope,
    entity) is a friend of c */
 void semantic_analysis::befriend_template(entity_index c, entity_index t)
 {
-    friend_record f;
+    FriendRecord f;
     f.granting = c;
     f.template_entity = t;
     friends.append(f);
 }
 
 /* whether the friend declaration f names e */
-bool semantic_analysis::friend_names(const friend_record &f,
+bool semantic_analysis::friend_names(const FriendRecord &f,
                                      entity_index e) const
 {
     if (f.template_entity) {
@@ -91,20 +91,20 @@ bool semantic_analysis::friend_names(const friend_record &f,
         if (e == f.template_entity)
             return true;
         uint32_t i = entity_table[e].instantiation.number();
-        return i && instantiations[instantiation_ref::from_number(i)]
+        return i && instantiations[InstantiationRef::from_number(i)]
                             .template_entity == f.template_entity;
     }
     if (f.befriended)
         return f.befriended == e;
     const entity &x = entity_table[e];
-    return x.kind == entity::Kind::class_type &&
+    return x.kind == entity::Kind::ClassType &&
            friend_names_class(f, x.enclosing, x.name);
 }
 
 /* whether f, a friend declaration by name, names the class called name in
    scope: also a class template whose template-head is analysed before its
    entity is declared ([class.friend]/2) */
-bool semantic_analysis::friend_names_class(const friend_record &f,
+bool semantic_analysis::friend_names_class(const FriendRecord &f,
                                            entity_index scope,
                                            uint32_t name) const
 {
@@ -117,7 +117,7 @@ bool semantic_analysis::friend_names_class(const friend_record &f,
    count, never those of k's bases or of k's friends. */
 bool semantic_analysis::grants(entity_index k, entity_index e) const
 {
-    for (const friend_record &f : friends)
+    for (const FriendRecord &f : friends)
         if (f.granting == k && friend_names(f, e))
             return true;
     return false;
@@ -155,7 +155,7 @@ bool semantic_analysis::in_friend_of(entity_index k) const
 entity_index semantic_analysis::local_scope_of(entity_index c) const
 {
     entity_index k = c;
-    while (!is_namespace(k) && entity_table[k].kind == entity::Kind::class_type)
+    while (!is_namespace(k) && entity_table[k].kind == entity::Kind::ClassType)
         k = entity_table[k].enclosing;
     if (is_namespace(k))
         return 0;
@@ -165,7 +165,7 @@ entity_index semantic_analysis::local_scope_of(entity_index c) const
 /* a member-declaration whose decl-specifier-seq has friend */
 analysis_result
 semantic_analysis::friend_declaration(entity_index c, SyntaxRef n,
-                                      owned_array<SyntaxRef> &bodies)
+                                      OwnedArray<SyntaxRef> &bodies)
 {
     return n.member_declaration().visit(Overloaded{
         [&](FunctionDefinition f) { return friend_function(c, f, bodies); },
@@ -183,7 +183,7 @@ semantic_analysis::friend_declaration(entity_index c, SyntaxRef n,
    declarator it declares a type a friend ([class.friend]/3), with one a
    function */
 analysis_result semantic_analysis::friend_member_declaration(
-    entity_index c, MemberSimpleDeclaration d, owned_array<SyntaxRef> &bodies)
+    entity_index c, MemberSimpleDeclaration d, OwnedArray<SyntaxRef> &bodies)
 {
     SyntaxRef n = d;
     uint32_t leading = leading_gnu_attributes(n);
@@ -236,9 +236,9 @@ analysis_result semantic_analysis::friend_type(entity_index c, SyntaxRef n,
             if (is_keyword(x, standard_keyword::const_) ||
                 is_keyword(x, standard_keyword::volatile_) ||
                 syntax_parser.extension_keyword_of(tokens[t]) ==
-                    extension_keyword::restrict ||
+                    ExtensionKeyword::Restrict ||
                 syntax_parser.extension_keyword_of(tokens[t]) ==
-                    extension_keyword::atomic)
+                    ExtensionKeyword::Atomic)
                 return ill_formed_at_token(
                     t,
                     "a friend declaration that does not declare a function "
@@ -275,7 +275,7 @@ analysis_result semantic_analysis::friend_type(entity_index c, SyntaxRef n,
                 if (part.is(syntax_kind::simple_template_id))
                     id = part;
     }
-    specified s;
+    Specified s;
     analysis_result r;
     {
         scoped_value allowed(friend_allowed, true);
@@ -288,7 +288,7 @@ analysis_result semantic_analysis::friend_type(entity_index c, SyntaxRef n,
         if (id && id[0].is_token())
             declaring_specializations--;
     }
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     if (!s.friend_ || !s.has_type || s.declares_class || s.declares_enumeration)
         return not_supported_because(
@@ -298,11 +298,11 @@ analysis_result semantic_analysis::friend_type(entity_index c, SyntaxRef n,
     const struct type &t = type_table[s.type.unqualified()];
     /* "otherwise, the friend declaration is ignored" (friend int;, a
        template's friend T; with T = int) */
-    if (t.kind != type::Kind::class_type ||
-        entity_table[t.entity].kind != entity::Kind::class_type)
-        return analysis_result::well_formed;
+    if (t.kind != type::Kind::ClassType ||
+        entity_table[t.entity].kind != entity::Kind::ClassType)
+        return analysis_result::WellFormed;
     befriend(c, t.entity);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -341,16 +341,16 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
         analysis_result r = elaborated_type_specifier(type, named);
         naming_friend = outer_naming;
         declaring_specializations--;
-        if (r != analysis_result::well_formed)
+        if (r != analysis_result::WellFormed)
             return r;
         const struct type &record = type_table[named];
-        if (record.kind != type::Kind::class_type ||
-            entity_table[record.entity].kind != entity::Kind::class_type)
+        if (record.kind != type::Kind::ClassType ||
+            entity_table[record.entity].kind != entity::Kind::ClassType)
             return not_supported_because(n, "class.friend",
                                          "a qualified friend class that does "
                                          "not name a non-template class");
         befriend(c, record.entity);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (type.size() == 2 && type[1].is(syntax_kind::simple_template_id)) {
         /* [temp.friend]/1: "A friend of a class or class template can be
@@ -365,11 +365,11 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
         analysis_result r = template_type(type[1], 0, false, named, cv);
         naming_friend = outer_naming;
         declaring_specializations--;
-        if (r != analysis_result::well_formed)
+        if (r != analysis_result::WellFormed)
             return r;
         const struct type &record = type_table[named];
-        if (record.kind != type::Kind::class_type ||
-            entity_table[record.entity].kind != entity::Kind::class_type ||
+        if (record.kind != type::Kind::ClassType ||
+            entity_table[record.entity].kind != entity::Kind::ClassType ||
             entity_table[record.entity].union_ !=
                 (key == standard_keyword::union_))
             return not_supported_because(
@@ -377,7 +377,7 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
                 "a friend template specialization that is no class or differs "
                 "in union-ness");
         befriend(c, record.entity);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (type.size() != 2 || !type[1].is_identifier())
         return not_supported_because(n, "class.friend",
@@ -394,13 +394,13 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
         return not_supported_because(
             n, "class.friend",
             "a friend class in a namespace with names that are not known");
-    lookup_result found = lookup_unqualified(name, lookup_filter::types);
+    LookupResult found = lookup_unqualified(name, LookupFilter::Types);
     /* in a specialization, lookup does not see what was declared after the
        template ([temp.res]): a class declared there, or by an earlier
        friend declaration, is the friend by its name ([temp.friend]) */
     entity_index later = entity_table.find(space, name);
     bool being_defined = later &&
-                         entity_table[later].kind == entity::Kind::class_type &&
+                         entity_table[later].kind == entity::Kind::ClassType &&
                          !entity_table[later].details().size;
     if (found.unknown && !found.ambiguous && instantiation_depth && !local &&
         !found.entity) {
@@ -411,7 +411,7 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
             befriend(c, later);
         else
             befriend_by_name(c, space, name);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     /* [class.friend]/11, [namespace.memdef]: a name the innermost
        enclosing namespace declares, by a declaration with no rules (a
@@ -421,7 +421,7 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
         entity_table[later].kind == entity::Kind::none &&
         !entity_table[later].held_by_template) {
         befriend_by_name(c, space, name);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (found.unknown || found.ambiguous)
         return not_supported_because(
@@ -437,8 +437,8 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
         /* [dcl.type.elab]/2: "If the identifier ... resolves to a
            typedef-name ..., the elaborated-type-specifier is ill-formed";
            a template-name is no class-name either */
-        if (x.kind == entity::Kind::typedef_name ||
-            x.kind == entity::Kind::template_entity)
+        if (x.kind == entity::Kind::TypedefName ||
+            x.kind == entity::Kind::TemplateEntity)
             return ill_formed(type,
                               "the identifier of an elaborated-type-specifier "
                               "resolves to a class-name",
@@ -467,14 +467,14 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
         /* ... a base's injected-class-name is a member of those classes
            ([class.pre]/2), whichever namespace the base is of */
         for (entity_index k = c;
-             k && entity_table[k].kind == entity::Kind::class_type;
+             k && entity_table[k].kind == entity::Kind::ClassType;
              k = entity_table[k].enclosing) {
             bool ambiguous = false;
             if (class_member_lookup(k, name, ambiguous) == found.entity &&
                 !ambiguous)
                 considered = true;
         }
-        if (x.kind == entity::Kind::class_type && considered) {
+        if (x.kind == entity::Kind::ClassType && considered) {
             /* [dcl.type.elab]/3: "the union class-key shall be used to
                refer to a union, and either the class or struct class-key
                shall be used to refer to a non-union class" */
@@ -484,7 +484,7 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
                                   "specifier agrees in kind with the class",
                                   "dcl.type.elab");
             befriend(c, found.entity);
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         /* a name brought by a using-declaration or directive, an entity
            that is no class */
@@ -504,7 +504,7 @@ analysis_result semantic_analysis::friend_elaborated_class(entity_index c,
        declares later ([namespace.memdef]/3, /11: lookup does not find it
        until then) */
     befriend_by_name(c, space, name);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* ---- a friend function: [class.friend]/4 to /8 --------------------------- */
@@ -518,7 +518,7 @@ semantic_analysis::overload_with_parameters(entity_index first,
                                             qualified_type type) const
 {
     for (entity_index o = first;
-         o && entity_table[o].kind == entity::Kind::function;
+         o && entity_table[o].kind == entity::Kind::Function;
          o = entity_table[o].details().next_overload)
         if (same_parameters(type_table, entity_table[o].type.unqualified(),
                             type.unqualified()))
@@ -536,7 +536,7 @@ entity_index semantic_analysis::declared_unbound(entity_index scope,
     for (entity_index e : block_declared) {
         const entity &x = entity_table[e];
         if (x.enclosing == scope && x.name == name &&
-            x.kind == entity::Kind::function &&
+            x.kind == entity::Kind::Function &&
             same_parameters(type_table, x.type.unqualified(),
                             type.unqualified()))
             return e;
@@ -571,7 +571,7 @@ entity_index semantic_analysis::declared_unbound(entity_index scope,
  */
 analysis_result
 semantic_analysis::friend_function(entity_index c, SyntaxRef n,
-                                   owned_array<SyntaxRef> &bodies)
+                                   OwnedArray<SyntaxRef> &bodies)
 {
     /* [ext:gnu_attributes] before it all: GCC's, which a friend's
        definition has no rules for beyond its form (visibility as the
@@ -643,14 +643,14 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
             n, "class.friend",
             "a friend declaration with a member-declarator list");
     }
-    specified s;
+    Specified s;
     /* [dcl.spec.auto]/3: a friend function's
        return type can be a placeholder */
     placeholder_allowed = true;
     analysis_result r = with_value(friend_allowed, true, [&] {
         return decl_specifier_seq(tail[0], s, false);
     });
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     bool defines_class = false;
     if (s.declares_class)
@@ -683,7 +683,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
     qualified_type type = s.type;
     if (no_type)
         type = qualified_type::make(
-            type_table.fundamental(fundamental_type::void_), cv_none);
+            type_table.fundamental(FundamentalType::void_), cv_none);
     /* [temp.friend]/1, [temp.arg.explicit]: friend R f<>(P); names the
        specialization of the function template f the declared type picks
        (as an explicit instantiation declaration names it): it is the
@@ -692,17 +692,17 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
         DeclaratorParts::of_declaration(n).id.is(
             syntax_kind::simple_template_id)) {
         uint32_t index = 0;
-        specified named;
+        Specified named;
         scoped_value<bool> allowed(friend_allowed, true);
         VTRY_SET(r, named_specialization(n, n, leading, false, true, named,
                                          index, c));
-        friend_record f;
+        FriendRecord f;
         f.granting = c;
         f.befriended = instantiations.at_index(index).specialization;
         friends.append(f);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
-    declarator_meaning m;
+    DeclaratorMeaning m;
     function_cv = cv_none;
     function_ref = RefQualifier::none;
     function_parameters.clear();
@@ -711,7 +711,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
     r = declarator(n, tail[1], type, m);
     friend_declarator = false;
     defining_class = class_before;
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     VTRY_SET(r, misplaced_function_qualifiers(n, type, false));
     /* /6: "the function name is unqualified" */
@@ -724,11 +724,10 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
         /* (an operator function names its operator as a plain function
            its name: LLVM's friend raw_ostream &llvm::operator<<) */
         if (!m.has_id ||
-            (m.operator_function &&
-             m.allocation != allocation_function::none) ||
+            (m.operator_function && m.allocation != AllocationFunction::none) ||
             m.destructor || m.conversion_function || m.literal_operator ||
             m.aligned || m.gnu_flags || function_qualified() || c_language ||
-            type_table[type.unqualified()].kind != type::Kind::function)
+            type_table[type.unqualified()].kind != type::Kind::Function)
             return not_supported_because(n, "class.friend",
                                          "a namespace-qualified friend that is "
                                          "not a plain named function");
@@ -743,14 +742,14 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
     /* an operator function ([over.oper]: its declaration's checks are
        operator_function_declaration's), not an allocation function */
     if (!m.has_id || m.qualifier || m.qualified_namespace ||
-        (m.operator_function && m.allocation != allocation_function::none) ||
+        (m.operator_function && m.allocation != AllocationFunction::none) ||
         m.literal_operator || m.destructor || m.aligned || m.gnu_flags ||
         function_qualified() || c_language ||
-        type_table[type.unqualified()].kind != type::Kind::function)
+        type_table[type.unqualified()].kind != type::Kind::Function)
         return not_supported_because(
             n, "class.friend",
             "a friend function that is not a plain named or operator function");
-    for (const parameter_meaning &parameter : function_parameters)
+    for (const ParameterMeaning &parameter : function_parameters)
         if (parameter.default_argument)
             return not_supported_because(n, "dcl.fct.default",
                                          "a default argument in an unqualified "
@@ -781,7 +780,7 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
                           entity_table[prior].held_by_template;
     bool conflicting = false;
     if (using_bound && templates_held) {
-        owned_array<entity_index> functions;
+        OwnedArray<entity_index> functions;
         inline_set_functions(prior, functions);
         for (entity_index f : functions)
             if (entity_table[f].enclosing != space &&
@@ -807,13 +806,13 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
             /* [temp.over]/1: the name is held by a function template of
                the namespace; the non-template functions of the name are
                in template_name_functions (as a declaration finds them) */
-            for (const template_name_function &x : template_name_functions)
+            for (const TemplateNameFunction &x : template_name_functions)
                 if (x.name == prior && !befriended &&
                     same_parameters(type_table,
                                     entity_table[x.function].type.unqualified(),
                                     type.unqualified()))
                     befriended = x.function;
-        } else if (entity_table[prior].kind != entity::Kind::function) {
+        } else if (entity_table[prior].kind != entity::Kind::Function) {
             return not_supported_because(n, "class.friend",
                                          "a friend function whose name is "
                                          "already bound to a non-function");
@@ -848,15 +847,15 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
                 "a first declaration by friend with a type without linkage or "
                 "under Microsoft extensions");
         /* /4: first declared here, it has the linkage of its namespace */
-        befriended = entity_table.make(entity::Kind::function, name, space);
+        befriended = entity_table.make(entity::Kind::Function, name, space);
         entity &made = entity_table[befriended];
         made.type = type;
-        entity_table.set(made, &entity_details::implemented, m.implemented);
+        entity_table.set(made, &EntityDetails::implemented, m.implemented);
         made.operator_function = m.operator_function;
-        made.linkage_of_name = entity::Linkage::external;
+        made.linkage_of_name = entity::Linkage::External;
         /* [basic.link]/4: within an unnamed namespace, internal */
         if (within_unnamed_namespace(space))
-            made.linkage_of_name = entity::Linkage::internal;
+            made.linkage_of_name = entity::Linkage::Internal;
         block_declared.append(befriended);
     }
     apply_instantiation_visibility(befriended,
@@ -868,10 +867,10 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
            implicit (deduced), so a later declaration may say noexcept */
         if (!entity_table[befriended].exceptions.written)
             entity_table[befriended].exceptions.allows =
-                exception_specification::Allowance::implicit;
+                ExceptionSpecification::Allowance::Implicit;
         declare_friend_equality(c, n, befriended);
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -896,9 +895,9 @@ semantic_analysis::friend_function(entity_index c, SyntaxRef n,
  *   not instantiated unless used, which it cannot be).
  */
 analysis_result semantic_analysis::constrained_friend_function(
-    entity_index c, SyntaxRef n, const declarator_meaning &m,
-    qualified_type type, const specified &s, SyntaxElement requires_clause,
-    owned_array<SyntaxRef> &bodies)
+    entity_index c, SyntaxRef n, const DeclaratorMeaning &m,
+    qualified_type type, const Specified &s, SyntaxElement requires_clause,
+    OwnedArray<SyntaxRef> &bodies)
 {
     bool templated = false;
     for (entity_index k = c; !is_namespace(k); k = entity_table[k].enclosing)
@@ -917,22 +916,22 @@ analysis_result semantic_analysis::constrained_friend_function(
     VTRY(r, constraint_satisfied(requires_clause[1], current_scope,
                                  lookup_horizon, satisfied));
     entity_index space = enclosing_namespace(c);
-    entity_index f = entity_table.make(entity::Kind::function,
+    entity_index f = entity_table.make(entity::Kind::Function,
                                        tokens.identifier(m.id), space);
     entity &made = entity_table[f];
     made.type = type;
-    entity_table.set(made, &entity_details::implemented, m.implemented);
+    entity_table.set(made, &EntityDetails::implemented, m.implemented);
     made.operator_function = m.operator_function;
-    made.linkage_of_name = entity::Linkage::external;
+    made.linkage_of_name = entity::Linkage::External;
     if (within_unnamed_namespace(space))
-        made.linkage_of_name = entity::Linkage::internal;
+        made.linkage_of_name = entity::Linkage::Internal;
     made.constraint_unsatisfied = !satisfied;
     block_declared.append(f);
     if (!satisfied) {
         /* declared, not defined: its body is not instantiated */
         entity_table.add_declaration(f, n);
         befriend(c, f);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     return befriend_function(c, n, f, s, m, true, bodies);
 }
@@ -944,8 +943,8 @@ analysis_result semantic_analysis::constrained_friend_function(
  * friendship.
  */
 analysis_result semantic_analysis::befriend_function(
-    entity_index c, SyntaxRef n, entity_index f, const specified &s,
-    const declarator_meaning &m, bool defines, owned_array<SyntaxRef> &bodies)
+    entity_index c, SyntaxRef n, entity_index f, const Specified &s,
+    const DeclaratorMeaning &m, bool defines, OwnedArray<SyntaxRef> &bodies)
 {
     if (defines) {
         /* [basic.def.odr]/1: one definition */
@@ -982,7 +981,7 @@ analysis_result semantic_analysis::befriend_function(
     }
     entity_table.add_declaration(f, n);
     befriend(c, f);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -997,18 +996,18 @@ analysis_result semantic_analysis::befriend_function(
  */
 analysis_result
 semantic_analysis::local_friend_function(entity_index c, SyntaxRef n,
-                                         const declarator_meaning &m,
+                                         const DeclaratorMeaning &m,
                                          qualified_type type)
 {
     uint32_t name = tokens.identifier(m.id);
-    lookup_result found = lookup_unqualified(name, lookup_filter::any);
+    LookupResult found = lookup_unqualified(name, LookupFilter::Any);
     if (found.unknown || found.ambiguous)
         return not_supported_because(n, "class.friend",
                                      "a local friend function whose name "
                                      "lookup is unknown or ambiguous");
     entity_index befriended = 0;
     if (found.entity && !is_namespace(found.found_in) &&
-        entity_table[found.entity].kind == entity::Kind::function)
+        entity_table[found.entity].kind == entity::Kind::Function)
         befriended = overload_with_parameters(found.entity, type);
     if (!befriended)
         return ill_formed_at_token(m.id,
@@ -1022,30 +1021,30 @@ semantic_analysis::local_friend_function(entity_index c, SyntaxRef n,
                                      "than its prior declaration");
     entity_table.add_declaration(befriended, n);
     befriend(c, befriended);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* what a member of class k whose type is function declares by its
    parameter-type-list ([class.copy.ctor]/1, /2, [class.copy.assign]/1): a
    copy (one parameter k&, const k&, volatile k& or const volatile k&), a
    move (k&& and its cv forms) or neither */
-semantic_analysis::copy_kind
+semantic_analysis::CopyKind
 semantic_analysis::copy_parameter(entity_index k, qualified_type function) const
 {
     const struct type &f = type_table[function.unqualified()];
-    if (f.kind != type::Kind::function || f.parameter_count != 1 || f.variadic)
-        return copy_kind::none;
+    if (f.kind != type::Kind::Function || f.parameter_count != 1 || f.variadic)
+        return CopyKind::none;
     qualified_type p = type_table.parameters(function.unqualified())[0];
     const struct type &r = type_table[p.unqualified()];
-    if (r.kind != type::Kind::lvalue_reference &&
-        r.kind != type::Kind::rvalue_reference)
-        return copy_kind::none;
+    if (r.kind != type::Kind::LvalueReference &&
+        r.kind != type::Kind::RvalueReference)
+        return CopyKind::none;
     const struct type &object = type_table[r.operand.unqualified()];
-    if (object.kind != type::Kind::class_type || object.entity != k)
-        return copy_kind::none;
-    if (r.kind == type::Kind::rvalue_reference)
-        return copy_kind::move;
-    return copy_kind::copy;
+    if (object.kind != type::Kind::ClassType || object.entity != k)
+        return CopyKind::none;
+    if (r.kind == type::Kind::RvalueReference)
+        return CopyKind::Move;
+    return CopyKind::Copy;
 }
 
 /*
@@ -1084,46 +1083,46 @@ bool semantic_analysis::implicitly_declares(entity_index k, bool destructor,
         if (entity_table[o].implicit)
             continue;
         user_constructor = true;
-        copy_kind kind = copy_parameter(k, entity_table[o].type);
-        if (kind == copy_kind::copy)
+        CopyKind kind = copy_parameter(k, entity_table[o].type);
+        if (kind == CopyKind::Copy)
             user_copy = true;
-        else if (kind == copy_kind::move)
+        else if (kind == CopyKind::Move)
             user_move = true;
     }
     bool user_copy_assign = false, user_move_assign = false;
     uint32_t name = operator_name(preprocessing_op_or_punc::EQUAL);
     entity_index first = entity_table.find(k, name);
     for (entity_index o = first;
-         o && entity_table[o].kind == entity::Kind::function;
+         o && entity_table[o].kind == entity::Kind::Function;
          o = entity_table[o].details().next_overload) {
         if (entity_table[o].implicit)
             continue;
-        copy_kind kind = copy_parameter(k, entity_table[o].type);
-        if (kind == copy_kind::copy)
+        CopyKind kind = copy_parameter(k, entity_table[o].type);
+        if (kind == CopyKind::Copy)
             user_copy_assign = true;
-        else if (kind == copy_kind::move)
+        else if (kind == CopyKind::Move)
             user_move_assign = true;
     }
-    if (first && entity_table[first].kind != entity::Kind::function)
+    if (first && entity_table[first].kind != entity::Kind::Function)
         return false;
-    copy_kind kind = copy_parameter(k, type);
+    CopyKind kind = copy_parameter(k, type);
     bool any_user = user_copy || user_copy_assign || user_move ||
                     user_move_assign || user_destructor;
     if (assignment) {
-        if (kind == copy_kind::copy)
+        if (kind == CopyKind::Copy)
             return !user_copy_assign;
-        if (kind == copy_kind::move)
+        if (kind == CopyKind::Move)
             return !any_user && tokens.files.behavior.has(
-                                    language_feature::rvalue_references);
+                                    LanguageFeature::rvalue_references);
         return false;
     }
     if (!type_table[type.unqualified()].parameter_count)
         return !user_constructor;
-    if (kind == copy_kind::copy)
+    if (kind == CopyKind::Copy)
         return !user_copy;
-    if (kind == copy_kind::move)
+    if (kind == CopyKind::Move)
         return !any_user &&
-               tokens.files.behavior.has(language_feature::rvalue_references);
+               tokens.files.behavior.has(LanguageFeature::rvalue_references);
     return false;
 }
 
@@ -1138,16 +1137,16 @@ bool semantic_analysis::implicitly_declares(entity_index k, bool destructor,
  * friend, so its body is in a friend of c.
  */
 analysis_result semantic_analysis::friend_member_function(
-    entity_index c, SyntaxRef n, const declarator_meaning &m,
+    entity_index c, SyntaxRef n, const DeclaratorMeaning &m,
     qualified_type type, bool no_type, bool is_constexpr)
 {
     entity_index k = m.qualifier;
     uint32_t name = tokens.identifier(m.id);
-    if ((m.operator_function && m.allocation != allocation_function::none) ||
+    if ((m.operator_function && m.allocation != AllocationFunction::none) ||
         m.literal_operator || m.conversion_function || m.aligned ||
         m.gnu_flags || c_language ||
-        entity_table[k].kind != entity::Kind::class_type ||
-        type_table[type.unqualified()].kind != type::Kind::function)
+        entity_table[k].kind != entity::Kind::ClassType ||
+        type_table[type.unqualified()].kind != type::Kind::Function)
         return not_supported_because(
             n, "class.friend",
             "a friend member function of an unhandled form (such as a "
@@ -1175,12 +1174,12 @@ analysis_result semantic_analysis::friend_member_function(
         }
     } else {
         entity_index first = entity_table.find(k, name);
-        if (first && entity_table[first].kind != entity::Kind::function)
+        if (first && entity_table[first].kind != entity::Kind::Function)
             return not_supported_because(
                 n, "class.friend",
                 "a friend member name that is not a function in its class");
         for (entity_index o = first;
-             o && entity_table[o].kind == entity::Kind::function;
+             o && entity_table[o].kind == entity::Kind::Function;
              o = entity_table[o].details().next_overload)
             if (same_parameters(type_table, entity_table[o].type.unqualified(),
                                 type.unqualified()) &&
@@ -1219,19 +1218,19 @@ analysis_result semantic_analysis::friend_member_function(
                 n, "class.friend",
                 "a friend of an implicit special member in a class whose "
                 "special members are not all trivial");
-        standard_edition edition = tokens.files.behavior.edition;
+        StandardEdition edition = tokens.files.behavior.edition;
         bool constructor = !m.destructor && !assignment;
         bool constexpr_implicit = false;
         if (m.destructor)
-            constexpr_implicit = edition >= standard_edition::cplusplus_20;
+            constexpr_implicit = edition >= StandardEdition::Cplusplus20;
         else if (assignment)
-            constexpr_implicit = edition >= standard_edition::cplusplus_14;
+            constexpr_implicit = edition >= StandardEdition::Cplusplus14;
         else
             constexpr_implicit =
-                tokens.files.behavior.has(language_feature::rvalue_references);
+                tokens.files.behavior.has(LanguageFeature::rvalue_references);
         if (constructor && !type_table[type.unqualified()].parameter_count &&
             entity_table[k].member_count &&
-            edition < standard_edition::cplusplus_20)
+            edition < StandardEdition::Cplusplus20)
             return ill_formed(
                 n,
                 "a friend of an implicit default constructor of a class with "
@@ -1245,7 +1244,7 @@ analysis_result semantic_analysis::friend_member_function(
                 "special member)",
                 "dcl.constexpr");
         bool non_throwing = type_table[type.unqualified()].non_throwing;
-        if (edition >= standard_edition::cplusplus_17 && !m.destructor &&
+        if (edition >= StandardEdition::Cplusplus17 && !m.destructor &&
             !non_throwing)
             return ill_formed_at_token(
                 m.id,
@@ -1253,7 +1252,7 @@ analysis_result semantic_analysis::friend_member_function(
                 "exception specification if one does (the implicit "
                 "declaration of the special member)",
                 "except.spec");
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (!befriended)
         return ill_formed_at_token(m.id,
@@ -1266,7 +1265,7 @@ analysis_result semantic_analysis::friend_member_function(
         entity_table.add_declaration(befriended, n);
     }
     befriend(c, befriended);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -1278,12 +1277,12 @@ analysis_result semantic_analysis::friend_member_function(
  */
 analysis_result
 semantic_analysis::qualified_friend_function(entity_index c, SyntaxRef n,
-                                             const declarator_meaning &m,
+                                             const DeclaratorMeaning &m,
                                              qualified_type type)
 {
     uint32_t name = tokens.identifier(m.id);
     entity_index scope = m.namespace_qualifier;
-    lookup_result found = lookup_in_namespace(scope, name, lookup_filter::any);
+    LookupResult found = lookup_in_namespace(scope, name, LookupFilter::Any);
     /* [temp.over]/1: a name the namespace's function templates hold (LLVM's
        llvm::operator<< beside its templates): the friend is the
        namespace's non-template function of its type */
@@ -1292,7 +1291,7 @@ semantic_analysis::qualified_friend_function(entity_index c, SyntaxRef n,
         entity_table[held].kind == entity::Kind::none &&
         entity_table[held].held_by_template &&
         entity_table[held].enclosing == scope) {
-        owned_array<entity_index> functions;
+        OwnedArray<entity_index> functions;
         inline_set_functions(held, functions);
         for (entity_index f : functions)
             if (entity_table[f].enclosing == scope &&
@@ -1300,7 +1299,7 @@ semantic_analysis::qualified_friend_function(entity_index c, SyntaxRef n,
                 !entity_table[f].c_language_linkage) {
                 entity_table.add_declaration(f, n);
                 befriend(c, f);
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             }
     }
     if (found.ambiguous || found.unknown)
@@ -1315,7 +1314,7 @@ semantic_analysis::qualified_friend_function(entity_index c, SyntaxRef n,
                                    "dcl.meaning");
     entity_index prior = found.entity;
     entity_index in = entity_table[prior].enclosing;
-    if (entity_table[prior].kind != entity::Kind::function ||
+    if (entity_table[prior].kind != entity::Kind::Function ||
         entity_table.find(found.found_in, name) != prior ||
         found.found_in != in)
         /* a template, or named by a using-declaration or directive */
@@ -1343,7 +1342,7 @@ semantic_analysis::qualified_friend_function(entity_index c, SyntaxRef n,
             "extern \"C\" function");
     entity_table.add_declaration(befriended, n);
     befriend(c, befriended);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* ---- a function defined in a friend declaration: [class.friend]/6, /7 ---- */
@@ -1353,13 +1352,13 @@ semantic_analysis::qualified_friend_function(entity_index c, SyntaxRef n,
    scope of the class in which it is defined") */
 entity_index semantic_analysis::lexical_parent(entity_index s) const
 {
-    if (entity_table[s].kind == entity::Kind::function &&
+    if (entity_table[s].kind == entity::Kind::Function &&
         entity_table[s].inline_) {
         /* (by the index: a scan of every friend definition here was 5%
            of a V8 TU's analysis) */
         friends_by_function.update(
             friend_definitions,
-            [](const friend_definition &d) { return d.function; });
+            [](const FriendDefinition &d) { return d.function; });
         /* (withdraw_friend_equality clears a record the chain keeps) */
         for (uint32_t i = friends_by_function.first(s); i;
              i = friends_by_function.after(i))
@@ -1374,10 +1373,10 @@ bool semantic_analysis::defined_again_by_friend(entity_index f, SyntaxRef n,
 {
     friends_by_function.update(
         friend_definitions,
-        [](const friend_definition &d) { return d.function; });
+        [](const FriendDefinition &d) { return d.function; });
     for (uint32_t i = friends_by_function.first(f); i;
          i = friends_by_function.after(i)) {
-        const friend_definition &d = friend_definitions[i - 1];
+        const FriendDefinition &d = friend_definitions[i - 1];
         if (d.function == f && d.definition == n && d.granting != c)
             return true;
     }
@@ -1388,7 +1387,7 @@ bool semantic_analysis::defined_by_friend(entity_index f) const
 {
     friends_by_function.update(
         friend_definitions,
-        [](const friend_definition &d) { return d.function; });
+        [](const FriendDefinition &d) { return d.function; });
     return friends_by_function.first(f) != 0;
 }
 
@@ -1398,7 +1397,7 @@ bool semantic_analysis::defined_by_friend(entity_index f) const
 entity_index semantic_analysis::friend_defined_by(SyntaxRef n,
                                                   entity_index c) const
 {
-    for (const friend_definition &d : friend_definitions)
+    for (const FriendDefinition &d : friend_definitions)
         if (d.definition == n && d.granting == c)
             return d.function;
     return 0;
@@ -1415,7 +1414,7 @@ void semantic_analysis::withdraw_friend_equality(entity_index c, entity_index f)
     if (!entity_table[f].implicit || entity_table[f].details().implemented !=
                                          preprocessing_op_or_punc::EQUAL_EQUAL)
         return;
-    for (friend_definition &d : friend_definitions)
+    for (FriendDefinition &d : friend_definitions)
         if (d.granting == c && d.function == f) {
             d = {};
             entity &made = entity_table[f];
@@ -1444,7 +1443,7 @@ entity_index semantic_analysis::declare_friend_equality(entity_index c,
         return 0;
     /* (declared with the friend declaration, in the complete-class context
        of the outermost class too) */
-    for (const friend_definition &d : friend_definitions)
+    for (const FriendDefinition &d : friend_definitions)
         if (d.definition == definition && d.granting == c && d.function != f)
             return d.function;
     uint32_t eq_name = operator_name(preprocessing_op_or_punc::EQUAL_EQUAL);
@@ -1452,29 +1451,29 @@ entity_index semantic_analysis::declare_friend_equality(entity_index c,
        function": a member of any parameters, or a friend, is one */
     if (entity_table.find(c, eq_name))
         return 0;
-    for (const friend_record &fr : friends)
+    for (const FriendRecord &fr : friends)
         if (fr.granting == c && fr.befriended &&
-            entity_table[fr.befriended].kind == entity::Kind::function &&
+            entity_table[fr.befriended].kind == entity::Kind::Function &&
             entity_table[fr.befriended].name == eq_name)
             return 0;
     entity_index space = enclosing_namespace(c);
     type_index fn_t = entity_table[f].type.unqualified();
     const struct type &ft = type_table[fn_t];
-    owned_array<qualified_type> params;
+    OwnedArray<qualified_type> params;
     for (uint32_t i = 0; i < ft.parameter_count; i++)
         params.append(type_table.parameters(fn_t)[i]);
     qualified_type eq_type = qualified_type::make(
         type_table.function(
-            qualified_type::make(
-                type_table.fundamental(fundamental_type::bool_), cv_none),
+            qualified_type::make(type_table.fundamental(FundamentalType::bool_),
+                                 cv_none),
             {params.data(), params.size()}, false),
         cv_none);
     /* a == of these parameters the program declares is the one used */
     if (entity_index prior = entity_table.find(space, eq_name))
-        if (entity_table[prior].kind == entity::Kind::function &&
+        if (entity_table[prior].kind == entity::Kind::Function &&
             overload_with_parameters(prior, eq_type))
             return 0;
-    entity_index eq = entity_table.make(entity::Kind::function, eq_name, space);
+    entity_index eq = entity_table.make(entity::Kind::Function, eq_name, space);
     entity &made = entity_table[eq];
     made.type = eq_type;
     made.inline_ = true;
@@ -1482,12 +1481,12 @@ entity_index semantic_analysis::declare_friend_equality(entity_index c,
     made.defined = true;
     made.implicit = true;
     made.operator_function = true;
-    entity_table.set(made, &entity_details::implemented,
+    entity_table.set(made, &EntityDetails::implemented,
                      preprocessing_op_or_punc::EQUAL_EQUAL);
     made.exceptions = entity_table[f].exceptions;
-    made.linkage_of_name = entity::Linkage::external;
+    made.linkage_of_name = entity::Linkage::External;
     if (within_unnamed_namespace(space))
-        made.linkage_of_name = entity::Linkage::internal;
+        made.linkage_of_name = entity::Linkage::Internal;
     block_declared.append(eq);
     befriend(c, eq);
     /* (defined by the friend declaration, which lowering emits) */
@@ -1504,7 +1503,7 @@ semantic_analysis::implicit_friend_equality(entity_index c,
 {
     entity_index eq = declare_friend_equality(c, definition, f);
     if (!eq)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     last_declared = eq;
     return analyse_function_body(definition, body);
 }
@@ -1517,22 +1516,22 @@ analysis_result semantic_analysis::friend_function_body(
     current_declaration = definition;
     scoped_value in_class(current_scope, c);
     scoped_value<entity_index> grant_class(defining_class, c);
-    specified s;
+    Specified s;
     placeholder_allowed = true;
     analysis_result r = with_value(friend_allowed, true, [&] {
         return decl_specifier_seq(definition.decl_specifier_seq(), s, false);
     });
     qualified_type type = s.type;
-    declarator_meaning m;
-    if (r == analysis_result::well_formed) {
+    DeclaratorMeaning m;
+    if (r == analysis_result::WellFormed) {
         function_cv = cv_none;
         function_ref = RefQualifier::none;
         function_parameters.clear();
         r = declarator(definition, definition.declarator(), type, m);
-        if (r == analysis_result::well_formed)
+        if (r == analysis_result::WellFormed)
             r = misplaced_function_qualifiers(definition, type, false);
     }
-    if (r == analysis_result::well_formed) {
+    if (r == analysis_result::WellFormed) {
         last_declared = f;
         auto body = definition.function_body();
         if (body.defaulted()) {
@@ -1545,7 +1544,7 @@ analysis_result semantic_analysis::friend_function_body(
             if (entity_table[f].name ==
                 operator_name(preprocessing_op_or_punc::SPACESHIP))
                 note_defaulted_equality(c, f);
-            if (r == analysis_result::well_formed)
+            if (r == analysis_result::WellFormed)
                 r = implicit_friend_equality(c, definition, body, f);
         } else {
             r = analyse_any_function_body(definition, body);

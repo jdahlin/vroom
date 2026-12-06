@@ -18,7 +18,7 @@
  */
 /* A branch arm often reloads the value its condition just read. Reuse only exact
  * expressions and loads with no intervening write/call; no speculative memory access. */
-static bool virbuild_expression_is_same(virbuild_context *V, uint32_t a,
+static bool virbuild_expression_is_same(VirbuildContext *V, uint32_t a,
                                         uint32_t b, uint32_t *budget)
 {
     a = virbuild_value_resolve(V, a), b = virbuild_value_resolve(V, b);
@@ -29,7 +29,7 @@ static bool virbuild_expression_is_same(virbuild_context *V, uint32_t a,
     --*budget;
     vir::Insn x = V->insns[a].insn, y = V->insns[b].insn;
     if (x.op != y.op || x.type != y.type || x.flags != y.flags ||
-        !(vir::opcode_info(x.op).effects & vir::VIR_EFFECT_P) ||
+        !(vir::opcode_info(x.op).effects & vir::VirEffectP) ||
         x.op == vir::Op::Bparam || x.op == vir::Op::Param)
         return false;
     uint32_t u[3] = {x.a, x.b, x.c}, v[3] = {y.a, y.b, y.c};
@@ -44,7 +44,7 @@ static bool virbuild_expression_is_same(virbuild_context *V, uint32_t a,
     }
     return true;
 }
-static void virbuild_arm_values_reuse(virbuild_context *V, uint32_t a,
+static void virbuild_arm_values_reuse(VirbuildContext *V, uint32_t a,
                                       uint32_t b)
 {
     if (a == b || V->blocks[a].predecessor_count != 1 ||
@@ -62,13 +62,12 @@ static void virbuild_arm_values_reuse(virbuild_context *V, uint32_t a,
         if (virbuild_value_resolve(V, q) != q)
             continue;
         vir::Insn in = V->insns[q].insn;
-        bool load =
-            in.op == vir::Op::Load && !(in.flags & vir::VIR_INSN_FLAG_VOL);
+        bool load = in.op == vir::Op::Load && !(in.flags & vir::VirInsnFlagVol);
         if ((vir::opcode_info(in.op).effects &
-             (vir::VIR_EFFECT_W | vir::VIR_EFFECT_C | vir::VIR_EFFECT_A)) ||
-            (in.op == vir::Op::Load && (in.flags & vir::VIR_INSN_FLAG_VOL)))
+             (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA)) ||
+            (in.op == vir::Op::Load && (in.flags & vir::VirInsnFlagVol)))
             changed = true;
-        if (!(vir::opcode_info(in.op).effects & vir::VIR_EFFECT_P) &&
+        if (!(vir::opcode_info(in.op).effects & vir::VirEffectP) &&
             (!load || changed))
             continue;
         uint32_t found = 0;
@@ -78,9 +77,8 @@ static void virbuild_arm_values_reuse(virbuild_context *V, uint32_t a,
             vir::Insn x = V->insns[p].insn;
             if (load &&
                 ((vir::opcode_info(x.op).effects &
-                  (vir::VIR_EFFECT_W | vir::VIR_EFFECT_C |
-                   vir::VIR_EFFECT_A)) ||
-                 (x.op == vir::Op::Load && (x.flags & vir::VIR_INSN_FLAG_VOL))))
+                  (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA)) ||
+                 (x.op == vir::Op::Load && (x.flags & vir::VirInsnFlagVol))))
                 found = 0;
             uint32_t budget = 128;
             if (load ? x.op == vir::Op::Load && x.type == in.type &&
@@ -94,10 +92,10 @@ static void virbuild_arm_values_reuse(virbuild_context *V, uint32_t a,
     }
 }
 
-VPRIV bool virbuild_arm_is_hoistable(virbuild_context *V, uint32_t a,
-                                     uint32_t b, uint32_t cond, uint32_t *n)
+VPRIV bool virbuild_arm_is_hoistable(VirbuildContext *V, uint32_t a, uint32_t b,
+                                     uint32_t cond, uint32_t *n)
 {
-    const virbuild_preir_block *k = &V->blocks[a];
+    const VirbuildPreirBlock *k = &V->blocks[a];
 
     if (a == b || !k->terminator ||
         V->insns[k->terminator].insn.op != vir::Op::Br ||
@@ -129,10 +127,10 @@ VPRIV bool virbuild_arm_is_hoistable(virbuild_context *V, uint32_t a,
 
 /* arm a's instructions into b, before b's last instruction when that is the condition
  * (the select stays next to its compare) */
-static void virbuild_arm_hoist(virbuild_context *V, uint32_t a, uint32_t b,
+static void virbuild_arm_hoist(VirbuildContext *V, uint32_t a, uint32_t b,
                                uint32_t cond)
 {
-    virbuild_preir_block *k = &V->blocks[b];
+    VirbuildPreirBlock *k = &V->blocks[b];
     uint32_t prev = 0, last = 0, nx;
 
     if (k->last_insn == cond) {
@@ -203,9 +201,9 @@ static void virbuild_arm_hoist(virbuild_context *V, uint32_t a, uint32_t b,
     V->blocks[a].first_insn = V->blocks[a].last_insn = 0;
 }
 
-VPRIV bool virbuild_if_convert(codegen_context *e)
+VPRIV bool virbuild_if_convert(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     bool any = false;
 
     for (uint32_t i = 0; i < V->block_order_count; i++) {

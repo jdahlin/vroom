@@ -12,7 +12,7 @@
 #include "../../arch/x64/codegen/x64-internal.h"
 #include "simplify.h"
 
-struct virbuild_elements {
+struct VirbuildElements {
     uint32_t slot;                  /* + 1; 0: none */
     std::array<uint32_t, 64> value; /* at each byte where a store begins */
     std::array<uint8_t, 64> width;  /* ... its bytes; 0: none begins here */
@@ -20,8 +20,7 @@ struct virbuild_elements {
 };
 
 /* a slot a memset has zeroed: the 8-byte half no store has touched holds 0 */
-static void virbuild_elements_zero_half(codegen_context *e,
-                                        virbuild_elements *E)
+static void virbuild_elements_zero_half(CodegenContext *e, VirbuildElements *E)
 {
     for (uint32_t at = 0; at < 16; at += 8)
         if (!(E->covered & 0xffu << at)) {
@@ -32,7 +31,7 @@ static void virbuild_elements_zero_half(codegen_context *e,
 }
 
 /* the 32-bit word at byte `at` is made of the same values as the one at 0 */
-static bool virbuild_elements_word_repeats(const virbuild_elements *E,
+static bool virbuild_elements_word_repeats(const VirbuildElements *E,
                                            uint32_t at)
 {
     for (uint32_t i = 0; i < 4; i++)
@@ -43,7 +42,7 @@ static bool virbuild_elements_word_repeats(const virbuild_elements *E,
 }
 
 /* one value stored at every element */
-static bool virbuild_elements_one_value(const virbuild_elements *E,
+static bool virbuild_elements_one_value(const VirbuildElements *E,
                                         uint32_t width)
 {
     for (uint32_t i = 0; i < 16; i += width)
@@ -52,15 +51,15 @@ static bool virbuild_elements_one_value(const virbuild_elements *E,
     return true;
 }
 
-struct virbuild_elements_at {
-    codegen_context *context;
+struct VirbuildElementsAt {
+    CodegenContext *context;
     uint32_t block;
     uint32_t *prev; /* new instructions go after it */
 };
 
-static uint32_t virbuild_elements_insn(const virbuild_elements_at *W,
-                                       vir::Op op, vir::Type ty, uint32_t a,
-                                       uint32_t b, uint32_t c)
+static uint32_t virbuild_elements_insn(const VirbuildElementsAt *W, vir::Op op,
+                                       vir::Type ty, uint32_t a, uint32_t b,
+                                       uint32_t c)
 {
     uint16_t flags = 0;
 
@@ -72,7 +71,7 @@ static uint32_t virbuild_elements_insn(const virbuild_elements_at *W,
 }
 
 /* v as an i32: a float's bits, a wider integer's low half */
-static uint32_t virbuild_elements_i32(const virbuild_elements_at *W, uint32_t v)
+static uint32_t virbuild_elements_i32(const VirbuildElementsAt *W, uint32_t v)
 {
     vir::Type type = W->context->vir_builder->insns[v].insn.type;
     if (type == vir::Type::I32)
@@ -84,10 +83,10 @@ static uint32_t virbuild_elements_i32(const virbuild_elements_at *W, uint32_t v)
 }
 
 /* the 32-bit word at byte `at`, made of its 1-, 2- or 4-byte stores */
-static uint32_t virbuild_elements_word(const virbuild_elements_at *W,
-                                       const virbuild_elements *E, uint32_t at)
+static uint32_t virbuild_elements_word(const VirbuildElementsAt *W,
+                                       const VirbuildElements *E, uint32_t at)
 {
-    codegen_context *e = W->context;
+    CodegenContext *e = W->context;
     uint32_t width = E->width[at];
 
     if (width == 4)
@@ -119,14 +118,13 @@ static uint32_t virbuild_elements_word(const virbuild_elements_at *W,
  * to every lane, then blended into its own; 0 when the stores are not those.
  * (Built in registers: a load of the slot could not be forwarded from the
  * narrower stores.) */
-static bool virbuild_elements_same(virbuild_context *V, uint32_t x, uint32_t y);
+static bool virbuild_elements_same(VirbuildContext *V, uint32_t x, uint32_t y);
 
-static uint32_t virbuild_elements_blend(const virbuild_elements_at *W,
-                                        const virbuild_elements *E,
-                                        vir::Type ty)
+static uint32_t virbuild_elements_blend(const VirbuildElementsAt *W,
+                                        const VirbuildElements *E, vir::Type ty)
 {
-    codegen_context *e = W->context;
-    virbuild_context *V = e->vir_builder;
+    CodegenContext *e = W->context;
+    VirbuildContext *V = e->vir_builder;
     std::array<uint32_t, 4> word;
     uint32_t built = 0;
 
@@ -190,7 +188,7 @@ static uint32_t virbuild_elements_blend(const virbuild_elements_at *W,
             every = virbuild_elements_insn(
                 W, vir::Op::X86, ty, built, every,
                 x64_x86_operator_code("pblendd") |
-                    static_cast<uint32_t>(X64_X86_IMMEDIATE) |
+                    static_cast<uint32_t>(X64X86Immediate) |
                     (3u << (2 * q)) << 16);
         built = every;
     }
@@ -199,7 +197,7 @@ static uint32_t virbuild_elements_blend(const virbuild_elements_at *W,
 
 /* whether two values are the same one: the same instruction, or a pure
    conversion or constant made twice from the same operands */
-static bool virbuild_elements_same(virbuild_context *V, uint32_t x, uint32_t y)
+static bool virbuild_elements_same(VirbuildContext *V, uint32_t x, uint32_t y)
 {
     if (x == y)
         return true;
@@ -215,11 +213,11 @@ static bool virbuild_elements_same(virbuild_context *V, uint32_t x, uint32_t y)
 
 /* the 256- or 512-bit vector of one value in every element: that value repeated to 64
  * bits, then to every lane; 0 when E's stores are not that */
-static uint32_t virbuild_elements_wide(const virbuild_elements_at *W,
-                                       const virbuild_elements *E, vir::Type ty)
+static uint32_t virbuild_elements_wide(const VirbuildElementsAt *W,
+                                       const VirbuildElements *E, vir::Type ty)
 {
-    codegen_context *e = W->context;
-    virbuild_context *V = e->vir_builder;
+    CodegenContext *e = W->context;
+    VirbuildContext *V = e->vir_builder;
     uint32_t width = E->width[0];
 
     uint32_t bytes = vir::type_size(ty);
@@ -290,12 +288,12 @@ static uint32_t virbuild_elements_wide(const virbuild_elements_at *W,
 }
 
 /* the vector of type ty that E's stores make; 0 when they do not make one */
-static uint32_t virbuild_elements_vector(const virbuild_elements_at *W,
-                                         const virbuild_elements *E,
+static uint32_t virbuild_elements_vector(const VirbuildElementsAt *W,
+                                         const VirbuildElements *E,
                                          vir::Type ty)
 {
-    codegen_context *e = W->context;
-    virbuild_context *V = e->vir_builder;
+    CodegenContext *e = W->context;
+    VirbuildContext *V = e->vir_builder;
     uint32_t built = 0;
     vir::Type made = vir::Type::Void;
 
@@ -361,7 +359,7 @@ static uint32_t virbuild_elements_vector(const virbuild_elements_at *W,
 }
 
 /* the slot q's address operand is in, + 1, and its offset */
-static uint32_t virbuild_elements_slot(virbuild_context *V, uint32_t address,
+static uint32_t virbuild_elements_slot(VirbuildContext *V, uint32_t address,
                                        uint64_t *offset)
 {
     const vir::Insn *a = &V->insns[virbuild_value_resolve(V, address)].insn;
@@ -372,16 +370,16 @@ static uint32_t virbuild_elements_slot(virbuild_context *V, uint32_t address,
     return a->a + 1;
 }
 
-VPRIV bool virbuild_vectors_from_elements(codegen_context *e)
+VPRIV bool virbuild_vectors_from_elements(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     bool changed = false;
 
     if (!V->slot_count)
         return false;
     for (uint32_t oi = 0; oi < V->block_order_count; oi++) {
         uint32_t b = V->block_order[oi];
-        virbuild_elements E = {};
+        VirbuildElements E = {};
         uint32_t prev = 0;
         uint32_t zeroed = 0; /* slot + 1 of the last 16-byte memset of 0 */
 
@@ -393,8 +391,7 @@ VPRIV bool virbuild_vectors_from_elements(codegen_context *e)
             if (virbuild_value_resolve(V, q) != q ||
                 virbuild_promote_store_is_dead(V, q))
                 continue;
-            if (in.op == vir::Op::Store &&
-                !(in.flags & vir::VIR_INSN_FLAG_VOL)) {
+            if (in.op == vir::Op::Store && !(in.flags & vir::VirInsnFlagVol)) {
                 uint32_t slot = virbuild_elements_slot(V, in.a, &offset);
                 uint32_t size = virbuild_access_bytes(V, &in);
 
@@ -421,9 +418,9 @@ VPRIV bool virbuild_vectors_from_elements(codegen_context *e)
             } else if (in.op == vir::Op::Load && vir::type_is_vector(in.type)) {
                 if (!E.slot ||
                     virbuild_elements_slot(V, in.a, &offset) != E.slot ||
-                    offset || (in.flags & vir::VIR_INSN_FLAG_VOL))
+                    offset || (in.flags & vir::VirInsnFlagVol))
                     continue;
-                virbuild_elements_at W = {
+                VirbuildElementsAt W = {
                     .context = e, .block = b, .prev = &prev};
                 if (zeroed == E.slot)
                     virbuild_elements_zero_half(e, &E);
@@ -434,8 +431,8 @@ VPRIV bool virbuild_vectors_from_elements(codegen_context *e)
                     changed = true;
                 }
             } else if (vir::opcode_info(in.op).effects &
-                       (vir::VIR_EFFECT_W | vir::VIR_EFFECT_C |
-                        vir::VIR_EFFECT_A | vir::VIR_EFFECT_F)) {
+                       (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA |
+                        vir::VirEffectF)) {
                 /* a memset before the stores begins again; anything else may write */
                 int64_t value = 0, bytes = 0;
 

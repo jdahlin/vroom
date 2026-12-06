@@ -27,9 +27,9 @@ namespace cplusplus
 namespace
 {
 
-bool is_unary_operator(const token &t)
+bool is_unary_operator(const Token &t)
 {
-    if (t.kind != token_kind::operator_or_punctuator)
+    if (t.kind != TokenKind::OperatorOrPunctuator)
         return false;
     switch (preprocessing_op_or_punc_primary(t.op_or_punc)) {
     case preprocessing_op_or_punc::STAR:
@@ -78,19 +78,19 @@ bool is_unary_operator(const token &t)
  * await-expression is await-expression.cpp's and sizeof ... ( identifier )
  * P7's.  The first alternative passes its postfix-expression on.
  */
-node_index parser::unary_expression()
+node_index Parser::unary_expression()
 {
     size_t mark = begin_node();
     token_index first = position;
-    if (at(extension_keyword::extension)) /* [ext.gnu] */
+    if (at(ExtensionKeyword::Extension)) /* [ext.gnu] */
         return gnu_extension_expression();
     /* [ext:gnu_labels_as_values] */
     if (at(preprocessing_op_or_punc::AMPERSAND_AMPERSAND) && at_identifier(1) &&
-        tokens.files.behavior.has(extension::gnu_labels_as_values))
+        tokens.files.behavior.has(Extension::gnu_labels_as_values))
         return gnu_label_address();
     if (is_unary_operator(peek()) || at(preprocessing_op_or_punc::PLUS_PLUS) ||
         at(preprocessing_op_or_punc::MINUS_MINUS) ||
-        at(extension_keyword::real_) || at(extension_keyword::imag_)) {
+        at(ExtensionKeyword::Real) || at(ExtensionKeyword::Imag)) {
         add_token();
         cast_expression();
         if (failed())
@@ -99,13 +99,12 @@ node_index parser::unary_expression()
     }
     /* [ext:clang_datasizeof] __datasizeof has sizeof's operands, but
        sizeof... */
-    bool data_size = at(extension_keyword::datasizeof_);
+    bool data_size = at(ExtensionKeyword::Datasizeof);
     if (at(standard_keyword::sizeof_) || data_size) {
         add_token();
         if (!data_size && at(preprocessing_op_or_punc::ELLIPSIS)) {
             /* [expr.sizeof]/5: sizeof ... ( identifier ) (C++11) */
-            if (!tokens.files.behavior.has(
-                    language_feature::variadic_templates))
+            if (!tokens.files.behavior.has(LanguageFeature::variadic_templates))
                 return beyond_this_step();
             add_token();
             if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
@@ -125,7 +124,7 @@ node_index parser::unary_expression()
         }
         if (!type) {
             /* sizeof sizeof ...: nesting without a cast-expression */
-            nesting_level level(*this);
+            NestingLevel level(*this);
             if (!nesting_within_limit("an expression nested no deeper than "
                                       "this implementation's limit"))
                 return 0;
@@ -144,9 +143,9 @@ node_index parser::unary_expression()
                 return 0;
             /* [ext:gnu_alignof_expression] the alignment of the
                expression's type (clang's -Wgnu-alignof-expression) */
-            if (!tokens.files.behavior.has(extension::gnu_alignof_expression))
+            if (!tokens.files.behavior.has(Extension::gnu_alignof_expression))
                 return expected("a type-id after alignof (", "expr.alignof");
-            nesting_level level(*this);
+            NestingLevel level(*this);
             if (!nesting_within_limit("an expression nested no deeper than "
                                       "this implementation's limit"))
                 return 0;
@@ -181,11 +180,11 @@ node_index parser::unary_expression()
  * evaluation of its operand, which is an unevaluated operand, can throw an
  * exception".
  */
-node_index parser::noexcept_expression()
+node_index Parser::noexcept_expression()
 {
     /* [temp.names]/3: a > in brackets nested in a template-argument-list
        is an operator */
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     size_t mark = begin_node();
     token_index first = position;
     add_token();

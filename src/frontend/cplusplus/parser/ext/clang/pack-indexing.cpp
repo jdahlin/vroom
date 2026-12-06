@@ -27,21 +27,21 @@ namespace cplusplus
 
 /* identifier ... [ and not an attribute-specifier's [[ ([dcl.attr.grammar]
    /7), which may follow a declarator's ellipsis */
-bool parser::pack_index_follows()
+bool Parser::pack_index_follows()
 {
     return at_identifier() && at(preprocessing_op_or_punc::ELLIPSIS, 1) &&
            at(preprocessing_op_or_punc::LEFT_BRACKET, 2) &&
            !at(preprocessing_op_or_punc::LEFT_BRACKET, 3);
 }
 
-node_index parser::clang_pack_index(syntax_kind kind)
+node_index Parser::clang_pack_index(syntax_kind kind)
 {
     size_t mark = begin_node();
     token_index first = position;
     add_token(); /* identifier */
     add_token(); /* ... */
     add_token(); /* [ */
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     constant_expression();
     if (failed())
         return 0;

@@ -17,10 +17,10 @@ namespace vir
 
 void alloc_register_name(char *o, uint32_t r)
 {
-    if (r == vir::VIR_REGISTER_NONE)
+    if (r == vir::VirRegisterNone)
         strcpy(o, "-");
-    else if (r == vir::VIR_REGISTER_SCRATCH0 || r == vir::VIR_REGISTER_SCRATCH1)
-        snprintf(o, 8, "s%u", r == vir::VIR_REGISTER_SCRATCH1);
+    else if (r == vir::VirRegisterScratch0 || r == vir::VirRegisterScratch1)
+        snprintf(o, 8, "s%u", r == vir::VirRegisterScratch1);
     else if (r < 128)
         snprintf(o, 8, "%c%u", VIR_REGISTER_CLASS(r) ? 'f' : 'r',
                  VIR_REGISTER_NUMBER(r));
@@ -160,7 +160,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                 else if (!q)
                     common::buffer_string_append(b, ";");
                 vir::alloc_print_value_name(&d, s1.data(), sizeof(s1), v);
-                if (r != vir::VIR_REGISTER_NONE)
+                if (r != vir::VirRegisterNone)
                     vir::alloc_register_name(s2.data(), r);
                 else if (o->slot[v] != VIR_BLOCK_NONE)
                     snprintf(s2.data(), sizeof(s2), "ss%u", o->slot[v]);
@@ -196,26 +196,26 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                     vir::alloc_print_value_name(&d, s2.data(), sizeof(s2),
                                                 x2->value);
                     switch (x2->kind) {
-                    case vir::VIR_EDIT_RELOAD:
+                    case vir::VirEditReload:
                         common::buffer_format_append(
                             &ed, "  ; reload %s <- %s (ss%u)\n", s1.data(),
                             s2.data(), o->slot[x2->value]);
                         break;
-                    case vir::VIR_EDIT_REMATERIALIZE:
+                    case vir::VirEditRematerialize:
                         common::buffer_format_append(
                             &ed, "  ; remat %s <- %s\n", s1.data(), s2.data());
                         break;
-                    case vir::VIR_EDIT_MOVE:
+                    case vir::VirEditMove:
                         vir::alloc_register_name(s3.data(), x2->src);
                         common::buffer_format_append(
                             &ed, "  ; move %s <- %s (%s)\n", s1.data(),
                             s3.data(), s2.data());
                         break;
-                    case vir::VIR_EDIT_SWAP:
+                    case vir::VirEditSwap:
                         common::buffer_string_append(&ed,
                                                      "  ; swap operands\n");
                         break;
-                    case vir::VIR_EDIT_STORE:
+                    case vir::VirEditStore:
                         vir::alloc_register_name(s3.data(), x2->src);
                         common::buffer_format_append(
                             &ed, "  ; store ss%u <- %s (%s)\n",
@@ -272,7 +272,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
 
             vir::alloc_print_location_name(s1.data(), sizeof(s1), mv->dst);
             vir::alloc_print_value_name(&d, s3.data(), sizeof(s3), mv->value);
-            if (mv->kind == vir::VIR_EDIT_REMATERIALIZE) {
+            if (mv->kind == vir::VirEditRematerialize) {
                 const char *selected_2;
                 if (m) {
                     selected_2 = ";";
@@ -290,7 +290,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                     selected_3 = "";
                 }
                 const char *selected_4;
-                if (mv->kind == vir::VIR_EDIT_EXCHANGE) {
+                if (mv->kind == vir::VirEditExchange) {
                     selected_4 = "<->";
                 } else {
                     selected_4 = "<-";

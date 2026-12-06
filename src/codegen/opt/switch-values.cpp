@@ -14,52 +14,52 @@
 #include "../codegen-internal.h"
 #include "common/span.h"
 
-struct svproof {
+struct Svproof {
     cc::Context *c;
     unsigned budget, n, first;
-    em_switch_case cases[64];
+    EmSwitchCase cases[64];
     std::array<uint64_t, 64> value;
     bool pending_default, default_seen, have_default, mode_set, is_return,
         assigned;
     uint64_t fallback, pending_value;
     uint32_t destination;
-    cc::ast_qualified_type ty;
+    cc::AstQualifiedType ty;
 };
 
-static bool sv_integer(cc::Context *c, cc::ast_qualified_type t)
+static bool sv_integer(cc::Context *c, cc::AstQualifiedType t)
 {
     uint64_t z = codegen_type_size(c, t);
     return codegen_type_is_integer(c, t) && !codegen_type_is_bitint(c, t) &&
            !codegen_type_is_bitint_big(c, t) &&
-           !(T(c, t)->flags & cc::AST_TYPE_FLAG_ATOMIC) &&
+           !(T(c, t)->flags & cc::AstTypeFlagAtomic) &&
            (z == 1 || z == 2 || z == 4 || z == 8);
 }
 
 /* cc_eval is called only after this small pure integer expression proof. */
-static bool sv_constant(svproof *p, uint32_t n, uint64_t *v)
+static bool sv_constant(Svproof *p, uint32_t n, uint64_t *v)
 {
     cc::Context *c = p->c;
     if (!n || !p->budget--)
         return false;
-    const cc::node *x = N(n);
+    const cc::Node *x = N(n);
     if (!sv_integer(c, x->ty))
         return false;
     uint64_t unused;
     switch (x->op) {
-    case cc::AST_NODE_NUMBER:
+    case cc::AstNodeNumber:
         break;
-    case cc::AST_NODE_CAST:
-        if (x->aux != cc::AST_CAST_INTEGER && x->aux != cc::AST_CAST_NOP &&
-            x->aux != cc::AST_CAST_BOOL)
+    case cc::AstNodeCast:
+        if (x->aux != cc::AstCastInteger && x->aux != cc::AstCastNop &&
+            x->aux != cc::AstCastBool)
             return false;
         if (!sv_constant(p, x->a, &unused))
             return false;
         break;
-    case cc::AST_NODE_UNARY:
+    case cc::AstNodeUnary:
         if (!sv_constant(p, x->a, &unused))
             return false;
         break;
-    case cc::AST_NODE_BINARY:
+    case cc::AstNodeBinary:
         if (!sv_constant(p, x->a, &unused) || !sv_constant(p, x->b, &unused))
             return false;
         break;
@@ -67,42 +67,42 @@ static bool sv_constant(svproof *p, uint32_t n, uint64_t *v)
         return false;
     }
     cc::Value cv;
-    if (!cc::eval(c, n, &cv) || cv.kind != cc::CC_VALUE_INTEGER)
+    if (!cc::eval(c, n, &cv) || cv.kind != cc::CcValueInteger)
         return false;
     *v = static_cast<uint64_t>(codegen_integer_truncate(c, cv.i, x->ty));
     return true;
 }
 
-static bool sv_terminal(svproof *p, uint32_t n, unsigned depth)
+static bool sv_terminal(Svproof *p, uint32_t n, unsigned depth)
 {
     cc::Context *c = p->c;
     if (!n || !p->budget-- || depth > 4)
         return false;
-    const cc::node *x = N(n);
-    if (x->op == cc::AST_NODE_BLOCK) {
+    const cc::Node *x = N(n);
+    if (x->op == cc::AstNodeBlock) {
         for (uint32_t i = 0; i < x->c; i++)
             if (!sv_terminal(p, c->lists[x->b + i], depth + 1))
                 return false;
         return true;
     }
-    bool ret = x->op == cc::AST_NODE_RETURN;
-    if (ret || (x->op == cc::AST_NODE_EXPRESSION && x->a &&
-                N(x->a)->op == cc::AST_NODE_ASSIGN)) {
+    bool ret = x->op == cc::AstNodeReturn;
+    if (ret || (x->op == cc::AstNodeExpression && x->a &&
+                N(x->a)->op == cc::AstNodeAssign)) {
         if ((p->first == p->n && !p->pending_default) || p->assigned)
             return false;
         uint32_t expr = x->a, destination = 0;
-        cc::ast_qualified_type ty;
+        cc::AstQualifiedType ty;
         if (!ret) {
-            const cc::node *a = N(expr), *lhs = N(a->a);
-            if (a->aux || lhs->op != cc::AST_NODE_VARIABLE)
+            const cc::Node *a = N(expr), *lhs = N(a->a);
+            if (a->aux || lhs->op != cc::AstNodeVariable)
                 return false;
-            const cc::sym *s = &c->syms[lhs->a];
+            const cc::Sym *s = &c->syms[lhs->a];
             ty = lhs->ty;
-            if (s->kind != cc::AST_SYMBOL_VARIABLE || !s->depth ||
-                s->sc == cc::AST_STORAGE_STATIC ||
-                s->sc == cc::AST_STORAGE_EXTERN ||
+            if (s->kind != cc::AstSymbolVariable || !s->depth ||
+                s->sc == cc::AstStorageStatic ||
+                s->sc == cc::AstStorageExtern ||
                 (AST_QUALIFIED_TYPE_QUALIFIERS(ty) &
-                 cc::AST_QUALIFIER_VOLATILE) ||
+                 cc::AstQualifierVolatile) ||
                 codegen_symbol_attributes(c, lhs->a)->cleanup)
                 return false;
             destination = a->a;
@@ -134,7 +134,7 @@ static bool sv_terminal(svproof *p, uint32_t n, unsigned depth)
             return true;
         }
         p->pending_value = value;
-    } else if (x->op == cc::AST_NODE_BREAK) {
+    } else if (x->op == cc::AstNodeBreak) {
         if (!p->assigned)
             return false;
         p->assigned = false;
@@ -152,32 +152,32 @@ static bool sv_terminal(svproof *p, uint32_t n, unsigned depth)
 }
 
 VPRIV bool em_switch_values_plan(cc::Context *c, uint32_t n,
-                                 em_switch_values_recipe *r)
+                                 EmSwitchValuesRecipe *r)
 {
-    if (n > 0x0fffffffu || N(n)->op != cc::AST_NODE_SWITCH)
+    if (n > 0x0fffffffu || N(n)->op != cc::AstNodeSwitch)
         return false;
-    const cc::node *sw = N(n), *body = N(sw->b);
-    cc::ast_qualified_type ct = N(sw->a)->ty;
+    const cc::Node *sw = N(n), *body = N(sw->b);
+    cc::AstQualifiedType ct = N(sw->a)->ty;
     unsigned bits = static_cast<unsigned>(codegen_type_size(c, ct)) * 8;
-    if (body->op != cc::AST_NODE_BLOCK || body->c < 7 || body->c > 128 ||
+    if (body->op != cc::AstNodeBlock || body->c < 7 || body->c > 128 ||
         !sv_integer(c, ct) || (bits != 32 && bits != 64))
         return false;
-    svproof p = {.c = c, .budget = 128};
+    Svproof p = {.c = c, .budget = 128};
     for (uint32_t i = 0; i < body->c; i++) {
         uint32_t s = c->lists[body->b + i];
-        while (s && (N(s)->op == cc::AST_NODE_CASE ||
-                     N(s)->op == cc::AST_NODE_DEFAULT)) {
+        while (s && (N(s)->op == cc::AstNodeCase ||
+                     N(s)->op == cc::AstNodeDefault)) {
             if (!p.budget-- || p.assigned)
                 return false;
-            const cc::node *x = N(s);
-            if (x->op == cc::AST_NODE_DEFAULT) {
+            const cc::Node *x = N(s);
+            if (x->op == cc::AstNodeDefault) {
                 if (p.default_seen)
                     return false;
                 p.default_seen = p.pending_default = true;
             } else {
                 if (p.n == 64)
                     return false;
-                p.cases[p.n++] = VCC_LITERAL(em_switch_case, c->ipool[x->a],
+                p.cases[p.n++] = VCC_LITERAL(EmSwitchCase, c->ipool[x->a],
                                              c->ipool[x->b], 0);
             }
             s = x->c;
@@ -193,15 +193,15 @@ VPRIV bool em_switch_values_plan(cc::Context *c, uint32_t n,
         p.cases[i].target = i;
     if (!em_switch_prepare(p.cases, p.n, bits, codegen_type_is_signed(c, ct)))
         return false;
-    i128 lo = p.cases[0].lo, hi = p.cases[p.n - 1].hi;
-    u128 span = static_cast<u128>(hi) - static_cast<u128>(lo);
+    I128 lo = p.cases[0].lo, hi = p.cases[p.n - 1].hi;
+    U128 span = static_cast<U128>(hi) - static_cast<U128>(lo);
     if (span >= 256)
         return false;
     unsigned slots = static_cast<unsigned>(span) + 1, covered = 0, distinct = 1;
     std::array<uint64_t, 65> seen = {p.fallback};
     for (const auto &entry : common::vspan(p.cases, p.n)) {
-        covered += static_cast<unsigned>(static_cast<u128>(entry.hi) -
-                                         static_cast<u128>(entry.lo)) +
+        covered += static_cast<unsigned>(static_cast<U128>(entry.hi) -
+                                         static_cast<U128>(entry.lo)) +
                    1;
         uint64_t v = p.value[entry.target];
         unsigned j = 0;
@@ -213,9 +213,9 @@ VPRIV bool em_switch_values_plan(cc::Context *c, uint32_t n,
     if (covered < 6 || covered * 2 < slots || distinct < 3)
         return false;
     /* A literal selector already has a cheaper existing selected-case path. */
-    if (N(sw->a)->op == cc::AST_NODE_NUMBER)
+    if (N(sw->a)->op == cc::AstNodeNumber)
         return false;
-    *r = VCC_LITERAL(em_switch_values_recipe, .lo = lo, .fallback = p.fallback,
+    *r = VCC_LITERAL(EmSwitchValuesRecipe, .lo = lo, .fallback = p.fallback,
                      .ty = p.ty, .destination = p.destination,
                      .slots = (uint16_t)slots, .selector_bits = (uint8_t)bits,
                      .element_bytes = (uint8_t)codegen_type_size(c, p.ty),
@@ -223,34 +223,34 @@ VPRIV bool em_switch_values_plan(cc::Context *c, uint32_t n,
     for (auto &value : common::vspan(r->values, slots))
         value = p.fallback;
     for (const auto &entry : common::vspan(p.cases, p.n)) {
-        auto a = static_cast<unsigned>(static_cast<u128>(entry.lo) -
-                                       static_cast<u128>(lo));
-        auto b = static_cast<unsigned>(static_cast<u128>(entry.hi) -
-                                       static_cast<u128>(lo));
+        auto a = static_cast<unsigned>(static_cast<U128>(entry.lo) -
+                                       static_cast<U128>(lo));
+        auto b = static_cast<unsigned>(static_cast<U128>(entry.hi) -
+                                       static_cast<U128>(lo));
         for (; a <= b; a++)
             r->values[a] = p.value[entry.target];
     }
     return true;
 }
 
-struct em_switch_values_data {
-    em_switch_values_data *next;
+struct EmSwitchValuesData {
+    EmSwitchValuesData *next;
     uint32_t node;
     uint16_t slots;
     uint8_t bytes;
 };
 
-static inline unsigned char *switch_value_bytes(em_switch_values_data *p)
+static inline unsigned char *switch_value_bytes(EmSwitchValuesData *p)
 {
     return reinterpret_cast<unsigned char *>(p + 1);
 }
 
-VPRIV bool em_switch_values_queue(codegen_context *e, uint32_t n,
-                                  const em_switch_values_recipe *r)
+VPRIV bool em_switch_values_queue(CodegenContext *e, uint32_t n,
+                                  const EmSwitchValuesRecipe *r)
 {
     size_t len = static_cast<size_t>(r->slots) * r->element_bytes;
-    auto *t = static_cast<em_switch_values_data *>(
-        malloc(sizeof(em_switch_values_data) + len));
+    auto *t = static_cast<EmSwitchValuesData *>(
+        malloc(sizeof(EmSwitchValuesData) + len));
     if (!t)
         return false;
     t->node = n;
@@ -261,17 +261,17 @@ VPRIV bool em_switch_values_queue(codegen_context *e, uint32_t n,
         for (unsigned b = 0; b < r->element_bytes; b++)
             switch_value_bytes(t)[i * r->element_bytes + b] =
                 static_cast<unsigned char>(r->values[i] >> (8 * b));
-    em_switch_values_data **tail = &e->switch_values;
+    EmSwitchValuesData **tail = &e->switch_values;
     while (*tail)
         tail = &(*tail)->next;
     *tail = t;
     return true;
 }
 
-VPRIV void em_switch_values_reset(codegen_context *e)
+VPRIV void em_switch_values_reset(CodegenContext *e)
 {
     while (e->switch_values) {
-        em_switch_values_data *t = e->switch_values;
+        EmSwitchValuesData *t = e->switch_values;
         e->switch_values = t->next;
         free(t);
     }
@@ -279,10 +279,10 @@ VPRIV void em_switch_values_reset(codegen_context *e)
 
 /* Called after function size/CFI/end_function, inside its existing chunk.
  * Retries discard the per-function queue before regeneration. */
-VPRIV void em_switch_values_emit(codegen_context *e)
+VPRIV void em_switch_values_emit(CodegenContext *e)
 {
-    for (em_switch_values_data *t = e->switch_values; t; t = t->next) {
-        uint32_t ref = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_TABLE, t->node);
+    for (EmSwitchValuesData *t = e->switch_values; t; t = t->next) {
+        uint32_t ref = CODEGEN_REFERENCE_MAKE(CodegenReferenceTable, t->node);
         unsigned p2;
         if (t->bytes == 8) {
             p2 = 3;
@@ -294,7 +294,7 @@ VPRIV void em_switch_values_emit(codegen_context *e)
             p2 = 0;
         }
         size_t len = static_cast<size_t>(t->slots) * t->bytes,
-               h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
+               h = codegen_item_open(e, CodegenItemText);
         if (WASM(e->compile_context)) {
             common::vtext_string_append(&e->out, "\t.section\t.rodata.");
             codegen_reference_name_append(e->compile_context, &e->out, ref);
@@ -307,10 +307,10 @@ VPRIV void em_switch_values_emit(codegen_context *e)
         common::vtext_format_append(&e->out, "\t.p2align\t%u\n", p2);
         codegen_item_close(e, h);
         if (codegen_context_is_direct(e)) {
-            h = codegen_item_open(e, CODEGEN_ITEM_LABEL);
+            h = codegen_item_open(e, CodegenItemLabel);
             memcpy(codegen_item_room_need(e, 4), &ref, 4);
             codegen_item_close(e, h);
-            h = codegen_item_open(e, CODEGEN_ITEM_BYTES);
+            h = codegen_item_open(e, CodegenItemBytes);
             memcpy(codegen_item_room_need(e, len), switch_value_bytes(t), len);
             codegen_item_close(e, h);
         } else {

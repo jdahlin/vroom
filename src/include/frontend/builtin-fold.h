@@ -29,8 +29,8 @@
 #include <stdint.h>
 #include <string.h>
 
-enum vfold_op {
-    vfold_none,
+enum VfoldOp {
+    VfoldNone,
     /* the integer operations (vfold_integer, vfold_rotate) */
     vfold_clz,
     vfold_ctz,
@@ -111,7 +111,7 @@ enum vfold_op {
 #define VFOLD_CXX 2
 #define VFOLD_BOTH 3
 
-struct vfold_row {
+struct VfoldRow {
     const char *name;
     uint8_t op;
     uint8_t languages;
@@ -122,9 +122,9 @@ struct vfold_row {
  * are in no order; a lookup is a scan, made when a builtin is declared or a
  * feature macro is asked, not per evaluation.
  */
-static inline const vfold_row *vfold_find(const char *name, size_t length)
+static inline const VfoldRow *vfold_find(const char *name, size_t length)
 {
-    static const vfold_row rows[] = {
+    static const VfoldRow rows[] = {
 #define INTEGER_BUILTIN(spelling, id, flags, prototype, operation)             \
     {spelling, vfold_##operation, VFOLD_BOTH},
 #include "frontend/integer-builtins.inc"
@@ -149,7 +149,7 @@ static inline const vfold_row *vfold_find(const char *name, size_t length)
  */
 static inline int vfold_claim(const char *name, size_t length, int cxx)
 {
-    const vfold_row *row = vfold_find(name, length);
+    const VfoldRow *row = vfold_find(name, length);
     unsigned wanted = VFOLD_C;
 
     if (!row)
@@ -160,7 +160,7 @@ static inline int vfold_claim(const char *name, size_t length, int cxx)
 }
 
 /* whether the row is evaluated by the language (the gate of an evaluator) */
-static inline int vfold_in_language(const vfold_row *row, int cxx)
+static inline int vfold_in_language(const VfoldRow *row, int cxx)
 {
     unsigned wanted = VFOLD_C;
 
@@ -299,22 +299,22 @@ static inline unsigned __int128 vfold_rotate(unsigned __int128 value,
 /* ---- C23's stdc_* and bitreverseg (vfold_stdc_bits) -------------------- */
 
 /* the operations of the vfold_stdc_bits rows, C23 7.18.2-7.18.14 */
-enum vfold_stdc_kind {
-    vfold_stdc_leading_zeros,
-    vfold_stdc_leading_ones,
-    vfold_stdc_trailing_ones,
-    vfold_stdc_first_leading_zero,
-    vfold_stdc_first_leading_one,
-    vfold_stdc_first_trailing_zero,
-    vfold_stdc_first_trailing_one,
-    vfold_stdc_count_zeros,
-    vfold_stdc_bit_width,
-    vfold_stdc_has_single_bit,
-    vfold_stdc_bit_ceil,
-    vfold_stdc_bit_floor,
-    vfold_stdc_rotate_left_by,
-    vfold_stdc_rotate_right_by,
-    vfold_stdc_bitreverse,
+enum VfoldStdcKind {
+    VfoldStdcLeadingZeros,
+    VfoldStdcLeadingOnes,
+    VfoldStdcTrailingOnes,
+    VfoldStdcFirstLeadingZero,
+    VfoldStdcFirstLeadingOne,
+    VfoldStdcFirstTrailingZero,
+    VfoldStdcFirstTrailingOne,
+    VfoldStdcCountZeros,
+    VfoldStdcBitWidth,
+    VfoldStdcHasSingleBit,
+    VfoldStdcBitCeil,
+    VfoldStdcBitFloor,
+    VfoldStdcRotateLeftBy,
+    VfoldStdcRotateRightBy,
+    VfoldStdcBitreverse,
 };
 
 /* the zero bits from the least significant end, width for a value with none */
@@ -343,41 +343,41 @@ static inline int vfold_stdc(int kind, unsigned __int128 value, unsigned width,
     unsigned __int128 r = 0;
 
     switch (kind) {
-    case vfold_stdc_leading_zeros:
+    case VfoldStdcLeadingZeros:
         r = vfold_leading_zeros(bits, width);
         break;
-    case vfold_stdc_leading_ones:
+    case VfoldStdcLeadingOnes:
         r = vfold_leading_zeros(inverse, width);
         break;
-    case vfold_stdc_trailing_ones:
+    case VfoldStdcTrailingOnes:
         r = vfold_trailing_zeros_of(inverse, width);
         break;
-    case vfold_stdc_first_leading_zero:
+    case VfoldStdcFirstLeadingZero:
         if (inverse)
             r = vfold_leading_zeros(inverse, width) + 1;
         break;
-    case vfold_stdc_first_leading_one:
+    case VfoldStdcFirstLeadingOne:
         if (bits)
             r = vfold_leading_zeros(bits, width) + 1;
         break;
-    case vfold_stdc_first_trailing_zero:
+    case VfoldStdcFirstTrailingZero:
         if (inverse)
             r = vfold_trailing_zeros(inverse) + 1;
         break;
-    case vfold_stdc_first_trailing_one:
+    case VfoldStdcFirstTrailingOne:
         if (bits)
             r = vfold_trailing_zeros(bits) + 1;
         break;
-    case vfold_stdc_count_zeros:
+    case VfoldStdcCountZeros:
         r = width - vfold_count_ones(bits);
         break;
-    case vfold_stdc_bit_width:
+    case VfoldStdcBitWidth:
         r = width - vfold_leading_zeros(bits, width);
         break;
-    case vfold_stdc_has_single_bit:
+    case VfoldStdcHasSingleBit:
         r = vfold_count_ones(bits) == 1;
         break;
-    case vfold_stdc_bit_ceil:
+    case VfoldStdcBitCeil:
         /* 1 for 0 and 1; the power of two above x - 1, which wraps to 0
            when the type has none (clang) */
         r = 1;
@@ -389,14 +389,14 @@ static inline int vfold_stdc(int kind, unsigned __int128 value, unsigned width,
                 r = (static_cast<unsigned __int128>(1)) << shift;
         }
         break;
-    case vfold_stdc_bit_floor:
+    case VfoldStdcBitFloor:
         if (bits)
             r = (static_cast<unsigned __int128>(1))
                 << (width - 1 - vfold_leading_zeros(bits, width));
         break;
-    case vfold_stdc_rotate_left_by:
-    case vfold_stdc_rotate_right_by: {
-        int right = kind == vfold_stdc_rotate_right_by;
+    case VfoldStdcRotateLeftBy:
+    case VfoldStdcRotateRightBy: {
+        int right = kind == VfoldStdcRotateRightBy;
 
         r = bits;
         if (width <= 1)
@@ -408,7 +408,7 @@ static inline int vfold_stdc(int kind, unsigned __int128 value, unsigned width,
         r = vfold_rotate(bits, width, count % width, right);
         break;
     }
-    case vfold_stdc_bitreverse:
+    case VfoldStdcBitreverse:
         r = bits;
         if (width > 1 && !vfold_integer(vfold_bitreverse, bits, width, &r))
             return 0;
@@ -422,10 +422,10 @@ static inline int vfold_stdc(int kind, unsigned __int128 value, unsigned width,
 
 /* ---- clang's __builtin_align_up, _down and is_aligned (vfold_align) ---- */
 
-enum vfold_align_kind {
-    vfold_align_up,
-    vfold_align_down,
-    vfold_align_is_aligned,
+enum VfoldAlignKind {
+    VfoldAlignUp,
+    VfoldAlignDown,
+    VfoldAlignIsAligned,
 };
 
 /*
@@ -446,10 +446,10 @@ static inline int vfold_align_integer(int kind, unsigned __int128 value,
     bits = vfold_mask(value, width);
     mask = vfold_mask(~(alignment - 1), width);
     switch (kind) {
-    case vfold_align_up:
+    case VfoldAlignUp:
         *result = vfold_mask(bits + alignment - 1, width) & mask;
         return 1;
-    case vfold_align_down:
+    case VfoldAlignDown:
         *result = bits & mask;
         return 1;
     default:

@@ -39,7 +39,7 @@ VPRIV void section_name_table_build(ld::Context *ctx)
 
 VPRIV void headers_write(ld::Context *ctx)
 {
-    auto *eh = reinterpret_cast<ld::elf_file_header *>(ctx->output.image);
+    auto *eh = reinterpret_cast<ld::ElfFileHeader *>(ctx->output.image);
     memcpy(eh->e_ident, "\177ELF\2\1\1", 7);
     if (ctx->options.relocatable) {
         eh->e_type = 1;
@@ -67,31 +67,31 @@ VPRIV void headers_write(ld::Context *ctx)
     if (!ctx->options.relocatable &&
         (ctx->options.entry || ctx->script.entry) &&
         (eg == LD_NONE ||
-         ctx->symbols.globals[eg].state == ld::LD_SYMBOL_STATE_UNDEFINED))
+         ctx->symbols.globals[eg].state == ld::LdSymbolStateUndefined))
         ld::warning_report(
             ctx, "cannot find entry symbol %s; not setting start address", en);
     if (!ctx->options.relocatable) {
         if (eg != LD_NONE &&
-            ctx->symbols.globals[eg].state != ld::LD_SYMBOL_STATE_UNDEFINED) {
+            ctx->symbols.globals[eg].state != ld::LdSymbolStateUndefined) {
             eh->e_entry = ld::global_symbol_address(ctx, eg);
         } else {
             eh->e_entry = 0;
         }
     }
     if (ctx->layout.program_headers.n) {
-        eh->e_phoff = sizeof(ld::elf_file_header);
+        eh->e_phoff = sizeof(ld::ElfFileHeader);
     } else {
         eh->e_phoff = 0;
     }
     eh->e_shoff = ctx->layout.section_header_offset;
-    eh->e_ehsize = sizeof(ld::elf_file_header);
+    eh->e_ehsize = sizeof(ld::ElfFileHeader);
     if (ctx->layout.program_headers.n) {
-        eh->e_phentsize = static_cast<uint16_t>(sizeof(ld::elf_program_header));
+        eh->e_phentsize = static_cast<uint16_t>(sizeof(ld::ElfProgramHeader));
     } else {
         eh->e_phentsize = 0;
     }
     eh->e_phnum = static_cast<uint16_t>(ctx->layout.program_headers.n);
-    eh->e_shentsize = sizeof(ld::elf_section_header);
+    eh->e_shentsize = sizeof(ld::ElfSectionHeader);
     eh->e_shnum = static_cast<uint16_t>(ctx->layout.output_sections.n + 1);
     eh->e_shstrndx =
         static_cast<uint16_t>(ctx->script.sections
@@ -99,15 +99,15 @@ VPRIV void headers_write(ld::Context *ctx)
                                       ctx, ctx->output.shstrtab_section)]
                                   .section_header_index);
     if (ctx->layout.program_headers.n)
-        memcpy(ctx->output.image + sizeof(ld::elf_file_header),
+        memcpy(ctx->output.image + sizeof(ld::ElfFileHeader),
                ctx->layout.program_headers.v,
-               ctx->layout.program_headers.n * sizeof(ld::elf_program_header));
-    auto *sh = reinterpret_cast<ld::elf_section_header *>(
+               ctx->layout.program_headers.n * sizeof(ld::ElfProgramHeader));
+    auto *sh = reinterpret_cast<ld::ElfSectionHeader *>(
         ctx->output.image + ctx->layout.section_header_offset);
     for (uint32_t i = 0; i < ctx->layout.output_sections.n; i++) {
         ld::OutputSection *os =
             &ctx->script.sections.v[ctx->layout.output_sections.v[i]];
-        ld::elf_section_header *d = &sh[i + 1];
+        ld::ElfSectionHeader *d = &sh[i + 1];
         d->sh_name = os->name_offset;
         d->sh_type = os->type;
         d->sh_flags = os->flags;

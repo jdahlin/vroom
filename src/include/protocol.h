@@ -25,7 +25,7 @@ inline constexpr auto VCCD_STATUS_MISMATCH = 0x7fff0001;
 /* vccd's answer when it restarts before running the request: send it again */
 inline constexpr auto VCCD_STATUS_RETRY = 0x7fff0002;
 
-struct vccd_request_header {
+struct VccdRequestHeader {
     uint32_t magic;
     uint32_t argc;
     uint32_t envc;

@@ -55,30 +55,28 @@ VPRIV void fragment_switch(as::Context *a, uint32_t frag)
 VPRIV uint32_t section_standard_find(as::Context *a, const char *name)
 {
     as::Text n = {.text = name, .length = static_cast<uint32_t>(strlen(name))};
-    if (a->object->format == obj::OBJ_COFF) {
+    if (a->object->format == obj::ObjCoff) {
         uint32_t c;
         if (as::text_equals(n, ".text")) {
-            c = obj::COFF_SCN_CODE | obj::COFF_SCN_EXECUTE | obj::COFF_SCN_READ;
+            c = obj::CoffScnCode | obj::CoffScnExecute | obj::CoffScnRead;
         } else if (as::text_equals(n, ".bss")) {
-            c = obj::COFF_SCN_UNINIT_DATA | obj::COFF_SCN_READ |
-                obj::COFF_SCN_WRITE;
+            c = obj::CoffScnUninitData | obj::CoffScnRead | obj::CoffScnWrite;
         } else {
-            c = obj::COFF_SCN_INIT_DATA | obj::COFF_SCN_READ |
-                obj::COFF_SCN_WRITE;
+            c = obj::CoffScnInitData | obj::CoffScnRead | obj::CoffScnWrite;
         }
         return obj::coff_section(a->object, n.text, n.length, c, 0, 0);
     }
-    uint32_t type = obj::SHT_PROGBITS;
+    uint32_t type = obj::ShtProgbits;
     uint64_t flags = 0;
     if (as::text_equals(n, ".text"))
-        flags = obj::SHF_ALLOC | obj::SHF_EXECINSTR;
+        flags = obj::ShfAlloc | obj::ShfExecinstr;
     else if (as::text_equals(n, ".data"))
-        flags = obj::SHF_ALLOC | obj::SHF_WRITE;
+        flags = obj::ShfAlloc | obj::ShfWrite;
     else if (as::text_equals(n, ".bss")) {
-        flags = obj::SHF_ALLOC | obj::SHF_WRITE;
-        type = obj::SHT_NOBITS;
+        flags = obj::ShfAlloc | obj::ShfWrite;
+        type = obj::ShtNobits;
     } else if (as::text_equals(n, ".rodata"))
-        flags = obj::SHF_ALLOC;
+        flags = obj::ShfAlloc;
     return obj::elf_section(a->object, n.text, n.length, type, flags, 0, 0);
 }
 
@@ -134,34 +132,34 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
             for (p++; p < e && *p != '"'; p++) {
                 switch (*p) {
                 case 'a':
-                    flags |= obj::SHF_ALLOC;
+                    flags |= obj::ShfAlloc;
                     break;
                 case 'w':
-                    flags |= obj::SHF_WRITE;
+                    flags |= obj::ShfWrite;
                     break;
                 case 'x':
-                    flags |= obj::SHF_EXECINSTR;
+                    flags |= obj::ShfExecinstr;
                     break;
                 case 'M':
-                    flags |= obj::SHF_MERGE;
+                    flags |= obj::ShfMerge;
                     break;
                 case 'S':
-                    flags |= obj::SHF_STRINGS;
+                    flags |= obj::ShfStrings;
                     break;
                 case 'T':
-                    flags |= obj::SHF_TLS;
+                    flags |= obj::ShfTls;
                     break;
                 case 'o':
-                    flags |= obj::SHF_LINK_ORDER;
+                    flags |= obj::ShfLinkOrder;
                     break;
                 case 'e':
-                    flags |= obj::SHF_EXCLUDE;
+                    flags |= obj::ShfExclude;
                     break;
                 case 'R':
                     flags |= 0x200000;
                     break; /* SHF_GNU_RETAIN */
                 case 'G':
-                    flags |= obj::SHF_GROUP;
+                    flags |= obj::ShfGroup;
                     break;
                 default:
                     return as::error_report(a, "unknown flag '%c' in .section",
@@ -181,21 +179,21 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
                     as::Text t = {.text = s,
                                   .length = static_cast<uint32_t>(p - s)};
                     if (as::text_equals(t, "progbits"))
-                        type = obj::SHT_PROGBITS;
+                        type = obj::ShtProgbits;
                     else if (as::text_equals(t, "nobits"))
-                        type = obj::SHT_NOBITS;
+                        type = obj::ShtNobits;
                     else if (as::text_equals(t, "note"))
-                        type = obj::SHT_NOTE;
+                        type = obj::ShtNote;
                     else if (as::text_equals(t, "init_array"))
-                        type = obj::SHT_INIT_ARRAY;
+                        type = obj::ShtInitArray;
                     else if (as::text_equals(t, "fini_array"))
-                        type = obj::SHT_FINI_ARRAY;
+                        type = obj::ShtFiniArray;
                     else if (as::text_equals(t, "preinit_array"))
-                        type = obj::SHT_PREINIT_ARRAY;
+                        type = obj::ShtPreinitArray;
                     else
                         return as::error_report(a, "unknown section type");
                     p = as::whitespace_skip(p, e);
-                    if ((flags & obj::SHF_MERGE) && p < e && *p == ',') {
+                    if ((flags & obj::ShfMerge) && p < e && *p == ',') {
                         p++;
                         int64_t es;
                         if (as::expression_absolute_parse(a, &p, e, &es))
@@ -203,7 +201,7 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
                         entsize = static_cast<uint32_t>(es);
                         p = as::whitespace_skip(p, e);
                     }
-                    if ((flags & obj::SHF_LINK_ORDER) && p < e && *p == ',') {
+                    if ((flags & obj::ShfLinkOrder) && p < e && *p == ',') {
                         /* ,sym: the section it follows is sym's */
                         p++;
                         as::Text ls;
@@ -214,9 +212,9 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
                             static_cast<uint32_t>(ls.length));
                         if (ly &&
                             (obj::elf_symp(a->object, ly)->flags &
-                             obj::ESYM_DEFINED) &&
+                             obj::EsymDefined) &&
                             !(obj::elf_symp(a->object, ly)->flags &
-                              obj::ESYM_ABS))
+                              obj::EsymAbs))
                             linksec = obj::elf_frag(
                                           a->object,
                                           obj::elf_symp(a->object, ly)->frag)
@@ -224,7 +222,7 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
                             linksym = ly;
                         p = as::whitespace_skip(p, e);
                     }
-                    if ((flags & obj::SHF_GROUP) && p < e && *p == ',') {
+                    if ((flags & obj::ShfGroup) && p < e && *p == ',') {
                         p++;
                         as::Text g;
                         if (as::name_parse(a, &p, e, &g))
@@ -242,41 +240,41 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
             }
         }
     }
-    if ((flags & obj::SHF_MERGE) && !entsize)
+    if ((flags & obj::ShfMerge) && !entsize)
         return as::error_report(a, "entry size not specified");
     if (!type) {
         if (name.length >= 5 && !memcmp(name.text, ".note", 5))
-            type = obj::SHT_NOTE;
+            type = obj::ShtNote;
         else if (as::text_has_prefix(name, ".init_array"))
-            type = obj::SHT_INIT_ARRAY;
+            type = obj::ShtInitArray;
         else if (as::text_has_prefix(name, ".bss") ||
                  as::text_has_prefix(name, ".tbss"))
-            type = obj::SHT_NOBITS;
+            type = obj::ShtNobits;
         else if (as::text_has_prefix(name, ".fini_array"))
-            type = obj::SHT_FINI_ARRAY;
+            type = obj::ShtFiniArray;
         else if (as::text_has_prefix(name, ".preinit_array"))
-            type = obj::SHT_PREINIT_ARRAY;
+            type = obj::ShtPreinitArray;
         else
-            type = obj::SHT_PROGBITS;
+            type = obj::ShtProgbits;
     }
     if (!have_flags) {
         if (as::text_has_prefix(name, ".rodata") ||
             as::text_equals(name, ".rodata1"))
-            flags = obj::SHF_ALLOC;
+            flags = obj::ShfAlloc;
         else if (as::text_equals(name, ".fini") ||
                  as::text_equals(name, ".init") ||
                  as::text_has_prefix(name, ".text"))
-            flags = obj::SHF_ALLOC | obj::SHF_EXECINSTR;
+            flags = obj::ShfAlloc | obj::ShfExecinstr;
         else if (as::text_has_prefix(name, ".data") ||
                  as::text_equals(name, ".data1") ||
                  as::text_has_prefix(name, ".bss") ||
                  as::text_has_prefix(name, ".init_array") ||
                  as::text_has_prefix(name, ".fini_array") ||
                  as::text_has_prefix(name, ".preinit_array"))
-            flags = obj::SHF_ALLOC | obj::SHF_WRITE;
+            flags = obj::ShfAlloc | obj::ShfWrite;
         else if (as::text_has_prefix(name, ".tdata") ||
                  as::text_has_prefix(name, ".tbss"))
-            flags = obj::SHF_ALLOC | obj::SHF_WRITE | obj::SHF_TLS;
+            flags = obj::ShfAlloc | obj::ShfWrite | obj::ShfTls;
     }
     if (push) {
         if (a->section_stack_count >= AS_SECTION_STACK_MAX)
@@ -285,7 +283,7 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
         a->section_stack[a->section_stack_count].prev = a->fragment_previous;
         a->section_stack_count++;
     }
-    if ((flags & obj::SHF_GROUP) && !group)
+    if ((flags & obj::ShfGroup) && !group)
         return as::error_report(a, "expected group name");
     uint32_t s;
     if (linksec) {
@@ -301,12 +299,11 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
     }
     { /* MC: a code section is at least 4-aligned once switched to */
         obj::ElfSec *se = obj::elf_sec(a->object, s);
-        if ((se->flags & obj::SHF_EXECINSTR) && se->align < 2 &&
-            a->object->machine != obj::EM_X86_64)
+        if ((se->flags & obj::ShfExecinstr) && se->align < 2 &&
+            a->object->machine != obj::EmX8664)
             se->align = 2;
-        if (a->gen_dwarf &&
-            (se->flags & (obj::SHF_ALLOC | obj::SHF_EXECINSTR)) ==
-                (obj::SHF_ALLOC | obj::SHF_EXECINSTR))
+        if (a->gen_dwarf && (se->flags & (obj::ShfAlloc | obj::ShfExecinstr)) ==
+                                (obj::ShfAlloc | obj::ShfExecinstr))
             as::gen_dwarf_section(a, s); /* (MC: ELF's .section only) */
     }
     as::fragment_switch(

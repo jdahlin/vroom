@@ -6,22 +6,22 @@ namespace cc
 {
 
 /* Preserve effective function features; parse arch before feature overrides. */
-CC_PRIVATE void x86_target_attribute_parse(cc::Context *c, attrs *a,
+CC_PRIVATE void x86_target_attribute_parse(cc::Context *c, Attrs *a,
                                            uint32_t str, uint32_t loc)
 {
     if (!str || !CC_X86_64(c))
         return;
     const char *text = c->strs[str - 1].s;
-    x86_features features = c->o->x86_features_set ? c->o->x86_raw
-                                                   : cc::x86_features_get(c, 0),
-                 disabled = c->o->x86_disabled;
+    X86Features features = c->o->x86_features_set ? c->o->x86_raw
+                                                  : cc::x86_features_get(c, 0),
+                disabled = c->o->x86_disabled;
     char *copy = strdup(text), *save = nullptr, *part;
     bool valid = true;
     for (part = strtok_r(copy, ",", &save); part;
          part = strtok_r(nullptr, ",", &save)) {
         if (!strncmp(part, "arch=", 5) &&
             !x86_cpu_features(part + 5, &features)) {
-            pp::diag_info d = {.what = "warning", .loc = loc};
+            pp::DiagInfo d = {.what = "warning", .loc = loc};
             pp::diag_warning_report(
                 c->p, "ignored-attributes", true, nullptr, &d,
                 "unsupported '%s' in the 'target' attribute "
@@ -67,7 +67,7 @@ CC_PRIVATE void x86_target_attribute_parse(cc::Context *c, attrs *a,
         int bit = x86_feature_find(name);
         if (bit < 0 ||
             !x86_feature_has(x86_attr_valid, static_cast<unsigned>(bit))) {
-            pp::diag_info d = {.what = "warning", .loc = loc};
+            pp::DiagInfo d = {.what = "warning", .loc = loc};
             pp::diag_warning_report(
                 c->p, "ignored-attributes", true, nullptr, &d,
                 "unsupported '%s' in the 'target' attribute "

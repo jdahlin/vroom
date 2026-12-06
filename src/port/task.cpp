@@ -436,7 +436,7 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
             fn(arg, i);
         return;
     }
-    if (flags & port::VTASK_SMALL_ITEMS) {
+    if (flags & port::VtaskSmallItems) {
         uint64_t t0 = clock_ns(), el, left, w;
 
         do {

@@ -120,16 +120,16 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
                    : nullptr);
     int selected_3;
     if (job->target_x64) {
-        selected_3 = obj::EM_X86_64;
+        selected_3 = obj::EmX8664;
     } else {
-        selected_3 = obj::EM_AARCH64;
+        selected_3 = obj::EmAarch64;
     }
     obj::elf_set_machine(driver::object, selected_3);
     int selected_4;
     if (job->target_win64) {
-        selected_4 = obj::OBJ_COFF;
+        selected_4 = obj::ObjCoff;
     } else {
-        selected_4 = obj::OBJ_ELF;
+        selected_4 = obj::ObjElf;
     }
     obj::set_format(driver::object, selected_4);
     auto tn = static_cast<size_t>(got);
@@ -428,7 +428,7 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
                             "compiled yet\n");
         return 1;
     }
-    cplusplus_compile_options o = {};
+    CplusplusCompileOptions o = {};
     o.path = main;
     o.directory = env->cwd;
     o.edition = job->cxx;
@@ -637,7 +637,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
             }
         }
         driver::compile_nanoseconds += driver::clock_nanoseconds() - t1;
-        driver::phase_add(driver::DRIVER_PHASE_COMPILE, v1);
+        driver::phase_add(driver::DriverPhaseCompile, v1);
         driver::tokens_taken += pp::token_count(p);
         driver::tokens_skipped += pp::skipped_token_count(p);
     }
@@ -727,18 +727,18 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
                        : nullptr);
         int selected;
         if (job->target_x64) {
-            selected = obj::EM_X86_64;
+            selected = obj::EmX8664;
         } else {
-            selected = obj::EM_AARCH64;
+            selected = obj::EmAarch64;
         }
         obj::elf_set_machine(
             driver::object,
             selected); /* (a .S file: preprocessed, then assembled) */
         int selected_2;
         if (job->target_win64) {
-            selected_2 = obj::OBJ_COFF;
+            selected_2 = obj::ObjCoff;
         } else {
-            selected_2 = obj::OBJ_ELF;
+            selected_2 = obj::ObjElf;
         }
         obj::set_format(driver::object, selected_2);
         char *dt = nullptr;

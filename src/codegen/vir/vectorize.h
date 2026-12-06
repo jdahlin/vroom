@@ -5,26 +5,26 @@
 #include "common/span.h"
 
 enum {
-    VIRBUILD_VECTORIZE_KIND_NONE,
-    VIRBUILD_VECTORIZE_KIND_INV,
-    VIRBUILD_VECTORIZE_KIND_LIN,
-    VIRBUILD_VECTORIZE_KIND_VEC,
-    VIRBUILD_VECTORIZE_KIND_MASK,
-    VIRBUILD_VECTORIZE_KIND_RED,
-    VIRBUILD_VECTORIZE_KIND_REDUPD,
-    VIRBUILD_VECTORIZE_KIND_BAD,
-    VIRBUILD_VECTORIZE_KIND_W32,
-    VIRBUILD_VECTORIZE_KIND_SCALAR,
-    VIRBUILD_VECTORIZE_KIND_CARRY,
-    VIRBUILD_VECTORIZE_KIND_FOLD
+    VirbuildVectorizeKindNone,
+    VirbuildVectorizeKindInv,
+    VirbuildVectorizeKindLin,
+    VirbuildVectorizeKindVec,
+    VirbuildVectorizeKindMask,
+    VirbuildVectorizeKindRed,
+    VirbuildVectorizeKindRedupd,
+    VirbuildVectorizeKindBad,
+    VirbuildVectorizeKindW32,
+    VirbuildVectorizeKindScalar,
+    VirbuildVectorizeKindCarry,
+    VirbuildVectorizeKindFold
 }; /* an i64 that is an i32 lane widened (ext, or a select of such): only its trunc is a lane */
 enum {
-    VIRBUILD_VECTORIZE_OBJECT_NONE,
-    VIRBUILD_VECTORIZE_OBJECT_SYM,
-    VIRBUILD_VECTORIZE_OBJECT_PTR
+    VirbuildVectorizeObjectNone,
+    VirbuildVectorizeObjectSym,
+    VirbuildVectorizeObjectPtr
 };
 
-struct virbuild_vectorize_info {
+struct VirbuildVectorizeInfo {
     uint8_t kind, is_exact, has_object;
     uint8_t
         is_unsigned; /* an i32 whose form is its unsigned value (zero-extends; a signed operation on it is not exact) */
@@ -37,17 +37,17 @@ struct virbuild_vectorize_info {
         lanes; /* its value at entry (in VPRE), in the vector body or VPH, at t = 0 (in VPH), its lanes */
 };
 
-struct virbuild_vectorize_access {
+struct VirbuildVectorizeAccess {
     uint32_t insn, position;
     bool store;
 };
-struct virbuild_vectorize_reduction {
+struct VirbuildVectorizeReduction {
     uint32_t parameter, update, operand, accumulator, accumulator_next;
 };
 
-struct virbuild_vectorize_state {
-    codegen_context *context;
-    virbuild_vectorize_info *infos;
+struct VirbuildVectorizeState {
+    CodegenContext *context;
+    VirbuildVectorizeInfo *infos;
     uint32_t value_count; /* per value below n0 */
     uint32_t *touched;
     uint32_t touched_count, touched_capacity;
@@ -58,12 +58,12 @@ struct virbuild_vectorize_state {
         latch_index; /* header, entry predecessor, latch, exit; their slots in H's predecessors */
     uint32_t preheader_block, vector_header_block, vector_body_block,
         vector_exit_block, join_block;
-    virbuild_vectorize_access accesses[64];
+    VirbuildVectorizeAccess accesses[64];
     uint32_t access_count;
     uint32_t gathers[64], gather_count;
     uint32_t invariant_loads[64],
         invariant_load_count; /* loads taken as invariant */
-    virbuild_vectorize_reduction reductions[8];
+    VirbuildVectorizeReduction reductions[8];
     uint32_t reduction_count;
     struct {
         uint32_t p, next, acc, last, cur;
@@ -129,18 +129,17 @@ struct virbuild_vectorize_state {
 };
 
 enum {
-    VIRBUILD_VECTORIZE_MODE_ENTRY,
-    VIRBUILD_VECTORIZE_MODE_BODY,
-    VIRBUILD_VECTORIZE_MODE_T0
+    VirbuildVectorizeModeEntry,
+    VirbuildVectorizeModeBody,
+    VirbuildVectorizeModeT0
 };
 
 /* vectorize.c */
-VPRIV bool virbuild_vectorize_insn_is_skipped(virbuild_context *V, uint32_t q);
-VPRIV bool virbuild_byte_or_reduce(virbuild_vectorize_state *S);
-VPRIV void virbuild_function_vectorize(codegen_context *e);
+VPRIV bool virbuild_vectorize_insn_is_skipped(VirbuildContext *V, uint32_t q);
+VPRIV bool virbuild_byte_or_reduce(VirbuildVectorizeState *S);
+VPRIV void virbuild_function_vectorize(CodegenContext *e);
 
 /* loop-constants.c */
-VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
-                                       uint32_t pre);
+VPRIV void virbuild_loop_constants_pin(VirbuildVectorizeState *S, uint32_t pre);
 
 #endif

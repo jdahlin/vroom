@@ -24,11 +24,11 @@
 namespace cplusplus
 {
 
-node_index parser::block_declaration()
+node_index Parser::block_declaration()
 {
-    if (at(extension_keyword::extension)) /* [ext.gnu] */
-        return gnu_extension_prefixed(&parser::block_declaration);
-    flag_set block(block_scope, true);
+    if (at(ExtensionKeyword::Extension)) /* [ext.gnu] */
+        return gnu_extension_prefixed(&Parser::block_declaration);
+    FlagSet block(block_scope, true);
     unsigned after = attribute_specifier_seq_end(0);
     if (after) {
         if (at(standard_keyword::using_, after) &&

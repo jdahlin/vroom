@@ -85,7 +85,7 @@ const char *coff_seh_push_reg(obj::ElfObj *o, uint32_t label, unsigned reg)
     obj::CoffSehFrame *f = coff_seh_frame(o);
     if (!f)
         return SEH_NO_FRAME;
-    coff_seh_code(o, f, obj::SEH_PUSH_NONVOL, label, reg, 0);
+    coff_seh_code(o, f, obj::SehPushNonvol, label, reg, 0);
     return nullptr;
 }
 
@@ -100,9 +100,9 @@ const char *coff_seh_alloc(obj::ElfObj *o, uint32_t label, uint64_t size)
         return "stack allocation size is not a multiple of 8";
     int selected;
     if (size > 128) {
-        selected = obj::SEH_ALLOC_LARGE;
+        selected = obj::SehAllocLarge;
     } else {
-        selected = obj::SEH_ALLOC_SMALL;
+        selected = obj::SehAllocSmall;
     }
     coff_seh_code(o, f, selected, label, 0, size);
     return nullptr;
@@ -121,7 +121,7 @@ const char *coff_seh_set_frame(obj::ElfObj *o, uint32_t label, unsigned reg,
     if (offset > 240)
         return "frame offset must be less than or equal to 240";
     f->frame_code = static_cast<int32_t>(f->count);
-    coff_seh_code(o, f, obj::SEH_SET_FPREG, label, reg, offset);
+    coff_seh_code(o, f, obj::SehSetFpreg, label, reg, offset);
     return nullptr;
 }
 
@@ -135,9 +135,9 @@ const char *coff_seh_save_reg(obj::ElfObj *o, uint32_t label, unsigned reg,
         return "register save offset is not 8 byte aligned";
     int selected;
     if (offset > 512 * 1024 - 8) {
-        selected = obj::SEH_SAVE_NONVOL_FAR;
+        selected = obj::SehSaveNonvolFar;
     } else {
-        selected = obj::SEH_SAVE_NONVOL;
+        selected = obj::SehSaveNonvol;
     }
     coff_seh_code(o, f, selected, label, reg, offset);
     return nullptr;
@@ -153,9 +153,9 @@ const char *coff_seh_save_xmm(obj::ElfObj *o, uint32_t label, unsigned reg,
         return "offset is not a multiple of 16";
     int selected;
     if (offset > 1024 * 1024 - 16) {
-        selected = obj::SEH_SAVE_XMM128_FAR;
+        selected = obj::SehSaveXmm128Far;
     } else {
-        selected = obj::SEH_SAVE_XMM128;
+        selected = obj::SehSaveXmm128;
     }
     coff_seh_code(o, f, selected, label, reg, offset);
     return nullptr;
@@ -174,7 +174,7 @@ const char *coff_seh_push_frame(obj::ElfObj *o, uint32_t label, int code)
     } else {
         offset = 0;
     }
-    coff_seh_code(o, f, obj::SEH_PUSH_MACHFRAME, label, 0, offset);
+    coff_seh_code(o, f, obj::SehPushMachframe, label, 0, offset);
     return nullptr;
 }
 
@@ -251,11 +251,11 @@ static uint32_t coff_seh_table_section(obj::ElfObj *o, uint32_t text, int pdata)
     } else {
         base = ".xdata";
     }
-    uint32_t flags = obj::COFF_SCN_INIT_DATA | obj::COFF_SCN_READ;
+    uint32_t flags = obj::CoffScnInitData | obj::CoffScnRead;
     obj::ElfSec *t = obj::elf_sec(o, text);
     if (text == obj::elf_find_section(o, ".text", 5, 0))
         return obj::coff_section(o, base, 6, flags, 0, 0);
-    if (t->flags & obj::COFF_SCN_LNK_COMDAT) {
+    if (t->flags & obj::CoffScnLnkComdat) {
         const char *dollar =
             static_cast<const char *>(memchr(t->name, '$', t->len));
         uint32_t k;
@@ -270,10 +270,10 @@ static uint32_t coff_seh_table_section(obj::ElfObj *o, uint32_t text, int pdata)
         n[6] = '$';
         if (k)
             memcpy(n + 7, dollar + 1, k);
-        return obj::coff_section(o, n, 7 + k, flags | obj::COFF_SCN_LNK_COMDAT,
-                                 0, obj::COFF_SELECT_ANY);
+        return obj::coff_section(o, n, 7 + k, flags | obj::CoffScnLnkComdat, 0,
+                                 obj::CoffSelectAny);
     }
-    return obj::elf_section_lo(o, base, 6, obj::SHT_PROGBITS, flags, 0, 0, text,
+    return obj::elf_section_lo(o, base, 6, obj::ShtProgbits, flags, 0, 0, text,
                                0); /* one per section, as MC's unique ID */
 }
 
@@ -295,7 +295,7 @@ static void coff_seh_offset(obj::ElfObj *o, uint32_t frag, uint32_t label,
     uint64_t at = obj::elf_frag(o, frag)->size;
     uint8_t *p = obj::elf_grow(o, frag, 1);
     *p = 0;
-    obj::elf_fixup(o, frag, at, p, R_X86_64_8,
+    obj::elf_fixup(o, frag, at, p, RX86648,
                    VCC_LITERAL(obj::ElfVal, label, begin, 0));
 }
 
@@ -304,20 +304,20 @@ static void coff_seh_rva(obj::ElfObj *o, uint32_t frag, uint32_t sym)
     uint64_t at = obj::elf_frag(o, frag)->size;
     uint8_t *p = obj::elf_grow(o, frag, 4);
     memset(p, 0, 4);
-    obj::elf_fixup(o, frag, at, p, R_VCC_COFF_IMGREL32,
+    obj::elf_fixup(o, frag, at, p, RVccCoffImgrel32,
                    VCC_LITERAL(obj::ElfVal, sym, 0, 0));
 }
 
 static unsigned coff_seh_slots(const obj::CoffSehCode *k)
 {
     switch (k->op) {
-    case obj::SEH_SAVE_NONVOL:
-    case obj::SEH_SAVE_XMM128:
+    case obj::SehSaveNonvol:
+    case obj::SehSaveXmm128:
         return 2;
-    case obj::SEH_SAVE_NONVOL_FAR:
-    case obj::SEH_SAVE_XMM128_FAR:
+    case obj::SehSaveNonvolFar:
+    case obj::SehSaveXmm128Far:
         return 3;
-    case obj::SEH_ALLOC_LARGE: {
+    case obj::SehAllocLarge: {
         if (k->offset > 512 * 1024 - 8) {
             return 3;
         } else {
@@ -367,12 +367,12 @@ static void coff_seh_info(obj::ElfObj *o, obj::CoffSehFrame *f)
         unsigned b = k->op & 15;
         uint64_t off = k->offset;
         switch (k->op) {
-        case obj::SEH_PUSH_NONVOL:
+        case obj::SehPushNonvol:
             coff_seh_offset(o, frag, k->label, f->begin);
             coff_seh_byte(o, frag,
                           b | static_cast<unsigned>((k->reg & 15) << 4));
             break;
-        case obj::SEH_ALLOC_LARGE:
+        case obj::SehAllocLarge:
             coff_seh_offset(o, frag, k->label, f->begin);
             if (off > 512 * 1024 - 8) {
                 coff_seh_byte(o, frag, b | 0x10);
@@ -383,37 +383,36 @@ static void coff_seh_info(obj::ElfObj *o, obj::CoffSehFrame *f)
                 coff_seh_u16(o, frag, static_cast<unsigned>(off >> 3));
             }
             break;
-        case obj::SEH_ALLOC_SMALL:
+        case obj::SehAllocSmall:
             coff_seh_offset(o, frag, k->label, f->begin);
             coff_seh_byte(
                 o, frag, b | static_cast<unsigned>(((off - 8) >> 3) & 15) << 4);
             break;
-        case obj::SEH_SET_FPREG:
+        case obj::SehSetFpreg:
             coff_seh_offset(o, frag, k->label, f->begin);
             coff_seh_byte(o, frag, b);
             break;
-        case obj::SEH_SAVE_NONVOL:
-        case obj::SEH_SAVE_XMM128:
+        case obj::SehSaveNonvol:
+        case obj::SehSaveXmm128:
             coff_seh_offset(o, frag, k->label, f->begin);
             coff_seh_byte(o, frag,
                           b | static_cast<unsigned>((k->reg & 15) << 4));
             coff_seh_u16(o, frag,
-                         static_cast<unsigned>(
-                             (off >> 3) >> (k->op == obj::SEH_SAVE_XMM128)));
+                         static_cast<unsigned>((off >> 3) >>
+                                               (k->op == obj::SehSaveXmm128)));
             break;
-        case obj::SEH_SAVE_NONVOL_FAR:
-        case obj::SEH_SAVE_XMM128_FAR:
+        case obj::SehSaveNonvolFar:
+        case obj::SehSaveXmm128Far:
             coff_seh_offset(o, frag, k->label, f->begin);
             coff_seh_byte(o, frag,
                           b | static_cast<unsigned>((k->reg & 15) << 4));
             coff_seh_u16(
                 o, frag,
                 static_cast<unsigned>(
-                    off &
-                    (k->op == obj::SEH_SAVE_XMM128_FAR ? 0xfff0 : 0xfff8)));
+                    off & (k->op == obj::SehSaveXmm128Far ? 0xfff0 : 0xfff8)));
             coff_seh_u16(o, frag, static_cast<unsigned>(off >> 16));
             break;
-        case obj::SEH_PUSH_MACHFRAME:
+        case obj::SehPushMachframe:
             coff_seh_offset(o, frag, k->label, f->begin);
             coff_seh_byte(o, frag, b | (off == 1 ? 0x10 : 0));
             break;

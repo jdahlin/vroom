@@ -99,7 +99,7 @@ VPRIV int x64_regname(const char *s, size_t n, as::XOp *o)
         b[i] = static_cast<char>(
             as::char_to_lower(static_cast<unsigned char>(s[i])));
     b[n] = 0;
-    o->cls = as::XR_GPR;
+    o->cls = as::XrGpr;
     o->hi8 = 0;
     o->needrex = 0;
     if (!x64_legacy_gpr(b, n, o))
@@ -131,7 +131,7 @@ VPRIV int x64_regname(const char *s, size_t n, as::XOp *o)
         }
     }
     if (n == 3 && b[0] == 'm' && b[1] == 'm' && b[2] >= '0' && b[2] <= '7') {
-        o->cls = as::XR_MM, o->reg = static_cast<uint8_t>(b[2] - '0'),
+        o->cls = as::XrMm, o->reg = static_cast<uint8_t>(b[2] - '0'),
         o->size = 8;
         return 0;
     }
@@ -141,12 +141,12 @@ VPRIV int x64_regname(const char *s, size_t n, as::XOp *o)
 
         if (r > 31)
             return -1;
-        o->cls = as::XR_XMM, o->reg = static_cast<uint8_t>(r),
+        o->cls = as::XrXmm, o->reg = static_cast<uint8_t>(r),
         o->size = b[0] == 'y' ? 32 : 16;
         return 0;
     }
     if (b[0] == 'k' && b[1] >= '0' && b[1] <= '7' && !b[2]) {
-        o->cls = as::XR_MASK, o->reg = static_cast<uint8_t>(b[1] - '0'),
+        o->cls = as::XrMask, o->reg = static_cast<uint8_t>(b[1] - '0'),
         o->size = 8;
         return 0;
     }
@@ -156,11 +156,11 @@ VPRIV int x64_regname(const char *s, size_t n, as::XOp *o)
         long r = strtol(b + 3, &end, 10);
         if (*end || r > 31)
             return -1;
-        o->cls = as::XR_ZMM, o->reg = static_cast<uint8_t>(r), o->size = 64;
+        o->cls = as::XrZmm, o->reg = static_cast<uint8_t>(r), o->size = 64;
         return 0;
     }
     if (!strcmp(b, "rip")) {
-        o->cls = as::XR_RIP;
+        o->cls = as::XrRip;
         return 0;
     }
     if ((!strncmp(b, "cr", 2) || !strncmp(b, "db", 2) ||
@@ -173,36 +173,36 @@ VPRIV int x64_regname(const char *s, size_t n, as::XOp *o)
             t++;
         if (r > 15 || *t)
             return -1;
-        o->cls = b[0] == 'c' ? as::XR_CR : as::XR_DR,
+        o->cls = b[0] == 'c' ? as::XrCr : as::XrDr,
         o->reg = static_cast<uint8_t>(r), o->size = 8;
         return 0;
     }
     if (!strcmp(b, "fs")) {
-        o->cls = as::XR_SEG, o->reg = 0x64;
+        o->cls = as::XrSeg, o->reg = 0x64;
         return 0;
     }
     if (!strcmp(b, "es")) {
-        o->cls = as::XR_SEG, o->reg = 0x26;
+        o->cls = as::XrSeg, o->reg = 0x26;
         return 0;
     }
     if (!strcmp(b, "ds")) {
-        o->cls = as::XR_SEG, o->reg = 0x3e;
+        o->cls = as::XrSeg, o->reg = 0x3e;
         return 0;
     }
     if (!strcmp(b, "cs")) {
-        o->cls = as::XR_SEG, o->reg = 0x2e;
+        o->cls = as::XrSeg, o->reg = 0x2e;
         return 0;
     }
     if (!strcmp(b, "ss")) {
-        o->cls = as::XR_SEG, o->reg = 0x36;
+        o->cls = as::XrSeg, o->reg = 0x36;
         return 0;
     }
     if (!strcmp(b, "gs")) {
-        o->cls = as::XR_SEG, o->reg = 0x65;
+        o->cls = as::XrSeg, o->reg = 0x65;
         return 0;
     }
     if (!strcmp(b, "st")) {
-        o->cls = as::XR_ST, o->reg = 0;
+        o->cls = as::XrSt, o->reg = 0;
         return 0;
     }
     return -1;
@@ -217,7 +217,7 @@ static int x64_decoration(as::Context *a, const char *p, const char *e,
     while (e > p && (e[-1] == ' ' || e[-1] == '\t'))
         e--;
     if (e - p == 1 && *p == 'z') {
-        if (o->kind != as::XK_REG)
+        if (o->kind != as::XkReg)
             return as::error_report(a, "invalid writemask");
         o->zero = 1;
         return 0;
@@ -232,7 +232,7 @@ static int x64_decoration(as::Context *a, const char *p, const char *e,
             lanes = lanes * 10 + (*q - '0');
         }
         if ((lanes != 2 && lanes != 4 && lanes != 8 && lanes != 16) ||
-            (o->kind != as::XK_MEM && o->kind != as::XK_EXPR) || o->broadcast)
+            (o->kind != as::XkMem && o->kind != as::XkExpr) || o->broadcast)
             return as::error_report(a, "invalid broadcast");
         o->broadcast = static_cast<uint8_t>(lanes);
         return 0;
@@ -243,11 +243,11 @@ static int x64_decoration(as::Context *a, const char *p, const char *e,
         p++;
     else if (!a->x64_intel_syntax)
         return as::error_report(a, "invalid writemask");
-    if (o->kind == as::XK_IMM ||
-        (o->kind == as::XK_REG && o->cls != as::XR_ZMM &&
-         o->cls != as::XR_XMM && o->cls != as::XR_MASK) ||
+    if (o->kind == as::XkImm ||
+        (o->kind == as::XkReg && o->cls != as::XrZmm && o->cls != as::XrXmm &&
+         o->cls != as::XrMask) ||
         p == e || as::x64_regname(p, static_cast<size_t>(e - p), &k) ||
-        k.cls != as::XR_MASK || !k.reg || o->mask)
+        k.cls != as::XrMask || !k.reg || o->mask)
         return as::error_report(a, "invalid writemask");
     o->mask = k.reg;
     return 0;
@@ -306,7 +306,7 @@ static const char *x64_reg(as::Context *a, const char *p, const char *e,
         as::error_report(a, "invalid register name");
         return nullptr;
     }
-    if (o->cls == as::XR_ST) {
+    if (o->cls == as::XrSt) {
         const char *r = as::whitespace_skip(q, e);
 
         if (r < e && *r == '(') {
@@ -334,7 +334,7 @@ static int x64_expr(as::Context *a, const char **pp, const char *e,
     const char *p = *pp, *q = p, *at = nullptr;
     int depth = 0;
 
-    *mod = as::XM_NONE;
+    *mod = as::XmNone;
     /* the expression's extent: a '(' that starts a base/index list ends it */
     while (q < e) {
         if (*q == '"') {
@@ -362,17 +362,17 @@ static int x64_expr(as::Context *a, const char **pp, const char *e,
             const char *n;
             uint8_t m;
         } mods[] = {
-            {.n = "plt", .m = as::XM_PLT},
-            {.n = "gotpcrel", .m = as::XM_GOTPCREL},
-            {.n = "tpoff", .m = as::XM_TPOFF},
-            {.n = "gottpoff", .m = as::XM_GOTTPOFF},
-            {.n = "tlsgd", .m = as::XM_TLSGD},
-            {.n = "tlsld", .m = as::XM_TLSLD},
-            {.n = "dtpoff", .m = as::XM_DTPOFF},
-            {.n = "gotoff", .m = as::XM_GOTOFF},
-            {.n = "got", .m = as::XM_GOT},
-            {.n = "imgrel", .m = as::XM_IMGREL},
-            {.n = "secrel32", .m = as::XM_SECREL},
+            {.n = "plt", .m = as::XmPlt},
+            {.n = "gotpcrel", .m = as::XmGotpcrel},
+            {.n = "tpoff", .m = as::XmTpoff},
+            {.n = "gottpoff", .m = as::XmGottpoff},
+            {.n = "tlsgd", .m = as::XmTlsgd},
+            {.n = "tlsld", .m = as::XmTlsld},
+            {.n = "dtpoff", .m = as::XmDtpoff},
+            {.n = "gotoff", .m = as::XmGotoff},
+            {.n = "got", .m = as::XmGot},
+            {.n = "imgrel", .m = as::XmImgrel},
+            {.n = "secrel32", .m = as::XmSecrel},
         };
         const char *m = at + 1, *me = m;
         const char *x = p;
@@ -386,9 +386,9 @@ static int x64_expr(as::Context *a, const char **pp, const char *e,
             if (as::text_equals_ignore_case(m, static_cast<size_t>(me - m),
                                             entry.n))
                 *mod = entry.m;
-        if (*mod == as::XM_NONE ||
-            ((*mod == as::XM_IMGREL || *mod == as::XM_SECREL) &&
-             a->object->format != obj::OBJ_COFF))
+        if (*mod == as::XmNone ||
+            ((*mod == as::XmImgrel || *mod == as::XmSecrel) &&
+             a->object->format != obj::ObjCoff))
             return as::error_report(a, "invalid variant '%.*s'",
                                     static_cast<int>(me - m), m);
         if (as::expression_value_parse(a, &x, at, v))
@@ -423,7 +423,7 @@ static int x64_operand(as::Context *a, const char **pp, const char *e,
         p = as::whitespace_skip(p + 1, e);
     }
     if (p < e && *p == '$') {
-        o->kind = as::XK_IMM;
+        o->kind = as::XkImm;
         p++;
         if (x64_expr(a, &p, e, &o->v, &o->mod))
             return -1;
@@ -437,7 +437,7 @@ static int x64_operand(as::Context *a, const char **pp, const char *e,
 
         if (!q)
             return -1;
-        if (r.cls == as::XR_SEG && as::whitespace_skip(q, e) < e &&
+        if (r.cls == as::XrSeg && as::whitespace_skip(q, e) < e &&
             *as::whitespace_skip(q, e) == ':') {
             o->seg = r.reg;
             p = as::whitespace_skip(as::whitespace_skip(q, e) + 1, e);
@@ -449,7 +449,7 @@ static int x64_operand(as::Context *a, const char **pp, const char *e,
             *o = r;
             o->star = static_cast<uint8_t>(star);
         }
-        o->kind = as::XK_REG;
+        o->kind = as::XkReg;
         o->base = o->index = -1;
         *pp = q;
         return 0;
@@ -467,32 +467,32 @@ mem:
     if (p < e && *p == '(') {
         as::XOp r;
 
-        o->kind = as::XK_MEM;
+        o->kind = as::XkMem;
         p = as::whitespace_skip(p + 1, e);
         if (p < e && *p == '%') {
             const char *q = x64_reg(a, p + 1, e, &r);
 
             if (!q)
                 return -1;
-            if (r.cls == as::XR_GPR && r.size == 2 && r.reg == 2 && !o->hasv &&
+            if (r.cls == as::XrGpr && r.size == 2 && r.reg == 2 && !o->hasv &&
                 as::whitespace_skip(q, e) < e &&
                 *as::whitespace_skip(q, e) == ')') {
                 /* in/out (%dx): the port register */
                 *o = r;
-                o->kind = as::XK_REG, o->base = o->index = -1;
+                o->kind = as::XkReg, o->base = o->index = -1;
                 *pp = as::whitespace_skip(q, e) + 1;
                 return 0;
             }
             int8_t selected;
-            if (r.cls == as::XR_RIP) {
+            if (r.cls == as::XrRip) {
                 selected = 16;
             } else {
                 selected = static_cast<int8_t>(r.reg);
             }
             o->base = static_cast<int8_t>(selected);
-            o->addr32 = r.cls == as::XR_GPR && r.size == 4;
-            if (r.cls != as::XR_RIP &&
-                (r.cls != as::XR_GPR || (r.size != 8 && r.size != 4)))
+            o->addr32 = r.cls == as::XrGpr && r.size == 4;
+            if (r.cls != as::XrRip &&
+                (r.cls != as::XrGpr || (r.size != 8 && r.size != 4)))
                 return as::error_report(a, "invalid base register");
             p = as::whitespace_skip(q, e);
         }
@@ -503,13 +503,13 @@ mem:
 
                 if (!q)
                     return -1;
-                if (r.cls == as::XR_XMM || r.cls == as::XR_ZMM) {
+                if (r.cls == as::XrXmm || r.cls == as::XrZmm) {
                     /* a vector index: the gathers' VSIB */
                     o->vsib = r.size;
                     o->index = static_cast<int8_t>(r.reg);
                     p = as::whitespace_skip(q, e);
                 } else {
-                    if (r.cls != as::XR_GPR || (r.size != 8 && r.size != 4) ||
+                    if (r.cls != as::XrGpr || (r.size != 8 && r.size != 4) ||
                         r.reg == 4 ||
                         (o->base >= 0 && (r.size == 4) != o->addr32))
                         return as::error_report(a, "invalid index register");
@@ -537,9 +537,9 @@ mem:
         p++;
     } else {
         if (o->seg) {
-            o->kind = as::XK_MEM;
+            o->kind = as::XkMem;
         } else {
-            o->kind = as::XK_EXPR;
+            o->kind = as::XkExpr;
         } /* a bare expression: a branch target or an absolute address */
     }
     *pp = p;
@@ -592,84 +592,84 @@ VPRIV int isconst(as::Context *a, as::Value *v, int64_t *c)
 VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
 {
     switch (mod) {
-    case as::XM_PLT:
-        return R_X86_64_PLT32;
-    case as::XM_GOTPCREL: {
+    case as::XmPlt:
+        return RX8664Plt32;
+    case as::XmGotpcrel: {
         if (gotx == 2) {
             if (rexw) {
-                return R_X86_64_REX_GOTPCRELX;
+                return RX8664RexGotpcrelx;
             } else {
-                return R_X86_64_GOTPCRELX;
+                return RX8664Gotpcrelx;
             }
         } else {
-            return R_X86_64_GOTPCREL;
+            return RX8664Gotpcrel;
         }
     }
-    case as::XM_TPOFF: {
+    case as::XmTpoff: {
         if (size == 8) {
-            return R_X86_64_TPOFF64;
+            return RX8664Tpoff64;
         } else {
-            return R_X86_64_TPOFF32;
+            return RX8664Tpoff32;
         }
     }
-    case as::XM_GOTTPOFF:
-        return R_X86_64_GOTTPOFF;
-    case as::XM_TLSGD:
-        return R_X86_64_TLSGD;
-    case as::XM_TLSLD:
-        return R_X86_64_TLSLD;
-    case as::XM_DTPOFF: {
+    case as::XmGottpoff:
+        return RX8664Gottpoff;
+    case as::XmTlsgd:
+        return RX8664Tlsgd;
+    case as::XmTlsld:
+        return RX8664Tlsld;
+    case as::XmDtpoff: {
         if (size == 8) {
-            return R_X86_64_DTPOFF64;
+            return RX8664Dtpoff64;
         } else {
-            return R_X86_64_DTPOFF32;
+            return RX8664Dtpoff32;
         }
     }
-    case as::XM_GOTOFF:
-        return R_X86_64_GOTOFF64;
-    case as::XM_GOT:
-        return R_X86_64_GOT32;
-    case as::XM_IMGREL:
+    case as::XmGotoff:
+        return RX8664Gotoff64;
+    case as::XmGot:
+        return RX8664Got32;
+    case as::XmImgrel:
     case as::
-        XM_SECREL: /* COFF: a 4-byte field (rip-relative: REL32; an 8-byte one: ADDR64, MC) */
+        XmSecrel: /* COFF: a 4-byte field (rip-relative: REL32; an 8-byte one: ADDR64, MC) */
         if (pcrel)
-            return R_X86_64_PC32;
+            return RX8664Pc32;
         if (size == 4) {
-            if (mod == as::XM_IMGREL) {
-                return R_VCC_COFF_IMGREL32;
+            if (mod == as::XmImgrel) {
+                return RVccCoffImgrel32;
             } else {
-                return R_VCC_COFF_SECREL32;
+                return RVccCoffSecrel32;
             }
         }
         if (size == 8) {
-            return R_X86_64_64;
+            return RX866464;
         } else if (size == 2) {
-            return R_X86_64_16;
+            return RX866416;
         } else {
-            return R_X86_64_8;
+            return RX86648;
         }
     }
     if (pcrel) {
         if (size == 8) {
-            return R_X86_64_PC64;
+            return RX8664Pc64;
         } else if (size == 2) {
-            return R_X86_64_PC16;
+            return RX8664Pc16;
         } else if (size == 1) {
-            return R_X86_64_PC8;
+            return RX8664Pc8;
         } else {
-            return R_X86_64_PC32;
+            return RX8664Pc32;
         }
     }
     if (size == 8) {
-        return R_X86_64_64;
+        return RX866464;
     } else if (size == 2) {
-        return R_X86_64_16;
+        return RX866416;
     } else if (size == 1) {
-        return R_X86_64_8;
+        return RX86648;
     } else if (sgn) {
-        return R_X86_64_32S;
+        return RX866432s;
     } else {
-        return R_X86_64_32;
+        return RX866432;
     }
 }
 
@@ -723,7 +723,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     std::array<uint8_t, 2> reversed = {0x0f, 0};
 
     if (f->vex && !f->tuple && f->nop == 2 && !f->w && f->rm &&
-        f->rm->kind == as::XK_REG && f->rm->reg >= 8) {
+        f->rm->kind == as::XkReg && f->rm->reg >= 8) {
         uint8_t opcode = f->op[1];
         bool move = (opcode == 0x10 && (f->rep == 0xf3 || f->rep == 0xf2)) ||
                     (opcode == 0x7e && f->rep == 0xf3);
@@ -756,7 +756,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     int rex = 0x40 | (f->w ? 8 : 0) | (f->reg & 8 ? 4 : 0) |
               (f->oreg && (f->oreg - 1) & 8 ? 1 : 0);
     int seg;
-    if (rm && rm->kind != as::XK_REG) {
+    if (rm && rm->kind != as::XkReg) {
         seg = static_cast<int>(rm->seg);
     } else {
         seg = 0;
@@ -767,7 +767,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     as::Value dv;
     int dsym = 0;
 
-    if (rm && rm->kind == as::XK_REG) {
+    if (rm && rm->kind == as::XkReg) {
         if (rm->reg & 8)
             rex |= 1;
         modrm = static_cast<uint8_t>(0xc0 | (f->reg & 7) << 3 | (rm->reg & 7));
@@ -882,7 +882,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     uint8_t *out = p;
     if (seg)
         *out++ = static_cast<uint8_t>(seg);
-    if (rm && rm->kind == as::XK_MEM && rm->addr32)
+    if (rm && rm->kind == as::XkMem && rm->addr32)
         *out++ = 0x67;
     if (f->opsz16 && !f->vex)
         *out++ = 0x66;
@@ -917,7 +917,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
 
         if (f->tuple) {
             /* EVEX.512: register r/m bit 4 uses X; memory uses the SIB index. */
-            if (rm->kind == as::XK_REG)
+            if (rm->kind == as::XkReg)
                 X = !(rm->reg & 16);
             *out++ = 0x62;
             *out++ = static_cast<uint8_t>(R << 7 | X << 6 | B << 5 |
@@ -926,7 +926,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
                 static_cast<uint8_t>(W << 7 | (~f->vvvv & 15) << 3 | 4 | pp);
             int high = f->vvvv & 16;
 
-            if (rm->kind == as::XK_MEM && rm->vsib)
+            if (rm->kind == as::XkMem && rm->vsib)
                 high = rm->index & 16; /* the vector index's bit 4 (V') */
             *out++ =
                 static_cast<uint8_t>(f->zero << 7 | f->evex_length << 5 |
@@ -1061,7 +1061,7 @@ VPRIV int sfxsize(char c)
 /* an operand's size from its register, 0 for none */
 VPRIV int opsize(const as::XOp *o)
 {
-    if (o->kind == as::XK_REG && o->cls == as::XR_GPR) {
+    if (o->kind == as::XkReg && o->cls == as::XrGpr) {
         return static_cast<int>(o->size);
     } else {
         return 0;
@@ -1106,7 +1106,7 @@ VPRIV int x64_size(as::Context *a, int sfx, const as::XOp *s, const as::XOp *d)
 
 VPRIV int rex8(const as::XOp *o)
 {
-    return o->kind == as::XK_REG && o->cls == as::XR_GPR && o->size == 1 &&
+    return o->kind == as::XkReg && o->cls == as::XrGpr && o->size == 1 &&
            o->needrex;
 }
 
@@ -1131,7 +1131,7 @@ VPRIV int x64_alu(as::Context *a, int n, int sz, as::XOp *o, int nops)
     a->x64_operand_size = sz;
     if (nops != 2)
         return as::error_report(a, "invalid operand count");
-    if (s->kind == as::XK_IMM) {
+    if (s->kind == as::XkImm) {
         int64_t k = 0;
         as::XForm f = F(.w = w, .opsz16 = p16, .reg = n, .rm = d,
                         .rex8 = as::rex8(d), .immsgn = 1);
@@ -1139,7 +1139,7 @@ VPRIV int x64_alu(as::Context *a, int n, int sz, as::XOp *o, int nops)
 
         if (!b && !sym && as::fits8(k)) {
             f.op = OPB("\x83"), f.nop = 1, f.isz = 1, f.imm = k;
-        } else if (d->kind == as::XK_REG && d->reg == 0 && !d->hi8) {
+        } else if (d->kind == as::XkReg && d->reg == 0 && !d->hi8) {
             /* the accumulator's short form */
             as::XForm g = F(.w = w, .opsz16 = p16, .nop = 1, .imm = k,
                             .isz = b         ? 1
@@ -1160,14 +1160,14 @@ VPRIV int x64_alu(as::Context *a, int n, int sz, as::XOp *o, int nops)
         }
         return as::x64_emit(a, &f);
     }
-    if (s->kind == as::XK_REG) {
+    if (s->kind == as::XkReg) {
         auto op = static_cast<uint8_t>(n * 8 + (b ? 0 : 1));
 
         return as::x64_emit_form(a, F(.w = w, .opsz16 = p16, .op = &op,
                                       .nop = 1, .reg = s->reg, .rm = d,
                                       .rex8 = as::rex8(s) || as::rex8(d)));
     }
-    if (d->kind == as::XK_REG) {
+    if (d->kind == as::XkReg) {
         auto op = static_cast<uint8_t>(n * 8 + (b ? 2 : 3));
 
         /* (a load form relaxes GOTPCRELX, MC's list: adc add and cmp or sbb sub xor) */
@@ -1192,8 +1192,8 @@ VPRIV int x64_branch(as::Context *a, int cc, obj::ElfVal target, int mod)
         p[0] = 0xe8;
         vbytes_store_u32(p + 1, 0);
         target.c -= 4;
-        obj::elf_fixup(a->object, fr, off + 1, p + 1, R_X86_64_PLT32, target);
-        if (mod == as::XM_PLT)
+        obj::elf_fixup(a->object, fr, off + 1, p + 1, RX8664Plt32, target);
+        if (mod == as::XmPlt)
             (reinterpret_cast<obj::ElfFix *>(
                 a->object->fixes.base))[a->object->nfix - 1]
                 .pad = 1; /* sym@PLT: never resolved in place (MC) */
@@ -1388,8 +1388,8 @@ VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
         int implicit = 1;
 
         for (const auto &xop : common::vspan(o, nops))
-            if (xop.kind != as::XK_MEM &&
-                !(xop.kind == as::XK_REG && xop.reg == 0))
+            if (xop.kind != as::XkMem &&
+                !(xop.kind == as::XkReg && xop.reg == 0))
                 implicit = 0;
         if (implicit) {
             int z = as::sfxsize(mn[4]);
@@ -1437,15 +1437,15 @@ static int x64_family_assemble(as::Context *a, char *mn, as::XOp *o, int nops)
         if (i == count - 1 && *mn == 'v') {
             int d = x64_vex_derive(a, mn, o, nops);
 
-            if (d != as::X64_NEXT)
+            if (d != as::X64Next)
                 return d;
         }
         int r = x64_families[i](a, mn, o, nops);
 
-        if (r != as::X64_NEXT)
+        if (r != as::X64Next)
             return r;
     }
-    return as::X64_NEXT;
+    return as::X64Next;
 }
 
 /* v<sse> with no row of its own: the SSE instruction's encoding under a VEX
@@ -1470,12 +1470,12 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
     size_t k = 0, count = sizeof forms / sizeof *forms;
 
     if (*mn != 'v')
-        return as::X64_NEXT;
+        return as::X64Next;
     while (k < count && strcmp(forms[k].name, name))
         k++;
     if (k == count)
-        return as::X64_NEXT;
-    int immediate = nops && o[0].kind == as::XK_IMM;
+        return as::X64Next;
+    int immediate = nops && o[0].kind == as::XkImm;
     int registers = nops - immediate;
     bool shift = immediate && !strncmp(name, "ps", 2) &&
                  (name[2] == 'l' || name[2] == 'r') &&
@@ -1486,22 +1486,21 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
     bool wide = false;
 
     if (forms[k].three && !extra)
-        return as::X64_NEXT;
+        return as::X64Next;
     for (int i = 0; i < nops; i++) {
-        if (o[i].kind == as::XK_REG && o[i].cls == as::XR_XMM &&
-            o[i].size == 32)
+        if (o[i].kind == as::XkReg && o[i].cls == as::XrXmm && o[i].size == 32)
             wide = true;
         /* the extra operand: the one before the last, or the last (a shift's
          * destination) */
         if (extra && i == nops - 2 + shift) {
-            if (o[i].kind != as::XK_REG || o[i].cls != as::XR_XMM)
-                return as::X64_NEXT;
+            if (o[i].kind != as::XkReg || o[i].cls != as::XrXmm)
+                return as::X64Next;
             source = o[i].reg;
             continue;
         }
-        if (o[i].kind == as::XK_REG && o[i].cls != as::XR_XMM &&
-            o[i].cls != as::XR_GPR)
-            return as::X64_NEXT;
+        if (o[i].kind == as::XkReg && o[i].cls != as::XrXmm &&
+            o[i].cls != as::XrGpr)
+            return as::X64Next;
         legacy[static_cast<size_t>(n++)] = o[i];
     }
     std::array<char, 32> plain;
@@ -1517,7 +1516,7 @@ static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops)
 }
 
 /* an AVX-512 register or writemask, or a mnemonic that has no VEX form */
-static bool x64_needs_evex(const char *mn, common::vspan_range<const as::XOp> o)
+static bool x64_needs_evex(const char *mn, common::VspanRange<const as::XOp> o)
 {
     static const auto evex_only = std::to_array<const char *const>({
         "vpternlogd",      "vpternlogq",      "vpandd",
@@ -1542,14 +1541,14 @@ static bool x64_needs_evex(const char *mn, common::vspan_range<const as::XOp> o)
     for (auto &xop : o) {
         if (xop.mask || xop.broadcast)
             return true;
-        if (xop.kind != as::XK_REG)
+        if (xop.kind != as::XkReg)
             continue;
-        if (xop.cls == as::XR_ZMM || xop.cls == as::XR_MASK)
+        if (xop.cls == as::XrZmm || xop.cls == as::XrMask)
             return true;
-        if (xop.cls == as::XR_XMM && xop.reg > 15)
+        if (xop.cls == as::XrXmm && xop.reg > 15)
             return true;
         /* vpbroadcastd %edx, %ymm14: only EVEX broadcasts a general register */
-        if (xop.cls == as::XR_GPR && !strncmp(mn, "vpbroadcast", 11))
+        if (xop.cls == as::XrGpr && !strncmp(mn, "vpbroadcast", 11))
             return true;
     }
     if (*mn != 'v')
@@ -1567,16 +1566,16 @@ int x64_insn(as::Context *a, char *mn, as::XOp *o, int nops)
     a->x64_operand_size = 0;
     a->x64_high_byte = 0;
     for (auto &xop : common::vspan(o, nops))
-        if (xop.kind == as::XK_REG && xop.cls == as::XR_GPR && xop.hi8)
+        if (xop.kind == as::XkReg && xop.cls == as::XrGpr && xop.hi8)
             a->x64_high_byte = xop.reg;
     int scalar = as::x64_scalar_sized(a, mn, o, nops);
-    if (scalar != as::X64_NEXT)
+    if (scalar != as::X64Next)
         return scalar;
     if (x64_needs_evex(mn, common::vspan(o, nops)))
         return as::x64_i_avx512(a, mn, o, nops);
     int r = x64_family_assemble(a, mn, o, nops);
 
-    if (r != as::X64_NEXT)
+    if (r != as::X64Next)
         return r;
     return as::error_report(a, "invalid instruction mnemonic '%s'", mn);
 }

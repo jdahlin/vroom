@@ -11,12 +11,11 @@
 
 VPRIV bool codegen_symbol_is_local_variable(cc::Context *c, uint32_t s)
 {
-    const cc::sym *y = &c->syms[s];
+    const cc::Sym *y = &c->syms[s];
 
-    return y->kind == cc::AST_SYMBOL_VARIABLE && y->depth > 0 &&
-           (y->sc == cc::AST_STORAGE_AUTO ||
-            y->sc == cc::AST_STORAGE_REGISTER ||
-            (y->flags & cc::AST_SYMBOL_FLAG_PARAMETER) ||
-            (y->sc == cc::AST_STORAGE_NONE &&
-             !(y->flags & cc::AST_SYMBOL_FLAG_GLOBAL)));
+    return y->kind == cc::AstSymbolVariable && y->depth > 0 &&
+           (y->sc == cc::AstStorageAuto || y->sc == cc::AstStorageRegister ||
+            (y->flags & cc::AstSymbolFlagParameter) ||
+            (y->sc == cc::AstStorageNone &&
+             !(y->flags & cc::AstSymbolFlagGlobal)));
 }

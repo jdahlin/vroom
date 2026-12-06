@@ -27,14 +27,14 @@ namespace cplusplus
  * new-extended alignment (/10).
  */
 analysis_result semantic_analysis::delete_expression(DeleteExpression n,
-                                                     expression_meaning &m)
+                                                     ExpressionMeaning &m)
 {
     token_index at = n.first_token();
     uint32_t count = n.size();
     uint32_t i = 0;
     bool global = false;
     if (n[0].is_token() &&
-        tokens[n[0].token()].kind == token_kind::operator_or_punctuator) {
+        tokens[n[0].token()].kind == TokenKind::OperatorOrPunctuator) {
         global = true;
         i++;
     }
@@ -44,22 +44,22 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
                                      "a delete-expression with no operand");
     /* delete [ ] cast-expression */
     bool array = count - i == 3;
-    expression_meaning operand;
+    ExpressionMeaning operand;
     VTRY(r, expression(n[count - 1], operand));
-    if (type_table[operand.type.unqualified()].kind == type::Kind::class_type) {
+    if (type_table[operand.type.unqualified()].kind == type::Kind::ClassType) {
         /* /1: "the class type shall have a single non-explicit conversion
            function to a pointer to object type"; /2: "the operand is
            converted to a pointer type by calling the above-mentioned
            conversion function" */
         entity_index cls = type_table[operand.type.unqualified()].entity;
         require_complete(cls);
-        owned_array<entity_index> functions, templates;
+        OwnedArray<entity_index> functions, templates;
         qualified_type to;
         unsigned pointers = 0;
         bool followed = visible_conversion_functions(cls, functions, templates);
         /* (an explicit conversion function template is none of /1's) */
         for (entity_index held : templates) {
-            owned_array<template_ref> group;
+            OwnedArray<template_ref> group;
             function_template_overloads(held, group);
             for (template_ref g : group)
                 if (!entity_table[function_templates[g].entity].explicit_)
@@ -71,7 +71,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
                     continue;
                 qualified_type result = conversion_function_result(f).type;
                 if (type_table[result.unqualified()].kind !=
-                    type::Kind::pointer)
+                    type::Kind::Pointer)
                     continue;
                 qualified_type target =
                     qualified_type::make(result.unqualified(), cv_none);
@@ -94,30 +94,30 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
     }
     VTRY_SET(r, operand_value(n, operand));
     const struct type &pointer = type_table[operand.type.unqualified()];
-    if (pointer.kind != type::Kind::pointer)
+    if (pointer.kind != type::Kind::Pointer)
         return ill_formed(n,
                           "the operand shall be of pointer to object type or "
                           "of class type",
                           "expr.delete");
     qualified_type object_type = pointer.operand;
     const struct type &object = type_table[object_type.unqualified()];
-    if (object.kind == type::Kind::function)
+    if (object.kind == type::Kind::Function)
         return ill_formed(n,
                           "the operand shall be of pointer to object type or "
                           "of class type",
                           "expr.delete");
-    if (object.kind == type::Kind::fundamental &&
-        object.fundamental == fundamental_type::void_)
+    if (object.kind == type::Kind::Fundamental &&
+        object.fundamental == FundamentalType::void_)
         /* clang: a warning, "cannot delete expression with pointer-to-'void'
            type" */
         return not_supported_because(n, "expr.delete",
                                      "a delete of a pointer to void");
     entity_index c = 0;
     bool incomplete = false;
-    if (object.kind == type::Kind::class_type) {
+    if (object.kind == type::Kind::ClassType) {
         c = object.entity;
         require_complete(c);
-        if (entity_table[c].kind != entity::Kind::class_type ||
+        if (entity_table[c].kind != entity::Kind::ClassType ||
             !entity_table[c].details().size) {
             /* /5: "If the object being deleted has incomplete class type at
                the point of deletion and the complete class has a
@@ -139,7 +139,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
        with std::align_val_t is preferred ([expr.delete]/10) */
     bool over_aligned =
         !incomplete && alignment_of_type(object_type) > 16 &&
-        tokens.files.behavior.has(language_feature::aligned_allocation);
+        tokens.files.behavior.has(LanguageFeature::aligned_allocation);
     qualified_type align_type;
     if (!incomplete && alignment_of_type(object_type) > 16 &&
         (!over_aligned || !align_val_type(align_type) ||
@@ -153,12 +153,12 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
        the deleted object are ignored when forming this argument." */
     qualified_type unqualified =
         qualified_type::make(object_type.unqualified(), cv_none);
-    expression_meaning deleted;
+    ExpressionMeaning deleted;
     deleted.type =
         qualified_type::make(type_table.pointer_to(unqualified), cv_none);
-    deleted.category = value_category::prvalue;
-    deleted.evaluation = constness::not_constant;
-    deleted.node = expression_node(semantic_node::Kind::allocated, deleted, at);
+    deleted.category = ValueCategory::Prvalue;
+    deleted.evaluation = constness::NotConstant;
+    deleted.node = expression_node(SemanticNode::Kind::allocated, deleted, at);
     uint32_t destroyed = 0;
     /* [abi:array-cookies]: an array of a class with a non-trivial
        destructor has its count before its elements */
@@ -172,10 +172,10 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
        that destroys the object, no destructor is invoked */
     entity_index destroying = 0;
     if (c && !global && !array) {
-        owned_array<entity_index> set;
+        OwnedArray<entity_index> set;
         bool in_class = false;
-        VTRY_SET(r, allocation_functions(n, allocation_function::delete_, c,
-                                         set, in_class));
+        VTRY_SET(r, allocation_functions(n, AllocationFunction::delete_, c, set,
+                                         in_class));
         for (entity_index f : set) {
             const struct type &ft =
                 type_table[entity_table[f].type.unqualified()];
@@ -198,27 +198,27 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
                 "a destroying operator delete with a virtual destructor");
     }
     if (destroying) {
-        expression_meaning tag;
+        ExpressionMeaning tag;
         tag.type = type_table.parameters(
             entity_table[destroying].type.unqualified())[1];
-        tag.category = value_category::prvalue;
-        tag.evaluation = constness::not_constant;
-        tag.node = expression_node(semantic_node::Kind::zero, tag, at);
-        owned_array<expression_meaning> arguments;
+        tag.category = ValueCategory::Prvalue;
+        tag.evaluation = constness::NotConstant;
+        tag.node = expression_node(SemanticNode::Kind::zero, tag, at);
+        OwnedArray<ExpressionMeaning> arguments;
         arguments.append(deleted);
         arguments.append(tag);
-        expression_meaning call;
+        ExpressionMeaning call;
         VTRY_SET(r, call_function(n, at, destroying, arguments, call));
-        m = expression_meaning();
+        m = ExpressionMeaning();
         m.type = qualified_type::make(
-            type_table.fundamental(fundamental_type::void_), cv_none);
-        m.category = value_category::prvalue;
-        m.evaluation = constness::not_constant;
-        m.node = expression_node(semantic_node::Kind::delete_object, m, at,
+            type_table.fundamental(FundamentalType::void_), cv_none);
+        m.category = ValueCategory::Prvalue;
+        m.evaluation = constness::NotConstant;
+        m.node = expression_node(SemanticNode::Kind::delete_object, m, at,
                                  operand.node, 0);
         semantics[m.node].c = call.node;
         semantics[m.node].computation = deleted.type;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (c && destroys(c)) {
         entity_index destructor = entity_table[c].details().destructor;
@@ -228,18 +228,18 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
                 "a delete of a class that needs destruction but has no "
                 "destructor entity");
         VTRY_SET(r, deleted_use(at, destructor));
-        expression_meaning target;
+        ExpressionMeaning target;
         target.type = unqualified;
-        target.category = value_category::lvalue;
-        target.evaluation = constness::not_constant;
-        target.node = expression_node(semantic_node::Kind::indirection, target,
+        target.category = ValueCategory::Lvalue;
+        target.evaluation = constness::NotConstant;
+        target.node = expression_node(SemanticNode::Kind::indirection, target,
                                       at, deleted.node);
-        expression_meaning call;
+        ExpressionMeaning call;
         call.type = qualified_type::make(
-            type_table.fundamental(fundamental_type::void_), cv_none);
-        call.category = value_category::prvalue;
-        call.evaluation = constness::not_constant;
-        destroyed = expression_node(semantic_node::Kind::destroy, call, at,
+            type_table.fundamental(FundamentalType::void_), cv_none);
+        call.category = ValueCategory::Prvalue;
+        call.evaluation = constness::NotConstant;
+        destroyed = expression_node(SemanticNode::Kind::destroy, call, at,
                                     target.node, destructor.index());
     }
     entity_index function = 0;
@@ -248,11 +248,11 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
         DeallocationLookup()
             .with(Deallocation::global, global || incomplete)
             .with(Deallocation::array, array)
-            .with(Deallocation::cookie, cookie != 0)
-            .with(Deallocation::over_aligned, over_aligned)
-            .with(Deallocation::unsized_only, incomplete);
+            .with(Deallocation::Cookie, cookie != 0)
+            .with(Deallocation::OverAligned, over_aligned)
+            .with(Deallocation::UnsizedOnly, incomplete);
     VTRY_SET(r, usual_deallocation(n, c, how, function, sized));
-    owned_array<expression_meaning> arguments;
+    OwnedArray<ExpressionMeaning> arguments;
     arguments.append(deleted);
     if (sized)
     /* /11: "If a deallocation function with a parameter of type
@@ -263,22 +263,22 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
         if (cookie) {
             /* /11: "... or the size of the array plus array allocation
                overhead in an array delete expression" */
-            expression_meaning held;
+            ExpressionMeaning held;
             held.type = qualified_type::make(
-                type_table.fundamental(fundamental_type::unsigned_long_int),
+                type_table.fundamental(FundamentalType::unsigned_long_int),
                 cv_none);
-            held.category = value_category::prvalue;
-            held.evaluation = constness::not_constant;
-            expression_meaning bytes = held;
+            held.category = ValueCategory::Prvalue;
+            held.evaluation = constness::NotConstant;
+            ExpressionMeaning bytes = held;
             bytes.node = expression_node(
-                semantic_node::Kind::array_size, bytes, at,
-                expression_node(semantic_node::Kind::array_count, held, at));
+                SemanticNode::Kind::array_size, bytes, at,
+                expression_node(SemanticNode::Kind::array_count, held, at));
             semantics[bytes.node].value = size;
             semantics[bytes.node].d = static_cast<uint32_t>(cookie);
             arguments.append(bytes);
         } else {
-            arguments.append(integer_constant(
-                fundamental_type::unsigned_long_int, size, at));
+            arguments.append(
+                integer_constant(FundamentalType::unsigned_long_int, size, at));
         }
     }
     if (over_aligned) {
@@ -288,23 +288,23 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
         type_index ft = entity_table[function].type.unqualified();
         uint32_t last = type_table[ft].parameter_count;
         if (last > 1 && type_table.parameters(ft)[last - 1] == align_type) {
-            expression_meaning a;
+            ExpressionMeaning a;
             a.type = align_type;
-            a.category = value_category::prvalue;
+            a.category = ValueCategory::Prvalue;
             a.evaluation = constness::constant;
             a.value = alignment_of_type(object_type);
-            a.node = expression_node(semantic_node::Kind::constant, a, at);
+            a.node = expression_node(SemanticNode::Kind::constant, a, at);
             arguments.append(a);
         }
     }
-    expression_meaning call;
+    ExpressionMeaning call;
     VTRY_SET(r, call_function(n, at, function, arguments, call));
-    m = expression_meaning();
+    m = ExpressionMeaning();
     m.type = qualified_type::make(
-        type_table.fundamental(fundamental_type::void_), cv_none);
-    m.category = value_category::prvalue;
-    m.evaluation = constness::not_constant;
-    m.node = expression_node(semantic_node::Kind::delete_object, m, at,
+        type_table.fundamental(FundamentalType::void_), cv_none);
+    m.category = ValueCategory::Prvalue;
+    m.evaluation = constness::NotConstant;
+    m.node = expression_node(SemanticNode::Kind::delete_object, m, at,
                              operand.node, destroyed);
     semantics[m.node].c = call.node;
     semantics[m.node].computation = deleted.type;
@@ -319,7 +319,7 @@ analysis_result semantic_analysis::delete_expression(DeleteExpression n,
         entity_table[entity_table[c].details().destructor].virtual_)
         semantics[m.node].value = 1;
     semantics[m.node].d = static_cast<uint32_t>(cookie);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -339,15 +339,15 @@ analysis_result semantic_analysis::array_cookie(SyntaxRef n, entity_index c,
 {
     cookie = 0;
     if (!c)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     bool needed = destroys(c);
     if (!needed && !global) {
-        owned_array<entity_index> set;
+        OwnedArray<entity_index> set;
         bool in_class = false;
-        VTRY(r, allocation_functions(n, allocation_function::delete_array, c,
-                                     set, in_class));
+        VTRY(r, allocation_functions(n, AllocationFunction::DeleteArray, c, set,
+                                     in_class));
         qualified_type size_type = qualified_type::make(
-            type_table.fundamental(fundamental_type::unsigned_long_int),
+            type_table.fundamental(FundamentalType::unsigned_long_int),
             cv_none);
         bool unsized = false, sized = false;
         for (entity_index f : set) {
@@ -367,7 +367,7 @@ analysis_result semantic_analysis::array_cookie(SyntaxRef n, entity_index c,
         if (alignment_of_type(element) > cookie)
             cookie = alignment_of_type(element);
     }
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -388,22 +388,22 @@ analysis_result semantic_analysis::usual_deallocation(SyntaxRef n,
        deallocation functions ([class.free]).  If no class-specific
        deallocation function is found, the deallocation function's name is
        looked up in global scope." */
-    allocation_function kind = allocation_function::delete_;
+    AllocationFunction kind = AllocationFunction::delete_;
     if (array)
-        kind = allocation_function::delete_array;
-    owned_array<entity_index> set;
+        kind = AllocationFunction::DeleteArray;
+    OwnedArray<entity_index> set;
     bool in_class = false;
     entity_index scope = c;
     if (how.has(Deallocation::global))
         scope = 0;
     VTRY(r, allocation_functions(n, kind, scope, set, in_class,
-                                 how.has(Deallocation::class_complete)));
+                                 how.has(Deallocation::ClassComplete)));
     /* [basic.stc.dynamic.deallocation]/3: "A usual deallocation function
        is a deallocation function whose parameters after the first are ...
        optionally, a parameter of type std::size_t" (the other forms are
        not declared: see implicit_allocation_functions) */
     qualified_type size_type = qualified_type::make(
-        type_table.fundamental(fundamental_type::unsigned_long_int), cv_none);
+        type_table.fundamental(FundamentalType::unsigned_long_int), cv_none);
     entity_index unsized = 0, sized = 0;
     bool other = false;
     /* a destroying delete's first parameter is the class, not void*
@@ -411,17 +411,17 @@ analysis_result semantic_analysis::usual_deallocation(SyntaxRef n,
     bool all_void_first = true;
     for (entity_index f : set) {
         const struct type &ft = type_table[entity_table[f].type.unqualified()];
-        checked_span<const qualified_type> parameters =
+        CheckedSpan<const qualified_type> parameters =
             type_table.parameters(entity_table[f].type.unqualified());
         bool void_pointer = false;
         if (ft.parameter_count && parameters[0].unqualified() &&
             type_table[parameters[0].unqualified()].kind ==
-                type::Kind::pointer) {
+                type::Kind::Pointer) {
             const struct type &pointee =
                 type_table[type_table[parameters[0].unqualified()]
                                .operand.unqualified()];
-            void_pointer = pointee.kind == type::Kind::fundamental &&
-                           pointee.fundamental == fundamental_type::void_;
+            void_pointer = pointee.kind == type::Kind::Fundamental &&
+                           pointee.fundamental == FundamentalType::void_;
         }
         if (!void_pointer)
             all_void_first = false;
@@ -441,12 +441,12 @@ analysis_result semantic_analysis::usual_deallocation(SyntaxRef n,
         for (entity_index f : set) {
             const struct type &ft =
                 type_table[entity_table[f].type.unqualified()];
-            checked_span<const qualified_type> parameters =
+            CheckedSpan<const qualified_type> parameters =
                 type_table.parameters(entity_table[f].type.unqualified());
             uint32_t count = ft.parameter_count;
             bool has_align =
                 have_align && count >= 2 && parameters[count - 1] == align_type;
-            bool preferred = has_align == how.has(Deallocation::over_aligned);
+            bool preferred = has_align == how.has(Deallocation::OverAligned);
             if (pass == 0 && !preferred)
                 continue;
             if (pass == 1 && preferred)
@@ -469,8 +469,8 @@ analysis_result semantic_analysis::usual_deallocation(SyntaxRef n,
             unsized = sized = 0;
         }
     }
-    if (how.has(Deallocation::class_complete) && in_class && other &&
-        !unsized && !sized)
+    if (how.has(Deallocation::ClassComplete) && in_class && other && !unsized &&
+        !sized)
         /* a class's deallocation functions that are not all usual ones:
            clang's ambiguities ("multiple suitable 'operator delete'") are
            not followed */
@@ -491,12 +491,12 @@ analysis_result semantic_analysis::usual_deallocation(SyntaxRef n,
        sized one for a single object and an array with a cookie, the unsized one
        for another array. */
     function = unsized;
-    if (!how.has(Deallocation::unsized_only) &&
+    if (!how.has(Deallocation::UnsizedOnly) &&
         (!unsized ||
-         (sized && !in_class && (!array || how.has(Deallocation::cookie)))))
+         (sized && !in_class && (!array || how.has(Deallocation::Cookie)))))
         function = sized;
     is_sized = function && function == sized;
-    if (!function && in_class && !how.has(Deallocation::at_definition) &&
+    if (!function && in_class && !how.has(Deallocation::AtDefinition) &&
         all_void_first)
         /* [expr.delete]/9 finds the class's deallocation functions, and
            none is usual ([basic.stc.dynamic.deallocation]/2): clang's "no
@@ -510,7 +510,7 @@ analysis_result semantic_analysis::usual_deallocation(SyntaxRef n,
         return not_supported_because(
             n, "expr.delete",
             "a delete with no destroying deallocation function selected");
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

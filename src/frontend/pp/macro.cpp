@@ -23,7 +23,7 @@ static uint32_t macro_hash(const pp::Macro *m)
         auto x = static_cast<uint32_t>(
             v->kind |
             (v->flags &
-             (lex::LEX_TOKEN_FLAG_SPACE_BEFORE | lex::LEX_TOKEN_FLAG_SPLICED))
+             (lex::LexTokenFlagSpaceBefore | lex::LexTokenFlagSpliced))
                 << 8 |
             (m->parameter_indices ? m->parameter_indices[j] : 0) << 16);
 
@@ -45,8 +45,8 @@ static bool macro_is_same(const pp::Macro *a, const pp::Macro *b)
         const lex::Token *x = &a->body[j], *y = &b->body[j];
 
         if (x->kind != y->kind || x->len != y->len ||
-            ((x->flags ^ y->flags) & (lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
-                                      lex::LEX_TOKEN_FLAG_SPLICED)) ||
+            ((x->flags ^ y->flags) &
+             (lex::LexTokenFlagSpaceBefore | lex::LexTokenFlagSpliced)) ||
             (a->parameter_indices &&
              a->parameter_indices[j] != b->parameter_indices[j]) ||
             memcmp(a->source + x->off, b->source + y->off, x->len))
@@ -122,22 +122,22 @@ static const pp::Macro *macro_canonical_get(const pp::Macro *m)
 
 /* -Wvariadic-macros (-pedantic): "#define M(args...)"; out of line, pp_macro_define() is hot */
 static __attribute__((noinline, cold)) void
-macro_named_variadic_warn(pp::Context *p, pp::pp_context *c,
+macro_named_variadic_warn(pp::Context *p, pp::PpContext *c,
                           const lex::Token *vt, uint32_t b, uint32_t e)
 {
-    for (uint32_t i = b + 2;
-         i + 1 < e && vt[i].kind != lex::LEX_TOKEN_RIGHT_PAREN; i++)
-        if (vt[i].kind == lex::LEX_TOKEN_IDENTIFIER &&
-            vt[i + 1].kind == lex::LEX_TOKEN_ELLIPSIS) {
+    for (uint32_t i = b + 2; i + 1 < e && vt[i].kind != lex::LexTokenRightParen;
+         i++)
+        if (vt[i].kind == lex::LexTokenIdentifier &&
+            vt[i + 1].kind == lex::LexTokenEllipsis) {
             static const char *const g[] = {"pedantic", nullptr};
-            pp::diag_info d = {.what = "warning",
-                               .loc = c->location + vt[i + 1].off,
-                               .r = nullptr,
-                               .nr = 0,
-                               .fx = nullptr,
-                               .nfx = 0,
-                               .ms = nullptr,
-                               .mlen = 0};
+            pp::DiagInfo d = {.what = "warning",
+                              .loc = c->location + vt[i + 1].off,
+                              .r = nullptr,
+                              .nr = 0,
+                              .fx = nullptr,
+                              .nfx = 0,
+                              .ms = nullptr,
+                              .mlen = 0};
 
             if (pp::diag_warning_report(
                     p, "variadic-macros", false, g, &d,
@@ -148,7 +148,7 @@ macro_named_variadic_warn(pp::Context *p, pp::pp_context *c,
         }
 }
 
-VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
+VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                         uint32_t e)
 {
     const lex::Token *vt = c->lexed_tokens;
@@ -165,7 +165,7 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
         slot = nullptr;
     }
 
-    if (b >= e || vt[b].kind != lex::LEX_TOKEN_IDENTIFIER) {
+    if (b >= e || vt[b].kind != lex::LexTokenIdentifier) {
         PP_ERROR(p, c->location + vt[b - 1].off,
                  "macro name must be an identifier");
         return;
@@ -180,10 +180,10 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
     } else {
         m = nullptr;
     }
-    if (!m || (m->flags & pp::PP_MACRO_FLAG_UNKNOWN_TOKEN))
+    if (!m || (m->flags & pp::PpMacroFlagUnknownToken))
         [[unlikely]] /* -Winvalid-pp-token (a cached site knows it has none) */
         for (uint32_t i = b + 1; i < e; i++)
-            if (vt[i].kind == lex::LEX_TOKEN_UNKNOWN) [[unlikely]]
+            if (vt[i].kind == lex::LexTokenUnknown) [[unlikely]]
                 pp::token_invalid_report(p, c->source + vt[i].off, vt[i].len,
                                          c->location + vt[i].off);
     if (!m) {
@@ -214,7 +214,7 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
         n->source = c->source;
         if (!n->body_count)
             n->body = pp::macro_empty_body;
-        if ((n->flags & pp::PP_MACRO_FLAG_BAD_HASH) && !p->options->asm_mode) {
+        if ((n->flags & pp::PpMacroFlagBadHash) && !p->options->asm_mode) {
             PP_ERROR(p, c->location + vt[eoff].off,
                      "'#' is not followed by a macro parameter");
             return;
@@ -233,27 +233,26 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
             if (!m)
                 m = n;
         }
-    } else if ((m->flags & pp::PP_MACRO_FLAG_BAD_HASH) &&
-               !p->options->asm_mode) {
+    } else if ((m->flags & pp::PpMacroFlagBadHash) && !p->options->asm_mode) {
         /* cached by an assembler TU; body offsets are this file's */
         uint32_t j = 0;
 
         while (j < m->body_count &&
-               !(m->body[j].kind == lex::LEX_TOKEN_HASH &&
+               !(m->body[j].kind == lex::LexTokenHash &&
                  !(j + 1 < m->body_count && m->parameter_indices &&
                    m->parameter_indices[j + 1]) &&
                  !(j + 1 < m->body_count &&
-                   m->body[j + 1].kind == lex::LEX_TOKEN_IDENTIFIER &&
-                   m->body[j + 1].id == cc::KW_VA_OPT)))
+                   m->body[j + 1].kind == lex::LexTokenIdentifier &&
+                   m->body[j + 1].id == cc::KwVaOpt)))
             j++;
         PP_ERROR(p,
                  c->location + (j < m->body_count ? m->body[j].off : vt[b].off),
                  "'#' is not followed by a macro parameter");
         return;
     }
-    if (((m->flags & pp::PP_MACRO_FLAG_VARIADIC) && p->options->nwargs) &&
+    if (((m->flags & pp::PpMacroFlagVariadic) && p->options->nwargs) &&
         c->lex_file != &p->builtin_file &&
-        pp::warning_is_possible(p, pp::PP_WARNING_VARIADIC_MACRO)) [[unlikely]]
+        pp::warning_is_possible(p, pp::PpWarningVariadicMacro)) [[unlikely]]
         pp::macro_named_variadic_warn(p, c, vt, b, e);
     {
         /* -Wmacro-redefined: a different definition replacing a live one */
@@ -264,15 +263,15 @@ VPRIV void macro_define(pp::Context *p, pp::pp_context *c, uint32_t b,
         if (o && !(o & 1) && om != m && !om->builtin &&
             !pp::macro_is_same(om, m)) [[unlikely]] {
             uint32_t nloc = c->location + vt[b].off;
-            pp::diag_span r = {.b = nloc, .e = nloc + vt[b].len};
-            pp::diag_info d = {.what = "warning",
-                               .loc = nloc,
-                               .r = &r,
-                               .nr = 0,
-                               .fx = nullptr,
-                               .nfx = 0,
-                               .ms = nullptr,
-                               .mlen = 0};
+            pp::DiagSpan r = {.b = nloc, .e = nloc + vt[b].len};
+            pp::DiagInfo d = {.what = "warning",
+                              .loc = nloc,
+                              .r = &r,
+                              .nr = 0,
+                              .fx = nullptr,
+                              .nfx = 0,
+                              .ms = nullptr,
+                              .mlen = 0};
 
             /* (in <built-in>: the predefines are exempt, -D on the command line is not, as clang) */
             if ((c->lex_file != &p->builtin_file ||

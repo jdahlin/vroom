@@ -16,7 +16,7 @@ CC_PRIVATE uint32_t fpclassify_build(cc::Context *c, const uint32_t *v,
     for (int i = 0; i < 6; i++) {
         uint32_t a = cc::node_rvalue(c, v[i]);
         if (i < 5)
-            a = cc::conversion_apply(c, a, cc::type_basic(cc::AST_TYPE_INT));
+            a = cc::conversion_apply(c, a, cc::type_basic(cc::AstTypeInt));
         saved[static_cast<size_t>(i)] = cc::lowering_once(c, a, &pre[i]);
     }
     /* Match clang's classification tree: save the operand once, test zero,
@@ -27,19 +27,19 @@ CC_PRIVATE uint32_t fpclassify_build(cc::Context *c, const uint32_t *v,
     cc::id_list_append(c, &unary, cc::node_rvalue(c, saved[5]));
     uint32_t n = cc::conditional_build(
         c,
-        cc::builtin_node_new(c, cc::CC_BUILTIN_ISNORMAL,
-                             cc::type_basic(cc::AST_TYPE_INT), loc, &unary),
+        cc::builtin_node_new(c, cc::CcBuiltinIsnormal,
+                             cc::type_basic(cc::AstTypeInt), loc, &unary),
         saved[2], saved[3], loc);
     n = cc::lowering_sequence(c, pre[2], cc::lowering_sequence(c, pre[3], n));
     const auto ids =
-        std::to_array<const int>({cc::CC_BUILTIN_ISNAN, cc::CC_BUILTIN_ISINF});
+        std::to_array<const int>({cc::CcBuiltinIsnan, cc::CcBuiltinIsinf});
     for (int i = 1; i >= 0; i--)
         n = cc::lowering_sequence(
             c, pre[static_cast<size_t>(i)],
             cc::conditional_build(
                 c,
                 cc::builtin_node_new(c, ids[static_cast<size_t>(i)],
-                                     cc::type_basic(cc::AST_TYPE_INT), loc,
+                                     cc::type_basic(cc::AstTypeInt), loc,
                                      &unary),
                 saved[static_cast<size_t>(i)], n, loc));
     n = cc::lowering_sequence(
@@ -53,7 +53,7 @@ CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
                                             const cc::Builtin *b,
                                             const uint32_t *argv, uint32_t loc)
 {
-    i128 mask;
+    I128 mask;
     uint32_t pre;
     cc::IdList args;
     cc::id_list_init(&args);
@@ -81,26 +81,25 @@ CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
     cc::IdList unary;
     cc::id_list_init(&unary);
     cc::id_list_append(c, &unary, cc::node_rvalue(c, a));
-    uint32_t sign =
-        cc::builtin_node_new(c, cc::CC_BUILTIN_SIGNBIT,
-                             cc::type_basic(cc::AST_TYPE_INT), loc, &unary);
+    uint32_t sign = cc::builtin_node_new(
+        c, cc::CcBuiltinSignbit, cc::type_basic(cc::AstTypeInt), loc, &unary);
     /* Each pair is the negative/positive membership bit, except NaNs,
 		 * whose class is determined by the quiet bit rather than their sign. */
     const int bits[5][2] = {{0, 1}, {2, 9}, {3, 8}, {4, 7}, {5, 6}};
     std::array<uint32_t, 5> member;
     for (int i = 0; i < 5; i++) {
         uint32_t neg = cc::node_integer_new(
-            c, !!(mask & (static_cast<i128>(1) << bits[i][0])),
-            cc::type_basic(cc::AST_TYPE_INT), loc);
+            c, !!(mask & (static_cast<I128>(1) << bits[i][0])),
+            cc::type_basic(cc::AstTypeInt), loc);
         uint32_t pos = cc::node_integer_new(
-            c, !!(mask & (static_cast<i128>(1) << bits[i][1])),
-            cc::type_basic(cc::AST_TYPE_INT), loc);
+            c, !!(mask & (static_cast<I128>(1) << bits[i][1])),
+            cc::type_basic(cc::AstTypeInt), loc);
         uint32_t cond;
         if (i) {
             cond = sign;
         } else {
-            cond = cc::builtin_node_new(c, cc::CC_BUILTIN_ISSIGNALING,
-                                        cc::type_basic(cc::AST_TYPE_INT), loc,
+            cond = cc::builtin_node_new(c, cc::CcBuiltinIssignaling,
+                                        cc::type_basic(cc::AstTypeInt), loc,
                                         &unary);
         }
         member[static_cast<size_t>(i)] =
@@ -108,12 +107,12 @@ CC_PRIVATE uint32_t builtin_isfpclass_build(cc::Context *c,
     }
     uint32_t n = cc::conditional_build(c, a, member[3], member[4], loc);
     const auto ids = std::to_array<const int>(
-        {cc::CC_BUILTIN_ISNAN, cc::CC_BUILTIN_ISINF, cc::CC_BUILTIN_ISNORMAL});
+        {cc::CcBuiltinIsnan, cc::CcBuiltinIsinf, cc::CcBuiltinIsnormal});
     for (int i = 2; i >= 0; i--)
         n = cc::conditional_build(
             c,
             cc::builtin_node_new(c, ids[static_cast<size_t>(i)],
-                                 cc::type_basic(cc::AST_TYPE_INT), loc, &unary),
+                                 cc::type_basic(cc::AstTypeInt), loc, &unary),
             member[static_cast<size_t>(i)], n, loc);
     return cc::lowering_sequence(c, pre, n);
 }
@@ -125,7 +124,7 @@ CC_PRIVATE uint32_t builtin_math_call_build(cc::Context *c,
     cc::IdList args;
     *handled = false;
     switch (b->id) {
-    case cc::CC_BUILTIN_ISFPCLASS: {
+    case cc::CcBuiltinIsfpclass: {
         *handled = true;
         unsigned nargs = 2;
 
@@ -136,7 +135,7 @@ CC_PRIVATE uint32_t builtin_math_call_build(cc::Context *c,
         }
         return cc::builtin_isfpclass_build(c, b, args.v, loc);
     }
-    case cc::CC_BUILTIN_FPCLASSIFY: {
+    case cc::CcBuiltinFpclassify: {
         *handled = true;
         cc::builtin_arguments_parse(c, &args);
         if (args.n != 6) {
@@ -165,21 +164,21 @@ CC_PRIVATE uint32_t builtin_abs_build(cc::Context *c, const char *name,
     static const struct {
         const char *name;
         int kind;
-    } functions[] = {{.name = "abs", .kind = cc::AST_TYPE_INT},
-                     {.name = "labs", .kind = cc::AST_TYPE_LONG},
-                     {.name = "llabs", .kind = cc::AST_TYPE_LONG_LONG}};
+    } functions[] = {{.name = "abs", .kind = cc::AstTypeInt},
+                     {.name = "labs", .kind = cc::AstTypeLong},
+                     {.name = "llabs", .kind = cc::AstTypeLongLong}};
 
     for (const auto &f : functions) {
         if (strlen(f.name) != length || memcmp(f.name, name, length) ||
             AST_TYPE_KIND(c, AST_NODE(arg)->ty) != f.kind)
             continue;
-        cc::ast_qualified_type t = cc::type_basic(f.kind);
+        cc::AstQualifiedType t = cc::type_basic(f.kind);
         uint32_t pre, x = cc::lowering_once(c, arg, &pre);
         uint32_t neg =
-            cc::node_binary_new(c, lex::LEX_TOKEN_MINUS, t,
+            cc::node_binary_new(c, lex::LexTokenMinus, t,
                                 cc::node_integer_new(c, 0, t, loc), x, loc);
         uint32_t lt = cc::node_binary_new(
-            c, lex::LEX_TOKEN_LESS, cc::type_basic(cc::AST_TYPE_INT), x,
+            c, lex::LexTokenLess, cc::type_basic(cc::AstTypeInt), x,
             cc::node_integer_new(c, 0, t, loc), loc);
 
         return cc::lowering_sequence(c, pre,
@@ -197,8 +196,8 @@ CC_PRIVATE uint32_t builtin_math_inline_build(cc::Context *c, const char *name,
                                               uint32_t loc)
 {
     if (!c->o->opt || c->o->general_regs_only ||
-        (!CC_X86_64(c) && c->o->target != pp::PP_LINUX_AARCH64) ||
-        AST_NODE(call)->op != cc::AST_NODE_CALL)
+        (!CC_X86_64(c) && c->o->target != pp::PpLinuxAarch64) ||
+        AST_NODE(call)->op != cc::AstNodeCall)
         return 0;
     bool single = length && name[length - 1] == 'f';
     size_t stem = length - static_cast<size_t>(single);
@@ -211,12 +210,12 @@ CC_PRIVATE uint32_t builtin_math_inline_build(cc::Context *c, const char *name,
         count = 1;
     if ((!root && !low && !high) || AST_NODE(call)->c != count)
         return 0;
-    int kind = cc::AST_TYPE_DOUBLE;
+    int kind = cc::AstTypeDouble;
 
     if (single)
-        kind = cc::AST_TYPE_FLOAT;
-    cc::ast_qualified_type t = cc::type_basic(kind),
-                           truth = cc::type_basic(cc::AST_TYPE_INT);
+        kind = cc::AstTypeFloat;
+    cc::AstQualifiedType t = cc::type_basic(kind),
+                         truth = cc::type_basic(cc::AstTypeInt);
     uint32_t first = AST_NODE(call)->b;
     std::array<uint32_t, 2> arg = {0, 0};
 
@@ -240,12 +239,12 @@ CC_PRIVATE uint32_t builtin_math_inline_build(cc::Context *c, const char *name,
         cc::id_list_init(&one);
         cc::id_list_append(c, &one, x);
         uint32_t result =
-            cc::builtin_node_new(c, cc::CC_BUILTIN_FAST_SQRT, t, loc, &one);
+            cc::builtin_node_new(c, cc::CcBuiltinFastSqrt, t, loc, &one);
 
         if (!c->o->no_math_errno) {
             c->lists[first] = x;
             uint32_t negative =
-                cc::node_binary_new(c, lex::LEX_TOKEN_LESS, truth, x,
+                cc::node_binary_new(c, lex::LexTokenLess, truth, x,
                                     cc::node_float_new(c, 0.0, t, loc), loc);
 
             result = cc::conditional_build(c, negative, call, result, loc);
@@ -256,16 +255,15 @@ CC_PRIVATE uint32_t builtin_math_inline_build(cc::Context *c, const char *name,
        x != x ? y : y < x ? y : x (fmax: y > x) */
     uint32_t pre_x, pre_y, x = cc::lowering_once(c, arg[0], &pre_x),
                            y = cc::lowering_once(c, arg[1], &pre_y);
-    int better = lex::LEX_TOKEN_LESS;
+    int better = lex::LexTokenLess;
 
     if (high)
-        better = lex::LEX_TOKEN_GREATER;
+        better = lex::LexTokenGreater;
     uint32_t pick = cc::conditional_build(
         c, cc::node_binary_new(c, better, truth, y, x, loc), y, x, loc);
     uint32_t result = cc::conditional_build(
         c,
-        cc::node_binary_new(c, lex::LEX_TOKEN_EXCLAMATION_EQUAL, truth, x, x,
-                            loc),
+        cc::node_binary_new(c, lex::LexTokenExclamationEqual, truth, x, x, loc),
         y, pick, loc);
 
     return cc::lowering_sequence(c, pre_x,

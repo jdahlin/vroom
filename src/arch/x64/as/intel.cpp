@@ -94,11 +94,11 @@ static bool x64_intel_register_term(const char *p, const char *e, as::XOp *reg,
 static int x64_intel_register_add(as::Context *a, as::XOp *o,
                                   const as::XOp *reg, int scale)
 {
-    if (reg->cls == as::XR_RIP && !scale && o->base < 0 && o->index < 0) {
+    if (reg->cls == as::XrRip && !scale && o->base < 0 && o->index < 0) {
         o->base = 16;
         return 0;
     }
-    if (reg->cls != as::XR_GPR || (reg->size != 8 && reg->size != 4) ||
+    if (reg->cls != as::XrGpr || (reg->size != 8 && reg->size != 4) ||
         ((o->base >= 0 || o->index >= 0) && (reg->size == 4) != o->addr32))
         return as::error_report(a, "invalid register in address");
     o->addr32 = reg->size == 4;
@@ -123,7 +123,7 @@ static int x64_intel_address(as::Context *a, const char *p, const char *e,
     char expression[256];
     size_t length = 0;
 
-    o->kind = as::XK_MEM;
+    o->kind = as::XkMem;
     o->scale = 1;
     p = as::whitespace_skip(p, e);
     while (p < e) {
@@ -220,7 +220,7 @@ static int x64_intel_operand_body(as::Context *a, const char *p,
     if (end - p > 3 && p[2] == ':') {
         as::XOp segment = {};
 
-        if (!as::x64_regname(p, 2, &segment) && segment.cls == as::XR_SEG) {
+        if (!as::x64_regname(p, 2, &segment) && segment.cls == as::XrSeg) {
             o->seg = segment.reg;
             p = as::whitespace_skip(p + 3, end);
         }
@@ -235,7 +235,7 @@ static int x64_intel_operand_body(as::Context *a, const char *p,
     if (!size && !o->seg && p < end &&
         !as::x64_regname(p, static_cast<size_t>(end - p), &reg)) {
         *o = reg;
-        o->kind = as::XK_REG;
+        o->kind = as::XkReg;
         o->base = o->index = -1;
         return 0;
     }
@@ -246,14 +246,14 @@ static int x64_intel_operand_body(as::Context *a, const char *p,
     if (as::whitespace_skip(x, end) != end)
         return as::error_report(a, "unsupported Intel syntax operand");
     o->hasv = 1;
-    o->kind = as::XK_EXPR;
+    o->kind = as::XkExpr;
     int64_t constant;
     as::Value value = o->v;
 
     if (size || o->seg)
-        o->kind = as::XK_MEM;
+        o->kind = as::XkMem;
     else if (as::isconst(a, &value, &constant))
-        o->kind = as::XK_IMM;
+        o->kind = as::XkImm;
     return 0;
 }
 
@@ -280,9 +280,9 @@ VPRIV int x64_intel_convert(as::Context *a, char *mn, size_t capacity,
     bool general_register = false;
 
     for (const auto &xop : common::vspan(o, nops)) {
-        if (xop.kind == as::XK_EXPR && !branch)
+        if (xop.kind == as::XkExpr && !branch)
             return as::error_report(a, "unsupported Intel syntax operand");
-        if (xop.kind == as::XK_REG)
+        if (xop.kind == as::XkReg)
             general_register = true;
     }
     for (int i = 0; i < nops / 2; i++) {
@@ -295,7 +295,7 @@ VPRIV int x64_intel_convert(as::Context *a, char *mn, size_t capacity,
     if (!strcmp(mn, "movzx") || !strcmp(mn, "movsx") || !strcmp(mn, "movsxd")) {
         int from = memory_size;
 
-        if (nops == 2 && o[0].kind == as::XK_REG)
+        if (nops == 2 && o[0].kind == as::XkReg)
             from = o[0].size;
         char source = x64_intel_suffix(from);
 

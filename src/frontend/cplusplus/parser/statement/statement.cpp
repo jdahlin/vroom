@@ -36,7 +36,7 @@ namespace
 /* attribute-specifier-seq_opt and the alternative parse() parses: a
    statement node when there are attributes */
 template <class Alternative>
-node_index with_attributes(parser &p, Alternative parse)
+node_index with_attributes(Parser &p, Alternative parse)
 {
     size_t mark = p.begin_node();
     token_index first = p.position;
@@ -67,12 +67,12 @@ node_index with_attributes(parser &p, Alternative parse)
    or constexpr; *other is where the first that is not one is.  The tokens
    of a class-specifier's or enum-specifier's braces are not
    decl-specifiers of the sequence. */
-bool type_specifiers_or_constexpr(parser &p, token_index first, token_index end,
+bool type_specifiers_or_constexpr(Parser &p, token_index first, token_index end,
                                   token_index *other)
 {
     unsigned depth = 0;
     for (token_index i = first; i < end; i++) {
-        const token &t = p.tokens[i];
+        const Token &t = p.tokens[i];
         if (closing_bracket(t) != preprocessing_op_or_punc::count) {
             depth++;
             continue;
@@ -106,12 +106,12 @@ bool type_specifiers_or_constexpr(parser &p, token_index first, token_index end,
 }
 } // namespace
 
-VPRIV parenthesized_parts scan_parenthesized(parser &p)
+VPRIV ParenthesizedParts scan_parenthesized(Parser &p)
 {
-    parenthesized_parts parts;
+    ParenthesizedParts parts;
     unsigned depth = 0, conditionals = 0;
     for (unsigned i = 0; !p.tokens.at_end(p.position + i); i++) {
-        const token &t = p.peek(i);
+        const Token &t = p.peek(i);
         if (closing_bracket(t) != preprocessing_op_or_punc::count) {
             depth++;
         } else if (is_closing_bracket(t)) {
@@ -142,9 +142,9 @@ VPRIV parenthesized_parts scan_parenthesized(parser &p)
  * declaration-statement: [stmt.ambig] (ambiguity-resolution.h).  The attributes
  * of a declaration-statement are its block-declaration's, which parses them.
  */
-node_index parser::statement_alternative()
+node_index Parser::statement_alternative()
 {
-    nesting_level level(*this);
+    NestingLevel level(*this);
     if (!nesting_within_limit("a statement nested no deeper than this "
                               "implementation's limit"))
         return {};
@@ -159,7 +159,7 @@ node_index parser::statement_alternative()
     /* [ext:gnu_asm_statements] a statement; elsewhere the standard's
        asm-declaration (a block-declaration) */
     if (k == standard_keyword::asm_ && !after &&
-        has(extension::gnu_asm_statements))
+        has(Extension::gnu_asm_statements))
         return gnu_asm_statement();
     switch (k) {
     case standard_keyword::if_:
@@ -207,7 +207,7 @@ node_index parser::statement_alternative()
  * parsed for what it is; inside another tentative parse (a reading of an
  * ambiguous construct) a statement's failure is the reading's.
  */
-node_index parser::statement()
+node_index Parser::statement()
 {
     if (speculation != recovery_level)
         return statement_alternative();
@@ -215,9 +215,9 @@ node_index parser::statement()
     bool unknown_before = unknown_name;
     unknown_name = false;
     unsigned level = recovery_level;
-    failure_state failed_with;
+    FailureState failed_with;
     {
-        tentative_parse attempt(*this);
+        TentativeParse attempt(*this);
         recovery_level = speculation;
         node_index n = statement_alternative();
         recovery_level = level;
@@ -257,7 +257,7 @@ node_index parser::statement()
     n = tree.make(syntax_kind::erroneous, {}, first, position);
     add(n);
     if (failed_with.beyond_step || failed_with.at > position) {
-        diagnostics.issue(diagnostic_id::parse_expected,
+        diagnostics.issue(DiagnosticId::parse_expected,
                           tokens.location(position))
             << "';' or '}' to end the statement" << "stmt.pre";
         return n;
@@ -275,11 +275,11 @@ node_index parser::statement()
  * the while of a do statement follow.  A '}' outside all brackets is the
  * enclosing compound-statement's.
  */
-node_index parser::unparsed_statement(bool *ended)
+node_index Parser::unparsed_statement(bool *ended)
 {
     *ended = false;
     token_index first = position;
-    owned_array<preprocessing_op_or_punc> closers;
+    OwnedArray<preprocessing_op_or_punc> closers;
     /* a lambda-expression's compound-statement does not end the statement
        ([](){ ... }();) */
     bool lambda = at(preprocessing_op_or_punc::LEFT_BRACKET) &&
@@ -287,7 +287,7 @@ node_index parser::unparsed_statement(bool *ended)
     bool do_pending = at(standard_keyword::do_);
     bool statement_brace = false;
     while (!at_end()) {
-        const token &t = peek();
+        const Token &t = peek();
         bool outside = closers.empty();
         if (outside && is_operator(t, preprocessing_op_or_punc::RIGHT_BRACE))
             break;
@@ -306,7 +306,7 @@ node_index parser::unparsed_statement(bool *ended)
         if (closing != preprocessing_op_or_punc::count) {
             if (outside &&
                 is_operator(t, preprocessing_op_or_punc::LEFT_BRACE)) {
-                const token &before = tokens[position - 1];
+                const Token &before = tokens[position - 1];
                 standard_keyword k = keyword_of(before);
                 statement_brace =
                     position == first ||
@@ -363,10 +363,10 @@ node_index parser::unparsed_statement(bool *ended)
  * attribute-specifier-seq can only begin its simple-declaration.
  * (P2360R0, C++23, adds alias-declaration.)
  */
-node_index parser::init_statement()
+node_index Parser::init_statement()
 {
     unsigned after = attribute_specifier_seq_end(0);
-    reading r = reading::declaration;
+    Reading r = Reading::Declaration;
     if (!after) {
         if (at(preprocessing_op_or_punc::SEMICOLON))
             return expression_statement();
@@ -378,13 +378,13 @@ node_index parser::init_statement()
         if (after || !at_identifier(1) ||
             !at(preprocessing_op_or_punc::EQUAL, 2))
             return beyond_this_step();
-        flag_set block(block_scope, true);
+        FlagSet block(block_scope, true);
         return alias_declaration();
     }
     return declaration_or_expression(
         r,
         [&] {
-            flag_set block(block_scope, true);
+            FlagSet block(block_scope, true);
             return block_or_function_declaration();
         },
         [&] { return expression_statement(); });
@@ -398,10 +398,10 @@ node_index parser::init_statement()
  * shall not specify a function or an array" and /8's rule on the
  * decl-specifiers are semantic.
  */
-node_index parser::condition(preprocessing_op_or_punc closing)
+node_index Parser::condition(preprocessing_op_or_punc closing)
 {
     unsigned after = attribute_specifier_seq_end(0);
-    reading r = reading::declaration;
+    Reading r = Reading::Declaration;
     if (!after)
         r = reading_at(0);
     const char *what = "')' after the condition";
@@ -415,7 +415,7 @@ node_index parser::condition(preprocessing_op_or_punc closing)
             attribute_specifier_seq();
             if (failed())
                 return {};
-            decl_specifier_facts specifiers;
+            DeclSpecifierFacts specifiers;
             token_index specifiers_first = position;
             decl_specifier_seq(specifiers, false);
             if (failed())
@@ -431,8 +431,8 @@ node_index parser::condition(preprocessing_op_or_punc closing)
                 return violates("only type-specifiers and constexpr in the "
                                 "decl-specifier-seq of a condition",
                                 "stmt.pre", other);
-            declarator_facts facts;
-            declarator(declarator_form::concrete, facts);
+            DeclaratorFacts facts;
+            declarator(DeclaratorForm::Concrete, facts);
             if (failed())
                 return {};
             if (facts.name && !facts.qualified_id)
@@ -474,9 +474,9 @@ node_index parser::condition(preprocessing_op_or_punc closing)
  * substatement, in the else form of the if statement) implicitly defines a
  * block scope"; [stmt.iter]/2 the same for an iteration-statement's.
  */
-node_index parser::substatement()
+node_index Parser::substatement()
 {
-    declarative_region block(names, scope_kind::block);
+    DeclarativeRegion block(names, ScopeKind::block);
     return statement();
 }
 

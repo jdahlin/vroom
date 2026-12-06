@@ -28,7 +28,7 @@ diag_report(pp::Context *p, uint32_t loc, const char *what, const char *fmt,
     va_end(ap);
 }
 
-void diag_report_extended(pp::Context *p, const pp::diag_info *d,
+void diag_report_extended(pp::Context *p, const pp::DiagInfo *d,
                           const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
@@ -43,7 +43,7 @@ void diag_report_extended(pp::Context *p, const pp::diag_info *d,
 
 /* vccd's dedup: a warning in an included file, printed by another TU of this build */
 static __attribute__((noinline, cold)) bool
-diag_sink_is_duplicate(pp::Context *p, const pp::diag_record *d)
+diag_sink_is_duplicate(pp::Context *p, const pp::DiagRecord *d)
 {
     const pp::FileEntry *e;
     const char *name;
@@ -75,7 +75,7 @@ diag_sink_is_duplicate(pp::Context *p, const pp::diag_record *d)
     return p->options->dsink->seen(p->options->dsink, h);
 }
 
-void diag_record_emit(pp::Context *p, pp::diag_record *d)
+void diag_record_emit(pp::Context *p, pp::DiagRecord *d)
 {
     int fd;
     if (p->options->errfd) {
@@ -83,10 +83,10 @@ void diag_record_emit(pp::Context *p, pp::diag_record *d)
     } else {
         fd = 2;
     }
-    pp::diag_record *top = d;
+    pp::DiagRecord *top = d;
     common::Buffer b = {.p = nullptr};
 
-    if (d->level == pp::DIAG_LEVEL_NOTE && p->diagnostic_tail)
+    if (d->level == pp::DiagLevelNote && p->diagnostic_tail)
         pp::diag_record_note_append(
             top = p->diagnostic_tail,
             d); /* a note reported after its diagnostic */
@@ -98,7 +98,7 @@ void diag_record_emit(pp::Context *p, pp::diag_record *d)
         p->diagnostic_tail = d;
     }
     pp::expansion_notes_adjust(p, top, d);
-    if (p->options->dsink && d == top && d->level == pp::DIAG_LEVEL_WARNING &&
+    if (p->options->dsink && d == top && d->level == pp::DiagLevelWarning &&
         p->options->dsink->dedup && diag_sink_is_duplicate(p, d)) [[unlikely]] {
         d->dup = 1;
         p->options->dsink->ndup++;
@@ -106,40 +106,39 @@ void diag_record_emit(pp::Context *p, pp::diag_record *d)
     }
     if (top->dup)
         return; /* a note of a left-out warning */
-    if (p->options->diag_format == pp::DIAG_FORMAT_JSON) {
+    if (p->options->diag_format == pp::DiagFormatJson) {
         /* a record is written when it is complete: at the next one or at the end */
         if (d == top)
             pp::diag_json_record_flush(p), p->diagnostic_pending_structured = d;
-    } else if (p->options->diag_format == pp::DIAG_FORMAT_TEXT &&
-               p->options->diag_style == pp::DIAG_STYLE_VCC) {
+    } else if (p->options->diag_format == pp::DiagFormatText &&
+               p->options->diag_style == pp::DiagStyleVcc) {
         /* rendered when the next record starts (or at the end): its notes come first */
         if (d == top) {
             pp::diag_vcc_flush(p);
             p->diagnostic_pending_text = d;
         }
-    } else if (p->options->diag_format != pp::DIAG_FORMAT_SARIF) {
-        void (*selected)(pp::Context *, common::Buffer *, pp::diag_record *);
-        if (p->options->diag_style == pp::DIAG_STYLE_NARRATED) {
+    } else if (p->options->diag_format != pp::DiagFormatSarif) {
+        void (*selected)(pp::Context *, common::Buffer *, pp::DiagRecord *);
+        if (p->options->diag_style == pp::DiagStyleNarrated) {
             selected = pp::diag_narrated_render;
         } else {
             selected = pp::diag_clang_render;
         }
-        void (*r)(pp::Context *, common::Buffer *, pp::diag_record *) =
-            selected;
+        void (*r)(pp::Context *, common::Buffer *, pp::DiagRecord *) = selected;
 
         if (!top->emitted)
             r(p, &b, top), top->emitted = 1;
-        for (pp::diag_record *k = top->kids; k; k = k->next)
+        for (pp::DiagRecord *k = top->kids; k; k = k->next)
             if (!k->emitted)
                 r(p, &b, k), k->emitted = 1;
         (void)!write(fd, b.p, b.n);
         free(b.p);
     }
-    if (d->level >= pp::DIAG_LEVEL_ERROR)
+    if (d->level >= pp::DiagLevelError)
         p->error_count++;
-    else if (d->level == pp::DIAG_LEVEL_WARNING)
+    else if (d->level == pp::DiagLevelWarning)
         p->warning_count++;
-    if (d->level == pp::DIAG_LEVEL_FATAL && !p->options->fatal_continue) {
+    if (d->level == pp::DiagLevelFatal && !p->options->fatal_continue) {
         pp::diag_finish(p);
         if (p->fatal_jump)
             longjmp(*p->fatal_jump, 1);
@@ -149,10 +148,10 @@ void diag_record_emit(pp::Context *p, pp::diag_record *d)
 
 /* ---------------- the diag_info wrappers ---------------- */
 
-void diag_report_extended_va(pp::Context *p, const pp::diag_info *di,
+void diag_report_extended_va(pp::Context *p, const pp::DiagInfo *di,
                              const char *fmt, va_list ap)
 {
-    pp::diag_record *d = pp::diag_record_begin_va(
+    pp::DiagRecord *d = pp::diag_record_begin_va(
         p, pp::diag_level_from_name(di->what), di->loc, fmt, ap);
 
     for (int i = 0; i < di->nr; i++)
@@ -189,8 +188,8 @@ void diag_summary_print(pp::Context *p)
     int n = 0;
 
     pp::diag_finish(p);
-    if (p->options->diag_format == pp::DIAG_FORMAT_JSON ||
-        p->options->diag_format == pp::DIAG_FORMAT_SARIF)
+    if (p->options->diag_format == pp::DiagFormatJson ||
+        p->options->diag_format == pp::DiagFormatSarif)
         return; /* the records say it */
     if (p->warning_count && p->error_count)
         n = snprintf(b.data(), sizeof(b),
@@ -255,12 +254,12 @@ void diag_finish(pp::Context *p)
     if (p->options->dsink && p->options->dsink->record && p->diagnostic_head)
         [[unlikely]]
         pp::diag_sink_records_send(p);
-    if (p->options->diag_format == pp::DIAG_FORMAT_SARIF ||
+    if (p->options->diag_format == pp::DiagFormatSarif ||
         p->options->sarif_file) {
         common::Buffer b = {.p = nullptr};
 
         pp::diag_sarif_log_write(p, &b);
-        if (p->options->diag_format == pp::DIAG_FORMAT_SARIF)
+        if (p->options->diag_format == pp::DiagFormatSarif)
             (void)!write(fd, b.p, b.n);
         if (p->options->sarif_file)
             write_file(p, p->options->sarif_file, &b);

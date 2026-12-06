@@ -58,7 +58,7 @@ struct InternTable {
 static std::atomic<common::InternTable *> table;
 static pthread_mutex_t table_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint32_t table_used; /* slots in use (table_lock) */
-common::vident *intern_ents;
+common::Vident *intern_ents;
 static std::atomic<uint32_t> nent = 1; /* id 0 = none */
 
 /* mapped where touched (port/reserve.h): the records and spellings are
@@ -143,7 +143,7 @@ static int entry_is(uint64_t v, uint32_t hash, const char *s, size_t len,
 {
     if (static_cast<uint32_t>(v >> 32) != hash)
         return 0;
-    const common::vident *e = &common::intern_ents[static_cast<uint32_t>(v)];
+    const common::Vident *e = &common::intern_ents[static_cast<uint32_t>(v)];
     return e->len == len && e->w0 == w0 && e->w1 == w1 &&
            (len <= 16 || same(e->s + 16, s + 16, len - 16));
 }
@@ -210,7 +210,7 @@ static __attribute__((noinline)) uint32_t insert(const char *s, size_t len,
             common::intern_full();
         }
         common::intern_ents[id] =
-            VCC_LITERAL(common::vident, s, (uint32_t)len, hash, w0, w1);
+            VCC_LITERAL(common::Vident, s, (uint32_t)len, hash, w0, w1);
         std::atomic_store_explicit(&nent, id + 1, std::memory_order_release);
         std::atomic_store_explicit(&t->slot[empty],
                                    static_cast<uint64_t>(hash) << 32 | id,
@@ -322,7 +322,7 @@ static void init_once()
     /* lazily backed: only touched pages cost anything */
     std::atomic_store_explicit(&table, table_new(SLOT_BITS_FIRST),
                                std::memory_order_release);
-    common::intern_ents = static_cast<common::vident *>(
+    common::intern_ents = static_cast<common::Vident *>(
         reserve(MAX_ENT * sizeof(*common::intern_ents)));
     copy_buf = static_cast<char *>(reserve(COPY_MAX));
     for (size_t i = 0; i < npreset; i++) {

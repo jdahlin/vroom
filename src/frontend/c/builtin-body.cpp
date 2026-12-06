@@ -22,8 +22,8 @@ namespace cc
 {
 
 enum {
-    BODY_T_RESULT, /* __T: the builtin's result type (the signature's first letter) */
-    BODY_T_ARGUMENT /* __T: the first argument's type, unqualified; __N: its precision in bits (an int constant) */
+    BodyTResult, /* __T: the builtin's result type (the signature's first letter) */
+    BodyTArgument /* __T: the first argument's type, unqualified; __N: its precision in bits (an int constant) */
 };
 
 /* params, one letter per parameter:
@@ -59,11 +59,9 @@ struct BodyBinding {
     "__x != 0 && __builtin_isfinite(__x) && !__builtin_isnormal(__x)"
 
 #define ADDC(name)                                                             \
-    {name, "TTTP", "__x __y __ci __co", BODY_ADDC, cc::BODY_T_RESULT,          \
-     true, true}
+    {name, "TTTP", "__x __y __ci __co", BODY_ADDC, cc::BodyTResult, true, true}
 #define SUBC(name)                                                             \
-    {name, "TTTP", "__x __y __ci __co", BODY_SUBC, cc::BODY_T_RESULT,          \
-     true, true}
+    {name, "TTTP", "__x __y __ci __co", BODY_SUBC, cc::BodyTResult, true, true}
 
 static const auto body_bindings = std::to_array<const cc::BodyBinding>({
     ADDC("__builtin_addcb"),
@@ -80,28 +78,28 @@ static const auto body_bindings = std::to_array<const cc::BodyBinding>({
      .params = "F",
      .names = "__x",
      .text = BODY_ISZERO,
-     .type = cc::BODY_T_ARGUMENT,
+     .type = cc::BodyTArgument,
      .stores = false,
      .a64_native = false},
     {.spelling = "__builtin_stdc_count_ones",
      .params = "U",
      .names = "__x",
      .text = BODY_COUNT_ONES,
-     .type = cc::BODY_T_ARGUMENT,
+     .type = cc::BodyTArgument,
      .stores = false,
      .a64_native = false},
     {.spelling = "__builtin_stdc_trailing_zeros",
      .params = "U",
      .names = "__x",
      .text = BODY_TRAILING_ZEROS,
-     .type = cc::BODY_T_ARGUMENT,
+     .type = cc::BodyTArgument,
      .stores = false,
      .a64_native = false},
     {.spelling = "__builtin_issubnormal",
      .params = "F",
      .names = "__x",
      .text = BODY_ISSUBNORMAL,
-     .type = cc::BODY_T_ARGUMENT,
+     .type = cc::BodyTArgument,
      .stores = false,
      .a64_native = false},
 });
@@ -116,8 +114,8 @@ CC_PRIVATE const cc::BodyBinding *builtin_body_find(const cc::Context *c,
 
         if (strcmp(k->spelling, b->name))
             continue;
-        if (k->a64_native && (c->o->target == pp::PP_LINUX_AARCH64 ||
-                              c->o->target == pp::PP_DARWIN))
+        if (k->a64_native && (c->o->target == pp::PpLinuxAarch64 ||
+                              c->o->target == pp::PpDarwin))
             return nullptr;
         return k;
     }
@@ -129,14 +127,14 @@ CC_PRIVATE unsigned builtin_body_arity(const cc::BodyBinding *k)
     return static_cast<unsigned>(strlen(k->params));
 }
 
-enum { BODY_TEXT_MAX = 400, BODY_PARAMS_MAX = 6 };
+enum { BodyTextMax = 400, BodyParamsMax = 6 };
 
 /* the body's tokens, appended to the lazy-body token array: [*first, c->nlzt) */
 static void body_tokens_append(cc::Context *c, const char *text, uint32_t loc,
                                uint32_t *first)
 {
-    char small_src[cc::BODY_TEXT_MAX + 160];
-    lex::Token small_toks[cc::BODY_TEXT_MAX + 2];
+    char small_src[cc::BodyTextMax + 160];
+    lex::Token small_toks[cc::BodyTextMax + 2];
     uint64_t small_scratch[512];
     char *src = small_src;
     lex::Token *toks = small_toks;
@@ -145,7 +143,7 @@ static void body_tokens_append(cc::Context *c, const char *text, uint32_t loc,
     uint32_t count;
 
     /* (a longer body, x86_lanes_body_build's: on the heap) */
-    if (n >= cc::BODY_TEXT_MAX || lex::scratch_size(n) > sizeof small_scratch) {
+    if (n >= cc::BodyTextMax || lex::scratch_size(n) > sizeof small_scratch) {
         src = static_cast<char *>(calloc(n + 160, 1));
         toks = static_cast<lex::Token *>(calloc(n + 2, sizeof *toks));
         scratch = static_cast<uint64_t *>(calloc(
@@ -164,11 +162,11 @@ static void body_tokens_append(cc::Context *c, const char *text, uint32_t loc,
     count = lex::tokenize(src, n, toks, scratch);
     lex::identifiers_not_interned = not_interned;
     for (auto &token : common::vspan(toks, count))
-        if (token.kind == lex::LEX_TOKEN_IDENTIFIER)
+        if (token.kind == lex::LexTokenIdentifier)
             token.id = common::intern_copy(src + token.off, token.len);
     *first = c->nlzt;
     for (const auto &token : common::vspan(toks, count)) {
-        pp::ptok t;
+        pp::Ptok t;
 
         memset(&t, 0, sizeof t);
         t.s = src + token.off;
@@ -176,8 +174,7 @@ static void body_tokens_append(cc::Context *c, const char *text, uint32_t loc,
         t.id = token.id;
         t.loc = loc;
         t.kind = token.kind;
-        t.flags =
-            token.flags & static_cast<uint8_t>(~lex::LEX_TOKEN_FLAG_SPLICED);
+        t.flags = token.flags & static_cast<uint8_t>(~lex::LexTokenFlagSpliced);
         cc::lazy_body_token_append(c, &t);
     }
     if (src != small_src) {
@@ -190,7 +187,7 @@ static void body_tokens_append(cc::Context *c, const char *text, uint32_t loc,
 /* the body's expression, parsed in the scope the caller made */
 static uint32_t body_parse(cc::Context *c, const char *text, uint32_t loc)
 {
-    std::array<pp::ptok, 4> saved;
+    std::array<pp::Ptok, 4> saved;
     int ntk = c->ntk;
     uint32_t prevloc = c->prevloc, first, n;
     uint8_t prevflags = c->prevflags;
@@ -206,8 +203,8 @@ static uint32_t body_parse(cc::Context *c, const char *text, uint32_t loc)
     if (!fn) {
         /* the C++ front end lowers with no function being parsed; a statement
            expression wants one */
-        c->fn = cc::symbol_new(c, cc::AST_SYMBOL_FUNCTION, 0,
-                               cc::type_basic(cc::AST_TYPE_VOID), loc);
+        c->fn = cc::symbol_new(c, cc::AstSymbolFunction, 0,
+                               cc::type_basic(cc::AstTypeVoid), loc);
     }
     c->in_body++;
     c->lz_on = true;
@@ -220,7 +217,7 @@ static uint32_t body_parse(cc::Context *c, const char *text, uint32_t loc)
     n = cc::expr(c);
     c->in_body--;
     c->fn = fn;
-    if (!cc::token_is(c, lex::LEX_TOKEN_EOF))
+    if (!cc::token_is(c, lex::LexTokenEof))
         cc::report_error(
             c, loc, "internal error: builtin body '%s' is not one expression",
             text);
@@ -239,7 +236,7 @@ static uint32_t body_parse(cc::Context *c, const char *text, uint32_t loc)
 
 static const char *body_ordinal(uint32_t i)
 {
-    static std::array<const char *const, cc::BODY_PARAMS_MAX> names = {
+    static std::array<const char *const, cc::BodyParamsMax> names = {
         "1st", "2nd", "3rd", "4th", "5th", "6th"};
 
     return names[i];
@@ -251,7 +248,7 @@ static const char *body_ordinal(uint32_t i)
    warning).  Also the carry-out of addc/subc where a code generator lowers
    them itself. */
 CC_PRIVATE uint32_t builtin_pointer_argument(cc::Context *c, uint32_t a,
-                                             cc::ast_qualified_type pointee,
+                                             cc::AstQualifiedType pointee,
                                              uint32_t index, uint32_t loc)
 {
     a = cc::conversion_decay(c, a);
@@ -259,16 +256,16 @@ CC_PRIVATE uint32_t builtin_pointer_argument(cc::Context *c, uint32_t a,
     c->cv_arg = index;
     c->cv_callee = loc;
     return cc::conversion_apply_as(c, a, cc::type_pointer(c, pointee),
-                                   cc::CC_CONVERSION_CONTEXT_ARGUMENT, loc);
+                                   cc::CcConversionContextArgument, loc);
 }
 
 static bool body_is_constant(cc::Context *c, uint32_t n)
 {
-    const cc::node *x = AST_NODE(n);
+    const cc::Node *x = AST_NODE(n);
 
-    if (x->op == cc::AST_NODE_NUMBER || x->op == cc::AST_NODE_FLOAT_NUMBER)
+    if (x->op == cc::AstNodeNumber || x->op == cc::AstNodeFloatNumber)
         return true;
-    return x->op == cc::AST_NODE_CAST && x->a && cc::body_is_constant(c, x->a);
+    return x->op == cc::AstNodeCast && x->a && cc::body_is_constant(c, x->a);
 }
 
 CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
@@ -276,14 +273,14 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
                                        const uint32_t *args, uint32_t n,
                                        uint32_t loc)
 {
-    cc::ast_qualified_type result = cc::builtin_signature_type(c, b->sig[0]), t;
-    std::array<uint32_t, cc::BODY_PARAMS_MAX> value;
-    std::array<uint32_t, cc::BODY_PARAMS_MAX> pre;
+    cc::AstQualifiedType result = cc::builtin_signature_type(c, b->sig[0]), t;
+    std::array<uint32_t, cc::BodyParamsMax> value;
+    std::array<uint32_t, cc::BodyParamsMax> pre;
     uint32_t e;
     unsigned np = cc::builtin_body_arity(k);
     const char *name = k->names;
 
-    if (n != np || n > cc::BODY_PARAMS_MAX) {
+    if (n != np || n > cc::BodyParamsMax) {
         cc::report_delayed_bug(c, loc, "builtin body: argument count");
         return cc::node_error_new(c, loc);
     }
@@ -291,7 +288,7 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
         if (AST_NODE_IS_ERROR(args[i]))
             return cc::node_error_new(c, loc);
     t = result;
-    if (k->type == cc::BODY_T_ARGUMENT)
+    if (k->type == cc::BodyTArgument)
         t = AST_QUALIFIED_TYPE_UNQUALIFIED(
             AST_NODE(cc::conversion_decay(c, args[0]))->ty);
     for (uint32_t i = 0; i < n; i++) {
@@ -311,8 +308,8 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
         case 'U':
             if (!cc::type_is_integer(c, AST_NODE(a)->ty) ||
                 cc::type_is_signed(c, AST_NODE(a)->ty) ||
-                AST_TYPE_KIND(c, AST_NODE(a)->ty) == cc::AST_TYPE_BOOL ||
-                AST_TYPE_KIND(c, AST_NODE(a)->ty) == cc::AST_TYPE_ENUM) {
+                AST_TYPE_KIND(c, AST_NODE(a)->ty) == cc::AstTypeBool ||
+                AST_TYPE_KIND(c, AST_NODE(a)->ty) == cc::AstTypeEnum) {
                 cc::report_error(
                     c, AST_NODE(a)->loc,
                     "%s argument must be a scalar unsigned integer type",
@@ -329,8 +326,8 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
             c->cv_fn = 0;
             c->cv_arg = i;
             c->cv_callee = loc;
-            a = cc::conversion_apply_as(
-                c, a, t, cc::CC_CONVERSION_CONTEXT_ARGUMENT, loc);
+            a = cc::conversion_apply_as(c, a, t,
+                                        cc::CcConversionContextArgument, loc);
             break;
         }
         /* once, in order: a constant as it is, a name that cannot change
@@ -343,22 +340,22 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
     }
     cc::scope_open(c);
     {
-        uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_TYPEDEF,
+        uint32_t s = cc::symbol_new(c, cc::AstSymbolTypedef,
                                     common::intern_cstr("__T"), t, loc);
 
-        c->syms[s].sc = cc::AST_STORAGE_TYPEDEF;
+        c->syms[s].sc = cc::AstStorageTypedef;
         c->syms[s].flags |=
-            cc::AST_SYMBOL_FLAG_REFERENCED; /* (no -Wunused-local-typedef) */
+            cc::AstSymbolFlagReferenced; /* (no -Wunused-local-typedef) */
         cc::symbol_bind(c, s);
     }
-    if (k->type == cc::BODY_T_ARGUMENT && cc::type_is_integer(c, t)) {
-        uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_BODY_ARGUMENT,
+    if (k->type == cc::BodyTArgument && cc::type_is_integer(c, t)) {
+        uint32_t s = cc::symbol_new(c, cc::AstSymbolBodyArgument,
                                     common::intern_cstr("__N"),
-                                    cc::type_basic(cc::AST_TYPE_INT), loc);
+                                    cc::type_basic(cc::AstTypeInt), loc);
 
         c->syms[s].body =
             cc::node_integer_new(c, cc::type_integer_bits(c, t),
-                                 cc::type_basic(cc::AST_TYPE_INT), loc);
+                                 cc::type_basic(cc::AstTypeInt), loc);
         cc::symbol_bind(c, s);
     }
     for (uint32_t i = 0; i < n; i++) {
@@ -373,7 +370,7 @@ CC_PRIVATE uint32_t builtin_body_apply(cc::Context *c, const cc::BodyBinding *k,
         memcpy(word.data(), name, len);
         word[len] = 0;
         name += len + (name[len] == ' ');
-        s = cc::symbol_new(c, cc::AST_SYMBOL_BODY_ARGUMENT,
+        s = cc::symbol_new(c, cc::AstSymbolBodyArgument,
                            common::intern_cstr(word.data()),
                            AST_NODE(value[i])->ty, loc);
         c->syms[s].body = value[i];
@@ -475,7 +472,7 @@ uint32_t x86_header_call_build(cc::Context *c, const char *name, size_t length,
     if (!k || n != k->params || (n && AST_NODE_IS_ERROR(args[0])))
         return 0;
 
-    cc::ast_qualified_type result = cc::builtin_signature_type(c, k->result);
+    cc::AstQualifiedType result = cc::builtin_signature_type(c, k->result);
     uint32_t pre = 0, value = 0, e;
 
     if (n) {
@@ -485,7 +482,7 @@ uint32_t x86_header_call_build(cc::Context *c, const char *name, size_t length,
     }
     cc::scope_open(c);
     if (n) {
-        uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_BODY_ARGUMENT,
+        uint32_t s = cc::symbol_new(c, cc::AstSymbolBodyArgument,
                                     common::intern_cstr("__x"),
                                     AST_NODE(value)->ty, loc);
 
@@ -512,7 +509,7 @@ namespace cc
  * evaluated once. */
 uint32_t x86_pcmpstr_body_build(cc::Context *c, unsigned kind, unsigned imm,
                                 const uint32_t *args,
-                                cc::ast_qualified_type result, uint32_t loc)
+                                cc::AstQualifiedType result, uint32_t loc)
 {
     static std::array<const char *const, 4> names = {"__a", "__la", "__b",
                                                      "__lb"};
@@ -555,7 +552,7 @@ uint32_t x86_pcmpstr_body_build(cc::Context *c, unsigned kind, unsigned imm,
             continue;
         uint32_t value = cc::conversion_decay(c, bound[i]);
         value = cc::lowering_save(c, value, &pre[i]);
-        uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_BODY_ARGUMENT,
+        uint32_t s = cc::symbol_new(c, cc::AstSymbolBodyArgument,
                                     common::intern_cstr(names[i]),
                                     AST_NODE(value)->ty, loc);
         c->syms[s].body = value;
@@ -581,7 +578,7 @@ namespace cc
  * bytes; 0 when op is none of them. */
 uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
                               const uint32_t *args, uint32_t n, unsigned lanes,
-                              unsigned bytes, cc::ast_qualified_type result,
+                              unsigned bytes, cc::AstQualifiedType result,
                               uint32_t loc)
 {
     static std::array<const char *const, 3> names = {"__a", "__b", "__c"};
@@ -663,7 +660,7 @@ uint32_t x86_lanes_body_build(cc::Context *c, const char *op,
     cc::scope_open(c);
     for (unsigned i = 0; i < n; i++) {
         uint32_t value = cc::lowering_save(c, args[i], &pre[i]);
-        uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_BODY_ARGUMENT,
+        uint32_t s = cc::symbol_new(c, cc::AstSymbolBodyArgument,
                                     common::intern_cstr(names[i]),
                                     AST_NODE(value)->ty, loc);
         c->syms[s].body = value;
@@ -687,17 +684,17 @@ namespace cc
    digits and '_' (s1_0_c0_c0_0 forms too); anything else an error, as
    clang's. */
 uint32_t arm_rsr_body_build(cc::Context *c, uint32_t arg,
-                            cc::ast_qualified_type result, uint32_t loc)
+                            cc::AstQualifiedType result, uint32_t loc)
 {
     uint32_t m = arg;
-    while (AST_NODE(m)->op == cc::AST_NODE_CAST ||
-           AST_NODE(m)->op == cc::AST_NODE_ADDRESS)
+    while (AST_NODE(m)->op == cc::AstNodeCast ||
+           AST_NODE(m)->op == cc::AstNodeAddress)
         m = AST_NODE(m)->a;
-    if (AST_NODE(m)->op != cc::AST_NODE_STRING) {
+    if (AST_NODE(m)->op != cc::AstNodeString) {
         cc::report_error(c, loc, "expression is not a string literal");
         return cc::node_error_new(c, loc);
     }
-    const cstr *name = &c->strs[AST_NODE(m)->a];
+    const Cstr *name = &c->strs[AST_NODE(m)->a];
     bool ok = name->esz == 1 && name->n >= 2 && name->n <= 64;
     for (size_t i = 0; ok && i + 1 < name->n; i++) {
         char ch = name->s[i];
@@ -723,14 +720,14 @@ uint32_t arm_rsr_body_build(cc::Context *c, uint32_t arg,
    llvm.thread.pointer lowers it, movq %fs:0 on x86-64 Linux and mrs
    TPIDR_EL0 on arm64 Linux; elsewhere clang has none either ("cannot
    compile this __builtin_thread_pointer yet") */
-uint32_t thread_pointer_body_build(cc::Context *c,
-                                   cc::ast_qualified_type result, uint32_t loc)
+uint32_t thread_pointer_body_build(cc::Context *c, cc::AstQualifiedType result,
+                                   uint32_t loc)
 {
     const char *text = nullptr;
-    if (c->o->target == pp::PP_LINUX_X86_64)
+    if (c->o->target == pp::PpLinuxX8664)
         text = "({ void *__r; __asm__(\"movq %%fs:0, %0\" : \"=r\"(__r)); "
                "__r; })";
-    else if (c->o->target == pp::PP_LINUX_AARCH64)
+    else if (c->o->target == pp::PpLinuxAarch64)
         text = "({ void *__r; __asm__(\"mrs %0, TPIDR_EL0\" : \"=r\"(__r)); "
                "__r; })";
     if (!text) {

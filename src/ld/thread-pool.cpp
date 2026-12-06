@@ -15,7 +15,7 @@ bool standalone;
 VPRIV void parallel_for(size_t n, ld::ParallelFunction fn, void *arg)
 {
     port::task_parallel_for(n, ld::thread_count, fn, arg,
-                            port::VTASK_SMALL_ITEMS);
+                            port::VtaskSmallItems);
 }
 
 /* the width of a link without --threads */

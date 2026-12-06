@@ -11,8 +11,7 @@
 #include "common/literal.h"
 #include "../codegen-internal.h"
 
-VPRIV bool em_sdivconst32(int32_t divisor, bool remainder,
-                          em_sdivconst_recipe *r)
+VPRIV bool em_sdivconst32(int32_t divisor, bool remainder, EmSdivconstRecipe *r)
 {
     uint32_t selected;
     if (divisor < 0) {
@@ -24,7 +23,7 @@ VPRIV bool em_sdivconst32(int32_t divisor, bool remainder,
 
     if (!d || std::has_single_bit(d))
         return false;
-    *r = VCC_LITERAL(em_sdivconst_recipe, .divisor = d, .bits = 32,
+    *r = VCC_LITERAL(EmSdivconstRecipe, .divisor = d, .bits = 32,
                      .negative = divisor < 0, .remainder = remainder);
     unsigned log = 31 - static_cast<unsigned>(std::countl_zero(d));
     uint64_t numerator = UINT64_C(1) << (31 + log);
@@ -39,12 +38,11 @@ VPRIV bool em_sdivconst32(int32_t divisor, bool remainder,
 }
 
 /* Keep host u128 division out of the much cheaper signed32 construction. */
-VPRIV bool em_sdivconst64(int64_t divisor, bool remainder,
-                          em_sdivconst_recipe *r)
+VPRIV bool em_sdivconst64(int64_t divisor, bool remainder, EmSdivconstRecipe *r)
 {
     uint64_t selected;
     if (divisor < 0) {
-        selected = static_cast<uint64_t>(-static_cast<i128>(divisor));
+        selected = static_cast<uint64_t>(-static_cast<I128>(divisor));
     } else {
         selected = static_cast<uint64_t>(divisor);
     }
@@ -52,24 +50,24 @@ VPRIV bool em_sdivconst64(int64_t divisor, bool remainder,
 
     if (!d || std::has_single_bit(d))
         return false;
-    *r = VCC_LITERAL(em_sdivconst_recipe, .divisor = d, .bits = 64,
+    *r = VCC_LITERAL(EmSdivconstRecipe, .divisor = d, .bits = 64,
                      .negative = divisor < 0, .remainder = remainder);
     unsigned log = 63 - static_cast<unsigned>(std::countl_zero(d));
-    u128 numerator = static_cast<u128>(1) << (63 + log);
-    u128 magic = numerator / d;
+    U128 numerator = static_cast<U128>(1) << (63 + log);
+    U128 magic = numerator / d;
     auto rem = static_cast<uint64_t>(numerator - magic * d);
     r->add = d - rem > (UINT64_C(1) << log);
     if (r->add)
-        magic = magic * 2 + (static_cast<u128>(rem) * 2 >= d);
+        magic = magic * 2 + (static_cast<U128>(rem) * 2 >= d);
     r->magic = static_cast<int64_t>(static_cast<uint64_t>(magic + 1));
     r->shift = static_cast<uint8_t>(log - !r->add);
     return true;
 }
 
-VPRIV bool em_sdivconst(cc::Context *c, cc::ast_qualified_type ty, int op,
-                        i128 rhs, em_sdivconst_recipe *r)
+VPRIV bool em_sdivconst(cc::Context *c, cc::AstQualifiedType ty, int op,
+                        I128 rhs, EmSdivconstRecipe *r)
 {
-    if ((op != lex::LEX_TOKEN_SLASH && op != lex::LEX_TOKEN_PERCENT) ||
+    if ((op != lex::LexTokenSlash && op != lex::LexTokenPercent) ||
         !codegen_type_is_integer(c, ty) || !codegen_type_is_signed(c, ty) ||
         codegen_type_is_bitint(c, ty))
         return false;
@@ -77,10 +75,10 @@ VPRIV bool em_sdivconst(cc::Context *c, cc::ast_qualified_type ty, int op,
     if (size == 4)
         return em_sdivconst32(
             static_cast<int32_t>(codegen_integer_truncate(c, rhs, ty)),
-            op == lex::LEX_TOKEN_PERCENT, r);
+            op == lex::LexTokenPercent, r);
     if (size == 8)
         return em_sdivconst64(
             static_cast<int64_t>(codegen_integer_truncate(c, rhs, ty)),
-            op == lex::LEX_TOKEN_PERCENT, r);
+            op == lex::LexTokenPercent, r);
     return false;
 }

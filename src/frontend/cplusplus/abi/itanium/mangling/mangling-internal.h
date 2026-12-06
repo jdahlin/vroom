@@ -26,8 +26,8 @@ namespace cplusplus
 
 /* [abi:mangling-operator]: operators.inc's rows (frontend/itanium), with
    the token each is written with in C++ */
-using itanium_operator = itanium::operator_name;
-using itanium::terminal;
+using ItaniumOperator = itanium::OperatorName;
+using itanium::Terminal;
 
 constexpr struct {
     uint8_t arity;
@@ -40,93 +40,92 @@ constexpr struct {
 };
 
 /* the operator written with op that has arity operands; none for another */
-inline itanium_operator operator_written(preprocessing_op_or_punc op,
-                                         unsigned arity)
+inline ItaniumOperator operator_written(preprocessing_op_or_punc op,
+                                        unsigned arity)
 {
     for (size_t i = 0;
          i < sizeof operator_encodings / sizeof *operator_encodings; i++)
         if (operator_encodings[i].token == op &&
             operator_encodings[i].token != preprocessing_op_or_punc::count &&
             operator_encodings[i].arity == arity)
-            return static_cast<itanium_operator>(i);
-    return itanium_operator::none;
+            return static_cast<ItaniumOperator>(i);
+    return ItaniumOperator::none;
 }
 
 /* the same for a token of the syntax tree (an alternative token is its
    primary one's) */
-inline itanium_operator operator_written(SyntaxElement op, unsigned arity)
+inline ItaniumOperator operator_written(SyntaxElement op, unsigned arity)
 {
     for (size_t i = 0;
          i < sizeof operator_encodings / sizeof *operator_encodings; i++)
         if (operator_encodings[i].token != preprocessing_op_or_punc::count &&
             operator_encodings[i].arity == arity &&
             op.is(operator_encodings[i].token))
-            return static_cast<itanium_operator>(i);
-    return itanium_operator::none;
+            return static_cast<ItaniumOperator>(i);
+    return ItaniumOperator::none;
 }
 
 /* the <unary operator-name> of a prefix operator of an expression:
    [abi:expressions] writes prefix ++ and -- as pp_ and mm_, which are not
    mangled yet, and co_await is a keyword */
-inline itanium_operator prefix_operator(itanium_operator o)
+inline ItaniumOperator prefix_operator(ItaniumOperator o)
 {
-    if (o == itanium_operator::pp_increment ||
-        o == itanium_operator::mm_decrement)
-        return itanium_operator::none;
+    if (o == ItaniumOperator::pp_increment ||
+        o == ItaniumOperator::mm_decrement)
+        return ItaniumOperator::none;
     return o;
 }
 
 /* [abi:mangling-builtin]: builtin-types.inc's row of t (its names are
    fundamental_type's); none for a type that has none */
-inline itanium::builtin builtin_of(fundamental_type t)
+inline itanium::Builtin builtin_of(FundamentalType t)
 {
     switch (t) {
 #define ITANIUM_BUILTIN_TYPE(type, code)                                       \
-    case fundamental_type::type:                                               \
-        return itanium::builtin::type;
+    case FundamentalType::type:                                                \
+        return itanium::Builtin::type;
 #include "frontend/itanium/builtin-types.inc"
 #undef ITANIUM_BUILTIN_TYPE
     default:
-        return itanium::builtin::none;
+        return itanium::Builtin::none;
     }
 }
 
 /* [dcl.type.simple]: the type of a simple-type-specifier that is one
    keyword alone (unsigned(4), int()); none for another keyword */
-inline fundamental_type simple_type_keyword_alone(standard_keyword k)
+inline FundamentalType simple_type_keyword_alone(standard_keyword k)
 {
     static const struct {
         standard_keyword keyword;
-        fundamental_type type;
+        FundamentalType type;
     } alone[] = {
-        {.keyword = standard_keyword::void_, .type = fundamental_type::void_},
-        {.keyword = standard_keyword::bool_, .type = fundamental_type::bool_},
-        {.keyword = standard_keyword::char_, .type = fundamental_type::char_},
+        {.keyword = standard_keyword::void_, .type = FundamentalType::void_},
+        {.keyword = standard_keyword::bool_, .type = FundamentalType::bool_},
+        {.keyword = standard_keyword::char_, .type = FundamentalType::char_},
         {.keyword = standard_keyword::wchar_t_,
-         .type = fundamental_type::wchar_t_},
+         .type = FundamentalType::wchar_t_},
         {.keyword = standard_keyword::char8_t_,
-         .type = fundamental_type::char8_t_},
+         .type = FundamentalType::char8_t_},
         {.keyword = standard_keyword::char16_t_,
-         .type = fundamental_type::char16_t_},
+         .type = FundamentalType::char16_t_},
         {.keyword = standard_keyword::char32_t_,
-         .type = fundamental_type::char32_t_},
+         .type = FundamentalType::char32_t_},
         {.keyword = standard_keyword::short_,
-         .type = fundamental_type::short_int},
-        {.keyword = standard_keyword::int_, .type = fundamental_type::int_},
-        {.keyword = standard_keyword::signed_, .type = fundamental_type::int_},
+         .type = FundamentalType::short_int},
+        {.keyword = standard_keyword::int_, .type = FundamentalType::int_},
+        {.keyword = standard_keyword::signed_, .type = FundamentalType::int_},
         {.keyword = standard_keyword::unsigned_,
-         .type = fundamental_type::unsigned_int},
-        {.keyword = standard_keyword::long_,
-         .type = fundamental_type::long_int},
-        {.keyword = standard_keyword::float_, .type = fundamental_type::float_},
+         .type = FundamentalType::unsigned_int},
+        {.keyword = standard_keyword::long_, .type = FundamentalType::long_int},
+        {.keyword = standard_keyword::float_, .type = FundamentalType::float_},
         {.keyword = standard_keyword::double_,
-         .type = fundamental_type::double_},
+         .type = FundamentalType::double_},
     };
     if (k != standard_keyword::none)
         for (const auto &a : alone)
             if (k == a.keyword)
                 return a.type;
-    return fundamental_type::none;
+    return FundamentalType::none;
 }
 
 /* [abi:mangling-compression]: a substitution candidate, as the builder
@@ -134,7 +133,7 @@ inline fundamental_type simple_type_keyword_alone(standard_keyword k)
    the type table has one record per type.  A namespace or template as a
    <prefix> is a candidate too: its entity (scope), with no type.  A member
    function type also carries the class that owns the member. */
-struct mangling_candidate {
+struct ManglingCandidate {
     qualified_type type;
     entity_index scope = 0;
     entity_index member_class = 0;
@@ -157,18 +156,18 @@ struct mangling_candidate {
  * The builder (itanium_mangler) decides which production to write; it
  * writes nothing itself.
  */
-class itanium_encoder : public itanium::writer
+class ItaniumEncoder : public itanium::Writer
 {
   public:
-    explicit itanium_encoder(common::Buffer *buffer) : itanium::writer(buffer)
+    explicit ItaniumEncoder(common::Buffer *buffer) : itanium::Writer(buffer)
     {
     }
-    using itanium::writer::write;
+    using itanium::Writer::write;
     /* [abi:mangling-builtin]: false for a type with no code */
-    bool builtin_type(fundamental_type t)
+    bool builtin_type(FundamentalType t)
     {
-        itanium::builtin b = builtin_of(t);
-        if (b == itanium::builtin::none)
+        itanium::Builtin b = builtin_of(t);
+        if (b == itanium::Builtin::none)
             return false;
         write(b);
         return true;
@@ -179,11 +178,11 @@ class itanium_encoder : public itanium::writer
     {
         return candidates.size() - hidden;
     }
-    const mangling_candidate &candidate_at(size_t i) const
+    const ManglingCandidate &candidate_at(size_t i) const
     {
         return candidates[hidden + i];
     }
-    void add_candidate(const mangling_candidate &c)
+    void add_candidate(const ManglingCandidate &c)
     {
         candidates.append(c);
     }
@@ -201,22 +200,22 @@ class itanium_encoder : public itanium::writer
     }
 
     /* what was written and seen so far, to take back to (rewind) */
-    struct mark {
+    struct Mark {
         size_t bytes;
         size_t candidates;
     };
-    mark position() const;
-    void rewind(mark m);
+    Mark position() const;
+    void rewind(Mark m);
 
   private:
-    owned_array<mangling_candidate> candidates;
+    OwnedArray<ManglingCandidate> candidates;
     size_t hidden = 0;
 };
 
 class itanium_mangler
 {
   public:
-    itanium_mangler(const semantic_analysis &analysis, const preprocessor &pp,
+    itanium_mangler(const semantic_analysis &analysis, const Preprocessor &pp,
                     common::Buffer *out, int variant)
         : analysis(analysis), pp(pp), enc(out), ctor_dtor_variant(variant)
     {
@@ -231,7 +230,7 @@ class itanium_mangler
        part of the symbol it was in; nullptr none */
     const char *refused = nullptr;
     const char *refused_in = nullptr;
-    owned_buffer refused_text;
+    OwnedBuffer refused_text;
     /* [abi:mangling-special-vtables]: <special-name> ::= TI <type>, the
        std::type_info object of typeid(<type>) */
     bool typeinfo_name(type_index t, int what = 0)
@@ -240,11 +239,11 @@ class itanium_mangler
            the object points to; what 2: the <type> alone, the
            string's characters */
         if (what == 0) {
-            enc.write(terminal::underscore_Z_mangled_name);
-            enc.write(terminal::TI_typeinfo);
+            enc.write(Terminal::underscore_Z_mangled_name);
+            enc.write(Terminal::TI_typeinfo);
         } else if (what == 1) {
-            enc.write(terminal::underscore_Z_mangled_name);
-            enc.write(terminal::TS_typeinfo_name);
+            enc.write(Terminal::underscore_Z_mangled_name);
+            enc.write(Terminal::TS_typeinfo_name);
         }
         return type(qualified_type::make(t, cv_none));
     }
@@ -257,28 +256,28 @@ class itanium_mangler
     {
         if (analysis.entity_table[e].kind != entity::Kind::variable)
             return false;
-        enc.write(terminal::underscore_Z_mangled_name);
-        enc.write(terminal::GR_reference_temporary);
+        enc.write(Terminal::underscore_Z_mangled_name);
+        enc.write(Terminal::GR_reference_temporary);
         if (!encoding(e))
             return false;
         if (index)
             enc.seq_id(index - 1);
-        enc.write(terminal::underscore);
+        enc.write(Terminal::underscore);
         return true;
     }
     /* [abi:mangling-special-vtables]: <special-name> ::= TV <type> */
     bool vtable_name(entity_index c)
     {
-        enc.write(terminal::underscore_Z_mangled_name);
-        enc.write(terminal::TV_virtual_table);
+        enc.write(Terminal::underscore_Z_mangled_name);
+        enc.write(Terminal::TV_virtual_table);
         return type(analysis.entity_table[c].type);
     }
     /* [abi:mangling-special-vtables]: <special-name> ::= TT <type>, the VTT
        ([abi:vtable-ctor-vtt]) */
     bool vtt_name(entity_index c)
     {
-        enc.write(terminal::underscore_Z_mangled_name);
-        enc.write(terminal::TT_vtt);
+        enc.write(Terminal::underscore_Z_mangled_name);
+        enc.write(Terminal::TT_vtt);
         return type(analysis.entity_table[c].type);
     }
     /* [[impl.clang]] a construction virtual table ([abi:vtable-ctor]):
@@ -286,12 +285,12 @@ class itanium_mangler
     bool construction_vtable_name(entity_index c, uint64_t offset,
                                   entity_index base)
     {
-        enc.write(terminal::underscore_Z_mangled_name);
-        enc.write(terminal::TC_construction_virtual_table);
+        enc.write(Terminal::underscore_Z_mangled_name);
+        enc.write(Terminal::TC_construction_virtual_table);
         if (!type(analysis.entity_table[c].type))
             return false;
         enc.number(offset);
-        enc.write(terminal::underscore);
+        enc.write(Terminal::underscore);
         return type(analysis.entity_table[base].type);
     }
 
@@ -303,8 +302,8 @@ class itanium_mangler
         const entity &x = analysis.entity_table[e];
         if (x.kind != entity::Kind::variable)
             return refuse("a guard variable of an entity that is no variable");
-        enc.write(terminal::underscore_Z_mangled_name);
-        enc.write(terminal::GV_guard_variable);
+        enc.write(Terminal::underscore_Z_mangled_name);
+        enc.write(Terminal::GV_guard_variable);
         return encoding(e);
     }
     /* [abi:mangling-special-thunks]:
@@ -318,18 +317,18 @@ class itanium_mangler
        the virtual table */
     bool thunk_name(entity_index f, int64_t adjustment, int64_t vcall)
     {
-        enc.write(terminal::underscore_Z_mangled_name);
-        enc.write(terminal::T_thunk);
+        enc.write(Terminal::underscore_Z_mangled_name);
+        enc.write(Terminal::T_thunk);
         if (vcall) {
-            enc.write(terminal::v_virtual_offset);
+            enc.write(Terminal::v_virtual_offset);
             enc.signed_number(adjustment);
-            enc.write(terminal::underscore);
+            enc.write(Terminal::underscore);
             enc.signed_number(vcall);
         } else {
-            enc.write(terminal::h_non_virtual_offset);
+            enc.write(Terminal::h_non_virtual_offset);
             enc.signed_number(adjustment);
         }
-        enc.write(terminal::underscore);
+        enc.write(Terminal::underscore);
         return encoding(f);
     }
     /* [abi:rtti-layout]: the virtual table of the run-time library's
@@ -337,19 +336,19 @@ class itanium_mangler
        <nested-name> */
     void runtime_vtable_name(const char *name)
     {
-        enc.write(terminal::underscore_Z_mangled_name);
-        enc.write(terminal::TV_virtual_table);
-        enc.write(terminal::N_nested_name);
+        enc.write(Terminal::underscore_Z_mangled_name);
+        enc.write(Terminal::TV_virtual_table);
+        enc.write(Terminal::N_nested_name);
         enc.source_name("__cxxabiv1");
         enc.source_name(name);
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
     }
 
   private:
     const semantic_analysis &analysis;
-    const preprocessor &pp;
-    itanium_encoder enc;
-    using candidate = mangling_candidate;
+    const Preprocessor &pp;
+    ItaniumEncoder enc;
+    using Candidate = ManglingCandidate;
 
     /* ---- the state of the symbol being mangled ---- */
     /* a constructor's or destructor's: 1 complete, 2 base object */
@@ -378,7 +377,7 @@ class itanium_mangler
     uint32_t written_first = 0, written_count = 0;
     uint32_t pack_element = UINT32_MAX;
     /* the local parameters of the requires-expression being mangled */
-    const owned_array<semantic_analysis::requirement_parameter>
+    const OwnedArray<semantic_analysis::RequirementParameter>
         *requirement_parameters = nullptr;
     /* the requires-clause being mangled is a template-head's */
     bool in_head_constraint = false;
@@ -409,20 +408,20 @@ class itanium_mangler
     bool is_class_entity(entity_index e) const
     {
         const entity &x = analysis.entity_table[e];
-        if (x.kind == entity::Kind::class_type)
+        if (x.kind == entity::Kind::ClassType)
             return true;
         return x.kind == entity::Kind::none && x.type.unqualified() &&
                analysis.type_table[x.type.unqualified()].kind ==
-                   type::Kind::class_type;
+                   type::Kind::ClassType;
     }
     bool is_enum_entity(entity_index e) const
     {
         const entity &x = analysis.entity_table[e];
-        if (x.kind == entity::Kind::enumeration)
+        if (x.kind == entity::Kind::Enumeration)
             return true;
         return x.kind == entity::Kind::none && x.type.unqualified() &&
                analysis.type_table[x.type.unqualified()].kind ==
-                   type::Kind::enumeration;
+                   type::Kind::Enumeration;
     }
     /* an entity's name: token_stream::identifier's number, the
        preprocessor's plus one (0 is no identifier) */
@@ -468,7 +467,7 @@ class itanium_mangler
     bool local_name_scope(entity_index function);
     entity_index
     local_function(entity_index e,
-                   optional<entity_index &> local_class = {}) const;
+                   Optional<entity_index &> local_class = {}) const;
     void keep_local_entity_ordinal(entity_index e, uint64_t ordinal) const;
     uint64_t local_class_ordinal(entity_index c, entity_index function) const;
     void local_class_discriminator(entity_index c, entity_index function);
@@ -483,7 +482,7 @@ class itanium_mangler
     bool type(qualified_type t, entity_index member_class = 0);
     bool type_alternative(qualified_type t, entity_index member_class);
     static const char *type_kind_description(type::Kind kind);
-    bool builtin_type(fundamental_type t);
+    bool builtin_type(FundamentalType t);
     bool va_list_type(qualified_type t);
     bool placeholder_type(const struct type &r);
     bool cv_qualified_type(qualified_type t);
@@ -498,7 +497,7 @@ class itanium_mangler
     void referenced_function_param(uint32_t position);
     bool enable_if_qualifier(entity_index e);
     bool enable_if_arguments(uint32_t chain);
-    bool enable_if_term_of(const enable_if_term &term);
+    bool enable_if_term_of(const EnableIfTerm &term);
     bool class_enum_type(qualified_type t);
     bool array_type(qualified_type t);
     bool pointer_to_member_type(qualified_type t);
@@ -515,7 +514,7 @@ class itanium_mangler
     void template_param(uint64_t position)
     {
         template_params_written++;
-        enc.write(terminal::T_template_param);
+        enc.write(Terminal::T_template_param);
         enc.ordinal_underscore(position);
     }
     bool class_template_args(entity_index c);
@@ -539,14 +538,14 @@ class itanium_mangler
     bool parameter_object_value(qualified_type type, uint32_t node);
     /* a subobject of a template parameter object's value (node 0: an empty
        base class) */
-    struct object_element {
+    struct ObjectElement {
         qualified_type type;
         uint32_t node = 0;
     };
     void parameter_object_elements(qualified_type type,
-                                   checked_span<const uint32_t> items,
+                                   CheckedSpan<const uint32_t> items,
                                    uint32_t count,
-                                   owned_array<object_element> &elements);
+                                   OwnedArray<ObjectElement> &elements);
     bool zero_object_value(uint32_t node) const;
     bool template_parameter_object_name(entity_index object);
 
@@ -555,7 +554,7 @@ class itanium_mangler
     bool default_constructor_arguments(qualified_type t);
     bool expr_primary_value(qualified_type t, bool negative,
                             uint64_t magnitude);
-    bool expr_primary_value(fundamental_type t, bool negative,
+    bool expr_primary_value(FundamentalType t, bool negative,
                             uint64_t magnitude);
     void expr_primary_nullptr();
     bool expr_primary_end(bool negative, uint64_t magnitude);
@@ -594,53 +593,53 @@ class itanium_mangler
     bool expression_of_written_forms(SyntaxElement c);
     /* what a form of the written expression did: not that form, mangled,
        or that form and not mangled */
-    enum class form : uint8_t { none, mangled, failed };
-    static form written_form(bool mangled)
+    enum class Form : uint8_t { none, Mangled, Failed };
+    static Form written_form(bool mangled)
     {
         if (mangled)
-            return form::mangled;
-        return form::failed;
+            return Form::Mangled;
+        return Form::Failed;
     }
-    form fold_of_written_expression(SyntaxElement expression);
-    form vendor_type_trait_of_written(SyntaxElement expression);
-    form sizeof_of_written(SyntaxElement expression);
-    form template_id_of_written(SyntaxElement expression);
-    form cast_of_written(SyntaxElement expression);
-    form prefix_operator_of_written(SyntaxElement expression);
-    form operator_of_written(SyntaxElement expression);
-    form unresolved_name_of_written(SyntaxElement expression);
-    form postfix_of_written(SyntaxElement expression);
-    form primary_of_written(SyntaxElement expression);
+    Form fold_of_written_expression(SyntaxElement expression);
+    Form vendor_type_trait_of_written(SyntaxElement expression);
+    Form sizeof_of_written(SyntaxElement expression);
+    Form template_id_of_written(SyntaxElement expression);
+    Form cast_of_written(SyntaxElement expression);
+    Form prefix_operator_of_written(SyntaxElement expression);
+    Form operator_of_written(SyntaxElement expression);
+    Form unresolved_name_of_written(SyntaxElement expression);
+    Form postfix_of_written(SyntaxElement expression);
+    Form primary_of_written(SyntaxElement expression);
     bool fold_of_written(SyntaxElement fold);
     bool type_of_cast(qualified_type t);
     bool type_operand_of_cast(SyntaxElement a);
-    const semantic_analysis::written_binding *
+    const semantic_analysis::WrittenBinding *
     written_value_binding(SyntaxElement name) const;
     bool value_expansion(SyntaxElement pattern, uint32_t &count) const;
     entity_index written_call(SyntaxElement call) const;
     /* an initializer-list's expressions, a pattern followed by ... as
        sp <expression> */
     bool expression_list_of_written(SyntaxElement list);
-    const semantic_analysis::written_binding *
+    const semantic_analysis::WrittenBinding *
     written_binding(SyntaxElement name) const;
-    const semantic_analysis::written_binding *
+    const semantic_analysis::WrittenBinding *
     written_object_binding(SyntaxElement name) const;
     bool type_of_written_operand(SyntaxElement a, qualified_type &t,
-                                 fundamental_type &keyword_type) const;
+                                 FundamentalType &keyword_type) const;
     bool type_operand_of_written(SyntaxElement a);
     bool cast_arguments_of_written(SyntaxElement list);
     bool written_argument_is_primary(SyntaxElement a) const;
     bool template_args_of_written(SyntaxElement id, bool &dependent);
     bool expansion_of_written(SyntaxElement a, bool &expanded);
-    enum class qualifier_level : uint8_t {
+    enum class QualifierLevel : uint8_t {
         none,
-        template_param,
-        specialization,
-        alias_template_id
+        TemplateParam,
+        Specialization,
+        AliasTemplateId
     };
-    qualifier_level unresolved_qualifier_form(SyntaxElement q,
-                                              qualified_type &t) const;
-    bool unresolved_qualifier_level(SyntaxElement q, qualifier_level level,
+    QualifierLevel unresolved_qualifier_form(SyntaxElement q,
+                                             qualified_type &t) const;
+    bool unresolved_qualifier_level(SyntaxElement q, QualifierLevel level,
                                     qualified_type t);
 
     /* ---- expressions-dependent-value.cpp, expressions-structure.cpp ---- */
@@ -659,7 +658,7 @@ class itanium_mangler
     }
     void add_candidate(qualified_type t, entity_index member_class = 0)
     {
-        candidate c;
+        Candidate c;
         c.type = t;
         c.member_class = member_class;
         c.level_of = level_of_type(t);
@@ -667,7 +666,7 @@ class itanium_mangler
     }
     void add_candidate(entity_index scope)
     {
-        candidate c;
+        Candidate c;
         c.scope = scope;
         enc.add_candidate(c);
     }
@@ -678,7 +677,7 @@ class itanium_mangler
     size_t candidate_of(entity_index scope) const;
     bool is_std_class_of_char(qualified_type t, const char *name,
                               size_t n) const;
-    terminal std_substitution(entity_index c) const;
+    Terminal std_substitution(entity_index c) const;
 };
 
 /* the written forms the mangler reads, through the views
@@ -713,7 +712,7 @@ inline PostfixOperationMemberAccess member_access_written(SyntaxElement e)
    commas: the template-argument-list's, or the one argument that stands
    for it */
 inline void template_arguments_written(SyntaxElement id,
-                                       owned_array<SyntaxElement> &out)
+                                       OwnedArray<SyntaxElement> &out)
 {
     if (!id.is_node())
         return;
@@ -736,7 +735,7 @@ inline void template_arguments_written(SyntaxElement id,
 /* a binary operator's operands and operator token, of whichever of the
    binary expressions e is (logical-or to pm-expression, and the
    constraint-expressions of [temp.constr.decl]); {} for anything else */
-struct binary_parts {
+struct BinaryParts {
     SyntaxElement left, op, right;
     explicit operator bool() const
     {
@@ -744,14 +743,14 @@ struct binary_parts {
     }
 };
 
-template <class Binary> binary_parts binary_parts_of(Binary b)
+template <class Binary> BinaryParts binary_parts_of(Binary b)
 {
     if (!b)
         return {};
     return {b.left(), b.op(), b.right()};
 }
 
-inline binary_parts binary_of(SyntaxElement e)
+inline BinaryParts binary_of(SyntaxElement e)
 {
     if (!e.is_node())
         return {};
@@ -838,8 +837,7 @@ inline SyntaxElement sole_qualifier(SyntaxElement e)
 
 /* the names of nested-name-specifier e in order (N::M:: N and M); false
    if it begins with :: or a name has template before it */
-inline bool qualifier_name_list(SyntaxElement e,
-                                owned_array<SyntaxElement> &out)
+inline bool qualifier_name_list(SyntaxElement e, OwnedArray<SyntaxElement> &out)
 {
     NestedNameSpecifier q;
     if (e.is_node())
@@ -886,7 +884,7 @@ inline SimpleTemplateIdTemplateId template_id_written(SyntaxElement e)
    the parentheses, without the commas: clang-type-trait-argument-list
    makes no node); false if e is no clang-type-trait-expression */
 inline bool type_trait_parts(SyntaxElement e, SyntaxElement &trait,
-                             owned_array<SyntaxElement> &arguments)
+                             OwnedArray<SyntaxElement> &arguments)
 {
     if (!e.is(syntax_kind::clang_type_trait_expression))
         return false;
@@ -907,11 +905,11 @@ inline bool type_trait_parts(SyntaxElement e, SyntaxElement &trait,
 /* X ( arguments ) as written, X an expression or a type (a call or a
    functional cast: postfix-expression or simple-type-specifier before the
    parenthesis); head {} if e is neither */
-struct written_call_parts {
+struct WrittenCallParts {
     SyntaxElement head, arguments;
 };
 
-inline written_call_parts parenthesized_of(SyntaxElement e)
+inline WrittenCallParts parenthesized_of(SyntaxElement e)
 {
     if (!e.is(syntax_kind::postfix_expression))
         return {};

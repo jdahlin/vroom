@@ -38,11 +38,11 @@ static inline __attribute__((always_inline)) void scope_pop(cc::Context *c,
 
     while (c->nsstack > m) {
         uint32_t s = c->sstack[--c->nsstack];
-        cc::sym *y = &c->syms[s];
+        cc::Sym *y = &c->syms[s];
 
         /* (bind allocated the page) */
         uint32_t **selected;
-        if (y->kind == cc::CC_SYMBOL_NAMESPACE_TAG) {
+        if (y->kind == cc::CcSymbolNamespaceTag) {
             selected = c->tdir;
         } else {
             selected = c->odir;
@@ -88,10 +88,10 @@ CC_PRIVATE void scope_prototype_bindings_save(cc::Context *c, uint32_t s)
 }
 
 CC_PRIVATE uint32_t symbol_new(cc::Context *c, int kind, uint32_t name,
-                               cc::ast_qualified_type ty, uint32_t loc)
+                               cc::AstQualifiedType ty, uint32_t loc)
 {
     uint32_t i = c->nsym++;
-    cc::sym *s = &c->syms[i];
+    cc::Sym *s = &c->syms[i];
 
     memset(s, 0, sizeof(*s));
     s->kind = static_cast<uint8_t>(kind);
@@ -105,7 +105,7 @@ CC_PRIVATE uint32_t symbol_new(cc::Context *c, int kind, uint32_t name,
 /* bind s in the current scope */
 CC_PRIVATE void symbol_bind(cc::Context *c, uint32_t s)
 {
-    cc::sym *y = &c->syms[s];
+    cc::Sym *y = &c->syms[s];
     uint32_t *slot;
 
     if (!y->name)
@@ -127,7 +127,7 @@ CC_PRIVATE void symbol_bind(cc::Context *c, uint32_t s)
                                 false);
 #endif
     uint32_t **selected;
-    if (y->kind == cc::CC_SYMBOL_NAMESPACE_TAG) {
+    if (y->kind == cc::CcSymbolNamespaceTag) {
         selected = c->tdir;
     } else {
         selected = c->odir;
@@ -188,15 +188,14 @@ ms_valist_typedef(cc::Context *c, uint32_t id)
 {
     uint32_t s;
 
-    if (c->o->target != pp::PP_LINUX_X86_64 ||
+    if (c->o->target != pp::PpLinuxX8664 ||
         memcmp(common::intern_ents[id].s, "__builtin_ms_va_list", 20))
         return false;
     if (c->dr_on) [[unlikely]]
         cc::replay_pragma_log(
             c, 2); /* (a declaration-cache region does not replay this) */
-    s = cc::symbol_new(c, cc::AST_SYMBOL_TYPEDEF, id,
-                       cc::type_pointer(c, cc::type_basic(cc::AST_TYPE_CHAR)),
-                       0);
+    s = cc::symbol_new(c, cc::AstSymbolTypedef, id,
+                       cc::type_pointer(c, cc::type_basic(cc::AstTypeChar)), 0);
     cc::symbol_bind(c, s);
     return true;
 }

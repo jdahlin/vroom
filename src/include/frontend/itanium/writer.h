@@ -20,14 +20,14 @@ namespace itanium
 {
 
 /* the terminals of productions.inc */
-enum class terminal : uint8_t {
+enum class Terminal : uint8_t {
 #define ITANIUM_TERMINAL(name, code) name,
 #include "productions.inc"
 #undef ITANIUM_TERMINAL
 };
 
 /* the operators of operators.inc */
-enum class operator_name : uint8_t {
+enum class OperatorName : uint8_t {
 #define ITANIUM_OPERATOR(name, code, arity, token) name,
 #include "operators.inc"
 #undef ITANIUM_OPERATOR
@@ -36,14 +36,14 @@ enum class operator_name : uint8_t {
 
 /* the builtin types of builtin-types.inc, by the C++ front end's
    fundamental_type names */
-enum class builtin : uint8_t {
+enum class Builtin : uint8_t {
 #define ITANIUM_BUILTIN_TYPE(type, code) type,
 #include "builtin-types.inc"
 #undef ITANIUM_BUILTIN_TYPE
     none
 };
 
-inline const char *code(terminal t)
+inline const char *code(Terminal t)
 {
     static const char *const codes[] = {
 #define ITANIUM_TERMINAL(name, code) code,
@@ -53,7 +53,7 @@ inline const char *code(terminal t)
     return codes[static_cast<size_t>(t)];
 }
 
-inline const char *code(operator_name o)
+inline const char *code(OperatorName o)
 {
     static const char *const codes[] = {
 #define ITANIUM_OPERATOR(name, code, arity, token) code,
@@ -63,7 +63,7 @@ inline const char *code(operator_name o)
     return codes[static_cast<size_t>(o)];
 }
 
-inline const char *code(builtin b)
+inline const char *code(Builtin b)
 {
     static const char *const codes[] = {
 #define ITANIUM_BUILTIN_TYPE(type, code) code,
@@ -75,21 +75,21 @@ inline const char *code(builtin b)
 
 /* the writer: terminals, numbers, <source-name>s, <seq-id>s and
    <substitution>s appended to a buffer */
-class writer
+class Writer
 {
   public:
-    explicit writer(common::Buffer *out) : out(out)
+    explicit Writer(common::Buffer *out) : out(out)
     {
     }
-    void write(terminal t)
+    void write(Terminal t)
     {
         common::buffer_string_append(out, code(t));
     }
-    void write(operator_name o)
+    void write(OperatorName o)
     {
         common::buffer_string_append(out, code(o));
     }
-    void write(builtin b)
+    void write(Builtin b)
     {
         common::buffer_string_append(out, code(b));
     }
@@ -102,7 +102,7 @@ class writer
     void value_number(bool negative, uint64_t magnitude)
     {
         if (negative)
-            write(terminal::n_negative);
+            write(Terminal::n_negative);
         number(magnitude);
     }
     void signed_number(int64_t n)
@@ -134,20 +134,20 @@ class writer
     {
         if (n)
             number(n - 1);
-        write(terminal::underscore);
+        write(Terminal::underscore);
     }
     /* [abi:mangling-scope] <discriminator> ::= _ <non-negative number>,
        and __ <number> _ for one of 10 or more */
     void discriminator(uint64_t n)
     {
         if (n < 10) {
-            write(terminal::underscore);
+            write(Terminal::underscore);
             number(n);
             return;
         }
-        write(terminal::long_discriminator);
+        write(Terminal::long_discriminator);
         number(n);
-        write(terminal::underscore);
+        write(Terminal::underscore);
     }
     /* [abi:mangle.seq-id] <seq-id> ::= <0-9A-Z>+, base 36, no leading 0 */
     void seq_id(size_t n)
@@ -169,10 +169,10 @@ class writer
        candidate i: S_ the first, S <i-1 in base 36> _ another */
     void substitution(size_t i)
     {
-        write(terminal::S_substitution);
+        write(Terminal::S_substitution);
         if (i)
             seq_id(i - 1);
-        write(terminal::underscore);
+        write(Terminal::underscore);
     }
     /* a symbol that is not mangled: its identifier as it is */
     void unmangled(const char *bytes, size_t length)

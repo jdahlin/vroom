@@ -29,7 +29,7 @@
 namespace cplusplus
 {
 
-node_index parser::clang_atomic_type_specifier()
+node_index Parser::clang_atomic_type_specifier()
 {
     if (!at(preprocessing_op_or_punc::LEFT_PARENTHESIS, 1))
         return beyond_this_step();
@@ -37,7 +37,7 @@ node_index parser::clang_atomic_type_specifier()
     token_index first = position;
     add_token(); /* _Atomic */
     add_token(); /* ( */
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
         return 0;

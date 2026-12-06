@@ -21,7 +21,7 @@ namespace driver
 } // namespace driver
 namespace pp
 {
-struct diag_sink;
+struct DiagSink;
 } // namespace pp
 namespace driver
 {
@@ -45,7 +45,7 @@ struct Environment {
         *cwd; /* relative paths are relative to this (NULL: process cwd) */
     int outfd, errfd; /* output without -o; diagnostics */
     char **envp; /* the client's environment (vccd); NULL: this process's */
-    pp::diag_sink
+    pp::DiagSink
         *diagnostic_sink; /* vccd: the build's diagnostics store (NULL: none) */
     int error_is_terminal; /* errfd is a capture of a terminal's diagnostics (vccd): colors as for it */
     int infd; /* the input `-` is read from (0: this process's stdin) */
@@ -107,12 +107,12 @@ extern std::atomic<unsigned long long> tokens_taken, tokens_skipped;
 namespace driver
 {
 enum {
-    DRIVER_PHASE_COMPILE,
-    DRIVER_PHASE_EMIT,
-    DRIVER_PHASE_OBJECT,
-    DRIVER_PHASE_COUNT
+    DriverPhaseCompile,
+    DriverPhaseEmit,
+    DriverPhaseObject,
+    DriverPhaseCount
 };
-extern _Thread_local port::Perf phase_counters[driver::DRIVER_PHASE_COUNT];
+extern _Thread_local port::Perf phase_counters[driver::DriverPhaseCount];
 static inline void phase_add(int ph, port::Perf t0)
 {
     port::Perf d = port::performance_subtract(port::performance_now(), t0);

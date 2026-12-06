@@ -14,17 +14,17 @@
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
 
-static uint32_t a64_eh_label_place(codegen_context *e)
+static uint32_t a64_eh_label_place(CodegenContext *e)
 {
     uint32_t l = a64_label_new(e);
 
     e->label_reference_counts[l] |= CODEGEN_LABEL_EXTERNAL;
-    a64_record_emit(e, A64_OP_LABEL)->label = l;
+    a64_record_emit(e, A64OpLabel)->label = l;
     return l;
 }
 
 /* VIR's lowering: the node standing for the landing pad at label (made on first use) */
-VPRIV uint32_t a64_eh_pad_node(codegen_context *e, uint32_t label,
+VPRIV uint32_t a64_eh_pad_node(CodegenContext *e, uint32_t label,
                                uint32_t action)
 {
     for (uint32_t k = 1; k <= e->eh_node_count; k++)
@@ -34,18 +34,17 @@ VPRIV uint32_t a64_eh_pad_node(codegen_context *e, uint32_t label,
         codegen_fatal_report(e, 0, "too many landing pads");
     uint32_t k = ++e->eh_node_count;
 
-    e->eh_nodes[k] =
-        VCC_LITERAL(struct codegen_eh_node, .symbol = 0, .parent = 0,
-                    .pad = label, .action = action, .vir = true);
+    e->eh_nodes[k] = VCC_LITERAL(struct CodegenEhNode, .symbol = 0, .parent = 0,
+                                 .pad = label, .action = action, .vir = true);
     return k;
 }
 
 /* VIR's lowering: in front of an invoke's bl/blr, unwinding to node's pad */
-VPRIV uint32_t a64_eh_site_begin(codegen_context *e, uint32_t node)
+VPRIV uint32_t a64_eh_site_begin(CodegenContext *e, uint32_t node)
 {
     if (e->eh_site_count >= e->label_capacity / 2)
         codegen_fatal_report(e, 0, "too many calls for the exception table");
-    codegen_eh_site *t = &e->eh_sites[e->eh_site_count++];
+    CodegenEhSite *t = &e->eh_sites[e->eh_site_count++];
 
     t->node = node;
     t->begin = a64_eh_label_place(e);
@@ -54,25 +53,25 @@ VPRIV uint32_t a64_eh_site_begin(codegen_context *e, uint32_t node)
 }
 
 /* after it */
-VPRIV void a64_eh_call_end(codegen_context *e, uint32_t site)
+VPRIV void a64_eh_call_end(CodegenContext *e, uint32_t site)
 {
     if (site)
         e->eh_sites[site - 1].end = a64_eh_label_place(e);
 }
 
 /* the labels the records still have (a pass may have removed a call, or code it found dead) */
-static uint8_t *a64_eh_labels_present(const codegen_context *e)
+static uint8_t *a64_eh_labels_present(const CodegenContext *e)
 {
     auto *seen = static_cast<uint8_t *>(calloc(e->label_count + 1, 1));
 
     for (const auto &entry : e->records_range())
-        if (entry.opcode == A64_OP_LABEL && entry.label <= e->label_count)
+        if (entry.opcode == A64OpLabel && entry.label <= e->label_count)
             seen[entry.label] = 1;
     return seen;
 }
 
 /* the function has a table: some call has a pad (func.cpp's .cfi_personality, .cfi_lsda) */
-VPRIV bool a64_eh_wanted(const codegen_context *e)
+VPRIV bool a64_eh_wanted(const CodegenContext *e)
 {
     bool any = false;
 
@@ -81,7 +80,7 @@ VPRIV bool a64_eh_wanted(const codegen_context *e)
     uint8_t *seen = a64_eh_labels_present(e);
 
     for (uint32_t k = 0; k < e->eh_site_count && !any; k++) {
-        const struct codegen_eh_site *t = &e->eh_sites[k];
+        const struct CodegenEhSite *t = &e->eh_sites[k];
         uint32_t pad = e->eh_terminate_pad;
 
         if (t->node != UINT32_MAX && t->node)
@@ -95,7 +94,7 @@ VPRIV bool a64_eh_wanted(const codegen_context *e)
 }
 
 /* the function's exception table, after its code: .cfi_lsda named it */
-VPRIV void a64_eh_table(codegen_context *e, common::tbuf *b, uint32_t s)
+VPRIV void a64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
 {
     cc::Context *c = e->compile_context;
     uint8_t *seen = a64_eh_labels_present(e);
@@ -106,10 +105,10 @@ VPRIV void a64_eh_table(codegen_context *e, common::tbuf *b, uint32_t s)
              calloc(e->eh_site_count + 1, sizeof(uint32_t)));
 
     for (uint32_t k = 0; k < e->eh_site_count; k++) {
-        const struct codegen_eh_site *t = &e->eh_sites[k];
+        const struct CodegenEhSite *t = &e->eh_sites[k];
         bool in_pad = t->node == UINT32_MAX;
         uint32_t pad = 0;
-        codegen_eh_chain chain;
+        CodegenEhChain chain;
 
         memset(&chain, 0, sizeof chain);
         if (!seen[t->begin] || !t->end || !seen[t->end])
@@ -163,7 +162,7 @@ VPRIV void a64_eh_table(codegen_context *e, common::tbuf *b, uint32_t s)
         common::vtext_string_append(b, "\n\t.byte\t0\n\t.uleb128 0\n");
     };
     for (uint32_t k = 0; k < e->eh_site_count; k++) {
-        const struct codegen_eh_site *t = &e->eh_sites[k];
+        const struct CodegenEhSite *t = &e->eh_sites[k];
 
         if (!seen[t->begin] || !t->end || !seen[t->end])
             continue;

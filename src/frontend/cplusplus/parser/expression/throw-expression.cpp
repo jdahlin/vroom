@@ -19,7 +19,7 @@ namespace
 {
 
 /* the tokens after which nothing of an assignment-expression follows */
-bool ends_operand(parser &p)
+bool ends_operand(Parser &p)
 {
     static const auto ends = std::to_array<const preprocessing_op_or_punc>(
         {preprocessing_op_or_punc::SEMICOLON,
@@ -36,7 +36,7 @@ bool ends_operand(parser &p)
 }
 } // namespace
 
-node_index parser::throw_expression()
+node_index Parser::throw_expression()
 {
     size_t mark = begin_node();
     token_index first = position;

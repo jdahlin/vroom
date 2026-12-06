@@ -78,14 +78,14 @@ void macro_text_keep(pp::Context *p)
 }
 
 /* pp_token_spelling_find (pp.h): the file whose text holds the token's bytes, by pointer */
-int token_spelling_find(const pp::Context *p, const pp::ptok *t,
+int token_spelling_find(const pp::Context *p, const pp::Ptok *t,
                         const lex::File **file, uint32_t *offset)
 {
     const pp::FileEntry *e;
     const lex::File *f = nullptr;
 
-    if (t->flags & lex::LEX_TOKEN_FLAG_SPLICED)
-        return pp::PP_SPELLING_DIRTY;
+    if (t->flags & lex::LexTokenFlagSpliced)
+        return pp::PpSpellingDirty;
     for (uint32_t i = p->file_count;
          i-- > 0 && !f;) { /* (the newest file first: uses cluster) */
         const lex::File *g = p->files[i].lex_file;
@@ -94,14 +94,14 @@ int token_spelling_find(const pp::Context *p, const pp::ptok *t,
             f = g;
     }
     if (!f)
-        return pp::PP_SPELLING_NONE;
+        return pp::PpSpellingNone;
     *file = f;
     *offset = static_cast<uint32_t>(t->s - f->src);
     if (pp::location_is_valid(p, t->loc, &e) && e->lex_file == f &&
         t->loc - e->location_base == *offset) {
-        return pp::PP_SPELLING_FILE;
+        return pp::PpSpellingFile;
     } else {
-        return pp::PP_SPELLING_MACRO;
+        return pp::PpSpellingMacro;
     }
 }
 
@@ -172,14 +172,14 @@ void token_invalid_report(pp::Context *p, const char *s, uint32_t len,
     if (i >= len || (s[i] != '\'' && s[i] != '"'))
         return;
     {
-        pp::diag_info d = {.what = "warning",
-                           .loc = loc + i,
-                           .r = nullptr,
-                           .nr = 0,
-                           .fx = nullptr,
-                           .nfx = 0,
-                           .ms = nullptr,
-                           .mlen = 0};
+        pp::DiagInfo d = {.what = "warning",
+                          .loc = loc + i,
+                          .r = nullptr,
+                          .nr = 0,
+                          .fx = nullptr,
+                          .nfx = 0,
+                          .ms = nullptr,
+                          .mlen = 0};
 
         const char *selected;
         if (s[i] == '"') {

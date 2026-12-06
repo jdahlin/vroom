@@ -5,13 +5,13 @@
 #include "../codegen-internal.h"
 #include "common/fail.h"
 
-VPRIV bool record_slot_values_begin(record_slot_values *s, uint32_t cells)
+VPRIV bool record_slot_values_begin(RecordSlotValues *s, uint32_t cells)
 {
     if (!cells || cells > UINT32_MAX / 2)
         return false;
     if (cells > s->capacity) {
         s->capacity = cells * 2;
-        s->values = static_cast<record_slot_value *>(realloc(
+        s->values = static_cast<RecordSlotValue *>(realloc(
             s->values, static_cast<size_t>(s->capacity) * sizeof(*s->values)));
         if (!s->values)
             common::out_of_memory();
@@ -21,11 +21,10 @@ VPRIV bool record_slot_values_begin(record_slot_values *s, uint32_t cells)
     return true;
 }
 
-VPRIV record_slot_value *record_slot_value_get(record_slot_values *s,
-                                               uint32_t cell, uint32_t gen,
-                                               bool load)
+VPRIV RecordSlotValue *record_slot_value_get(RecordSlotValues *s, uint32_t cell,
+                                             uint32_t gen, bool load)
 {
-    record_slot_value *a = &s->values[cell];
+    RecordSlotValue *a = &s->values[cell];
 
     if (a->generation != gen)
         a->generation = gen, a->value = RECORD_SLOT_NO_VALUE,
@@ -35,7 +34,7 @@ VPRIV record_slot_value *record_slot_value_get(record_slot_values *s,
     return a;
 }
 
-VPRIV bool record_slot_value_is_available(const record_slot_value *a,
+VPRIV bool record_slot_value_is_available(const RecordSlotValue *a,
                                           uint32_t version, uint32_t memory,
                                           bool escaped)
 {
@@ -43,7 +42,7 @@ VPRIV bool record_slot_value_is_available(const record_slot_value *a,
            (!escaped || a->memory == memory);
 }
 
-VPRIV uint32_t record_slot_value_note(record_slot_value *a, bool load,
+VPRIV uint32_t record_slot_value_note(RecordSlotValue *a, bool load,
                                       bool escaped, uint32_t value,
                                       uint32_t version, uint32_t memory,
                                       uint32_t pos)
@@ -68,7 +67,7 @@ VPRIV uint32_t record_slot_value_note(record_slot_value *a, bool load,
     return overwritten;
 }
 
-VPRIV bool record_slot_value_is_dead(const record_slot_values *s, uint32_t cell,
+VPRIV bool record_slot_value_is_dead(const RecordSlotValues *s, uint32_t cell,
                                      bool escaped)
 {
     return !escaped && !s->values[cell].loads;

@@ -39,16 +39,16 @@ analysis_result semantic_analysis::clang_atomic_type(SyntaxRef n,
 {
     VTRY_VALUE(value, type_id(n[2]));
     type::Kind k = type_table[value.unqualified()].kind;
-    if (value.cv() || k == type::Kind::array || k == type::Kind::function ||
-        k == type::Kind::atomic || k == type::Kind::lvalue_reference ||
-        k == type::Kind::rvalue_reference)
+    if (value.cv() || k == type::Kind::array || k == type::Kind::Function ||
+        k == type::Kind::Atomic || k == type::Kind::LvalueReference ||
+        k == type::Kind::RvalueReference)
         return ill_formed(n,
                           "_Atomic cannot be applied to an array, function, "
                           "reference, atomic or qualified type",
                           "ext.clang");
     VTRY(r2, atomic_value_check(n, value));
     type = qualified_type::make(type_table.atomic_of(value), cv_none);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* clang: "_Atomic cannot be applied to type 'S' which is not trivially
@@ -59,11 +59,11 @@ analysis_result semantic_analysis::atomic_value_check(SyntaxRef n,
     const struct type &record = type_table[value.unqualified()];
     /* (clang's rules for an atomic _BitInt, by its width, are not
        analysed) */
-    if (record.kind == type::Kind::bit_int)
+    if (record.kind == type::Kind::BitInt)
         return not_supported_because(n, "ext.clang",
                                      "_Atomic of a _BitInt type");
-    if (record.kind != type::Kind::class_type)
-        return analysis_result::well_formed;
+    if (record.kind != type::Kind::ClassType)
+        return analysis_result::WellFormed;
     bool known = true;
     bool copyable = class_trivially_copyable(record.entity, known);
     if (!known)
@@ -75,7 +75,7 @@ analysis_result semantic_analysis::atomic_value_check(SyntaxRef n,
                           "_Atomic cannot be applied to a type which is not "
                           "trivially copyable",
                           "ext.clang");
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* [ext:clang_atomic] the class value type of an atomic object that the
@@ -86,10 +86,10 @@ analysis_result semantic_analysis::atomic_value_check(SyntaxRef n,
 type_index semantic_analysis::atomic_class_value_type(qualified_type t) const
 {
     const struct type &atomic = type_table[t.unqualified()];
-    if (atomic.kind != type::Kind::atomic)
+    if (atomic.kind != type::Kind::Atomic)
         return 0;
     qualified_type value = atomic.operand;
-    if (type_table[value.unqualified()].kind != type::Kind::class_type)
+    if (type_table[value.unqualified()].kind != type::Kind::ClassType)
         return 0;
     uint64_t size = size_of_type(value);
     if (size != 1 && size != 2 && size != 4 && size != 8)
@@ -103,15 +103,15 @@ type_index semantic_analysis::atomic_class_value_type(qualified_type t) const
 type_index semantic_analysis::atomic_value_type(qualified_type t) const
 {
     const struct type &atomic = type_table[t.unqualified()];
-    if (atomic.kind != type::Kind::atomic)
+    if (atomic.kind != type::Kind::Atomic)
         return 0;
     qualified_type value = atomic.operand;
     /* (float and double too, which C's code generator loads, stores,
        exchanges and assigns as integers of their size: std::atomic<double>;
        the fetch builtins refuse them, library-builtins.cpp) */
-    fundamental_type f = fundamental_of(value);
+    FundamentalType f = fundamental_of(value);
     bool floating =
-        f == fundamental_type::float_ || f == fundamental_type::double_;
+        f == FundamentalType::float_ || f == FundamentalType::double_;
     if (!is_integral(value) && !is_pointer(value) && !enumeration_of(value) &&
         !floating)
         return 0;

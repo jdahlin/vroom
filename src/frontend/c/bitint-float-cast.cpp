@@ -11,15 +11,15 @@ struct BitintCastBuilder {
     uint32_t loc;
     cc::IdList body;
 };
-static uint32_t bitint_cast_int_node(cc::BitintCastBuilder *b, i128 v)
+static uint32_t bitint_cast_int_node(cc::BitintCastBuilder *b, I128 v)
 {
-    return cc::node_integer_new(b->c, v, cc::type_basic(cc::AST_TYPE_INT),
+    return cc::node_integer_new(b->c, v, cc::type_basic(cc::AstTypeInt),
                                 b->loc);
 }
-static uint32_t bitint_cast_u128_node(cc::BitintCastBuilder *b, u128 v)
+static uint32_t bitint_cast_u128_node(cc::BitintCastBuilder *b, U128 v)
 {
-    return cc::node_integer_new(b->c, static_cast<i128>(v),
-                                cc::type_basic(cc::AST_TYPE_UINT128), b->loc);
+    return cc::node_integer_new(b->c, static_cast<I128>(v),
+                                cc::type_basic(cc::AstTypeUint128), b->loc);
 }
 static uint32_t bitint_cast_rvalue(cc::BitintCastBuilder *b, uint32_t v)
 {
@@ -42,20 +42,20 @@ static void bitint_cast_statement_append(cc::BitintCastBuilder *b, uint32_t n)
 {
     cc::id_list_append(
         b->c, &b->body,
-        cc::statement_new(b->c, cc::AST_NODE_EXPRESSION, b->loc, n, 0, 0));
+        cc::statement_new(b->c, cc::AstNodeExpression, b->loc, n, 0, 0));
 }
 static uint32_t bitint_cast_local_new(cc::BitintCastBuilder *b,
-                                      cc::ast_qualified_type t, uint32_t init)
+                                      cc::AstQualifiedType t, uint32_t init)
 {
     cc::Context *c = b->c;
-    uint32_t s = cc::symbol_new(c, cc::AST_SYMBOL_VARIABLE, 0, t, b->loc);
-    c->syms[s].sc = cc::AST_STORAGE_AUTO;
-    uint32_t n = cc::node_new(c, cc::AST_NODE_VARIABLE, t, b->loc);
+    uint32_t s = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, b->loc);
+    c->syms[s].sc = cc::AstStorageAuto;
+    uint32_t n = cc::node_new(c, cc::AstNodeVariable, t, b->loc);
     AST_NODE(n)->a = s;
-    AST_NODE(n)->flags = cc::AST_NODE_FLAG_LVALUE;
+    AST_NODE(n)->flags = cc::AstNodeFlagLvalue;
     cc::id_list_append(c, &b->body,
-                       cc::node_new_operands(c, cc::AST_NODE_DECLARATION,
-                                             cc::type_basic(cc::AST_TYPE_VOID),
+                       cc::node_new_operands(c, cc::AstNodeDeclaration,
+                                             cc::type_basic(cc::AstTypeVoid),
                                              b->loc, s, init));
     return n;
 }
@@ -66,94 +66,93 @@ static void bitint_cast_assignment_append(cc::BitintCastBuilder *b, uint32_t v,
         b, cc::assignment_build(b->c, 0, v, x, b->loc));
 }
 static uint32_t bitint_cast_convert(cc::BitintCastBuilder *b, uint32_t v,
-                                    cc::ast_qualified_type t)
+                                    cc::AstQualifiedType t)
 {
     return cc::conversion_apply(b->c, cc::bitint_cast_rvalue(b, v), t);
 }
 static uint32_t bitint_cast_view(cc::BitintCastBuilder *b, uint32_t v,
-                                 cc::ast_qualified_type t)
+                                 cc::AstQualifiedType t)
 {
     cc::Context *c = b->c;
-    uint32_t a = cc::node_new(c, cc::AST_NODE_ADDRESS,
+    uint32_t a = cc::node_new(c, cc::AstNodeAddress,
                               cc::type_pointer(c, AST_NODE(v)->ty), b->loc);
     AST_NODE(a)->a = v;
     return cc::dereference_build(
-        c, cc::cast_insert(c, a, cc::type_pointer(c, t), cc::AST_CAST_NOP),
+        c, cc::cast_insert(c, a, cc::type_pointer(c, t), cc::AstCastNop),
         b->loc);
 }
 static uint32_t bitint_cast_finish(cc::BitintCastBuilder *b, uint32_t result,
-                                   cc::ast_qualified_type t)
+                                   cc::AstQualifiedType t)
 {
     cc::Context *c = b->c;
     cc::bitint_cast_statement_append(b, cc::bitint_cast_rvalue(b, result));
     uint32_t block =
-        cc::statement_new(c, cc::AST_NODE_BLOCK, b->loc, 0,
+        cc::statement_new(c, cc::AstNodeBlock, b->loc, 0,
                           cc::id_list_freeze(c, &b->body), b->body.n);
-    uint32_t n = cc::node_new(c, cc::AST_NODE_STATEMENT_EXPRESSION, t, b->loc);
+    uint32_t n = cc::node_new(c, cc::AstNodeStatementExpression, t, b->loc);
     AST_NODE(n)->a = block;
     return n;
 }
 
 CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
-                                            cc::ast_qualified_type to)
+                                            cc::AstQualifiedType to)
 {
-    cc::ast_qualified_type from = AST_QUALIFIED_TYPE_UNQUALIFIED(
-                               AST_NODE(input)->ty),
-                           fp = cc::type_is_float(c, to) ? to : from;
+    cc::AstQualifiedType from = AST_QUALIFIED_TYPE_UNQUALIFIED(
+                             AST_NODE(input)->ty),
+                         fp = cc::type_is_float(c, to) ? to : from;
     bool into = cc::type_is_float(c, to),
-         x87 = AST_TYPE_KIND(c, fp) == cc::AST_TYPE_LONG_DOUBLE && CC_X86_64(c);
-    int k = AST_TYPE_KIND(c, fp), p = k == cc::AST_TYPE_FLOAT16    ? 10
-                                      : k == cc::AST_TYPE_BFLOAT16 ? 7
-                                      : k == cc::AST_TYPE_FLOAT    ? 23
-                                      : k == cc::AST_TYPE_DOUBLE   ? 52
-                                      : x87                        ? 63
-                                                                   : 112;
+         x87 = AST_TYPE_KIND(c, fp) == cc::AstTypeLongDouble && CC_X86_64(c);
+    int k = AST_TYPE_KIND(c, fp), p = k == cc::AstTypeFloat16    ? 10
+                                      : k == cc::AstTypeBfloat16 ? 7
+                                      : k == cc::AstTypeFloat    ? 23
+                                      : k == cc::AstTypeDouble   ? 52
+                                      : x87                      ? 63
+                                                                 : 112;
     int bias;
-    if (k == cc::AST_TYPE_FLOAT16) {
+    if (k == cc::AstTypeFloat16) {
         bias = 15;
-    } else if (k == cc::AST_TYPE_BFLOAT16 || k == cc::AST_TYPE_FLOAT) {
+    } else if (k == cc::AstTypeBfloat16 || k == cc::AstTypeFloat) {
         bias = 127;
-    } else if (k == cc::AST_TYPE_DOUBLE) {
+    } else if (k == cc::AstTypeDouble) {
         bias = 1023;
     } else {
         bias = 16383;
     }
     int eb;
-    if (k == cc::AST_TYPE_FLOAT16) {
+    if (k == cc::AstTypeFloat16) {
         eb = 5;
-    } else if (k == cc::AST_TYPE_BFLOAT16 || k == cc::AST_TYPE_FLOAT) {
+    } else if (k == cc::AstTypeBfloat16 || k == cc::AstTypeFloat) {
         eb = 8;
-    } else if (k == cc::AST_TYPE_DOUBLE) {
+    } else if (k == cc::AstTypeDouble) {
         eb = 11;
     } else {
         eb = 15;
     }
-    cc::ast_qualified_type selected;
+    cc::AstQualifiedType selected;
     if (into) {
         selected = from;
     } else {
         selected = to;
     }
     unsigned bits = cc::type_integer_bits(c, selected);
-    cc::ast_qualified_type ut = cc::type_bitint(c, bits, true),
-                           rawty =
-                               cc::type_size(c, fp) == 2
-                                   ? cc::type_basic(cc::AST_TYPE_UNSIGNED_SHORT)
-                               : cc::type_size(c, fp) == 4
-                                   ? cc::type_basic(cc::AST_TYPE_UNSIGNED_INT)
-                               : cc::type_size(c, fp) == 8
-                                   ? cc::type_basic(
-                                         cc::AST_TYPE_UNSIGNED_LONG_LONG)
-                                   : cc::type_basic(cc::AST_TYPE_UINT128);
+    cc::AstQualifiedType ut = cc::type_bitint(c, bits, true),
+                         rawty =
+                             cc::type_size(c, fp) == 2
+                                 ? cc::type_basic(cc::AstTypeUnsignedShort)
+                             : cc::type_size(c, fp) == 4
+                                 ? cc::type_basic(cc::AstTypeUnsignedInt)
+                             : cc::type_size(c, fp) == 8
+                                 ? cc::type_basic(cc::AstTypeUnsignedLongLong)
+                                 : cc::type_basic(cc::AstTypeUint128);
     cc::BitintCastBuilder b = {.c = c, .loc = AST_NODE(input)->loc};
     cc::id_list_init(&b.body);
     uint32_t saved = cc::bitint_cast_local_new(&b, from, input);
     if (into) {
         uint32_t neg = cc::bitint_cast_local_new(
-            &b, cc::type_basic(cc::AST_TYPE_INT),
+            &b, cc::type_basic(cc::AstTypeInt),
             cc::type_is_signed(c, from)
                 ? cc::bitint_cast_binary(
-                      &b, lex::LEX_TOKEN_LESS, saved,
+                      &b, lex::LexTokenLess, saved,
                       cc::node_integer_new(c, 0, from, b.loc))
                 : cc::bitint_cast_int_node(&b, 0));
         uint32_t unsigned_value = cc::bitint_cast_convert(&b, saved, ut);
@@ -161,126 +160,126 @@ CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
             &b, ut,
             cc::bitint_cast_conditional(
                 &b, neg,
-                cc::bitint_cast_binary(&b, lex::LEX_TOKEN_MINUS,
+                cc::bitint_cast_binary(&b, lex::LexTokenMinus,
                                        cc::node_integer_new(c, 0, ut, b.loc),
                                        unsigned_value),
                 unsigned_value));
         /* Count at the declared precision; signed padding is removed by the
    * unsigned magnitude conversion. The zero fallback gives length zero. */
         uint32_t count = cc::builtin_bit_count_bitint(
-            c, cc::CC_BUILTIN_CLZG, cc::bitint_cast_rvalue(&b, magnitude),
+            c, cc::CcBuiltinClzg, cc::bitint_cast_rvalue(&b, magnitude),
             cc::bitint_cast_int_node(&b, bits), bits, b.loc);
         uint32_t length = cc::bitint_cast_local_new(
-            &b, cc::type_basic(cc::AST_TYPE_INT),
-            cc::bitint_cast_binary(&b, lex::LEX_TOKEN_MINUS,
+            &b, cc::type_basic(cc::AstTypeInt),
+            cc::bitint_cast_binary(&b, lex::LexTokenMinus,
                                    cc::bitint_cast_int_node(&b, bits), count));
         /* Keep the leading significand and two rounding bits. Any lower limb
    * contributes to sticky; no floating intermediate can double-round. */
         uint32_t shift = cc::bitint_cast_local_new(
-            &b, cc::type_basic(cc::AST_TYPE_INT),
+            &b, cc::type_basic(cc::AstTypeInt),
             cc::bitint_cast_conditional(
                 &b,
-                cc::bitint_cast_binary(&b, lex::LEX_TOKEN_GREATER, length,
+                cc::bitint_cast_binary(&b, lex::LexTokenGreater, length,
                                        cc::bitint_cast_int_node(&b, p + 3)),
-                cc::bitint_cast_binary(&b, lex::LEX_TOKEN_MINUS, length,
+                cc::bitint_cast_binary(&b, lex::LexTokenMinus, length,
                                        cc::bitint_cast_int_node(&b, p + 3)),
                 cc::bitint_cast_int_node(&b, 0)));
         uint32_t sig = cc::bitint_cast_local_new(
-            &b, cc::type_basic(cc::AST_TYPE_UINT128),
+            &b, cc::type_basic(cc::AstTypeUint128),
             cc::bitint_cast_convert(
                 &b,
-                cc::bitint_cast_binary(&b, lex::LEX_TOKEN_GREATER_GREATER,
+                cc::bitint_cast_binary(&b, lex::LexTokenGreaterGreater,
                                        magnitude, shift),
-                cc::type_basic(cc::AST_TYPE_UINT128)));
+                cc::type_basic(cc::AstTypeUint128)));
         uint32_t sticky = cc::bitint_cast_binary(
-            &b, lex::LEX_TOKEN_EXCLAMATION_EQUAL, magnitude,
-            cc::bitint_cast_binary(&b, lex::LEX_TOKEN_LESS_LESS,
+            &b, lex::LexTokenExclamationEqual, magnitude,
+            cc::bitint_cast_binary(&b, lex::LexTokenLessLess,
                                    cc::bitint_cast_convert(&b, sig, ut),
                                    shift));
         cc::bitint_cast_assignment_append(
             &b, sig,
             cc::bitint_cast_binary(
-                &b, lex::LEX_TOKEN_PIPE, sig,
+                &b, lex::LexTokenPipe, sig,
                 cc::bitint_cast_convert(&b, sticky,
-                                        cc::type_basic(cc::AST_TYPE_UINT128))));
+                                        cc::type_basic(cc::AstTypeUint128))));
         cc::bitint_cast_assignment_append(
             &b, sig,
             cc::bitint_cast_conditional(
                 &b,
-                cc::bitint_cast_binary(&b, lex::LEX_TOKEN_LESS, length,
+                cc::bitint_cast_binary(&b, lex::LexTokenLess, length,
                                        cc::bitint_cast_int_node(&b, p + 3)),
                 cc::bitint_cast_binary(
-                    &b, lex::LEX_TOKEN_LESS_LESS, sig,
-                    cc::bitint_cast_binary(&b, lex::LEX_TOKEN_MINUS,
+                    &b, lex::LexTokenLessLess, sig,
+                    cc::bitint_cast_binary(&b, lex::LexTokenMinus,
                                            cc::bitint_cast_int_node(&b, p + 3),
                                            length)),
                 sig));
         uint32_t guard = cc::bitint_cast_local_new(
-            &b, cc::type_basic(cc::AST_TYPE_INT),
+            &b, cc::type_basic(cc::AstTypeInt),
             cc::bitint_cast_convert(
                 &b,
-                cc::bitint_cast_binary(&b, lex::LEX_TOKEN_AMPERSAND, sig,
+                cc::bitint_cast_binary(&b, lex::LexTokenAmpersand, sig,
                                        cc::bitint_cast_u128_node(&b, 3)),
-                cc::type_basic(cc::AST_TYPE_INT)));
+                cc::type_basic(cc::AstTypeInt)));
         cc::bitint_cast_assignment_append(
             &b, sig,
-            cc::bitint_cast_binary(&b, lex::LEX_TOKEN_GREATER_GREATER, sig,
+            cc::bitint_cast_binary(&b, lex::LexTokenGreaterGreater, sig,
                                    cc::bitint_cast_int_node(&b, 2)));
         uint32_t up = cc::bitint_cast_binary(
-            &b, lex::LEX_TOKEN_PIPE,
-            cc::bitint_cast_binary(&b, lex::LEX_TOKEN_GREATER, guard,
+            &b, lex::LexTokenPipe,
+            cc::bitint_cast_binary(&b, lex::LexTokenGreater, guard,
                                    cc::bitint_cast_int_node(&b, 2)),
             cc::bitint_cast_binary(
-                &b, lex::LEX_TOKEN_AMPERSAND,
-                cc::bitint_cast_binary(&b, lex::LEX_TOKEN_EQUAL_EQUAL, guard,
+                &b, lex::LexTokenAmpersand,
+                cc::bitint_cast_binary(&b, lex::LexTokenEqualEqual, guard,
                                        cc::bitint_cast_int_node(&b, 2)),
                 cc::bitint_cast_convert(
                     &b,
-                    cc::bitint_cast_binary(&b, lex::LEX_TOKEN_AMPERSAND, sig,
+                    cc::bitint_cast_binary(&b, lex::LexTokenAmpersand, sig,
                                            cc::bitint_cast_u128_node(&b, 1)),
-                    cc::type_basic(cc::AST_TYPE_INT))));
+                    cc::type_basic(cc::AstTypeInt))));
         cc::bitint_cast_assignment_append(
             &b, sig,
             cc::bitint_cast_binary(
-                &b, lex::LEX_TOKEN_PLUS, sig,
+                &b, lex::LexTokenPlus, sig,
                 cc::bitint_cast_convert(&b, up,
-                                        cc::type_basic(cc::AST_TYPE_UINT128))));
+                                        cc::type_basic(cc::AstTypeUint128))));
         /* Rounding may carry into a new exponent, including overflow to infinity. */
         uint32_t carry = cc::bitint_cast_local_new(
-            &b, cc::type_basic(cc::AST_TYPE_INT),
+            &b, cc::type_basic(cc::AstTypeInt),
             cc::bitint_cast_convert(
                 &b,
-                cc::bitint_cast_binary(&b, lex::LEX_TOKEN_GREATER_GREATER, sig,
+                cc::bitint_cast_binary(&b, lex::LexTokenGreaterGreater, sig,
                                        cc::bitint_cast_int_node(&b, p + 1)),
-                cc::type_basic(cc::AST_TYPE_INT)));
+                cc::type_basic(cc::AstTypeInt)));
         cc::bitint_cast_assignment_append(
             &b, sig,
-            cc::bitint_cast_binary(&b, lex::LEX_TOKEN_GREATER_GREATER, sig,
+            cc::bitint_cast_binary(&b, lex::LexTokenGreaterGreater, sig,
                                    carry));
         uint32_t exp = cc::bitint_cast_local_new(
-            &b, cc::type_basic(cc::AST_TYPE_INT),
+            &b, cc::type_basic(cc::AstTypeInt),
             cc::bitint_cast_binary(
-                &b, lex::LEX_TOKEN_PLUS,
-                cc::bitint_cast_binary(&b, lex::LEX_TOKEN_PLUS, length,
+                &b, lex::LexTokenPlus,
+                cc::bitint_cast_binary(&b, lex::LexTokenPlus, length,
                                        cc::bitint_cast_int_node(&b, bias - 1)),
                 carry));
         uint32_t overflow = cc::bitint_cast_local_new(
-            &b, cc::type_basic(cc::AST_TYPE_INT),
-            cc::bitint_cast_binary(&b, lex::LEX_TOKEN_GREATER_EQUAL, exp,
+            &b, cc::type_basic(cc::AstTypeInt),
+            cc::bitint_cast_binary(&b, lex::LexTokenGreaterEqual, exp,
                                    cc::bitint_cast_int_node(&b, 2 * bias + 1)));
         cc::bitint_cast_assignment_append(
             &b, exp,
             cc::bitint_cast_conditional(
                 &b,
-                cc::bitint_cast_binary(&b, lex::LEX_TOKEN_EQUAL_EQUAL, length,
+                cc::bitint_cast_binary(&b, lex::LexTokenEqualEqual, length,
                                        cc::bitint_cast_int_node(&b, 0)),
                 cc::bitint_cast_int_node(&b, 0),
                 cc::bitint_cast_conditional(
                     &b, overflow, cc::bitint_cast_int_node(&b, 2 * bias + 1),
                     exp)));
-        u128 selected_2;
+        U128 selected_2;
         if (x87) {
-            selected_2 = static_cast<u128>(1) << 63;
+            selected_2 = static_cast<U128>(1) << 63;
         } else {
             selected_2 = 0;
         }
@@ -293,22 +292,22 @@ CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
             fraction = sig;
         } else {
             fraction = cc::bitint_cast_binary(
-                &b, lex::LEX_TOKEN_AMPERSAND, sig,
-                cc::bitint_cast_u128_node(&b, (static_cast<u128>(1) << p) - 1));
+                &b, lex::LexTokenAmpersand, sig,
+                cc::bitint_cast_u128_node(&b, (static_cast<U128>(1) << p) - 1));
         }
         uint32_t raw = cc::bitint_cast_binary(
-            &b, lex::LEX_TOKEN_PIPE, fraction,
+            &b, lex::LexTokenPipe, fraction,
             cc::bitint_cast_binary(
-                &b, lex::LEX_TOKEN_LESS_LESS,
+                &b, lex::LexTokenLessLess,
                 cc::bitint_cast_convert(&b, exp,
-                                        cc::type_basic(cc::AST_TYPE_UINT128)),
+                                        cc::type_basic(cc::AstTypeUint128)),
                 cc::bitint_cast_int_node(&b, x87 ? 64 : p)));
         raw = cc::bitint_cast_binary(
-            &b, lex::LEX_TOKEN_PIPE, raw,
+            &b, lex::LexTokenPipe, raw,
             cc::bitint_cast_binary(
-                &b, lex::LEX_TOKEN_LESS_LESS,
+                &b, lex::LexTokenLessLess,
                 cc::bitint_cast_convert(&b, neg,
-                                        cc::type_basic(cc::AST_TYPE_UINT128)),
+                                        cc::type_basic(cc::AstTypeUint128)),
                 cc::bitint_cast_int_node(&b, x87 ? 79 : p + eb)));
         uint32_t storage = cc::bitint_cast_local_new(
             &b, rawty, cc::bitint_cast_convert(&b, raw, rawty));
@@ -318,74 +317,74 @@ CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
     /* Interpret the actual target format: x87 has an explicit integer bit,
   * while every IEEE format has an implicit one for normal values. */
     uint32_t raw = cc::bitint_cast_local_new(
-        &b, cc::type_basic(cc::AST_TYPE_UINT128),
+        &b, cc::type_basic(cc::AstTypeUint128),
         cc::bitint_cast_convert(&b, cc::bitint_cast_view(&b, saved, rawty),
-                                cc::type_basic(cc::AST_TYPE_UINT128)));
+                                cc::type_basic(cc::AstTypeUint128)));
     uint32_t neg = cc::bitint_cast_local_new(
-        &b, cc::type_basic(cc::AST_TYPE_INT),
+        &b, cc::type_basic(cc::AstTypeInt),
         cc::bitint_cast_convert(
             &b,
             cc::bitint_cast_binary(
-                &b, lex::LEX_TOKEN_AMPERSAND,
+                &b, lex::LexTokenAmpersand,
                 cc::bitint_cast_binary(
-                    &b, lex::LEX_TOKEN_GREATER_GREATER, raw,
+                    &b, lex::LexTokenGreaterGreater, raw,
                     cc::bitint_cast_int_node(&b, x87 ? 79 : p + eb)),
                 cc::bitint_cast_u128_node(&b, 1)),
-            cc::type_basic(cc::AST_TYPE_INT)));
+            cc::type_basic(cc::AstTypeInt)));
     uint32_t encoded = cc::bitint_cast_local_new(
-        &b, cc::type_basic(cc::AST_TYPE_INT),
+        &b, cc::type_basic(cc::AstTypeInt),
         cc::bitint_cast_convert(
             &b,
             cc::bitint_cast_binary(
-                &b, lex::LEX_TOKEN_AMPERSAND,
+                &b, lex::LexTokenAmpersand,
                 cc::bitint_cast_binary(
-                    &b, lex::LEX_TOKEN_GREATER_GREATER, raw,
+                    &b, lex::LexTokenGreaterGreater, raw,
                     cc::bitint_cast_int_node(&b, x87 ? 64 : p)),
-                cc::bitint_cast_u128_node(&b, static_cast<u128>(2 * bias + 1))),
-            cc::type_basic(cc::AST_TYPE_INT)));
+                cc::bitint_cast_u128_node(&b, static_cast<U128>(2 * bias + 1))),
+            cc::type_basic(cc::AstTypeInt)));
     uint32_t exp = cc::bitint_cast_local_new(
-        &b, cc::type_basic(cc::AST_TYPE_INT),
-        cc::bitint_cast_binary(&b, lex::LEX_TOKEN_MINUS, encoded,
+        &b, cc::type_basic(cc::AstTypeInt),
+        cc::bitint_cast_binary(&b, lex::LexTokenMinus, encoded,
                                cc::bitint_cast_int_node(&b, bias)));
     uint32_t sig = cc::bitint_cast_local_new(
-        &b, cc::type_basic(cc::AST_TYPE_UINT128),
+        &b, cc::type_basic(cc::AstTypeUint128),
         cc::bitint_cast_binary(
-            &b, lex::LEX_TOKEN_AMPERSAND, raw,
+            &b, lex::LexTokenAmpersand, raw,
             cc::bitint_cast_u128_node(
-                &b, (static_cast<u128>(1) << (x87 ? 64 : p)) - 1)));
+                &b, (static_cast<U128>(1) << (x87 ? 64 : p)) - 1)));
     if (!x87)
         cc::bitint_cast_assignment_append(
             &b, sig,
             cc::bitint_cast_binary(
-                &b, lex::LEX_TOKEN_PIPE, sig,
-                cc::bitint_cast_u128_node(&b, static_cast<u128>(1) << p)));
+                &b, lex::LexTokenPipe, sig,
+                cc::bitint_cast_u128_node(&b, static_cast<U128>(1) << p)));
     uint32_t value = cc::bitint_cast_local_new(
         &b, ut, cc::node_integer_new(c, 0, ut, b.loc));
     /* A conditional keeps every generated shift bounded. Invalid conversions
   * have no C value requirement; return zero, without allocating by exponent. */
     uint32_t valid = cc::bitint_cast_binary(
-        &b, lex::LEX_TOKEN_AMPERSAND,
-        cc::bitint_cast_binary(&b, lex::LEX_TOKEN_GREATER_EQUAL, exp,
+        &b, lex::LexTokenAmpersand,
+        cc::bitint_cast_binary(&b, lex::LexTokenGreaterEqual, exp,
                                cc::bitint_cast_int_node(&b, 0)),
-        cc::bitint_cast_binary(&b, lex::LEX_TOKEN_LESS, exp,
+        cc::bitint_cast_binary(&b, lex::LexTokenLess, exp,
                                cc::bitint_cast_int_node(&b, bits)));
     valid = cc::bitint_cast_binary(
-        &b, lex::LEX_TOKEN_AMPERSAND, valid,
-        cc::bitint_cast_binary(&b, lex::LEX_TOKEN_EXCLAMATION_EQUAL, encoded,
+        &b, lex::LexTokenAmpersand, valid,
+        cc::bitint_cast_binary(&b, lex::LexTokenExclamationEqual, encoded,
                                cc::bitint_cast_int_node(&b, 2 * bias + 1)));
     uint32_t converted = cc::bitint_cast_conditional(
         &b,
-        cc::bitint_cast_binary(&b, lex::LEX_TOKEN_GREATER_EQUAL, exp,
+        cc::bitint_cast_binary(&b, lex::LexTokenGreaterEqual, exp,
                                cc::bitint_cast_int_node(&b, p)),
         cc::bitint_cast_binary(
-            &b, lex::LEX_TOKEN_LESS_LESS, cc::bitint_cast_convert(&b, sig, ut),
-            cc::bitint_cast_binary(&b, lex::LEX_TOKEN_MINUS, exp,
+            &b, lex::LexTokenLessLess, cc::bitint_cast_convert(&b, sig, ut),
+            cc::bitint_cast_binary(&b, lex::LexTokenMinus, exp,
                                    cc::bitint_cast_int_node(&b, p))),
         cc::bitint_cast_convert(
             &b,
             cc::bitint_cast_binary(
-                &b, lex::LEX_TOKEN_GREATER_GREATER, sig,
-                cc::bitint_cast_binary(&b, lex::LEX_TOKEN_MINUS,
+                &b, lex::LexTokenGreaterGreater, sig,
+                cc::bitint_cast_binary(&b, lex::LexTokenMinus,
                                        cc::bitint_cast_int_node(&b, p), exp)),
             ut));
     cc::bitint_cast_assignment_append(
@@ -396,7 +395,7 @@ CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
         &b, value,
         cc::bitint_cast_conditional(
             &b, neg,
-            cc::bitint_cast_binary(&b, lex::LEX_TOKEN_MINUS,
+            cc::bitint_cast_binary(&b, lex::LexTokenMinus,
                                    cc::node_integer_new(c, 0, ut, b.loc),
                                    value),
             value));

@@ -16,7 +16,7 @@
 namespace cplusplus
 {
 
-node_index parser::jump_statement()
+node_index Parser::jump_statement()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -37,7 +37,7 @@ node_index parser::jump_statement()
     } else if (k == standard_keyword::goto_) {
         if (at(preprocessing_op_or_punc::STAR)) {
             /* [ext:gnu_labels_as_values] */
-            if (tokens.files.behavior.has(extension::gnu_labels_as_values))
+            if (tokens.files.behavior.has(Extension::gnu_labels_as_values))
                 return gnu_computed_goto(mark, first);
             return beyond_this_step();
         }

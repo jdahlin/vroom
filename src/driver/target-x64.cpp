@@ -20,10 +20,10 @@ namespace driver
 
 /* Resolve CPU first, then feature options in command-line order, as clang. */
 static const char *target_features_parse(int argc, char **argv,
-                                         x86_features *features,
-                                         x86_features *disabled,
-                                         x86_features *raw, x86_features *on,
-                                         x86_features *off, const char **cpu)
+                                         X86Features *features,
+                                         X86Features *disabled,
+                                         X86Features *raw, X86Features *on,
+                                         X86Features *off, const char **cpu)
 {
     *cpu = "x86-64";
     for (int i = 1; i < argc; i++)
@@ -41,7 +41,7 @@ static const char *target_features_parse(int argc, char **argv,
         if (!strncmp(a, "-mcpu=", 6))
             return a;
         if (!strncmp(a, "-mtune=", 7)) {
-            x86_features unused = {0};
+            X86Features unused = {0};
             if (strcmp(a + 7, "generic") && strcmp(a + 7, "native") &&
                 !x86_cpu_features(a + 7, &unused))
                 return a;
@@ -139,7 +139,7 @@ static const char *target_features_parse(int argc, char **argv,
         if (superseded)
             continue;
         x86_feature_apply(features, static_cast<unsigned>(bit), enable);
-        x86_features expanded =
+        X86Features expanded =
             x86_feature_change(static_cast<unsigned>(bit), enable);
         for (unsigned w = 0; w < X86_FEATURE_WORDS; w++) {
             uint64_t change = expanded.bits[w];

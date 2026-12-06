@@ -32,14 +32,14 @@ analysis_result semantic_analysis::clang_ext_vector_count(SyntaxRef at,
                 "an ext_vector_type length naming a non-type parameter of "
                 "non-integral type");
         g.ext_vector.parameter = named;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
-    expression_meaning m;
+    ExpressionMeaning m;
     analysis_result r = expression(count, m);
-    if (r == analysis_result::well_formed)
+    if (r == analysis_result::WellFormed)
         r = operand_value(at, m);
     bool constant = false;
-    if (r == analysis_result::well_formed && is_integral(m.type))
+    if (r == analysis_result::WellFormed && is_integral(m.type))
         VTRY_SET(r, integral_constant_expression(at, m, constant));
     if (!constant)
         return not_supported_because(
@@ -51,7 +51,7 @@ analysis_result semantic_analysis::clang_ext_vector_count(SyntaxRef at,
         return ill_formed(at, "a vector's element count shall be positive",
                           "ext.clang");
     g.ext_vector.count = static_cast<uint64_t>(n);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* the vector of the type's elements g asks for: the element an
@@ -62,8 +62,8 @@ semantic_analysis::clang_ext_vector_type(SyntaxRef at, const gnu_attributes &g,
                                          qualified_type &type)
 {
     const struct type &element = type_table[type.unqualified()];
-    if (element.kind != type::Kind::template_parameter &&
-        (element.kind != type::Kind::fundamental || !is_arithmetic(type)))
+    if (element.kind != type::Kind::TemplateParameter &&
+        (element.kind != type::Kind::Fundamental || !is_arithmetic(type)))
         return not_supported_because(
             at, "ext.clang",
             "an ext_vector_type of a non-arithmetic element type");
@@ -72,7 +72,7 @@ semantic_analysis::clang_ext_vector_type(SyntaxRef at, const gnu_attributes &g,
             qualified_type::make(type.unqualified(), cv_none),
             g.ext_vector.count, g.ext_vector.parameter.index()),
         cv_none);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* [impl.clang] the vector's size, or alignment, on AArch64: the elements'
@@ -85,8 +85,8 @@ uint64_t semantic_analysis::ext_vector_layout(const struct type &record,
     /* [impl.clang] a vector of bool holds a bit per element, its bytes
        rounded up to a power of two and aligned to them */
     const struct type &element = type_table[record.operand.unqualified()];
-    if (element.kind == type::Kind::fundamental &&
-        element.fundamental == fundamental_type::bool_)
+    if (element.kind == type::Kind::Fundamental &&
+        element.fundamental == FundamentalType::bool_)
         return power_of_two_at_least((record.bound + 7) / 8);
     uint64_t size =
         power_of_two_at_least(record.bound * size_of_type(record.operand));
@@ -115,12 +115,12 @@ analysis_result semantic_analysis::gnu_vector_type(SyntaxRef at, uint64_t bytes,
                                                    qualified_type &type)
 {
     const struct type &element = type_table[type.unqualified()];
-    bool half = element.kind == type::Kind::fundamental &&
-                (element.fundamental == fundamental_type::float16 ||
-                 element.fundamental == fundamental_type::bfloat16);
-    if (!half && (element.kind != type::Kind::fundamental ||
-                  element.fundamental == fundamental_type::bool_ ||
-                  !is_arithmetic(type)))
+    bool half = element.kind == type::Kind::Fundamental &&
+                (element.fundamental == FundamentalType::float16 ||
+                 element.fundamental == FundamentalType::bfloat16);
+    if (!half &&
+        (element.kind != type::Kind::Fundamental ||
+         element.fundamental == FundamentalType::bool_ || !is_arithmetic(type)))
         return ill_formed(at, "invalid vector element type", "ext.gnu");
     uint64_t each = size_of_type(type);
     if (bytes > UINT32_MAX || !vector_size_fits(bytes, each))
@@ -130,7 +130,7 @@ analysis_result semantic_analysis::gnu_vector_type(SyntaxRef at, uint64_t bytes,
         type_table.vector_of(qualified_type::make(type.unqualified(), cv_none),
                              bytes / each),
         cv_none);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

@@ -130,14 +130,14 @@
     X(x64_calling_convention,                                                  \
       "VIR x86-64: ms_abi/sysv_abi other than the target's")
 
-enum virbuild_failure {
+enum VirbuildFailure {
 #define X(name, message) VIRBUILD_FAILURE_##name,
     VIRBUILD_FAILURES(X)
 #undef X
-        VIRBUILD_FAILURE_COUNT
+        VirbuildFailureCount
 };
 
-struct virbuild_failure_info {
+struct VirbuildFailureInfo {
     const char *name, *message;
 };
 

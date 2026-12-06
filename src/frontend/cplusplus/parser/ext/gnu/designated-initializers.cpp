@@ -39,7 +39,7 @@ namespace cplusplus
 
 /* the designators of a clause at `ahead`: how many tokens they take (0: no
    designation), whether they are only C++20's ". identifier" */
-static unsigned designation_length(parser &p, unsigned ahead, bool &standard)
+static unsigned designation_length(Parser &p, unsigned ahead, bool &standard)
 {
     standard = true;
     if (p.at_identifier(ahead) &&
@@ -70,9 +70,9 @@ static unsigned designation_length(parser &p, unsigned ahead, bool &standard)
 }
 
 /* at the first token after a braced-init-list's '{' */
-bool parser::gnu_initializer_list_needed()
+bool Parser::gnu_initializer_list_needed()
 {
-    if (!tokens.files.behavior.has(extension::gnu_designated_initializers))
+    if (!tokens.files.behavior.has(Extension::gnu_designated_initializers))
         return false;
     bool designated = false, plain = false, standard_only = true;
     bool closed = false;
@@ -105,11 +105,10 @@ bool parser::gnu_initializer_list_needed()
     if (!designated)
         return false;
     return plain || !standard_only ||
-           !tokens.files.behavior.has(
-               language_feature::designated_initializers);
+           !tokens.files.behavior.has(LanguageFeature::designated_initializers);
 }
 
-node_index parser::gnu_initializer_list()
+node_index Parser::gnu_initializer_list()
 {
     size_t mark = begin_node();
     token_index first = position;

@@ -20,12 +20,12 @@
 namespace common
 {
 
-struct tbuf {
+struct Tbuf {
     char *p;
     size_t n, cap;
 };
 
-static inline void vtext_init(common::tbuf *b, size_t cap)
+static inline void vtext_init(common::Tbuf *b, size_t cap)
 {
     b->p = static_cast<char *>(port::vreserve(cap, MAP_NORESERVE, "vcc: mmap"));
     b->n = 0;
@@ -33,7 +33,7 @@ static inline void vtext_init(common::tbuf *b, size_t cap)
 }
 
 /* a buffer in a reused region (port/job-regions.h) */
-static inline void vtext_region_init(common::tbuf *b, port::JobRegion *r,
+static inline void vtext_region_init(common::Tbuf *b, port::JobRegion *r,
                                      size_t cap, const char *name)
 {
     b->p = static_cast<char *>(port::job_region_acquire(r, cap, name));
@@ -41,13 +41,13 @@ static inline void vtext_region_init(common::tbuf *b, port::JobRegion *r,
     b->cap = cap;
 }
 
-static inline VNONNULL(1) void vtext_need(common::tbuf *b, size_t n)
+static inline VNONNULL(1) void vtext_need(common::Tbuf *b, size_t n)
 {
     if (b->n + n > b->cap) [[unlikely]]
         common::job_fail("emitter text buffer full");
 }
 
-static inline VNONNULL(1) void vtext_append(common::tbuf *b, const char *s,
+static inline VNONNULL(1) void vtext_append(common::Tbuf *b, const char *s,
                                             size_t n)
 {
     common::vtext_need(b, n);
@@ -55,18 +55,18 @@ static inline VNONNULL(1) void vtext_append(common::tbuf *b, const char *s,
     b->n += n;
 }
 
-static inline VNONNULL(1) void vtext_char_append(common::tbuf *b, char ch)
+static inline VNONNULL(1) void vtext_char_append(common::Tbuf *b, char ch)
 {
     common::vtext_need(b, 1);
     b->p[b->n++] = ch;
 }
 
-static inline void vtext_string_append(common::tbuf *b, const char *s)
+static inline void vtext_string_append(common::Tbuf *b, const char *s)
 {
     common::vtext_append(b, s, strlen(s));
 }
 
-static inline void vtext_unsigned_append_slow(common::tbuf *b, uint64_t v)
+static inline void vtext_unsigned_append_slow(common::Tbuf *b, uint64_t v)
 {
     char t[24];
     int i = 24;
@@ -77,7 +77,7 @@ static inline void vtext_unsigned_append_slow(common::tbuf *b, uint64_t v)
     common::vtext_append(b, t + i, static_cast<size_t>(24 - i));
 }
 
-static inline void vtext_unsigned_append(common::tbuf *b, uint64_t v)
+static inline void vtext_unsigned_append(common::Tbuf *b, uint64_t v)
 {
     if (v < 10) [[likely]] {
         common::vtext_char_append(b, static_cast<char>('0' + v));
@@ -91,7 +91,7 @@ static inline void vtext_unsigned_append(common::tbuf *b, uint64_t v)
     }
 }
 
-static inline void vtext_signed_append(common::tbuf *b, int64_t v)
+static inline void vtext_signed_append(common::Tbuf *b, int64_t v)
 {
     if (v < 0) {
         common::vtext_char_append(b, '-');
@@ -103,7 +103,7 @@ static inline void vtext_signed_append(common::tbuf *b, int64_t v)
 }
 
 /* lower-case hex digits, no prefix: label numbers */
-static inline void vtext_hex_digits_append(common::tbuf *b, uint32_t v)
+static inline void vtext_hex_digits_append(common::Tbuf *b, uint32_t v)
 {
     int n;
     if (v) {
@@ -121,7 +121,7 @@ static inline void vtext_hex_digits_append(common::tbuf *b, uint32_t v)
 }
 
 /* 0x and lower-case hex digits */
-static inline void vtext_hex_prefixed_append(common::tbuf *b, uint64_t v)
+static inline void vtext_hex_prefixed_append(common::Tbuf *b, uint64_t v)
 {
     char t[20];
     int i = 20;
@@ -135,7 +135,7 @@ static inline void vtext_hex_prefixed_append(common::tbuf *b, uint64_t v)
 }
 
 /* a name from a char[8] table: one 8-byte copy, the length from the first zero byte */
-static inline void vtext_name_append(common::tbuf *b, const char s[8])
+static inline void vtext_name_append(common::Tbuf *b, const char s[8])
 {
     uint64_t w, z;
 
@@ -151,7 +151,7 @@ static inline void vtext_name_append(common::tbuf *b, const char s[8])
 }
 
 __attribute__((format(printf, 2, 3))) static inline void
-vtext_format_append(common::tbuf *b, const char *fmt, ...)
+vtext_format_append(common::Tbuf *b, const char *fmt, ...)
 {
     va_list ap;
     int n;

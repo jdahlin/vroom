@@ -9,7 +9,7 @@
  */
 #include "codegen-internal.h"
 
-VPRIV bool codegen_constraint_immediate_fits(int ch, i128 v)
+VPRIV bool codegen_constraint_immediate_fits(int ch, I128 v)
 {
     switch (ch) {
     case 'I':
@@ -19,11 +19,11 @@ VPRIV bool codegen_constraint_immediate_fits(int ch, i128 v)
     case 'K':
         return a64_logical_immediate_is_encodable(static_cast<uint64_t>(v),
                                                   0) &&
-               v == static_cast<i128>(static_cast<uint32_t>(v));
+               v == static_cast<I128>(static_cast<uint32_t>(v));
     case 'L':
         return a64_logical_immediate_is_encodable(static_cast<uint64_t>(v), 1);
     case 'M':
-        return v == static_cast<i128>(static_cast<uint32_t>(v));
+        return v == static_cast<I128>(static_cast<uint32_t>(v));
     case 'N':
         return true;
     case 'i':
@@ -35,11 +35,11 @@ VPRIV bool codegen_constraint_immediate_fits(int ch, i128 v)
     }
 }
 
-VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
+VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
                                          uint64_t *k, uint64_t *v)
 {
     cc::Context *c = e->compile_context;
-    const cc::node *x = N(n);
+    const cc::Node *x = N(n);
     int w;
     if (codegen_type_is_integer(c, x->ty)) {
         w = static_cast<int>(codegen_type_size(c, x->ty)) * 8;
@@ -60,15 +60,15 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
     if (!w || w > 64)
         return;
     switch (x->op) {
-    case cc::AST_NODE_NUMBER:
+    case cc::AstNodeNumber:
         *k = ~0ull;
         *v = static_cast<uint64_t>(c->ipool[x->a]);
         break;
-    case cc::AST_NODE_COMMA:
+    case cc::AstNodeComma:
         codegen_expression_known_bits(e, x->b, k, v);
         break;
-    case cc::AST_NODE_CAST: {
-        const cc::node *a = N(x->a);
+    case cc::AstNodeCast: {
+        const cc::Node *a = N(x->a);
         int aw;
         if (codegen_type_is_integer(c, a->ty)) {
             aw = static_cast<int>(codegen_type_size(c, a->ty)) * 8;
@@ -76,13 +76,13 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
             aw = 0;
         }
 
-        if (x->aux != cc::AST_CAST_NOP && x->aux != cc::AST_CAST_INTEGER &&
-            x->aux != cc::AST_CAST_BOOL)
+        if (x->aux != cc::AstCastNop && x->aux != cc::AstCastInteger &&
+            x->aux != cc::AstCastBool)
             return;
         codegen_expression_known_bits(e, x->a, &ka, &va);
         if (!aw || aw > 64)
             return;
-        if (x->aux == cc::AST_CAST_BOOL) {
+        if (x->aux == cc::AstCastBool) {
             uint64_t am;
             if (aw >= 64) {
                 am = ~0ull;
@@ -110,32 +110,32 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
         *k = ka, *v = va;
         break;
     }
-    case cc::AST_NODE_UNARY:
-        if (x->aux != lex::LEX_TOKEN_TILDE)
+    case cc::AstNodeUnary:
+        if (x->aux != lex::LexTokenTilde)
             return;
         codegen_expression_known_bits(e, x->a, &ka, &va);
         *k = ka, *v = ~va & ka;
         break;
-    case cc::AST_NODE_BINARY:
+    case cc::AstNodeBinary:
         codegen_expression_known_bits(e, x->a, &ka, &va);
         codegen_expression_known_bits(e, x->b, &kb, &vb);
         switch (x->aux) {
         case lex::
-            LEX_TOKEN_AMPERSAND: /* known where both are known or either is a known 0 */
+            LexTokenAmpersand: /* known where both are known or either is a known 0 */
             *k = (ka & kb) | (ka & ~va) | (kb & ~vb);
             *v = va & vb;
             break;
         case lex::
-            LEX_TOKEN_PIPE: /* known where both are known or either is a known 1 */
+            LexTokenPipe: /* known where both are known or either is a known 1 */
             *k = (ka & kb) | (ka & va) | (kb & vb);
             *v = va | vb;
             break;
-        case lex::LEX_TOKEN_CARET:
+        case lex::LexTokenCaret:
             *k = ka & kb;
             *v = (va ^ vb) & *k;
             break;
-        case lex::LEX_TOKEN_LESS_LESS:
-        case lex::LEX_TOKEN_GREATER_GREATER: {
+        case lex::LexTokenLessLess:
+        case lex::LexTokenGreaterGreater: {
             int bw = static_cast<int>(codegen_type_size(c, N(x->b)->ty)) * 8;
             uint64_t s = vb;
 
@@ -146,7 +146,7 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
                 return; /* negative */
             if (s >= static_cast<uint64_t>(w))
                 return;
-            if (x->aux == lex::LEX_TOKEN_LESS_LESS) {
+            if (x->aux == lex::LexTokenLessLess) {
                 *k = ka << s | ((1ull << s) - 1);
                 *v = va << s;
             } else {
@@ -170,15 +170,15 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
             }
             break;
         }
-        case lex::LEX_TOKEN_PLUS:
-        case lex::LEX_TOKEN_MINUS:
-        case lex::LEX_TOKEN_STAR:
+        case lex::LexTokenPlus:
+        case lex::LexTokenMinus:
+        case lex::LexTokenStar:
             if ((ka & wm) != wm || (kb & wm) != wm)
                 return;
             *k = ~0ull;
-            if (x->aux == lex::LEX_TOKEN_PLUS) {
+            if (x->aux == lex::LexTokenPlus) {
                 *v = va + vb;
-            } else if (x->aux == lex::LEX_TOKEN_MINUS) {
+            } else if (x->aux == lex::LexTokenMinus) {
                 *v = va - vb;
             } else {
                 *v = va * vb;
@@ -188,12 +188,12 @@ VPRIV void codegen_expression_known_bits(codegen_context *e, uint32_t n,
             return;
         }
         break;
-    case cc::AST_NODE_CONDITIONAL:
+    case cc::AstNodeConditional:
         if (!x->b)
             return;
         codegen_expression_known_bits(e, x->a, &ka, &va);
         {
-            const cc::node *cn = N(x->a);
+            const cc::Node *cn = N(x->a);
             int cw;
             if (codegen_type_is_integer(c, cn->ty)) {
                 cw = static_cast<int>(codegen_type_size(c, cn->ty)) * 8;

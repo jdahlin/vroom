@@ -8,7 +8,7 @@
 /* ---------------- sealing and emission ---------------- */
 
 /* the successors of pre-block b, in operand order, through its terminator (n words at *out) */
-VPRIV uint32_t virbuild_block_successor_count(virbuild_context *V, uint32_t b)
+VPRIV uint32_t virbuild_block_successor_count(VirbuildContext *V, uint32_t b)
 {
     uint32_t t = V->blocks[b].terminator;
 
@@ -35,8 +35,8 @@ VPRIV uint32_t virbuild_block_successor_count(virbuild_context *V, uint32_t b)
     }
 }
 
-VPRIV uint32_t *virbuild_block_successor_pointer(virbuild_context *V,
-                                                 uint32_t b, uint32_t k)
+VPRIV uint32_t *virbuild_block_successor_pointer(VirbuildContext *V, uint32_t b,
+                                                 uint32_t k)
 {
     vir::Insn *in = &V->insns[V->blocks[b].terminator].insn;
 
@@ -70,9 +70,9 @@ VPRIV uint32_t *virbuild_block_successor_pointer(virbuild_context *V,
 }
 
 /* a block with nothing in it that only jumps on: its predecessors jump on directly */
-VPRIV void virbuild_empty_blocks_thread(codegen_context *e)
+VPRIV void virbuild_empty_blocks_thread(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
 
     for (uint32_t b = 0; b < V->block_count; b++) {
         uint32_t n = virbuild_block_successor_count(V, b);
@@ -88,7 +88,7 @@ VPRIV void virbuild_empty_blocks_thread(codegen_context *e)
             uint32_t *t = virbuild_block_successor_pointer(V, b, k);
 
             for (int hop = 0; hop < 64; hop++) {
-                virbuild_preir_block *q = &V->blocks[*t];
+                VirbuildPreirBlock *q = &V->blocks[*t];
 
                 if (*t == 0 || q->first_insn || q->first_parameter ||
                     q->has_definition || !q->terminator ||
@@ -102,9 +102,9 @@ VPRIV void virbuild_empty_blocks_thread(codegen_context *e)
 }
 
 /* reachable blocks in reverse postorder (V->order) */
-VPRIV void virbuild_block_order_compute(codegen_context *e)
+VPRIV void virbuild_block_order_compute(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint32_t n = 0, sp = 0;
     uint32_t *stk, *it;
 
@@ -151,9 +151,9 @@ VPRIV void virbuild_block_order_compute(codegen_context *e)
 }
 
 /* the distinct reachable predecessors of every block */
-VPRIV void virbuild_block_predecessors_compute(codegen_context *e)
+VPRIV void virbuild_block_predecessors_compute(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
 
     for (auto &block : V->blocks_range())
         block.predecessor_count = 0;
@@ -179,7 +179,7 @@ VPRIV void virbuild_block_predecessors_compute(codegen_context *e)
                  n = virbuild_block_successor_count(V, b);
 
         for (uint32_t k = 0; k < n; k++) {
-            virbuild_preir_block *t =
+            VirbuildPreirBlock *t =
                 &V->blocks[*virbuild_block_successor_pointer(V, b, k)];
             bool dup = false;
 
@@ -193,10 +193,10 @@ VPRIV void virbuild_block_predecessors_compute(codegen_context *e)
 }
 
 /* immediate dominators (Cooper, Harvey, Kennedy) and the tree's children, in reverse postorder */
-VPRIV void virbuild_block_dominators_compute(codegen_context *e,
-                                             virbuild_simplify_state *S)
+VPRIV void virbuild_block_dominators_compute(CodegenContext *e,
+                                             VirbuildSimplifyState *S)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint32_t n = V->block_order_count, *ri = S->reverse_postorder_index;
     bool changed = true;
 
@@ -245,7 +245,7 @@ VPRIV void virbuild_block_dominators_compute(codegen_context *e,
     }
 }
 
-VPRIV uint32_t virbuild_block_predecessor_index(const virbuild_context *V,
+VPRIV uint32_t virbuild_block_predecessor_index(const VirbuildContext *V,
                                                 uint32_t j, uint32_t b)
 {
     for (uint32_t i = 0; i < V->blocks[j].predecessor_count; i++)
@@ -255,9 +255,9 @@ VPRIV uint32_t virbuild_block_predecessor_index(const virbuild_context *V,
 }
 
 /* the edge b -> t needs a block of its own: t has parameters and b does not end in br */
-VPRIV void virbuild_critical_edges_split(codegen_context *e)
+VPRIV void virbuild_critical_edges_split(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint32_t
         n0 = V->block_order_count,
         nb0 =
@@ -269,7 +269,7 @@ VPRIV void virbuild_critical_edges_split(codegen_context *e)
        find them trivial or dead, and here, at -O1, so do the same two */
     bool pad_parameters = false;
     for (uint32_t i = 0; V->eh_used && i < n0; i++) {
-        const virbuild_preir_block &k = V->blocks[V->block_order[i]];
+        const VirbuildPreirBlock &k = V->blocks[V->block_order[i]];
         for (uint32_t p = k.first_parameter; k.is_landing_pad && p;
              p = V->insns[p].next)
             pad_parameters = pad_parameters || V->forward[p] == p;
@@ -396,9 +396,9 @@ VPRIV void virbuild_critical_edges_split(codegen_context *e)
 /* ---------------- straight-line blocks ---------------- */
 
 /* whether block t, the only successor of a block ending in br, can become its tail */
-static bool virbuild_block_can_join(virbuild_context *V, uint32_t b, uint32_t t)
+static bool virbuild_block_can_join(VirbuildContext *V, uint32_t b, uint32_t t)
 {
-    const virbuild_preir_block *k = &V->blocks[t];
+    const VirbuildPreirBlock *k = &V->blocks[t];
 
     if (t == b || t == V->block_order[0] || k->predecessor_count != 1 ||
         k->is_landing_pad || !k->terminator)
@@ -419,9 +419,9 @@ static bool virbuild_block_can_join(virbuild_context *V, uint32_t b, uint32_t t)
  * inlining leaves behind.  The lowerings fuse a compare with its branch or select only within
  * a block.
  */
-VPRIV bool virbuild_straight_blocks_join(codegen_context *e)
+VPRIV bool virbuild_straight_blocks_join(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint32_t n = 0;
     bool changed = false;
 
@@ -431,7 +431,7 @@ VPRIV bool virbuild_straight_blocks_join(codegen_context *e)
             return false;
     for (uint32_t i = 0; i < V->block_order_count; i++) {
         uint32_t b = V->block_order[i];
-        virbuild_preir_block *k = &V->blocks[b];
+        VirbuildPreirBlock *k = &V->blocks[b];
 
         while (k->is_reachable && k->terminator &&
                V->insns[k->terminator].insn.op == vir::Op::Br) {
@@ -439,7 +439,7 @@ VPRIV bool virbuild_straight_blocks_join(codegen_context *e)
 
             if (!virbuild_block_can_join(V, b, t))
                 break;
-            virbuild_preir_block *q = &V->blocks[t];
+            VirbuildPreirBlock *q = &V->blocks[t];
 
             for (uint32_t x = q->first_insn; x; x = V->insns[x].next)
                 V->insns[x].block = b;
@@ -455,7 +455,7 @@ VPRIV bool virbuild_straight_blocks_join(codegen_context *e)
             uint32_t successors = virbuild_block_successor_count(V, b);
 
             for (uint32_t s = 0; s < successors; s++) {
-                virbuild_preir_block *next =
+                VirbuildPreirBlock *next =
                     &V->blocks[*virbuild_block_successor_pointer(V, b, s)];
 
                 for (uint32_t j = 0; j < next->predecessor_count; j++)

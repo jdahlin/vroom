@@ -17,11 +17,11 @@ static const struct LibraryBuiltinEntry {
 
 /* one type of a clang builtin type string at *p (Builtins.def's encoding); false: not one vcc reads */
 static bool library_signature_type(cc::Context *c, const char **p,
-                                   cc::ast_qualified_type *out)
+                                   cc::AstQualifiedType *out)
 {
     const char *s = *p;
     int lng = 0, sgn = 0, uns = 0, cplx = 0;
-    cc::ast_qualified_type t;
+    cc::AstQualifiedType t;
 
     for (;; s++) {
         if (*s == 'L')
@@ -39,28 +39,28 @@ static bool library_signature_type(cc::Context *c, const char **p,
     }
     switch (*s++) {
     case 'v':
-        t = cc::type_basic(cc::AST_TYPE_VOID);
+        t = cc::type_basic(cc::AstTypeVoid);
         break;
     case 'b':
-        t = cc::type_basic(cc::AST_TYPE_BOOL);
+        t = cc::type_basic(cc::AstTypeBool);
         break;
     case 'c': {
         int selected;
         if (uns) {
-            selected = cc::AST_TYPE_UNSIGNED_CHAR;
+            selected = cc::AstTypeUnsignedChar;
         } else if (sgn) {
-            selected = cc::AST_TYPE_SIGNED_CHAR;
+            selected = cc::AstTypeSignedChar;
         } else {
-            selected = cc::AST_TYPE_CHAR;
+            selected = cc::AstTypeChar;
         }
         t = cc::type_basic(selected);
     } break;
     case 's': {
         int selected_2;
         if (uns) {
-            selected_2 = cc::AST_TYPE_UNSIGNED_SHORT;
+            selected_2 = cc::AstTypeUnsignedShort;
         } else {
-            selected_2 = cc::AST_TYPE_SHORT;
+            selected_2 = cc::AstTypeShort;
         }
         t = cc::type_basic(selected_2);
     } break;
@@ -68,42 +68,42 @@ static bool library_signature_type(cc::Context *c, const char **p,
         int selected_3;
         if (lng == 0) {
             if (uns) {
-                selected_3 = cc::AST_TYPE_UNSIGNED_INT;
+                selected_3 = cc::AstTypeUnsignedInt;
             } else {
-                selected_3 = cc::AST_TYPE_INT;
+                selected_3 = cc::AstTypeInt;
             }
         } else if (lng == 1) {
             if (uns) {
-                selected_3 = cc::AST_TYPE_UNSIGNED_LONG;
+                selected_3 = cc::AstTypeUnsignedLong;
             } else {
-                selected_3 = cc::AST_TYPE_LONG;
+                selected_3 = cc::AstTypeLong;
             }
         } else if (lng == 2) {
             if (uns) {
-                selected_3 = cc::AST_TYPE_UNSIGNED_LONG_LONG;
+                selected_3 = cc::AstTypeUnsignedLongLong;
             } else {
-                selected_3 = cc::AST_TYPE_LONG_LONG;
+                selected_3 = cc::AstTypeLongLong;
             }
         } else if (uns) {
-            selected_3 = cc::AST_TYPE_UINT128;
+            selected_3 = cc::AstTypeUint128;
         } else {
-            selected_3 = cc::AST_TYPE_INT128;
+            selected_3 = cc::AstTypeInt128;
         }
         t = cc::type_basic(selected_3);
     }
         lng = 0;
         break;
     case 'f':
-        t = cc::type_basic(cc::AST_TYPE_FLOAT);
+        t = cc::type_basic(cc::AstTypeFloat);
         break;
     case 'd':
         if (lng > 1)
             return false; /* __float128 */
         int selected_4;
         if (lng) {
-            selected_4 = cc::AST_TYPE_LONG_DOUBLE;
+            selected_4 = cc::AstTypeLongDouble;
         } else {
-            selected_4 = cc::AST_TYPE_DOUBLE;
+            selected_4 = cc::AstTypeDouble;
         }
         t = cc::type_basic(selected_4);
         lng = 0;
@@ -118,13 +118,13 @@ static bool library_signature_type(cc::Context *c, const char **p,
         t = c->t_wchar;
         break;
     case 'P':
-        t = cc::type_basic(cc::AST_TYPE_VOID);
+        t = cc::type_basic(cc::AstTypeVoid);
         break; /* FILE: only ever as P*, a void * */
     case 'W':
         t = cc::type_basic(CC_I64(c, false));
         break; /* int64_t */
     case 'Z':
-        t = cc::type_basic(cc::AST_TYPE_INT);
+        t = cc::type_basic(cc::AstTypeInt);
         break; /* int32_t */
     default:
         return false;
@@ -142,10 +142,10 @@ static bool library_signature_type(cc::Context *c, const char **p,
         } else if (*s == 'C' || *s == 'D' || *s == 'R') {
             t = AST_QUALIFIED_TYPE(AST_QUALIFIED_TYPE_INDEX(t),
                                    AST_QUALIFIED_TYPE_QUALIFIERS(t) |
-                                       (*s == 'C' ? cc::AST_QUALIFIER_CONST
+                                       (*s == 'C' ? cc::AstQualifierConst
                                         : *s == 'D'
-                                            ? cc::AST_QUALIFIER_VOLATILE
-                                            : cc::AST_QUALIFIER_RESTRICT));
+                                            ? cc::AstQualifierVolatile
+                                            : cc::AstQualifierRestrict));
             s++;
         } else if (*s == '&') {
             return false;
@@ -160,10 +160,10 @@ static bool library_signature_type(cc::Context *c, const char **p,
 
 /* a function type from a clang builtin type string (its result in *ret); false: not readable */
 static bool library_signature_function_type(cc::Context *c, const char *p,
-                                            cc::ast_qualified_type *fty,
-                                            cc::ast_qualified_type *ret)
+                                            cc::AstQualifiedType *fty,
+                                            cc::AstQualifiedType *ret)
 {
-    std::array<cc::ast_qualified_type, 16> par;
+    std::array<cc::AstQualifiedType, 16> par;
     uint32_t np = 0;
     int fl = 0;
 
@@ -171,7 +171,7 @@ static bool library_signature_function_type(cc::Context *c, const char *p,
         return false;
     while (*p) {
         if (*p == '.') {
-            fl |= cc::AST_TYPE_FLAG_VARIADIC;
+            fl |= cc::AstTypeFlagVariadic;
             break;
         }
         if (np == 16 || !cc::library_signature_type(c, &p, &par[np]))
@@ -214,7 +214,7 @@ static const struct cc::LibraryBuiltinEntry *library_builtin_find(const char *n,
 /* The generated table gives disable flags stable indices within this binary.
  * Unknown names have no builtin semantics to disable. */
 _Static_assert(sizeof(cc::library_builtins) / sizeof(cc::library_builtins[0]) <=
-                   cc::CC_DISABLED_BUILTIN_WORDS * 64,
+                   cc::CcDisabledBuiltinWords * 64,
                "increase the disabled-builtin bitset for libbuiltins.inc");
 
 static const struct cc::LibraryBuiltinEntry *
@@ -300,13 +300,13 @@ CC_PRIVATE uint32_t library_builtin_declare(cc::Context *c, uint32_t id,
     if (!b)
         return 0;
     {
-        cc::ast_qualified_type fty, ret;
+        cc::AstQualifiedType fty, ret;
 
         if (!cc::library_signature_function_type(c, b->sig, &fty, &ret))
             return 0;
         {
             cc::DeclarationSpecifiers ds = {
-                .ty = ret, .sc = cc::AST_STORAGE_EXTERN, .loc = loc};
+                .ty = ret, .sc = cc::AstStorageExtern, .loc = loc};
             cc::Declarator d = {.name = id, .loc = loc};
             uint32_t s = cc::declaration_bind(c, &ds, &d, fty, true);
             /* Integer-power builtins name compiler-runtime helpers, not C
@@ -320,18 +320,17 @@ CC_PRIVATE uint32_t library_builtin_declare(cc::Context *c, uint32_t id,
                 lib = CC_X86_64(c)                 ? "__powixf2"
                       : cc::type_size(c, ret) == 8 ? "__powidf2"
                                                    : "__powitf2";
-            size_t ll = strlen(lib),
-                   pre = c->o->target == pp::PP_DARWIN ? 1 : 0;
+            size_t ll = strlen(lib), pre = c->o->target == pp::PpDarwin ? 1 : 0;
             char *keep =
                 static_cast<char *>(cc::heap_allocate(c, ll + pre + 1));
-            attrs a;
+            Attrs a;
 
             keep[0] = '_';
             memcpy(keep + pre, lib, ll + 1);
             memset(&a, 0, sizeof(a));
             a.asmname = c->nstr + 1;
             c->strs[c->nstr++] = VCC_LITERAL(
-                cstr, keep, (uint32_t)(ll + pre + 1), 1, lex::LEX_TOKEN_STRING);
+                Cstr, keep, (uint32_t)(ll + pre + 1), 1, lex::LexTokenString);
             cc::attribute_apply_symbol(c, &c->syms[s], &a);
             return s;
         }
@@ -340,13 +339,13 @@ CC_PRIVATE uint32_t library_builtin_declare(cc::Context *c, uint32_t id,
 
 /* the type clang gives an implicitly declared library function (asin: double
    (double)), 0: not one (or -fno-builtin) */
-CC_PRIVATE cc::ast_qualified_type library_implicit_type(cc::Context *c,
-                                                        uint32_t id)
+CC_PRIVATE cc::AstQualifiedType library_implicit_type(cc::Context *c,
+                                                      uint32_t id)
 {
     std::array<char, 128> nm;
     const char *p;
-    cc::ast_qualified_type ret;
-    std::array<cc::ast_qualified_type, 16> par;
+    cc::AstQualifiedType ret;
+    std::array<cc::AstQualifiedType, 16> par;
     uint32_t np = 0;
     int fl = 0, enc;
 
@@ -367,7 +366,7 @@ CC_PRIVATE cc::ast_qualified_type library_implicit_type(cc::Context *c,
         return 0;
     while (*p) {
         if (*p == '.') {
-            fl |= cc::AST_TYPE_FLAG_VARIADIC;
+            fl |= cc::AstTypeFlagVariadic;
             break;
         }
         if (np == 16 || !cc::library_signature_type(c, &p, &par[np]))
@@ -379,10 +378,10 @@ CC_PRIVATE cc::ast_qualified_type library_implicit_type(cc::Context *c,
 
 CC_PRIVATE uint32_t library_implicit_declare(cc::Context *c, uint32_t id,
                                              uint32_t loc,
-                                             cc::ast_qualified_type t)
+                                             cc::AstQualifiedType t)
 {
     cc::DeclarationSpecifiers ds = {
-        .ty = AST_TYPE(c, t)->base, .sc = cc::AST_STORAGE_EXTERN, .loc = loc};
+        .ty = AST_TYPE(c, t)->base, .sc = cc::AstStorageExtern, .loc = loc};
     cc::Declarator d = {.name = id, .loc = loc};
 
     return cc::declaration_bind(c, &ds, &d, t, c->depth == 0);
@@ -393,15 +392,15 @@ CC_PRIVATE uint32_t library_implicit_declare(cc::Context *c, uint32_t id,
 CC_PRIVATE uint32_t implicit_function_declare(cc::Context *c, uint32_t id,
                                               uint32_t loc)
 {
-    cc::DeclarationSpecifiers ds = {.ty = cc::type_basic(cc::AST_TYPE_INT),
-                                    .sc = cc::AST_STORAGE_EXTERN,
+    cc::DeclarationSpecifiers ds = {.ty = cc::type_basic(cc::AstTypeInt),
+                                    .sc = cc::AstStorageExtern,
                                     .loc = loc};
     cc::Declarator d = {.name = id, .loc = loc};
 
     return cc::declaration_bind(
         c, &ds, &d,
-        cc::type_function(c, cc::type_basic(cc::AST_TYPE_INT), nullptr, 0,
-                          cc::AST_TYPE_FLAG_NO_PROTOTYPE),
+        cc::type_function(c, cc::type_basic(cc::AstTypeInt), nullptr, 0,
+                          cc::AstTypeFlagNoPrototype),
         c->depth == 0);
 }
 
@@ -477,7 +476,7 @@ CC_PRIVATE const char *library_header(cc::Context *c, uint32_t id)
 }
 
 /* "#include <hdr>" as a fix-it on d, where the file's includes are (or at its top) */
-CC_PRIVATE void library_include_fixit(cc::Context *c, pp::diag_record *d,
+CC_PRIVATE void library_include_fixit(cc::Context *c, pp::DiagRecord *d,
                                       uint32_t loc, const char *hdr)
 {
     uint32_t at = pp::include_point_find(c->p, loc);
@@ -487,7 +486,7 @@ CC_PRIVATE void library_include_fixit(cc::Context *c, pp::diag_record *d,
         return;
     snprintf(b.data(), sizeof b, "#include <%s>\n", hdr);
     pp::diag_record_fixit_add(c->p, d, at, at, b.data(),
-                              pp::DIAG_APPLICABILITY_MAYBE);
+                              pp::DiagApplicabilityMaybe);
 }
 
 /*
@@ -502,7 +501,7 @@ CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
 {
     static const char *const none[] = {nullptr};
     const struct cc::LibraryFunctionEntry *f = cc::library_function_find(c, id);
-    cc::ast_qualified_type fty, ret;
+    cc::AstQualifiedType fty, ret;
     int lv;
 
     if (!f || strchr(f->sig, 'P') ||
@@ -514,14 +513,14 @@ CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
         lv = pp::diag_warning_level(c->p, "implicit-function-declaration", true,
                                     none, loc);
     } else {
-        lv = pp::DIAG_LEVEL_ERROR;
+        lv = pp::DiagLevelError;
     }
     if (lv >= 0) {
         const char *t = cc::tyname(c, fty);
-        pp::diag_record *d;
+        pp::DiagRecord *d;
 
         pp::diag_report_site_pc = port::return_address();
-        if (lv == pp::DIAG_LEVEL_ERROR)
+        if (lv == pp::DiagLevelError)
             cc::report_error_limit(c), c->errors++;
         c->ndiag++;
         if (c->o->std == 89)
@@ -537,8 +536,8 @@ CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
                 "later do not support implicit function declarations",
                 CC_IDENTIFIER(id), t);
         pp::diag_record_flag_set(d, "implicit-function-declaration");
-        d->werror = lv == pp::DIAG_LEVEL_ERROR &&
-                    (c->o->std == 89 || c->o->implicit_fn);
+        d->werror =
+            lv == pp::DiagLevelError && (c->o->std == 89 || c->o->implicit_fn);
         cc::library_include_fixit(c, d, loc, f->hdr);
         pp::diag_record_emit(c->p, d);
         cc::report_note(c, loc,
@@ -548,7 +547,7 @@ CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
     }
     {
         cc::DeclarationSpecifiers ds = {
-            .ty = ret, .sc = cc::AST_STORAGE_EXTERN, .loc = loc};
+            .ty = ret, .sc = cc::AstStorageExtern, .loc = loc};
         cc::Declarator d = {.name = id, .loc = loc};
 
         return cc::declaration_bind(c, &ds, &d, fty, c->depth == 0);

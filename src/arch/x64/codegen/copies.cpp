@@ -12,54 +12,54 @@
  * div/mul, calls, REP, inline asm and atomics keep their fixed registers.
  * Tied/partial reads of a destination are rejected below even for these ops.
  */
-static unsigned x64_copy_fields(const record *i)
+static unsigned x64_copy_fields(const Record *i)
 {
     switch (i->opcode) {
-    case X64_OP_MOV: {
-        if (i->registers[0] < XMM0 && i->registers[1] < XMM0) {
+    case X64OpMov: {
+        if (i->registers[0] < Xmm0 && i->registers[1] < Xmm0) {
             return 1u << 1;
         } else {
             return 0;
         }
     }
-    case X64_OP_LDX:
+    case X64OpLdx:
         return (1u << 1) | (1u << 3);
-    case X64_OP_TESTM:
+    case X64OpTestm:
         return (1u << 1) | (1u << 3);
-    case X64_OP_STX:
+    case X64OpStx:
         return (1u << 1) | (1u << 2) | (1u << 3);
-    case X64_OP_LD:
-    case X64_OP_LEA:
-    case X64_OP_ADDI:
-    case X64_OP_SUBI:
-    case X64_OP_ANDI:
-    case X64_OP_ORI:
-    case X64_OP_XORI:
-    case X64_OP_IMULI:
-    case X64_OP_SHLI:
-    case X64_OP_SHRI:
-    case X64_OP_SARI:
-    case X64_OP_NEG:
-    case X64_OP_NOT:
-    case X64_OP_CMPI:
-    case X64_OP_TEST:
-    case X64_OP_BSF:
-    case X64_OP_BSR:
-    case X64_OP_POPCNT:
-    case X64_OP_BSWAP:
-    case X64_OP_EXT:
+    case X64OpLd:
+    case X64OpLea:
+    case X64OpAddi:
+    case X64OpSubi:
+    case X64OpAndi:
+    case X64OpOri:
+    case X64OpXori:
+    case X64OpImuli:
+    case X64OpShli:
+    case X64OpShri:
+    case X64OpSari:
+    case X64OpNeg:
+    case X64OpNot:
+    case X64OpCmpi:
+    case X64OpTest:
+    case X64OpBsf:
+    case X64OpBsr:
+    case X64OpPopcnt:
+    case X64OpBswap:
+    case X64OpExt:
         return 1u << 1;
-    case X64_OP_ST:
-    case X64_OP_ADD:
-    case X64_OP_SUB:
-    case X64_OP_AND:
-    case X64_OP_OR:
-    case X64_OP_XOR:
-    case X64_OP_IMUL:
-    case X64_OP_ADC:
-    case X64_OP_SBB:
-    case X64_OP_CMP:
-    case X64_OP_CMOV:
+    case X64OpSt:
+    case X64OpAdd:
+    case X64OpSub:
+    case X64OpAnd:
+    case X64OpOr:
+    case X64OpXor:
+    case X64OpImul:
+    case X64OpAdc:
+    case X64OpSbb:
+    case X64OpCmp:
+    case X64OpCmov:
         return (1u << 1) | (1u << 2);
     default:
         return 0;
@@ -69,8 +69,8 @@ static unsigned x64_copy_fields(const record *i)
 static bool x64_copy_rewrite(void *ctx, uint32_t j, uint8_t from, uint8_t to,
                              bool apply)
 {
-    auto *e = static_cast<codegen_context *>(ctx);
-    record *i = &e->x64_context->records[j];
+    auto *e = static_cast<CodegenContext *>(ctx);
+    Record *i = &e->x64_context->records[j];
     unsigned fields = x64_copy_fields(i);
     if (!fields)
         return false;
@@ -93,11 +93,11 @@ static bool x64_copy_rewrite(void *ctx, uint32_t j, uint8_t from, uint8_t to,
 static bool x64_copy_inspect(void *ctx, uint32_t j, uint64_t *read,
                              uint64_t *write)
 {
-    auto *e = static_cast<codegen_context *>(ctx);
-    record_effects f = x64_record_effects(e, &e->x64_context->records[j]);
-    if (f.branch != RECORD_BRANCH_NONE ||
+    auto *e = static_cast<CodegenContext *>(ctx);
+    RecordEffects f = x64_record_effects(e, &e->x64_context->records[j]);
+    if (f.branch != RecordBranchNone ||
         (f.flags &
-         (RECORD_EFFECT_LABEL | RECORD_EFFECT_BARRIER | RECORD_EFFECT_CALL)))
+         (RecordEffectLabel | RecordEffectBarrier | RecordEffectCall)))
         return false;
     *read = f.used;
     *write = f.defines;
@@ -106,26 +106,26 @@ static bool x64_copy_inspect(void *ctx, uint32_t j, uint64_t *read,
 
 /* Called from the existing two-address walk. No extra whole-function walk
  * or compaction is needed; the caller omits a successfully forwarded copy. */
-VPRIV bool x64_copy_forward_at(codegen_context *e, uint32_t k)
+VPRIV bool x64_copy_forward_at(CodegenContext *e, uint32_t k)
 {
-    x64_lowering_context *x = e->x64_context;
-    const record *i = &x->records[k];
+    X64LoweringContext *x = e->x64_context;
+    const Record *i = &x->records[k];
     /* Return copies usually precede an epilogue jump. Reject these without
 	 * decoding effects or setting up a transaction. Labels also end a block. */
-    if (k + 1 >= x->record_count || x->records[k + 1].opcode == X64_OP_JMP ||
-        x->records[k + 1].opcode == X64_OP_LABEL)
+    if (k + 1 >= x->record_count || x->records[k + 1].opcode == X64OpJmp ||
+        x->records[k + 1].opcode == X64OpLabel)
         return false;
-    if (k + 1 >= x->record_count || i->opcode != X64_OP_MOV || i->size != 8 ||
-        i->registers[0] >= XMM0 || i->registers[1] >= XMM0 ||
+    if (k + 1 >= x->record_count || i->opcode != X64OpMov || i->size != 8 ||
+        i->registers[0] >= Xmm0 || i->registers[1] >= Xmm0 ||
         i->registers[0] == i->registers[1] ||
         !(X64_TEMPORARIES & (1u << i->registers[0])) ||
-        i->registers[1] == RSP || i->registers[1] == RBP ||
+        i->registers[1] == Rsp || i->registers[1] == Rbp ||
         i->registers[1] == R11 || i->registers[1] == R12)
         return false;
-    record_copy_scan scan = {
+    RecordCopyScan scan = {
         .records = x->records,
-        .stride = sizeof(record),
-        .op_offset = offsetof(record, opcode),
+        .stride = sizeof(Record),
+        .op_offset = offsetof(Record, opcode),
         .deleted_op = X_COPY_DELETED,
         .inspect = x64_copy_inspect,
         .rewrite = x64_copy_rewrite,

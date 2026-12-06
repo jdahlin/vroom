@@ -26,34 +26,34 @@ namespace cplusplus
     X(selftest, "selftest", none,                                              \
       "the tables no rule uses yet, and the claims' encoding (no input "       \
       "read)")                                                                 \
-    X(raw_tokens, "raw-tokens", lexing,                                        \
+    X(raw_tokens, "raw-tokens", Lexing,                                        \
       "phase 3: preprocessing tokens, white space and comments, as clang "     \
       "-cc1 -dump-raw-tokens")                                                 \
-    X(definitions, "definitions", preprocessing,                               \
+    X(definitions, "definitions", Preprocessing,                               \
       "the macros defined at the end, as clang -E -dM")                        \
-    X(preprocessed, "preprocessed", preprocessing,                             \
+    X(preprocessed, "preprocessed", Preprocessing,                             \
       "phase 4's tokens, a line where a line started (clang "                  \
       "-E -P without its spacing)")                                            \
-    X(tokens, "tokens", preprocessing,                                         \
+    X(tokens, "tokens", Preprocessing,                                         \
       "phase 7's tokens, as clang -cc1 -dump-tokens")                          \
-    X(literal_claims, "literal-claims", preprocessing,                         \
+    X(literal_claims, "literal-claims", Preprocessing,                         \
       "each literal's type and value as static_asserts for clang")             \
-    X(parser_tokens, "parser-tokens", parsing,                                 \
+    X(parser_tokens, "parser-tokens", Parsing,                                 \
       "phase 7's tokens through the parser's token stream, as tokens")         \
-    X(syntax, "syntax", parsing,                                               \
+    X(syntax, "syntax", Parsing,                                               \
       "the syntax tree, a nonterminal or token per line")                      \
-    X(expression_claims, "expression-claims", parsing,                         \
+    X(expression_claims, "expression-claims", Parsing,                         \
       "per expression: its tokens, and the same with every operator's "        \
       "operands parenthesized as the tree has them")                           \
-    X(declarator_claims, "declarator-claims", parsing,                         \
+    X(declarator_claims, "declarator-claims", Parsing,                         \
       "per declared name: the type its declarator gives it")                   \
-    X(declarations, "declarations", parsing,                                   \
+    X(declarations, "declarations", Parsing,                                   \
       "per declaration: its kind, first and last token, erroneous and "        \
       "unparsed parts")                                                        \
-    X(syntax_conformance, "syntax-conformance", parsing,                       \
+    X(syntax_conformance, "syntax-conformance", Parsing,                       \
       "per child node its productions do not allow (syntax-views.inc): "       \
       "parent kind, child kind, FILE:LINE:COL")                                \
-    X(parser_stats, "parser-stats", parsing,                                   \
+    X(parser_stats, "parser-stats", Parsing,                                   \
       "tokens, nodes, tentative parses, lookups, unparsed nodes")              \
     X(analysis, "analysis", analysis,                                          \
       "per declaration: its kind, first and last token, and well-formed, "     \
@@ -83,9 +83,9 @@ namespace cplusplus
       "offset of each base and non-static data member")                        \
     X(stats, "stats", analysis, "declarations by result, types, entities")
 
-enum class dump_phase { none, lexing, preprocessing, parsing, analysis };
+enum class DumpPhase { none, Lexing, Preprocessing, Parsing, analysis };
 
-enum class dump_output : uint32_t {
+enum class DumpOutput : uint32_t {
 #define X(identifier, name, phase, what) identifier,
     CPLUSPLUS_DUMPS(X)
 #undef X
@@ -93,7 +93,7 @@ enum class dump_output : uint32_t {
 };
 
 /* the outputs asked for, and the options that change them */
-struct dump_request {
+struct DumpRequest {
     uint32_t outputs = 0;
     /* -fcxx-phase4-diagnostics-only: phase 7's diagnostics are not issued
        (clang -cc1 -dump-tokens does not convert literals) */
@@ -112,17 +112,17 @@ struct dump_request {
        spelled as one of them (vpp --rename-symbol asks for two) */
     const char *names = nullptr;
 
-    bool has(dump_output d) const
+    bool has(DumpOutput d) const
     {
         return outputs & (1u << static_cast<uint32_t>(d));
     }
     /* the deepest phase an output asked for needs */
-    dump_phase phase() const;
+    DumpPhase phase() const;
 };
 
 /* -fcxx-dump=LIST: adds the outputs to r; false at an unknown name (*bad
    the name) */
-bool dump_request_parse(const char *list, dump_request &r, const char **bad);
+bool dump_request_parse(const char *list, DumpRequest &r, const char **bad);
 /* -fcxx-dump=help: the table */
 void dump_help(common::Buffer *out);
 
@@ -135,36 +135,36 @@ bool dump_analysis_selftest(common::Buffer *out);
 /* raw-tokens: phase 3 alone, on the file as it is, its diagnostics
    rendered on messages; false if it cannot be read */
 bool dump_raw_tokens(const char *path,
-                     const implementation_defined_behavior &behavior,
-                     diagnostic_consumer &diagnostics, common::Buffer *out,
+                     const ImplementationDefinedBehavior &behavior,
+                     DiagnosticConsumer &diagnostics, common::Buffer *out,
                      common::Buffer *messages);
 
 /* definitions, preprocessed, tokens, literal-claims: through phase 7,
    tokens taken from pp */
-void dump_preprocessing(const dump_request &r, source_files &files,
-                        preprocessor &pp, diagnostic_consumer &diagnostics,
+void dump_preprocessing(const DumpRequest &r, SourceFiles &files,
+                        Preprocessor &pp, DiagnosticConsumer &diagnostics,
                         common::Buffer *out);
 
 /* parser-tokens: the token stream, before any parse */
-void dump_parser_tokens(const dump_request &r, source_files &files,
-                        token_stream &tokens, diagnostic_consumer &diagnostics,
+void dump_parser_tokens(const DumpRequest &r, SourceFiles &files,
+                        TokenStream &tokens, DiagnosticConsumer &diagnostics,
                         common::Buffer *out);
 
 /* syntax, expression-claims, declarator-claims, declarations,
    parser-stats */
-void dump_parsing(const dump_request &r, const syntax_tree &tree,
-                  token_stream &tokens, parser &p, common::Buffer *out);
+void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
+                  TokenStream &tokens, Parser &p, common::Buffer *out);
 
 /* analysis, unsupported, declaration-claims, type-claims, lookup-claims,
    check-tree, tree, symbols, layout-claims, stats */
-void dump_analysis(const dump_request &r, const semantic_analysis &analysis,
-                   const syntax_tree &tree, token_stream &tokens,
+void dump_analysis(const DumpRequest &r, const semantic_analysis &analysis,
+                   const SyntaxTree &tree, TokenStream &tokens,
                    common::Buffer *out);
 
 /* a token as clang -cc1 -dump-raw-tokens / -dump-tokens prints it */
 void dump_token(common::Buffer *out, const char *name, const char *spelling,
-                size_t n, source_position p, const source_files *files,
-                const preprocessing_token &pp, bool raw,
+                size_t n, SourcePosition p, const SourceFiles *files,
+                const PreprocessingToken &pp, bool raw,
                 const unsigned char *physical);
 
 } // namespace cplusplus

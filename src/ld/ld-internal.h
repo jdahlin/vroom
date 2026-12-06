@@ -115,9 +115,9 @@ struct Object {
     const char *path; /* for diagnostics */
     const uint8_t *file_bytes;
     size_t size;
-    const ld::elf_section_header *section_headers;
+    const ld::ElfSectionHeader *section_headers;
     uint32_t section_header_count;
-    const ld::elf_symbol *symbols;
+    const ld::ElfSymbol *symbols;
     uint32_t symbol_count, first_global_index;
     const char *string_table; /* symbol string table */
     const char *section_name_table;
@@ -141,37 +141,37 @@ struct Object {
 
 /* ld_compact_relocations_expand */
 enum CrelResult {
-    LD_CREL_NONE,
-    LD_CREL_EXPANDED,
-    LD_CREL_INVALID,
+    LdCrelNone,
+    LdCrelExpanded,
+    LdCrelInvalid,
 };
 
 enum {
-    LD_SECTION_KIND_NONE,
-    LD_SECTION_KIND_NORMAL,
-    LD_SECTION_KIND_MERGE_INPUT,
-    LD_SECTION_KIND_MERGE,
-    LD_SECTION_KIND_THUNK,
-    LD_SECTION_KIND_DYNAMIC_RELOCATIONS,
-    LD_SECTION_KIND_BUILD_ID,
-    LD_SECTION_KIND_SYMBOL_TABLE,
-    LD_SECTION_KIND_STRING_TABLE,
-    LD_SECTION_KIND_SECTION_NAME_TABLE,
-    LD_SECTION_KIND_COMMENT,
-    LD_SECTION_KIND_GOT,
-    LD_SECTION_KIND_EH_FRAME_HEADER,
-    LD_SECTION_KIND_DYNAMIC_SYMBOLS,
-    LD_SECTION_KIND_DYNAMIC_STRINGS,
-    LD_SECTION_KIND_HASH_TABLE,
-    LD_SECTION_KIND_GNU_HASH_TABLE,
-    LD_SECTION_KIND_SYMBOL_VERSIONS,
-    LD_SECTION_KIND_VERSION_DEFINITIONS,
-    LD_SECTION_KIND_DYNAMIC,
-    LD_SECTION_KIND_INTERPRETER,
-    LD_SECTION_KIND_PLT,
-    LD_SECTION_KIND_GOT_PLT,
-    LD_SECTION_KIND_PLT_RELOCATIONS,
-    LD_SECTION_KIND_VERSION_REQUIREMENTS
+    LdSectionKindNone,
+    LdSectionKindNormal,
+    LdSectionKindMergeInput,
+    LdSectionKindMerge,
+    LdSectionKindThunk,
+    LdSectionKindDynamicRelocations,
+    LdSectionKindBuildId,
+    LdSectionKindSymbolTable,
+    LdSectionKindStringTable,
+    LdSectionKindSectionNameTable,
+    LdSectionKindComment,
+    LdSectionKindGot,
+    LdSectionKindEhFrameHeader,
+    LdSectionKindDynamicSymbols,
+    LdSectionKindDynamicStrings,
+    LdSectionKindHashTable,
+    LdSectionKindGnuHashTable,
+    LdSectionKindSymbolVersions,
+    LdSectionKindVersionDefinitions,
+    LdSectionKindDynamic,
+    LdSectionKindInterpreter,
+    LdSectionKindPlt,
+    LdSectionKindGotPlt,
+    LdSectionKindPltRelocations,
+    LdSectionKindVersionRequirements
 };
 
 struct InputSection {
@@ -184,7 +184,7 @@ struct InputSection {
     uint32_t
         output_section; /* output section, LD_NONE, or LD_OUTPUT_SECTION_DISCARD */
     uint32_t input_description;
-    const ld::elf_rela *rela;
+    const ld::ElfRela *rela;
     uint32_t rela_count;
     uint32_t
         auxiliary_index; /* LD_SECTION_KIND_MERGE_INPUT: MergeIn idx; LD_SECTION_KIND_MERGE: Merge idx; LD_SECTION_KIND_THUNK: ThunkSec idx */
@@ -239,11 +239,11 @@ using PendingMemberVector = VVEC(ld::PendingMember);
 
 /* the lazy-archive pass (lazy-archive.c) */
 enum {
-    LD_LAZY_SYMBOL_NONE,
-    LD_LAZY_SYMBOL_UNDEFINED,
-    LD_LAZY_SYMBOL_WEAK_REFERENCE,
-    LD_LAZY_SYMBOL_DEFINED,
-    LD_LAZY_SYMBOL_LAZY
+    LdLazySymbolNone,
+    LdLazySymbolUndefined,
+    LdLazySymbolWeakReference,
+    LdLazySymbolDefined,
+    LdLazySymbolLazy
 };
 struct LazySymbol {
     const char *name;
@@ -264,17 +264,9 @@ struct ExpressionValue {
     uint32_t index;
     uint64_t value, alignment;
 };
-enum {
-    LD_VALUE_KIND_ABSOLUTE,
-    LD_VALUE_KIND_OUTPUT_SECTION,
-    LD_VALUE_KIND_INPUT_SECTION
-};
+enum { LdValueKindAbsolute, LdValueKindOutputSection, LdValueKindInputSection };
 
-enum {
-    LD_SYMBOL_STATE_UNDEFINED,
-    LD_SYMBOL_STATE_OBJECT,
-    LD_SYMBOL_STATE_SCRIPT
-};
+enum { LdSymbolStateUndefined, LdSymbolStateObject, LdSymbolStateScript };
 
 struct GlobalSymbol {
     std::atomic<uint64_t>
@@ -311,27 +303,27 @@ struct GlobalSymbol {
 /* ---- the parsed linker script: expressions, input section descriptions, output sections, PHDRS, VERSION nodes and symbol assignments ---- */
 struct Expression;
 enum {
-    LD_EXPRESSION_NUMBER,
-    LD_EXPRESSION_SYMBOL,
-    LD_EXPRESSION_DOT,
-    LD_EXPRESSION_ADDRESS,
-    LD_EXPRESSION_LOAD_ADDRESS,
-    LD_EXPRESSION_SIZEOF,
-    LD_EXPRESSION_ALIGNOF,
-    LD_EXPRESSION_ALIGN_ONE_ARGUMENT,
-    LD_EXPRESSION_ALIGN_TWO_ARGUMENTS,
-    LD_EXPRESSION_ABSOLUTE,
-    LD_EXPRESSION_BINARY,
-    LD_EXPRESSION_NEGATE,
-    LD_EXPRESSION_BITWISE_NOT,
-    LD_EXPRESSION_LOGICAL_NOT,
-    LD_EXPRESSION_TERNARY,
-    LD_EXPRESSION_ASSERT,
-    LD_EXPRESSION_DEFINED,
-    LD_EXPRESSION_MAX,
-    LD_EXPRESSION_MIN,
-    LD_EXPRESSION_LOG2CEIL,
-    LD_EXPRESSION_SIZEOF_HEADERS,
+    LdExpressionNumber,
+    LdExpressionSymbol,
+    LdExpressionDot,
+    LdExpressionAddress,
+    LdExpressionLoadAddress,
+    LdExpressionSizeof,
+    LdExpressionAlignof,
+    LdExpressionAlignOneArgument,
+    LdExpressionAlignTwoArguments,
+    LdExpressionAbsolute,
+    LdExpressionBinary,
+    LdExpressionNegate,
+    LdExpressionBitwiseNot,
+    LdExpressionLogicalNot,
+    LdExpressionTernary,
+    LdExpressionAssert,
+    LdExpressionDefined,
+    LdExpressionMax,
+    LdExpressionMin,
+    LdExpressionLog2ceil,
+    LdExpressionSizeofHeaders,
 };
 struct Expression {
     uint8_t operation;
@@ -348,7 +340,7 @@ struct Pattern {
     uint32_t glob_count;
     uint8_t sort; /* LD_SORT_NONE, LD_SORT_NAME, LD_SORT_ALIGNMENT */
 };
-enum { LD_SORT_NONE, LD_SORT_NAME, LD_SORT_ALIGNMENT };
+enum { LdSortNone, LdSortName, LdSortAlignment };
 
 struct InputSectionDescription {
     uint32_t output_section;
@@ -359,15 +351,15 @@ struct InputSectionDescription {
     uint32_t
         thunk_section; /* ISec of this ld_input_section_description's thunk section, or LD_NONE */
     uint64_t thunk_offset; /* pass-0 isecLimit */
-    struct a64_ld_call
+    struct A64LdCall
         *calls; /* CALL26/JUMP26 relocations, built by thunk pass 0 */
     uint32_t call_count;
 };
 
 enum {
-    LD_COMMAND_ASSIGNMENT,
-    LD_COMMAND_OUTPUT_SECTION,
-    LD_COMMAND_INPUT_SECTION_DESCRIPTION
+    LdCommandAssignment,
+    LdCommandOutputSection,
+    LdCommandInputSectionDescription
 };
 struct Assignment {
     uint32_t symbol; /* LD_NONE for '.' */
@@ -464,7 +456,7 @@ struct Layout {
     VVEC(uint32_t) orphans; /* input sections no script rule placed */
 
     /* program headers and file offsets */
-    VVEC(ld::elf_program_header) program_headers;
+    VVEC(ld::ElfProgramHeader) program_headers;
     VVEC(ld::SegmentSections)
     program_header_sections;        /* parallel to program_headers */
     VVEC(uint32_t) output_sections; /* live output sections in header order */
@@ -483,7 +475,7 @@ struct Layout {
 };
 
 /* an arm64 range-extension thunk (arch/a64/ld/thunk-creation.cpp) */
-struct a64_ld_thunk {
+struct A64LdThunk {
     uint32_t global_symbol; /* destination global (or LD_NONE) */
     uint32_t input_section; /* destination ISec for local/section targets */
     uint64_t value;
@@ -494,7 +486,7 @@ struct a64_ld_thunk {
     bool is_long;           /* long form; sticky once chosen (lld) */
     const char *name;
 };
-struct a64_ld_thunk_section {
+struct A64LdThunkSection {
     VVEC(uint32_t) list;
 };
 
@@ -534,11 +526,11 @@ struct Relocations {
         got_seen; /* some relocation needs a .got slot (the GOT probe) */
     uint64_t *
         final_section_addresses; /* ld_input_section_address(s, 0), or UINT64_MAX: take ld_relocation_target_find */
-    ld::elf_rela *rela_dyn_buffer; /* .rela.dyn in the output image */
+    ld::ElfRela *rela_dyn_buffer; /* .rela.dyn in the output image */
 
     /* arm64 range-extension thunks */
-    VVEC(ld::a64_ld_thunk) thunks;
-    VVEC(ld::a64_ld_thunk_section) thunk_sections;
+    VVEC(ld::A64LdThunk) thunks;
+    VVEC(ld::A64LdThunkSection) thunk_sections;
     /* thunk redirection: (input section, relocation index) -> thunk; open hash in the arena */
     uint64_t *thunk_redirect_keys;
     uint32_t *thunk_redirect_values;
@@ -728,36 +720,36 @@ struct RelocationTarget {
 };
 
 enum {
-    LD_SECTION_ORDER_NAME,
-    LD_SECTION_ORDER_ALIGNMENT_DESCENDING,
-    LD_SECTION_ORDER_ADDRESS
+    LdSectionOrderName,
+    LdSectionOrderAlignmentDescending,
+    LdSectionOrderAddress
 };
 
 using ParallelFunction = void (*)(void *arg, size_t i);
 
 /* character classes of the script lexer (NUL behaves as strchr() made it) */
 enum {
-    LD_CHARACTER_NAME_END = 1,
-    LD_CHARACTER_PATTERN_END = 2,
-    LD_CHARACTER_IDENTIFIER = 4,
-    LD_CHARACTER_WORD = 8
+    LdCharacterNameEnd = 1,
+    LdCharacterPatternEnd = 2,
+    LdCharacterIdentifier = 4,
+    LdCharacterWord = 8
 };
 #define LD_CHARACTER_ALPHANUMERIC                                              \
-    (ld::LD_CHARACTER_IDENTIFIER | ld::LD_CHARACTER_WORD)
+    (ld::LdCharacterIdentifier | ld::LdCharacterWord)
 
 inline constexpr auto SHT_GNU_HASH = 0x6ffffff6u;
 inline constexpr auto SHT_GNU_VERDEF = 0x6ffffffdu;
 inline constexpr auto SHT_GNU_VERSYM = 0x6fffffffu;
 enum {
-    DT_NULL = 0,
-    DT_HASH = 4,
-    DT_STRTAB = 5,
-    DT_SYMTAB = 6,
-    DT_STRSZ = 10,
-    DT_SYMENT = 11,
-    DT_SONAME = 14,
-    DT_FLAGS = 30,
-    DF_SYMBOLIC = 2,
+    DtNull = 0,
+    DtHash = 4,
+    DtStrtab = 5,
+    DtSymtab = 6,
+    DtStrsz = 10,
+    DtSyment = 11,
+    DtSoname = 14,
+    DtFlags = 30,
+    DfSymbolic = 2,
 };
 inline constexpr auto DT_GNU_HASH = 0x6ffffef5u;
 inline constexpr auto DT_VERSYM = 0x6ffffff0u;
@@ -861,7 +853,7 @@ VPRIV void archive_add(ld::Context *ctx, const char *path, const uint8_t *b,
                        size_t n);
 /* object-validate.c */
 VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
-                           const ld::elf_file_header *eh);
+                           const ld::ElfFileHeader *eh);
 VPRIV void object_parse(void *arg, size_t i);
 
 /* compact-relocations.c */
@@ -941,14 +933,14 @@ VPRIV void file_offsets_assign(ld::Context *ctx);
 VPRIV void local_symbols_count(void *arg, size_t i);
 VPRIV uint16_t symbol_section_index_of_input_section(ld::Context *ctx,
                                                      uint32_t sec);
-VPRIV void symbol_record_store(ld::elf_symbol *d, uint8_t *strbuf,
+VPRIV void symbol_record_store(ld::ElfSymbol *d, uint8_t *strbuf,
                                uint64_t *stroff, const char *name, uint8_t info,
                                uint8_t other, uint16_t shndx, uint64_t val,
                                uint64_t size);
 /* arch/a64/ld/relocation-apply.cpp */
 VPRIV int a64_ld_relocation_error_report(ld::Context *ctx, const ld::Object *o,
                                          const ld::InputSection *is,
-                                         const ld::elf_rela *rl,
+                                         const ld::ElfRela *rl,
                                          const char *what, int64_t v);
 VPRIV bool value_fits_signed(int64_t v, int bits);
 VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
@@ -1126,8 +1118,8 @@ static inline void relocation_target_final_find(ld::Context *ctx,
             return;
         }
     } else {
-        const ld::elf_symbol *y = &o->symbols[symidx];
-        if (y->st_shndx != ld::SHN_UNDEF && y->st_shndx < 0xff00) {
+        const ld::ElfSymbol *y = &o->symbols[symidx];
+        if (y->st_shndx != ld::ShnUndef && y->st_shndx < 0xff00) {
             uint64_t b = ctx->relocations
                              .final_section_addresses[o->first_input_section +
                                                       y->st_shndx];
@@ -1137,8 +1129,7 @@ static inline void relocation_target_final_find(ld::Context *ctx,
                 t->is_global = false;
                 t->is_absolute = false;
                 t->symbol_address =
-                    b +
-                    ((y->st_info & 15) == ld::STT_SECTION ? 0 : y->st_value);
+                    b + ((y->st_info & 15) == ld::SttSection ? 0 : y->st_value);
                 t->address = t->symbol_address + static_cast<uint64_t>(addend);
                 return;
             }
@@ -1169,7 +1160,7 @@ script_word_consume(ld::Context *ctx, const char *w)
         (ctx->script.cursor + n == ctx->script.end ||
          !(ld::script_character_classes[static_cast<unsigned char>(
                ctx->script.cursor[n])] &
-           ld::LD_CHARACTER_WORD))) {
+           ld::LdCharacterWord))) {
         ctx->script.cursor += n;
         return true;
     }

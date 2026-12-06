@@ -17,7 +17,7 @@ namespace cplusplus
 namespace
 {
 
-struct op_or_punc_description {
+struct OpOrPuncDescription {
     const char *spelling;
     preprocessing_op_or_punc primary;
     const char *clang_name;
@@ -25,7 +25,7 @@ struct op_or_punc_description {
 
 /* by enumerator; the scanner below walks its rows by number (elements) */
 constexpr auto op_or_punc_descriptions =
-    enum_table<preprocessing_op_or_punc, op_or_punc_description>({
+    enum_table<preprocessing_op_or_punc, OpOrPuncDescription>({
 #define PREPROCESSING_OP_OR_PUNC(name, spelling, primary, clang_name)          \
     {spelling, preprocessing_op_or_punc::primary, clang_name},
 #include "operator-or-punctuator.inc"
@@ -41,21 +41,20 @@ constexpr auto op_or_punc_descriptions =
  * comparing the source with all rows cost a third of a parse
  * (doc/RESEARCH-cxx-performance.md).
  */
-struct op_or_punc_candidates {
+struct OpOrPuncCandidates {
     uint8_t count;
     std::array<uint8_t, 8> row;    /* indexes into op_or_punc_descriptions */
     std::array<uint8_t, 8> length; /* of the row's spelling */
 };
 
-struct op_or_punc_index {
-    std::array<op_or_punc_candidates, 128>
-        starting_with; /* by basic character */
-    uint8_t longest;   /* spelling of the table */
+struct OpOrPuncIndex {
+    std::array<OpOrPuncCandidates, 128> starting_with; /* by basic character */
+    uint8_t longest; /* spelling of the table */
 };
 
-constexpr op_or_punc_index make_op_or_punc_index()
+constexpr OpOrPuncIndex make_op_or_punc_index()
 {
-    op_or_punc_index index{};
+    OpOrPuncIndex index{};
     auto rows = static_cast<uint8_t>(preprocessing_op_or_punc::count);
     for (uint8_t i = 0; i < rows; i++) {
         const char *spelling = op_or_punc_descriptions.elements[i].spelling;
@@ -64,7 +63,7 @@ constexpr op_or_punc_index make_op_or_punc_index()
             n++;
         if (n > index.longest)
             index.longest = n;
-        op_or_punc_candidates &c =
+        OpOrPuncCandidates &c =
             index.starting_with[static_cast<unsigned char>(spelling[0])];
         /* keep the longest first; rows of one length keep the table's
            order (a row too many for row[] does not compile) */
@@ -81,8 +80,7 @@ constexpr op_or_punc_index make_op_or_punc_index()
     return index;
 }
 
-constexpr op_or_punc_index op_or_punc_by_first_character =
-    make_op_or_punc_index();
+constexpr OpOrPuncIndex op_or_punc_by_first_character = make_op_or_punc_index();
 
 /* scan_preprocessing_op_or_punc reads this many characters ahead */
 constexpr uint8_t op_or_punc_lookahead = 4;
@@ -126,16 +124,16 @@ preprocessing_op_or_punc_clang_name(preprocessing_op_or_punc op)
  * first against the translation characters, so a splice may fall anywhere
  * inside one.
  */
-uint32_t lexer::scan_preprocessing_op_or_punc(uint32_t at,
+uint32_t Lexer::scan_preprocessing_op_or_punc(uint32_t at,
                                               preprocessing_op_or_punc *op,
                                               bool *spelling_differs)
 {
     /* the first character decides the candidates; most characters start
        no operator or punctuator, and most that do start only one */
-    translation_character t = peek(at);
+    TranslationCharacter t = peek(at);
     if (!t.extent || t.character >= 128)
         return 0;
-    const op_or_punc_candidates &candidates =
+    const OpOrPuncCandidates &candidates =
         op_or_punc_by_first_character.starting_with[t.character];
     if (!candidates.count)
         return 0;
@@ -171,7 +169,7 @@ uint32_t lexer::scan_preprocessing_op_or_punc(uint32_t at,
             continue;
         /* <=> is C++20's; before it, <= and > ([diff.cpp17.expr]) */
         if (i == static_cast<int>(preprocessing_op_or_punc::SPACESHIP) &&
-            !behavior.has(language_feature::three_way_comparison_operator))
+            !behavior.has(LanguageFeature::three_way_comparison_operator))
             continue;
         /* .* and ->* are operators, but clang's raw lexer forms them too */
         best = i;
@@ -183,7 +181,7 @@ uint32_t lexer::scan_preprocessing_op_or_punc(uint32_t at,
     /* [lex.pptoken]/3.2: <:: not followed by : or > */
     if (best == static_cast<int>(preprocessing_op_or_punc::LESS_COLON) &&
         c[2] == ':' && c[3] != ':' && c[3] != '>' &&
-        behavior.has(language_feature::less_colon_colon_is_less)) {
+        behavior.has(LanguageFeature::less_colon_colon_is_less)) {
         best = static_cast<int>(preprocessing_op_or_punc::LESS);
         best_length = 1;
     }

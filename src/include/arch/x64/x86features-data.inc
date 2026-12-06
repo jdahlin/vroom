@@ -136,7 +136,7 @@
 #define X86_FEATURE_SSE41 X86_FEATURE_SSE4_1
 #define X86_FEATURE_SSE42 X86_FEATURE_SSE4_2
 static const char *const x86_feature_names[] = {"64bit","adx","aes","amx-avx512","amx-bf16","amx-complex","amx-fp16","amx-fp8","amx-int8","amx-movrs","amx-tile","apxf","avx","avx10.1","avx10.2","avx2","avx5124fmaps","avx5124vnniw","avx512bf16","avx512bitalg","avx512bmm","avx512bw","avx512cd","avx512dq","avx512f","avx512fp16","avx512ifma","avx512vbmi","avx512vbmi2","avx512vl","avx512vnni","avx512vp2intersect","avx512vpopcntdq","avxifma","avxneconvert","avxvnni","avxvnniint16","avxvnniint8","bmi","bmi2","ccmp","cf","cldemote","clflushopt","clwb","clzero","cmov","cmpccxadd","crc32","cx16","cx8","egpr","enqcmd","evex512","f16c","fma","fma4","fsgsbase","fxsr","gfni","hreset","invpcid","jmpabs","kl","lvi-cfi","lvi-load-hardening","lwp","lzcnt","mmx","movbe","movdir64b","movdiri","movrs","mwaitx","ndd","nf","pclmul","pconfig","pku","popcnt","ppx","prefetchi","prfchw","ptwrite","push2pop2","raoint","rdpid","rdpru","rdrnd","rdseed","retpoline-external-thunk","retpoline-indirect-branches","retpoline-indirect-calls","rtm","sahf","serialize","sgx","sha","sha512","shstk","sm3","sm4","sse","sse2","sse3","sse4.1","sse4.2","sse4a","ssse3","tbm","tsxldtrk","uintr","usermsr","vaes","vpclmulqdq","vzeroupper","waitpkg","wbnoinvd","widekl","x87","xop","xsave","xsavec","xsaveopt","xsaves","zu","branch-hint","fullbf16","inline-asm-use-gpr32","prefer-256-bit"};
-static const x86_features x86_feature_deps[][2] = {
+static const X86Features x86_feature_deps[][2] = {
 {{{UINT64_C(0x1),UINT64_C(0x0),UINT64_C(0x0)}},{{UINT64_C(0x1),UINT64_C(0x0),UINT64_C(0x0)}}},
 {{{UINT64_C(0x2),UINT64_C(0x0),UINT64_C(0x0)}},{{UINT64_C(0x2),UINT64_C(0x0),UINT64_C(0x0)}}},
 {{{UINT64_C(0x4),UINT64_C(0x2000000000000),UINT64_C(0x0)}},{{UINT64_C(0x4),UINT64_C(0xc000000000),UINT64_C(0x0)}}},
@@ -268,7 +268,7 @@ static const x86_features x86_feature_deps[][2] = {
 {{{UINT64_C(0x0),UINT64_C(0x0),UINT64_C(0x1)}},{{UINT64_C(0x0),UINT64_C(0x0),UINT64_C(0x1)}}},
 {{{UINT64_C(0x0),UINT64_C(0x0),UINT64_C(0x2)}},{{UINT64_C(0x0),UINT64_C(0x0),UINT64_C(0x2)}}},
 };
-static const struct { const char *name; x86_features features; } x86_cpus[] = {
+static const struct { const char *name; X86Features features; } x86_cpus[] = {
 {"nocona",{{UINT64_C(0x406400000000000),UINT64_C(0x8001c000000010),UINT64_C(0x0)}}},
 {"core2",{{UINT64_C(0x406400000000000),UINT64_C(0x8011c040000010),UINT64_C(0x0)}}},
 {"penryn",{{UINT64_C(0x406400000000000),UINT64_C(0x8013c040000010),UINT64_C(0x0)}}},
@@ -349,5 +349,5 @@ static const struct { const char *name; x86_features features; } x86_cpus[] = {
 {"x86-64-v3",{{UINT64_C(0x4c740c000008000),UINT64_C(0x28004c040008038),UINT64_C(0x0)}}},
 {"x86-64-v4",{{UINT64_C(0x4c740c020e08000),UINT64_C(0x28004c040008038),UINT64_C(0x0)}}},
 };
-static const x86_features x86_cli_valid = {{UINT64_C(0xbfd3bcfffffcfffe),UINT64_C(0x1fffffffe7eef3fd),UINT64_C(0x0)}};
-static const x86_features x86_attr_valid = {{UINT64_C(0xffdbbffffffcfffe),UINT64_C(0x3ff7ffffe3fffffc),UINT64_C(0x2)}};
+static const X86Features x86_cli_valid = {{UINT64_C(0xbfd3bcfffffcfffe),UINT64_C(0x1fffffffe7eef3fd),UINT64_C(0x0)}};
+static const X86Features x86_attr_valid = {{UINT64_C(0xffdbbffffffcfffe),UINT64_C(0x3ff7ffffe3fffffc),UINT64_C(0x2)}};

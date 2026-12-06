@@ -21,13 +21,13 @@ namespace cplusplus
  */
 bool itanium_mangler::nested_name_of_dependent_member(entity_index e)
 {
-    enc.write(terminal::N_nested_name);
+    enc.write(Terminal::N_nested_name);
     if (!prefix_of_dependent_member(
             type_index_in(analysis.entity_table[e].value)))
         return false;
     if (!source_name(analysis.entity_table[e].name))
         return false;
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
     return true;
 }
 
@@ -35,26 +35,26 @@ bool itanium_mangler::prefix_of_dependent_member(type_index q)
 {
     qualified_type t = qualified_type::make(q, cv_none);
     const struct type &r = record(t);
-    if (r.kind == type::Kind::template_parameter)
+    if (r.kind == type::Kind::TemplateParameter)
         return type(t);
-    if (r.kind != type::Kind::dependent)
+    if (r.kind != type::Kind::Dependent)
         return false;
 
     const entity &prefix = analysis.entity_table[r.entity];
     /* typename __remove_cvref(T)::name: the transformation's own <type>,
        as clang writes it */
-    if (prefix.kind == entity::Kind::type_transformation)
+    if (prefix.kind == entity::Kind::TypeTransformation)
         return type(t);
     /* typename decltype(e)::name: the <decltype>, [abi:mangle.name] */
-    if (prefix.kind == entity::Kind::dependent_written)
+    if (prefix.kind == entity::Kind::DependentWritten)
         return type(t);
-    if (prefix.kind != entity::Kind::template_specialization &&
-        prefix.kind != entity::Kind::dependent_member)
+    if (prefix.kind != entity::Kind::TemplateSpecialization &&
+        prefix.kind != entity::Kind::DependentMember)
         return false;
     if (substitution(t))
         return true;
 
-    if (prefix.kind == entity::Kind::template_specialization) {
+    if (prefix.kind == entity::Kind::TemplateSpecialization) {
         entity_index c = record(t).entity;
         /* (a template template-parameter's specialization, TT<args>::name:
            [abi:mangle.template-param], written as the type is) */
@@ -65,9 +65,9 @@ bool itanium_mangler::prefix_of_dependent_member(type_index q)
             if (!class_enum_type(t))
                 return false;
         } else if (analysis.entity_table[prefix.enclosing].kind !=
-                       entity::Kind::namespace_entity &&
+                       entity::Kind::NamespaceEntity &&
                    analysis.entity_table[prefix.enclosing].kind !=
-                       entity::Kind::class_type) {
+                       entity::Kind::ClassType) {
             /* (a member class template of a class: the class's <prefix>
                the same way, typename sp<int>::get<Y>::type) */
             return false;
@@ -107,10 +107,10 @@ bool itanium_mangler::prefix_of_dependent_member(type_index q)
 bool itanium_mangler::class_enum_type(qualified_type t)
 {
     entity_index c = record(t).entity;
-    const entities &table = analysis.entity_table;
+    const Entities &table = analysis.entity_table;
     const entity &x = table[c];
     if (!is_class_entity(c) && !is_enum_entity(c) &&
-        x.kind != entity::Kind::template_specialization)
+        x.kind != entity::Kind::TemplateSpecialization)
         return false;
     entity_index local_class = 0;
     entity_index local = local_function(c, local_class);
@@ -126,11 +126,11 @@ bool itanium_mangler::class_enum_type(qualified_type t)
            with the <template-prefix> a <substitution> */
         size_t seen = candidate_of(analysis.specialized_template(c));
         if (seen != no_candidate) {
-            enc.write(terminal::N_nested_name);
+            enc.write(Terminal::N_nested_name);
             enc.substitution(seen);
             if (!template_args(c))
                 return false;
-            enc.write(terminal::E_end);
+            enc.write(Terminal::E_end);
             return true;
         }
     } else if (x.instantiation &&
@@ -159,14 +159,14 @@ bool itanium_mangler::class_enum_type(qualified_type t)
             analysis.constraint_parameter_is_own(leveled_template, t2)) {
             if (!template_param_of_constraint(leveled_template, t2))
                 return false;
-            candidate y;
+            Candidate y;
             y.scope = t2;
             y.level_of = leveled_template;
             enc.add_candidate(y);
             return template_args(c);
         }
         template_param(table[t2].value);
-        candidate y;
+        Candidate y;
         y.scope = t2;
         enc.add_candidate(y);
         return template_args(c);
@@ -183,7 +183,7 @@ bool itanium_mangler::class_enum_type(qualified_type t)
         size_t length = 0;
         const char *identifier = spelling(x.name, &length);
         if (length == 9 && !memcmp(identifier, "allocator", 9)) {
-            enc.write(terminal::Sa_std_allocator);
+            enc.write(Terminal::Sa_std_allocator);
             return template_args(c);
         }
         /* <substitution> ::= Ss # std::basic_string<char,
@@ -194,13 +194,13 @@ bool itanium_mangler::class_enum_type(qualified_type t)
            the whole specialization (std_substitution); another
            basic_string is Sb and its arguments, another stream its
            name */
-        terminal whole = std_substitution(c);
-        if (whole != terminal::E_end) {
+        Terminal whole = std_substitution(c);
+        if (whole != Terminal::E_end) {
             enc.write(whole);
             return true;
         }
         if (length == 12 && !memcmp(identifier, "basic_string", 12)) {
-            enc.write(terminal::Sb_std_basic_string);
+            enc.write(Terminal::Sb_std_basic_string);
             return template_args(c);
         }
     }
@@ -208,10 +208,10 @@ bool itanium_mangler::class_enum_type(qualified_type t)
        initializer: its <data-member-prefix> makes it a <nested-name>,
        N <source-name> M Ul... E */
     if ((!x.enclosing || is_std(x.enclosing)) && x.details().closure_variable) {
-        enc.write(terminal::N_nested_name);
+        enc.write(Terminal::N_nested_name);
         if (!unqualified_name(c))
             return false;
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
         return true;
     }
     if (x.enclosing == 0 || is_std(x.enclosing))
@@ -228,18 +228,18 @@ bool itanium_mangler::class_enum_type(qualified_type t)
             return true;
         }
     } else if (!is_class_entity(x.enclosing) &&
-               table[x.enclosing].kind != entity::Kind::namespace_entity)
+               table[x.enclosing].kind != entity::Kind::NamespaceEntity)
         return false;
     /* <nested-name>: the prefix and the name; the type as a whole is the
        candidate type() adds */
-    enc.write(terminal::N_nested_name);
+    enc.write(Terminal::N_nested_name);
     if (!prefix(x.enclosing))
         return false;
     if (!unqualified_name(c))
         return false;
     if (!class_template_args(c))
         return false;
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
     if (local)
         local_class_discriminator(local_class, local);
     return true;
@@ -263,17 +263,17 @@ bool itanium_mangler::bare_function_type(qualified_type t)
     scoped_value<uint32_t> deeper(function_type_depth, function_type_depth + 1);
     scoped_value<bool> parameter_types(in_result_type, false);
     const struct type &f = record(t);
-    if (f.kind != type::Kind::function)
+    if (f.kind != type::Kind::Function)
         return false;
-    checked_span<const qualified_type> parameters =
+    CheckedSpan<const qualified_type> parameters =
         analysis.type_table.parameters(t.unqualified());
     for (uint32_t i = 0; i < f.parameter_count; i++)
         if (!type(parameters[i]))
             return false;
     if (f.variadic)
-        enc.write(terminal::z_ellipsis);
+        enc.write(Terminal::z_ellipsis);
     else if (!f.parameter_count)
-        enc.builtin_type(fundamental_type::void_);
+        enc.builtin_type(FundamentalType::void_);
     return true;
 }
 
@@ -317,7 +317,7 @@ bool itanium_mangler::type(qualified_type t, entity_index member_class)
         /* [impl.clang] a substitution candidate itself */
         if (substitution(t, member_class))
             return true;
-        enc.write(terminal::underscore_SUBSTPACK_substituted_pack);
+        enc.write(Terminal::underscore_SUBSTPACK_substituted_pack);
         add_candidate(t);
         return true;
     }
@@ -327,7 +327,7 @@ bool itanium_mangler::type(qualified_type t, entity_index member_class)
        (void_t<T>): that type.  In a dependent value (And<void_t<T>>::value)
        clang has the value too, which the analysis does not: not mangled
        there */
-    if (r.kind == type::Kind::dependent && analysis.entity_table[r.entity]
+    if (r.kind == type::Kind::Dependent && analysis.entity_table[r.entity]
                                                .details()
                                                .alias_expansion.unqualified()) {
         if (dependent_value_depth && !alias_value_trial) {
@@ -348,20 +348,20 @@ bool itanium_mangler::type(qualified_type t, entity_index member_class)
         return type(qualified_type::make(x.unqualified(), x.cv() | t.cv()),
                     member_class);
     }
-    if (r.kind == type::Kind::fundamental && !t.cv() &&
-        (r.fundamental == fundamental_type::builtin_va_list ||
-         r.fundamental == fundamental_type::builtin_va_list_tag))
+    if (r.kind == type::Kind::Fundamental && !t.cv() &&
+        (r.fundamental == FundamentalType::builtin_va_list ||
+         r.fundamental == FundamentalType::builtin_va_list_tag))
         return va_list_type(t);
     /* [abi:mangling-type] <type> ::= <builtin-type> */
-    if (r.kind == type::Kind::fundamental && !t.cv())
+    if (r.kind == type::Kind::Fundamental && !t.cv())
         return builtin_type(r.fundamental);
-    if (r.kind == type::Kind::placeholder && !t.cv())
+    if (r.kind == type::Kind::Placeholder && !t.cv())
         return placeholder_type(r);
     /* (a leveled parameter is a candidate of its own, not the type the
        specialization's T_ names) */
     /* (an enclosing template's parameter in a constraint's type: T_ as
        the specialization names it) */
-    if (!t.cv() && r.kind == type::Kind::template_parameter)
+    if (!t.cv() && r.kind == type::Kind::TemplateParameter)
         for (const auto &o : analysis.outer_parameters)
             if (o.stand_in == r.entity) {
                 scoped_value<entity_index> unleveled(leveled_template, 0);
@@ -369,13 +369,13 @@ bool itanium_mangler::type(qualified_type t, entity_index member_class)
             }
     /* (a partial specialization's parameter, in its class's member alias:
        apart from an own parameter's T_ when only one is a pack) */
-    if (!t.cv() && r.kind == type::Kind::template_parameter &&
+    if (!t.cv() && r.kind == type::Kind::TemplateParameter &&
         partial_alias_pattern) {
         entity_index pattern = partial_alias_pattern;
         scoped_value<entity_index> written(partial_alias_pattern, 0);
         return template_param_of_constraint(pattern, r.entity);
     }
-    if (!t.cv() && r.kind == type::Kind::template_parameter &&
+    if (!t.cv() && r.kind == type::Kind::TemplateParameter &&
         leveled_template) {
         entity_index own = analysis.constraint_own_type_parameter(
             leveled_template, analysis.entity_table[r.entity].value);
@@ -387,8 +387,8 @@ bool itanium_mangler::type(qualified_type t, entity_index member_class)
     if (substitution(t, member_class))
         return true;
     bool qualified = t.cv() && r.kind != type::Kind::array;
-    if (!qualified && r.kind == type::Kind::dependent &&
-        analysis.entity_table[r.entity].kind == entity::Kind::dependent_written)
+    if (!qualified && r.kind == type::Kind::Dependent &&
+        analysis.entity_table[r.entity].kind == entity::Kind::DependentWritten)
         return type_of_written(t, member_class);
     if (!type_alternative(t, member_class))
         return refuse(type_kind_description(r.kind));
@@ -403,14 +403,14 @@ const char *itanium_mangler::type_kind_description(type::Kind kind)
         type::Kind kind;
         const char *text;
     } kinds[] = {
-        {.kind = type::Kind::class_type, .text = "a class type"},
-        {.kind = type::Kind::enumeration, .text = "an enumeration type"},
-        {.kind = type::Kind::dependent, .text = "a dependent type"},
-        {.kind = type::Kind::placeholder, .text = "a placeholder type"},
-        {.kind = type::Kind::function, .text = "a function type"},
-        {.kind = type::Kind::pointer_to_member,
+        {.kind = type::Kind::ClassType, .text = "a class type"},
+        {.kind = type::Kind::Enumeration, .text = "an enumeration type"},
+        {.kind = type::Kind::Dependent, .text = "a dependent type"},
+        {.kind = type::Kind::Placeholder, .text = "a placeholder type"},
+        {.kind = type::Kind::Function, .text = "a function type"},
+        {.kind = type::Kind::PointerToMember,
          .text = "a pointer-to-member type"},
-        {.kind = type::Kind::pack_expansion, .text = "a pack expansion type"},
+        {.kind = type::Kind::PackExpansion, .text = "a pack expansion type"},
     };
     const char *what = "a type of a kind it has no rule for";
     for (const auto &k : kinds)
@@ -430,63 +430,63 @@ bool itanium_mangler::type_alternative(qualified_type t,
         return cv_qualified_type(t);
     switch (r.kind) {
     /* [abi:mangling-type] <type> ::= P <type> */
-    case type::Kind::pointer:
-        enc.write(terminal::P_pointer);
+    case type::Kind::Pointer:
+        enc.write(Terminal::P_pointer);
         return type(r.operand);
     /* [abi:mangling-type] <type> ::= R <type> */
-    case type::Kind::lvalue_reference:
-        enc.write(terminal::R_lvalue_reference);
+    case type::Kind::LvalueReference:
+        enc.write(Terminal::R_lvalue_reference);
         return type(r.operand);
     /* [abi:mangling-type] <type> ::= O <type> */
-    case type::Kind::rvalue_reference:
-        enc.write(terminal::O_rvalue_reference);
+    case type::Kind::RvalueReference:
+        enc.write(Terminal::O_rvalue_reference);
         return type(r.operand);
     /* [abi:mangling-type] <type> ::= C <type>  # complex pair (C99) */
-    case type::Kind::complex:
-        enc.write(terminal::C_complex_pair);
+    case type::Kind::Complex:
+        enc.write(Terminal::C_complex_pair);
         return type(r.operand);
-    case type::Kind::pointer_to_member:
+    case type::Kind::PointerToMember:
         return pointer_to_member_type(t);
-    case type::Kind::block_pointer:
+    case type::Kind::BlockPointer:
         /* [abi:mangling-type]'s vendor extended type qualifier, as clang
            mangles a block pointer ([ext:clang_blocks]) */
-        enc.write(terminal::U_vendor_qualifier);
+        enc.write(Terminal::U_vendor_qualifier);
         enc.source_name("block_pointer");
         return type(r.operand);
-    case type::Kind::atomic:
+    case type::Kind::Atomic:
         /* [abi:mangling-type]'s vendor extended type qualifier, as clang
            mangles _Atomic(T) ([ext:clang_atomic]) */
-        enc.write(terminal::U_vendor_qualifier);
+        enc.write(Terminal::U_vendor_qualifier);
         enc.source_name("_Atomic");
         return type(r.operand);
-    case type::Kind::bit_int:
+    case type::Kind::BitInt:
         return bit_int_type(r);
-    case type::Kind::pack_expansion:
+    case type::Kind::PackExpansion:
         /* [abi:mangle.function-type]: a pack expansion,
 
                <type> ::= Dp <type>
         */
-        enc.write(terminal::Dp_pack_expansion);
+        enc.write(Terminal::Dp_pack_expansion);
         return type(r.operand);
-    case type::Kind::function:
+    case type::Kind::Function:
         /* [abi:mangling-type] <type> ::= <function-type> */
         return function_type(t);
     case type::Kind::array:
         /* [abi:mangling-type] <type> ::= <array-type> */
         return array_type(t);
-    case type::Kind::class_type:
-    case type::Kind::enumeration:
+    case type::Kind::ClassType:
+    case type::Kind::Enumeration:
         /* [abi:mangling-type] <type> ::= <class-enum-type> */
         return class_enum_type(t);
-    case type::Kind::dependent:
+    case type::Kind::Dependent:
         if (analysis.entity_table[r.entity].kind ==
-            entity::Kind::dependent_member)
+            entity::Kind::DependentMember)
             return nested_name_of_dependent_member(r.entity);
         if (analysis.entity_table[r.entity].kind ==
-            entity::Kind::type_transformation)
+            entity::Kind::TypeTransformation)
             return type_transformation(r);
         return class_enum_type(t);
-    case type::Kind::template_parameter:
+    case type::Kind::TemplateParameter:
         /* [abi:mangling-type] <type> ::= <template-param> */
         template_param(analysis.entity_table[r.entity].value);
         return true;
@@ -506,8 +506,8 @@ bool itanium_mangler::va_list_type(qualified_type t)
 {
     if (substitution(t))
         return true;
-    if (record(t).fundamental == fundamental_type::builtin_va_list) {
-        enc.write(terminal::St_std_prefix);
+    if (record(t).fundamental == FundamentalType::builtin_va_list) {
+        enc.write(Terminal::St_std_prefix);
         enc.source_name("__va_list");
     } else
         enc.source_name("__va_list_tag");
@@ -526,10 +526,10 @@ bool itanium_mangler::va_list_type(qualified_type t)
    later than the version fetched) */
 bool itanium_mangler::placeholder_type(const struct type &r)
 {
-    static const terminal codes[2][2] = {
-        {terminal::Da_auto_type, terminal::Dc_decltype_auto_type},
-        {terminal::Dk_constrained_auto_type,
-         terminal::DK_constrained_decltype_auto_type}};
+    static const Terminal codes[2][2] = {
+        {Terminal::Da_auto_type, Terminal::Dc_decltype_auto_type},
+        {Terminal::Dk_constrained_auto_type,
+         Terminal::DK_constrained_decltype_auto_type}};
     uint32_t at = r.entity.index() >> 2;
     /* [impl.clang]: a placeholder for a deduced class type is mangled as
        the template's name (<class-enum-type>) */
@@ -555,7 +555,7 @@ bool itanium_mangler::placeholder_type(const struct type &r)
 bool itanium_mangler::pointer_to_member_type(qualified_type t)
 {
     const struct type &r = record(t);
-    enc.write(terminal::M_pointer_to_member);
+    enc.write(Terminal::M_pointer_to_member);
     /* [temp.dep.type]/9: a template's own declaration may have a dependent
        type for the class (types::dependent_pointer_to_member, bound), a
        template parameter or a member of one: T::type::* */
@@ -571,9 +571,9 @@ bool itanium_mangler::pointer_to_member_type(qualified_type t)
         bool subst = false;
         uint64_t param_pos = analysis.entity_table[r.entity].value;
         for (size_t i = 0; i < enc.candidate_count(); i++) {
-            const candidate &k = enc.candidate_at(i);
+            const Candidate &k = enc.candidate_at(i);
             if (k.type.unqualified() && !k.expansion && !k.type.cv() &&
-                record(k.type).kind == type::Kind::template_parameter &&
+                record(k.type).kind == type::Kind::TemplateParameter &&
                 analysis.entity_table[record(k.type).entity].value ==
                     param_pos) {
                 type(k.type);
@@ -586,7 +586,7 @@ bool itanium_mangler::pointer_to_member_type(qualified_type t)
         class_ok = true;
     }
     entity_index owner = 0;
-    if (record(r.operand).kind == type::Kind::function)
+    if (record(r.operand).kind == type::Kind::Function)
         owner = r.entity;
     return class_ok && type(r.operand, owner);
 }
@@ -601,15 +601,15 @@ bool itanium_mangler::pointer_to_member_type(qualified_type t)
    table for interoperation. */
 bool itanium_mangler::bit_int_type(const struct type &r)
 {
-    if (r.fundamental == fundamental_type::unsigned_int)
-        enc.write(terminal::DU_unsigned_bit_int);
+    if (r.fundamental == FundamentalType::unsigned_int)
+        enc.write(Terminal::DU_unsigned_bit_int);
     else
-        enc.write(terminal::DB_bit_int);
+        enc.write(Terminal::DB_bit_int);
     if (r.entity)
         template_param(analysis.entity_table[r.entity].value);
     else
         enc.number(r.bound);
-    enc.write(terminal::underscore);
+    enc.write(Terminal::underscore);
     return true;
 }
 
@@ -618,12 +618,12 @@ bool itanium_mangler::bit_int_type(const struct type &r)
    the element type */
 bool itanium_mangler::vector_type(const struct type &r)
 {
-    enc.write(terminal::Dv_vector);
+    enc.write(Terminal::Dv_vector);
     if (r.entity)
         template_param(analysis.entity_table[r.entity].value);
     else
         enc.number(r.bound);
-    enc.write(terminal::underscore);
+    enc.write(Terminal::underscore);
     return type(r.operand);
 }
 
@@ -636,14 +636,14 @@ bool itanium_mangler::vector_type(const struct type &r)
 bool itanium_mangler::type_transformation(const struct type &r)
 {
     uint64_t operand = analysis.entity_table[r.entity].value;
-    enc.write(terminal::u_vendor_type);
+    enc.write(Terminal::u_vendor_type);
     bool done = source_name(analysis.entity_table[r.entity].name);
     if (done) {
-        enc.write(terminal::I_template_args);
+        enc.write(Terminal::I_template_args);
         done = type(qualified_type::make(
             type_index_in(operand & 0xffffffffu),
             Qualifiers::from_raw(static_cast<uint8_t>(operand >> 32))));
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
     }
     return done;
 }
@@ -675,9 +675,9 @@ bool itanium_mangler::type_of_written(qualified_type t,
         return false;
     SyntaxElement operand = decltype_.operand();
     if (operand.is_token() || member_access_any(operand))
-        enc.write(terminal::Dt_decltype_entity);
+        enc.write(Terminal::Dt_decltype_entity);
     else
-        enc.write(terminal::DT_decltype_expression);
+        enc.write(Terminal::DT_decltype_expression);
     bool done = false;
     {
         scoped_value<uint32_t> first(written_first,
@@ -687,9 +687,9 @@ bool itanium_mangler::type_of_written(qualified_type t,
         done = expression_of_written(operand);
         pack_element = UINT32_MAX;
     }
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
     if (!done)
-        return refuse(type_kind_description(type::Kind::dependent));
+        return refuse(type_kind_description(type::Kind::Dependent));
     add_candidate(t, member_class);
     return true;
 }
@@ -713,14 +713,14 @@ bool itanium_mangler::typename_of_written(qualified_type t, SyntaxRef n)
     if (first == wc || !id || !id.name().is_identifier())
         return false;
     const auto &q = analysis.written_bindings[wf + first];
-    enc.write(terminal::N_nested_name);
+    enc.write(Terminal::N_nested_name);
     if (!prefix_of_dependent_member(q.type.unqualified()) ||
         !source_name(analysis.token_identifier(id.name().token())))
         return false;
     /* (a non-type argument written: the arguments in the order written,
        each type the next binding, each value an expression as
        template_args_of_written writes it) */
-    owned_array<SyntaxElement> written;
+    OwnedArray<SyntaxElement> written;
     template_arguments_written(named.template_id(), written);
     bool values = false;
     for (SyntaxElement a : written)
@@ -728,7 +728,7 @@ bool itanium_mangler::typename_of_written(qualified_type t, SyntaxRef n)
     if (values) {
         scoped_value<uint32_t> in_first(written_first, wf);
         scoped_value<uint32_t> in_count(written_count, wc);
-        enc.write(terminal::I_template_args);
+        enc.write(Terminal::I_template_args);
         uint32_t next = first + 1;
         for (SyntaxElement a : written) {
             if (a.is(syntax_kind::type_id)) {
@@ -744,18 +744,18 @@ bool itanium_mangler::typename_of_written(qualified_type t, SyntaxRef n)
                | X <expression> E */
             bool literal = written_argument_is_primary(a);
             if (!literal)
-                enc.write(terminal::X_template_arg_expression);
+                enc.write(Terminal::X_template_arg_expression);
             if (!expression_of_written(a))
                 return false;
             if (!literal)
-                enc.write(terminal::E_end);
+                enc.write(Terminal::E_end);
         }
-        enc.write(terminal::E_end);
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
+        enc.write(Terminal::E_end);
         add_candidate(t);
         return true;
     }
-    enc.write(terminal::I_template_args);
+    enc.write(Terminal::I_template_args);
     for (uint32_t i = first + 1; i < wc; i++) {
         const auto &a = analysis.written_bindings[wf + i];
         if (a.cast != n.index().index())
@@ -763,8 +763,8 @@ bool itanium_mangler::typename_of_written(qualified_type t, SyntaxRef n)
         if (!type(a.type))
             return false;
     }
-    enc.write(terminal::E_end);
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
+    enc.write(Terminal::E_end);
     add_candidate(t);
     return true;
 }
@@ -775,7 +775,7 @@ bool itanium_mangler::typename_of_written(qualified_type t, SyntaxRef n)
 bool itanium_mangler::make_integer_seq_of_written(qualified_type t)
 {
     const entity &w = analysis.entity_table[record(t).entity];
-    std::array<const semantic_analysis::written_binding *, 3> parts = {};
+    std::array<const semantic_analysis::WrittenBinding *, 3> parts = {};
     for (uint32_t i = 0; i < w.member_count; i++) {
         const auto &b = analysis.written_bindings[w.first_member + i];
         if (b.cast == w.value && !b.identifier && b.element < 3)
@@ -787,18 +787,18 @@ bool itanium_mangler::make_integer_seq_of_written(qualified_type t)
        entity: a scope of its own) */
     if (!substitution(entity_index{UINT32_MAX})) {
         enc.source_name("__make_integer_seq");
-        candidate builtin;
+        Candidate builtin;
         builtin.scope = entity_index{UINT32_MAX};
         enc.add_candidate(builtin);
     }
-    enc.write(terminal::I_template_args);
+    enc.write(Terminal::I_template_args);
     if (!template_template_arg(parts[0]->specialization, 0) ||
         !type(parts[1]->type))
         return false;
-    enc.write(terminal::X_template_arg_expression);
+    enc.write(Terminal::X_template_arg_expression);
     template_param(parts[2]->pack_position - 1);
-    enc.write(terminal::E_end);
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
+    enc.write(Terminal::E_end);
     add_candidate(t);
     return true;
 }
@@ -839,12 +839,12 @@ bool itanium_mangler::make_integer_seq_of_written(qualified_type t)
  *
  *     <builtin-type> ::= DF <number> _
  */
-bool itanium_mangler::builtin_type(fundamental_type t)
+bool itanium_mangler::builtin_type(FundamentalType t)
 {
     /* [impl.clang] __bf16 on arm64: AAPCS64's vendor type, u <source-name>
        ([abi:mangling-builtin]'s vendor extended type) */
-    if (t == fundamental_type::bfloat16 && !analysis.x86_64_target()) {
-        enc.write(terminal::u_vendor_type);
+    if (t == FundamentalType::bfloat16 && !analysis.x86_64_target()) {
+        enc.write(Terminal::u_vendor_type);
         enc.source_name("__bf16");
         return true;
     }
@@ -877,11 +877,11 @@ bool itanium_mangler::cv_qualified_type(qualified_type t)
 void itanium_mangler::cv_qualifiers(Qualifiers cv)
 {
     if (cv.has(cv_restrict))
-        enc.write(terminal::r_restrict_qualifier);
+        enc.write(Terminal::r_restrict_qualifier);
     if (cv.has(cv_volatile))
-        enc.write(terminal::V_volatile_qualifier);
+        enc.write(Terminal::V_volatile_qualifier);
     if (cv.has(cv_const))
-        enc.write(terminal::K_const_qualifier);
+        enc.write(Terminal::K_const_qualifier);
 }
 
 /* [abi:mangle.qualified-type]:
@@ -892,10 +892,10 @@ void itanium_mangler::cv_qualifiers(Qualifiers cv)
    ref 1 &, 2 &&, 0 none */
 void itanium_mangler::ref_qualifier(RefQualifier ref)
 {
-    if (ref == RefQualifier::lvalue)
-        enc.write(terminal::R_lvalue_ref_qualifier);
-    else if (ref == RefQualifier::rvalue)
-        enc.write(terminal::O_rvalue_ref_qualifier);
+    if (ref == RefQualifier::Lvalue)
+        enc.write(Terminal::R_lvalue_ref_qualifier);
+    else if (ref == RefQualifier::Rvalue)
+        enc.write(Terminal::O_rvalue_ref_qualifier);
 }
 
 /*
@@ -913,15 +913,15 @@ bool itanium_mangler::function_type(qualified_type t)
     cv_qualifiers(function.function_cv & (cv_volatile | cv_const));
     /* <exception-spec> ::= Do  # non-throwing */
     if (function.non_throwing)
-        enc.write(terminal::Do_non_throwing);
+        enc.write(Terminal::Do_non_throwing);
 
-    enc.write(terminal::F_function_type);
+    enc.write(Terminal::F_function_type);
     if (!result_type(function.operand))
         return false;
     if (!bare_function_type(t))
         return false;
     ref_qualifier(function.function_ref);
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
     return true;
 }
 
@@ -937,7 +937,7 @@ bool itanium_mangler::function_type(qualified_type t)
 bool itanium_mangler::array_type(qualified_type t)
 {
     const struct type &array = record(t);
-    enc.write(terminal::A_array_type);
+    enc.write(Terminal::A_array_type);
     /* [abi:mangle.array-type]: an instantiation-dependent bound,
 
            <array-type> ::= A <instantiation-dependent array bound expression> _ <element type>
@@ -951,7 +951,7 @@ bool itanium_mangler::array_type(qualified_type t)
         template_param(analysis.entity_table[array.entity].value);
     else if (array.bound_known)
         enc.number(array.bound);
-    enc.write(terminal::underscore);
+    enc.write(Terminal::underscore);
 
     qualified_type element = array.operand;
     return type(

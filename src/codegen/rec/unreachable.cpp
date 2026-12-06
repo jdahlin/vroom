@@ -20,20 +20,20 @@ record_unreachable_remove(void *records, uint32_t count, size_t stride,
         if (op < nflow) {
             kind = flow[op];
         } else {
-            kind = RECORD_FLOW_ENTRY;
+            kind = RecordFlowEntry;
         }
 
         if (remap)
             remap(ctx, k, n);
         /* Default/unknown classifications are entry barriers as well. */
-        if (kind != RECORD_FLOW_NEXT && kind != RECORD_FLOW_STOP)
+        if (kind != RecordFlowNext && kind != RecordFlowStop)
             live = true;
         if (!live)
             continue;
         if (n != k)
             memcpy(base + static_cast<size_t>(n) * stride, i, stride);
         n++;
-        if (kind == RECORD_FLOW_STOP)
+        if (kind == RecordFlowStop)
             live = false;
     }
     if (remap)

@@ -10,39 +10,38 @@
 #include "codegen-internal.h"
 
 VPRIV bool codegen_type_is_pointer_to_vla(cc::Context *c,
-                                          cc::ast_qualified_type ptr)
+                                          cc::AstQualifiedType ptr)
 {
-    const cc::ctype *b = T(c, T(c, ptr)->base);
+    const cc::Ctype *b = T(c, T(c, ptr)->base);
 
-    return b->kind == cc::AST_TYPE_ARRAY && (b->flags & cc::AST_TYPE_FLAG_VLA);
+    return b->kind == cc::AstTypeArray && (b->flags & cc::AstTypeFlagVla);
 }
 
 /* the callee sym of a direct call, or 0 */
 VPRIV uint32_t codegen_call_direct_callee(cc::Context *c, uint32_t fn,
                                           uint32_t *ref)
 {
-    const cc::node *f = N(fn);
+    const cc::Node *f = N(fn);
 
-    while (f->op == cc::AST_NODE_CAST &&
-           (f->aux == cc::AST_CAST_FUNCTION_DECAY ||
-            f->aux == cc::AST_CAST_NOP ||
-            f->aux == cc::AST_CAST_POINTER_TO_POINTER) &&
-           (N(f->a)->op == cc::AST_NODE_VARIABLE ||
-            N(f->a)->op == cc::AST_NODE_CAST))
+    while (
+        f->op == cc::AstNodeCast &&
+        (f->aux == cc::AstCastFunctionDecay || f->aux == cc::AstCastNop ||
+         f->aux == cc::AstCastPointerToPointer) &&
+        (N(f->a)->op == cc::AstNodeVariable || N(f->a)->op == cc::AstNodeCast))
         f = N(f->a);
-    if (f->op != cc::AST_NODE_VARIABLE)
+    if (f->op != cc::AstNodeVariable)
         return 0;
-    if (c->syms[f->a].kind == cc::AST_SYMBOL_BUILTIN) {
-        *ref = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_NAME,
+    if (c->syms[f->a].kind == cc::AstSymbolBuiltin) {
+        *ref = CODEGEN_REFERENCE_MAKE(CodegenReferenceName,
                                       (uint32_t)c->syms[f->a].val);
         return 0;
     }
-    if (c->syms[f->a].kind != cc::AST_SYMBOL_FUNCTION)
+    if (c->syms[f->a].kind != cc::AstSymbolFunction)
         return 0;
     /* calls through a cast to another function type stay direct only if the types agree */
-    if (N(fn)->op == cc::AST_NODE_CAST && N(N(fn)->a)->op == cc::AST_NODE_CAST)
+    if (N(fn)->op == cc::AstNodeCast && N(N(fn)->a)->op == cc::AstNodeCast)
         return 0;
-    *ref = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
+    *ref = CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
                                   codegen_symbol_canonical(c, f->a));
     return codegen_symbol_canonical(c, f->a);
 }

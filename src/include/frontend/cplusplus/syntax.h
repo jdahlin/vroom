@@ -50,19 +50,18 @@ namespace cplusplus
 /* what a view reads: the tree, its tokens, and the parser's keyword
    table (parser::keyword_of) */
 struct SyntaxContext {
-    SyntaxContext(const syntax_tree &tree, token_stream &tokens,
-                  const parser &p)
+    SyntaxContext(const SyntaxTree &tree, TokenStream &tokens, const Parser &p)
         : tree(tree), tokens(tokens), p(p), nodes(tree.node_data()),
           child_lists(tree.child_data())
     {
     }
-    const syntax_tree &tree;
-    token_stream &tokens;
-    const parser &p;
+    const SyntaxTree &tree;
+    TokenStream &tokens;
+    const Parser &p;
     /* the tree's two arrays, read directly (the tree is complete when a
        context is made: it must not grow while one is in use) */
-    const syntax_node *nodes;
-    const syntax_child *child_lists;
+    const SyntaxNode *nodes;
+    const SyntaxChild *child_lists;
 };
 
 /* the context the views read with: the thread's current analysis' (a view
@@ -108,7 +107,7 @@ class SyntaxRef
 {
   public:
     constexpr SyntaxRef() = default;
-    explicit SyntaxRef(syntax_child c)
+    explicit SyntaxRef(SyntaxChild c)
     {
         if (!c.is_token())
             n = node_index(c.index());
@@ -168,11 +167,11 @@ class SyntaxRef
     {
         return n;
     }
-    syntax_child child() const
+    SyntaxChild child() const
     {
         if (!n)
             return {};
-        return syntax_child::node(n);
+        return SyntaxChild::node(n);
     }
     syntax_kind kind() const
     {
@@ -212,24 +211,24 @@ class SyntaxRef
         return is(k) || is(k2, more...);
     }
     /* whether child c is a node of kind k */
-    bool is(syntax_child c, syntax_kind k) const
+    bool is(SyntaxChild c, syntax_kind k) const
     {
         return !c.is_token() && c.index() &&
                syntax_ambient->nodes[c.index()].kind == k;
     }
     /* whether child c is the keyword k */
-    bool is_keyword(syntax_child c, standard_keyword k) const
+    bool is_keyword(SyntaxChild c, standard_keyword k) const
     {
         return c.is_token() &&
                syntax_ambient->p.keyword_of(
                    syntax_ambient->tokens[token_index{c.index()}]) == k;
     }
-    bool is_punctuator(syntax_child c, preprocessing_op_or_punc op) const
+    bool is_punctuator(SyntaxChild c, preprocessing_op_or_punc op) const
     {
         if (!c.is_token())
             return false;
-        const token &t = syntax_ambient->tokens[token_index{c.index()}];
-        return t.kind == token_kind::operator_or_punctuator &&
+        const Token &t = syntax_ambient->tokens[token_index{c.index()}];
+        return t.kind == TokenKind::OperatorOrPunctuator &&
                preprocessing_op_or_punc_primary(t.op_or_punc) == op;
     }
 
@@ -238,11 +237,11 @@ class SyntaxRef
 #undef SYNTAX_VIEWS_ACCESSORS
 
   protected:
-    const syntax_node &node() const
+    const SyntaxNode &node() const
     {
         return syntax_ambient->nodes[n.index()];
     }
-    const syntax_child *children() const
+    const SyntaxChild *children() const
     {
         return syntax_ambient->child_lists +
                syntax_ambient->nodes[n.index()].first_child;
@@ -258,7 +257,7 @@ class SyntaxRef
     template <class T> T first() const
     {
         for (uint32_t i = 0; i < size(); i++) {
-            syntax_child c = children()[i];
+            SyntaxChild c = children()[i];
             if (!c.is_token() && c.index() &&
                 T::accepts(syntax_ambient->nodes[c.index()].kind))
                 return T(node_index(c.index()));
@@ -266,7 +265,7 @@ class SyntaxRef
         return {};
     }
     /* the first child that is a token of kind k, {} if none */
-    SyntaxElement token_of_kind(token_kind k) const;
+    SyntaxElement token_of_kind(TokenKind k) const;
     node_index n = 0;
 };
 
@@ -279,7 +278,7 @@ class SyntaxElement : public SyntaxRef
   public:
     SyntaxElement() = default;
     /* a child of the thread's tree */
-    explicit SyntaxElement(syntax_child c) : SyntaxRef(c), c(c)
+    explicit SyntaxElement(SyntaxChild c) : SyntaxRef(c), c(c)
     {
     }
     /* a node as a child */
@@ -289,14 +288,14 @@ class SyntaxElement : public SyntaxRef
     /* a token as a child, to ask it what an element is asked */
     static SyntaxElement from_token(token_index t)
     {
-        return SyntaxElement(syntax_child::token(t));
+        return SyntaxElement(SyntaxChild::token(t));
     }
     /* false for no child at all (a token is one) */
     explicit operator bool() const
     {
         return c.bits != 0;
     }
-    operator syntax_child() const
+    operator SyntaxChild() const
     {
         return c;
     }
@@ -355,7 +354,7 @@ class SyntaxElement : public SyntaxRef
     {
         return c.is_token() &&
                syntax_ambient->tokens[token_index{c.index()}].kind ==
-                   token_kind::identifier;
+                   TokenKind::Identifier;
     }
     bool is(preprocessing_op_or_punc op) const
     {
@@ -387,52 +386,52 @@ class SyntaxElement : public SyntaxRef
     }
 
   private:
-    syntax_child c = {};
+    SyntaxChild c = {};
 };
 
 /* the children of a node, nodes and tokens, as SyntaxElement */
 class SyntaxElements
 {
   public:
-    class iterator
+    class Iterator
     {
       public:
-        explicit iterator(const syntax_child *at) : at(at)
+        explicit Iterator(const SyntaxChild *at) : at(at)
         {
         }
         SyntaxElement operator*() const
         {
             return SyntaxElement(*at);
         }
-        iterator &operator++()
+        Iterator &operator++()
         {
             at++;
             return *this;
         }
-        bool operator!=(const iterator &o) const
+        bool operator!=(const Iterator &o) const
         {
             return at != o.at;
         }
 
       private:
-        const syntax_child *at;
+        const SyntaxChild *at;
     };
     SyntaxElements() = default;
-    SyntaxElements(const syntax_child *first, uint32_t count)
+    SyntaxElements(const SyntaxChild *first, uint32_t count)
         : first(first), count(count)
     {
     }
-    iterator begin() const
+    Iterator begin() const
     {
-        return iterator(first);
+        return Iterator(first);
     }
-    iterator end() const
+    Iterator end() const
     {
-        return iterator(first + count);
+        return Iterator(first + count);
     }
 
   private:
-    const syntax_child *first = nullptr;
+    const SyntaxChild *first = nullptr;
     uint32_t count = 0;
 };
 
@@ -441,10 +440,10 @@ class SyntaxElements
 class SyntaxItems
 {
   public:
-    class iterator
+    class Iterator
     {
       public:
-        iterator(const syntax_child *at, const syntax_child *end)
+        Iterator(const SyntaxChild *at, const SyntaxChild *end)
             : at(at), end(end)
         {
             skip();
@@ -453,13 +452,13 @@ class SyntaxItems
         {
             return SyntaxElement(*at);
         }
-        iterator &operator++()
+        Iterator &operator++()
         {
             at++;
             skip();
             return *this;
         }
-        bool operator!=(const iterator &o) const
+        bool operator!=(const Iterator &o) const
         {
             return at != o.at;
         }
@@ -471,37 +470,37 @@ class SyntaxItems
                    SyntaxElement(*at).is(preprocessing_op_or_punc::COMMA))
                 at++;
         }
-        const syntax_child *at;
-        const syntax_child *end;
+        const SyntaxChild *at;
+        const SyntaxChild *end;
     };
     SyntaxItems() = default;
-    SyntaxItems(const syntax_child *first, uint32_t count)
+    SyntaxItems(const SyntaxChild *first, uint32_t count)
         : first(first), count(count)
     {
     }
-    explicit SyntaxItems(syntax_child one) : single(one), count(1)
+    explicit SyntaxItems(SyntaxChild one) : single(one), count(1)
     {
     }
-    iterator begin() const
+    Iterator begin() const
     {
-        const syntax_child *at = start();
+        const SyntaxChild *at = start();
         return {at, at + count};
     }
-    iterator end() const
+    Iterator end() const
     {
-        const syntax_child *at = start();
+        const SyntaxChild *at = start();
         return {at + count, at + count};
     }
 
   private:
-    const syntax_child *start() const
+    const SyntaxChild *start() const
     {
         if (first)
             return first;
         return &single;
     }
-    const syntax_child *first = nullptr;
-    syntax_child single = {};
+    const SyntaxChild *first = nullptr;
+    SyntaxChild single = {};
     uint32_t count = 0;
 };
 
@@ -556,10 +555,10 @@ inline SyntaxElement SyntaxRef::back() const
     return (*this)[size() - 1];
 }
 
-inline SyntaxElement SyntaxRef::token_of_kind(token_kind k) const
+inline SyntaxElement SyntaxRef::token_of_kind(TokenKind k) const
 {
     for (uint32_t i = 0; i < size(); i++) {
-        syntax_child c = children()[i];
+        SyntaxChild c = children()[i];
         if (c.is_token() &&
             syntax_ambient->tokens[token_index{c.index()}].kind == k)
             return SyntaxElement(c);
@@ -586,10 +585,10 @@ inline SyntaxElements SyntaxRef::elements(uint32_t first) const
 template <class T> class SyntaxRange
 {
   public:
-    class iterator
+    class Iterator
     {
       public:
-        iterator(const syntax_child *at, const syntax_child *end)
+        Iterator(const SyntaxChild *at, const SyntaxChild *end)
             : at(at), end(end)
         {
             skip();
@@ -598,13 +597,13 @@ template <class T> class SyntaxRange
         {
             return T(at->node());
         }
-        iterator &operator++()
+        Iterator &operator++()
         {
             at++;
             skip();
             return *this;
         }
-        bool operator!=(const iterator &o) const
+        bool operator!=(const Iterator &o) const
         {
             return at != o.at;
         }
@@ -615,38 +614,38 @@ template <class T> class SyntaxRange
             while (at != end && (at->is_token() || !at->index()))
                 at++;
         }
-        const syntax_child *at;
-        const syntax_child *end;
+        const SyntaxChild *at;
+        const SyntaxChild *end;
     };
     SyntaxRange() = default;
-    SyntaxRange(const syntax_child *first, uint32_t count)
+    SyntaxRange(const SyntaxChild *first, uint32_t count)
         : first(first), count(count)
     {
     }
     /* the one element c */
-    explicit SyntaxRange(syntax_child c) : single(c), count(1)
+    explicit SyntaxRange(SyntaxChild c) : single(c), count(1)
     {
     }
-    iterator begin() const
+    Iterator begin() const
     {
-        const syntax_child *at = start();
-        return iterator(at, at + count);
+        const SyntaxChild *at = start();
+        return Iterator(at, at + count);
     }
-    iterator end() const
+    Iterator end() const
     {
-        const syntax_child *at = start();
-        return iterator(at + count, at + count);
+        const SyntaxChild *at = start();
+        return Iterator(at + count, at + count);
     }
 
   private:
-    const syntax_child *start() const
+    const SyntaxChild *start() const
     {
         if (first)
             return first;
         return &single;
     }
-    const syntax_child *first = nullptr;
-    syntax_child single = {};
+    const SyntaxChild *first = nullptr;
+    SyntaxChild single = {};
     uint32_t count = 0;
 };
 
@@ -859,19 +858,19 @@ template <> struct SyntaxExtra<FunctionDefinition> : SyntaxExtraBase {
  * a kind its view accepts, or a token where the parser lets one stand for
  * it (an identifier, a literal, this).
  */
-struct syntax_pattern_item {
+struct SyntaxPatternItem {
     enum class What : uint8_t {
-        punctuator, /* value: preprocessing_op_or_punc */
+        Punctuator, /* value: preprocessing_op_or_punc */
         keyword,    /* value: standard_keyword */
-        identifier,
+        Identifier,
         string_literal,
-        nonterminal, /* accepts; token: what token may stand for it */
+        Nonterminal, /* accepts; token: what token may stand for it */
         /* one operator-or-punctuator token: a nonterminal of only
            punctuators, which makes no node (fold-operator, unary-operator) */
-        punctuator_any,
+        PunctuatorAny,
         /* one keyword token: an extension keyword (ext/extension-keywords.inc),
            whose kind the parser's table has */
-        any_keyword,
+        AnyKeyword,
     };
     What what;
     bool optional;
@@ -883,11 +882,11 @@ struct syntax_pattern_item {
     bool (*accepts)(syntax_kind);
 };
 
-inline bool syntax_pattern_item_matches(const syntax_pattern_item &p,
+inline bool syntax_pattern_item_matches(const SyntaxPatternItem &p,
                                         SyntaxElement c)
 {
     switch (p.what) {
-    case syntax_pattern_item::What::punctuator:
+    case SyntaxPatternItem::What::Punctuator:
         /* the > that closes a template-argument-list may be half of a >>
            ([temp.names]/4) */
         if (static_cast<preprocessing_op_or_punc>(p.value) ==
@@ -895,23 +894,23 @@ inline bool syntax_pattern_item_matches(const syntax_pattern_item &p,
             c.is(preprocessing_op_or_punc::GREATER_GREATER))
             return true;
         return c.is(static_cast<preprocessing_op_or_punc>(p.value));
-    case syntax_pattern_item::What::keyword:
+    case SyntaxPatternItem::What::keyword:
         return c.is(static_cast<standard_keyword>(p.value));
-    case syntax_pattern_item::What::identifier:
+    case SyntaxPatternItem::What::Identifier:
         return c.is_identifier();
-    case syntax_pattern_item::What::any_keyword:
+    case SyntaxPatternItem::What::AnyKeyword:
         return c.is_token() &&
-               syntax_ambient->tokens[c.token()].kind == token_kind::keyword;
-    case syntax_pattern_item::What::punctuator_any:
+               syntax_ambient->tokens[c.token()].kind == TokenKind::keyword;
+    case SyntaxPatternItem::What::PunctuatorAny:
         return c.is_token() && syntax_ambient->tokens[c.token()].kind ==
-                                   token_kind::operator_or_punctuator;
-    case syntax_pattern_item::What::string_literal:
+                                   TokenKind::OperatorOrPunctuator;
+    case SyntaxPatternItem::What::string_literal:
         return c.is_token() &&
-               syntax_ambient->tokens[c.token()].kind == token_kind::literal;
-    case syntax_pattern_item::What::nonterminal:
+               syntax_ambient->tokens[c.token()].kind == TokenKind::Literal;
+    case SyntaxPatternItem::What::Nonterminal:
         if (c.is_token())
             return p.token && syntax_ambient->tokens[c.token()].kind !=
-                                  token_kind::operator_or_punctuator;
+                                  TokenKind::OperatorOrPunctuator;
         return p.accepts && p.accepts(c.kind());
     }
     return false;
@@ -919,14 +918,14 @@ inline bool syntax_pattern_item_matches(const syntax_pattern_item &p,
 
 /* whether children[at..size) match items[i..count), filling slots; an
    optional item is tried present first */
-inline bool syntax_pattern_match(const syntax_child *children, uint32_t size,
-                                 uint32_t at, const syntax_pattern_item *items,
+inline bool syntax_pattern_match(const SyntaxChild *children, uint32_t size,
+                                 uint32_t at, const SyntaxPatternItem *items,
                                  uint32_t i, uint32_t count,
                                  SyntaxElement *slots)
 {
     if (i == count)
         return at == size;
-    const syntax_pattern_item &p = items[i];
+    const SyntaxPatternItem &p = items[i];
     if (at < size) {
         SyntaxElement c(children[at]);
         if (syntax_pattern_item_matches(p, c) &&
@@ -961,14 +960,14 @@ template <uint32_t Slots> struct SyntaxAlternative {
     /* n as the first of alternatives that matches; anchors[a]: the item of
        alternative a at a child position fixed by the items before it (all
        required, one child each), tried first, or -1 */
-    void match(SyntaxRef n, const syntax_pattern_item *const *alternatives,
+    void match(SyntaxRef n, const SyntaxPatternItem *const *alternatives,
                const uint32_t *counts, const int8_t *anchors,
                uint32_t alternative_count)
     {
         if (!n)
             return;
-        const syntax_node &record = syntax_ambient->nodes[n.index().index()];
-        const syntax_child *children =
+        const SyntaxNode &record = syntax_ambient->nodes[n.index().index()];
+        const SyntaxChild *children =
             syntax_ambient->child_lists + record.first_child;
         uint32_t size = record.child_count;
         bool attributes = false, attributes_known = false;
@@ -1263,16 +1262,16 @@ struct DeclaratorParts {
  * the children here.
  */
 struct InitializerParts {
-    enum class syntax_form : uint8_t {
+    enum class SyntaxForm : uint8_t {
         none,
         /* = initializer-clause: copy-initialization ([dcl.init]/15) */
-        equals,
+        Equals,
         /* ( expression-list_opt ): direct-initialization (/16) */
-        parenthesized,
+        Parenthesized,
         /* braced-init-list: direct-list-initialization ([dcl.init.list]/1) */
-        braced,
+        Braced,
     };
-    syntax_form form = syntax_form::none;
+    SyntaxForm form = SyntaxForm::none;
     /* equals: the initializer-clause (an expression or a braced-init-list);
        braced: the braced-init-list */
     SyntaxElement clause;
@@ -1288,12 +1287,12 @@ struct InitializerParts {
         if (!init.is_node())
             return;
         if (init.is(syntax_kind::braced_init_list)) {
-            form = syntax_form::braced;
+            form = SyntaxForm::Braced;
             clause = init;
         } else if (init.is(syntax_kind::brace_or_equal_initializer)) {
             if (init.size() == 2 &&
                 init[0].is(preprocessing_op_or_punc::EQUAL)) {
-                form = syntax_form::equals;
+                form = SyntaxForm::Equals;
                 clause = init[1];
             }
         } else if (init.is(syntax_kind::initializer,
@@ -1311,12 +1310,12 @@ struct InitializerParts {
             return p;
         uint32_t rest = n.size() - at;
         if (rest == 1 && n[at].is(syntax_kind::braced_init_list)) {
-            p.form = syntax_form::braced;
+            p.form = SyntaxForm::Braced;
             p.clause = n[at];
         } else if ((rest == 2 || rest == 3) &&
                    n[at].is(preprocessing_op_or_punc::LEFT_PARENTHESIS) &&
                    n.back().is(preprocessing_op_or_punc::RIGHT_PARENTHESIS)) {
-            p.form = syntax_form::parenthesized;
+            p.form = SyntaxForm::Parenthesized;
             if (rest == 3)
                 p.list = n[at + 1];
         }
@@ -1324,7 +1323,7 @@ struct InitializerParts {
     }
     explicit operator bool() const
     {
-        return form != syntax_form::none;
+        return form != SyntaxForm::none;
     }
     /* [dcl.init]/17.1: list-initialization: a braced-init-list, or
        = braced-init-list; the braced-init-list, else {} */
@@ -1451,10 +1450,10 @@ template <> struct SyntaxExtra<NestedNameSpecifier> : SyntaxExtraBase {
     class Parts
     {
       public:
-        class iterator
+        class Iterator
         {
           public:
-            iterator(SyntaxRef node, uint32_t at) : node(node), at(at)
+            Iterator(SyntaxRef node, uint32_t at) : node(node), at(at)
             {
             }
             Part operator*() const
@@ -1468,7 +1467,7 @@ template <> struct SyntaxExtra<NestedNameSpecifier> : SyntaxExtraBase {
                         .scoped = node[i + 1].is(
                             preprocessing_op_or_punc::COLON_COLON)};
             }
-            iterator &operator++()
+            Iterator &operator++()
             {
                 at += 2;
                 if (template_before())
@@ -1476,7 +1475,7 @@ template <> struct SyntaxExtra<NestedNameSpecifier> : SyntaxExtraBase {
                 return *this;
             }
             /* (compared with end(): whether the names are not all seen) */
-            bool operator!=(const iterator &) const
+            bool operator!=(const Iterator &) const
             {
                 return at < node.size();
             }
@@ -1493,11 +1492,11 @@ template <> struct SyntaxExtra<NestedNameSpecifier> : SyntaxExtraBase {
         Parts(SyntaxRef node, uint32_t first) : node(node), first(first)
         {
         }
-        iterator begin() const
+        Iterator begin() const
         {
             return {node, first};
         }
-        iterator end() const
+        Iterator end() const
         {
             return {node, node.size()};
         }

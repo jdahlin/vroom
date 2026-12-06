@@ -252,11 +252,11 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             const char *f = a + 21;
 
             if (!strcmp(f, "json")) {
-                job->diagnostic_format = pp::DIAG_FORMAT_JSON;
+                job->diagnostic_format = pp::DiagFormatJson;
             } else if (!strcmp(f, "sarif")) {
-                job->diagnostic_format = pp::DIAG_FORMAT_SARIF;
+                job->diagnostic_format = pp::DiagFormatSarif;
             } else {
-                job->diagnostic_format = pp::DIAG_FORMAT_TEXT;
+                job->diagnostic_format = pp::DiagFormatText;
             }
             continue;
         }
@@ -273,13 +273,13 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             const char *f = a + 20;
 
             if (!strcmp(f, "clang")) {
-                job->diagnostic_style = pp::DIAG_STYLE_CLANG;
+                job->diagnostic_style = pp::DiagStyleClang;
             } else if (!strcmp(f, "narrated")) {
-                job->diagnostic_style = pp::DIAG_STYLE_NARRATED;
+                job->diagnostic_style = pp::DiagStyleNarrated;
             } else {
-                job->diagnostic_style = pp::DIAG_STYLE_VCC;
+                job->diagnostic_style = pp::DiagStyleVcc;
             }
-            if (job->diagnostic_style == pp::DIAG_STYLE_VCC && strcmp(f, "vcc"))
+            if (job->diagnostic_style == pp::DiagStyleVcc && strcmp(f, "vcc"))
                 job->bad_value_option = a;
             continue;
         }
@@ -878,11 +878,11 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             const char *value = a + 13;
 
             if (!strcmp(value, "default"))
-                job->default_visibility = obj::STV_DEFAULT;
+                job->default_visibility = obj::StvDefault;
             else if (!strcmp(value, "hidden") || !strcmp(value, "internal"))
-                job->default_visibility = obj::STV_HIDDEN;
+                job->default_visibility = obj::StvHidden;
             else if (!strcmp(value, "protected"))
-                job->default_visibility = obj::STV_PROTECTED;
+                job->default_visibility = obj::StvProtected;
             else {
                 fprintf(stderr, "vcc: error: invalid value '%s' in '%s'\n",
                         value, a);

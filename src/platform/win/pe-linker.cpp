@@ -57,29 +57,29 @@ namespace ld
 
 /* ---------------- state of the one link that runs at a time ---------------- */
 
-static ld::pe_config cfg;
+static ld::PeConfig cfg;
 static FILE *pe_err_stream;
 static const char *pe_prog = "vlink";
 static int pe_error_count, pe_warning_count;
 static int pe_dirfd = AT_FDCWD;
 
-static ld::pe_file **pe_objects; /* lld's objFileInstances */
+static ld::PeFile **pe_objects; /* lld's objFileInstances */
 static uint32_t pe_object_count, pe_object_capacity;
-static ld::pe_file **pe_imports; /* lld's importFileInstances */
+static ld::PeFile **pe_imports; /* lld's importFileInstances */
 static uint32_t pe_import_count, pe_import_capacity;
-static ld::pe_symbol **pe_globals; /* every global, in insertion order */
+static ld::PeSymbol **pe_globals; /* every global, in insertion order */
 static uint32_t pe_global_count, pe_global_capacity;
-static ld::pe_symbol **pe_hash;
+static ld::PeSymbol **pe_hash;
 static uint32_t pe_hash_mask;
 static uint32_t pe_chunk_order;
 
 /* ---------------- memory: one arena per link ---------------- */
 
-struct pe_arena_block {
-    pe_arena_block *next;
+struct PeArenaBlock {
+    PeArenaBlock *next;
     size_t used, cap;
 };
-static pe_arena_block *pe_arena;
+static PeArenaBlock *pe_arena;
 
 static __attribute__((noreturn)) void pe_oom()
 {
@@ -97,8 +97,8 @@ static void *pe_alloc(size_t n)
         } else {
             cap = (1u << 20);
         }
-        auto *b = static_cast<pe_arena_block *>(
-            malloc(sizeof(pe_arena_block) + 16 + cap));
+        auto *b = static_cast<PeArenaBlock *>(
+            malloc(sizeof(PeArenaBlock) + 16 + cap));
         if (!b)
             pe_oom();
         b->next = pe_arena;
@@ -115,7 +115,7 @@ static void *pe_alloc(size_t n)
 static void pe_arena_free()
 {
     while (pe_arena) {
-        pe_arena_block *n = pe_arena->next;
+        PeArenaBlock *n = pe_arena->next;
         free(pe_arena);
         pe_arena = n;
     }
@@ -210,7 +210,7 @@ static const char *pe_basename(const char *p)
 }
 
 /* lld's toString(InputFile): "archive.a(member.o)" or the path */
-static const char *pe_file_name(const ld::pe_file *f)
+static const char *pe_file_name(const ld::PeFile *f)
 {
     if (!f)
         return "<internal>";

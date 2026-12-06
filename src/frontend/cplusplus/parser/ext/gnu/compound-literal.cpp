@@ -22,7 +22,7 @@ namespace cplusplus
 {
 
 /* at the '{' after ( type-id ), whose node begins at mark and first */
-node_index parser::gnu_compound_literal(size_t mark, token_index first)
+node_index Parser::gnu_compound_literal(size_t mark, token_index first)
 {
     if (list_initialization_missing())
         return 0;

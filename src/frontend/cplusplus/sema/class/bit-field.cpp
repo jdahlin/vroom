@@ -35,7 +35,7 @@ namespace cplusplus
 analysis_result semantic_analysis::member_bit_field(entity_index c,
                                                     SyntaxRef declaration,
                                                     SyntaxElement d,
-                                                    const specified &s,
+                                                    const Specified &s,
                                                     Access access)
 {
     token_index id = 0;
@@ -46,7 +46,7 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
     if (k + 3 == d.size() && d[k].is(preprocessing_op_or_punc::COLON) &&
         d[k + 2].is(syntax_kind::brace_or_equal_initializer,
                     syntax_kind::braced_init_list) &&
-        tokens.files.behavior.edition >= standard_edition::cplusplus_20) {
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus20) {
         default_init = d[k + 2];
     } else if (k + 2 != d.size() || !d[k].is(preprocessing_op_or_punc::COLON)) {
         /* attributes, a brace-or-equal-initializer */
@@ -60,7 +60,7 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
        data member (LLVM's mutable bool IsSplatSet : 1) */
     if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.inline_ ||
         s.constexpr_ || s.aligned ||
-        (s.gnu_flags.without(GnuFlag::default_visibility)))
+        (s.gnu_flags.without(GnuFlag::DefaultVisibility)))
         return not_supported_because(
             declaration, "class.bit",
             "a bit-field with no type or with a specifier such as static, "
@@ -70,25 +70,25 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
     /* [class.bit]/1: "A bit-field shall have integral or enumeration
        type"; an enumeration whose underlying type is not fixed yet (an
        incomplete one) has no size */
-    bool enumeration = record.kind == type::Kind::enumeration;
+    bool enumeration = record.kind == type::Kind::Enumeration;
     if (enumeration && !size_of_type(type))
         return not_supported_because(
             declaration, "class.bit",
             "a bit-field of an enumeration type with no known size");
     /* [ext:clang_bit_int] a _BitInt bit-field: its layout is not written */
-    if (record.kind == type::Kind::bit_int)
+    if (record.kind == type::Kind::BitInt)
         return not_supported_because(declaration, "ext.clang",
                                      "a bit-field of _BitInt type");
-    if (!enumeration && (record.kind != type::Kind::fundamental ||
+    if (!enumeration && (record.kind != type::Kind::Fundamental ||
                          !fundamental_type_is_integral(record.fundamental)))
         return ill_formed(declaration,
                           "a bit-field shall have integral or enumeration "
                           "type",
                           "class.bit");
-    expression_meaning w;
+    ExpressionMeaning w;
     VTRY(r, expression(width_expression, w));
     /* [expr.const]/10: a class object is implicitly converted */
-    if (type_table[w.type.unqualified()].kind == type::Kind::class_type) {
+    if (type_table[w.type.unqualified()].kind == type::Kind::ClassType) {
         VTRY_SET(r, switch_class_condition(declaration, w));
     }
     VTRY_SET(r, operand_value(declaration, w));
@@ -135,8 +135,8 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
            of its name declared in the class (clang's
            Decl::IdentifierNamespace) */
         if (prior && entity_table[prior].enclosing == c &&
-            (entity_table[prior].kind == entity::Kind::class_type ||
-             entity_table[prior].kind == entity::Kind::enumeration))
+            (entity_table[prior].kind == entity::Kind::ClassType ||
+             entity_table[prior].kind == entity::Kind::Enumeration))
             hides = prior;
         else if (prior)
             return not_supported_because(
@@ -146,12 +146,12 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
     entity_index e = make_data_member(c, name, type);
     entity_table[e].bit_field = true;
     if (hides)
-        entity_table.set(entity_table[e], &entity_details::hidden_type, hides);
+        entity_table.set(entity_table[e], &EntityDetails::hidden_type, hides);
     entity_table[e].mutable_member = s.mutable_;
-    entity_table.set(entity_table[e], &entity_details::bit_width,
+    entity_table.set(entity_table[e], &EntityDetails::bit_width,
                      static_cast<uint16_t>(width));
     if (default_init)
-        entity_table.set(entity_table[e], &entity_details::default_initializer,
+        entity_table.set(entity_table[e], &EntityDetails::default_initializer,
                          default_init);
     entity_table[e].linkage_of_name = entity_table[c].linkage_of_name;
     entity_table[e].access = access;
@@ -159,7 +159,7 @@ analysis_result semantic_analysis::member_bit_field(entity_index c,
     if (name)
         entity_table.bind(c, name, e);
     last_declared = e;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

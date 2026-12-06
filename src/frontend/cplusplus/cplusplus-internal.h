@@ -30,35 +30,35 @@ namespace cplusplus
  * the number of physical source file characters it was made of: more than one
  * for a trigraph, or when splices come before it.
  */
-struct lexer::translation_character {
+struct Lexer::TranslationCharacter {
     unsigned char character;
     uint32_t extent;
 };
 
 /* RAII: the lexer looks ahead without issuing diagnostics */
-struct diagnostics_suppressed {
-    diagnostic_consumer &consumer;
-    explicit diagnostics_suppressed(diagnostic_consumer &c) : consumer(c)
+struct DiagnosticsSuppressed {
+    DiagnosticConsumer &consumer;
+    explicit DiagnosticsSuppressed(DiagnosticConsumer &c) : consumer(c)
     {
         consumer.suppressed++;
     }
-    ~diagnostics_suppressed()
+    ~DiagnosticsSuppressed()
     {
         consumer.suppressed--;
     }
 };
 
 /* RAII: diagnostics_suppressed when on is true */
-struct diagnostics_suppressed_if {
-    diagnostic_consumer &consumer;
+struct DiagnosticsSuppressedIf {
+    DiagnosticConsumer &consumer;
     bool on;
-    diagnostics_suppressed_if(diagnostic_consumer &c, bool quiet)
+    DiagnosticsSuppressedIf(DiagnosticConsumer &c, bool quiet)
         : consumer(c), on(quiet)
     {
         if (on)
             consumer.suppressed++;
     }
-    ~diagnostics_suppressed_if()
+    ~DiagnosticsSuppressedIf()
     {
         if (on)
             consumer.suppressed--;
@@ -68,7 +68,7 @@ struct diagnostics_suppressed_if {
 /* ---- [lex.ppnumber] --------------------------------------------------- */
 
 /* a pp-number read by the grammars of [lex.icon] and [lex.fcon] */
-struct lexer::pp_number_analysis {
+struct Lexer::PpNumberAnalysis {
     const char *spelling = nullptr;
     size_t length = 0;
     /* [lex.icon]/1 Table 7: the base N of the digits (10 for a decimal
@@ -87,14 +87,14 @@ struct lexer::pp_number_analysis {
     bool error = false;
 };
 
-VPRIV bool is_valid_ud_suffix(const implementation_defined_behavior &b,
+VPRIV bool is_valid_ud_suffix(const ImplementationDefinedBehavior &b,
                               const char *s, size_t n);
 
 /* ---- [lex.ccon], [lex.string] ----------------------------------------- */
 
 /* the meaning of one c-char or s-char: a code unit (an escape-sequence) or a
    code point the encoding turns into code units */
-struct lexer::c_char {
+struct Lexer::CChar {
     uint32_t value = 0;
     bool is_code_point = false;
     /* bytes that are not UTF-8: value is the byte */
@@ -102,16 +102,16 @@ struct lexer::c_char {
     bool error = false;
 };
 
-VPRIV uint32_t largest_code_unit(const implementation_defined_behavior &b,
-                                 encoding_prefix prefix);
+VPRIV uint32_t largest_code_unit(const ImplementationDefinedBehavior &b,
+                                 EncodingPrefix prefix);
 
 /* ---- [lex.charset] ----------------------------------------------------- */
 
-struct code_point_range {
+struct CodePointRange {
     uint32_t first, last;
 };
 
-VPRIV bool code_point_in(const code_point_range *ranges, size_t count,
+VPRIV bool code_point_in(const CodePointRange *ranges, size_t count,
                          uint32_t code_point);
 /* UTF-8, the encoding this implementation reads physical source files in
    ([lex.phases]/1.1): the length of the sequence at bytes (0: not UTF-8) */
@@ -152,7 +152,7 @@ preprocessing_op_or_punc_clang_name(preprocessing_op_or_punc op);
 /* ---- [lex.key] --------------------------------------------------------- */
 
 /* the keyword table index of a spelling in this edition and mode, or -1 */
-VPRIV int lookup_keyword(const implementation_defined_behavior &behavior,
+VPRIV int lookup_keyword(const ImplementationDefinedBehavior &behavior,
                          const char *spelling, size_t length);
 VPRIV const char *keyword_clang_name(int keyword);
 /* the keyword table: its size, and an entry's spelling */
@@ -164,23 +164,23 @@ VPRIV bool keyword_is_alternative_representation(int keyword,
 
 /* ---- [cpp] ------------------------------------------------------------ */
 
-inline bool is_operator(const preprocessing_token &t,
+inline bool is_operator(const PreprocessingToken &t,
                         preprocessing_op_or_punc op)
 {
-    return t.kind == preprocessing_token_kind::preprocessing_op_or_punc &&
+    return t.kind == PreprocessingTokenKind::PreprocessingOpOrPunc &&
            preprocessing_op_or_punc_primary(t.op_or_punc) == op;
 }
-inline bool is_identifier(const preprocessing_token &t)
+inline bool is_identifier(const PreprocessingToken &t)
 {
-    return t.kind == preprocessing_token_kind::identifier;
+    return t.kind == PreprocessingTokenKind::Identifier;
 }
 /* the end of a directive's line, as preprocessor::directive_token gives it */
-inline bool is_end(const preprocessing_token &t)
+inline bool is_end(const PreprocessingToken &t)
 {
-    return t.kind == preprocessing_token_kind::end_of_file;
+    return t.kind == PreprocessingTokenKind::EndOfFile;
 }
 /* where tokens[i] is, or `otherwise` when there are not that many */
-inline source_location location_of(const preprocessing_token *tokens,
+inline source_location location_of(const PreprocessingToken *tokens,
                                    size_t count, size_t i,
                                    source_location otherwise)
 {
@@ -188,43 +188,43 @@ inline source_location location_of(const preprocessing_token *tokens,
         return tokens[i].location;
     return otherwise;
 }
-inline bool is_string_literal(const preprocessing_token &t)
+inline bool is_string_literal(const PreprocessingToken &t)
 {
-    return t.kind == preprocessing_token_kind::string_literal ||
-           t.kind == preprocessing_token_kind::user_defined_string_literal;
+    return t.kind == PreprocessingTokenKind::string_literal ||
+           t.kind == PreprocessingTokenKind::UserDefinedStringLiteral;
 }
 
 /* whether a token is the identifier word */
-VPRIV bool spelled_as(const source_files &files, const preprocessing_token &t,
+VPRIV bool spelled_as(const SourceFiles &files, const PreprocessingToken &t,
                       const char *word);
-VPRIV directive_kind find_directive(const implementation_defined_behavior &b,
-                                    const char *spelling, size_t length);
+VPRIV DirectiveKind find_directive(const ImplementationDefinedBehavior &b,
+                                   const char *spelling, size_t length);
 
 /* a spelling's identifier, the hash the table keys on */
 VPRIV uint32_t hash_spelling(const char *s, size_t n);
 
 /* [cpp.cond]/6: __has_cpp_attribute's value of an attribute-token (0: none) */
-VPRIV int64_t cpp_attribute_value(const implementation_defined_behavior &b,
+VPRIV int64_t cpp_attribute_value(const ImplementationDefinedBehavior &b,
                                   const char *scope, size_t scope_length,
                                   const char *name, size_t name_length);
 /* a string literal of s's characters, " and \ escaped */
 VPRIV void string_literal_of(const char *s, common::Buffer *out);
 /* [ext.clang]: clang's __has_feature (extension false) and __has_extension */
-VPRIV bool has_feature(const implementation_defined_behavior &b,
-                       const char *name, size_t length, bool extension);
-VPRIV int64_t has_gnu_attribute(const implementation_defined_behavior &b,
+VPRIV bool has_feature(const ImplementationDefinedBehavior &b, const char *name,
+                       size_t length, bool extension);
+VPRIV int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
                                 const char *name, size_t length);
-VPRIV int64_t
-clang_cpp_attribute_value(const implementation_defined_behavior &b,
-                          const char *operand, size_t length, bool c_attribute);
+VPRIV int64_t clang_cpp_attribute_value(const ImplementationDefinedBehavior &b,
+                                        const char *operand, size_t length,
+                                        bool c_attribute);
 VPRIV int64_t clang_declspec_attribute_value(
-    const implementation_defined_behavior &b, const char *name, size_t length);
-VPRIV bool has_builtin(const implementation_defined_behavior &b,
-                       const char *name, size_t length);
+    const ImplementationDefinedBehavior &b, const char *name, size_t length);
+VPRIV bool has_builtin(const ImplementationDefinedBehavior &b, const char *name,
+                       size_t length);
 /* whether clang has a builtin (function, type trait or keyword) of this
    name, by clang's own __has_builtin answers (this front end's not
    counted) */
-VPRIV bool clang_has_builtin(const implementation_defined_behavior &b,
+VPRIV bool clang_has_builtin(const ImplementationDefinedBehavior &b,
                              const char *name, size_t length);
 
 /* ---- parse ------------------------------------------------------------- */
@@ -239,60 +239,60 @@ VPRIV AttributeRule gnu_attribute_rule_named(const char *name, size_t length);
 VPRIV bool gnu_attribute_without_effect(const char *name);
 VPRIV bool gnu_attribute_has_rule(const char *name, size_t length);
 VPRIV bool gnu_attribute_rule_has_effect(const char *name, size_t length);
-VPRIV bool only_gnu_attributes(const syntax_tree &tree, node_index n);
+VPRIV bool only_gnu_attributes(const SyntaxTree &tree, node_index n);
 /* ... has one of GCC's */
-VPRIV bool has_gnu_attribute(const syntax_tree &tree, node_index n);
+VPRIV bool has_gnu_attribute(const SyntaxTree &tree, node_index n);
 
 /* [dcl.type.simple]: the simple-type-specifiers that are one keyword */
 VPRIV bool is_simple_type_keyword(standard_keyword k);
 
 /* tokens [first, end) of a statement that did not parse use grammar a
    later step of doc/PLAN-cxx-parse.md writes (simple-declaration.cpp) */
-VPRIV bool statement_uses_later_grammar(parser &p, token_index first,
+VPRIV bool statement_uses_later_grammar(Parser &p, token_index first,
                                         token_index end);
 
 /* what is between the '(' just consumed and its ')' outside other
    brackets: how many ';' (an init-statement ends with one), and whether a
    ':' that is no conditional-expression's follows the last of them (a
    range-based for statement's, [stmt.iter]) */
-struct parenthesized_parts {
+struct ParenthesizedParts {
     unsigned semicolons = 0;
     bool range_colon = false;
 };
-VPRIV parenthesized_parts scan_parenthesized(parser &p);
+VPRIV ParenthesizedParts scan_parenthesized(Parser &p);
 
 /* RAII: a declarative region of kind in declared_names for as long as the
    object lives; the region that was current is current again after it */
-struct declarative_region {
-    declared_names &names;
-    scope_index enclosing;
-    declarative_region(declared_names &names, scope_kind kind)
+struct DeclarativeRegion {
+    DeclaredNames &names;
+    ScopeIndex enclosing;
+    DeclarativeRegion(DeclaredNames &names, ScopeKind kind)
         : names(names), enclosing(names.current())
     {
         names.enter(kind);
     }
-    ~declarative_region()
+    ~DeclarativeRegion()
     {
         names.reenter(enclosing);
     }
-    declarative_region(const declarative_region &) = delete;
-    declarative_region &operator=(const declarative_region &) = delete;
+    DeclarativeRegion(const DeclarativeRegion &) = delete;
+    DeclarativeRegion &operator=(const DeclarativeRegion &) = delete;
 };
 
 /* RAII: a complete-class context ([class.mem]/6) for as long as the object
    lives: the class's members declared after it are found */
-struct complete_class_context {
-    declared_names &names;
-    explicit complete_class_context(declared_names &names) : names(names)
+struct CompleteClassContext {
+    DeclaredNames &names;
+    explicit CompleteClassContext(DeclaredNames &names) : names(names)
     {
         names.complete_contexts++;
     }
-    ~complete_class_context()
+    ~CompleteClassContext()
     {
         names.complete_contexts--;
     }
-    complete_class_context(const complete_class_context &) = delete;
-    complete_class_context &operator=(const complete_class_context &) = delete;
+    CompleteClassContext(const CompleteClassContext &) = delete;
+    CompleteClassContext &operator=(const CompleteClassContext &) = delete;
 };
 
 /* RAII: a variable (of the parser or the analysis) set to value for as
@@ -324,7 +324,7 @@ template <typename T> class scoped_value
     T &variable;
     T was;
 };
-using flag_set = scoped_value<bool>;
+using FlagSet = scoped_value<bool>;
 
 /* call() with variable set to value, then restored: the expression form
    of scoped_value for one call */
@@ -337,15 +337,15 @@ inline auto with_value(T &variable, std::type_identity_t<T> value, F &&call)
 
 /* [lex.operators]: whether a token is the operator or punctuator op, in
    either of its spellings ([lex.digraph]) */
-inline bool is_operator(const token &t, preprocessing_op_or_punc op)
+inline bool is_operator(const Token &t, preprocessing_op_or_punc op)
 {
-    return t.kind == token_kind::operator_or_punctuator &&
+    return t.kind == TokenKind::OperatorOrPunctuator &&
            preprocessing_op_or_punc_primary(t.op_or_punc) == op;
 }
 
 /* [lex.operators]: the bracket that closes the one opening at t, ( [ or {;
    count if t opens none */
-inline preprocessing_op_or_punc closing_bracket(const token &t)
+inline preprocessing_op_or_punc closing_bracket(const Token &t)
 {
     if (is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return preprocessing_op_or_punc::RIGHT_PARENTHESIS;
@@ -357,7 +357,7 @@ inline preprocessing_op_or_punc closing_bracket(const token &t)
 }
 
 /* whether t closes a bracket: ) ] or } */
-inline bool is_closing_bracket(const token &t)
+inline bool is_closing_bracket(const Token &t)
 {
     return is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
            is_operator(t, preprocessing_op_or_punc::RIGHT_BRACKET) ||
@@ -396,9 +396,9 @@ compound_assignment_operator(preprocessing_op_or_punc o)
 }
 
 /* [expr.ass]: assignment-operator, one of = *= /= %= += -= >>= <<= &= ^= |= */
-inline bool is_assignment_operator(const token &t)
+inline bool is_assignment_operator(const Token &t)
 {
-    if (t.kind != token_kind::operator_or_punctuator)
+    if (t.kind != TokenKind::OperatorOrPunctuator)
         return false;
     switch (preprocessing_op_or_punc_primary(t.op_or_punc)) {
     case preprocessing_op_or_punc::EQUAL:

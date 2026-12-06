@@ -13,11 +13,10 @@
  * at most 6, and only as the operands named here: a call's callee and a block copy's size stay
  * constants.  This is the one place VIR hoists anything (PLAN-vir.md: no LICM in 1.0);
  * -fhoist-loop-constants, on at -O2 */
-VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
-                                       uint32_t pre)
+VPRIV void virbuild_loop_constants_pin(VirbuildVectorizeState *S, uint32_t pre)
 {
-    codegen_context *e = S->context;
-    virbuild_context *V = e->vir_builder;
+    CodegenContext *e = S->context;
+    VirbuildContext *V = e->vir_builder;
     std::array<uint32_t, 6> from;
     std::array<uint32_t, 6> to;
     uint32_t n = 0;
@@ -27,7 +26,7 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
              q = V->insns[q].next)
             if (!virbuild_vectorize_insn_is_skipped(V, q) &&
                 vir::opcode_info(V->insns[q].insn.op).effects &
-                    (vir::VIR_EFFECT_C | vir::VIR_EFFECT_A | vir::VIR_EFFECT_T))
+                    (vir::VirEffectC | vir::VirEffectA | vir::VirEffectT))
                 return;
     /* a vector splat of a constant (_mm256_set1_epi16(1)): made once in front of the loop,
        equal ones once (a vector constant costs a move, a transfer and a broadcast) */
@@ -72,7 +71,7 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
                 m = 1;
                 break;
             case vir::Op::Store: {
-                if ((in.flags & vir::VIR_INSN_FLAG_VOL)) {
+                if ((in.flags & vir::VirInsnFlagVol)) {
                     m = 0;
                 } else {
                     m = 3;
@@ -102,7 +101,7 @@ VPRIV void virbuild_loop_constants_pin(virbuild_vectorize_state *S,
             default:
                 break;
             }
-            if (in.op == vir::Op::Load && (in.flags & vir::VIR_INSN_FLAG_VOL))
+            if (in.op == vir::Op::Load && (in.flags & vir::VirInsnFlagVol))
                 m = 0;
             for (int k = 0; k < 3; k++) {
                 uint32_t *w = k == 0   ? &V->insns[q].insn.a

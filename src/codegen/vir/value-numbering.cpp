@@ -7,9 +7,9 @@
 
 /* the table's entry for key x; when it has none, an empty entry that
    value_add puts in the table (the next lookup reuses it) */
-VPRIV virbuild_value_entry *
-virbuild_value_table_lookup(virbuild_simplify_state *S,
-                            const virbuild_value_entry *x)
+VPRIV VirbuildValueEntry *
+virbuild_value_table_lookup(VirbuildSimplifyState *S,
+                            const VirbuildValueEntry *x)
 {
     uint64_t h = (std::to_underlying(x->opcode) |
                   static_cast<uint64_t>(x->far_load) << 8) *
@@ -26,13 +26,13 @@ virbuild_value_table_lookup(virbuild_simplify_state *S,
         uint32_t k = S->value_table[i];
 
         if (!k) {
-            virbuild_value_entry *t = &S->value_entries[S->value_entry_count];
+            VirbuildValueEntry *t = &S->value_entries[S->value_entry_count];
 
             *t = {};
             S->value_pending_slot = i;
             return t;
         }
-        virbuild_value_entry *t = &S->value_entries[k - 1];
+        VirbuildValueEntry *t = &S->value_entries[k - 1];
         if ((t->opcode == x->opcode && t->far_load == x->far_load &&
              t->type == x->type && t->flags == x->flags && t->a == x->a &&
              t->b == x->b && t->c == x->c && t->generation == x->generation))
@@ -41,8 +41,8 @@ virbuild_value_table_lookup(virbuild_simplify_state *S,
 }
 
 /* one pre-IR value per constant (the walker makes one per use) */
-static uint32_t virbuild_constant_canonical(virbuild_context *V,
-                                            virbuild_simplify_state *S,
+static uint32_t virbuild_constant_canonical(VirbuildContext *V,
+                                            VirbuildSimplifyState *S,
                                             uint32_t v)
 {
     const vir::Insn *in = &V->insns[v].insn;
@@ -74,16 +74,16 @@ static uint32_t virbuild_constant_canonical(virbuild_context *V,
 }
 
 /* the block's instructions, rewritten and numbered (S->ht holds what its dominators computed) */
-VPRIV void virbuild_block_values_number(codegen_context *e,
-                                        virbuild_simplify_state *S_, uint32_t b)
+VPRIV void virbuild_block_values_number(CodegenContext *e,
+                                        VirbuildSimplifyState *S_, uint32_t b)
 {
-    virbuild_context *V = e->vir_builder;
-    virbuild_simplify_state *S = S_;
+    VirbuildContext *V = e->vir_builder;
+    VirbuildSimplifyState *S = S_;
 
     for (uint32_t q = V->blocks[b].first_insn; q; q = V->insns[q].next) {
         uint32_t r, eff;
         vir::Op op;
-        virbuild_value_entry key, *t;
+        VirbuildValueEntry key, *t;
 
         if (virbuild_value_resolve(V, q) != q)
             continue;
@@ -108,7 +108,7 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
         eff = vir::opcode_info(op).effects;
         if (virbuild_promote_store_is_dead(V, q))
             continue;
-        if (eff & (vir::VIR_EFFECT_W | vir::VIR_EFFECT_C | vir::VIR_EFFECT_A) ||
+        if (eff & (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA) ||
             op == vir::Op::Barrier || op == vir::Op::VaArg ||
             op == vir::Op::VaStart)
             S->memory_generation = ++S->block_generations;
@@ -116,11 +116,11 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
             vir::Insn in = V->insns[q].insn;
             vir::Type vt = V->insns[in.b].insn.type;
 
-            if (!(in.flags & vir::VIR_INSN_FLAG_VOL) && vir::type_size(vt) &&
+            if (!(in.flags & vir::VirInsnFlagVol) && vir::type_size(vt) &&
                 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags) ==
                     vir::type_size(vt)) {
                 key =
-                    VCC_LITERAL(virbuild_value_entry, vir::Op::Load, vt,
+                    VCC_LITERAL(VirbuildValueEntry, vir::Op::Load, vt,
                                 (uint32_t)(VIR_INSN_FLAG_WIDTH_LOG2(in.flags)),
                                 in.a, 0, 0, S->memory_generation, 0);
                 t = virbuild_value_table_lookup(S, &key);
@@ -129,11 +129,11 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
                 *t = key;
                 t->value = in.b;
             }
-            if (!(in.flags & vir::VIR_INSN_FLAG_VOL) &&
+            if (!(in.flags & vir::VirInsnFlagVol) &&
                 (vt == vir::Type::I32 ||
                  vt == vir::Type::I64)) { /* (any load of its width) */
                 key = VCC_LITERAL(
-                    virbuild_value_entry, vir::Op::Store, vir::Type::Void,
+                    VirbuildValueEntry, vir::Op::Store, vir::Type::Void,
                     (uint32_t)(VIR_INSN_FLAG_WIDTH_LOG2(in.flags)), in.a, 0, 0,
                     S->memory_generation, 0);
                 t = virbuild_value_table_lookup(S, &key);
@@ -147,16 +147,15 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
         if (op == vir::Op::Load) {
             vir::Insn in = V->insns[q].insn;
 
-            if (in.flags & vir::VIR_INSN_FLAG_VOL)
+            if (in.flags & vir::VirInsnFlagVol)
                 continue;
-            key =
-                VCC_LITERAL(virbuild_value_entry, vir::Op::Load, in.type,
-                            (uint32_t)(in.flags & (3 | vir::VIR_INSN_FLAG_MS)),
-                            in.a, 0, 0, S->memory_generation, 0);
+            key = VCC_LITERAL(VirbuildValueEntry, vir::Op::Load, in.type,
+                              (uint32_t)(in.flags & (3 | vir::VirInsnFlagMs)),
+                              in.a, 0, 0, S->memory_generation, 0);
             if ((in.type == vir::Type::I32 || in.type == vir::Type::I64) &&
                 !virbuild_value_table_lookup(S, &key)->value) {
                 /* the value a store of this width left: truncated or extended to the load's */
-                virbuild_value_entry sk = {
+                VirbuildValueEntry sk = {
                     .opcode = vir::Op::Store,
                     .type = vir::Type::Void,
                     .flags = static_cast<uint32_t>(
@@ -182,8 +181,8 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
                              vir::type_size(vt) <= vir::type_size(in.type))
                         V->insns[q].insn = VCC_LITERAL(
                             vir::Insn, vir::Op::Ext, in.type,
-                            (uint16_t)(w | (in.flags & vir::VIR_INSN_FLAG_MS)),
-                            v, 0, 0);
+                            (uint16_t)(w | (in.flags & vir::VirInsnFlagMs)), v,
+                            0, 0);
                     else
                         v = 0;
                     if (v) {
@@ -193,8 +192,8 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
                     }
                 }
             }
-        } else if ((eff & static_cast<uint32_t>(~vir::VIR_EFFECT_UF)) ==
-                       vir::VIR_EFFECT_P &&
+        } else if ((eff & static_cast<uint32_t>(~vir::VirEffectUf)) ==
+                       vir::VirEffectP &&
                    op != vir::Op::Bparam && op != vir::Op::Param &&
                    op != vir::Op::Proj) {
             vir::Insn in = V->insns[q].insn;
@@ -222,23 +221,23 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
                 }
             }
             if (virbuild_opcode_is_commutative(op) && in.a > in.b)
-                key = VCC_LITERAL(virbuild_value_entry, op, in.type, in.flags,
+                key = VCC_LITERAL(VirbuildValueEntry, op, in.type, in.flags,
                                   in.b, in.a, in.c, generation, 0);
             else
-                key = VCC_LITERAL(virbuild_value_entry, op, in.type, in.flags,
+                key = VCC_LITERAL(VirbuildValueEntry, op, in.type, in.flags,
                                   in.a, in.b, in.c, generation, 0);
         } else
             continue;
         t = virbuild_value_table_lookup(S, &key);
         if (op == vir::Op::Load && !t->value && q < S->constant_start &&
             S->positions[q]) {
-            virbuild_address A;
+            VirbuildAddress A;
             bool ok;
 
             virbuild_address_decompose(V, V->insns[q].insn.a, &A);
             if (A.off > -VIRBUILD_FAR_LOAD_OFFSET_MAX &&
                 A.off < VIRBUILD_FAR_LOAD_OFFSET_MAX) {
-                virbuild_value_entry *g;
+                VirbuildValueEntry *g;
 
                 /* this memory state's entry first: the two lookups may meet in one empty slot */
                 S->value_add(t);
@@ -270,8 +269,7 @@ VPRIV void virbuild_block_values_number(codegen_context *e,
                      VIR_INSN_FLAG_WIDTH_LOG2(in.flags) < 3)
                 V->insns[q].insn = VCC_LITERAL(
                     vir::Insn, vir::Op::Ext, vir::Type::I64,
-                    (uint16_t)(in.flags & (3 | vir::VIR_INSN_FLAG_MS)), v, 0,
-                    0);
+                    (uint16_t)(in.flags & (3 | vir::VirInsnFlagMs)), v, 0, 0);
             else
                 v = 0;
             if (v) {

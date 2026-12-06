@@ -132,7 +132,7 @@ bool semantic_analysis::trivial_default_constructor(entity_index c,
         if (entity_table[member].details().default_initializer)
             return false;
     /* (3.3), (3.4) */
-    owned_array<entity_index> classes;
+    OwnedArray<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes)
         if (!trivial_default_constructor(k, known))
@@ -166,7 +166,7 @@ bool semantic_analysis::trivial_copy_constructor(entity_index c) const
         if (!entity_table[k].implicit && copy_or_move_constructor(c, k))
             return false;
     /* (11.2), (11.3) */
-    owned_array<entity_index> classes;
+    OwnedArray<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes)
         if (!trivial_copy_constructor(k))
@@ -174,11 +174,11 @@ bool semantic_analysis::trivial_copy_constructor(entity_index c) const
     return true;
 }
 
-semantic_analysis::copy_selection
+semantic_analysis::CopySelection
 semantic_analysis::select_copy_constructor(entity_index c, bool rvalue,
                                            bool source_const) const
 {
-    copy_selection selected;
+    CopySelection selected;
     const entity &x = entity_table[c];
     /* X(X&) = default, trivial, is no entity: not told apart here */
     if (x.details().constructor_template || x.details().constructor_templates ||
@@ -193,7 +193,7 @@ semantic_analysis::select_copy_constructor(entity_index c, bool rvalue,
             type_table[type_table
                            .parameters(entity_table[k].type.unqualified())[0]
                            .unqualified()];
-        bool is_rvalue = p.kind == type::Kind::rvalue_reference;
+        bool is_rvalue = p.kind == type::Kind::RvalueReference;
         Qualifiers cv = p.operand.cv() & (cv_const | cv_volatile);
         /* [dcl.init.ref]/5: the reference is at least as cv-qualified */
         if (source_const && !cv.has(cv_const))
@@ -248,7 +248,7 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
        no copy constructor ([class.copy.ctor]/1), never trivial */
     if (!rvalue && !source_const && x.details().constructor_templates)
         return false;
-    copy_selection selected = select_copy_constructor(c, rvalue, source_const);
+    CopySelection selected = select_copy_constructor(c, rvalue, source_const);
     if (!selected.known) {
         known = false;
         return false;
@@ -283,7 +283,7 @@ bool semantic_analysis::trivial_copy_selected(entity_index c, bool rvalue,
        rvalue selects it; /14: it moves each subobject from an xvalue */
     bool user_move_assignment = x.defaulted_move_assignment;
     for (entity_index member : members_of(x)) {
-        if (entity_table[member].kind == entity::Kind::function &&
+        if (entity_table[member].kind == entity::Kind::Function &&
             !entity_table[member].implicit &&
             move_assignment_operator(member, c))
             user_move_assignment = true;
@@ -371,11 +371,11 @@ bool semantic_analysis::copy_copies_bytes(entity_index c) const
             type_table[type_table
                            .parameters(entity_table[k].type.unqualified())[0]
                            .unqualified()]
-                .kind == type::Kind::rvalue_reference;
+                .kind == type::Kind::RvalueReference;
         if (!move || !x.defaulted_copy_constructor)
             return false;
     }
-    owned_array<entity_index> classes;
+    OwnedArray<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes)
         if (!copy_copies_bytes(k))
@@ -396,7 +396,7 @@ bool semantic_analysis::destroys(entity_index c) const
 {
     if (entity_table[c].details().destructor)
         return true;
-    owned_array<entity_index> classes;
+    OwnedArray<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes)
         if (destroys(k))
@@ -441,7 +441,7 @@ bool semantic_analysis::trivial_special_members(entity_index c) const
     for (entity_index member_index : members_of(x))
         if (entity_table[member_index].details().default_initializer)
             return false;
-    owned_array<entity_index> classes;
+    OwnedArray<entity_index> classes;
     subobject_classes(c, classes);
     for (entity_index k : classes)
         if (!trivial_special_members(k))

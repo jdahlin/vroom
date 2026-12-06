@@ -11,7 +11,7 @@ struct Dso {
     const char *path, *soname;
     const uint8_t *buf;
     size_t size;
-    const ld::elf_symbol *dsym;
+    const ld::ElfSymbol *dsym;
     uint32_t ndsym;
     const char *dstr;
     uint64_t dstrsz;

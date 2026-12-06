@@ -18,14 +18,14 @@
 namespace cplusplus
 {
 
-node_index parser::clang_bit_cast_expression()
+node_index Parser::clang_bit_cast_expression()
 {
     size_t mark = begin_node();
     token_index first = position;
     add_token(); /* __builtin_bit_cast */
     if (!accept(preprocessing_op_or_punc::LEFT_PARENTHESIS))
         return expected("'(' after __builtin_bit_cast", "ext.clang");
-    flag_set greater(greater_is_operator, true);
+    FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
         return 0;

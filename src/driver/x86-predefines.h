@@ -31,7 +31,7 @@ static inline void x86_macro_line_append(driver::Buffer *pre, const char *name,
     driver::buffer_append_string(pre, "\n");
 }
 static inline void x86_feature_predefines_append(driver::Buffer *pre,
-                                                 x86_features features,
+                                                 X86Features features,
                                                  const char *cpu)
 {
     for (const auto &x86_feature_macro : x86_feature_macros) {

@@ -13,12 +13,12 @@
 
 /* All operations consume their input register; retain a separate bias for %. */
 template <class Target>
-static codegen_value
-walker_divide_signed_power_of_two(codegen_context *e, cc::ast_qualified_type t,
-                                  codegen_value a, const em_sdivpow2_recipe *r)
+static CodegenValue
+walker_divide_signed_power_of_two(CodegenContext *e, cc::AstQualifiedType t,
+                                  CodegenValue a, const EmSdivpow2Recipe *r)
 {
     int size = r->bits / 8, ra = walk_value_to_register_t<Target>(e, &a), rb;
-    codegen_value bias;
+    CodegenValue bias;
 
     if (!r->shift) {
         if (r->remainder) {
@@ -26,36 +26,36 @@ walker_divide_signed_power_of_two(codegen_context *e, cc::ast_qualified_type t,
             return codegen_value_constant(0);
         }
         if (r->negative)
-            return Target::op_un(e, lex::LEX_TOKEN_MINUS, size, a);
+            return Target::op_un(e, lex::LexTokenMinus, size, a);
         return a;
     }
     rb = Target::op_treg(e);
     Target::op_mov(e, rb, ra);
-    bias = Target::op_bin(e, lex::LEX_TOKEN_GREATER_GREATER, size, true,
-                          VCC_LITERAL(codegen_value,
-                                      .kind = CODEGEN_VALUE_REGISTER,
-                                      .register_number = (uint8_t)rb),
-                          codegen_value_constant(r->bits - 1));
-    bias = Target::op_bin(e, lex::LEX_TOKEN_GREATER_GREATER, size, false, bias,
+    bias =
+        Target::op_bin(e, lex::LexTokenGreaterGreater, size, true,
+                       VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                                   .register_number = (uint8_t)rb),
+                       codegen_value_constant(r->bits - 1));
+    bias = Target::op_bin(e, lex::LexTokenGreaterGreater, size, false, bias,
                           codegen_value_constant(r->bits - r->shift));
     if (r->remainder) {
         int saved = Target::op_treg(e);
 
         Target::op_mov(e, saved, bias.register_number);
-        a = Target::op_bin(e, lex::LEX_TOKEN_PLUS, size, false, a, bias);
+        a = Target::op_bin(e, lex::LexTokenPlus, size, false, a, bias);
         a = Target::op_bin(
-            e, lex::LEX_TOKEN_AMPERSAND, size, false, a,
-            codegen_value_constant((static_cast<i128>(1) << r->shift) - 1));
-        return Target::op_bin(e, lex::LEX_TOKEN_MINUS, size, false, a,
-                              VCC_LITERAL(codegen_value,
-                                          .kind = CODEGEN_VALUE_REGISTER,
+            e, lex::LexTokenAmpersand, size, false, a,
+            codegen_value_constant((static_cast<I128>(1) << r->shift) - 1));
+        return Target::op_bin(e, lex::LexTokenMinus, size, false, a,
+                              VCC_LITERAL(CodegenValue,
+                                          .kind = CodegenValueRegister,
                                           .register_number = (uint8_t)saved));
     }
-    a = Target::op_bin(e, lex::LEX_TOKEN_PLUS, size, false, a, bias);
-    a = Target::op_bin(e, lex::LEX_TOKEN_GREATER_GREATER, size, true, a,
+    a = Target::op_bin(e, lex::LexTokenPlus, size, false, a, bias);
+    a = Target::op_bin(e, lex::LexTokenGreaterGreater, size, true, a,
                        codegen_value_constant(r->shift));
     if (r->negative)
-        return Target::op_un(e, lex::LEX_TOKEN_MINUS, size, a);
+        return Target::op_un(e, lex::LexTokenMinus, size, a);
     return a;
 }
 

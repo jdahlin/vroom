@@ -4,7 +4,7 @@
  * src/tools/gen-x86native.py; no runtime LLVM dependency.
  * Source SHA256 aa72fa102140de2f8a28b195f7b18bb25b44bbc9d19295c14a5991c212c8af52
  */
-static const char *x86_native_intel(unsigned Family, unsigned Model, x86_features features) {
+static const char *x86_native_intel(unsigned Family, unsigned Model, X86Features features) {
   (void)features;
   const char *CPU = nullptr;
 
@@ -352,7 +352,7 @@ static const char *x86_native_intel(unsigned Family, unsigned Model, x86_feature
 
   return CPU;
 }
-static const char *x86_native_amd(unsigned Family, unsigned Model, x86_features features) {
+static const char *x86_native_amd(unsigned Family, unsigned Model, X86Features features) {
   (void)features;
   const char *CPU = nullptr;
 
@@ -508,7 +508,7 @@ static const char *x86_native_amd(unsigned Family, unsigned Model, x86_features 
 
   return CPU;
 }
-static const char *x86_native_hygon(unsigned Family, unsigned Model, x86_features features) {
+static const char *x86_native_hygon(unsigned Family, unsigned Model, X86Features features) {
   (void)features;
   const char *CPU = nullptr;
 
@@ -535,8 +535,8 @@ static const char *x86_native_hygon(unsigned Family, unsigned Model, x86_feature
 
   return CPU;
 }
-static x86_features x86_native_name_features(const port::x86_native_io *io, unsigned ECX, unsigned EDX, unsigned MaxLeaf) {
-  x86_features features = {{0}};
+static X86Features x86_native_name_features(const port::X86NativeIo *io, unsigned ECX, unsigned EDX, unsigned MaxLeaf) {
+  X86Features features = {{0}};
   unsigned EAX = 0, EBX = 0;
 
 
@@ -666,7 +666,7 @@ static x86_features x86_native_name_features(const port::x86_native_io *io, unsi
     features.bits[X86_FEATURE_64BIT / 64] |= UINT64_C(1) << (X86_FEATURE_64BIT % 64);
   return features;
 }
-static bool x86_native_values(const port::x86_native_io *io, bool values[X86_FEATURE_COUNT]) {
+static bool x86_native_values(const port::X86NativeIo *io, bool values[X86_FEATURE_COUNT]) {
   unsigned EAX = 0, EBX = 0, ECX = 0, EDX = 0;
   unsigned MaxLevel;
 

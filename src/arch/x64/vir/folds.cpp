@@ -26,7 +26,7 @@ VPRIV bool x64_vir_memory_block_is_small(const vir::Function *f,
                                          const vir::Insn *i)
 {
     const vir::Insn *count = &f->insns[i->c];
-    if (count->op != vir::Op::Iconst || (i->flags & vir::VIR_INSN_FLAG_VOL))
+    if (count->op != vir::Op::Iconst || (i->flags & vir::VirInsnFlagVol))
         return false;
     auto n = static_cast<uint64_t>(x64_vir_constant_bits(count));
     if (i->op == vir::Op::Memcpy)
@@ -56,7 +56,7 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
         return true; /* (the target's POPCNT: x64_vir_function_lower checks it) */
     case vir::Op::Ctz:
     case vir::Op::Clz:
-        return (i->flags & vir::VIR_INSN_FLAG_NZ) != 0;
+        return (i->flags & vir::VirInsnFlagNz) != 0;
     case vir::Op::Proj:
     case vir::Op::Nop:
     case vir::Op::Bparam:
@@ -160,8 +160,8 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
 
 /* Edits are sorted by instruction. A folded index must survive the intervening
  * reloads/rematerializations; memory consumers require no intervening edit. */
-VPRIV bool x64_vir_fold_edits_check(x64_vir_context *L, uint32_t b,
-                                    uint32_t pos, int keep)
+VPRIV bool x64_vir_fold_edits_check(X64VirContext *L, uint32_t b, uint32_t pos,
+                                    int keep)
 {
     uint32_t lo =
                  L->allocation->block_offsets[L->function->block_count + 1 + b],
@@ -177,9 +177,9 @@ VPRIV bool x64_vir_fold_edits_check(x64_vir_context *L, uint32_t b,
     }
     for (uint32_t k = lo; k < end && L->allocation->edit[k].pos == pos; k++) {
         const vir::Edit *edit = &L->allocation->edit[k];
-        if (keep == X64_REGISTER_NONE ||
-            (edit->kind != vir::VIR_EDIT_REMATERIALIZE &&
-             edit->kind != vir::VIR_EDIT_RELOAD) ||
+        if (keep == X64RegisterNone ||
+            (edit->kind != vir::VirEditRematerialize &&
+             edit->kind != vir::VirEditReload) ||
             x64_vir_register_number(edit->dst) == keep)
             return false;
     }
@@ -189,7 +189,7 @@ VPRIV bool x64_vir_fold_edits_check(x64_vir_context *L, uint32_t b,
 /* The edits before instruction pos leave registers base and index alone: reloads and
  * rematerializations into other registers (a store's constant or spilled value) cannot change
  * an address that the consumer at pos reads from them. */
-static bool x64_vir_edits_spare(x64_vir_context *L, uint32_t b, uint32_t pos,
+static bool x64_vir_edits_spare(X64VirContext *L, uint32_t b, uint32_t pos,
                                 int base, int index)
 {
     uint32_t lo =
@@ -208,8 +208,8 @@ static bool x64_vir_edits_spare(x64_vir_context *L, uint32_t b, uint32_t pos,
         const vir::Edit *edit = &L->allocation->edit[k];
         int dst = x64_vir_register_number(edit->dst);
 
-        if ((edit->kind != vir::VIR_EDIT_REMATERIALIZE &&
-             edit->kind != vir::VIR_EDIT_RELOAD) ||
+        if ((edit->kind != vir::VirEditRematerialize &&
+             edit->kind != vir::VirEditReload) ||
             dst == base || dst == index)
             return false;
     }
@@ -231,8 +231,8 @@ static bool x64_vir_vector_commutes(const char *mnemonic)
 
 /* A pointer addition with one use, the next instruction's load or store address: it becomes
  * that instruction's memory operand, base register and index as the lowering has them */
-VPRIV bool x64_vir_memory_address_fold(x64_vir_context *L, uint32_t b,
-                                       uint32_t v, int base, int index)
+VPRIV bool x64_vir_memory_address_fold(X64VirContext *L, uint32_t b, uint32_t v,
+                                       int base, int index)
 {
     return v + 1 < L->function->blocks[b].first +
                        L->function->blocks[b].insn_count &&
@@ -247,14 +247,14 @@ VPRIV bool x64_vir_memory_address_fold(x64_vir_context *L, uint32_t b,
  * operand (VEX and EVEX ones need no alignment): its only use, as the second
  * source of a vector operation, or either when they trade places; or as
  * vpdpbusd's last.  Nothing between may move the address registers. */
-VPRIV bool x64_vir_vector_load_fold(x64_vir_context *L, uint32_t b, uint32_t v,
+VPRIV bool x64_vir_vector_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
                                     int base, int index)
 {
     const vir::Function *f = L->function;
     const vir::Insn *load = &f->insns[v];
 
     if (vir::type_size(load->type) <= 16 ||
-        (load->flags & vir::VIR_INSN_FLAG_VOL) ||
+        (load->flags & vir::VirInsnFlagVol) ||
         v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
         L->uses[v] != 1 || L->allocation->slot[v] != VIR_BLOCK_NONE ||
         !x64_vir_edits_spare(L, b, v + 1, base, index))
@@ -266,8 +266,7 @@ VPRIV bool x64_vir_vector_load_fold(x64_vir_context *L, uint32_t b, uint32_t v,
         return vir::type_size(load->type) == 64 && next->c == v &&
                next->a != v && next->b != v;
     if (next->op != vir::Op::X86 || next->type != load->type ||
-        (next->c &
-         (X64_X86_SHIFT | X64_X86_UNARY | X64_X86_IMMEDIATE | X64_X86_TABLE)))
+        (next->c & (X64X86Shift | X64X86Unary | X64X86Immediate | X64X86Table)))
         return false;
     const char *mnemonic = x64_x86_code_mnemonic(next->c);
     uint32_t count;
@@ -281,7 +280,7 @@ VPRIV bool x64_vir_vector_load_fold(x64_vir_context *L, uint32_t b, uint32_t v,
     return next->a == v && x64_vir_vector_commutes(mnemonic);
 }
 
-VPRIV bool x64_vir_memory_next_fold(x64_vir_context *L, uint32_t b, uint32_t v)
+VPRIV bool x64_vir_memory_next_fold(X64VirContext *L, uint32_t b, uint32_t v)
 {
     return v + 1 < L->function->blocks[b].first +
                        L->function->blocks[b].insn_count &&
@@ -289,11 +288,11 @@ VPRIV bool x64_vir_memory_next_fold(x64_vir_context *L, uint32_t b, uint32_t v)
            L->function->insns[v + 1].a == v &&
            (L->function->insns[v + 1].op == vir::Op::Load ||
             L->function->insns[v + 1].op == vir::Op::Store) &&
-           x64_vir_fold_edits_check(L, b, v + 1, X64_REGISTER_NONE);
+           x64_vir_fold_edits_check(L, b, v + 1, X64RegisterNone);
 }
 
 /* Integer-address form of the same single memory consumer. */
-VPRIV bool x64_vir_memory_cast_fold(x64_vir_context *L, uint32_t b, uint32_t v)
+VPRIV bool x64_vir_memory_cast_fold(X64VirContext *L, uint32_t b, uint32_t v)
 {
     const vir::Function *f = L->function;
     return f->insns[v].op == vir::Op::Add &&
@@ -302,13 +301,13 @@ VPRIV bool x64_vir_memory_cast_fold(x64_vir_context *L, uint32_t b, uint32_t v)
            v + 2 < f->blocks[b].first + f->blocks[b].insn_count &&
            f->insns[v + 1].op == vir::Op::I2p && f->insns[v + 1].a == v &&
            x64_vir_memory_next_fold(L, b, v + 1) &&
-           x64_vir_fold_edits_check(L, b, v + 1, X64_REGISTER_NONE);
+           x64_vir_fold_edits_check(L, b, v + 1, X64RegisterNone);
 }
 
 /* Exact consecutive big-endian byte assembly, with no observable access or
  * allocator edit interleaved. Never widen beyond the bytes actually read. */
-VPRIV unsigned x64_vir_word_read_match(x64_vir_context *L, uint32_t b,
-                                       uint32_t v, uint32_t *end)
+VPRIV unsigned x64_vir_word_read_match(X64VirContext *L, uint32_t b, uint32_t v,
+                                       uint32_t *end)
 {
     unsigned width = vir::big_endian_read_match(
         L->function, L->uses, v,
@@ -317,13 +316,13 @@ VPRIV unsigned x64_vir_word_read_match(x64_vir_context *L, uint32_t b,
         return 0;
     for (uint32_t k = v; k < *end; k++)
         if (L->allocation->slot[k] != VIR_BLOCK_NONE ||
-            !x64_vir_fold_edits_check(L, b, k + 1, X64_REGISTER_NONE))
+            !x64_vir_fold_edits_check(L, b, k + 1, X64RegisterNone))
             return 0;
     return width;
 }
 
 /* An address private to one exact byte-assembly expression. */
-VPRIV unsigned x64_vir_big_endian_address_match(x64_vir_context *L, uint32_t b,
+VPRIV unsigned x64_vir_big_endian_address_match(X64VirContext *L, uint32_t b,
                                                 uint32_t v, uint32_t *end)
 {
     const vir::Function *f = L->function;
@@ -336,7 +335,7 @@ VPRIV unsigned x64_vir_big_endian_address_match(x64_vir_context *L, uint32_t b,
             v + 2 >= f->blocks[b].first + f->blocks[b].insn_count ||
             f->insns[v + 1].op != vir::Op::I2p || f->insns[v + 1].a != v ||
             L->allocation->slot[v + 1] != VIR_BLOCK_NONE ||
-            !x64_vir_fold_edits_check(L, b, v + 1, X64_REGISTER_NONE))
+            !x64_vir_fold_edits_check(L, b, v + 1, X64RegisterNone))
             return 0;
         ptr = v + 1;
         load = v + 2;
@@ -344,7 +343,7 @@ VPRIV unsigned x64_vir_big_endian_address_match(x64_vir_context *L, uint32_t b,
         return 0;
     if (load >= f->blocks[b].first + f->blocks[b].insn_count ||
         f->insns[load].a != ptr ||
-        !x64_vir_fold_edits_check(L, b, load, X64_REGISTER_NONE))
+        !x64_vir_fold_edits_check(L, b, load, X64RegisterNone))
         return 0;
     unsigned width = x64_vir_word_read_match(L, b, load, end);
     if (width && L->uses[ptr] == width) {
@@ -354,8 +353,7 @@ VPRIV unsigned x64_vir_big_endian_address_match(x64_vir_context *L, uint32_t b,
     }
 }
 
-VPRIV bool x64_vir_address_memory_fold(x64_vir_context *L, uint32_t b,
-                                       uint32_t v)
+VPRIV bool x64_vir_address_memory_fold(X64VirContext *L, uint32_t b, uint32_t v)
 {
     uint32_t end;
     return (L->function->insns[v].op == vir::Op::Ptradd &&
@@ -374,7 +372,7 @@ VPRIV bool x64_vir_value_fits_unsigned(const vir::Function *f, uint32_t v,
     int64_t mask;
 
     if (i->op == vir::Op::Load)
-        return !(i->flags & (vir::VIR_INSN_FLAG_MS | vir::VIR_INSN_FLAG_VOL)) &&
+        return !(i->flags & (vir::VirInsnFlagMs | vir::VirInsnFlagVol)) &&
                (1u << VIR_INSN_FLAG_WIDTH_LOG2(i->flags)) <= width &&
                (i->type == vir::Type::I32 || i->type == vir::Type::I64);
     if (i->op == vir::Op::And && (x64_vir_value_immediate(f, i->b, &mask) ||
@@ -398,7 +396,7 @@ VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)
                vir::Op::Crc32c64; /* CRC32Q clears the upper half. */
     case vir::Op::Load:
     case vir::Op::Ext:
-        return !(i->flags & vir::VIR_INSN_FLAG_MS);
+        return !(i->flags & vir::VirInsnFlagMs);
     case vir::Op::Add:
     case vir::Op::Sub:
     case vir::Op::Mul:
@@ -427,13 +425,13 @@ VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)
 
 /* Whether an i32 holder already has the physical sign extension required
  * by a signed index. A 4-byte spill reload destroys a negative sign extension. */
-VPRIV bool x64_vir_value_is_sign_extended(x64_vir_context *L, uint32_t v)
+VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *L, uint32_t v)
 {
     const vir::Insn *source = &L->function->insns[v];
     if (source->type != vir::Type::I32)
         return false;
     if ((source->op == vir::Op::Load || source->op == vir::Op::Ext) &&
-        (source->flags & vir::VIR_INSN_FLAG_MS) &&
+        (source->flags & vir::VirInsnFlagMs) &&
         VIR_INSN_FLAG_WIDTH_LOG2(source->flags) <= 2 &&
         L->allocation->slot[v] == VIR_BLOCK_NONE)
         return true;
@@ -443,36 +441,35 @@ VPRIV bool x64_vir_value_is_sign_extended(x64_vir_context *L, uint32_t v)
 
 /* Fold a frame operand into the memory record. Keeping it as a frame
  * reference lets frame layout select the base even for realigned locals. */
-VPRIV codegen_lvalue x64_vir_memory_operand(x64_vir_context *L, uint32_t value,
-                                            int reg)
+VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *L, uint32_t value,
+                                           int reg)
 {
     const vir::Insn *addr = &L->function->insns[value];
     if (x64_vir_is_frame_operand(L->function, value))
-        return VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_FRAME,
+        return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueFrame,
                            .offset =
                                L->slot[addr->a] + x64_vir_constant_bits(addr));
-    return VCC_LITERAL(codegen_lvalue, .kind = CODEGEN_LVALUE_REGISTER,
+    return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueRegister,
                        .register_number = (uint8_t)(reg));
 }
 
 /* Small constant blocks do not need REP's fixed registers or their clobbers.
  * SSE2 handles complete 16-byte pieces; scalar tails never overread. */
-VPRIV void x64_vir_memory_block_lower(x64_vir_context *L, const vir::Insn *i,
+VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
                                       int dst, int src)
 {
-    codegen_context *e = L->context;
+    CodegenContext *e = L->context;
     auto n =
         static_cast<uint64_t>(x64_vir_constant_bits(&L->function->insns[i->c]));
     bool copy = i->op == vir::Op::Memcpy;
     if (!copy) {
         if (n >= 16)
-            x64_record_emit_three_registers(e, X64_OP_FXOR, 16, XMM0 + 14,
-                                            XMM0 + 14, XMM0 + 14);
+            x64_record_emit_three_registers(e, X64OpFxor, 16, Xmm0 + 14,
+                                            Xmm0 + 14, Xmm0 + 14);
         if (n & 15)
             x64_record_emit_move_immediate(e, L->general_temporary, 0);
     }
-    codegen_lvalue to = x64_vir_memory_operand(L, i->a, dst),
-                   from = {.kind = 0};
+    CodegenLvalue to = x64_vir_memory_operand(L, i->a, dst), from = {.kind = 0};
     if (copy)
         from = x64_vir_memory_operand(L, i->b, src);
     for (uint64_t off = 0; off < n;) {
@@ -490,15 +487,15 @@ VPRIV void x64_vir_memory_block_lower(x64_vir_context *L, const vir::Insn *i,
         }
         int scratch;
         if (width == 16) {
-            scratch = XMM0 + 14;
+            scratch = Xmm0 + 14;
         } else {
             scratch = L->general_temporary;
         }
 
         if (copy)
-            x64_record_emit_memory(e, X64_OP_LD, static_cast<int>(width),
-                                   scratch, &from, false);
-        x64_record_emit_memory(e, X64_OP_ST, static_cast<int>(width), scratch,
+            x64_record_emit_memory(e, X64OpLd, static_cast<int>(width), scratch,
+                                   &from, false);
+        x64_record_emit_memory(e, X64OpSt, static_cast<int>(width), scratch,
                                &to, false);
         from.offset += width;
         to.offset += width;
@@ -506,19 +503,19 @@ VPRIV void x64_vir_memory_block_lower(x64_vir_context *L, const vir::Insn *i,
     }
 }
 
-VPRIV uint8_t x64_vir_condition_lower(x64_vir_context *L, uint32_t b,
-                                      uint32_t v, uint32_t value, int reg)
+VPRIV uint8_t x64_vir_condition_lower(X64VirContext *L, uint32_t b, uint32_t v,
+                                      uint32_t value, int reg)
 {
-    codegen_context *e = L->context;
+    CodegenContext *e = L->context;
     bool flags = L->compare_condition == value && L->compare_block == b &&
                  v == value + 1;
-    uint8_t cc = X64_CONDITION_NE;
+    uint8_t cc = X64ConditionNe;
     if (flags) {
         for (uint32_t k = L->setcc_record + 1; k < e->x64_context->record_count;
              k++)
             if (x64_record_effects(e, &e->x64_context->records[k]).flags &
-                (RECORD_EFFECT_WRITES_FLAGS | RECORD_EFFECT_BARRIER |
-                 RECORD_EFFECT_CALL)) {
+                (RecordEffectWritesFlags | RecordEffectBarrier |
+                 RecordEffectCall)) {
                 flags = false;
                 break;
             }
@@ -530,12 +527,12 @@ VPRIV uint8_t x64_vir_condition_lower(x64_vir_context *L, uint32_t b,
             memmove(&e->x64_context->records[L->setcc_record],
                     &e->x64_context->records[L->setcc_record + 1],
                     (e->x64_context->record_count - L->setcc_record - 1) *
-                        sizeof(record));
+                        sizeof(Record));
             e->x64_context->record_count--;
         }
     } else
         x64_record_emit_three_registers(
-            e, X64_OP_TEST, x64_vir_type_size(L->function->insns[value].type),
-            X64_REGISTER_NONE, reg, reg);
+            e, X64OpTest, x64_vir_type_size(L->function->insns[value].type),
+            X64RegisterNone, reg, reg);
     return cc;
 }

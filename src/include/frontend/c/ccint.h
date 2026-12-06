@@ -49,7 +49,7 @@ struct LazyFunction {
         pack; /* #pragma pack in force at the definition (bytes, 0: none): its local records */
 };
 
-struct pweak {
+struct Pweak {
     uint32_t key, alias, loc, sym;
 };
 
@@ -58,7 +58,7 @@ struct NodeParentheses {
 };
 
 struct SwitchCase {
-    i128 lo, hi;
+    I128 lo, hi;
     uint32_t loc;
 };
 
@@ -86,7 +86,7 @@ struct Context {
 	   a scaled load and of ldp (doc/quality/MEASURE-ast-split.md); c->syms and c->ast.syms are
 	   the same field */
     union {
-        struct ast ast;
+        struct Ast ast;
         struct {
             AST_FIELDS
         };
@@ -120,7 +120,7 @@ struct Context {
         decl_depth; /* the last declarator's name, where, at which scope depth */
 
     /* tokens: tk[0] is the current one */
-    pp::ptok tk[4];
+    pp::Ptok tk[4];
     int ntk;
     /* the previous token's loc, kind, flags (PP_TOKEN_FLAG_FROM_MACRO: diagnostics), as ptok lays
 	   them out: next() copies the 8 bytes with one load and one store */
@@ -139,7 +139,7 @@ struct Context {
     uint8_t ndefer;
     struct {
         uint32_t loc;
-        pp::diag_span r;
+        pp::DiagSpan r;
         uint8_t rem;
     } defer[8];
     uint32_t unk_loc; /* the last unknown token given -Winvalid-pp-token */
@@ -191,8 +191,8 @@ struct Context {
         ptr_lo; /* ptrc entries below are not used (1; a recorded region: its first type) */
 
     uint32_t cplx
-        [cc::AST_TYPE_KIND_COUNT]; /* _Complex <kind>: its record type (0: not made yet) */
-    pp::diag_span *
+        [cc::AstTypeKindCount]; /* _Complex <kind>: its record type (0: not made yet) */
+    pp::DiagSpan *
         span; /* per node: first and last token (start locations), 0: unknown */
     cc::NodeParentheses *
         paren; /* per node: its outermost parentheses, bytes before span.b / after span.e (0: none) */
@@ -223,7 +223,7 @@ struct Context {
     bool sw_default;       /* the innermost switch has a default label */
     cc::SwitchCase *cases; /* the open switches' case labels */
     uint32_t ncase, capcase, case_base;
-    cc::ast_qualified_type switch_ty;
+    cc::AstQualifiedType switch_ty;
     int unevaluated; /* sizeof / typeof / _Alignof operand */
     int cexpr;
     uint32_t *utd,
@@ -232,7 +232,7 @@ struct Context {
         args_rp; /* cc_builtin_arguments_parse's ')' (where it was expected, if missing) */
     uint32_t fnconv; /* nconv when the function's body began */
     int fnerr; /* errors when the function's body began: none since, its unused-variable warnings */
-    pp::diag_record **
+    pp::DiagRecord **
         rtq; /* clang's DiagRuntimeBehavior in a function: emitted at the body's end */
     uint32_t nrtq, rtqcap;
     bool has_depr_tag;
@@ -243,14 +243,14 @@ struct Context {
     uint32_t next_n;
     const char *
         dms; /* the next record's diagnosed token, spelled, if a macro may hold it (set just before) */
-    pp::diag_fixit
+    pp::DiagFixit
         dfx; /* ... and a fix-it for it (s != NULL; machine-applicable), as dms */
     int8_t
         ext_off; /* 1: no extension warning is on (command line); -1: not known yet */
     const uint32_t *
         nenable; /* pp's "#pragma diagnostic warning|error" count (ext_off holds while 0) */
     int bcp; /* in __builtin_constant_p's argument: unevaluated, but its names are used */
-    attrs pend;            /* attributes before a block-scope declaration */
+    Attrs pend;            /* attributes before a block-scope declaration */
     uint32_t musttail_loc; /* musttail before the return statement to come */
     bool in_musttail;      /* its operand: calls are not turned into builtins */
     int in_struct;         /* parsing a struct/union body */
@@ -265,7 +265,7 @@ struct Context {
     int nvis;
     bool ms_struct; /* #pragma ms_struct on/off/reset */
     /* #pragma weak (decl.c): waiting for key's declaration (alias: 0, or the weak alias of key) */
-    struct cc::pweak *pweak;
+    struct cc::Pweak *pweak;
     uint32_t npweak,
         cpweak; /* (the done aliases, sym set, stay for the end-of-TU check) */
 
@@ -299,37 +299,37 @@ struct Context {
     uint64_t *drb;
     uint32_t ndrb, cdrb;
     /* VCC_DR / VCC_DRREC: per-region declaration replay (frontend/c/replay.cpp) */
-    struct drrec *dr;
+    struct Drrec *dr;
     uint8_t dr_on; /* a region is being recorded: the hooks log */
     /* ast-builder.cpp: the location its nodes get (0: none) */
     uint32_t builder_location;
 };
 _Static_assert(offsetof(struct cc::Context, ast) == 0,
                "struct ast is struct cc's first member");
-_Static_assert(sizeof(ast) < 504, "struct ast stays within ldp's reach");
+_Static_assert(sizeof(Ast) < 504, "struct ast stays within ldp's reach");
 
 enum {
-    CC_BUILTIN_NONE,
+    CcBuiltinNone,
     /* special forms (own parsing) */
-    CC_BUILTIN_CONSTANT_P,
-    CC_BUILTIN_EXPECT,
-    CC_BUILTIN_EXPECT_PROB,
-    CC_BUILTIN_CHOOSE_EXPR,
-    CC_BUILTIN_TYPES_COMPATIBLE,
-    CC_BUILTIN_OFFSETOF,
-    CC_BUILTIN_VA_START,
-    CC_BUILTIN_VA_END,
-    CC_BUILTIN_VA_COPY,
-    CC_BUILTIN_VA_ARG,
+    CcBuiltinConstantP,
+    CcBuiltinExpect,
+    CcBuiltinExpectProb,
+    CcBuiltinChooseExpr,
+    CcBuiltinTypesCompatible,
+    CcBuiltinOffsetof,
+    CcBuiltinVaStart,
+    CcBuiltinVaEnd,
+    CcBuiltinVaCopy,
+    CcBuiltinVaArg,
     CC_BUILTIN_CLZ,
     CC_BUILTIN_CLZL,
     CC_BUILTIN_CLZLL,
     CC_BUILTIN_CTZ,
     CC_BUILTIN_CTZL,
     CC_BUILTIN_CTZLL,
-    CC_BUILTIN_FFS,
-    CC_BUILTIN_FFSL,
-    CC_BUILTIN_FFSLL,
+    CcBuiltinFfs,
+    CcBuiltinFfsl,
+    CcBuiltinFfsll,
     CC_BUILTIN_POPCOUNT,
     CC_BUILTIN_POPCOUNTL,
     CC_BUILTIN_POPCOUNTLL,
@@ -339,11 +339,11 @@ enum {
     CC_BUILTIN_CLRSB,
     CC_BUILTIN_CLRSBL,
     CC_BUILTIN_CLRSBLL,
-    CC_BUILTIN_CLZG,
-    CC_BUILTIN_CTZG,
-    CC_BUILTIN_POPCOUNTG,
-    CC_BUILTIN_SHUFFLEVECTOR,
-    CC_BUILTIN_CONVERTVECTOR,
+    CcBuiltinClzg,
+    CcBuiltinCtzg,
+    CcBuiltinPopcountg,
+    CcBuiltinShufflevector,
+    CcBuiltinConvertvector,
     CC_BUILTIN_BSWAP16,
     CC_BUILTIN_BSWAP32,
     CC_BUILTIN_BSWAP64,
@@ -351,98 +351,98 @@ enum {
     CC_BUILTIN_BITREVERSE16,
     CC_BUILTIN_BITREVERSE32,
     CC_BUILTIN_BITREVERSE64,
-    CC_BUILTIN_UNREACHABLE,
-    CC_BUILTIN_TRAP,
-    CC_BUILTIN_DEBUGTRAP,
-    CC_BUILTIN_RETURN_ADDRESS,
-    CC_BUILTIN_FRAME_ADDRESS,
-    CC_BUILTIN_STACK_ADDRESS,
-    CC_BUILTIN_EXTRACT_RETURN_ADDRESS,
-    CC_BUILTIN_EH_RETURN_DATA_REGNO,
-    CC_BUILTIN_ADD_OVERFLOW,
-    CC_BUILTIN_SUB_OVERFLOW,
-    CC_BUILTIN_MUL_OVERFLOW,
-    CC_BUILTIN_ADDC,
-    CC_BUILTIN_SUBC,
-    CC_BUILTIN_OBJECT_SIZE,
-    CC_BUILTIN_DYNAMIC_OBJECT_SIZE,
-    CC_BUILTIN_COUNTED_BY_REF,
-    CC_BUILTIN_ALLOCA,
-    CC_BUILTIN_ALLOCA_UNINITIALIZED,
-    CC_BUILTIN_PREFETCH,
-    CC_BUILTIN_ASSUME_ALIGNED,
-    CC_BUILTIN_ASSUME,
-    CC_BUILTIN_ASSUME_SEPARATE_STORAGE,
-    CC_BUILTIN_CLASSIFY_TYPE,
-    CC_BUILTIN_IS_CONSTANT_EVALUATED,
-    CC_BUILTIN_STRLEN,
-    CC_BUILTIN_HUGE_VAL,
-    CC_BUILTIN_HUGE_VALF,
-    CC_BUILTIN_INF,
-    CC_BUILTIN_INFF,
-    CC_BUILTIN_NAN,
-    CC_BUILTIN_NANF,
-    CC_BUILTIN_ISNAN,
-    CC_BUILTIN_ISINF,
-    CC_BUILTIN_ISFINITE,
-    CC_BUILTIN_SIGNBIT,
-    CC_BUILTIN_FPCLASSIFY,
-    CC_BUILTIN_ISINF_SIGN,
-    CC_BUILTIN_ISNORMAL,
-    CC_BUILTIN_ISGREATER,
-    CC_BUILTIN_ISGREATEREQUAL,
-    CC_BUILTIN_ISLESS,
-    CC_BUILTIN_ISLESSEQUAL,
-    CC_BUILTIN_ISLESSGREATER,
-    CC_BUILTIN_ISUNORDERED,
+    CcBuiltinUnreachable,
+    CcBuiltinTrap,
+    CcBuiltinDebugtrap,
+    CcBuiltinReturnAddress,
+    CcBuiltinFrameAddress,
+    CcBuiltinStackAddress,
+    CcBuiltinExtractReturnAddress,
+    CcBuiltinEhReturnDataRegno,
+    CcBuiltinAddOverflow,
+    CcBuiltinSubOverflow,
+    CcBuiltinMulOverflow,
+    CcBuiltinAddc,
+    CcBuiltinSubc,
+    CcBuiltinObjectSize,
+    CcBuiltinDynamicObjectSize,
+    CcBuiltinCountedByRef,
+    CcBuiltinAlloca,
+    CcBuiltinAllocaUninitialized,
+    CcBuiltinPrefetch,
+    CcBuiltinAssumeAligned,
+    CcBuiltinAssume,
+    CcBuiltinAssumeSeparateStorage,
+    CcBuiltinClassifyType,
+    CcBuiltinIsConstantEvaluated,
+    CcBuiltinStrlen,
+    CcBuiltinHugeVal,
+    CcBuiltinHugeValf,
+    CcBuiltinInf,
+    CcBuiltinInff,
+    CcBuiltinNan,
+    CcBuiltinNanf,
+    CcBuiltinIsnan,
+    CcBuiltinIsinf,
+    CcBuiltinIsfinite,
+    CcBuiltinSignbit,
+    CcBuiltinFpclassify,
+    CcBuiltinIsinfSign,
+    CcBuiltinIsnormal,
+    CcBuiltinIsgreater,
+    CcBuiltinIsgreaterequal,
+    CcBuiltinIsless,
+    CcBuiltinIslessequal,
+    CcBuiltinIslessgreater,
+    CcBuiltinIsunordered,
     /* x86-64's CPU queries, expanded by the front end into reads of the C
        runtime's tables (builtins-x86.cpp, frontend/c/cpu-supports.inc) */
-    CC_BUILTIN_CPU_SUPPORTS,
-    CC_BUILTIN_CPU_IS,
-    CC_BUILTIN_CPU_INIT,
-    CC_BUILTIN_ARM_RSR,
-    CC_BUILTIN_THREAD_POINTER,
-    CC_BUILTIN_FLT_ROUNDS,
-    CC_BUILTIN_OS_LOG_FORMAT,
-    CC_BUILTIN_OS_LOG_SIZE,
+    CcBuiltinCpuSupports,
+    CcBuiltinCpuIs,
+    CcBuiltinCpuInit,
+    CcBuiltinArmRsr,
+    CcBuiltinThreadPointer,
+    CcBuiltinFltRounds,
+    CcBuiltinOsLogFormat,
+    CcBuiltinOsLogSize,
     /* GNU __atomic_* (memory orders are evaluated, the code is always seq_cst) */
-    CC_BUILTIN_ATOMIC_LOAD_N,
-    CC_BUILTIN_ATOMIC_STORE_N,
-    CC_BUILTIN_ATOMIC_EXCHANGE_N,
-    CC_BUILTIN_ATOMIC_CMPXCHG_N,
-    CC_BUILTIN_ATOMIC_LOAD,
-    CC_BUILTIN_ATOMIC_STORE,
-    CC_BUILTIN_ATOMIC_EXCHANGE,
-    CC_BUILTIN_ATOMIC_CMPXCHG,
-    CC_BUILTIN_ATOMIC_FETCH_ADD,
-    CC_BUILTIN_ATOMIC_FETCH_SUB,
-    CC_BUILTIN_ATOMIC_FETCH_AND,
-    CC_BUILTIN_ATOMIC_FETCH_OR,
-    CC_BUILTIN_ATOMIC_FETCH_XOR,
-    CC_BUILTIN_ATOMIC_FETCH_NAND,
-    CC_BUILTIN_ATOMIC_FETCH_MAX,
-    CC_BUILTIN_ATOMIC_FETCH_MIN, /* order as the _FETCH forms (emit: base) */
-    CC_BUILTIN_ATOMIC_ADD_FETCH,
-    CC_BUILTIN_ATOMIC_SUB_FETCH,
-    CC_BUILTIN_ATOMIC_AND_FETCH,
-    CC_BUILTIN_ATOMIC_OR_FETCH,
-    CC_BUILTIN_ATOMIC_XOR_FETCH,
-    CC_BUILTIN_ATOMIC_NAND_FETCH,
-    CC_BUILTIN_ATOMIC_MAX_FETCH,
-    CC_BUILTIN_ATOMIC_MIN_FETCH,
-    CC_BUILTIN_ATOMIC_TEST_AND_SET,
-    CC_BUILTIN_ATOMIC_CLEAR,
-    CC_BUILTIN_ATOMIC_THREAD_FENCE,
-    CC_BUILTIN_ATOMIC_SIGNAL_FENCE,
-    CC_BUILTIN_ATOMIC_LOCK_FREE,
+    CcBuiltinAtomicLoadN,
+    CcBuiltinAtomicStoreN,
+    CcBuiltinAtomicExchangeN,
+    CcBuiltinAtomicCmpxchgN,
+    CcBuiltinAtomicLoad,
+    CcBuiltinAtomicStore,
+    CcBuiltinAtomicExchange,
+    CcBuiltinAtomicCmpxchg,
+    CcBuiltinAtomicFetchAdd,
+    CcBuiltinAtomicFetchSub,
+    CcBuiltinAtomicFetchAnd,
+    CcBuiltinAtomicFetchOr,
+    CcBuiltinAtomicFetchXor,
+    CcBuiltinAtomicFetchNand,
+    CcBuiltinAtomicFetchMax,
+    CcBuiltinAtomicFetchMin, /* order as the _FETCH forms (emit: base) */
+    CcBuiltinAtomicAddFetch,
+    CcBuiltinAtomicSubFetch,
+    CcBuiltinAtomicAndFetch,
+    CcBuiltinAtomicOrFetch,
+    CcBuiltinAtomicXorFetch,
+    CcBuiltinAtomicNandFetch,
+    CcBuiltinAtomicMaxFetch,
+    CcBuiltinAtomicMinFetch,
+    CcBuiltinAtomicTestAndSet,
+    CcBuiltinAtomicClear,
+    CcBuiltinAtomicThreadFence,
+    CcBuiltinAtomicSignalFence,
+    CcBuiltinAtomicLockFree,
     /* legacy __sync_* without an __atomic_* form (the others map onto __atomic_*) */
-    CC_BUILTIN_SYNC_VAL_CAS,
-    CC_BUILTIN_SYNC_BOOL_CAS,
-    CC_BUILTIN_SYNC_LOCK_RELEASE,
-    CC_BUILTIN_SYNC_SYNCHRONIZE,
-    CC_BUILTIN_CONJ,
-    CC_BUILTIN_CREAL,
-    CC_BUILTIN_CIMAG, /* complex parts (the element type is the signature's return) */
+    CcBuiltinSyncValCas,
+    CcBuiltinSyncBoolCas,
+    CcBuiltinSyncLockRelease,
+    CcBuiltinSyncSynchronize,
+    CcBuiltinConj,
+    CcBuiltinCreal,
+    CcBuiltinCimag, /* complex parts (the element type is the signature's return) */
     CC_BUILTIN_ROTL8,
     CC_BUILTIN_ROTL16,
     CC_BUILTIN_ROTL32,
@@ -452,68 +452,68 @@ enum {
     CC_BUILTIN_ROTR32,
     CC_BUILTIN_ROTR64,
     /* ACLE hints and barriers (side effects: CC_BUILTIN_ARM_NOP..CC_BUILTIN_ARM_TRAP) */
-    CC_BUILTIN_ARM_NOP,
-    CC_BUILTIN_ARM_YIELD,
-    CC_BUILTIN_ARM_WFE,
-    CC_BUILTIN_ARM_WFI,
-    CC_BUILTIN_ARM_SEV,
-    CC_BUILTIN_ARM_SEVL,
-    CC_BUILTIN_ARM_CLREX,
-    CC_BUILTIN_ARM_ISB,
-    CC_BUILTIN_ARM_DMB,
-    CC_BUILTIN_ARM_DSB,
-    CC_BUILTIN_ARM_TRAP,
-    CC_BUILTIN_SETJMP,
-    CC_BUILTIN_LONGJMP, /* GCC's __builtin_setjmp/__builtin_longjmp: buf[0] frame, [1] resume address, [2] sp */
-    CC_BUILTIN_LIBRARY, /* plain library call with a prototype */
-    CC_BUILTIN_NANS,
-    CC_BUILTIN_ISSIGNALING,
-    CC_BUILTIN_ISFPCLASS,
-    CC_BUILTIN_BODY, /* has a C body (builtin-body.cpp): substituted at the call, never reaches a code generator */
-    CC_BUILTIN_X86_SIMD,
+    CcBuiltinArmNop,
+    CcBuiltinArmYield,
+    CcBuiltinArmWfe,
+    CcBuiltinArmWfi,
+    CcBuiltinArmSev,
+    CcBuiltinArmSevl,
+    CcBuiltinArmClrex,
+    CcBuiltinArmIsb,
+    CcBuiltinArmDmb,
+    CcBuiltinArmDsb,
+    CcBuiltinArmTrap,
+    CcBuiltinSetjmp,
+    CcBuiltinLongjmp, /* GCC's __builtin_setjmp/__builtin_longjmp: buf[0] frame, [1] resume address, [2] sp */
+    CcBuiltinLibrary, /* plain library call with a prototype */
+    CcBuiltinNans,
+    CcBuiltinIssignaling,
+    CcBuiltinIsfpclass,
+    CcBuiltinBody, /* has a C body (builtin-body.cpp): substituted at the call, never reaches a code generator */
+    CcBuiltinX86Simd,
     /* one instruction of frontend/x86-instructions.inc; a last argument,
        added here, is its row */
-    CC_BUILTIN_X86_INSTRUCTION,
-    CC_BUILTIN_X86_STENCIL,
-    CC_BUILTIN_X86_GENERIC,
-    CC_BUILTIN_NONDETERMINISTIC,
-    CC_BUILTIN_NONTEMPORAL_STORE,
-    CC_BUILTIN_NONTEMPORAL_LOAD,
-    CC_BUILTIN_REDUCE_ADD, /* in cc_vector_reduce's order of operations */
-    CC_BUILTIN_REDUCE_MAX,
-    CC_BUILTIN_REDUCE_MIN,
-    CC_BUILTIN_REDUCE_AND,
-    CC_BUILTIN_REDUCE_OR,
-    CC_BUILTIN_REDUCE_XOR,
-    CC_BUILTIN_X86_PCMPSTR,
-    CC_BUILTIN_X86_BLENDVB,
+    CcBuiltinX86Instruction,
+    CcBuiltinX86Stencil,
+    CcBuiltinX86Generic,
+    CcBuiltinNondeterministic,
+    CcBuiltinNontemporalStore,
+    CcBuiltinNontemporalLoad,
+    CcBuiltinReduceAdd, /* in cc_vector_reduce's order of operations */
+    CcBuiltinReduceMax,
+    CcBuiltinReduceMin,
+    CcBuiltinReduceAnd,
+    CcBuiltinReduceOr,
+    CcBuiltinReduceXor,
+    CcBuiltinX86Pcmpstr,
+    CcBuiltinX86Blendvb,
     CC_BUILTIN_X86_CRC32,
     CC_BUILTIN_X86_ADDCARRY,
     CC_BUILTIN_ARM_FP16_ADD,
     CC_BUILTIN_ARM_FP16_SUB,
-    CC_BUILTIN_ELEMENTWISE_ABS,
-    CC_BUILTIN_ELEMENTWISE_MIN,
-    CC_BUILTIN_ELEMENTWISE_MAX,
-    CC_BUILTIN_ELEMENTWISE_ADD_SAT,
-    CC_BUILTIN_ELEMENTWISE_SUB_SAT,
+    CcBuiltinElementwiseAbs,
+    CcBuiltinElementwiseMin,
+    CcBuiltinElementwiseMax,
+    CcBuiltinElementwiseAddSat,
+    CcBuiltinElementwiseSubSat,
     CC_BUILTIN_STDC_ROTL,
     CC_BUILTIN_STDC_ROTR,
-    CC_BUILTIN_FAST_SQRT, /* internal hardware sqrt, full fast-math only */
-    CC_BUILTIN_FAST_ROOT4, /* internal double sqrt(sqrt(x)), full fast-math only */
-    CC_BUILTIN_COMPLEX,
+    CcBuiltinFastSqrt,  /* internal hardware sqrt, full fast-math only */
+    CcBuiltinFastRoot4, /* internal double sqrt(sqrt(x)), full fast-math only */
+    CcBuiltinComplex,
     /* the address of the object an in-memory result is returned in (the
        hidden pointer the caller passed): the C++ front end constructs a
        returned object there; its function is not inlined */
-    CC_BUILTIN_RESULT_ADDRESS,
-    CC_BUILTIN_COUNT
+    CcBuiltinResultAddress,
+    CcBuiltinCount
 };
 
 enum {
-    CC_VALUE_NONE,
-    CC_VALUE_INTEGER,
-    CC_VALUE_FLOAT,
-    CC_VALUE_ADDRESS,
-    CC_VALUE_BITINT
+    CcValueNone,
+    CcValueInteger,
+    CcValueFloat,
+    CcValueAddress,
+    CcValueBitint
 };
 
 struct Value {
@@ -521,9 +521,9 @@ struct Value {
     uint32_t big,
         nbig; /* CC_VALUE_BITINT: immutable LE32 storage words in lists */
     bool ice; /* integer constant expression (C11 6.6p6, clang's rules) */
-    i128 i;   /* CC_VALUE_INTEGER; CC_VALUE_ADDRESS: byte offset */
+    I128 i;   /* CC_VALUE_INTEGER; CC_VALUE_ADDRESS: byte offset */
     double f; /* CC_VALUE_FLOAT; with ld, the nearest double of q */
-    u128
+    U128
         q; /* CC_VALUE_FLOAT with ld: the binary128 value (16-byte long double) */
     bool ld;
     uint32_t sym, str; /* CC_VALUE_ADDRESS base: sym or string literal */
@@ -543,21 +543,21 @@ bool bit_cast_object_read(cc::Context *c, uint32_t n, uint64_t off,
                           unsigned len, unsigned char *data,
                           unsigned char *known);
 bool builtin_object_size(cc::Context *c, uint32_t pointer, unsigned mode,
-                         i128 *size);
+                         I128 *size);
 void replay_restored(cc::Context *c);
-bool cc_is_signed(cc::Context *c, cc::ast_qualified_type t);
+bool cc_is_signed(cc::Context *c, cc::AstQualifiedType t);
 /* t as clang spells it in diagnostics (a buffer in rotation) */
-const char *type_diagnostic_name(cc::Context *c, cc::ast_qualified_type t);
+const char *type_diagnostic_name(cc::Context *c, cc::AstQualifiedType t);
 /* Kinds for library builtins that the emitter treats specially. Other
  * builtins retain their normal call path. */
 enum {
-    CC_LIBRARY_KIND_OTHER,
-    CC_LIBRARY_KIND_MEMCPY,
-    CC_LIBRARY_KIND_MEMMOVE,
-    CC_LIBRARY_KIND_MEMSET,
-    CC_LIBRARY_KIND_STRCMP,
-    CC_LIBRARY_KIND_FABSL,
-    CC_LIBRARY_KIND_CHECKED
+    CcLibraryKindOther,
+    CcLibraryKindMemcpy,
+    CcLibraryKindMemmove,
+    CcLibraryKindMemset,
+    CcLibraryKindStrcmp,
+    CcLibraryKindFabsl,
+    CcLibraryKindChecked
 };
 int builtin_library_kind(int64_t i);
 int64_t builtin_unchecked(int64_t i);
@@ -568,13 +568,13 @@ const char *builtin_library_signature(const char *name, int *clang_enc);
 uint32_t symbol_global_find(cc::Context *c, const char *s);
 
 /* A declaration's target state overrides the translation-unit default. */
-static inline x86_features x86_features_get(const cc::Context *c, uint32_t fn)
+static inline X86Features x86_features_get(const cc::Context *c, uint32_t fn)
 {
     if (fn && c->syms[fn].attrs && c->attr[c->syms[fn].attrs].x86_target)
         return c->attr[c->syms[fn].attrs].x86_features;
     if (c->o->x86_features_set)
         return c->o->x86_features;
-    x86_features features = {0};
+    X86Features features = {0};
     x86_cpu_features("x86-64", &features);
     return features;
 }
@@ -584,36 +584,36 @@ static inline x86_features x86_features_get(const cc::Context *c, uint32_t fn)
  * CC_FNABI_MS (Microsoft x64) or CC_FNABI_SYSV: the target's own unless ms_abi/sysv_abi said
  * otherwise (PLAN-win64.md WIN2).  Other targets: CC_FNABI_DEFAULT.
  */
-static inline int func_abi(const cc::Context *c, cc::ast_qualified_type t)
+static inline int func_abi(const cc::Context *c, cc::AstQualifiedType t)
 {
-    const cc::ctype *f = &c->ty[AST_QUALIFIED_TYPE_INDEX(t)];
+    const cc::Ctype *f = &c->ty[AST_QUALIFIED_TYPE_INDEX(t)];
 
-    if (f->kind == cc::AST_TYPE_POINTER)
+    if (f->kind == cc::AstTypePointer)
         f = &c->ty[AST_QUALIFIED_TYPE_INDEX(f->base)];
     if (!PP_IS_X86_64(c->o->target))
-        return cc::CC_FNABI_DEFAULT;
-    if (f->kind == cc::AST_TYPE_FUNCTION && f->ext)
+        return cc::CcFnabiDefault;
+    if (f->kind == cc::AstTypeFunction && f->ext)
         return f->ext;
-    if (c->o->target == pp::PP_WIN64) {
-        return cc::CC_FNABI_MS;
+    if (c->o->target == pp::PpWin64) {
+        return cc::CcFnabiMs;
     } else {
-        return cc::CC_FNABI_SYSV;
+        return cc::CcFnabiSysv;
     }
 }
 
 /* x86-64: a va_list operand of type t (the va_start/va_copy/va_end argument, or va_arg's) is the
    Microsoft one (a char *: Windows' __builtin_va_list, or __builtin_ms_va_list), not System V's */
-static inline bool valist_is_ms(const cc::Context *c, cc::ast_qualified_type t)
+static inline bool valist_is_ms(const cc::Context *c, cc::AstQualifiedType t)
 {
-    const cc::ctype *p = &c->ty[AST_QUALIFIED_TYPE_INDEX(t)];
+    const cc::Ctype *p = &c->ty[AST_QUALIFIED_TYPE_INDEX(t)];
 
     if (!PP_IS_X86_64(c->o->target))
         return false;
     if (p->kind ==
-        cc::AST_TYPE_ARRAY) /* (System V's struct __va_list_tag[1], not decayed) */
+        cc::AstTypeArray) /* (System V's struct __va_list_tag[1], not decayed) */
         return false;
-    return p->kind == cc::AST_TYPE_POINTER &&
-           c->ty[AST_QUALIFIED_TYPE_INDEX(p->base)].kind != cc::AST_TYPE_STRUCT;
+    return p->kind == cc::AstTypePointer &&
+           c->ty[AST_QUALIFIED_TYPE_INDEX(p->base)].kind != cc::AstTypeStruct;
 }
 
 } // namespace cc

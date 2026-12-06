@@ -22,7 +22,7 @@ namespace cplusplus
 
 /* whether `next` makes a module token before it a directive-introducing
    token ([cpp.pre]/1) */
-bool preprocessor::begins_module_directive(const preprocessing_token &next)
+bool Preprocessor::begins_module_directive(const PreprocessingToken &next)
 {
     return !next.at_start_of_line &&
            (is_identifier(next) ||
@@ -33,7 +33,7 @@ bool preprocessor::begins_module_directive(const preprocessing_token &next)
 /* [cpp.module]/1: "A pp-module shall not appear in a context where module
    or (if it is the first token of the pp-module) export is an identifier
    defined as an object-like macro." */
-bool preprocessor::names_object_like_macro(const preprocessing_token &t)
+bool Preprocessor::names_object_like_macro(const PreprocessingToken &t)
 {
     int32_t m = identifiers[identifier(t)].macro;
     return m >= 0 && !macros[static_cast<size_t>(m)].function_like;

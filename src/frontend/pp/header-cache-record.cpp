@@ -13,8 +13,8 @@ static inline void header_cache_touch_write_child(pp::Context *p, uint32_t id)
     pp::HeaderCacheTouchRecord *t = pp::header_cache_touch(p, id, &isnew);
 
     if (t)
-        t->flags = (t->flags | pp::PP_HEADER_CACHE_TOUCH_WRITE) &
-                   ~static_cast<uint32_t>(pp::PP_HEADER_CACHE_TOUCH_OWN);
+        t->flags = (t->flags | pp::PpHeaderCacheTouchWrite) &
+                   ~static_cast<uint32_t>(pp::PpHeaderCacheTouchOwn);
 }
 
 VPRIV uint64_t *header_cache_stamp_slot(pp::Context *p, uint32_t id)
@@ -46,7 +46,7 @@ header_cache_read_record(pp::Context *p, uint32_t id, uintptr_t e, int def)
     }
     uint32_t selected_2;
     if (def == 2) {
-        selected_2 = pp::PP_HEADER_CACHE_TOUCH_GUARD;
+        selected_2 = pp::PpHeaderCacheTouchGuard;
     } else {
         selected_2 = 0;
     }
@@ -88,7 +88,7 @@ VPRIV uint16_t header_cache_counter_provenance_chain(pp::Context *p, uint16_t a,
 
 /* a read of an identifier with __COUNTER__ digits: at replay its name differs */
 VPRIV __attribute__((noinline)) void
-header_cache_counter_read_record(pp::Context *p, const pp::ptok *t, uintptr_t e)
+header_cache_counter_read_record(pp::Context *p, const pp::Ptok *t, uintptr_t e)
 {
     const pp::HeaderCacheCounterProvenance *c =
         &p->recording.counter_provenance[t->ctr];
@@ -128,13 +128,13 @@ static inline bool memory_is_translation_unit(const pp::Context *p,
 }
 
 /* a token pp_token_next hands out while recording */
-VPRIV void header_cache_token_record(pp::Context *p, const pp::ptok *t)
+VPRIV void header_cache_token_record(pp::Context *p, const pp::Ptok *t)
 {
     pp::Recording *r = &p->recording;
     const pp::HeaderCacheLevel *L = &r->levels[r->level_count - 1];
-    pp::ptok *d;
+    pp::Ptok *d;
 
-    if (t->kind == lex::LEX_TOKEN_EOF)
+    if (t->kind == lex::LexTokenEof)
         return;
     if (r->token_count >= PP_HEADER_CACHE_TOKEN_MAX ||
         (t->loc && t->loc < L->location_base_at_start)) [[unlikely]] {
@@ -155,7 +155,7 @@ VPRIV void header_cache_token_record(pp::Context *p, const pp::ptok *t)
         r->spelling_bytes += t->len + 16;
     }
     if (t->ctr) [[unlikely]] {
-        if (t->flags & lex::LEX_TOKEN_FLAG_SPLICED)
+        if (t->flags & lex::LexTokenFlagSpliced)
             PP_HEADER_CACHE_REGION_REJECT(p);
         for (uint16_t q = t->ctr; q; q = r->counter_provenance[q].next_run) {
             const pp::HeaderCacheCounterProvenance *c =
@@ -201,7 +201,7 @@ static inline bool header_cache_level_wrote(pp::Context *p, uint32_t id)
     return static_cast<uint32_t>(*st >> 32) ==
                p->recording.levels[p->recording.level_count - 1].serial &&
            (p->recording.touches[static_cast<uint32_t>(*st)].flags &
-            pp::PP_HEADER_CACHE_TOUCH_WRITE);
+            pp::PpHeaderCacheTouchWrite);
 }
 
 /* e's reads (all of them, as inputs) that the innermost level wrote already: into rec.child_exclusions */
@@ -293,7 +293,7 @@ VPRIV void header_cache_child_attach(pp::Context *p,
         VCC_LITERAL(pp::HeaderCacheRecordedChild, e, x0, n);
     pp::header_cache_child_writes_mark(p, e);
 }
-_Thread_local pp::ptok *recording_spare_tokens;
+_Thread_local pp::Ptok *recording_spare_tokens;
 _Thread_local char *recording_spare_spellings;
 _Thread_local pp::RecordingSpareBufferSet recording_spare_buffers;
 
@@ -351,8 +351,8 @@ VPRIV void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k)
             r->spellings = pp::recording_spare_spellings;
             pp::recording_spare_tokens = nullptr;
         } else {
-            r->tokens = static_cast<pp::ptok *>(pp::address_space_reserve(
-                PP_HEADER_CACHE_TOKEN_MAX * sizeof(pp::ptok)));
+            r->tokens = static_cast<pp::Ptok *>(pp::address_space_reserve(
+                PP_HEADER_CACHE_TOKEN_MAX * sizeof(pp::Ptok)));
             r->spellings = static_cast<char *>(
                 pp::address_space_reserve(PP_HEADER_CACHE_SPELLING_BYTES_MAX));
         }

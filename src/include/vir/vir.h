@@ -283,31 +283,31 @@ inline constexpr uint32_t x87_condition(uint32_t c)
 
 /* ---- 7.2: instruction flags ---- */
 enum {
-    VIR_INSN_FLAG_NSW = 1,
-    VIR_INSN_FLAG_NUW = 2,   /* add sub mul shl neg */
-    VIR_INSN_FLAG_EXACT = 4, /* sdiv udiv lshr ashr */
-    VIR_INSN_FLAG_NZ = 8,    /* clz ctz */
-    VIR_INSN_FLAG_INB = 16,  /* ptradd: reserved, 0 */
-    VIR_INSN_FLAG_MS = 4,    /* load, ext: sign-extend */
+    VirInsnFlagNsw = 1,
+    VirInsnFlagNuw = 2,   /* add sub mul shl neg */
+    VirInsnFlagExact = 4, /* sdiv udiv lshr ashr */
+    VirInsnFlagNz = 8,    /* clz ctz */
+    VirInsnFlagInb = 16,  /* ptradd: reserved, 0 */
+    VirInsnFlagMs = 4,    /* load, ext: sign-extend */
     /* x86dot: a plus b times c lane by lane in float, fused (vfmadd231ps),
        not vpdpbusd */
-    VIR_INSN_FLAG_DOT_FMA = 1,
-    VIR_INSN_FLAG_DOT_BLEND =
+    VirInsnFlagDotFma = 1,
+    VirInsnFlagDotBlend =
         2, /* x86dot: vblendvps: b where the sign bit of c is set, else a */
     /* x86dot: vblendmps (_PS) or vpblendmd (_D) by the low 16 bits of the i32 c:
        b where a bit is set, else a */
-    VIR_INSN_FLAG_DOT_MASK_BLEND_PS = 4,
-    VIR_INSN_FLAG_DOT_MASK_BLEND_D = 8,
-    VIR_INSN_FLAG_DOT_PERMI2PD = 16,
-    VIR_INSN_FLAG_VOL = 0x100, /* load store atomics: volatile */
-    VIR_INSN_FLAG_CALL_NORETURN = 1,
-    VIR_INSN_FLAG_CALL_PURE = 2,
-    VIR_INSN_FLAG_CALL_CONST = 4,
-    VIR_INSN_FLAG_CALL_MUSTTAIL = 8, /* lowered as a jump out of the function */
-    VIR_INSN_FLAG_LIKELY = 1,
-    VIR_INSN_FLAG_UNLIKELY = 2, /* brif */
-    VIR_INSN_FLAG_NEGP = 1,
-    VIR_INSN_FLAG_NEGC = 2 /* fma: the product, the addend negated */
+    VirInsnFlagDotMaskBlendPs = 4,
+    VirInsnFlagDotMaskBlendD = 8,
+    VirInsnFlagDotPermi2pd = 16,
+    VirInsnFlagVol = 0x100, /* load store atomics: volatile */
+    VirInsnFlagCallNoreturn = 1,
+    VirInsnFlagCallPure = 2,
+    VirInsnFlagCallConst = 4,
+    VirInsnFlagCallMusttail = 8, /* lowered as a jump out of the function */
+    VirInsnFlagLikely = 1,
+    VirInsnFlagUnlikely = 2, /* brif */
+    VirInsnFlagNegp = 1,
+    VirInsnFlagNegc = 2 /* fma: the product, the addend negated */
 };
 /* load store atomics: bits 0-1 log2 width, 4-7 log2 alignment */
 #define VIR_INSN_FLAG_WIDTH_LOG2(fl) ((fl) & 3)
@@ -333,24 +333,23 @@ inline constexpr const char *barrier_kind_names[] = {"", "int3", "ud2", "pause",
 
 /* ---- 3.2, 3.3, 3.4: flags of blocks, slots, functions ---- */
 enum {
-    VIR_BLOCK_FLAG_LOOP = 1,
-    VIR_BLOCK_FLAG_ADDR = 2,
-    VIR_BLOCK_FLAG_COLD = 4,
-    VIR_BLOCK_FLAG_LPAD =
-        8 /* a landing pad: reached by unwind edges only (8.8) */
+    VirBlockFlagLoop = 1,
+    VirBlockFlagAddr = 2,
+    VirBlockFlagCold = 4,
+    VirBlockFlagLpad = 8 /* a landing pad: reached by unwind edges only (8.8) */
 };
-enum { VIR_SLOT_FLAG_PARAM = 1, VIR_SLOT_FLAG_EXPOSED = 2 };
+enum { VirSlotFlagParam = 1, VirSlotFlagExposed = 2 };
 enum {
-    VIR_FUNCTION_FLAG_NOFP = 1,
-    VIR_FUNCTION_FLAG_FENV = 2,
-    VIR_FUNCTION_FLAG_NULLINVALID = 4,
-    VIR_FUNCTION_FLAG_VARIADIC = 8,
-    VIR_FUNCTION_FLAG_NORETURN = 16,
-    VIR_FUNCTION_FLAG_LOCAL =
+    VirFunctionFlagNofp = 1,
+    VirFunctionFlagFenv = 2,
+    VirFunctionFlagNullinvalid = 4,
+    VirFunctionFlagVariadic = 8,
+    VirFunctionFlagNoreturn = 16,
+    VirFunctionFlagLocal =
         32, /* the symbol is local to the unit (text form: `local`) */
-    VIR_FUNCTION_FLAG_EXPOSURE =
+    VirFunctionFlagExposure =
         64, /* VIR_SLOT_FLAG_EXPOSED of every slot is valid (computed by `mem`, checked by M1) */
-    VIR_FUNCTION_FLAG_EH =
+    VirFunctionFlagEh =
         128 /* has a personality routine (personality): may invoke, have landing pads, resume (8.8) */
 };
 enum class Target : uint32_t { None, X86_64Linux, A64Linux, A64Darwin };
@@ -361,7 +360,7 @@ inline constexpr uint32_t target_count = 4;
 /* The analyses a function has computed and that nothing has invalidated since.  vir_cfg_build and
  * vir_dominators_build are the getters: they return at once when their bit is set and compute otherwise.
  * Whatever changes blocks or edges calls vir_analyses_invalidate (construction does). */
-enum { VIR_VALID_CFG = 1, VIR_VALID_DOM = 2 };
+enum { VirValidCfg = 1, VirValidDom = 2 };
 
 /* ---- 3: the records ---- */
 struct Insn {
@@ -516,17 +515,17 @@ static inline bool switch_is_dense(const vir::Function *f, const vir::Insn *in,
 }
 
 /* ---- 9: signatures ---- */
-enum { VIR_GROUP_NONE, VIR_GROUP_REG, VIR_GROUP_MEM, VIR_GROUP_SRET };
+enum { VirGroupNone, VirGroupReg, VirGroupMem, VirGroupSret };
 enum {
-    VIR_CLASS_NONE,
-    VIR_CLASS_INT,
-    VIR_CLASS_F32,
-    VIR_CLASS_F64,
+    VirClassNone,
+    VirClassInt,
+    VirClassF32,
+    VirClassF64,
     /* a vector of 16, 32 or 64 bytes in one vector register (SysV's
        __m128, __m256, __m512) */
-    VIR_CLASS_V128,
-    VIR_CLASS_V256,
-    VIR_CLASS_V512
+    VirClassV128,
+    VirClassV256,
+    VirClassV512
 }; /* piece classes; 0 is an unused slot */
 #define VIR_GROUP_KIND(w0) ((w0) & 15)
 #define VIR_GROUP_PIECE_COUNT(w0) (((w0) >> 4) & 15)
@@ -573,28 +572,28 @@ inline constexpr bool signature_is_ms(uint32_t w)
 
 /* ---- the opcode table: what the printer, the parser and the verifier read ---- */
 enum { /* result type sets */
-       VIR_TYPE_MASK_V = vir::type_bit(vir::Type::Void),
-       VIR_TYPE_MASK_I32 = vir::type_bit(vir::Type::I32),
-       VIR_TYPE_MASK_I64 = vir::type_bit(vir::Type::I64),
-       VIR_TYPE_MASK_F32 = vir::type_bit(vir::Type::F32),
-       VIR_TYPE_MASK_F64 = vir::type_bit(vir::Type::F64),
-       VIR_TYPE_MASK_PTR = vir::type_bit(vir::Type::Ptr),
-       VIR_TYPE_MASK_MULTI = vir::type_bit(vir::Type::Multi),
-       VIR_TYPE_MASK_I = vir::VIR_TYPE_MASK_I32 | vir::VIR_TYPE_MASK_I64,
-       VIR_TYPE_MASK_F = vir::VIR_TYPE_MASK_F32 | vir::VIR_TYPE_MASK_F64,
-       VIR_TYPE_MASK_ANY = vir::VIR_TYPE_MASK_I | vir::VIR_TYPE_MASK_F |
-           vir::VIR_TYPE_MASK_PTR,
-       VIR_TYPE_MASK_F32X4 = vir::type_bit(vir::Type::F32x4),
-       VIR_TYPE_MASK_I32X4 = vir::type_bit(vir::Type::I32x4),
-       VIR_TYPE_MASK_F64X2 = vir::type_bit(vir::Type::F64x2),
-       VIR_TYPE_MASK_I64X2 = vir::type_bit(vir::Type::I64x2),
-       VIR_TYPE_MASK_I16X8 = vir::type_bit(vir::Type::I16x8),
-       VIR_TYPE_MASK_I64X4 = vir::type_bit(vir::Type::I64x4),
-       VIR_TYPE_MASK_I64X8 = vir::type_bit(vir::Type::I64x8),
-       VIR_TYPE_MASK_WIDE = vir::VIR_TYPE_MASK_I64X4 | vir::VIR_TYPE_MASK_I64X8,
-       VIR_TYPE_MASK_VI = vir::VIR_TYPE_MASK_I32X4 | vir::VIR_TYPE_MASK_I64X2,
-       VIR_TYPE_MASK_VF = vir::VIR_TYPE_MASK_F32X4 | vir::VIR_TYPE_MASK_F64X2,
-       VIR_TYPE_MASK_VEC = vir::VIR_TYPE_MASK_VI | vir::VIR_TYPE_MASK_VF
+       VirTypeMaskV = vir::type_bit(vir::Type::Void),
+       VirTypeMaskI32 = vir::type_bit(vir::Type::I32),
+       VirTypeMaskI64 = vir::type_bit(vir::Type::I64),
+       VirTypeMaskF32 = vir::type_bit(vir::Type::F32),
+       VirTypeMaskF64 = vir::type_bit(vir::Type::F64),
+       VirTypeMaskPtr = vir::type_bit(vir::Type::Ptr),
+       VirTypeMaskMulti = vir::type_bit(vir::Type::Multi),
+       VirTypeMaskI = vir::VirTypeMaskI32 | vir::VirTypeMaskI64,
+       VirTypeMaskF = vir::VirTypeMaskF32 | vir::VirTypeMaskF64,
+       VirTypeMaskAny = vir::VirTypeMaskI | vir::VirTypeMaskF |
+           vir::VirTypeMaskPtr,
+       VirTypeMaskF32x4 = vir::type_bit(vir::Type::F32x4),
+       VirTypeMaskI32x4 = vir::type_bit(vir::Type::I32x4),
+       VirTypeMaskF64x2 = vir::type_bit(vir::Type::F64x2),
+       VirTypeMaskI64x2 = vir::type_bit(vir::Type::I64x2),
+       VirTypeMaskI16x8 = vir::type_bit(vir::Type::I16x8),
+       VirTypeMaskI64x4 = vir::type_bit(vir::Type::I64x4),
+       VirTypeMaskI64x8 = vir::type_bit(vir::Type::I64x8),
+       VirTypeMaskWide = vir::VirTypeMaskI64x4 | vir::VirTypeMaskI64x8,
+       VirTypeMaskVi = vir::VirTypeMaskI32x4 | vir::VirTypeMaskI64x2,
+       VirTypeMaskVf = vir::VirTypeMaskF32x4 | vir::VirTypeMaskF64x2,
+       VirTypeMaskVec = vir::VirTypeMaskVi | vir::VirTypeMaskVf
 };
 enum {                        /* operand kinds (a, b, c) */
        VIR_OPERAND_KIND_NONE, /* must be 0 */
@@ -626,40 +625,40 @@ enum {                        /* operand kinds (a, b, c) */
        VIR_OPERAND_KIND_CONSTV /* a value that must be an iconst (memcpy, memset size) */
 };
 enum { /* effects, 7.3 */
-       VIR_EFFECT_P = 1,
-       VIR_EFFECT_R = 2,
-       VIR_EFFECT_W = 4,
-       VIR_EFFECT_U = 8,
-       VIR_EFFECT_C = 16,
-       VIR_EFFECT_T = 32,
-       VIR_EFFECT_A = 64,
-       VIR_EFFECT_F = 128,
-       VIR_EFFECT_UF = 256 /* U only when a UB flag is set (U*) */
+       VirEffectP = 1,
+       VirEffectR = 2,
+       VirEffectW = 4,
+       VirEffectU = 8,
+       VirEffectC = 16,
+       VirEffectT = 32,
+       VirEffectA = 64,
+       VirEffectF = 128,
+       VirEffectUf = 256 /* U only when a UB flag is set (U*) */
 };
 enum { /* text forms, 11.4 */
-       VIR_FORM_STD,
-       VIR_FORM_NONE,
-       VIR_FORM_CC,
-       VIR_FORM_EXT,
-       VIR_FORM_LOAD,
-       VIR_FORM_STORE,
-       VIR_FORM_ATOM,
-       VIR_FORM_MEMCPY,
-       VIR_FORM_PARAM,
-       VIR_FORM_CALL,
-       VIR_FORM_VAARG,
-       VIR_FORM_ASM,
-       VIR_FORM_ASMGOTO,
-       VIR_FORM_BR,
-       VIR_FORM_SWITCH,
-       VIR_FORM_IBR,
-       VIR_FORM_RET,
-       VIR_FORM_CONST,
-       VIR_FORM_BPARAM,
-       VIR_FORM_TLS,
-       VIR_FORM_INVOKE,     /* call's, then `-> bN unwind bM` */
-       VIR_FORM_LANDINGPAD, /* `landingpad [cleanup] [catch @T | catch 0]...` */
-       VIR_FORM_SYMBOL      /* `ehtypeid @T` */
+       VirFormStd,
+       VirFormNone,
+       VirFormCc,
+       VirFormExt,
+       VirFormLoad,
+       VirFormStore,
+       VirFormAtom,
+       VirFormMemcpy,
+       VirFormParam,
+       VirFormCall,
+       VirFormVaarg,
+       VirFormAsm,
+       VirFormAsmgoto,
+       VirFormBr,
+       VirFormSwitch,
+       VirFormIbr,
+       VirFormRet,
+       VirFormConst,
+       VirFormBparam,
+       VirFormTls,
+       VirFormInvoke,     /* call's, then `-> bN unwind bM` */
+       VirFormLandingpad, /* `landingpad [cleanup] [catch @T | catch 0]...` */
+       VirFormSymbol      /* `ehtypeid @T` */
 };
 struct OpcodeInfo {
     const char *name; /* NULL: not an opcode */

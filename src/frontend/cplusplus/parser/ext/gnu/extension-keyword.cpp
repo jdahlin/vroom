@@ -24,7 +24,7 @@
 namespace cplusplus
 {
 
-node_index parser::gnu_extension_prefixed(node_index (parser::*alternative)())
+node_index Parser::gnu_extension_prefixed(node_index (Parser::*alternative)())
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -35,7 +35,7 @@ node_index parser::gnu_extension_prefixed(node_index (parser::*alternative)())
     return finish_node(syntax_kind::gnu_extension_declaration, mark, first);
 }
 
-node_index parser::gnu_extension_expression()
+node_index Parser::gnu_extension_expression()
 {
     size_t mark = begin_node();
     token_index first = position;

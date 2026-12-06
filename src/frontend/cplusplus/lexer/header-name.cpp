@@ -23,15 +23,15 @@ namespace cplusplus
  * ' \ /\* // in a header-name conditionally-supported: clang takes them as
  * they are, as here.
  */
-uint32_t lexer::scan_header_name(uint32_t at, bool *ok)
+uint32_t Lexer::scan_header_name(uint32_t at, bool *ok)
 {
-    translation_character open = peek(at);
+    TranslationCharacter open = peek(at);
     unsigned char close = '"';
     if (open.character == '<')
         close = '>';
     uint32_t p = at + open.extent;
     for (;;) {
-        translation_character t = peek(p);
+        TranslationCharacter t = peek(p);
         if (!t.extent || t.character == '\n' || t.character == '\r') {
             *ok = false;
             return at;

@@ -6,15 +6,15 @@
 namespace ld
 {
 
-static bool section_header_is_content(const ld::elf_section_header *s)
+static bool section_header_is_content(const ld::ElfSectionHeader *s)
 {
     switch (s->sh_type) {
-    case ld::SHT_PROGBITS:
-    case ld::SHT_NOBITS:
-    case ld::SHT_NOTE:
-    case ld::SHT_INIT_ARRAY:
-    case ld::SHT_FINI_ARRAY:
-    case ld::SHT_PREINIT_ARRAY:
+    case ld::ShtProgbits:
+    case ld::ShtNobits:
+    case ld::ShtNote:
+    case ld::ShtInitArray:
+    case ld::ShtFiniArray:
+    case ld::ShtPreinitArray:
     case 0x70000001: /* SHT_X86_64_UNWIND: x86-64's .eh_frame */
         return true;
     default:
@@ -29,7 +29,7 @@ VPRIV void input_sections_fill(void *arg, size_t i)
     if (!o->file_bytes)
         return;
     for (uint32_t s = 0; s < o->section_header_count; s++) {
-        const ld::elf_section_header *h = &o->section_headers[s];
+        const ld::ElfSectionHeader *h = &o->section_headers[s];
         ld::InputSection *is =
             &ctx->inputs.sections.v[o->first_input_section + s];
         is->object = o->index;
@@ -38,36 +38,36 @@ VPRIV void input_sections_fill(void *arg, size_t i)
         is->input_description = LD_NONE;
         is->auxiliary_index = LD_NONE;
         is->name = o->section_name_table + h->sh_name;
-        if (h->sh_type == ld::SHT_RELA) {
+        if (h->sh_type == ld::ShtRela) {
             if (h->sh_info < o->section_header_count) {
                 ld::InputSection *t =
                     &ctx->inputs.sections
                          .v[o->first_input_section + h->sh_info];
-                t->rela = reinterpret_cast<const ld::elf_rela *>(o->file_bytes +
-                                                                 h->sh_offset);
+                t->rela = reinterpret_cast<const ld::ElfRela *>(o->file_bytes +
+                                                                h->sh_offset);
                 t->rela_count =
-                    static_cast<uint32_t>(h->sh_size / sizeof(ld::elf_rela));
+                    static_cast<uint32_t>(h->sh_size / sizeof(ld::ElfRela));
             }
             continue;
         }
-        if (h->sh_type == ld::SHT_REL) {
+        if (h->sh_type == ld::ShtRel) {
             ld::error_report(ctx, "%s: SHT_REL not supported", o->path);
             continue;
         }
         if (!ld::section_header_is_content(h) ||
-            (h->sh_flags & ld::SHF_EXCLUDE && !ctx->options.relocatable))
+            (h->sh_flags & ld::ShfExclude && !ctx->options.relocatable))
             continue;
-        if (ctx->options.strip_debug && !(h->sh_flags & ld::SHF_ALLOC) &&
+        if (ctx->options.strip_debug && !(h->sh_flags & ld::ShfAlloc) &&
             !strncmp(is->name, ".debug", 6))
             continue;
-        is->kind = ld::LD_SECTION_KIND_NORMAL;
-        if (h->sh_type == ld::SHT_NOBITS) {
+        is->kind = ld::LdSectionKindNormal;
+        if (h->sh_type == ld::ShtNobits) {
             is->data = nullptr;
         } else {
             is->data = o->file_bytes + h->sh_offset;
         }
         is->size = h->sh_size;
-        is->flags = h->sh_flags & ~static_cast<uint64_t>(ld::SHF_GROUP);
+        is->flags = h->sh_flags & ~static_cast<uint64_t>(ld::ShfGroup);
         is->type = h->sh_type;
         if (h->sh_addralign) {
             is->alignment = static_cast<uint32_t>(h->sh_addralign);
@@ -75,18 +75,18 @@ VPRIV void input_sections_fill(void *arg, size_t i)
             is->alignment = 1;
         }
         is->entry_size = static_cast<uint32_t>(h->sh_entsize);
-        if (!ctx->options.relocatable && (h->sh_flags & ld::SHF_MERGE) &&
+        if (!ctx->options.relocatable && (h->sh_flags & ld::ShfMerge) &&
             h->sh_size && h->sh_entsize) {
             if (h->sh_size % h->sh_entsize)
                 ld::error_report(ctx,
                                  "%s:(%s): SHF_MERGE section size must be a "
                                  "multiple of sh_entsize",
                                  o->path, is->name);
-            if (h->sh_flags & ld::SHF_WRITE)
+            if (h->sh_flags & ld::ShfWrite)
                 ld::error_report(
                     ctx, "%s:(%s): writable SHF_MERGE section is not supported",
                     o->path, is->name);
-            is->kind = ld::LD_SECTION_KIND_MERGE_INPUT;
+            is->kind = ld::LdSectionKindMergeInput;
         }
     }
 }
@@ -114,9 +114,9 @@ VPRIV void gnu_property_drop(ld::Context *ctx)
 
         for (uint32_t s = 0; o->file_bytes && s < o->section_header_count;
              s++) {
-            const ld::elf_section_header *h = &o->section_headers[s];
+            const ld::ElfSectionHeader *h = &o->section_headers[s];
 
-            if (h->sh_type != ld::SHT_NOTE ||
+            if (h->sh_type != ld::ShtNote ||
                 strcmp(ctx->inputs.sections.v[o->first_input_section + s].name,
                        ".note.gnu.property"))
                 continue;
@@ -149,11 +149,11 @@ VPRIV void gnu_property_drop(ld::Context *ctx)
         ld::Object *o = object;
 
         for (uint32_t s = 0; o->file_bytes && s < o->section_header_count; s++)
-            if (o->section_headers[s].sh_type == ld::SHT_NOTE &&
+            if (o->section_headers[s].sh_type == ld::ShtNote &&
                 !strcmp(ctx->inputs.sections.v[o->first_input_section + s].name,
                         ".note.gnu.property"))
                 ctx->inputs.sections.v[o->first_input_section + s].kind =
-                    ld::LD_SECTION_KIND_NONE;
+                    ld::LdSectionKindNone;
     }
 }
 

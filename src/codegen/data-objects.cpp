@@ -21,7 +21,7 @@
 
 /* ---------------- data ---------------- */
 
-static void codegen_data_store(codegen_context *e, uint64_t off, uint64_t v,
+static void codegen_data_store(CodegenContext *e, uint64_t off, uint64_t v,
                                int n)
 {
     if (off + static_cast<uint64_t>(n) > e->data.n) {
@@ -45,7 +45,7 @@ static void codegen_data_store(codegen_context *e, uint64_t off, uint64_t v,
                 e->relocations[j].sequence = UINT32_MAX;
 }
 
-static void codegen_data_bits_or(codegen_context *e, uint64_t off, uint8_t bits)
+static void codegen_data_bits_or(CodegenContext *e, uint64_t off, uint8_t bits)
 {
     codegen_data_store(e, off, 0, 0);
     if (off >= e->data.n)
@@ -54,25 +54,25 @@ static void codegen_data_bits_or(codegen_context *e, uint64_t off, uint8_t bits)
 }
 
 /* an n-byte address (8; 4 for wasm32) */
-static void codegen_data_relocation_add(codegen_context *e, uint64_t off,
+static void codegen_data_relocation_add(CodegenContext *e, uint64_t off,
                                         uint32_t ref, int64_t add, int n)
 {
     codegen_data_store(e, off, 0, n);
     e->relocations[e->relocation_count] =
-        VCC_LITERAL(struct codegen_data_relocation, off, ref,
-                    e->relocation_count, add, 0, n == 8 ? 0 : (uint32_t)n);
+        VCC_LITERAL(struct CodegenDataRelocation, off, ref, e->relocation_count,
+                    add, 0, n == 8 ? 0 : (uint32_t)n);
     e->relocation_count++;
     if (off + static_cast<uint64_t>(n) > e->relocation_end)
         e->relocation_end = off + static_cast<uint64_t>(n);
     codegen_reference_note(e, ref);
 }
 
-static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
-                                           cc::ast_qualified_type ty,
+static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
+                                           cc::AstQualifiedType ty,
                                            uint32_t init)
 {
     cc::Context *c = e->compile_context;
-    const cc::node *x;
+    const cc::Node *x;
     /* A node the front end made without a place (the C++ lowering keeps
        places for -g only) reports at the top of the file: name the object. */
     auto not_constant = [&]() __attribute__((noreturn)) {
@@ -89,7 +89,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
     if (!init)
         return;
     x = N(init);
-    if (x->op == cc::AST_NODE_CAST && x->aux == cc::AST_CAST_BIT_CAST) {
+    if (x->op == cc::AstNodeCast && x->aux == cc::AstCastBitCast) {
         for (uint64_t pos = 0, size = codegen_type_size(c, ty); pos < size;) {
             std::array<unsigned char, 16> bytes;
             std::array<unsigned char, 16> known;
@@ -108,11 +108,11 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
         }
         return;
     }
-    if (x->op == cc::AST_NODE_ZERO)
+    if (x->op == cc::AstNodeZero)
         return;
-    if (codegen_type_is_bool_vector(c, ty) && x->op == cc::AST_NODE_CAST &&
-        x->aux == cc::AST_CAST_SPLAT) {
-        if (!cc::eval(c, x->a, &cv) || cv.kind != cc::CC_VALUE_INTEGER)
+    if (codegen_type_is_bool_vector(c, ty) && x->op == cc::AstNodeCast &&
+        x->aux == cc::AstCastSplat) {
+        if (!cc::eval(c, x->a, &cv) || cv.kind != cc::CcValueInteger)
             not_constant();
         for (uint64_t k = 0; k < T(c, ty)->n; k++)
             if (cv.i)
@@ -120,11 +120,11 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                                      static_cast<uint8_t>(1u << (k % 8)));
         return;
     }
-    if (x->op == cc::AST_NODE_INITIALIZER) {
+    if (x->op == cc::AstNodeInitializer) {
         const uint32_t *v = &c->lists[x->b];
 
         if (x->aux == 1) {
-            cc::ast_qualified_type et = T(c, ty)->base;
+            cc::AstQualifiedType et = T(c, ty)->base;
             uint64_t es = codegen_type_size(c, et);
 
             uint64_t n = 0;
@@ -132,7 +132,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
             if (codegen_type_is_bool_vector(c, ty)) {
                 for (uint32_t i = 0; i < x->c; i++) {
                     if (!cc::eval(c, v[3 * i + 2], &cv) ||
-                        cv.kind != cc::CC_VALUE_INTEGER)
+                        cv.kind != cc::CcValueInteger)
                         not_constant();
                     for (uint64_t k = v[3 * i]; k <= v[3 * i + 1]; k++) {
                         uint64_t at = off + k / 8;
@@ -152,17 +152,17 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                 if (v[3 * i + 1] + 1 > n)
                     n = v[3 * i + 1] + 1;
             }
-            if (T(c, ty)->flags & cc::AST_TYPE_FLAG_INCOMPLETE)
+            if (T(c, ty)->flags & cc::AstTypeFlagIncomplete)
                 codegen_data_store(
                     e, off + n * es, 0,
                     0); /* flexible array member: its initialized length counts */
             return;
         }
         {
-            const cc::tag *r = &c->tags[T(c, ty)->aux];
+            const cc::Tag *r = &c->tags[T(c, ty)->aux];
 
             for (uint32_t i = 0; i < x->c && i < r->nfield; i++) {
-                const cc::field *f = &r->f[i];
+                const cc::Field *f = &r->f[i];
 
                 if (x->aux == 2 && i != x->a)
                     continue;
@@ -170,15 +170,15 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                     continue;
                 if (f->bitfield) {
                     uint64_t bo = f->off, w = f->width;
-                    u128 bits;
+                    U128 bits;
 
                     if (!cc::eval(c, v[i], &cv) ||
-                        (cv.kind != cc::CC_VALUE_INTEGER &&
-                         cv.kind != cc::CC_VALUE_BITINT))
+                        (cv.kind != cc::CcValueInteger &&
+                         cv.kind != cc::CcValueBitint))
                         not_constant();
                     /* The per-bit loop truncates to the field width. Keep the
 					   full constant so shifts through bit 127 remain defined. */
-                    bits = static_cast<u128>(cv.i);
+                    bits = static_cast<U128>(cv.i);
                     for (uint64_t k = 0; k < w; k++) {
                         uint64_t at = off + (bo + k) / 8;
                         auto m = static_cast<uint8_t>(1u << ((bo + k) % 8));
@@ -186,7 +186,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                         codegen_data_bits_or(e, at, 0);
                         e->data.p[at] = static_cast<char>(
                             (e->data.p[at] & ~m) |
-                            ((cv.kind == cc::CC_VALUE_BITINT
+                            ((cv.kind == cc::CcValueBitint
                                   ? (k / 32 < cv.nbig &&
                                      ((c->lists[cv.big + k / 32] >> (k % 32)) &
                                       1))
@@ -203,7 +203,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
         }
         return;
     }
-    if (x->op == cc::AST_NODE_COMMA) {
+    if (x->op == cc::AstNodeComma) {
         codegen_data_initializer_store(e, off, ty, x->b);
         return;
     }
@@ -215,12 +215,12 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
             return;
         }
     }
-    if (x->op == cc::AST_NODE_STRING && codegen_type_is_array(c, ty)) {
-        const cstr *s = &c->strs[x->a];
+    if (x->op == cc::AstNodeString && codegen_type_is_array(c, ty)) {
+        const Cstr *s = &c->strs[x->a];
         uint64_t n = static_cast<uint64_t>(s->n) * s->esz,
                  cap = codegen_type_size(c, ty);
 
-        if (T(c, ty)->flags & cc::AST_TYPE_FLAG_INCOMPLETE)
+        if (T(c, ty)->flags & cc::AstTypeFlagIncomplete)
             cap = n;
         if (n > cap)
             n = cap;
@@ -228,19 +228,19 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
             codegen_data_store(e, off + i, static_cast<uint8_t>(s->s[i]), 1);
         return;
     }
-    if (x->op == cc::AST_NODE_COMPOUND_LITERAL) {
+    if (x->op == cc::AstNodeCompoundLiteral) {
         codegen_data_initializer_store(e, off, ty, x->a);
         return;
     }
-    if (x->op == cc::AST_NODE_COMPLEX) {
-        cc::ast_qualified_type et = c->tags[T(c, x->ty)->aux].f[0].ty;
+    if (x->op == cc::AstNodeComplex) {
+        cc::AstQualifiedType et = c->tags[T(c, x->ty)->aux].f[0].ty;
 
         codegen_data_initializer_store(e, off, et, x->a);
         codegen_data_initializer_store(e, off + codegen_type_size(c, et), et,
                                        x->b);
         return;
     }
-    if (x->op == cc::AST_NODE_CAST && x->aux == cc::AST_CAST_NOP &&
+    if (x->op == cc::AstNodeCast && x->aux == cc::AstCastNop &&
         codegen_type_is_aggregate(c, ty) &&
         !codegen_type_is_bitint_big(c, ty)) {
         codegen_data_initializer_store(e, off, ty, x->a);
@@ -251,7 +251,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
         /* a const aggregate object as the initializer (clang extension) */
         uint32_t m = codegen_expression_casts_strip(c, init);
 
-        if (N(m)->op == cc::AST_NODE_VARIABLE && c->syms[N(m)->a].body) {
+        if (N(m)->op == cc::AstNodeVariable && c->syms[N(m)->a].body) {
             codegen_data_initializer_store(e, off, ty, c->syms[N(m)->a].body);
             return;
         }
@@ -263,17 +263,17 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
         int n = static_cast<int>(codegen_type_size(c, ty));
 
         switch (cv.kind) {
-        case cc::CC_VALUE_BITINT:
+        case cc::CcValueBitint:
             for (unsigned i = 0; i < cv.nbig; i++)
                 codegen_data_store(e, off + 4 * i, c->lists[cv.big + i], 4);
             return;
-        case cc::CC_VALUE_INTEGER:
+        case cc::CcValueInteger:
             if (codegen_type_is_bitint_big(c, ty)) {
                 for (int i = 0; i < n; i += 8)
                     codegen_data_store(
                         e, off + static_cast<uint64_t>(i),
                         i < 16     ? static_cast<uint64_t>(
-                                         static_cast<u128>(cv.i) >> (8 * i))
+                                         static_cast<U128>(cv.i) >> (8 * i))
                         : cv.i < 0 ? UINT64_MAX
                                    : 0,
                         8);
@@ -281,34 +281,34 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
             }
             if (n == 16) {
                 codegen_data_store(
-                    e, off, static_cast<uint64_t>(static_cast<u128>(cv.i)), 8);
+                    e, off, static_cast<uint64_t>(static_cast<U128>(cv.i)), 8);
                 codegen_data_store(
                     e, off + 8,
-                    static_cast<uint64_t>(static_cast<u128>(cv.i) >> 64), 8);
+                    static_cast<uint64_t>(static_cast<U128>(cv.i) >> 64), 8);
             } else {
                 codegen_data_store(e, off, static_cast<uint64_t>(cv.i), n);
             }
             return;
-        case cc::CC_VALUE_FLOAT:
+        case cc::CcValueFloat:
             if (n <= 8 && cv.ld && common::softfloat_is_nan(cv.q)) {
                 codegen_data_store(e, off,
                                    common::softfloat_nan_storage(
                                        cv.q,
-                                       KIND(c, ty) == cc::AST_TYPE_BFLOAT16 ? 7
-                                       : n == 2                             ? 10
-                                       : n == 4 ? 23
-                                                : 52,
-                                       KIND(c, ty) == cc::AST_TYPE_BFLOAT16 ? 8
-                                       : n == 2                             ? 5
-                                       : n == 4 ? 8
-                                                : 11),
+                                       KIND(c, ty) == cc::AstTypeBfloat16 ? 7
+                                       : n == 2                           ? 10
+                                       : n == 4                           ? 23
+                                                                          : 52,
+                                       KIND(c, ty) == cc::AstTypeBfloat16 ? 8
+                                       : n == 2                           ? 5
+                                       : n == 4                           ? 8
+                                                                          : 11),
                                    n);
                 return;
             }
             if (n == 2) {
                 codegen_data_store(
                     e, off,
-                    (KIND(c, ty) == cc::AST_TYPE_BFLOAT16
+                    (KIND(c, ty) == cc::AstTypeBfloat16
                          ? common::softfloat_to_bfloat16(
                                cv.ld ? cv.q : common::softfloat_of_double(cv.f))
                          : common::softfloat_to_half(
@@ -326,12 +326,12 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
 
                 if (n == 16 && CODEGEN_IS_X64(c) &&
                     KIND(c, ty) ==
-                        cc::AST_TYPE_LONG_DOUBLE) { /* x87: 10 bytes, 6 of padding */
-                    u128 q;
+                        cc::AstTypeLongDouble) { /* x87: 10 bytes, 6 of padding */
+                    U128 q;
                     if (cv.ld) {
                         q = cv.q;
                     } else {
-                        q = static_cast<u128>(ld_of_d(cv.f));
+                        q = static_cast<U128>(ld_of_d(cv.f));
                     }
                     std::array<uint8_t, 10> xb;
                     uint64_t lo;
@@ -346,11 +346,11 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                     return;
                 }
                 if (n == 16) {
-                    u128 q;
+                    U128 q;
                     if (cv.ld) {
                         q = cv.q;
                     } else {
-                        q = static_cast<u128>(ld_of_d(cv.f));
+                        q = static_cast<U128>(ld_of_d(cv.f));
                     }
 
                     codegen_data_store(e, off, static_cast<uint64_t>(q), 8);
@@ -362,7 +362,7 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
                 codegen_data_store(e, off, u, 8);
             }
             return;
-        case cc::CC_VALUE_ADDRESS:
+        case cc::CcValueAddress:
             if (WASM(c) && cv.label) {
                 /* wasm: a label's address is its number (PLAN-wasm.md W4) */
                 codegen_data_store(
@@ -376,23 +376,22 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
             if (cv.sublabel && (n == 4 || n == 8)) {
                 /* label difference: ref - sub, resolved by the assembler */
                 codegen_data_store(e, off, 0, n);
-                e->relocations[e->relocation_count] =
-                    VCC_LITERAL(struct codegen_data_relocation, off,
-                                CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_LABEL,
-                                                       cv.label - 1),
-                                e->relocation_count, (int64_t)cv.i,
-                                CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_LABEL,
-                                                       cv.sublabel - 1) +
-                                    1,
-                                (uint32_t)n);
+                e->relocations[e->relocation_count] = VCC_LITERAL(
+                    struct CodegenDataRelocation, off,
+                    CODEGEN_REFERENCE_MAKE(CodegenReferenceLabel, cv.label - 1),
+                    e->relocation_count, (int64_t)cv.i,
+                    CODEGEN_REFERENCE_MAKE(CodegenReferenceLabel,
+                                           cv.sublabel - 1) +
+                        1,
+                    (uint32_t)n);
                 e->relocation_count++;
                 if (off + static_cast<uint64_t>(n) > e->relocation_end)
                     e->relocation_end = off + static_cast<uint64_t>(n);
                 codegen_reference_note(
-                    e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_LABEL,
+                    e, CODEGEN_REFERENCE_MAKE(CodegenReferenceLabel,
                                               cv.label - 1));
                 codegen_reference_note(
-                    e, CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_LABEL,
+                    e, CODEGEN_REFERENCE_MAKE(CodegenReferenceLabel,
                                               cv.sublabel - 1));
                 return;
             }
@@ -402,24 +401,22 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
             if (cv.label)
                 codegen_data_relocation_add(
                     e, off,
-                    CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_LABEL,
-                                           cv.label - 1),
+                    CODEGEN_REFERENCE_MAKE(CodegenReferenceLabel, cv.label - 1),
                     static_cast<int64_t>(cv.i), n);
             else if (cv.str)
                 codegen_data_relocation_add(
                     e, off,
-                    CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_STRING,
-                                           cv.str - 1),
+                    CODEGEN_REFERENCE_MAKE(CodegenReferenceString, cv.str - 1),
                     static_cast<int64_t>(cv.i), n);
             else {
                 codegen_data_relocation_add(
                     e, off,
-                    CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_SYMBOL,
+                    CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
                                            codegen_symbol_canonical(c, cv.sym)),
                     static_cast<int64_t>(cv.i), n);
                 if (WASM(c))
                     wasm_data_ref(e, CODEGEN_REFERENCE_MAKE(
-                                         CODEGEN_REFERENCE_SYMBOL,
+                                         CodegenReferenceSymbol,
                                          codegen_symbol_canonical(c, cv.sym)));
             }
             return;
@@ -431,8 +428,8 @@ static void codegen_data_initializer_store(codegen_context *e, uint64_t off,
 
 static int codegen_data_relocation_compare(const void *a, const void *b)
 {
-    const auto *x = static_cast<const struct codegen_data_relocation *>(a),
-               *y = static_cast<const struct codegen_data_relocation *>(b);
+    const auto *x = static_cast<const struct CodegenDataRelocation *>(a),
+               *y = static_cast<const struct CodegenDataRelocation *>(b);
 
     if (x->offset != y->offset) {
         if (x->offset < y->offset) {
@@ -449,7 +446,7 @@ static int codegen_data_relocation_compare(const void *a, const void *b)
 }
 
 /* sort e->rel by offset; a later initializer for the same element overrides: keep the last */
-static void codegen_data_relocations_sort(codegen_context *e)
+static void codegen_data_relocations_sort(CodegenContext *e)
 {
     uint32_t k = 0;
 
@@ -467,33 +464,32 @@ static void codegen_data_relocations_sort(codegen_context *e)
 }
 
 /* the object backend's data item: what codegen_data_directives_append / .zero would assemble to */
-static void codegen_data_item_append(codegen_context *e, uint64_t size,
+static void codegen_data_item_append(CodegenContext *e, uint64_t size,
                                      bool zero)
 {
-    size_t h = codegen_item_open(e, CODEGEN_ITEM_DATA);
-    auto *dh = static_cast<codegen_data_header *>(
-        codegen_item_room_need(e, sizeof(codegen_data_header)));
+    size_t h = codegen_item_open(e, CodegenItemData);
+    auto *dh = static_cast<CodegenDataHeader *>(
+        codegen_item_room_need(e, sizeof(CodegenDataHeader)));
     uint32_t nrel = 0;
 
     if (zero) {
-        *dh = VCC_LITERAL(codegen_data_header, .size = size, .zero = 1);
+        *dh = VCC_LITERAL(CodegenDataHeader, .size = size, .zero = 1);
     } else {
         codegen_data_relocations_sort(e);
         while (nrel < e->relocation_count && e->relocations[nrel].offset < size)
             nrel++;
-        *dh = VCC_LITERAL(codegen_data_header, .size = size,
+        *dh = VCC_LITERAL(CodegenDataHeader, .size = size,
                           .count = e->data.n < size ? e->data.n : size,
                           .relocation_count = nrel);
-        memcpy(
-            codegen_item_room_need(e, nrel * sizeof(codegen_item_relocation)),
-            e->relocations, nrel * sizeof(codegen_item_relocation));
+        memcpy(codegen_item_room_need(e, nrel * sizeof(CodegenItemRelocation)),
+               e->relocations, nrel * sizeof(CodegenItemRelocation));
         memcpy(codegen_item_room_need(e, dh->count), e->data.p, dh->count);
     }
     codegen_item_close(e, h);
 }
 
 /* the bytes in e->data with e->rel, as directives */
-static void codegen_data_directives_append(codegen_context *e, common::tbuf *b,
+static void codegen_data_directives_append(CodegenContext *e, common::Tbuf *b,
                                            uint64_t size)
 {
     uint64_t o = 0;
@@ -595,24 +591,24 @@ static void codegen_data_directives_append(codegen_context *e, common::tbuf *b,
     }
 }
 
-static bool codegen_type_is_all_const(cc::Context *c, cc::ast_qualified_type t)
+static bool codegen_type_is_all_const(cc::Context *c, cc::AstQualifiedType t)
 {
-    if (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AST_QUALIFIER_CONST)
+    if (AST_QUALIFIED_TYPE_QUALIFIERS(t) & cc::AstQualifierConst)
         return true;
     if (codegen_type_is_array(c, t))
         return codegen_type_is_all_const(c, T(c, t)->base);
     return false;
 }
 
-VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
+VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
 {
     cc::Context *c = e->compile_context;
-    const cc::sym *y = &c->syms[s];
-    common::tbuf *b = &e->out;
+    const cc::Sym *y = &c->syms[s];
+    common::Tbuf *b = &e->out;
     size_t start = b->n;
     uint64_t size = codegen_type_size(c, y->ty);
     uint32_t align = codegen_symbol_alignment(c, s);
-    const attrs *a = codegen_symbol_attributes(c, s);
+    const Attrs *a = codegen_symbol_attributes(c, s);
     bool zero;
 
     if (_setjmp(e->bail_jump))
@@ -626,7 +622,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
     if (e->data.n > size)
         size = e->data.n; /* flexible array member initialised */
     if (size == 0 && !y->body && codegen_type_is_array(c, y->ty) &&
-        (T(c, y->ty)->flags & cc::AST_TYPE_FLAG_INCOMPLETE))
+        (T(c, y->ty)->flags & cc::AstTypeFlagIncomplete))
         size = codegen_type_size(
             c, T(c, y->ty)->base); /* int x[]; is one element */
     zero = e->relocation_count == 0;
@@ -634,8 +630,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         zero = !e->data.p[i];
     if (WASM(c)) {
         /* one section per object, as clang writes them */
-        bool global =
-            y->sc != cc::AST_STORAGE_STATIC && y->depth == 0 && y->name;
+        bool global = y->sc != cc::AstStorageStatic && y->depth == 0 && y->name;
 
         /* _Thread_local: an ordinary object, as LLVM strips TLS from a
 		 * module without shared memory (no -pthread) */
@@ -663,7 +658,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         common::vtext_string_append(b, ",\"\",@\n");
         if (global) {
             const char *selected;
-            if ((y->flags & cc::AST_SYMBOL_FLAG_WEAK)) {
+            if ((y->flags & cc::AstSymbolFlagWeak)) {
                 selected = "\t.weak\t";
             } else {
                 selected = "\t.globl\t";
@@ -725,7 +720,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
             start = b->n;
         }
         codegen_symbol_header_append(e, b, s, false,
-                                     (y->flags & cc::AST_SYMBOL_FLAG_THREAD) &&
+                                     (y->flags & cc::AstSymbolFlagThread) &&
                                              !a->section
                                          ? "\t.section\t.tls$,\"dw\"\n"
                                      : codegen_type_is_all_const(c, y->ty)
@@ -733,7 +728,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
                                      : zero ? "\t.bss\n"
                                             : "\t.data\n",
                                      align);
-        h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
+        h = codegen_item_open(e, CodegenItemText);
         if (zero && !e->relocation_count) {
             common::vtext_string_append(b, "\t.zero\t");
             uint64_t selected_5;
@@ -752,7 +747,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
-    if (!a->section && (y->flags & cc::AST_SYMBOL_FLAG_THREAD) &&
+    if (!a->section && (y->flags & cc::AstSymbolFlagThread) &&
         !CODEGEN_IS_DARWIN(c)) {
         /* ELF: .tdata/.tbss; code reaches it through A64_OP_TLV (lval.c) */
         const char *sec;
@@ -779,10 +774,10 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
                 size_2 = size;
             }
             codegen_data_item_append(e, size_2, zero && !e->relocation_count);
-            h = codegen_item_open(e, CODEGEN_ITEM_OBJECT_SIZE);
-            *static_cast<codegen_object_size *>(
-                codegen_item_room_need(e, sizeof(codegen_object_size))) =
-                VCC_LITERAL(codegen_object_size, .symbol = s, .size = size);
+            h = codegen_item_open(e, CodegenItemObjectSize);
+            *static_cast<CodegenObjectSize *>(
+                codegen_item_room_need(e, sizeof(CodegenObjectSize))) =
+                VCC_LITERAL(CodegenObjectSize, .symbol = s, .size = size);
             codegen_item_close(e, h);
             e->unit->object_total++;
             codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
@@ -811,16 +806,15 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
-    if (!a->section && (y->flags & cc::AST_SYMBOL_FLAG_THREAD) &&
+    if (!a->section && (y->flags & cc::AstSymbolFlagThread) &&
         !codegen_context_is_direct(e) && !CODEGEN_IS_DARWIN(e->compile_context))
         codegen_fatal_report(e, y->loc,
                              "thread-local storage is not supported");
     if (!codegen_context_is_direct(e) &&
         CODEGEN_IS_DARWIN(e->compile_context) &&
-        (y->flags & cc::AST_SYMBOL_FLAG_THREAD)) {
+        (y->flags & cc::AstSymbolFlagThread)) {
         /* the same TLV layout as text; a64_darwin_text_translate names the sections */
-        bool global =
-            y->sc != cc::AST_STORAGE_STATIC && y->depth == 0 && y->name;
+        bool global = y->sc != cc::AstStorageStatic && y->depth == 0 && y->name;
 
         const char *selected_7;
         if (zero) {
@@ -857,7 +851,7 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         common::vtext_string_append(b, "\t.section\t.tlv,\"aw\",@progbits\n");
         if (global) {
             const char *selected_10;
-            if ((y->flags & cc::AST_SYMBOL_FLAG_WEAK)) {
+            if ((y->flags & cc::AstSymbolFlagWeak)) {
                 selected_10 = "\t.weak\t";
             } else {
                 selected_10 = "\t.globl\t";
@@ -876,20 +870,18 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
-    if (codegen_context_is_direct(e) &&
-        (y->flags & cc::AST_SYMBOL_FLAG_THREAD)) {
+    if (codegen_context_is_direct(e) && (y->flags & cc::AstSymbolFlagThread)) {
         /*
 		 * Darwin TLV: the initial value in __thread_data/__thread_bss under
 		 * a local label, the symbol itself on a descriptor in
 		 * __thread_vars: { __tlv_bootstrap, 0, initial value }.
 		 */
         size_t h;
-        bool global =
-            y->sc != cc::AST_STORAGE_STATIC && y->depth == 0 && y->name;
+        bool global = y->sc != cc::AstStorageStatic && y->depth == 0 && y->name;
 
         b->n = (b->n + 7) & ~static_cast<size_t>(7);
         start = b->n;
-        h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
+        h = codegen_item_open(e, CodegenItemText);
         const char *selected_11;
         if (zero) {
             selected_11 = "\t.section\t.tbss,\"aw\",@nobits\n";
@@ -921,11 +913,11 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
             size_3 = size;
         }
         codegen_data_item_append(e, size_3, zero && !e->relocation_count);
-        h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
+        h = codegen_item_open(e, CodegenItemText);
         common::vtext_string_append(b, "\t.section\t.tlv,\"aw\",@progbits\n");
         if (global) {
             const char *selected_13;
-            if ((y->flags & cc::AST_SYMBOL_FLAG_WEAK)) {
+            if ((y->flags & cc::AstSymbolFlagWeak)) {
                 selected_13 = "\t.weak\t";
             } else {
                 selected_13 = "\t.globl\t";
@@ -976,10 +968,10 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
             size_4 = size;
         }
         codegen_data_item_append(e, size_4, zero && !e->relocation_count);
-        h = codegen_item_open(e, CODEGEN_ITEM_OBJECT_SIZE);
-        *static_cast<codegen_object_size *>(
-            codegen_item_room_need(e, sizeof(codegen_object_size))) =
-            VCC_LITERAL(codegen_object_size, .symbol = s, .size = size);
+        h = codegen_item_open(e, CodegenItemObjectSize);
+        *static_cast<CodegenObjectSize *>(
+            codegen_item_room_need(e, sizeof(CodegenObjectSize))) =
+            VCC_LITERAL(CodegenObjectSize, .symbol = s, .size = size);
         codegen_item_close(e, h);
         e->unit->object_total++;
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
@@ -1025,11 +1017,11 @@ VPRIV void codegen_data_object_emit(codegen_context *e, uint32_t s)
     codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
 }
 
-VPRIV void codegen_string_literal_emit(codegen_context *e, uint32_t i)
+VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
 {
     cc::Context *c = e->compile_context;
-    const cstr *s = &c->strs[i];
-    common::tbuf *b = &e->out;
+    const Cstr *s = &c->strs[i];
+    common::Tbuf *b = &e->out;
     size_t start = b->n;
     bool nul = false;
     uint64_t n = static_cast<uint64_t>(s->n) * s->esz;
@@ -1048,7 +1040,7 @@ VPRIV void codegen_string_literal_emit(codegen_context *e, uint32_t i)
     if (codegen_context_is_direct(e) &&
         !CODEGEN_IS_WIN64(c)) { /* (COFF: the text below, assembled in place) */
         size_t h;
-        uint32_t ref = CODEGEN_REFERENCE_MAKE(CODEGEN_REFERENCE_STRING, i);
+        uint32_t ref = CODEGEN_REFERENCE_MAKE(CodegenReferenceString, i);
         bool asciz = s->esz == 1 && !nul;
         uint64_t m;
         if (asciz) {
@@ -1064,7 +1056,7 @@ VPRIV void codegen_string_literal_emit(codegen_context *e, uint32_t i)
 
         b->n = (b->n + 7) & ~static_cast<size_t>(7);
         start = b->n;
-        h = codegen_item_open(e, CODEGEN_ITEM_TEXT);
+        h = codegen_item_open(e, CodegenItemText);
         if (nul)
             common::vtext_string_append(
                 b, "\t.section\t.rodata,\"a\",@progbits\n");
@@ -1076,10 +1068,10 @@ VPRIV void codegen_string_literal_emit(codegen_context *e, uint32_t i)
             common::vtext_format_append(b, "\t.p2align\t%d\n",
                                         s->esz == 2 ? 1 : 2);
         codegen_item_close(e, h);
-        h = codegen_item_open(e, CODEGEN_ITEM_LABEL);
+        h = codegen_item_open(e, CodegenItemLabel);
         memcpy(codegen_item_room_need(e, 4), &ref, 4);
         codegen_item_close(e, h);
-        h = codegen_item_open(e, CODEGEN_ITEM_BYTES);
+        h = codegen_item_open(e, CodegenItemBytes);
         q = static_cast<char *>(codegen_item_room_need(e, m + asciz));
         memcpy(q, s->s, m);
         if (asciz)
@@ -1093,7 +1085,7 @@ VPRIV void codegen_string_literal_emit(codegen_context *e, uint32_t i)
     if (codegen_context_is_direct(e)) { /* (COFF -c: the text as an item) */
         b->n = (b->n + 7) & ~static_cast<size_t>(7);
         start = b->n;
-        th = codegen_item_open(e, CODEGEN_ITEM_TEXT);
+        th = codegen_item_open(e, CodegenItemText);
     }
     if (WASM(c))
         common::vtext_format_append(b, "\t.section\t.rodata..L.str.%u,\"\",@\n",

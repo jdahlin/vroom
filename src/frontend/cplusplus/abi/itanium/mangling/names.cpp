@@ -23,14 +23,14 @@ namespace cplusplus
  */
 bool itanium_mangler::name(entity_index e)
 {
-    const entities &table = analysis.entity_table;
+    const Entities &table = analysis.entity_table;
     entity_index scope = table[e].enclosing;
     /* (a closure type with a <data-member-prefix> is a <nested-name>) */
     if ((scope == 0 || is_std(scope)) && !table[e].details().closure_variable)
         return unscoped_name(e);
     entity_index local_class = 0;
     entity_index local = local_function(e, local_class);
-    if (local && table[scope].kind == entity::Kind::class_type) {
+    if (local && table[scope].kind == entity::Kind::ClassType) {
         /* a member of a local class: Z <function encoding> E
            <nested-name> */
         if (!local_name_scope(local))
@@ -43,8 +43,8 @@ bool itanium_mangler::name(entity_index e)
         local_class_discriminator(local_class, local);
         return true;
     }
-    if (table[scope].kind == entity::Kind::class_type ||
-        table[scope].kind == entity::Kind::namespace_entity)
+    if (table[scope].kind == entity::Kind::ClassType ||
+        table[scope].kind == entity::Kind::NamespaceEntity)
         return nested_name(e);
     entity_index function = enclosing_function(table, e);
     if (!function && table[scope].kind == entity::Kind::none)
@@ -85,16 +85,16 @@ void itanium_mangler::member_cv_ref_qualifiers(const entity &x)
 bool itanium_mangler::nested_name(entity_index e)
 {
     const entity &x = analysis.entity_table[e];
-    enc.write(terminal::N_nested_name);
-    if (x.kind == entity::Kind::function && x.nonstatic_member)
+    enc.write(Terminal::N_nested_name);
+    if (x.kind == entity::Kind::Function && x.nonstatic_member)
         member_cv_ref_qualifiers(x);
-    else if (x.kind == entity::Kind::function && x.explicit_object)
-        enc.write(terminal::H_explicit_object);
+    else if (x.kind == entity::Kind::Function && x.explicit_object)
+        enc.write(Terminal::H_explicit_object);
     if (!prefix(x.enclosing))
         return false;
     if (!unqualified_name(e))
         return false;
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
     return true;
 }
 
@@ -115,13 +115,13 @@ bool itanium_mangler::nested_name(entity_index e)
  */
 bool itanium_mangler::prefix(entity_index scope)
 {
-    const entities &table = analysis.entity_table;
+    const Entities &table = analysis.entity_table;
     const entity &c = table[scope];
     bool is_class = is_class_entity(scope);
-    if (!is_class && c.kind != entity::Kind::namespace_entity)
+    if (!is_class && c.kind != entity::Kind::NamespaceEntity)
         return false;
     if (!is_class && is_std(scope)) {
-        enc.write(terminal::St_std_prefix);
+        enc.write(Terminal::St_std_prefix);
         return true;
     }
     if (is_class && substitution(c.type))
@@ -131,20 +131,20 @@ bool itanium_mangler::prefix(entity_index scope)
        ::std::basic_string Sa or Sb and the arguments, a candidate as a
        whole */
     if (is_class && c.name && c.instantiation) {
-        terminal whole = std_substitution(scope);
-        if (whole != terminal::E_end) {
+        Terminal whole = std_substitution(scope);
+        if (whole != Terminal::E_end) {
             enc.write(whole);
             return true;
         }
         size_t length = 0;
         const char *identifier = spelling(c.name, &length);
-        terminal code = terminal::E_end;
+        Terminal code = Terminal::E_end;
         if (length == 9 && !memcmp(identifier, "allocator", 9))
-            code = terminal::Sa_std_allocator;
+            code = Terminal::Sa_std_allocator;
         if (length == 12 && !memcmp(identifier, "basic_string", 12))
-            code = terminal::Sb_std_basic_string;
+            code = Terminal::Sb_std_basic_string;
         if (c.instantiation && is_std(c.enclosing) &&
-            !in_inline_namespace(scope) && code != terminal::E_end) {
+            !in_inline_namespace(scope) && code != Terminal::E_end) {
             enc.write(code);
             if (!template_args(scope))
                 return false;
@@ -164,7 +164,7 @@ bool itanium_mangler::prefix(entity_index scope)
     /* a local class: the function scope (local_name_scope) came before the
        <nested-name>, whose prefix starts at the class */
     bool local = is_class && c.enclosing && !is_class_entity(c.enclosing) &&
-                 table[c.enclosing].kind != entity::Kind::namespace_entity;
+                 table[c.enclosing].kind != entity::Kind::NamespaceEntity;
     if (c.enclosing && !local && !prefix(c.enclosing))
         return false;
     if (!unqualified_name(scope))
@@ -174,7 +174,7 @@ bool itanium_mangler::prefix(entity_index scope)
     if (is_class) {
         add_candidate(c.type);
     } else {
-        candidate x;
+        Candidate x;
         x.scope = scope;
         enc.add_candidate(x);
     }
@@ -192,16 +192,16 @@ bool itanium_mangler::in_inline_namespace(entity_index e) const
 {
     entity_index s = analysis.entity_table[e].enclosing;
     return s &&
-           analysis.entity_table[s].kind == entity::Kind::namespace_entity &&
+           analysis.entity_table[s].kind == entity::Kind::NamespaceEntity &&
            analysis.entity_table[s].inline_;
 }
 
 /* whether e is declared, directly or not, within an unnamed namespace */
 bool itanium_mangler::in_unnamed_namespace(entity_index e) const
 {
-    const entities &table = analysis.entity_table;
+    const Entities &table = analysis.entity_table;
     for (entity_index s = table[e].enclosing; s; s = table[s].enclosing)
-        if (table[s].kind == entity::Kind::namespace_entity && !table[s].name)
+        if (table[s].kind == entity::Kind::NamespaceEntity && !table[s].name)
             return true;
     return false;
 }
@@ -217,7 +217,7 @@ bool itanium_mangler::in_unnamed_namespace(entity_index e) const
 bool itanium_mangler::unscoped_name(entity_index e)
 {
     if (analysis.entity_table[e].enclosing)
-        enc.write(terminal::St_std_prefix);
+        enc.write(Terminal::St_std_prefix);
     return unqualified_name(e);
 }
 
@@ -248,73 +248,73 @@ bool itanium_mangler::unqualified_name(entity_index e, bool as_type)
    and E */
 bool itanium_mangler::enable_if_qualifier(entity_index e)
 {
-    if (!analysis.entity_table[e].gnu_flags.has(GnuFlag::enable_if))
+    if (!analysis.entity_table[e].gnu_flags.has(GnuFlag::EnableIf))
         return true;
     uint32_t chain = analysis.entity_table[e].details().enable_if;
     if (!chain)
         return refuse("an enable_if condition that was not kept");
-    enc.write(terminal::U_vendor_qualifier);
-    enc.write(terminal::a9enable_if_attribute);
-    enc.write(terminal::I_template_args);
+    enc.write(Terminal::U_vendor_qualifier);
+    enc.write(Terminal::a9enable_if_attribute);
+    enc.write(Terminal::I_template_args);
     if (!enable_if_arguments(chain))
         return false;
-    enc.write(terminal::E_end);
+    enc.write(Terminal::E_end);
     return true;
 }
 
 /* the conditions of chain, the first attribute's first */
 bool itanium_mangler::enable_if_arguments(uint32_t chain)
 {
-    const enable_if_condition condition = analysis.enable_if_chains[chain - 1];
+    const EnableIfCondition condition = analysis.enable_if_chains[chain - 1];
     if (condition.previous && !enable_if_arguments(condition.previous))
         return false;
-    enable_if_term::Kind first = analysis.enable_if_terms[condition.first].kind;
-    bool operation = first == enable_if_term::Kind::prefix_operator ||
-                     first == enable_if_term::Kind::binary_operator ||
-                     first == enable_if_term::Kind::conditional ||
-                     first == enable_if_term::Kind::call;
+    EnableIfTerm::Kind first = analysis.enable_if_terms[condition.first].kind;
+    bool operation = first == EnableIfTerm::Kind::PrefixOperator ||
+                     first == EnableIfTerm::Kind::BinaryOperator ||
+                     first == EnableIfTerm::Kind::conditional ||
+                     first == EnableIfTerm::Kind::call;
     if (operation)
-        enc.write(terminal::X_template_arg_expression);
+        enc.write(Terminal::X_template_arg_expression);
     for (uint32_t i = 0; i < condition.count; i++)
         if (!enable_if_term_of(analysis.enable_if_terms[condition.first + i]))
             return false;
     if (operation)
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
     return true;
 }
 
-bool itanium_mangler::enable_if_term_of(const enable_if_term &term)
+bool itanium_mangler::enable_if_term_of(const EnableIfTerm &term)
 {
     switch (term.kind) {
-    case enable_if_term::Kind::literal:
+    case EnableIfTerm::Kind::Literal:
         return expr_primary_value(term.type, term.negative, term.value);
-    case enable_if_term::Kind::external:
+    case EnableIfTerm::Kind::External:
         return expr_primary_external(term.entity);
-    case enable_if_term::Kind::prefix_operator:
-    case enable_if_term::Kind::binary_operator: {
-        itanium_operator o = itanium_operator::none;
-        if (term.kind == enable_if_term::Kind::prefix_operator)
+    case EnableIfTerm::Kind::PrefixOperator:
+    case EnableIfTerm::Kind::BinaryOperator: {
+        ItaniumOperator o = ItaniumOperator::none;
+        if (term.kind == EnableIfTerm::Kind::PrefixOperator)
             o = prefix_operator(operator_written(term.op, 1));
         else
             o = operator_written(term.op, 2);
-        if (o == itanium_operator::none)
+        if (o == ItaniumOperator::none)
             return refuse("an operator in an enable_if condition");
         enc.write(o);
         return true;
     }
-    case enable_if_term::Kind::conditional:
-        enc.write(itanium_operator::qu_conditional);
+    case EnableIfTerm::Kind::conditional:
+        enc.write(ItaniumOperator::qu_conditional);
         return true;
-    case enable_if_term::Kind::call:
-        enc.write(itanium_operator::cl_call);
+    case EnableIfTerm::Kind::call:
+        enc.write(ItaniumOperator::cl_call);
         return true;
-    case enable_if_term::Kind::argument_end:
-        enc.write(terminal::E_end);
+    case EnableIfTerm::Kind::ArgumentEnd:
+        enc.write(Terminal::E_end);
         return true;
-    case enable_if_term::Kind::parameter:
+    case EnableIfTerm::Kind::Parameter:
         function_param(static_cast<uint32_t>(term.value), cv_none, true);
         return true;
-    case enable_if_term::Kind::unmangled:
+    case EnableIfTerm::Kind::Unmangled:
         break;
     }
     return refuse("a form of expression in an enable_if condition");
@@ -336,14 +336,14 @@ token_index itanium_mangler::class_abi_tag(qualified_type t)
 {
     for (;;) {
         const struct type &r = record(t);
-        if (r.kind != type::Kind::pointer &&
-            r.kind != type::Kind::lvalue_reference &&
-            r.kind != type::Kind::rvalue_reference &&
+        if (r.kind != type::Kind::Pointer &&
+            r.kind != type::Kind::LvalueReference &&
+            r.kind != type::Kind::RvalueReference &&
             r.kind != type::Kind::array)
             break;
         t = r.operand;
     }
-    if (record(t).kind == type::Kind::class_type && record(t).entity)
+    if (record(t).kind == type::Kind::ClassType && record(t).entity)
         return analysis.entity_table[record(t).entity].abi_tag;
     return token_index{};
 }
@@ -351,8 +351,8 @@ token_index itanium_mangler::class_abi_tag(qualified_type t)
 /* whether two abi_tag tokens are one spelling */
 bool itanium_mangler::same_tag(token_index a, token_index b)
 {
-    owned_buffer x;
-    owned_buffer y;
+    OwnedBuffer x;
+    OwnedBuffer y;
     analysis.token_spelling(a, x.get());
     analysis.token_spelling(b, y.get());
     return x.size() == y.size() && !memcmp(x.data(), y.data(), x.size());
@@ -364,12 +364,12 @@ bool itanium_mangler::same_tag(token_index a, token_index b)
    type is written there */
 token_index itanium_mangler::implicit_abi_tag(entity_index e)
 {
-    const entities &table = analysis.entity_table;
+    const Entities &table = analysis.entity_table;
     const entity &x = table[e];
     if (x.kind == entity::Kind::variable)
         return class_abi_tag(x.type);
-    if (x.kind != entity::Kind::function ||
-        record(x.type).kind != type::Kind::function)
+    if (x.kind != entity::Kind::Function ||
+        record(x.type).kind != type::Kind::Function)
         return token_index{};
     token_index tag = class_abi_tag(record(x.type).operand);
     if (!tag || x.instantiation)
@@ -377,7 +377,7 @@ token_index itanium_mangler::implicit_abi_tag(entity_index e)
     for (entity_index s = x.enclosing; s; s = table[s].enclosing)
         if (table[s].abi_tag && same_tag(table[s].abi_tag, tag))
             return token_index{};
-    checked_span<const qualified_type> parameters =
+    CheckedSpan<const qualified_type> parameters =
         analysis.type_table.parameters(x.type.unqualified());
     for (uint32_t i = 0; i < record(x.type).parameter_count; i++) {
         token_index p = class_abi_tag(parameters[i]);
@@ -402,11 +402,11 @@ void itanium_mangler::abi_tags(entity_index e)
     }
     if (!own)
         return;
-    owned_buffer first;
+    OwnedBuffer first;
     analysis.token_spelling(own, first.get());
-    owned_buffer second;
-    const owned_buffer *low = &first;
-    const owned_buffer *high = &first;
+    OwnedBuffer second;
+    const OwnedBuffer *low = &first;
+    const OwnedBuffer *high = &first;
     bool two = false;
     if (implicit) {
         analysis.token_spelling(implicit, second.get());
@@ -423,20 +423,20 @@ void itanium_mangler::abi_tags(entity_index e)
         }
     }
     /* (the spelling has its quotes) */
-    enc.write(terminal::B_abi_tag);
+    enc.write(Terminal::B_abi_tag);
     enc.source_name(low->data() + 1, low->size() - 2);
     if (!two)
         return;
-    enc.write(terminal::B_abi_tag);
+    enc.write(Terminal::B_abi_tag);
     enc.source_name(high->data() + 1, high->size() - 2);
 }
 
 bool itanium_mangler::unqualified_name_without_tags(entity_index e,
                                                     bool as_type)
 {
-    const entities &table = analysis.entity_table;
+    const Entities &table = analysis.entity_table;
     const entity &x = table[e];
-    if (x.kind == entity::Kind::namespace_entity && !x.name) {
+    if (x.kind == entity::Kind::NamespaceEntity && !x.name) {
         enc.source_name("_GLOBAL__N_1");
         return true;
     }
@@ -445,27 +445,27 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
            a structured binding declaration's variable e ([dcl.struct.bind]/1),
            by its structured bindings' names; [impl.clang] without L for
            internal linkage */
-        enc.write(terminal::DC_structured_binding);
+        enc.write(Terminal::DC_structured_binding);
         for (uint32_t k = 0; k < x.details().binding_count; k++)
             if (!source_name(table[x.details().first_binding + k].name))
                 return false;
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
         return true;
     }
     bool namespace_scope =
         x.enclosing == 0 ||
-        table[x.enclosing].kind == entity::Kind::namespace_entity;
+        table[x.enclosing].kind == entity::Kind::NamespaceEntity;
     /* [impl.clang]: L for a name declared with internal linkage, not for
        a specialization whose internal linkage is its arguments' */
     entity::Linkage declared = x.linkage_of_name;
-    if (x.instantiation && x.kind == entity::Kind::function)
+    if (x.instantiation && x.kind == entity::Kind::Function)
         declared = table[analysis.specialized_template(e)].linkage_of_name;
-    if (declared == entity::Linkage::internal && namespace_scope &&
-        (x.kind == entity::Kind::function ||
+    if (declared == entity::Linkage::Internal && namespace_scope &&
+        (x.kind == entity::Kind::Function ||
          x.kind == entity::Kind::variable) &&
         !in_unnamed_namespace(e) && !x.unnamed_type_linkage &&
         !x.operator_function && !anonymous_union_variable(e))
-        enc.write(terminal::L_internal_linkage);
+        enc.write(Terminal::L_internal_linkage);
     if (x.special != entity::SpecialMember::none) {
         /* [impl.clang] an inherited default constructor is named as
            the class's own */
@@ -478,7 +478,7 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
         return operator_name(x);
     if (x.conversion_function) {
         /* [abi:mangling-operator]: "<operator-name> ::= cv <type> # (cast)" */
-        enc.write(terminal::cv_cast);
+        enc.write(Terminal::cv_cast);
         if (x.instantiation) {
             entity_index tmpl = analysis.specialized_template(e);
             scoped_value<entity_index> in_template(encoding_template, tmpl);
@@ -493,13 +493,13 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
             return type(x.details().declared_returns);
         return type(analysis.type_table[x.type.unqualified()].operand);
     }
-    if (x.kind == entity::Kind::function && x.name) {
+    if (x.kind == entity::Kind::Function && x.name) {
         /* [abi:mangling-operator]: "<operator-name> ::= li <source-name>
            # operator \"\"": a literal operator, named operator""X */
         size_t length = 0;
         const char *bytes = spelling(x.name, &length);
         if (length > 10 && !memcmp(bytes, "operator\"\"", 10)) {
-            enc.write(terminal::li_literal_operator);
+            enc.write(Terminal::li_literal_operator);
             enc.source_name(bytes + 10, length - 10);
             return true;
         }
@@ -516,10 +516,10 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
             if (!closure_numbered(e))
                 return translation_unit_number(e);
             /* [abi:mangling.named]: <unnamed-type-name> ::= Ut [ <nonnegative number> ] _ */
-            enc.write(terminal::Ut_unnamed_type);
+            enc.write(Terminal::Ut_unnamed_type);
             if (uint64_t ordinal = local_class_ordinal(e, function))
                 enc.number(ordinal - 1);
-            enc.write(terminal::underscore);
+            enc.write(Terminal::underscore);
             return true;
         }
     }
@@ -535,16 +535,16 @@ bool itanium_mangler::unqualified_name_without_tags(entity_index e,
                 (is_class_entity(other) || is_enum_entity(other)))
                 before++;
         }
-        enc.write(terminal::Ut_unnamed_type);
+        enc.write(Terminal::Ut_unnamed_type);
         if (before)
             enc.number(before - 1);
-        enc.write(terminal::underscore);
+        enc.write(Terminal::underscore);
         return true;
     }
     /* [impl.clang]: one of namespace scope with no name for linkage
        purposes is unique to the translation unit too */
     if (unnamed && (!x.enclosing ||
-                    table[x.enclosing].kind == entity::Kind::namespace_entity))
+                    table[x.enclosing].kind == entity::Kind::NamespaceEntity))
         return translation_unit_number(e);
     /* [dcl.typedef]/9: an unnamed class's name for linkage purposes */
     if (!x.name && (is_class_entity(e) || is_enum_entity(e))) {
@@ -579,33 +579,33 @@ bool itanium_mangler::ctor_dtor_name(entity::SpecialMember which,
        constructor it was inherited from */
     bool complete = ctor_dtor_variant == 1;
     bool group = ctor_dtor_variant == 5;
-    if (which != entity::SpecialMember::constructor) {
+    if (which != entity::SpecialMember::Constructor) {
         if (group)
-            enc.write(terminal::D5_comdat_destructor);
+            enc.write(Terminal::D5_comdat_destructor);
         else if (complete)
-            enc.write(terminal::D1_complete_destructor);
+            enc.write(Terminal::D1_complete_destructor);
         else if (ctor_dtor_variant == 0)
-            enc.write(terminal::D0_deleting_destructor);
+            enc.write(Terminal::D0_deleting_destructor);
         else
-            enc.write(terminal::D2_base_destructor);
+            enc.write(Terminal::D2_base_destructor);
     } else if (inherited && group) {
-        enc.write(terminal::CI5_comdat_inheriting_constructor);
+        enc.write(Terminal::CI5_comdat_inheriting_constructor);
     } else if (group) {
-        enc.write(terminal::C5_comdat_constructor);
+        enc.write(Terminal::C5_comdat_constructor);
     } else if (inherited && complete) {
-        enc.write(terminal::CI1_complete_inheriting_constructor);
+        enc.write(Terminal::CI1_complete_inheriting_constructor);
     } else if (inherited) {
-        enc.write(terminal::CI2_base_inheriting_constructor);
+        enc.write(Terminal::CI2_base_inheriting_constructor);
     } else if (complete) {
-        enc.write(terminal::C1_complete_constructor);
+        enc.write(Terminal::C1_complete_constructor);
     } else {
-        enc.write(terminal::C2_base_constructor);
+        enc.write(Terminal::C2_base_constructor);
     }
     if (inherited) {
         /* [impl.clang] one inherited through another class's inheriting
            constructors is named by the class that declares the original;
            the class is no substitution candidate here */
-        const entities &table = analysis.entity_table;
+        const Entities &table = analysis.entity_table;
         while (table[inherited].details().inherited_constructor)
             inherited = table[inherited].details().inherited_constructor;
         return class_enum_type(qualified_type::make(
@@ -686,17 +686,17 @@ bool itanium_mangler::source_name(uint32_t identifier)
 bool itanium_mangler::operator_name(const entity &x)
 {
     switch (x.details().allocation) {
-    case allocation_function::new_:
-        enc.write(itanium_operator::nw_new_);
+    case AllocationFunction::new_:
+        enc.write(ItaniumOperator::nw_new_);
         return true;
-    case allocation_function::new_array:
-        enc.write(itanium_operator::na_new_array);
+    case AllocationFunction::NewArray:
+        enc.write(ItaniumOperator::na_new_array);
         return true;
-    case allocation_function::delete_:
-        enc.write(itanium_operator::dl_delete_);
+    case AllocationFunction::delete_:
+        enc.write(ItaniumOperator::dl_delete_);
         return true;
-    case allocation_function::delete_array:
-        enc.write(itanium_operator::da_delete_array);
+    case AllocationFunction::DeleteArray:
+        enc.write(ItaniumOperator::da_delete_array);
         return true;
     default:
         break;
@@ -709,10 +709,10 @@ bool itanium_mangler::operator_name(const entity &x)
     unsigned arity = 2;
     if (operands == 1)
         arity = 1;
-    itanium_operator o = operator_written(x.details().implemented, arity);
-    for (unsigned other = 0; o == itanium_operator::none && other < 4; other++)
+    ItaniumOperator o = operator_written(x.details().implemented, arity);
+    for (unsigned other = 0; o == ItaniumOperator::none && other < 4; other++)
         o = operator_written(x.details().implemented, other);
-    if (o == itanium_operator::none)
+    if (o == ItaniumOperator::none)
         return false;
     enc.write(o);
     return true;

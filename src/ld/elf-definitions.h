@@ -9,7 +9,7 @@
 namespace ld
 {
 
-struct elf_file_header {
+struct ElfFileHeader {
     uint8_t e_ident[16];
     uint16_t e_type, e_machine;
     uint32_t e_version;
@@ -17,117 +17,117 @@ struct elf_file_header {
     uint32_t e_flags;
     uint16_t e_ehsize, e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx;
 };
-struct elf_section_header {
+struct ElfSectionHeader {
     uint32_t sh_name, sh_type;
     uint64_t sh_flags, sh_addr, sh_offset, sh_size;
     uint32_t sh_link, sh_info;
     uint64_t sh_addralign, sh_entsize;
 };
-struct elf_symbol {
+struct ElfSymbol {
     uint32_t st_name;
     uint8_t st_info, st_other;
     uint16_t st_shndx;
     uint64_t st_value, st_size;
 };
-struct elf_rela {
+struct ElfRela {
     uint64_t r_offset, r_info;
     int64_t r_addend;
 };
-struct elf_program_header {
+struct ElfProgramHeader {
     uint32_t p_type, p_flags;
     uint64_t p_offset, p_vaddr, p_paddr, p_filesz, p_memsz, p_align;
 };
 
 enum {
-    SHT_NULL = 0,
-    SHT_PROGBITS = 1,
-    SHT_SYMTAB = 2,
-    SHT_STRTAB = 3,
-    SHT_RELA = 4,
-    SHT_HASH = 5,
-    SHT_DYNAMIC = 6,
-    SHT_NOTE = 7,
-    SHT_NOBITS = 8,
-    SHT_REL = 9,
-    SHT_DYNSYM = 11,
-    SHT_INIT_ARRAY = 14,
-    SHT_FINI_ARRAY = 15,
-    SHT_PREINIT_ARRAY = 16,
-    SHT_GROUP = 17,
-    SHT_SYMTAB_SHNDX = 18,
-    SHT_LLVM_ADDRSIG = 0x6fff4c03,
+    ShtNull = 0,
+    ShtProgbits = 1,
+    ShtSymtab = 2,
+    ShtStrtab = 3,
+    ShtRela = 4,
+    ShtHash = 5,
+    ShtDynamic = 6,
+    ShtNote = 7,
+    ShtNobits = 8,
+    ShtRel = 9,
+    ShtDynsym = 11,
+    ShtInitArray = 14,
+    ShtFiniArray = 15,
+    ShtPreinitArray = 16,
+    ShtGroup = 17,
+    ShtSymtabShndx = 18,
+    ShtLlvmAddrsig = 0x6fff4c03,
 };
 enum {
-    SHF_WRITE = 1,
-    SHF_ALLOC = 2,
-    SHF_EXECINSTR = 4,
-    SHF_MERGE = 0x10,
-    SHF_STRINGS = 0x20,
-    SHF_INFO_LINK = 0x40,
-    SHF_GROUP = 0x200,
-    SHF_TLS = 0x400,
-    SHF_EXCLUDE = 0x80000000u,
+    ShfWrite = 1,
+    ShfAlloc = 2,
+    ShfExecinstr = 4,
+    ShfMerge = 0x10,
+    ShfStrings = 0x20,
+    ShfInfoLink = 0x40,
+    ShfGroup = 0x200,
+    ShfTls = 0x400,
+    ShfExclude = 0x80000000u,
 };
-enum { STB_LOCAL = 0, STB_GLOBAL = 1, STB_WEAK = 2 };
+enum { StbLocal = 0, StbGlobal = 1, StbWeak = 2 };
 enum {
-    STT_NOTYPE = 0,
-    STT_OBJECT = 1,
-    STT_FUNC = 2,
-    STT_SECTION = 3,
-    STT_FILE = 4,
-    STT_TLS = 6
+    SttNotype = 0,
+    SttObject = 1,
+    SttFunc = 2,
+    SttSection = 3,
+    SttFile = 4,
+    SttTls = 6
 };
-enum { STV_DEFAULT = 0, STV_INTERNAL = 1, STV_HIDDEN = 2, STV_PROTECTED = 3 };
+enum { StvDefault = 0, StvInternal = 1, StvHidden = 2, StvProtected = 3 };
 enum {
-    SHN_UNDEF = 0,
-    SHN_LORESERVE = 0xff00,
-    SHN_ABS = 0xfff1,
-    SHN_COMMON = 0xfff2,
-    SHN_XINDEX = 0xffff
+    ShnUndef = 0,
+    ShnLoreserve = 0xff00,
+    ShnAbs = 0xfff1,
+    ShnCommon = 0xfff2,
+    ShnXindex = 0xffff
 };
 enum {
-    PT_LOAD = 1,
-    PT_DYNAMIC = 2,
-    PT_NOTE = 4,
-    PT_PHDR = 6,
-    PT_TLS = 7,
-    PT_GNU_STACK = 0x6474e551,
-    PT_GNU_RELRO = 0x6474e552,
-    PT_GNU_EH_FRAME = 0x6474e550
+    PtLoad = 1,
+    PtDynamic = 2,
+    PtNote = 4,
+    PtPhdr = 6,
+    PtTls = 7,
+    PtGnuStack = 0x6474e551,
+    PtGnuRelro = 0x6474e552,
+    PtGnuEhFrame = 0x6474e550
 };
-enum { PF_X = 1, PF_W = 2, PF_R = 4 };
+enum { PfX = 1, PfW = 2, PfR = 4 };
 enum {
-    R_AARCH64_NONE = 0,
-    R_AARCH64_ABS64 = 257,
-    R_AARCH64_ABS32 = 258,
-    R_AARCH64_ABS16 = 259,
-    R_AARCH64_PREL64 = 260,
-    R_AARCH64_PREL32 = 261,
-    R_AARCH64_PREL16 = 262,
-    R_AARCH64_LD_PREL_LO19 = 273,
-    R_AARCH64_ADR_PREL_LO21 = 274,
-    R_AARCH64_ADR_PREL_PG_HI21 = 275,
-    R_AARCH64_ADD_ABS_LO12_NC = 277,
-    R_AARCH64_LDST8_ABS_LO12_NC = 278,
-    R_AARCH64_JUMP26 = 282,
-    R_AARCH64_CALL26 = 283,
-    R_AARCH64_LDST16_ABS_LO12_NC = 284,
-    R_AARCH64_LDST32_ABS_LO12_NC = 285,
-    R_AARCH64_LDST64_ABS_LO12_NC = 286,
-    R_AARCH64_LDST128_ABS_LO12_NC = 299,
-    R_AARCH64_ADR_GOT_PAGE = 311,
-    R_AARCH64_LD64_GOT_LO12_NC = 312,
-    R_AARCH64_TLSIE_ADR_GOTTPREL_PAGE21 = 541,
-    R_AARCH64_TLSIE_LD64_GOTTPREL_LO12_NC = 542,
-    R_AARCH64_TLSLE_ADD_TPREL_HI12 = 549,
-    R_AARCH64_TLSLE_ADD_TPREL_LO12 = 550,
-    R_AARCH64_TLSLE_ADD_TPREL_LO12_NC = 551,
-    R_AARCH64_TLSDESC_ADR_PAGE21 = 562,
-    R_AARCH64_TLSDESC_LD64_LO12 = 563,
-    R_AARCH64_TLSDESC_ADD_LO12 = 564,
-    R_AARCH64_TLSDESC_CALL = 569,
-    R_AARCH64_TLS_DTPREL64 = 1029,
-    R_AARCH64_RELATIVE = 1027,
+    RAarch64None = 0,
+    RAarch64Abs64 = 257,
+    RAarch64Abs32 = 258,
+    RAarch64Abs16 = 259,
+    RAarch64Prel64 = 260,
+    RAarch64Prel32 = 261,
+    RAarch64Prel16 = 262,
+    RAarch64LdPrelLo19 = 273,
+    RAarch64AdrPrelLo21 = 274,
+    RAarch64AdrPrelPgHi21 = 275,
+    RAarch64AddAbsLo12Nc = 277,
+    RAarch64Ldst8AbsLo12Nc = 278,
+    RAarch64Jump26 = 282,
+    RAarch64Call26 = 283,
+    RAarch64Ldst16AbsLo12Nc = 284,
+    RAarch64Ldst32AbsLo12Nc = 285,
+    RAarch64Ldst64AbsLo12Nc = 286,
+    RAarch64Ldst128AbsLo12Nc = 299,
+    RAarch64AdrGotPage = 311,
+    RAarch64Ld64GotLo12Nc = 312,
+    RAarch64TlsieAdrGottprelPage21 = 541,
+    RAarch64TlsieLd64GottprelLo12Nc = 542,
+    RAarch64TlsleAddTprelHi12 = 549,
+    RAarch64TlsleAddTprelLo12 = 550,
+    RAarch64TlsleAddTprelLo12Nc = 551,
+    RAarch64TlsdescAdrPage21 = 562,
+    RAarch64TlsdescLd64Lo12 = 563,
+    RAarch64TlsdescAddLo12 = 564,
+    RAarch64TlsdescCall = 569,
+    RAarch64TlsDtprel64 = 1029,
+    RAarch64Relative = 1027,
 };
 
 } // namespace ld

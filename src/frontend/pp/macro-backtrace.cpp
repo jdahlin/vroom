@@ -52,13 +52,13 @@ static const pp::Macro *expansion_find(pp::Context *p, uint32_t loc,
         !(t = pp::expansion_token_at(e, loc - e->location_base, &i)))
         return nullptr;
     *ee = loc + t->len;
-    if (t->kind == lex::LEX_TOKEN_RIGHT_PAREN) {
+    if (t->kind == lex::LexTokenRightParen) {
         int depth = 0;
 
         for (;; i--) {
-            if (e->lex_file->tok[i].kind == lex::LEX_TOKEN_RIGHT_PAREN)
+            if (e->lex_file->tok[i].kind == lex::LexTokenRightParen)
                 depth++;
-            else if (e->lex_file->tok[i].kind == lex::LEX_TOKEN_LEFT_PAREN &&
+            else if (e->lex_file->tok[i].kind == lex::LexTokenLeftParen &&
                      !--depth)
                 break;
             if (!i)
@@ -68,7 +68,7 @@ static const pp::Macro *expansion_find(pp::Context *p, uint32_t loc,
             return nullptr;
         t = &e->lex_file->tok[i - 1];
     }
-    if (t->kind != lex::LEX_TOKEN_IDENTIFIER ||
+    if (t->kind != lex::LexTokenIdentifier ||
         !(m = pp::macro_table_get(p, t->id) & ~static_cast<uintptr_t>(1)))
         return nullptr;
     *b = e->location_base + t->off;
@@ -87,13 +87,13 @@ VPRIV bool location_is_object_macro(pp::Context *p, uint32_t loc)
          !memcmp(e->lex_file->src + (loc - e->location_base), "defined", 7)))
         return false; /* spelled here */
     m = pp::expansion_find(p, loc, &b, &ee);
-    return m && m->kind == pp::PP_MACRO_OBJECT_LIKE;
+    return m && m->kind == pp::PpMacroObjectLike;
 }
 
 /* "expanded from macro 'M'" at the body token spelled like the diagnosed one (the last #define before) */
 
-static void expansion_note_scan(pp::Context *p, pp::diag_record *top,
-                                pp::diag_record *after, const pp::Macro *m,
+static void expansion_note_scan(pp::Context *p, pp::DiagRecord *top,
+                                pp::DiagRecord *after, const pp::Macro *m,
                                 uint32_t before, const char *ms, uint32_t mlen,
                                 bool rng)
 {
@@ -109,31 +109,31 @@ static void expansion_note_scan(pp::Context *p, pp::diag_record *top,
         for (uint32_t k = 2; k < f->ntok; k++) {
             uint32_t b = k + 1, pb = 0, pe = 0, hit = 0, first = 0;
 
-            if (!(q[k].kind == lex::LEX_TOKEN_IDENTIFIER &&
-                  q[k].id == m->name && q[k - 1].id == cc::KW_define &&
-                  q[k - 2].kind == lex::LEX_TOKEN_HASH &&
-                  (q[k - 2].flags & lex::LEX_TOKEN_FLAG_LINE_START) &&
+            if (!(q[k].kind == lex::LexTokenIdentifier && q[k].id == m->name &&
+                  q[k - 1].id == cc::KW_define &&
+                  q[k - 2].kind == lex::LexTokenHash &&
+                  (q[k - 2].flags & lex::LexTokenFlagLineStart) &&
                   (p->files[i].location_base + q[k].off < before ||
                    f == &p->builtin_file))) /* <built-in> comes first */
                 continue;
-            if (b < f->ntok && q[b].kind == lex::LEX_TOKEN_LEFT_PAREN &&
-                !(q[b].flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE) &&
-                !(q[b].flags & lex::LEX_TOKEN_FLAG_LINE_START)) {
+            if (b < f->ntok && q[b].kind == lex::LexTokenLeftParen &&
+                !(q[b].flags & lex::LexTokenFlagSpaceBefore) &&
+                !(q[b].flags & lex::LexTokenFlagLineStart)) {
                 pb = b + 1;
-                while (b < f->ntok && q[b].kind != lex::LEX_TOKEN_RIGHT_PAREN &&
-                       !(q[b].flags & lex::LEX_TOKEN_FLAG_LINE_START))
+                while (b < f->ntok && q[b].kind != lex::LexTokenRightParen &&
+                       !(q[b].flags & lex::LexTokenFlagLineStart))
                     b++;
                 pe = b++;
             }
             for (uint32_t t = b;
-                 t < f->ntok && !(q[t].flags & lex::LEX_TOKEN_FLAG_LINE_START);
+                 t < f->ntok && !(q[t].flags & lex::LexTokenFlagLineStart);
                  t++) {
                 bool param = false;
 
                 if (!first)
                     first = t + 1;
                 for (uint32_t a = pb;
-                     a < pe && q[t].kind == lex::LEX_TOKEN_IDENTIFIER; a++)
+                     a < pe && q[t].kind == lex::LexTokenIdentifier; a++)
                     param |= q[a].id == q[t].id;
                 if (!param && q[t].len == mlen &&
                     !memcmp(f->src + q[t].off, ms, mlen)) {
@@ -149,8 +149,8 @@ static void expansion_note_scan(pp::Context *p, pp::diag_record *top,
         }
     }
     if (loc) {
-        pp::diag_record *n = pp::diag_record_begin(
-            p, pp::DIAG_LEVEL_NOTE, loc, "expanded from macro '%.*s'",
+        pp::DiagRecord *n = pp::diag_record_begin(
+            p, pp::DiagLevelNote, loc, "expanded from macro '%.*s'",
             static_cast<int>(common::intern_ents[m->name].len),
             common::intern_ents[m->name].s);
 
@@ -175,14 +175,14 @@ struct ExpansionFrame {
 };
 
 /* a #define's site: the name's token in file entry fe */
-struct macro_define_record {
+struct MacroDefineRecord {
     uint32_t name, loc, fe, k;
 };
 
 static int macro_definition_compare(const void *a, const void *b)
 {
-    const auto *x = static_cast<const struct pp::macro_define_record *>(a),
-               *y = static_cast<const struct pp::macro_define_record *>(b);
+    const auto *x = static_cast<const struct pp::MacroDefineRecord *>(a),
+               *y = static_cast<const struct pp::MacroDefineRecord *>(b);
 
     if (x->name != y->name) {
         if (x->name < y->name) {
@@ -210,11 +210,11 @@ static void macro_definition_index_update(pp::Context *p)
         for (uint32_t k = 2; k < f->ntok; k++) {
             const lex::Token *q = f->tok;
 
-            if (!(q[k].kind == lex::LEX_TOKEN_IDENTIFIER &&
+            if (!(q[k].kind == lex::LexTokenIdentifier &&
                   q[k - 1].id == cc::KW_define &&
-                  q[k - 1].kind == lex::LEX_TOKEN_IDENTIFIER &&
-                  q[k - 2].kind == lex::LEX_TOKEN_HASH &&
-                  (q[k - 2].flags & lex::LEX_TOKEN_FLAG_LINE_START)))
+                  q[k - 1].kind == lex::LexTokenIdentifier &&
+                  q[k - 2].kind == lex::LexTokenHash &&
+                  (q[k - 2].flags & lex::LexTokenFlagLineStart)))
                 continue;
             if (p->macro_definition_site_count ==
                 p->macro_definition_site_capacity) {
@@ -224,10 +224,10 @@ static void macro_definition_index_update(pp::Context *p)
                 } else {
                     c = 1024;
                 }
-                auto *n = static_cast<struct pp::macro_define_record *>(
+                auto *n = static_cast<struct pp::MacroDefineRecord *>(
                     common::arena_alloc(
                         &p->permanent_region,
-                        c * sizeof(struct pp::macro_define_record)));
+                        c * sizeof(struct pp::MacroDefineRecord)));
 
                 if (p->macro_definition_site_count)
                     memcpy(n, p->macro_definition_sites,
@@ -236,7 +236,7 @@ static void macro_definition_index_update(pp::Context *p)
                 p->macro_definition_site_capacity = c;
             }
             p->macro_definition_sites[p->macro_definition_site_count++] =
-                VCC_LITERAL(struct pp::macro_define_record, q[k].id,
+                VCC_LITERAL(struct pp::MacroDefineRecord, q[k].id,
                             p->files[i].location_base + q[k].off, i, k);
         }
     }
@@ -270,18 +270,18 @@ static const lex::Token *macro_definition_body(pp::Context *p,
         uint32_t b = p->macro_definition_sites[x].k + 1, n = e->lex_file->ntok,
                  i;
 
-        if (b < n && q[b].kind == lex::LEX_TOKEN_LEFT_PAREN &&
-            !(q[b].flags & (lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
-                            lex::LEX_TOKEN_FLAG_LINE_START))) {
-            while (b < n && q[b].kind != lex::LEX_TOKEN_RIGHT_PAREN &&
-                   !(q[b].flags & lex::LEX_TOKEN_FLAG_LINE_START))
+        if (b < n && q[b].kind == lex::LexTokenLeftParen &&
+            !(q[b].flags &
+              (lex::LexTokenFlagSpaceBefore | lex::LexTokenFlagLineStart))) {
+            while (b < n && q[b].kind != lex::LexTokenRightParen &&
+                   !(q[b].flags & lex::LexTokenFlagLineStart))
                 b++;
             b++;
         }
         if (b + m->body_count > n ||
-            (m->body_count && (q[b].flags & lex::LEX_TOKEN_FLAG_LINE_START)) ||
+            (m->body_count && (q[b].flags & lex::LexTokenFlagLineStart)) ||
             (b + m->body_count < n &&
-             !(q[b + m->body_count].flags & lex::LEX_TOKEN_FLAG_LINE_START)))
+             !(q[b + m->body_count].flags & lex::LexTokenFlagLineStart)))
             continue;
         for (i = 0; i < m->body_count; i++)
             if (q[b + i].kind != m->body[i].kind ||
@@ -325,27 +325,27 @@ static int expansion_chain_build(pp::Context *p, const pp::Macro *m,
         const pp::Macro *x;
         int r;
 
-        if (t->kind != lex::LEX_TOKEN_IDENTIFIER ||
+        if (t->kind != lex::LexTokenIdentifier ||
             (m->parameter_indices && m->parameter_indices[i]) ||
             !(v = pp::macro_table_get(p, t->id) & ~static_cast<uintptr_t>(1)))
             continue;
         x = reinterpret_cast<const pp::Macro *>(v);
-        if (x == m || x->kind == pp::PP_MACRO_BUILTIN ||
-            (x->kind == pp::PP_MACRO_FUNCTION_LIKE &&
+        if (x == m || x->kind == pp::PpMacroBuiltin ||
+            (x->kind == pp::PpMacroFunctionLike &&
              (i + 1 >= m->body_count ||
-              m->body[i + 1].kind != lex::LEX_TOKEN_LEFT_PAREN)))
+              m->body[i + 1].kind != lex::LexTokenLeftParen)))
             continue;
         if ((r = pp::expansion_chain_build(p, x, ms, mlen, before, out, n + 1,
                                            cap, budget)) > 0) {
             uint32_t len = t->len;
 
             if (x->kind ==
-                pp::PP_MACRO_FUNCTION_LIKE) { /* clang: the range is the whole invocation */
+                pp::PpMacroFunctionLike) { /* clang: the range is the whole invocation */
                 int depth = 0;
 
                 for (uint32_t k = i + 1; k < m->body_count; k++) {
-                    depth += ft[k].kind == lex::LEX_TOKEN_LEFT_PAREN;
-                    if (ft[k].kind == lex::LEX_TOKEN_RIGHT_PAREN && !--depth) {
+                    depth += ft[k].kind == lex::LexTokenLeftParen;
+                    if (ft[k].kind == lex::LexTokenRightParen && !--depth) {
                         len = ft[k].off + ft[k].len - ft[i].off;
                         break;
                     }
@@ -361,9 +361,9 @@ static int expansion_chain_build(pp::Context *p, const pp::Macro *m,
 
 /* clang: an operand range in an argument of the invocation at b is shown in the note on the
    parameter's use in the body (with its parentheses), the use nearest the diagnosed token */
-static void expansion_argument_spans(pp::Context *p, pp::diag_record *k,
+static void expansion_argument_spans(pp::Context *p, pp::DiagRecord *k,
                                      const pp::ExpansionFrame *f, uint32_t b,
-                                     const pp::diag_record_span *os, int nos)
+                                     const pp::DiagRecordSpan *os, int nos)
 {
     const pp::FileEntry *e;
     const lex::Token *t;
@@ -376,17 +376,17 @@ static void expansion_argument_spans(pp::Context *p, pp::diag_record *k,
     if (!f->m->parameter_indices || !pp::location_is_valid(p, b, &e) ||
         !(t = pp::expansion_token_at(e, b - e->location_base, &ix)) ||
         ix + 1 >= e->lex_file->ntok ||
-        e->lex_file->tok[ix + 1].kind != lex::LEX_TOKEN_LEFT_PAREN)
+        e->lex_file->tok[ix + 1].kind != lex::LexTokenLeftParen)
         return;
     for (uint32_t i = ix + 1; i < e->lex_file->ntok && na < 64; i++) {
         const lex::Token *q = &e->lex_file->tok[i];
 
-        if (q->kind == lex::LEX_TOKEN_LEFT_PAREN && !depth++) {
+        if (q->kind == lex::LexTokenLeftParen && !depth++) {
             ab[na] = UINT32_MAX;
             continue;
         }
-        if ((q->kind == lex::LEX_TOKEN_RIGHT_PAREN && !--depth) ||
-            (q->kind == lex::LEX_TOKEN_COMMA && depth == 1)) {
+        if ((q->kind == lex::LexTokenRightParen && !--depth) ||
+            (q->kind == lex::LexTokenComma && depth == 1)) {
             na++;
             if (!depth)
                 break;
@@ -422,8 +422,8 @@ static void expansion_argument_spans(pp::Context *p, pp::diag_record *k,
             uint32_t lo = best, hi = best;
 
             if (lo > 0 && hi + 1 < f->m->body_count &&
-                f->ft[lo - 1].kind == lex::LEX_TOKEN_LEFT_PAREN &&
-                f->ft[hi + 1].kind == lex::LEX_TOKEN_RIGHT_PAREN)
+                f->ft[lo - 1].kind == lex::LexTokenLeftParen &&
+                f->ft[hi + 1].kind == lex::LexTokenRightParen)
                 lo--, hi++;
             pp::diag_record_label_add(p, k, f->base + f->ft[lo].off,
                                       f->base + f->ft[hi].off + f->ft[hi].len,
@@ -434,13 +434,13 @@ static void expansion_argument_spans(pp::Context *p, pp::diag_record *k,
 
 /* ---- the expansion as text (vcc's help line): the definitions with the arguments put in ---- */
 
-enum { PP_EXPANSION_ARGUMENTS_MAX = 16, XS = 240 };
-struct xstr {
+enum { PpExpansionArgumentsMax = 16, XS = 240 };
+struct Xstr {
     char s[pp::XS];
     uint32_t n;
 };
 
-static void expansion_text_append(xstr *x, const char *s, uint32_t n)
+static void expansion_text_append(Xstr *x, const char *s, uint32_t n)
 {
     if (x->n + n >= pp::XS)
         n = x->n < pp::XS - 1 ? pp::XS - 1 - x->n : 0,
@@ -453,8 +453,8 @@ static void expansion_text_append(xstr *x, const char *s, uint32_t n)
 /* body tokens [lo, hi) of f with parameters replaced by a[0..na) ('#' and '##' as the
    preprocessor does them; spaces as in the definition) */
 static void expansion_text_build(const pp::ExpansionFrame *f, uint32_t lo,
-                                 uint32_t hi, const xstr *a, uint32_t na,
-                                 xstr *out)
+                                 uint32_t hi, const Xstr *a, uint32_t na,
+                                 Xstr *out)
 {
     const pp::Macro *m = f->m;
     bool pp_paste_tokens = false;
@@ -468,17 +468,17 @@ static void expansion_text_build(const pp::ExpansionFrame *f, uint32_t lo,
             pi = 0;
         }
 
-        if (t->kind == lex::LEX_TOKEN_HASH_HASH &&
-            m->kind == pp::PP_MACRO_FUNCTION_LIKE) {
+        if (t->kind == lex::LexTokenHashHash &&
+            m->kind == pp::PpMacroFunctionLike) {
             pp_paste_tokens = true;
             continue;
         }
-        if (i > lo && (t->flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE) &&
+        if (i > lo && (t->flags & lex::LexTokenFlagSpaceBefore) &&
             !pp_paste_tokens && out->n)
             pp::expansion_text_append(out, " ", 1);
         pp_paste_tokens = false;
-        if (t->kind == lex::LEX_TOKEN_HASH &&
-            m->kind == pp::PP_MACRO_FUNCTION_LIKE && i + 1 < hi &&
+        if (t->kind == lex::LexTokenHash &&
+            m->kind == pp::PpMacroFunctionLike && i + 1 < hi &&
             m->parameter_indices && m->parameter_indices[i + 1]) {
             uint32_t k = m->parameter_indices[i + 1] - 1;
 
@@ -502,29 +502,28 @@ static void expansion_text_build(const pp::ExpansionFrame *f, uint32_t lo,
 /* the arguments of the invocation in tokens [b, e) of q (b: the '('), each as text: from the
    source (f NULL, spaces collapsed) or from f's body with f's arguments in */
 static uint32_t xargs(const lex::Token *q, const char *src, uint32_t b,
-                      uint32_t e, const pp::ExpansionFrame *f, const xstr *fa,
-                      uint32_t fna, const pp::Macro *callee, xstr *out)
+                      uint32_t e, const pp::ExpansionFrame *f, const Xstr *fa,
+                      uint32_t fna, const pp::Macro *callee, Xstr *out)
 {
     uint32_t na = 0, s0 = b + 1;
     int depth = 0;
 
     for (uint32_t i = b; i < e; i++) {
-        if (q[i].kind == lex::LEX_TOKEN_LEFT_PAREN)
+        if (q[i].kind == lex::LexTokenLeftParen)
             depth++;
-        if ((q[i].kind == lex::LEX_TOKEN_RIGHT_PAREN && !--depth) ||
-            (q[i].kind == lex::LEX_TOKEN_COMMA && depth == 1 &&
-             !((callee->flags & pp::PP_MACRO_FLAG_VARIADIC) &&
+        if ((q[i].kind == lex::LexTokenRightParen && !--depth) ||
+            (q[i].kind == lex::LexTokenComma && depth == 1 &&
+             !((callee->flags & pp::PpMacroFlagVariadic) &&
                na + 1 >= callee->parameter_count))) {
-            if (na == pp::PP_EXPANSION_ARGUMENTS_MAX)
+            if (na == pp::PpExpansionArgumentsMax)
                 return na;
             out[na].n = 0;
             if (f)
                 pp::expansion_text_build(f, s0, i, fa, fna, &out[na]);
             else
                 for (uint32_t k = s0; k < i; k++) {
-                    if (k > s0 &&
-                        (q[k].flags & (lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
-                                       lex::LEX_TOKEN_FLAG_LINE_START)))
+                    if (k > s0 && (q[k].flags & (lex::LexTokenFlagSpaceBefore |
+                                                 lex::LexTokenFlagLineStart)))
                         pp::expansion_text_append(&out[na], " ", 1);
                     pp::expansion_text_append(&out[na], src + q[k].off,
                                               q[k].len);
@@ -538,11 +537,11 @@ static uint32_t xargs(const lex::Token *q, const char *src, uint32_t b,
 }
 
 /* "the expansion of 'M' here: `...`" on the innermost note; false: nothing to add */
-static bool expansion_help_build(pp::Context *p, pp::diag_record *k,
+static bool expansion_help_build(pp::Context *p, pp::DiagRecord *k,
                                  const pp::ExpansionFrame *fr, int n,
                                  uint32_t b)
 {
-    xstr a[2][pp::PP_EXPANSION_ARGUMENTS_MAX], out = {.n = 0};
+    Xstr a[2][pp::PpExpansionArgumentsMax], out = {.n = 0};
     uint32_t na = 0, ix;
     const pp::FileEntry *e;
     int cur = 0;
@@ -552,9 +551,9 @@ static bool expansion_help_build(pp::Context *p, pp::diag_record *k,
     if (!pp::location_is_valid(p, b, &e) ||
         !pp::expansion_token_at(e, b - e->location_base, &ix))
         return false;
-    if (fr[0].m->kind == pp::PP_MACRO_FUNCTION_LIKE) {
+    if (fr[0].m->kind == pp::PpMacroFunctionLike) {
         if (ix + 1 >= e->lex_file->ntok ||
-            e->lex_file->tok[ix + 1].kind != lex::LEX_TOKEN_LEFT_PAREN)
+            e->lex_file->tok[ix + 1].kind != lex::LexTokenLeftParen)
             return false;
         na = xargs(e->lex_file->tok, e->lex_file->src, ix + 1,
                    e->lex_file->ntok, nullptr, nullptr, 0, fr[0].m, a[cur]);
@@ -563,7 +562,7 @@ static bool expansion_help_build(pp::Context *p, pp::diag_record *k,
          i++) { /* the next level's arguments, from this level's body */
         uint32_t nb = fr[i].bi, nn = 0;
 
-        if (fr[i + 1].m->kind == pp::PP_MACRO_FUNCTION_LIKE)
+        if (fr[i + 1].m->kind == pp::PpMacroFunctionLike)
             nn = xargs(fr[i].ft, nullptr, nb + 1, fr[i].m->body_count, &fr[i],
                        a[cur], na, fr[i + 1].m, a[!cur]);
         cur = !cur, na = nn;
@@ -580,11 +579,10 @@ static bool expansion_help_build(pp::Context *p, pp::diag_record *k,
     return true;
 }
 
-static void expansion_note_add(pp::Context *p, pp::diag_record *top,
-                               pp::diag_record *after, const pp::Macro *m,
+static void expansion_note_add(pp::Context *p, pp::DiagRecord *top,
+                               pp::DiagRecord *after, const pp::Macro *m,
                                uint32_t before, const char *ms, uint32_t mlen,
-                               const pp::diag_record_span *os, int nos,
-                               bool rng)
+                               const pp::DiagRecordSpan *os, int nos, bool rng)
 {
     std::array<pp::ExpansionFrame, 64> fr;
     int budget = 4096, n = pp::expansion_chain_build(p, m, ms, mlen, before,
@@ -601,11 +599,11 @@ static void expansion_note_add(pp::Context *p, pp::diag_record *top,
         n > lim) /* clang: the first half and the last, "skipping N" between */
         head = (lim + 1) / 2, tail = lim / 2;
     for (int i = 0; i < n; i++) {
-        pp::diag_record *k;
+        pp::DiagRecord *k;
 
         if (i == head && tail) {
             k = pp::diag_record_begin(
-                p, pp::DIAG_LEVEL_NOTE, UINT32_MAX,
+                p, pp::DiagLevelNote, UINT32_MAX,
                 "(skipping %d expansions in backtrace; use "
                 "-fmacro-backtrace-limit=0 to see all)",
                 n - head - tail);
@@ -613,7 +611,7 @@ static void expansion_note_add(pp::Context *p, pp::diag_record *top,
             i = n - tail;
         }
         k = pp::diag_record_begin(
-            p, pp::DIAG_LEVEL_NOTE, fr[static_cast<size_t>(i)].loc,
+            p, pp::DiagLevelNote, fr[static_cast<size_t>(i)].loc,
             "expanded from macro '%.*s'",
             static_cast<int>(
                 common::intern_ents[fr[static_cast<size_t>(i)].m->name].len),
@@ -676,14 +674,14 @@ int macro_name_is_defined(const pp::Context *p, const char *name)
     return id && (pp::macro_table_get(p, id) & ~static_cast<uintptr_t>(1));
 }
 
-VPRIV void expansion_notes_adjust(pp::Context *p, pp::diag_record *top,
-                                  pp::diag_record *d)
+VPRIV void expansion_notes_adjust(pp::Context *p, pp::DiagRecord *top,
+                                  pp::DiagRecord *d)
 {
     const pp::Macro *xm;
     uint32_t b, ee;
     bool any = false;
 
-    std::array<pp::diag_record_span, 8> os;
+    std::array<pp::DiagRecordSpan, 8> os;
     int nos = 0;
     bool had = d->nspan > 0; /* (ranges of its own, before the invocation's) */
 

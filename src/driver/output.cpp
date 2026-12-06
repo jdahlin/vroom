@@ -127,7 +127,7 @@ VPRIV int output_write(const char *cwd, const char *out, int outfd,
 /* phase times over all -c jobs (ns): front end + codegen, assembler, finish + write */
 std::atomic<unsigned long long> compile_nanoseconds, emit_nanoseconds,
     object_nanoseconds, object_bytes, tokens_taken, tokens_skipped;
-_Thread_local port::Perf phase_counters[driver::DRIVER_PHASE_COUNT];
+_Thread_local port::Perf phase_counters[driver::DriverPhaseCount];
 
 VPRIV unsigned long long clock_nanoseconds()
 {
@@ -238,7 +238,7 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
         cwd, out, outfd, reinterpret_cast<const char *>(driver::object_buffer),
         n, errfd);
     driver::object_nanoseconds += driver::clock_nanoseconds() - t0;
-    driver::phase_add(driver::DRIVER_PHASE_OBJECT, v0);
+    driver::phase_add(driver::DriverPhaseObject, v0);
     driver::object_bytes += n;
     return r;
 }

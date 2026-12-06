@@ -33,12 +33,12 @@ namespace cplusplus
  * 0, a function has no template arguments.
  */
 void semantic_analysis::function_candidates(
-    const owned_array<entity_index> &functions, bool member,
-    owned_array<overload_candidate> &candidates,
-    optional<owned_array<uint32_t> &> first_arguments) const
+    const OwnedArray<entity_index> &functions, bool member,
+    OwnedArray<OverloadCandidate> &candidates,
+    Optional<OwnedArray<uint32_t> &> first_arguments) const
 {
     for (entity_index f : functions) {
-        overload_candidate c;
+        OverloadCandidate c;
         c.function = f;
         c.type = entity_table[f].type;
         c.member = member;
@@ -130,22 +130,20 @@ token_index semantic_analysis::callee_name(SyntaxElement c) const
  * address is object) is made the best viable function of the set; the
  * arguments are analysed into early.
  */
-analysis_result
-semantic_analysis::resolve_call(SyntaxRef n,
-                                const owned_array<SyntaxElement> &arguments,
-                                owned_array<expression_meaning> &early,
-                                const owned_array<entity_index> &set,
-                                uint32_t object, expression_meaning &f)
+analysis_result semantic_analysis::resolve_call(
+    SyntaxRef n, const OwnedArray<SyntaxElement> &arguments,
+    OwnedArray<ExpressionMeaning> &early, const OwnedArray<entity_index> &set,
+    uint32_t object, ExpressionMeaning &f)
 {
     /* the use of the name lookup resolved: it is claimed to find the
        function chosen (what clang's referencedDecl is), none until then */
     /* f's node, fetched at each use: analysing the arguments and
        choosing the function add nodes, which may move semantics' */
-    auto callee = [&]() -> semantic_node & { return semantics[f.node]; };
+    auto callee = [&]() -> SemanticNode & { return semantics[f.node]; };
     token_index callee_at = callee().at;
     size_t use_count = name_uses.size();
     size_t use = latest_use(callee_at);
-    const name_use *uses = name_uses.data();
+    const NameUse *uses = name_uses.data();
     if (use < use_count)
         for (entity_index e : set)
             if (uses[use].entity == e) {
@@ -161,7 +159,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
                 n, "over.over",
                 "a call argument with no value that is not a braced-init-list");
     for (size_t i = early.size(); i < arguments.size(); i++) {
-        expression_meaning e;
+        ExpressionMeaning e;
         /* [over.over]/1: an overload set's name as an argument stays the
            set; best_viable_function converts it for each candidate's
            parameter (overload_set_sequence) and call_with resolves it */
@@ -184,20 +182,20 @@ semantic_analysis::resolve_call(SyntaxRef n,
                 type_table.parameters(entity_table[e].type.unqualified())[i];
             type::Kind k = type_table[parameter.unqualified()].kind;
             has_scalar_parameter |=
-                k == type::Kind::pointer || k == type::Kind::enumeration ||
-                (k == type::Kind::fundamental &&
-                 fundamental_of(parameter) != fundamental_type::void_);
+                k == type::Kind::Pointer || k == type::Kind::Enumeration ||
+                (k == type::Kind::Fundamental &&
+                 fundamental_of(parameter) != FundamentalType::void_);
         }
         if (!has_scalar_parameter)
             continue;
-        owned_array<SyntaxElement> clauses;
-        owned_array<uint32_t> packs;
-        designation_set designations;
+        OwnedArray<SyntaxElement> clauses;
+        OwnedArray<uint32_t> packs;
+        DesignationSet designations;
         VTRY(listed, list_clauses(arguments[i], clauses, packs, designations));
         if (designations.any || clauses.size() != 1 ||
             clauses[0].is(syntax_kind::braced_init_list))
             continue;
-        expression_meaning element;
+        ExpressionMeaning element;
         VTRY(r, expansion_expression(clauses[0], packs[0], element));
         early[i] = element;
     }
@@ -205,7 +203,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
        function whose set has a non-static member of its class or a base
        (a static one found first): the implied object argument is (*this) */
     uint32_t implicit_this = 0;
-    if (!object && semantics[f.node].kind == semantic_node::Kind::entity &&
+    if (!object && semantics[f.node].kind == SemanticNode::Kind::entity &&
         has_this_object()) {
         entity_index from = current_class();
         for (entity_index e : set) {
@@ -214,7 +212,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
             if (!entity_table[e].nonstatic_member || !from ||
                 (in != from && !base_step(from, in, ambiguous)) || ambiguous)
                 continue;
-            expression_meaning self;
+            ExpressionMeaning self;
             VTRY(t, this_pointer(callee_at, self));
             implicit_this = self.node;
             break;
@@ -222,17 +220,17 @@ semantic_analysis::resolve_call(SyntaxRef n,
     }
     if (implicit_this)
         object = implicit_this;
-    expression_meaning implied;
+    ExpressionMeaning implied;
     if (object) {
         /* the implied object argument, the object expression the address
            is of: its category selects among ref-qualified overloads
            ([over.match.funcs]/4-5) */
         implied.type = type_table[semantics[object].type.unqualified()].operand;
-        implied.category = value_category::lvalue;
-        if (semantics[object].kind == semantic_node::Kind::address)
+        implied.category = ValueCategory::Lvalue;
+        if (semantics[object].kind == SemanticNode::Kind::address)
             implied.category = semantics[semantics[object].a].category;
     }
-    owned_array<overload_candidate> candidates;
+    OwnedArray<OverloadCandidate> candidates;
     /* [over.match.funcs]/2: "the set of candidate functions can contain
        both member and non-member functions to be resolved against the
        same argument list"; /4: "For static member functions, the
@@ -242,7 +240,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
        refused below ([class.mfct.non-static]/3) */
     function_candidates(set, false, candidates);
     size_t chosen = 0;
-    optional<const expression_meaning &> implied_object;
+    Optional<const ExpressionMeaning &> implied_object;
     if (object)
         implied_object = implied;
     VTRY(r, best_viable_function(n, candidates, implied_object, early, chosen,
@@ -250,7 +248,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
     entity_index c = set[chosen];
     /* [dcl.spec.auto]/12: the return type of the function chosen is
        deduced from its body: the candidates' were not */
-    if (entity_table[c].kind == entity::Kind::function &&
+    if (entity_table[c].kind == entity::Kind::Function &&
         contains_placeholder(
             type_table[entity_table[c].type.unqualified()].operand))
         deduce_member_body_now(c);
@@ -274,9 +272,9 @@ semantic_analysis::resolve_call(SyntaxRef n,
        class; the implicit object argument converts to that base class, which
        is ill-formed when it is an ambiguous base. */
     if (object && x.nonstatic_member && x.enclosing &&
-        entity_table[x.enclosing].kind == entity::Kind::class_type &&
+        entity_table[x.enclosing].kind == entity::Kind::ClassType &&
         object_class && object_class != x.enclosing &&
-        entity_table[object_class].kind == entity::Kind::class_type) {
+        entity_table[object_class].kind == entity::Kind::ClassType) {
         bool ambiguous = false;
         if (entity_table[object_class].details().size &&
             base_step(object_class, x.enclosing, ambiguous) && ambiguous)
@@ -289,14 +287,14 @@ semantic_analysis::resolve_call(SyntaxRef n,
     /* [class.protected]/1: the object expression's class, as written (the
        implied object argument may be its base subobject) */
     if (object &&
-        semantics[f.node].kind == semantic_node::Kind::bound_member_function &&
+        semantics[f.node].kind == SemanticNode::Kind::bound_member_function &&
         semantics[f.node].c)
         object_class = entity_index_in(semantics[f.node].c);
     entity_index access_class_of = object_class;
     if (!access_class_of)
         access_class_of = using_naming_class(callee_at);
     if (x.enclosing &&
-        entity_table[x.enclosing].kind == entity::Kind::class_type &&
+        entity_table[x.enclosing].kind == entity::Kind::ClassType &&
         !accessible(c, access_class_of))
         /* [class.access]/4: "access control is applied to the function
            selected by overload resolution" */
@@ -313,22 +311,22 @@ semantic_analysis::resolve_call(SyntaxRef n,
         name_uses[use].entity = c;
     /* the expression the name is, as analysed: its type and entity are
        the function's chosen */
-    semantic_node &selected = callee();
-    bool bound = selected.kind == semantic_node::Kind::bound_member_function;
+    SemanticNode &selected = callee();
+    bool bound = selected.kind == SemanticNode::Kind::bound_member_function;
     if (size_t i = latest_expression(f.node); i < expressions.size()) {
-        expression_meaning &meaning = expressions[i].meaning;
+        ExpressionMeaning &meaning = expressions[i].meaning;
         meaning.type = x.type;
         if (!bound && !(implicit_this && !static_with_object))
             meaning.entity = c;
     }
     selected.type = x.type;
     if (implicit_this && !static_with_object) {
-        selected.kind = semantic_node::Kind::bound_member_function;
+        selected.kind = SemanticNode::Kind::bound_member_function;
         selected.a = implicit_this;
         selected.set_entity_b(c);
         selected.c = 0;
     } else if (static_with_object) {
-        selected.kind = semantic_node::Kind::entity;
+        selected.kind = SemanticNode::Kind::entity;
         selected.set_entity_a(c);
         selected.b = 0;
         selected.c = 0;
@@ -340,7 +338,7 @@ semantic_analysis::resolve_call(SyntaxRef n,
         f.entity = c;
     }
     f.type = x.type;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

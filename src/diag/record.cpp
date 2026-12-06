@@ -17,7 +17,7 @@ namespace pp
 /* ---------------- records ---------------- */
 
 /* vcc's formats and their ids (src/tools/gen-diagids.py) */
-static const struct diag_format_id_entry {
+static const struct DiagFormatIdEntry {
     const char *fmt, *id;
 } diag_format_ids[] = {
 #define DID(n, lex_byte_class_table, grp)
@@ -68,15 +68,15 @@ VPRIV int diag_level_from_name(const char *what)
 {
     switch (what[0]) {
     case 'e':
-        return pp::DIAG_LEVEL_ERROR;
+        return pp::DiagLevelError;
     case 'f':
-        return pp::DIAG_LEVEL_FATAL;
+        return pp::DiagLevelFatal;
     case 'w':
-        return pp::DIAG_LEVEL_WARNING;
+        return pp::DiagLevelWarning;
     case 'r':
-        return pp::DIAG_LEVEL_REMARK;
+        return pp::DiagLevelRemark;
     default:
-        return pp::DIAG_LEVEL_NOTE;
+        return pp::DiagLevelNote;
     }
 }
 
@@ -116,11 +116,11 @@ static void diag_message_vector_suffix_append(char *m, size_t cap)
     }
 }
 
-pp::diag_record *diag_record_begin_va(pp::Context *p, int level, uint32_t loc,
-                                      const char *fmt, va_list ap)
+pp::DiagRecord *diag_record_begin_va(pp::Context *p, int level, uint32_t loc,
+                                     const char *fmt, va_list ap)
 {
-    auto *d = static_cast<pp::diag_record *>(
-        common::arena_alloc(&p->permanent_region, sizeof(pp::diag_record)));
+    auto *d = static_cast<pp::DiagRecord *>(
+        common::arena_alloc(&p->permanent_region, sizeof(pp::DiagRecord)));
     std::array<char, 2048> msg;
     int n = vsnprintf(msg.data(), sizeof(msg), fmt, ap);
 
@@ -154,12 +154,12 @@ pp::diag_record *diag_record_begin_va(pp::Context *p, int level, uint32_t loc,
     return d;
 }
 
-pp::diag_record *diag_record_begin(pp::Context *p, int level, uint32_t loc,
-                                   const char *fmt, ...)
+pp::DiagRecord *diag_record_begin(pp::Context *p, int level, uint32_t loc,
+                                  const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
     va_list ap;
-    pp::diag_record *d;
+    pp::DiagRecord *d;
 
     va_start(ap, fmt);
     d = pp::diag_record_begin_va(p, level, loc, fmt, ap);
@@ -167,7 +167,7 @@ pp::diag_record *diag_record_begin(pp::Context *p, int level, uint32_t loc,
     return d;
 }
 
-void diag_record_label_add(pp::Context *p, pp::diag_record *d, uint32_t b,
+void diag_record_label_add(pp::Context *p, pp::DiagRecord *d, uint32_t b,
                            uint32_t e, const char *label)
 {
     if (d->nspan == d->cspan) {
@@ -177,21 +177,20 @@ void diag_record_label_add(pp::Context *p, pp::diag_record *d, uint32_t b,
         } else {
             c = 4;
         }
-        auto *n = static_cast<pp::diag_record_span *>(common::arena_alloc(
-            &p->permanent_region, c * sizeof(pp::diag_record_span)));
+        auto *n = static_cast<pp::DiagRecordSpan *>(common::arena_alloc(
+            &p->permanent_region, c * sizeof(pp::DiagRecordSpan)));
 
         if (d->nspan)
             memcpy(n, d->span, d->nspan * sizeof(*n));
         d->span = n, d->cspan = c;
     }
-    d->span[d->nspan++] =
-        VCC_LITERAL(pp::diag_record_span, b, e,
-                    label ? dstr(p, label, strlen(label)) : NULL);
+    d->span[d->nspan++] = VCC_LITERAL(
+        pp::DiagRecordSpan, b, e, label ? dstr(p, label, strlen(label)) : NULL);
 }
 
 int diag_art_style(const pp::Context *p)
 {
-    if (p->options->diag_style != pp::DIAG_STYLE_VCC) {
+    if (p->options->diag_style != pp::DiagStyleVcc) {
         return 0;
     } else if (p->options->diag_unicode) {
         return 2;
@@ -200,13 +199,13 @@ int diag_art_style(const pp::Context *p)
     }
 }
 
-void diag_record_art_set(pp::Context *p, pp::diag_record *d, const char *s,
+void diag_record_art_set(pp::Context *p, pp::DiagRecord *d, const char *s,
                          size_t n)
 {
     d->art = dstr(p, s, n);
 }
 
-void diag_record_help_set(pp::Context *p, pp::diag_record *d, const char *fmt,
+void diag_record_help_set(pp::Context *p, pp::DiagRecord *d, const char *fmt,
                           ...)
 {
     std::array<char, 512> buf;
@@ -227,7 +226,7 @@ void diag_record_help_set(pp::Context *p, pp::diag_record *d, const char *fmt,
    which a fix-it at the invocation would not reach (clang drops such fix-its); a range
    that covers the whole invocation and more ("&& MASK") is a fix of the source */
 
-void diag_record_fixit_add(pp::Context *p, pp::diag_record *d, uint32_t b,
+void diag_record_fixit_add(pp::Context *p, pp::DiagRecord *d, uint32_t b,
                            uint32_t e, const char *s, int app)
 {
     if (!(app & DIAG_APPLICABILITY_NAME) && pp::fixit_is_in_macro(p, b, e))
@@ -241,28 +240,28 @@ void diag_record_fixit_add(pp::Context *p, pp::diag_record *d, uint32_t b,
         } else {
             c = 4;
         }
-        auto *n = static_cast<pp::diag_record_fixit *>(common::arena_alloc(
-            &p->permanent_region, c * sizeof(pp::diag_record_fixit)));
+        auto *n = static_cast<pp::DiagRecordFixit *>(common::arena_alloc(
+            &p->permanent_region, c * sizeof(pp::DiagRecordFixit)));
 
         if (d->nfix)
             memcpy(n, d->fix, d->nfix * sizeof(*n));
         d->fix = n, d->cfix = c;
     }
-    d->fix[d->nfix++] = VCC_LITERAL(pp::diag_record_fixit, b, e,
+    d->fix[d->nfix++] = VCC_LITERAL(pp::DiagRecordFixit, b, e,
                                     dstr(p, s, strlen(s)), (uint8_t)app);
 }
 
-void diag_record_flag_set(pp::diag_record *d, const char *flag)
+void diag_record_flag_set(pp::DiagRecord *d, const char *flag)
 {
     d->flag = flag;
 }
 
-void diag_record_macro_set(pp::diag_record *d, const char *ms, uint32_t mlen)
+void diag_record_macro_set(pp::DiagRecord *d, const char *ms, uint32_t mlen)
 {
     d->ms = ms, d->mlen = mlen;
 }
 
-VPRIV void diag_record_note_append(pp::diag_record *d, pp::diag_record *k)
+VPRIV void diag_record_note_append(pp::DiagRecord *d, pp::DiagRecord *k)
 {
     if (d->klast)
         d->klast->next = k;
@@ -272,8 +271,8 @@ VPRIV void diag_record_note_append(pp::diag_record *d, pp::diag_record *k)
 }
 
 /* n among top's notes right after after (top itself: first) */
-VPRIV void diag_record_note_insert(pp::diag_record *top, pp::diag_record *after,
-                                   pp::diag_record *n)
+VPRIV void diag_record_note_insert(pp::DiagRecord *top, pp::DiagRecord *after,
+                                   pp::DiagRecord *n)
 {
     if (after == top) {
         n->next = top->kids, top->kids = n;
@@ -286,21 +285,21 @@ VPRIV void diag_record_note_insert(pp::diag_record *top, pp::diag_record *after,
         top->klast = n;
 }
 
-pp::diag_record *diag_record_note_add(pp::Context *p, pp::diag_record *d,
-                                      uint32_t loc, const char *fmt, ...)
+pp::DiagRecord *diag_record_note_add(pp::Context *p, pp::DiagRecord *d,
+                                     uint32_t loc, const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
     va_list ap;
-    pp::diag_record *k;
+    pp::DiagRecord *k;
 
     va_start(ap, fmt);
-    k = pp::diag_record_begin_va(p, pp::DIAG_LEVEL_NOTE, loc, fmt, ap);
+    k = pp::diag_record_begin_va(p, pp::DiagLevelNote, loc, fmt, ap);
     va_end(ap);
     pp::diag_record_note_append(d, k);
     return k;
 }
 
-const pp::diag_record *diag_records_first(const pp::Context *p)
+const pp::DiagRecord *diag_records_first(const pp::Context *p)
 {
     return p->diagnostic_head;
 }

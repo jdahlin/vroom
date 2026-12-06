@@ -20,15 +20,15 @@
 namespace cplusplus
 {
 
-node_index parser::selection_statement()
+node_index Parser::selection_statement()
 {
     size_t mark = begin_node();
     token_index first = position;
-    const implementation_defined_behavior &b = tokens.files.behavior;
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
     bool if_ = at(standard_keyword::if_);
     add_token();
     if (if_ && at(standard_keyword::constexpr_)) {
-        if (!b.has(language_feature::constexpr_if))
+        if (!b.has(LanguageFeature::constexpr_if))
             return beyond_this_step();
         add_token();
     } else if (if_ && (at(standard_keyword::consteval_) ||
@@ -62,9 +62,9 @@ node_index parser::selection_statement()
             return expected("'(' after if", "stmt.if");
         return expected("'(' after switch", "stmt.switch");
     }
-    declarative_region statement_scope(names, scope_kind::block);
+    DeclarativeRegion statement_scope(names, ScopeKind::block);
     if (scan_parenthesized(*this).semicolons) {
-        if (!b.has(language_feature::selection_init_statement))
+        if (!b.has(LanguageFeature::selection_init_statement))
             return beyond_this_step();
         init_statement();
         if (failed())

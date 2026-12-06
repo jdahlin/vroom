@@ -31,7 +31,7 @@ namespace cplusplus
  * that makes a pointer, reference or function leaves it behind, an array
  * keeps it (the elements', [dcl.array]/1).
  */
-uint32_t semantic_analysis::typedef_alignment_of(const specified &s,
+uint32_t semantic_analysis::typedef_alignment_of(const Specified &s,
                                                  qualified_type declared) const
 {
     if (!s.typedef_aligned)
@@ -55,7 +55,7 @@ analysis_result semantic_analysis::array_element_alignment(
 {
     if (!through ||
         type_table[declared.unqualified()].kind != type::Kind::array)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     qualified_type element = declared;
     while (type_table[element.unqualified()].kind == type::Kind::array)
         element = type_table[element.unqualified()].operand;
@@ -65,7 +65,7 @@ analysis_result semantic_analysis::array_element_alignment(
                           "the size of an array's element is a multiple of "
                           "its alignment",
                           "ext.gnu");
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /* whether an abstract declarator has a trailing-return-type ([dcl.decl]/5) */
@@ -82,7 +82,7 @@ bool semantic_analysis::has_trailing_return_type(SyntaxElement d) const
 }
 
 Analysed<qualified_type>
-semantic_analysis::type_id(TypeId n, optional<uint32_t &> typedef_alignment)
+semantic_analysis::type_id(TypeId n, Optional<uint32_t &> typedef_alignment)
 {
     if (!n.type_specifier_seq() || n.size() > 2)
         return not_supported_because(n, "dcl.name",
@@ -96,7 +96,7 @@ semantic_analysis::type_id(TypeId n, optional<uint32_t &> typedef_alignment)
         count = 1;
     bool run_time_bounds = variable_type_id && function_state.active;
     variable_type_id = false;
-    specified s;
+    Specified s;
     const char *forbidden = placeholder_forbidden;
     placeholder_forbidden = {};
     /* [dcl.spec.auto]/3 and [dcl.fct]/2: auto before a declarator
@@ -116,7 +116,7 @@ semantic_analysis::type_id(TypeId n, optional<uint32_t &> typedef_alignment)
             typedef_alignment.value() = s.typedef_aligned;
         return type;
     }
-    declarator_meaning m;
+    DeclaratorMeaning m;
     scoped_value<bool> run_time(variable_length_declarator, run_time_bounds);
     VTRY_SET(r, declarator(current_declaration, n[1], type, m));
     if (m.has_id)

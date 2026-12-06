@@ -102,48 +102,48 @@ CC_PRIVATE void return_stack_address_check(cc::Context *c, uint32_t e,
                                            bool addr)
 {
     while (e) {
-        const cc::node *x = AST_NODE(e);
+        const cc::Node *x = AST_NODE(e);
 
         switch (x->op) {
-        case cc::AST_NODE_CAST:
-            if (x->aux == cc::AST_CAST_ARRAY_DECAY) {
+        case cc::AstNodeCast:
+            if (x->aux == cc::AstCastArrayDecay) {
                 e = x->a, addr = true; /* an array's address */
                 continue;
             }
-            if (addr && x->aux != cc::AST_CAST_NOP)
+            if (addr && x->aux != cc::AstCastNop)
                 return;
             e = x->a;
             continue;
-        case cc::AST_NODE_CONDITIONAL:
+        case cc::AstNodeConditional:
             if (x->b)
                 cc::return_stack_address_check(c, x->b, addr);
             e = x->c;
             continue;
-        case cc::AST_NODE_ADDRESS:
+        case cc::AstNodeAddress:
             if (addr)
                 return;
             e = x->a, addr = true;
             continue;
-        case cc::AST_NODE_MEMBER:
+        case cc::AstNodeMember:
             if (!addr)
                 return;
             e = x->a; /* s.m: s's storage */
             continue;
-        case cc::AST_NODE_INDEX:
+        case cc::AstNodeIndex:
             if (!addr)
                 return;
             e = x->a, addr = false; /* x[i]: the address x is */
             continue;
-        case cc::AST_NODE_COMPOUND_LITERAL: {
-            const cc::sym *y = &c->syms[x->b];
-            pp::diag_span r = cc::node_range(c, e);
+        case cc::AstNodeCompoundLiteral: {
+            const cc::Sym *y = &c->syms[x->b];
+            pp::DiagSpan r = cc::node_range(c, e);
             size_t len = 0;
             const char *t;
             std::array<char, 256> buf;
             size_t k = 0;
 
             if (!addr || !x->b || y->depth == 0 ||
-                y->sc == cc::AST_STORAGE_STATIC)
+                y->sc == cc::AstStorageStatic)
                 return;
             t = pp::source_text(c->p, r.b, r.e, &len);
             k = cc::return_stack_address_compound_literal_text(
@@ -155,20 +155,20 @@ CC_PRIVATE void return_stack_address_check(cc::Context *c, uint32_t e,
                                static_cast<int>(k), buf.data());
             return;
         }
-        case cc::AST_NODE_VARIABLE: {
-            const cc::sym *y = &c->syms[x->a];
-            pp::diag_span r = cc::node_range(c, e);
+        case cc::AstNodeVariable: {
+            const cc::Sym *y = &c->syms[x->a];
+            pp::DiagSpan r = cc::node_range(c, e);
 
-            if (!addr || y->kind != cc::AST_SYMBOL_VARIABLE || y->depth == 0 ||
-                y->sc == cc::AST_STORAGE_STATIC ||
-                y->sc == cc::AST_STORAGE_EXTERN ||
-                (y->flags & cc::AST_SYMBOL_FLAG_GLOBAL))
+            if (!addr || y->kind != cc::AstSymbolVariable || y->depth == 0 ||
+                y->sc == cc::AstStorageStatic ||
+                y->sc == cc::AstStorageExtern ||
+                (y->flags & cc::AstSymbolFlagGlobal))
                 return;
             cc::report_warning(
                 c, "return-stack-address", true, nullptr, r.b, &r, 1, nullptr,
                 0, "address of stack memory associated with %s '%.*s' returned",
-                y->flags & cc::AST_SYMBOL_FLAG_PARAMETER ? "parameter"
-                                                         : "local variable",
+                y->flags & cc::AstSymbolFlagParameter ? "parameter"
+                                                      : "local variable",
                 CC_IDENTIFIER(y->name));
             return;
         }

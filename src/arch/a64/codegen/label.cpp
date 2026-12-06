@@ -5,14 +5,14 @@
 /* ---------------- local labels and reachability ---------------- */
 
 /* label l is placed: what is known is what every way in agrees on */
-static void kv_join(codegen_context *e, uint32_t l)
+static void kv_join(CodegenContext *e, uint32_t l)
 {
-    const codegen_known_values *st;
+    const CodegenKnownValues *st;
 
     if (!e->known_value_count || !e->label_reference_counts[l])
         return;
     if (!e->label_known_values_index[l] ||
-        e->label_known_values_index[l] >= CODEGEN_KNOWN_LABEL_PLACED) {
+        e->label_known_values_index[l] >= CodegenKnownLabelPlaced) {
         e->known_values_valid = 0;
         return;
     }
@@ -30,27 +30,27 @@ static void kv_join(codegen_context *e, uint32_t l)
     }
 }
 
-VPRIV void deflabel(codegen_context *e, uint32_t l)
+VPRIV void deflabel(CodegenContext *e, uint32_t l)
 {
     kv_join(e, l);
     if (e->label_reference_counts[l])
         e->is_reachable = true;
     if (!e->dry_run_depth) {
         if (!e->is_reachable) {
-            e->label_known_values_index[l] = CODEGEN_KNOWN_LABEL_DROPPED;
+            e->label_known_values_index[l] = CodegenKnownLabelDropped;
         } else if (e->known_values_valid) {
-            e->label_known_values_index[l] = CODEGEN_KNOWN_LABEL_KNOWN;
+            e->label_known_values_index[l] = CodegenKnownLabelKnown;
         } else {
-            e->label_known_values_index[l] = CODEGEN_KNOWN_LABEL_PLACED;
+            e->label_known_values_index[l] = CodegenKnownLabelPlaced;
         }
     }
     if (!e->is_reachable)
         return;
-    a64_record_emit(e, A64_OP_LABEL)->label = l;
+    a64_record_emit(e, A64OpLabel)->label = l;
 }
 
 /* a loop head: the back edges come later */
-VPRIV void deflabel_loop(codegen_context *e, uint32_t l, bool forced)
+VPRIV void deflabel_loop(CodegenContext *e, uint32_t l, bool forced)
 {
     e->known_values_valid = 0;
     if (forced)

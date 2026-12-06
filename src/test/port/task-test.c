@@ -34,13 +34,13 @@ static int failures;
 
 /* ---- every index exactly once ---- */
 
-typedef struct counts {
+typedef struct Counts {
 	size_t n;
 	std::atomic<int> *seen;
 	std::atomic<int> threads_seen[1024];
 	std::atomic<int> concurrent, max_concurrent;
 	unsigned spin;
-} counts;
+} Counts;
 
 static void spin(unsigned k)
 {
@@ -51,7 +51,7 @@ static void spin(unsigned k)
 
 static void count_item(void *arg, size_t i)
 {
-	counts *c = (counts *)arg;
+	Counts *c = (Counts *)arg;
 	int now = std::atomic_fetch_add(&c->concurrent, 1) + 1, m;
 
 	while ((m = std::atomic_load(&c->max_concurrent)) < now && !std::atomic_compare_exchange_weak(&c->max_concurrent, &m, now))
@@ -62,9 +62,9 @@ static void count_item(void *arg, size_t i)
 	std::atomic_fetch_sub(&c->concurrent, 1);
 }
 
-static counts *counts_new(size_t n, unsigned spin_k)
+static Counts *counts_new(size_t n, unsigned spin_k)
 {
-	counts *c = (counts *)calloc(1, sizeof(*c));
+	Counts *c = (Counts *)calloc(1, sizeof(*c));
 
 	c->n = n;
 	c->seen = (std::atomic<int> *)calloc(n ? n : 1, sizeof(*c->seen));
@@ -72,7 +72,7 @@ static counts *counts_new(size_t n, unsigned spin_k)
 	return c;
 }
 
-static void counts_check_once(counts *c)
+static void counts_check_once(Counts *c)
 {
 	for (size_t i = 0; i < c->n; i++)
 		if (std::atomic_load(&c->seen[i]) != 1) {
@@ -82,7 +82,7 @@ static void counts_check_once(counts *c)
 		}
 }
 
-static void counts_free(counts *c)
+static void counts_free(Counts *c)
 {
 	free(c->seen);
 	free(c);
@@ -94,8 +94,8 @@ static void test_once(void)
 
 	for (size_t k = 0; k < sizeof sizes / sizeof *sizes; k++)
 		for (int width = -1; width <= 9; width += 2)
-			for (unsigned flags = 0; flags <= port::VTASK_SMALL_ITEMS; flags++) {
-				counts *c = counts_new(sizes[k], 50);
+			for (unsigned flags = 0; flags <= port::VtaskSmallItems; flags++) {
+				Counts *c = counts_new(sizes[k], 50);
 
 				port::task_parallel_for(c->n, width, count_item, c, flags);
 				counts_check_once(c);
@@ -109,7 +109,7 @@ static void test_once(void)
 
 static void test_limits(void)
 {
-	counts *c;
+	Counts *c;
 
 	port::task_budget_set(3);
 	c = counts_new(2000, 20000);
@@ -164,7 +164,7 @@ static uint64_t now_ns(void)
 static void test_small_items(void)
 {
 	int fast = 0;
-	counts *c;
+	Counts *c;
 
 	port::task_budget_set(4);
 	for (int r = 0; r < 200; r++) {
@@ -173,7 +173,7 @@ static void test_small_items(void)
 
 		c = counts_new(64, 0);
 		t0 = now_ns();
-		port::task_parallel_for(c->n, 4, count_item, c, port::VTASK_SMALL_ITEMS);
+		port::task_parallel_for(c->n, 4, count_item, c, port::VtaskSmallItems);
 		el = now_ns() - t0;
 		counts_check_once(c);
 		dw = port::task_stats_get().wakes - w0;
@@ -193,19 +193,19 @@ static void test_small_items(void)
 
 /* ---- nesting: a loop inside an item, outer x inner indices once ---- */
 
-typedef struct nested {
+typedef struct Nested {
 	std::atomic<int> seen[64][64];
 	int width;
-} nested;
+} Nested;
 
-typedef struct inner_arg {
-	nested *n;
+typedef struct InnerArg {
+	Nested *n;
 	size_t outer;
-} inner_arg;
+} InnerArg;
 
 static void inner_item(void *arg, size_t j)
 {
-	inner_arg *a = (inner_arg *)arg;
+	InnerArg *a = (InnerArg *)arg;
 
 	std::atomic_fetch_add(&a->n->seen[a->outer][j], 1);
 	spin(2000);
@@ -213,8 +213,8 @@ static void inner_item(void *arg, size_t j)
 
 static void outer_item(void *arg, size_t i)
 {
-	nested *n = (nested *)arg;
-	inner_arg a = { n, i };
+	Nested *n = (Nested *)arg;
+	InnerArg a = { n, i };
 
 	port::task_parallel_for(64, n->width, inner_item, &a, 0);
 }
@@ -222,7 +222,7 @@ static void outer_item(void *arg, size_t i)
 static void test_nested(void)
 {
 	for (int b = 1; b <= 8; b *= 2) {
-		nested *n = (nested *)calloc(1, sizeof(*n));
+		Nested *n = (Nested *)calloc(1, sizeof(*n));
 
 		port::task_budget_set(b);
 		n->width = 4;
@@ -246,9 +246,9 @@ static void *outside_main(void *arg)
 {
 	(void)arg;
 	for (int r = 0; r < 30; r++) {
-		counts *c = counts_new(997, 300);
+		Counts *c = counts_new(997, 300);
 
-		port::task_parallel_for(c->n, 4, count_item, c, r & 1 ? port::VTASK_SMALL_ITEMS : 0);
+		port::task_parallel_for(c->n, 4, count_item, c, r & 1 ? port::VtaskSmallItems : 0);
 		counts_check_once(c);
 		counts_free(c);
 	}
@@ -279,7 +279,7 @@ static void job_fn(void *arg)
 		;
 	std::atomic_store(&job_order[std::atomic_fetch_add(&job_next, 1)], k);
 	if (k % 5 == 0) {
-		counts *c = counts_new(300, 1000);
+		Counts *c = counts_new(300, 1000);
 
 		port::task_parallel_for(c->n, 0, count_item, c, 0);
 		counts_check_once(c);

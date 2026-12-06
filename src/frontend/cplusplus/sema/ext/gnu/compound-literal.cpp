@@ -26,7 +26,7 @@ namespace cplusplus
    lvalue in C and here too; the classes and arrays go with their rules of
    [dcl.init.list] and are not analysed */
 analysis_result semantic_analysis::gnu_compound_literal(SyntaxRef n,
-                                                        expression_meaning &m)
+                                                        ExpressionMeaning &m)
 {
     if (n.size() != 4 || !n[1].is(syntax_kind::type_id) ||
         !n[3].is(syntax_kind::braced_init_list))
@@ -37,16 +37,16 @@ analysis_result semantic_analysis::gnu_compound_literal(SyntaxRef n,
     if (!is_vector_kind(type_table[to.unqualified()].kind))
         return not_supported_because(
             n, "ext.gnu", "a compound literal of a type that is not a vector");
-    initialized_value result;
+    InitializedValue result;
     VTRY(r, list_initialization(n[3], to, true, result));
-    m = expression_meaning();
+    m = ExpressionMeaning();
     m.type = to;
-    m.category = value_category::lvalue;
-    m.evaluation = constness::not_constant;
+    m.category = ValueCategory::Lvalue;
+    m.evaluation = constness::NotConstant;
     m.beyond_integral_constant = true;
-    m.node = expression_node(semantic_node::Kind::compound_literal, m,
+    m.node = expression_node(SemanticNode::Kind::compound_literal, m,
                              n.first_token(), result.node);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

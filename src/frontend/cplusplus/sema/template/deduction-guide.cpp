@@ -14,14 +14,14 @@ namespace cplusplus
 
 /* the parts of a deduction-guide: its template-name (the token before the
    parameters), its parameters-and-qualifiers and its simple-template-id */
-struct guide_parts {
+struct GuideParts {
     token_index name = 0;
     SyntaxRef parameters = 0, id = 0;
 };
 
-static guide_parts guide_parts_of(SyntaxRef guide)
+static GuideParts guide_parts_of(SyntaxRef guide)
 {
-    guide_parts p;
+    GuideParts p;
     for (uint32_t i = 0; i < guide.size(); i++) {
         SyntaxElement c = guide[i];
         if (c.is(syntax_kind::parameters_and_qualifiers)) {
@@ -38,7 +38,7 @@ static guide_parts guide_parts_of(SyntaxRef guide)
    appears as a type specifier for a deduced class type" */
 analysis_result semantic_analysis::deduction_guide(DeductionGuide n)
 {
-    guide_parts g = guide_parts_of(n);
+    GuideParts g = guide_parts_of(n);
     token_index name = g.name;
     SyntaxRef id = g.id;
     /* [temp.deduct.guide]/3: "The template-name shall be the same
@@ -49,7 +49,7 @@ analysis_result semantic_analysis::deduction_guide(DeductionGuide n)
                                    "identifier as the template-name of the "
                                    "simple-template-id",
                                    "temp.deduct.guide");
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -77,7 +77,7 @@ analysis_result semantic_analysis::deduction_guide(TemplateDeclaration t,
     analysis_result r = deduction_guide_candidate(t, n);
     if (r == analysis_result::unsupported) {
         unsupported.resize(unsupported_before);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     return r;
 }
@@ -87,8 +87,8 @@ semantic_analysis::deduction_guide_candidate(TemplateDeclaration t,
                                              DeductionGuide n)
 {
     entity_index outer = current_scope;
-    lookup_result x = lookup_unqualified(
-        tokens.identifier(guide_parts_of(n).name), lookup_filter::any);
+    LookupResult x = lookup_unqualified(
+        tokens.identifier(guide_parts_of(n).name), LookupFilter::Any);
     template_ref ct = class_template_of(x.unknown_entity);
     /* a template-name of a class template, which the guide's simple-template-id
        names too ([temp.deduct.guide]/3) */
@@ -96,7 +96,7 @@ semantic_analysis::deduction_guide_candidate(TemplateDeclaration t,
         return not_supported_because(
             t, "temp.deduct.guide",
             "a deduction guide for a name that is no class template");
-    owned_array<SyntaxRef> parameters;
+    OwnedArray<SyntaxRef> parameters;
     VTRY(head, template_head_parameters(t, parameters, true, true, true, true));
     /* [temp.pre]/1, [temp.constr.decl]: a guide template's requires-clause
        is checked as any function template's, with its candidates */
@@ -107,17 +107,17 @@ semantic_analysis::deduction_guide_candidate(TemplateDeclaration t,
     qualified_type type;
     analysis_result r = with_value(
         current_scope, scope, [&] { return deduction_guide_type(n, type); });
-    if (r != analysis_result::well_formed)
+    if (r != analysis_result::WellFormed)
         return r;
     if (index != function_templates.size()) {
         index = static_cast<uint32_t>(function_templates.size());
         for (size_t i = 0; i < parameters.size(); i++) {
             entity_index e = template_parameter_entities[first + i];
-            if (entity_table[e].kind != entity::Kind::template_entity)
+            if (entity_table[e].kind != entity::Kind::TemplateEntity)
                 entity_table[e].template_record = template_ref::at(index);
         }
     }
-    function_template record =
+    FunctionTemplate record =
         new_template(tokens.identifier(guide_parts_of(n).name), outer, t, index,
                      first, static_cast<uint32_t>(parameters.size()));
     record.declarator = n;
@@ -126,7 +126,7 @@ semantic_analysis::deduction_guide_candidate(TemplateDeclaration t,
     if (!is_namespace(outer))
         entity_table[record.entity].inline_ = true;
     function_templates.append(record);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -142,24 +142,24 @@ analysis_result semantic_analysis::plain_deduction_guide(DeductionGuide n)
     size_t unsupported_before = unsupported.size();
     entity_index outer = current_scope;
     scoped_value in_outer(current_scope);
-    analysis_result r = analysis_result::well_formed;
-    lookup_result x = lookup_unqualified(
-        tokens.identifier(guide_parts_of(n).name), lookup_filter::any);
+    analysis_result r = analysis_result::WellFormed;
+    LookupResult x = lookup_unqualified(
+        tokens.identifier(guide_parts_of(n).name), LookupFilter::Any);
     template_ref ct = class_template_of(x.unknown_entity);
     if (ct && !function_templates[ct].is_alias) {
-        owned_array<SyntaxRef> parameters;
+        OwnedArray<SyntaxRef> parameters;
         uint32_t index = 0, first = 0;
         entity_index scope = 0;
         r = template_parameter_scope(n, parameters, outer, 0, index, scope,
                                      first);
         qualified_type type;
-        if (r == analysis_result::well_formed)
+        if (r == analysis_result::WellFormed)
             r = with_value(current_scope, scope,
                            [&] { return deduction_guide_type(n, type); });
-        if (r == analysis_result::well_formed) {
+        if (r == analysis_result::WellFormed) {
             if (index != function_templates.size())
                 index = static_cast<uint32_t>(function_templates.size());
-            function_template record =
+            FunctionTemplate record =
                 new_template(tokens.identifier(guide_parts_of(n).name), outer,
                              n, index, first, 0);
             record.declarator = n;
@@ -172,7 +172,7 @@ analysis_result semantic_analysis::plain_deduction_guide(DeductionGuide n)
     }
     if (r == analysis_result::unsupported) {
         unsupported.resize(unsupported_before);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     return r;
 }
@@ -180,7 +180,7 @@ analysis_result semantic_analysis::plain_deduction_guide(DeductionGuide n)
 analysis_result semantic_analysis::deduction_guide_type(SyntaxRef guide,
                                                         qualified_type &type)
 {
-    guide_parts g = guide_parts_of(guide);
+    GuideParts g = guide_parts_of(guide);
     type_index returned = 0;
     VTRY(r, template_type(g.id, 0, false, returned));
     type = qualified_type::make(returned, cv_none);
@@ -207,17 +207,17 @@ analysis_result semantic_analysis::deduction_guide_type(SyntaxRef guide,
  */
 void semantic_analysis::implicit_deduction_guides(template_ref ct)
 {
-    function_template &rec = function_templates[ct];
+    FunctionTemplate &rec = function_templates[ct];
     if (rec.guides_made)
         return;
     rec.guides_made = true;
-    const function_template c = rec;
+    const FunctionTemplate c = rec;
     if (!c.definition || !c.definition.is(syntax_kind::class_specifier))
         return;
     for (uint32_t i = 0; i < c.parameter_count; i++)
         if (template_parameter_is_pack(c.first_parameter + i) ||
             entity_table[template_parameter_entities[c.first_parameter + i]]
-                    .kind == entity::Kind::template_entity)
+                    .kind == entity::Kind::TemplateEntity)
             return;
     auto members = c.definition.class_specifier().member_specification();
     for (SyntaxElement mem : members.elements()) {
@@ -226,16 +226,16 @@ void semantic_analysis::implicit_deduction_guides(template_ref ct)
         scoped_value in_class(defining_class);
         Qualifiers saved_cv = function_cv;
         RefQualifier saved_ref = function_ref;
-        owned_array<parameter_meaning> saved_params =
-            static_cast<owned_array<parameter_meaning> &&>(function_parameters);
+        OwnedArray<ParameterMeaning> saved_params =
+            static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
         {
-            diagnostics_suppressed_if hush(diagnostics, true);
+            DiagnosticsSuppressedIf hush(diagnostics, true);
             (void)implicit_guide_member(ct, mem);
         }
         function_cv = saved_cv;
         function_ref = saved_ref;
         function_parameters =
-            static_cast<owned_array<parameter_meaning> &&>(saved_params);
+            static_cast<OwnedArray<ParameterMeaning> &&>(saved_params);
         unsupported.resize(unsupported_before);
     }
 }
@@ -264,15 +264,15 @@ void semantic_analysis::bind_guide_member_types(SyntaxRef definition,
                 declared_name.size() == 1)
                 declared_name = declared_name[0];
             if (!declared_name.is_token() ||
-                tokens[declared_name.token()].kind != token_kind::identifier)
+                tokens[declared_name.token()].kind != TokenKind::Identifier)
                 continue;
             size_t u = unsupported.size();
-            specified ds;
+            Specified ds;
             if (decl_specifier_seq(m[0], ds, false) ==
-                    analysis_result::well_formed &&
+                    analysis_result::WellFormed &&
                 ds.typedef_ && ds.type.unqualified()) {
                 uint32_t td_name = tokens.identifier(declared_name.token());
-                entity_index td = entity_table.make(entity::Kind::typedef_name,
+                entity_index td = entity_table.make(entity::Kind::TypedefName,
                                                     td_name, scope);
                 entity_table[td].type = ds.type;
                 entity_table[td].defined = true;
@@ -286,16 +286,16 @@ void semantic_analysis::bind_guide_member_types(SyntaxRef definition,
 analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
                                                          SyntaxElement mem)
 {
-    const function_template c = function_templates[ct];
+    const FunctionTemplate c = function_templates[ct];
     uint32_t class_name = entity_table[c.entity].name;
-    owned_array<SyntaxRef> parameters;
+    OwnedArray<SyntaxRef> parameters;
     for (uint32_t i = 0; i < c.parameter_count; i++)
         parameters.append(template_parameter_nodes[c.first_parameter + i]);
     SyntaxElement decl = mem;
     if (mem.is(syntax_kind::template_declaration)) {
         if (mem.size() != 2 || !mem[0].is(syntax_kind::template_head))
             return analysis_result::unsupported;
-        owned_array<SyntaxRef> own;
+        OwnedArray<SyntaxRef> own;
         if (!template_head_list(mem[0], own))
             return analysis_result::unsupported;
         for (SyntaxRef p : own)
@@ -344,15 +344,15 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
     VTRY(declared, template_parameter_scope(c.declaration, parameters, outer, 0,
                                             index, scope, first));
     /* the return type: the class template with its own parameters */
-    owned_array<template_argument> own_arguments;
+    OwnedArray<TemplateArgument> own_arguments;
     for (uint32_t i = 0; i < c.parameter_count; i++) {
         entity_index pe = template_parameter_entities[first + i];
-        template_argument a;
-        if (entity_table[pe].kind == entity::Kind::typedef_name) {
-            a.kind = template_argument::kind_t::type;
+        TemplateArgument a;
+        if (entity_table[pe].kind == entity::Kind::TypedefName) {
+            a.kind = TemplateArgument::KindT::type;
             a.type = entity_table[pe].type;
         } else {
-            a.kind = template_argument::kind_t::value;
+            a.kind = TemplateArgument::KindT::value;
             a.type = entity_table[pe].type;
             a.template_entity = pe;
             a.value = i;
@@ -372,11 +372,11 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
         index = static_cast<uint32_t>(function_templates.size());
         for (size_t i = 0; i < parameters.size(); i++) {
             entity_index e = template_parameter_entities[first + i];
-            if (entity_table[e].kind != entity::Kind::template_entity)
+            if (entity_table[e].kind != entity::Kind::TemplateEntity)
                 entity_table[e].template_record = template_ref::at(index);
         }
     }
-    function_template record =
+    FunctionTemplate record =
         new_template(class_name, outer, c.declaration, index, first,
                      static_cast<uint32_t>(parameters.size()));
     record.declarator = ctor.parameters();
@@ -391,12 +391,12 @@ analysis_result semantic_analysis::implicit_guide_member(template_ref ct,
     if (!is_namespace(outer))
         entity_table[record.entity].inline_ = true;
     function_templates.append(record);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 analysis_result
-semantic_analysis::implicit_guide_type(const function_template &ft,
-                                       const template_argument *arguments,
+semantic_analysis::implicit_guide_type(const FunctionTemplate &ft,
+                                       const TemplateArgument *arguments,
                                        SyntaxRef at, qualified_type &type)
 {
     template_ref ct = ft.guide_of;
@@ -422,7 +422,7 @@ semantic_analysis::implicit_guide_type(const function_template &ft,
     uint32_t made_by = entity_table[c].instantiation.number();
     bool from_primary =
         !made_by ||
-        !instantiations[instantiation_ref::from_number(made_by)].pattern;
+        !instantiations[InstantiationRef::from_number(made_by)].pattern;
     if (!ft.guide_of_template && from_primary)
         current_scope = c;
     else if (!from_primary)
@@ -444,14 +444,14 @@ semantic_analysis::implicit_guide_type(const function_template &ft,
  * nothing.  (A default argument is no part of the guide's type.)
  */
 bool semantic_analysis::guide_parameter_names_no_member(
-    const function_template &ft, const template_argument *arguments)
+    const FunctionTemplate &ft, const TemplateArgument *arguments)
 {
     SyntaxElement list(ft.declarator);
     uint32_t depth = 0;
     bool in_default = false;
     for (token_index t = list.first_token(); t + 3 < list.end_token(); t++) {
-        const token &x = tokens[t];
-        if (x.kind == token_kind::operator_or_punctuator) {
+        const Token &x = tokens[t];
+        if (x.kind == TokenKind::OperatorOrPunctuator) {
             preprocessing_op_or_punc op =
                 preprocessing_op_or_punc_primary(x.op_or_punc);
             if (op == preprocessing_op_or_punc::LEFT_PARENTHESIS)
@@ -466,27 +466,27 @@ bool semantic_analysis::guide_parameter_names_no_member(
         }
         if (in_default ||
             syntax_parser.keyword_of(x) != standard_keyword::typename_ ||
-            tokens[t + 1].kind != token_kind::identifier ||
-            tokens[t + 2].kind != token_kind::operator_or_punctuator ||
+            tokens[t + 1].kind != TokenKind::Identifier ||
+            tokens[t + 2].kind != TokenKind::OperatorOrPunctuator ||
             preprocessing_op_or_punc_primary(tokens[t + 2].op_or_punc) !=
                 preprocessing_op_or_punc::COLON_COLON ||
-            tokens[t + 3].kind != token_kind::identifier)
+            tokens[t + 3].kind != TokenKind::Identifier)
             continue;
         for (uint32_t i = 0; i < ft.parameter_count; i++) {
             entity_index p =
                 template_parameter_entities[ft.first_parameter + i];
             if (entity_table[p].name != tokens.identifier(t + 1) ||
-                arguments[i].kind != template_argument::kind_t::type)
+                arguments[i].kind != TemplateArgument::KindT::type)
                 continue;
             const struct type &a = type_table[arguments[i].type.unqualified()];
-            if (a.kind == type::Kind::fundamental ||
-                a.kind == type::Kind::pointer)
+            if (a.kind == type::Kind::Fundamental ||
+                a.kind == type::Kind::Pointer)
                 return true;
-            if (a.kind != type::Kind::class_type ||
+            if (a.kind != type::Kind::ClassType ||
                 !entity_table[a.entity].defined)
                 continue;
-            lookup_result found = lookup_qualified(
-                a.entity, tokens.identifier(t + 3), lookup_filter::any);
+            LookupResult found = lookup_qualified(
+                a.entity, tokens.identifier(t + 3), LookupFilter::Any);
             if (!found.entity && !found.unknown_entity && !found.ambiguous)
                 return true;
         }

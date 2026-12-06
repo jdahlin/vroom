@@ -48,7 +48,7 @@ static bool uses_decltype(SyntaxRef n)
 bool semantic_analysis::list_initializer_list(qualified_type t) const
 {
     const struct type &x = type_table[t.unqualified()];
-    return x.kind == type::Kind::class_type &&
+    return x.kind == type::Kind::ClassType &&
            named(x.entity, "initializer_list") &&
            std_namespace(entity_table[x.entity].enclosing);
 }
@@ -63,11 +63,11 @@ bool semantic_analysis::initializer_list_element(qualified_type t,
     entity_index c = type_table[t.unqualified()].entity;
     if (!entity_table[c].instantiation)
         return false;
-    const instantiation_record &inst =
+    const InstantiationRecord &inst =
         instantiations[entity_table[c].instantiation];
     if (inst.argument_count < 1 ||
         template_arguments[inst.first_argument].kind !=
-            template_argument::kind_t::type)
+            TemplateArgument::KindT::type)
         return false;
     element = template_arguments[inst.first_argument].type;
     return true;
@@ -87,7 +87,7 @@ bool semantic_analysis::list_sequence_possible(SyntaxRef list,
 {
     const struct type &t = type_table[target.unqualified()];
     qualified_type element = target;
-    if (t.kind == type::Kind::class_type) {
+    if (t.kind == type::Kind::ClassType) {
         if (!initializer_list_element(target, element))
             return true;
     } else if (t.kind == type::Kind::array) {
@@ -98,32 +98,32 @@ bool semantic_analysis::list_sequence_possible(SyntaxRef list,
     /* /5: each element of an initializer_list of a class converts to it
        by itself, where the initialization of the backing array could elide
        braces (set::insert({point, upper}) of a set of aggregates) */
-    if (t.kind == type::Kind::class_type &&
-        type_table[element.unqualified()].kind == type::Kind::class_type)
+    if (t.kind == type::Kind::ClassType &&
+        type_table[element.unqualified()].kind == type::Kind::ClassType)
         return list_elements_convert(list, element);
     /* /5: nor does a string-literal convert to an arithmetic element of
        an initializer_list ({""} is not the backing array's initializer:
        std::string{""} calls the const char* constructor) */
-    if (t.kind == type::Kind::class_type &&
-        type_table[element.unqualified()].kind == type::Kind::fundamental) {
-        owned_array<SyntaxElement> elements;
-        owned_array<uint32_t> expansions;
+    if (t.kind == type::Kind::ClassType &&
+        type_table[element.unqualified()].kind == type::Kind::Fundamental) {
+        OwnedArray<SyntaxElement> elements;
+        OwnedArray<uint32_t> expansions;
         if (list_clauses(list, elements, expansions) !=
-            analysis_result::well_formed)
+            analysis_result::WellFormed)
             return true;
         for (size_t i = 0; i < elements.size(); i++)
             if (elements[i].is_token() &&
-                tokens[elements[i].token()].kind == token_kind::literal &&
+                tokens[elements[i].token()].kind == TokenKind::Literal &&
                 tokens[elements[i].token()].literal ==
-                    literal_kind::string_literal)
+                    LiteralKind::string_literal)
                 return false;
         return true;
     }
     if (type_table[element.unqualified()].kind != type::Kind::array)
         return true;
-    owned_array<SyntaxElement> clauses;
-    owned_array<uint32_t> packs;
-    if (list_clauses(list, clauses, packs) != analysis_result::well_formed)
+    OwnedArray<SyntaxElement> clauses;
+    OwnedArray<uint32_t> packs;
+    if (list_clauses(list, clauses, packs) != analysis_result::WellFormed)
         return true;
     for (size_t i = 0; i < clauses.size(); i++) {
         if (clauses[i].is(syntax_kind::braced_init_list)) {
@@ -133,8 +133,8 @@ bool semantic_analysis::list_sequence_possible(SyntaxRef list,
         }
         bool string =
             clauses[i].is_token() &&
-            tokens[clauses[i].token()].kind == token_kind::literal &&
-            tokens[clauses[i].token()].literal == literal_kind::string_literal;
+            tokens[clauses[i].token()].kind == TokenKind::Literal &&
+            tokens[clauses[i].token()].literal == LiteralKind::string_literal;
         if (!string)
             return false;
     }
@@ -147,39 +147,39 @@ bool semantic_analysis::list_sequence_possible(SyntaxRef list,
    pack ([temp.variadic]/7; no_expansion when it is none) */
 analysis_result semantic_analysis::expansion_expression(SyntaxElement clause,
                                                         uint32_t pack,
-                                                        expression_meaning &e)
+                                                        ExpressionMeaning &e)
 {
     bool expanded = pack != no_expansion;
     uint32_t element = 0;
     if (expanded)
         element = pack;
-    expansion_scope scope(*this, expanded, element);
+    ExpansionScope scope(*this, expanded, element);
     return expression(clause, e);
 }
 
 bool semantic_analysis::list_elements_convert(SyntaxRef list,
                                               qualified_type target)
 {
-    owned_array<SyntaxElement> clauses;
-    owned_array<uint32_t> packs;
-    if (list_clauses(list, clauses, packs) != analysis_result::well_formed)
+    OwnedArray<SyntaxElement> clauses;
+    OwnedArray<uint32_t> packs;
+    if (list_clauses(list, clauses, packs) != analysis_result::WellFormed)
         return true;
     for (size_t i = 0; i < clauses.size(); i++) {
         if (clauses[i].is(syntax_kind::braced_init_list) ||
             clauses[i].is(syntax_kind::designated_initializer_clause))
             continue;
-        substitution_mark mark = mark_substitution();
-        expression_meaning e;
+        SubstitutionMark mark = mark_substitution();
+        ExpressionMeaning e;
         substituting++;
         analysis_result r = expansion_expression(clauses[i], packs[i], e);
-        conversion_sequence s;
-        s.kind = conversion_sequence::form::unknown;
-        if (r == analysis_result::well_formed && e.node)
+        ConversionSequence s;
+        s.kind = ConversionSequence::Form::Unknown;
+        if (r == analysis_result::WellFormed && e.node)
             s = implicit_conversion_sequence(
                 e, qualified_type::make(target.unqualified(), cv_none), true);
         substituting--;
         undo_substitution(mark);
-        if (s.kind == conversion_sequence::form::bad)
+        if (s.kind == ConversionSequence::Form::Bad)
             return false;
     }
     return true;
@@ -205,22 +205,22 @@ static bool designated_list(SyntaxElement list)
  */
 bool semantic_analysis::list_is_identity(SyntaxElement list, entity_index x)
 {
-    owned_array<SyntaxElement> clauses;
-    owned_array<uint32_t> packs;
+    OwnedArray<SyntaxElement> clauses;
+    OwnedArray<uint32_t> packs;
     if (designated_list(list) ||
-        list_clauses(list, clauses, packs) != analysis_result::well_formed ||
+        list_clauses(list, clauses, packs) != analysis_result::WellFormed ||
         clauses.size() != 1 || clauses[0].is(syntax_kind::braced_init_list))
         return false;
-    substitution_mark mark = mark_substitution();
-    expression_meaning e;
+    SubstitutionMark mark = mark_substitution();
+    ExpressionMeaning e;
     substituting++;
     analysis_result r = expansion_expression(clauses[0], packs[0], e);
     substituting--;
     undo_substitution(mark);
-    if (r != analysis_result::well_formed || !e.node)
+    if (r != analysis_result::WellFormed || !e.node)
         return false;
     const struct type &t = type_table[e.type.unqualified()];
-    if (t.kind != type::Kind::class_type)
+    if (t.kind != type::Kind::ClassType)
         return false;
     bool ambiguous = false;
     return t.entity == x || base_step(t.entity, x, ambiguous);
@@ -234,30 +234,30 @@ bool semantic_analysis::list_is_identity(SyntaxElement list, entity_index x)
  * elements, the implicit conversion sequence is the identity conversion";
  * unknown for a reference, and bad else
  */
-semantic_analysis::conversion_sequence
+semantic_analysis::ConversionSequence
 semantic_analysis::list_scalar_sequence(SyntaxElement list, qualified_type to)
 {
-    conversion_sequence s;
+    ConversionSequence s;
     type::Kind kind = type_table[to.unqualified()].kind;
-    owned_array<SyntaxElement> clauses;
-    owned_array<uint32_t> packs;
-    s.kind = conversion_sequence::form::unknown;
-    if (kind == type::Kind::lvalue_reference ||
-        kind == type::Kind::rvalue_reference)
+    OwnedArray<SyntaxElement> clauses;
+    OwnedArray<uint32_t> packs;
+    s.kind = ConversionSequence::Form::Unknown;
+    if (kind == type::Kind::LvalueReference ||
+        kind == type::Kind::RvalueReference)
         return s;
     if (designated_list(list)) {
-        s.kind = conversion_sequence::form::bad;
+        s.kind = ConversionSequence::Form::Bad;
         return s;
     }
-    if (list_clauses(list, clauses, packs) != analysis_result::well_formed)
+    if (list_clauses(list, clauses, packs) != analysis_result::WellFormed)
         return s;
     if (clauses.empty()) {
-        s.kind = conversion_sequence::form::standard;
+        s.kind = ConversionSequence::Form::Standard;
         s.from_list = true;
         return s;
     }
     if (clauses.size() != 1 || clauses[0].is(syntax_kind::braced_init_list)) {
-        s.kind = conversion_sequence::form::bad;
+        s.kind = ConversionSequence::Form::Bad;
         return s;
     }
     return list_element_sequence(clauses[0], packs[0], to);
@@ -270,34 +270,34 @@ semantic_analysis::list_scalar_sequence(SyntaxElement list, qualified_type to)
 bool semantic_analysis::list_element_is_lvalue_of(SyntaxElement list,
                                                   qualified_type to)
 {
-    owned_array<SyntaxElement> clauses;
-    owned_array<uint32_t> packs;
-    if (list_clauses(list, clauses, packs) != analysis_result::well_formed ||
+    OwnedArray<SyntaxElement> clauses;
+    OwnedArray<uint32_t> packs;
+    if (list_clauses(list, clauses, packs) != analysis_result::WellFormed ||
         clauses.size() != 1 || clauses[0].is(syntax_kind::braced_init_list))
         return false;
-    substitution_mark mark = mark_substitution();
-    expression_meaning e;
+    SubstitutionMark mark = mark_substitution();
+    ExpressionMeaning e;
     substituting++;
     analysis_result r = expansion_expression(clauses[0], packs[0], e);
     substituting--;
     undo_substitution(mark);
-    return r == analysis_result::well_formed && e.node &&
-           e.category == value_category::lvalue &&
+    return r == analysis_result::WellFormed && e.node &&
+           e.category == ValueCategory::Lvalue &&
            e.type.unqualified() == to.unqualified();
 }
 
 /* the sequence of a list's single element, clause, to the type to */
-semantic_analysis::conversion_sequence
+semantic_analysis::ConversionSequence
 semantic_analysis::list_element_sequence(SyntaxElement clause, uint32_t pack,
                                          qualified_type to)
 {
-    conversion_sequence s;
-    s.kind = conversion_sequence::form::unknown;
-    substitution_mark mark = mark_substitution();
-    expression_meaning e;
+    ConversionSequence s;
+    s.kind = ConversionSequence::Form::Unknown;
+    SubstitutionMark mark = mark_substitution();
+    ExpressionMeaning e;
     substituting++;
     analysis_result r = expansion_expression(clause, pack, e);
-    if (r == analysis_result::well_formed && e.node)
+    if (r == analysis_result::WellFormed && e.node)
         s = implicit_conversion_sequence(e, to, false);
     substituting--;
     undo_substitution(mark);
@@ -311,31 +311,30 @@ semantic_analysis::list_element_sequence(SyntaxElement clause, uint32_t pack,
  * one has no conversion, unknown when analysis cannot tell.  An element
  * that is itself a braced-init-list is followed only to a class.
  */
-semantic_analysis::conversion_sequence
-semantic_analysis::list_elements_sequence(
-    const owned_array<SyntaxElement> &clauses,
-    const owned_array<uint32_t> &packs, qualified_type element,
-    bool user_defined, optional<const expression_meaning &> known)
+semantic_analysis::ConversionSequence semantic_analysis::list_elements_sequence(
+    const OwnedArray<SyntaxElement> &clauses, const OwnedArray<uint32_t> &packs,
+    qualified_type element, bool user_defined,
+    Optional<const ExpressionMeaning &> known)
 {
     /* (the elements as template argument deduction analysed them: a copy,
        the analyses below add to braced_elements) */
-    owned_array<expression_meaning> analysed;
+    OwnedArray<ExpressionMeaning> analysed;
     if (known && known.value().braced_known)
         for (uint32_t i = 0; i < known.value().braced_count; i++)
             analysed.append(braced_elements[known.value().braced_first + i]);
-    conversion_sequence unknown;
-    unknown.kind = conversion_sequence::form::unknown;
-    conversion_sequence bad;
+    ConversionSequence unknown;
+    unknown.kind = ConversionSequence::Form::Unknown;
+    ConversionSequence bad;
     type::Kind of = type_table[element.unqualified()].kind;
-    bool of_class = of == type::Kind::class_type;
-    bool scalar = of_class || of == type::Kind::pointer ||
-                  of == type::Kind::enumeration ||
-                  (of == type::Kind::fundamental &&
-                   fundamental_of(element) != fundamental_type::void_);
+    bool of_class = of == type::Kind::ClassType;
+    bool scalar = of_class || of == type::Kind::Pointer ||
+                  of == type::Kind::Enumeration ||
+                  (of == type::Kind::Fundamental &&
+                   fundamental_of(element) != FundamentalType::void_);
     if (!scalar)
         return unknown;
-    conversion_sequence worst;
-    worst.kind = conversion_sequence::form::standard;
+    ConversionSequence worst;
+    worst.kind = ConversionSequence::Form::Standard;
     for (size_t at = 0; at < clauses.size(); at++) {
         SyntaxElement clause = clauses[at];
         if (clause.is(syntax_kind::designated_initializer_clause))
@@ -344,22 +343,22 @@ semantic_analysis::list_elements_sequence(
             !clause.is(syntax_kind::braced_init_list)) {
             /* analysed once, outside any substitution (a lambda there
                makes its closure type once) */
-            conversion_sequence s = implicit_conversion_sequence(
+            ConversionSequence s = implicit_conversion_sequence(
                 analysed[at], element, user_defined);
-            if (s.kind == conversion_sequence::form::unknown)
+            if (s.kind == ConversionSequence::Form::Unknown)
                 return unknown;
-            if (s.kind == conversion_sequence::form::bad)
+            if (s.kind == ConversionSequence::Form::Bad)
                 return bad;
             if (compare_conversions(s, worst) > 0)
                 worst = s;
             continue;
         }
-        substitution_mark mark = mark_substitution();
+        SubstitutionMark mark = mark_substitution();
         if (clause.is(syntax_kind::braced_init_list)) {
             if (!of_class || packs[at] != no_expansion)
                 return unknown;
             /* [over.ics.list]: probe the element's list-initialization */
-            initialized_value value;
+            InitializedValue value;
             qualified_type to =
                 qualified_type::make(element.unqualified(), cv_none);
             substituting++;
@@ -368,29 +367,29 @@ semantic_analysis::list_elements_sequence(
             bool rolled_back = undo_substitution(mark);
             if (r == analysis_result::ill_formed && rolled_back)
                 return bad;
-            if (r != analysis_result::well_formed)
+            if (r != analysis_result::WellFormed)
                 return unknown;
             if (!list_sequence_possible(clause, element))
                 return bad;
-            conversion_sequence s;
-            s.kind = conversion_sequence::form::user_defined;
+            ConversionSequence s;
+            s.kind = ConversionSequence::Form::UserDefined;
             s.target = element;
             if (compare_conversions(s, worst) > 0)
                 worst = s;
             continue;
         }
-        expression_meaning e;
+        ExpressionMeaning e;
         substituting++;
         analysis_result r = expansion_expression(clause, packs[at], e);
-        conversion_sequence s;
-        if (r == analysis_result::well_formed && e.node)
+        ConversionSequence s;
+        if (r == analysis_result::WellFormed && e.node)
             s = implicit_conversion_sequence(e, element, user_defined);
         substituting--;
         undo_substitution(mark);
-        if (r != analysis_result::well_formed || !e.node ||
-            s.kind == conversion_sequence::form::unknown)
+        if (r != analysis_result::WellFormed || !e.node ||
+            s.kind == ConversionSequence::Form::Unknown)
             return unknown;
-        if (s.kind == conversion_sequence::form::bad)
+        if (s.kind == ConversionSequence::Form::Bad)
             return bad;
         if (compare_conversions(s, worst) > 0)
             worst = s;
@@ -408,39 +407,38 @@ semantic_analysis::list_elements_sequence(
  * ([dcl.init.aggr]/9).  An element that is itself a braced-init-list, or
  * {} to a class X, is not followed (unknown).
  */
-semantic_analysis::conversion_sequence semantic_analysis::list_array_sequence(
+semantic_analysis::ConversionSequence semantic_analysis::list_array_sequence(
     SyntaxElement list, qualified_type array, bool user_defined,
-    optional<const expression_meaning &> known)
+    Optional<const ExpressionMeaning &> known)
 {
-    conversion_sequence unknown;
-    unknown.kind = conversion_sequence::form::unknown;
+    ConversionSequence unknown;
+    unknown.kind = ConversionSequence::Form::Unknown;
     const struct type t = type_table[array.unqualified()];
     if (t.variable_bound)
         return unknown;
-    owned_array<SyntaxElement> clauses;
-    owned_array<uint32_t> packs;
-    if (list_clauses(list, clauses, packs) != analysis_result::well_formed)
+    OwnedArray<SyntaxElement> clauses;
+    OwnedArray<uint32_t> packs;
+    if (list_clauses(list, clauses, packs) != analysis_result::WellFormed)
         return unknown;
-    conversion_sequence bad;
+    ConversionSequence bad;
     if (t.bound_known && clauses.size() > t.bound)
         return bad;
     /* [dcl.init.list]/3.10 (C++20, P0388): a reference to an array of
        unknown bound binds a temporary U x[] H, which an empty list cannot
        declare ([dcl.array]/1); before C++20 there is no such temporary
        ([impl.clang] "cannot convert initializer") */
-    if (!t.bound_known &&
-        (clauses.empty() ||
-         tokens.files.behavior.edition < standard_edition::cplusplus_20))
+    if (!t.bound_known && (clauses.empty() || tokens.files.behavior.edition <
+                                                  StandardEdition::Cplusplus20))
         return bad;
     /* ([dcl.init.aggr]/9: a class element is not followed for {} past the
        list's elements, when N exceeds their number) */
-    if (type_table[t.operand.unqualified()].kind == type::Kind::class_type &&
+    if (type_table[t.operand.unqualified()].kind == type::Kind::ClassType &&
         t.bound_known && clauses.size() < t.bound)
         return unknown;
-    conversion_sequence worst =
+    ConversionSequence worst =
         list_elements_sequence(clauses, packs, t.operand, user_defined, known);
-    if (worst.kind == conversion_sequence::form::unknown ||
-        worst.kind == conversion_sequence::form::bad)
+    if (worst.kind == ConversionSequence::Form::Unknown ||
+        worst.kind == ConversionSequence::Form::Bad)
         return worst;
     worst.from_list = true;
     worst.to_array = true;
@@ -458,7 +456,7 @@ bool semantic_analysis::declared_past_horizon(entity_index e,
 }
 
 void semantic_analysis::overload_set(entity_index e,
-                                     owned_array<entity_index> &out) const
+                                     OwnedArray<entity_index> &out) const
 {
     size_t first = out.size();
     for (entity_index overload : overloads_of(e)) {
@@ -484,12 +482,12 @@ void semantic_analysis::overload_set(entity_index e,
            after the class's own, and one of them with the signature of a
            function before it in the chain is hidden */
         const entity &x = entity_table[e];
-        if (x.kind == entity::Kind::function &&
-            entity_table[x.enclosing].kind == entity::Kind::class_type)
+        if (x.kind == entity::Kind::Function &&
+            entity_table[x.enclosing].kind == entity::Kind::ClassType)
             for (size_t i = first; i < out.size() && !seen; i++) {
                 const entity &y = entity_table[out[i]];
                 if (y.enclosing != x.enclosing &&
-                    y.kind == entity::Kind::function && y.same_qualifiers(x) &&
+                    y.kind == entity::Kind::Function && y.same_qualifiers(x) &&
                     y.conversion_function == x.conversion_function &&
                     same_parameters(type_table, y.type.unqualified(),
                                     x.type.unqualified()))
@@ -503,29 +501,29 @@ void semantic_analysis::overload_set(entity_index e,
 namespace
 {
 
-using sequence = semantic_analysis::conversion_sequence;
+using Sequence = semantic_analysis::ConversionSequence;
 
 /* a candidate's state: [over.match.viable] */
-enum class viability : uint8_t { not_viable, viable, unknown };
+enum class Viability : uint8_t { NotViable, Viable, Unknown };
 
 } // namespace
 
 analysis_result semantic_analysis::best_viable_function(
-    SyntaxRef at, const owned_array<overload_candidate> &candidates,
-    optional<const expression_meaning &> object,
-    const owned_array<expression_meaning> &arguments, size_t &chosen,
-    optional<bool &> none_viable, bool user_defined,
-    optional<const owned_array<SyntaxElement> &> written_arguments,
+    SyntaxRef at, const OwnedArray<OverloadCandidate> &candidates,
+    Optional<const ExpressionMeaning &> object,
+    const OwnedArray<ExpressionMeaning> &arguments, size_t &chosen,
+    Optional<bool &> none_viable, bool user_defined,
+    Optional<const OwnedArray<SyntaxElement> &> written_arguments,
     entity_index list_class)
 {
     size_t n = arguments.size();
     /* each candidate's conversion sequences: the implicit object
        parameter's (any object when there is none), then the arguments' */
     size_t width = n + 1;
-    owned_array<sequence> ics;
-    owned_array<viability> state;
-    owned_array<bool> relies_on_unknown;
-    for (const overload_candidate &c : candidates) {
+    OwnedArray<Sequence> ics;
+    OwnedArray<Viability> state;
+    OwnedArray<bool> relies_on_unknown;
+    for (const OverloadCandidate &c : candidates) {
         const struct type f = type_table[c.type.unqualified()];
         size_t count = f.parameter_count;
         /* a member candidate's first argument is for its implicit object
@@ -550,7 +548,7 @@ analysis_result semantic_analysis::best_viable_function(
         if (assumed)
             defaults = count -
                        entity_table[c.function].details().unknown_defaults_from;
-        viability v = viability::viable;
+        Viability v = Viability::Viable;
         /* [over.match.viable]/2: "If there are m arguments in the list, all
            candidate functions having exactly m parameters are viable.  A
            candidate function having fewer than m parameters is viable only
@@ -560,11 +558,11 @@ analysis_result semantic_analysis::best_viable_function(
         if (n < first || n - first + defaults < count ||
             (n - first > count && !f.variadic) ||
             (c.function && entity_table[c.function].constraint_unsatisfied))
-            v = viability::not_viable;
-        sequence s;
-        s.kind = sequence::form::standard;
+            v = Viability::NotViable;
+        Sequence s;
+        s.kind = Sequence::Form::Standard;
         s.any_object = true;
-        if (object && c.function && v == viability::viable)
+        if (object && c.function && v == Viability::Viable)
             s = object_sequence(object.value(), c.function);
         ics.append(s);
         size_t base = ics.size();
@@ -576,10 +574,10 @@ analysis_result semantic_analysis::best_viable_function(
             size_t k = i;
             if (c.reversed)
                 k = n - 1 - i;
-            const expression_meaning &argument = arguments[k];
-            sequence a;
-            if (v == viability::not_viable) {
-                a.kind = sequence::form::bad;
+            const ExpressionMeaning &argument = arguments[k];
+            Sequence a;
+            if (v == Viability::NotViable) {
+                a.kind = Sequence::Form::Bad;
             } else if (i < first) {
                 /* [over.match.funcs]/5: the implied object argument */
                 a = object_sequence(argument, c.function);
@@ -600,14 +598,14 @@ analysis_result semantic_analysis::best_viable_function(
                     if (type_table[referred.unqualified()].kind ==
                         type::Kind::array)
                         referred = type_table[referred.unqualified()].operand;
-                    if (tr.kind == type::Kind::rvalue_reference ||
-                        (tr.kind == type::Kind::lvalue_reference &&
+                    if (tr.kind == type::Kind::RvalueReference ||
+                        (tr.kind == type::Kind::LvalueReference &&
                          referred.cv().has(cv_const)))
                         list_target = qualified_type::make(
                             tr.operand.unqualified(), cv_none);
                     if (designated_list(written_arguments.value()[k]) &&
                         type_table[list_target.unqualified()].kind ==
-                            type::Kind::class_type &&
+                            type::Kind::ClassType &&
                         entity_table[type_table[list_target.unqualified()]
                                          .entity]
                             .details()
@@ -618,10 +616,10 @@ analysis_result semantic_analysis::best_viable_function(
                            list is a designated-initializer-list, a
                            conversion is only possible if the parameter has
                            an aggregate type" */
-                        a.kind = sequence::form::bad;
+                        a.kind = Sequence::Form::Bad;
                     } else if (list_class && i == first &&
                                type_table[list_target.unqualified()].kind ==
-                                   type::Kind::class_type &&
+                                   type::Kind::ClassType &&
                                type_table[list_target.unqualified()].entity ==
                                    list_class &&
                                !list_is_identity(written_arguments.value()[k],
@@ -629,9 +627,9 @@ analysis_result semantic_analysis::best_viable_function(
                         /* [over.best.ics]/4: "user-defined conversion
                            sequences are not considered" for this
                            parameter, of a copy or move constructor */
-                        a.kind = sequence::form::bad;
+                        a.kind = Sequence::Form::Bad;
                     } else if (type_table[list_target.unqualified()].kind ==
-                               type::Kind::class_type) {
+                               type::Kind::ClassType) {
                         /* [over.ics.list]: probe class list initialization.
                            The selected parameter is copy-list-initialized
                            in call_with or construct. */
@@ -641,25 +639,25 @@ analysis_result semantic_analysis::best_viable_function(
                            initializer-list constructor".  Asked first: an
                            element with none (std::true_type to
                            std::false_type) makes no list_initialization */
-                        sequence elements;
-                        elements.kind = sequence::form::unknown;
+                        Sequence elements;
+                        elements.kind = Sequence::Form::Unknown;
                         qualified_type element;
-                        owned_array<SyntaxElement> clauses;
-                        owned_array<uint32_t> packs;
+                        OwnedArray<SyntaxElement> clauses;
+                        OwnedArray<uint32_t> packs;
                         if (initializer_list_element(list_target, element) &&
                             list_clauses(written_arguments.value()[k], clauses,
                                          packs) ==
-                                analysis_result::well_formed &&
+                                analysis_result::WellFormed &&
                             !list_is_identity(
                                 written_arguments.value()[k],
                                 type_table[list_target.unqualified()].entity))
                             elements = list_elements_sequence(
                                 clauses, packs, element, true, argument);
-                        substitution_mark mark = mark_substitution();
-                        initialized_value value;
+                        SubstitutionMark mark = mark_substitution();
+                        InitializedValue value;
                         analysis_result r = analysis_result::ill_formed;
                         bool rolled_back = true;
-                        if (elements.kind != sequence::form::bad) {
+                        if (elements.kind != Sequence::Form::Bad) {
                             /* [over.best.ics]/1, [basic.def.odr]/4: forming
                                the sequence odr-uses no constructor (the
                                one a candidate not chosen would call is not
@@ -673,14 +671,14 @@ analysis_result semantic_analysis::best_viable_function(
                             substituting--;
                             rolled_back = undo_substitution(mark);
                         }
-                        if (r == analysis_result::well_formed &&
+                        if (r == analysis_result::WellFormed &&
                             !list_sequence_possible(
                                 written_arguments.value()[k], list_target)) {
-                            a.kind = sequence::form::bad;
-                        } else if (r == analysis_result::well_formed) {
+                            a.kind = Sequence::Form::Bad;
+                        } else if (r == analysis_result::WellFormed) {
                             bool to_reference =
-                                tr.kind == type::Kind::lvalue_reference ||
-                                tr.kind == type::Kind::rvalue_reference;
+                                tr.kind == type::Kind::LvalueReference ||
+                                tr.kind == type::Kind::RvalueReference;
                             bool bound_to_element = false;
                             entity_index to_class =
                                 type_table[list_target.unqualified()].entity;
@@ -695,12 +693,12 @@ analysis_result semantic_analysis::best_viable_function(
                                    reference-related to the element's binds
                                    to the element itself, an rvalue reference
                                    to no lvalue ([over.ics.ref]/3) */
-                                owned_array<SyntaxElement> sole;
-                                owned_array<uint32_t> sole_pack;
+                                OwnedArray<SyntaxElement> sole;
+                                OwnedArray<uint32_t> sole_pack;
                                 if (to_reference &&
                                     list_clauses(written_arguments.value()[k],
                                                  sole, sole_pack) ==
-                                        analysis_result::well_formed) {
+                                        analysis_result::WellFormed) {
                                     a = list_element_sequence(
                                         sole[0], sole_pack[0], target);
                                     bound_to_element = true;
@@ -710,11 +708,11 @@ analysis_result semantic_analysis::best_viable_function(
                                    to another class (/7, /8), a user-defined
                                    one */
                                 a = elements;
-                                if (a.kind == sequence::form::unknown) {
-                                    a.kind = sequence::form::user_defined;
+                                if (a.kind == Sequence::Form::Unknown) {
+                                    a.kind = Sequence::Form::UserDefined;
                                     a.target = list_target;
                                     if (semantics[value.node].kind ==
-                                        semantic_node::Kind::construct)
+                                        SemanticNode::Kind::construct)
                                         a.function =
                                             semantics[value.node].entity_b();
                                 }
@@ -726,11 +724,11 @@ analysis_result semantic_analysis::best_viable_function(
                                 a.reference = true;
                                 a.binds_rvalue = true;
                                 a.rvalue_reference =
-                                    tr.kind == type::Kind::rvalue_reference;
+                                    tr.kind == type::Kind::RvalueReference;
                             }
                         } else if (r != analysis_result::ill_formed ||
                                    !rolled_back) {
-                            a.kind = sequence::form::unknown;
+                            a.kind = Sequence::Form::Unknown;
                             a.user_defined_if_viable = true;
                         }
                     } else if (type_table[list_target.unqualified()].kind ==
@@ -748,22 +746,22 @@ analysis_result semantic_analysis::best_viable_function(
                         a = list_scalar_sequence(written_arguments.value()[k],
                                                  list_target);
                         bool to_reference =
-                            tr.kind == type::Kind::lvalue_reference ||
-                            tr.kind == type::Kind::rvalue_reference;
+                            tr.kind == type::Kind::LvalueReference ||
+                            tr.kind == type::Kind::RvalueReference;
                         bool element_lvalue = list_element_is_lvalue_of(
                             written_arguments.value()[k], list_target);
-                        if (tr.kind == type::Kind::rvalue_reference &&
-                            a.kind != sequence::form::bad && element_lvalue)
-                            a.kind = sequence::form::bad;
+                        if (tr.kind == type::Kind::RvalueReference &&
+                            a.kind != Sequence::Form::Bad && element_lvalue)
+                            a.kind = Sequence::Form::Bad;
                         /* [over.ics.rank]/3.2.3: a reference binding an
                            rvalue is better as an rvalue reference */
-                        if (to_reference && a.kind != sequence::form::bad &&
-                            a.kind != sequence::form::unknown &&
+                        if (to_reference && a.kind != Sequence::Form::Bad &&
+                            a.kind != Sequence::Form::Unknown &&
                             !element_lvalue) {
                             a.reference = true;
                             a.binds_rvalue = true;
                             a.rvalue_reference =
-                                tr.kind == type::Kind::rvalue_reference;
+                                tr.kind == type::Kind::RvalueReference;
                         }
                     }
                 } else if (argument.overload_name) {
@@ -777,7 +775,7 @@ analysis_result semantic_analysis::best_viable_function(
                    occurs when an argument in a function call is matched
                    with the ellipsis parameter specification of the function
                    called" */
-                a.kind = sequence::form::ellipsis;
+                a.kind = Sequence::Form::Ellipsis;
             }
             /* [over.ics.rank]/3.1: any conversion of a braced-init-list
                argument is a list-initialization sequence ([over.ics.list]) */
@@ -786,38 +784,38 @@ analysis_result semantic_analysis::best_viable_function(
                 a.from_list = true;
             ics[base + k] = a;
         }
-        for (size_t i = 0; i <= n && v != viability::not_viable; i++) {
-            const sequence &a = ics[ics.size() - width + i];
-            if (a.kind == sequence::form::bad)
-                v = viability::not_viable;
-            else if (a.kind == sequence::form::unknown)
-                v = viability::unknown;
+        for (size_t i = 0; i <= n && v != Viability::NotViable; i++) {
+            const Sequence &a = ics[ics.size() - width + i];
+            if (a.kind == Sequence::Form::Bad)
+                v = Viability::NotViable;
+            else if (a.kind == Sequence::Form::Unknown)
+                v = Viability::Unknown;
         }
-        if (v == viability::viable && c.function && !c.template_index &&
-            entity_table[c.function].gnu_flags.has(GnuFlag::enable_if)) {
+        if (v == Viability::Viable && c.function && !c.template_index &&
+            entity_table[c.function].gnu_flags.has(GnuFlag::EnableIf)) {
             ConditionAnswer answer =
                 enable_if_answer(at, c.function, c.type, arguments);
-            if (answer == ConditionAnswer::fails)
-                v = viability::not_viable;
-            else if (answer == ConditionAnswer::unknown)
-                v = viability::unknown;
+            if (answer == ConditionAnswer::Fails)
+                v = Viability::NotViable;
+            else if (answer == ConditionAnswer::Unknown)
+                v = Viability::Unknown;
         }
-        if (v == viability::viable && c.template_index &&
+        if (v == Viability::Viable && c.template_index &&
             function_templates[c.template_index].unanalysed_enable_if)
-            v = viability::unknown;
-        relies_on_unknown.append(assumed && v != viability::not_viable);
+            v = Viability::Unknown;
+        relies_on_unknown.append(assumed && v != Viability::NotViable);
         state.append(v);
     }
     /* an unknown sequence at its best */
-    sequence best_case;
-    best_case.kind = sequence::form::standard;
+    Sequence best_case;
+    best_case.kind = Sequence::Form::Standard;
     /* the best a user-defined one can be ([over.ics.rank]/2: worse than any
        standard conversion sequence) */
-    sequence best_user_defined;
-    best_user_defined.kind = sequence::form::user_defined;
-    auto at_best = [&](size_t candidate, size_t i) -> const sequence & {
-        const sequence &s = ics[candidate * width + i];
-        if (s.kind == sequence::form::unknown) {
+    Sequence best_user_defined;
+    best_user_defined.kind = Sequence::Form::UserDefined;
+    auto at_best = [&](size_t candidate, size_t i) -> const Sequence & {
+        const Sequence &s = ics[candidate * width + i];
+        if (s.kind == Sequence::Form::Unknown) {
             if (s.user_defined_if_viable)
                 return best_user_defined;
             return best_case;
@@ -834,8 +832,8 @@ analysis_result semantic_analysis::best_viable_function(
     bool order_unknown = false;
     /* [temp.func.order]/3: x alone is "originally a non-static member",
        so partial ordering inserts its object parameter */
-    auto object_inserted = [&](const overload_candidate &x,
-                               const overload_candidate &y) {
+    auto object_inserted = [&](const OverloadCandidate &x,
+                               const OverloadCandidate &y) {
         return x.member && !y.member && x.function &&
                entity_table[x.function].nonstatic_member;
     };
@@ -859,7 +857,7 @@ analysis_result semantic_analysis::best_viable_function(
         }
         if (some)
             return true;
-        const overload_candidate &x = candidates[f1], &y = candidates[f2];
+        const OverloadCandidate &x = candidates[f1], &y = candidates[f2];
         /* (2.4) "F1 is not a function template specialization and F2 is a
            function template specialization"; (2.5) "F1 and F2 are
            function template specializations, and the function template
@@ -874,7 +872,7 @@ analysis_result semantic_analysis::best_viable_function(
            parameter of each stands against the other's parameter, which,
            depending on a template parameter, gives a unique type no class
            matches: neither is at least as specialized */
-        auto takes_dependent = [&](const overload_candidate &c) {
+        auto takes_dependent = [&](const OverloadCandidate &c) {
             qualified_type t =
                 entity_table[function_templates[c.template_index].entity].type;
             return type_table[t.unqualified()].parameter_count == 1 &&
@@ -887,8 +885,8 @@ analysis_result semantic_analysis::best_viable_function(
            function, an implicit guide or a guide template is a template
            ([over.match.class.deduct]/1) */
         if (x.template_index && y.template_index) {
-            const function_template &gx = function_templates[x.template_index];
-            const function_template &gy = function_templates[y.template_index];
+            const FunctionTemplate &gx = function_templates[x.template_index];
+            const FunctionTemplate &gy = function_templates[y.template_index];
             if (gx.guide_of && gy.guide_of && !gx.implicit_guide &&
                 gx.parameter_count == 0 && gy.parameter_count != 0)
                 return true;
@@ -905,7 +903,7 @@ analysis_result semantic_analysis::best_viable_function(
                the same class's implicit object parameter, [temp.func.order]/3) */
             int order = function_template_order(
                 x.template_index, y.template_index, n - (x.member && y.member),
-                unknown, x.reversed, y.reversed, ordering_context::call,
+                unknown, x.reversed, y.reversed, OrderingContext::call,
                 object_inserted(x, y), object_inserted(y, x));
             if (x.reversed != y.reversed && unknown) {
                 order_unknown = true;
@@ -918,8 +916,8 @@ analysis_result semantic_analysis::best_viable_function(
            deduct]) and F2 is not": a deduction-guide a program declares is
            better than an implicit one of a constructor */
         if (x.template_index && y.template_index) {
-            const function_template &fx = function_templates[x.template_index];
-            const function_template &fy = function_templates[y.template_index];
+            const FunctionTemplate &fx = function_templates[x.template_index];
+            const FunctionTemplate &fy = function_templates[y.template_index];
             if (fx.guide_of && !fx.implicit_guide && fy.guide_of &&
                 fy.implicit_guide)
                 return true;
@@ -936,16 +934,16 @@ analysis_result semantic_analysis::best_viable_function(
         bool template_against_non_template =
             x.template_index && !y.template_index;
         if (x.function && y.function && !template_against_non_template &&
-            entity_table[x.function].gnu_flags.has(GnuFlag::enable_if) &&
-            !entity_table[y.function].gnu_flags.has(GnuFlag::enable_if))
+            entity_table[x.function].gnu_flags.has(GnuFlag::EnableIf) &&
+            !entity_table[y.function].gnu_flags.has(GnuFlag::EnableIf))
             return true;
         /* [ext:gnu_attributes] [impl.clang] glibc's _FORTIFY_SOURCE wrappers
            (open(const char *, int) overloadable beside the variadic open):
            clang takes the wrapper for its pass_object_size parameter; the
            wrapper only checks, and vcc calls the library function */
         if (x.function && y.function &&
-            !entity_table[x.function].gnu_flags.has(GnuFlag::overloadable) &&
-            entity_table[y.function].gnu_flags.has(GnuFlag::overloadable) &&
+            !entity_table[x.function].gnu_flags.has(GnuFlag::Overloadable) &&
+            entity_table[y.function].gnu_flags.has(GnuFlag::Overloadable) &&
             type_table[entity_table[x.function].type.unqualified()].variadic)
             return true;
         /* [impl.clang] (CWG2327) direct-initialization of a class C from
@@ -956,23 +954,22 @@ analysis_result semantic_analysis::best_viable_function(
             const struct type &t = type_table[candidates[f].type.unqualified()];
             if (width != 2 || t.parameter_count != 1)
                 return false;
-            const conversion_sequence &q = ics[f * width + 1];
-            if (q.kind != conversion_sequence::form::user_defined ||
-                !q.function)
+            const ConversionSequence &q = ics[f * width + 1];
+            if (q.kind != ConversionSequence::Form::UserDefined || !q.function)
                 return false;
             const struct type &p =
                 type_table[type_table
                                .parameters(candidates[f].type.unqualified())[0]
                                .unqualified()];
-            if (p.kind != type::Kind::lvalue_reference &&
-                p.kind != type::Kind::rvalue_reference)
+            if (p.kind != type::Kind::LvalueReference &&
+                p.kind != type::Kind::RvalueReference)
                 return false;
             const struct type &returned = type_table
                 [type_table[entity_table[q.function].type.unqualified()]
                      .operand.unqualified()];
             const struct type &referred = type_table[p.operand.unqualified()];
-            return returned.kind == type::Kind::class_type &&
-                   referred.kind == type::Kind::class_type &&
+            return returned.kind == type::Kind::ClassType &&
+                   referred.kind == type::Kind::ClassType &&
                    returned.entity == referred.entity;
         };
         if (takes_result(f1) && !takes_result(f2))
@@ -984,14 +981,14 @@ analysis_result semantic_analysis::best_viable_function(
         if (x.function && y.function && !x.template_index &&
             !y.template_index &&
             entity_table[x.function].special ==
-                entity::SpecialMember::constructor &&
+                entity::SpecialMember::Constructor &&
             !entity_table[x.function].details().inherited_constructor &&
             entity_table[y.function].details().inherited_constructor &&
             entity_table[x.function].enclosing ==
                 entity_table[y.function].enclosing) {
-            checked_span<const qualified_type> p1 = type_table.parameters(
+            CheckedSpan<const qualified_type> p1 = type_table.parameters(
                 entity_table[x.function].type.unqualified());
-            checked_span<const qualified_type> p2 = type_table.parameters(
+            CheckedSpan<const qualified_type> p2 = type_table.parameters(
                 entity_table[y.function].type.unqualified());
             size_t count1 =
                 type_table[entity_table[x.function].type.unqualified()]
@@ -1022,8 +1019,8 @@ analysis_result semantic_analysis::best_viable_function(
                 entity_table[y.function])) {
             type_index t1 = entity_table[x.function].type.unqualified();
             type_index t2 = entity_table[y.function].type.unqualified();
-            checked_span<const qualified_type> p1 = type_table.parameters(t1);
-            checked_span<const qualified_type> p2 = type_table.parameters(t2);
+            CheckedSpan<const qualified_type> p1 = type_table.parameters(t1);
+            CheckedSpan<const qualified_type> p2 = type_table.parameters(t2);
             /* ([dcl.fct]/5: an ellipsis is part of the list: f() and
                f(...) differ) */
             bool same = type_table[t1].parameter_count ==
@@ -1040,7 +1037,7 @@ analysis_result semantic_analysis::best_viable_function(
            not"; (2.9) "F1 and F2 are rewritten candidates, and F2 is a
            synthesized candidate with reversed order of parameters and F1
            is not" */
-        const overload_candidate &a = candidates[f1], &b = candidates[f2];
+        const OverloadCandidate &a = candidates[f1], &b = candidates[f2];
         if (b.rewritten && !a.rewritten)
             return true;
         return a.rewritten && b.rewritten && b.reversed && !a.reversed;
@@ -1048,9 +1045,9 @@ analysis_result semantic_analysis::best_viable_function(
     size_t w = candidates.size();
     bool unknown = false;
     for (size_t i = 0; i < candidates.size(); i++) {
-        if (state[i] == viability::unknown)
+        if (state[i] == Viability::Unknown)
             unknown = true;
-        if (state[i] != viability::viable)
+        if (state[i] != Viability::Viable)
             continue;
         if (w == candidates.size() || better(i, w))
             w = i;
@@ -1062,7 +1059,7 @@ analysis_result semantic_analysis::best_viable_function(
                 "no viable function while a candidate's viability is unknown");
         if (none_viable) {
             none_viable.value() = true;
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         }
         return ill_formed(at,
                           "overload resolution fails when there is no viable "
@@ -1078,7 +1075,7 @@ analysis_result semantic_analysis::best_viable_function(
                 "a call relying on default arguments that are not known");
     if (candidates[w].late)
         for (size_t i = 0; i < candidates.size(); i++)
-            if (state[i] != viability::not_viable && !candidates[i].late &&
+            if (state[i] != Viability::NotViable && !candidates[i].late &&
                 candidates[i].function != candidates[w].function)
                 return not_supported_because(
                     at, "temp.dep.candidate",
@@ -1091,14 +1088,14 @@ analysis_result semantic_analysis::best_viable_function(
        tie an analysis cannot tell, or one that constraints may break, is
        not this) */
     auto unconstrained_tie = [&](size_t f1, size_t f2) {
-        const overload_candidate &x = candidates[f1], &y = candidates[f2];
+        const OverloadCandidate &x = candidates[f1], &y = candidates[f2];
         if (!x.template_index || !y.template_index ||
             x.template_index == y.template_index)
             return false;
         bool order_unknown2 = false;
         int order = function_template_order(
             x.template_index, y.template_index, n - (x.member && y.member),
-            order_unknown2, false, false, ordering_context::call,
+            order_unknown2, false, false, OrderingContext::call,
             object_inserted(x, y), object_inserted(y, x));
         if (order_unknown2 || order != 0 || !x.function || !y.function)
             return false;
@@ -1121,9 +1118,9 @@ analysis_result semantic_analysis::best_viable_function(
             compared = ty.parameter_count;
         if (compared > given)
             compared = static_cast<uint32_t>(given);
-        checked_span<const qualified_type> px =
+        CheckedSpan<const qualified_type> px =
             type_table.parameters(entity_table[x.function].type.unqualified());
-        checked_span<const qualified_type> py =
+        CheckedSpan<const qualified_type> py =
             type_table.parameters(entity_table[y.function].type.unqualified());
         if (!substituting || order_unknown) {
             for (uint32_t k = 0; k < compared; k++)
@@ -1136,7 +1133,7 @@ analysis_result semantic_analysis::best_viable_function(
            Likewise a constructor a derived class inherits
            ([over.match.best]/2.6). */
         if (entity_table[x.function].special ==
-                entity::SpecialMember::constructor &&
+                entity::SpecialMember::Constructor &&
             entity_table[x.function].enclosing !=
                 entity_table[y.function].enclosing)
             return false;
@@ -1155,7 +1152,7 @@ analysis_result semantic_analysis::best_viable_function(
        one selected by overload resolution; otherwise the call is
        ill-formed." */
     for (size_t i = 0; i < candidates.size(); i++) {
-        if (i == w || state[i] != viability::viable)
+        if (i == w || state[i] != Viability::Viable)
             continue;
         if (candidates[i].function &&
             candidates[i].function == candidates[w].function &&
@@ -1173,7 +1170,7 @@ analysis_result semantic_analysis::best_viable_function(
             auto member = [&](size_t k) {
                 entity_index in =
                     entity_table[candidates[k].function].enclosing;
-                return entity_table[in].kind == entity::Kind::class_type;
+                return entity_table[in].kind == entity::Kind::ClassType;
             };
             member_against_free =
                 member(w) != member(i) &&
@@ -1221,9 +1218,9 @@ analysis_result semantic_analysis::best_viable_function(
         bool user_defined2 = false;
         for (size_t k = 0; k < width; k++)
             if (ics[w * width + k].kind ==
-                    conversion_sequence::form::user_defined &&
+                    ConversionSequence::Form::UserDefined &&
                 ics[i * width + k].kind ==
-                    conversion_sequence::form::user_defined &&
+                    ConversionSequence::Form::UserDefined &&
                 ics[w * width + k].function != ics[i * width + k].function)
                 user_defined2 = true;
         if (!better(w, i) && user_defined2)
@@ -1241,7 +1238,7 @@ analysis_result semantic_analysis::best_viable_function(
                               "over.match.best");
     }
     for (size_t i = 0; i < candidates.size(); i++)
-        if (state[i] == viability::unknown && !better(w, i))
+        if (state[i] == Viability::Unknown && !better(w, i))
             return not_supported_because(at, "over.best.ics",
                                          "a candidate of unknown viability "
                                          "that the best one does not beat");
@@ -1269,7 +1266,7 @@ analysis_result semantic_analysis::best_viable_function(
                               "function, and the call is ill-formed",
                               "over.best.ics");
     chosen = w;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

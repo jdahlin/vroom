@@ -65,7 +65,7 @@ VPRIV void eh_frame_header_write(ld::Context *ctx)
     if (!ctx->layout.eh_frame_fdes.n && ctx->inputs.sections.n)
         for (uint32_t i = 0; i < ctx->inputs.sections.n; i++)
             if (!strcmp(ctx->inputs.sections.v[i].name, ".eh_frame") &&
-                ctx->inputs.sections.v[i].kind == ld::LD_SECTION_KIND_NORMAL &&
+                ctx->inputs.sections.v[i].kind == ld::LdSectionKindNormal &&
                 ld::input_section_output_section(ctx, i) <
                     ctx->script.sections.n) {
                 ehva = ctx->script.sections

@@ -24,8 +24,8 @@
  */
 
 /* a = base + off: a value or a slot, and the constant offsets added to it */
-VPRIV void virbuild_address_decompose(virbuild_context *V, uint32_t a,
-                                      virbuild_address *A)
+VPRIV void virbuild_address_decompose(VirbuildContext *V, uint32_t a,
+                                      VirbuildAddress *A)
 {
     uint64_t off = 0;
     int64_t k;
@@ -54,10 +54,10 @@ VPRIV void virbuild_address_decompose(virbuild_context *V, uint32_t a,
 }
 
 /* nothing at positions (lo, hi] may write the w bytes at A */
-static bool virbuild_bytes_are_unwritten(virbuild_context *V,
-                                         virbuild_simplify_state *S,
-                                         uint32_t lo, uint32_t hi,
-                                         const virbuild_address *A, int64_t w)
+static bool virbuild_bytes_are_unwritten(VirbuildContext *V,
+                                         VirbuildSimplifyState *S, uint32_t lo,
+                                         uint32_t hi, const VirbuildAddress *A,
+                                         int64_t w)
 {
     uint32_t i = 0, n = S->writer_count;
 
@@ -72,7 +72,7 @@ static bool virbuild_bytes_are_unwritten(virbuild_context *V,
     for (n = 0; i < S->writer_count && S->positions[S->writers[i]] <= hi;
          i++, n++) {
         const vir::Insn *in = &V->insns[S->writers[i]].insn;
-        virbuild_address B;
+        VirbuildAddress B;
         int64_t sw;
 
         if (n == VIRBUILD_FAR_LOAD_WRITERS_MAX || in->op != vir::Op::Store)
@@ -89,10 +89,9 @@ static bool virbuild_bytes_are_unwritten(virbuild_context *V,
 }
 
 /* positions, writers and loops for virbuild_far_load_find (the blocks in reverse postorder) */
-VPRIV void virbuild_far_load_init(codegen_context *e,
-                                  virbuild_simplify_state *S)
+VPRIV void virbuild_far_load_init(CodegenContext *e, VirbuildSimplifyState *S)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint32_t n = V->block_order_count, pos = 0, sp = 0, nl = 0, *stk, *iend;
 
     stk = S->stack;
@@ -111,8 +110,8 @@ VPRIV void virbuild_far_load_init(codegen_context *e,
             if (x < S->constant_start && virbuild_value_resolve(V, x) == x &&
                 !virbuild_promote_store_is_dead(V, x)) {
                 S->positions[x] = ++pos;
-                if (eff & (vir::VIR_EFFECT_W | vir::VIR_EFFECT_C |
-                           vir::VIR_EFFECT_A) ||
+                if (eff &
+                        (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA) ||
                     op == vir::Op::Barrier || op == vir::Op::VaArg ||
                     op == vir::Op::VaStart)
                     S->writers[S->writer_count++] = x;
@@ -162,23 +161,23 @@ VPRIV void virbuild_far_load_init(codegen_context *e,
 
 /* load q of the bytes at A: the table's entry for them, and whether its load (an earlier
  * one in a dominating block) still holds at q */
-VPRIV virbuild_value_entry *
-virbuild_far_load_find(virbuild_context *V, virbuild_simplify_state *S,
-                       uint32_t q, const virbuild_address *A, bool *ok)
+VPRIV VirbuildValueEntry *
+virbuild_far_load_find(VirbuildContext *V, VirbuildSimplifyState *S, uint32_t q,
+                       const VirbuildAddress *A, bool *ok)
 {
     const vir::Insn *in = &V->insns[q].insn;
-    virbuild_value_entry key = {
+    VirbuildValueEntry key = {
         .opcode = vir::Op::Load,
         .type = in->type,
-        .flags = static_cast<uint32_t>(
-            (in->flags & (3 | vir::VIR_INSN_FLAG_MS)) | (A->slot ? 0x100 : 0)),
+        .flags = static_cast<uint32_t>((in->flags & (3 | vir::VirInsnFlagMs)) |
+                                       (A->slot ? 0x100 : 0)),
         .a = A->base,
         .b = static_cast<uint32_t>(static_cast<uint64_t>(A->off)),
         .c = static_cast<uint32_t>(static_cast<uint64_t>(A->off) >> 32),
         .generation = 0,
         .value = 0,
         .far_load = true};
-    virbuild_value_entry *t = virbuild_value_table_lookup(S, &key);
+    VirbuildValueEntry *t = virbuild_value_table_lookup(S, &key);
     uint32_t l1 = t->value, hi = S->positions[q], ia;
 
     *ok = false;

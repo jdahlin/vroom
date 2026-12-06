@@ -35,10 +35,10 @@ static void layout_check_fields(cc::Context *c, common::Buffer *o,
                                 const char *rname, uint32_t ti, uint64_t base,
                                 const char *prefix)
 {
-    const cc::tag *r = &c->tags[ti];
+    const cc::Tag *r = &c->tags[ti];
 
     for (const auto &entry : r->fields_range()) {
-        const cc::field *f = &entry;
+        const cc::Field *f = &entry;
 
         if (f->bitfield)
             continue;
@@ -68,10 +68,10 @@ CC_PRIVATE void layout_check(cc::Context *c)
     common::buffer_fd(&o, storage, 1 << 20, c->o->outfd);
     common::buffer_format_append(&o, "\n/* vcc layout checks */\n");
     for (uint32_t i = 0; i < c->ntag; i++) {
-        const cc::tag *r = &c->tags[i];
+        const cc::Tag *r = &c->tags[i];
         int k = c->ty[r->ty].kind;
 
-        if (!(r->flags & cc::AST_RECORD_FLAG_COMPLETE))
+        if (!(r->flags & cc::AstRecordFlagComplete))
             continue;
         if (r->name) {
             uint32_t s = cc::tag_lookup(c, r->name);
@@ -79,14 +79,14 @@ CC_PRIVATE void layout_check(cc::Context *c)
             if (!s || static_cast<uint32_t>(c->syms[s].val) != i)
                 continue;
             snprintf(rn.data(), sizeof(rn), "%s %.*s",
-                     k == cc::AST_TYPE_STRUCT  ? "struct"
-                     : k == cc::AST_TYPE_UNION ? "union"
-                                               : "enum",
+                     k == cc::AstTypeStruct  ? "struct"
+                     : k == cc::AstTypeUnion ? "union"
+                                             : "enum",
                      CC_IDENTIFIER(r->name));
         } else if (r->typedef_name) {
             uint32_t s = cc::symbol_lookup(c, r->typedef_name);
 
-            if (!s || c->syms[s].kind != cc::AST_SYMBOL_TYPEDEF ||
+            if (!s || c->syms[s].kind != cc::AstSymbolTypedef ||
                 AST_QUALIFIED_TYPE_INDEX(c->syms[s].ty) != r->ty)
                 continue;
             snprintf(rn.data(), sizeof(rn), "%.*s",
@@ -100,7 +100,7 @@ CC_PRIVATE void layout_check(cc::Context *c)
                                      rn.data(),
                                      static_cast<unsigned long long>(r->size),
                                      rn.data(), r->align);
-        if (k == cc::AST_TYPE_ENUM) {
+        if (k == cc::AstTypeEnum) {
             const char *bn =
                 cc::type_integer_name(AST_TYPE_KIND(c, c->ty[r->ty].base));
 
@@ -115,11 +115,11 @@ CC_PRIVATE void layout_check(cc::Context *c)
         cc::layout_check_fields(c, &o, rn.data(), i, 0, "");
     }
     for (uint32_t i = 0; i < c->ntoplevel; i++) {
-        const cc::sym *s = &c->syms[c->toplevel[i]];
+        const cc::Sym *s = &c->syms[c->toplevel[i]];
 
         if (!s->name || cc::symbol_lookup(c, s->name) != c->toplevel[i])
             continue;
-        if (s->kind == cc::AST_SYMBOL_TYPEDEF) {
+        if (s->kind == cc::AstSymbolTypedef) {
             if (cc::type_complete(c, s->ty) && !cc::type_is_function(c, s->ty))
                 common::buffer_format_append(
                     &o,
@@ -128,16 +128,16 @@ CC_PRIVATE void layout_check(cc::Context *c)
                     CC_IDENTIFIER(s->name),
                     static_cast<unsigned long long>(cc::type_size(c, s->ty)),
                     CC_IDENTIFIER(s->name), cc::type_alignment(c, s->ty));
-        } else if (s->kind == cc::AST_SYMBOL_VARIABLE &&
+        } else if (s->kind == cc::AstSymbolVariable &&
                    cc::type_complete(c, s->ty)) {
             common::buffer_format_append(
                 &o, "_Static_assert(sizeof(%.*s) == %llu, \"vcc\");\n",
                 CC_IDENTIFIER(s->name),
                 static_cast<unsigned long long>(cc::type_size(c, s->ty)));
         }
-        if ((s->kind == cc::AST_SYMBOL_VARIABLE ||
-             s->kind == cc::AST_SYMBOL_FUNCTION) &&
-            !(s->kind == cc::AST_SYMBOL_FUNCTION &&
+        if ((s->kind == cc::AstSymbolVariable ||
+             s->kind == cc::AstSymbolFunction) &&
+            !(s->kind == cc::AstSymbolFunction &&
               x86_header_builtin(c, s->name))) {
             std::array<char, 4096> b_bytes;
             common::Buffer b;
@@ -155,14 +155,14 @@ CC_PRIVATE void layout_check(cc::Context *c)
     }
     /* enumerators: value and type */
     for (uint32_t i = 1; i < c->nsym; i++) {
-        const cc::sym *s = &c->syms[i];
+        const cc::Sym *s = &c->syms[i];
         const char *tn;
 
-        if (s->kind != cc::AST_SYMBOL_ENUMERATOR || s->depth != 0 ||
+        if (s->kind != cc::AstSymbolEnumerator || s->depth != 0 ||
             cc::symbol_lookup(c, s->name) != i)
             continue;
         tn = cc::type_integer_name(
-            AST_TYPE_KIND(c, AST_TYPE_KIND(c, s->ty) == cc::AST_TYPE_ENUM
+            AST_TYPE_KIND(c, AST_TYPE_KIND(c, s->ty) == cc::AstTypeEnum
                                  ? AST_TYPE(c, s->ty)->base
                                  : s->ty));
         if (!tn)

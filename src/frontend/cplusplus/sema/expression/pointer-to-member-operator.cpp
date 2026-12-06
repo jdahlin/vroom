@@ -21,12 +21,12 @@ namespace cplusplus
  * ([conv.ptr]/3: the base class subobject) and the pointer to member.
  */
 analysis_result semantic_analysis::member_pointer_operator(
-    SyntaxRef n, token_index at, bool arrow, expression_meaning &left,
-    expression_meaning &right, expression_meaning &m)
+    SyntaxRef n, token_index at, bool arrow, ExpressionMeaning &left,
+    ExpressionMeaning &right, ExpressionMeaning &m)
 {
     VTRY(r, operand_value(n, right));
     if (!is_member_pointer(right.type)) {
-        if (fundamental_of(right.type) == fundamental_type::none &&
+        if (fundamental_of(right.type) == FundamentalType::none &&
             !is_pointer(right.type))
             return not_supported_because(
                 n, "expr.mptr.oper",
@@ -40,16 +40,16 @@ analysis_result semantic_analysis::member_pointer_operator(
     entity_index t = pointer.entity;
     qualified_type member = pointer.operand;
     bool function =
-        type_table[member.unqualified()].kind == type::Kind::function;
-    expression_meaning object = left;
-    value_category category = value_category::lvalue;
+        type_table[member.unqualified()].kind == type::Kind::Function;
+    ExpressionMeaning object = left;
+    ValueCategory category = ValueCategory::Lvalue;
     if (arrow) {
         VTRY_SET(r, operand_value(n, object));
         if (!is_pointer(object.type) ||
             type_table[type_table[object.type.unqualified()]
                            .operand.unqualified()]
-                    .kind != type::Kind::class_type) {
-            if (fundamental_of(object.type) == fundamental_type::none &&
+                    .kind != type::Kind::ClassType) {
+            if (fundamental_of(object.type) == FundamentalType::none &&
                 !is_pointer(object.type))
                 return not_supported_because(
                     n, "expr.mptr.oper",
@@ -63,8 +63,8 @@ analysis_result semantic_analysis::member_pointer_operator(
         }
     } else {
         if (type_table[object.type.unqualified()].kind !=
-            type::Kind::class_type) {
-            if (fundamental_of(object.type) == fundamental_type::none &&
+            type::Kind::ClassType) {
+            if (fundamental_of(object.type) == FundamentalType::none &&
                 !is_pointer(object.type))
                 return not_supported_because(
                     n, "expr.mptr.oper",
@@ -83,7 +83,7 @@ analysis_result semantic_analysis::member_pointer_operator(
            the full-expression ([class.temporary]/4) when it has a
            destructor; an aggregate's temporary (aggregate_prvalue) is not
            analysed yet */
-        if (object.category == value_category::prvalue &&
+        if (object.category == ValueCategory::Prvalue &&
             aggregate_prvalue(object))
             return not_supported_because(
                 n, "class.temporary",
@@ -91,9 +91,9 @@ analysis_result semantic_analysis::member_pointer_operator(
         /* /6: "The result of a .* expression whose second operand is a
            pointer to a data member is an lvalue if the first operand is an
            lvalue and an xvalue otherwise." */
-        category = value_category::xvalue;
-        if (object.category == value_category::lvalue)
-            category = value_category::lvalue;
+        category = ValueCategory::Xvalue;
+        if (object.category == ValueCategory::Lvalue)
+            category = ValueCategory::Lvalue;
         address_of_glvalue(at, object);
     }
     qualified_type pointee = type_table[object.type.unqualified()].operand;
@@ -120,7 +120,7 @@ analysis_result semantic_analysis::member_pointer_operator(
                          cv_none),
                      false));
     }
-    m = expression_meaning();
+    m = ExpressionMeaning();
     if (function) {
         /* /5: "The restrictions on cv-qualification, and on the value
            category of E1, are the same as the rules for E1.E2 given in
@@ -136,16 +136,16 @@ analysis_result semantic_analysis::member_pointer_operator(
                               "a member function with fewer cv-qualifiers "
                               "than the object has cannot be called",
                               "expr.mptr.oper");
-        if ((f.function_ref == RefQualifier::lvalue &&
-             category != value_category::lvalue) ||
-            (f.function_ref == RefQualifier::rvalue &&
-             category == value_category::lvalue))
+        if ((f.function_ref == RefQualifier::Lvalue &&
+             category != ValueCategory::Lvalue) ||
+            (f.function_ref == RefQualifier::Rvalue &&
+             category == ValueCategory::Lvalue))
             return ill_formed(n,
                               "the ref-qualifier of the member function does "
                               "not match the value category of the object",
                               "expr.mptr.oper");
         m.type = member;
-        m.category = value_category::prvalue;
+        m.category = ValueCategory::Prvalue;
     } else {
         /* /5 with [expr.ref]/6.2: "If E1 has type "cq1 vq1 X" and E2 has
            type "cq2 vq2 T", the expression designates ... cq12 vq12 T",
@@ -155,10 +155,10 @@ analysis_result semantic_analysis::member_pointer_operator(
                                       member.cv() | pointee.cv());
         m.category = category;
     }
-    m.evaluation = constness::unknown;
-    m.node = expression_node(semantic_node::Kind::member_pointer_access, m, at,
+    m.evaluation = constness::Unknown;
+    m.node = expression_node(SemanticNode::Kind::member_pointer_access, m, at,
                              object.node, right.node);
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

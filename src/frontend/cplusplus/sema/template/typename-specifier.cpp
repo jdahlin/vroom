@@ -60,14 +60,14 @@ analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
         if (scope.dependent) {
             if (n.is(syntax_kind::type_requirement)) {
                 const struct type &qr = type_table[scope.dependent];
-                if (qr.kind == type::Kind::class_type) {
+                if (qr.kind == type::Kind::ClassType) {
                     scope.entity = qr.entity;
                     scope.dependent = 0;
                 }
             }
             if (scope.dependent) {
                 type = dependent_written_type(n);
-                return analysis_result::well_formed;
+                return analysis_result::WellFormed;
             }
         }
         if (!scope.entity)
@@ -90,16 +90,16 @@ analysis_result semantic_analysis::typename_type(SyntaxRef n, type_index &type,
     VTRY_VALUE(scope, nested_name_specifier(n[1], true));
     if (scope.dependent) {
         if (scope.pattern) {
-            lookup_result declared =
-                lookup_qualified(scope.pattern, name, lookup_filter::any);
+            LookupResult declared =
+                lookup_qualified(scope.pattern, name, LookupFilter::Any);
             if (declared.entity)
                 bind_used(t, declared.entity);
         }
         type = dependent_member_type(scope.dependent, name);
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
-    lookup_result found =
-        lookup_qualified(scope.entity, name, lookup_filter::any);
+    LookupResult found =
+        lookup_qualified(scope.entity, name, LookupFilter::Any);
     if (found.ambiguous)
         return ill_formed_at_token(t,
                                    "the use of a name is ill-formed if it "
@@ -122,19 +122,19 @@ analysis_result semantic_analysis::missing_member(token_index t,
                                                   entity_index scope)
 {
     if (!substituting || !scope)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     /* [basic.lookup.qual]/1: an enumeration may be named before ::, its
        members are its enumerators ([dcl.enum]/10): any other name is not
        found, a substitution failure ([temp.deduct]/8) */
-    if (entity_table[scope].kind == entity::Kind::enumeration &&
+    if (entity_table[scope].kind == entity::Kind::Enumeration &&
         !entity_table[scope].unknown_names)
         return ill_formed_at_token(t,
                                    "the name shall represent a member of "
                                    "that enumeration",
                                    "basic.lookup.qual");
-    if (entity_table[scope].kind != entity::Kind::class_type ||
+    if (entity_table[scope].kind != entity::Kind::ClassType ||
         !entity_table[scope].defined || entity_table[scope].unknown_names)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     return ill_formed_at_token(t,
                                "the name shall represent one or more "
                                "members of that class or of one of its "
@@ -149,14 +149,14 @@ type_index semantic_analysis::dependent_member_type(type_index qualifier,
                                                     uint32_t name)
 {
     return dependent_type(dependent_members, dependent_members_by_operand,
-                          entity::Kind::dependent_member, name,
+                          entity::Kind::DependentMember, name,
                           qualifier.index());
 }
 
 /* a dependent type of kind, hash-consed in list on name and value: the
    same for the same parts ([temp.over.link]) */
-type_index semantic_analysis::dependent_type(owned_array<entity_index> &list,
-                                             record_chains &by_operand,
+type_index semantic_analysis::dependent_type(OwnedArray<entity_index> &list,
+                                             RecordChains &by_operand,
                                              entity::Kind kind, uint32_t name,
                                              uint64_t value)
 {
@@ -176,7 +176,7 @@ type_index semantic_analysis::dependent_type(owned_array<entity_index> &list,
     entity_index e = entity_table.make(kind, name, 0);
     entity_table[e].value = value;
     entity_table[e].type = qualified_type::make(
-        type_table.of_entity(type::Kind::dependent, e), cv_none);
+        type_table.of_entity(type::Kind::Dependent, e), cv_none);
     list.append(e);
     return entity_table[e].type.unqualified();
 }

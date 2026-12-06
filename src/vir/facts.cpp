@@ -61,9 +61,9 @@ void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32)
                                  w1 = f->extra[x.b + 4 + 2 * k];
 
                         if (VIR_SIGNATURE_GROUP_COUNT(hdr) == n &&
-                            VIR_GROUP_KIND(w0) == vir::VIR_GROUP_REG &&
+                            VIR_GROUP_KIND(w0) == vir::VirGroupReg &&
                             VIR_GROUP_PIECE_COUNT(w0) == 1 &&
-                            VIR_GROUP_CLASS(w0, 0) == vir::VIR_CLASS_INT &&
+                            VIR_GROUP_CLASS(w0, 0) == vir::VirClassInt &&
                             VIR_GROUP_SIZE(w1) <= 4)
                             continue;
                         if (low32[a])
@@ -93,7 +93,7 @@ uint32_t value_possible_bits(const vir::Function *f, uint32_t v, unsigned depth)
         return i->b;
     case vir::Op::Load:
     case vir::Op::Ext:
-        if (!(i->flags & vir::VIR_INSN_FLAG_MS) &&
+        if (!(i->flags & vir::VirInsnFlagMs) &&
             VIR_INSN_FLAG_WIDTH_LOG2(i->flags) < 2)
             return VIR_INSN_FLAG_WIDTH_LOG2(i->flags) ? 0xffff : 0xff;
         return UINT32_MAX;
@@ -151,8 +151,8 @@ static bool big_endian_word_match(const vir::Function *f, uint32_t v,
         return false;
     const vir::Insn *first = &f->insns[v];
     if (first->op != vir::Op::Load || first->type != vir::Type::I32 ||
-        (first->flags & (vir::VIR_INSN_FLAG_VOL | 3)) ||
-        ((first->flags & vir::VIR_INSN_FLAG_MS) && width != 4))
+        (first->flags & (vir::VirInsnFlagVol | 3)) ||
+        ((first->flags & vir::VirInsnFlagMs) && width != 4))
         return false;
     /* A signed first byte is equivalent only when shifted to bit 24: its
 	 * sign extension is discarded by the i32 shift. A 16-bit assembly would
@@ -171,8 +171,7 @@ static bool big_endian_word_match(const vir::Function *f, uint32_t v,
             const vir::Insn *load = &f->insns[++at];
             if (load->op != vir::Op::Load || load->type != vir::Type::I32 ||
                 load->a != at - 1 ||
-                (load->flags &
-                 (vir::VIR_INSN_FLAG_VOL | vir::VIR_INSN_FLAG_MS | 3)))
+                (load->flags & (vir::VirInsnFlagVol | vir::VirInsnFlagMs | 3)))
                 return false;
             part = at;
         }
@@ -278,9 +277,9 @@ bool sign_extend_shift_match(const vir::Function *f, uint32_t v,
         return false;
     const vir::Insn *shift = &f->insns[v], *ext = &f->insns[v + 1];
     if (shift->op != vir::Op::Shl || shift->type != vir::Type::I32 ||
-        !(shift->flags & vir::VIR_INSN_FLAG_NSW) || ext->op != vir::Op::Ext ||
-        ext->type != vir::Type::I64 ||
-        ext->flags != (2 | vir::VIR_INSN_FLAG_MS) || ext->a != v)
+        !(shift->flags & vir::VirInsnFlagNsw) || ext->op != vir::Op::Ext ||
+        ext->type != vir::Type::I64 || ext->flags != (2 | vir::VirInsnFlagMs) ||
+        ext->a != v)
         return false;
     const vir::Insn *k = &f->insns[shift->b];
     if (k->op != vir::Op::Iconst || k->b >= 32 || k->c)

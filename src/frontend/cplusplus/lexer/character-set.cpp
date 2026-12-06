@@ -11,7 +11,7 @@
 namespace cplusplus
 {
 
-VPRIV bool code_point_in(const code_point_range *ranges, size_t count,
+VPRIV bool code_point_in(const CodePointRange *ranges, size_t count,
                          uint32_t code_point)
 {
     size_t lo = 0, hi = count;
@@ -81,12 +81,12 @@ VPRIV uint32_t decode_utf8(const unsigned char *bytes, uint32_t available,
  * own (with `issue`, after a warning as clang gives).  The checks of an
  * identifier's universal-character-names ([lex.name]/1) are the caller's.
  */
-uint32_t lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
+uint32_t Lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
                                               bool issue)
 {
-    translation_character backslash = peek(at);
+    TranslationCharacter backslash = peek(at);
     uint32_t p = at + backslash.extent;
-    translation_character kind = peek(p);
+    TranslationCharacter kind = peek(p);
     if (backslash.character != '\\' ||
         (kind.character != 'u' && kind.character != 'U' &&
          kind.character != 'N'))
@@ -95,14 +95,14 @@ uint32_t lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
         /* P2071R2 named-universal-character: '\N{' n-char-sequence '}',
            C++23's, clang's extension before */
         uint32_t q = at + backslash.extent + kind.extent;
-        translation_character open = peek(q);
+        TranslationCharacter open = peek(q);
         if (open.character != '{')
             return 0;
         q += open.extent;
         char name[128];
         size_t length = 0;
         for (;;) {
-            translation_character t = peek(q);
+            TranslationCharacter t = peek(q);
             if (!t.extent || t.character == '\n' || t.character == '\r' ||
                 length == sizeof name)
                 return 0;
@@ -116,11 +116,11 @@ uint32_t lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
             value = code_point_of_unicode_name(name, length);
         if (issue) {
             if (value == UINT32_MAX)
-                diagnostics.issue(diagnostic_id::err_invalid_ucn_name, at)
+                diagnostics.issue(DiagnosticId::err_invalid_ucn_name, at)
                     .text(name, length);
             else if (!behavior.has(
-                         language_feature::named_universal_character_names))
-                diagnostics.issue(diagnostic_id::ext_delimited_escape_sequence,
+                         LanguageFeature::named_universal_character_names))
+                diagnostics.issue(DiagnosticId::ext_delimited_escape_sequence,
                                   at)
                     << 1 << 0;
         }
@@ -137,7 +137,7 @@ uint32_t lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
     if (delimited)
         p += peek(p).extent;
     for (;;) {
-        translation_character d = peek(p);
+        TranslationCharacter d = peek(p);
         if (!is_hexadecimal_digit(d.character) ||
             (!delimited && found == digits))
             break;
@@ -152,29 +152,27 @@ uint32_t lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
         p += d.extent;
     }
     if (delimited) {
-        translation_character close = peek(p);
+        TranslationCharacter close = peek(p);
         if (close.character != '}' || !found) {
-            diagnostic_id unfinished = diagnostic_id::warn_delimited_ucn_empty;
+            DiagnosticId unfinished = DiagnosticId::warn_delimited_ucn_empty;
             if (found)
-                unfinished = diagnostic_id::warn_delimited_ucn_incomplete;
+                unfinished = DiagnosticId::warn_delimited_ucn_incomplete;
             if (issue && !diagnostics.suppressed)
                 diagnostics.issue(unfinished, at) << "u";
             return 0;
         }
         p += close.extent;
-        if (issue &&
-            !behavior.has(language_feature::delimited_escape_sequences))
-            diagnostics.issue(diagnostic_id::ext_delimited_escape_sequence, at)
+        if (issue && !behavior.has(LanguageFeature::delimited_escape_sequences))
+            diagnostics.issue(DiagnosticId::ext_delimited_escape_sequence, at)
                 << 0 << 1;
     } else if (found != digits) {
         if (issue && !diagnostics.suppressed) {
             if (!found) {
                 char k = static_cast<char>(kind.character);
-                diagnostics.issue(diagnostic_id::warn_ucn_escape_no_digits, at)
+                diagnostics.issue(DiagnosticId::warn_ucn_escape_no_digits, at)
                     .text(&k, 1);
             } else
-                diagnostics.issue(diagnostic_id::warn_ucn_escape_incomplete,
-                                  at);
+                diagnostics.issue(DiagnosticId::warn_ucn_escape_incomplete, at);
         }
         return 0;
     }
@@ -182,7 +180,7 @@ uint32_t lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
        is a surrogate code point." */
     if (value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) {
         if (issue)
-            diagnostics.issue(diagnostic_id::err_ucn_escape_invalid, at);
+            diagnostics.issue(DiagnosticId::err_ucn_escape_invalid, at);
     }
     *code_point = value;
     return p - at;
@@ -199,7 +197,7 @@ uint32_t lexer::scan_universal_character_name(uint32_t at, uint32_t *code_point,
  */
 VPRIV bool is_unicode_white_space(uint32_t code_point)
 {
-    static constexpr code_point_range white_space[] = {
+    static constexpr CodePointRange white_space[] = {
         {.first = 0x0085, .last = 0x0085}, {.first = 0x00A0, .last = 0x00A0},
         {.first = 0x1680, .last = 0x1680}, {.first = 0x180E, .last = 0x180E},
         {.first = 0x2000, .last = 0x200A}, {.first = 0x2028, .last = 0x2029},
@@ -303,7 +301,7 @@ VPRIV uint32_t code_point_of_unicode_name(const char *name, size_t n)
         }
         return UINT32_MAX;
     }
-    for (const named_range &r : unicode_named_ranges) {
+    for (const NamedRange &r : unicode_named_ranges) {
         size_t p = strlen(r.prefix);
         if (n < p + 5 || memcmp(name, r.prefix, p) || name[p] != '-')
             continue;

@@ -29,8 +29,7 @@ void lazy_body_statistics(char *buf, size_t n)
 }
 
 /* n lazy bodies appended by a declaration replay (frontend/c/replay.cpp): counted as kept */
-CC_PRIVATE void
-lazy_body_replayed(common::vspan_range<const cc::LazyFunction> L)
+CC_PRIVATE void lazy_body_replayed(common::VspanRange<const cc::LazyFunction> L)
 {
     for (auto &function : L) {
         std::atomic_fetch_add_explicit(&cc::lazy_body_kept_functions, 1,
@@ -47,8 +46,8 @@ lazy_body_replayed(common::vspan_range<const cc::LazyFunction> L)
 CC_PRIVATE bool lazy_body_eligible(cc::Context *c, uint32_t s,
                                    const cc::Declarator *d)
 {
-    const cc::sym *y = &c->syms[s];
-    const attrs *a;
+    const cc::Sym *y = &c->syms[s];
+    const Attrs *a;
     if (y->attrs) {
         a = &c->attr[y->attrs];
     } else {
@@ -63,11 +62,10 @@ CC_PRIVATE bool lazy_body_eligible(cc::Context *c, uint32_t s,
                          __ATOMIC_RELAXED);
     if (c->nptag) /* (its parameter list declared tags the body sees: cc_function_definition_parse binds them) */
         return false;
-    if (off || y->kind != cc::AST_SYMBOL_FUNCTION ||
-        y->sc != cc::AST_STORAGE_STATIC ||
-        (y->flags &
-         (cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_ATTRIBUTE_USED |
-          cc::AST_SYMBOL_FLAG_OVERLOAD)))
+    if (off || y->kind != cc::AstSymbolFunction ||
+        y->sc != cc::AstStorageStatic ||
+        (y->flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagAttributeUsed |
+                     cc::AstSymbolFlagOverload)))
         return false;
     if (a && (a->used || a->constructor || a->destructor || a->alias))
         return false;
@@ -77,19 +75,19 @@ CC_PRIVATE bool lazy_body_eligible(cc::Context *c, uint32_t s,
     return !pp::location_is_in_main_file(c->p, d->loc);
 }
 
-CC_PRIVATE void lazy_body_token_append(cc::Context *c, const pp::ptok *t)
+CC_PRIVATE void lazy_body_token_append(cc::Context *c, const pp::Ptok *t)
 {
     cc::LazyToken *z = &c->lzt[c->nlzt++];
 
     z->loc = t->loc;
     z->kind = t->kind;
     z->len = t->len;
-    if (t->kind == lex::LEX_TOKEN_IDENTIFIER) {
+    if (t->kind == lex::LexTokenIdentifier) {
         z->v = t->id;
         z->flags =
             t->flags &
             ~lex::
-                LEX_TOKEN_FLAG_SPLICED; /* (the interned spelling has no splices) */
+                LexTokenFlagSpliced; /* (the interned spelling has no splices) */
         z->len = common::intern_ents[t->id].len;
     } else {
         z->v = c->nlzs;
@@ -122,7 +120,7 @@ CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
 {
     uint32_t i = c->nlzf++, depth = 0;
     cc::LazyFunction *L = &c->lzf[i];
-    pp::ptok t;
+    pp::Ptok t;
     bool eof = false;
 
     *L = VCC_LITERAL(cc::LazyFunction, s, c->nlzt, 0, c->nsym, d->name, d->loc,
@@ -131,8 +129,7 @@ CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
     if (pp::lazy_body_skip(c->p, &c->tk[0], &L->z)) {
         /* replayed from the header cache: the entry has the tokens, nothing passes through */
         L->hc = 1;
-        c->syms[s].flags |=
-            cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_LAZY;
+        c->syms[s].flags |= cc::AstSymbolFlagDefined | cc::AstSymbolFlagLazy;
         std::atomic_fetch_add_explicit(&cc::lazy_body_kept_functions, 1,
                                        std::memory_order_relaxed);
         std::atomic_fetch_add_explicit(&cc::lazy_body_kept_tokens,
@@ -152,18 +149,18 @@ CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
         pp::token_next(
             c->p,
             &t); /* raw: #pragma comes along as PP_TOKEN_KIND_DIRECTIVE_LINE, applied when parsed */
-        if (t.kind == lex::LEX_TOKEN_EOF) {
+        if (t.kind == lex::LexTokenEof) {
             eof = true;
             break;
         }
         cc::lazy_body_token_append(c, &t);
-        depth += t.kind == lex::LEX_TOKEN_LEFT_BRACE;
-        depth -= t.kind == lex::LEX_TOKEN_RIGHT_BRACE;
+        depth += t.kind == lex::LexTokenLeftBrace;
+        depth -= t.kind == lex::LexTokenRightBrace;
         if (!depth)
             break;
     }
     L->ntk = c->nlzt - L->tk;
-    c->syms[s].flags |= cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_LAZY;
+    c->syms[s].flags |= cc::AstSymbolFlagDefined | cc::AstSymbolFlagLazy;
     std::atomic_fetch_add_explicit(&cc::lazy_body_kept_functions, 1,
                                    std::memory_order_relaxed);
     std::atomic_fetch_add_explicit(&cc::lazy_body_kept_tokens, L->ntk,
@@ -184,7 +181,7 @@ CC_PRIVATE void lazy_body_capture(cc::Context *c, uint32_t s,
 static void lazy_body_parse(cc::Context *c, uint32_t i)
 {
     cc::LazyFunction *L = &c->lzf[i];
-    std::array<pp::ptok, 4> tk;
+    std::array<pp::Ptok, 4> tk;
     int ntk = c->ntk, npack = c->npack;
     uint32_t pack0 = c->pack[0];
     uint64_t packid0 = c->packid[0];
@@ -211,13 +208,13 @@ static void lazy_body_parse(cc::Context *c, uint32_t i)
     cc::token_fetch(c, &c->tk[0]);
     c->ntk = 1;
     c->syms[s].flags &= static_cast<uint32_t>(
-        ~(cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_LAZY));
+        ~(cc::AstSymbolFlagDefined | cc::AstSymbolFlagLazy));
     cc::RecoveryPoint *rec = c->rec;
 
     c->rec = nullptr; /* another token stream: no recovery outside the body */
     cc::function_definition_parse(c, s, &d);
     c->rec = rec;
-    if (!cc::token_is(c, lex::LEX_TOKEN_EOF))
+    if (!cc::token_is(c, lex::LexTokenEof))
         cc::report_error(c, cc::tok(c)->loc, "expected end of function body");
     std::atomic_fetch_add_explicit(&cc::lazy_body_parsed_functions, 1,
                                    std::memory_order_relaxed);
@@ -243,22 +240,22 @@ CC_PRIVATE void lazy_body_closure(cc::Context *c)
     if (!c->nlzf)
         return;
     for (uint32_t i = 0; i < c->ntoplevel; i++) {
-        const cc::sym *y = &c->syms[c->toplevel[i]];
+        const cc::Sym *y = &c->syms[c->toplevel[i]];
 
         if (y->attrs && c->attr[y->attrs].alias) {
             uint32_t t = cc::symbol_global_find(
                 c, c->strs[c->attr[y->attrs].alias - 1].s);
 
             if (t)
-                c->syms[t].flags |= cc::AST_SYMBOL_FLAG_REFERENCED;
+                c->syms[t].flags |= cc::AstSymbolFlagReferenced;
         }
     }
     while (more) {
         more = false;
         for (uint32_t i = 0; i < c->nlzf; i++) {
             const cc::LazyFunction *L = &c->lzf[i];
-            const cc::sym *y = &c->syms[L->sym];
-            const attrs *a;
+            const cc::Sym *y = &c->syms[L->sym];
+            const Attrs *a;
             if (y->attrs) {
                 a = &c->attr[y->attrs];
             } else {
@@ -267,9 +264,9 @@ CC_PRIVATE void lazy_body_closure(cc::Context *c)
 
             if (L->done ||
                 !((y->flags &
-                   (cc::AST_SYMBOL_FLAG_REFERENCED | cc::AST_SYMBOL_FLAG_USED |
-                    cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN |
-                    cc::AST_SYMBOL_FLAG_ATTRIBUTE_USED)) ||
+                   (cc::AstSymbolFlagReferenced | cc::AstSymbolFlagUsed |
+                    cc::AstSymbolFlagAddressTaken |
+                    cc::AstSymbolFlagAttributeUsed)) ||
                   (a && (a->used || a->constructor || a->destructor))))
                 continue;
             cc::lazy_body_parse(c, i);

@@ -16,36 +16,36 @@ VPRIV int x64_asm_register_find(const char *s)
         if (p[1] == 'x') {
             switch (p[0]) {
             case 'a':
-                return RAX;
+                return Rax;
             case 'c':
-                return RCX;
+                return Rcx;
             case 'd':
-                return RDX;
+                return Rdx;
             case 'b':
-                return RBX;
+                return Rbx;
             }
         } else if (p[1] == 'p') {
             if (p[0] == 's')
-                return RSP;
+                return Rsp;
             if (p[0] == 'b')
-                return RBP;
+                return Rbp;
         } else if (p[1] == 'i') {
             if (p[0] == 's')
-                return RSI;
+                return Rsi;
             if (p[0] == 'd')
-                return RDI;
+                return Rdi;
         }
     }
     if (s[0] && s[1]) {
         int r;
         if (s[0] == 'a') {
-            r = RAX;
+            r = Rax;
         } else if (s[0] == 'c') {
-            r = RCX;
+            r = Rcx;
         } else if (s[0] == 'd') {
-            r = RDX;
+            r = Rdx;
         } else if (s[0] == 'b') {
-            r = RBX;
+            r = Rbx;
         } else {
             r = -1;
         }
@@ -55,15 +55,15 @@ VPRIV int x64_asm_register_find(const char *s)
             (s[1] == 'p' || s[1] == 'i') && (!s[2] || (s[2] == 'l' && !s[3]))) {
             if (s[0] == 's') {
                 if (s[1] == 'p') {
-                    return RSP;
+                    return Rsp;
                 } else {
-                    return RSI;
+                    return Rsi;
                 }
             }
             if (s[0] == 'b' && s[1] == 'p')
-                return RBP;
+                return Rbp;
             if (s[0] == 'd' && s[1] == 'i')
-                return RDI;
+                return Rdi;
         }
     }
     if (s[0] == 'r' && s[1] >= '0' && s[1] <= '9') {
@@ -79,7 +79,7 @@ VPRIV int x64_asm_register_find(const char *s)
         int r = atoi(s + 3);
 
         if (r >= 0 && r <= 15) {
-            return XMM0 + r;
+            return Xmm0 + r;
         } else {
             return -1;
         }
@@ -88,7 +88,7 @@ VPRIV int x64_asm_register_find(const char *s)
 }
 
 /* a register's name for an operand of size bytes; h: the high byte (ah ...) */
-static void x64_asm_register_append(common::tbuf *b, int r, int size, bool h)
+static void x64_asm_register_append(common::Tbuf *b, int r, int size, bool h)
 {
     static const auto n64 = std::to_array<const char *const>(
         {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"});
@@ -102,9 +102,9 @@ static void x64_asm_register_append(common::tbuf *b, int r, int size, bool h)
         std::to_array<const char *const>({"ah", "ch", "dh", "bh"});
 
     common::vtext_char_append(b, '%');
-    if (r >= XMM0) {
+    if (r >= Xmm0) {
         common::vtext_string_append(b, "xmm");
-        common::vtext_unsigned_append(b, static_cast<uint64_t>(r - XMM0));
+        common::vtext_unsigned_append(b, static_cast<uint64_t>(r - Xmm0));
         return;
     }
     if (h && r < 4) {
@@ -132,8 +132,7 @@ static void x64_asm_register_append(common::tbuf *b, int r, int size, bool h)
 }
 
 /* a local label of this function, as print.c names it */
-static void x64_asm_label_append(codegen_context *e, common::tbuf *b,
-                                 uint32_t l)
+static void x64_asm_label_append(CodegenContext *e, common::Tbuf *b, uint32_t l)
 {
     common::vtext_string_append(b, ".LBB");
     common::vtext_unsigned_append(b, e->walk_state->function_symbol);
@@ -143,30 +142,30 @@ static void x64_asm_label_append(codegen_context *e, common::tbuf *b,
 
 /* a memory operand as AT&T text; mark: a local's displacement is the printer's to place (the
    Windows frame: X_ASMFRAME, then the offset below the save area) */
-static void x64_asm_memory_append(cc::Context *c, common::tbuf *b,
-                                  const codegen_lvalue *l, bool mark)
+static void x64_asm_memory_append(cc::Context *c, common::Tbuf *b,
+                                  const CodegenLvalue *l, bool mark)
 {
-    if (l->kind == CODEGEN_LVALUE_SYMBOL) {
+    if (l->kind == CodegenLvalueSymbol) {
         codegen_reference_offset_append(c, b, l->reference, l->offset);
         common::vtext_string_append(b, "(%rip)");
         return;
     }
-    if (mark && l->kind == CODEGEN_LVALUE_FRAME && l->offset < 0)
+    if (mark && l->kind == CodegenLvalueFrame && l->offset < 0)
         common::vtext_char_append(b, X_ASMFRAME);
     if (l->offset)
         common::vtext_signed_append(b, l->offset);
     common::vtext_char_append(b, '(');
     /* Resolve negative frame offsets after all local alignments are known. */
-    if (l->kind == CODEGEN_LVALUE_FRAME && l->offset < 0)
+    if (l->kind == CodegenLvalueFrame && l->offset < 0)
         common::vtext_char_append(b, 0);
     else
         x64_asm_register_append(
-            b, l->kind == CODEGEN_LVALUE_FRAME ? RBP : l->register_number, 8,
+            b, l->kind == CodegenLvalueFrame ? Rbp : l->register_number, 8,
             false);
     common::vtext_char_append(b, ')');
 }
 
-static bool x64_asm_immediate_fits(int ch, i128 v)
+static bool x64_asm_immediate_fits(int ch, I128 v)
 {
     switch (ch) {
     case 'i':
@@ -197,9 +196,9 @@ static bool x64_asm_immediate_fits(int ch, i128 v)
 }
 
 /* a callee-saved register the asm uses: saved by the prologue */
-VPRIV void x64_callee_save_use(codegen_context *e, int r)
+VPRIV void x64_callee_save_use(CodegenContext *e, int r)
 {
-    x64_lowering_context *X = e->x64_context;
+    X64LoweringContext *X = e->x64_context;
 
     X->csmask |= UINT64_C(1) << r;
     if (r == R12 && e->walk_state->frame_alignment > 16)
@@ -208,7 +207,7 @@ VPRIV void x64_callee_save_use(codegen_context *e, int r)
                              "aligned above 16 is not supported");
     if (X->winframe)
         return; /* (print.c saves what the body writes) */
-    if (r == RBX || (r == RBP && X->stack_pointer_frame) ||
+    if (r == Rbx || (r == Rbp && X->stack_pointer_frame) ||
         (r >= R12 && r <= R15)) {
         if (!X->callee_save_slots[r])
             X->callee_save_slots[r] = walk_slot_permanent(e, 8, 8);
@@ -218,13 +217,13 @@ VPRIV void x64_callee_save_use(codegen_context *e, int r)
 namespace codegen
 {
 
-VPRIV void x64_asm_template_append(codegen_context *e, common::tbuf *rb,
-                                   const ast_asm_statement *a, uint32_t loc,
+VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
+                                   const AstAsmStatement *a, uint32_t loc,
                                    const X64AsmOperand *op, uint32_t nplus,
                                    const uint32_t *labels, uint32_t serial)
 {
     cc::Context *c = e->compile_context;
-    x64_lowering_context *X = e->x64_context;
+    X64LoweringContext *X = e->x64_context;
     const char *tp = c->strs[a->tmpl - 1].s;
     uint32_t nops = a->nout + a->nin;
     bool basic = !a->extended;
@@ -297,7 +296,7 @@ VPRIV void x64_asm_template_append(codegen_context *e, common::tbuf *rb,
                         idx = static_cast<int>(i);
                 if (idx < 0)
                     for (uint32_t k = 0; k < a->nlabel; k++) {
-                        const label *lb = &c->labels[a->labels[k]];
+                        const Label *lb = &c->labels[a->labels[k]];
 
                         if (common::intern_ents[lb->name].len == len &&
                             !memcmp(common::intern_ents[lb->name].s, p + 1,
@@ -346,7 +345,7 @@ VPRIV void x64_asm_template_append(codegen_context *e, common::tbuf *rb,
                 if (o->tied_output >= 0)
                     o = &op[o->tied_output];
                 switch (o->kind) {
-                case X64_ASM_OPERAND_REGISTER: {
+                case X64AsmOperandRegister: {
                     int sz;
                     if (mod == 'b' || mod == 'h') {
                         sz = 1;
@@ -389,12 +388,12 @@ VPRIV void x64_asm_template_append(codegen_context *e, common::tbuf *rb,
                     }
                     break;
                 }
-                case X64_ASM_OPERAND_MEMORY:
+                case X64AsmOperandMemory:
                     x64_asm_memory_append(
                         c, rb, &o->lvalue,
                         X->winframe && e->walk_state->frame_alignment <= 16);
                     break;
-                case X64_ASM_OPERAND_X87: {
+                case X64AsmOperandX87: {
                     const char *selected_6;
                     if (o->register_number) {
                         selected_6 = "%st(1)";
@@ -403,10 +402,10 @@ VPRIV void x64_asm_template_append(codegen_context *e, common::tbuf *rb,
                     }
                     common::vtext_string_append(rb, selected_6);
                 } break;
-                case X64_ASM_OPERAND_IMMEDIATE:
+                case X64AsmOperandImmediate:
                     if (mod != 'c' && mod != 'P' && mod != 'a' && mod != 'n')
                         common::vtext_char_append(rb, '$');
-                    if (o->value.kind == CODEGEN_VALUE_ADDRESS)
+                    if (o->value.kind == CodegenValueAddress)
                         codegen_reference_offset_append(
                             c, rb, o->value.reference,
                             static_cast<int64_t>(o->value.integer)),
@@ -427,7 +426,7 @@ VPRIV void x64_asm_template_append(codegen_context *e, common::tbuf *rb,
     }
 }
 
-VPRIV bool x64_asm_immediate_check(int ch, i128 v)
+VPRIV bool x64_asm_immediate_check(int ch, I128 v)
 {
     return x64_asm_immediate_fits(ch, v);
 }
@@ -437,7 +436,7 @@ VPRIV int x64_asm_register_lookup(const char *s)
     return x64_asm_register_find(s);
 }
 
-VPRIV void x64_asm_flag_output_append(common::tbuf *rb, const char *condition,
+VPRIV void x64_asm_flag_output_append(common::Tbuf *rb, const char *condition,
                                       int r)
 {
     common::vtext_string_append(rb, "\n\tset");

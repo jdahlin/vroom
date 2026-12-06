@@ -13,7 +13,7 @@ namespace ld
  * resolved to (plain input section, offset) where the layout cannot change
  * which section it is; anything else (script symbols, merge sections,
  * undefined, absolute, discarded) takes ld_relocation_target_find() every pass */
-struct a64_ld_call {
+struct A64LdCall {
     uint32_t input_section, relocation_index, destination_section, thunk;
     uint64_t destination_offset;
 };
@@ -27,11 +27,11 @@ static void a64_ld_thunk_calls_collect(ld::Context *ctx,
             continue;
         for (auto &rela : is->rela_range()) {
             auto type = static_cast<uint32_t>(rela.r_info);
-            n += type == ld::R_AARCH64_CALL26 || type == ld::R_AARCH64_JUMP26;
+            n += type == ld::RAarch64Call26 || type == ld::RAarch64Jump26;
         }
     }
-    d->calls = static_cast<a64_ld_call *>(
-        ld::region_alloc(static_cast<size_t>(n) * sizeof(a64_ld_call) + 1));
+    d->calls = static_cast<A64LdCall *>(
+        ld::region_alloc(static_cast<size_t>(n) * sizeof(A64LdCall) + 1));
     d->call_count = 0;
     for (auto section : d->sections) {
         uint32_t si = section;
@@ -40,11 +40,11 @@ static void a64_ld_thunk_calls_collect(ld::Context *ctx,
             continue;
         ld::Object *o = ctx->inputs.objects.v[is->object];
         for (uint32_t r = 0; r < is->rela_count; r++) {
-            const ld::elf_rela *rl = &is->rela[r];
+            const ld::ElfRela *rl = &is->rela[r];
             auto type = static_cast<uint32_t>(rl->r_info);
-            if (type != ld::R_AARCH64_CALL26 && type != ld::R_AARCH64_JUMP26)
+            if (type != ld::RAarch64Call26 && type != ld::RAarch64Jump26)
                 continue;
-            a64_ld_call *c = &d->calls[d->call_count++];
+            A64LdCall *c = &d->calls[d->call_count++];
             c->input_section = si;
             c->relocation_index = r;
             c->destination_section = LD_NONE;
@@ -57,16 +57,16 @@ static void a64_ld_thunk_calls_collect(ld::Context *ctx,
                 ld::GlobalSymbol *g =
                     &ctx->symbols.globals
                          [o->global_slots[symi - o->first_global_index]];
-                if (g->state == ld::LD_SYMBOL_STATE_OBJECT && !g->demoted &&
+                if (g->state == ld::LdSymbolStateObject && !g->demoted &&
                     g->input_section != LD_NONE) {
                     sec = g->input_section;
                     val = g->value;
                 }
             } else {
-                const ld::elf_symbol *y = &o->symbols[symi];
-                if (y->st_shndx != ld::SHN_UNDEF && y->st_shndx < 0xff00) {
+                const ld::ElfSymbol *y = &o->symbols[symi];
+                if (y->st_shndx != ld::ShnUndef && y->st_shndx < 0xff00) {
                     sec = o->first_input_section + y->st_shndx;
-                    if ((y->st_info & 15) == ld::STT_SECTION) {
+                    if ((y->st_info & 15) == ld::SttSection) {
                         val = 0;
                     } else {
                         val = y->st_value;
@@ -76,7 +76,7 @@ static void a64_ld_thunk_calls_collect(ld::Context *ctx,
             if (sec == LD_NONE)
                 continue;
             ld::InputSection *ds = &ctx->inputs.sections.v[sec];
-            if (ds->kind != ld::LD_SECTION_KIND_NORMAL ||
+            if (ds->kind != ld::LdSectionKindNormal ||
                 ds->output_section == LD_NONE ||
                 ds->output_section == LD_OUTPUT_SECTION_DISCARD)
                 continue;
@@ -91,15 +91,15 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
     bool changed = false;
     ld::RelocationTarget t;
     for (uint32_t c = 0; c < ctx->script.commands.n; c++) {
-        if (ctx->script.commands.v[c].kind != ld::LD_COMMAND_OUTPUT_SECTION)
+        if (ctx->script.commands.v[c].kind != ld::LdCommandOutputSection)
             continue;
         uint32_t oi = ctx->script.commands.v[c].index;
         ld::OutputSection *os = &ctx->script.sections.v[oi];
-        if (!os->live || (os->flags & (ld::SHF_ALLOC | ld::SHF_EXECINSTR)) !=
-                             (ld::SHF_ALLOC | ld::SHF_EXECINSTR))
+        if (!os->live || (os->flags & (ld::ShfAlloc | ld::ShfExecinstr)) !=
+                             (ld::ShfAlloc | ld::ShfExecinstr))
             continue;
         for (const auto &command : os->commands) {
-            if (command.kind != ld::LD_COMMAND_INPUT_SECTION_DESCRIPTION)
+            if (command.kind != ld::LdCommandInputSectionDescription)
                 continue;
             uint32_t di = command.index;
             ld::InputSectionDescription *d =
@@ -114,7 +114,7 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
             uint32_t cur = LD_NONE;
             uint64_t base = 0;
             for (uint32_t ci = 0; ci < d->call_count; ci++) {
-                a64_ld_call *c2 = &d->calls[ci];
+                A64LdCall *c2 = &d->calls[ci];
                 uint32_t si = c2->input_section, r = c2->relocation_index;
                 ld::InputSection *is = &ctx->inputs.sections.v[si];
                 ld::Object *o = ctx->inputs.objects.v[is->object];
@@ -122,7 +122,7 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                     cur = si;
                     base = ld::input_section_address(ctx, si, 0);
                 }
-                const ld::elf_rela *rl = &is->rela[r];
+                const ld::ElfRela *rl = &is->rela[r];
                 uint64_t src = base + rl->r_offset;
                 {
                     uint32_t th = c2->thunk;
@@ -153,19 +153,19 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                     if (symi >= o->first_global_index) {
                         dg = o->global_slots[symi - o->first_global_index];
                         ld::GlobalSymbol *gs = &ctx->symbols.globals[dg];
-                        if (gs->state == ld::LD_SYMBOL_STATE_OBJECT &&
+                        if (gs->state == ld::LdSymbolStateObject &&
                             gs->input_section != LD_NONE) {
                             dsec = gs->input_section;
                             dval = gs->value;
                         }
                     } else {
-                        const ld::elf_symbol *y = &o->symbols[symi];
+                        const ld::ElfSymbol *y = &o->symbols[symi];
                         dsec = o->first_input_section + y->st_shndx;
                         dval = y->st_value;
                     }
                     uint32_t found = LD_NONE;
                     for (uint32_t x = 0; x < ctx->relocations.thunks.n; x++) {
-                        ld::a64_ld_thunk *tx = &ctx->relocations.thunks.v[x];
+                        ld::A64LdThunk *tx = &ctx->relocations.thunks.v[x];
                         bool same;
                         if (dsec != LD_NONE) {
                             same = (tx->input_section == dsec &&
@@ -184,14 +184,13 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                     if (found == LD_NONE) {
                         if (d->thunk_section == LD_NONE) {
                             uint32_t ts = ld::input_section_create(
-                                ctx, ".text.thunk", ld::LD_SECTION_KIND_THUNK,
-                                ld::SHT_PROGBITS,
-                                ld::SHF_ALLOC | ld::SHF_EXECINSTR, 4);
+                                ctx, ".text.thunk", ld::LdSectionKindThunk,
+                                ld::ShtProgbits,
+                                ld::ShfAlloc | ld::ShfExecinstr, 4);
                             d = &ctx->script.input_descriptions.v[di];
-                            VVEC_PUSH(
-                                ctx->relocations.thunk_sections,
-                                (VCC_LITERAL(ld::a64_ld_thunk_section, 0)),
-                                ld::region_alloc);
+                            VVEC_PUSH(ctx->relocations.thunk_sections,
+                                      (VCC_LITERAL(ld::A64LdThunkSection, 0)),
+                                      ld::region_alloc);
                             ctx->inputs.sections.v[ts].auxiliary_index =
                                 ctx->relocations.thunk_sections.n - 1;
                             ctx->inputs.sections.v[ts].output_section = oi;
@@ -205,12 +204,11 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                         } else {
                             selected = LD_NONE;
                         }
-                        ld::a64_ld_thunk tn = {.global_symbol = selected,
-                                               .input_section = dsec,
-                                               .value = dval,
-                                               .addend = rl->r_addend,
-                                               .thunk_section =
-                                                   d->thunk_section};
+                        ld::A64LdThunk tn = {.global_symbol = selected,
+                                             .input_section = dsec,
+                                             .value = dval,
+                                             .addend = rl->r_addend,
+                                             .thunk_section = d->thunk_section};
                         if (dg != LD_NONE) {
                             if (dsec == LD_NONE) {
                                 tn.global_symbol = dg;
@@ -228,7 +226,7 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
                             ld::region_alloc(strlen(dn) + 20));
                         sprintf(nm, "__AArch64ADRPThunk_%s", dn);
                         tn.name = nm;
-                        ld::a64_ld_thunk_section *tsx =
+                        ld::A64LdThunkSection *tsx =
                             &ctx->relocations.thunk_sections
                                  .v[ctx->inputs.sections.v[d->thunk_section]
                                         .auxiliary_index];
@@ -248,11 +246,11 @@ VPRIV bool a64_ld_thunks_create(ld::Context *ctx, int pass)
             if (d->thunk_section != LD_NONE) {
                 ld::InputSection *ts =
                     &ctx->inputs.sections.v[d->thunk_section];
-                ld::a64_ld_thunk_section *tsx =
+                ld::A64LdThunkSection *tsx =
                     &ctx->relocations.thunk_sections.v[ts->auxiliary_index];
                 uint64_t off = 0;
                 for (auto entry : tsx->list) {
-                    ld::a64_ld_thunk *tx = &ctx->relocations.thunks.v[entry];
+                    ld::A64LdThunk *tx = &ctx->relocations.thunks.v[entry];
                     tx->offset = static_cast<uint32_t>(off);
                     /* getMayUseShortThunk(): b if the destination is within
 					   +-128 MiB, decided against the current layout */

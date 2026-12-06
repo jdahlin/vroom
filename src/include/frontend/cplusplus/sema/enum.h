@@ -11,7 +11,7 @@
 namespace cplusplus
 {
 
-using EnumIndex = EntityIndexOf<entity::Kind::enumeration>;
+using EnumIndex = EntityIndexOf<entity::Kind::Enumeration>;
 using EnumeratorIndex = EntityIndexOf<entity::Kind::enumerator>;
 
 namespace sema
@@ -59,7 +59,7 @@ class Enum
         return !properties().complete() && !properties().abandoned;
     }
     /* none while it is incomplete */
-    fundamental_type underlying() const
+    FundamentalType underlying() const
     {
         return properties().underlying;
     }
@@ -79,7 +79,7 @@ class Enum
     bool holds(__int128 n) const;
     /* the enum-head (enum-key, enum-base): [dcl.enum]/6, a fixed underlying
        type makes it complete (fixed is none for another) */
-    void declare(bool scoped, bool is_fixed, fundamental_type fixed) const;
+    void declare(bool scoped, bool is_fixed, FundamentalType fixed) const;
     /* [dcl.enum]/5, /7: the closing brace: it is defined, its underlying
        type chosen where it is not fixed (clang's: the first that holds the
        bits of the largest and the most negative enumerator value, false if
@@ -87,18 +87,17 @@ class Enum
        [ext:gnu_attributes]: from char up) and each of the enumerators takes
        its value in it and its type */
     bool define(unsigned positive_bits, unsigned negative_bits, bool packed,
-                const owned_array<EnumeratorIndex> &enumerators) const;
+                const OwnedArray<EnumeratorIndex> &enumerators) const;
     /* [dcl.enum]/5: after the closing brace each enumerator has the type of
        its enumeration, however far the definition got */
-    void
-    type_enumerators(const owned_array<EnumeratorIndex> &enumerators) const;
+    void type_enumerators(const OwnedArray<EnumeratorIndex> &enumerators) const;
     /* another declaration of it */
     void redeclare() const;
     /* [dcl.enum]/2: declares the enumerator at (a token) with its value
        (unknown after a refused initializer) and binds its name; added is
        it, the enumerators declared so far being the caller's */
     analysis_result add_enumerator(SyntaxRef n, token_index at,
-                                   fundamental_type value_type, __int128 value,
+                                   FundamentalType value_type, __int128 value,
                                    bool value_unknown,
                                    EnumeratorIndex &added) const;
     /* [enum.udecl]/2: its enumerators' names brought into scope */
@@ -118,7 +117,7 @@ class Enum
 /* a name's declaration in a scope: the enumeration it is, or another entity
    (other), and the variable, function or enumerator that hides it */
 struct PriorDeclaration {
-    optional<Enum> enumeration;
+    Optional<Enum> enumeration;
     bool other = false;
     entity_index hider{}, other_entity{};
 };

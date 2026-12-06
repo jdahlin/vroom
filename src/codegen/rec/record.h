@@ -13,7 +13,7 @@
 #define VCC_CODEGEN_RECORD_H
 #include <stdint.h>
 
-struct record {
+struct Record {
     uint8_t opcode, size; /* the CPU's opcode; width or access size in bytes */
     uint8_t registers
         [4]; /* r[0] result, r[1..3] operands (the CPU's register numbers) */
@@ -27,49 +27,49 @@ struct record {
         uint32_t label;
     };
 };
-_Static_assert(sizeof(record) == 16, "rec is 16 bytes");
+_Static_assert(sizeof(Record) == 16, "rec is 16 bytes");
 
 /* register sets for the passes: one bit per register number below 64 */
-using record_register_mask = uint64_t;
+using RecordRegisterMask = uint64_t;
 
 /* Linear reachability: an unclassified opcode is a barrier, never removable.
  * ENTRY includes labels and opaque records that may contain incoming edges.
  */
-enum { RECORD_FLOW_ENTRY, RECORD_FLOW_NEXT, RECORD_FLOW_STOP };
+enum { RecordFlowEntry, RecordFlowNext, RecordFlowStop };
 
 /* what a pass needs to know about an op (a CPU's table, indexed by op) */
 enum {
-    RECORD_OPERAND_DEFINES_0 = 1,
-    RECORD_OPERAND_USES_1 = 2,
-    RECORD_OPERAND_USES_2 = 4,
-    RECORD_OPERAND_USES_3 = 8,
-    RECORD_OPERAND_USES_0 = 16
+    RecordOperandDefines0 = 1,
+    RecordOperandUses1 = 2,
+    RecordOperandUses2 = 4,
+    RecordOperandUses3 = 8,
+    RecordOperandUses0 = 16
 }; /* which r[i] */
 enum {
-    RECORD_BRANCH_NONE,
-    RECORD_BRANCH_JUMP,
-    RECORD_BRANCH_CONDITIONAL,
-    RECORD_BRANCH_RETURN,
-    RECORD_BRANCH_INDIRECT
+    RecordBranchNone,
+    RecordBranchJump,
+    RecordBranchConditional,
+    RecordBranchReturn,
+    RecordBranchIndirect
 };
 enum {
-    RECORD_EFFECT_PURE = 1,
-    RECORD_EFFECT_READS_FLAGS = 2,
-    RECORD_EFFECT_WRITES_FLAGS = 4,
-    RECORD_EFFECT_LOAD = 8,
-    RECORD_EFFECT_STORE = 16,
-    RECORD_EFFECT_CALL = 32,
-    RECORD_EFFECT_LABEL = 64,
-    RECORD_EFFECT_TRAP = 128,
-    RECORD_EFFECT_BARRIER = 256,
-    RECORD_EFFECT_FLOAT = 512
+    RecordEffectPure = 1,
+    RecordEffectReadsFlags = 2,
+    RecordEffectWritesFlags = 4,
+    RecordEffectLoad = 8,
+    RecordEffectStore = 16,
+    RecordEffectCall = 32,
+    RecordEffectLabel = 64,
+    RecordEffectTrap = 128,
+    RecordEffectBarrier = 256,
+    RecordEffectFloat = 512
 };
-struct record_op_descriptor {
+struct RecordOpDescriptor {
     uint8_t
         registers;  /* RECORD_OPERAND_DEFINES_0 | RECORD_OPERAND_USES_1 ... */
     uint8_t branch; /* RB_* */
     uint16_t flags; /* RECORD_EFFECT_PURE ... */
-    record_register_mask implicit_defined,
+    RecordRegisterMask implicit_defined,
         implicit_used; /* implicit registers (x86: div rax rdx, shifts rcx, calls) */
 };
 
@@ -78,8 +78,8 @@ struct record_op_descriptor {
  * RECORD_EFFECT_PURE excludes memory, trapping and floating-environment effects; it
  * does not waive flag/register dependencies. BARRIER forbids propagation.
  */
-struct record_effects {
-    record_register_mask defines, used;
+struct RecordEffects {
+    RecordRegisterMask defines, used;
     uint16_t flags;
     uint8_t branch;
 };

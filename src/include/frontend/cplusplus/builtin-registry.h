@@ -13,32 +13,32 @@ namespace cplusplus
 {
 
 /* how a call of a builtin is checked and typed */
-enum class builtin_form : uint8_t {
+enum class BuiltinForm : uint8_t {
     /* the prototype the C front end's builtin table gives: one function type,
        the standard conversions ([expr.call]) */
-    signature,
+    Signature,
     /* type-generic (<math.h>'s classifications): the arguments as they
        are, unpromoted; the result by the table's signature */
-    generic,
-    floating_constant,
+    Generic,
+    FloatingConstant,
     /* __builtin_constant_p and the lock-free queries */
-    query,
-    va_list,
-    overflow,
-    atomic,
-    bit_count,
+    Query,
+    VaList,
+    Overflow,
+    Atomic,
+    BitCount,
     /* a builtin the C front end has its own node for that is a call of the
        C library function here, as clang's: __builtin_strlen */
-    library,
+    Library,
     /* a function of the prototype in `proto` that is a call of the C
        library function `symbol`: __builtin_char_memchr */
-    library_alias,
+    LibraryAlias,
     /* T *__builtin_launder(T *) */
-    launder,
+    Launder,
     /* void __builtin_clear_padding(T *) */
-    clear_padding,
+    ClearPadding,
     /* T __builtin_bswapg(T), T an integer type of a multiple of 8 bits */
-    bswapg,
+    Bswapg,
     /* T __builtin_align_up(T, alignment) and __builtin_align_down (which 0,
        1), bool __builtin_is_aligned(T, alignment) (2), T an integer or
        pointer type */
@@ -50,17 +50,17 @@ enum class builtin_form : uint8_t {
     within_lifetime,
     /* C23's <stdbit.h> functions and __builtin_bitreverseg, type-generic over
        the integer types (builtin_stdc_op): the result by the operation */
-    stdc_bits,
+    StdcBits,
     /* __builtin_addc (x, y, carry_in, &carry_out) and the subtraction and the
        typed forms: the C table's signature with the carry out a pointer to
        the type */
-    carry,
+    Carry,
     /* _Complex T __builtin_complex (T, T) */
-    complex,
+    Complex,
     /* __builtin_creal, __builtin_cimag: the real or imaginary part of a
        complex number; __builtin_conj: its conjugate */
     complex_part,
-    complex_conjugate,
+    ComplexConjugate,
     /* __builtin_invoke (f, args...): analysed as the call it stands for */
     invoke,
     /* a builtin of the C front end whose signature has parameters this
@@ -70,83 +70,83 @@ enum class builtin_form : uint8_t {
 
 /* how a constant expression evaluates a call, where it may (the row's
    `which` says which operation of the group) */
-enum class builtin_fold : uint8_t {
+enum class BuiltinFold : uint8_t {
     none,
-    constant_p,
-    lock_free,
-    overflow,
+    ConstantP,
+    LockFree,
+    Overflow,
     /* __builtin_addc and __builtin_subc (which 1 and 2) of each width */
-    carry,
-    bit_count,
+    Carry,
+    BitCount,
     /* the integer builtins (builtin_integer_op) */
-    integer,
+    Integer,
     /* the classifications, comparisons and sign operations of floating
        values (builtin_float_op) */
-    floating,
+    Floating,
     /* the string and memory functions on arrays of constants
        (builtin_string_op) */
-    string,
+    String,
     /* __builtin_object_size and __builtin_dynamic_object_size of a pointer
        into an array of constants */
-    object_size,
+    ObjectSize,
     /* __builtin_classify_type: the class number of the argument's type,
        which is not evaluated */
-    classify_type,
-    floating_constant,
+    ClassifyType,
+    FloatingConstant,
     /* the first argument's value */
-    identity,
-    bswap,
+    Identity,
+    Bswap,
     /* the stdc_bits family (builtin_stdc_op) */
-    stdc_bits,
+    StdcBits,
     /* __builtin_align_up, _down, is_aligned of an integer (which as the
        align form) */
     align,
     /* __builtin_assume: a void constant expression */
-    assume,
+    Assume,
 };
 
 /* the operations of the stdc_bits form, [stdbit.h.syn] (C23 7.18): the
    shared fold's (frontend/builtin-fold.h, vfold_stdc) */
-enum class builtin_stdc_op : uint8_t {
-    leading_zeros = vfold_stdc_leading_zeros,
-    leading_ones = vfold_stdc_leading_ones,
-    trailing_ones = vfold_stdc_trailing_ones,
-    first_leading_zero = vfold_stdc_first_leading_zero,
-    first_leading_one = vfold_stdc_first_leading_one,
-    first_trailing_zero = vfold_stdc_first_trailing_zero,
-    first_trailing_one = vfold_stdc_first_trailing_one,
-    count_zeros = vfold_stdc_count_zeros,
-    bit_width = vfold_stdc_bit_width,
-    has_single_bit = vfold_stdc_has_single_bit,
-    bit_ceil = vfold_stdc_bit_ceil,
-    bit_floor = vfold_stdc_bit_floor,
-    rotate_left = vfold_stdc_rotate_left_by,
-    rotate_right = vfold_stdc_rotate_right_by,
-    bitreverse = vfold_stdc_bitreverse,
+enum class BuiltinStdcOp : uint8_t {
+    leading_zeros = VfoldStdcLeadingZeros,
+    leading_ones = VfoldStdcLeadingOnes,
+    trailing_ones = VfoldStdcTrailingOnes,
+    first_leading_zero = VfoldStdcFirstLeadingZero,
+    first_leading_one = VfoldStdcFirstLeadingOne,
+    first_trailing_zero = VfoldStdcFirstTrailingZero,
+    first_trailing_one = VfoldStdcFirstTrailingOne,
+    count_zeros = VfoldStdcCountZeros,
+    bit_width = VfoldStdcBitWidth,
+    has_single_bit = VfoldStdcHasSingleBit,
+    bit_ceil = VfoldStdcBitCeil,
+    bit_floor = VfoldStdcBitFloor,
+    rotate_left = VfoldStdcRotateLeftBy,
+    rotate_right = VfoldStdcRotateRightBy,
+    bitreverse = VfoldStdcBitreverse,
 };
 
-enum class builtin_integer_op : uint8_t {
+enum class BuiltinIntegerOp : uint8_t {
     clz,
     ctz,
     popcount,
-    ffs,
+    Ffs,
     parity,
     clrsb,
     bswap,
     bitreverse,
     rotate_left,
     rotate_right,
-    absolute,
-    expect,
+    Absolute,
+    Expect,
 };
 
-enum class builtin_float_op : uint8_t {
+enum class BuiltinFloatOp : uint8_t {
     isnan,
     isinf,
     isfinite,
     isnormal,
     signbit,
-    isinf_sign,
+    IsinfSign,
     fpclassify,
     isgreater,
     isgreaterequal,
@@ -154,44 +154,44 @@ enum class builtin_float_op : uint8_t {
     islessequal,
     islessgreater,
     isunordered,
-    fabs,
-    copysign,
+    Fabs,
+    Copysign,
     iszero,
     issubnormal,
-    isfpclass,
+    Isfpclass,
 };
 
-enum class builtin_string_op : uint8_t {
+enum class BuiltinStringOp : uint8_t {
     strlen,
-    strcmp,
-    strncmp,
-    memcmp,
+    Strcmp,
+    Strncmp,
+    Memcmp,
     memchr,
-    wcslen,
-    wmemcmp,
+    Wcslen,
+    Wmemcmp,
     wmemchr,
 };
 
 /* what lowering makes of a call, where it is not the C front end's builtin
    node of the same name */
-enum class builtin_lowering : uint8_t {
+enum class BuiltinLowering : uint8_t {
     node,
     /* the call is its argument */
-    identity,
+    Identity,
     /* the arguments evaluated for their effects, no value */
-    discard,
+    Discard,
     /* __builtin_trap's node */
-    trap,
+    Trap,
     /* the C front end's byte swap of the argument's width */
-    bswap,
+    Bswap,
     /* zero the padding bytes of the pointee object */
-    clear_padding,
+    ClearPadding,
     /* a call that analysis and constant evaluation know and lowering does
        not: refused with the reason */
     refuse,
     /* C23's <stdbit.h> counts and bit_floor/bit_ceil, bitreverseg: through
        the C front end's clzg, ctzg, popcountg and bitreverseN */
-    stdc_bits,
+    StdcBits,
     /* __builtin_align_up, _down, is_aligned of an integer by a constant
        alignment, as arithmetic */
     align,
@@ -199,13 +199,13 @@ enum class builtin_lowering : uint8_t {
     vtable_pointer,
 };
 
-struct gnu_builtin {
+struct GnuBuiltin {
     const char *name;
-    builtin_form form;
+    BuiltinForm form;
     /* the form's own number (the query, the va_list builtin, the bit count) */
     uint8_t which;
-    builtin_fold fold;
-    builtin_lowering lower;
+    BuiltinFold fold;
+    BuiltinLowering lower;
     /* the prototype in the letters of the C front end's builtin table where
        it is not the table's, and the library function a library_alias calls */
     const char *proto;
@@ -216,14 +216,14 @@ struct gnu_builtin {
 constexpr uint16_t gnu_builtin_unsupported_row = 2;
 
 /* the row of the builtin spelled so (rows count from 1, in row), or null */
-const gnu_builtin *gnu_builtin_find(const char *spelling, size_t length,
-                                    uint16_t *row);
-const gnu_builtin &gnu_builtin_at(uint16_t row);
+const GnuBuiltin *gnu_builtin_find(const char *spelling, size_t length,
+                                   uint16_t *row);
+const GnuBuiltin &gnu_builtin_at(uint16_t row);
 /* whether a constant expression evaluates the builtin: the fold table's
    row (frontend/builtin-fold.h) for the C++ language says so; a registry row
    names how, the table says whether, and the same table answers
    __has_constexpr_builtin */
-bool gnu_builtin_folds(const gnu_builtin &b);
+bool gnu_builtin_folds(const GnuBuiltin &b);
 /* whether a call of the builtin of the row is typed by its arguments, not
    by one function type (the form is not `signature`, `generic` or
    `floating_constant`) */

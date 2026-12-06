@@ -29,25 +29,25 @@ namespace
 {
 
 enum class KeywordFlag : uint32_t {
-    keyall = 1u << 0,
-    keyc99 = 1u << 1,
-    keyc23 = 1u << 2,
-    keycxx = 1u << 3,
-    keycxx11 = 1u << 4,
-    keycxx20 = 1u << 5,
-    keygnu = 1u << 6,
-    keyms = 1u << 7,
-    keymscompat = 1u << 8,
-    keynocxx = 1u << 9,
-    keynoms18 = 1u << 10,
-    keycoroutines = 1u << 11,
-    keymodules = 1u << 12,
-    boolsupport = 1u << 13,
-    wcharsupport = 1u << 14,
-    char8support = 1u << 15,
-    halfsupport = 1u << 16,
+    Keyall = 1u << 0,
+    Keyc99 = 1u << 1,
+    Keyc23 = 1u << 2,
+    Keycxx = 1u << 3,
+    Keycxx11 = 1u << 4,
+    Keycxx20 = 1u << 5,
+    Keygnu = 1u << 6,
+    Keyms = 1u << 7,
+    Keymscompat = 1u << 8,
+    Keynocxx = 1u << 9,
+    Keynoms18 = 1u << 10,
+    Keycoroutines = 1u << 11,
+    Keymodules = 1u << 12,
+    Boolsupport = 1u << 13,
+    Wcharsupport = 1u << 14,
+    Char8support = 1u << 15,
+    Halfsupport = 1u << 16,
     /* [lex.key]/2, Table 6: an alternative representation of an operator */
-    operator_name = 1u << 17,
+    OperatorName = 1u << 17,
     /* OpenCL, HLSL, CUDA, AltiVec, Objective-C, ...: never C++ here */
     other = 1u << 18,
 };
@@ -59,14 +59,14 @@ template <> inline constexpr bool is_flag_enum<KeywordFlag> = true;
 namespace
 {
 
-struct keyword_description {
+struct KeywordDescription {
     const char *spelling;
     const char *clang_name;
     Flags<KeywordFlag> flags;
     uint16_t length;
 };
 
-constexpr keyword_description keyword_descriptions[] = {
+constexpr KeywordDescription keyword_descriptions[] = {
 #define KEYWORD(spelling, clang_name, flags)                                   \
     {spelling, clang_name, flags, sizeof(spelling) - 1},
 #include "keyword.inc"
@@ -86,15 +86,15 @@ constexpr uint32_t keyword_hash(const char *spelling, size_t length)
 }
 
 constexpr size_t keyword_slot_count = 1024;
-struct keyword_index {
+struct KeywordIndex {
     std::array<uint16_t, keyword_slot_count> slots;
 };
 
-constexpr keyword_index make_keyword_index()
+constexpr KeywordIndex make_keyword_index()
 {
-    keyword_index index{};
+    KeywordIndex index{};
     for (int i = 0; i < keyword_count; i++) {
-        const keyword_description &keyword = keyword_descriptions[i];
+        const KeywordDescription &keyword = keyword_descriptions[i];
         size_t slot = keyword_hash(keyword.spelling, keyword.length) &
                       (keyword_slot_count - 1);
         while (index.slots[slot])
@@ -105,79 +105,79 @@ constexpr keyword_index make_keyword_index()
 }
 
 static_assert(keyword_count < keyword_slot_count);
-constexpr keyword_index keyword_slots = make_keyword_index();
+constexpr KeywordIndex keyword_slots = make_keyword_index();
 
 /* clang's KeywordStatus, in its order: the strongest condition wins */
-enum class keyword_status { unknown, disabled, future, extension, enabled };
+enum class keyword_status { Unknown, Disabled, Future, Extension, Enabled };
 
-keyword_status flag_status(const implementation_defined_behavior &b,
+keyword_status flag_status(const ImplementationDefinedBehavior &b,
                            KeywordFlag flag)
 {
     switch (flag) {
-    case KeywordFlag::keycxx:
-    case KeywordFlag::operator_name:
-    case KeywordFlag::boolsupport:
-    case KeywordFlag::wcharsupport:
-        return keyword_status::enabled;
-    case KeywordFlag::keycxx11:
-        if (b.has(language_feature::cplusplus_11_keywords))
-            return keyword_status::enabled;
-        return keyword_status::future;
-    case KeywordFlag::keycxx20:
-        if (b.has(language_feature::cplusplus_20_keywords))
-            return keyword_status::enabled;
-        return keyword_status::future;
-    case KeywordFlag::keycoroutines:
-        if (b.has(language_feature::cplusplus_20_keywords))
-            return keyword_status::enabled;
-        return keyword_status::unknown;
-    case KeywordFlag::keygnu:
+    case KeywordFlag::Keycxx:
+    case KeywordFlag::OperatorName:
+    case KeywordFlag::Boolsupport:
+    case KeywordFlag::Wcharsupport:
+        return keyword_status::Enabled;
+    case KeywordFlag::Keycxx11:
+        if (b.has(LanguageFeature::cplusplus_11_keywords))
+            return keyword_status::Enabled;
+        return keyword_status::Future;
+    case KeywordFlag::Keycxx20:
+        if (b.has(LanguageFeature::cplusplus_20_keywords))
+            return keyword_status::Enabled;
+        return keyword_status::Future;
+    case KeywordFlag::Keycoroutines:
+        if (b.has(LanguageFeature::cplusplus_20_keywords))
+            return keyword_status::Enabled;
+        return keyword_status::Unknown;
+    case KeywordFlag::Keygnu:
         if (b.gnu_extensions)
-            return keyword_status::extension;
-        return keyword_status::unknown;
-    case KeywordFlag::keyms:
+            return keyword_status::Extension;
+        return keyword_status::Unknown;
+    case KeywordFlag::Keyms:
         if (b.microsoft_extensions)
-            return keyword_status::extension;
-        return keyword_status::unknown;
-    case KeywordFlag::keymscompat:
+            return keyword_status::Extension;
+        return keyword_status::Unknown;
+    case KeywordFlag::Keymscompat:
         if (b.microsoft_compatibility)
-            return keyword_status::enabled;
-        return keyword_status::unknown;
-    case KeywordFlag::char8support:
+            return keyword_status::Enabled;
+        return keyword_status::Unknown;
+    case KeywordFlag::Char8support:
         if (b.char8_t_keyword)
-            return keyword_status::enabled;
-        if (b.has(language_feature::char8_t_type))
-            return keyword_status::unknown;
-        return keyword_status::future;
+            return keyword_status::Enabled;
+        if (b.has(LanguageFeature::char8_t_type))
+            return keyword_status::Unknown;
+        return keyword_status::Future;
     default:
         /* KEYC99, KEYC23, KEYNOCXX (C only), KEYMODULES (clang makes import
            and module identifiers and handles them in phase 4), HALFSUPPORT
            (OpenCL), KEYNOMS18 (only disables) and the other languages' */
-        return keyword_status::unknown;
+        return keyword_status::Unknown;
     }
 }
 
-keyword_status keyword_status_of(const implementation_defined_behavior &b,
+keyword_status keyword_status_of(const ImplementationDefinedBehavior &b,
                                  Flags<KeywordFlag> flags)
 {
-    if (flags == KeywordFlag::keyall)
-        return keyword_status::enabled;
-    keyword_status status = keyword_status::unknown;
+    if (flags == KeywordFlag::Keyall)
+        return keyword_status::Enabled;
+    keyword_status status = keyword_status::Unknown;
     for (Flags<KeywordFlag> f = flags; f; f -= f.lowest()) {
         keyword_status s = flag_status(b, f.lowest());
         if (s > status)
             status = s;
     }
-    if (flags.has(KeywordFlag::keyall))
-        status = keyword_status::enabled;
-    if (status == keyword_status::unknown)
-        return keyword_status::disabled;
+    if (flags.has(KeywordFlag::Keyall))
+        status = keyword_status::Enabled;
+    if (status == keyword_status::Unknown)
+        return keyword_status::Disabled;
     return status;
 }
 
 } // namespace
 
-VPRIV int lookup_keyword(const implementation_defined_behavior &behavior,
+VPRIV int lookup_keyword(const ImplementationDefinedBehavior &behavior,
                          const char *spelling, size_t length)
 {
     size_t slot = keyword_hash(spelling, length) & (keyword_slot_count - 1);
@@ -186,17 +186,17 @@ VPRIV int lookup_keyword(const implementation_defined_behavior &behavior,
         if (!entry)
             return -1;
         int index = entry - 1;
-        const keyword_description &keyword = keyword_descriptions[index];
+        const KeywordDescription &keyword = keyword_descriptions[index];
         if (keyword.length == length &&
             !memcmp(keyword.spelling, spelling, length)) {
             /* [ext:clang_no_operator_names]: -fno-operator-names
                makes and, or, ... identifiers */
-            if (keyword.flags.has(KeywordFlag::operator_name) &&
+            if (keyword.flags.has(KeywordFlag::OperatorName) &&
                 !behavior.operator_names)
                 return -1;
             keyword_status status = keyword_status_of(behavior, keyword.flags);
-            if (status == keyword_status::enabled ||
-                status == keyword_status::extension)
+            if (status == keyword_status::Enabled ||
+                status == keyword_status::Extension)
                 return index;
             /* [ext:microsoft_declspec] clang's DeclSpecKeyword (-fms-extensions
                or -fdeclspec): __declspec has no flag in TokenKinds.def */
@@ -240,7 +240,7 @@ VPRIV int keyword_table_size()
 VPRIV bool keyword_is_alternative_representation(int keyword,
                                                  preprocessing_op_or_punc *op)
 {
-    if (!keyword_descriptions[keyword].flags.has(KeywordFlag::operator_name))
+    if (!keyword_descriptions[keyword].flags.has(KeywordFlag::OperatorName))
         return false;
     for (int i = 0; i < static_cast<int>(preprocessing_op_or_punc::count); i++)
         if (!strcmp(preprocessing_op_or_punc_clang_name(

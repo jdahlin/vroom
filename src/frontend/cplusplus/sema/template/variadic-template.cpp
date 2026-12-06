@@ -28,7 +28,7 @@ namespace cplusplus
 
 token_index semantic_analysis::template_parameter_id(SyntaxRef p) const
 {
-    template_parameter_parts x;
+    TemplateParameterParts x;
     template_parameter_form(p, x);
     return x.id;
 }
@@ -38,9 +38,9 @@ token_index semantic_analysis::template_parameter_id(SyntaxRef p) const
    id-expression)_opt; parameter-declaration: decl-specifier-seq,
    identifier or declarator_opt, (= initializer-clause)_opt */
 bool semantic_analysis::template_parameter_form(
-    SyntaxRef p, template_parameter_parts &out) const
+    SyntaxRef p, TemplateParameterParts &out) const
 {
-    out = template_parameter_parts();
+    out = TemplateParameterParts();
     if (!p.size())
         return false;
     /* [dcl.fct]/22: a parameter's decl-specifier-seq with a generic
@@ -56,9 +56,9 @@ bool semantic_analysis::template_parameter_form(
         return true;
     }
     /* OPTIMIZATION: each parameter's form once */
-    owned_array<TemplateParameterForm> &forms = template_parameter_forms;
+    OwnedArray<TemplateParameterForm> &forms = template_parameter_forms;
     if (2 * (template_parameter_forms_used + 1) > forms.size()) {
-        owned_array<TemplateParameterForm> old;
+        OwnedArray<TemplateParameterForm> old;
         for (const TemplateParameterForm &f : forms)
             if (f.node)
                 old.append(f);
@@ -91,9 +91,9 @@ bool semantic_analysis::template_parameter_form(
 
 /* template_parameter_form of a type-parameter or a parameter-declaration */
 bool semantic_analysis::template_parameter_form_of(
-    SyntaxRef p, template_parameter_parts &out) const
+    SyntaxRef p, TemplateParameterParts &out) const
 {
-    out = template_parameter_parts();
+    out = TemplateParameterParts();
     uint32_t k = 1;
     out.type = p.is(syntax_kind::type_parameter);
     if (out.type) {
@@ -148,7 +148,7 @@ bool semantic_analysis::template_parameter_form_of(
 }
 
 bool semantic_analysis::template_head_list(
-    SyntaxRef head, owned_array<SyntaxRef> &parameters) const
+    SyntaxRef head, OwnedArray<SyntaxRef> &parameters) const
 {
     for (SyntaxElement c : head.elements()) {
         if (c.is_token())
@@ -178,7 +178,7 @@ bool semantic_analysis::template_head_list(
 bool semantic_analysis::template_template_parameter(entity_index e) const
 {
     const entity &x = entity_table[e];
-    return x.kind == entity::Kind::template_entity && x.template_record &&
+    return x.kind == entity::Kind::TemplateEntity && x.template_record &&
            function_templates[x.template_record].is_parameter;
 }
 
@@ -187,11 +187,11 @@ bool semantic_analysis::template_template_parameter(entity_index e) const
    a template parameter pack" */
 bool semantic_analysis::template_parameter_is_pack(uint32_t i) const
 {
-    template_parameter_parts x;
+    TemplateParameterParts x;
     return template_parameter_form(template_parameter_nodes[i], x) && x.pack;
 }
 
-semantic_analysis::template_parameter_form_kind
+semantic_analysis::TemplateParameterFormKind
 semantic_analysis::template_parameter_kind(entity_index t, uint32_t i,
                                            bool &pack,
                                            qualified_type &value_type) const
@@ -201,12 +201,12 @@ semantic_analysis::template_parameter_kind(entity_index t, uint32_t i,
     pack = template_parameter_is_pack(index);
     entity_index e = template_parameter_entities[index];
     value_type = qualified_type();
-    if (entity_table[e].kind == entity::Kind::typedef_name)
-        return template_parameter_form_kind::type;
-    if (entity_table[e].kind == entity::Kind::template_entity)
-        return template_parameter_form_kind::template_;
+    if (entity_table[e].kind == entity::Kind::TypedefName)
+        return TemplateParameterFormKind::type;
+    if (entity_table[e].kind == entity::Kind::TemplateEntity)
+        return TemplateParameterFormKind::template_;
     value_type = entity_table[e].type;
-    return template_parameter_form_kind::value;
+    return TemplateParameterFormKind::value;
 }
 
 bool semantic_analysis::template_argument_declaration(
@@ -219,8 +219,8 @@ bool semantic_analysis::template_argument_declaration(
          i];
     const entity &p = entity_table[parameter];
     const entity &a = entity_table[named];
-    if (p.kind != entity::Kind::template_entity || !p.template_record ||
-        a.kind != entity::Kind::template_entity || !a.template_record)
+    if (p.kind != entity::Kind::TemplateEntity || !p.template_record ||
+        a.kind != entity::Kind::TemplateEntity || !a.template_record)
         return false;
     uint32_t count = template_parameter_count(parameter);
     bool same = count == template_parameter_count(named);
@@ -228,18 +228,18 @@ bool semantic_analysis::template_argument_declaration(
     for (uint32_t k = 0; k < count; k++) {
         bool pack = false;
         qualified_type value_type;
-        template_parameter_form_kind kind =
+        TemplateParameterFormKind kind =
             template_parameter_kind(parameter, k, pack, value_type);
-        types_only = types_only && kind == template_parameter_form_kind::type;
+        types_only = types_only && kind == TemplateParameterFormKind::type;
         if (!same || k >= template_parameter_count(named))
             continue;
         bool other_pack = false;
         qualified_type other_type;
-        template_parameter_form_kind other =
+        TemplateParameterFormKind other =
             template_parameter_kind(named, k, other_pack, other_type);
         same = kind == other && pack == other_pack &&
-               (kind == template_parameter_form_kind::type ||
-                (kind == template_parameter_form_kind::value &&
+               (kind == TemplateParameterFormKind::type ||
+                (kind == TemplateParameterFormKind::value &&
                  value_type == other_type));
     }
     if (same)
@@ -254,26 +254,26 @@ bool semantic_analysis::template_argument_declaration(
 bool semantic_analysis::names_template_parameter_pack(qualified_type t) const
 {
     const struct type &r = type_table[t.unqualified()];
-    if (r.kind == type::Kind::lvalue_reference ||
-        r.kind == type::Kind::rvalue_reference ||
-        r.kind == type::Kind::pointer || r.kind == type::Kind::array)
+    if (r.kind == type::Kind::LvalueReference ||
+        r.kind == type::Kind::RvalueReference ||
+        r.kind == type::Kind::Pointer || r.kind == type::Kind::array)
         return names_template_parameter_pack(r.operand);
     /* ([temp.variadic]/5: node<T>'s T, not expanded within it) */
-    if (r.kind == type::Kind::dependent && r.entity &&
-        entity_table[r.entity].kind == entity::Kind::template_specialization &&
+    if (r.kind == type::Kind::Dependent && r.entity &&
+        entity_table[r.entity].kind == entity::Kind::TemplateSpecialization &&
         entity_table[r.entity].instantiation) {
-        const instantiation_record &x =
+        const InstantiationRecord &x =
             instantiations[entity_table[r.entity].instantiation];
         for (uint32_t i = 0; i < x.argument_count; i++) {
-            const template_argument &a =
+            const TemplateArgument &a =
                 template_arguments[x.first_argument + i];
-            if (a.kind == template_argument::kind_t::type &&
-                !a.template_entity && names_template_parameter_pack(a.type))
+            if (a.kind == TemplateArgument::KindT::type && !a.template_entity &&
+                names_template_parameter_pack(a.type))
                 return true;
         }
         return false;
     }
-    if (r.kind != type::Kind::template_parameter)
+    if (r.kind != type::Kind::TemplateParameter)
         return false;
     /* the first slot holding it */
     uint32_t found = 0;
@@ -286,24 +286,24 @@ bool semantic_analysis::names_template_parameter_pack(qualified_type t) const
 
 /* a pack's argument: its elements stored once, so that two packs of the
    same elements are the same argument (an instantiation's key) */
-semantic_analysis::template_argument
-semantic_analysis::make_pack(checked_span<const template_argument> elements)
+semantic_analysis::TemplateArgument
+semantic_analysis::make_pack(CheckedSpan<const TemplateArgument> elements)
 {
     auto count = static_cast<uint32_t>(elements.size());
-    template_argument a;
-    a.kind = template_argument::kind_t::pack;
+    TemplateArgument a;
+    a.kind = TemplateArgument::KindT::Pack;
     a.count = count;
     if (!count)
         return a;
     canonical_packs_by_key.update(
-        canonical_packs, [&](const template_argument &p) {
+        canonical_packs, [&](const TemplateArgument &p) {
             return instantiation_bucket(0, pack_arguments.data() + p.value,
                                         p.count);
         });
     for (uint32_t k = canonical_packs_by_key.first(
              instantiation_bucket(0, elements.data(), count));
          k; k = canonical_packs_by_key.after(k)) {
-        const template_argument &prior = canonical_packs[k - 1];
+        const TemplateArgument &prior = canonical_packs[k - 1];
         if (prior.count != count)
             continue;
         bool same = true;
@@ -321,10 +321,10 @@ semantic_analysis::make_pack(checked_span<const template_argument> elements)
 
 entity_index
 semantic_analysis::make_bound_pack(entity_index scope, uint32_t name,
-                                   checked_span<const entity_index> elements)
+                                   CheckedSpan<const entity_index> elements)
 {
     auto count = static_cast<uint32_t>(elements.size());
-    entity_index e = entity_table.make(entity::Kind::pack, name, scope);
+    entity_index e = entity_table.make(entity::Kind::Pack, name, scope);
     entity_table[e].value = pack_elements.size();
     entity_table[e].member_count = count;
     entity_table[e].defined = true;
@@ -354,7 +354,7 @@ entity_index semantic_analysis::find_pack(uint32_t name) const
     for (entity_index s = start;; s = entity_table[s].enclosing) {
         entity_index e = entity_table.find(s, name);
         if (e) {
-            if (entity_table[e].kind != entity::Kind::pack)
+            if (entity_table[e].kind != entity::Kind::Pack)
                 return 0;
             if (entity_table[e].argument_bound)
                 argument_named = true;
@@ -365,20 +365,20 @@ entity_index semantic_analysis::find_pack(uint32_t name) const
     }
 }
 
-static bool token_is(token_stream &tokens, token_index t,
+static bool token_is(TokenStream &tokens, token_index t,
                      preprocessing_op_or_punc op)
 {
     return is_operator(tokens[t], op);
 }
 
-static bool token_opens(token_stream &tokens, token_index t)
+static bool token_opens(TokenStream &tokens, token_index t)
 {
     return token_is(tokens, t, preprocessing_op_or_punc::LEFT_PARENTHESIS) ||
            token_is(tokens, t, preprocessing_op_or_punc::LEFT_BRACKET) ||
            token_is(tokens, t, preprocessing_op_or_punc::LEFT_BRACE);
 }
 
-static bool token_closes(token_stream &tokens, token_index t)
+static bool token_closes(TokenStream &tokens, token_index t)
 {
     return token_is(tokens, t, preprocessing_op_or_punc::RIGHT_PARENTHESIS) ||
            token_is(tokens, t, preprocessing_op_or_punc::RIGHT_BRACKET) ||
@@ -389,7 +389,7 @@ static bool token_closes(token_stream &tokens, token_index t)
    `ellipsis`, within [first, ellipsis): back to the comma or opening
    bracket that begins its list element (g<A, Ts>(xs)...: the angle
    brackets of a template-argument-list are its own) */
-static token_index inner_pattern_start(token_stream &tokens, token_index first,
+static token_index inner_pattern_start(TokenStream &tokens, token_index first,
                                        token_index ellipsis)
 {
     uint32_t depth = 0, angles = 0;
@@ -426,20 +426,20 @@ static token_index inner_pattern_start(token_stream &tokens, token_index first,
    have the same number of arguments specified." */
 bool semantic_analysis::expansion_count(token_index first, token_index end,
                                         uint32_t &count,
-                                        optional<bool &> own) const
+                                        Optional<bool &> own) const
 {
     bool found = false;
     count = 0;
     /* [temp.variadic]/5: the packs of an inner pack expansion whose pattern
        is more than a name (f(g<Ts>(xs)...)...) are its own: [from, to] */
-    owned_array<token_index> inner;
+    OwnedArray<token_index> inner;
     for (token_index t = first; t < end; t++) {
         if (!token_is(tokens, t, preprocessing_op_or_punc::ELLIPSIS))
             continue;
         /* (a declarator's T ...A, sizeof...(Ts), a fold-expression's
            operator ...: not such an expansion) */
         if (t == first ||
-            (t + 1 < end && tokens[t + 1].kind == token_kind::identifier))
+            (t + 1 < end && tokens[t + 1].kind == TokenKind::Identifier))
             return false;
         token_index before = t - 1;
         /* [expr.sizeof]/5: sizeof...(Ts) names Ts, expands none */
@@ -455,10 +455,10 @@ bool semantic_analysis::expansion_count(token_index first, token_index end,
             continue;
         }
         if (!token_closes(tokens, before) &&
-            tokens[before].kind != token_kind::identifier &&
+            tokens[before].kind != TokenKind::Identifier &&
             !token_is(tokens, before, preprocessing_op_or_punc::GREATER))
             return false;
-        if (tokens[before].kind == token_kind::identifier &&
+        if (tokens[before].kind == TokenKind::Identifier &&
             syntax_parser.keyword_of(tokens[before]) != standard_keyword::none)
             return false;
         inner.append(inner_pattern_start(tokens, first, t));
@@ -471,7 +471,7 @@ bool semantic_analysis::expansion_count(token_index first, token_index end,
                 in_inner = true;
         if (in_inner)
             continue;
-        if (tokens[t].kind != token_kind::identifier)
+        if (tokens[t].kind != TokenKind::Identifier)
             continue;
         /* (a member's name after . -> or ::) */
         if (t > first &&
@@ -508,8 +508,8 @@ analysis_result semantic_analysis::parameter_pack_expansion(
         from = d[0].end_token();
     /* an ellipsis in a function type's parameter list (R f(Args...)) is
        that type's, not the declarator's */
-    owned_array<token_index> nested;
-    owned_array<SyntaxElement> work;
+    OwnedArray<token_index> nested;
+    OwnedArray<SyntaxElement> work;
     for (auto child : d.elements())
         work.append(child);
     while (!work.empty()) {
@@ -543,14 +543,14 @@ analysis_result semantic_analysis::parameter_pack_expansion(
             ellipses++;
         }
     if (ellipses != 1)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     uint32_t before = 0, after = 0;
     bool in_before = expansion_count(first, found, before);
     /* (the declarator-id after the ellipsis is the name declared, not a
        pack it expands: a generic lambda's auto... args inside a function
        whose own pack is args) */
     token_index after_from = found + 1;
-    if (after_from < end && tokens[after_from].kind == token_kind::identifier)
+    if (after_from < end && tokens[after_from].kind == TokenKind::Identifier)
         after_from++;
     bool in_after = expansion_count(after_from, end, after);
     for (auto seq : d.elements()) {
@@ -570,7 +570,7 @@ analysis_result semantic_analysis::parameter_pack_expansion(
         break;
     }
     if (!in_before && !in_after)
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     uint32_t count = before;
     if (in_after)
         count = after;
@@ -585,7 +585,7 @@ analysis_result semantic_analysis::parameter_pack_expansion(
             "a pack expansion in a parameter not last or of unequal lengths");
     ellipsis = found;
     elements = count;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 bool semantic_analysis::has_pack_expansion(SyntaxElement list) const
@@ -599,14 +599,14 @@ bool semantic_analysis::has_pack_expansion(SyntaxElement list) const
 }
 
 analysis_result semantic_analysis::expansion_element_expression(
-    SyntaxElement pattern, uint32_t i, expression_meaning &m)
+    SyntaxElement pattern, uint32_t i, ExpressionMeaning &m)
 {
-    expansion_scope scope(*this, true, i);
+    ExpansionScope scope(*this, true, i);
     return expression(pattern, m);
 }
 
 /* the tokens of a syntax child */
-static void child_tokens(const syntax_tree &tree, syntax_child c,
+static void child_tokens(const SyntaxTree &tree, SyntaxChild c,
                          token_index &first, token_index &end)
 {
     if (c.is_token()) {
@@ -635,7 +635,7 @@ static void child_tokens(const syntax_tree &tree, syntax_child c,
  * functions ([over.match.oper]), and the built-in comma and assignments on
  * operands of neither class nor enumeration type.
  */
-analysis_result semantic_analysis::fold(SyntaxRef n, expression_meaning &m)
+analysis_result semantic_analysis::fold(SyntaxRef n, ExpressionMeaning &m)
 {
     SyntaxElement pattern = {}, init = {};
     bool right = false, has_init = false;
@@ -711,13 +711,13 @@ analysis_result semantic_analysis::fold(SyntaxRef n, expression_meaning &m)
                                      "a fold-expression over this operator");
     }
     /* the operands: the pattern's instantiations, then E */
-    owned_array<expression_meaning> operands;
+    OwnedArray<ExpressionMeaning> operands;
     for (uint32_t i = 0; i < count; i++) {
-        expression_meaning e;
+        ExpressionMeaning e;
         VTRY(r, expansion_element_expression(pattern, i, e));
         operands.append(e);
     }
-    expression_meaning e;
+    ExpressionMeaning e;
     if (has_init) {
         VTRY(r, expression(init, e));
     }
@@ -735,13 +735,13 @@ analysis_result semantic_analysis::fold(SyntaxRef n, expression_meaning &m)
         op != preprocessing_op_or_punc::GREATER &&
         op != preprocessing_op_or_punc::LESS_EQUAL &&
         op != preprocessing_op_or_punc::GREATER_EQUAL;
-    auto followed = [&](const expression_meaning &x) {
+    auto followed = [&](const ExpressionMeaning &x) {
         type::Kind k = type_table[x.type.unqualified()].kind;
-        if (k == type::Kind::class_type || k == type::Kind::enumeration)
+        if (k == type::Kind::ClassType || k == type::Kind::Enumeration)
             return as_binary || comma;
         return k != type::Kind::none;
     };
-    for (const expression_meaning &x : operands)
+    for (const ExpressionMeaning &x : operands)
         if (!followed(x))
             return not_supported_because(
                 n, "expr.prim.fold",
@@ -752,7 +752,7 @@ analysis_result semantic_analysis::fold(SyntaxRef n, expression_meaning &m)
                                      "of class, enum or unknown type");
     if (!count && has_init) {
         m = e;
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
     if (!count) {
         /* /10: "If N is zero for a unary fold-expression, the value of
@@ -760,14 +760,14 @@ analysis_result semantic_analysis::fold(SyntaxRef n, expression_meaning &m)
            listed in Table 15, the instantiation is ill-formed." */
         if (comma) {
             /* Table 15: "," gives void() */
-            m = expression_meaning();
+            m = ExpressionMeaning();
             m.type = qualified_type::make(
-                type_table.fundamental(fundamental_type::void_), cv_none);
-            m.category = value_category::prvalue;
+                type_table.fundamental(FundamentalType::void_), cv_none);
+            m.category = ValueCategory::Prvalue;
             m.evaluation = constness::constant;
             m.value = 0;
-            m.node = expression_node(semantic_node::Kind::constant, m, at);
-            return analysis_result::well_formed;
+            m.node = expression_node(SemanticNode::Kind::constant, m, at);
+            return analysis_result::WellFormed;
         }
         if (op != preprocessing_op_or_punc::AMPERSAND_AMPERSAND &&
             op != preprocessing_op_or_punc::BAR_BAR)
@@ -775,14 +775,14 @@ analysis_result semantic_analysis::fold(SyntaxRef n, expression_meaning &m)
                               "an empty expansion for an operator with no "
                               "fallback value",
                               "temp.variadic");
-        m = integer_constant(fundamental_type::bool_,
+        m = integer_constant(FundamentalType::bool_,
                              op ==
                                  preprocessing_op_or_punc::AMPERSAND_AMPERSAND,
                              n.first_token());
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     }
-    auto combine = [&](expression_meaning lhs, expression_meaning rhs,
-                       expression_meaning &out) {
+    auto combine = [&](ExpressionMeaning lhs, ExpressionMeaning rhs,
+                       ExpressionMeaning &out) {
         if (as_binary)
             return binary_of(n, at, op, pattern, lhs, pattern, rhs, out);
         if (!comma)
@@ -793,7 +793,7 @@ analysis_result semantic_analysis::fold(SyntaxRef n, expression_meaning &m)
         VTRY(overloaded, binary_operator_function(n, at, op, pattern, lhs,
                                                   pattern, rhs, handled, out));
         if (handled)
-            return analysis_result::well_formed;
+            return analysis_result::WellFormed;
         if (!unevaluated &&
             (in_constexpr_function() ||
              rhs.evaluation == constness::constant) &&
@@ -806,8 +806,8 @@ analysis_result semantic_analysis::fold(SyntaxRef n, expression_meaning &m)
            expression"; the result is the rhs operand's */
         out = rhs;
         if (lhs.evaluation != constness::constant &&
-            (lhs.evaluation == constness::not_constant ||
-             rhs.evaluation != constness::not_constant)) {
+            (lhs.evaluation == constness::NotConstant ||
+             rhs.evaluation != constness::NotConstant)) {
             out.evaluation = lhs.evaluation;
             out.entity = 0;
         }
@@ -816,11 +816,11 @@ analysis_result semantic_analysis::fold(SyntaxRef n, expression_meaning &m)
         out.beyond_integral_constant = true;
         out.zero_literal = false;
         out.string_literal = 0;
-        out.node = expression_node(semantic_node::Kind::comma, out, at,
-                                   lhs.node, rhs.node);
-        return analysis_result::well_formed;
+        out.node = expression_node(SemanticNode::Kind::comma, out, at, lhs.node,
+                                   rhs.node);
+        return analysis_result::WellFormed;
     };
-    expression_meaning acc;
+    ExpressionMeaning acc;
     if (right) {
         uint32_t i = count;
         if (has_init) {
@@ -830,7 +830,7 @@ analysis_result semantic_analysis::fold(SyntaxRef n, expression_meaning &m)
             acc = operands[i];
         }
         while (i-- > 0) {
-            expression_meaning next;
+            ExpressionMeaning next;
             VTRY(r, combine(operands[i], acc, next));
             acc = next;
         }
@@ -843,13 +843,13 @@ analysis_result semantic_analysis::fold(SyntaxRef n, expression_meaning &m)
             i = 1;
         }
         for (; i < count; i++) {
-            expression_meaning next;
+            ExpressionMeaning next;
             VTRY(r, combine(acc, operands[i], next));
             acc = next;
         }
     }
     m = acc;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

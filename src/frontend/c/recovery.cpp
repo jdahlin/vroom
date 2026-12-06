@@ -17,17 +17,17 @@ CC_PRIVATE void recovery_expect_match_fail(cc::Context *c, int kind,
                                            uint32_t open)
 {
     const char *cl;
-    if (kind == lex::LEX_TOKEN_RIGHT_PAREN) {
+    if (kind == lex::LexTokenRightParen) {
         cl = ")";
-    } else if (kind == lex::LEX_TOKEN_RIGHT_SQUARE) {
+    } else if (kind == lex::LexTokenRightSquare) {
         cl = "]";
     } else {
         cl = "}";
     }
     const char *op;
-    if (kind == lex::LEX_TOKEN_RIGHT_PAREN) {
+    if (kind == lex::LexTokenRightParen) {
         op = "(";
-    } else if (kind == lex::LEX_TOKEN_RIGHT_SQUARE) {
+    } else if (kind == lex::LexTokenRightSquare) {
         op = "[";
     } else {
         op = "{";
@@ -37,7 +37,7 @@ CC_PRIVATE void recovery_expect_match_fail(cc::Context *c, int kind,
         cc::tok(c)->loc) { /* nested ones missing at the same token: once */
         c->miss_loc = cc::tok(c)->loc;
         cc::report(c, "error",
-                   cc::tok(c)->kind == lex::LEX_TOKEN_EOF
+                   cc::tok(c)->kind == lex::LexTokenEof
                        ? pp::main_file_end(c->p)
                        : cc::tok(c)->loc,
                    nullptr, 0, nullptr, 0, "expected '%s'", cl);
@@ -54,15 +54,14 @@ CC_PRIVATE void recovery_skip_close(cc::Context *c, int kind)
 
     for (;; cc::next(c)) {
         k = cc::tok(c)->kind;
-        if (k == lex::LEX_TOKEN_EOF ||
-            (!depth && k == lex::LEX_TOKEN_SEMICOLON))
+        if (k == lex::LexTokenEof || (!depth && k == lex::LexTokenSemicolon))
             return;
-        if (k == lex::LEX_TOKEN_LEFT_PAREN || k == lex::LEX_TOKEN_LEFT_SQUARE ||
-            k == lex::LEX_TOKEN_LEFT_BRACE) {
+        if (k == lex::LexTokenLeftParen || k == lex::LexTokenLeftSquare ||
+            k == lex::LexTokenLeftBrace) {
             depth++;
-        } else if (k == lex::LEX_TOKEN_RIGHT_PAREN ||
-                   k == lex::LEX_TOKEN_RIGHT_SQUARE ||
-                   k == lex::LEX_TOKEN_RIGHT_BRACE) {
+        } else if (k == lex::LexTokenRightParen ||
+                   k == lex::LexTokenRightSquare ||
+                   k == lex::LexTokenRightBrace) {
             if (depth--)
                 continue;
             if (k == kind)
@@ -84,12 +83,12 @@ CC_PRIVATE void report_delayed_bug(cc::Context *c, uint32_t loc,
 /* at the end of the TU: a delayed bug with no error reported is vcc's bug */
 CC_PRIVATE void report_delayed_bug_check(cc::Context *c)
 {
-    pp::diag_record *d;
+    pp::DiagRecord *d;
 
     if (!c->dbug || c->errors || pp::error_count(c->p))
         return;
     d = pp::diag_record_begin(
-        c->p, pp::DIAG_LEVEL_ERROR, c->dbug_loc,
+        c->p, pp::DiagLevelError, c->dbug_loc,
         "internal error: %s (vcc stopped short here, expecting an error)",
         c->dbug);
     d->id = "vcc_internal_delayed_bug";
@@ -130,26 +129,26 @@ static void recovery_skip_nested(cc::Context *c, bool top, int nest, bool blk)
 
     for (;;) {
         switch (cc::tok(c)->kind) {
-        case lex::LEX_TOKEN_EOF:
+        case lex::LexTokenEof:
             return;
-        case lex::LEX_TOKEN_LEFT_PAREN:
-        case lex::LEX_TOKEN_LEFT_SQUARE:
+        case lex::LexTokenLeftParen:
+        case lex::LexTokenLeftSquare:
             par++;
             break;
-        case lex::LEX_TOKEN_RIGHT_PAREN:
-        case lex::LEX_TOKEN_RIGHT_SQUARE:
+        case lex::LexTokenRightParen:
+        case lex::LexTokenRightSquare:
             par -= par > 0;
             break;
-        case lex::LEX_TOKEN_SEMICOLON:
+        case lex::LexTokenSemicolon:
             if (!nest && !par) {
                 cc::next(c);
                 return;
             }
             break;
-        case lex::LEX_TOKEN_LEFT_BRACE:
+        case lex::LexTokenLeftBrace:
             nest++;
             break;
-        case lex::LEX_TOKEN_RIGHT_BRACE:
+        case lex::LexTokenRightBrace:
             if (!nest) {
                 if (top)
                     cc::next(c);
@@ -185,13 +184,13 @@ static void recovery_skip_for_head(cc::Context *c)
     for (;; cc::next(c)) {
         int k = cc::tok(c)->kind;
 
-        if (k == lex::LEX_TOKEN_EOF || k == lex::LEX_TOKEN_LEFT_BRACE ||
-            k == lex::LEX_TOKEN_RIGHT_BRACE)
+        if (k == lex::LexTokenEof || k == lex::LexTokenLeftBrace ||
+            k == lex::LexTokenRightBrace)
             return;
-        if (k == lex::LEX_TOKEN_LEFT_PAREN || k == lex::LEX_TOKEN_LEFT_SQUARE)
+        if (k == lex::LexTokenLeftParen || k == lex::LexTokenLeftSquare)
             depth++;
-        else if ((k == lex::LEX_TOKEN_RIGHT_PAREN ||
-                  k == lex::LEX_TOKEN_RIGHT_SQUARE) &&
+        else if ((k == lex::LexTokenRightParen ||
+                  k == lex::LexTokenRightSquare) &&
                  !depth--) {
             cc::next(c);
             return;
@@ -215,7 +214,7 @@ static bool recovery_is_stray_right_brace(cc::Context *c)
    header, through its ')': the body is parsed) */
 CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
 {
-    bool top = mode == cc::CC_RECOVERY_TOP_LEVEL;
+    bool top = mode == cc::CcRecoveryTopLevel;
 
     while (c->depth > r->depth)
         cc::scope_close(c);
@@ -226,7 +225,7 @@ CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
     c->unevaluated = r->unevaluated, c->in_struct = r->in_struct,
     c->in_tyname = r->in_tyname;
     int open;
-    if (cc::token_is(c, lex::LEX_TOKEN_SEMICOLON)) {
+    if (cc::token_is(c, lex::LexTokenSemicolon)) {
         open = 0;
     } else {
         open = c->ibr - r->ibr;
@@ -243,9 +242,9 @@ CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
         uint32_t s = cc::symbol_lookup(c, c->decl_name);
 
         if (!s || c->syms[s].depth != c->depth) {
-            s = cc::symbol_new(c, cc::AST_SYMBOL_VARIABLE, c->decl_name,
-                               cc::type_basic(cc::AST_TYPE_INT), c->decl_loc);
-            c->syms[s].flags |= cc::AST_SYMBOL_FLAG_INVALID;
+            s = cc::symbol_new(c, cc::AstSymbolVariable, c->decl_name,
+                               cc::type_basic(cc::AstTypeInt), c->decl_loc);
+            c->syms[s].flags |= cc::AstSymbolFlagInvalid;
             cc::report_delayed_bug(c, c->decl_loc,
                                    "an invalid declaration without an error");
             cc::symbol_bind(c, s);
@@ -256,14 +255,14 @@ CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
         c); /* no declaration snapshots after an error */
     if (cc::tok(c)->loc ==
         r->again) { /* no progress since the last one: past this token */
-        if (cc::token_is(c, lex::LEX_TOKEN_EOF))
+        if (cc::token_is(c, lex::LexTokenEof))
             longjmp(c->bail, 1);
         cc::next(c);
     }
-    if (mode == cc::CC_RECOVERY_FOR_HEAD)
+    if (mode == cc::CcRecoveryForHead)
         cc::recovery_skip_for_head(c);
     else {
-        if (cc::token_is(c, lex::LEX_TOKEN_RIGHT_BRACE) && !top &&
+        if (cc::token_is(c, lex::LexTokenRightBrace) && !top &&
             cc::recovery_is_stray_right_brace(c))
             cc::next(c);
         cc::recovery_skip_nested(c, top, open, true);

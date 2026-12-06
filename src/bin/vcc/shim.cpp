@@ -47,8 +47,8 @@
 
 extern char **environ;
 
-static char shim_request_buffer[sizeof(vccd_request_header) +
-                                VCCD_PROTOCOL_PAYLOAD_MAX];
+static char
+    shim_request_buffer[sizeof(VccdRequestHeader) + VCCD_PROTOCOL_PAYLOAD_MAX];
 
 #ifdef VSH
 static char **shim_argv;
@@ -207,7 +207,7 @@ int main(int argc, char **argv)
     }
     const char *path = getenv("VCC_SOCK");
     sockaddr_un sa = {.sun_family = AF_UNIX};
-    auto *h = reinterpret_cast<vccd_request_header *>(shim_request_buffer);
+    auto *h = reinterpret_cast<VccdRequestHeader *>(shim_request_buffer);
     char *p = shim_request_buffer + sizeof(*h);
     int fds[3] = {0, 1, 2};
     char cbuf[CMSG_SPACE(sizeof(fds))];

@@ -21,7 +21,7 @@
 namespace cplusplus
 {
 
-node_index parser::using_declaration()
+node_index Parser::using_declaration()
 {
     size_t mark = begin_node();
     token_index first = position;
@@ -54,12 +54,12 @@ node_index parser::using_declaration()
  * names a constructor declares no name; a name
  * the parser cannot look up (a class's member) is declared as nothing.
  */
-node_index parser::using_declarator()
+node_index Parser::using_declarator()
 {
     size_t mark = begin_node();
     token_index first = position;
     bool typename_ = accept(standard_keyword::typename_);
-    scope_index scope = 0;
+    ScopeIndex scope = 0;
     bool known = false;
     node_index qualifier = nested_name_specifier(&scope, &known);
     if (failed())
@@ -106,13 +106,13 @@ node_index parser::using_declarator()
        constructor" declares its unqualified-id.  A template parameter, an
        alias or a class of that name keeps its meaning. */
     bool constructor = name && name == qualifier_name &&
-                       names.kind_of(names.current()) == scope_kind::class_;
+                       names.kind_of(names.current()) == ScopeKind::class_;
     if (name && !constructor) {
-        name_kind kind = name_kind::not_declared;
-        scope_index owned = 0;
+        name_kind kind = name_kind::NotDeclared;
+        ScopeIndex owned = 0;
         bool dependent = false;
         if (typename_) {
-            kind = name_kind::type_name;
+            kind = name_kind::TypeName;
             /* [temp.dep.type]/9: a type named through a dependent
                nested-name-specifier is dependent */
             dependent = qualifier_dependent;
@@ -130,8 +130,8 @@ node_index parser::using_declarator()
                ParentType::OverloadToken with ParentType an alias of its
                base) is a template-name, as its uses in a derived class
                need ([temp.names]/3) */
-            if (names.kind_of(names.current()) == scope_kind::class_) {
-                scope_index in_base{};
+            if (names.kind_of(names.current()) == ScopeKind::class_) {
+                ScopeIndex in_base{};
                 bool base_dependent = false;
                 if (names.lookup_qualified(names.current(), name, in_base,
                                            base_dependent) ==
@@ -146,8 +146,7 @@ node_index parser::using_declarator()
                 }
             }
         }
-        if (kind != name_kind::not_declared &&
-            kind != name_kind::namespace_name)
+        if (kind != name_kind::NotDeclared && kind != name_kind::NamespaceName)
             names.declare(name, kind, owned, dependent);
     }
     return finish_node(syntax_kind::using_declarator, mark, first);

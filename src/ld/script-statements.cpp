@@ -14,7 +14,7 @@ VPRIV uint32_t output_section_find(ld::Context *ctx, const char *name)
             if (!strcmp(ctx->script.sections.v[i].name, name))
                 return i;
     ld::OutputSection o = {.name = name,
-                           .type = ld::SHT_PROGBITS,
+                           .type = ld::ShtProgbits,
                            .address_alignment = 1,
                            .load_segment = -1};
     o.discard = !strcmp(name, "/DISCARD/");
@@ -79,7 +79,7 @@ static ld::Assignment *script_assert_parse(ld::Context *ctx)
     a->symbol = LD_NONE;
     a->operator_character = '=';
     a->is_assert = true;
-    ld::Expression *e = ld::script_expression_create(ld::LD_EXPRESSION_ASSERT);
+    ld::Expression *e = ld::script_expression_create(ld::LdExpressionAssert);
     ld::script_character_expect(ctx, '(');
     e->first_operand = ld::script_expression_parse(ctx);
     ld::script_character_expect(ctx, ',');
@@ -108,9 +108,9 @@ static void script_input_parse(ld::Context *ctx, ld::OutputSection *os,
              !strcmp(w, "SORT_BY_ALIGNMENT")) &&
             ld::script_character_peek(ctx, '(')) {
             if (w[5] == 'B' && w[8] == 'A') {
-                p.sort = ld::LD_SORT_ALIGNMENT;
+                p.sort = ld::LdSortAlignment;
             } else {
-                p.sort = ld::LD_SORT_NAME;
+                p.sort = ld::LdSortName;
             }
             ld::script_character_expect(ctx, '(');
             while (!ld::script_is_at_end(ctx) &&
@@ -146,7 +146,7 @@ static void script_input_parse(ld::Context *ctx, ld::OutputSection *os,
     d.patterns = pats.v;
     d.pattern_count = pats.n;
     VVEC_PUSH(ctx->script.input_descriptions, d, ld::region_alloc);
-    ld::Command c = {.kind = ld::LD_COMMAND_INPUT_SECTION_DESCRIPTION,
+    ld::Command c = {.kind = ld::LdCommandInputSectionDescription,
                      .index = ctx->script.input_descriptions.n - 1};
     VVEC_PUSH(os->commands, c, ld::region_alloc);
 }
@@ -223,8 +223,7 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
             continue;
         if (ld::script_word_consume(ctx, "ASSERT")) {
             ld::Assignment *a = ld::script_assert_parse(ctx);
-            ld::Command c = {.kind = ld::LD_COMMAND_ASSIGNMENT,
-                             .assignment = a};
+            ld::Command c = {.kind = ld::LdCommandAssignment, .assignment = a};
             VVEC_PUSH(ctx->script.sections.v[osi].commands, c,
                       ld::region_alloc);
             ld::script_character_consume(ctx, ';');
@@ -245,7 +244,7 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
             ld::Assignment *a = ld::script_provide_parse(ctx, hid);
             if (a) {
                 a->provide = prov;
-                ld::Command c = {.kind = ld::LD_COMMAND_ASSIGNMENT,
+                ld::Command c = {.kind = ld::LdCommandAssignment,
                                  .assignment = a};
                 VVEC_PUSH(ctx->script.sections.v[osi].commands, c,
                           ld::region_alloc);
@@ -257,8 +256,7 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
         char *w = ld::script_name_parse(ctx);
         ld::Assignment *a = ld::script_assignment_rest_parse(ctx, w);
         if (a) {
-            ld::Command c = {.kind = ld::LD_COMMAND_ASSIGNMENT,
-                             .assignment = a};
+            ld::Command c = {.kind = ld::LdCommandAssignment, .assignment = a};
             VVEC_PUSH(ctx->script.sections.v[osi].commands, c,
                       ld::region_alloc);
             ld::script_character_expect(ctx, ';');
@@ -310,7 +308,7 @@ static void script_output_section_parse(ld::Context *ctx, const char *name)
     ld::script_character_consume(ctx, ',');
     if (ctx->script.referenced_symbols.n > nref0)
         ctx->script.sections.v[osi].uses_symbols = true;
-    ld::Command c = {.kind = ld::LD_COMMAND_OUTPUT_SECTION, .index = osi};
+    ld::Command c = {.kind = ld::LdCommandOutputSection, .index = osi};
     VVEC_PUSH(ctx->script.commands, c, ld::region_alloc);
 }
 
@@ -327,7 +325,7 @@ static bool script_assignment_statement_parse(ld::Context *ctx, char **name,
     if (ld::script_word_consume(ctx, "ASSERT")) {
         a = ld::script_assert_parse(ctx);
         VVEC_PUSH(ctx->script.commands,
-                  (VCC_LITERAL(ld::Command, .kind = ld::LD_COMMAND_ASSIGNMENT,
+                  (VCC_LITERAL(ld::Command, .kind = ld::LdCommandAssignment,
                                .assignment = a)),
                   ld::region_alloc);
         ld::script_character_consume(ctx, ';');
@@ -347,7 +345,7 @@ static bool script_assignment_statement_parse(ld::Context *ctx, char **name,
     }
     if (a)
         VVEC_PUSH(ctx->script.commands,
-                  (VCC_LITERAL(ld::Command, .kind = ld::LD_COMMAND_ASSIGNMENT,
+                  (VCC_LITERAL(ld::Command, .kind = ld::LdCommandAssignment,
                                .assignment = a)),
                   ld::region_alloc);
     ld::script_character_expect(ctx, ';');

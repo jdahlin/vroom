@@ -17,59 +17,58 @@
  */
 VPRIV int codegen_symbol_visibility(cc::Context *c, uint32_t s)
 {
-    const cc::sym *y = &c->syms[s];
-    const attrs *a = codegen_symbol_attributes(c, s);
+    const cc::Sym *y = &c->syms[s];
+    const Attrs *a = codegen_symbol_attributes(c, s);
 
     if (a && a->visibility) {
         const char *v = c->strs[a->visibility - 1].s;
 
         if (!strcmp(v, "hidden"))
-            return obj::STV_HIDDEN;
+            return obj::StvHidden;
         if (!strcmp(v, "protected"))
-            return obj::STV_PROTECTED;
-        return obj::STV_DEFAULT;
+            return obj::StvProtected;
+        return obj::StvDefault;
     }
     if (!c->o->default_visibility || CODEGEN_IS_DARWIN(c) ||
         CODEGEN_IS_WIN64(c) || WASM(c))
-        return obj::STV_DEFAULT;
+        return obj::StvDefault;
     /* (an alias is defined here) */
     if (a && a->alias)
         return c->o->default_visibility;
     if (!codegen::symbol_defined_here(y))
-        return obj::STV_DEFAULT;
+        return obj::StvDefault;
     return c->o->default_visibility;
 }
 
 VPRIV bool codegen_symbol_needs_got(cc::Context *c, uint32_t ref)
 {
-    if (CODEGEN_REFERENCE_KIND(ref) == CODEGEN_REFERENCE_NAME)
+    if (CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceName)
         return CODEGEN_IS_DARWIN(c);
-    if (CODEGEN_REFERENCE_KIND(ref) != CODEGEN_REFERENCE_SYMBOL)
+    if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
         return false;
     if (CODEGEN_IS_WIN64(c))
         return sym_win64_indirect(c, ref) != 0;
     {
-        const cc::sym *y =
+        const cc::Sym *y =
             &c->syms[codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref))];
 
-        if (CODEGEN_IS_DARWIN(c) && y->name &&
-            y->sc != cc::AST_STORAGE_STATIC &&
-            (y->kind == cc::AST_SYMBOL_FUNCTION ||
-             y->kind == cc::AST_SYMBOL_VARIABLE) &&
+        if (CODEGEN_IS_DARWIN(c) && y->name && y->sc != cc::AstStorageStatic &&
+            (y->kind == cc::AstSymbolFunction ||
+             y->kind == cc::AstSymbolVariable) &&
             (!codegen::symbol_defined_here(y) ||
-             (y->flags & cc::AST_SYMBOL_FLAG_WEAK)))
+             (y->flags & cc::AstSymbolFlagWeak)))
             return true; /* may live in a dylib: ld64 relaxes the GOT load when it does not */
         if (!CODEGEN_IS_DARWIN(c) && c->o->pic && y->name &&
-            y->sc != cc::AST_STORAGE_STATIC &&
-            (y->kind == cc::AST_SYMBOL_FUNCTION ||
-             y->kind == cc::AST_SYMBOL_VARIABLE)) {
+            y->sc != cc::AstStorageStatic &&
+            (y->kind == cc::AstSymbolFunction ||
+             y->kind == cc::AstSymbolVariable)) {
             /* clang: -fPIC: every preemptible symbol; -fPIE: those not defined here.
 			 * Hidden/protected ones are direct. */
             uint32_t s =
                 codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref));
-            const attrs *a = codegen_symbol_attributes(c, s);
+            const Attrs *a = codegen_symbol_attributes(c, s);
 
-            if (codegen_symbol_visibility(c, s) != obj::STV_DEFAULT)
+            if (codegen_symbol_visibility(c, s) != obj::StvDefault)
                 return false;
             if (c->o->pic == 2)
                 return true;
@@ -78,8 +77,8 @@ VPRIV bool codegen_symbol_needs_got(cc::Context *c, uint32_t ref)
             if (!codegen::symbol_defined_here(y))
                 return true;
         }
-        return (y->flags & cc::AST_SYMBOL_FLAG_WEAK) &&
-               !(y->flags & cc::AST_SYMBOL_FLAG_DEFINED);
+        return (y->flags & cc::AstSymbolFlagWeak) &&
+               !(y->flags & cc::AstSymbolFlagDefined);
     }
 }
 
@@ -93,27 +92,26 @@ VPRIV bool codegen_symbol_needs_got(cc::Context *c, uint32_t ref)
 VPRIV int sym_win64_indirect(cc::Context *c, uint32_t ref)
 {
     uint32_t s;
-    const cc::sym *y;
-    const attrs *a;
+    const cc::Sym *y;
+    const Attrs *a;
 
-    if (CODEGEN_REFERENCE_KIND(ref) != CODEGEN_REFERENCE_SYMBOL)
+    if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
         return 0;
     s = codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref));
     y = &c->syms[s];
     a = codegen_symbol_attributes(c, s);
-    if (!y->name || y->sc == cc::AST_STORAGE_STATIC ||
-        (y->kind != cc::AST_SYMBOL_FUNCTION &&
-         y->kind != cc::AST_SYMBOL_VARIABLE) ||
+    if (!y->name || y->sc == cc::AstStorageStatic ||
+        (y->kind != cc::AstSymbolFunction &&
+         y->kind != cc::AstSymbolVariable) ||
         (a && a->alias))
         return 0;
-    if (a && a->dll == cc::CC_DLLIMPORT)
-        return WIN64_IMP;
-    if ((y->flags & cc::AST_SYMBOL_FLAG_WEAK) &&
-        !(y->flags & cc::AST_SYMBOL_FLAG_DEFINED))
-        return WIN64_REFPTR;
-    if (y->kind == cc::AST_SYMBOL_FUNCTION ||
-        (y->flags &
-         (cc::AST_SYMBOL_FLAG_DEFINED | cc::AST_SYMBOL_FLAG_TENTATIVE)))
+    if (a && a->dll == cc::CcDllimport)
+        return Win64Imp;
+    if ((y->flags & cc::AstSymbolFlagWeak) &&
+        !(y->flags & cc::AstSymbolFlagDefined))
+        return Win64Refptr;
+    if (y->kind == cc::AstSymbolFunction ||
+        (y->flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
         return 0;
     if (a && a->visibility) {
         const char *v = c->strs[a->visibility - 1].s;
@@ -121,5 +119,5 @@ VPRIV int sym_win64_indirect(cc::Context *c, uint32_t ref)
         if (!strcmp(v, "hidden") || !strcmp(v, "protected"))
             return 0;
     }
-    return WIN64_REFPTR;
+    return Win64Refptr;
 }

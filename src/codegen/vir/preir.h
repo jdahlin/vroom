@@ -40,7 +40,7 @@
 #include "common/span.h"
 
 struct
-    virbuild_preir_insn { /* a pre-IR instruction: operands are pre-IR values, extras in virbuild_context.x */
+    VirbuildPreirInsn { /* a pre-IR instruction: operands are pre-IR values, extras in virbuild_context.x */
     vir::Insn insn;
     uint32_t block;         /* its block; VIRBUILD_BLOCK_NONE for a constant */
     uint32_t next;          /* the next one in the block's list (0: last) */
@@ -48,7 +48,7 @@ struct
     uint32_t slot_plus_one; /* load, store: its frame slot + 1, 0 none */
 };
 
-struct virbuild_preir_block {
+struct VirbuildPreirBlock {
     uint32_t first_insn, last_insn;           /* instructions, in order */
     uint32_t first_parameter, last_parameter; /* parameters (Braun's phis) */
     uint32_t terminator;                      /* terminator (0: open) */
@@ -61,12 +61,12 @@ struct virbuild_preir_block {
     uint8_t is_landing_pad; /* VIR_BLOCK_FLAG_LPAD (exceptions.cpp) */
 };
 
-struct virbuild_variable_entry {
+struct VirbuildVariableEntry {
     uint64_t key;
     uint32_t value, generation;
 }; /* (block, variable) -> current definition */
 
-struct virbuild_preir_slot {
+struct VirbuildPreirSlot {
     int64_t off; /* the walker's frame offset */
     uint64_t size;
     uint32_t align;
@@ -87,24 +87,24 @@ struct virbuild_preir_slot {
 
 #define VIRBUILD_MEMSET_LIFETIME_FLAG                                          \
     0x8000u /* a memset's flag: the start of a local's lifetime (virbuild_undecl) */
-struct virbuild_store_entry {
+struct VirbuildStoreEntry {
     uint32_t slot;
     int64_t offset;
     int size;
     uint32_t v;
 }; /* store table */
-struct virbuild_location {
+struct VirbuildLocation {
     uint32_t symbol, instance;
 };
 
-struct virbuild_context {
-    virbuild_preir_insn *insns;
+struct VirbuildContext {
+    VirbuildPreirInsn *insns;
     uint32_t insn_count, insn_capacity;
-    virbuild_preir_block *blocks;
+    VirbuildPreirBlock *blocks;
     uint32_t block_count, block_capacity;
     uint32_t *extra;
     uint32_t extra_count, extra_capacity; /* extra words (pre-IR values) */
-    virbuild_variable_entry *variable_entries;
+    VirbuildVariableEntry *variable_entries;
     uint32_t variable_entry_count, variable_entry_capacity, variable_generation,
         variable_entry_allocated; /* an entry of another gen is empty (no clearing per function);
 						 * hcap: the part in use, small again at each function */
@@ -115,14 +115,14 @@ struct virbuild_context {
         forward_capacity; /* removed parameters: the value that replaces them */
     uint32_t *labels;
     uint32_t label_capacity, label_high; /* walker label -> block */
-    virbuild_preir_slot *slots;
+    VirbuildPreirSlot *slots;
     uint32_t slot_count, slot_capacity;
     uint32_t *active_slots;
     uint32_t active_slot_count,
         active_slot_capacity; /* slots that own their range now */
-    virbuild_store_entry *stores;
+    VirbuildStoreEntry *stores;
     uint32_t store_count, store_capacity;
-    virbuild_location *locations;
+    VirbuildLocation *locations;
     uint32_t location_count, location_capacity;
     uint32_t
         promoted_count; /* variables of the promoted fields so far (after the locals') */
@@ -140,7 +140,7 @@ struct virbuild_context {
         block_order_capacity; /* blocks in emission order */
     uint32_t *block_map;
     uint32_t block_map_capacity; /* scratch */
-    common::vscratch
+    common::Vscratch
         pass_scratch; /* reused by sequential passes on this worker */
     uint64_t live_names[3], live_float_names; /* names in use */
     uint32_t float_products
@@ -157,7 +157,7 @@ struct virbuild_context {
     bool sealing;
     bool
         dominator_ssa_active; /* reads place parameters by the dominators (ssa-dominators.cpp) */
-    struct virbuild_dominator_ssa *dominator_ssa;
+    struct VirbuildDominatorSsa *dominator_ssa;
     vir::Type result_type; /* the result's type, Type::Void none */
     uint32_t parameter_count,
         function_signature; /* the function's signature (pre extra offset) */
@@ -256,7 +256,7 @@ inline constexpr uint32_t VIR_ASM_INOUT = 1u << 24;
    lower-value.cpp's virbuild_x86_stencil), the node in the other bits */
 inline constexpr uint32_t VIR_ASM_STENCIL = 1u << 31;
 /* the limit of the function being built */
-inline uint32_t virbuild_local_variable_max(const codegen_context *e)
+inline uint32_t virbuild_local_variable_max(const CodegenContext *e)
 {
     if (e->vir_local_variable_max)
         return e->vir_local_variable_max;
@@ -300,7 +300,7 @@ inline uint32_t vir_asm_descriptor_kind(uint32_t d)
     return d >> 16 & 0xff;
 }
 /* lower-asm.cpp */
-VPRIV bool virbuild_asm_operands(codegen_context *e, uint32_t index);
+VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index);
 /* the fixed register of output k of asm instruction in */
 VPRIV uint8_t vir_asm_output_register(const vir::Function *f,
                                       const vir::Insn *in, uint32_t k);
@@ -312,7 +312,7 @@ VPRIV void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
 /* the value operands of x (a parameter's: one per predecessor), as words that can be rewritten */
 #define VIRBUILD_FOR_EACH_OPERAND(V_, X_, O_, BODY_)                           \
     do {                                                                       \
-        virbuild_preir_insn *x_ = &(V_)->insns[X_];                            \
+        VirbuildPreirInsn *x_ = &(V_)->insns[X_];                              \
         const vir::OpcodeInfo *oi_ = &vir::opcode_info(x_->insn.op);           \
         if (x_->insn.op == vir::Op::Bparam) {                                  \
             if (x_->insn.b != VIRBUILD_BLOCK_NONE)                             \
@@ -347,12 +347,12 @@ static inline bool virbuild_operand_kind_is_value(uint8_t k)
     }
 }
 
-static inline vir::Type virbuild_value_type(codegen_context *e, uint32_t v)
+static inline vir::Type virbuild_value_type(CodegenContext *e, uint32_t v)
 {
     return e->vir_builder->insns[v].insn.type;
 }
 
-static inline uint32_t virbuild_value_resolve(virbuild_context *V, uint32_t v)
+static inline uint32_t virbuild_value_resolve(VirbuildContext *V, uint32_t v)
 {
     uint32_t r = v;
 
@@ -369,7 +369,7 @@ static inline uint32_t virbuild_value_resolve(virbuild_context *V, uint32_t v)
 
 /* the bytes a load or store touches: its width, but all of a vector (whose
    width field is the lane's, SPEC-vir 7.5.1) */
-static inline uint32_t virbuild_access_bytes(const virbuild_context *V,
+static inline uint32_t virbuild_access_bytes(const VirbuildContext *V,
                                              const vir::Insn *in)
 {
     vir::Type type = in->type;
@@ -382,241 +382,234 @@ static inline uint32_t virbuild_access_bytes(const virbuild_context *V,
 
 /* what the files share (each defined in the file named) */
 /* preir.c */
-VPRIV void *virbuild_pass_scratch_get(codegen_context *e, uint64_t bytes);
-VPRIV virbuild_context *virbuild_context_get(codegen_context *e);
-VPRIV __attribute__((noreturn, cold)) void virbuild_fail(codegen_context *e,
+VPRIV void *virbuild_pass_scratch_get(CodegenContext *e, uint64_t bytes);
+VPRIV VirbuildContext *virbuild_context_get(CodegenContext *e);
+VPRIV __attribute__((noreturn, cold)) void virbuild_fail(CodegenContext *e,
                                                          const char *why);
-VPRIV uint32_t virbuild_preir_insn_add(codegen_context *e, vir::Op op,
+VPRIV uint32_t virbuild_preir_insn_add(CodegenContext *e, vir::Op op,
                                        vir::Type ty, uint32_t fl, uint32_t a,
                                        uint32_t b, uint32_t c, uint32_t blk);
-VPRIV uint32_t virbuild_block_insn_append(codegen_context *e, uint32_t b,
+VPRIV uint32_t virbuild_block_insn_append(CodegenContext *e, uint32_t b,
                                           vir::Op op, vir::Type ty, uint32_t fl,
                                           uint32_t a, uint32_t bb, uint32_t c);
-VPRIV uint32_t virbuild_insn_append(codegen_context *e, vir::Op op,
-                                    vir::Type ty, uint32_t fl, uint32_t a,
-                                    uint32_t b, uint32_t c);
-VPRIV uint32_t virbuild_constant_make(codegen_context *e, vir::Op op,
+VPRIV uint32_t virbuild_insn_append(CodegenContext *e, vir::Op op, vir::Type ty,
+                                    uint32_t fl, uint32_t a, uint32_t b,
+                                    uint32_t c);
+VPRIV uint32_t virbuild_constant_make(CodegenContext *e, vir::Op op,
                                       vir::Type ty, uint32_t a, uint32_t b,
                                       uint32_t c);
-VPRIV uint32_t virbuild_constant_integer(codegen_context *e, vir::Type ty,
+VPRIV uint32_t virbuild_constant_integer(CodegenContext *e, vir::Type ty,
                                          int64_t v);
-VPRIV codegen_value virbuild_wide_pack(codegen_context *e, uint32_t lo,
-                                       uint32_t hi);
-VPRIV codegen_value virbuild_wide_helper_call(
-    codegen_context *e, int helper, cc::ast_qualified_type result_type,
-    cc::ast_qualified_type operand_type, unsigned nargs,
-    const uint32_t *values);
-VPRIV uint32_t virbuild_extra_append(codegen_context *e, const uint32_t *w,
+VPRIV CodegenValue virbuild_wide_pack(CodegenContext *e, uint32_t lo,
+                                      uint32_t hi);
+VPRIV CodegenValue virbuild_wide_helper_call(CodegenContext *e, int helper,
+                                             cc::AstQualifiedType result_type,
+                                             cc::AstQualifiedType operand_type,
+                                             unsigned nargs,
+                                             const uint32_t *values);
+VPRIV uint32_t virbuild_extra_append(CodegenContext *e, const uint32_t *w,
                                      uint32_t n);
-VPRIV uint32_t virbuild_block_new(codegen_context *e);
-VPRIV uint32_t virbuild_label_block(codegen_context *e, uint32_t l);
-VPRIV void virbuild_block_terminate(codegen_context *e, vir::Op op, uint32_t a,
+VPRIV uint32_t virbuild_block_new(CodegenContext *e);
+VPRIV uint32_t virbuild_label_block(CodegenContext *e, uint32_t l);
+VPRIV void virbuild_block_terminate(CodegenContext *e, vir::Op op, uint32_t a,
                                     uint32_t b, uint32_t c, uint32_t fl);
-VPRIV void virbuild_branch_emit(codegen_context *e, uint32_t blk);
+VPRIV void virbuild_branch_emit(CodegenContext *e, uint32_t blk);
 VPRIV uint32_t virbuild_integer_condition_code(int op, bool sgn);
 VPRIV void virbuild_branch_if(
-    codegen_context *e, uint32_t c, uint32_t lbl,
+    CodegenContext *e, uint32_t c, uint32_t lbl,
     bool nz); /* to the walker's label lbl if c (an i32 or i64) is nonzero */
 
 /* ssa-construction.c */
-VPRIV void virbuild_variable_table_clear(virbuild_context *V);
-VPRIV uint32_t *virbuild_variable_slot(codegen_context *e, uint32_t b,
+VPRIV void virbuild_variable_table_clear(VirbuildContext *V);
+VPRIV uint32_t *virbuild_variable_slot(CodegenContext *e, uint32_t b,
                                        uint32_t var, bool add);
-VPRIV void virbuild_variable_write(codegen_context *e, uint32_t var, uint32_t b,
+VPRIV void virbuild_variable_write(CodegenContext *e, uint32_t var, uint32_t b,
                                    uint32_t v);
-VPRIV uint32_t virbuild_parameter_new(codegen_context *e, uint32_t b,
+VPRIV uint32_t virbuild_parameter_new(CodegenContext *e, uint32_t b,
                                       uint32_t var, vir::Type ty);
-VPRIV void virbuild_parameter_operands_fill(codegen_context *e, uint32_t p,
+VPRIV void virbuild_parameter_operands_fill(CodegenContext *e, uint32_t p,
                                             uint32_t b);
-VPRIV uint32_t virbuild_undefined_value(codegen_context *e, vir::Type ty);
-VPRIV uint32_t virbuild_variable_read(codegen_context *e, uint32_t var,
+VPRIV uint32_t virbuild_undefined_value(CodegenContext *e, vir::Type ty);
+VPRIV uint32_t virbuild_variable_read(CodegenContext *e, uint32_t var,
                                       uint32_t b, vir::Type ty);
 
 /* ssa-dominators.cpp: a function of this many blocks or more */
 inline constexpr auto VIRBUILD_DOMINATOR_SSA_BLOCKS = 1024;
-VPRIV void virbuild_dominator_ssa_begin(codegen_context *e);
-VPRIV void virbuild_dominator_ssa_end(codegen_context *e);
-VPRIV uint32_t virbuild_dominator_ssa_read(codegen_context *e, uint32_t var,
+VPRIV void virbuild_dominator_ssa_begin(CodegenContext *e);
+VPRIV void virbuild_dominator_ssa_end(CodegenContext *e);
+VPRIV uint32_t virbuild_dominator_ssa_read(CodegenContext *e, uint32_t var,
                                            uint32_t b, vir::Type ty,
                                            vir::Type parameter_type);
-VPRIV void virbuild_dominator_ssa_free(virbuild_context *V);
+VPRIV void virbuild_dominator_ssa_free(VirbuildContext *V);
 
 /* lower-value.c */
-VPRIV uint32_t virbuild_value_convert_in_block(codegen_context *e, uint32_t b,
+VPRIV uint32_t virbuild_value_convert_in_block(CodegenContext *e, uint32_t b,
                                                uint32_t v, vir::Type to);
-VPRIV uint32_t virbuild_value_convert(codegen_context *e, uint32_t v,
+VPRIV uint32_t virbuild_value_convert(CodegenContext *e, uint32_t v,
                                       vir::Type to);
-VPRIV uint32_t virbuild_register_read(codegen_context *e, int r, vir::Type ty);
-VPRIV uint32_t virbuild_register_read_raw(codegen_context *e, int r);
-VPRIV void virbuild_register_write(codegen_context *e, int r, uint32_t v);
+VPRIV uint32_t virbuild_register_read(CodegenContext *e, int r, vir::Type ty);
+VPRIV uint32_t virbuild_register_read_raw(CodegenContext *e, int r);
+VPRIV void virbuild_register_write(CodegenContext *e, int r, uint32_t v);
 VPRIV vir::Type virbuild_integer_type(int size);
-VPRIV uint32_t virbuild_walker_value_get(codegen_context *e,
-                                         const codegen_value *v, vir::Type ty);
-VPRIV int virbuild_result_register_pick(codegen_context *e,
-                                        const codegen_value *a,
-                                        const codegen_value *b);
-VPRIV vir::Type virbuild_float_type(codegen_context *e,
-                                    cc::ast_qualified_type t);
+VPRIV uint32_t virbuild_walker_value_get(CodegenContext *e,
+                                         const CodegenValue *v, vir::Type ty);
+VPRIV int virbuild_result_register_pick(CodegenContext *e,
+                                        const CodegenValue *a,
+                                        const CodegenValue *b);
+VPRIV vir::Type virbuild_float_type(CodegenContext *e, cc::AstQualifiedType t);
 
 /* lower-memory.c */
-VPRIV uint32_t virbuild_slot_find(codegen_context *e, int64_t off,
-                                  uint64_t size, int64_t *rel);
-VPRIV uint32_t virbuild_slot_address(codegen_context *e, uint32_t s,
+VPRIV uint32_t virbuild_slot_find(CodegenContext *e, int64_t off, uint64_t size,
+                                  int64_t *rel);
+VPRIV uint32_t virbuild_slot_address(CodegenContext *e, uint32_t s,
                                      int64_t rel);
-VPRIV void virbuild_store_table_clear(codegen_context *e, bool exposed_only);
+VPRIV void virbuild_store_table_clear(CodegenContext *e, bool exposed_only);
 namespace codegen
 {
-VPRIV bool virbuild_function_has_builtin_setjmp(codegen_context *e);
+VPRIV bool virbuild_function_has_builtin_setjmp(CodegenContext *e);
 }
-VPRIV vir::Type virbuild_vector_type(codegen_context *e,
-                                     cc::ast_qualified_type vt, int *lane);
-VPRIV void virbuild_vector_scalar(codegen_context *e, vir::Op op, uint32_t code,
+VPRIV vir::Type virbuild_vector_type(CodegenContext *e, cc::AstQualifiedType vt,
+                                     int *lane);
+VPRIV void virbuild_vector_scalar(CodegenContext *e, vir::Op op, uint32_t code,
                                   vir::Type vt, int lane, int ra, int rs,
                                   unsigned size, bool splat,
-                                  const codegen_lvalue *d, int at = 0);
-VPRIV void virbuild_vector_shuffled(codegen_context *e,
-                                    const x64_x86_shuffle *s, int ra, int rb,
-                                    const codegen_lvalue *d);
-VPRIV uint32_t virbuild_vector_sign_bits(codegen_context *e, int ra);
-VPRIV void virbuild_vector_permute(codegen_context *e, int ra, int rb,
-                                   const codegen_lvalue *d);
-VPRIV void virbuild_vector_half(codegen_context *e, int ra, int at,
-                                const codegen_lvalue *d);
+                                  const CodegenLvalue *d, int at = 0);
+VPRIV void virbuild_vector_shuffled(CodegenContext *e, const X64X86Shuffle *s,
+                                    int ra, int rb, const CodegenLvalue *d);
+VPRIV uint32_t virbuild_vector_sign_bits(CodegenContext *e, int ra);
+VPRIV void virbuild_vector_permute(CodegenContext *e, int ra, int rb,
+                                   const CodegenLvalue *d);
+VPRIV void virbuild_vector_half(CodegenContext *e, int ra, int at,
+                                const CodegenLvalue *d);
 /* AVX2: 256-bit values are VIR's i64x4 */
-VPRIV void virbuild_vector_dot(codegen_context *e, vir::Type vt, const int *r,
-                               const codegen_lvalue *d);
-VPRIV vir::Type virbuild_wide_type(codegen_context *e, uint64_t bytes);
+VPRIV void virbuild_vector_dot(CodegenContext *e, vir::Type vt, const int *r,
+                               const CodegenLvalue *d);
+VPRIV vir::Type virbuild_wide_type(CodegenContext *e, uint64_t bytes);
 namespace codegen
 {
-VPRIV void virbuild_wide_unpack(codegen_context *e, codegen_value v,
+VPRIV void virbuild_wide_unpack(CodegenContext *e, CodegenValue v,
                                 uint32_t words[2]);
-VPRIV codegen_value virbuild_quad_wide_convert(codegen_context *e,
-                                               codegen_value v,
-                                               cc::ast_qualified_type from,
-                                               cc::ast_qualified_type to);
-VPRIV int virbuild_bool_vector_result(codegen_context *e,
-                                      cc::ast_qualified_type t, uint32_t *n);
-VPRIV uint32_t virbuild_bool_lane_load(codegen_context *e, int raddr,
+VPRIV CodegenValue virbuild_quad_wide_convert(CodegenContext *e, CodegenValue v,
+                                              cc::AstQualifiedType from,
+                                              cc::AstQualifiedType to);
+VPRIV int virbuild_bool_vector_result(CodegenContext *e, cc::AstQualifiedType t,
+                                      uint32_t *n);
+VPRIV uint32_t virbuild_bool_lane_load(CodegenContext *e, int raddr,
                                        uint32_t i);
-VPRIV uint32_t virbuild_bool_vector_result_pack16(codegen_context *e,
-                                                  int raddr);
-VPRIV uint32_t virbuild_bool_vector_result_pack(codegen_context *e, int raddr,
+VPRIV uint32_t virbuild_bool_vector_result_pack16(CodegenContext *e, int raddr);
+VPRIV uint32_t virbuild_bool_vector_result_pack(CodegenContext *e, int raddr,
                                                 uint32_t n);
-VPRIV bool virbuild_small_vector_result(codegen_context *e,
-                                        cc::ast_qualified_type t, uint32_t *n,
+VPRIV bool virbuild_small_vector_result(CodegenContext *e,
+                                        cc::AstQualifiedType t, uint32_t *n,
                                         uint32_t *es, uint32_t *stride);
-VPRIV uint32_t virbuild_small_vector_result_pack(codegen_context *e, int raddr,
-                                                 cc::ast_qualified_type t);
+VPRIV uint32_t virbuild_small_vector_result_pack(CodegenContext *e, int raddr,
+                                                 cc::AstQualifiedType t);
 } // namespace codegen
-VPRIV void virbuild_vector_binary(codegen_context *e, vir::Op op, uint32_t code,
+VPRIV void virbuild_vector_binary(CodegenContext *e, vir::Op op, uint32_t code,
                                   vir::Type vt, int lane, int ra, int rb,
-                                  const codegen_lvalue *d, int at = 0);
+                                  const CodegenLvalue *d, int at = 0);
 VPRIV uint32_t virbuild_integer_log2(uint64_t x);
 VPRIV uint32_t virbuild_memory_flags_make(int size, uint32_t align, bool sgn);
 
 /* cfg.c */
-VPRIV uint32_t virbuild_block_successor_count(virbuild_context *V, uint32_t b);
-VPRIV uint32_t *virbuild_block_successor_pointer(virbuild_context *V,
-                                                 uint32_t b, uint32_t k);
-VPRIV void virbuild_empty_blocks_thread(codegen_context *e);
-VPRIV void virbuild_block_order_compute(codegen_context *e);
-VPRIV void virbuild_block_predecessors_compute(codegen_context *e);
-VPRIV uint32_t virbuild_block_predecessor_index(const virbuild_context *V,
+VPRIV uint32_t virbuild_block_successor_count(VirbuildContext *V, uint32_t b);
+VPRIV uint32_t *virbuild_block_successor_pointer(VirbuildContext *V, uint32_t b,
+                                                 uint32_t k);
+VPRIV void virbuild_empty_blocks_thread(CodegenContext *e);
+VPRIV void virbuild_block_order_compute(CodegenContext *e);
+VPRIV void virbuild_block_predecessors_compute(CodegenContext *e);
+VPRIV uint32_t virbuild_block_predecessor_index(const VirbuildContext *V,
                                                 uint32_t j, uint32_t b);
-VPRIV void virbuild_critical_edges_split(codegen_context *e);
-VPRIV bool virbuild_straight_blocks_join(codegen_context *e);
+VPRIV void virbuild_critical_edges_split(CodegenContext *e);
+VPRIV bool virbuild_straight_blocks_join(CodegenContext *e);
 
 /* block-parameters.c */
-VPRIV bool virbuild_parameters_trivial_remove(codegen_context *e);
-VPRIV void virbuild_parameters_dead_remove(codegen_context *e);
+VPRIV bool virbuild_parameters_trivial_remove(CodegenContext *e);
+VPRIV void virbuild_parameters_dead_remove(CodegenContext *e);
 
 /* slot-promotion.c */
-VPRIV bool virbuild_promote_store_is_dead(const virbuild_context *V,
-                                          uint32_t q);
-VPRIV bool virbuild_slots_promote(codegen_context *e);
-VPRIV bool virbuild_aggregate_copies_forward(codegen_context *e);
-VPRIV uint32_t virbuild_preir_insn_insert(codegen_context *e, uint32_t b,
+VPRIV bool virbuild_promote_store_is_dead(const VirbuildContext *V, uint32_t q);
+VPRIV bool virbuild_slots_promote(CodegenContext *e);
+VPRIV bool virbuild_aggregate_copies_forward(CodegenContext *e);
+VPRIV uint32_t virbuild_preir_insn_insert(CodegenContext *e, uint32_t b,
                                           uint32_t *prev, vir::Insn in);
 /* vector-from-elements.c */
-VPRIV bool virbuild_vectors_from_elements(codegen_context *e);
+VPRIV bool virbuild_vectors_from_elements(CodegenContext *e);
 /* unroll.c */
-VPRIV bool virbuild_loops_unroll(codegen_context *e);
+VPRIV bool virbuild_loops_unroll(CodegenContext *e);
 /* v is 0 or 1 (depth bounds the search) */
-VPRIV bool virbuild_value_is_boolean(const virbuild_context *V, uint32_t v,
+VPRIV bool virbuild_value_is_boolean(const VirbuildContext *V, uint32_t v,
                                      unsigned depth);
 VPRIV bool virbuild_compare_constants(uint32_t cc, vir::Type ty, int64_t a,
                                       int64_t b);
 /* load-of-slot-address.c */
-VPRIV bool virbuild_slot_address_loads_split(codegen_context *e);
+VPRIV bool virbuild_slot_address_loads_split(CodegenContext *e);
 
 /* if-conversion.c */
-VPRIV bool virbuild_arm_is_hoistable(virbuild_context *V, uint32_t a,
-                                     uint32_t b, uint32_t cond, uint32_t *n);
-VPRIV bool virbuild_if_convert(codegen_context *e);
-VPRIV bool virbuild_addresses_clone(codegen_context *e);
-VPRIV bool virbuild_carries_place(codegen_context *e);
+VPRIV bool virbuild_arm_is_hoistable(VirbuildContext *V, uint32_t a, uint32_t b,
+                                     uint32_t cond, uint32_t *n);
+VPRIV bool virbuild_if_convert(CodegenContext *e);
+VPRIV bool virbuild_addresses_clone(CodegenContext *e);
+VPRIV bool virbuild_carries_place(CodegenContext *e);
 
 /* condition-merge.c */
-VPRIV bool virbuild_conditions_merge(codegen_context *e);
+VPRIV bool virbuild_conditions_merge(CodegenContext *e);
 
 /* to-vir.c */
-VPRIV bool virbuild_to_vir_insn_emit(codegen_context *e, uint32_t i,
-                                     uint32_t b);
+VPRIV bool virbuild_to_vir_insn_emit(CodegenContext *e, uint32_t i, uint32_t b);
 
 /* exceptions.c */
-VPRIV void virbuild_eh_function_begin(codegen_context *e);
-VPRIV uint32_t virbuild_eh_unwind_block(codegen_context *e);
+VPRIV void virbuild_eh_function_begin(CodegenContext *e);
+VPRIV uint32_t virbuild_eh_unwind_block(CodegenContext *e);
 
 /* lower-memory.cpp */
-VPRIV void virbuild_vector_store(codegen_context *e, uint32_t v, vir::Type ty,
-                                 const codegen_lvalue *d);
-VPRIV uint32_t virbuild_vector_load(codegen_context *e, vir::Type vt, int lane,
+VPRIV void virbuild_vector_store(CodegenContext *e, uint32_t v, vir::Type ty,
+                                 const CodegenLvalue *d);
+VPRIV uint32_t virbuild_vector_load(CodegenContext *e, vir::Type vt, int lane,
                                     int r, int at);
 
 /* lower-soft-float.cpp: binary128 and the halves (SPEC-vir.md 7.6) */
 namespace codegen
 {
-VPRIV bool virbuild_type_is_soft_float(codegen_context *e,
-                                       cc::ast_qualified_type t);
-VPRIV codegen_value virbuild_soft_fconst(codegen_context *e, uint64_t bits);
-VPRIV codegen_value virbuild_soft_fbin(codegen_context *e, int op,
-                                       cc::ast_qualified_type t,
-                                       codegen_value a, codegen_value b);
-VPRIV codegen_value virbuild_soft_fneg(codegen_context *e,
-                                       cc::ast_qualified_type t,
-                                       codegen_value a, bool absolute);
-VPRIV codegen_value virbuild_soft_fsqrt(codegen_context *e,
-                                        cc::ast_qualified_type t,
-                                        codegen_value a);
-VPRIV codegen_value virbuild_soft_fcmp(codegen_context *e, int op,
-                                       cc::ast_qualified_type t,
-                                       codegen_value a, codegen_value b);
-VPRIV codegen_value virbuild_soft_cvt(codegen_context *e, codegen_value v,
-                                      cc::ast_qualified_type from,
-                                      cc::ast_qualified_type to);
+VPRIV bool virbuild_type_is_soft_float(CodegenContext *e,
+                                       cc::AstQualifiedType t);
+VPRIV CodegenValue virbuild_soft_fconst(CodegenContext *e, uint64_t bits);
+VPRIV CodegenValue virbuild_soft_fbin(CodegenContext *e, int op,
+                                      cc::AstQualifiedType t, CodegenValue a,
+                                      CodegenValue b);
+VPRIV CodegenValue virbuild_soft_fneg(CodegenContext *e, cc::AstQualifiedType t,
+                                      CodegenValue a, bool absolute);
+VPRIV CodegenValue virbuild_soft_fsqrt(CodegenContext *e,
+                                       cc::AstQualifiedType t, CodegenValue a);
+VPRIV CodegenValue virbuild_soft_fcmp(CodegenContext *e, int op,
+                                      cc::AstQualifiedType t, CodegenValue a,
+                                      CodegenValue b);
+VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
+                                     cc::AstQualifiedType from,
+                                     cc::AstQualifiedType to);
 } // namespace codegen
 
 /* pipeline.c */
-VPRIV bool virbuild_function_emit(codegen_context *e);
+VPRIV bool virbuild_function_emit(CodegenContext *e);
 
-struct walk_argument;
+struct WalkArgument;
 namespace codegen
 {
 /* lower-call.cpp: a piece's offset in its argument; a call of a run-time helper */
-VPRIV int64_t virbuild_piece_offset(const walk_argument *a, int j);
-VPRIV uint32_t virbuild_half_piece_load(codegen_context *e,
-                                        const codegen_lvalue *at);
-VPRIV void virbuild_half_piece_store(codegen_context *e, uint32_t v,
-                                     const codegen_lvalue *at);
-VPRIV uint32_t virbuild_helper_call(codegen_context *e, int helper,
-                                    cc::ast_qualified_type rt,
-                                    const cc::ast_qualified_type *types,
+VPRIV int64_t virbuild_piece_offset(const WalkArgument *a, int j);
+VPRIV uint32_t virbuild_half_piece_load(CodegenContext *e,
+                                        const CodegenLvalue *at);
+VPRIV void virbuild_half_piece_store(CodegenContext *e, uint32_t v,
+                                     const CodegenLvalue *at);
+VPRIV uint32_t virbuild_helper_call(CodegenContext *e, int helper,
+                                    cc::AstQualifiedType rt,
+                                    const cc::AstQualifiedType *types,
                                     const uint32_t *values, int n);
 /* lower-control.cpp: va_arg by AAPCS64's and System V's rules */
-VPRIV int virbuild_va_arg_aapcs64(codegen_context *e, int rap,
-                                  cc::ast_qualified_type t);
-VPRIV int virbuild_va_arg_sysv(codegen_context *e, int rap,
-                               cc::ast_qualified_type t);
+VPRIV int virbuild_va_arg_aapcs64(CodegenContext *e, int rap,
+                                  cc::AstQualifiedType t);
+VPRIV int virbuild_va_arg_sysv(CodegenContext *e, int rap,
+                               cc::AstQualifiedType t);
 } // namespace codegen
 
 #endif

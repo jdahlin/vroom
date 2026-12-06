@@ -35,55 +35,55 @@
 #include "port/performance-counters.h"
 
 /* the passes without a "changed" result, and the ones on VIR (failure: virbuild_fail, as virbuild_finish did) */
-static bool virbuild_pass_thread(codegen_context *e)
+static bool virbuild_pass_thread(CodegenContext *e)
 {
     virbuild_empty_blocks_thread(e);
     return false;
 }
-static bool virbuild_pass_rpo(codegen_context *e)
+static bool virbuild_pass_rpo(CodegenContext *e)
 {
     virbuild_block_order_compute(e);
     return false;
 }
-static bool virbuild_pass_preds(codegen_context *e)
+static bool virbuild_pass_preds(CodegenContext *e)
 {
     virbuild_block_predecessors_compute(e);
     return false;
 }
-static bool virbuild_pass_seal(codegen_context *e)
+static bool virbuild_pass_seal(CodegenContext *e)
 {
     virbuild_blocks_seal(e);
     return false;
 }
-static bool virbuild_pass_dead_params(codegen_context *e)
+static bool virbuild_pass_dead_params(CodegenContext *e)
 {
     virbuild_parameters_dead_remove(e);
     return false;
 }
-static bool virbuild_pass_simplify(codegen_context *e)
+static bool virbuild_pass_simplify(CodegenContext *e)
 {
     virbuild_function_simplify(e);
     return false;
 }
-static bool virbuild_pass_vectorize(codegen_context *e)
+static bool virbuild_pass_vectorize(CodegenContext *e)
 {
     virbuild_function_vectorize(e);
     return false;
 }
-static bool virbuild_pass_split(codegen_context *e)
+static bool virbuild_pass_split(CodegenContext *e)
 {
     virbuild_critical_edges_split(e);
     return false;
 }
-static bool virbuild_pass_slot_uses(codegen_context *e)
+static bool virbuild_pass_slot_uses(CodegenContext *e)
 {
     virbuild_slot_uses_compute(e);
     return false;
 }
 
-static bool virbuild_pass_to_vir(codegen_context *e)
+static bool virbuild_pass_to_vir(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
 
     if (!virbuild_function_to_vir(e))
         virbuild_fail(e, V->failure_reason ? V->failure_reason
@@ -91,9 +91,9 @@ static bool virbuild_pass_to_vir(codegen_context *e)
     return true;
 }
 
-static bool virbuild_pass_canon(codegen_context *e)
+static bool virbuild_pass_canon(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
 
     if (!vir::canon(&V->f))
         virbuild_fail(e, V->failure_reason ? V->failure_reason
@@ -101,13 +101,13 @@ static bool virbuild_pass_canon(codegen_context *e)
     return true;
 }
 
-#define O VIRBUILD_FACT_ORDER
-#define P VIRBUILD_FACT_PREDS
-#define D VIRBUILD_FACT_DOMS
-#define U VIRBUILD_PASS_FLAG_CHANGE_UNKNOWN
+#define O VirbuildFactOrder
+#define P VirbuildFactPreds
+#define D VirbuildFactDoms
+#define U VirbuildPassFlagChangeUnknown
 
 /* one row per step of the pipeline, in its order (quality-vir-build.md 3.1); the file is the pass's */
-static const virbuild_pass virbuild_passes[] = {
+static const VirbuildPass virbuild_passes[] = {
     /* name                 run                    needs   makes  keeps      flags, vir (the registry entry of a VIR pass's row: none yet) */
     {.name = "thread",
      .run = virbuild_pass_thread,
@@ -121,21 +121,21 @@ static const virbuild_pass virbuild_passes[] = {
      .needs = 0,
      .makes = O,
      .keeps = O,
-     .flags = U | VIRBUILD_PASS_FLAG_REQUIRED,
+     .flags = U | VirbuildPassFlagRequired,
      .vir = nullptr}, /* cfg.c */
     {.name = "preds",
      .run = virbuild_pass_preds,
      .needs = O,
      .makes = P,
      .keeps = O | P,
-     .flags = U | VIRBUILD_PASS_FLAG_REQUIRED,
+     .flags = U | VirbuildPassFlagRequired,
      .vir = nullptr}, /* cfg.c */
     {.name = "seal",
      .run = virbuild_pass_seal,
      .needs = O | P,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = U | VIRBUILD_PASS_FLAG_REQUIRED,
+     .flags = U | VirbuildPassFlagRequired,
      .vir = nullptr}, /* pipeline.c */
     {.name = "promote",
      .run = virbuild_slots_promote,
@@ -149,7 +149,7 @@ static const virbuild_pass virbuild_passes[] = {
      .needs = P,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VIRBUILD_PASS_FLAG_FIXED_POINT,
+     .flags = VirbuildPassFlagFixedPoint,
      .vir = nullptr}, /* block-parameters.c */
     {.name = "dead-params",
      .run = virbuild_pass_dead_params,
@@ -207,29 +207,28 @@ static const virbuild_pass virbuild_passes[] = {
      .needs = P,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VIRBUILD_PASS_FLAG_FIXED_POINT |
-              VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED,
+     .flags = VirbuildPassFlagFixedPoint | VirbuildPassFlagIfPreviousChanged,
      .vir = nullptr},
     {.name = "dead-params-again",
      .run = virbuild_pass_dead_params,
      .needs = O,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED,
+     .flags = U | VirbuildPassFlagIfPreviousChanged,
      .vir = nullptr},
     {.name = "simplify-again",
      .run = virbuild_pass_simplify,
      .needs = O | P,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED,
+     .flags = U | VirbuildPassFlagIfPreviousChanged,
      .vir = nullptr},
     {.name = "condition-merge",
      .run = virbuild_conditions_merge,
      .needs = O | P,
      .makes = 0,
      .keeps = O | P,
-     .flags = VIRBUILD_PASS_FLAG_THEN_TRIVIAL,
+     .flags = VirbuildPassFlagThenTrivial,
      .vir = nullptr}, /* condition-merge.c */
     /* a merged or threaded condition can leave constants for the simplifier (xor $1 of a
        known flag, a branch on a constant) */
@@ -238,14 +237,14 @@ static const virbuild_pass virbuild_passes[] = {
      .needs = O | P,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED,
+     .flags = U | VirbuildPassFlagIfPreviousChanged,
      .vir = nullptr},
     {.name = "if-conversion",
      .run = virbuild_if_convert,
      .needs = O | P,
      .makes = 0,
      .keeps = O | P,
-     .flags = VIRBUILD_PASS_FLAG_THEN_TRIVIAL,
+     .flags = VirbuildPassFlagThenTrivial,
      .vir = nullptr}, /* if-conversion.c */
     /* a loop whose branches if-conversion made selects is straight-line
        now: unrolled as the others (clang unrolls before simplifying its
@@ -262,7 +261,7 @@ static const virbuild_pass virbuild_passes[] = {
      .needs = O | P,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = U | VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED,
+     .flags = U | VirbuildPassFlagIfPreviousChanged,
      .vir = nullptr},
     /* (loop-constants, virbuild_loop_constants_pin, runs inside vectorize, per loop: a row of its own needs vectorize.c) */
     {.name = "vectorize",
@@ -270,7 +269,7 @@ static const virbuild_pass virbuild_passes[] = {
      .needs = O | P,
      .makes = 0,
      .keeps = O | P,
-     .flags = U | VIRBUILD_PASS_FLAG_VECTOR_GATE,
+     .flags = U | VirbuildPassFlagVectorGate,
      .vir = nullptr}, /* vectorize.c */
     {.name = "join-blocks",
      .run = virbuild_straight_blocks_join,
@@ -300,28 +299,28 @@ static const virbuild_pass virbuild_passes[] = {
      .needs = O | P,
      .makes = 0,
      .keeps = O | P,
-     .flags = U | VIRBUILD_PASS_FLAG_REQUIRED,
+     .flags = U | VirbuildPassFlagRequired,
      .vir = nullptr}, /* cfg.c */
     {.name = "slot-uses",
      .run = virbuild_pass_slot_uses,
      .needs = O,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = U | VIRBUILD_PASS_FLAG_REQUIRED,
+     .flags = U | VirbuildPassFlagRequired,
      .vir = nullptr}, /* pipeline.c */
     {.name = "to-vir",
      .run = virbuild_pass_to_vir,
      .needs = O,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VIRBUILD_PASS_FLAG_REQUIRED | VIRBUILD_PASS_FLAG_ON_VIR,
+     .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir,
      .vir = nullptr}, /* pipeline.c, to-vir.c */
     {.name = "canon",
      .run = virbuild_pass_canon,
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VIRBUILD_PASS_FLAG_REQUIRED | VIRBUILD_PASS_FLAG_ON_VIR,
+     .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir,
      .vir = nullptr}, /* vir/vir.cpp */
 };
 #define VIRBUILD_PASS_COUNT                                                    \
@@ -334,7 +333,7 @@ _Static_assert(sizeof virbuild_passes / sizeof *virbuild_passes <= 32,
 #undef D
 #undef U
 
-VPRIV const virbuild_pass *virbuild_pass_list(uint32_t *n)
+VPRIV const VirbuildPass *virbuild_pass_list(uint32_t *n)
 {
     *n = VIRBUILD_PASS_COUNT;
     return virbuild_passes;
@@ -360,7 +359,7 @@ virbuild_pass_switch_error(const char *what, const char *s, size_t n)
     for (uint32_t i = 0; i < VIRBUILD_PASS_COUNT && k < sizeof msg; i++)
         k += static_cast<size_t>(snprintf(
             msg + k, sizeof msg - k, " %s%s", virbuild_passes[i].name,
-            virbuild_passes[i].flags & VIRBUILD_PASS_FLAG_REQUIRED ? "*" : ""));
+            virbuild_passes[i].flags & VirbuildPassFlagRequired ? "*" : ""));
     if (k < sizeof msg)
         snprintf(msg + k, sizeof msg - k, "; * required)");
     common::job_fail(msg);
@@ -394,9 +393,9 @@ static uint64_t virbuild_pass_switch_names_parse(const char *s, const char *end)
 
 static const char *virbuild_fact_name(uint32_t f)
 {
-    if (f & VIRBUILD_FACT_ORDER) {
+    if (f & VirbuildFactOrder) {
         return "the block order";
-    } else if (f & VIRBUILD_FACT_PREDS) {
+    } else if (f & VirbuildFactPreds) {
         return "the predecessor lists";
     } else {
         return "the dominators";
@@ -417,18 +416,18 @@ static void virbuild_pass_read_cost_measure()
     virbuild_pass_read_cost = best;
 }
 
-VPRIV void virbuild_pass_switch_read(virbuild_pass_switch *w, const char *s)
+VPRIV void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s)
 {
     uint64_t req = 0, only = 0, plus = 0, off = 0;
     uint32_t valid = 0;
     char msg[200];
 
-    *w = VCC_LITERAL(virbuild_pass_switch, 0);
+    *w = VCC_LITERAL(VirbuildPassSwitch, 0);
 
     for (uint32_t i = 0; i < VIRBUILD_PASS_COUNT; i++)
-        if (virbuild_passes[i].flags & VIRBUILD_PASS_FLAG_REQUIRED)
+        if (virbuild_passes[i].flags & VirbuildPassFlagRequired)
             req |= 1ull << i;
-        else if (virbuild_passes[i].flags & PASS_OFF_BY_DEFAULT)
+        else if (virbuild_passes[i].flags & PassOffByDefault)
             off |= 1ull << i;
     while (s && *s) {
         const char *e = strchr(s, ',');
@@ -452,7 +451,7 @@ VPRIV void virbuild_pass_switch_read(virbuild_pass_switch *w, const char *s)
         else if (n > 1 && s[0] == '-') {
             uint32_t i = virbuild_pass_switch_find(s + 1, n - 1);
 
-            if (virbuild_passes[i].flags & VIRBUILD_PASS_FLAG_REQUIRED)
+            if (virbuild_passes[i].flags & VirbuildPassFlagRequired)
                 virbuild_pass_switch_error("cannot leave out the required pass",
                                            s + 1, n - 1);
             w->skip |= 1ull << i;
@@ -481,7 +480,7 @@ VPRIV void virbuild_pass_switch_read(virbuild_pass_switch *w, const char *s)
         uint32_t i = 0; i + 1 < VIRBUILD_PASS_COUNT;
         i++) /* (to-vir: checked after canon, the next row; a VIR pass's row checks itself) */
         if ((w->verify >> i & 1) &&
-            (virbuild_passes[i].flags & VIRBUILD_PASS_FLAG_ON_VIR) &&
+            (virbuild_passes[i].flags & VirbuildPassFlagOnVir) &&
             !virbuild_passes[i + 1].vir)
             w->verify = (w->verify & ~(1ull << i)) | 1ull << (i + 1);
     w->skip &= (1ull << VIRBUILD_PASS_COUNT) - 1; /* at most 32 rows */
@@ -492,7 +491,7 @@ VPRIV void virbuild_pass_switch_read(virbuild_pass_switch *w, const char *s)
                      virbuild_pass_read_cost_measure);
     /* every pass that runs finds the facts it needs, whichever conditional rows run */
     for (uint32_t i = 0; i < VIRBUILD_PASS_COUNT; i++) {
-        const virbuild_pass *p = &virbuild_passes[i];
+        const VirbuildPass *p = &virbuild_passes[i];
         uint32_t after;
 
         if (w->skip >> i & 1)
@@ -505,7 +504,7 @@ VPRIV void virbuild_pass_switch_read(virbuild_pass_switch *w, const char *s)
             common::job_fail(msg);
         }
         after = (valid & p->keeps) | p->makes;
-        if (p->flags & VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED) {
+        if (p->flags & VirbuildPassFlagIfPreviousChanged) {
             valid = valid & after;
         } else {
             valid = after;
@@ -516,19 +515,19 @@ VPRIV void virbuild_pass_switch_read(virbuild_pass_switch *w, const char *s)
 /* ---------------- running a row ---------------- */
 
 /* the function's name, for the messages of the check */
-static const char *virbuild_function_name(codegen_context *e, char *buf,
+static const char *virbuild_function_name(CodegenContext *e, char *buf,
                                           size_t n);
 
 /* per TU counters, see below: the instructions a VIR pass rewrote or removed */
-static void vir_count_changes(codegen_unit *E, uint32_t row, uint64_t changes);
+static void vir_count_changes(CodegenUnit *E, uint32_t row, uint64_t changes);
 
 /* The adapter: a VIR pass's row runs its registry entry on V->f.  A pass cannot fail the function, but
  * a limit reached while it appends is the build's failure (the function goes to the direct emitter), and so
  * is a stale analysis its `keeps` claims (checked with -fvir-passes=verify or =analyses). */
-static bool virbuild_pass_vir_run(codegen_context *e, const virbuild_pass *p)
+static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
 {
-    const virbuild_pass_switch *w = &e->unit->vir_pass_switch;
-    vir::PassContext ctx = {.budget = vir::VIR_PASS_BUDGET,
+    const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
+    vir::PassContext ctx = {.budget = vir::VirPassBudget,
                             .checked = w->verify != 0,
                             .check_analyses = w->analyses};
     std::array<char, 160> err;
@@ -551,7 +550,7 @@ static bool virbuild_pass_vir_run(codegen_context *e, const virbuild_pass *p)
 }
 
 /* one call of a row's pass */
-static bool virbuild_pass_call(codegen_context *e, const virbuild_pass *p)
+static bool virbuild_pass_call(CodegenContext *e, const VirbuildPass *p)
 {
     if (p->vir) {
         return virbuild_pass_vir_run(e, p);
@@ -561,34 +560,34 @@ static bool virbuild_pass_call(codegen_context *e, const virbuild_pass *p)
 }
 
 /* one row: its pass, to a fixed point if it says so, then virbuild_parameters_trivial_remove if it says so; whether it changed anything */
-VPRIV bool virbuild_pass_step(codegen_context *e, const virbuild_pass *p)
+VPRIV bool virbuild_pass_step(CodegenContext *e, const VirbuildPass *p)
 {
     bool changed = virbuild_pass_call(e, p);
 
-    if (changed && (p->flags & VIRBUILD_PASS_FLAG_FIXED_POINT))
+    if (changed && (p->flags & VirbuildPassFlagFixedPoint))
         while (virbuild_pass_call(e, p))
             ;
-    if (changed && (p->flags & VIRBUILD_PASS_FLAG_THEN_TRIVIAL))
+    if (changed && (p->flags & VirbuildPassFlagThenTrivial))
         while (virbuild_parameters_trivial_remove(e))
             ;
     return changed;
 }
 
 /* per TU (keyed by its emitter, so codegen-internal.h gains no field): counters per row, plus @build and @lower */
-struct virbuild_pass_count {
+struct VirbuildPassCount {
     uint64_t runs, changed, instructions, checked, changes;
 };
-struct virbuild_pass_tu {
-    codegen_unit *E;
-    std::array<virbuild_pass_count, VIRBUILD_PASS_COUNT + 2> c;
+struct VirbuildPassTu {
+    CodegenUnit *E;
+    std::array<VirbuildPassCount, VIRBUILD_PASS_COUNT + 2> c;
 };
 
 static pthread_mutex_t virbuild_pass_count_mutex = PTHREAD_MUTEX_INITIALIZER;
-static virbuild_pass_tu *virbuild_pass_count_units;
+static VirbuildPassTu *virbuild_pass_count_units;
 static uint32_t vir_count_n, virbuild_pass_count_capacity;
 
 /* the TU's counters (made on first use); call with virbuild_pass_count_mutex held; NULL: out of memory */
-static virbuild_pass_tu *virbuild_pass_counts_find(codegen_unit *E)
+static VirbuildPassTu *virbuild_pass_counts_find(CodegenUnit *E)
 {
     for (uint32_t i = 0; i < vir_count_n; i++)
         if (virbuild_pass_count_units[i].E == E)
@@ -600,22 +599,22 @@ static virbuild_pass_tu *virbuild_pass_counts_find(codegen_unit *E)
         } else {
             nc = 8;
         }
-        auto *t = static_cast<virbuild_pass_tu *>(
-            realloc(virbuild_pass_count_units, nc * sizeof(virbuild_pass_tu)));
+        auto *t = static_cast<VirbuildPassTu *>(
+            realloc(virbuild_pass_count_units, nc * sizeof(VirbuildPassTu)));
 
         if (!t)
             return nullptr;
         virbuild_pass_count_units = t, virbuild_pass_count_capacity = nc;
     }
     virbuild_pass_count_units[vir_count_n] =
-        VCC_LITERAL(virbuild_pass_tu, .E = E);
+        VCC_LITERAL(VirbuildPassTu, .E = E);
     return &virbuild_pass_count_units[vir_count_n++];
 }
 
-static void virbuild_pass_count_add(codegen_unit *E, uint32_t row, bool ran,
+static void virbuild_pass_count_add(CodegenUnit *E, uint32_t row, bool ran,
                                     bool changed, uint64_t ins, bool checked)
 {
-    virbuild_pass_tu *t;
+    VirbuildPassTu *t;
 
     pthread_mutex_lock(&virbuild_pass_count_mutex);
     t = virbuild_pass_counts_find(E);
@@ -628,9 +627,9 @@ static void virbuild_pass_count_add(codegen_unit *E, uint32_t row, bool ran,
     pthread_mutex_unlock(&virbuild_pass_count_mutex);
 }
 
-static void vir_count_changes(codegen_unit *E, uint32_t row, uint64_t changes)
+static void vir_count_changes(CodegenUnit *E, uint32_t row, uint64_t changes)
 {
-    virbuild_pass_tu *t;
+    VirbuildPassTu *t;
 
     pthread_mutex_lock(&virbuild_pass_count_mutex);
     t = virbuild_pass_counts_find(E);
@@ -640,7 +639,7 @@ static void vir_count_changes(codegen_unit *E, uint32_t row, uint64_t changes)
 }
 
 /* row @build or @lower ran `instructions`, of which the timing of the passes inside it is taken off */
-VPRIV void virbuild_pass_note(codegen_unit *E, uint32_t row,
+VPRIV void virbuild_pass_note(CodegenUnit *E, uint32_t row,
                               uint64_t instructions)
 {
     uint64_t o = virbuild_pass_overhead + virbuild_pass_read_cost;
@@ -655,10 +654,10 @@ VPRIV void virbuild_pass_note(codegen_unit *E, uint32_t row,
     virbuild_pass_count_add(E, row, true, false, selected, false);
 }
 
-static const char *virbuild_function_name(codegen_context *e, char *buf,
+static const char *virbuild_function_name(CodegenContext *e, char *buf,
                                           size_t n)
 {
-    const common::vident *id =
+    const common::Vident *id =
         &common::intern_ents
             [e->compile_context->syms[e->walk_state->function_symbol].name];
 
@@ -667,11 +666,11 @@ static const char *virbuild_function_name(codegen_context *e, char *buf,
 }
 
 /* row i with what the switch asks for around it: timing, the check after it; valid: the facts (updated) */
-VPRIV bool virbuild_pass_step_instrumented(codegen_context *e, uint32_t i,
+VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i,
                                            uint32_t *valid)
 {
-    const virbuild_pass *p = &virbuild_passes[i];
-    const virbuild_pass_switch *w = &e->unit->vir_pass_switch;
+    const VirbuildPass *p = &virbuild_passes[i];
+    const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
     bool count = w->time && e->unit->vir_statistics, check = w->verify >> i & 1,
          changed;
     port::Perf t0 = {.ins = 0, .cyc = 0}, t1 = {.ins = 0, .cyc = 0};
@@ -690,10 +689,10 @@ VPRIV bool virbuild_pass_step_instrumented(codegen_context *e, uint32_t i,
         } else {
             selected = 0;
         }
-        virbuild_pass_count_add(
-            e->unit, i, true,
-            changed && !(p->flags & VIRBUILD_PASS_FLAG_CHANGE_UNKNOWN),
-            selected, check);
+        virbuild_pass_count_add(e->unit, i, true,
+                                changed &&
+                                    !(p->flags & VirbuildPassFlagChangeUnknown),
+                                selected, check);
     } else if (check && e->unit->vir_statistics)
         virbuild_pass_count_add(e->unit, i, false, false, 0, true);
     *valid = (*valid & p->keeps) | p->makes;
@@ -701,7 +700,7 @@ VPRIV bool virbuild_pass_step_instrumented(codegen_context *e, uint32_t i,
         char msg[200], nm[130];
         const char *bad;
 
-        if (p->flags & VIRBUILD_PASS_FLAG_ON_VIR) {
+        if (p->flags & VirbuildPassFlagOnVir) {
             common::Buffer b = {.p = nullptr};
             uint32_t nerr = vir::verify(&e->vir_builder->f, nullptr, &b, 1);
             size_t k = 0;
@@ -738,10 +737,10 @@ VPRIV bool virbuild_pass_step_instrumented(codegen_context *e, uint32_t i,
 }
 
 /* -fvir-passes=time or verify with -fvir-stats: the TU's lines (virbuild_statistics_print), then its counters go */
-VPRIV void virbuild_pass_stats_print(codegen_unit *E)
+VPRIV void virbuild_pass_stats_print(CodegenUnit *E)
 {
-    const virbuild_pass_switch *w = &E->vir_pass_switch;
-    virbuild_pass_tu *t;
+    const VirbuildPassSwitch *w = &E->vir_pass_switch;
+    VirbuildPassTu *t;
 
     if (!w->time && !w->verify)
         return;
@@ -749,7 +748,7 @@ VPRIV void virbuild_pass_stats_print(codegen_unit *E)
     t = virbuild_pass_counts_find(E);
     if (t) {
         for (uint32_t i = 0; i < VIRBUILD_PASS_COUNT + 2; i++) {
-            const virbuild_pass_count *c = &t->c[i];
+            const VirbuildPassCount *c = &t->c[i];
             const char *name;
             if (i < VIRBUILD_PASS_COUNT) {
                 name = virbuild_passes[i].name;
@@ -763,7 +762,7 @@ VPRIV void virbuild_pass_stats_print(codegen_unit *E)
             if (i < VIRBUILD_PASS_COUNT && (w->skip >> i & 1))
                 continue;
             if (i < VIRBUILD_PASS_COUNT &&
-                (virbuild_passes[i].flags & VIRBUILD_PASS_FLAG_CHANGE_UNKNOWN))
+                (virbuild_passes[i].flags & VirbuildPassFlagChangeUnknown))
                 snprintf(ch.data(), sizeof ch, "-");
             else
                 snprintf(ch.data(), sizeof ch, "%llu",

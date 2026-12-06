@@ -51,7 +51,7 @@ static bool a64_darwin_label_is_defined(const char *t, size_t tn, const char *s,
 }
 
 /* a symbol expression x, x+k or x-k with a relocation specifier: x@SPEC+k */
-static const char *a64_darwin_relocation_translate(common::tbuf *o,
+static const char *a64_darwin_relocation_translate(common::Tbuf *o,
                                                    const char *p, const char *e,
                                                    const char *spec)
 {
@@ -97,7 +97,7 @@ static bool a64_darwin_data_has_relocations(const char *p, const char *end)
     return false;
 }
 
-static void a64_darwin_section_translate(common::tbuf *o, const char *p,
+static void a64_darwin_section_translate(common::Tbuf *o, const char *p,
                                          const char *e, const char *end)
 {
     /* p: after "\t.section\t" */
@@ -147,7 +147,7 @@ static void a64_darwin_section_translate(common::tbuf *o, const char *p,
     }
 }
 
-VPRIV void a64_darwin_text_translate(common::tbuf *o, const char *t, size_t tn)
+VPRIV void a64_darwin_text_translate(common::Tbuf *o, const char *t, size_t tn)
 {
     static const struct {
         const char *from, *to;

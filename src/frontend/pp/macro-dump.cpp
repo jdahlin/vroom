@@ -9,7 +9,7 @@ namespace pp
  * The text is malloc'ed. */
 static int macro_name_compare(const void *a, const void *b)
 {
-    const common::vident
+    const common::Vident
         *x = &common::intern_ents[*static_cast<const uint32_t *>(a)],
         *y = &common::intern_ents[*static_cast<const uint32_t *>(b)];
     size_t selected;
@@ -43,7 +43,7 @@ static void macro_dump_token(char **b, size_t *n, size_t *cap, const char *src,
 {
     char tmp[256];
 
-    if (t->flags & lex::LEX_TOKEN_FLAG_SPLICED) {
+    if (t->flags & lex::LexTokenFlagSpliced) {
         /* without the line splices, as clang (a long string literal: a heap copy) */
         char *w = static_cast<char *>(
             t->len <= sizeof(tmp) ? tmp : malloc(t->len + 16));
@@ -64,28 +64,27 @@ static void macro_dump_one(char **bp, size_t *np, size_t *capp, uint32_t id,
     pp::macro_dump_append(bp, np, capp, "#define ", 8);
     pp::macro_dump_append(bp, np, capp, common::intern_ents[id].s,
                           common::intern_ents[id].len);
-    if (m->kind == pp::PP_MACRO_FUNCTION_LIKE) {
+    if (m->kind == pp::PpMacroFunctionLike) {
         /* spelled from kinds and ids: a canonical copy's src is its body's text only */
         for (uint32_t j = 0; j < m->parameter_list_count; j++) {
             const lex::Token *q = &m->parameter_list[j];
 
-            if (q->kind == lex::LEX_TOKEN_IDENTIFIER)
+            if (q->kind == lex::LexTokenIdentifier)
                 pp::macro_dump_append(bp, np, capp,
                                       common::intern_ents[q->id].s,
                                       common::intern_ents[q->id].len);
             else
-                pp::macro_dump_append(
-                    bp, np, capp,
-                    q->kind == lex::LEX_TOKEN_LEFT_PAREN    ? "("
-                    : q->kind == lex::LEX_TOKEN_RIGHT_PAREN ? ")"
-                    : q->kind == lex::LEX_TOKEN_COMMA       ? ","
-                                                            : "...",
-                    q->kind == lex::LEX_TOKEN_ELLIPSIS ? 3 : 1);
+                pp::macro_dump_append(bp, np, capp,
+                                      q->kind == lex::LexTokenLeftParen    ? "("
+                                      : q->kind == lex::LexTokenRightParen ? ")"
+                                      : q->kind == lex::LexTokenComma ? ","
+                                                                      : "...",
+                                      q->kind == lex::LexTokenEllipsis ? 3 : 1);
         }
     }
     pp::macro_dump_append(bp, np, capp, " ", 1);
     for (uint32_t j = 0; j < m->body_count; j++) {
-        if (j && (m->body[j].flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE))
+        if (j && (m->body[j].flags & lex::LexTokenFlagSpaceBefore))
             pp::macro_dump_append(bp, np, capp, " ", 1);
         pp::macro_dump_token(bp, np, capp, m->source, &m->body[j]);
     }
@@ -184,7 +183,7 @@ int macros_dump(pp::Context *p, char **out, size_t *len)
             const auto *m = reinterpret_cast<const pp::Macro *>(
                 pg[k] & ~static_cast<uintptr_t>(1));
 
-            if (!m || m->kind == pp::PP_MACRO_BUILTIN)
+            if (!m || m->kind == pp::PpMacroBuiltin)
                 continue;
             if (nid == capid)
                 ids = static_cast<uint32_t *>(realloc(

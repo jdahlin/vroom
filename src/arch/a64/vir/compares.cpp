@@ -6,49 +6,49 @@
 #include "lowering-internal.h"
 
 const uint8_t a64_vir_integer_condition_codes[10] = {
-    A64_CONDITION_EQ, A64_CONDITION_NE, A64_CONDITION_LT, A64_CONDITION_LE,
-    A64_CONDITION_GT, A64_CONDITION_GE, A64_CONDITION_LO, A64_CONDITION_LS,
-    A64_CONDITION_HI, A64_CONDITION_HS};
+    A64ConditionEq, A64ConditionNe, A64ConditionLt, A64ConditionLe,
+    A64ConditionGt, A64ConditionGe, A64ConditionLo, A64ConditionLs,
+    A64ConditionHi, A64ConditionHs};
 
 const int8_t a64_vir_float_condition_codes[8] = {
-    A64_CONDITION_EQ, A64_CONDITION_NE, A64_CONDITION_MI, A64_CONDITION_LS,
-    A64_CONDITION_GT, A64_CONDITION_GE, A64_CONDITION_VS, -1};
+    A64ConditionEq, A64ConditionNe, A64ConditionMi, A64ConditionLs,
+    A64ConditionGt, A64ConditionGe, A64ConditionVs, -1};
 
 const uint8_t a64_vir_condition_swapped[10] = {
     0, 1, 4, 5, 2, 3, 8, 9, 6, 7}; /* icmp codes, operands swapped */
 
 VPRIV int a64_vir_integer_compare_lower(
-    a64_vir_context *L,
+    A64VirContext *L,
     const vir::Insn *
         in) /* the flags for an icmp; its code (swapped if the operands were) */
 {
-    codegen_context *e = L->context;
+    CodegenContext *e = L->context;
     int x = a64_vir_value_is_64_bit(L->function, in->a), a;
 
-    if (L->operand_registers[0] == vir::VIR_REGISTER_NONE &&
+    if (L->operand_registers[0] == vir::VirRegisterNone &&
         a64_vir_value_is_integer_constant(L->function, in->a) &&
-        L->operand_registers[1] != vir::VIR_REGISTER_NONE) {
+        L->operand_registers[1] != vir::VirRegisterNone) {
         a64_record_emit_immediate(
-            e, A64_OP_SUBSI, x, ZR,
+            e, A64OpSubsi, x, Zr,
             a64_vir_general_register(L->operand_registers[1]),
             a64_vir_constant_integer(&L->function->insns[in->a]));
         return a64_vir_condition_swapped[in->flags & 15];
     }
-    a = a64_vir_operand_general_register(L, 0, R_X16);
-    if (L->operand_registers[1] == vir::VIR_REGISTER_NONE &&
+    a = a64_vir_operand_general_register(L, 0, RX16);
+    if (L->operand_registers[1] == vir::VirRegisterNone &&
         a64_vir_value_is_integer_constant(L->function, in->b)) {
         int64_t k = a64_vir_constant_integer(&L->function->insns[in->b]);
 
-        a64_record_emit_immediate(e, A64_OP_SUBSI, x, ZR, a, k);
+        a64_record_emit_immediate(e, A64OpSubsi, x, Zr, a, k);
     } else {
         a64_record_emit_three_registers(
-            e, A64_OP_SUBS, x, ZR, a,
-            a64_vir_operand_general_register(L, 1, R_X17));
+            e, A64OpSubs, x, Zr, a,
+            a64_vir_operand_general_register(L, 1, RX17));
     }
     return in->flags & 15;
 }
 
-VPRIV void a64_vir_float_compare_lower(a64_vir_context *L, const vir::Insn *in)
+VPRIV void a64_vir_float_compare_lower(A64VirContext *L, const vir::Insn *in)
 {
     int d = L->function->insns[in->a].type == vir::Type::F64;
 
@@ -65,8 +65,7 @@ VPRIV void a64_vir_float_compare_lower(a64_vir_context *L, const vir::Insn *in)
  * value read once, nothing in between (the builder's virbuild_conditions_merge lays `a && b` out so).
  * One cmp, then a ccmp per further compare: no register holds a truth value.
  */
-VPRIV bool a64_vir_compare_chain_lower(a64_vir_context *L, uint32_t b,
-                                       uint32_t i)
+VPRIV bool a64_vir_compare_chain_lower(A64VirContext *L, uint32_t b, uint32_t i)
 {
     const vir::Function *f = L->function;
     uint32_t end = f->blocks[b].first + f->blocks[b].insn_count, v = i,
@@ -99,41 +98,41 @@ VPRIV bool a64_vir_compare_chain_lower(a64_vir_context *L, uint32_t b,
 
 /* a further compare of a chain: flags = its compare when the condition so far allows it (and: holds,
  * or: fails), else flags that make the joined condition false (and) or true (or) */
-VPRIV void a64_vir_compare_chained_lower(a64_vir_context *L,
-                                         const vir::Insn *in, bool isor)
+VPRIV void a64_vir_compare_chained_lower(A64VirContext *L, const vir::Insn *in,
+                                         bool isor)
 {
     static std::array<const uint8_t, 16> sat = {
         4, 0, 2, 0, 8, 0, 1, 0,
         2, 0, 0, 8, 0, 4, 0, 0}; /* nzcv satisfying a condition */
-    codegen_context *e = L->context;
+    CodegenContext *e = L->context;
     int x = a64_vir_value_is_64_bit(L->function, in->a), code = in->flags & 15,
         condition, rn, rm = -1;
     int64_t k = 0;
     bool imm = false;
     uint32_t w;
 
-    if (L->operand_registers[0] == vir::VIR_REGISTER_NONE &&
+    if (L->operand_registers[0] == vir::VirRegisterNone &&
         a64_vir_value_is_integer_constant(L->function, in->a) &&
         L->operand_registers[1] !=
             vir::
-                VIR_REGISTER_NONE) { /* (as a64_vir_integer_compare_lower: operands swapped) */
+                VirRegisterNone) { /* (as a64_vir_integer_compare_lower: operands swapped) */
         rn = a64_vir_general_register(L->operand_registers[1]),
         k = a64_vir_constant_integer(&L->function->insns[in->a]), imm = true;
         code = a64_vir_condition_swapped[code];
     } else {
-        rn = a64_vir_operand_general_register(L, 0, R_X16);
-        if (L->operand_registers[1] == vir::VIR_REGISTER_NONE &&
+        rn = a64_vir_operand_general_register(L, 0, RX16);
+        if (L->operand_registers[1] == vir::VirRegisterNone &&
             a64_vir_value_is_integer_constant(L->function, in->b))
             k = a64_vir_constant_integer(&L->function->insns[in->b]),
             imm = true;
         else
-            rm = a64_vir_operand_general_register(L, 1, R_X17);
+            rm = a64_vir_operand_general_register(L, 1, RX17);
     }
     if (imm && (k < -31 || k > 31)) {
-        if (rn == R_X17) {
-            rm = R_X16;
+        if (rn == RX17) {
+            rm = RX16;
         } else {
-            rm = R_X17;
+            rm = RX17;
         }
         a64_record_emit_move_immediate(e, 1, rm, k);
         imm = false;
@@ -164,7 +163,7 @@ VPRIV void a64_vir_compare_chained_lower(a64_vir_context *L,
 }
 
 /* the flags of a condition value (operand 0): the fused compare's, else `cmp w, #0` and NE */
-VPRIV int a64_vir_condition_flags_get(a64_vir_context *L, const vir::Insn *in)
+VPRIV int a64_vir_condition_flags_get(A64VirContext *L, const vir::Insn *in)
 {
     if (L->flag_condition >= 0 && L->flag_value == in->a) {
         int c = L->flag_condition;
@@ -172,33 +171,32 @@ VPRIV int a64_vir_condition_flags_get(a64_vir_context *L, const vir::Insn *in)
         L->flag_condition = -1;
         return c;
     }
-    a64_record_emit_immediate(L->context, A64_OP_SUBSI,
-                              a64_vir_value_is_64_bit(L->function, in->a), ZR,
-                              a64_vir_operand_general_register(L, 0, R_X16),
+    a64_record_emit_immediate(L->context, A64OpSubsi,
+                              a64_vir_value_is_64_bit(L->function, in->a), Zr,
+                              a64_vir_operand_general_register(L, 0, RX16),
                               0); /* (a condition of either width) */
-    return A64_CONDITION_NE;
+    return A64ConditionNe;
 }
 
-VPRIV a64_vir_condition a64_vir_branch_condition_get(a64_vir_context *L,
-                                                     const vir::Insn *in)
+VPRIV A64VirCondition a64_vir_branch_condition_get(A64VirContext *L,
+                                                   const vir::Insn *in)
 {
     if (L->flag_condition >= 0 && L->flag_value == in->a) {
-        a64_vir_condition c = {.code = L->flag_condition,
-                               .register_number = L->zero_test_register,
-                               .is_64_bit = L->zero_test_is_64_bit,
-                               .bit = L->test_bit};
+        A64VirCondition c = {.code = L->flag_condition,
+                             .register_number = L->zero_test_register,
+                             .is_64_bit = L->zero_test_is_64_bit,
+                             .bit = L->test_bit};
 
         L->flag_condition = -1, L->zero_test_register = -1, L->test_bit = -1;
         return c;
     }
-    return VCC_LITERAL(a64_vir_condition, A64_CONDITION_NE,
-                       a64_vir_operand_general_register(L, 0, R_X16),
+    return VCC_LITERAL(A64VirCondition, A64ConditionNe,
+                       a64_vir_operand_general_register(L, 0, RX16),
                        a64_vir_value_is_64_bit(L->function, in->a), -1);
 }
 
-VPRIV void a64_vir_branch_conditional_emit(codegen_context *e,
-                                           a64_vir_condition c, bool inv,
-                                           uint32_t l)
+VPRIV void a64_vir_branch_conditional_emit(CodegenContext *e, A64VirCondition c,
+                                           bool inv, uint32_t l)
 {
     int cc;
     if (inv) {
@@ -208,10 +206,10 @@ VPRIV void a64_vir_branch_conditional_emit(codegen_context *e,
     }
 
     if (c.register_number >= 0 && c.bit >= 0)
-        a64_branch_test_bit_emit(e, cc == A64_CONDITION_NE, c.register_number,
+        a64_branch_test_bit_emit(e, cc == A64ConditionNe, c.register_number,
                                  c.bit, l);
     else if (c.register_number >= 0)
-        a64_branch_compare_zero_emit(e, cc == A64_CONDITION_NE, c.is_64_bit,
+        a64_branch_compare_zero_emit(e, cc == A64ConditionNe, c.is_64_bit,
                                      c.register_number, l);
     else
         a64_branch_condition_emit(e, cc, l);
@@ -219,19 +217,19 @@ VPRIV void a64_vir_branch_conditional_emit(codegen_context *e,
 
 /* register r (VIR's) is still there at instruction upto: no edit after the current
  * instruction and up to upto writes it (x16, the edits' scratch: no edit at all) */
-VPRIV bool a64_vir_register_is_kept(const a64_vir_context *L, uint8_t r,
+VPRIV bool a64_vir_register_is_kept(const A64VirContext *L, uint8_t r,
                                     uint32_t upto)
 {
     for (uint32_t x = L->edit_next;
          x < L->edit_end && L->allocation->edit[x].pos <= upto; x++)
         if (L->allocation->edit[x].dst == r ||
-            a64_vir_general_register(r) == R_X16)
+            a64_vir_general_register(r) == RX16)
             return false;
     return true;
 }
 
 /* instruction j of block b is used once, by j + 1, and not spilled */
-static bool a64_vir_value_is_used_by_next(const a64_vir_context *L, uint32_t b,
+static bool a64_vir_value_is_used_by_next(const A64VirContext *L, uint32_t b,
                                           uint32_t j)
 {
     return L->uses[j] == 1 && L->allocation->slot[j] == VIR_BLOCK_NONE &&
@@ -246,15 +244,15 @@ static bool a64_vir_value_is_used_by_next(const a64_vir_context *L, uint32_t b,
  * operand's register for one bit, else tst and b.ne/b.eq (as LLVM).  Lowered at the
  * chain's first instruction i; the others up to the brif leave nothing.
  */
-VPRIV bool a64_vir_test_branch_fold(a64_vir_context *L, uint32_t b, uint32_t i)
+VPRIV bool a64_vir_test_branch_fold(A64VirContext *L, uint32_t b, uint32_t i)
 {
     const vir::Function *f = L->function;
     const vir::Insn *in = &f->insns[i];
     uint32_t j = i;
-    int x = in->type != vir::Type::I32, cc = A64_CONDITION_NE, k = 0;
+    int x = in->type != vir::Type::I32, cc = A64ConditionNe, k = 0;
     uint64_t wm = x ? ~0ull : 0xffffffffull, m, tm = ~0ull;
 
-    if (L->operand_registers[0] == vir::VIR_REGISTER_NONE ||
+    if (L->operand_registers[0] == vir::VirRegisterNone ||
         !a64_vir_value_is_used_by_next(L, b, i))
         return false;
     if (in->op == vir::Op::Lshr ||
@@ -282,7 +280,7 @@ VPRIV bool a64_vir_test_branch_fold(a64_vir_context *L, uint32_t b, uint32_t i)
         a64_vir_value_is_integer_constant(f, f->insns[j].b) &&
         !a64_vir_constant_integer(&f->insns[f->insns[j].b]) &&
         a64_vir_value_is_used_by_next(L, b, j))
-        cc = f->insns[j].flags & 15 ? A64_CONDITION_NE : A64_CONDITION_EQ, j++;
+        cc = f->insns[j].flags & 15 ? A64ConditionNe : A64ConditionEq, j++;
     if (f->insns[j].op != vir::Op::Brif || f->insns[j].a != j - 1)
         return false;
     m &= tm;
@@ -302,7 +300,7 @@ VPRIV bool a64_vir_test_branch_fold(a64_vir_context *L, uint32_t b, uint32_t i)
         L->test_bit = std::countr_zero(m);
         return true;
     }
-    a64_record_emit_immediate(L->context, A64_OP_ANDSI, x, ZR,
+    a64_record_emit_immediate(L->context, A64OpAndsi, x, Zr,
                               a64_vir_general_register(L->operand_registers[0]),
                               static_cast<int64_t>(m));
     return true;

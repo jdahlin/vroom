@@ -21,32 +21,32 @@
 namespace cplusplus
 {
 
-void preprocessor::gnu_define_dynamic_macros()
+void Preprocessor::gnu_define_dynamic_macros()
 {
-    define_dynamic("__COUNTER__", dynamic_macro::counter, false);
-    define_dynamic("__INCLUDE_LEVEL__", dynamic_macro::include_level, false);
-    define_dynamic("__BASE_FILE__", dynamic_macro::base_file, false);
-    define_dynamic("__TIMESTAMP__", dynamic_macro::timestamp, false);
+    define_dynamic("__COUNTER__", DynamicMacro::Counter, false);
+    define_dynamic("__INCLUDE_LEVEL__", DynamicMacro::IncludeLevel, false);
+    define_dynamic("__BASE_FILE__", DynamicMacro::BaseFile, false);
+    define_dynamic("__TIMESTAMP__", DynamicMacro::Timestamp, false);
 }
 
-bool preprocessor::gnu_dynamic_macro(const macro_definition &m,
-                                     owned_buffer &text)
+bool Preprocessor::gnu_dynamic_macro(const MacroDefinition &m,
+                                     OwnedBuffer &text)
 {
     switch (m.dynamic) {
-    case dynamic_macro::counter:
+    case DynamicMacro::Counter:
         common::buffer_format_append(text.get(), "%u", counter++);
         return true;
-    case dynamic_macro::include_level:
+    case DynamicMacro::IncludeLevel:
         common::buffer_format_append(
             text.get(), "%u", static_cast<unsigned>(inclusions.size() - 1));
         return true;
-    case dynamic_macro::base_file:
+    case DynamicMacro::BaseFile:
         if (main_file)
             string_literal_of(main_file->name.c_str(), text.get());
         else
             string_literal_of("", text.get());
         return true;
-    case dynamic_macro::timestamp: {
+    case DynamicMacro::Timestamp: {
         struct stat st;
         char stamp[64];
         if (stat_file(inclusions.back().file->name.c_str(), &st) == 0) {

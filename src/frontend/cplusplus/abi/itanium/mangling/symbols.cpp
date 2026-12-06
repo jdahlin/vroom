@@ -24,7 +24,7 @@ bool itanium_mangler::anonymous_union_variable(entity_index e) const
     if (x.kind != entity::Kind::variable || x.name == 0)
         return false;
     const struct type &t = analysis.type_table[x.type.unqualified()];
-    return t.kind == type::Kind::class_type &&
+    return t.kind == type::Kind::ClassType &&
            analysis.entity_table[t.entity].details().anonymous_object == e;
 }
 
@@ -34,7 +34,7 @@ bool itanium_mangler::mangled_name(entity_index e)
     if (x.kind == entity::Kind::none)
         return refuse("an entity the analysis no longer knows (its name "
                       "held by a declaration it did not analyse)");
-    if (x.kind != entity::Kind::variable && x.kind != entity::Kind::function)
+    if (x.kind != entity::Kind::variable && x.kind != entity::Kind::Function)
         return refuse("an entity that is neither a function nor a variable");
     if (x.details().typeinfo_of)
         return typeinfo_name(x.details().typeinfo_of);
@@ -55,13 +55,13 @@ bool itanium_mangler::mangled_name(entity_index e)
     /* an entity of the global namespace: a variable of another namespace
        is mangled, as is a function named main there */
     bool global = x.enclosing == 0;
-    bool is_main = x.kind == entity::Kind::function && length == 4 &&
+    bool is_main = x.kind == entity::Kind::Function && length == 4 &&
                    !memcmp(identifier, "main", 4);
     /* [impl.clang]: a variable of the global namespace with internal
        linkage is mangled all the same (_ZL1x), so that it cannot collide
        with an extern "C" name of the translation unit; GCC writes x */
     bool internal_variable = x.kind == entity::Kind::variable &&
-                             x.linkage_of_name == entity::Linkage::internal;
+                             x.linkage_of_name == entity::Linkage::Internal;
     if (x.unnamed_type_linkage)
         internal_variable = false;
     /* [impl.clang] a static anonymous union variable: _Z1i, the name of its
@@ -81,7 +81,7 @@ bool itanium_mangler::mangled_name(entity_index e)
         enc.unmangled(identifier, length);
         return true;
     }
-    enc.write(terminal::underscore_Z_mangled_name);
+    enc.write(Terminal::underscore_Z_mangled_name);
     return encoding(e);
 }
 
@@ -96,7 +96,7 @@ bool itanium_mangler::mangled_name(entity_index e)
 bool itanium_mangler::encoding(entity_index e)
 {
     const entity &x = analysis.entity_table[e];
-    if ((x.kind == entity::Kind::function ||
+    if ((x.kind == entity::Kind::Function ||
          x.kind == entity::Kind::variable) &&
         x.instantiation)
         return encoding_of_specialization(e);
@@ -104,7 +104,7 @@ bool itanium_mangler::encoding(entity_index e)
        linkage, main; mangled_name), named in an <expr-primary>'s L _Z
        <encoding> E: its unqualified name alone, no function type, in any
        namespace ([dcl.link]/7) */
-    if (x.kind == entity::Kind::function && x.name && !x.instantiation) {
+    if (x.kind == entity::Kind::Function && x.name && !x.instantiation) {
         size_t length = 0;
         const char *identifier = spelling(x.name, &length);
         bool is_main =
@@ -122,10 +122,10 @@ bool itanium_mangler::encoding(entity_index e)
         return false;
     /* ([impl.clang] an explicit specialization of the member,
        template<> R C<A>::f(), declares no requires-clause: none) */
-    if (x.kind == entity::Kind::function && x.first_declaration &&
+    if (x.kind == entity::Kind::Function && x.first_declaration &&
         x.enclosing && analysis.entity_table[x.enclosing].instantiation &&
         x.details().explicitly_instantiated !=
-            entity_details::InstantiationKind::specialization) {
+            EntityDetails::InstantiationKind::Specialization) {
         SyntaxRef declaration =
             analysis.entity_table.declaration(x.first_declaration).node;
         for (SyntaxElement part : declaration.elements()) {
@@ -137,7 +137,7 @@ bool itanium_mangler::encoding(entity_index e)
             entity_index pattern = analysis.specialized_template(x.enclosing);
             if (!pattern)
                 return false;
-            enc.write(terminal::Q_requires_clause);
+            enc.write(Terminal::Q_requires_clause);
             /* (the class's members named in it) */
             scoped_value<entity_index> members(constraint_members, x.enclosing);
             scoped_value<entity_index> in_partial(partial_class, x.enclosing);
@@ -166,7 +166,7 @@ bool itanium_mangler::encoding(entity_index e)
  */
 bool itanium_mangler::encoding_of_specialization(entity_index e)
 {
-    const entities &table = analysis.entity_table;
+    const Entities &table = analysis.entity_table;
     /* (a specialization named within another's arguments: the enclosing
        one's template parameters are resolved again after it) */
     scoped_value<entity_index> outer_template(encoding_template,
@@ -181,22 +181,22 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
         /* (a member function template's specialization, [temp.mem]: the
            nested-name's CV-qualifiers its own, as nested_name's) */
         const entity &x = table[e];
-        bool member = table[scope].kind == entity::Kind::class_type &&
-                      (x.kind == entity::Kind::function ||
+        bool member = table[scope].kind == entity::Kind::ClassType &&
+                      (x.kind == entity::Kind::Function ||
                        x.kind == entity::Kind::variable);
-        if (table[scope].kind != entity::Kind::namespace_entity && !member)
+        if (table[scope].kind != entity::Kind::NamespaceEntity && !member)
             return false;
         /* (a member of a local class: its function scope first, as
            name()'s) */
         local = local_function(e, local_class);
         if (member && local && !local_name_scope(local))
             return false;
-        enc.write(terminal::N_nested_name);
+        enc.write(Terminal::N_nested_name);
         if (member && x.nonstatic_member)
             member_cv_ref_qualifiers(x);
-        else if (member && x.kind == entity::Kind::function &&
+        else if (member && x.kind == entity::Kind::Function &&
                  x.explicit_object)
-            enc.write(terminal::H_explicit_object);
+            enc.write(Terminal::H_explicit_object);
     }
     /* [abi:mangling-compression]: a template named before (a local type's
        function, itself the specialization being named, in a parameter of
@@ -206,18 +206,18 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
             if (!prefix(scope))
                 return false;
         } else if (scope) {
-            enc.write(terminal::St_std_prefix);
+            enc.write(Terminal::St_std_prefix);
         }
         if (!unqualified_name(e))
             return false;
-        candidate c;
+        Candidate c;
         c.scope = pattern_of;
         enc.add_candidate(c);
     }
     /* [impl.clang]: only a function template's specialization has the
        parameters' types ("Tn") before its arguments; a variable's has not */
     entity_index typed_parameters = pattern_of;
-    if (table[e].kind != entity::Kind::function)
+    if (table[e].kind != entity::Kind::Function)
         typed_parameters = 0;
     /* (the parameters' types name the template's parameters, which
        their expressions resolve through it) */
@@ -240,13 +240,13 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
         return false;
     if (head_constraint) {
         scoped_value<bool> in_head(in_head_constraint, true);
-        enc.write(terminal::Q_requires_clause);
+        enc.write(Terminal::Q_requires_clause);
         if (!expression_of_constraint(pattern_of, constraint))
             return false;
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
     }
     if (nested)
-        enc.write(terminal::E_end);
+        enc.write(Terminal::E_end);
     if (local)
         local_class_discriminator(local_class, local);
     /* a variable template's specialization: <data name> */
@@ -281,14 +281,14 @@ bool itanium_mangler::encoding_of_specialization(entity_index e)
     else if ((constraint = analysis.template_trailing_constraint(pattern_of)))
         trailing = true;
     if (constraint && trailing) {
-        enc.write(terminal::Q_requires_clause);
+        enc.write(Terminal::Q_requires_clause);
         return expression_of_constraint(pattern_of, constraint);
     }
     return true;
 }
 
 bool itanium_symbol_name(const semantic_analysis &analysis,
-                         const preprocessor &pp, entity_index e,
+                         const Preprocessor &pp, entity_index e,
                          common::Buffer *out, int variant)
 {
     itanium_mangler m(analysis, pp, out, variant);
@@ -296,7 +296,7 @@ bool itanium_symbol_name(const semantic_analysis &analysis,
 }
 
 bool itanium_symbol_name(const semantic_analysis &analysis,
-                         const preprocessor &pp, entity_index e,
+                         const Preprocessor &pp, entity_index e,
                          common::Buffer *out, int variant, common::Buffer *why)
 {
     itanium_mangler m(analysis, pp, out, variant);
@@ -313,7 +313,7 @@ bool itanium_symbol_name(const semantic_analysis &analysis,
 }
 
 bool itanium_reference_temporary_name(const semantic_analysis &analysis,
-                                      const preprocessor &pp, entity_index e,
+                                      const Preprocessor &pp, entity_index e,
                                       uint32_t index, common::Buffer *out)
 {
     itanium_mangler m(analysis, pp, out, 2);
@@ -321,7 +321,7 @@ bool itanium_reference_temporary_name(const semantic_analysis &analysis,
 }
 
 bool itanium_typeinfo_name(const semantic_analysis &analysis,
-                           const preprocessor &pp, type_index t, int what,
+                           const Preprocessor &pp, type_index t, int what,
                            common::Buffer *out)
 {
     itanium_mangler m(analysis, pp, out, 2);
@@ -329,14 +329,14 @@ bool itanium_typeinfo_name(const semantic_analysis &analysis,
 }
 
 bool itanium_vtable_name(const semantic_analysis &analysis,
-                         const preprocessor &pp, entity_index c,
+                         const Preprocessor &pp, entity_index c,
                          common::Buffer *out)
 {
     itanium_mangler m(analysis, pp, out, 2);
     return m.vtable_name(c);
 }
 
-bool itanium_vtt_name(const semantic_analysis &analysis, const preprocessor &pp,
+bool itanium_vtt_name(const semantic_analysis &analysis, const Preprocessor &pp,
                       entity_index c, common::Buffer *out)
 {
     itanium_mangler m(analysis, pp, out, 2);
@@ -344,7 +344,7 @@ bool itanium_vtt_name(const semantic_analysis &analysis, const preprocessor &pp,
 }
 
 bool itanium_construction_vtable_name(const semantic_analysis &analysis,
-                                      const preprocessor &pp, entity_index c,
+                                      const Preprocessor &pp, entity_index c,
                                       uint64_t offset, entity_index base,
                                       common::Buffer *out)
 {
@@ -353,7 +353,7 @@ bool itanium_construction_vtable_name(const semantic_analysis &analysis,
 }
 
 bool itanium_guard_variable_name(const semantic_analysis &analysis,
-                                 const preprocessor &pp, entity_index e,
+                                 const Preprocessor &pp, entity_index e,
                                  common::Buffer *out)
 {
     itanium_mangler m(analysis, pp, out, 0);
@@ -361,7 +361,7 @@ bool itanium_guard_variable_name(const semantic_analysis &analysis,
 }
 
 bool itanium_thunk_name(const semantic_analysis &analysis,
-                        const preprocessor &pp, entity_index f, int variant,
+                        const Preprocessor &pp, entity_index f, int variant,
                         int64_t adjustment, int64_t vcall, common::Buffer *out)
 {
     itanium_mangler m(analysis, pp, out, variant);
@@ -369,7 +369,7 @@ bool itanium_thunk_name(const semantic_analysis &analysis,
 }
 
 void itanium_runtime_vtable_name(const semantic_analysis &analysis,
-                                 const preprocessor &pp, const char *name,
+                                 const Preprocessor &pp, const char *name,
                                  common::Buffer *out)
 {
     itanium_mangler m(analysis, pp, out, 2);

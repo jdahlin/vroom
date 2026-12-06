@@ -23,18 +23,18 @@ namespace cplusplus
 namespace
 {
 
-using sequence = semantic_analysis::conversion_sequence;
+using Sequence = semantic_analysis::ConversionSequence;
 
 /* [over.ics.rank]/2: "a standard conversion sequence is a better
    conversion sequence than a user-defined conversion sequence or an
    ellipsis conversion sequence, and a user-defined conversion sequence is
    a better conversion sequence than an ellipsis conversion sequence" */
-int form_order(sequence::form f)
+int form_order(Sequence::Form f)
 {
     switch (f) {
-    case sequence::form::standard:
+    case Sequence::Form::Standard:
         return 0;
-    case sequence::form::user_defined:
+    case Sequence::Form::UserDefined:
         return 1;
     default:
         return 2;
@@ -54,8 +54,8 @@ int prefer(bool a, bool b)
 
 } // namespace
 
-int semantic_analysis::compare_conversions(const conversion_sequence &a,
-                                           const conversion_sequence &b) const
+int semantic_analysis::compare_conversions(const ConversionSequence &a,
+                                           const ConversionSequence &b) const
 {
     /* [over.match.funcs]/4: a static member function's implicit object
        parameter matches any object, and is no better or worse */
@@ -91,7 +91,7 @@ int semantic_analysis::compare_conversions(const conversion_sequence &a,
     int fa = form_order(a.kind), fb = form_order(b.kind);
     if (fa != fb)
         return prefer(fa < fb, fb < fa);
-    if (a.kind == sequence::form::user_defined) {
+    if (a.kind == Sequence::Form::UserDefined) {
         /* /3.3: "User-defined conversion sequence U1 is a better conversion
            sequence than another user-defined conversion sequence U2 if they
            contain the same user-defined conversion function or constructor
@@ -109,7 +109,7 @@ int semantic_analysis::compare_conversions(const conversion_sequence &a,
             return 0;
         return compare_standard_conversions(a, b);
     }
-    if (a.kind != sequence::form::standard)
+    if (a.kind != Sequence::Form::Standard)
         return 0;
     return compare_standard_conversions(a, b);
 }
@@ -123,7 +123,7 @@ int semantic_analysis::compare_conversions(const conversion_sequence &a,
  * indistinguishable unless one of the following rules applies".
  */
 int semantic_analysis::compare_standard_conversions(
-    const conversion_sequence &a, const conversion_sequence &b) const
+    const ConversionSequence &a, const ConversionSequence &b) const
 {
     /* /3.2.1: "S1 is a proper subsequence of S2 (comparing the conversion
        sequences in the canonical form defined by Table 17, excluding any

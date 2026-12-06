@@ -16,7 +16,7 @@ static bool output_section_is_discardable(ld::OutputSection *os)
         return false;
     for (auto &command : os->commands) {
         ld::Command *cm = &command;
-        if (cm->kind == ld::LD_COMMAND_ASSIGNMENT) {
+        if (cm->kind == ld::LdCommandAssignment) {
             if (cm->assignment->symbol != LD_NONE && !cm->assignment->defined &&
                 !cm->assignment->is_assert)
                 continue;
@@ -28,9 +28,9 @@ static bool output_section_is_discardable(ld::OutputSection *os)
 
 VPRIV void output_sections_adjust(ld::Context *ctx)
 {
-    uint64_t flags = ld::SHF_ALLOC;
+    uint64_t flags = ld::ShfAlloc;
     for (uint32_t c = 0; c < ctx->script.commands.n; c++) {
-        if (ctx->script.commands.v[c].kind != ld::LD_COMMAND_OUTPUT_SECTION)
+        if (ctx->script.commands.v[c].kind != ld::LdCommandOutputSection)
             continue;
         ld::OutputSection *os =
             &ctx->script.sections.v[ctx->script.commands.v[c].index];
@@ -43,7 +43,7 @@ VPRIV void output_sections_adjust(ld::Context *ctx)
         bool empty = true;
         for (uint32_t k = 0; k < os->commands.n && empty; k++)
             if (os->commands.v[k].kind ==
-                    ld::LD_COMMAND_INPUT_SECTION_DESCRIPTION &&
+                    ld::LdCommandInputSectionDescription &&
                 ctx->script.input_descriptions.v[os->commands.v[k].index]
                     .sections.n)
                 empty = false;
@@ -51,8 +51,8 @@ VPRIV void output_sections_adjust(ld::Context *ctx)
         if (os->has_input && !discardable)
             flags = os->flags;
         if (empty)
-            os->flags = flags & ((os->not_allocated ? 0 : ld::SHF_ALLOC) |
-                                 ld::SHF_WRITE);
+            os->flags =
+                flags & ((os->not_allocated ? 0 : ld::ShfAlloc) | ld::ShfWrite);
         os->live = !discardable;
     }
 }

@@ -39,8 +39,8 @@ static const char *header_cache_spelling_blob(pp::Context *p, const char *s,
     uint32_t h;
     const char *d;
 
-    if (kind >= lex::LEX_TOKEN_LEFT_SQUARE &&
-        kind < lex::LEX_TOKEN_KIND_COUNT && len <= 4) {
+    if (kind >= lex::LexTokenLeftSquare && kind < lex::LexTokenKindCount &&
+        len <= 4) {
         /* punctuators: one spelling per kind (digraphs aside) */
         uint32_t x, y, mk = len == 4 ? ~0u : (1u << (8 * len)) - 1;
 
@@ -91,7 +91,7 @@ static void header_cache_tokens_collect(pp::Context *p,
             p, (nc ? nc : 1) * sizeof(pp::HeaderCacheCounterRun)));
     uint32_t ci = L->counter_positions_at_start;
     pp::HeaderCacheToken *tk;
-    pp::ptok *xt = nullptr;
+    pp::Ptok *xt = nullptr;
     uint32_t lex_character_next = 0, xcap = 0;
     const char *sb = pp::shared_base();
 
@@ -117,7 +117,7 @@ static void header_cache_tokens_collect(pp::Context *p,
                             r->counter_positions[ci].len,
                             r->counter_positions[ci].val - L->counter_at_start);
         for (; at < to; at++, w++) {
-            pp::ptok t = r->tokens[at];
+            pp::Ptok t = r->tokens[at];
             pp::HeaderCacheToken *h = &tk[w];
 
             if (t.loc) {
@@ -129,13 +129,13 @@ static void header_cache_tokens_collect(pp::Context *p,
             *h = VCC_LITERAL(pp::HeaderCacheToken, 0, t.loc, t.kind, t.flags,
                              (uint16_t)t.len);
             /* (a clean identifier is spelled as its id: --vcc-tokhash checks both) */
-            if (t.kind == lex::LEX_TOKEN_IDENTIFIER && t.id &&
-                !(t.flags & lex::LEX_TOKEN_FLAG_SPLICED) && t.len <= 0xffff) {
+            if (t.kind == lex::LexTokenIdentifier && t.id &&
+                !(t.flags & lex::LexTokenFlagSpliced) && t.len <= 0xffff) {
                 h->spelling = t.id;
                 continue;
             }
-            if (t.kind != lex::LEX_TOKEN_IDENTIFIER && !t.id &&
-                t.len <= 0xffff && !(t.flags & PP_HEADER_CACHE_TOKEN_ESCAPE)) {
+            if (t.kind != lex::LexTokenIdentifier && !t.id && t.len <= 0xffff &&
+                !(t.flags & PP_HEADER_CACHE_TOKEN_ESCAPE)) {
                 const char *d =
                     pp::header_cache_spelling_blob(p, t.s, t.len, t.kind);
 
@@ -153,12 +153,12 @@ static void header_cache_tokens_collect(pp::Context *p,
                 } else {
                     selected = 16;
                 }
-                auto *n2 = static_cast<pp::ptok *>(
+                auto *n2 = static_cast<pp::Ptok *>(
                     common::arena_alloc(&p->temporary_region,
-                                        (xcap = selected) * sizeof(pp::ptok)));
+                                        (xcap = selected) * sizeof(pp::Ptok)));
 
                 if (lex_character_next)
-                    memcpy(n2, xt, lex_character_next * sizeof(pp::ptok));
+                    memcpy(n2, xt, lex_character_next * sizeof(pp::Ptok));
                 xt = n2;
             }
             t.s = static_cast<const char *>(
@@ -183,15 +183,15 @@ static void header_cache_tokens_collect(pp::Context *p,
         uint32_t nb = 0, depth = 0, open = 0, si = 0, *br;
 
         for (size_t k = 0; k < w; k++)
-            nb += tk[k].kind == lex::LEX_TOKEN_LEFT_BRACE;
+            nb += tk[k].kind == lex::LexTokenLeftBrace;
         br = static_cast<uint32_t *>(
             pp::header_cache_allocate(p, (nb ? nb : 1) * 2 * sizeof(uint32_t)));
         nb = 0;
         for (size_t k = 0; k < w; k++) {
-            if (tk[k].kind == lex::LEX_TOKEN_LEFT_BRACE) {
+            if (tk[k].kind == lex::LexTokenLeftBrace) {
                 if (!depth++)
                     open = static_cast<uint32_t>(k);
-            } else if (tk[k].kind == lex::LEX_TOKEN_RIGHT_BRACE && depth &&
+            } else if (tk[k].kind == lex::LexTokenRightBrace && depth &&
                        !--depth) {
                 while (si < ns && sg[si].at <= open)
                     si++;
@@ -206,9 +206,9 @@ static void header_cache_tokens_collect(pp::Context *p,
     e->own_tokens =
         static_cast<const pp::HeaderCacheToken *>(pp::header_cache_blob_get(
             p, tk, own * sizeof(pp::HeaderCacheToken))); /* (16-aligned) */
-    e->escape_tokens = static_cast<const pp::ptok *>(
+    e->escape_tokens = static_cast<const pp::Ptok *>(
         lex_character_next ? pp::header_cache_copy(
-                                 p, xt, lex_character_next * sizeof(pp::ptok))
+                                 p, xt, lex_character_next * sizeof(pp::Ptok))
                            : nullptr);
     e->own_length = own;
     e->total_length = end - L->text_at_start;
@@ -290,8 +290,8 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
     for (uint32_t i = L->touches_at_start; i < r->touch_count; i++) {
         const pp::HeaderCacheTouchRecord *t = &r->touches[i];
 
-        if (t->flags & pp::PP_HEADER_CACHE_TOUCH_READ) {
-            if ((t->flags & pp::PP_HEADER_CACHE_TOUCH_GUARD) &&
+        if (t->flags & pp::PpHeaderCacheTouchRead) {
+            if ((t->flags & pp::PpHeaderCacheTouchGuard) &&
                 (t->v == PP_HEADER_CACHE_DEFINED || !t->v))
                 nrg++;
             else if (t->v)
@@ -299,7 +299,7 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
             else
                 nru++;
         }
-        ndl += (t->flags & pp::PP_HEADER_CACHE_TOUCH_OWN) != 0;
+        ndl += (t->flags & pp::PpHeaderCacheTouchOwn) != 0;
     }
     /* scratch in tmp: the stored form is the shared chunks */
     rg = static_cast<pp::HeaderCacheRead *>(common::arena_alloc(
@@ -314,8 +314,8 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
     for (uint32_t i = L->touches_at_start; i < r->touch_count; i++) {
         const pp::HeaderCacheTouchRecord *t = &r->touches[i];
 
-        if (t->flags & pp::PP_HEADER_CACHE_TOUCH_READ) {
-            if ((t->flags & pp::PP_HEADER_CACHE_TOUCH_GUARD) &&
+        if (t->flags & pp::PpHeaderCacheTouchRead) {
+            if ((t->flags & pp::PpHeaderCacheTouchGuard) &&
                 (t->v == PP_HEADER_CACHE_DEFINED || !t->v))
                 rg[nrg++] = VCC_LITERAL(pp::HeaderCacheRead, t->id, 0, t->v);
             else if (t->v)
@@ -324,7 +324,7 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
                 ru[nru++] = t->id;
         }
         if (t->flags &
-            pp::PP_HEADER_CACHE_TOUCH_OWN) /* (a child's last write is in the child) */
+            pp::PpHeaderCacheTouchOwn) /* (a child's last write is in the child) */
             dl[ndl++] =
                 VCC_LITERAL(pp::HeaderCacheRead, t->id, 0,
                             pp::macro_table_get(p, t->id) & ~(uintptr_t)1);

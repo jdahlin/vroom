@@ -82,15 +82,15 @@ VPRIV const ld::DsoSym *dso_lookup(ld::Context *ctx, const char *name)
 /* a defined, exported .dynsym entry of its default version */
 VPRIV bool dso_sym_def(const ld::Dso *d, uint32_t k)
 {
-    const ld::elf_symbol *y = &d->dsym[k];
+    const ld::ElfSymbol *y = &d->dsym[k];
     uint8_t bind = y->st_info >> 4;
 
-    if (y->st_shndx == ld::SHN_UNDEF ||
-        (bind != ld::STB_GLOBAL && bind != ld::STB_WEAK &&
+    if (y->st_shndx == ld::ShnUndef ||
+        (bind != ld::StbGlobal && bind != ld::StbWeak &&
          bind != 10 /* GNU_UNIQUE */))
         return false;
-    if ((y->st_other & 3) == ld::STV_HIDDEN ||
-        (y->st_other & 3) == ld::STV_INTERNAL)
+    if ((y->st_other & 3) == ld::StvHidden ||
+        (y->st_other & 3) == ld::StvInternal)
         return false;
     if (d->versym && (d->versym[k] & 0x8000))
         return false; /* a non-default version (foo@V): only a versioned reference binds it */
@@ -115,7 +115,7 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
 {
     const uint8_t *b = d->buf;
     uint64_t n = d->size;
-    const auto *eh = reinterpret_cast<const ld::elf_file_header *>(b);
+    const auto *eh = reinterpret_cast<const ld::ElfFileHeader *>(b);
 #define DBAD(...)                                                              \
     do {                                                                       \
         ld::error_report(ctx, __VA_ARGS__);                                    \
@@ -124,21 +124,21 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
 
     if (eh->e_machine != 62)
         DBAD("%s: shared objects are supported for x86-64 only", d->path);
-    if (eh->e_shoff == 0 || eh->e_shentsize != sizeof(ld::elf_section_header) ||
+    if (eh->e_shoff == 0 || eh->e_shentsize != sizeof(ld::ElfSectionHeader) ||
         eh->e_shoff % 8 ||
         !common::checked_range(eh->e_shoff,
                                static_cast<uint64_t>(eh->e_shnum) *
-                                   sizeof(ld::elf_section_header),
+                                   sizeof(ld::ElfSectionHeader),
                                n))
         DBAD("%s: invalid section header table", d->path);
     const auto *sh =
-        reinterpret_cast<const ld::elf_section_header *>(b + eh->e_shoff);
+        reinterpret_cast<const ld::ElfSectionHeader *>(b + eh->e_shoff);
     uint32_t nsh = eh->e_shnum;
-    const ld::elf_section_header *ds = nullptr, *vs = nullptr, *vd = nullptr,
-                                 *dy = nullptr;
+    const ld::ElfSectionHeader *ds = nullptr, *vs = nullptr, *vd = nullptr,
+                               *dy = nullptr;
 
     for (uint32_t s = 0; s < nsh; s++) {
-        if (sh[s].sh_type != ld::SHT_NOBITS && sh[s].sh_type != ld::SHT_NULL &&
+        if (sh[s].sh_type != ld::ShtNobits && sh[s].sh_type != ld::ShtNull &&
             !common::checked_range(sh[s].sh_offset, sh[s].sh_size, n))
             DBAD("%s: section %u goes past the end of the file", d->path, s);
         if (sh[s].sh_type == SHT_DYNSYM_)
@@ -152,11 +152,11 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
     }
     if (!ds)
         return true; /* no symbols: only DT_NEEDED (if any symbol were used) */
-    if (ds->sh_offset % 8 || ds->sh_size % sizeof(ld::elf_symbol) ||
-        ds->sh_link >= nsh || sh[ds->sh_link].sh_type != ld::SHT_STRTAB)
+    if (ds->sh_offset % 8 || ds->sh_size % sizeof(ld::ElfSymbol) ||
+        ds->sh_link >= nsh || sh[ds->sh_link].sh_type != ld::ShtStrtab)
         DBAD("%s: invalid .dynsym", d->path);
-    d->dsym = reinterpret_cast<const ld::elf_symbol *>(b + ds->sh_offset);
-    d->ndsym = static_cast<uint32_t>(ds->sh_size / sizeof(ld::elf_symbol));
+    d->dsym = reinterpret_cast<const ld::ElfSymbol *>(b + ds->sh_offset);
+    d->ndsym = static_cast<uint32_t>(ds->sh_size / sizeof(ld::ElfSymbol));
     d->dstr = reinterpret_cast<const char *>(b) + sh[ds->sh_link].sh_offset;
     d->dstrsz = sh[ds->sh_link].sh_size;
     if (!d->dstrsz || d->dstr[d->dstrsz - 1])

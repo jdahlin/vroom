@@ -14,41 +14,39 @@
 #include "common/span.h"
 
 /* growable words; kept from one function to the next */
-struct virbuild_words {
+struct VirbuildWords {
     uint32_t *at;
     uint32_t count, capacity;
 };
 
 /* one variable: its definitions in definition_blocks, and (once read) the breakpoints of its
    answer over the dominator tree's preorder */
-struct virbuild_dominator_variable {
+struct VirbuildDominatorVariable {
     uint32_t definition_first, definition_count;
     uint32_t break_first, break_count;
     bool built;
 };
 
-struct virbuild_dominator_ssa {
+struct VirbuildDominatorSsa {
     /* per block */
     uint32_t *immediate_dominators, *first_child, *next_sibling,
         *reverse_postorder_index;
     uint32_t *preorder, *preorder_last, *block_at_preorder;
     uint32_t *frontier_first, *frontier_count, *mark;
     uint32_t block_capacity, mark_generation;
-    virbuild_words frontier, definition_blocks, set, break_position,
-        break_block;
-    virbuild_dominator_variable *variables;
+    VirbuildWords frontier, definition_blocks, set, break_position, break_block;
+    VirbuildDominatorVariable *variables;
     uint32_t variable_count, variable_capacity;
 };
 
-static void virbuild_word_push(codegen_context *e, virbuild_words *w,
-                               uint32_t v)
+static void virbuild_word_push(CodegenContext *e, VirbuildWords *w, uint32_t v)
 {
     VIRBUILD_ARRAY_GROW(w->at, w->count, w->capacity, 1);
     w->at[w->count++] = v;
 }
 
-static void virbuild_dominator_blocks_reserve(codegen_context *e,
-                                              virbuild_dominator_ssa *D,
+static void virbuild_dominator_blocks_reserve(CodegenContext *e,
+                                              VirbuildDominatorSsa *D,
                                               uint32_t n)
 {
     auto arrays = std::to_array<uint32_t **>(
@@ -71,10 +69,10 @@ static void virbuild_dominator_blocks_reserve(codegen_context *e,
 }
 
 /* number the dominator tree in preorder; a block's subtree is preorder..preorder_last */
-static void virbuild_dominator_preorder(codegen_context *e,
-                                        virbuild_dominator_ssa *D)
+static void virbuild_dominator_preorder(CodegenContext *e,
+                                        VirbuildDominatorSsa *D)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint32_t n = 0, root = V->block_order[0];
 
     for (uint32_t b = root; b != VIRBUILD_BLOCK_NONE;) {
@@ -103,10 +101,10 @@ static void virbuild_dominator_preorder(codegen_context *e,
 /* dominance frontiers (Cooper, Harvey, Kennedy): counted, then filled.  false: they are more
    than 16 entries per block (they can be quadratic: case labels falling through below a chain of
    compares), and Braun's construction stays */
-static bool virbuild_dominance_frontiers(codegen_context *e,
-                                         virbuild_dominator_ssa *D)
+static bool virbuild_dominance_frontiers(CodegenContext *e,
+                                         VirbuildDominatorSsa *D)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint64_t entries = 0, most = 16 * static_cast<uint64_t>(V->block_count);
 
     for (uint32_t b = 0; b < V->block_count; b++)
@@ -115,7 +113,7 @@ static bool virbuild_dominance_frontiers(codegen_context *e,
         for (uint32_t b = 0; b < V->block_count; b++)
             D->mark[b] = VIRBUILD_BLOCK_NONE; /* the last join added to b's */
         for (auto b : V->block_order_range()) {
-            const virbuild_preir_block *k = &V->blocks[b];
+            const VirbuildPreirBlock *k = &V->blocks[b];
 
             if (k->predecessor_count < 2)
                 continue;
@@ -156,15 +154,15 @@ static bool virbuild_dominance_frontiers(codegen_context *e,
 
 /* the block and variable of a table entry that is a definition: not a promotion mark, and not
    the placeholder parameter a read left in a block without one */
-static bool virbuild_entry_is_definition(const virbuild_context *V,
-                                         const virbuild_variable_entry *entry,
+static bool virbuild_entry_is_definition(const VirbuildContext *V,
+                                         const VirbuildVariableEntry *entry,
                                          uint32_t *block, uint32_t *var)
 {
     if (entry->generation != V->variable_generation)
         return false;
 
     uint64_t key = entry->key - 1;
-    const virbuild_preir_insn *x = &V->insns[entry->value];
+    const VirbuildPreirInsn *x = &V->insns[entry->value];
 
     *block = static_cast<uint32_t>(key >> 32);
     *var = static_cast<uint32_t>(key);
@@ -178,11 +176,11 @@ static bool virbuild_entry_is_definition(const virbuild_context *V,
 
 /* every variable's defining blocks, from the (block, variable) table: one scan of it into
    pairs, then a counting sort by variable */
-static void virbuild_dominator_definitions(codegen_context *e,
-                                           virbuild_dominator_ssa *D)
+static void virbuild_dominator_definitions(CodegenContext *e,
+                                           VirbuildDominatorSsa *D)
 {
-    virbuild_context *V = e->vir_builder;
-    virbuild_words *pairs = &D->set; /* block, variable, block, ... */
+    VirbuildContext *V = e->vir_builder;
+    VirbuildWords *pairs = &D->set; /* block, variable, block, ... */
     uint32_t b, var, count = 0, total = 0;
 
     pairs->count = 0;
@@ -207,7 +205,7 @@ static void virbuild_dominator_definitions(codegen_context *e,
     VIRBUILD_ARRAY_GROW(D->definition_blocks.at, 0,
                         D->definition_blocks.capacity, total + 1);
     for (uint32_t i = 0; i < pairs->count; i += 2) {
-        virbuild_dominator_variable *v = &D->variables[pairs->at[i + 1]];
+        VirbuildDominatorVariable *v = &D->variables[pairs->at[i + 1]];
 
         D->definition_blocks.at[v->definition_first + v->definition_count++] =
             pairs->at[i];
@@ -222,7 +220,7 @@ static int virbuild_word_compare(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
-static void virbuild_break_add(codegen_context *e, virbuild_dominator_ssa *D,
+static void virbuild_break_add(CodegenContext *e, VirbuildDominatorSsa *D,
                                uint32_t position, uint32_t block)
 {
     virbuild_word_push(e, &D->break_position, position);
@@ -231,12 +229,12 @@ static void virbuild_break_add(codegen_context *e, virbuild_dominator_ssa *D,
 
 /* var's set S and the breakpoints: from preorder break_position[i] on, the answer is
    break_block[i] */
-static void virbuild_dominator_variable_build(codegen_context *e,
-                                              virbuild_dominator_ssa *D,
-                                              virbuild_dominator_variable *v)
+static void virbuild_dominator_variable_build(CodegenContext *e,
+                                              VirbuildDominatorSsa *D,
+                                              VirbuildDominatorVariable *v)
 {
     uint32_t generation = ++D->mark_generation;
-    virbuild_words *set = &D->set;
+    VirbuildWords *set = &D->set;
 
     set->count = 0;
     for (uint32_t i = 0; i < v->definition_count; i++) {
@@ -294,15 +292,15 @@ static void virbuild_dominator_variable_build(codegen_context *e,
 }
 
 /* the nearest dominator of b, or b, in var's set; VIRBUILD_BLOCK_NONE: no definition reaches b */
-static uint32_t virbuild_dominator_lookup(codegen_context *e, uint32_t var,
+static uint32_t virbuild_dominator_lookup(CodegenContext *e, uint32_t var,
                                           uint32_t b)
 {
-    virbuild_dominator_ssa *D = e->vir_builder->dominator_ssa;
+    VirbuildDominatorSsa *D = e->vir_builder->dominator_ssa;
 
     if (var >= D->variable_count || !D->variables[var].definition_count)
         return VIRBUILD_BLOCK_NONE;
 
-    virbuild_dominator_variable *v = &D->variables[var];
+    VirbuildDominatorVariable *v = &D->variables[var];
 
     if (!v->built)
         virbuild_dominator_variable_build(e, D, v);
@@ -325,9 +323,9 @@ static uint32_t virbuild_dominator_lookup(codegen_context *e, uint32_t var,
 
 /* from here to virbuild_dominator_ssa_end, reads of a variable with no entry in their block go
    by the dominators; the definitions are those in the table now */
-VPRIV void virbuild_dominator_ssa_begin(codegen_context *e)
+VPRIV void virbuild_dominator_ssa_begin(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint32_t least = VIRBUILD_DOMINATOR_SSA_BLOCKS;
 
     if (e->unit->options->vir_aid.ssa_dominators)
@@ -335,14 +333,14 @@ VPRIV void virbuild_dominator_ssa_begin(codegen_context *e)
     if (V->block_order_count < least)
         return;
     if (!V->dominator_ssa) {
-        V->dominator_ssa = static_cast<virbuild_dominator_ssa *>(
+        V->dominator_ssa = static_cast<VirbuildDominatorSsa *>(
             calloc(1, sizeof *V->dominator_ssa));
         if (!V->dominator_ssa)
             virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
     }
 
-    virbuild_dominator_ssa *D = V->dominator_ssa;
-    virbuild_simplify_state S = {};
+    VirbuildDominatorSsa *D = V->dominator_ssa;
+    VirbuildSimplifyState S = {};
 
     virbuild_dominator_blocks_reserve(e, D, V->block_count);
     S.immediate_dominators = D->immediate_dominators;
@@ -358,17 +356,17 @@ VPRIV void virbuild_dominator_ssa_begin(codegen_context *e)
     V->dominator_ssa_active = true;
 }
 
-VPRIV void virbuild_dominator_ssa_end(codegen_context *e)
+VPRIV void virbuild_dominator_ssa_end(CodegenContext *e)
 {
     e->vir_builder->dominator_ssa_active = false;
 }
 
 /* var's value at the end of b, which has no entry for it */
-VPRIV uint32_t virbuild_dominator_ssa_read(codegen_context *e, uint32_t var,
+VPRIV uint32_t virbuild_dominator_ssa_read(CodegenContext *e, uint32_t var,
                                            uint32_t b, vir::Type ty,
                                            vir::Type parameter_type)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     uint32_t a = virbuild_dominator_lookup(e, var, b);
 
     if (a == VIRBUILD_BLOCK_NONE)
@@ -387,9 +385,9 @@ VPRIV uint32_t virbuild_dominator_ssa_read(codegen_context *e, uint32_t var,
     return virbuild_value_resolve(V, p);
 }
 
-VPRIV void virbuild_dominator_ssa_free(virbuild_context *V)
+VPRIV void virbuild_dominator_ssa_free(VirbuildContext *V)
 {
-    virbuild_dominator_ssa *D = V->dominator_ssa;
+    VirbuildDominatorSsa *D = V->dominator_ssa;
 
     if (!D)
         return;

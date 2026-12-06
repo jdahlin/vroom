@@ -9,18 +9,18 @@ namespace obj
 VPRIV int x64_pcrel(uint32_t t)
 {
     switch (t) {
-    case R_X86_64_PC8:
-    case R_X86_64_PC16:
-    case R_X86_64_PC32:
-    case R_X86_64_PC64:
-    case R_X86_64_PLT32:
-    case R_X86_64_GOTPCREL:
-    case R_X86_64_GOTPCRELX:
-    case R_X86_64_REX_GOTPCRELX:
-    case R_X86_64_GOTTPOFF:
-    case R_X86_64_TLSGD:
-    case R_X86_64_TLSLD:
-    case R_X86_64_GOTPC32:
+    case RX8664Pc8:
+    case RX8664Pc16:
+    case RX8664Pc32:
+    case RX8664Pc64:
+    case RX8664Plt32:
+    case RX8664Gotpcrel:
+    case RX8664Gotpcrelx:
+    case RX8664RexGotpcrelx:
+    case RX8664Gottpoff:
+    case RX8664Tlsgd:
+    case RX8664Tlsld:
+    case RX8664Gotpc32:
         return 1;
     }
     return 0;
@@ -30,20 +30,20 @@ VPRIV int x64_pcrel(uint32_t t)
 static int x64_fsize(uint32_t t)
 {
     switch (t) {
-    case R_X86_64_64:
-    case R_X86_64_PC64:
-    case R_X86_64_DTPOFF64:
-    case R_X86_64_TPOFF64:
-    case R_X86_64_GOTOFF64:
-    case R_X86_64_SIZE64:
+    case RX866464:
+    case RX8664Pc64:
+    case RX8664Dtpoff64:
+    case RX8664Tpoff64:
+    case RX8664Gotoff64:
+    case RX8664Size64:
         return 8;
-    case R_X86_64_16:
-    case R_X86_64_PC16:
+    case RX866416:
+    case RX8664Pc16:
         return 2;
-    case R_X86_64_8:
-    case R_X86_64_PC8:
+    case RX86648:
+    case RX8664Pc8:
         return 1;
-    case R_VCC_COFF_SECTION:
+    case RVccCoffSection:
         return 2;
     default:
         return 4;
@@ -54,13 +54,13 @@ VPRIV void x64_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
 {
     int n = x64_fsize(x->type);
 
-    if (x->type == R_VCC_ABS8)
+    if (x->type == RVccAbs8)
         n = 1;
     if (n < 8) {
         int64_t lo = -(static_cast<int64_t>(1) << (8 * n - 1)),
                 hi = (static_cast<int64_t>(1) << (8 * n)) - 1;
 
-        if (x->type == R_X86_64_32S || obj::x64_pcrel(x->type))
+        if (x->type == RX866432s || obj::x64_pcrel(x->type))
             hi = (static_cast<int64_t>(1) << (8 * n - 1)) - 1;
         if (v < lo || v > hi)
             obj::elf_error(o,
@@ -73,14 +73,12 @@ VPRIV void x64_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v)
 /* GOT and TLS relocations name their symbol (MC); TLS ones make it STT_TLS */
 VPRIV int x64_keepsym(uint32_t t, int *tls)
 {
-    *tls = t == R_X86_64_TLSGD || t == R_X86_64_TLSLD ||
-           t == R_X86_64_GOTTPOFF || t == R_X86_64_TPOFF32 ||
-           t == R_X86_64_TPOFF64 || t == R_X86_64_DTPOFF32 ||
-           t == R_X86_64_DTPOFF64;
-    return *tls || t == R_X86_64_GOT32 || t == R_X86_64_GOTPCREL ||
-           t == R_X86_64_GOTPCRELX || t == R_X86_64_REX_GOTPCRELX ||
-           t == R_X86_64_GOTOFF64 || t == R_X86_64_SIZE32 ||
-           t == R_X86_64_SIZE64;
+    *tls = t == RX8664Tlsgd || t == RX8664Tlsld || t == RX8664Gottpoff ||
+           t == RX8664Tpoff32 || t == RX8664Tpoff64 || t == RX8664Dtpoff32 ||
+           t == RX8664Dtpoff64;
+    return *tls || t == RX8664Got32 || t == RX8664Gotpcrel ||
+           t == RX8664Gotpcrelx || t == RX8664RexGotpcrelx ||
+           t == RX8664Gotoff64 || t == RX8664Size32 || t == RX8664Size64;
 }
 
 VPRIV void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
@@ -103,13 +101,13 @@ VPRIV void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
     int64_t c = x->v.c;
     uint32_t type = x->type;
 
-    if (type == R_VCC_ABS8)
-        type = x->type = R_X86_64_8;
-    if (a && (a->flags & obj::ESYM_ABS)) {
+    if (type == RVccAbs8)
+        type = x->type = RX86648;
+    if (a && (a->flags & obj::EsymAbs)) {
         c += static_cast<int64_t>(a->value);
         a = nullptr;
     }
-    if (b && (b->flags & obj::ESYM_ABS)) {
+    if (b && (b->flags & obj::EsymAbs)) {
         c -= static_cast<int64_t>(b->value);
         b = nullptr;
     }
@@ -133,18 +131,18 @@ VPRIV void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
         }
         c += static_cast<int64_t>(P) - static_cast<int64_t>(obj::symoff(o, b));
         switch (type) {
-        case R_X86_64_64:
-            type = R_X86_64_PC64;
+        case RX866464:
+            type = RX8664Pc64;
             break;
-        case R_X86_64_32:
-        case R_X86_64_32S:
-            type = R_X86_64_PC32;
+        case RX866432:
+        case RX866432s:
+            type = RX8664Pc32;
             break;
-        case R_X86_64_16:
-            type = R_X86_64_PC16;
+        case RX866416:
+            type = RX8664Pc16;
             break;
-        case R_X86_64_8:
-            type = R_X86_64_PC8;
+        case RX86648:
+            type = RX8664Pc8;
             break;
         default:
             obj::elf_error(o, "unsupported pc-relative fixup");
@@ -163,11 +161,11 @@ VPRIV void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
                        obj::x64_pcrel(type) ? c - static_cast<int64_t>(P) : c);
         return;
     }
-    if (obj::x64_pcrel(type) && !x->pad && type != R_X86_64_GOTPCREL &&
-        type != R_X86_64_GOTPCRELX && type != R_X86_64_REX_GOTPCRELX &&
-        type != R_X86_64_GOTTPOFF && type != R_X86_64_TLSGD &&
-        type != R_X86_64_TLSLD && obj::insec(a) && obj::symsec(o, a) == S &&
-        a->bind == obj::STB_LOCAL && a->type != obj::STT_GNU_IFUNC) {
+    if (obj::x64_pcrel(type) && !x->pad && type != RX8664Gotpcrel &&
+        type != RX8664Gotpcrelx && type != RX8664RexGotpcrelx &&
+        type != RX8664Gottpoff && type != RX8664Tlsgd && type != RX8664Tlsld &&
+        obj::insec(a) && obj::symsec(o, a) == S && a->bind == obj::StbLocal &&
+        a->type != obj::SttGnuIfunc) {
         obj::x64_patch(o, x,
                        static_cast<int64_t>(obj::symoff(o, a)) + c -
                            static_cast<int64_t>(P));

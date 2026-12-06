@@ -20,10 +20,10 @@ namespace cplusplus
 /* [cpp.pre]/1: "an import preprocessing token immediately followed on the
    same logical line by a header-name, <, identifier, string-literal, or :
    preprocessing token" */
-static bool begins_import_directive(const preprocessing_token &next)
+static bool begins_import_directive(const PreprocessingToken &next)
 {
     return !next.at_start_of_line &&
-           (next.kind == preprocessing_token_kind::header_name ||
+           (next.kind == PreprocessingTokenKind::HeaderName ||
             is_identifier(next) || is_string_literal(next) ||
             is_operator(next, preprocessing_op_or_punc::LESS) ||
             is_operator(next, preprocessing_op_or_punc::COLON));
@@ -36,9 +36,9 @@ static bool begins_import_directive(const preprocessing_token &next)
  * after it is read again next (a header-name after import formed as
  * [lex.pptoken]/3.3 says).
  */
-bool preprocessor::module_or_import_directive(preprocessing_token &first)
+bool Preprocessor::module_or_import_directive(PreprocessingToken &first)
 {
-    owned_buffer s;
+    OwnedBuffer s;
     files.spelling(first, s.get());
     auto is = [&](const char *word) {
         return s.size() == strlen(word) && !memcmp(s.data(), word, s.size());
@@ -49,8 +49,8 @@ bool preprocessor::module_or_import_directive(preprocessing_token &first)
         return false;
     if (contexts.size() || names_object_like_macro(first))
         return false;
-    inclusion &in = inclusions.back();
-    preprocessing_token next;
+    Inclusion &in = inclusions.back();
+    PreprocessingToken next;
     if (in.has_lookahead)
         next = in.lookahead;
     else
@@ -63,22 +63,22 @@ bool preprocessor::module_or_import_directive(preprocessing_token &first)
         directive = begins_module_directive(next);
     else if (is_identifier(next) && !next.at_start_of_line) {
         /* export followed by one of the two preceding forms */
-        preprocessing_token second = next;
+        PreprocessingToken second = next;
         bool inner = module_or_import_directive(second);
         /* the import or module token is read next, before the token the
            inner call read after it */
         push_tokens(&second, 1, -1, false);
         if (inner)
-            first.kind = preprocessing_token_kind::export_keyword;
+            first.kind = PreprocessingTokenKind::ExportKeyword;
         return inner;
     }
     unread_file_token(next);
     if (!directive)
         return false;
     if (is_import)
-        first.kind = preprocessing_token_kind::import_keyword;
+        first.kind = PreprocessingTokenKind::ImportKeyword;
     else
-        first.kind = preprocessing_token_kind::module_keyword;
+        first.kind = PreprocessingTokenKind::ModuleKeyword;
     return true;
 }
 

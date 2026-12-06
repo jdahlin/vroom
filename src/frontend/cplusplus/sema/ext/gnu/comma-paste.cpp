@@ -17,10 +17,10 @@ namespace cplusplus
 
 /* at: a ## of the replacement list; the number of elements substituted if
    it is one of the forms (0 if not) */
-uint32_t preprocessor::gnu_comma_paste(substitution &s, uint32_t at,
-                                       owned_array<preprocessing_token> &out)
+uint32_t Preprocessor::gnu_comma_paste(Substitution &s, uint32_t at,
+                                       OwnedArray<PreprocessingToken> &out)
 {
-    const macro_definition &m = s.m;
+    const MacroDefinition &m = s.m;
     /* the variable arguments' parameter is the last one (-1: no parameter) */
     int32_t variable = static_cast<int32_t>(m.parameter_count) - 1;
     /* x ## , ## __VA_ARGS__ with the variable arguments left out: x alone
@@ -33,24 +33,24 @@ uint32_t preprocessor::gnu_comma_paste(substitution &s, uint32_t at,
         s.arguments[static_cast<size_t>(variable)].begin ==
             s.arguments[static_cast<size_t>(variable)].end)
         return 4;
-    const replacement_element &paste = elements[at];
-    const replacement_element &next = elements[at + 1];
+    const ReplacementElement &paste = elements[at];
+    const ReplacementElement &next = elements[at + 1];
     if (!m.variadic || next.parameter != variable || out.empty() ||
         !is_operator(out.back(), preprocessing_op_or_punc::COMMA))
         return 0;
-    const argument &a = s.arguments[static_cast<size_t>(next.parameter)];
+    const Argument &a = s.arguments[static_cast<size_t>(next.parameter)];
     if (a.begin == a.end) {
         /* [impl.clang] only when the variable arguments are left out (f(x)
            for f(x, ...), or g() for g(...)); g(x,) keeps the comma */
         if (!s.variadic_elided)
             return 0;
-        preprocessing_token placemarker;
-        placemarker.kind = preprocessing_token_kind::placemarker;
+        PreprocessingToken placemarker;
+        placemarker.kind = PreprocessingTokenKind::Placemarker;
         placemarker.location = next.token.location;
         out.back() = placemarker;
         return 2;
     }
-    diagnostics.issue(diagnostic_id::ext_paste_comma, paste.token.location);
+    diagnostics.issue(DiagnosticId::ext_paste_comma, paste.token.location);
     for (uint32_t k = a.begin; k < a.end; k++)
         out.append(s.tokens[k]);
     return 2;

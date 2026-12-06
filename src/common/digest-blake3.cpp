@@ -23,7 +23,7 @@ static inline uint32_t rd32(const uint8_t *p)
 static std::array<const uint32_t, 8> B3IV = {0x6A09E667, 0xBB67AE85, 0x3C6EF372,
                                              0xA54FF53A, 0x510E527F, 0x9B05688C,
                                              0x1F83D9AB, 0x5BE0CD19};
-enum { CHUNK_START = 1, CHUNK_END = 2, PARENT = 4, ROOT = 8 };
+enum { ChunkStart = 1, ChunkEnd = 2, Parent = 4, Root = 8 };
 
 static inline uint32_t rotr32(uint32_t x, int r)
 {
@@ -101,10 +101,10 @@ static void b3chunk(const uint8_t *in, size_t len, uint64_t ctr, int root,
             bl = 64;
         }
         memcpy(blk.data(), in + b * 64, bl);
-        uint32_t fl = (b == 0 ? common::CHUNK_START : 0) |
-                      (b == nblk - 1 ? common::CHUNK_END : 0);
+        uint32_t fl = (b == 0 ? common::ChunkStart : 0) |
+                      (b == nblk - 1 ? common::ChunkEnd : 0);
         if (b == nblk - 1 && root)
-            fl |= common::ROOT;
+            fl |= common::Root;
         b3compress(cv.data(), blk.data(), ctr, static_cast<uint32_t>(bl), fl,
                    out);
         memcpy(cv.data(), out, sizeof cv);
@@ -118,7 +118,7 @@ static void b3parent(const uint32_t l[8], const uint32_t r[8], int root,
     memcpy(blk.data(), l, 32);
     memcpy(blk.data() + 32, r, 32);
     b3compress(B3IV.data(), blk.data(), 0, 64,
-               common::PARENT | (root ? common::ROOT : 0), out);
+               common::Parent | (root ? common::Root : 0), out);
 }
 
 #ifdef __aarch64__

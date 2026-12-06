@@ -136,7 +136,7 @@ static void diag_json_include_stack_append(pp::Context *p, common::Buffer *b,
 
 /* top: 0 a child, 1 a record, 2 a record without "rendered" (vccd's store) */
 static void diag_json_record_append(pp::Context *p, common::Buffer *b,
-                                    const pp::diag_record *d, int top)
+                                    const pp::DiagRecord *d, int top)
 {
     common::buffer_string_append(b, "{\"id\":");
     pp::diag_json_cstring_append(b, d->id);
@@ -202,7 +202,7 @@ static void diag_json_record_append(pp::Context *p, common::Buffer *b,
         uint32_t fe = p->diagnostic_last_file;
 
         common::buffer_string_append(b, ",\"children\":[");
-        for (const pp::diag_record *k = d->kids; k; k = k->next) {
+        for (const pp::DiagRecord *k = d->kids; k; k = k->next) {
             diag_json_record_append(p, b, k, false);
             if (k->next)
                 common::buffer_string_append(b, ",");
@@ -216,7 +216,7 @@ static void diag_json_record_append(pp::Context *p, common::Buffer *b,
         p->diagnostic_last_file = 0;
         bool color = p->diagnostic_color;
         p->diagnostic_color = 0;
-        pp::diag_record_render_plain(p, &r, VUNCONST(pp::diag_record *, d));
+        pp::diag_record_render_plain(p, &r, VUNCONST(pp::DiagRecord *, d));
         p->diagnostic_color = color;
         p->diagnostic_last_file = fe;
         const char *selected_4;
@@ -256,8 +256,8 @@ VPRIV void diag_json_record_flush(pp::Context *p)
 VPRIV __attribute__((noinline, cold)) void
 diag_sink_records_send(pp::Context *p)
 {
-    for (const pp::diag_record *d = p->diagnostic_head; d; d = d->next) {
-        pp::diag_sink_record r = {.level = d->level, .flag = d->flag};
+    for (const pp::DiagRecord *d = p->diagnostic_head; d; d = d->next) {
+        pp::DiagSinkRecord r = {.level = d->level, .flag = d->flag};
         const pp::FileEntry *e;
         const char *name;
         uint32_t nl;

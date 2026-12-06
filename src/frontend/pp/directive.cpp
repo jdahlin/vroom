@@ -11,36 +11,36 @@ namespace pp
 static void directive_extra_tokens_location(pp::Context *p, uint32_t loc,
                                             const char *name, int nl)
 {
-    pp::diag_span r = {.b = loc, .e = loc};
-    pp::diag_fixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
-    pp::diag_info di = {.what = "warning",
-                        .loc = loc,
-                        .r = &r,
-                        .nr = 0,
-                        .fx = &fx,
-                        .nfx = 1,
-                        .ms = nullptr,
-                        .mlen = 0};
+    pp::DiagSpan r = {.b = loc, .e = loc};
+    pp::DiagFixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
+    pp::DiagInfo di = {.what = "warning",
+                       .loc = loc,
+                       .r = &r,
+                       .nr = 0,
+                       .fx = &fx,
+                       .nfx = 1,
+                       .ms = nullptr,
+                       .mlen = 0};
 
     pp::diag_warning_report(p, "extra-tokens", true, nullptr, &di,
                             "extra tokens at end of #%.*s directive", nl, name);
 }
 
 VPRIV __attribute__((noinline)) void
-directive_extra_token_warn(pp::Context *p, const pp::pp_context *c,
+directive_extra_token_warn(pp::Context *p, const pp::PpContext *c,
                            uint32_t name, uint32_t i)
 {
     uint32_t loc = c->location + c->lexed_tokens[i].off;
-    pp::diag_span r = {.b = loc, .e = loc};
-    pp::diag_fixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
-    pp::diag_info di = {.what = "warning",
-                        .loc = loc,
-                        .r = &r,
-                        .nr = 0,
-                        .fx = &fx,
-                        .nfx = 1,
-                        .ms = nullptr,
-                        .mlen = 0};
+    pp::DiagSpan r = {.b = loc, .e = loc};
+    pp::DiagFixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
+    pp::DiagInfo di = {.what = "warning",
+                       .loc = loc,
+                       .r = &r,
+                       .nr = 0,
+                       .fx = &fx,
+                       .nfx = 1,
+                       .ms = nullptr,
+                       .mlen = 0};
     const lex::Token *n = &c->lexed_tokens[name];
 
     pp::diag_warning_report(p, "extra-tokens", true, nullptr, &di,
@@ -49,7 +49,7 @@ directive_extra_token_warn(pp::Context *p, const pp::pp_context *c,
 }
 
 static void directive_extra_token_at_warn(pp::Context *p,
-                                          const pp::pp_context *c,
+                                          const pp::PpContext *c,
                                           const pp::DirectiveSpan *d,
                                           uint32_t i)
 {
@@ -57,25 +57,24 @@ static void directive_extra_token_at_warn(pp::Context *p,
 }
 
 static inline void directive_extra_tokens_check(pp::Context *p,
-                                                const pp::pp_context *c,
+                                                const pp::PpContext *c,
                                                 const pp::DirectiveSpan *d)
 {
     uint32_t i;
 
     switch (d->kind) {
-    case pp::PP_DIRECTIVE_ELSE:
-    case pp::PP_DIRECTIVE_ENDIF:
+    case pp::PpDirectiveElse:
+    case pp::PpDirectiveEndif:
         i = d->hash_token + 2;
         break;
-    case pp::PP_DIRECTIVE_IFDEF:
-    case pp::PP_DIRECTIVE_IFNDEF:
-    case pp::PP_DIRECTIVE_ELIFDEF:
-    case pp::PP_DIRECTIVE_ELIFNDEF:
-    case pp::PP_DIRECTIVE_UNDEF:
+    case pp::PpDirectiveIfdef:
+    case pp::PpDirectiveIfndef:
+    case pp::PpDirectiveElifdef:
+    case pp::PpDirectiveElifndef:
+    case pp::PpDirectiveUndef:
         i = d->hash_token + 3;
         if (d->hash_token + 2 >= d->end_token ||
-            c->lexed_tokens[d->hash_token + 2].kind !=
-                lex::LEX_TOKEN_IDENTIFIER)
+            c->lexed_tokens[d->hash_token + 2].kind != lex::LexTokenIdentifier)
             return;
         break;
     default:
@@ -85,27 +84,27 @@ static inline void directive_extra_tokens_check(pp::Context *p,
         pp::directive_extra_token_at_warn(p, c, d, i);
 }
 
-static bool conditional_is_true(pp::Context *p, const pp::pp_context *c,
+static bool conditional_is_true(pp::Context *p, const pp::PpContext *c,
                                 const pp::DirectiveSpan *d)
 {
     uint32_t b = d->hash_token + 2;
 
     switch (d->kind) {
-    case pp::PP_DIRECTIVE_IFDEF:
-    case pp::PP_DIRECTIVE_IFNDEF:
-    case pp::PP_DIRECTIVE_ELIFDEF:
-    case pp::PP_DIRECTIVE_ELIFNDEF: {
+    case pp::PpDirectiveIfdef:
+    case pp::PpDirectiveIfndef:
+    case pp::PpDirectiveElifdef:
+    case pp::PpDirectiveElifndef: {
         bool def;
 
         if (b >= d->end_token ||
-            c->lexed_tokens[b].kind != lex::LEX_TOKEN_IDENTIFIER) {
+            c->lexed_tokens[b].kind != lex::LexTokenIdentifier) {
             PP_ERROR(p, c->location + c->lexed_tokens[d->hash_token].off,
                      "macro name missing");
             return false;
         }
         def = pp::macro_is_defined(p, c->lexed_tokens[b].id);
-        if ((d->kind == pp::PP_DIRECTIVE_IFDEF ||
-             d->kind == pp::PP_DIRECTIVE_ELIFDEF)) {
+        if ((d->kind == pp::PpDirectiveIfdef ||
+             d->kind == pp::PpDirectiveElifdef)) {
             return def;
         } else {
             return !def;
@@ -119,7 +118,7 @@ static bool conditional_is_true(pp::Context *p, const pp::pp_context *c,
 /* in a false group: run on from directive k to the group that is taken */
 /* -C: the comments before directive line [b, e) are printed, those in it dropped */
 static __attribute__((noinline, cold)) void
-directive_comments_flush(pp::Context *p, pp::pp_context *c, uint32_t b,
+directive_comments_flush(pp::Context *p, pp::PpContext *c, uint32_t b,
                          uint32_t e)
 {
     if (!p->collecting_arguments) /* in macro arguments they are dropped */
@@ -128,8 +127,7 @@ directive_comments_flush(pp::Context *p, pp::pp_context *c, uint32_t b,
         c->source + c->lexed_tokens[e - 1].off + c->lexed_tokens[e - 1].len);
 }
 
-static void conditional_group_skip(pp::Context *p, pp::pp_context *c,
-                                   uint32_t k)
+static void conditional_group_skip(pp::Context *p, pp::PpContext *c, uint32_t k)
 {
     const pp::DirectiveSpan *dir = c->skeleton->directives;
 
@@ -137,9 +135,9 @@ static void conditional_group_skip(pp::Context *p, pp::pp_context *c,
         const pp::DirectiveSpan *d = &dir[k];
 
         pp::directive_extra_tokens_check(p, c, d);
-        if ((d->kind == pp::PP_DIRECTIVE_ELIF ||
-             d->kind == pp::PP_DIRECTIVE_ELIFDEF ||
-             d->kind == pp::PP_DIRECTIVE_ELIFNDEF) &&
+        if ((d->kind == pp::PpDirectiveElif ||
+             d->kind == pp::PpDirectiveElifdef ||
+             d->kind == pp::PpDirectiveElifndef) &&
             !pp::conditional_is_true(p, c, d)) {
             k = d->next_in_group;
             continue;
@@ -171,36 +169,34 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
 
     memset(m, 0, sizeof(*m));
     m->name = vt[b].id;
-    m->kind = pp::PP_MACRO_OBJECT_LIKE;
+    m->kind = pp::PpMacroObjectLike;
     *eoff = b;
-    if (i < e && vt[i].kind == lex::LEX_TOKEN_LEFT_PAREN &&
-        !(vt[i].flags & lex::LEX_TOKEN_FLAG_SPACE_BEFORE)) {
-        m->kind = pp::PP_MACRO_FUNCTION_LIKE;
+    if (i < e && vt[i].kind == lex::LexTokenLeftParen &&
+        !(vt[i].flags & lex::LexTokenFlagSpaceBefore)) {
+        m->kind = pp::PpMacroFunctionLike;
         i++;
-        if (i < e && vt[i].kind == lex::LEX_TOKEN_RIGHT_PAREN) {
+        if (i < e && vt[i].kind == lex::LexTokenRightParen) {
             i++;
         } else {
             for (;;) {
                 if (i >= e)
                     return "invalid macro parameter list";
-                if (vt[i].kind == lex::LEX_TOKEN_ELLIPSIS) {
-                    params[np++] = cc::KW_VA_ARGS;
+                if (vt[i].kind == lex::LexTokenEllipsis) {
+                    params[np++] = cc::KwVaArgs;
                     va = true;
                     i++;
-                } else if (vt[i].kind == lex::LEX_TOKEN_IDENTIFIER &&
-                           np < 256) {
+                } else if (vt[i].kind == lex::LexTokenIdentifier && np < 256) {
                     params[np++] = vt[i++].id;
-                    if (i < e && vt[i].kind == lex::LEX_TOKEN_ELLIPSIS) {
+                    if (i < e && vt[i].kind == lex::LexTokenEllipsis) {
                         va = true; /* GNU named variadic */
                         i++;
                     }
                 } else {
                     return "invalid macro parameter list";
                 }
-                if (i < e && vt[i].kind == lex::LEX_TOKEN_RIGHT_PAREN &&
-                    (i++, 1))
+                if (i < e && vt[i].kind == lex::LexTokenRightParen && (i++, 1))
                     break;
-                if (va || i >= e || vt[i].kind != lex::LEX_TOKEN_COMMA)
+                if (va || i >= e || vt[i].kind != lex::LexTokenComma)
                     return "invalid macro parameter list";
                 i++;
             }
@@ -208,7 +204,7 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
     }
     m->body = vt + i;
     m->body_count = e - i;
-    if (m->kind == pp::PP_MACRO_FUNCTION_LIKE) {
+    if (m->kind == pp::PpMacroFunctionLike) {
         m->parameter_list = vt + b + 1;
         uint16_t selected;
         if (i - b - 1 < 0xffff) {
@@ -220,27 +216,26 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
     }
     m->parameter_count = static_cast<uint16_t>(np);
     if (va)
-        m->flags |= pp::PP_MACRO_FLAG_VARIADIC;
+        m->flags |= pp::PpMacroFlagVariadic;
     for (uint32_t j = i; j < e; j++) {
-        if (vt[j].kind == lex::LEX_TOKEN_HASH_HASH)
-            m->flags |= pp::PP_MACRO_FLAG_PASTE;
-        if (vt[j].kind == lex::LEX_TOKEN_IDENTIFIER &&
-            vt[j].id == cc::KW_VA_OPT)
-            m->flags |= pp::PP_MACRO_FLAG_VA_OPT;
-        if (vt[j].kind == lex::LEX_TOKEN_HASH)
-            m->flags |= pp::PP_MACRO_FLAG_HAS_HASH;
-        if (vt[j].kind == lex::LEX_TOKEN_UNKNOWN)
-            m->flags |= pp::PP_MACRO_FLAG_UNKNOWN_TOKEN;
+        if (vt[j].kind == lex::LexTokenHashHash)
+            m->flags |= pp::PpMacroFlagPaste;
+        if (vt[j].kind == lex::LexTokenIdentifier && vt[j].id == cc::KwVaOpt)
+            m->flags |= pp::PpMacroFlagVaOpt;
+        if (vt[j].kind == lex::LexTokenHash)
+            m->flags |= pp::PpMacroFlagHasHash;
+        if (vt[j].kind == lex::LexTokenUnknown)
+            m->flags |= pp::PpMacroFlagUnknownToken;
     }
     if (m->body_count &&
-        (m->body[0].kind == lex::LEX_TOKEN_HASH_HASH ||
-         m->body[m->body_count - 1].kind == lex::LEX_TOKEN_HASH_HASH))
+        (m->body[0].kind == lex::LexTokenHashHash ||
+         m->body[m->body_count - 1].kind == lex::LexTokenHashHash))
         return "'##' cannot appear at either end of a macro expansion";
     if (np) {
         pidx = static_cast<uint8_t *>(mem(mc, m->body_count + 1));
         for (uint32_t j = 0; j < m->body_count; j++) {
             pidx[j] = 0;
-            if (m->body[j].kind != lex::LEX_TOKEN_IDENTIFIER)
+            if (m->body[j].kind != lex::LexTokenIdentifier)
                 continue;
             for (uint32_t k = 0; k < np; k++)
                 if (params[k] == m->body[j].id) {
@@ -250,14 +245,14 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
         }
         m->parameter_indices = pidx;
     }
-    if (m->kind == pp::PP_MACRO_FUNCTION_LIKE)
+    if (m->kind == pp::PpMacroFunctionLike)
         for (uint32_t j = 0; j < m->body_count; j++)
-            if (m->body[j].kind == lex::LEX_TOKEN_HASH &&
+            if (m->body[j].kind == lex::LexTokenHash &&
                 !(j + 1 < m->body_count && pidx && pidx[j + 1]) &&
                 !(j + 1 < m->body_count &&
-                  m->body[j + 1].kind == lex::LEX_TOKEN_IDENTIFIER &&
-                  m->body[j + 1].id == cc::KW_VA_OPT)) {
-                m->flags |= pp::PP_MACRO_FLAG_BAD_HASH;
+                  m->body[j + 1].kind == lex::LexTokenIdentifier &&
+                  m->body[j + 1].id == cc::KwVaOpt)) {
+                m->flags |= pp::PpMacroFlagBadHash;
                 *eoff = i + j;
                 break;
             }
@@ -318,14 +313,14 @@ pragma_message_run(pp::Context *p, bool err, const char *q, const char *e,
 {
     const char *b, *m;
     bool par = false;
-    pp::diag_info d = {.what = err ? "error" : "warning",
-                       .loc = loc,
-                       .r = nullptr,
-                       .nr = 0,
-                       .fx = nullptr,
-                       .nfx = 0,
-                       .ms = nullptr,
-                       .mlen = 0};
+    pp::DiagInfo d = {.what = err ? "error" : "warning",
+                      .loc = loc,
+                      .r = nullptr,
+                      .nr = 0,
+                      .fx = nullptr,
+                      .nfx = 0,
+                      .ms = nullptr,
+                      .mlen = 0};
 
     while (q < e && (*q == ' ' || *q == '\t'))
         q++;
@@ -381,12 +376,12 @@ bad:
  * become a PP_TOKEN_KIND_DIRECTIVE_LINE token.  Returns 1 if *out was set.
  */
 VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
-                     pp::ptok *out, uint32_t sloc)
+                     pp::Ptok *out, uint32_t sloc)
 {
     const char *q = s + 6, *e = s + n; /* after "pragma" */
 
     if (pp::pragma_word_match(&q, e, "once")) {
-        const pp::pp_context *fc = pp::file_context_current(p);
+        const pp::PpContext *fc = pp::file_context_current(p);
 
         if (fc)
             pp::once_file_add(p, fc->lex_file);
@@ -427,7 +422,7 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
             pp::pragma_word_match(&r, e, "system_header")) {
             /* -E with line markers: clang's FileChanged(SystemHeaderPragma), a marker for the
 			   next line with the system flag (from here on the file is a system header) */
-            const pp::pp_context *fc =
+            const pp::PpContext *fc =
                 p->markers_on && sloc ? pp::file_context_current(p) : nullptr;
 
             if (fc && fc->lex_file != &p->builtin_file &&
@@ -478,22 +473,22 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
         }
     }
     memset(out, 0, sizeof(*out));
-    out->kind = pp::PP_TOKEN_KIND_DIRECTIVE_LINE;
+    out->kind = pp::PpTokenKindDirectiveLine;
     out->s = s;
     out->len = static_cast<uint32_t>(n);
     out->loc = loc;
-    out->flags = lex::LEX_TOKEN_FLAG_LINE_START;
+    out->flags = lex::LexTokenFlagLineStart;
     return 1;
 }
 
 /* #line N ["file"] (macro-expanded) or # N "file" flags (GNU line marker) */
-static void line_directive_run(pp::Context *p, pp::pp_context *c, uint32_t b,
+static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
                                uint32_t e, bool expand_line, uint32_t loc)
 {
     int d = p->context_depth;
     const lex::Token *last = &c->lexed_tokens[e - 1];
     pp::LineMark *m;
-    pp::ptok n, f;
+    pp::Ptok n, f;
     pp::IfValue v;
 
     pp::context_directive_line_push(p, c, b, e);
@@ -506,7 +501,7 @@ static void line_directive_run(pp::Context *p, pp::pp_context *c, uint32_t b,
         pp::token_raw_next(p, &n);
         pp::token_raw_next(p, &f);
     }
-    if (n.kind != lex::LEX_TOKEN_NUMBER) {
+    if (n.kind != lex::LexTokenNumber) {
         pp::context_pop_to(p, d);
         PP_ERROR(p, loc,
                  "#line directive requires a positive integer argument");
@@ -524,7 +519,7 @@ static void line_directive_run(pp::Context *p, pp::pp_context *c, uint32_t b,
         pp::file_line_of_offset(c->lex_file, c->skeleton, m->offset) + 1;
     m->line = static_cast<uint32_t>(v.v);
     m->name = nullptr;
-    if (f.kind == lex::LEX_TOKEN_STRING) {
+    if (f.kind == lex::LexTokenString) {
         char tmp[f.len + 1], *w;
         size_t l;
         const char *s = pp::token_spell(&f, tmp, &l);
@@ -539,12 +534,12 @@ static void line_directive_run(pp::Context *p, pp::pp_context *c, uint32_t b,
         }
         m->name_length = static_cast<uint32_t>(w - m->name);
         if (expand_line) {
-            pp::ptok x;
+            pp::Ptok x;
 
             p->in_directive++;
             pp::token_expanded_next(p, &x);
             p->in_directive--;
-            if (x.kind != lex::LEX_TOKEN_EOF)
+            if (x.kind != lex::LexTokenEof)
                 pp::directive_extra_tokens_location(p, x.loc, "line", 4);
         }
     }
@@ -566,23 +561,22 @@ static void line_directive_run(pp::Context *p, pp::pp_context *c, uint32_t b,
 /* -imacros: the file is read for its macros, its tokens dropped up to the
  * "##" line after the directive in <built-in> (clang's #__include_macros) */
 static __attribute__((cold, noinline)) void imacros_run(pp::Context *p,
-                                                        pp::pp_context *c,
+                                                        pp::PpContext *c,
                                                         uint32_t b, uint32_t e,
                                                         uint32_t loc)
 {
     int nfile = p->file_context_count;
-    pp::ptok t;
+    pp::Ptok t;
 
-    pp::include_run(p, c, b + 1, e, pp::PP_DIRECTIVE_INCLUDE, loc);
+    pp::include_run(p, c, b + 1, e, pp::PpDirectiveInclude, loc);
     do
         pp::token_expanded_next(p, &t);
-    while (t.kind != lex::LEX_TOKEN_EOF &&
-           !(t.kind == lex::LEX_TOKEN_HASH_HASH &&
-             p->file_context_count == nfile));
+    while (t.kind != lex::LexTokenEof && !(t.kind == lex::LexTokenHashHash &&
+                                           p->file_context_count == nfile));
 }
 
 /* run the directive at c->i; 1 if it produced a token in *out */
-VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
+VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
 {
     const pp::DirectiveSpan *d = &c->skeleton->directives[c->next_directive];
     uint32_t b = d->hash_token + 1, e = d->end_token,
@@ -598,24 +592,24 @@ VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
         pp::line_marker_builtin_count(
             p); /* the command line's first -D/-U/-include */
     switch (d->kind) {
-    case pp::PP_DIRECTIVE_IF:
-    case pp::PP_DIRECTIVE_IFDEF:
-    case pp::PP_DIRECTIVE_IFNDEF:
+    case pp::PpDirectiveIf:
+    case pp::PpDirectiveIfdef:
+    case pp::PpDirectiveIfndef:
         pp::directive_extra_tokens_check(p, c, d);
         if (!pp::conditional_is_true(p, c, d))
             pp::conditional_group_skip(p, c, d->next_in_group);
         return 0;
-    case pp::PP_DIRECTIVE_ELIF:
-    case pp::PP_DIRECTIVE_ELIFDEF:
-    case pp::PP_DIRECTIVE_ELIFNDEF:
-    case pp::PP_DIRECTIVE_ELSE: {
+    case pp::PpDirectiveElif:
+    case pp::PpDirectiveElifdef:
+    case pp::PpDirectiveElifndef:
+    case pp::PpDirectiveElse: {
         /* the end of a group that was taken: on to #endif */
         uint32_t k = d->next_in_group;
 
         pp::directive_extra_tokens_check(p, c, d);
         while (
             pp::directive_extra_tokens_check(p, c, &c->skeleton->directives[k]),
-            c->skeleton->directives[k].kind != pp::PP_DIRECTIVE_ENDIF)
+            c->skeleton->directives[k].kind != pp::PpDirectiveEndif)
             k = c->skeleton->directives[k].next_in_group;
         c->index = c->skeleton->directives[k].end_token;
         c->next_directive = k + 1;
@@ -625,18 +619,18 @@ VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
                 c->lexed_tokens[c->index - 1].len);
         return 0;
     }
-    case pp::PP_DIRECTIVE_ENDIF:
+    case pp::PpDirectiveEndif:
         pp::directive_extra_tokens_check(p, c, d);
         return 0;
-    case pp::PP_DIRECTIVE_NULL:
+    case pp::PpDirectiveNull:
         return 0;
-    case pp::PP_DIRECTIVE_DEFINE:
+    case pp::PpDirectiveDefine:
         pp::macro_define(p, c, b + 1, e);
         return 0;
-    case pp::PP_DIRECTIVE_UNDEF:
+    case pp::PpDirectiveUndef:
         pp::directive_extra_tokens_check(p, c, d);
         if (b + 1 < e &&
-            c->lexed_tokens[b + 1].kind == lex::LEX_TOKEN_IDENTIFIER) {
+            c->lexed_tokens[b + 1].kind == lex::LexTokenIdentifier) {
             /* -dD: the predefines' #undef of a macro they never defined (x86's feature macros) is
 			   not clang's: it prints the predefined macros, not how vcc builds them */
             bool shown =
@@ -654,18 +648,18 @@ VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
         } else
             PP_ERROR(p, loc, "macro name must be an identifier");
         return 0;
-    case pp::PP_DIRECTIVE_INCLUDE:
-    case pp::PP_DIRECTIVE_INCLUDE_NEXT:
-    case pp::PP_DIRECTIVE_IMPORT:
+    case pp::PpDirectiveInclude:
+    case pp::PpDirectiveIncludeNext:
+    case pp::PpDirectiveImport:
         if (p->collecting_arguments) [[unlikely]] {
-            pp::diag_info n = {.what = "note",
-                               .loc = p->collecting_location,
-                               .r = nullptr,
-                               .nr = 0,
-                               .fx = nullptr,
-                               .nfx = 0,
-                               .ms = nullptr,
-                               .mlen = 0};
+            pp::DiagInfo n = {.what = "note",
+                              .loc = p->collecting_location,
+                              .r = nullptr,
+                              .nr = 0,
+                              .fx = nullptr,
+                              .nfx = 0,
+                              .ms = nullptr,
+                              .mlen = 0};
 
             PP_ERROR(
                 p, loc + (c->lexed_tokens[b].off - c->lexed_tokens[b - 1].off),
@@ -679,14 +673,14 @@ VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
         }
         pp::include_run(p, c, b + 1, e, static_cast<int>(d->kind), loc);
         return 0;
-    case pp::PP_DIRECTIVE_EMBED:
+    case pp::PpDirectiveEmbed:
         if (p->options->asm_mode)
             goto pass;
         pp::embed_run(
             p, c, b + 1, e, loc,
             loc + (c->lexed_tokens[b].off - c->lexed_tokens[b - 1].off));
         return 0;
-    case pp::PP_DIRECTIVE_IMACROS:
+    case pp::PpDirectiveImacros:
         if (c->lex_file == &p->builtin_file) {
             pp::imacros_run(p, c, b, e, loc);
             return 0;
@@ -695,25 +689,25 @@ VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
             goto pass;
         PP_ERROR(p, loc, "invalid preprocessing directive");
         return 0;
-    case pp::PP_DIRECTIVE_PRAGMA: {
+    case pp::PpDirectivePragma: {
         const lex::Token *f = &c->lexed_tokens[b], *l = &c->lexed_tokens[e - 1];
 
         return pp::pragma_run(p, c->source + f->off, l->off + l->len - f->off,
                               loc, out, c->location + f->off);
     }
-    case pp::PP_DIRECTIVE_IDENT: {
+    case pp::PpDirectiveIdent: {
         const lex::Token *f = &c->lexed_tokens[b], *l = &c->lexed_tokens[e - 1];
 
         memset(out, 0, sizeof(*out));
-        out->kind = pp::PP_TOKEN_KIND_DIRECTIVE_LINE;
+        out->kind = pp::PpTokenKindDirectiveLine;
         out->s = c->source + f->off;
         out->len = l->off + l->len - f->off;
         out->loc = loc;
-        out->flags = lex::LEX_TOKEN_FLAG_LINE_START;
+        out->flags = lex::LexTokenFlagLineStart;
         return 1;
     }
-    case pp::PP_DIRECTIVE_ERROR:
-    case pp::PP_DIRECTIVE_WARNING: {
+    case pp::PpDirectiveError:
+    case pp::PpDirectiveWarning: {
         const lex::Token *f = &c->lexed_tokens[b], *l = &c->lexed_tokens[e - 1];
 
         /* clang: the text after the directive name, at the name */
@@ -725,13 +719,13 @@ VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
             f = l + 1;
         {
             int lv;
-            if (d->kind == pp::PP_DIRECTIVE_ERROR) {
-                lv = pp::DIAG_LEVEL_ERROR;
+            if (d->kind == pp::PpDirectiveError) {
+                lv = pp::DiagLevelError;
             } else {
                 lv = pp::diag_warning_level(p, "#warnings", true, nullptr,
                                             UINT32_MAX);
             }
-            pp::diag_record *r;
+            pp::DiagRecord *r;
 
             if (lv < 0)
                 return 0;
@@ -749,31 +743,31 @@ VPRIV int directive_run(pp::Context *p, pp::pp_context *c, pp::ptok *out)
             }
             r = pp::diag_record_begin(p, lv, nloc, "%.*s", selected,
                                       selected_2);
-            if (d->kind == pp::PP_DIRECTIVE_ERROR) {
+            if (d->kind == pp::PpDirectiveError) {
                 r->id = "err_pp_hash_error";
             } else {
                 r->id = "pp_hash_warning";
             }
-            if (d->kind == pp::PP_DIRECTIVE_WARNING)
+            if (d->kind == pp::PpDirectiveWarning)
                 pp::diag_record_flag_set(r, "#warnings"),
-                    r->werror = lv == pp::DIAG_LEVEL_ERROR;
+                    r->werror = lv == pp::DiagLevelError;
             pp::diag_record_emit(p, r);
         }
         return 0;
     }
-    case pp::PP_DIRECTIVE_LINE_MARKER:
+    case pp::PpDirectiveLineMarker:
         if (p->options->asm_mode)
             goto pass;
         __attribute__((fallthrough));
-    case pp::PP_DIRECTIVE_LINE: {
+    case pp::PpDirectiveLine: {
         uint32_t selected_3;
-        if (d->kind == pp::PP_DIRECTIVE_LINE) {
+        if (d->kind == pp::PpDirectiveLine) {
             selected_3 = b + 1;
         } else {
             selected_3 = b;
         }
         pp::line_directive_run(p, c, selected_3, e,
-                               d->kind == pp::PP_DIRECTIVE_LINE, loc);
+                               d->kind == pp::PpDirectiveLine, loc);
     }
         return 0;
     default:
@@ -788,11 +782,11 @@ pass:
         const lex::Token *f = &c->lexed_tokens[b], *l = &c->lexed_tokens[e - 1];
 
         memset(out, 0, sizeof(*out));
-        out->kind = pp::PP_TOKEN_KIND_DIRECTIVE_LINE;
+        out->kind = pp::PpTokenKindDirectiveLine;
         out->s = c->source + f->off;
         out->len = l->off + l->len - f->off;
         out->loc = loc;
-        out->flags = lex::LEX_TOKEN_FLAG_LINE_START;
+        out->flags = lex::LexTokenFlagLineStart;
         if (p->output_text_mode) [[unlikely]] {
             /* clang -E re-lexes the line as tokens: one space where there was
 		 * any, and one before the end of the line if a blank or comment is */
@@ -804,8 +798,7 @@ pass:
 
             for (uint32_t i = b; i < e; i++) {
                 if (c->lexed_tokens[i].flags &
-                    (lex::LEX_TOKEN_FLAG_SPACE_BEFORE |
-                     lex::LEX_TOKEN_FLAG_LINE_START))
+                    (lex::LexTokenFlagSpaceBefore | lex::LexTokenFlagLineStart))
                     s[n++] = ' ';
                 memcpy(s + n, c->source + c->lexed_tokens[i].off,
                        c->lexed_tokens[i].len);

@@ -31,7 +31,7 @@ static void expression_values_move_absolute_right(ld::Context *ctx,
                                                   ld::ExpressionValue *a,
                                                   ld::ExpressionValue *b)
 {
-    if (a->kind == ld::LD_VALUE_KIND_ABSOLUTE ||
+    if (a->kind == ld::LdValueKindAbsolute ||
         (a->force_absolute && !ld::expression_value_is_absolute(*b))) {
         ld::ExpressionValue t = *a;
         *a = *b;
@@ -143,7 +143,7 @@ static ld::ExpressionValue expression_binary_eval(ld::Context *ctx,
 VPRIV ld::ExpressionValue dot_expression_value(ld::Context *ctx)
 {
     ld::ExpressionValue v = {
-        .kind = ld::LD_VALUE_KIND_OUTPUT_SECTION,
+        .kind = ld::LdValueKindOutputSection,
         .index = ctx->layout.current_output_section,
         .value = ctx->layout.dot - ld::output_section_address(
                                        ctx, ctx->layout.current_output_section),
@@ -155,55 +155,55 @@ VPRIV ld::ExpressionValue expression_eval(ld::Context *ctx, ld::Expression *e)
 {
     ld::ExpressionValue v;
     switch (e->operation) {
-    case ld::LD_EXPRESSION_NUMBER:
+    case ld::LdExpressionNumber:
         return ld::expression_value_absolute_make(e->number);
-    case ld::LD_EXPRESSION_SYMBOL:
+    case ld::LdExpressionSymbol:
         return ld::global_symbol_expression_value(ctx, e->symbol);
-    case ld::LD_EXPRESSION_DOT:
+    case ld::LdExpressionDot:
         return ld::dot_expression_value(ctx);
-    case ld::LD_EXPRESSION_ADDRESS:
+    case ld::LdExpressionAddress:
         return VCC_LITERAL(ld::ExpressionValue,
-                           .kind = ld::LD_VALUE_KIND_OUTPUT_SECTION,
+                           .kind = ld::LdValueKindOutputSection,
                            .index = e->symbol, .value = 0, .alignment = 1);
-    case ld::LD_EXPRESSION_LOAD_ADDRESS:
+    case ld::LdExpressionLoadAddress:
         return ld::expression_value_absolute_make(
             ctx->script.sections.v[e->symbol].address); /* LMA == VMA here */
-    case ld::LD_EXPRESSION_SIZEOF:
+    case ld::LdExpressionSizeof:
         return ld::expression_value_absolute_make(
             ctx->script.sections.v[e->symbol].size);
-    case ld::LD_EXPRESSION_ALIGNOF:
+    case ld::LdExpressionAlignof:
         return ld::expression_value_absolute_make(
             ctx->script.sections.v[e->symbol].address_alignment);
-    case ld::LD_EXPRESSION_ALIGN_ONE_ARGUMENT:
+    case ld::LdExpressionAlignOneArgument:
         return ld::expression_value_absolute_make(ld::value_align_up(
             ctx->layout.dot,
             ld::alignment_check(
                 ctx, ld::expression_value_resolve(
                          ctx, ld::expression_eval(ctx, e->first_operand)))));
-    case ld::LD_EXPRESSION_ALIGN_TWO_ARGUMENTS:
+    case ld::LdExpressionAlignTwoArguments:
         v = ld::expression_eval(ctx, e->first_operand);
         v.alignment = ld::alignment_check(
             ctx, ld::expression_value_resolve(
                      ctx, ld::expression_eval(ctx, e->second_operand)));
         return v;
-    case ld::LD_EXPRESSION_ABSOLUTE:
+    case ld::LdExpressionAbsolute:
         v = ld::expression_eval(ctx, e->first_operand);
         v.force_absolute = 1;
         return v;
-    case ld::LD_EXPRESSION_BINARY:
+    case ld::LdExpressionBinary:
         return ld::expression_binary_eval(
             ctx, e->binary_operator, ld::expression_eval(ctx, e->first_operand),
             ld::expression_eval(ctx, e->second_operand));
-    case ld::LD_EXPRESSION_NEGATE:
+    case ld::LdExpressionNegate:
         return ld::expression_value_absolute_make(-ld::expression_value_resolve(
             ctx, ld::expression_eval(ctx, e->first_operand)));
-    case ld::LD_EXPRESSION_BITWISE_NOT:
+    case ld::LdExpressionBitwiseNot:
         return ld::expression_value_absolute_make(~ld::expression_value_resolve(
             ctx, ld::expression_eval(ctx, e->first_operand)));
-    case ld::LD_EXPRESSION_LOGICAL_NOT:
+    case ld::LdExpressionLogicalNot:
         return ld::expression_value_absolute_make(!ld::expression_value_resolve(
             ctx, ld::expression_eval(ctx, e->first_operand)));
-    case ld::LD_EXPRESSION_TERNARY: {
+    case ld::LdExpressionTernary: {
         if (ld::expression_value_resolve(
                 ctx, ld::expression_eval(ctx, e->first_operand))) {
             return ld::expression_eval(ctx, e->second_operand);
@@ -211,26 +211,26 @@ VPRIV ld::ExpressionValue expression_eval(ld::Context *ctx, ld::Expression *e)
             return ld::expression_eval(ctx, e->third_operand);
         }
     }
-    case ld::LD_EXPRESSION_ASSERT:
+    case ld::LdExpressionAssert:
         if (!ld::expression_value_resolve(
                 ctx, ld::expression_eval(ctx, e->first_operand)))
             VVEC_PUSH(ctx->script.assert_failures, e->message,
                       ld::region_alloc);
         return ld::expression_value_absolute_make(ctx->layout.dot);
-    case ld::LD_EXPRESSION_DEFINED: {
+    case ld::LdExpressionDefined: {
         ld::GlobalSymbol *s = &ctx->symbols.globals[e->symbol];
         return ld::expression_value_absolute_make(
-            s->state == ld::LD_SYMBOL_STATE_OBJECT ||
-            s->state == ld::LD_SYMBOL_STATE_SCRIPT);
+            s->state == ld::LdSymbolStateObject ||
+            s->state == ld::LdSymbolStateScript);
     }
-    case ld::LD_EXPRESSION_MAX:
-    case ld::LD_EXPRESSION_MIN: {
+    case ld::LdExpressionMax:
+    case ld::LdExpressionMin: {
         uint64_t a = ld::expression_value_resolve(
                      ctx, ld::expression_eval(ctx, e->first_operand)),
                  b = ld::expression_value_resolve(
                      ctx, ld::expression_eval(ctx, e->second_operand));
         uint64_t selected;
-        if (e->operation == ld::LD_EXPRESSION_MAX) {
+        if (e->operation == ld::LdExpressionMax) {
             if (a > b) {
                 selected = a;
             } else {
@@ -243,11 +243,11 @@ VPRIV ld::ExpressionValue expression_eval(ld::Context *ctx, ld::Expression *e)
         }
         return ld::expression_value_absolute_make(selected);
     }
-    case ld::LD_EXPRESSION_LOG2CEIL:
+    case ld::LdExpressionLog2ceil:
         return ld::expression_value_absolute_make(
             ld::integer_log2_ceil(ld::expression_value_resolve(
                 ctx, ld::expression_eval(ctx, e->first_operand))));
-    case ld::LD_EXPRESSION_SIZEOF_HEADERS:
+    case ld::LdExpressionSizeofHeaders:
         return ld::expression_value_absolute_make(ld::headers_size(ctx));
     }
     return ld::expression_value_absolute_make(0);

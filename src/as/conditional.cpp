@@ -166,7 +166,7 @@ VPRIV int directive_conditional(as::Context *a, as::Text w, const char *p,
             return 1;
         }
         uint32_t y = obj::elf_sym_lookup(a->object, n.text, n.length);
-        int def = y && (obj::elf_symp(a->object, y)->flags & obj::ESYM_DEFINED);
+        int def = y && (obj::elf_symp(a->object, y)->flags & obj::EsymDefined);
         if (as::text_equals(k, "def")) {
             met = def;
         } else {

@@ -9,9 +9,9 @@ namespace cplusplus::lowering
 /* [abi:vtable-components]: the array of class k's virtual table: the
    offset to top, the RTTI pointer (null with -fno-rtti), then a
    function pointer per slot */
-cc::ast_qualified_type c_lowering::vtable_type(entity_index k)
+cc::AstQualifiedType CLowering::vtable_type(entity_index k)
 {
-    table_spec t;
+    TableSpec t;
     t.k = k;
     t.layout = k;
     return cc::ast_builder_type_array(c, pointer_to(void_type), table_length(t),
@@ -22,17 +22,17 @@ cc::ast_qualified_type c_lowering::vtable_type(entity_index k)
    VTT and type_info of a class that an explicit instantiation declaration
    names (or a member class of one) are the unit's with the definition, with
    or without a key function */
-bool c_lowering::tables_elsewhere(entity_index k) const
+bool CLowering::tables_elsewhere(entity_index k) const
 {
     if (class_internal(k))
         return false;
     for (entity_index e = k;
-         e && analysis.entity_table[e].kind == entity::Kind::class_type;
+         e && analysis.entity_table[e].kind == entity::Kind::ClassType;
          e = analysis.entity_table[e].enclosing) {
-        entity_details::InstantiationKind kind =
+        EntityDetails::InstantiationKind kind =
             analysis.entity_table[e].details().explicitly_instantiated;
-        if (kind != entity_details::InstantiationKind::none)
-            return kind == entity_details::InstantiationKind::declaration;
+        if (kind != EntityDetails::InstantiationKind::none)
+            return kind == EntityDetails::InstantiationKind::Declaration;
     }
     return false;
 }
@@ -44,16 +44,16 @@ bool c_lowering::tables_elsewhere(entity_index k) const
  * that they link as one, in a COMDAT group (as an inline function's,
  * symbol_linkage).  A class without linkage has a local one.
  */
-uint32_t c_lowering::vtable(entity_index k, token_index at)
+uint32_t CLowering::vtable(entity_index k, token_index at)
 {
     if (vtables[k])
         return vtables[k];
-    const dynamic_class *d = analysis.dynamic_of(k);
+    const DynamicClass *d = analysis.dynamic_of(k);
     if (!d)
         return fail("the virtual table of a class that is not dynamic", at);
     /* (its vcall and vbase offsets are not laid out: the record's layout
        refuses it too, but a key function alone never lays the record out) */
-    owned_buffer name;
+    OwnedBuffer name;
     if (!itanium_vtable_name(analysis, tokens.pp, k, name.get()))
         return fail("a virtual table whose symbol is not mangled", at);
     const entity &x = analysis.entity_table[k];
@@ -66,26 +66,26 @@ uint32_t c_lowering::vtable(entity_index k, token_index at)
         key = 0;
     bool elsewhere = tables_elsewhere(k);
     bool here = !elsewhere && (!key || analysis.entity_table[key].defined);
-    int storage = cc::AST_STORAGE_NONE;
-    uint32_t flags = cc::AST_SYMBOL_FLAG_GLOBAL;
+    int storage = cc::AstStorageNone;
+    uint32_t flags = cc::AstSymbolFlagGlobal;
     if (!key && !elsewhere)
-        flags |= cc::AST_SYMBOL_FLAG_LINKONCE | cc::AST_SYMBOL_FLAG_WEAK |
-                 cc::AST_SYMBOL_FLAG_COMDAT;
+        flags |= cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
+                 cc::AstSymbolFlagComdat;
     if (class_internal(k)) {
-        storage = cc::AST_STORAGE_STATIC;
-        flags = cc::AST_SYMBOL_FLAG_GLOBAL;
+        storage = cc::AstStorageStatic;
+        flags = cc::AstSymbolFlagGlobal;
     }
     if (!here)
-        storage = cc::AST_STORAGE_EXTERN;
-    cc::ast_qualified_type array = vtable_type(k);
-    uint32_t s = cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, name.data(),
+        storage = cc::AstStorageExtern;
+    cc::AstQualifiedType array = vtable_type(k);
+    uint32_t s = cc::ast_builder_symbol(c, cc::AstSymbolVariable, name.data(),
                                         name.size(), array, storage, flags, 0);
     vtables[k] = s;
     if (!class_internal(k))
         class_symbol_visibility(analysis.entity_table[k].type.unqualified(), s);
     cc::ast_builder_toplevel(c, s);
     if (here) {
-        table_spec t;
+        TableSpec t;
         t.k = k;
         t.layout = k;
         if (!table_definition(t, s, at))
@@ -96,33 +96,33 @@ uint32_t c_lowering::vtable(entity_index k, token_index at)
     return s;
 }
 
-uint32_t c_lowering::address_point(entity_index k, uint32_t group,
-                                   token_index at)
+uint32_t CLowering::address_point(entity_index k, uint32_t group,
+                                  token_index at)
 {
-    table_spec t;
+    TableSpec t;
     t.k = k;
     t.layout = k;
     uint32_t s = vtable(k, at);
     if (!s)
         return 0;
-    shape sh;
+    Shape sh;
     table_shape(t, sh);
     return element_address(s, vtable_type(k), sh.points[group]);
 }
 
 /* ---- virtual bases ([class.mi]/4) ---------------------------------- */
 
-uint64_t c_lowering::virtual_base_offset(entity_index layout,
-                                         entity_index v) const
+uint64_t CLowering::virtual_base_offset(entity_index layout,
+                                        entity_index v) const
 {
     return analysis.entity_table[analysis.virtual_base_of(layout, v)]
         .details()
         .offset;
 }
 
-int64_t c_lowering::group_location(const table_spec &t, uint32_t group) const
+int64_t CLowering::group_location(const TableSpec &t, uint32_t group) const
 {
-    const vtable_group &g =
+    const VtableGroup &g =
         analysis.vtable_groups[analysis.dynamic_of(t.k)->first_group + group];
     if (!g.in_virtual_base)
         return static_cast<int64_t>(g.offset);
@@ -135,11 +135,11 @@ int64_t c_lowering::group_location(const table_spec &t, uint32_t group) const
 /* [abi:vtable-ctor-entries]: "Some of the base class subobjects may not
    need construction virtual tables": [impl.clang] those of non-virtual
    bases without virtual bases */
-bool c_lowering::group_included(const table_spec &t, uint32_t group) const
+bool CLowering::group_included(const TableSpec &t, uint32_t group) const
 {
     if (!t.construction || !group)
         return true;
-    const vtable_group &g =
+    const VtableGroup &g =
         analysis.vtable_groups[analysis.dynamic_of(t.k)->first_group + group];
     return g.in_virtual_base || analysis.entity_table[g.subobject_class]
                                     .details()
@@ -159,13 +159,13 @@ bool c_lowering::group_included(const table_spec &t, uint32_t group) const
  * of a virtual base yet (dynamic_class_record), so that subobject is in
  * the virtual base.
  */
-void c_lowering::group_offsets(const table_spec &t, uint32_t group,
-                               owned_array<int64_t> &out) const
+void CLowering::group_offsets(const TableSpec &t, uint32_t group,
+                              OwnedArray<int64_t> &out) const
 {
-    const vtable_group &g =
+    const VtableGroup &g =
         analysis.vtable_groups[analysis.dynamic_of(t.k)->first_group + group];
     int64_t at = group_location(t, group);
-    const dynamic_class *sd = analysis.dynamic_of(g.subobject_class);
+    const DynamicClass *sd = analysis.dynamic_of(g.subobject_class);
     /* [abi:vtable-components]: in the primary virtual table of a class
        whose primary base chain ends in a virtual base A, A's own entries
        (its vbase offsets, then its vcall offsets) are nearest the address
@@ -181,10 +181,10 @@ void c_lowering::group_offsets(const table_spec &t, uint32_t group,
     if (primary_virtual)
         shared = analysis.dynamic_of(primary_virtual)->vbase_entry_count;
     auto primary_vcalls = [&]() {
-        owned_array<vcall_entry> entries;
+        OwnedArray<VcallEntry> entries;
         vcall_functions(primary_virtual, entries);
-        const dynamic_class *vd = analysis.dynamic_of(primary_virtual);
-        for (const vcall_entry &e : entries) {
+        const DynamicClass *vd = analysis.dynamic_of(primary_virtual);
+        for (const VcallEntry &e : entries) {
             if (e.group) {
                 vcall_unknown = true;
                 out.append(0);
@@ -222,12 +222,12 @@ void c_lowering::group_offsets(const table_spec &t, uint32_t group,
         virtual_class = t.k;
     if (!virtual_class)
         return;
-    const dynamic_class *vd = analysis.dynamic_of(virtual_class);
-    const dynamic_class *kd = analysis.dynamic_of(t.k);
-    owned_array<vcall_entry> entries;
+    const DynamicClass *vd = analysis.dynamic_of(virtual_class);
+    const DynamicClass *kd = analysis.dynamic_of(t.k);
+    OwnedArray<VcallEntry> entries;
     vcall_functions(virtual_class, entries);
-    for (const vcall_entry &e : entries) {
-        const vtable_group &vg =
+    for (const VcallEntry &e : entries) {
+        const VtableGroup &vg =
             analysis.vtable_groups[vd->first_group + e.group];
         int64_t own = static_cast<int64_t>(vg.offset) +
                       analysis.vtable_adjustments[vg.first_slot + e.slot];
@@ -235,8 +235,7 @@ void c_lowering::group_offsets(const table_spec &t, uint32_t group,
            subobject, if k is not the virtual base itself */
         entity_index f = e.f;
         for (uint32_t h = 0; h < kd->group_count && t.k != virtual_class; h++) {
-            const vtable_group &kg =
-                analysis.vtable_groups[kd->first_group + h];
+            const VtableGroup &kg = analysis.vtable_groups[kd->first_group + h];
             if (kg.in_virtual_base == virtual_class &&
                 kg.offset_in_virtual == vg.offset &&
                 kg.subobject_class == vg.subobject_class)
@@ -254,23 +253,23 @@ void c_lowering::group_offsets(const table_spec &t, uint32_t group,
     }
 }
 
-void c_lowering::vcall_functions(entity_index v,
-                                 owned_array<vcall_entry> &out) const
+void CLowering::vcall_functions(entity_index v,
+                                OwnedArray<VcallEntry> &out) const
 {
-    const dynamic_class *vd = analysis.dynamic_of(v);
+    const DynamicClass *vd = analysis.dynamic_of(v);
     for (uint32_t h = 0; h < vd->group_count; h++) {
-        const vtable_group &vg = analysis.vtable_groups[vd->first_group + h];
+        const VtableGroup &vg = analysis.vtable_groups[vd->first_group + h];
         if (vg.in_virtual_base)
             continue;
         for (uint32_t k = 0; k < vg.slot_count; k++) {
             entity_index f = analysis.vtable_slots[vg.first_slot + k];
             bool repeated = false;
-            for (const vcall_entry &e : out)
+            for (const VcallEntry &e : out)
                 repeated =
                     repeated || e.f == f || analysis.overrides_function(f, e.f);
             if (repeated)
                 continue;
-            vcall_entry e;
+            VcallEntry e;
             e.f = f;
             e.group = h;
             e.slot = k;
@@ -279,12 +278,11 @@ void c_lowering::vcall_functions(entity_index v,
     }
 }
 
-entity_index c_lowering::virtual_slot_own(const vtable_group &g,
-                                          uint32_t i) const
+entity_index CLowering::virtual_slot_own(const VtableGroup &g, uint32_t i) const
 {
-    const dynamic_class *vd = analysis.dynamic_of(g.in_virtual_base);
+    const DynamicClass *vd = analysis.dynamic_of(g.in_virtual_base);
     for (uint32_t h = 0; vd && h < vd->group_count; h++) {
-        const vtable_group &vg = analysis.vtable_groups[vd->first_group + h];
+        const VtableGroup &vg = analysis.vtable_groups[vd->first_group + h];
         if (!vg.in_virtual_base && vg.offset == g.offset_in_virtual &&
             vg.subobject_class == g.subobject_class)
             return analysis.vtable_slots[vg.first_slot + i];
@@ -294,10 +292,10 @@ entity_index c_lowering::virtual_slot_own(const vtable_group &g,
 
 /* the virtual base that ends k's primary base chain, whose virtual table
    pointer the chain's classes share ([abi:class-types] I); 0 if none */
-entity_index c_lowering::primary_virtual_class(entity_index k) const
+entity_index CLowering::primary_virtual_class(entity_index k) const
 {
     for (;;) {
-        const dynamic_class *d = analysis.dynamic_of(k);
+        const DynamicClass *d = analysis.dynamic_of(k);
         if (!d || !d->primary_base)
             return entity_index{};
         entity_index b =
@@ -308,7 +306,7 @@ entity_index c_lowering::primary_virtual_class(entity_index k) const
     }
 }
 
-int64_t c_lowering::vcall_offset_offset(const vtable_group &g, uint32_t i) const
+int64_t CLowering::vcall_offset_offset(const VtableGroup &g, uint32_t i) const
 {
     if (!g.in_virtual_base) {
         /* the primary table of a class whose primary chain ends in a
@@ -320,13 +318,13 @@ int64_t c_lowering::vcall_offset_offset(const vtable_group &g, uint32_t i) const
            clang's thunk makes) */
         if (!a || g.offset)
             return 0;
-        const dynamic_class *ad = analysis.dynamic_of(a);
+        const DynamicClass *ad = analysis.dynamic_of(a);
         if (i >= ad->slot_count)
             return 0;
         entity_index own = analysis.vtable_slots[ad->first_slot + i];
         if (own == analysis.vtable_slots[g.first_slot + i])
             return 0;
-        owned_array<vcall_entry> entries;
+        OwnedArray<VcallEntry> entries;
         vcall_functions(a, entries);
         for (uint32_t j = 0; j < entries.size(); j++)
             if (entries[j].f == own ||
@@ -340,9 +338,9 @@ int64_t c_lowering::vcall_offset_offset(const vtable_group &g, uint32_t i) const
     entity_index own = virtual_slot_own(g, i);
     if (!own || own == analysis.vtable_slots[g.first_slot + i])
         return 0;
-    owned_array<vcall_entry> entries;
+    OwnedArray<VcallEntry> entries;
     vcall_functions(g.in_virtual_base, entries);
-    const dynamic_class *sd = analysis.dynamic_of(g.subobject_class);
+    const DynamicClass *sd = analysis.dynamic_of(g.subobject_class);
     for (uint32_t j = 0; j < entries.size(); j++)
         if (entries[j].f == own ||
             analysis.overrides_function(own, entries[j].f))
@@ -353,8 +351,8 @@ int64_t c_lowering::vcall_offset_offset(const vtable_group &g, uint32_t i) const
 
 /* f is t.k, one of its virtual bases, a non-virtual base of it or of
    one of its virtual bases (one such subobject) */
-bool c_lowering::subobject_location(const table_spec &t, entity_index f,
-                                    int64_t &out) const
+bool CLowering::subobject_location(const TableSpec &t, entity_index f,
+                                   int64_t &out) const
 {
     auto nonvirtual = [&](entity_index from, int64_t at) {
         while (from != f) {
@@ -393,9 +391,9 @@ bool c_lowering::subobject_location(const table_spec &t, entity_index f,
 /* the table's groups in order: each included group's vbase and vcall
    offsets and its address point (UINT32_MAX for a group left out), and
    the table's length in pointers */
-void c_lowering::table_shape(const table_spec &t, shape &out) const
+void CLowering::table_shape(const TableSpec &t, Shape &out) const
 {
-    const dynamic_class *d = analysis.dynamic_of(t.k);
+    const DynamicClass *d = analysis.dynamic_of(t.k);
     out.length = 0;
     out.points.clear();
     out.offsets.clear();
@@ -415,39 +413,39 @@ void c_lowering::table_shape(const table_spec &t, shape &out) const
     out.first_offset.append(static_cast<uint32_t>(out.offsets.size()));
 }
 
-uint32_t c_lowering::table_length(const table_spec &t) const
+uint32_t CLowering::table_length(const TableSpec &t) const
 {
-    shape sh;
+    Shape sh;
     table_shape(t, sh);
     return sh.length;
 }
 
 /* an array variable s of type array defined by its (index, index, value)
    runs */
-void c_lowering::define_array(uint32_t s, cc::ast_qualified_type array,
-                              const owned_array<uint32_t> &runs)
+void CLowering::define_array(uint32_t s, cc::AstQualifiedType array,
+                             const OwnedArray<uint32_t> &runs)
 {
     auto count = static_cast<uint32_t>(runs.size());
     cc::ast_builder_symbol_body(
         c, s,
-        make(cc::AST_NODE_INITIALIZER, array, 0,
+        make(cc::AstNodeInitializer, array, 0,
              cc::ast_builder_list(c, runs.data(), count), count / 3, 1, 0));
-    cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_DEFINED);
+    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
 }
 
-uint32_t c_lowering::element_address(uint32_t s, cc::ast_qualified_type array,
-                                     uint32_t index)
+uint32_t CLowering::element_address(uint32_t s, cc::AstQualifiedType array,
+                                    uint32_t index)
 {
-    cc::ast_builder_symbol_flags_add(c, s, cc::AST_SYMBOL_FLAG_USED);
-    cc::ast_qualified_type vp = pointer_to(void_type);
-    cc::ast_qualified_type vpp = pointer_to(vp);
+    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
+    cc::AstQualifiedType vp = pointer_to(void_type);
+    cc::AstQualifiedType vpp = pointer_to(vp);
     uint32_t table = c_variable(c, s, array);
     address_taken(table);
     uint32_t element =
-        make(cc::AST_NODE_INDEX, vp, cast(table, vpp, cc::AST_CAST_ARRAY_DECAY),
+        make(cc::AstNodeIndex, vp, cast(table, vpp, cc::AstCastArrayDecay),
              to_ptrdiff(cc::ast_builder_integer(
-                 c, cc::ast_builder_type_basic(cc::AST_TYPE_INT), index)),
-             0, 0, cc::AST_NODE_FLAG_LVALUE);
+                 c, cc::ast_builder_type_basic(cc::AstTypeInt), index)),
+             0, 0, cc::AstNodeFlagLvalue);
     return address_of(element, vpp);
 }
 
@@ -463,7 +461,7 @@ uint32_t c_lowering::element_address(uint32_t s, cc::ast_qualified_type array,
  * preorder, construct a sub-VTT".  The tables a sub-VTT's entries point
  * into are construction virtual tables, as clang's VTTBuilder makes them.
  */
-void c_lowering::vtt_of(entity_index k, vtt_layout &out) const
+void CLowering::vtt_of(entity_index k, VttLayout &out) const
 {
     out.k = k;
     out.tables.clear();
@@ -472,21 +470,21 @@ void c_lowering::vtt_of(entity_index k, vtt_layout &out) const
     vtt_tables(out, k, 0, false);
 }
 
-void c_lowering::vtt_tables(vtt_layout &out, entity_index b, uint64_t at,
-                            bool is_virtual) const
+void CLowering::vtt_tables(VttLayout &out, entity_index b, uint64_t at,
+                           bool is_virtual) const
 {
     const entity &x = analysis.entity_table[b];
     if (!x.details().virtual_base_count)
         return;
     if (b != out.k) {
-        sub_vtt sub;
+        SubVtt sub;
         sub.of = b;
         sub.offset = at;
         sub.index = static_cast<uint32_t>(out.entries.size());
         out.subs.append(sub);
     }
     auto table = static_cast<uint32_t>(out.tables.size());
-    table_spec spec;
+    TableSpec spec;
     spec.k = b;
     spec.layout = out.k;
     spec.base_offset = at;
@@ -500,7 +498,7 @@ void c_lowering::vtt_tables(vtt_layout &out, entity_index b, uint64_t at,
             vtt_tables(out, record(base.type).entity,
                        at + base.details().offset, false);
     }
-    owned_array<entity_index> seen;
+    OwnedArray<entity_index> seen;
     vtt_secondary_pointers(out, b, at, false, table, seen);
     if (b == out.k) {
         seen.clear();
@@ -510,15 +508,15 @@ void c_lowering::vtt_tables(vtt_layout &out, entity_index b, uint64_t at,
 
 /* the entry for the subobject of class b at offset at: the address point
    of the group of the table whose subobject that is */
-void c_lowering::vtt_pointer(vtt_layout &out, uint64_t at, uint32_t table) const
+void CLowering::vtt_pointer(VttLayout &out, uint64_t at, uint32_t table) const
 {
-    const table_spec &t = out.tables[table];
-    const dynamic_class *d = analysis.dynamic_of(t.k);
+    const TableSpec &t = out.tables[table];
+    const DynamicClass *d = analysis.dynamic_of(t.k);
     for (uint32_t g = 0; g < d->group_count; g++)
         if (group_included(t, g) &&
             static_cast<int64_t>(t.base_offset) + group_location(t, g) ==
                 static_cast<int64_t>(at)) {
-            vtt_entry e;
+            VttEntry e;
             e.table = table;
             e.group = g;
             out.entries.append(e);
@@ -526,15 +524,15 @@ void c_lowering::vtt_pointer(vtt_layout &out, uint64_t at, uint32_t table) const
         }
 }
 
-void c_lowering::vtt_secondary_pointers(vtt_layout &out, entity_index b,
-                                        uint64_t at, bool morally_virtual,
-                                        uint32_t table,
-                                        owned_array<entity_index> &seen) const
+void CLowering::vtt_secondary_pointers(VttLayout &out, entity_index b,
+                                       uint64_t at, bool morally_virtual,
+                                       uint32_t table,
+                                       OwnedArray<entity_index> &seen) const
 {
     const entity &x = analysis.entity_table[b];
     if (!x.details().virtual_base_count && !morally_virtual)
         return;
-    const dynamic_class *d = analysis.dynamic_of(b);
+    const DynamicClass *d = analysis.dynamic_of(b);
     for (entity_index specifier : analysis.bases_of(x)) {
         const entity &base = analysis.entity_table[specifier];
         entity_index of = record(base.type).entity;
@@ -560,8 +558,8 @@ void c_lowering::vtt_secondary_pointers(vtt_layout &out, entity_index b,
     }
 }
 
-void c_lowering::vtt_virtual(vtt_layout &out, entity_index b,
-                             owned_array<entity_index> &seen) const
+void CLowering::vtt_virtual(VttLayout &out, entity_index b,
+                            OwnedArray<entity_index> &seen) const
 {
     const entity &x = analysis.entity_table[b];
     for (entity_index base_index : analysis.bases_of(x)) {
@@ -577,12 +575,12 @@ void c_lowering::vtt_virtual(vtt_layout &out, entity_index b,
     }
 }
 
-uint32_t c_lowering::sub_vtt_index(entity_index k, entity_index b,
-                                   uint64_t offset) const
+uint32_t CLowering::sub_vtt_index(entity_index k, entity_index b,
+                                  uint64_t offset) const
 {
-    vtt_layout layout;
+    VttLayout layout;
     vtt_of(k, layout);
-    for (const sub_vtt &sub : layout.subs)
+    for (const SubVtt &sub : layout.subs)
         if (sub.of == b && sub.offset == offset)
             return sub.index;
     return UINT32_MAX;
@@ -596,14 +594,13 @@ uint32_t c_lowering::sub_vtt_index(entity_index k, entity_index b,
  * table's offsets to top are from k's subobject ([abi:vtable-ctor-entries]:
  * "The offset-to-top fields refer to B").
  */
-bool c_lowering::table_definition(const table_spec &t, uint32_t s,
-                                  token_index at)
+bool CLowering::table_definition(const TableSpec &t, uint32_t s, token_index at)
 {
-    const dynamic_class *d = analysis.dynamic_of(t.k);
-    shape sh;
+    const DynamicClass *d = analysis.dynamic_of(t.k);
+    Shape sh;
     table_shape(t, sh);
-    owned_array<uint32_t> runs;
-    cc::ast_qualified_type vp = pointer_to(void_type);
+    OwnedArray<uint32_t> runs;
+    cc::AstQualifiedType vp = pointer_to(void_type);
     auto entry = [&](uint32_t index, uint32_t value) {
         runs.append(index);
         runs.append(index);
@@ -615,13 +612,13 @@ bool c_lowering::table_definition(const table_spec &t, uint32_t s,
                   cast(cc::ast_builder_integer(
                            c, cc::ast_builder_type_ptrdiff(c),
                            static_cast<int64_t>(static_cast<uint64_t>(value))),
-                       vp, cc::AST_CAST_INTEGER_TO_POINTER));
+                       vp, cc::AstCastIntegerToPointer));
     };
     for (uint32_t g = 0; g < d->group_count; g++) {
         uint32_t point = sh.points[g];
         if (point == UINT32_MAX)
             continue;
-        const vtable_group &group = analysis.vtable_groups[d->first_group + g];
+        const VtableGroup &group = analysis.vtable_groups[d->first_group + g];
         /* the offsets, nearest the address point first; then the offset
            to top, "the displacement to the top of the object from the
            location within the object of the virtual table pointer that
@@ -652,10 +649,10 @@ bool c_lowering::table_definition(const table_spec &t, uint32_t s,
                calls use: D2 for an inline one, as clang) and the deleting
                one; [abi:pure-virtual]: a pure virtual function's slot */
             bool destructor = analysis.entity_table[f].special ==
-                              entity::SpecialMember::destructor;
+                              entity::SpecialMember::Destructor;
             bool deleting =
                 destructor && i && analysis.vtable_slots[slot - 1] == f;
-            cc::ast_qualified_type ft = entity_type(f, at);
+            cc::AstQualifiedType ft = entity_type(f, at);
             uint32_t target = 0;
             if (destructor && analysis.entity_table[f].deleted) {
                 /* [abi:pure-virtual]: a deleted virtual function's slot
@@ -665,9 +662,8 @@ bool c_lowering::table_definition(const table_spec &t, uint32_t s,
                                                    false);
                 if (!deleted_virtual) {
                     deleted_virtual = cc::ast_builder_symbol(
-                        c, cc::AST_SYMBOL_FUNCTION, "__cxa_deleted_virtual", 21,
-                        ft, cc::AST_STORAGE_NONE, cc::AST_SYMBOL_FLAG_GLOBAL,
-                        0);
+                        c, cc::AstSymbolFunction, "__cxa_deleted_virtual", 21,
+                        ft, cc::AstStorageNone, cc::AstSymbolFlagGlobal, 0);
                     cc::ast_builder_toplevel(c, deleted_virtual);
                 }
                 target = deleted_virtual;
@@ -676,9 +672,8 @@ bool c_lowering::table_definition(const table_spec &t, uint32_t s,
                                                    false);
                 if (!pure_virtual) {
                     pure_virtual = cc::ast_builder_symbol(
-                        c, cc::AST_SYMBOL_FUNCTION, "__cxa_pure_virtual", 18,
-                        ft, cc::AST_STORAGE_NONE, cc::AST_SYMBOL_FLAG_GLOBAL,
-                        0);
+                        c, cc::AstSymbolFunction, "__cxa_pure_virtual", 18, ft,
+                        cc::AstStorageNone, cc::AstSymbolFlagGlobal, 0);
                     cc::ast_builder_toplevel(c, pure_virtual);
                 }
                 target = pure_virtual;
@@ -707,14 +702,13 @@ bool c_lowering::table_definition(const table_spec &t, uint32_t s,
             }
             if (!target)
                 return false;
-            cc::ast_builder_symbol_flags_add(
-                c, target,
-                cc::AST_SYMBOL_FLAG_USED | cc::AST_SYMBOL_FLAG_ADDRESS_TAKEN);
+            cc::ast_builder_symbol_flags_add(c, target,
+                                             cc::AstSymbolFlagUsed |
+                                                 cc::AstSymbolFlagAddressTaken);
             uint32_t function =
-                cast(make(cc::AST_NODE_VARIABLE, ft, target, 0, 0, 0, 0),
-                     pointer_to(ft), cc::AST_CAST_FUNCTION_DECAY);
-            entry(point + i,
-                  cast(function, vp, cc::AST_CAST_POINTER_TO_POINTER));
+                cast(make(cc::AstNodeVariable, ft, target, 0, 0, 0, 0),
+                     pointer_to(ft), cc::AstCastFunctionDecay);
+            entry(point + i, cast(function, vp, cc::AstCastPointerToPointer));
         }
     }
     if (vcall_unknown)
@@ -731,41 +725,41 @@ bool c_lowering::table_definition(const table_spec &t, uint32_t s,
  * table", and the VTT with them, with the virtual table's linkage
  * ([impl.clang]: _ZTT <type>, _ZTC <type> <offset> _ <base type>).
  */
-uint32_t c_lowering::vtt(entity_index k, token_index at)
+uint32_t CLowering::vtt(entity_index k, token_index at)
 {
     if (!vtable(k, at))
         return 0;
     if (!vtts[k])
         return fail("a VTT not made with its virtual table", at);
-    cc::ast_builder_symbol_flags_add(c, vtts[k], cc::AST_SYMBOL_FLAG_USED);
+    cc::ast_builder_symbol_flags_add(c, vtts[k], cc::AstSymbolFlagUsed);
     return vtts[k];
 }
 
-uint32_t c_lowering::vtt_define(entity_index k, uint32_t table, int storage,
-                                uint32_t flags, token_index at)
+uint32_t CLowering::vtt_define(entity_index k, uint32_t table, int storage,
+                               uint32_t flags, token_index at)
 {
-    owned_buffer name;
+    OwnedBuffer name;
     if (!itanium_vtt_name(analysis, tokens.pp, k, name.get()))
         return fail("a VTT whose symbol is not mangled", at);
-    vtt_layout layout;
+    VttLayout layout;
     vtt_of(k, layout);
-    cc::ast_qualified_type vp = pointer_to(void_type);
-    cc::ast_qualified_type array =
+    cc::AstQualifiedType vp = pointer_to(void_type);
+    cc::AstQualifiedType array =
         cc::ast_builder_type_array(c, vp, layout.entries.size(), true);
-    uint32_t s = cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, name.data(),
+    uint32_t s = cc::ast_builder_symbol(c, cc::AstSymbolVariable, name.data(),
                                         name.size(), array, storage, flags, 0);
     vtts[k] = s;
-    if (storage != cc::AST_STORAGE_STATIC)
+    if (storage != cc::AstStorageStatic)
         class_symbol_visibility(analysis.entity_table[k].type.unqualified(), s);
     cc::ast_builder_toplevel(c, s);
-    if (storage == cc::AST_STORAGE_EXTERN)
+    if (storage == cc::AstStorageExtern)
         return s;
     /* [impl.clang]: emitted with the virtual table, used or not */
     cc::ast_builder_symbol_keep(c, s);
     /* the tables, then the entries */
-    owned_array<uint32_t> symbols_of;
-    owned_array<cc::ast_qualified_type> types_of;
-    for (const table_spec &t : layout.tables) {
+    OwnedArray<uint32_t> symbols_of;
+    OwnedArray<cc::AstQualifiedType> types_of;
+    for (const TableSpec &t : layout.tables) {
         if (!t.construction) {
             symbols_of.append(table);
             types_of.append(vtable_type(k));
@@ -777,12 +771,12 @@ uint32_t c_lowering::vtt_define(entity_index k, uint32_t table, int storage,
             return fail("a construction virtual table whose symbol is not "
                         "mangled yet",
                         at);
-        cc::ast_qualified_type ta =
+        cc::AstQualifiedType ta =
             cc::ast_builder_type_array(c, vp, table_length(t), true);
         uint32_t ts =
-            cc::ast_builder_symbol(c, cc::AST_SYMBOL_VARIABLE, name.data(),
+            cc::ast_builder_symbol(c, cc::AstSymbolVariable, name.data(),
                                    name.size(), ta, storage, flags, 0);
-        if (storage != cc::AST_STORAGE_STATIC)
+        if (storage != cc::AstStorageStatic)
             class_symbol_visibility(analysis.entity_table[k].type.unqualified(),
                                     ts);
         cc::ast_builder_toplevel(c, ts);
@@ -791,17 +785,17 @@ uint32_t c_lowering::vtt_define(entity_index k, uint32_t table, int storage,
         symbols_of.append(ts);
         types_of.append(ta);
     }
-    owned_array<uint32_t> runs;
-    shape sh;
+    OwnedArray<uint32_t> runs;
+    Shape sh;
     for (uint32_t i = 0; i < layout.entries.size(); i++) {
-        const vtt_entry &e = layout.entries[i];
+        const VttEntry &e = layout.entries[i];
         table_shape(layout.tables[e.table], sh);
         uint32_t point = sh.points[e.group];
         runs.append(i);
         runs.append(i);
         runs.append(
             cast(element_address(symbols_of[e.table], types_of[e.table], point),
-                 vp, cc::AST_CAST_POINTER_TO_POINTER));
+                 vp, cc::AstCastPointerToPointer));
     }
     define_array(s, array, runs);
     return s;

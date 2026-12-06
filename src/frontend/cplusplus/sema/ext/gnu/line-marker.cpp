@@ -17,29 +17,29 @@
 namespace cplusplus
 {
 
-void preprocessor::gnu_line_marker(const preprocessing_token &digits)
+void Preprocessor::gnu_line_marker(const PreprocessingToken &digits)
 {
-    owned_array<preprocessing_token> operands;
+    OwnedArray<PreprocessingToken> operands;
     operands.append(digits);
-    for (preprocessing_token t = directive_token(); !is_end(t);
+    for (PreprocessingToken t = directive_token(); !is_end(t);
          t = directive_token())
         operands.append(t);
     uint32_t number;
     if (!line_number(digits, true, &number))
         return;
-    owned_buffer presumed;
+    OwnedBuffer presumed;
     if (operands.size() > 1 && !string_contents(operands[1], presumed)) {
-        diagnostics.issue(diagnostic_id::err_pp_linemarker_invalid_filename,
+        diagnostics.issue(DiagnosticId::err_pp_linemarker_invalid_filename,
                           operands[1].location);
         return;
     }
     bool system_header = false;
     for (size_t i = 2; i < operands.size(); i++) {
-        owned_buffer flag;
+        OwnedBuffer flag;
         files.spelling(operands[i], flag.get());
-        if (operands[i].kind != preprocessing_token_kind::pp_number ||
+        if (operands[i].kind != PreprocessingTokenKind::PpNumber ||
             flag.size() != 1 || flag.data()[0] < '1' || flag.data()[0] > '4') {
-            diagnostics.issue(diagnostic_id::err_pp_linemarker_invalid_flag,
+            diagnostics.issue(DiagnosticId::err_pp_linemarker_invalid_flag,
                               operands[i].location);
             return;
         }
@@ -50,7 +50,7 @@ void preprocessor::gnu_line_marker(const preprocessing_token &digits)
        with -pedantic), not of those in its predefined macros' */
     if (inclusions.back().file->index != predefines_file)
         diagnostics.issue(
-            diagnostic_id::ext_pp_gnu_line_directive,
+            DiagnosticId::ext_pp_gnu_line_directive,
             location_of(operands.data(), operands.size(), 1, directive_end));
     if (operands.size() > 1)
         set_presumed_line(number, presumed.data(), presumed.size());

@@ -88,7 +88,7 @@ void vaddress_drop(void *p, size_t n)
 /* a range of the zone: [base, base + size) is ours, [base, base + limit)
    the reservation (the rest a guard gap); base's page is mapped while the
    range is in use */
-struct vaddress_range {
+struct VaddressRange {
     uintptr_t base;
     size_t size;
     size_t limit;
@@ -98,16 +98,16 @@ struct vaddress_range {
 };
 
 enum {
-    VADDRESS_RANGES = 1 << 14,
-    VADDRESS_GUARD = 1 << 16,
-    VADDRESS_FIRST_CHUNK_SHIFT = 16, /* 64 KiB */
-    VADDRESS_CHUNK_DOUBLINGS = 10,   /* up to 64 MiB */
-    VADDRESS_SCATTERED = 1 << 12, /* a touch away from the frontier: a page */
-    VADDRESS_SCATTERED_PER_DOUBLING = 64,
-    VADDRESS_SCATTERED_DOUBLINGS = 9, /* up to 2 MiB */
+    VaddressRanges = 1 << 14,
+    VaddressGuard = 1 << 16,
+    VaddressFirstChunkShift = 16, /* 64 KiB */
+    VaddressChunkDoublings = 10,  /* up to 64 MiB */
+    VaddressScattered = 1 << 12,  /* a touch away from the frontier: a page */
+    VaddressScatteredPerDoubling = 64,
+    VaddressScatteredDoublings = 9, /* up to 2 MiB */
 };
 
-static std::array<vaddress_range, port::VADDRESS_RANGES> vaddress_ranges;
+static std::array<VaddressRange, port::VaddressRanges> vaddress_ranges;
 static uint32_t vaddress_range_count;
 static uintptr_t vaddress_zone_low, vaddress_zone_high, vaddress_zone_next;
 static size_t vaddress_page;
@@ -138,7 +138,7 @@ static int vaddress_map_fixed(uintptr_t p, size_t n)
     return 0;
 }
 
-static vaddress_range *vaddress_range_of(uintptr_t a)
+static VaddressRange *vaddress_range_of(uintptr_t a)
 {
     uint32_t lo = 0,
              hi = __atomic_load_n(&vaddress_range_count, __ATOMIC_ACQUIRE);
@@ -153,7 +153,7 @@ static vaddress_range *vaddress_range_of(uintptr_t a)
     }
     if (!lo)
         return nullptr;
-    vaddress_range *r = &vaddress_ranges[lo - 1];
+    VaddressRange *r = &vaddress_ranges[lo - 1];
     if (a - r->base >= __atomic_load_n(&r->limit, __ATOMIC_ACQUIRE))
         return nullptr;
     return r;
@@ -164,7 +164,7 @@ static vaddress_range *vaddress_range_of(uintptr_t a)
    past the frontier (an arena or array filled front to back) maps the next
    chunk there, 64 KiB doubling to 64 MiB; any other (a hash table) maps a
    page around it, the unit doubling every 64 such touches, to 2 MiB */
-static void vaddress_grow(vaddress_range *r, uintptr_t a)
+static void vaddress_grow(VaddressRange *r, uintptr_t a)
 {
     uintptr_t frontier = __atomic_load_n(&r->frontier, __ATOMIC_RELAXED);
     uintptr_t end_of_range = r->base + r->limit;
@@ -173,25 +173,24 @@ static void vaddress_grow(vaddress_range *r, uintptr_t a)
        a table a job barely touches costs pages, one it fills takes
        exponentially fewer faults */
     size_t density = __atomic_fetch_add(&r->scattered, 1, __ATOMIC_RELAXED) /
-                     port::VADDRESS_SCATTERED_PER_DOUBLING;
+                     port::VaddressScatteredPerDoubling;
     uint32_t scattered = 0;
-    while (density && scattered < port::VADDRESS_SCATTERED_DOUBLINGS) {
+    while (density && scattered < port::VaddressScatteredDoublings) {
         density >>= 1;
         scattered++;
     }
-    size_t chunk = static_cast<size_t>(port::VADDRESS_SCATTERED) << scattered;
+    size_t chunk = static_cast<size_t>(port::VaddressScattered) << scattered;
     if (chunk < vaddress_page) /* (16 or 64 KiB pages on some arm64) */
         chunk = vaddress_page;
     uintptr_t start = a & ~static_cast<uintptr_t>(chunk - 1);
     uint32_t k = __atomic_load_n(&r->faults, __ATOMIC_RELAXED);
-    if (k > port::VADDRESS_CHUNK_DOUBLINGS)
-        k = port::VADDRESS_CHUNK_DOUBLINGS;
-    size_t next = static_cast<size_t>(1)
-                  << (port::VADDRESS_FIRST_CHUNK_SHIFT + k);
+    if (k > port::VaddressChunkDoublings)
+        k = port::VaddressChunkDoublings;
+    size_t next = static_cast<size_t>(1) << (port::VaddressFirstChunkShift + k);
     /* within 64 KiB of it: an array written in order touches the page at
        the frontier, a hash table's slot lands there rarely */
     if (a >= frontier && a - frontier < (static_cast<size_t>(1)
-                                         << port::VADDRESS_FIRST_CHUNK_SHIFT)) {
+                                         << port::VaddressFirstChunkShift)) {
         chunk = next;
         start = frontier;
         __atomic_fetch_add(&r->faults, 1, __ATOMIC_RELAXED);
@@ -231,7 +230,7 @@ static void vaddress_fault(int sig, siginfo_t *info, void *context)
 
     if (info->si_code == SEGV_MAPERR && a >= vaddress_zone_low &&
         a < vaddress_zone_high) {
-        vaddress_range *r = vaddress_range_of(a);
+        VaddressRange *r = vaddress_range_of(a);
         if (r) {
             /* the interrupted code may be between a system call and its
                errno */
@@ -271,7 +270,7 @@ static void vaddress_init()
     auto program = reinterpret_cast<uintptr_t>(&vaddress_init);
     if (program >= vaddress_zone_low && program < vaddress_zone_high)
         vaddress_zone_high =
-            program & ~static_cast<uintptr_t>(port::VADDRESS_GUARD - 1);
+            program & ~static_cast<uintptr_t>(port::VaddressGuard - 1);
     if (vaddress_zone_high <=
         vaddress_zone_low + (static_cast<uintptr_t>(1) << 32))
         return; /* (a host whose program sits low: keep the old way) */
@@ -294,7 +293,7 @@ static void vaddress_init()
    are asked in turn, a few a call: a full table with every range in use
    (many threads' reservations) costs a call a constant, not a system call
    per range under the lock */
-static vaddress_range *vaddress_take_back(size_t size)
+static VaddressRange *vaddress_take_back(size_t size)
 {
     static uint32_t cursor;
     unsigned char resident;
@@ -303,7 +302,7 @@ static vaddress_range *vaddress_take_back(size_t size)
     for (uint32_t i = 0; i < vaddress_range_count && asked < 16; i++) {
         if (cursor >= vaddress_range_count)
             cursor = 0;
-        vaddress_range *r = &vaddress_ranges[cursor++];
+        VaddressRange *r = &vaddress_ranges[cursor++];
         if (r->size < size)
             continue;
         asked++;
@@ -323,15 +322,15 @@ static vaddress_range *vaddress_take_back(size_t size)
 static void *vaddress_claim(size_t n)
 {
     size_t size =
-        vaddress_round_up(n, port::VADDRESS_GUARD) + port::VADDRESS_GUARD;
+        vaddress_round_up(n, port::VaddressGuard) + port::VaddressGuard;
 
     while (vaddress_zone_next + size <= vaddress_zone_high &&
-           vaddress_range_count < port::VADDRESS_RANGES) {
+           vaddress_range_count < port::VaddressRanges) {
         uintptr_t base = vaddress_zone_next;
         vaddress_zone_next += size;
         if (vaddress_map_fixed(base, vaddress_page))
             continue; /* something is there: past it */
-        vaddress_range *r = &vaddress_ranges[vaddress_range_count];
+        VaddressRange *r = &vaddress_ranges[vaddress_range_count];
         r->base = base;
         r->size = size;
         r->limit = vaddress_round_up(n, vaddress_page);
@@ -342,7 +341,7 @@ static void *vaddress_claim(size_t n)
                          __ATOMIC_RELEASE);
         return reinterpret_cast<void *>(base);
     }
-    vaddress_range *r = vaddress_take_back(size);
+    VaddressRange *r = vaddress_take_back(size);
     if (!r || vaddress_map_fixed(r->base, vaddress_page))
         return nullptr;
     r->faults = 0;
@@ -391,7 +390,7 @@ void vaddress_drop(void *p, size_t n)
             common::job_fail_errno("cannot map fresh pages for a job region");
         return;
     }
-    vaddress_range *r = vaddress_range_of(a);
+    VaddressRange *r = vaddress_range_of(a);
     if (a == r->base) { /* the first page marks the range in use */
         memset(p, 0, vaddress_page);
         a += vaddress_page;

@@ -14,7 +14,7 @@
 namespace cplusplus
 {
 
-node_index parser::await_expression()
+node_index Parser::await_expression()
 {
     size_t mark = begin_node();
     token_index first = position;

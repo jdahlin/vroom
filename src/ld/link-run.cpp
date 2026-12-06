@@ -100,13 +100,13 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     ld::input_sections_assign(ctx);
     /* commit sections into their output sections, in order */
     for (uint32_t c = 0; c < ctx->script.commands.n; c++) {
-        if (ctx->script.commands.v[c].kind != ld::LD_COMMAND_OUTPUT_SECTION)
+        if (ctx->script.commands.v[c].kind != ld::LdCommandOutputSection)
             continue;
         ld::OutputSection *os =
             &ctx->script.sections.v[ctx->script.commands.v[c].index];
         for (uint32_t k = 0; k < os->commands.n; k++)
             if (os->commands.v[k].kind ==
-                ld::LD_COMMAND_INPUT_SECTION_DESCRIPTION) {
+                ld::LdCommandInputSectionDescription) {
                 ld::InputSectionDescription *d =
                     &ctx->script.input_descriptions.v[os->commands.v[k].index];
                 for (auto section : d->sections)
@@ -149,14 +149,13 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
             VVEC_PUSH(ctx->output.got_symbols, g, ld::region_alloc);
             if (ctx->relocations.pic && ctx->output.got_section != LD_NONE &&
                 !ld::global_symbol_is_absolute(ctx, g) &&
-                ctx->symbols.globals[g].state !=
-                    ld::LD_SYMBOL_STATE_UNDEFINED &&
+                ctx->symbols.globals[g].state != ld::LdSymbolStateUndefined &&
                 !ctx->symbols.globals[g].demoted)
                 ctx->inputs.sections.v[ctx->output.got_section]
                     .dynamic_relocation_count++;
             else if (ctx->dyn.dynexe && ctx->symbols.globals[g].dso1 &&
                      ctx->symbols.globals[g].state ==
-                         ld::LD_SYMBOL_STATE_UNDEFINED)
+                         ld::LdSymbolStateUndefined)
                 ctx->inputs.sections.v[ctx->output.got_section]
                     .dynamic_relocation_count++;
         }
@@ -178,7 +177,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
                           (VCC_LITERAL(ld::GotLocation, i, k)),
                           ld::region_alloc);
                 if (ctx->relocations.pic &&
-                    o->symbols[k].st_shndx != ld::SHN_ABS)
+                    o->symbols[k].st_shndx != ld::ShnAbs)
                     ctx->inputs.sections.v[ctx->output.got_section]
                         .dynamic_relocation_count++;
             }
@@ -198,7 +197,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
         ctx->output.relative_count += section.dynamic_relocation_count;
     if (ctx->output.rela_dyn_section != LD_NONE)
         ctx->inputs.sections.v[ctx->output.rela_dyn_section].size =
-            ctx->output.relative_count * sizeof(ld::elf_rela);
+            ctx->output.relative_count * sizeof(ld::ElfRela);
     if (ctx->output.rela_dyn_section != LD_NONE &&
         !ctx->output.relative_count &&
         ld::input_section_is_live(ctx, ctx->output.rela_dyn_section)) {
@@ -234,7 +233,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     /* output sections in header order (live ones, script order) */
     ctx->layout.output_sections.n = 0;
     for (uint32_t c = 0; c < ctx->script.commands.n; c++)
-        if (ctx->script.commands.v[c].kind == ld::LD_COMMAND_OUTPUT_SECTION &&
+        if (ctx->script.commands.v[c].kind == ld::LdCommandOutputSection &&
             ctx->script.sections.v[ctx->script.commands.v[c].index].live) {
             VVEC_PUSH(ctx->layout.output_sections,
                       ctx->script.commands.v[c].index, ld::region_alloc);
@@ -243,7 +242,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
         }
     /* e_shnum and st_shndx are 16 bits below SHN_LORESERVE; more needs
        extended numbering (sh_size of section 0, SHT_SYMTAB_SHNDX) */
-    if (ctx->layout.output_sections.n + 1 >= ld::SHN_LORESERVE) {
+    if (ctx->layout.output_sections.n + 1 >= ld::ShnLoreserve) {
         ld::error_report(ctx, "too many output sections (%u)",
                          ctx->layout.output_sections.n + 1);
         return 1;
@@ -311,13 +310,13 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
                            ctx, ctx->output.strtab_section)]
                        .section_header_index;
         os->info = ctx->symbol_table.local_count;
-        os->entry_size = sizeof(ld::elf_symbol);
+        os->entry_size = sizeof(ld::ElfSymbol);
     }
     /* sizes of the non-alloc synthetic sections changed: re-run layout of them */
     for (uint32_t i = 0; i < ctx->layout.output_sections.n; i++) {
         ld::OutputSection *os =
             &ctx->script.sections.v[ctx->layout.output_sections.v[i]];
-        if (os->flags & ld::SHF_ALLOC)
+        if (os->flags & ld::ShfAlloc)
             continue;
         bool dummy = false;
         uint64_t d = ctx->layout.dot;
@@ -336,7 +335,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
         for (uint32_t i = 0; i < ctx->inputs.sections.n; i++)
             if (ctx->inputs.sections.v[i].dynamic_relocation_count)
                 VVEC_PUSH(dl, i, ld::region_alloc);
-        ld::section_ids_sort(ctx, dl.v, dl.n, ld::LD_SECTION_ORDER_ADDRESS);
+        ld::section_ids_sort(ctx, dl.v, dl.n, ld::LdSectionOrderAddress);
         uint32_t at = 0;
         for (auto entry : dl) {
             ctx->inputs.sections.v[entry].first_dynamic_relocation = at;
@@ -344,7 +343,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
         }
         /* built in place in the output image */
         ctx->relocations.rela_dyn_buffer =
-            static_cast<ld::elf_rela *>(static_cast<void *>(
+            static_cast<ld::ElfRela *>(static_cast<void *>(
                 ctx->output.image +
                 ctx->script.sections
                     .v[ld::input_section_output_section(
@@ -354,12 +353,12 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     }
     ctx->output.write_jobs.n = 0;
     for (const auto &command : ctx->script.commands) {
-        if (command.kind != ld::LD_COMMAND_OUTPUT_SECTION ||
+        if (command.kind != ld::LdCommandOutputSection ||
             !ctx->script.sections.v[command.index].live)
             continue;
         ld::OutputSection *os = &ctx->script.sections.v[command.index];
         for (const auto &entry : os->commands)
-            if (entry.kind == ld::LD_COMMAND_INPUT_SECTION_DESCRIPTION) {
+            if (entry.kind == ld::LdCommandInputSectionDescription) {
                 ld::InputSectionDescription *d =
                     &ctx->script.input_descriptions.v[entry.index];
                 for (uint32_t s = 0; s < d->sections.n; s++)

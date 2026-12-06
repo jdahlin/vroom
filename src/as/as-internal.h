@@ -90,7 +90,7 @@ struct Frame {
     uint32_t
         caller_line; /* the instantiating statement's line in the frame below */
 };
-enum { AS_FRAME_FILE, AS_FRAME_MACRO, AS_FRAME_LOOP };
+enum { AsFrameFile, AsFrameMacro, AsFrameLoop };
 
 struct Condition {
     uint8_t kind, is_met, is_ignored;
@@ -297,41 +297,39 @@ static inline void *region_alloc(common::Region *r, size_t n)
 
 /* ASCII classes without libc's locale lookups (hot in the scanner) */
 enum {
-    AS_CHAR_DIGIT = 1,
-    AS_CHAR_HEX = 2,
-    AS_CHAR_ALPHA = 4,
-    AS_CHAR_SPACE = 8,
-    AS_CHAR_IDENTIFIER = 16,
-    AS_CHAR_BLANK = 32,
-    AS_CHAR_OPERAND_START = 64
+    AsCharDigit = 1,
+    AsCharHex = 2,
+    AsCharAlpha = 4,
+    AsCharSpace = 8,
+    AsCharIdentifier = 16,
+    AsCharBlank = 32,
+    AsCharOperandStart = 64
 }; /* AS_CHAR_BLANK: blanks ws() skips; AS_CHAR_OPERAND_START: starts an immediate operand */
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 static const uint8_t char_class[256] = {
-    ['0' ... '9'] = as::AS_CHAR_DIGIT | as::AS_CHAR_HEX |
-                    as::AS_CHAR_IDENTIFIER | as::AS_CHAR_OPERAND_START,
-    ['#'] = as::AS_CHAR_OPERAND_START,
-    [':'] = as::AS_CHAR_OPERAND_START,
-    ['('] = as::AS_CHAR_OPERAND_START,
-    ['-'] = as::AS_CHAR_OPERAND_START,
-    ['+'] = as::AS_CHAR_OPERAND_START,
-    ['~'] = as::AS_CHAR_OPERAND_START,
-    ['a' ... 'f'] =
-        as::AS_CHAR_ALPHA | as::AS_CHAR_HEX | as::AS_CHAR_IDENTIFIER,
-    ['A' ... 'F'] =
-        as::AS_CHAR_ALPHA | as::AS_CHAR_HEX | as::AS_CHAR_IDENTIFIER,
-    ['g' ... 'z'] = as::AS_CHAR_ALPHA | as::AS_CHAR_IDENTIFIER,
-    ['G' ... 'Z'] = as::AS_CHAR_ALPHA | as::AS_CHAR_IDENTIFIER,
-    ['_'] = as::AS_CHAR_IDENTIFIER,
-    ['.'] = as::AS_CHAR_IDENTIFIER,
-    ['$'] = as::AS_CHAR_IDENTIFIER,
+    ['0' ... '9'] = as::AsCharDigit | as::AsCharHex | as::AsCharIdentifier |
+                    as::AsCharOperandStart,
+    ['#'] = as::AsCharOperandStart,
+    [':'] = as::AsCharOperandStart,
+    ['('] = as::AsCharOperandStart,
+    ['-'] = as::AsCharOperandStart,
+    ['+'] = as::AsCharOperandStart,
+    ['~'] = as::AsCharOperandStart,
+    ['a' ... 'f'] = as::AsCharAlpha | as::AsCharHex | as::AsCharIdentifier,
+    ['A' ... 'F'] = as::AsCharAlpha | as::AsCharHex | as::AsCharIdentifier,
+    ['g' ... 'z'] = as::AsCharAlpha | as::AsCharIdentifier,
+    ['G' ... 'Z'] = as::AsCharAlpha | as::AsCharIdentifier,
+    ['_'] = as::AsCharIdentifier,
+    ['.'] = as::AsCharIdentifier,
+    ['$'] = as::AsCharIdentifier,
     [0x80 ... 0xff] = as::
-        AS_CHAR_IDENTIFIER, /* UTF-8 in symbol names (LLVM's lexer takes any byte >= 0x80) */
-    [' '] = as::AS_CHAR_SPACE | as::AS_CHAR_BLANK,
-    ['\t'] = as::AS_CHAR_SPACE | as::AS_CHAR_BLANK,
-    ['\n'] = as::AS_CHAR_SPACE,
-    ['\v'] = as::AS_CHAR_SPACE | as::AS_CHAR_BLANK,
-    ['\f'] = as::AS_CHAR_SPACE | as::AS_CHAR_BLANK,
-    ['\r'] = as::AS_CHAR_SPACE | as::AS_CHAR_BLANK,
+        AsCharIdentifier, /* UTF-8 in symbol names (LLVM's lexer takes any byte >= 0x80) */
+    [' '] = as::AsCharSpace | as::AsCharBlank,
+    ['\t'] = as::AsCharSpace | as::AsCharBlank,
+    ['\n'] = as::AsCharSpace,
+    ['\v'] = as::AsCharSpace | as::AsCharBlank,
+    ['\f'] = as::AsCharSpace | as::AsCharBlank,
+    ['\r'] = as::AsCharSpace | as::AsCharBlank,
 };
 static inline int char_is_digit(int c)
 {
@@ -339,7 +337,7 @@ static inline int char_is_digit(int c)
 }
 static inline int char_is_hex_digit(int c)
 {
-    return as::char_class[static_cast<uint8_t>(c)] & as::AS_CHAR_HEX;
+    return as::char_class[static_cast<uint8_t>(c)] & as::AsCharHex;
 }
 static inline int char_to_lower(int c)
 {
@@ -351,19 +349,18 @@ static inline int char_to_lower(int c)
 }
 static inline int char_is_identifier(int c)
 {
-    return as::char_class[static_cast<uint8_t>(c)] & as::AS_CHAR_IDENTIFIER;
+    return as::char_class[static_cast<uint8_t>(c)] & as::AsCharIdentifier;
 }
 
 static inline int char_is_identifier_start(int c)
 {
     return (as::char_class[static_cast<uint8_t>(c)] &
-            (as::AS_CHAR_IDENTIFIER | as::AS_CHAR_DIGIT)) ==
-           as::AS_CHAR_IDENTIFIER;
+            (as::AsCharIdentifier | as::AsCharDigit)) == as::AsCharIdentifier;
 } /* letter _ . $ */
 static inline const char *whitespace_skip(const char *p, const char *e)
 {
     while (p < e &&
-           (as::char_class[static_cast<uint8_t>(*p)] & as::AS_CHAR_BLANK))
+           (as::char_class[static_cast<uint8_t>(*p)] & as::AsCharBlank))
         p++;
     return p;
 }
@@ -473,12 +470,12 @@ VPRIV int variable_item_branch_add(as::Context *a, int cc, as::Value v,
 
 /* what the files of as/ define for each other, by the file that defines it */
 enum {
-    AS_VARIABLE_ITEM_PREFALIGN,
-    AS_VARIABLE_ITEM_ALIGN,
-    AS_VARIABLE_ITEM_ULEB,
-    AS_VARIABLE_ITEM_SLEB,
-    AS_VARIABLE_ITEM_X64_BRANCH,
-    AS_VARIABLE_ITEM_SKIP
+    AsVariableItemPrefalign,
+    AsVariableItemAlign,
+    AsVariableItemUleb,
+    AsVariableItemSleb,
+    AsVariableItemX64Branch,
+    AsVariableItemSkip
 };
 /* AS_VARIABLE_ITEM_SKIP: .skip v, fill with v settled by the layout */ /* AS_VARIABLE_ITEM_X64_BRANCH: jmp (code 16) / jcc (code cc) to v */
 struct ByteSpan {

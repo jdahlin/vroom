@@ -27,7 +27,7 @@ void semantic_analysis::collect_labels(SyntaxElement s)
         return;
     if (s.is(syntax_kind::labeled_statement) && s.size() && s[0].is_token() &&
         s[0].is_identifier()) {
-        label_record l;
+        LabelRecord l;
         l.name = tokens.identifier(s[0].token());
         l.point.at = s[0].token();
         function_state.labels.append(l);
@@ -65,13 +65,13 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
                                      "a label with no statement parts");
     SyntaxTail m(n, lead);
     token_index first = m[0].token();
-    const token &t = tokens[first];
+    const Token &t = tokens[first];
     SyntaxElement last = n[n.size() - 1];
-    if (t.kind == token_kind::identifier) {
+    if (t.kind == TokenKind::Identifier) {
         if (m.size() != 3)
             return not_supported_because(
                 n, "stmt.label", "an identifier label of unexpected shape");
-        for (label_record &l : function_state.labels)
+        for (LabelRecord &l : function_state.labels)
             if (l.point.at == first) {
                 l.point.scope = current_scope;
                 l.point.region = jump_region;
@@ -79,7 +79,7 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
             }
         uint32_t labelled = 0;
         analysis_result r = statement(last, labelled);
-        built = statement_node(semantic_node::Kind::identifier_label, first,
+        built = statement_node(SemanticNode::Kind::identifier_label, first,
                                labelled);
         semantics[built].value = tokens.identifier(first);
         return r;
@@ -88,10 +88,10 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
     if (k != standard_keyword::case_ && k != standard_keyword::default_)
         return not_supported_because(
             n, "stmt.label", "a label that is no identifier, case or default");
-    jump_point here;
+    JumpPoint here;
     here.scope = current_scope;
     here.at = first;
-    analysis_result result = analysis_result::well_formed;
+    analysis_result result = analysis_result::WellFormed;
     /* [stmt.label]/2: "Case labels and default labels shall occur only in
        switch statements." */
     if (function_state.switches.empty()) {
@@ -103,7 +103,7 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
         return worse(result, statement(last, ignored));
     }
     size_t innermost = function_state.switches.size() - 1;
-    semantic_node::Kind kind = semantic_node::Kind::default_label;
+    SemanticNode::Kind kind = SemanticNode::Kind::default_label;
     uint64_t lo = 0, hi = 0;
     bool is_range = false;
     if (k == standard_keyword::default_) {
@@ -130,7 +130,7 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
                                          "a case label of unexpected shape");
         }
         result = case_label(n, m[1], high, innermost, lo, hi);
-        kind = semantic_node::Kind::case_label;
+        kind = SemanticNode::Kind::case_label;
     }
     if (result != analysis_result::ill_formed &&
         jump_bypasses(function_state.switches[innermost].point, here))
@@ -142,8 +142,8 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
     uint32_t labelled = 0;
     result = worse(result, statement(last, labelled));
     uint32_t hi_node = 0;
-    if (is_range && result == analysis_result::well_formed) {
-        expression_meaning hi_m = integer_constant(
+    if (is_range && result == analysis_result::WellFormed) {
+        ExpressionMeaning hi_m = integer_constant(
             function_state.switches[innermost].type, hi, first);
         hi_node = hi_m.node;
     }
@@ -160,16 +160,16 @@ analysis_result semantic_analysis::labeled_statement(LabeledStatement n,
 analysis_result semantic_analysis::case_value(SyntaxRef n, SyntaxElement value,
                                               size_t innermost, uint64_t &out)
 {
-    expression_meaning m;
+    ExpressionMeaning m;
     VTRY(r, expression(value, m));
-    fundamental_type adjusted = function_state.switches[innermost].type;
-    if (adjusted == fundamental_type::none)
+    FundamentalType adjusted = function_state.switches[innermost].type;
+    if (adjusted == FundamentalType::none)
         return not_supported_because(
             n, "stmt.switch", "a case in a switch with no condition type");
     const char *rule = "the constant-expression shall be a converted "
                        "constant expression of the adjusted type of the "
                        "switch condition";
-    if (type_table[m.type.unqualified()].kind == type::Kind::class_type) {
+    if (type_table[m.type.unqualified()].kind == type::Kind::ClassType) {
         /* [expr.const]/10: the conversion sequence may be user-defined, a
            conversion function to the condition's type */
         qualified_type to = function_state.switches[innermost].enumeration;
@@ -186,7 +186,7 @@ analysis_result semantic_analysis::case_value(SyntaxRef n, SyntaxElement value,
     if (!promote_enumeration(m))
         enumeration_as_underlying(m);
     if (!is_integral(m.type)) {
-        if (fundamental_of(m.type) == fundamental_type::none &&
+        if (fundamental_of(m.type) == FundamentalType::none &&
             !is_pointer(m.type))
             return not_supported_because(n, "stmt.switch",
                                          "a case value of non-integral type");
@@ -201,7 +201,7 @@ analysis_result semantic_analysis::case_value(SyntaxRef n, SyntaxElement value,
         return not_supported_because(
             n, "expr.const", "a case value not converted as a constant");
     out = m.value;
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 /*
@@ -218,7 +218,7 @@ analysis_result semantic_analysis::case_label(SyntaxRef n, SyntaxElement low,
     hi = lo;
     if (high)
         VTRY_SET(r, case_value(n, high, innermost, hi));
-    fundamental_type adjusted = function_state.switches[innermost].type;
+    FundamentalType adjusted = function_state.switches[innermost].type;
     bool is_signed =
         fundamental_type_is_signed(tokens.files.behavior, adjusted);
     auto less = [is_signed](uint64_t a, uint64_t b) {
@@ -227,7 +227,7 @@ analysis_result semantic_analysis::case_label(SyntaxRef n, SyntaxElement low,
         return a < b;
     };
     if (high && less(hi, lo))
-        return analysis_result::well_formed;
+        return analysis_result::WellFormed;
     for (size_t i = function_state.switches[innermost].first_value;
          i < function_state.case_values.size(); i++) {
         const auto &prev = function_state.case_values[i];
@@ -238,7 +238,7 @@ analysis_result semantic_analysis::case_label(SyntaxRef n, SyntaxElement low,
                               "stmt.switch");
     }
     function_state.case_values.append({.lo = lo, .hi = hi});
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

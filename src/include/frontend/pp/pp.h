@@ -25,19 +25,19 @@ namespace pp
 {
 
 enum {
-    PP_TOKEN_KIND_DIRECTIVE_LINE = lex::
-        LEX_TOKEN_KIND_COUNT, /* a line to pass through: s = "pragma ...", "ident ..." */
+    PpTokenKindDirectiveLine = lex::
+        LexTokenKindCount, /* a line to pass through: s = "pragma ...", "ident ..." */
 };
 
 enum {
-    PP_TOKEN_FLAG_NO_EXPAND = 16,  /* painted: never expand (C11 6.10.3.4p2) */
-    PP_TOKEN_FLAG_NO_PASTE = 32,   /* a ## that came from an argument */
-    PP_TOKEN_FLAG_FROM_MACRO = 64, /* from a macro expansion (diagnostics) */
-    PP_TOKEN_FLAG_EMBED_END =
+    PpTokenFlagNoExpand = 16,  /* painted: never expand (C11 6.10.3.4p2) */
+    PpTokenFlagNoPaste = 32,   /* a ## that came from an argument */
+    PpTokenFlagFromMacro = 64, /* from a macro expansion (diagnostics) */
+    PpTokenFlagEmbedEnd =
         128, /* #embed's last byte: -E prints a space after it (clang) */
 };
 
-struct ptok {
+struct Ptok {
     const char *s; /* spelling; raw (with splices) if LEX_TOKEN_FLAG_SPLICED */
     uint32_t len;
     uint32_t id;  /* interned id (LEX_TOKEN_IDENTIFIER) */
@@ -48,7 +48,7 @@ struct ptok {
         ctr; /* pp internal: __COUNTER__ digits in the spelling (header cache) */
 };
 
-struct diag_sink;
+struct DiagSink;
 struct Opts {
     const char *main; /* the source file ("<stdin>" with main_src) */
     const char *
@@ -84,7 +84,7 @@ struct Opts {
     int diag_parseable; /* -fdiagnostics-parseable-fixits: clang's fix-it:"file":{l:c-l:c}:"text" lines */
     int diag_patch; /* -fdiagnostics-generate-patch: the fix-its as a unified diff (GCC's) */
     int fix_apply; /* --fix: machine-applicable fix-its written to the files */
-    struct diag_sink
+    struct DiagSink
         *dsink; /* vccd's whole-build view of the diagnostics (NULL: none) */
     const char *
         sarif_file; /* -fdiagnostics-add-output=sarif:file=F: SARIF there too */
@@ -123,19 +123,12 @@ static inline bool digit_separators(const pp::Opts *o)
     return o->c23 || (o->cxx >= 14 && o->cxx < 98);
 }
 
-enum {
-    PP_LINUX_AARCH64,
-    PP_DARWIN,
-    PP_WASM64,
-    PP_WASM32,
-    PP_LINUX_X86_64,
-    PP_WIN64
-};
+enum { PpLinuxAarch64, PpDarwin, PpWasm64, PpWasm32, PpLinuxX8664, PpWin64 };
 /* WebAssembly, either width (wasm32: ILP32, PLAN-wasm.md W7) */
-#define PP_IS_WASM(t) ((t) == pp::PP_WASM64 || (t) == pp::PP_WASM32)
+#define PP_IS_WASM(t) ((t) == pp::PpWasm64 || (t) == pp::PpWasm32)
 /* the x86-64 CPU, any OS: x86-64 Linux, or Windows x64 through MinGW-w64
    (PP_WIN64: x86_64-w64-mingw32, LLP64; PLAN-win64.md) */
-#define PP_IS_X86_64(t) ((t) == pp::PP_LINUX_X86_64 || (t) == pp::PP_WIN64)
+#define PP_IS_X86_64(t) ((t) == pp::PpLinuxX8664 || (t) == pp::PpWin64)
 
 /* set by the front end (a constructor): __has_builtin is 1 for a name it implements */
 extern int (*builtin_known)(const char *name);
@@ -156,7 +149,7 @@ void dependency_main_set(pp::Context *p, const char *path);
 size_t file_names(const pp::Context *p, const char **names, size_t max,
                   int nosys);
 /* the next token; LEX_TOKEN_EOF at the end (and ever after) */
-void token_next(pp::Context *p, pp::ptok *t);
+void token_next(pp::Context *p, pp::Ptok *t);
 /*
  * Spellings of tokens pp made (#x, a##b, __LINE__) live in an arena that
  * pp_token_next reuses once expansion is back at file level.  A consumer that
@@ -210,7 +203,7 @@ void diag_report_va(pp::Context *p, uint32_t loc, const char *what,
  * header warning another TU of this build printed is counted, not rendered (seen:
  * true when key was seen before in this build).
  */
-struct diag_sink_record {
+struct DiagSinkRecord {
     int level;        /* VDL_* */
     const char *flag; /* NULL: none */
     const char *path; /* the primary location's file (NULL: none) */
@@ -220,37 +213,37 @@ struct diag_sink_record {
 				   newline (NULL once the sink says nojson) */
     size_t jlen;
 };
-struct diag_sink {
+struct DiagSink {
     int dedup;
     unsigned ndup; /* left out in this TU */
     int nojson; /* set by record(): the rest of the TU's records without JSON */
-    bool (*seen)(pp::diag_sink *, uint64_t key);
-    void (*record)(pp::diag_sink *, const pp::diag_sink_record *);
+    bool (*seen)(pp::DiagSink *, uint64_t key);
+    void (*record)(pp::DiagSink *, const pp::DiagSinkRecord *);
 };
 
-struct diag_span {
+struct DiagSpan {
     uint32_t b, e;
 };
-struct diag_fixit {
+struct DiagFixit {
     uint32_t b, e;
     const char *s;
     uint8_t app;
 }; /* app: VDA_* (0: unspecified) */
-struct diag_info {
+struct DiagInfo {
     const char *what;
     uint32_t loc;
-    const pp::diag_span *r;
+    const pp::DiagSpan *r;
     int nr;
-    const pp::diag_fixit *fx;
+    const pp::DiagFixit *fx;
     int nfx;
     /* the diagnosed token when it came from a macro expansion (loc: the expansion's): its spelling */
     const char *ms;
     uint32_t mlen;
 };
-void diag_report_extended_va(pp::Context *p, const pp::diag_info *d,
+void diag_report_extended_va(pp::Context *p, const pp::DiagInfo *d,
                              const char *fmt, va_list ap);
 __attribute__((format(printf, 3, 4))) void
-diag_report_extended(pp::Context *p, const pp::diag_info *d, const char *fmt,
+diag_report_extended(pp::Context *p, const pp::DiagInfo *d, const char *fmt,
                      ...);
 /* a warning's state after the -W options: 0 off, 1 warning, 2 error; on: its default
    (flag without "-W"; groups: the warning's groups, NULL-terminated, e.g. "all") */
@@ -262,8 +255,8 @@ int diag_warning_error_named(const pp::Context *p, const char *flag,
 /* report a warning of flag (clang's " [-Wflag]" / " [-Werror,-Wflag]" suffix); false if off */
 __attribute__((format(printf, 6, 7))) bool
 diag_warning_report(pp::Context *p, const char *flag, bool on,
-                    const char *const *groups, pp::diag_info *d,
-                    const char *fmt, ...);
+                    const char *const *groups, pp::DiagInfo *d, const char *fmt,
+                    ...);
 /*
  * Diagnostic records (PLAN-diag.md D1.1).  Every diagnostic is built as a
  * record in the TU's arena and rendered from it (text, JSON, SARIF); the
@@ -278,34 +271,34 @@ diag_warning_report(pp::Context *p, const char *flag, bool on,
  *   diag_record_emit(p, d);
  */
 enum {
-    DIAG_LEVEL_NOTE,
-    DIAG_LEVEL_REMARK,
-    DIAG_LEVEL_WARNING,
-    DIAG_LEVEL_ERROR,
-    DIAG_LEVEL_FATAL
+    DiagLevelNote,
+    DiagLevelRemark,
+    DiagLevelWarning,
+    DiagLevelError,
+    DiagLevelFatal
 };
 /* a suggestion's applicability (rustc): safe to apply, maybe, has placeholders */
 enum {
-    DIAG_APPLICABILITY_UNSPECIFIED,
-    DIAG_APPLICABILITY_MACHINE,
-    DIAG_APPLICABILITY_MAYBE,
-    DIAG_APPLICABILITY_PLACEHOLDER
+    DiagApplicabilityUnspecified,
+    DiagApplicabilityMachine,
+    DiagApplicabilityMaybe,
+    DiagApplicabilityPlaceholder
 };
 #define DIAG_APPLICABILITY_NAME                                                \
     0x80 /* (or'ed in) the fix changes a macro's name itself, not its body: kept */
-struct diag_record_span {
+struct DiagRecordSpan {
     uint32_t b, e;
     const char *label;
 };
-struct diag_record_fixit {
+struct DiagRecordFixit {
     uint32_t b, e;
     const char *s;
     uint8_t app;
 };
-struct diag_record;
-struct diag_record {
-    pp::diag_record *next; /* the next record (top level), or the next child */
-    pp::diag_record *kids, *klast; /* notes, in order */
+struct DiagRecord;
+struct DiagRecord {
+    pp::DiagRecord *next; /* the next record (top level), or the next child */
+    pp::DiagRecord *kids, *klast; /* notes, in order */
     const char *id;    /* clang's diagnostic name or vcc_*; NULL: none yet */
     const char *fmt;   /* the format the message came from (the id's key) */
     const char *flag;  /* warning flag without "-W", or NULL */
@@ -319,8 +312,8 @@ struct diag_record {
         track; /* the return address in vcc's reporting function (VCC_TRACK_DIAG) */
     const char
         *ms; /* the diagnosed token's spelling when it came from a macro */
-    pp::diag_record_span *span;
-    pp::diag_record_fixit *fix;
+    pp::DiagRecordSpan *span;
+    pp::DiagRecordFixit *fix;
     uint32_t loc; /* primary location; UINT32_MAX: none */
     uint32_t mlen, nspan, nfix, cspan, cfix;
     uint8_t
@@ -330,39 +323,39 @@ struct diag_record {
     uint8_t
         dup; /* a header warning another TU of this build printed: not rendered */
 };
-__attribute__((format(printf, 4, 5))) pp::diag_record *
+__attribute__((format(printf, 4, 5))) pp::DiagRecord *
 diag_record_begin(pp::Context *p, int level, uint32_t loc, const char *fmt,
                   ...);
-__attribute__((format(printf, 4, 0))) pp::diag_record *
+__attribute__((format(printf, 4, 0))) pp::DiagRecord *
 diag_record_begin_va(pp::Context *p, int level, uint32_t loc, const char *fmt,
                      va_list ap);
-void diag_record_label_add(pp::Context *p, pp::diag_record *d, uint32_t b,
+void diag_record_label_add(pp::Context *p, pp::DiagRecord *d, uint32_t b,
                            uint32_t e, const char *label);
-void diag_record_fixit_add(pp::Context *p, pp::diag_record *d, uint32_t b,
+void diag_record_fixit_add(pp::Context *p, pp::DiagRecord *d, uint32_t b,
                            uint32_t e, const char *s, int app);
 __attribute__((format(printf, 3, 4))) void
-diag_record_help_set(pp::Context *p, pp::diag_record *d, const char *fmt, ...);
+diag_record_help_set(pp::Context *p, pp::DiagRecord *d, const char *fmt, ...);
 /* a diagram shown under the source lines in the vcc style (GCC's text art) */
-void diag_record_art_set(pp::Context *p, pp::diag_record *d, const char *s,
+void diag_record_art_set(pp::Context *p, pp::DiagRecord *d, const char *s,
                          size_t n);
 /* 0: the style shows no diagram; 1: ASCII; 2: Unicode box drawing */
 int diag_art_style(const pp::Context *p);
-__attribute__((format(printf, 4, 5))) pp::diag_record *
-diag_record_note_add(pp::Context *p, pp::diag_record *d, uint32_t loc,
+__attribute__((format(printf, 4, 5))) pp::DiagRecord *
+diag_record_note_add(pp::Context *p, pp::DiagRecord *d, uint32_t loc,
                      const char *fmt, ...);
 /* the token spelling when loc is a macro expansion's (clang's caret at the invocation) */
-void diag_record_macro_set(pp::diag_record *d, const char *ms, uint32_t mlen);
+void diag_record_macro_set(pp::DiagRecord *d, const char *ms, uint32_t mlen);
 /* a warning's flag (" [-Wflag]"; werror: " [-Werror,-Wflag]") */
-void diag_record_flag_set(pp::diag_record *d, const char *flag);
+void diag_record_flag_set(pp::DiagRecord *d, const char *flag);
 /* the level a warning of flag is reported at, at loc: DIAG_LEVEL_WARNING, DIAG_LEVEL_ERROR (-Werror), or -1 (off) */
 int diag_error_level(pp::Context *p, const char *flag,
                      const char *const *groups, uint32_t loc);
 int diag_warning_level(pp::Context *p, const char *flag, bool on,
                        const char *const *groups, uint32_t loc);
 /* render (and keep) the record; a fatal error ends the TU */
-void diag_record_emit(pp::Context *p, pp::diag_record *d);
+void diag_record_emit(pp::Context *p, pp::DiagRecord *d);
 /* the TU's records so far, in order (children under kids) */
-const pp::diag_record *diag_records_first(const pp::Context *p);
+const pp::DiagRecord *diag_records_first(const pp::Context *p);
 /*
  * VCC_TRACK_DIAG=1 prints with each diagnostic where in vcc it was reported
  * (rustc's -Z track-diagnostics): each reporting function (cc_report_error, report,
@@ -376,10 +369,10 @@ extern _Thread_local const char *diag_next_id;
 const char *diag_format_id_find(const char *fmt);
 /* level name as clang prints it ("error", "fatal error", ...) */
 const char *diag_level_name(int level);
-enum { DIAG_FORMAT_TEXT, DIAG_FORMAT_JSON, DIAG_FORMAT_SARIF };
+enum { DiagFormatText, DiagFormatJson, DiagFormatSarif };
 /* the text renderers: vcc's (labels, several lines, folded notes, help), clang's
    exactly, and one in words for screen readers (miette's "narratable") */
-enum { DIAG_STYLE_VCC, DIAG_STYLE_CLANG, DIAG_STYLE_NARRATED };
+enum { DiagStyleVcc, DiagStyleClang, DiagStyleNarrated };
 /* the end of the TU's diagnostics: the last JSON record, the SARIF log (diag_summary_print calls it) */
 void diag_finish(pp::Context *p);
 /* clang's location of the end of the main file: its last newline, or its end without one */
@@ -417,12 +410,7 @@ void macro_text_keep(pp::Context *p);
    bytes are where loc is, PP_SPELLING_MACRO if they are in another file's text (a #define body),
    PP_SPELLING_NONE if in no file (pasted, header cache), PP_SPELLING_DIRTY if it contains a
    line splice.  For FILE and MACRO *file and *offset name the bytes. */
-enum {
-    PP_SPELLING_FILE,
-    PP_SPELLING_MACRO,
-    PP_SPELLING_NONE,
-    PP_SPELLING_DIRTY
-};
+enum { PpSpellingFile, PpSpellingMacro, PpSpellingNone, PpSpellingDirty };
 } // namespace pp
 namespace lex
 {
@@ -430,7 +418,7 @@ struct File;
 }
 namespace pp
 {
-int token_spelling_find(const pp::Context *p, const pp::ptok *t,
+int token_spelling_find(const pp::Context *p, const pp::Ptok *t,
                         const struct lex::File **file, uint32_t *offset);
 /* the source text from loc b to the end of its file, NULL if unknown */
 const char *source_rest(const pp::Context *p, uint32_t b, size_t *len);
@@ -500,11 +488,11 @@ struct Lazy {
     uint32_t rloc;        /* the '}': location and flags */
     uint8_t rflags;
 };
-int lazy_body_skip(pp::Context *p, const pp::ptok *lbrace, pp::Lazy *z);
-void lazy_body_token_get(pp::Context *p, pp::Lazy *z, pp::ptok *t);
+int lazy_body_skip(pp::Context *p, const pp::Ptok *lbrace, pp::Lazy *z);
+void lazy_body_token_get(pp::Context *p, pp::Lazy *z, pp::Ptok *t);
 
 /* the token's spelling without splices; buf must hold t->len bytes */
-const char *token_spell(const pp::ptok *t, char *buf, size_t *len);
+const char *token_spell(const pp::Ptok *t, char *buf, size_t *len);
 
 /* VPP_TIME counters (include.cpp): include lookups, guard skips */
 extern std::atomic<unsigned long> include_lookup_count,

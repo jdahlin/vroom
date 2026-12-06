@@ -60,55 +60,55 @@ static uint32_t directive_kind_find(const lex::File *f, uint32_t i,
     const lex::Token *v = &f->tok[i];
 
     if (i >= end)
-        return pp::PP_DIRECTIVE_NULL;
-    if (v->kind == lex::LEX_TOKEN_NUMBER)
-        return pp::PP_DIRECTIVE_LINE_MARKER;
-    if (v->kind != lex::LEX_TOKEN_IDENTIFIER)
-        return pp::PP_DIRECTIVE_OTHER;
+        return pp::PpDirectiveNull;
+    if (v->kind == lex::LexTokenNumber)
+        return pp::PpDirectiveLineMarker;
+    if (v->kind != lex::LexTokenIdentifier)
+        return pp::PpDirectiveOther;
     switch (v->id) {
     case cc::KW_if:
-        return pp::PP_DIRECTIVE_IF;
+        return pp::PpDirectiveIf;
     case cc::KW_ifdef:
-        return pp::PP_DIRECTIVE_IFDEF;
+        return pp::PpDirectiveIfdef;
     case cc::KW_ifndef:
-        return pp::PP_DIRECTIVE_IFNDEF;
+        return pp::PpDirectiveIfndef;
     case cc::KW_elif:
-        return pp::PP_DIRECTIVE_ELIF;
+        return pp::PpDirectiveElif;
     case cc::KW_elifdef:
-        return pp::PP_DIRECTIVE_ELIFDEF;
+        return pp::PpDirectiveElifdef;
     case cc::KW_elifndef:
-        return pp::PP_DIRECTIVE_ELIFNDEF;
+        return pp::PpDirectiveElifndef;
     case cc::KW_else:
-        return pp::PP_DIRECTIVE_ELSE;
+        return pp::PpDirectiveElse;
     case cc::KW_endif:
-        return pp::PP_DIRECTIVE_ENDIF;
+        return pp::PpDirectiveEndif;
     case cc::KW_define:
-        return pp::PP_DIRECTIVE_DEFINE;
+        return pp::PpDirectiveDefine;
     case cc::KW_undef:
-        return pp::PP_DIRECTIVE_UNDEF;
+        return pp::PpDirectiveUndef;
     case cc::KW_include:
-        return pp::PP_DIRECTIVE_INCLUDE;
+        return pp::PpDirectiveInclude;
     case cc::KW_include_next:
-        return pp::PP_DIRECTIVE_INCLUDE_NEXT;
+        return pp::PpDirectiveIncludeNext;
     case cc::KW_pragma:
-        return pp::PP_DIRECTIVE_PRAGMA;
+        return pp::PpDirectivePragma;
     case cc::KW_error:
-        return pp::PP_DIRECTIVE_ERROR;
+        return pp::PpDirectiveError;
     case cc::KW_warning:
-        return pp::PP_DIRECTIVE_WARNING;
+        return pp::PpDirectiveWarning;
     case cc::KW_line:
-        return pp::PP_DIRECTIVE_LINE;
+        return pp::PpDirectiveLine;
     }
     if (pp::token_spelling_equals(f, v, "import"))
-        return pp::PP_DIRECTIVE_IMPORT;
+        return pp::PpDirectiveImport;
     if (pp::token_spelling_equals(f, v, "embed"))
-        return pp::PP_DIRECTIVE_EMBED;
+        return pp::PpDirectiveEmbed;
     if (pp::token_spelling_equals(f, v, "ident") ||
         pp::token_spelling_equals(f, v, "sccs"))
-        return pp::PP_DIRECTIVE_IDENT;
+        return pp::PpDirectiveIdent;
     if (pp::token_spelling_equals(f, v, "__include_macros"))
-        return pp::PP_DIRECTIVE_IMACROS; /* -imacros, from <built-in> only */
-    return pp::PP_DIRECTIVE_OTHER;
+        return pp::PpDirectiveImacros; /* -imacros, from <built-in> only */
+    return pp::PpDirectiveOther;
 }
 
 /* Kind and flags occupy adjacent bytes. Check both with one unaligned
@@ -126,8 +126,8 @@ static inline bool token_starts_directive(const lex::Token *t)
 #if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
     tag = std::byteswap(tag);
 #endif
-    return (tag & (0xffu | (lex::LEX_TOKEN_FLAG_LINE_START << 8))) ==
-           (lex::LEX_TOKEN_HASH | (lex::LEX_TOKEN_FLAG_LINE_START << 8));
+    return (tag & (0xffu | (lex::LexTokenFlagLineStart << 8))) ==
+           (lex::LexTokenHash | (lex::LexTokenFlagLineStart << 8));
 }
 
 static pp::Skeleton *skeleton_build(const lex::File *f)
@@ -152,21 +152,21 @@ static pp::Skeleton *skeleton_build(const lex::File *f)
     for (uint32_t nd = 0; nd < count; nd++) {
         uint32_t i = positions[nd], e, k;
 
-        for (e = i + 1; e < n && !(t[e].flags & lex::LEX_TOKEN_FLAG_LINE_START);
+        for (e = i + 1; e < n && !(t[e].flags & lex::LexTokenFlagLineStart);
              e++)
             ;
         k = pp::directive_kind_find(f, i + 1, e);
         d[nd] = VCC_LITERAL(pp::DirectiveSpan, i, e, 0, k);
         switch (k) {
-        case pp::PP_DIRECTIVE_IF:
-        case pp::PP_DIRECTIVE_IFDEF:
-        case pp::PP_DIRECTIVE_IFNDEF:
+        case pp::PpDirectiveIf:
+        case pp::PpDirectiveIfdef:
+        case pp::PpDirectiveIfndef:
             stk[sp++] = nd;
             break;
-        case pp::PP_DIRECTIVE_ELIF:
-        case pp::PP_DIRECTIVE_ELIFDEF:
-        case pp::PP_DIRECTIVE_ELIFNDEF:
-        case pp::PP_DIRECTIVE_ELSE:
+        case pp::PpDirectiveElif:
+        case pp::PpDirectiveElifdef:
+        case pp::PpDirectiveElifndef:
+        case pp::PpDirectiveElse:
             if (!sp) {
                 if (!fi->unbalanced)
                     fi->unbalanced = 1, fi->unbalanced_token = i + 1;
@@ -175,7 +175,7 @@ static pp::Skeleton *skeleton_build(const lex::File *f)
             d[stk[sp - 1]].next_in_group = nd;
             stk[sp - 1] = nd;
             break;
-        case pp::PP_DIRECTIVE_ENDIF:
+        case pp::PpDirectiveEndif:
             if (!sp) {
                 if (!fi->unbalanced)
                     fi->unbalanced = 1, fi->unbalanced_token = i + 1;
@@ -205,24 +205,24 @@ static pp::Skeleton *skeleton_build(const lex::File *f)
     if (!fi->unbalanced && count >= 2 && d[0].hash_token == 0) {
         uint32_t g = 0, e = d[0].end_token;
 
-        if (d[0].kind == pp::PP_DIRECTIVE_IFNDEF && e == 3 &&
-            t[2].kind == lex::LEX_TOKEN_IDENTIFIER)
+        if (d[0].kind == pp::PpDirectiveIfndef && e == 3 &&
+            t[2].kind == lex::LexTokenIdentifier)
             g = t[2].id;
-        else if (d[0].kind == pp::PP_DIRECTIVE_IF &&
-                 t[2].kind == lex::LEX_TOKEN_EXCLAMATION &&
-                 t[3].kind == lex::LEX_TOKEN_IDENTIFIER &&
+        else if (d[0].kind == pp::PpDirectiveIf &&
+                 t[2].kind == lex::LexTokenExclamation &&
+                 t[3].kind == lex::LexTokenIdentifier &&
                  t[3].id == cc::KW_defined) {
-            if (e == 5 && t[4].kind == lex::LEX_TOKEN_IDENTIFIER)
+            if (e == 5 && t[4].kind == lex::LexTokenIdentifier)
                 g = t[4].id;
-            else if (e == 7 && t[4].kind == lex::LEX_TOKEN_LEFT_PAREN &&
-                     t[5].kind == lex::LEX_TOKEN_IDENTIFIER &&
-                     t[6].kind == lex::LEX_TOKEN_RIGHT_PAREN)
+            else if (e == 7 && t[4].kind == lex::LexTokenLeftParen &&
+                     t[5].kind == lex::LexTokenIdentifier &&
+                     t[6].kind == lex::LexTokenRightParen)
                 g = t[5].id;
         }
         if (g) {
             uint32_t k = d[0].next_in_group;
 
-            if (d[k].kind == pp::PP_DIRECTIVE_ENDIF && d[k].end_token == n)
+            if (d[k].kind == pp::PpDirectiveEndif && d[k].end_token == n)
                 fi->guard_macro = g;
         }
     }

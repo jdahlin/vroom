@@ -26,12 +26,12 @@
 #include "simplify.h"
 
 enum {
-    CARRY_WINDOW = 8
+    CarryWindow = 8
 }; /* instructions behind an addition searched for its carry */
 
 /* q, a live icmp, is the carry of the addition p or the borrow of the subtraction p
    (vir_carry_compare_kind says which shapes; the lowerings use the same test) */
-static bool virbuild_compare_is_carry_of(virbuild_context *V, uint32_t q,
+static bool virbuild_compare_is_carry_of(VirbuildContext *V, uint32_t q,
                                          uint32_t p)
 {
     const vir::Insn *k = &V->insns[q].insn, *m = &V->insns[p].insn;
@@ -45,7 +45,7 @@ static bool virbuild_compare_is_carry_of(virbuild_context *V, uint32_t q,
 }
 
 /* the instruction behind q reads q as its condition: the lowering fuses the two already */
-static bool virbuild_compare_feeds_next(virbuild_context *V, uint32_t b,
+static bool virbuild_compare_feeds_next(VirbuildContext *V, uint32_t b,
                                         uint32_t q)
 {
     uint32_t n = V->insns[q].next;
@@ -72,9 +72,9 @@ static bool virbuild_compare_feeds_next(virbuild_context *V, uint32_t b,
     }
 }
 
-VPRIV bool virbuild_carries_place(codegen_context *e)
+VPRIV bool virbuild_carries_place(CodegenContext *e)
 {
-    virbuild_context *V = e->vir_builder;
+    VirbuildContext *V = e->vir_builder;
     bool any = false;
 
     if (!e->unit->options->optimize.carry_flags)
@@ -91,7 +91,7 @@ VPRIV bool virbuild_carries_place(codegen_context *e)
                 virbuild_value_resolve(V, p) != p)
                 continue;
             q = V->insns[p].next;
-            for (int n = 0; q && n < CARRY_WINDOW;
+            for (int n = 0; q && n < CarryWindow;
                  n++, prev = q, q = V->insns[q].next) {
                 if (V->insns[q].insn.op != vir::Op::Icmp ||
                     virbuild_value_resolve(V, q) != q ||

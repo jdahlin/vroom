@@ -27,10 +27,10 @@ namespace cplusplus
    offset.  False for a virtual base, whose offset is not one of the class */
 bool semantic_analysis::offsetof_member(entity_index c, uint32_t name,
                                         uint64_t at,
-                                        owned_array<entity_index> &found,
+                                        OwnedArray<entity_index> &found,
                                         uint64_t &offset)
 {
-    entity_index member = declared_in(c, name, lookup_filter::any);
+    entity_index member = declared_in(c, name, LookupFilter::Any);
     if (member) {
         found.append(member);
         offset = at;
@@ -40,7 +40,7 @@ bool semantic_analysis::offsetof_member(entity_index c, uint32_t name,
     for (entity_index base_index : bases_of(x)) {
         const entity &b = entity_table[base_index];
         const struct type &t = type_table[b.type.unqualified()];
-        if (b.virtual_base || t.kind != type::Kind::class_type ||
+        if (b.virtual_base || t.kind != type::Kind::ClassType ||
             !offsetof_member(t.entity, name, at + b.details().offset, found,
                              offset))
             return false;
@@ -54,13 +54,13 @@ bool semantic_analysis::offsetof_member(entity_index c, uint32_t name,
    than one base subobject, is not handled yet; a template's own operand is
    dependent, analysed when it is instantiated */
 analysis_result semantic_analysis::gnu_offsetof(SyntaxRef n,
-                                                expression_meaning &m)
+                                                ExpressionMeaning &m)
 {
     VTRY_VALUE(t, type_id(n[2]));
     if (depends_on_template_parameter(t))
         return not_supported_because(n, "temp.dep.constexpr",
                                      "offsetof in a dependent type");
-    const implementation_defined_behavior &b = tokens.files.behavior;
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
     uint64_t offset = 0;
     /* node[4 .. child_count - 1): the member-designator */
     for (uint32_t i = 4; i + 1 < n.size(); i++) {
@@ -74,12 +74,12 @@ analysis_result semantic_analysis::gnu_offsetof(SyntaxRef n,
                                   "a subscript in the member-designator "
                                   "shall designate an array element",
                                   "ext.gnu");
-            expression_meaning e;
+            ExpressionMeaning e;
             analysis_result r = expression(n[++i], e);
-            if (r == analysis_result::well_formed)
+            if (r == analysis_result::WellFormed)
                 r = operand_value(n, e);
             bool constant = false;
-            if (r == analysis_result::well_formed && is_integral(e.type))
+            if (r == analysis_result::WellFormed && is_integral(e.type))
                 VTRY_SET(r, integral_constant_expression(n, e, constant));
             if (!constant)
                 return not_supported_because(
@@ -94,11 +94,11 @@ analysis_result semantic_analysis::gnu_offsetof(SyntaxRef n,
             continue;
         }
         require_complete(record.entity);
-        if (record.kind != type::Kind::class_type ||
+        if (record.kind != type::Kind::ClassType ||
             !entity_table[record.entity].details().size)
             return ill_formed(n, "offsetof requires a complete class type",
                               "ext.gnu");
-        owned_array<entity_index> found;
+        OwnedArray<entity_index> found;
         uint64_t base_offset = 0;
         if (!offsetof_member(record.entity, tokens.identifier(c.token()), 0,
                              found, base_offset) ||
@@ -128,9 +128,9 @@ analysis_result semantic_analysis::gnu_offsetof(SyntaxRef n,
         }
         t = e.type;
     }
-    m = integer_constant(fundamental_type::unsigned_long_int, offset,
+    m = integer_constant(FundamentalType::unsigned_long_int, offset,
                          n.first_token());
-    return analysis_result::well_formed;
+    return analysis_result::WellFormed;
 }
 
 } // namespace cplusplus

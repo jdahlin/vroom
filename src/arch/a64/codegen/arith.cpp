@@ -6,32 +6,32 @@
 /* ---------------- integer helpers ---------------- */
 
 /* extend the low `from` bytes of r to 64 bits */
-VPRIV void extend(codegen_context *e, int rd, int rs, int from, bool sgn)
+VPRIV void extend(CodegenContext *e, int rd, int rs, int from, bool sgn)
 {
     switch (from) {
     case 1: {
         int selected;
         if (sgn) {
-            selected = A64_OP_SBFM;
+            selected = A64OpSbfm;
         } else {
-            selected = A64_OP_UBFM;
+            selected = A64OpUbfm;
         }
         a64_record_emit_bitfield(e, selected, 1, rd, rs, 0, 7);
     } break;
     case 2: {
         int selected_2;
         if (sgn) {
-            selected_2 = A64_OP_SBFM;
+            selected_2 = A64OpSbfm;
         } else {
-            selected_2 = A64_OP_UBFM;
+            selected_2 = A64OpUbfm;
         }
         a64_record_emit_bitfield(e, selected_2, 1, rd, rs, 0, 15);
     } break;
     case 4:
         if (sgn)
-            a64_record_emit_bitfield(e, A64_OP_SBFM, 1, rd, rs, 0, 31);
+            a64_record_emit_bitfield(e, A64OpSbfm, 1, rd, rs, 0, 31);
         else
-            a64_record_emit_three_registers(e, A64_OP_MOV, 0, rd, rs, 0);
+            a64_record_emit_three_registers(e, A64OpMov, 0, rd, rs, 0);
         break;
     default:
         a64_record_emit_move(e, 1, rd, rs);
@@ -44,7 +44,7 @@ VPRIV void extend(codegen_context *e, int rd, int rs, int from, bool sgn)
 
 /* ---------------- arithmetic ---------------- */
 
-VPRIV void shift_imm(codegen_context *e, int op, int x, int rd, int rn, int k)
+VPRIV void shift_imm(CodegenContext *e, int op, int x, int rd, int rn, int k)
 {
     int w;
     if (x) {
@@ -54,37 +54,37 @@ VPRIV void shift_imm(codegen_context *e, int op, int x, int rd, int rn, int k)
     }
 
     k &= w - 1;
-    if (op == lex::LEX_TOKEN_LESS_LESS)
-        a64_record_emit_bitfield(e, A64_OP_UBFM, x, rd, rn, (w - k) % w,
+    if (op == lex::LexTokenLessLess)
+        a64_record_emit_bitfield(e, A64OpUbfm, x, rd, rn, (w - k) % w,
                                  w - 1 - k);
-    else if (op == A64_OP_ASRV)
-        a64_record_emit_bitfield(e, A64_OP_SBFM, x, rd, rn, k, w - 1);
+    else if (op == A64OpAsrv)
+        a64_record_emit_bitfield(e, A64OpSbfm, x, rd, rn, k, w - 1);
     else
-        a64_record_emit_bitfield(e, A64_OP_UBFM, x, rd, rn, k, w - 1);
+        a64_record_emit_bitfield(e, A64OpUbfm, x, rd, rn, k, w - 1);
 }
 
-VPRIV codegen_value arith(codegen_context *e, int op, cc::ast_qualified_type ty,
-                          codegen_value a, codegen_value b)
+VPRIV CodegenValue arith(CodegenContext *e, int op, cc::AstQualifiedType ty,
+                         CodegenValue a, CodegenValue b)
 {
     cc::Context *c = e->compile_context;
     int x = X(c, ty), ra, rb;
     bool sg = codegen_type_is_signed(c, ty);
 
     /* commutative: constant on the right */
-    if (a.kind == CODEGEN_VALUE_CONSTANT && b.kind != CODEGEN_VALUE_CONSTANT &&
-        (op == lex::LEX_TOKEN_PLUS || op == lex::LEX_TOKEN_STAR ||
-         op == lex::LEX_TOKEN_AMPERSAND || op == lex::LEX_TOKEN_PIPE ||
-         op == lex::LEX_TOKEN_CARET)) {
-        codegen_value t = a;
+    if (a.kind == CodegenValueConstant && b.kind != CodegenValueConstant &&
+        (op == lex::LexTokenPlus || op == lex::LexTokenStar ||
+         op == lex::LexTokenAmpersand || op == lex::LexTokenPipe ||
+         op == lex::LexTokenCaret)) {
+        CodegenValue t = a;
 
         a = b;
         b = t;
     }
-    if (b.kind == CODEGEN_VALUE_CONSTANT) {
+    if (b.kind == CodegenValueConstant) {
         int id = em_bin_identity(c, ty, op, b.integer);
 
-        if (id == EM_ID_LEFT) {
-            if (a.kind == CODEGEN_VALUE_CONSTANT)
+        if (id == EmIdLeft) {
+            if (a.kind == CodegenValueConstant)
                 return codegen_value_constant(
                     codegen_integer_truncate(c, a.integer, ty));
             /* A 32-bit operation clears high bits even after a lazy narrowing cast. */
@@ -94,22 +94,22 @@ VPRIV codegen_value arith(codegen_context *e, int op, cc::ast_qualified_type ty,
             }
             return a;
         }
-        if (id == EM_ID_ZERO || id == EM_ID_ONES) {
+        if (id == EmIdZero || id == EmIdOnes) {
             val_free(e, &a);
             return codegen_value_constant(
-                id == EM_ID_ZERO ? 0 : codegen_integer_truncate(c, -1, ty));
+                id == EmIdZero ? 0 : codegen_integer_truncate(c, -1, ty));
         }
         if (e->unit->options->opt && !e->unit->cleanups_disabled &&
             em_xor_not(c, ty, op, b.integer)) {
             ra = toreg(e, &a);
-            a64_record_emit_three_registers(e, A64_OP_ORN, x, ra, ZR, ra);
+            a64_record_emit_three_registers(e, A64OpOrn, x, ra, Zr, ra);
             return a;
         }
 
         if (e->unit->options->opt && !e->unit->cleanups_disabled &&
-            (op == lex::LEX_TOKEN_SLASH || op == lex::LEX_TOKEN_PERCENT)) {
-            em_udivconst_recipe recipe;
-            em_sdivconst_recipe signed_recipe;
+            (op == lex::LexTokenSlash || op == lex::LexTokenPercent)) {
+            EmUdivconstRecipe recipe;
+            EmSdivconstRecipe signed_recipe;
 
             /* All unsigned32 recipes fit <=12 baseline instructions, including
 			 * normalization, two-word constant construction and remainder. */
@@ -121,7 +121,7 @@ VPRIV codegen_value arith(codegen_context *e, int op, cc::ast_qualified_type ty,
                 return a64_sdivconst(e, a, &signed_recipe);
         }
         {
-            em_sdivpow2_recipe recipe;
+            EmSdivpow2Recipe recipe;
 
             if (em_sdivpow2(c, ty, op, b.integer, &recipe))
                 return a64_sdivpow2(e, a, &recipe);
@@ -129,7 +129,7 @@ VPRIV codegen_value arith(codegen_context *e, int op, cc::ast_qualified_type ty,
         em_divpow2(c, ty, &op, &b.integer);
     }
     ra = toreg(e, &a);
-    if (b.kind == CODEGEN_VALUE_CONSTANT) {
+    if (b.kind == CodegenValueConstant) {
         auto k = static_cast<int64_t>(b.integer);
         uint64_t m;
         if (x) {
@@ -139,69 +139,67 @@ VPRIV codegen_value arith(codegen_context *e, int op, cc::ast_qualified_type ty,
         }
 
         switch (op) {
-        case lex::LEX_TOKEN_PLUS: {
+        case lex::LexTokenPlus: {
             int64_t selected;
             if (x) {
                 selected = k;
             } else {
                 selected = static_cast<int32_t>(k);
             }
-            a64_record_emit_immediate(e, A64_OP_ADDI, x, ra, ra, selected);
+            a64_record_emit_immediate(e, A64OpAddi, x, ra, ra, selected);
         }
             return a;
-        case lex::LEX_TOKEN_MINUS: {
+        case lex::LexTokenMinus: {
             int64_t selected_2;
             if (x) {
                 selected_2 = k;
             } else {
                 selected_2 = static_cast<int32_t>(k);
             }
-            a64_record_emit_immediate(e, A64_OP_SUBI, x, ra, ra, selected_2);
+            a64_record_emit_immediate(e, A64OpSubi, x, ra, ra, selected_2);
         }
             return a;
-        case lex::LEX_TOKEN_STAR:
+        case lex::LexTokenStar:
             if (a64_mulconst(e, ty, ra, b.integer))
                 return a;
             if (std::has_single_bit(m)) {
-                shift_imm(e, lex::LEX_TOKEN_LESS_LESS, x, ra, ra,
+                shift_imm(e, lex::LexTokenLessLess, x, ra, ra,
                           std::countr_zero(m));
                 return a;
             }
             break;
-        case lex::LEX_TOKEN_AMPERSAND:
-        case lex::LEX_TOKEN_PIPE:
-        case lex::LEX_TOKEN_CARET:
+        case lex::LexTokenAmpersand:
+        case lex::LexTokenPipe:
+        case lex::LexTokenCaret:
             if (a64_logical_immediate_is_encodable(m, x)) {
                 int selected_3;
-                if (op == lex::LEX_TOKEN_AMPERSAND) {
-                    selected_3 = A64_OP_ANDI;
-                } else if (op == lex::LEX_TOKEN_PIPE) {
-                    selected_3 = A64_OP_ORRI;
+                if (op == lex::LexTokenAmpersand) {
+                    selected_3 = A64OpAndi;
+                } else if (op == lex::LexTokenPipe) {
+                    selected_3 = A64OpOrri;
                 } else {
-                    selected_3 = A64_OP_EORI;
+                    selected_3 = A64OpEori;
                 }
                 a64_record_emit_immediate(e, selected_3, x, ra, ra,
                                           static_cast<int64_t>(m));
                 return a;
             }
-            if (op == lex::LEX_TOKEN_AMPERSAND && m == 0) {
+            if (op == lex::LexTokenAmpersand && m == 0) {
                 a64_record_emit_move_immediate(e, x, ra, 0);
                 return a;
             }
-            if ((op == lex::LEX_TOKEN_PIPE || op == lex::LEX_TOKEN_CARET) &&
-                m == 0)
+            if ((op == lex::LexTokenPipe || op == lex::LexTokenCaret) && m == 0)
                 return a;
             break;
-        case lex::LEX_TOKEN_LESS_LESS:
-            shift_imm(e, lex::LEX_TOKEN_LESS_LESS, x, ra, ra,
-                      static_cast<int>(k));
+        case lex::LexTokenLessLess:
+            shift_imm(e, lex::LexTokenLessLess, x, ra, ra, static_cast<int>(k));
             return a;
-        case lex::LEX_TOKEN_GREATER_GREATER: {
+        case lex::LexTokenGreaterGreater: {
             int selected_4;
             if (sg) {
-                selected_4 = A64_OP_ASRV;
+                selected_4 = A64OpAsrv;
             } else {
-                selected_4 = A64_OP_LSRV;
+                selected_4 = A64OpLsrv;
             }
             shift_imm(e, selected_4, x, ra, ra, static_cast<int>(k));
         }
@@ -210,53 +208,53 @@ VPRIV codegen_value arith(codegen_context *e, int op, cc::ast_qualified_type ty,
     }
     rb = toreg(e, &b);
     switch (op) {
-    case lex::LEX_TOKEN_PLUS:
-        a64_record_emit_three_registers(e, A64_OP_ADD, x, ra, ra, rb);
+    case lex::LexTokenPlus:
+        a64_record_emit_three_registers(e, A64OpAdd, x, ra, ra, rb);
         break;
-    case lex::LEX_TOKEN_MINUS:
-        a64_record_emit_three_registers(e, A64_OP_SUB, x, ra, ra, rb);
+    case lex::LexTokenMinus:
+        a64_record_emit_three_registers(e, A64OpSub, x, ra, ra, rb);
         break;
-    case lex::LEX_TOKEN_STAR:
-        a64_record_emit_four_registers(e, A64_OP_MADD, x, ra, ra, rb, ZR);
+    case lex::LexTokenStar:
+        a64_record_emit_four_registers(e, A64OpMadd, x, ra, ra, rb, Zr);
         break;
-    case lex::LEX_TOKEN_SLASH: {
+    case lex::LexTokenSlash: {
         int selected_5;
         if (sg) {
-            selected_5 = A64_OP_SDIV;
+            selected_5 = A64OpSdiv;
         } else {
-            selected_5 = A64_OP_UDIV;
+            selected_5 = A64OpUdiv;
         }
         a64_record_emit_three_registers(e, selected_5, x, ra, ra, rb);
     } break;
-    case lex::LEX_TOKEN_PERCENT: {
+    case lex::LexTokenPercent: {
         int selected_6;
         if (sg) {
-            selected_6 = A64_OP_SDIV;
+            selected_6 = A64OpSdiv;
         } else {
-            selected_6 = A64_OP_UDIV;
+            selected_6 = A64OpUdiv;
         }
-        a64_record_emit_three_registers(e, selected_6, x, R_X16, ra, rb);
+        a64_record_emit_three_registers(e, selected_6, x, RX16, ra, rb);
     }
-        a64_record_emit_four_registers(e, A64_OP_MSUB, x, ra, R_X16, rb, ra);
+        a64_record_emit_four_registers(e, A64OpMsub, x, ra, RX16, rb, ra);
         break;
-    case lex::LEX_TOKEN_AMPERSAND:
-        a64_record_emit_three_registers(e, A64_OP_AND, x, ra, ra, rb);
+    case lex::LexTokenAmpersand:
+        a64_record_emit_three_registers(e, A64OpAnd, x, ra, ra, rb);
         break;
-    case lex::LEX_TOKEN_PIPE:
-        a64_record_emit_three_registers(e, A64_OP_ORR, x, ra, ra, rb);
+    case lex::LexTokenPipe:
+        a64_record_emit_three_registers(e, A64OpOrr, x, ra, ra, rb);
         break;
-    case lex::LEX_TOKEN_CARET:
-        a64_record_emit_three_registers(e, A64_OP_EOR, x, ra, ra, rb);
+    case lex::LexTokenCaret:
+        a64_record_emit_three_registers(e, A64OpEor, x, ra, ra, rb);
         break;
-    case lex::LEX_TOKEN_LESS_LESS:
-        a64_record_emit_three_registers(e, A64_OP_LSLV, x, ra, ra, rb);
+    case lex::LexTokenLessLess:
+        a64_record_emit_three_registers(e, A64OpLslv, x, ra, ra, rb);
         break;
-    case lex::LEX_TOKEN_GREATER_GREATER: {
+    case lex::LexTokenGreaterGreater: {
         int selected_7;
         if (sg) {
-            selected_7 = A64_OP_ASRV;
+            selected_7 = A64OpAsrv;
         } else {
-            selected_7 = A64_OP_LSRV;
+            selected_7 = A64OpLsrv;
         }
         a64_record_emit_three_registers(e, selected_7, x, ra, ra, rb);
     } break;

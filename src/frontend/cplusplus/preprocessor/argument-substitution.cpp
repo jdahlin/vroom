@@ -24,10 +24,10 @@ namespace cplusplus
 namespace
 {
 
-preprocessing_token placemarker(source_location at)
+PreprocessingToken placemarker(source_location at)
 {
-    preprocessing_token t;
-    t.kind = preprocessing_token_kind::placemarker;
+    PreprocessingToken t;
+    t.kind = PreprocessingTokenKind::Placemarker;
     t.location = at;
     return t;
 }
@@ -38,8 +38,8 @@ preprocessing_token placemarker(source_location at)
    replaced before being substituted as if they formed the rest of the
    preprocessing file with no other preprocessing tokens being available."
    Done once per argument, when a parameter first needs it. */
-void preprocessor::expand_argument(argument &a,
-                                   owned_array<preprocessing_token> &tokens)
+void Preprocessor::expand_argument(Argument &a,
+                                   OwnedArray<PreprocessingToken> &tokens)
 {
     if (a.expanded_begin >= 0)
         return;
@@ -48,7 +48,7 @@ void preprocessor::expand_argument(argument &a,
     bool saved_flags = pending_flags;
     pending_flags = false;
     a.expanded_begin = static_cast<int32_t>(tokens.size());
-    for (preprocessing_token t; read_expanded(t);)
+    for (PreprocessingToken t; read_expanded(t);)
         tokens.append(t);
     a.expanded_end = static_cast<int32_t>(tokens.size());
     pending_flags = saved_flags;
@@ -57,11 +57,11 @@ void preprocessor::expand_argument(argument &a,
 }
 
 /* the index of the ) that closes the __VA_OPT__ ( at `open` */
-uint32_t preprocessor::va_opt_end(uint32_t open, uint32_t end) const
+uint32_t Preprocessor::va_opt_end(uint32_t open, uint32_t end) const
 {
     unsigned depth = 0;
     for (uint32_t i = open; i < end; i++) {
-        const preprocessing_token &t = elements[i].token;
+        const PreprocessingToken &t = elements[i].token;
         if (is_operator(t, preprocessing_op_or_punc::LEFT_PARENTHESIS))
             depth++;
         else if (is_operator(t, preprocessing_op_or_punc::RIGHT_PARENTHESIS) &&
@@ -71,8 +71,8 @@ uint32_t preprocessor::va_opt_end(uint32_t open, uint32_t end) const
     return end;
 }
 
-bool preprocessor::is_va_opt(const macro_definition &m,
-                             const replacement_element &e)
+bool Preprocessor::is_va_opt(const MacroDefinition &m,
+                             const ReplacementElement &e)
 {
     return m.variadic && !m.named_variadic && is_identifier(e.token) &&
            identifier(e.token) == identifier("__VA_OPT__", 10);
@@ -89,11 +89,11 @@ bool preprocessor::is_va_opt(const macro_definition &m,
  * macro before removal of placemarker tokens, rescanning, and further
  * replacement."
  */
-void preprocessor::va_opt(substitution &s, uint32_t at,
-                          owned_array<preprocessing_token> &out)
+void Preprocessor::va_opt(Substitution &s, uint32_t at,
+                          OwnedArray<PreprocessingToken> &out)
 {
-    const macro_definition &m = s.m;
-    argument &variable = s.arguments[m.parameter_count - 1];
+    const MacroDefinition &m = s.m;
+    Argument &variable = s.arguments[m.parameter_count - 1];
     expand_argument(variable, s.tokens);
     uint32_t open = at + 1, close = va_opt_end(open, s.end);
     if (variable.expanded_begin == variable.expanded_end) {
@@ -115,8 +115,8 @@ void preprocessor::va_opt(substitution &s, uint32_t at,
  */
 /* the index after the operand of a # whose operand is at `at`: a parameter,
    or __VA_OPT__ ( ... ) */
-static uint32_t after_stringize_operand(preprocessor &p,
-                                        preprocessor::substitution &s,
+static uint32_t after_stringize_operand(Preprocessor &p,
+                                        Preprocessor::Substitution &s,
                                         uint32_t at)
 {
     if (p.is_va_opt(s.m, p.elements[at]))
@@ -124,10 +124,10 @@ static uint32_t after_stringize_operand(preprocessor &p,
     return at + 1;
 }
 
-uint32_t preprocessor::paste_operand(substitution &s, uint32_t at,
-                                     owned_array<preprocessing_token> &out)
+uint32_t Preprocessor::paste_operand(Substitution &s, uint32_t at,
+                                     OwnedArray<PreprocessingToken> &out)
 {
-    const replacement_element &e = elements[at];
+    const ReplacementElement &e = elements[at];
     if (is_operator(e.token, preprocessing_op_or_punc::HASH) &&
         s.m.function_like && at + 1 < s.end) {
         out.append(stringize_operand(s, at + 1));
@@ -138,7 +138,7 @@ uint32_t preprocessor::paste_operand(substitution &s, uint32_t at,
         return va_opt_end(at + 1, s.end) + 1;
     }
     if (e.parameter >= 0) {
-        const argument &a = s.arguments[static_cast<size_t>(e.parameter)];
+        const Argument &a = s.arguments[static_cast<size_t>(e.parameter)];
         if (a.begin == a.end)
             out.append(placemarker(e.token.location));
         for (uint32_t k = a.begin; k < a.end; k++)
@@ -151,24 +151,23 @@ uint32_t preprocessor::paste_operand(substitution &s, uint32_t at,
 
 /* the operand of # at `at`: [cpp.stringize]/2, of the argument's tokens
    "with placemarker tokens removed" */
-preprocessing_token preprocessor::stringize_operand(substitution &s,
-                                                    uint32_t at)
+PreprocessingToken Preprocessor::stringize_operand(Substitution &s, uint32_t at)
 {
-    const replacement_element &e = elements[at];
+    const ReplacementElement &e = elements[at];
     source_location where = elements[at - 1].token.location;
     if (is_va_opt(s.m, e)) {
-        owned_array<preprocessing_token> tokens;
+        OwnedArray<PreprocessingToken> tokens;
         va_opt(s, at, tokens);
         return stringize(tokens.data(), tokens.size(), where);
     }
-    const argument &a = s.arguments[static_cast<size_t>(e.parameter)];
+    const Argument &a = s.arguments[static_cast<size_t>(e.parameter)];
     return stringize(s.tokens.data() + a.begin, a.end - a.begin, where);
 }
 
 /* an argument's tokens substituted: the first takes the white space before
    the parameter, and is at no line's start */
-void preprocessor::emit(substitution &s, const preprocessing_token *tokens,
-                        size_t count, owned_array<preprocessing_token> &out)
+void Preprocessor::emit(Substitution &s, const PreprocessingToken *tokens,
+                        size_t count, OwnedArray<PreprocessingToken> &out)
 {
     if (!count)
         return;
@@ -180,39 +179,39 @@ void preprocessor::emit(substitution &s, const preprocessing_token *tokens,
     s.next_space = false;
 }
 
-void preprocessor::substitute_range(substitution &s, uint32_t i,
-                                    owned_array<preprocessing_token> &out)
+void Preprocessor::substitute_range(Substitution &s, uint32_t i,
+                                    OwnedArray<PreprocessingToken> &out)
 {
-    using op = preprocessing_op_or_punc;
-    const macro_definition &m = s.m;
+    using Op = preprocessing_op_or_punc;
+    const MacroDefinition &m = s.m;
     while (i < s.end) {
-        const replacement_element &e = elements[i];
+        const ReplacementElement &e = elements[i];
         /* [impl.clang] white space before a token of the replacement list (not
            after a ##) goes to the next token substituted, through empty
            arguments */
         if (i > m.first_element &&
-            !is_operator(elements[i - 1].token, op::HASH_HASH) &&
+            !is_operator(elements[i - 1].token, Op::HASH_HASH) &&
             e.token.after_white_space)
             s.next_space = true;
         bool paste_follows =
-            i + 1 < s.end && is_operator(elements[i + 1].token, op::HASH_HASH);
+            i + 1 < s.end && is_operator(elements[i + 1].token, Op::HASH_HASH);
 
         /* [cpp.concat]/3: "each instance of a ## preprocessing token in the
            replacement list (not from an argument) is deleted and the
            preceding preprocessing token is concatenated with the following
            preprocessing token" */
-        if (is_operator(e.token, op::HASH_HASH) && !out.empty()) {
+        if (is_operator(e.token, Op::HASH_HASH) && !out.empty()) {
             /* [impl.clang] white space before the ## is the deleted ##'s */
             s.next_space = false;
             /* [ext:gnu_comma_paste] */
-            if (behavior.has(extension::gnu_comma_paste))
+            if (behavior.has(Extension::gnu_comma_paste))
                 if (uint32_t used = gnu_comma_paste(s, i, out)) {
                     i += used;
                     continue;
                 }
-            owned_array<preprocessing_token> right;
+            OwnedArray<PreprocessingToken> right;
             uint32_t after = paste_operand(s, i + 1, right);
-            preprocessing_token &left = out[out.size() - 1];
+            PreprocessingToken &left = out[out.size() - 1];
             size_t used = 1;
             if (!right.empty() &&
                 !concatenate(left, right[0], e.token.location))
@@ -225,9 +224,9 @@ void preprocessor::substitute_range(substitution &s, uint32_t i,
         /* [cpp.stringize]/2: "If, in the replacement list, a parameter is
            immediately preceded by a # preprocessing token, both are replaced
            by a single character string literal preprocessing token" */
-        if (m.function_like && is_operator(e.token, op::HASH) &&
+        if (m.function_like && is_operator(e.token, Op::HASH) &&
             i + 1 < s.end) {
-            preprocessing_token string = stringize_operand(s, i + 1);
+            PreprocessingToken string = stringize_operand(s, i + 1);
             string.after_white_space = s.next_space;
             s.next_space = false;
             out.append(string);
@@ -243,7 +242,7 @@ void preprocessor::substitute_range(substitution &s, uint32_t i,
             continue;
         }
         if (e.parameter >= 0) {
-            argument &a = s.arguments[static_cast<size_t>(e.parameter)];
+            Argument &a = s.arguments[static_cast<size_t>(e.parameter)];
             uint32_t begin = a.begin, end = a.end;
             if (paste_follows) {
                 /* [cpp.concat]/2: the argument as it is, or a placemarker,
@@ -266,21 +265,21 @@ void preprocessor::substitute_range(substitution &s, uint32_t i,
         if (s.next_space)
             out.back().after_white_space = true;
         else if (i > s.m.first_element &&
-                 is_operator(elements[i - 1].token, op::HASH_HASH))
+                 is_operator(elements[i - 1].token, Op::HASH_HASH))
             out.back().after_white_space = false;
         s.next_space = false;
         i++;
     }
 }
 
-void preprocessor::substitute(const preprocessing_token &name,
-                              const macro_definition &m,
-                              owned_array<argument> &arguments,
-                              owned_array<preprocessing_token> &tokens,
-                              owned_array<preprocessing_token> &out)
+void Preprocessor::substitute(const PreprocessingToken &name,
+                              const MacroDefinition &m,
+                              OwnedArray<Argument> &arguments,
+                              OwnedArray<PreprocessingToken> &tokens,
+                              OwnedArray<PreprocessingToken> &out)
 {
     (void)name;
-    substitution s{.m = m,
+    Substitution s{.m = m,
                    .arguments = arguments,
                    .tokens = tokens,
                    .end = m.first_element + m.length,
