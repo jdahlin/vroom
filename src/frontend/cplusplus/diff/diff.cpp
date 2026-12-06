@@ -70,7 +70,7 @@ constexpr EnumArray<extension, extension_description> extensions = {{
 
 bool implementation_defined_behavior::has(extension e) const
 {
-    unsigned vendor = static_cast<unsigned>(extensions[e].vendor);
+    auto vendor = static_cast<unsigned>(extensions[e].vendor);
     if (vendor == static_cast<unsigned>(extension_vendor::microsoft))
         return microsoft_extensions;
     return extension_vendors >> vendor & 1;

@@ -1645,7 +1645,6 @@
   "src/frontend/c/statement.cpp": 1,
   "src/frontend/c/translation-unit.cpp": 2,
   "src/frontend/c/type.cpp": 1,
-  "src/frontend/cplusplus/diff/diff.cpp": 1,
   "src/frontend/cplusplus/dump/tokens.cpp": 1,
   "src/frontend/cplusplus/lexer/character-literal.cpp": 3,
   "src/frontend/cplusplus/lexer/character-set.cpp": 3,
