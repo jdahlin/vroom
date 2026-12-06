@@ -4074,6 +4074,13 @@ semantic_analysis::member_function_definition(entity_index c,
     specified s;
     placeholder_allowed = true;
     reanalysing_member_declarator = true;
+    /* [basic.scope.pdecl]: what the declarator names is what was declared
+       before it, not a namespace-scope name declared since (a using
+       directive's second AddressRange, after the class) */
+    token_index before = lookup_horizon;
+    if (!before)
+        before = definition.first_token();
+    scoped_value<token_index> declared_before(lookup_horizon, before);
     analysis_result r = with_value(virtual_allowed, true, [&] {
         return decl_specifier_seq(seq, s, false);
     });

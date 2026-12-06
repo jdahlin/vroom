@@ -551,6 +551,12 @@ semantic_analysis::lookup_unqualified(uint32_t name, lookup_filter filter) const
                 if (v.appears_in != s)
                     continue;
                 e = declared_in(v.nominated, name, filter);
+                /* [basic.scope.pdecl]: a type the nominated namespace
+                   declares after the point of lookup is not there yet */
+                if (e && lookup_horizon &&
+                    entity_table[e].kind != entity::Kind::function &&
+                    declaring_token(e) > lookup_horizon)
+                    e = entity_index();
                 if (e && collected_names)
                     collected_names->append(e);
                 if (e)
