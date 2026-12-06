@@ -7,6 +7,8 @@
  * the header first, as -include would (the front end analyses it again, or
  * takes it from a prefix worker later).  A clang-made .pch is "not a PCH".
  */
+#include <array>
+#include <string_view>
 #include "driver-internal.h"
 
 #include "common/digest.h"
@@ -16,7 +18,7 @@
 namespace driver
 {
 
-static const char magic[] = "VCCPCH 1\n";
+static constexpr std::string_view magic = "VCCPCH 1\n";
 
 /* the options a PCH must be used with unchanged */
 static void pch_options_text(const Job *job, char *out, size_t cap)
@@ -71,13 +73,13 @@ static char *file_read(const char *path, size_t *length)
    output and dependency options, the PCH options (one `arg` line each) */
 static void pch_arguments(Buffer *b, int argc, char **argv)
 {
-    static const char *const with_value[] = {
-        "-o", "-MF",      "-MT",          "-MQ",
-        "-x", "-include", "-include-pch", "-imacros"};
-    char text[64];
+    static constexpr auto with_value =
+        std::to_array<const char *>({"-o", "-MF", "-MT", "-MQ", "-x",
+                                     "-include", "-include-pch", "-imacros"});
+    std::array<char, 64> text;
 
-    snprintf(text, sizeof text, "arguments\n");
-    driver::buffer_append_string(b, text);
+    snprintf(text.data(), text.size(), "arguments\n");
+    driver::buffer_append_string(b, text.data());
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         bool skip = false;
@@ -108,11 +110,12 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     static _Thread_local const char **names;
     static _Thread_local size_t cap;
     size_t n;
-    char real[4096], text[512];
+    std::array<char, 4096> real;
+    std::array<char, 512> text;
     Buffer b = {.region = &driver::buffer_region[3]};
 
-    if (!realpath(job->main_file, real))
-        snprintf(real, sizeof real, "%s", job->main_file);
+    if (!realpath(job->main_file, real.data()))
+        snprintf(real.data(), real.size(), "%s", job->main_file);
     while (!names || (n = pp::file_names(p, names, cap, 0)) == cap) {
         free(names);
         if (cap)
@@ -121,52 +124,52 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
             cap = 4096;
         names = static_cast<const char **>(malloc(cap * sizeof(*names)));
     }
-    driver::buffer_append_string(&b, magic);
-    pch_options_text(job, text, sizeof text);
-    driver::buffer_append_string(&b, text);
+    driver::buffer_append_string(&b, magic.data());
+    pch_options_text(job, text.data(), text.size());
+    driver::buffer_append_string(&b, text.data());
     /* the build's own -include files, after a chained parent's text: the
        header the TU includes may be the main file's alone (CMake) */
-    size_t pre = strlen(job->pch_header) + job->include_text.length;
+    size_t pre = strlen(job->pch_header.data()) + job->include_text.length;
     if (pre) {
-        snprintf(text, sizeof text, "parent %zu\n", pre);
-        driver::buffer_append_string(&b, text);
-        driver::buffer_append_string(&b, job->pch_header);
+        snprintf(text.data(), text.size(), "parent %zu\n", pre);
+        driver::buffer_append_string(&b, text.data());
+        driver::buffer_append_string(&b, job->pch_header.data());
         driver::buffer_append(&b, job->include_text.data,
                               job->include_text.length);
     }
     driver::buffer_append_string(&b, "header ");
-    driver::buffer_append_string(&b, real);
+    driver::buffer_append_string(&b, real.data());
     driver::buffer_append_string(&b, "\n");
-    snprintf(text, sizeof text, "defines %zu\n",
+    snprintf(text.data(), text.size(), "defines %zu\n",
              job->command_line_defines.length);
-    driver::buffer_append_string(&b, text);
+    driver::buffer_append_string(&b, text.data());
     driver::buffer_append(&b, job->command_line_defines.data,
                           job->command_line_defines.length);
     for (size_t i = 0; i < n; i++) {
         struct stat st;
-        char path[4096];
+        std::array<char, 4096> path;
         const char *f = names[i];
 
         if (!strcmp(f, "<stdin>"))
             continue;
-        if (!realpath(f, path))
-            snprintf(path, sizeof path, "%s", f);
-        if (stat(path, &st))
+        if (!realpath(f, path.data()))
+            snprintf(path.data(), path.size(), "%s", f);
+        if (stat(path.data(), &st))
             continue;
         unsigned long long hash = 0;
         if (job->pch_content) {
             size_t fl;
-            char *c = file_read(path, &fl);
+            char *c = file_read(path.data(), &fl);
             if (c) {
                 hash = common::digest_xxh3(c, fl);
                 free(c);
             }
         }
-        snprintf(text, sizeof text, "input %lld %lld %llx ",
+        snprintf(text.data(), text.size(), "input %lld %lld %llx ",
                  static_cast<long long>(st.st_size),
                  static_cast<long long>(st.st_mtime), hash);
-        driver::buffer_append_string(&b, text);
-        driver::buffer_append_string(&b, path);
+        driver::buffer_append_string(&b, text.data());
+        driver::buffer_append_string(&b, path.data());
         driver::buffer_append_string(&b, "\n");
     }
     pch_arguments(&b, argc, argv);
@@ -180,13 +183,15 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
 VPRIV int pch_use(Job *job)
 {
     const char *path = job->pch_path;
-    char abs[4096], resolved[4096];
+    std::array<char, 4096> abs;
+    std::array<char, 4096> resolved;
     if (!path)
         return 0;
     /* relative to the job's directory (vccd's own is not the client's) */
-    path = driver::path_resolve(job->pch_cwd, path, resolved, sizeof resolved);
-    if (!realpath(path, abs))
-        snprintf(abs, sizeof abs, "%s", path);
+    path = driver::path_resolve(job->pch_cwd, path, resolved.data(),
+                                resolved.size());
+    if (!realpath(path, abs.data()))
+        snprintf(abs.data(), abs.size(), "%s", path);
     size_t length;
     char *s = file_read(path, &length);
     int fd = job->errfd;
@@ -196,21 +201,21 @@ VPRIV int pch_use(Job *job)
                 "error: unable to read PCH file %s: 'No such file or "
                 "directory'\nfatal error: PCH file '%s' not found\n"
                 "2 errors generated.\n",
-                abs, abs);
+                abs.data(), abs.data());
         return 1;
     }
-    if (strncmp(s, magic, sizeof magic - 1)) {
+    if (strncmp(s, magic.data(), magic.size())) {
         dprintf(fd,
                 "error: input is not a PCH file: '%s'\nfatal error: file '%s' "
                 "is not a valid PCH file: file doesn't start with "
                 "precompiled file magic\n2 errors generated.\n",
-                abs, abs);
+                abs.data(), abs.data());
         free(s);
         return 1;
     }
-    char want[512];
-    pch_options_text(job, want, sizeof want);
-    const char *q = s + sizeof magic - 1;
+    std::array<char, 512> want;
+    pch_options_text(job, want.data(), want.size());
+    const char *q = s + magic.size();
     int status = 0;
     const char *header = nullptr;
     size_t header_length = 0;
@@ -221,7 +226,7 @@ VPRIV int pch_use(Job *job)
         int k = 0;
         if (sscanf(q, "lang %d %d\nopt %d\npic %d %d\nfast %d\n%n", &c, &st, &o,
                    &pic, &pie, &fast, &k) < 6) {
-            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs);
+            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs.data());
             free(s);
             return 1;
         }
@@ -231,52 +236,53 @@ VPRIV int pch_use(Job *job)
                 dprintf(fd,
                         "error: C++%d was disabled in precompiled file '%s' "
                         "but is currently enabled\n1 error generated.\n",
-                        job->cxx, abs);
+                        job->cxx, abs.data());
             else if (!c)
                 dprintf(fd,
                         "error: C%d was enabled in precompiled file '%s' but "
                         "is currently disabled\n1 error generated.\n",
-                        st, abs);
+                        st, abs.data());
             else
                 dprintf(fd,
                         "error: C++%d was enabled in precompiled file '%s' "
                         "but is currently disabled\n1 error generated.\n",
-                        c, abs);
+                        c, abs.data());
             status = 1;
         } else if (o != job->optimization_level) {
             dprintf(fd,
                     "error: OptimizationLevel differs in precompiled file "
                     "'%s' vs. current file\n1 error generated.\n",
-                    abs);
+                    abs.data());
             status = 1;
         } else if (pie != job->pie) {
             dprintf(fd,
                     "error: is pie differs in precompiled file '%s' vs. "
                     "current file\n1 error generated.\n",
-                    abs);
+                    abs.data());
             status = 1;
         } else if (fast != job->fast_math) {
             dprintf(fd,
                     "error: errno in math functions was enabled in "
                     "precompiled file '%s' but is currently disabled\n"
                     "1 error generated.\n",
-                    abs);
+                    abs.data());
             status = 1;
         }
     }
-    char parents[8192];
+    std::array<char, 8192> parents;
     parents[0] = 0;
     if (!status && !strncmp(q, "parent ", 7)) {
         size_t pl = strtoull(q + 7, nullptr, 10);
         const char *d = strchr(q, 0x0a);
         if (!d || pl > strlen(d + 1)) {
-            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs);
+            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs.data());
             free(s);
             return 1;
         }
         d++;
-        if (pl < sizeof parents)
-            snprintf(parents, sizeof parents, "%.*s", static_cast<int>(pl), d);
+        if (pl < parents.size())
+            snprintf(parents.data(), parents.size(), "%.*s",
+                     static_cast<int>(pl), d);
         q = d + pl;
     }
     if (!status && !strncmp(q, "header ", 7)) {
@@ -290,7 +296,7 @@ VPRIV int pch_use(Job *job)
         }
     }
     if (!status && !header) {
-        dprintf(fd, "error: input is not a PCH file: '%s'\n", abs);
+        dprintf(fd, "error: input is not a PCH file: '%s'\n", abs.data());
         free(s);
         return 1;
     }
@@ -299,7 +305,7 @@ VPRIV int pch_use(Job *job)
         size_t dl = strtoull(q + 8, nullptr, 10);
         const char *d = strchr(q, '\n');
         if (!d || dl > strlen(d + 1)) {
-            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs);
+            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs.data());
             free(s);
             return 1;
         }
@@ -309,32 +315,33 @@ VPRIV int pch_use(Job *job)
         while (d < de) {
             const char *e = static_cast<const char *>(
                 memchr(d, 0x0a, static_cast<size_t>(de - d)));
-            char name[256];
+            std::array<char, 256> name;
             const char *v;
             size_t vl;
             if (!e)
                 break;
-            if (define_split(d, static_cast<size_t>(e - d), name, sizeof name,
-                             &v, &vl)) {
+            if (define_split(d, static_cast<size_t>(e - d), name.data(),
+                             name.size(), &v, &vl)) {
                 const char *t = job->command_line_defines.data;
                 const char *te = t + job->command_line_defines.length;
                 while (t < te) {
                     const char *f = static_cast<const char *>(
                         memchr(t, 0x0a, static_cast<size_t>(te - t)));
-                    char n2[256];
+                    std::array<char, 256> n2;
                     const char *v2;
                     size_t vl2;
                     if (!f)
                         break;
-                    if (define_split(t, static_cast<size_t>(f - t), n2,
-                                     sizeof n2, &v2, &vl2) &&
-                        !strcmp(name, n2) && (vl != vl2 || memcmp(v, v2, vl))) {
+                    if (define_split(t, static_cast<size_t>(f - t), n2.data(),
+                                     n2.size(), &v2, &vl2) &&
+                        !strcmp(name.data(), n2.data()) &&
+                        (vl != vl2 || memcmp(v, v2, vl))) {
                         dprintf(
                             fd,
                             "error: definition of macro '%s' differs "
                             "between the precompiled file '%s' ('%.*s') and "
                             "the command line ('%.*s')\n1 error generated.\n",
-                            name, abs, static_cast<int>(vl), v,
+                            name.data(), abs.data(), static_cast<int>(vl), v,
                             static_cast<int>(vl2), v2);
                         status = 1;
                     }
@@ -351,28 +358,28 @@ VPRIV int pch_use(Job *job)
         int k = 0;
         if (sscanf(q + 6, "%lld %lld %llx %n", &size, &mtime, &hash, &k) < 3 ||
             k == 0) {
-            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs);
+            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs.data());
             free(s);
             return 1;
         }
         const char *f = q + 6 + k;
         const char *e = strchr(f, '\n');
-        char file[4096];
+        std::array<char, 4096> file;
         struct stat st;
         size_t fl = strlen(f);
         if (e)
             fl = static_cast<size_t>(e - f);
 
-        snprintf(file, sizeof file, "%.*s", static_cast<int>(fl), f);
+        snprintf(file.data(), file.size(), "%.*s", static_cast<int>(fl), f);
         q = f + fl;
         if (e)
             q = e + 1;
-        bool exists = !stat(file, &st);
+        bool exists = !stat(file.data(), &st);
         bool same_time = exists && (job->pch_no_validate ||
                                     st.st_mtime == mtime || mtime == 0);
         if (exists && !same_time && hash && st.st_size == size) {
             size_t fl2;
-            char *c = file_read(file, &fl2);
+            char *c = file_read(file.data(), &fl2);
             if (c) { /* built with -fpch-validate-input-files-content: the bytes decide */
                 same_time = common::digest_xxh3(c, fl2) == hash;
                 free(c);
@@ -382,11 +389,11 @@ VPRIV int pch_use(Job *job)
             dprintf(fd,
                     "fatal error: file '%s' has been modified since the "
                     "precompiled header '%s' was built\n",
-                    file, abs);
-            if (!stat(file, &st) && st.st_size != size)
+                    file.data(), abs.data());
+            if (!stat(file.data(), &st) && st.st_size != size)
                 dprintf(fd, "note: size changed from expected %lld to %lld\n",
                         size, static_cast<long long>(st.st_size));
-            else if (!stat(file, &st))
+            else if (!stat(file.data(), &st))
                 dprintf(fd, "note: mtime changed from expected %lld to %lld\n",
                         mtime, static_cast<long long>(st.st_mtime));
             dprintf(fd, "note: earlier input file validation has covered only "
@@ -413,13 +420,13 @@ VPRIV int pch_use(Job *job)
         }
     }
     if (!status && strcmp(q, "end\n")) {
-        dprintf(fd, "error: input is not a PCH file: '%s'\n", abs);
+        dprintf(fd, "error: input is not a PCH file: '%s'\n", abs.data());
         free(s);
         return 1;
     }
     if (!status && header)
-        snprintf(job->pch_header, sizeof job->pch_header,
-                 "%s#include \"%.*s\"\n", parents,
+        snprintf(job->pch_header.data(), job->pch_header.size(),
+                 "%s#include \"%.*s\"\n", parents.data(),
                  static_cast<int>(header_length), header);
     free(s);
     return status;
@@ -434,15 +441,18 @@ namespace driver
 static bool pch_beside(const Job *job, const char *header, char *out,
                        size_t cap)
 {
-    static const char *const suffixes[] = {".pch", ".gch"};
+    static constexpr auto suffixes =
+        std::to_array<const char *>({".pch", ".gch"});
     struct stat st;
 
     for (const char *suffix : suffixes) {
-        char full[4200], where[4200];
+        std::array<char, 4200> full;
+        std::array<char, 4200> where;
 
         snprintf(out, cap, "%s%s", header, suffix);
-        snprintf(full, sizeof full, "%s", out);
-        if (!stat(driver::path_resolve(job->pch_cwd, full, where, sizeof where),
+        snprintf(full.data(), full.size(), "%s", out);
+        if (!stat(driver::path_resolve(job->pch_cwd, full.data(), where.data(),
+                                       where.size()),
                   &st) &&
             S_ISREG(st.st_mode))
             return true;
@@ -454,22 +464,24 @@ static bool pch_beside(const Job *job, const char *header, char *out,
    (clang); an unusable file is skipped silently, a later -include warns */
 VPRIV void pch_implicit(Job *job)
 {
-    char file[4096];
+    std::array<char, 4096> file;
 
     if (job->pch_path || job->pch_ignore)
         return;
     for (int i = 1; i < job->include_file_count && i < 17; i++)
-        if (pch_beside(job, job->include_later[i - 1], file, sizeof file))
+        if (pch_beside(job, job->include_later[static_cast<size_t>(i - 1)],
+                       file.data(), file.size()))
             dprintf(job->errfd,
                     "vcc: warning: precompiled header '%s' was ignored because "
                     "'-include %s' is not first '-include'\n",
-                    file, job->include_later[i - 1]);
+                    file.data(),
+                    job->include_later[static_cast<size_t>(i - 1)]);
     if (!job->include_first ||
-        !pch_beside(job, job->include_first, file, sizeof file))
+        !pch_beside(job, job->include_first, file.data(), file.size()))
         return;
     int errfd = job->errfd;
     job->errfd = -1;
-    job->pch_path = file;
+    job->pch_path = file.data();
     int bad = driver::pch_use(job);
     job->errfd = errfd;
     job->pch_path = nullptr;
@@ -481,7 +493,7 @@ VPRIV void pch_implicit(Job *job)
     char *nl = static_cast<char *>(
         memchr(job->include_text.data, 0x0a, job->include_text.length));
     if (nl) {
-        size_t cut = static_cast<size_t>(nl + 1 - job->include_text.data);
+        auto cut = static_cast<size_t>(nl + 1 - job->include_text.data);
         memmove(job->include_text.data, nl + 1, job->include_text.length - cut);
         job->include_text.length -= cut;
     }
@@ -496,25 +508,25 @@ namespace driver
 struct PchRecipe {
     char *text;
     size_t length;
-    char hash[24];
-    char header[4096];
-    char *arguments[512];
+    std::array<char, 24> hash;
+    std::array<char, 4096> header;
+    std::array<char *, 512> arguments;
     int argument_count;
-    char *includes[16];
+    std::array<char *, 16> includes;
     int include_count;
 };
 
 static bool pch_recipe_read(const char *path, const char *cwd, PchRecipe *r)
 {
-    char full[4096];
+    std::array<char, 4096> full;
     struct stat st;
 
     memset(r, 0, sizeof *r);
     if (path[0] == '/')
-        snprintf(full, sizeof full, "%s", path);
+        snprintf(full.data(), full.size(), "%s", path);
     else
-        snprintf(full, sizeof full, "%s/%s", cwd, path);
-    int fd = open(full, O_RDONLY | O_CLOEXEC);
+        snprintf(full.data(), full.size(), "%s/%s", cwd, path);
+    int fd = open(full.data(), O_RDONLY | O_CLOEXEC);
 
     if (fd < 0 || fstat(fd, &st) || st.st_size < 16 || st.st_size > (1 << 24)) {
         if (fd >= 0)
@@ -529,7 +541,7 @@ static bool pch_recipe_read(const char *path, const char *cwd, PchRecipe *r)
     }
     close(fd);
     r->text[r->length] = 0;
-    snprintf(r->hash, sizeof r->hash, "%llx",
+    snprintf(r->hash.data(), r->hash.size(), "%llx",
              static_cast<unsigned long long>(
                  common::digest_xxh3(r->text, r->length)));
     char *q = r->text;
@@ -546,12 +558,12 @@ static bool pch_recipe_read(const char *path, const char *cwd, PchRecipe *r)
         if (!strncmp(q, "lang ", 5)) {
             cplusplus = atoi(q + 5) != 0;
         } else if (!strncmp(q, "header ", 7)) {
-            snprintf(r->header, sizeof r->header, "%s", q + 7);
+            snprintf(r->header.data(), r->header.size(), "%s", q + 7);
             header = true;
         } else if (!strncmp(q, "arg ", 4)) {
             if (r->argument_count >= 511)
                 return false;
-            r->arguments[r->argument_count++] = q + 4;
+            r->arguments[static_cast<size_t>(r->argument_count++)] = q + 4;
         } else if (!strncmp(q, "parent ", 7) || !strncmp(q, "defines ", 8)) {
             /* a block of N bytes after the line */
             size_t n = strtoull(strchr(q, 0x20) + 1, nullptr, 10);
@@ -574,7 +586,8 @@ static bool pch_recipe_read(const char *path, const char *cwd, PchRecipe *r)
                         r->include_count >= 16)
                         return false;
                     f[-1] = 0;
-                    r->includes[r->include_count++] = t + 10;
+                    r->includes[static_cast<size_t>(r->include_count++)] =
+                        t + 10;
                     t = f + 1;
                 }
             }
@@ -603,10 +616,10 @@ static bool pch_prefix_line(int argc, char **argv, const PchRecipe *r,
         return false;
     v[n++] = argv[0];
     for (int i = 0; i < r->argument_count; i++)
-        v[n++] = r->arguments[i];
+        v[n++] = r->arguments[static_cast<size_t>(i)];
     for (int i = 0; i < r->include_count; i++) {
         v[n++] = const_cast<char *>("-include");
-        v[n++] = r->includes[i];
+        v[n++] = r->includes[static_cast<size_t>(i)];
     }
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -619,7 +632,8 @@ static bool pch_prefix_line(int argc, char **argv, const PchRecipe *r,
             bool known = false;
 
             for (int k = 0; k < r->include_count; k++)
-                known |= !strcmp(argv[i + 1], r->includes[k]);
+                known |=
+                    !strcmp(argv[i + 1], r->includes[static_cast<size_t>(k)]);
             if (!known) {
                 free(v);
                 return false; /* a file the prefix does not have: not ours */
@@ -639,10 +653,10 @@ static bool pch_prefix_line(int argc, char **argv, const PchRecipe *r,
             continue;
         v[n++] = argv[i];
     }
-    static _Thread_local char prefix[4200];
+    static _Thread_local std::array<char, 4200> prefix;
 
-    snprintf(prefix, sizeof prefix, "-fcxx-prefix=%s", r->header);
-    v[n++] = prefix;
+    snprintf(prefix.data(), prefix.size(), "-fcxx-prefix=%s", r->header.data());
+    v[n++] = prefix.data();
     *argc2 = n;
     *argv2 = v;
     return true;
@@ -686,7 +700,7 @@ bool pch_prefix_open(const char *cwd, int argc, char **wrapped, PchPrefix *out)
         return false;
     }
     free(argv);
-    memcpy(out->hash, recipe.hash, sizeof out->hash);
+    out->hash = recipe.hash;
     out->text = recipe.text; /* the lines of argv point into it */
     return true;
 }

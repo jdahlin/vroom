@@ -28,6 +28,7 @@ namespace driver
 
 } // namespace driver
 #include <stdbool.h>
+#include <array>
 namespace driver
 {
 /* the files of a -c job; depfile NULL: no -MD */
@@ -70,7 +71,7 @@ struct Environment {
 struct PchPrefix {
     char **argv;
     int argc;
-    char hash[24];
+    std::array<char, 24> hash;
     char *text; /* (the recipe's, which argv points into) */
 };
 bool pch_prefix_open(const char *cwd, int argc, char **argv, PchPrefix *out);

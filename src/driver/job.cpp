@@ -209,7 +209,7 @@ static void job_pp_options_finish(driver::Job *job,
         driver::buffer_append(&job->predefines, job->include_macros_text.data,
                               job->include_macros_text.length);
     if (job->pch_header[0]) { /* -include-pch: first of all (clang) */
-        driver::buffer_append_string(&job->predefines, job->pch_header);
+        driver::buffer_append_string(&job->predefines, job->pch_header.data());
     }
     if (job->include_text.length)
         driver::buffer_append(&job->predefines, job->include_text.data,
@@ -317,7 +317,7 @@ struct CxxBoundary {
    did not have (CplusplusDelta) */
 static int cxx_delta(void *context, CplusplusDelta *out)
 {
-    driver::CxxBoundary *b = static_cast<driver::CxxBoundary *>(context);
+    auto *b = static_cast<driver::CxxBoundary *>(context);
     if (!b->delta_argc)
         return 1;
     static driver::Job job2; /* (a forked child's, once) */
@@ -341,7 +341,7 @@ static int cxx_delta(void *context, CplusplusDelta *out)
     out->argument_count = j->cxx_argument_count;
     /* the macros of the unit's command line that the prefix's did not
        have, whole lines in the order given */
-    static char defines[1 << 16];
+    static std::array<char, 1 << 16> defines;
     size_t n = 0;
     const char *t = j->command_line_defines.data;
     const char *te = t;
@@ -352,7 +352,7 @@ static int cxx_delta(void *context, CplusplusDelta *out)
             memchr(t, 0x0a, static_cast<size_t>(te - t)));
         if (!e)
             break;
-        size_t l = static_cast<size_t>(e + 1 - t);
+        auto l = static_cast<size_t>(e + 1 - t);
         const char *u = b->job->command_line_defines.data;
         const char *ue = u;
         bool known = false;
@@ -366,13 +366,13 @@ static int cxx_delta(void *context, CplusplusDelta *out)
             known = static_cast<size_t>(y + 1 - x) == l && !memcmp(x, t, l);
             x = y + 1;
         }
-        if (!known && n + l < sizeof defines) {
-            memcpy(defines + n, t, l);
+        if (!known && n + l < defines.size()) {
+            memcpy(defines.data() + n, t, l);
             n += l;
         }
         t = e + 1;
     }
-    out->defines = defines;
+    out->defines = defines.data();
     out->defines_length = n;
     return 1;
 }
@@ -784,7 +784,7 @@ job_run_one(int argc, char **argv, const driver::Environment *env);
    own command line as the delta (what a worker's child does) */
 static void pch_boundary(void *context, driver::Files *files)
 {
-    driver::Files *given = static_cast<driver::Files *>(context);
+    auto *given = static_cast<driver::Files *>(context);
 
     files->delta_argc = given->delta_argc;
     files->delta_argv = given->delta_argv;
@@ -796,15 +796,14 @@ int job_run(int argc, char **argv, const driver::Environment *env)
 
     if (x < 0 && !env->cxx_boundary) {
         driver::PchPrefix prefix = {};
-        char here[4096];
+        std::array<char, 4096> here;
         const char *cwd = env->cwd;
 
-        if (!cwd && getcwd(here, sizeof here))
-            cwd = here;
+        if (!cwd && getcwd(here.data(), here.size()))
+            cwd = here.data();
         if (cwd && driver::pch_prefix_open(cwd, argc, argv, &prefix)) {
             driver::Environment e = *env;
-            driver::Files unit = {nullptr, nullptr, nullptr,
-                                  nullptr, argc,    argv};
+            driver::Files unit = {.delta_argc = argc, .delta_argv = argv};
 
             e.cxx_boundary = driver::pch_boundary;
             e.cxx_boundary_context = &unit;

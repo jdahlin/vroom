@@ -234,14 +234,14 @@ static void cxx_prefix_serve(void *context, driver::Files *files)
             if (!*files->depfile)
                 files->depfile = nullptr;
             int delta = atoi(cxx_prefix_get(&s->message, &at));
-            static char *delta_argv[4096];
+            static std::array<char *, 4096> delta_argv;
 
             if (delta > 0 && delta < 4095) {
                 for (int i = 0; i < delta; i++)
-                    delta_argv[i] =
+                    delta_argv[static_cast<size_t>(i)] =
                         const_cast<char *>(cxx_prefix_get(&s->message, &at));
                 files->delta_argc = delta;
-                files->delta_argv = delta_argv;
+                files->delta_argv = delta_argv.data();
             }
             return;
         }
@@ -744,10 +744,10 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
 
     if (j.pch) {
         const char *cwd = env->cwd;
-        char here[4096];
+        std::array<char, 4096> here;
 
-        if (!cwd && getcwd(here, sizeof here))
-            cwd = here;
+        if (!cwd && getcwd(here.data(), here.size()))
+            cwd = here.data();
         if (!cwd || !driver::pch_prefix_open(cwd, argc, argv, &recipe)) {
             free(unwrapped);
             free(key);
@@ -764,7 +764,7 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
     }
     cxx_prefix_describe(line_count, line, env, &j, key, start);
     if (j.pch)
-        cxx_prefix_put(key, recipe.hash);
+        cxx_prefix_put(key, recipe.hash.data());
     /* further tries with a new worker, after `stale` */
     for (int attempt = 0; attempt < 3 && !key->full && !start->full;
          attempt++) {
@@ -798,14 +798,14 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
             vccd::log_requests) {
             /* what the child said before it failed (the job is compiled
                again the normal way, which says it to the user) */
-            char buffer[2048];
+            std::array<char, 2048> buffer;
             ssize_t k =
-                pread(fileno(diagnostics), buffer, sizeof buffer - 1, 0);
+                pread(fileno(diagnostics), buffer.data(), buffer.size() - 1, 0);
 
             if (k > 0) {
-                buffer[k] = 0;
+                buffer[static_cast<size_t>(k)] = 0;
                 fprintf(stderr, "vccd cxx-prefix: worker job failed (%c): %s\n",
-                        status, buffer);
+                        status, buffer.data());
             }
         }
         if (diagnostics)

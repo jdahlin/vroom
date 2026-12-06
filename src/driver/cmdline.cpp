@@ -698,7 +698,8 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             if (!job->include_file_count) {
                 job->include_first = v;
             } else if (job->include_file_count < 17) {
-                job->include_later[job->include_file_count - 1] = v;
+                job->include_later[static_cast<size_t>(job->include_file_count -
+                                                       1)] = v;
             }
             job->include_file_count++;
             driver::buffer_append_string(&job->include_text, "#include \"");

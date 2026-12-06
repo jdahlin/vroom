@@ -10,6 +10,7 @@
 #include <setjmp.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <array>
 #include <atomic>
 #include <stdio.h>
 #include <stdlib.h>
@@ -89,13 +90,13 @@ struct Job {
     /* precompiled headers (pch.cpp): -include-pch's file, the header it names, -emit-pch / -x HEADER */
     const char *pch_path,
         *pch_cwd; /* pch_cwd: the job's directory (NULL: the process's) */
-    char pch_header
-        [8192]; /* #include lines of the PCH's header and its parents */
+    std::array<char, 8192>
+        pch_header; /* #include lines of the PCH's header and its parents */
     int pch_build, pch_no_validate, pch_ignore, pch_content, include_file_count;
     const char *
         include_first; /* the first -include: F.pch / F.gch beside it is an implicit PCH */
-    const char *include_later
-        [16]; /* the others (clang warns when one of them has such a file) */
+    std::array<const char *, 16>
+        include_later; /* the others (clang warns when one of them has such a file) */
     driver::Buffer predefines, command_line_defines, include_text,
         include_macros_text;
     /* no --target: the host's own userland (Darwin on a Mac, glibc aarch64 or x86-64 on Linux) */

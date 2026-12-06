@@ -222,8 +222,13 @@ void preprocessor::define_after_prefix(const char *text, size_t length)
     /* the main file's place on the stack, as start() leaves it */
     source_files::entry &pending =
         files.add_text("<main file pending>", "", 0, false);
-    inclusions.append(
-        {&pending, -1, 0, 0, false, false, preprocessing_token()});
+    inclusions.append({.file = &pending,
+                       .directory = -1,
+                       .conditional_depth = 0,
+                       .included_at = 0,
+                       .system_header = false,
+                       .has_lookahead = false,
+                       .lookahead = preprocessing_token()});
     main_pending = true;
 }
 
