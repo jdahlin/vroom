@@ -230,13 +230,12 @@ static inline bool a64_vir_access_is_vector(const vir::Function *f,
 
 static inline int a64_vir_general_register(uint8_t r)
 {
-    return r == vir::VIR_REGISTER_SCRATCH0 ? R_X16
-                                           : (int)VIR_REGISTER_NUMBER(r);
+    return r == vir::VIR_REGISTER_SCRATCH0 ? R_X16 : VIR_REGISTER_NUMBER(r);
 }
 
 static inline int a64_vir_vector_register(uint8_t r)
 {
-    return r == vir::VIR_REGISTER_SCRATCH1 ? 31 : (int)VIR_REGISTER_NUMBER(r);
+    return r == vir::VIR_REGISTER_SCRATCH1 ? 31 : VIR_REGISTER_NUMBER(r);
 }
 
 static inline bool a64_vir_register_is_float(uint8_t r)

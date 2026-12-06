@@ -54,11 +54,11 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
     const ast_asm_statement *a = &c->asms[in->a];
     uint32_t nops = a->nout + a->nin;
     uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];
-    a64_asm_operand *op = VALLOCA(a64_asm_operand, nops + 1);
+    auto *op = VALLOCA(a64_asm_operand, nops + 1);
     uint64_t masks[2] = {(1ull << 18) | (1ull << 29) | (1ull << 30),
                          f->extra[in->b + 2 + no + 2 * ni]}; /* reads, writes */
 
-    uint32_t *labels = VALLOCA(uint32_t, a->nlabel + 1);
+    auto *labels = VALLOCA(uint32_t, a->nlabel + 1);
     bool go = in->op == vir::Op::Asmgoto;
     uint8_t slot_outputs[VIR_REGISTER_CONSTRAINT_MAX],
         slot_registers[VIR_REGISTER_CONSTRAINT_MAX];
@@ -223,7 +223,7 @@ VPRIV void a64_vir_asm_lower(a64_vir_context *L, uint32_t b,
        registers after the text, as a64_asm_emit's; basic asm and asm goto
        (its labels need what is live there) stay unknown */
     bool basic = (nops == 0 && a->nclob == 0) || go;
-    uint32_t length = static_cast<uint32_t>(rb->n - start);
+    auto length = static_cast<uint32_t>(rb->n - start);
     if (!basic) {
         char bytes[sizeof masks];
 

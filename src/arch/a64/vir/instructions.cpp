@@ -57,7 +57,7 @@ static void a64_vir_exchange_lower(a64_vir_context *L, const vir::Insn *in,
                                    uint8_t res)
 {
     codegen_context *e = L->context;
-    unsigned sz = static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
+    auto sz = static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
     int p = a64_vir_operand_general_register(L, 0, 14),
         v = a64_vir_operand_general_register(L, 1, 15), rd;
     bool add = in->op == vir::Op::Axadd;
@@ -105,7 +105,7 @@ static void a64_vir_compare_and_swap_lower(a64_vir_context *L,
                                            const vir::Insn *in, uint8_t res)
 {
     codegen_context *e = L->context;
-    unsigned sz = static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
+    auto sz = static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
     int r[3];
     static const int scratch[3] = {14, 15, 13};
 
@@ -682,7 +682,8 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
     case vir::Op::Aload: /* ldar: sequentially consistent with stlr */
         a64_record_emit_word(
             e, 0x08dffc00u |
-                   (unsigned)VIR_INSN_FLAG_WIDTH_LOG2(in->flags) << 30 |
+                   static_cast<unsigned> VIR_INSN_FLAG_WIDTH_LOG2(in->flags)
+                       << 30 |
                    static_cast<unsigned>(
                        a64_vir_operand_general_register(L, 0, R_X16))
                        << 5 |
@@ -694,7 +695,8 @@ VPRIV void a64_vir_insn_lower(a64_vir_context *L, uint32_t b, uint32_t i,
 
         a64_record_emit_word(
             e, 0x089ffc00u |
-                   (unsigned)VIR_INSN_FLAG_WIDTH_LOG2(in->flags) << 30 |
+                   static_cast<unsigned> VIR_INSN_FLAG_WIDTH_LOG2(in->flags)
+                       << 30 |
                    static_cast<unsigned>(p) << 5 | static_cast<unsigned>(v));
         return;
     }

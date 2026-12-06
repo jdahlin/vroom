@@ -83,7 +83,7 @@ VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
             off += (VIR_GROUP_SIZE(w1) + 7) & ~7u;
         } else {
             for (uint32_t j = 0; j < pieces; j++) {
-                uint8_t reg = static_cast<uint8_t>(
+                auto reg = static_cast<uint8_t>(
                     VIR_GROUP_CLASS(w0, j) == vir::VIR_CLASS_INT
                         ? x64_argument_register(static_cast<int>(ni++))
                         : VIR_REGISTER_MAKE(1, nf++));
@@ -144,7 +144,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
                                        vir::RegisterConstraint *x, void *ctx)
 {
     const vir::Insn *i = &f->insns[v];
-    const x64_vir_context *target = static_cast<const x64_vir_context *>(ctx);
+    const auto *target = static_cast<const x64_vir_context *>(ctx);
     bool r10 = target && target->scratch_register10, ms = target && target->ms;
     if (i->op == vir::Op::Param) {
         int stack;

@@ -32,8 +32,8 @@ VPRIV void x64_vir_switch_lower(x64_vir_context *L, uint32_t block,
     vir::Function *f = L->function;
     bool wide = f->insns[in->a].type == vir::Type::I64;
     uint32_t size = wide ? 8 : 4, n = vir::switch_count(f, in);
-    uint32_t *labels = static_cast<uint32_t *>(
-        malloc((static_cast<size_t>(n) + 1) * sizeof *labels));
+    auto *labels = static_cast<uint32_t *>(
+        malloc((static_cast<size_t>(n) + 1) * sizeof(uint32_t)));
     if (!labels)
         abort();
     for (uint32_t k = 0; k <= n; k++)

@@ -14,7 +14,7 @@
 
 static void vx_target_block_begin(void *ctx, uint32_t b)
 {
-    x64_vir_context *L = static_cast<x64_vir_context *>(ctx);
+    auto *L = static_cast<x64_vir_context *>(ctx);
 
     L->map_block = b;
     L->skip = 0;
@@ -30,7 +30,7 @@ static void vx_target_block_begin(void *ctx, uint32_t b)
 
 static void vx_target_block_enter(void *ctx, uint32_t b)
 {
-    x64_vir_context *L = static_cast<x64_vir_context *>(ctx);
+    auto *L = static_cast<x64_vir_context *>(ctx);
 
     L->block_current = b;
     L->may_fall_through = true;
@@ -40,7 +40,7 @@ static void vx_target_instruction(void *ctx, uint32_t b, uint32_t i,
                                   const uint8_t *opr, uint32_t nopr,
                                   uint8_t res)
 {
-    x64_vir_context *L = static_cast<x64_vir_context *>(ctx);
+    auto *L = static_cast<x64_vir_context *>(ctx);
     vx_mark(L, true, 9, b, i, i, res, vir::VIR_REGISTER_NONE, VIR_BLOCK_NONE);
     x64_vir_insn_lower(L, b, i, opr, nopr, res);
     vx_mark(L, false, 9, 0, 0, 0, 0, 0, 0);
@@ -50,7 +50,7 @@ static void vx_target_instruction(void *ctx, uint32_t b, uint32_t i,
 
 static void vx_target_result_spill(void *ctx, uint8_t res, uint32_t slot)
 {
-    x64_vir_context *L = static_cast<x64_vir_context *>(ctx);
+    auto *L = static_cast<x64_vir_context *>(ctx);
     vx_mark(L, true, 8, L->map_block, L->map_value, L->map_value,
             vir::VIR_REGISTER_NONE, res, VIR_BLOCK_NONE);
     x64_vir_slot_access(L, false, res, slot);
@@ -82,7 +82,7 @@ static void vx_target_loop_align(void *ctx)
 /* the edge blocks, all after the last block: a label, the edge's moves, a jump */
 static void vx_target_after_blocks(void *ctx)
 {
-    x64_vir_context *L = static_cast<x64_vir_context *>(ctx);
+    auto *L = static_cast<x64_vir_context *>(ctx);
     const vir::AllocOut *o = L->allocation;
 
     for (uint32_t g = 0; g < o->edge_count; g++)
@@ -428,7 +428,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     } else {
         L.probe = 0;
     }
-    common::Buffer entries = {nullptr};
+    common::Buffer entries = {.p = nullptr};
     void (*selected_2)(void *, uint32_t, uint32_t, uint32_t, uint8_t, bool,
                        const char *);
     if (L.map) {
@@ -485,7 +485,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     }
     free(entries.p);
     if (L.map && allocated) {
-        common::Buffer pb = {nullptr};
+        common::Buffer pb = {.p = nullptr};
         vir::alloc_print(&pb, nullptr, f, &V->loops, &V->allocation);
         const char *selected_3;
         if (pb.p) {
@@ -508,7 +508,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
         return false;
     }
     if (e->unit->options->vir_aid.check) {
-        common::Buffer msg = {nullptr};
+        common::Buffer msg = {.p = nullptr};
         uint32_t n = vir::alloc_check(f, &regs, &V->allocation, &msg);
         if (n)
             fprintf(stderr, "vir x86-64: allocation check: %.*s",
@@ -651,7 +651,7 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     {
         const cc::ctype *ft =
             T(e->compile_context, e->compile_context->syms[sym].ty);
-        uint8_t *frame_address = static_cast<uint8_t *>(
+        auto *frame_address = static_cast<uint8_t *>(
             calloc(static_cast<size_t>(f->insn_count) + 1, 1));
 
         if (!frame_address)

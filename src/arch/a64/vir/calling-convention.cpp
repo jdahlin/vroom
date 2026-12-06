@@ -117,7 +117,8 @@ VPRIV uint32_t a64_vir_arguments_assign(
     };
 
     if (VIR_GROUP_KIND(w[1]) == vir::VIR_GROUP_SRET)
-        put(a64_vir_argument{VIR_REGISTER_MAKE(0, 8), 8, 0});
+        put(a64_vir_argument{
+            .reg = VIR_REGISTER_MAKE(0, 8), .size = 8, .stack_offset = 0});
     for (uint32_t g = 0; g < ng; g++) {
         uint32_t w0 = w[3 + 2 * g], w1 = w[4 + 2 * g],
                  pc = VIR_GROUP_CLASS(w0, 0), size = VIR_GROUP_SIZE(w1);
@@ -144,8 +145,10 @@ VPRIV uint32_t a64_vir_arguments_assign(
                     piece = 16;
                 if (in_registers && nfr + n <= 8) {
                     for (uint32_t j = 0; j < n; j++)
-                        put(a64_vir_argument{VIR_REGISTER_MAKE(1, nfr++),
-                                             static_cast<uint8_t>(piece), 0});
+                        put(a64_vir_argument{.reg = VIR_REGISTER_MAKE(1, nfr++),
+                                             .size =
+                                                 static_cast<uint8_t>(piece),
+                                             .stack_offset = 0});
                     continue;
                 }
                 if (in_registers)
@@ -158,9 +161,10 @@ VPRIV uint32_t a64_vir_arguments_assign(
                 s = static_cast<int32_t>((static_cast<uint32_t>(s) + al - 1) &
                                          ~(al - 1));
                 for (uint32_t j = 0; j < n; j++)
-                    put(a64_vir_argument{vir::VIR_REGISTER_NONE,
-                                         static_cast<uint8_t>(piece),
-                                         s + static_cast<int32_t>(piece * j)});
+                    put(a64_vir_argument{
+                        .reg = vir::VIR_REGISTER_NONE,
+                        .size = static_cast<uint8_t>(piece),
+                        .stack_offset = s + static_cast<int32_t>(piece * j)});
                 s += static_cast<int32_t>(piece * n);
                 if (!exact)
                     s = (s + 7) & ~7;
@@ -173,7 +177,9 @@ VPRIV uint32_t a64_vir_arguments_assign(
             }
             if (in_registers && ngr + n <= 8) {
                 for (uint32_t j = 0; j < n; j++)
-                    put(a64_vir_argument{VIR_REGISTER_MAKE(0, ngr++), 8, 0});
+                    put(a64_vir_argument{.reg = VIR_REGISTER_MAKE(0, ngr++),
+                                         .size = 8,
+                                         .stack_offset = 0});
                 continue;
             }
             if (in_registers)
@@ -181,12 +187,15 @@ VPRIV uint32_t a64_vir_arguments_assign(
             s = static_cast<int32_t>((static_cast<uint32_t>(s) + al - 1) &
                                      ~(al - 1));
             for (uint32_t j = 0; j < n; j++) {
-                put(a64_vir_argument{vir::VIR_REGISTER_NONE, 8, s});
+                put(a64_vir_argument{.reg = vir::VIR_REGISTER_NONE,
+                                     .size = 8,
+                                     .stack_offset = s});
                 s += 8;
             }
             continue;
         }
-        a64_vir_argument a = {vir::VIR_REGISTER_NONE, 8, 0};
+        a64_vir_argument a = {
+            .reg = vir::VIR_REGISTER_NONE, .size = 8, .stack_offset = 0};
 
         if (pc == vir::VIR_CLASS_V128)
             size = 16;

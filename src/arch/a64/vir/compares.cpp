@@ -181,8 +181,10 @@ VPRIV a64_vir_condition a64_vir_branch_condition_get(a64_vir_context *L,
                                                      const vir::Insn *in)
 {
     if (L->flag_condition >= 0 && L->flag_value == in->a) {
-        a64_vir_condition c = {L->flag_condition, L->zero_test_register,
-                               L->zero_test_is_64_bit, L->test_bit};
+        a64_vir_condition c = {.code = L->flag_condition,
+                               .register_number = L->zero_test_register,
+                               .is_64_bit = L->zero_test_is_64_bit,
+                               .bit = L->test_bit};
 
         L->flag_condition = -1, L->zero_test_register = -1, L->test_bit = -1;
         return c;

@@ -169,7 +169,7 @@ static void x64_vir_invoke_finish(x64_vir_context *L, uint32_t b,
             x64_mov(L->context, d, from);
     }
     /* (spilled at its definition: stored here, on the normal path, not after the branch) */
-    uint32_t v = static_cast<uint32_t>(in - f->insns);
+    auto v = static_cast<uint32_t>(in - f->insns);
 
     if (res != vir::VIR_REGISTER_NONE &&
         L->allocation->slot[v] != VIR_BLOCK_NONE &&

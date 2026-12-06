@@ -32,7 +32,7 @@ _Thread_local a64_vir_thread_state a64_vir_thread_state_instance;
 
 static void vl_target_block_begin(void *ctx, uint32_t b)
 {
-    a64_vir_context *L = static_cast<a64_vir_context *>(ctx);
+    auto *L = static_cast<a64_vir_context *>(ctx);
     const vir::AllocOut *o = L->allocation;
 
     L->flag_condition = -1, L->zero_test_register = -1, L->test_bit = -1;
@@ -51,7 +51,7 @@ static void vl_target_block_begin(void *ctx, uint32_t b)
 /* the label defined by the layout loop: the prologue's nop, and what the code at it may do */
 static void vl_target_block_enter(void *ctx, uint32_t b)
 {
-    a64_vir_context *L = static_cast<a64_vir_context *>(ctx);
+    auto *L = static_cast<a64_vir_context *>(ctx);
 
     if (b == L->save_point)
         a64_record_emit(L->context, A64_OP_NOP)->condition = A64_NOP_PROLOGUE;
@@ -66,7 +66,7 @@ static void vl_target_instruction(void *ctx, uint32_t b, uint32_t i,
                                   const uint8_t *opr, uint32_t nopr,
                                   uint8_t res)
 {
-    a64_vir_context *L = static_cast<a64_vir_context *>(ctx);
+    auto *L = static_cast<a64_vir_context *>(ctx);
     codegen_context *e = L->context;
 
     (void)opr; /* (the driver filled L->ov and L->opr) */
@@ -105,7 +105,7 @@ static void vl_target_label(void *ctx, uint32_t label)
 /* the block's branches' edges with moves: a small block each after it (a label, the moves, a jump) */
 static void vl_target_block_end(void *ctx, uint32_t b)
 {
-    a64_vir_context *L = static_cast<a64_vir_context *>(ctx);
+    auto *L = static_cast<a64_vir_context *>(ctx);
 
     if (L->context->is_reachable)
         a64_vir_fail(L, VIRBUILD_FAILURE(lowering_block_without_terminator));
@@ -137,7 +137,7 @@ static void vl_target_body_begin(void *ctx)
 
 static void vl_target_after_blocks(void *ctx)
 {
-    a64_vir_context *L = static_cast<a64_vir_context *>(ctx);
+    auto *L = static_cast<a64_vir_context *>(ctx);
 
     for (uint32_t b = 0;
          b < L->function->block_count && L->save_point != VIR_BLOCK_NONE; b++)
@@ -210,7 +210,7 @@ static const virbuild_lowering_target vl_lowering_target = {
  */
 static void vl_target_order_adjust(void *ctx)
 {
-    a64_vir_context *L = static_cast<a64_vir_context *>(ctx);
+    auto *L = static_cast<a64_vir_context *>(ctx);
     const vir::Function *f = L->function;
     uint32_t n = f->block_count;
 
@@ -344,7 +344,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     virbuild_context *V = e->vir_builder;
     vir::Function *f = &V->f;
     vir::TargetRegisters regs;
-    a64_vir_context L = {nullptr};
+    a64_vir_context L = {.context = nullptr};
     cc::Context *c = e->compile_context;
     const cc::ctype *ft = T(c, c->syms[s].ty);
 
@@ -377,7 +377,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
 	 * calls, which need no frame.  Not with unwind tables (the rows would have to follow the
 	 * prologue into the body).  -fno-shrink-wrap: off */
     {
-        vir::AllocOptions ao = {0};
+        vir::AllocOptions ao = {.pool = 0};
 
         L.context = e, L.function = f;
         a64_vir_thread_state_instance.low32 =
@@ -430,7 +430,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         L.save_point = ao.shrink ? V->allocation.save_point : VIR_BLOCK_NONE;
     }
     if (e->unit->options->vir_aid.check) {
-        common::Buffer msg = {nullptr};
+        common::Buffer msg = {.p = nullptr};
         uint32_t n = vir::alloc_check(f, &regs, &V->allocation, &msg);
 
         if (n) {

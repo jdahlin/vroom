@@ -144,8 +144,8 @@ VPRIV void x64_vir_asm_lower(x64_vir_context *L, uint32_t b,
     const ast_asm_statement *a = &c->asms[in->a];
     uint32_t nops = a->nout + a->nin, nplus = 0;
     uint32_t no = f->extra[in->b], ni = f->extra[in->b + 1];
-    X64AsmOperand *op = VALLOCA(X64AsmOperand, nops + 1);
-    uint32_t *labels = VALLOCA(uint32_t, a->nlabel + 1);
+    auto *op = VALLOCA(X64AsmOperand, nops + 1);
+    auto *labels = VALLOCA(uint32_t, a->nlabel + 1);
     bool go = in->op == vir::Op::Asmgoto;
     uint8_t slot_outputs[VIR_REGISTER_CONSTRAINT_MAX],
         slot_registers[VIR_REGISTER_CONSTRAINT_MAX];

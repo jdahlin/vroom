@@ -6,7 +6,7 @@
 /* load or store at operand 0's address: lv for the symbol or frame cases, else base register */
 VPRIV codegen_lvalue a64_vir_address_get(a64_vir_context *L, uint32_t w, int t)
 {
-    codegen_lvalue l = {0};
+    codegen_lvalue l = {.kind = 0};
     uint32_t v = L->operand_values[0];
 
     if (L->operand_registers[0] == vir::VIR_REGISTER_NONE &&
@@ -295,7 +295,7 @@ static int a64_vir_memory_block_address_get(a64_vir_context *L, uint32_t k,
 VPRIV void a64_vir_memory_block_lower(a64_vir_context *L, const vir::Insn *in)
 {
     codegen_context *e = L->context;
-    uint64_t n = static_cast<uint64_t>(
+    auto n = static_cast<uint64_t>(
         a64_vir_constant_bits(&L->function->insns[in->c]));
 
     if (a64_vir_insn_is_big_memory(L->function, in)) {

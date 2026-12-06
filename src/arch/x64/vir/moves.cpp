@@ -228,7 +228,7 @@ VPRIV void x64_vir_constant_materialize(x64_vir_context *L, uint8_t dst,
             L->context, X64_OP_MOV, x64_vir_type_size(i->type), d,
             L->general_temporary, X64_REGISTER_NONE);
     } else if (i->op == vir::Op::Iconst) {
-        uint64_t bits = static_cast<uint64_t>(x64_vir_constant_bits(i));
+        auto bits = static_cast<uint64_t>(x64_vir_constant_bits(i));
         /* A 32-bit destination zero-extends, and MOV preserves flags across edits. */
         int selected;
         if (bits <= UINT32_MAX) {
@@ -409,7 +409,7 @@ VPRIV void vx_edge_moves(x64_vir_context *L, uint32_t g)
         bool ds = m->dst & VIR_LOCATION_SLOT, ss = m->src & VIR_LOCATION_SLOT;
         uint32_t d = m->dst & ~VIR_LOCATION_SLOT,
                  s = m->src & ~VIR_LOCATION_SLOT;
-        uint8_t tmp = static_cast<uint8_t>(
+        auto tmp = static_cast<uint8_t>(
             vir::register_class(L->function->insns[m->value].type)
                 ? VIR_REGISTER_MAKE(1, 14)
                 : L->general_temporary);

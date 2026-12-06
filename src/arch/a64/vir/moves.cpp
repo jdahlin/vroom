@@ -296,10 +296,10 @@ VPRIV void a64_vir_edge_moves_emit(a64_vir_context *L, uint32_t g)
                     a64_vir_register_is_float(static_cast<uint8_t>(sn)))
                 a64_vir_fail(L, VIRBUILD_FAILURE(exchange_with_slot));
             if (a64_vir_register_is_float(static_cast<uint8_t>(dn))) {
-                unsigned a = static_cast<unsigned>(
-                             a64_vir_vector_register(static_cast<uint8_t>(dn))),
-                         b = static_cast<unsigned>(
-                             a64_vir_vector_register(static_cast<uint8_t>(sn)));
+                auto a = static_cast<unsigned>(
+                         a64_vir_vector_register(static_cast<uint8_t>(dn))),
+                     b = static_cast<unsigned>(
+                         a64_vir_vector_register(static_cast<uint8_t>(sn)));
 
                 a64_record_emit_word(L->context,
                                      0x6e201c00u | b << 16 | a << 5 |

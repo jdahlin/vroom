@@ -27,7 +27,7 @@ VPRIV bool x64_vir_memory_block_is_small(const vir::Function *f,
     const vir::Insn *count = &f->insns[i->c];
     if (count->op != vir::Op::Iconst || (i->flags & vir::VIR_INSN_FLAG_VOL))
         return false;
-    uint64_t n = static_cast<uint64_t>(x64_vir_constant_bits(count));
+    auto n = static_cast<uint64_t>(x64_vir_constant_bits(count));
     if (i->op == vir::Op::Memcpy)
         return n <= 128;
     const vir::Insn *byte = &f->insns[i->b];
@@ -460,7 +460,7 @@ VPRIV void x64_vir_memory_block_lower(x64_vir_context *L, const vir::Insn *i,
                                       int dst, int src)
 {
     codegen_context *e = L->context;
-    uint64_t n =
+    auto n =
         static_cast<uint64_t>(x64_vir_constant_bits(&L->function->insns[i->c]));
     bool copy = i->op == vir::Op::Memcpy;
     if (!copy) {
@@ -470,7 +470,8 @@ VPRIV void x64_vir_memory_block_lower(x64_vir_context *L, const vir::Insn *i,
         if (n & 15)
             x64_record_emit_move_immediate(e, L->general_temporary, 0);
     }
-    codegen_lvalue to = x64_vir_memory_operand(L, i->a, dst), from = {0};
+    codegen_lvalue to = x64_vir_memory_operand(L, i->a, dst),
+                   from = {.kind = 0};
     if (copy)
         from = x64_vir_memory_operand(L, i->b, src);
     for (uint64_t off = 0; off < n;) {

@@ -202,10 +202,16 @@ VPRIV bool a64_vir_vector_lower(a64_vir_context *L, const vir::Insn *in,
             uint32_t op;
             uint8_t sw, inv;
         } t[10] = {
-            {0x6ea08c00u, 0, 0}, {0x6ea08c00u, 0, 1}, {0x4ea03400u, 1, 0},
-            {0x4ea03c00u, 1, 0}, {0x4ea03400u, 0, 0}, {0x4ea03c00u, 0, 0},
-            {0x6ea03400u, 1, 0}, {0x6ea03c00u, 1, 0}, {0x6ea03400u, 0, 0},
-            {0x6ea03c00u, 0, 0},
+            {.op = 0x6ea08c00u, .sw = 0, .inv = 0},
+            {.op = 0x6ea08c00u, .sw = 0, .inv = 1},
+            {.op = 0x4ea03400u, .sw = 1, .inv = 0},
+            {.op = 0x4ea03c00u, .sw = 1, .inv = 0},
+            {.op = 0x4ea03400u, .sw = 0, .inv = 0},
+            {.op = 0x4ea03c00u, .sw = 0, .inv = 0},
+            {.op = 0x6ea03400u, .sw = 1, .inv = 0},
+            {.op = 0x6ea03c00u, .sw = 1, .inv = 0},
+            {.op = 0x6ea03400u, .sw = 0, .inv = 0},
+            {.op = 0x6ea03c00u, .sw = 0, .inv = 0},
         };
         int a = a64_vir_operand_float_register(L, 0),
             b = a64_vir_operand_float_register(L, 1), c = in->flags & 15;
