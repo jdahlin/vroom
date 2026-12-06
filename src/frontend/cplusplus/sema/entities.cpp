@@ -35,14 +35,18 @@ namespace
 
 uint32_t scope_hash(entity_index scope, uint32_t name)
 {
-    uint32_t key[2] = {scope.index(), name};
-    return common::hash_string(object_bytes(key), sizeof key);
+    /* OPTIMIZATION: a multiplicative mix of the two words, its high bits */
+    uint64_t key = (uint64_t{scope.index()} << 32 | name) * 0x9E3779B97F4A7C15u;
+    return static_cast<uint32_t>(key >> 32 ^ key >> 13);
 }
 
 } // namespace
 
 entity_index entities::find(entity_index scope, uint32_t name) const
 {
+    if (name >= scopes_by_name.size() ||
+        !(scopes_by_name[name] >> (scope.index() & 63) & 1))
+        return {};
     size_t mask = slots.size() - 1;
     for (size_t i = scope_hash(scope, name) & mask; slots[i].entity;
          i = (i + 1) & mask)
@@ -139,6 +143,13 @@ void entities::bind(entity_index scope, uint32_t name, entity_index e,
             slots[i].using_access = using_access;
             return;
         }
+    if (name >= scopes_by_name.size()) {
+        size_t old_size = scopes_by_name.size();
+        scopes_by_name.resize(name + 1 + name / 2);
+        for (size_t k = old_size; k < scopes_by_name.size(); k++)
+            scopes_by_name[k] = 0;
+    }
+    scopes_by_name[name] |= uint64_t{1} << (scope.index() & 63);
     slots[i].scope = scope;
     slots[i].name = name;
     slots[i].entity = e;

@@ -1546,6 +1546,10 @@ class entities
     };
     owned_array<binding> slots;
     size_t used = 0;
+    /* OPTIMIZATION: per name, a bit for each scope index modulo 64 it is
+       bound in; most lookups pass scopes that do not bind the name, which
+       this answers without hashing */
+    owned_array<uint64_t> scopes_by_name;
     void grow();
     /* the entities with C language linkage, chained by name */
     owned_array<entity_index> c_linkage;
