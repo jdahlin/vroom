@@ -6,11 +6,11 @@
 /* ---------------- per-thread state (one per ecx, from a pool) ---------------- */
 
 static pthread_mutex_t wpool_mu = PTHREAD_MUTEX_INITIALIZER;
-static wst *wpool;
+static Wst *wpool;
 
-VPRIV wst *w_state(ecx *e)
+VPRIV Wst *w_state(ecx *e)
 {
-    wst *W;
+    Wst *W;
 
     if (e->w)
         return e->w;
@@ -20,7 +20,7 @@ VPRIV wst *w_state(ecx *e)
         wpool = W->next;
     pthread_mutex_unlock(&wpool_mu);
     if (!W) {
-        W = (wst *)calloc(1, sizeof *W);
+        W = (Wst *)calloc(1, sizeof *W);
         vtext_init(&W->b, (size_t)1 << 32);
         vtext_init(&W->fn, (size_t)1 << 32);
         vtext_init(&W->decl, (size_t)1 << 30);
@@ -28,19 +28,19 @@ VPRIV wst *w_state(ecx *e)
         W->lt = (uint8_t *)reserve(WMAXLOC);
         for (int i = 0; i < 5; i++)
             W->fl[i] = (uint32_t *)reserve(WMAXLOC * sizeof(uint32_t));
-        W->sw = (wswc *)reserve(WMAXSW * sizeof(wswc));
+        W->sw = (Wswc *)reserve(WMAXSW * sizeof(Wswc));
         W->seg = (uint32_t *)reserve(WMAXSW * sizeof(uint32_t));
-        W->gd = (struct wgd *)reserve(WMAXGD * sizeof(wgd));
+        W->gd = (struct Wgd *)reserve(WMAXGD * sizeof(Wgd));
         W->gdx = (uint64_t *)reserve(WMAXGD * sizeof(uint64_t));
-        W->gp = (struct wgp *)reserve(2 * WMAXGD * sizeof(wgp));
+        W->gp = (struct Wgp *)reserve(2 * WMAXGD * sizeof(Wgp));
         W->vszn = (uint32_t *)reserve(WMAXGD * sizeof(uint32_t));
         W->vszl = (uint32_t *)reserve(WMAXGD * sizeof(uint32_t));
-        W->vb = (struct wvb *)reserve(WMAXGD * sizeof(wvb));
-        W->cl = (struct wvb *)reserve(WMAXGD * sizeof(wvb));
+        W->vb = (struct Wvb *)reserve(WMAXGD * sizeof(Wvb));
+        W->cl = (struct Wvb *)reserve(WMAXGD * sizeof(Wvb));
         W->sj = (uint32_t *)reserve(WMAXGD * sizeof(uint32_t));
     }
     /* per sym bindings: sized for this TU (generation-tagged: never cleared) */
-    W->sb = (wbind *)reserve(((size_t)e->c->nsym + 64) * sizeof(wbind));
+    W->sb = (Wbind *)reserve(((size_t)e->c->nsym + 64) * sizeof(Wbind));
     W->gen = 0;
     W->decl.n = 0;
     W->next = NULL;
@@ -50,11 +50,11 @@ VPRIV wst *w_state(ecx *e)
 
 VPRIV void wasm_ecx_free(ecx *e)
 {
-    wst *W = e->w;
+    Wst *W = e->w;
 
     if (!W)
         return;
-    munmap(W->sb, ((size_t)e->c->nsym + 64) * sizeof(wbind));
+    munmap(W->sb, ((size_t)e->c->nsym + 64) * sizeof(Wbind));
     W->sb = NULL;
     pthread_mutex_lock(&wpool_mu);
     W->next = wpool;
@@ -102,54 +102,54 @@ static ast_qualified_type wsingle(cc *c, ast_qualified_type t)
     }
 }
 
-VPRIV wabi wclassify(cc *c, ast_qualified_type t)
+VPRIV Wabi wclassify(cc *c, ast_qualified_type t)
 {
     int k = wty(c, t);
 
-    if (k != WT_MEM)
-        return VCC_LITERAL(wabi, WA_SCALAR, (uint8_t)k, t, 0);
+    if (k != WtMem)
+        return VCC_LITERAL(Wabi, WaScalar, (uint8_t)k, t, 0);
     if (is_record(c, t)) {
         ast_qualified_type s;
 
         if (tsize(c, t) == 0)
-            return VCC_LITERAL(wabi, WA_IGNORE, 0, 0, 0);
+            return VCC_LITERAL(Wabi, WaIgnore, 0, 0, 0);
         s = wsingle(c, t);
         if (s && is_bvec(c, s))
             return wclassify(c, s);
         if (s && !is_record(c, s) && !is_vec(c, s)) {
             k = wty(c, s);
-            if (k != WT_MEM)
-                return VCC_LITERAL(wabi, WA_SCALAR, (uint8_t)k, s, 0);
+            if (k != WtMem)
+                return VCC_LITERAL(Wabi, WaScalar, (uint8_t)k, s, 0);
             if (tsize(c, s) == 16 && !is_array(c, s))
-                return VCC_LITERAL(wabi, WA_PAIR, WT_I64, s, 2);
+                return VCC_LITERAL(Wabi, WaPair, WtI64, s, 2);
         }
-        return VCC_LITERAL(wabi, WA_IND, (uint8_t)WPT(c), t, 0);
+        return VCC_LITERAL(Wabi, WaInd, (uint8_t)WPT(c), t, 0);
     }
     if (tsize(c, t) == 16 && (is_integer(c, t) || is_flt(c, t)))
-        return VCC_LITERAL(wabi, WA_PAIR, WT_I64, t, 2);
+        return VCC_LITERAL(Wabi, WaPair, WtI64, t, 2);
     if (is_vec(c, t)) {
         /* lane by lane (no simd128), as clang */
         ast_qualified_type b = T(c, t)->base;
 
-        return VCC_LITERAL(wabi, WA_PAIR, (uint8_t)wrep(c, wty(c, b)), t,
+        return VCC_LITERAL(Wabi, WaPair, (uint8_t)wrep(c, wty(c, b)), t,
                            T(c, t)->ext ?: T(c, t)->n);
     }
-    return VCC_LITERAL(wabi, WA_IND, (uint8_t)WPT(c), t, 0);
+    return VCC_LITERAL(Wabi, WaInd, (uint8_t)WPT(c), t, 0);
 }
 
-VPRIV wabi wclassify_ret(cc *c, ast_qualified_type t)
+VPRIV Wabi wclassify_ret(cc *c, ast_qualified_type t)
 {
-    wabi a;
+    Wabi a;
 
     if (is_void(c, t))
-        return VCC_LITERAL(wabi, WA_IGNORE, 0, 0, 0);
+        return VCC_LITERAL(Wabi, WaIgnore, 0, 0, 0);
     a = wclassify(c, t);
-    if (a.k == WA_PAIR && a.n == 1 && is_vec(c, t))
-        return VCC_LITERAL(wabi, WA_SCALAR, a.st, T(c, t)->base,
+    if (a.k == WaPair && a.n == 1 && is_vec(c, t))
+        return VCC_LITERAL(Wabi, WaScalar, a.st, T(c, t)->base,
                            0); /* one lane: as it is, as LLVM */
-    if (a.k == WA_PAIR)
+    if (a.k == WaPair)
         a.k =
-            WA_IND; /* an i128 or vector result: through a pointer, as LLVM demotes it */
+            WaInd; /* an i128 or vector result: through a pointer, as LLVM demotes it */
     return a;
 }
 
@@ -165,9 +165,9 @@ VPRIV ast_qualified_type wpromote(cc *c, ast_qualified_type t)
 
 static void wsig_param(cc *c, tbuf *b, ast_qualified_type t, bool *first)
 {
-    wabi a = wclassify(c, t);
+    Wabi a = wclassify(c, t);
 
-    if (a.k == WA_IGNORE)
+    if (a.k == WaIgnore)
         return;
     for (uint32_t i = 0; i < wparts(a); i++) {
         if (!*first)
@@ -183,21 +183,21 @@ static void wsig_param(cc *c, tbuf *b, ast_qualified_type t, bool *first)
  * promotions; variadic: the named ones and the argument buffer's address);
  * def: a K&R definition of ft (its parameters, promoted).
  */
-VPRIV void wsig(ecx *e, tbuf *b, ast_qualified_type ft, uint32_t call,
+VPRIV void Wsig(ecx *e, tbuf *b, ast_qualified_type ft, uint32_t call,
                 uint32_t def, bool *sret)
 {
     cc *c = e->c;
     const ctype *f = T(c, ft);
-    wabi r = wclassify_ret(c, f->base);
+    Wabi r = wclassify_ret(c, f->base);
     bool first = true;
 
     vtext_char_append(b, '(');
-    if (r.k == WA_IND) {
+    if (r.k == WaInd) {
         vtext_string_append(b, wt_name[WPT(c)]);
         first = false;
     }
     if (sret)
-        *sret = r.k == WA_IND;
+        *sret = r.k == WaInd;
     if ((f->flags & AST_TYPE_FLAG_NO_PROTOTYPE) && call) {
         const node *x = N(call);
 
@@ -221,7 +221,7 @@ VPRIV void wsig(ecx *e, tbuf *b, ast_qualified_type ft, uint32_t call,
         vtext_string_append(b, wt_name[WPT(c)]);
     }
     vtext_string_append(b, ") -> (");
-    if (r.k == WA_SCALAR)
+    if (r.k == WaScalar)
         vtext_string_append(b, wt_name[r.st]);
     vtext_char_append(b, ')');
 }
@@ -276,7 +276,7 @@ VPRIV void wdecl(ecx *e, uint32_t ref, ast_qualified_type ft, const char *sig)
     if (sig)
         vtext_string_append(d, sig);
     else
-        wsig(e, d, ft, 0, RKIND(ref) == RK_SYM ? RIDX(ref) : 0, NULL);
+        Wsig(e, d, ft, 0, RKIND(ref) == RK_SYM ? RIDX(ref) : 0, NULL);
     vtext_char_append(d, '\n');
 }
 
@@ -446,19 +446,19 @@ VPRIV bool wreg_ok(ecx *e, uint32_t s)
     const sym *y = &c->syms[s];
     int k = wty(c, y->ty);
 
-    return k != WT_MEM && k != WT_NONE && em_local_eligible(e, s);
+    return k != WtMem && k != WtNone && em_local_eligible(e, s);
 }
 
 /* the parameters: wasm locals 0.. as the ABI passes them, bound to locals or frame slots */
 static void wparams(ecx *e, uint32_t s, uint32_t *np)
 {
     cc *c = e->c;
-    wst *W = e->w;
+    Wst *W = e->w;
     const node *body = N(c->syms[s].body);
     const ctype *ft = T(c, c->syms[s].ty);
     uint32_t idx = 0;
 
-    if (wclassify_ret(c, ft->base).k == WA_IND) {
+    if (wclassify_ret(c, ft->base).k == WaInd) {
         W->lt[idx] = (uint8_t)WPT(c);
         W->sret = idx++;
     }
@@ -468,7 +468,7 @@ static void wparams(ecx *e, uint32_t s, uint32_t *np)
         ast_qualified_type pt = (ft->flags & AST_TYPE_FLAG_NO_PROTOTYPE)
                                     ? wpromote(c, c->syms[p].ty)
                                     : c->syms[p].ty;
-        wabi a = wclassify(c, pt);
+        Wabi a = wclassify(c, pt);
 
         for (uint32_t j = 0; j < wparts(a); j++)
             W->lt[idx++] = a.st;
@@ -487,24 +487,24 @@ static void wparams(ecx *e, uint32_t s, uint32_t *np)
         ast_qualified_type pt = (ft->flags & AST_TYPE_FLAG_NO_PROTOTYPE)
                                     ? wpromote(c, y->ty)
                                     : y->ty;
-        wabi a = wclassify(c, pt);
-        wbind *b = &W->sb[p];
+        Wabi a = wclassify(c, pt);
+        Wbind *b = &W->sb[p];
 
         b->gen = W->gen;
         b->cellid = 0;
-        if (a.k == WA_IGNORE) {
-            b->k = WB_FRAME;
+        if (a.k == WaIgnore) {
+            b->k = WbFrame;
             b->off = wslot(e, 1, 1);
             b->cellid = wmem_id(e, b->off);
             continue;
         }
-        if (a.k == WA_IND) {
-            b->k = WB_PTR;
+        if (a.k == WaInd) {
+            b->k = WbPtr;
             b->loc = idx++;
             continue;
         }
-        if (a.k == WA_SCALAR && !is_record(c, y->ty) && wreg_ok(e, p)) {
-            b->k = WB_LOC;
+        if (a.k == WaScalar && !is_record(c, y->ty) && wreg_ok(e, p)) {
+            b->k = WbLoc;
             if (AST_QUALIFIED_TYPE_UNQUALIFIED(pt) !=
                 AST_QUALIFIED_TYPE_UNQUALIFIED(y->ty)) {
                 /* K&R: received promoted, kept as declared */
@@ -518,15 +518,15 @@ static void wparams(ecx *e, uint32_t s, uint32_t *np)
             idx++;
             continue;
         }
-        b->k = WB_FRAME;
+        b->k = WbFrame;
         b->off = wslot(e, tsize(c, y->ty), sym_align(c, p));
         b->cellid = wmem_id(e, b->off);
-        if (a.k == WA_PAIR) {
+        if (a.k == WaPair) {
             ast_qualified_type pt1 = wpart_ty(c, a);
             uint64_t es = tsize(c, pt1);
 
             for (uint32_t j = 0; j < a.n; j++) {
-                wlv l = {.k = WL_MEM, .off = j * es};
+                Wlv l = {.k = WlMem, .off = j * es};
 
                 wmem_lval(e, &l, b->off + j * es);
 
@@ -539,7 +539,7 @@ static void wparams(ecx *e, uint32_t s, uint32_t *np)
             continue;
         }
         {
-            wlv l = {.k = WL_MEM};
+            Wlv l = {.k = WlMem};
 
             wmem_lval(e, &l, b->off);
             wslot_addr(e, b->off);
@@ -590,11 +590,11 @@ VPRIV void wasm_emit_function(ecx *e, uint32_t s)
     cc *c = e->c;
     const sym *y = &c->syms[s];
     const ctype *ft = T(c, y->ty);
-    wst *W = w_state(e);
+    Wst *W = w_state(e);
     tbuf *f = &W->fn;
     uint32_t np;
     size_t start;
-    wabi r;
+    Wabi r;
 
     em_switch_values_reset(e);
     walk_fn(e, s);
@@ -619,23 +619,23 @@ VPRIV void wasm_emit_function(ecx *e, uint32_t s)
     W->nsj = 0;
     W->sjr = -1;
     r = wclassify_ret(c, ft->base);
-    W->rt = r.k == WA_SCALAR ? r.st : WT_NONE;
+    W->rt = r.k == WaScalar ? r.st : WtNone;
     e->top = s;
     e->reach = true;
     e->curloc = y->loc;
     if (_setjmp(e->bail))
         return;
     wparams(e, s, &np);
-    if (W->rt != WT_NONE)
+    if (W->rt != WtNone)
         W->rv = wnewloc(e, W->rt);
     wgoto_scan(e, y->body);
-    wblock(e, "block", WF_BLOCK); /* index 0: return branches out of it */
+    wblock(e, "block", WfBlock); /* index 0: return branches out of it */
     if (W->nsj)
         wsj_begin(e);
     wstmt(e, y->body);
     if (W->nsj)
         wsj_end(e);
-    if (W->rt != WT_NONE && wis_main(c, s)) {
+    if (W->rt != WtNone && wis_main(c, s)) {
         /* falling off the end of main returns 0 */
         wconst(e, W->rt, 0);
         wset(e, W->rv);
@@ -668,7 +668,7 @@ VPRIV void wasm_emit_function(ecx *e, uint32_t s)
         {
             size_t sg = f->n;
 
-            wsig(e, f, y->ty, 0, s, NULL);
+            Wsig(e, f, y->ty, 0, s, NULL);
             /* the header declares it too */
             wfname(c, &W->decl, REF(RK_SYM, s));
             vtext_char_append(&W->decl, '\t');
@@ -712,7 +712,7 @@ VPRIV void wasm_emit_function(ecx *e, uint32_t s)
         vtext_unsigned_append(f, W->sp0);
         vtext_string_append(f, "\n\tglobal.set\t__stack_pointer\n");
     }
-    if (W->rt != WT_NONE) {
+    if (W->rt != WtNone) {
         vtext_string_append(f, "\tlocal.get\t");
         vtext_unsigned_append(f, W->rv);
         vtext_char_append(f, '\n');

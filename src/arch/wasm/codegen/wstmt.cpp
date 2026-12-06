@@ -38,7 +38,7 @@ static void welems(ecx *e, uint64_t off, ast_qualified_type ty, uint32_t init)
             for (uint32_t i = 0; i < x->c; i++)
                 for (uint64_t k = v[3 * i]; k <= v[3 * i + 1]; k++) {
                     if (is_bvec(c, ty)) {
-                        wlv l = {.k = WL_MEM,
+                        Wlv l = {.k = WlMem,
                                  .bf = 1,
                                  .bitoff = (uint16_t)(k % 8),
                                  .width = 1,
@@ -61,7 +61,7 @@ static void welems(ecx *e, uint64_t off, ast_qualified_type ty, uint32_t init)
                 if ((x->aux == 2 && i != x->a) || !v[i])
                     continue;
                 if (f->bitfield) {
-                    wlv l = {.k = WL_MEM,
+                    Wlv l = {.k = WlMem,
                              .bf = 1,
                              .sgn = is_signed(c, f->ty),
                              .bitoff = (uint16_t)(f->off % 8),
@@ -95,12 +95,12 @@ static void welems(ecx *e, uint64_t off, ast_qualified_type ty, uint32_t init)
     if (wzero_init(c, init) && !is_agg(c, ty))
         return;
     {
-        wlv l = {.k = WL_MEM, .off = off};
+        Wlv l = {.k = WlMem, .off = off};
 
         wmem_lval(e, &l, off);
 
         wget(e, wfp(e));
-        if (wty(c, ty) == WT_MEM)
+        if (wty(c, ty) == WtMem)
             wfold_off(e, &l);
         wexpr(e, init, true);
         wstore(e, &l, ty);
@@ -120,7 +120,7 @@ static void winit_impl(ecx *e, uint64_t off, ast_qualified_type ty,
         (x->op == AST_NODE_STRING && is_array(c, ty))) {
         if (!zeroed) {
             wslot_addr(e, off);
-            wconst(e, WT_I32, 0);
+            wconst(e, WtI32, 0);
             wpconst(e, (int64_t)tsize(c, ty));
             wmem_fence(e);
             wi(e, "memory.fill\t0");
@@ -129,19 +129,19 @@ static void winit_impl(ecx *e, uint64_t off, ast_qualified_type ty,
         return;
     }
     {
-        wlv l = {.k = WL_MEM, .off = off};
+        Wlv l = {.k = WlMem, .off = off};
 
         wmem_lval(e, &l, off);
 
         wget(e, wfp(e));
-        if (wty(c, ty) == WT_MEM)
+        if (wty(c, ty) == WtMem)
             wfold_off(e, &l);
         wexpr(e, init, true);
         wstore(e, &l, ty);
     }
 }
 
-VPRIV void winit(ecx *e, uint64_t off, ast_qualified_type ty, uint32_t init,
+VPRIV void Winit(ecx *e, uint64_t off, ast_qualified_type ty, uint32_t init,
                  bool zeroed)
 {
     bool observable =
@@ -193,11 +193,11 @@ static void wasm_asm(ecx *e, const node *x)
         if (tie >= 0 && (uint32_t)tie < a->nout) {
             uint32_t on = a->ops[tie].expr;
             ast_qualified_type ot = N(on)->ty, it = N(in->expr)->ty;
-            wlv l;
+            Wlv l;
 
             wlval(e, on, &l, ot);
             wexpr(e, in->expr, true);
-            if (wty(c, ot) != WT_MEM)
+            if (wty(c, ot) != WtMem)
                 wconv(e, is_array(c, it) ? prim(AST_TYPE_UNSIGNED_LONG) : it,
                       ot);
             wstore(e, &l, ot);
@@ -207,10 +207,10 @@ static void wasm_asm(ecx *e, const node *x)
     }
     for (uint32_t k = 0; k < a->nout; k++) {
         /* the output's address is computed (side effects); its value stays */
-        wlv l;
+        Wlv l;
 
         wlval(e, a->ops[k].expr, &l, prim(AST_TYPE_VOID));
-        if (l.k == WL_MEM)
+        if (l.k == WlMem)
             wi(e, "drop");
     }
     wmem_fence(e);
@@ -253,14 +253,14 @@ static void wcleanup(ecx *e, uint32_t s)
     cc *c = e->c;
     uint32_t f = canon_sym(c, sym_attrs(c, s)->cleanup), ref = REF(RK_SYM, f);
     const ctype *ft = T(c, c->syms[f].ty);
-    wbind *b = wlocal(e, s);
+    Wbind *b = wlocal(e, s);
     tbuf *tb = &e->w->b;
 
     wmem_escape(e, b->cellid);
     wmem_fence(e);
-    if (b->k == WB_FRAME)
+    if (b->k == WbFrame)
         wslot_addr(e, b->off);
-    else if (b->k == WB_PTR)
+    else if (b->k == WbPtr)
         wget(e, b->loc);
     else
         efatal(e, c->syms[s].loc, "wasm: a cleanup variable in a register");
@@ -269,14 +269,14 @@ static void wcleanup(ecx *e, uint32_t s)
     vtext_string_append(tb, "\tcall\t");
     wfname(c, tb, ref);
     vtext_char_append(tb, '\n');
-    if (wclassify_ret(c, ft->base).k == WA_SCALAR)
+    if (wclassify_ret(c, ft->base).k == WaScalar)
         wi(e, "drop");
 }
 
 /* run the cleanups [from, ncl) in reverse; pop: they go out of scope */
 static void wcleanups(ecx *e, uint32_t from, bool pop)
 {
-    wst *W = e->w;
+    Wst *W = e->w;
 
     for (uint32_t i = W->ncl; i-- > from;)
         wcleanup(e, W->cl[i].sp);
@@ -287,7 +287,7 @@ static void wcleanups(ecx *e, uint32_t from, bool pop)
 /* a branch to block index t: the cleanups of the blocks it leaves */
 static void wcleanup_leave(ecx *e, int t)
 {
-    wst *W = e->w;
+    Wst *W = e->w;
     uint32_t i;
 
     for (i = 0; i < W->ncl && W->cl[i].depth <= t; i++)
@@ -324,7 +324,7 @@ static uint32_t wvla_block(cc *c, const node *x)
  */
 static void wvla_leave(ecx *e, int t, uint32_t idx)
 {
-    wst *W = e->w;
+    Wst *W = e->w;
 
     for (uint32_t i = 0; i < W->nvb; i++)
         if (t < W->vb[i].depth ||
@@ -359,23 +359,23 @@ static void wgscan(ecx *e, uint32_t n, int pd, uint32_t pidx);
 
 static void wgadd(ecx *e, uint32_t label, uint32_t d, uint32_t i)
 {
-    wst *W = e->w;
+    Wst *W = e->w;
 
     if (W->ngp >= 2 * WMAXGD)
         efatal(e, e->curloc, "wasm: too many labels");
-    W->gp[W->ngp++] = VCC_LITERAL(wgp, label, d, i);
+    W->gp[W->ngp++] = VCC_LITERAL(Wgp, label, d, i);
 }
 
 static uint32_t wgrec(ecx *e, uint32_t n, int pd, uint32_t pidx)
 {
     cc *c = e->c;
-    wst *W = e->w;
+    Wst *W = e->w;
     uint32_t r;
 
     if (W->ngd >= WMAXGD)
         efatal(e, N(n)->loc, "wasm: too many blocks");
     r = W->ngd++;
-    W->gd[r] = VCC_LITERAL(wgd, .node = n, .parent = pd, .pidx = pidx,
+    W->gd[r] = VCC_LITERAL(Wgd, .node = n, .parent = pd, .pidx = pidx,
                            .op = N(n)->op, .loop = -1);
     return r;
 }
@@ -383,7 +383,7 @@ static uint32_t wgrec(ecx *e, uint32_t n, int pd, uint32_t pidx)
 /* a record r needed: so is its parent, a compound starts a segment there */
 static void wgneed(ecx *e, uint32_t r)
 {
-    wst *W = e->w;
+    Wst *W = e->w;
     int pd = W->gd[r].parent;
 
     if (!W->gd[r].need || pd < 0)
@@ -397,7 +397,7 @@ static void wgneed(ecx *e, uint32_t r)
 static void wgsub(ecx *e, uint32_t s, uint32_t r, uint32_t i)
 {
     cc *c = e->c;
-    wst *W = e->w;
+    Wst *W = e->w;
 
     for (; s && (N(s)->op == AST_NODE_LABEL || N(s)->op == AST_NODE_CASE ||
                  N(s)->op == AST_NODE_DEFAULT);
@@ -423,7 +423,7 @@ static void wgexpr(ecx *e, uint32_t n)
         x = N(n);
         switch (x->op) {
         case AST_NODE_STATEMENT_EXPRESSION: {
-            wst *W = e->w;
+            Wst *W = e->w;
             int sr = W->sjr;
             uint32_t si = W->sji;
 
@@ -460,7 +460,7 @@ static void wgexpr(ecx *e, uint32_t n)
         case AST_NODE_BUILTIN:
             if (x->op == AST_NODE_CALL && wsjlj_kind(c, n) == 1) {
                 /* a setjmp: its statement is where a longjmp resumes (wsj_begin) */
-                wst *W = e->w;
+                Wst *W = e->w;
 
                 if (W->sjr < 0)
                     efatal(e, x->loc,
@@ -566,7 +566,7 @@ static void wgscan(ecx *e, uint32_t n, int pd, uint32_t pidx)
 
 static int wgp_cmp(const void *a, const void *b)
 {
-    const wgp *p = (const wgp *)a, *q = (const wgp *)b;
+    const Wgp *p = (const Wgp *)a, *q = (const Wgp *)b;
 
     if (p->d != q->d)
         return p->d < q->d ? -1 : 1;
@@ -582,16 +582,16 @@ static int wgdx_cmp(const void *a, const void *b)
 
 static int wglab_cmp(const void *a, const void *b)
 {
-    const wgp *p = (const wgp *)a, *q = (const wgp *)b;
+    const Wgp *p = (const Wgp *)a, *q = (const Wgp *)b;
 
     return p->label < q->label ? -1 : p->label > q->label;
 }
 
 VPRIV void wgoto_scan(ecx *e, uint32_t body)
 {
-    wst *W = e->w;
+    Wst *W = e->w;
     uint32_t nl = 0, k = 0;
-    wgp *lab;
+    Wgp *lab;
 
     W->ngd = W->ngdx = W->ngp = 0;
     wgscan(e, body, -1, 0);
@@ -601,39 +601,39 @@ VPRIV void wgoto_scan(ecx *e, uint32_t body)
     for (uint32_t r = 0; r < W->ngd; r++)
         if (W->gd[r].need && W->gd[r].op == AST_NODE_BLOCK)
             wgadd(e, 0, r, 0);
-    qsort(W->gp, W->ngp, sizeof(wgp), wgp_cmp);
+    qsort(W->gp, W->ngp, sizeof(Wgp), wgp_cmp);
     /* labels move behind the segment starts (gp[ngp ..]), starts are deduplicated */
     lab = W->gp + W->ngp;
     for (uint32_t j = 0; j < W->ngp; j++) {
-        wgp p = W->gp[j];
+        Wgp p = W->gp[j];
 
         if (p.label)
             lab[nl++] = p;
     }
     for (uint32_t j = 0; j < W->ngp; j++) {
-        wgp p = W->gp[j];
+        Wgp p = W->gp[j];
 
         if (k && W->gp[k - 1].d == p.d && W->gp[k - 1].i == p.i)
             continue;
         p.label = 0;
         W->gp[k++] = p;
     }
-    memmove(W->gp + k, lab, nl * sizeof(wgp));
+    memmove(W->gp + k, lab, nl * sizeof(Wgp));
     W->ngp = k;
     for (uint32_t j = 0; j < k; j++) {
-        wgd *d = &W->gd[W->gp[j].d];
+        Wgd *d = &W->gd[W->gp[j].d];
 
         if (!d->nseg++)
             d->seg = j;
     }
-    qsort(W->gp + k, nl, sizeof(wgp), wglab_cmp);
+    qsort(W->gp + k, nl, sizeof(Wgp), wglab_cmp);
     for (uint32_t r = 0; r < W->ngd; r++)
         if (W->gd[r].need) {
             int op = W->gd[r].op;
 
             W->gd[r].st =
                 (op == AST_NODE_BLOCK ? W->gd[r].nseg > 1 : op != AST_NODE_DO)
-                    ? wnewloc(e, WT_I32)
+                    ? wnewloc(e, WtI32)
                     : UINT32_MAX;
             W->gdx[W->ngdx++] = (uint64_t)W->gd[r].node << 32 | r;
         }
@@ -643,7 +643,7 @@ VPRIV void wgoto_scan(ecx *e, uint32_t body)
 }
 
 /* the segment of compound d that holds statement i */
-static uint32_t wgseg(wst *W, const wgd *d, uint32_t i)
+static uint32_t wgseg(Wst *W, const Wgd *d, uint32_t i)
 {
     uint32_t lo = 0, hi = d->nseg;
 
@@ -658,7 +658,7 @@ static uint32_t wgseg(wst *W, const wgd *d, uint32_t i)
     return lo;
 }
 
-static int wgfind(wst *W, uint32_t node)
+static int wgfind(Wst *W, uint32_t node)
 {
     uint32_t lo = 0, hi = W->ngdx;
 
@@ -676,7 +676,7 @@ static int wgfind(wst *W, uint32_t node)
 }
 
 /* the state of record d that starts at its part i */
-static uint32_t wgstate(wst *W, const wgd *d, uint32_t i)
+static uint32_t wgstate(Wst *W, const Wgd *d, uint32_t i)
 {
     switch (d->op) {
     case AST_NODE_BLOCK:
@@ -691,10 +691,10 @@ static uint32_t wgstate(wst *W, const wgd *d, uint32_t i)
 }
 
 /* label lb's (compound, statement), NULL: not a goto target */
-static const wgp *wglabel(wst *W, uint32_t lb)
+static const Wgp *wglabel(Wst *W, uint32_t lb)
 {
     uint32_t lo = 0, hi = W->ngl;
-    const wgp *L = W->gp + W->ngp;
+    const Wgp *L = W->gp + W->ngp;
 
     while (lo < hi) {
         uint32_t m = (lo + hi) / 2;
@@ -712,8 +712,8 @@ static const wgp *wglabel(wst *W, uint32_t lb)
 static void wgoto(ecx *e, uint32_t lb, uint32_t loc)
 {
     wflow_reject(e);
-    wst *W = e->w;
-    const wgp *p = wglabel(W, lb);
+    Wst *W = e->w;
+    const Wgp *p = wglabel(W, lb);
     int d, a;
     uint32_t aidx;
 
@@ -732,16 +732,16 @@ static void wgoto(ecx *e, uint32_t lb, uint32_t loc)
     d = (int)p->d;
     aidx = p->i;
     if (W->gd[d].st != UINT32_MAX) {
-        wconst(e, WT_I32, wgstate(W, &W->gd[d], p->i));
+        wconst(e, WtI32, wgstate(W, &W->gd[d], p->i));
         wset(e, W->gd[d].st);
     }
     while (d != a) {
-        const wgd *ch = &W->gd[d];
+        const Wgd *ch = &W->gd[d];
 
         d = ch->parent;
         aidx = ch->pidx;
         if (W->gd[d].st != UINT32_MAX) {
-            wconst(e, WT_I32, wgstate(W, &W->gd[d], ch->pidx));
+            wconst(e, WtI32, wgstate(W, &W->gd[d], ch->pidx));
             wset(e, W->gd[d].st);
         }
     }
@@ -761,10 +761,10 @@ static void wgoto(ecx *e, uint32_t lb, uint32_t loc)
 VPRIV void wsj_begin(ecx *e)
 {
     cc *c = e->c;
-    wst *W = e->w;
+    Wst *W = e->w;
 
-    W->sjl = wnewloc(e, WT_I32);
-    W->sjv = wnewloc(e, WT_I32);
+    W->sjl = wnewloc(e, WtI32);
+    W->sjv = wnewloc(e, WtI32);
     W->sjsp = wnewloc(e, WPT(c));
     W->sjp = wnewloc(e, WPT(c));
     W->sjfid = wslot(e, 4, 4);
@@ -780,21 +780,21 @@ VPRIV void wsj_begin(ecx *e)
                             "__wasm_longjmp\t(i64, i32) -> ()\n");
     wi(e, "global.get\t__stack_pointer");
     wset(e, W->sjsp);
-    W->sjloop = wblock(e, "loop", WF_LOOP);
-    wblock(e, "try", WF_UNKNOWN);
+    W->sjloop = wblock(e, "loop", WfLoop);
+    wblock(e, "try", WfUnknown);
     for (uint32_t k = 0; k < W->nsj; k++) {
-        const wgp *p = wglabel(W, WG_SJ | k);
+        const Wgp *p = wglabel(W, WG_SJ | k);
         int d = (int)p->d;
         uint32_t i = p->i;
 
         wget(e, W->sjl);
-        wconst(e, WT_I32, k + 1);
+        wconst(e, WtI32, k + 1);
         wi(e, "i32.eq");
-        wblock(e, "if", WF_IF);
+        wblock(e, "if", WfIf);
         /* the states on the way down from the body (its dispatch picks them up) */
         for (;;) {
             if (W->gd[d].st != UINT32_MAX) {
-                wconst(e, WT_I32, wgstate(W, &W->gd[d], i));
+                wconst(e, WtI32, wgstate(W, &W->gd[d], i));
                 wset(e, W->gd[d].st);
             }
             if (W->gd[d].parent < 0)
@@ -811,12 +811,12 @@ VPRIV void wsj_begin(ecx *e)
 
 VPRIV void wsj_end(ecx *e)
 {
-    wst *W = e->w;
+    Wst *W = e->w;
     bool w32 = WASM32(e->c);
     int b;
 
     /* the exception's payload: { void *env; int val; } */
-    wboundary(e, "catch\t__c_longjmp", WF_UNKNOWN);
+    wboundary(e, "catch\t__c_longjmp", WfUnknown);
     wset(e, W->sjp);
     wget(e, W->sjsp);
     wi(e, "global.set\t__stack_pointer");
@@ -826,7 +826,7 @@ VPRIV void wsj_end(ecx *e)
     wget(e, W->sjp);
     wiu(e, w32 ? "i32.load" : "i64.load", 0);
     wset(e, W->sjp);
-    b = wblock(e, "block", WF_BLOCK);
+    b = wblock(e, "block", WfBlock);
     wget(e, W->sjp);
     wslot_addr(e, W->sjfid);
     wi(e, "call\t__wasm_setjmp_test");
@@ -847,18 +847,18 @@ VPRIV void wsj_end(ecx *e)
 /* a loop's test, skipped once when the loop is entered by goto (st != 0) */
 static void wgtest(ecx *e, uint32_t st, uint32_t cond, int out)
 {
-    wst *W = e->w;
+    Wst *W = e->w;
 
     wget(e, st);
     wi(e, "i32.eqz");
-    wblock(e, "if", WF_IF);
+    wblock(e, "if", WfIf);
     if (cond) {
         wtruth(e, cond);
         wi(e, "i32.eqz");
         wbr(e, "br_if", out, true);
     }
     wend(e, "end_if");
-    wconst(e, WT_I32, 0);
+    wconst(e, WtI32, 0);
     wset(e, st);
     (void)W;
 }
@@ -866,20 +866,20 @@ static void wgtest(ecx *e, uint32_t st, uint32_t cond, int out)
 /* a compound statement with a dispatch loop */
 static void wgblock(ecx *e, const node *x, int r)
 {
-    wst *W = e->w;
-    wgd *d = &W->gd[r];
+    Wst *W = e->w;
+    Wgd *d = &W->gd[r];
     uint32_t m = d->nseg;
     bool notop = W->notop && W->notop == d->node && x->c &&
                  !wlabels(e->c, e->c->lists[x->b]);
     int *sb = (int *)malloc(m * sizeof(int));
     tbuf *b = &W->b;
 
-    d->loop = wblock(e, "loop", WF_LOOP);
+    d->loop = wblock(e, "loop", WfLoop);
     if (m > 1) {
         for (uint32_t j = m; j-- > 0;)
-            sb[j] = wblock(e, "block", WF_BLOCK);
+            sb[j] = wblock(e, "block", WfBlock);
         wget(e, d->st);
-        wconst(e, WT_I32, 0);
+        wconst(e, WtI32, 0);
         wset(e, d->st);
         vtext_string_append(b, "\tbr_table\t{");
         for (uint32_t j = 0; j < m; j++) {
@@ -910,7 +910,7 @@ static void wdecl_stmt(ecx *e, const node *x)
     cc *c = e->c;
     uint32_t s = x->a;
     const sym *y = &c->syms[s];
-    wbind *b;
+    Wbind *b;
 
     if (y->sc == AST_STORAGE_TYPEDEF && vm_type(c, y->ty)) {
         wvla_fix(e, y->ty, false);
@@ -924,13 +924,13 @@ static void wdecl_stmt(ecx *e, const node *x)
     if (T(c, y->ty)->kind == AST_TYPE_ARRAY &&
         (T(c, y->ty)->flags & AST_TYPE_FLAG_VLA)) {
         /* below the stack pointer, as alloca; the block gives it back (wvla_block) */
-        wst *W = e->w;
+        Wst *W = e->w;
         uint32_t al = sym_align(c, s) > 16 ? sym_align(c, s) : 16;
 
         b = &W->sb[s];
         if (b->gen != W->gen) {
             b->gen = W->gen;
-            b->k = WB_PTR;
+            b->k = WbPtr;
             b->loc = wnewloc(e, WPT(c));
         }
         W->dyn = true;
@@ -944,7 +944,7 @@ static void wdecl_stmt(ecx *e, const node *x)
         if (x->b) {
             /* = {}: zeroed */
             wget(e, b->loc);
-            wconst(e, WT_I32, 0);
+            wconst(e, WtI32, 0);
             wvla_bytes(e, y->ty);
             wmem_fence(e);
             wi(e, "memory.fill\t0");
@@ -964,7 +964,7 @@ static void wdecl_stmt(ecx *e, const node *x)
     }
     b = wlocal(e, s);
     if (sym_attrs(c, s)->cleanup) {
-        wst *W = e->w;
+        Wst *W = e->w;
 
         if (W->ncl >= WMAXGD)
             efatal(e, x->loc, "wasm: too many cleanups");
@@ -973,12 +973,12 @@ static void wdecl_stmt(ecx *e, const node *x)
     }
     if (!x->b)
         return;
-    if (b->k == WB_LOC) {
+    if (b->k == WbLoc) {
         wexpr(e, x->b, true);
         wset(e, b->loc);
         return;
     }
-    winit(e, b->off, y->ty, x->b, false);
+    Winit(e, b->off, y->ty, x->b, false);
 }
 
 /* the statement under a chain of case/default/ordinary labels */
@@ -1062,9 +1062,9 @@ static void wswitch_tree(ecx *e, const em_switch_case *v, uint32_t n,
     wget(e, t);
     wconst(e, k, (int64_t)s->lo);
     wop(e, k, sg ? "lt_s" : "lt_u");
-    wblock(e, "if", WF_IF);
+    wblock(e, "if", WfIf);
     wswitch_tree(e, v, mid, t, k, sg, dflt);
-    wboundary(e, "else", WF_ELSE);
+    wboundary(e, "else", WfElse);
     wget(e, t);
     wconst(e, k, (int64_t)s->hi);
     wop(e, k, sg ? "le_s" : "le_u");
@@ -1079,7 +1079,7 @@ static void wswitch(ecx *e, uint32_t n)
         return;
     wflow_reject(e);
     cc *c = e->c;
-    wst *W = e->w;
+    Wst *W = e->w;
     const node *x = N(n);
     ast_qualified_type ct = N(x->a)->ty;
     int k = wty(c, ct);
@@ -1092,11 +1092,11 @@ static void wswitch(ecx *e, uint32_t n)
     i128 lo = 0, hi = 0;
     bool ranges = false;
     int r = W->ngdx && body->op == AST_NODE_BLOCK ? wgfind(W, n) : -1;
-    wgd *g = r >= 0 ? &W->gd[r] : NULL;
+    Wgd *g = r >= 0 ? &W->gd[r] : NULL;
     uint32_t gj = 0; /* goto: the next segment start of g */
     uint32_t *nc = NULL, nnc = 0, cnc = 0; /* nested case labels */
 
-    bool wide = k == WT_MEM; /* __int128: compared by halves (tl, th) */
+    bool wide = k == WtMem; /* __int128: compared by halves (tl, th) */
     uint32_t th = 0;
 
     /* segments: top-level statements that carry case labels */
@@ -1132,7 +1132,7 @@ static void wswitch(ecx *e, uint32_t n)
             if (W->nsw >= WMAXSW)
                 efatal(e, x->loc, "wasm: switch too large");
             W->sw[W->nsw++] = VCC_LITERAL(
-                wswc, em_trunc_to(c, c->ipool[N(s)->a], ct),
+                Wswc, em_trunc_to(c, c->ipool[N(s)->a], ct),
                 em_trunc_to(c, c->ipool[N(s)->b ? N(s)->b : N(s)->a], ct),
                 W->nseg - 1 - seg0, false);
         }
@@ -1162,18 +1162,18 @@ static void wswitch(ecx *e, uint32_t n)
         if (W->nsw >= WMAXSW)
             efatal(e, x->loc, "wasm: switch too large");
         W->sw[W->nsw++] = VCC_LITERAL(
-            wswc, em_trunc_to(c, c->ipool[y->a], ct),
+            Wswc, em_trunc_to(c, c->ipool[y->a], ct),
             em_trunc_to(c, c->ipool[y->b ? y->b : y->a], ct), m + j, false);
     }
     ncase = W->nsw - sw0;
-    t = wtmp(e, wide ? WT_I64 : k);
+    t = wtmp(e, wide ? WtI64 : k);
     if (wide)
-        th = wtmp(e, WT_I64);
+        th = wtmp(e, WtI64);
     if (g) {
         /* entered by goto: the controlling expression is not evaluated */
         wget(e, g->st);
         wi(e, "i32.eqz");
-        wblock(e, "if", WF_IF);
+        wblock(e, "if", WfIf);
     }
     wexpr(e, x->a, true);
     if (wide) {
@@ -1183,25 +1183,25 @@ static void wswitch(ecx *e, uint32_t n)
     wset(e, t);
     if (g)
         wend(e, "end_if");
-    brk = wblock(e, "block", WF_BLOCK);
+    brk = wblock(e, "block", WfBlock);
     if (g)
-        g->loop = wblock(e, "loop", WF_LOOP);
+        g->loop = wblock(e, "loop", WfLoop);
     sb = (int *)malloc((m + nnc + 1) * sizeof(int));
     for (uint32_t j = m; j-- > 0;)
-        sb[j] = wblock(e, "block", WF_BLOCK);
+        sb[j] = wblock(e, "block", WfBlock);
     for (uint32_t j = m + nnc; j-- > m;)
-        sb[j] = wblock(e, "block", WF_BLOCK);
+        sb[j] = wblock(e, "block", WfBlock);
     if (g) {
         /* st - 1: the statement to start at */
         tbuf *b = &W->b;
         uint32_t j = 0;
 
         wget(e, g->st);
-        wblock(e, "if", WF_IF);
+        wblock(e, "if", WfIf);
         wget(e, g->st);
-        wconst(e, WT_I32, 1);
+        wconst(e, WtI32, 1);
         wi(e, "i32.sub");
-        wconst(e, WT_I32, 0);
+        wconst(e, WtI32, 0);
         wset(e, g->st);
         vtext_string_append(b, "\tbr_table\t{");
         for (uint32_t i = 0; i < nst; i++) {
@@ -1217,7 +1217,7 @@ static void wswitch(ecx *e, uint32_t n)
         wend(e, "end_if");
     }
     for (uint32_t i = 0; i < ncase; i++) {
-        const wswc *s = &W->sw[sw0 + i];
+        const Wswc *s = &W->sw[sw0 + i];
 
         if (!i || s->lo < lo)
             lo = s->lo;
@@ -1227,42 +1227,42 @@ static void wswitch(ecx *e, uint32_t n)
     }
     if (wide) {
         for (uint32_t i = 0; i < ncase; i++) {
-            const wswc *s = &W->sw[sw0 + i];
+            const Wswc *s = &W->sw[sw0 + i];
 
             if (s->lo == s->hi) {
                 wget(e, t);
-                wconst(e, WT_I64, (int64_t)(uint64_t)s->lo);
+                wconst(e, WtI64, (int64_t)(uint64_t)s->lo);
                 wi(e, "i64.eq");
                 wget(e, th);
-                wconst(e, WT_I64, (int64_t)(uint64_t)((u128)s->lo >> 64));
+                wconst(e, WtI64, (int64_t)(uint64_t)((u128)s->lo >> 64));
                 wi(e, "i64.eq");
                 wi(e, "i32.and");
             } else {
                 /* (t - lo) <= (hi - lo), unsigned, in 128 bits */
                 u128 rg = (u128)s->hi - (u128)s->lo;
-                uint32_t dl = wtmp(e, WT_I64), dh = wtmp(e, WT_I64);
+                uint32_t dl = wtmp(e, WtI64), dh = wtmp(e, WtI64);
 
                 wget(e, t);
-                wconst(e, WT_I64, (int64_t)(uint64_t)s->lo);
+                wconst(e, WtI64, (int64_t)(uint64_t)s->lo);
                 wi(e, "i64.sub");
                 wset(e, dl);
                 wget(e, th);
-                wconst(e, WT_I64, (int64_t)(uint64_t)((u128)s->lo >> 64));
+                wconst(e, WtI64, (int64_t)(uint64_t)((u128)s->lo >> 64));
                 wi(e, "i64.sub");
                 wget(e, t);
-                wconst(e, WT_I64, (int64_t)(uint64_t)s->lo);
+                wconst(e, WtI64, (int64_t)(uint64_t)s->lo);
                 wi(e, "i64.lt_u");
                 wi(e, "i64.extend_i32_u");
                 wi(e, "i64.sub");
                 wset(e, dh);
                 wget(e, dh);
-                wconst(e, WT_I64, (int64_t)(uint64_t)(rg >> 64));
+                wconst(e, WtI64, (int64_t)(uint64_t)(rg >> 64));
                 wi(e, "i64.lt_u");
                 wget(e, dh);
-                wconst(e, WT_I64, (int64_t)(uint64_t)(rg >> 64));
+                wconst(e, WtI64, (int64_t)(uint64_t)(rg >> 64));
                 wi(e, "i64.eq");
                 wget(e, dl);
-                wconst(e, WT_I64, (int64_t)(uint64_t)rg);
+                wconst(e, WtI64, (int64_t)(uint64_t)rg);
                 wi(e, "i64.le_u");
                 wi(e, "i32.and");
                 wi(e, "i32.or");
@@ -1281,30 +1281,30 @@ static void wswitch(ecx *e, uint32_t n)
     } else if (em_switch_strategy(ncase, lo, hi, ranges, true) ==
                EM_SWITCH_TABLE) {
         /* dense: a branch table on t - lo */
-        uint32_t span = (uint32_t)(hi - lo) + 1;
-        uint32_t *tg = (uint32_t *)malloc(span * sizeof *tg);
+        uint32_t Span = (uint32_t)(hi - lo) + 1;
+        uint32_t *tg = (uint32_t *)malloc(Span * sizeof *tg);
         int dflt = dseg != UINT32_MAX ? sb[dseg] : brk;
         tbuf *b = &W->b;
 
-        for (uint32_t v = 0; v < span; v++)
+        for (uint32_t v = 0; v < Span; v++)
             tg[v] = (uint32_t)dflt;
         for (uint32_t i = ncase; i-- > 0;)
             tg[(uint32_t)(W->sw[sw0 + i].lo - lo)] =
                 (uint32_t)sb[W->sw[sw0 + i].seg];
         wget(e, t);
         if (lo) {
-            if (k == WT_I32)
-                wconst(e, WT_I32, (int64_t)lo);
+            if (k == WtI32)
+                wconst(e, WtI32, (int64_t)lo);
             else
-                wconst(e, WT_I64, (int64_t)lo);
+                wconst(e, WtI64, (int64_t)lo);
             wop(e, k, "sub");
         }
-        if (k == WT_I64) {
+        if (k == WtI64) {
             /* out of the table's range: the default */
-            uint32_t u = wtmp(e, WT_I64);
+            uint32_t u = wtmp(e, WtI64);
 
             wtee(e, u);
-            wconst(e, WT_I64, span);
+            wconst(e, WtI64, Span);
             wi(e, "i64.ge_u");
             wbr(e, "br_if", dflt, true);
             wget(e, u);
@@ -1312,7 +1312,7 @@ static void wswitch(ecx *e, uint32_t n)
             wfree(e, u);
         }
         vtext_string_append(b, "\tbr_table\t{");
-        for (uint32_t v = 0; v < span; v++) {
+        for (uint32_t v = 0; v < Span; v++) {
             vtext_unsigned_append(b, (uint64_t)(W->depth - 1 - (int)tg[v]));
             vtext_string_append(b, ", ");
         }
@@ -1329,12 +1329,12 @@ static void wswitch(ecx *e, uint32_t n)
             bool sg = is_signed(c, ct);
 
             for (uint32_t i = 0; cases && i < ncase; i++) {
-                const wswc *s = &W->sw[sw0 + i];
+                const Wswc *s = &W->sw[sw0 + i];
                 cases[i] = VCC_LITERAL(em_switch_case, s->lo, s->hi,
                                        (uint32_t)sb[s->seg]);
             }
             tree = cases &&
-                   em_switch_prepare(cases, ncase, k == WT_I32 ? 32 : 64, sg);
+                   em_switch_prepare(cases, ncase, k == WtI32 ? 32 : 64, sg);
             if (tree)
                 wswitch_tree(e, cases, ncase, t, k, sg,
                              dseg != UINT32_MAX ? sb[dseg] : brk);
@@ -1342,7 +1342,7 @@ static void wswitch(ecx *e, uint32_t n)
         }
         if (!tree) {
             for (uint32_t i = 0; i < ncase; i++) {
-                const wswc *s = &W->sw[sw0 + i];
+                const Wswc *s = &W->sw[sw0 + i];
 
                 wget(e, t);
                 if (s->lo == s->hi) {
@@ -1402,13 +1402,13 @@ static void wfor_init(ecx *e, uint32_t n)
 static void wreturn(ecx *e, const node *x)
 {
     cc *c = e->c;
-    wst *W = e->w;
+    Wst *W = e->w;
 
     if (x->a) {
         ast_qualified_type t = N(x->a)->ty;
-        wabi r = wclassify_ret(c, W->rty);
+        Wabi r = wclassify_ret(c, W->rty);
 
-        if (r.k == WA_IND) {
+        if (r.k == WaInd) {
             const node *v = N(x->a);
 
             /* clang builds a returned local in the sret slot (NRVO): its
@@ -1427,14 +1427,14 @@ static void wreturn(ecx *e, const node *x)
             wget(e, W->sret);
             wexpr(e, x->a, true);
             wcopy(e, tsize(c, W->rty));
-        } else if (r.k == WA_SCALAR &&
+        } else if (r.k == WaScalar &&
                    (is_record(c, W->rty) || is_vec(c, W->rty))) {
-            wlv l = {.k = WL_MEM};
+            Wlv l = {.k = WlMem};
 
             wexpr(e, x->a, true);
             wload(e, &l, r.ft);
             wset(e, W->rv);
-        } else if (W->rt != WT_NONE) {
+        } else if (W->rt != WtNone) {
             wexpr(e, x->a, true);
             if (AST_QUALIFIED_TYPE_UNQUALIFIED(t) !=
                 AST_QUALIFIED_TYPE_UNQUALIFIED(W->rty))
@@ -1451,7 +1451,7 @@ static void wreturn(ecx *e, const node *x)
 VPRIV void wstmt(ecx *e, uint32_t n)
 {
     cc *c = e->c;
-    wst *W = e->w;
+    Wst *W = e->w;
     const node *x;
     uint32_t loc = e->curloc;
 
@@ -1519,25 +1519,25 @@ VPRIV void wstmt(ecx *e, uint32_t n)
 
             wget(e, st);
             wi(e, "i32.eqz");
-            wblock(e, "if\ti32", WF_IF);
+            wblock(e, "if\ti32", WfIf);
             wtruth(e, x->a);
-            wboundary(e, "else", WF_ELSE);
+            wboundary(e, "else", WfElse);
             wget(e, st);
-            wconst(e, WT_I32, 1);
+            wconst(e, WtI32, 1);
             wi(e, "i32.eq");
-            wconst(e, WT_I32, 0);
+            wconst(e, WtI32, 0);
             wset(e, st);
             wend(e, "end_if");
         } else {
             wtruth(e, x->a);
         }
-        wblock(e, "if", WF_IF);
+        wblock(e, "if", WfIf);
         /* if (0) { a; L: b; }: the branch not taken is only entered by goto,
 		   what comes before its first label is dead */
         W->notop = kn == 0 ? x->b : 0;
         wstmt(e, x->b);
         if (x->c) {
-            wboundary(e, "else", WF_ELSE);
+            wboundary(e, "else", WfElse);
             W->notop = kn == 1 ? x->c : 0;
             wstmt(e, x->c);
         }
@@ -1546,8 +1546,8 @@ VPRIV void wstmt(ecx *e, uint32_t n)
         break;
     }
     case AST_NODE_WHILE: {
-        int ob = W->brk, oc = W->cont, b = wblock(e, "block", WF_BLOCK),
-            l = wblock(e, "loop", WF_LOOP);
+        int ob = W->brk, oc = W->cont, b = wblock(e, "block", WfBlock),
+            l = wblock(e, "loop", WfLoop);
         int r = W->ngdx ? wgfind(W, n) : -1;
 
         if (r >= 0)
@@ -1568,8 +1568,8 @@ VPRIV void wstmt(ecx *e, uint32_t n)
         break;
     }
     case AST_NODE_DO: {
-        int ob = W->brk, oc = W->cont, b = wblock(e, "block", WF_BLOCK),
-            l = wblock(e, "loop", WF_LOOP), k = wblock(e, "block", WF_BLOCK);
+        int ob = W->brk, oc = W->cont, b = wblock(e, "block", WfBlock),
+            l = wblock(e, "loop", WfLoop), k = wblock(e, "block", WfBlock);
 
         W->brk = b, W->cont = k;
         wstmt(e, x->b);
@@ -1592,15 +1592,15 @@ VPRIV void wstmt(ecx *e, uint32_t n)
                 /* entered by goto: no initialization */
                 wget(e, W->gd[r].st);
                 wi(e, "i32.eqz");
-                wblock(e, "if", WF_IF);
+                wblock(e, "if", WfIf);
                 wfor_init(e, x->a);
                 wend(e, "end_if");
             } else {
                 wfor_init(e, x->a);
             }
         }
-        b = wblock(e, "block", WF_BLOCK);
-        l = wblock(e, "loop", WF_LOOP);
+        b = wblock(e, "block", WfBlock);
+        l = wblock(e, "loop", WfLoop);
         if (r >= 0)
             wgtest(e, W->gd[r].st, x->b, b);
         else if (x->b) {
@@ -1608,7 +1608,7 @@ VPRIV void wstmt(ecx *e, uint32_t n)
             wi(e, "i32.eqz");
             wbr(e, "br_if", b, true);
         }
-        k = wblock(e, "block", WF_BLOCK);
+        k = wblock(e, "block", WfBlock);
         W->brk = b, W->cont = k;
         wstmt(e, body);
         W->brk = ob, W->cont = oc;
@@ -1643,7 +1643,7 @@ VPRIV void wstmt(ecx *e, uint32_t n)
     case AST_NODE_GOTO_INDIRECT: {
         /* compare with the number of every label whose address is taken */
         uint32_t t = wtmp(e, WPT(c));
-        const wgp *L = W->gp + W->ngp;
+        const Wgp *L = W->gp + W->ngp;
 
         wexpr(e, x->a, true);
         wset(e, t);
@@ -1655,7 +1655,7 @@ VPRIV void wstmt(ecx *e, uint32_t n)
             wget(e, t);
             wpconst(e, (int64_t)L[i].label + 1);
             wpop(e, "eq");
-            wblock(e, "if", WF_IF);
+            wblock(e, "if", WfIf);
             wgoto(e, L[i].label, x->loc);
             wend(e, "end_if");
         }

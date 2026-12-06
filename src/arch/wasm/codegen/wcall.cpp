@@ -29,11 +29,11 @@ static uint32_t wcallee(cc *c, uint32_t fn)
 }
 
 /* an implicitly declared library function: clang's prototype for it, as wasm types */
-typedef struct wlsig {
+typedef struct Wlsig {
     uint32_t np;
     uint8_t p[16], r;
     bool va;
-} wlsig;
+} Wlsig;
 
 static bool wlib_type(cc *c, const char **pp, int enc, uint8_t *out)
 {
@@ -43,18 +43,18 @@ static bool wlib_type(cc *c, const char **pp, int enc, uint8_t *out)
     if (!enc) {
         switch (*s++) {
         case 'v':
-            *out = WT_NONE;
+            *out = WtNone;
             break;
         case 'b':
         case 'C':
         case 'h':
         case 'i':
         case 'u':
-            *out = WT_I32;
+            *out = WtI32;
             break;
         case 'w':
         case 'W':
-            *out = WT_I64;
+            *out = WtI64;
             break;
         case 'l':
         case 'L':
@@ -67,10 +67,10 @@ static bool wlib_type(cc *c, const char **pp, int enc, uint8_t *out)
             *out = (uint8_t)WPT(c); /* long, size_t, pointers */
             break;
         case 'd':
-            *out = WT_F64;
+            *out = WtF64;
             break;
         case 'f':
-            *out = WT_F32;
+            *out = WtF32;
             break;
         default:
             return false;
@@ -86,30 +86,30 @@ static bool wlib_type(cc *c, const char **pp, int enc, uint8_t *out)
     }
     switch (*s++) {
     case 'v':
-        *out = WT_NONE;
+        *out = WtNone;
         break;
     case 'b':
     case 'c':
     case 's':
     case 'w':
     case 'Z':
-        *out = WT_I32;
+        *out = WtI32;
         break;
     case 'i':
         if (lng > 2)
             return false;
-        *out = lng == 2 ? WT_I64 : lng ? (uint8_t)WPT(c) : WT_I32;
+        *out = lng == 2 ? WtI64 : lng ? (uint8_t)WPT(c) : WtI32;
         break;
     case 'f':
-        *out = WT_F32;
+        *out = WtF32;
         break;
     case 'd':
         if (lng)
             return false;
-        *out = WT_F64;
+        *out = WtF64;
         break;
     case 'W':
-        *out = WT_I64;
+        *out = WtI64;
         break;
     case 'z':
     case 'Y':
@@ -130,9 +130,9 @@ static bool wlib_type(cc *c, const char **pp, int enc, uint8_t *out)
     return true;
 }
 
-static bool wlib_named(cc *c, const char *nm, wlsig *g);
+static bool wlib_named(cc *c, const char *nm, Wlsig *g);
 
-static bool wlib(cc *c, uint32_t ref, wlsig *g)
+static bool wlib(cc *c, uint32_t ref, Wlsig *g)
 {
     const sym *y;
     char nm[128];
@@ -149,7 +149,7 @@ static bool wlib(cc *c, uint32_t ref, wlsig *g)
 }
 
 /* the library function nm's prototype (cc_builtin_library_signature) as wasm types */
-static bool wlib_named(cc *c, const char *nm, wlsig *g)
+static bool wlib_named(cc *c, const char *nm, Wlsig *g)
 {
     const char *p;
     int enc;
@@ -165,7 +165,7 @@ static bool wlib_named(cc *c, const char *nm, wlsig *g)
             break;
         }
         if (g->np == 16 || !wlib_type(c, &p, enc, &g->p[g->np]) ||
-            g->p[g->np] == WT_NONE)
+            g->p[g->np] == WtNone)
             return false;
         g->np++;
     }
@@ -177,21 +177,21 @@ static void wretype(ecx *e, int a, int b, bool sgn)
 {
     if (a == b)
         return;
-    if (a == WT_I32 && b == WT_I64)
+    if (a == WtI32 && b == WtI64)
         wi(e, sgn ? "i64.extend_i32_s" : "i64.extend_i32_u");
-    else if (a == WT_I64 && b == WT_I32)
+    else if (a == WtI64 && b == WtI32)
         wi(e, "i32.wrap_i64");
-    else if (a == WT_F32 && b == WT_F64)
+    else if (a == WtF32 && b == WtF64)
         wi(e, "f64.promote_f32");
-    else if (a == WT_F64 && b == WT_F32)
+    else if (a == WtF64 && b == WtF32)
         wi(e, "f32.demote_f64");
-    else if ((a == WT_I32 || a == WT_I64) && (b == WT_F32 || b == WT_F64)) {
+    else if ((a == WtI32 || a == WtI64) && (b == WtF32 || b == WtF64)) {
         char op[32];
 
         snprintf(op, sizeof op, "%s.convert_%s_%c", wt_name[b], wt_name[a],
                  sgn ? 's' : 'u');
         wi(e, op);
-    } else if ((a == WT_F32 || a == WT_F64) && (b == WT_I32 || b == WT_I64)) {
+    } else if ((a == WtF32 || a == WtF64) && (b == WtI32 || b == WtI64)) {
         char op[32];
 
         snprintf(op, sizeof op, "%s.trunc_sat_%s_s", wt_name[b], wt_name[a]);
@@ -203,9 +203,9 @@ static void wretype(ecx *e, int a, int b, bool sgn)
 static void wva_slot(cc *c, ast_qualified_type t, uint64_t *size,
                      uint32_t *align, bool *ind)
 {
-    wabi a = wclassify(c, t);
+    Wabi a = wclassify(c, t);
 
-    *ind = a.k == WA_IND;
+    *ind = a.k == WaInd;
     if (*ind) {
         *size = *align = WASM32(c) ? 4 : 8;
         return;
@@ -216,23 +216,23 @@ static void wva_slot(cc *c, ast_qualified_type t, uint64_t *size,
 }
 
 /* push an argument of type t passed as a (the value of node n) */
-static void warg(ecx *e, uint32_t n, ast_qualified_type t, wabi a)
+static void warg(ecx *e, uint32_t n, ast_qualified_type t, Wabi a)
 {
     cc *c = e->c;
 
     switch (a.k) {
-    case WA_IGNORE:
+    case WaIgnore:
         wexpr(e, n, false);
         return;
-    case WA_SCALAR:
+    case WaScalar:
         wexpr(e, n, true);
         if (is_record(c, t)) {
-            wlv l = {.k = WL_MEM};
+            Wlv l = {.k = WlMem};
 
             wload(e, &l, a.ft);
         }
         return;
-    case WA_PAIR: {
+    case WaPair: {
         uint32_t ta = wtmp(e, WPT(c));
         ast_qualified_type pt = wpart_ty(c, a);
         uint64_t es = tsize(c, pt);
@@ -240,7 +240,7 @@ static void warg(ecx *e, uint32_t n, ast_qualified_type t, wabi a)
         wexpr(e, n, true);
         wset(e, ta);
         for (uint32_t j = 0; j < a.n; j++) {
-            wlv l = {.k = WL_MEM, .off = j * es};
+            Wlv l = {.k = WlMem, .off = j * es};
 
             if (is_bvec(c, a.ft))
                 l.off = j / 8, l.bf = 1, l.width = 1, l.bitoff = j % 8;
@@ -309,7 +309,7 @@ VPRIV int wsjlj_kind(cc *c, uint32_t n)
 static int wsetjmp(ecx *e, uint32_t n, bool want)
 {
     cc *c = e->c;
-    wst *W = e->w;
+    Wst *W = e->w;
     const node *x = N(n);
     uint32_t k = 0;
 
@@ -318,24 +318,24 @@ static int wsetjmp(ecx *e, uint32_t n, bool want)
     if (k == W->nsj || x->c != 1)
         efatal(e, x->loc, "wasm: setjmp here is not supported");
     wget(e, W->sjl);
-    wconst(e, WT_I32, k + 1);
+    wconst(e, WtI32, k + 1);
     wi(e, "i32.eq");
-    wblock(e, "if\ti32", WF_IF);
-    wconst(e, WT_I32, 0);
+    wblock(e, "if\ti32", WfIf);
+    wconst(e, WtI32, 0);
     wset(e, W->sjl);
     wget(e, W->sjv);
-    wboundary(e, "else", WF_ELSE);
+    wboundary(e, "else", WfElse);
     wexpr(e, c->lists[x->b], true);
-    wconst(e, WT_I32, k + 1);
+    wconst(e, WtI32, k + 1);
     wslot_addr(e, W->sjfid);
     wi(e, "call\t__wasm_setjmp");
-    wconst(e, WT_I32, 0);
+    wconst(e, WtI32, 0);
     wend(e, "end_if");
     if (!want) {
         wi(e, "drop");
-        return WT_NONE;
+        return WtNone;
     }
-    return WT_I32;
+    return WtI32;
 }
 
 /* longjmp(env, val): __wasm_longjmp throws __c_longjmp */
@@ -350,7 +350,7 @@ static int wlongjmp(ecx *e, uint32_t n)
     a1 = c->lists[x->b + 1];
     wexpr(e, c->lists[x->b], true);
     wexpr(e, a1, true);
-    if (wty(c, N(a1)->ty) != WT_I32)
+    if (wty(c, N(a1)->ty) != WtI32)
         wconv(e, N(a1)->ty, prim(AST_TYPE_INT));
     vtext_string_append(&e->w->decl,
                         WASM32(c) ? "__wasm_longjmp\t(i32, i32) -> ()\n"
@@ -358,7 +358,7 @@ static int wlongjmp(ecx *e, uint32_t n)
     wi(e, "call\t__wasm_longjmp");
     wflow_reject(e);
     wi(e, "unreachable");
-    return WT_NONE;
+    return WtNone;
 }
 
 /*
@@ -471,7 +471,7 @@ VPRIV int wcall(ecx *e, uint32_t n, bool want)
                        ft = is_ptr(c, ct) ? T(c, ct)->base : ct;
     const ctype *f = T(c, ft);
     uint32_t ref = wcallee(c, x->a);
-    wabi r = wclassify_ret(c, f->base);
+    Wabi r = wclassify_ret(c, f->base);
     bool va = (f->flags & AST_TYPE_FLAG_VARIADIC) != 0,
          noproto = (f->flags & AST_TYPE_FLAG_NO_PROTOTYPE) != 0;
     uint64_t rsl = 0, vbuf_slot = 0, vsize = 0;
@@ -484,7 +484,7 @@ VPRIV int wcall(ecx *e, uint32_t n, bool want)
             e, x->loc,
             "cannot guarantee the tail call 'musttail' requires: WebAssembly");
     uint32_t nfix = f->n;
-    wlsig lg;
+    Wlsig lg;
     bool
         lib = false,
         chk =
@@ -497,8 +497,8 @@ VPRIV int wcall(ecx *e, uint32_t n, bool want)
 
     if (c->o->opt && !e->E->noopt && em_const_strcmp(c, n, &constant)) {
         if (want)
-            wconst(e, WT_I32, (int64_t)constant);
-        return want ? WT_I32 : WT_NONE;
+            wconst(e, WtI32, (int64_t)constant);
+        return want ? WtI32 : WtNone;
     }
 
     if (ref && RKIND(ref) == RK_NAME && na >= 3 &&
@@ -554,7 +554,7 @@ VPRIV int wcall(ecx *e, uint32_t n, bool want)
             wi(e, mi);
             if (!want) {
                 wi(e, "drop");
-                return WT_NONE;
+                return WtNone;
             }
             return wty(c, f->base);
         }
@@ -572,19 +572,19 @@ VPRIV int wcall(ecx *e, uint32_t n, bool want)
         for (uint32_t i = 0; i < na; i++) {
             int ak = wty(c, N(c->lists[x->b + i])->ty);
 
-            ok &= ak != WT_MEM && ak != WT_NONE;
+            ok &= ak != WtMem && ak != WtNone;
         }
         if (ok) {
             lib = true;
             va = lg.va;
             nfix = lg.np;
-            r = VCC_LITERAL(wabi,
-                            (uint8_t)(lg.r == WT_NONE ? WA_IGNORE : WA_SCALAR),
+            r = VCC_LITERAL(Wabi,
+                            (uint8_t)(lg.r == WtNone ? WaIgnore : WaScalar),
                             lg.r, f->base, 0);
         }
     }
 
-    if (r.k == WA_IND) {
+    if (r.k == WaInd) {
         rsl = wslot(e, tsize(c, f->base),
                     talign(c, f->base) > 8 ? talign(c, f->base) : 8);
         wslot_addr(e, rsl);
@@ -618,14 +618,14 @@ VPRIV int wcall(ecx *e, uint32_t n, bool want)
                 uint64_t sz;
                 uint32_t al;
                 bool ind;
-                wlv l = {.k = WL_MEM};
+                Wlv l = {.k = WlMem};
 
                 wva_slot(c, at, &sz, &al, &ind);
                 vo = (vo + al - 1) & ~(uint64_t)(al - 1);
                 wslot_addr(e, vbuf_slot + vo);
                 if (ind) {
                     warg(e, an, at,
-                         VCC_LITERAL(wabi, WA_IND, (uint8_t)WPT(c), at, 0));
+                         VCC_LITERAL(Wabi, WaInd, (uint8_t)WPT(c), at, 0));
                     wiu(e, WASM32(c) ? "i32.store" : "i64.store", 0);
                 } else {
                     wexpr(e, an, true);
@@ -644,13 +644,13 @@ VPRIV int wcall(ecx *e, uint32_t n, bool want)
                 {
                     ast_qualified_type pt =
                         wpromote(c, c->syms[c->lists[bd->a + i]].ty);
-                    wabi pa = wclassify(c, pt), aa = wclassify(c, at);
+                    Wabi pa = wclassify(c, pt), aa = wclassify(c, at);
 
                     warg(e, an, at, aa);
-                    if (pa.k == WA_SCALAR && aa.k == WA_SCALAR)
+                    if (pa.k == WaScalar && aa.k == WaScalar)
                         wretype(e, aa.st, pa.st, is_signed(c, at));
                     else if (pa.k != aa.k ||
-                             (pa.k == WA_SCALAR && pa.st != aa.st))
+                             (pa.k == WaScalar && pa.st != aa.st))
                         efatal(e, x->loc,
                                "wasm: argument %u does not match the K&R "
                                "definition's parameter",
@@ -668,11 +668,11 @@ VPRIV int wcall(ecx *e, uint32_t n, bool want)
         const node *bd = N(c->syms[def].body);
 
         for (uint32_t i = na; i < bd->aux; i++) {
-            wabi pa =
+            Wabi pa =
                 wclassify(c, wpromote(c, c->syms[c->lists[bd->a + i]].ty));
 
             for (uint32_t j = 0; j < wparts(pa); j++) {
-                if (pa.st == WT_F32 || pa.st == WT_F64)
+                if (pa.st == WtF32 || pa.st == WtF64)
                     wfconst(e, pa.st, 0);
                 else
                     wconst(e, pa.st, 0);
@@ -703,7 +703,7 @@ VPRIV int wcall(ecx *e, uint32_t n, bool want)
         vtext_string_append(sig, wt_name[lg.r]);
         vtext_char_append(sig, ')');
     } else {
-        wsig(e, sig, ft, noproto && !def ? n : 0, def, NULL);
+        Wsig(e, sig, ft, noproto && !def ? n : 0, def, NULL);
     }
     vtext_char_append(sig, 0);
     sp = sig->p;
@@ -723,9 +723,9 @@ VPRIV int wcall(ecx *e, uint32_t n, bool want)
         vtext_string_append(b, sp);
         vtext_char_append(b, '\n');
     }
-    if (r.k == WA_IND) {
+    if (r.k == WaInd) {
         if (!want)
-            return WT_NONE;
+            return WtNone;
         wslot_addr(e, rsl);
         return WPT(c);
     }
@@ -734,36 +734,36 @@ VPRIV int wcall(ecx *e, uint32_t n, bool want)
         int fk = wty(c, f->base);
 
         if (!want) {
-            if (lg.r != WT_NONE)
+            if (lg.r != WtNone)
                 wi(e, "drop");
-            return WT_NONE;
+            return WtNone;
         }
-        if (lg.r == WT_NONE) {
-            if (fk == WT_NONE)
-                return WT_NONE;
+        if (lg.r == WtNone) {
+            if (fk == WtNone)
+                return WtNone;
             wconst(e, fk, 0);
             return fk;
         }
         wretype(e, lg.r, fk, true);
         return fk;
     }
-    if (r.k == WA_IGNORE) {
+    if (r.k == WaIgnore) {
         if (want && is_record(c, f->base)) {
             wslot_addr(e, wslot(e, 1, 1)); /* an empty record: any address */
             return WPT(c);
         }
-        return WT_NONE;
+        return WtNone;
     }
     if (is_record(c, f->base) || is_vec(c, f->base)) {
         /* a single-element record or one-lane vector: back into memory */
         uint64_t sl = wslot(e, tsize(c, f->base), talign(c, f->base));
         uint32_t t = wtmp(e, r.st);
-        wlv l = {.k = WL_MEM};
+        Wlv l = {.k = WlMem};
 
         wset(e, t);
         if (!want) {
             wfree(e, t);
-            return WT_NONE;
+            return WtNone;
         }
         wslot_addr(e, sl);
         wget(e, t);
@@ -787,12 +787,12 @@ static int wvaarg(ecx *e, uint32_t n)
     uint32_t al;
     bool ind;
     uint32_t tp = wtmp(e, WPT(c)), ta = UINT32_MAX;
-    wlv l;
+    Wlv l;
     int k = wty(c, t);
 
     wva_slot(c, t, &sz, &al, &ind);
     wlval(e, x->a, &l, vt);
-    if (l.k == WL_MEM) {
+    if (l.k == WlMem) {
         ta = wtmp(e, WPT(c));
         wtee(e, ta);
         wget(e, ta);
@@ -816,10 +816,10 @@ static int wvaarg(ecx *e, uint32_t n)
         wiu(e, WASM32(c) ? "i32.load" : "i64.load", 0);
         return WPT(c);
     }
-    if (k == WT_MEM)
+    if (k == WtMem)
         return WPT(c);
     {
-        wlv m = {.k = WL_MEM};
+        Wlv m = {.k = WlMem};
 
         wload(e, &m, t);
     }
@@ -881,7 +881,7 @@ static int wbi_overflow(ecx *e, uint32_t n)
             ? prim(AST_TYPE_UINT128)
             : prim(AST_TYPE_INT128);
     uint32_t tr = wtmp(e, WPT(c)), tp = wtmp(e, WPT(c));
-    wlv l = {.k = WL_MEM};
+    Wlv l = {.k = WlMem};
 
     if (w16(c, ta) || w16(c, tb))
         efatal(e, x->loc,
@@ -908,13 +908,13 @@ static int wbi_overflow(ecx *e, uint32_t n)
         /* the same 128 bits, the other signedness: the top bit set is out of range */
         wget(e, tr);
         wiu(e, "i64.load", 8);
-        wconst(e, WT_I64, 0);
+        wconst(e, WtI64, 0);
         wi(e, "i64.lt_s");
         wi(e, "i32.or");
     }
     wfree(e, tr);
     wfree(e, tp);
-    return WT_I32;
+    return WtI32;
 }
 
 /* the unsigned integer type of n bytes */
@@ -961,7 +961,7 @@ static int wbi_atomic(ecx *e, uint32_t n, bool want)
             : 1;
     int nargs = (int)x->c, k = wty(c, vt);
     uint32_t tp = wtmp(e, WPT(c)), v1 = UINT32_MAX, v2 = UINT32_MAX, cur;
-    wlv l = {.k = WL_MEM};
+    Wlv l = {.k = WlMem};
 
     wexpr(e, warg_n(c, n, 0), true);
     wset(e, tp);
@@ -1050,20 +1050,20 @@ static int wbi_atomic(ecx *e, uint32_t n, bool want)
         if (!sync)
             wload(e, &l, vt);
         wop(e, k, "eq");
-        wblock(e, "if\ti32", WF_IF);
+        wblock(e, "if\ti32", WfIf);
         wget(e, tp);
         wget(e, v2);
         if (gen)
             wload(e, &l, vt);
         wstore(e, &l, vt);
-        wconst(e, WT_I32, 1);
-        wboundary(e, "else", WF_ELSE);
+        wconst(e, WtI32, 1);
+        wboundary(e, "else", WfElse);
         if (!sync) {
             wget(e, v1);
             wget(e, cur);
             wstore(e, &l, vt);
         }
-        wconst(e, WT_I32, 0);
+        wconst(e, WtI32, 0);
         wend(e, "end_if");
         if (id == CC_BUILTIN_SYNC_VAL_CAS) {
             wi(e, "drop");
@@ -1080,7 +1080,7 @@ static int wbi_atomic(ecx *e, uint32_t n, bool want)
                                   LEX_TOKEN_AMPERSAND, LEX_TOKEN_PIPE,
                                   LEX_TOKEN_CARET};
         ast_qualified_type at = is_ptr(c, vt) ? prim(AST_TYPE_UNSIGNED_LONG)
-                                : k == WT_I32 ? prim(AST_TYPE_INT)
+                                : k == WtI32  ? prim(AST_TYPE_INT)
                                               : vt;
         uint32_t nv = wtmp(e, k);
 
@@ -1123,11 +1123,11 @@ static int wbi_atomic(ecx *e, uint32_t n, bool want)
     {
         int rk = wty(c, x->ty);
 
-        if (rk == WT_NONE)
-            return WT_NONE;
+        if (rk == WtNone)
+            return WtNone;
         if (id == CC_BUILTIN_ATOMIC_CMPXCHG_N ||
             id == CC_BUILTIN_ATOMIC_CMPXCHG || id == CC_BUILTIN_SYNC_BOOL_CAS)
-            return WT_I32;
+            return WtI32;
         if (AST_QUALIFIED_TYPE_UNQUALIFIED(vt) !=
             AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty))
             wconv(e, vt, x->ty);
@@ -1157,7 +1157,7 @@ static int wbi_vector(ecx *e, uint32_t n)
         wset(e, tb);
     }
     for (uint32_t i = 0; i < nr; i++) {
-        wlv d = {.k = WL_MEM, .off = i * tsize(c, re)};
+        Wlv d = {.k = WlMem, .off = i * tsize(c, re)};
 
         if (is_bvec(c, x->ty))
             d.off = i / 8, d.bf = 1, d.width = 1, d.bitoff = i % 8;
@@ -1168,15 +1168,15 @@ static int wbi_vector(ecx *e, uint32_t n)
             if (kx < 0) {
                 int rk = wty(c, re);
 
-                if (rk == WT_F32 || rk == WT_F64)
+                if (rk == WtF32 || rk == WtF64)
                     wfconst(e, rk, 0);
-                else if (rk == WT_MEM) {
+                else if (rk == WtMem) {
                     wget(e, ta);
                 } else
                     wconst(e, rk, 0);
             } else {
-                wlv s = {
-                    .k = WL_MEM,
+                Wlv s = {
+                    .k = WlMem,
                     .off =
                         (uint64_t)(kx < (int64_t)na ? kx : kx - (int64_t)na) *
                         tsize(c, ae)};
@@ -1189,7 +1189,7 @@ static int wbi_vector(ecx *e, uint32_t n)
                 wload(e, &s, ae);
             }
         } else {
-            wlv s = {.k = WL_MEM, .off = i * tsize(c, ae)};
+            Wlv s = {.k = WlMem, .off = i * tsize(c, ae)};
 
             if (is_bvec(c, at))
                 s.off = i / 8, s.bf = 1, s.width = 1, s.bitoff = i % 8;
@@ -1216,7 +1216,7 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
         return wvaarg(e, n);
     switch (x->aux) {
     case CC_BUILTIN_VA_START: {
-        wlv l;
+        Wlv l;
 
         if (e->w->vap == UINT32_MAX)
             efatal(e, x->loc,
@@ -1224,18 +1224,18 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
         wlval(e, warg_n(c, n, 0), &l, c->t_valist);
         wget(e, e->w->vap);
         wstore(e, &l, c->t_valist);
-        return WT_NONE;
+        return WtNone;
     }
     case CC_BUILTIN_VA_END:
         wexpr(e, warg_n(c, n, 0), false);
-        return WT_NONE;
+        return WtNone;
     case CC_BUILTIN_VA_COPY: {
-        wlv l;
+        Wlv l;
 
         wlval(e, warg_n(c, n, 0), &l, c->t_valist);
         wexpr(e, warg_n(c, n, 1), true);
         wstore(e, &l, c->t_valist);
-        return WT_NONE;
+        return WtNone;
     }
     case CC_BUILTIN_EXPECT:
     case CC_BUILTIN_EXPECT_PROB:
@@ -1248,18 +1248,18 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
             wexpr(e, warg_n(c, n, i), false);
         return wexpr(e, warg_n(c, n, 0), want);
     case CC_BUILTIN_ASSUME:
-        return WT_NONE;
+        return WtNone;
     case CC_BUILTIN_ASSUME_SEPARATE_STORAGE:
     case CC_BUILTIN_PREFETCH:
         for (uint32_t i = 0; i < x->c; i++)
             wexpr(e, warg_n(c, n, i), false);
-        return WT_NONE;
+        return WtNone;
     case CC_BUILTIN_UNREACHABLE:
     case CC_BUILTIN_TRAP:
     case CC_BUILTIN_DEBUGTRAP:
         wflow_reject(e);
         wi(e, "unreachable");
-        return WT_NONE;
+        return WtNone;
     case CC_BUILTIN_RETURN_ADDRESS:
     case CC_BUILTIN_FRAME_ADDRESS: {
         /* level 0: the frame (on the shadow stack, below the caller's); others: 0 */
@@ -1308,7 +1308,7 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
                 : "popcnt";
 
         wexpr(e, a, true);
-        if (ak == WT_MEM)
+        if (ak == WtMem)
             efatal(e, x->loc,
                    "wasm: 128-bit bit counting is not supported yet");
         wop(e, ak, op);
@@ -1317,7 +1317,7 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
             wconst(e, ak, 1);
             wop(e, ak, "and");
         }
-        if (ak == WT_I64 && k == WT_I32)
+        if (ak == WtI64 && k == WtI32)
             wi(e, "i32.wrap_i64");
         return k;
     }
@@ -1339,10 +1339,10 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
         wop(e, ak, "eqz");
         wi(e, "i32.eqz");
         wop(e, ak, "select");
-        if (ak == WT_I64)
+        if (ak == WtI64)
             wi(e, "i32.wrap_i64");
         wfree(e, t);
-        return WT_I32;
+        return WtI32;
     }
     case CcBuiltinClrsb:
     case CcBuiltinClrsbl:
@@ -1355,16 +1355,16 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
         wexpr(e, a, true);
         wtee(e, t);
         wget(e, t);
-        wconst(e, ak, ak == WT_I64 ? 63 : 31);
+        wconst(e, ak, ak == WtI64 ? 63 : 31);
         wop(e, ak, "shr_s");
         wop(e, ak, "xor");
         wop(e, ak, "clz");
         wconst(e, ak, 1);
         wop(e, ak, "sub");
-        if (ak == WT_I64)
+        if (ak == WtI64)
             wi(e, "i32.wrap_i64");
         wfree(e, t);
-        return WT_I32;
+        return WtI32;
     }
     case CcBuiltinBswap16:
     case CcBuiltinBswap32:
@@ -1374,7 +1374,7 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
                                                  : 8;
 
         wexpr(e, warg_n(c, n, 0), true);
-        wbswap(e, bytes == 8 ? WT_I64 : WT_I32, bytes);
+        wbswap(e, bytes == 8 ? WtI64 : WtI32, bytes);
         return k;
     }
     case CcBuiltinBitreverse8:
@@ -1386,7 +1386,7 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
                     : x->aux == CcBuiltinBitreverse16 ? 2
                     : x->aux == CcBuiltinBitreverse32 ? 4
                                                       : 8;
-        int ak = bytes == 8 ? WT_I64 : WT_I32;
+        int ak = bytes == 8 ? WtI64 : WtI32;
         static const uint64_t mask[3] = {0x0f0f0f0f0f0f0f0full,
                                          0x3333333333333333ull,
                                          0x5555555555555555ull};
@@ -1400,9 +1400,9 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
             wop(e, ak, "and");
         }
         for (int i = 0, sh = 4; i < 3; i++, sh >>= 1) {
-            int64_t m = (int64_t)(ak == WT_I64 ? mask[i] : (uint32_t)mask[i]);
+            int64_t m = (int64_t)(ak == WtI64 ? mask[i] : (uint32_t)mask[i]);
 
-            if (ak == WT_I32)
+            if (ak == WtI32)
                 m = (int32_t)m;
             wtee(e, t);
             wconst(e, ak, sh);
@@ -1423,15 +1423,14 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
     case CcBuiltinRotr32:
     case CcBuiltinRotl64:
     case CcBuiltinRotr64: {
-        int ak = x->aux == CcBuiltinRotl32 || x->aux == CcBuiltinRotr32
-                     ? WT_I32
-                     : WT_I64;
+        int ak = x->aux == CcBuiltinRotl32 || x->aux == CcBuiltinRotr32 ? WtI32
+                                                                        : WtI64;
         uint32_t b = warg_n(c, n, 1);
 
         wexpr(e, warg_n(c, n, 0), true);
         wexpr(e, b, true);
         if (wrep(c, wty(c, N(b)->ty)) != ak)
-            wi(e, ak == WT_I64 ? "i64.extend_i32_u" : "i32.wrap_i64");
+            wi(e, ak == WtI64 ? "i64.extend_i32_u" : "i32.wrap_i64");
         wop(e, ak,
             x->aux == CcBuiltinRotl32 || x->aux == CcBuiltinRotl64 ? "rotl"
                                                                    : "rotr");
@@ -1446,10 +1445,10 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
         uint32_t a = warg_n(c, n, 0), b = warg_n(c, n, 1);
         ast_qualified_type at = N(a)->ty, bt = N(b)->ty;
         int ak = wty(c, at), bk = wty(c, bt);
-        if (ak == WT_MEM || bk == WT_MEM)
+        if (ak == WtMem || bk == WtMem)
             break;
-        ast_qualified_type ty = prim(
-            ak == WT_F64 || bk == WT_F64 ? AST_TYPE_DOUBLE : AST_TYPE_FLOAT);
+        ast_qualified_type ty =
+            prim(ak == WtF64 || bk == WtF64 ? AST_TYPE_DOUBLE : AST_TYPE_FLOAT);
         int k = wty(c, ty);
         uint32_t left = wtmp(e, k), right = wtmp(e, k);
         wexpr(e, a, true);
@@ -1483,21 +1482,21 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
         }
         wfree(e, left);
         wfree(e, right);
-        return WT_I32;
+        return WtI32;
     }
     case CC_BUILTIN_ISNAN: {
         uint32_t a = warg_n(c, n, 0);
         int ak = wty(c, N(a)->ty);
         uint32_t t = wtmp(e, ak);
 
-        if (ak != WT_F32 && ak != WT_F64)
+        if (ak != WtF32 && ak != WtF64)
             break;
         wexpr(e, a, true);
         wtee(e, t);
         wget(e, t);
         wop(e, ak, "ne");
         wfree(e, t);
-        return WT_I32;
+        return WtI32;
     }
     case CC_BUILTIN_ISINF:
     case CC_BUILTIN_ISINF_SIGN:
@@ -1506,7 +1505,7 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
         uint32_t a = warg_n(c, n, 0);
         int ak = wty(c, N(a)->ty);
 
-        if (ak != WT_F32 && ak != WT_F64)
+        if (ak != WtF32 && ak != WtF64)
             break;
         uint32_t t = x->aux == CC_BUILTIN_ISINF_SIGN ? wtmp(e, ak) : 0;
         wexpr(e, a, true);
@@ -1517,17 +1516,17 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
         wop(e, ak, x->aux == CC_BUILTIN_ISFINITE ? "lt" : "eq");
         if (x->aux == CC_BUILTIN_ISINF_SIGN) {
             /* isinf(x) * (1 - 2 * (x < 0)), with one argument evaluation. */
-            wconst(e, WT_I32, 1);
+            wconst(e, WtI32, 1);
             wget(e, t);
             wfconst(e, ak, 0);
             wop(e, ak, "lt");
-            wconst(e, WT_I32, 1);
+            wconst(e, WtI32, 1);
             wi(e, "i32.shl");
             wi(e, "i32.sub");
             wi(e, "i32.mul");
             wfree(e, t);
         }
-        return WT_I32;
+        return WtI32;
     }
     case CC_BUILTIN_ADD_OVERFLOW:
     case CC_BUILTIN_SUB_OVERFLOW:
@@ -1562,13 +1561,13 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
     case CC_BUILTIN_SYNC_LOCK_RELEASE:
         return wbi_atomic(e, n, want);
     case CC_BUILTIN_FLT_ROUNDS: /* wasm rounds to nearest only, as clang: 1 */
-        wconst(e, WT_I32, 1);
-        return WT_I32;
+        wconst(e, WtI32, 1);
+        return WtI32;
     case CC_BUILTIN_ATOMIC_LOCK_FREE:
         for (uint32_t i = 0; i < x->c; i++)
             wexpr(e, warg_n(c, n, i), false);
-        wconst(e, WT_I32, 1);
-        return WT_I32;
+        wconst(e, WtI32, 1);
+        return WtI32;
     case CC_BUILTIN_SHUFFLEVECTOR:
     case CC_BUILTIN_CONVERTVECTOR:
         return wbi_vector(e, n);
@@ -1577,20 +1576,20 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
         int ak = wty(c, N(a)->ty);
 
         wexpr(e, a, true);
-        if (ak == WT_F32) {
+        if (ak == WtF32) {
             wi(e, "i32.reinterpret_f32");
-            wconst(e, WT_I32, 31);
+            wconst(e, WtI32, 31);
             wi(e, "i32.shr_u");
         } else {
-            if (ak == WT_F64)
+            if (ak == WtF64)
                 wi(e, "i64.reinterpret_f64");
             else
                 wiu(e, "i64.load", 8);
-            wconst(e, WT_I64, 63);
+            wconst(e, WtI64, 63);
             wi(e, "i64.shr_u");
             wi(e, "i32.wrap_i64");
         }
-        if (k == WT_I64)
+        if (k == WtI64)
             wi(e, "i64.extend_i32_u");
         return k;
     }
@@ -1599,45 +1598,45 @@ VPRIV int wbuiltin(ecx *e, uint32_t n, bool want)
     case CC_BUILTIN_SYNC_SYNCHRONIZE:
         for (uint32_t i = 0; i < x->c; i++)
             wexpr(e, warg_n(c, n, i), false);
-        return WT_NONE;
+        return WtNone;
     case CC_BUILTIN_CONSTANT_P:
         /* before the front end's fold, which says 0 for what the optimizer folds */
         if (want)
-            wconst(e, WT_I32, wconstant_p(e, warg_n(c, n, 0)));
-        return want ? WT_I32 : WT_NONE;
+            wconst(e, WtI32, wconstant_p(e, warg_n(c, n, 0)));
+        return want ? WtI32 : WtNone;
     }
     if (cc_eval(c, n, &cv) &&
         (cv.kind == CC_VALUE_INTEGER || cv.kind == CC_VALUE_FLOAT)) {
-        if (cv.kind == CC_VALUE_FLOAT && k == WT_MEM) {
+        if (cv.kind == CC_VALUE_FLOAT && k == WtMem) {
             /* Binary128 builtins use the same address-valued representation
 			   as AST_NODE_FLOAT_NUMBER, including infinities and exact NaN payloads. */
             u128 q = cv.ld ? cv.q : vsoftfloat_of_double(cv.f);
             uint64_t sl = wslot(e, 16, 16);
             wslot_addr(e, sl);
-            wconst(e, WT_I64, (int64_t)(uint64_t)q);
+            wconst(e, WtI64, (int64_t)(uint64_t)q);
             wiu(e, "i64.store", 0);
             wslot_addr(e, sl);
-            wconst(e, WT_I64, (int64_t)(uint64_t)(q >> 64));
+            wconst(e, WtI64, (int64_t)(uint64_t)(q >> 64));
             wiu(e, "i64.store", 8);
             wslot_addr(e, sl);
             return WPT(c);
         }
         if (cv.kind == CC_VALUE_FLOAT && cv.ld && vsoftfloat_is_nan(cv.q) &&
-            (k == WT_F32 || k == WT_F64)) {
+            (k == WtF32 || k == WtF64)) {
             /* Host floating conversions can quiet a signaling NaN. */
-            wconst(e, k == WT_F32 ? WT_I32 : WT_I64,
-                   (int64_t)vsoftfloat_nan_storage(cv.q, k == WT_F32 ? 23 : 52,
-                                                   k == WT_F32 ? 8 : 11));
-            wi(e, k == WT_F32 ? "f32.reinterpret_i32" : "f64.reinterpret_i64");
-        } else if (k == WT_F32 || k == WT_F64)
+            wconst(e, k == WtF32 ? WtI32 : WtI64,
+                   (int64_t)vsoftfloat_nan_storage(cv.q, k == WtF32 ? 23 : 52,
+                                                   k == WtF32 ? 8 : 11));
+            wi(e, k == WtF32 ? "f32.reinterpret_i32" : "f64.reinterpret_i64");
+        } else if (k == WtF32 || k == WtF64)
             wfconst(e, k,
                     cv.kind == CC_VALUE_FLOAT
                         ? cv.ld ? vsoftfloat_to_double(cv.q) : cv.f
                         : (double)cv.i);
-        else if (k == WT_I32 || k == WT_I64)
+        else if (k == WtI32 || k == WtI64)
             wconst(e, k, (int64_t)em_trunc_to(c, cv.i, x->ty));
-        else if (k == WT_NONE)
-            return WT_NONE;
+        else if (k == WtNone)
+            return WtNone;
         else
             efatal(e, x->loc, "wasm: 128-bit builtin constant");
         return k;

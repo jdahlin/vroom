@@ -13,14 +13,14 @@
 #include "common/fail.h"
 
 enum {
-    SEC_CUSTOM = 0,
-    SEC_TYPE = 1,
-    SEC_IMPORT = 2,
-    SEC_FUNCTION = 3,
-    SEC_ELEM = 9,
-    SEC_CODE = 10,
-    SEC_DATA = 11,
-    SEC_DATACOUNT = 12
+    SecCustom = 0,
+    SecType = 1,
+    SecImport = 2,
+    SecFunction = 3,
+    SecElem = 9,
+    SecCode = 10,
+    SecData = 11,
+    SecDatacount = 12
 };
 
 static void put8(vbuffer *b, uint8_t v)
@@ -106,28 +106,28 @@ static void sub_size(vbuffer *b, size_t n)
 }
 
 /* follow aliases */
-static wsym *base(wmod *m, wsym *y)
+static Wsym *base(Wmod *m, Wsym *y)
 {
     for (int i = 0; y->alias >= 0 && i < 64; i++)
         y = &m->sym[y->alias];
     return y;
 }
 
-static bool defined(wmod *m, wsym *y)
+static bool defined(Wmod *m, Wsym *y)
 {
-    wsym *b = base(m, y);
-    return b->defined || (b->kind == WS_FUNCTION && b->seg >= 0);
+    Wsym *b = base(m, y);
+    return b->defined || (b->kind == WsFunction && b->seg >= 0);
 }
 
 static bool rel_addend(uint8_t t)
 {
-    return t == R_MEMORY_ADDR_LEB || t == R_MEMORY_ADDR_SLEB ||
-           t == R_MEMORY_ADDR_I32 || t == R_MEMORY_ADDR_LEB64 ||
-           t == R_MEMORY_ADDR_SLEB64 || t == R_MEMORY_ADDR_I64;
+    return t == RMemoryAddrLeb || t == RMemoryAddrSleb || t == RMemoryAddrI32 ||
+           t == RMemoryAddrLeb64 || t == RMemoryAddrSleb64 ||
+           t == RMemoryAddrI64;
 }
 
-typedef struct lay {
-    wmod *m;
+typedef struct Lay {
+    Wmod *m;
     uint32_t *tmap;  /* parse signature -> type index + 1 */
     uint32_t *types; /* type index -> parse signature */
     uint32_t ntypes;
@@ -139,9 +139,9 @@ typedef struct lay {
     uint32_t *imps; /* imported symbols, in order */
     uint32_t nimps;
     uint32_t nsymtab;
-} lay;
+} Lay;
 
-static uint32_t type_of(lay *L, int32_t sig)
+static uint32_t type_of(Lay *L, int32_t sig)
 {
     if (!L->tmap[sig]) {
         L->types[L->ntypes] = (uint32_t)sig;
@@ -151,69 +151,69 @@ static uint32_t type_of(lay *L, int32_t sig)
 }
 
 /* the placeholder of a relocation and its final type */
-static int resolve(lay *L, wrel *r, uint64_t *val)
+static int resolve(Lay *L, Wrel *r, uint64_t *val)
 {
-    wmod *m = L->m;
-    wsym *y, *b;
+    Wmod *m = L->m;
+    Wsym *y, *b;
 
-    if (r->type == R_TYPE_INDEX_LEB) {
+    if (r->type == RTypeIndexLeb) {
         *val = type_of(L, (int32_t)r->sym);
         return 0;
     }
     y = &m->sym[r->sym];
     b = base(m, y);
     switch (r->type) {
-    case R_ADDR_SLEB64:
-    case R_ADDR_SLEB:
-    case R_ADDR_I64:
-    case R_ADDR_I32:
-        if (b->kind == WS_FUNCTION) {
-            r->type = r->type == R_ADDR_SLEB64 ? R_TABLE_INDEX_SLEB64
-                      : r->type == R_ADDR_SLEB ? R_TABLE_INDEX_SLEB
-                      : r->type == R_ADDR_I64  ? R_TABLE_INDEX_I64
-                                               : R_TABLE_INDEX_I32;
+    case RAddrSleb64:
+    case RAddrSleb:
+    case RAddrI64:
+    case RAddrI32:
+        if (b->kind == WsFunction) {
+            r->type = r->type == RAddrSleb64 ? RTableIndexSleb64
+                      : r->type == RAddrSleb ? RTableIndexSleb
+                      : r->type == RAddrI64  ? RTableIndexI64
+                                             : RTableIndexI32;
             *val = b->elem;
             return 0;
         }
-        if (b->kind == WS_GLOBAL || b->kind == WS_TABLE)
+        if (b->kind == WsGlobal || b->kind == WsTable)
             return was_error(
                 m, "the address of '%s', which is not data or a function",
                 y->name);
-        r->type = r->type == R_ADDR_SLEB64 ? R_MEMORY_ADDR_SLEB64
-                  : r->type == R_ADDR_SLEB ? R_MEMORY_ADDR_SLEB
-                  : r->type == R_ADDR_I64  ? R_MEMORY_ADDR_I64
-                                           : R_MEMORY_ADDR_I32;
+        r->type = r->type == RAddrSleb64 ? RMemoryAddrSleb64
+                  : r->type == RAddrSleb ? RMemoryAddrSleb
+                  : r->type == RAddrI64  ? RMemoryAddrI64
+                                         : RMemoryAddrI32;
         *val = b->defined && b->seg >= 0
                    ? m->seg[b->seg].vaddr + b->off + (uint64_t)r->addend
                    : 0;
         return 0;
-    case R_MEMORY_ADDR_LEB:
-    case R_MEMORY_ADDR_LEB64:
-        if (b->kind != WS_DATA && b->kind != WS_NONE)
+    case RMemoryAddrLeb:
+    case RMemoryAddrLeb64:
+        if (b->kind != WsData && b->kind != WsNone)
             return was_error(m, "'%s' as a memory offset, which is not data",
                              y->name);
         *val = b->defined && b->seg >= 0
                    ? m->seg[b->seg].vaddr + b->off + (uint64_t)r->addend
                    : 0;
         return 0;
-    case R_FUNCTION_INDEX_LEB:
-        if (b->kind != WS_FUNCTION)
+    case RFunctionIndexLeb:
+        if (b->kind != WsFunction)
             return was_error(m, "call to '%s', which is not a function",
                              y->name);
         *val = b->index;
         return 0;
-    case R_GLOBAL_INDEX_LEB:
-        if (b->kind != WS_GLOBAL)
+    case RGlobalIndexLeb:
+        if (b->kind != WsGlobal)
             return was_error(m, "'%s' is not a global (.globaltype)", y->name);
         *val = b->index;
         return 0;
-    case R_TAG_INDEX_LEB:
-        if (b->kind != WS_TAG)
+    case RTagIndexLeb:
+        if (b->kind != WsTag)
             return was_error(m, "'%s' is not a tag (.tagtype)", y->name);
         *val = b->index;
         return 0;
-    case R_TABLE_NUMBER_LEB:
-        if (b->kind != WS_TABLE)
+    case RTableNumberLeb:
+        if (b->kind != WsTable)
             return was_error(m, "'%s' is not a table (.tabletype)", y->name);
         *val = b->index;
         return 0;
@@ -221,34 +221,34 @@ static int resolve(lay *L, wrel *r, uint64_t *val)
     return was_error(m, "relocation type %d", r->type);
 }
 
-static int patch(lay *L, wrel *r, uint8_t *p)
+static int patch(Lay *L, Wrel *r, uint8_t *p)
 {
     uint64_t v;
 
     if (resolve(L, r, &v))
         return -1;
     switch (r->type) {
-    case R_FUNCTION_INDEX_LEB:
-    case R_TYPE_INDEX_LEB:
-    case R_GLOBAL_INDEX_LEB:
-    case R_TABLE_NUMBER_LEB:
-    case R_MEMORY_ADDR_LEB:
-    case R_TAG_INDEX_LEB:
+    case RFunctionIndexLeb:
+    case RTypeIndexLeb:
+    case RGlobalIndexLeb:
+    case RTableNumberLeb:
+    case RMemoryAddrLeb:
+    case RTagIndexLeb:
         pad_uleb(p, v, 5);
         break;
-    case R_MEMORY_ADDR_LEB64:
+    case RMemoryAddrLeb64:
         pad_uleb(p, v, 10);
         break;
-    case R_TABLE_INDEX_SLEB:
-    case R_MEMORY_ADDR_SLEB:
+    case RTableIndexSleb:
+    case RMemoryAddrSleb:
         pad_sleb(p, (int64_t)(int32_t)v, 5);
         break;
-    case R_TABLE_INDEX_SLEB64:
-    case R_MEMORY_ADDR_SLEB64:
+    case RTableIndexSleb64:
+    case RMemoryAddrSleb64:
         pad_sleb(p, (int64_t)v, 10);
         break;
-    case R_TABLE_INDEX_I32:
-    case R_MEMORY_ADDR_I32: {
+    case RTableIndexI32:
+    case RMemoryAddrI32: {
         uint32_t w = (uint32_t)v;
 
         memcpy(p, &w, 4);
@@ -261,8 +261,8 @@ static int patch(lay *L, wrel *r, uint8_t *p)
     return 0;
 }
 
-static void reloc_section(vbuffer *o, lay *L, const char *name, uint32_t secidx,
-                          wrel **rels, uint32_t *nrels, uint64_t *bases,
+static void reloc_section(vbuffer *o, Lay *L, const char *name, uint32_t secidx,
+                          Wrel **rels, uint32_t *nrels, uint64_t *bases,
                           uint32_t ngroups)
 {
     uint32_t n = 0;
@@ -272,49 +272,49 @@ static void reloc_section(vbuffer *o, lay *L, const char *name, uint32_t secidx,
         n += nrels[g];
     if (!n)
         return;
-    at = sec_begin(o, SEC_CUSTOM, name);
+    at = sec_begin(o, SecCustom, name);
     uleb(o, secidx);
     uleb(o, n);
     for (uint32_t g = 0; g < ngroups; g++)
         for (uint32_t i = 0; i < nrels[g]; i++) {
-            wrel *r = &rels[g][i];
+            Wrel *r = &rels[g][i];
 
             put8(o, r->type);
             uleb(o, bases[g] + r->off);
-            uleb(o, r->type == R_TYPE_INDEX_LEB ? type_of(L, (int32_t)r->sym)
-                                                : L->m->sym[r->sym].symidx);
+            uleb(o, r->type == RTypeIndexLeb ? type_of(L, (int32_t)r->sym)
+                                             : L->m->sym[r->sym].symidx);
             if (rel_addend(r->type))
                 sleb(o, r->addend);
         }
     sec_end(o, at);
 }
 
-int wasm_write(wmod *m, vbuffer *o)
+int wasm_write(Wmod *m, vbuffer *o)
 {
-    lay L = {.m = m};
+    Lay L = {.m = m};
     uint64_t vaddr = 0;
     int r = -1;
     uint32_t secidx = 0, code_idx = 0, data_idx = 0;
     uint64_t *cbase = NULL, *dbase = NULL;
-    wrel **crel = NULL, **drel = NULL;
+    Wrel **crel = NULL, **drel = NULL;
     uint32_t *cn = NULL, *dn = NULL;
     vbuffer lb = {0};
 
     /* a function's address is a table slot: the table is imported (its symbol last, as LLVM adds it) */
     for (uint32_t pass = 0, need = 0; pass < 2 && !need; pass++)
         for (uint32_t k = 0; k < (pass ? m->nseg : m->nfn) && !need; k++) {
-            wrel *rl = pass ? m->seg[k].rel : m->fn[k].rel;
+            Wrel *rl = pass ? m->seg[k].rel : m->fn[k].rel;
             uint32_t nr = pass ? m->seg[k].nrel : m->fn[k].nrel;
 
             for (uint32_t i = 0; i < nr && !need; i++) {
                 uint8_t t = rl[i].type;
 
-                if ((t == R_ADDR_SLEB64 || t == R_ADDR_SLEB ||
-                     t == R_ADDR_I64 || t == R_ADDR_I32) &&
-                    base(m, &m->sym[rl[i].sym])->kind == WS_FUNCTION) {
+                if ((t == RAddrSleb64 || t == RAddrSleb || t == RAddrI64 ||
+                     t == RAddrI32) &&
+                    base(m, &m->sym[rl[i].sym])->kind == WsFunction) {
                     uint32_t s = was_sym(m, "__indirect_function_table", 25);
 
-                    m->sym[s].kind = WS_TABLE;
+                    m->sym[s].kind = WsTable;
                     m->sym[s].used_reloc = true;
                     was_reg(m, s);
                     need = 1;
@@ -330,14 +330,14 @@ int wasm_write(wmod *m, vbuffer *o)
 
     /* kinds, the symbol table */
     for (uint32_t i = 0; i < m->nreg; i++) {
-        wsym *y = &m->sym[m->reg[i]], *b = base(m, y);
+        Wsym *y = &m->sym[m->reg[i]], *b = base(m, y);
 
         if (y->alias >= 0 && b->alias >= 0) {
             was_error(m, "alias chain too long at '%s'", y->name);
             goto out;
         }
-        if (b->kind == WS_NONE)
-            b->kind = WS_DATA;
+        if (b->kind == WsNone)
+            b->kind = WsData;
         if (y->alias >= 0 && !defined(m, y)) {
             was_error(m, "'%s' is an alias of the undefined '%s'", y->name,
                       b->name);
@@ -347,7 +347,7 @@ int wasm_write(wmod *m, vbuffer *o)
     }
     /* functions, types and imports in the order of the symbols */
     for (uint32_t i = 0, ci = 0; i <= m->nreg; i++) {
-        wsym *y, *b;
+        Wsym *y, *b;
 
         /* call_indirect signatures registered before this symbol */
         for (; ci < m->nci && m->ci_at[ci] <= i; ci++)
@@ -358,38 +358,38 @@ int wasm_write(wmod *m, vbuffer *o)
         b = base(m, y);
         if (!y->in_symtab)
             continue;
-        if (b->kind == WS_FUNCTION || b->kind == WS_TAG) {
+        if (b->kind == WsFunction || b->kind == WsTag) {
             if (b->sig < 0) {
                 was_error(m,
-                          b->kind == WS_TAG ? "tag '%s' has no .tagtype"
-                                            : "function '%s' has no .functype",
+                          b->kind == WsTag ? "tag '%s' has no .tagtype"
+                                           : "function '%s' has no .functype",
                           b->name);
                 goto out;
             }
             type_of(&L, b->sig);
         }
-        if (b->kind == WS_TAG && defined(m, y)) {
+        if (b->kind == WsTag && defined(m, y)) {
             was_error(m, "defining tag '%s' is not supported", b->name);
             goto out;
         }
         if (y->alias >= 0 || defined(m, y))
             continue;
-        if (b->kind == WS_FUNCTION)
+        if (b->kind == WsFunction)
             b->index = L.nfimp++;
-        else if (b->kind == WS_GLOBAL)
+        else if (b->kind == WsGlobal)
             b->index = L.ngimp++;
-        else if (b->kind == WS_TABLE)
+        else if (b->kind == WsTable)
             b->index = L.ntimp++;
-        else if (b->kind == WS_TAG)
+        else if (b->kind == WsTag)
             b->index = L.ntagimp++;
         else
             continue;
         L.imps[L.nimps++] = m->reg[i];
     }
     for (uint32_t i = 0; i < m->nreg; i++) {
-        wsym *y = &m->sym[m->reg[i]];
+        Wsym *y = &m->sym[m->reg[i]];
 
-        if (y->alias < 0 && y->kind == WS_FUNCTION && y->seg >= 0) {
+        if (y->alias < 0 && y->kind == WsFunction && y->seg >= 0) {
             if (!m->fn[y->seg].done) {
                 was_error(m, "function '%s' has no end_function", y->name);
                 goto out;
@@ -406,24 +406,24 @@ int wasm_write(wmod *m, vbuffer *o)
         }
     /* call_indirect's types, then the table slots of function addresses */
     for (uint32_t k = 0; k < L.nfuncs; k++) {
-        wfunc *f = &m->fn[L.funcs[k]];
+        Wfunc *f = &m->fn[L.funcs[k]];
 
         for (uint32_t i = 0; i < f->nrel; i++)
-            if (f->rel[i].type == R_TYPE_INDEX_LEB)
+            if (f->rel[i].type == RTypeIndexLeb)
                 type_of(&L, (int32_t)f->rel[i].sym);
     }
     for (int pass = 0; pass < 2; pass++)
         for (uint32_t k = 0; k < (pass ? m->nseg : L.nfuncs); k++) {
-            wrel *rl = pass ? m->seg[k].rel : m->fn[L.funcs[k]].rel;
+            Wrel *rl = pass ? m->seg[k].rel : m->fn[L.funcs[k]].rel;
             uint32_t nr = pass ? m->seg[k].nrel : m->fn[L.funcs[k]].nrel;
 
             for (uint32_t i = 0; i < nr; i++) {
                 uint8_t t = rl[i].type;
-                wsym *b = base(m, &m->sym[rl[i].sym]);
+                Wsym *b = base(m, &m->sym[rl[i].sym]);
 
-                if ((t == R_ADDR_SLEB64 || t == R_ADDR_SLEB ||
-                     t == R_ADDR_I64 || t == R_ADDR_I32) &&
-                    b->kind == WS_FUNCTION && !b->elem) {
+                if ((t == RAddrSleb64 || t == RAddrSleb || t == RAddrI64 ||
+                     t == RAddrI32) &&
+                    b->kind == WsFunction && !b->elem) {
                     if (L.nelems >= L.celems) {
                         L.celems = L.celems ? 2 * L.celems : 16;
                         L.elems = (uint32_t *)realloc(
@@ -444,14 +444,14 @@ int wasm_write(wmod *m, vbuffer *o)
     }
     /* symbol table indices */
     for (uint32_t i = 0; i < m->nreg; i++) {
-        wsym *y = &m->sym[m->reg[i]];
+        Wsym *y = &m->sym[m->reg[i]];
 
         if (y->in_symtab)
             y->symidx = L.nsymtab++;
     }
     /* placeholders */
     for (uint32_t k = 0; k < L.nfuncs; k++) {
-        wfunc *f = &m->fn[L.funcs[k]];
+        Wfunc *f = &m->fn[L.funcs[k]];
 
         for (uint32_t i = 0; i < f->nrel; i++)
             if (patch(&L, &f->rel[i], (uint8_t *)f->body.p + f->rel[i].off))
@@ -466,11 +466,11 @@ int wasm_write(wmod *m, vbuffer *o)
     /* ---- the object ---- */
     vbuffer_append(o, "\0asm\1\0\0\0", 8);
     if (L.ntypes) {
-        size_t at = sec_begin(o, SEC_TYPE, NULL);
+        size_t at = sec_begin(o, SecType, NULL);
 
         uleb(o, L.ntypes);
         for (uint32_t i = 0; i < L.ntypes; i++) {
-            const wsig *g = &m->sig[L.types[i]];
+            const Wsig *g = &m->sig[L.types[i]];
 
             put8(o, 0x60);
             uleb(o, g->np);
@@ -482,7 +482,7 @@ int wasm_write(wmod *m, vbuffer *o)
         secidx++;
     }
     {
-        size_t at = sec_begin(o, SEC_IMPORT, NULL);
+        size_t at = sec_begin(o, SecImport, NULL);
 
         uleb(o, 1 + L.nimps);
         str(o, "env");
@@ -491,24 +491,24 @@ int wasm_write(wmod *m, vbuffer *o)
         put8(o, m->w32 ? 0x00 : 0x04); /* limits: 64-bit (wasm64), no maximum */
         uleb(o, (vaddr + 65535) / 65536);
         for (uint32_t i = 0; i < L.nimps; i++) {
-            wsym *y = &m->sym[L.imps[i]];
+            Wsym *y = &m->sym[L.imps[i]];
 
             str(o, "env");
             str(o, y->name);
-            if (y->kind == WS_FUNCTION) {
+            if (y->kind == WsFunction) {
                 put8(o, 0);
                 uleb(o, type_of(&L, y->sig));
-            } else if (y->kind == WS_GLOBAL) {
+            } else if (y->kind == WsGlobal) {
                 put8(o, 3);
-                put8(o, y->gtype ? y->gtype : WV_I64);
+                put8(o, y->gtype ? y->gtype : WvI64);
                 put8(o, y->gmut);
-            } else if (y->kind == WS_TAG) {
+            } else if (y->kind == WsTag) {
                 put8(o, 4);
                 put8(o, 0);
                 uleb(o, type_of(&L, y->sig));
             } else {
                 put8(o, 1);
-                put8(o, WV_FUNCREF);
+                put8(o, WvFuncref);
                 put8(o, m->w32 ? 0x00 : 0x04);
                 uleb(o, L.nelems);
             }
@@ -517,7 +517,7 @@ int wasm_write(wmod *m, vbuffer *o)
         secidx++;
     }
     if (L.nfuncs) {
-        size_t at = sec_begin(o, SEC_FUNCTION, NULL);
+        size_t at = sec_begin(o, SecFunction, NULL);
 
         uleb(o, L.nfuncs);
         for (uint32_t k = 0; k < L.nfuncs; k++)
@@ -526,7 +526,7 @@ int wasm_write(wmod *m, vbuffer *o)
         secidx++;
     }
     if (L.nelems) {
-        size_t at = sec_begin(o, SEC_ELEM, NULL);
+        size_t at = sec_begin(o, SecElem, NULL);
 
         uleb(o, 1);
         put8(o, 0);
@@ -544,21 +544,21 @@ int wasm_write(wmod *m, vbuffer *o)
         secidx++;
     }
     if (m->nseg) {
-        size_t at = sec_begin(o, SEC_DATACOUNT, NULL);
+        size_t at = sec_begin(o, SecDatacount, NULL);
 
         uleb(o, m->nseg);
         sec_end(o, at);
         secidx++;
     }
     if (L.nfuncs) {
-        size_t at = sec_begin(o, SEC_CODE, NULL), p0 = at + 5;
+        size_t at = sec_begin(o, SecCode, NULL), p0 = at + 5;
 
         cbase = (uint64_t *)calloc(L.nfuncs, sizeof(uint64_t));
-        crel = (wrel **)calloc(L.nfuncs, sizeof(wrel *));
+        crel = (Wrel **)calloc(L.nfuncs, sizeof(Wrel *));
         cn = (uint32_t *)calloc(L.nfuncs, sizeof(uint32_t));
         uleb(o, L.nfuncs);
         for (uint32_t k = 0; k < L.nfuncs; k++) {
-            wfunc *f = &m->fn[L.funcs[k]];
+            Wfunc *f = &m->fn[L.funcs[k]];
             uint32_t ng = 0;
 
             /* the locals, run-length encoded, then the size in front of them */
@@ -587,14 +587,14 @@ int wasm_write(wmod *m, vbuffer *o)
         code_idx = secidx++;
     }
     if (m->nseg) {
-        size_t at = sec_begin(o, SEC_DATA, NULL), p0 = at + 5;
+        size_t at = sec_begin(o, SecData, NULL), p0 = at + 5;
 
         dbase = (uint64_t *)calloc(m->nseg, sizeof(uint64_t));
-        drel = (wrel **)calloc(m->nseg, sizeof(wrel *));
+        drel = (Wrel **)calloc(m->nseg, sizeof(Wrel *));
         dn = (uint32_t *)calloc(m->nseg, sizeof(uint32_t));
         uleb(o, m->nseg);
         for (uint32_t k = 0; k < m->nseg; k++) {
-            wseg *g = &m->seg[k];
+            Wseg *g = &m->seg[k];
 
             put8(o, 0);
             put8(o, m->w32 ? 0x41 : 0x42);
@@ -613,7 +613,7 @@ int wasm_write(wmod *m, vbuffer *o)
     for (uint32_t k = 0; k < m->ncust; k++)
         if (strcmp(m->cust[k].name, "producers") &&
             strcmp(m->cust[k].name, "target_features")) {
-            size_t at = sec_begin(o, SEC_CUSTOM, m->cust[k].name);
+            size_t at = sec_begin(o, SecCustom, m->cust[k].name);
 
             vbuffer_append(o, m->cust[k].data.p, m->cust[k].data.n);
             sec_end(o, at);
@@ -621,7 +621,7 @@ int wasm_write(wmod *m, vbuffer *o)
         }
     /* linking: the symbol table, then the segments */
     {
-        size_t at = sec_begin(o, SEC_CUSTOM, "linking"), sub;
+        size_t at = sec_begin(o, SecCustom, "linking"), sub;
         vbuffer b = {0};
 
         uleb(o, 2);
@@ -629,25 +629,25 @@ int wasm_write(wmod *m, vbuffer *o)
             put8(o, 8);
             uleb(&b, L.nsymtab);
             for (uint32_t i = 0; i < m->nreg; i++) {
-                wsym *y = &m->sym[m->reg[i]], *bs = base(m, y);
+                Wsym *y = &m->sym[m->reg[i]], *bs = base(m, y);
                 uint32_t fl = 0;
                 bool def = defined(m, y);
 
                 if (!y->in_symtab)
                     continue;
                 if (y->weak)
-                    fl |= WF_WEAK;
+                    fl |= WfWeak;
                 else if (!y->global && def)
-                    fl |= WF_LOCAL;
+                    fl |= WfLocal;
                 if (y->hidden)
-                    fl |= WF_HIDDEN;
+                    fl |= WfHidden;
                 if (!def)
-                    fl |= WF_UNDEFINED;
-                if ((bs->kind == WS_TABLE && L.nelems) || y->set || y->nostrip)
-                    fl |= WF_EXPORTED | WF_NO_STRIP;
+                    fl |= WfUndefined;
+                if ((bs->kind == WsTable && L.nelems) || y->set || y->nostrip)
+                    fl |= WfExported | WfNoStrip;
                 put8(&b, bs->kind);
                 uleb(&b, fl);
-                if (bs->kind == WS_DATA) {
+                if (bs->kind == WsData) {
                     str(&b, y->name);
                     if (def) {
                         uleb(&b, (uint64_t)bs->seg);
@@ -709,7 +709,7 @@ int wasm_write(wmod *m, vbuffer *o)
         for (uint32_t k = 0; k < m->ncust; k++)
             if (!strcmp(m->cust[k].name,
                         last ? "target_features" : "producers")) {
-                size_t at = sec_begin(o, SEC_CUSTOM, m->cust[k].name);
+                size_t at = sec_begin(o, SecCustom, m->cust[k].name);
 
                 vbuffer_append(o, m->cust[k].data.p, m->cust[k].data.n);
                 sec_end(o, at);

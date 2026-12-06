@@ -9,7 +9,7 @@ constexpr auto WFLOW_WORK = 1048576u;
 
 VPRIV void wflow_begin(ecx *e)
 {
-    wst *W = e->w;
+    Wst *W = e->w;
 
     W->nflow = W->flowdepth = W->flowjoins = W->flowstores = 0;
     W->flowfailed = !W->memopt;
@@ -20,9 +20,9 @@ VPRIV void wflow_reject(ecx *e)
     e->w->flowfailed = true;
 }
 
-static wflow_event *wf_event(ecx *e, int kind)
+static WflowEvent *wf_event(ecx *e, int kind)
 {
-    wst *W = e->w;
+    Wst *W = e->w;
 
     if (W->flowfailed)
         return NULL;
@@ -32,7 +32,7 @@ static wflow_event *wf_event(ecx *e, int kind)
     }
     if (W->nflow == W->capflow) {
         uint32_t cap = W->capflow ? W->capflow * 2 : 32;
-        wflow_event *p = (wflow_event *)realloc(W->flow, cap * sizeof(*p));
+        WflowEvent *p = (WflowEvent *)realloc(W->flow, cap * sizeof(*p));
 
         if (!p) {
             W->flowfailed = true;
@@ -41,8 +41,8 @@ static wflow_event *wf_event(ecx *e, int kind)
         W->flow = p;
         W->capflow = cap;
     }
-    wflow_event *f = &W->flow[W->nflow++];
-    *f = VCC_LITERAL(wflow_event, .at = W->nmem, .token = UINT32_MAX,
+    WflowEvent *f = &W->flow[W->nflow++];
+    *f = VCC_LITERAL(WflowEvent, .at = W->nmem, .token = UINT32_MAX,
                      .end = UINT32_MAX, .alternate = UINT32_MAX,
                      .kind = (uint8_t)kind);
     return f;
@@ -50,12 +50,12 @@ static wflow_event *wf_event(ecx *e, int kind)
 
 VPRIV void wflow_open(ecx *e, int kind)
 {
-    wst *W = e->w;
-    wflow_event *f;
+    Wst *W = e->w;
+    WflowEvent *f;
 
     if (W->flowfailed)
         return;
-    if ((kind != WF_BLOCK && kind != WF_IF) || W->flowdepth == 256 ||
+    if ((kind != WfBlock && kind != WfIf) || W->flowdepth == 256 ||
         W->flowdepth != (uint32_t)W->depth) {
         wflow_reject(e);
         return;
@@ -64,27 +64,26 @@ VPRIV void wflow_open(ecx *e, int kind)
     if (f) {
         f->token = W->nflow - 1;
         W->flowstack[W->flowdepth++] = f->token;
-        W->flowjoins += kind == WF_IF;
+        W->flowjoins += kind == WfIf;
     }
 }
 
 VPRIV void wflow_else(ecx *e, int kind)
 {
-    wst *W = e->w;
+    Wst *W = e->w;
 
     if (W->flowfailed)
         return;
-    if (kind != WF_ELSE || !W->flowdepth) {
+    if (kind != WfElse || !W->flowdepth) {
         wflow_reject(e);
         return;
     }
     uint32_t token = W->flowstack[W->flowdepth - 1];
-    if (W->flow[token].kind != WF_IF ||
-        W->flow[token].alternate != UINT32_MAX) {
+    if (W->flow[token].kind != WfIf || W->flow[token].alternate != UINT32_MAX) {
         wflow_reject(e);
         return;
     }
-    wflow_event *f = wf_event(e, WF_ELSE);
+    WflowEvent *f = wf_event(e, WfElse);
     if (f) {
         f->token = token;
         W->flow[token].alternate = W->nflow - 1;
@@ -93,7 +92,7 @@ VPRIV void wflow_else(ecx *e, int kind)
 
 VPRIV void wflow_end(ecx *e)
 {
-    wst *W = e->w;
+    Wst *W = e->w;
 
     if (W->flowfailed)
         return;
@@ -102,7 +101,7 @@ VPRIV void wflow_end(ecx *e)
         return;
     }
     uint32_t token = W->flowstack[--W->flowdepth];
-    wflow_event *f = wf_event(e, WF_END);
+    WflowEvent *f = wf_event(e, WfEnd);
     if (f) {
         f->token = token;
         W->flow[token].end = W->nflow - 1;
@@ -111,7 +110,7 @@ VPRIV void wflow_end(ecx *e)
 
 VPRIV void wflow_branch(ecx *e, int depth, bool conditional)
 {
-    wst *W = e->w;
+    Wst *W = e->w;
 
     if (W->flowfailed)
         return;
@@ -119,19 +118,19 @@ VPRIV void wflow_branch(ecx *e, int depth, bool conditional)
         wflow_reject(e);
         return;
     }
-    wflow_event *f = wf_event(e, conditional ? WF_BR_IF : WF_BR);
+    WflowEvent *f = wf_event(e, conditional ? WfBrIf : WfBr);
     if (f)
         f->token = W->flowstack[depth];
 }
 
-static bool wf_barrier(const wmem *m)
+static bool wf_barrier(const Wmem *m)
 {
-    return (m->kind == WM_FENCE && !m->control) || m->kind == WM_POISON;
+    return (m->kind == WmFence && !m->control) || m->kind == WmPoison;
 }
 
 VPRIV void wflow_optimize(ecx *e)
 {
-    wst *W = e->w;
+    Wst *W = e->w;
     em_slot_cells *s = &W->cells;
     uint8_t *map = NULL, *bit = NULL, *dead = NULL;
     em_flow_transfer *t = NULL;
@@ -159,15 +158,15 @@ VPRIV void wflow_optimize(ecx *e)
         goto done;
     all = bits == 64 ? UINT64_MAX : (UINT64_C(1) << bits) - 1;
     for (uint32_t i = 0; i < W->nmem; i++) {
-        wmem *m = &W->mem[i];
+        Wmem *m = &W->mem[i];
         bit[i] = UINT8_MAX;
-        if (m->kind != WM_LOAD && m->kind != WM_STORE)
+        if (m->kind != WmLoad && m->kind != WmStore)
             continue;
         uint32_t cell = em_slot_find(s, m->id, (int64_t)m->off, m->size);
         if (!cell || !map[cell])
             continue;
         bit[i] = map[cell] - 1;
-        if (m->kind == WM_STORE && ++stores[bit[i]] >= 2)
+        if (m->kind == WmStore && ++stores[bit[i]] >= 2)
             candidate = true;
     }
     if (!candidate)
@@ -185,14 +184,14 @@ VPRIV void wflow_optimize(ecx *e)
         if (begin > end || end > W->nmem)
             goto done;
         for (uint32_t i = begin; i < end; i++) {
-            const wmem *m = &W->mem[i];
+            const Wmem *m = &W->mem[i];
             uint64_t v = bit[i] != UINT8_MAX ? UINT64_C(1) << bit[i] : 0;
             if (wf_barrier(m) ||
-                ((m->kind == WM_LOAD || m->kind == WM_STORE) && !v))
+                ((m->kind == WmLoad || m->kind == WmStore) && !v))
                 t[b].use |= all & ~t[b].def;
-            else if (m->kind == WM_LOAD)
+            else if (m->kind == WmLoad)
                 t[b].use |= v & ~t[b].def;
-            else if (m->kind == WM_STORE)
+            else if (m->kind == WmStore)
                 t[b].def |= v;
         }
         if (b == W->nflow) {
@@ -200,25 +199,25 @@ VPRIV void wflow_optimize(ecx *e)
             t[b].exit = all;
             continue;
         }
-        const wflow_event *f = &W->flow[b];
+        const WflowEvent *f = &W->flow[b];
         uint32_t target = b + 1;
         bool fall = true;
         switch (f->kind) {
-        case WF_BLOCK:
-        case WF_END:
+        case WfBlock:
+        case WfEnd:
             break;
-        case WF_IF:
+        case WfIf:
             if (f->end == UINT32_MAX)
                 goto done;
             target = (f->alternate == UINT32_MAX ? f->end : f->alternate) + 1;
             break;
-        case WF_ELSE:
-        case WF_BR:
-        case WF_BR_IF:
+        case WfElse:
+        case WfBr:
+        case WfBrIf:
             if (f->token >= W->nflow || W->flow[f->token].end == UINT32_MAX)
                 goto done;
             target = W->flow[f->token].end + 1;
-            fall = f->kind == WF_BR_IF;
+            fall = f->kind == WfBrIf;
             break;
         default:
             goto done;
@@ -242,14 +241,14 @@ VPRIV void wflow_optimize(ecx *e)
         uint32_t end = b < W->nflow ? W->flow[b].at : W->nmem;
         uint64_t live = W->flowlive.out[b];
         for (uint32_t i = end; i-- > begin;) {
-            const wmem *m = &W->mem[i];
+            const Wmem *m = &W->mem[i];
             uint64_t v = bit[i] != UINT8_MAX ? UINT64_C(1) << bit[i] : 0;
             if (wf_barrier(m) ||
-                ((m->kind == WM_LOAD || m->kind == WM_STORE) && !v))
+                ((m->kind == WmLoad || m->kind == WmStore) && !v))
                 live |= all;
-            else if (m->kind == WM_LOAD)
+            else if (m->kind == WmLoad)
                 live |= v;
-            else if (m->kind == WM_STORE) {
+            else if (m->kind == WmStore) {
                 dead[i] = !(live & v);
                 live &= ~v;
             }

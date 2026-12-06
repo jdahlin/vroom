@@ -17,7 +17,7 @@
 
 /* ---------------- errors, buffers ---------------- */
 
-int was_error(wmod *m, const char *fmt, ...)
+int was_error(Wmod *m, const char *fmt, ...)
 {
     va_list ap;
     int k = 0;
@@ -92,7 +92,7 @@ static uint32_t hname(const char *s, size_t n)
     return h;
 }
 
-static void rehash(wmod *m)
+static void rehash(Wmod *m)
 {
     uint32_t cap = m->htcap ? m->htcap * 2 : 1024;
 
@@ -110,10 +110,10 @@ static void rehash(wmod *m)
     }
 }
 
-uint32_t was_sym(wmod *m, const char *s, size_t n)
+uint32_t was_sym(Wmod *m, const char *s, size_t n)
 {
     uint32_t j;
-    wsym *y;
+    Wsym *y;
 
     if (2 * (m->nsym + 1) > m->htcap)
         rehash(m);
@@ -130,7 +130,7 @@ uint32_t was_sym(wmod *m, const char *s, size_t n)
     memcpy(y->name, s, n);
     y->name[n] = 0;
     y->nlen = (uint32_t)n;
-    y->kind = WS_NONE;
+    y->kind = WsNone;
     y->sig = y->alias = y->seg = -1;
     y->temp = n >= 2 && s[0] == '.' && s[1] == 'L';
     m->ht[j] = ++m->nsym;
@@ -139,7 +139,7 @@ uint32_t was_sym(wmod *m, const char *s, size_t n)
 
 /* the order LLVM's MCAssembler sees symbols in: definitions, attribute
  * directives and uses in instructions and data */
-void was_reg(wmod *m, uint32_t s)
+void was_reg(Wmod *m, uint32_t s)
 {
     if (m->sym[s].reg)
         return;
@@ -148,7 +148,7 @@ void was_reg(wmod *m, uint32_t s)
     m->reg[m->nreg++] = s;
 }
 
-uint32_t was_sig_intern(wmod *m, const wsig *s)
+uint32_t was_sig_intern(Wmod *m, const Wsig *s)
 {
     for (uint32_t i = 0; i < m->nsig; i++)
         if (m->sig[i].np == s->np && m->sig[i].nr == s->nr &&
@@ -161,11 +161,11 @@ uint32_t was_sig_intern(wmod *m, const wsig *s)
 
 /* ---------------- the lexer ---------------- */
 
-typedef struct lx {
+typedef struct Lx {
     const char *p, *e;
-} lx;
+} Lx;
 
-static void ws(lx *l)
+static void ws(Lx *l)
 {
     while (l->p < l->e && (*l->p == ' ' || *l->p == '\t'))
         l->p++;
@@ -178,7 +178,7 @@ static bool idch(char c)
 }
 
 /* an identifier (a symbol, mnemonic or type) */
-static size_t ident(lx *l, const char **s)
+static size_t ident(Lx *l, const char **s)
 {
     ws(l);
     *s = l->p;
@@ -198,7 +198,7 @@ static size_t ident(lx *l, const char **s)
     return (size_t)(l->p - *s);
 }
 
-static bool accept(lx *l, char c)
+static bool accept(Lx *l, char c)
 {
     ws(l);
     if (l->p < l->e && *l->p == c) {
@@ -208,13 +208,13 @@ static bool accept(lx *l, char c)
     return false;
 }
 
-static bool at_end(lx *l)
+static bool at_end(Lx *l)
 {
     ws(l);
     return l->p >= l->e || *l->p == '#';
 }
 
-static bool number(lx *l, int64_t *v)
+static bool number(Lx *l, int64_t *v)
 {
     const char *s;
     char buf[80];
@@ -246,7 +246,7 @@ static bool number(lx *l, int64_t *v)
 }
 
 /* expr: number | sym [(+|-) number] | number + sym */
-static bool expr(wmod *m, lx *l, int64_t *v, int32_t *sym)
+static bool expr(Wmod *m, Lx *l, int64_t *v, int32_t *sym)
 {
     const char *s;
     size_t n;
@@ -282,20 +282,20 @@ static bool expr(wmod *m, lx *l, int64_t *v, int32_t *sym)
 static int valtype(const char *s, size_t n)
 {
     if (n == 3 && !memcmp(s, "i32", 3))
-        return WV_I32;
+        return WvI32;
     if (n == 3 && !memcmp(s, "i64", 3))
-        return WV_I64;
+        return WvI64;
     if (n == 3 && !memcmp(s, "f32", 3))
-        return WV_F32;
+        return WvF32;
     if (n == 3 && !memcmp(s, "f64", 3))
-        return WV_F64;
+        return WvF64;
     if (n == 7 && !memcmp(s, "funcref", 7))
-        return WV_FUNCREF;
+        return WvFuncref;
     return -1;
 }
 
 /* (t, ...) -> (t, ...) */
-static int sigparse(wmod *m, lx *l, wsig *g)
+static int sigparse(Wmod *m, Lx *l, Wsig *g)
 {
     memset(g, 0, sizeof *g);
     for (int part = 0; part < 2; part++) {
@@ -309,7 +309,7 @@ static int sigparse(wmod *m, lx *l, wsig *g)
                 size_t n = ident(l, &s);
                 int t = valtype(s, n);
 
-                if (t < 0 || t == WV_FUNCREF)
+                if (t < 0 || t == WvFuncref)
                     return was_error(m, "unknown value type '%.*s'", (int)n, s);
                 if (g->np + g->nr >= sizeof g->t)
                     return was_error(m, "signature too long");
@@ -329,239 +329,239 @@ static int sigparse(wmod *m, lx *l, wsig *g)
 /* ---------------- instructions ---------------- */
 
 enum {
-    I_NONE,
-    I_BLOCK,
-    I_LABEL,
-    I_BRTABLE,
-    I_CALL,
-    I_CALLIND,
-    I_LOCAL,
-    I_GLOBAL,
-    I_I32,
-    I_I64,
-    I_F32,
-    I_F64,
-    I_MEM,
-    I_MEMIDX,
-    I_MEMIDX2,
-    I_END,
-    I_ENDFN,
-    I_TAG,
+    INone,
+    IBlock,
+    ILabel,
+    IBrtable,
+    ICall,
+    ICallind,
+    ILocal,
+    IGlobal,
+    II32,
+    II64,
+    IF32,
+    IF64,
+    IMem,
+    IMemidx,
+    IMemidx2,
+    IEnd,
+    IEndfn,
+    ITag,
 };
 
-typedef struct winsn {
+typedef struct Winsn {
     const char *name;
     uint16_t op; /* 0xfcNN: the 0xfc prefix */
     uint8_t imm;
     uint8_t align; /* memory: natural alignment (log2) */
-} winsn;
+} Winsn;
 
-static const winsn insns[] = {
-    {"unreachable", 0x00, I_NONE, 0},
-    {"nop", 0x01, I_NONE, 0},
-    {"block", 0x02, I_BLOCK, 0},
-    {"loop", 0x03, I_BLOCK, 0},
-    {"if", 0x04, I_BLOCK, 0},
-    {"else", 0x05, I_NONE, 0},
-    {"end_block", 0x0b, I_END, 0},
-    {"end_loop", 0x0b, I_END, 0},
-    {"end_if", 0x0b, I_END, 0},
-    {"end", 0x0b, I_END, 0},
-    {"end_function", 0x0b, I_ENDFN, 0},
-    {"try", 0x06, I_BLOCK, 0},
-    {"catch", 0x07, I_TAG, 0},
-    {"throw", 0x08, I_TAG, 0},
-    {"rethrow", 0x09, I_LABEL, 0},
-    {"end_try", 0x0b, I_END, 0},
-    {"delegate", 0x18, I_LABEL, 0},
-    {"catch_all", 0x19, I_NONE, 0},
-    {"br", 0x0c, I_LABEL, 0},
-    {"br_if", 0x0d, I_LABEL, 0},
-    {"br_table", 0x0e, I_BRTABLE, 0},
-    {"return", 0x0f, I_NONE, 0},
-    {"call", 0x10, I_CALL, 0},
-    {"call_indirect", 0x11, I_CALLIND, 0},
-    {"drop", 0x1a, I_NONE, 0},
-    {"select", 0x1b, I_NONE, 0},
-    {"i32.select", 0x1b, I_NONE, 0},
-    {"i64.select", 0x1b, I_NONE, 0},
-    {"f32.select", 0x1b, I_NONE, 0},
-    {"f64.select", 0x1b, I_NONE, 0},
-    {"local.get", 0x20, I_LOCAL, 0},
-    {"local.set", 0x21, I_LOCAL, 0},
-    {"local.tee", 0x22, I_LOCAL, 0},
-    {"global.get", 0x23, I_GLOBAL, 0},
-    {"global.set", 0x24, I_GLOBAL, 0},
-    {"i32.load", 0x28, I_MEM, 2},
-    {"i64.load", 0x29, I_MEM, 3},
-    {"f32.load", 0x2a, I_MEM, 2},
-    {"f64.load", 0x2b, I_MEM, 3},
-    {"i32.load8_s", 0x2c, I_MEM, 0},
-    {"i32.load8_u", 0x2d, I_MEM, 0},
-    {"i32.load16_s", 0x2e, I_MEM, 1},
-    {"i32.load16_u", 0x2f, I_MEM, 1},
-    {"i64.load8_s", 0x30, I_MEM, 0},
-    {"i64.load8_u", 0x31, I_MEM, 0},
-    {"i64.load16_s", 0x32, I_MEM, 1},
-    {"i64.load16_u", 0x33, I_MEM, 1},
-    {"i64.load32_s", 0x34, I_MEM, 2},
-    {"i64.load32_u", 0x35, I_MEM, 2},
-    {"i32.store", 0x36, I_MEM, 2},
-    {"i64.store", 0x37, I_MEM, 3},
-    {"f32.store", 0x38, I_MEM, 2},
-    {"f64.store", 0x39, I_MEM, 3},
-    {"i32.store8", 0x3a, I_MEM, 0},
-    {"i32.store16", 0x3b, I_MEM, 1},
-    {"i64.store8", 0x3c, I_MEM, 0},
-    {"i64.store16", 0x3d, I_MEM, 1},
-    {"i64.store32", 0x3e, I_MEM, 2},
-    {"memory.size", 0x3f, I_MEMIDX, 0},
-    {"memory.grow", 0x40, I_MEMIDX, 0},
-    {"i32.const", 0x41, I_I32, 0},
-    {"i64.const", 0x42, I_I64, 0},
-    {"f32.const", 0x43, I_F32, 0},
-    {"f64.const", 0x44, I_F64, 0},
-    {"i32.eqz", 0x45, I_NONE, 0},
-    {"i32.eq", 0x46, I_NONE, 0},
-    {"i32.ne", 0x47, I_NONE, 0},
-    {"i32.lt_s", 0x48, I_NONE, 0},
-    {"i32.lt_u", 0x49, I_NONE, 0},
-    {"i32.gt_s", 0x4a, I_NONE, 0},
-    {"i32.gt_u", 0x4b, I_NONE, 0},
-    {"i32.le_s", 0x4c, I_NONE, 0},
-    {"i32.le_u", 0x4d, I_NONE, 0},
-    {"i32.ge_s", 0x4e, I_NONE, 0},
-    {"i32.ge_u", 0x4f, I_NONE, 0},
-    {"i64.eqz", 0x50, I_NONE, 0},
-    {"i64.eq", 0x51, I_NONE, 0},
-    {"i64.ne", 0x52, I_NONE, 0},
-    {"i64.lt_s", 0x53, I_NONE, 0},
-    {"i64.lt_u", 0x54, I_NONE, 0},
-    {"i64.gt_s", 0x55, I_NONE, 0},
-    {"i64.gt_u", 0x56, I_NONE, 0},
-    {"i64.le_s", 0x57, I_NONE, 0},
-    {"i64.le_u", 0x58, I_NONE, 0},
-    {"i64.ge_s", 0x59, I_NONE, 0},
-    {"i64.ge_u", 0x5a, I_NONE, 0},
-    {"f32.eq", 0x5b, I_NONE, 0},
-    {"f32.ne", 0x5c, I_NONE, 0},
-    {"f32.lt", 0x5d, I_NONE, 0},
-    {"f32.gt", 0x5e, I_NONE, 0},
-    {"f32.le", 0x5f, I_NONE, 0},
-    {"f32.ge", 0x60, I_NONE, 0},
-    {"f64.eq", 0x61, I_NONE, 0},
-    {"f64.ne", 0x62, I_NONE, 0},
-    {"f64.lt", 0x63, I_NONE, 0},
-    {"f64.gt", 0x64, I_NONE, 0},
-    {"f64.le", 0x65, I_NONE, 0},
-    {"f64.ge", 0x66, I_NONE, 0},
-    {"i32.clz", 0x67, I_NONE, 0},
-    {"i32.ctz", 0x68, I_NONE, 0},
-    {"i32.popcnt", 0x69, I_NONE, 0},
-    {"i32.add", 0x6a, I_NONE, 0},
-    {"i32.sub", 0x6b, I_NONE, 0},
-    {"i32.mul", 0x6c, I_NONE, 0},
-    {"i32.div_s", 0x6d, I_NONE, 0},
-    {"i32.div_u", 0x6e, I_NONE, 0},
-    {"i32.rem_s", 0x6f, I_NONE, 0},
-    {"i32.rem_u", 0x70, I_NONE, 0},
-    {"i32.and", 0x71, I_NONE, 0},
-    {"i32.or", 0x72, I_NONE, 0},
-    {"i32.xor", 0x73, I_NONE, 0},
-    {"i32.shl", 0x74, I_NONE, 0},
-    {"i32.shr_s", 0x75, I_NONE, 0},
-    {"i32.shr_u", 0x76, I_NONE, 0},
-    {"i32.rotl", 0x77, I_NONE, 0},
-    {"i32.rotr", 0x78, I_NONE, 0},
-    {"i64.clz", 0x79, I_NONE, 0},
-    {"i64.ctz", 0x7a, I_NONE, 0},
-    {"i64.popcnt", 0x7b, I_NONE, 0},
-    {"i64.add", 0x7c, I_NONE, 0},
-    {"i64.sub", 0x7d, I_NONE, 0},
-    {"i64.mul", 0x7e, I_NONE, 0},
-    {"i64.div_s", 0x7f, I_NONE, 0},
-    {"i64.div_u", 0x80, I_NONE, 0},
-    {"i64.rem_s", 0x81, I_NONE, 0},
-    {"i64.rem_u", 0x82, I_NONE, 0},
-    {"i64.and", 0x83, I_NONE, 0},
-    {"i64.or", 0x84, I_NONE, 0},
-    {"i64.xor", 0x85, I_NONE, 0},
-    {"i64.shl", 0x86, I_NONE, 0},
-    {"i64.shr_s", 0x87, I_NONE, 0},
-    {"i64.shr_u", 0x88, I_NONE, 0},
-    {"i64.rotl", 0x89, I_NONE, 0},
-    {"i64.rotr", 0x8a, I_NONE, 0},
-    {"f32.abs", 0x8b, I_NONE, 0},
-    {"f32.neg", 0x8c, I_NONE, 0},
-    {"f32.ceil", 0x8d, I_NONE, 0},
-    {"f32.floor", 0x8e, I_NONE, 0},
-    {"f32.trunc", 0x8f, I_NONE, 0},
-    {"f32.nearest", 0x90, I_NONE, 0},
-    {"f32.sqrt", 0x91, I_NONE, 0},
-    {"f32.add", 0x92, I_NONE, 0},
-    {"f32.sub", 0x93, I_NONE, 0},
-    {"f32.mul", 0x94, I_NONE, 0},
-    {"f32.div", 0x95, I_NONE, 0},
-    {"f32.min", 0x96, I_NONE, 0},
-    {"f32.max", 0x97, I_NONE, 0},
-    {"f32.copysign", 0x98, I_NONE, 0},
-    {"f64.abs", 0x99, I_NONE, 0},
-    {"f64.neg", 0x9a, I_NONE, 0},
-    {"f64.ceil", 0x9b, I_NONE, 0},
-    {"f64.floor", 0x9c, I_NONE, 0},
-    {"f64.trunc", 0x9d, I_NONE, 0},
-    {"f64.nearest", 0x9e, I_NONE, 0},
-    {"f64.sqrt", 0x9f, I_NONE, 0},
-    {"f64.add", 0xa0, I_NONE, 0},
-    {"f64.sub", 0xa1, I_NONE, 0},
-    {"f64.mul", 0xa2, I_NONE, 0},
-    {"f64.div", 0xa3, I_NONE, 0},
-    {"f64.min", 0xa4, I_NONE, 0},
-    {"f64.max", 0xa5, I_NONE, 0},
-    {"f64.copysign", 0xa6, I_NONE, 0},
-    {"i32.wrap_i64", 0xa7, I_NONE, 0},
-    {"i32.trunc_f32_s", 0xa8, I_NONE, 0},
-    {"i32.trunc_f32_u", 0xa9, I_NONE, 0},
-    {"i32.trunc_f64_s", 0xaa, I_NONE, 0},
-    {"i32.trunc_f64_u", 0xab, I_NONE, 0},
-    {"i64.extend_i32_s", 0xac, I_NONE, 0},
-    {"i64.extend_i32_u", 0xad, I_NONE, 0},
-    {"i64.trunc_f32_s", 0xae, I_NONE, 0},
-    {"i64.trunc_f32_u", 0xaf, I_NONE, 0},
-    {"i64.trunc_f64_s", 0xb0, I_NONE, 0},
-    {"i64.trunc_f64_u", 0xb1, I_NONE, 0},
-    {"f32.convert_i32_s", 0xb2, I_NONE, 0},
-    {"f32.convert_i32_u", 0xb3, I_NONE, 0},
-    {"f32.convert_i64_s", 0xb4, I_NONE, 0},
-    {"f32.convert_i64_u", 0xb5, I_NONE, 0},
-    {"f32.demote_f64", 0xb6, I_NONE, 0},
-    {"f64.convert_i32_s", 0xb7, I_NONE, 0},
-    {"f64.convert_i32_u", 0xb8, I_NONE, 0},
-    {"f64.convert_i64_s", 0xb9, I_NONE, 0},
-    {"f64.convert_i64_u", 0xba, I_NONE, 0},
-    {"f64.promote_f32", 0xbb, I_NONE, 0},
-    {"i32.reinterpret_f32", 0xbc, I_NONE, 0},
-    {"i64.reinterpret_f64", 0xbd, I_NONE, 0},
-    {"f32.reinterpret_i32", 0xbe, I_NONE, 0},
-    {"f64.reinterpret_i64", 0xbf, I_NONE, 0},
-    {"i32.extend8_s", 0xc0, I_NONE, 0},
-    {"i32.extend16_s", 0xc1, I_NONE, 0},
-    {"i64.extend8_s", 0xc2, I_NONE, 0},
-    {"i64.extend16_s", 0xc3, I_NONE, 0},
-    {"i64.extend32_s", 0xc4, I_NONE, 0},
-    {"i32.trunc_sat_f32_s", 0xfc00, I_NONE, 0},
-    {"i32.trunc_sat_f32_u", 0xfc01, I_NONE, 0},
-    {"i32.trunc_sat_f64_s", 0xfc02, I_NONE, 0},
-    {"i32.trunc_sat_f64_u", 0xfc03, I_NONE, 0},
-    {"i64.trunc_sat_f32_s", 0xfc04, I_NONE, 0},
-    {"i64.trunc_sat_f32_u", 0xfc05, I_NONE, 0},
-    {"i64.trunc_sat_f64_s", 0xfc06, I_NONE, 0},
-    {"i64.trunc_sat_f64_u", 0xfc07, I_NONE, 0},
-    {"memory.copy", 0xfc0a, I_MEMIDX2, 0},
-    {"memory.fill", 0xfc0b, I_MEMIDX, 0},
+static const Winsn insns[] = {
+    {"unreachable", 0x00, INone, 0},
+    {"nop", 0x01, INone, 0},
+    {"block", 0x02, IBlock, 0},
+    {"loop", 0x03, IBlock, 0},
+    {"if", 0x04, IBlock, 0},
+    {"else", 0x05, INone, 0},
+    {"end_block", 0x0b, IEnd, 0},
+    {"end_loop", 0x0b, IEnd, 0},
+    {"end_if", 0x0b, IEnd, 0},
+    {"end", 0x0b, IEnd, 0},
+    {"end_function", 0x0b, IEndfn, 0},
+    {"try", 0x06, IBlock, 0},
+    {"catch", 0x07, ITag, 0},
+    {"throw", 0x08, ITag, 0},
+    {"rethrow", 0x09, ILabel, 0},
+    {"end_try", 0x0b, IEnd, 0},
+    {"delegate", 0x18, ILabel, 0},
+    {"catch_all", 0x19, INone, 0},
+    {"br", 0x0c, ILabel, 0},
+    {"br_if", 0x0d, ILabel, 0},
+    {"br_table", 0x0e, IBrtable, 0},
+    {"return", 0x0f, INone, 0},
+    {"call", 0x10, ICall, 0},
+    {"call_indirect", 0x11, ICallind, 0},
+    {"drop", 0x1a, INone, 0},
+    {"select", 0x1b, INone, 0},
+    {"i32.select", 0x1b, INone, 0},
+    {"i64.select", 0x1b, INone, 0},
+    {"f32.select", 0x1b, INone, 0},
+    {"f64.select", 0x1b, INone, 0},
+    {"local.get", 0x20, ILocal, 0},
+    {"local.set", 0x21, ILocal, 0},
+    {"local.tee", 0x22, ILocal, 0},
+    {"global.get", 0x23, IGlobal, 0},
+    {"global.set", 0x24, IGlobal, 0},
+    {"i32.load", 0x28, IMem, 2},
+    {"i64.load", 0x29, IMem, 3},
+    {"f32.load", 0x2a, IMem, 2},
+    {"f64.load", 0x2b, IMem, 3},
+    {"i32.load8_s", 0x2c, IMem, 0},
+    {"i32.load8_u", 0x2d, IMem, 0},
+    {"i32.load16_s", 0x2e, IMem, 1},
+    {"i32.load16_u", 0x2f, IMem, 1},
+    {"i64.load8_s", 0x30, IMem, 0},
+    {"i64.load8_u", 0x31, IMem, 0},
+    {"i64.load16_s", 0x32, IMem, 1},
+    {"i64.load16_u", 0x33, IMem, 1},
+    {"i64.load32_s", 0x34, IMem, 2},
+    {"i64.load32_u", 0x35, IMem, 2},
+    {"i32.store", 0x36, IMem, 2},
+    {"i64.store", 0x37, IMem, 3},
+    {"f32.store", 0x38, IMem, 2},
+    {"f64.store", 0x39, IMem, 3},
+    {"i32.store8", 0x3a, IMem, 0},
+    {"i32.store16", 0x3b, IMem, 1},
+    {"i64.store8", 0x3c, IMem, 0},
+    {"i64.store16", 0x3d, IMem, 1},
+    {"i64.store32", 0x3e, IMem, 2},
+    {"memory.size", 0x3f, IMemidx, 0},
+    {"memory.grow", 0x40, IMemidx, 0},
+    {"i32.const", 0x41, II32, 0},
+    {"i64.const", 0x42, II64, 0},
+    {"f32.const", 0x43, IF32, 0},
+    {"f64.const", 0x44, IF64, 0},
+    {"i32.eqz", 0x45, INone, 0},
+    {"i32.eq", 0x46, INone, 0},
+    {"i32.ne", 0x47, INone, 0},
+    {"i32.lt_s", 0x48, INone, 0},
+    {"i32.lt_u", 0x49, INone, 0},
+    {"i32.gt_s", 0x4a, INone, 0},
+    {"i32.gt_u", 0x4b, INone, 0},
+    {"i32.le_s", 0x4c, INone, 0},
+    {"i32.le_u", 0x4d, INone, 0},
+    {"i32.ge_s", 0x4e, INone, 0},
+    {"i32.ge_u", 0x4f, INone, 0},
+    {"i64.eqz", 0x50, INone, 0},
+    {"i64.eq", 0x51, INone, 0},
+    {"i64.ne", 0x52, INone, 0},
+    {"i64.lt_s", 0x53, INone, 0},
+    {"i64.lt_u", 0x54, INone, 0},
+    {"i64.gt_s", 0x55, INone, 0},
+    {"i64.gt_u", 0x56, INone, 0},
+    {"i64.le_s", 0x57, INone, 0},
+    {"i64.le_u", 0x58, INone, 0},
+    {"i64.ge_s", 0x59, INone, 0},
+    {"i64.ge_u", 0x5a, INone, 0},
+    {"f32.eq", 0x5b, INone, 0},
+    {"f32.ne", 0x5c, INone, 0},
+    {"f32.lt", 0x5d, INone, 0},
+    {"f32.gt", 0x5e, INone, 0},
+    {"f32.le", 0x5f, INone, 0},
+    {"f32.ge", 0x60, INone, 0},
+    {"f64.eq", 0x61, INone, 0},
+    {"f64.ne", 0x62, INone, 0},
+    {"f64.lt", 0x63, INone, 0},
+    {"f64.gt", 0x64, INone, 0},
+    {"f64.le", 0x65, INone, 0},
+    {"f64.ge", 0x66, INone, 0},
+    {"i32.clz", 0x67, INone, 0},
+    {"i32.ctz", 0x68, INone, 0},
+    {"i32.popcnt", 0x69, INone, 0},
+    {"i32.add", 0x6a, INone, 0},
+    {"i32.sub", 0x6b, INone, 0},
+    {"i32.mul", 0x6c, INone, 0},
+    {"i32.div_s", 0x6d, INone, 0},
+    {"i32.div_u", 0x6e, INone, 0},
+    {"i32.rem_s", 0x6f, INone, 0},
+    {"i32.rem_u", 0x70, INone, 0},
+    {"i32.and", 0x71, INone, 0},
+    {"i32.or", 0x72, INone, 0},
+    {"i32.xor", 0x73, INone, 0},
+    {"i32.shl", 0x74, INone, 0},
+    {"i32.shr_s", 0x75, INone, 0},
+    {"i32.shr_u", 0x76, INone, 0},
+    {"i32.rotl", 0x77, INone, 0},
+    {"i32.rotr", 0x78, INone, 0},
+    {"i64.clz", 0x79, INone, 0},
+    {"i64.ctz", 0x7a, INone, 0},
+    {"i64.popcnt", 0x7b, INone, 0},
+    {"i64.add", 0x7c, INone, 0},
+    {"i64.sub", 0x7d, INone, 0},
+    {"i64.mul", 0x7e, INone, 0},
+    {"i64.div_s", 0x7f, INone, 0},
+    {"i64.div_u", 0x80, INone, 0},
+    {"i64.rem_s", 0x81, INone, 0},
+    {"i64.rem_u", 0x82, INone, 0},
+    {"i64.and", 0x83, INone, 0},
+    {"i64.or", 0x84, INone, 0},
+    {"i64.xor", 0x85, INone, 0},
+    {"i64.shl", 0x86, INone, 0},
+    {"i64.shr_s", 0x87, INone, 0},
+    {"i64.shr_u", 0x88, INone, 0},
+    {"i64.rotl", 0x89, INone, 0},
+    {"i64.rotr", 0x8a, INone, 0},
+    {"f32.abs", 0x8b, INone, 0},
+    {"f32.neg", 0x8c, INone, 0},
+    {"f32.ceil", 0x8d, INone, 0},
+    {"f32.floor", 0x8e, INone, 0},
+    {"f32.trunc", 0x8f, INone, 0},
+    {"f32.nearest", 0x90, INone, 0},
+    {"f32.sqrt", 0x91, INone, 0},
+    {"f32.add", 0x92, INone, 0},
+    {"f32.sub", 0x93, INone, 0},
+    {"f32.mul", 0x94, INone, 0},
+    {"f32.div", 0x95, INone, 0},
+    {"f32.min", 0x96, INone, 0},
+    {"f32.max", 0x97, INone, 0},
+    {"f32.copysign", 0x98, INone, 0},
+    {"f64.abs", 0x99, INone, 0},
+    {"f64.neg", 0x9a, INone, 0},
+    {"f64.ceil", 0x9b, INone, 0},
+    {"f64.floor", 0x9c, INone, 0},
+    {"f64.trunc", 0x9d, INone, 0},
+    {"f64.nearest", 0x9e, INone, 0},
+    {"f64.sqrt", 0x9f, INone, 0},
+    {"f64.add", 0xa0, INone, 0},
+    {"f64.sub", 0xa1, INone, 0},
+    {"f64.mul", 0xa2, INone, 0},
+    {"f64.div", 0xa3, INone, 0},
+    {"f64.min", 0xa4, INone, 0},
+    {"f64.max", 0xa5, INone, 0},
+    {"f64.copysign", 0xa6, INone, 0},
+    {"i32.wrap_i64", 0xa7, INone, 0},
+    {"i32.trunc_f32_s", 0xa8, INone, 0},
+    {"i32.trunc_f32_u", 0xa9, INone, 0},
+    {"i32.trunc_f64_s", 0xaa, INone, 0},
+    {"i32.trunc_f64_u", 0xab, INone, 0},
+    {"i64.extend_i32_s", 0xac, INone, 0},
+    {"i64.extend_i32_u", 0xad, INone, 0},
+    {"i64.trunc_f32_s", 0xae, INone, 0},
+    {"i64.trunc_f32_u", 0xaf, INone, 0},
+    {"i64.trunc_f64_s", 0xb0, INone, 0},
+    {"i64.trunc_f64_u", 0xb1, INone, 0},
+    {"f32.convert_i32_s", 0xb2, INone, 0},
+    {"f32.convert_i32_u", 0xb3, INone, 0},
+    {"f32.convert_i64_s", 0xb4, INone, 0},
+    {"f32.convert_i64_u", 0xb5, INone, 0},
+    {"f32.demote_f64", 0xb6, INone, 0},
+    {"f64.convert_i32_s", 0xb7, INone, 0},
+    {"f64.convert_i32_u", 0xb8, INone, 0},
+    {"f64.convert_i64_s", 0xb9, INone, 0},
+    {"f64.convert_i64_u", 0xba, INone, 0},
+    {"f64.promote_f32", 0xbb, INone, 0},
+    {"i32.reinterpret_f32", 0xbc, INone, 0},
+    {"i64.reinterpret_f64", 0xbd, INone, 0},
+    {"f32.reinterpret_i32", 0xbe, INone, 0},
+    {"f64.reinterpret_i64", 0xbf, INone, 0},
+    {"i32.extend8_s", 0xc0, INone, 0},
+    {"i32.extend16_s", 0xc1, INone, 0},
+    {"i64.extend8_s", 0xc2, INone, 0},
+    {"i64.extend16_s", 0xc3, INone, 0},
+    {"i64.extend32_s", 0xc4, INone, 0},
+    {"i32.trunc_sat_f32_s", 0xfc00, INone, 0},
+    {"i32.trunc_sat_f32_u", 0xfc01, INone, 0},
+    {"i32.trunc_sat_f64_s", 0xfc02, INone, 0},
+    {"i32.trunc_sat_f64_u", 0xfc03, INone, 0},
+    {"i64.trunc_sat_f32_s", 0xfc04, INone, 0},
+    {"i64.trunc_sat_f32_u", 0xfc05, INone, 0},
+    {"i64.trunc_sat_f64_s", 0xfc06, INone, 0},
+    {"i64.trunc_sat_f64_u", 0xfc07, INone, 0},
+    {"memory.copy", 0xfc0a, IMemidx2, 0},
+    {"memory.fill", 0xfc0b, IMemidx, 0},
 };
 
-static const winsn *insn_find(const char *s, size_t n)
+static const Winsn *insn_find(const char *s, size_t n)
 {
     static uint16_t *
         ht; /* name hash -> insn + 1 (built once; races write the same values) */
@@ -586,7 +586,7 @@ static const winsn *insn_find(const char *s, size_t n)
         __atomic_store_n(&built, 1, __ATOMIC_RELEASE);
     }
     for (j = hname(s, n) & (cap - 1); ht[j]; j = (j + 1) & (cap - 1)) {
-        const winsn *w = &insns[ht[j] - 1];
+        const Winsn *w = &insns[ht[j] - 1];
 
         if (strlen(w->name) == n && !memcmp(w->name, s, n))
             return w;
@@ -596,46 +596,46 @@ static const winsn *insn_find(const char *s, size_t n)
 
 /* ---------------- the assembler state ---------------- */
 
-typedef struct was {
-    wmod *m;
+typedef struct Was {
+    Wmod *m;
     int cur; /* 0 none, 1 a text section, 2 a data segment, 3 .init_array */
     uint32_t prio; /* .init_array's priority */
     bool custom;   /* the data segment is a custom section (m->cust) */
     int32_t seg;   /* the data segment */
     int32_t fn;    /* the function being assembled, -1 */
     int32_t label; /* the last label in the text section */
-} was;
+} Was;
 
-static void rel_add(wrel **r, uint32_t *n, uint32_t *c, uint8_t type,
+static void rel_add(Wrel **r, uint32_t *n, uint32_t *c, uint8_t type,
                     uint32_t off, uint32_t sym, int64_t addend)
 {
     GROW(*r, *n, *c);
-    (*r)[(*n)++] = VCC_LITERAL(wrel, type, off, sym, addend);
+    (*r)[(*n)++] = VCC_LITERAL(Wrel, type, off, sym, addend);
 }
 
-static void fn_rel(was *a, uint8_t type, uint32_t sym, int64_t addend)
+static void fn_rel(Was *a, uint8_t type, uint32_t sym, int64_t addend)
 {
-    wfunc *f = &a->m->fn[a->fn];
+    Wfunc *f = &a->m->fn[a->fn];
 
     rel_add(&f->rel, &f->nrel, &f->crel, type, (uint32_t)f->body.n, sym,
             addend);
 }
 
-static uint32_t sym_use(was *a, uint32_t s, int kind)
+static uint32_t sym_use(Was *a, uint32_t s, int kind)
 {
-    wsym *y = &a->m->sym[s];
+    Wsym *y = &a->m->sym[s];
 
     was_reg(a->m, s);
     y->used_reloc = true;
-    if (kind != WS_NONE && y->kind == WS_NONE)
+    if (kind != WsNone && y->kind == WsNone)
         y->kind = (uint8_t)kind;
     return s;
 }
 
-static int instruction(was *a, const winsn *w, lx *l)
+static int instruction(Was *a, const Winsn *w, Lx *l)
 {
-    wmod *m = a->m;
-    wfunc *f = &m->fn[a->fn];
+    Wmod *m = a->m;
+    Wfunc *f = &m->fn[a->fn];
     vbuffer *b = &f->body;
     int64_t v;
     int32_t s;
@@ -649,32 +649,32 @@ static int instruction(was *a, const winsn *w, lx *l)
         put8(b, (uint8_t)w->op);
     }
     switch (w->imm) {
-    case I_NONE:
-    case I_END:
+    case INone:
+    case IEnd:
         break;
-    case I_ENDFN:
+    case IEndfn:
         f->done = true;
         a->fn = -1;
         break;
-    case I_BLOCK: {
+    case IBlock: {
         int vt = -1;
 
         n = ident(l, &t);
         if (n) {
             vt = valtype(t, n);
-            if (vt < 0 || vt == WV_FUNCREF)
+            if (vt < 0 || vt == WvFuncref)
                 return was_error(m, "unknown block type '%.*s'", (int)n, t);
         }
         put8(b, vt < 0 ? 0x40 : (uint8_t)vt);
         break;
     }
-    case I_LABEL:
-    case I_LOCAL:
+    case ILabel:
+    case ILocal:
         if (!number(l, &v) || v < 0)
             return was_error(m, "%s: expected a number", w->name);
         uleb(b, (uint64_t)v);
         break;
-    case I_BRTABLE: {
+    case IBrtable: {
         /* {a, b, ..., default} */
         int64_t d[1024];
         vbuffer tmp = {0};
@@ -702,16 +702,16 @@ static int instruction(was *a, const winsn *w, lx *l)
         }
         break;
     }
-    case I_CALL:
+    case ICall:
         n = ident(l, &t);
         if (!n)
             return was_error(m, "call: expected a function");
-        s = (int32_t)sym_use(a, was_sym(m, t, n), WS_FUNCTION);
-        fn_rel(a, R_FUNCTION_INDEX_LEB, (uint32_t)s, 0);
+        s = (int32_t)sym_use(a, was_sym(m, t, n), WsFunction);
+        fn_rel(a, RFunctionIndexLeb, (uint32_t)s, 0);
         hole(b, 5);
         break;
-    case I_CALLIND: {
-        wsig g;
+    case ICallind: {
+        Wsig g;
         uint32_t tab;
 
         ws(l);
@@ -742,45 +742,44 @@ static int instruction(was *a, const winsn *w, lx *l)
             }
             m->ci_at[m->nci] = m->nreg;
             m->ci_sig[m->nci++] = si;
-            fn_rel(a, R_TYPE_INDEX_LEB, si, 0);
+            fn_rel(a, RTypeIndexLeb, si, 0);
         }
         hole(b, 5);
-        sym_use(a, tab, WS_TABLE);
-        fn_rel(a, R_TABLE_NUMBER_LEB, tab, 0);
+        sym_use(a, tab, WsTable);
+        fn_rel(a, RTableNumberLeb, tab, 0);
         hole(b, 5);
         break;
     }
-    case I_TAG:
+    case ITag:
         n = ident(l, &t);
         if (!n)
             return was_error(m, "%s: expected a tag", w->name);
-        s = (int32_t)sym_use(a, was_sym(m, t, n), WS_TAG);
-        fn_rel(a, R_TAG_INDEX_LEB, (uint32_t)s, 0);
+        s = (int32_t)sym_use(a, was_sym(m, t, n), WsTag);
+        fn_rel(a, RTagIndexLeb, (uint32_t)s, 0);
         hole(b, 5);
         break;
-    case I_GLOBAL:
+    case IGlobal:
         n = ident(l, &t);
         if (!n)
             return was_error(m, "%s: expected a global", w->name);
-        s = (int32_t)sym_use(a, was_sym(m, t, n), WS_GLOBAL);
-        fn_rel(a, R_GLOBAL_INDEX_LEB, (uint32_t)s, 0);
+        s = (int32_t)sym_use(a, was_sym(m, t, n), WsGlobal);
+        fn_rel(a, RGlobalIndexLeb, (uint32_t)s, 0);
         hole(b, 5);
         break;
-    case I_I32:
-    case I_I64:
+    case II32:
+    case II64:
         if (!expr(m, l, &v, &s))
             return was_error(m, "%s: expected a number or a symbol", w->name);
         if (s < 0) {
-            sleb(b, w->imm == I_I32 ? (int64_t)(int32_t)v : v);
+            sleb(b, w->imm == II32 ? (int64_t)(int32_t)v : v);
             break;
         }
-        sym_use(a, (uint32_t)s, WS_NONE);
-        fn_rel(a, w->imm == I_I32 ? R_ADDR_SLEB : R_ADDR_SLEB64, (uint32_t)s,
-               v);
-        hole(b, w->imm == I_I32 ? 5 : 10);
+        sym_use(a, (uint32_t)s, WsNone);
+        fn_rel(a, w->imm == II32 ? RAddrSleb : RAddrSleb64, (uint32_t)s, v);
+        hole(b, w->imm == II32 ? 5 : 10);
         break;
-    case I_F32:
-    case I_F64: {
+    case IF32:
+    case IF64: {
         const char *p;
         char buf[128];
         size_t k = 0;
@@ -794,7 +793,7 @@ static int instruction(was *a, const winsn *w, lx *l)
         buf[k] = 0;
         d = strtod(buf, NULL);
         (void)p;
-        if (w->imm == I_F32) {
+        if (w->imm == IF32) {
             float x = (float)d;
 
             vbuffer_append(b, &x, 4);
@@ -803,7 +802,7 @@ static int instruction(was *a, const winsn *w, lx *l)
         }
         break;
     }
-    case I_MEM: {
+    case IMem: {
         int64_t off = 0, al = w->align;
         int32_t os = -1;
 
@@ -820,18 +819,18 @@ static int instruction(was *a, const winsn *w, lx *l)
         uleb(b, (uint64_t)al);
         if (os >= 0) {
             /* a symbol's address as the offset (clang -O0) */
-            sym_use(a, (uint32_t)os, WS_NONE);
-            fn_rel(a, m->w32 ? R_MEMORY_ADDR_LEB : R_MEMORY_ADDR_LEB64,
-                   (uint32_t)os, off);
+            sym_use(a, (uint32_t)os, WsNone);
+            fn_rel(a, m->w32 ? RMemoryAddrLeb : RMemoryAddrLeb64, (uint32_t)os,
+                   off);
             hole(b, m->w32 ? 5 : 10);
         } else {
             uleb(b, (uint64_t)off);
         }
         break;
     }
-    case I_MEMIDX:
-    case I_MEMIDX2:
-        for (int i = 0; i < (w->imm == I_MEMIDX2 ? 2 : 1); i++) {
+    case IMemidx:
+    case IMemidx2:
+        for (int i = 0; i < (w->imm == IMemidx2 ? 2 : 1); i++) {
             v = 0;
             if (i)
                 accept(l, ',');
@@ -849,15 +848,15 @@ static int instruction(was *a, const winsn *w, lx *l)
 
 /* ---------------- data ---------------- */
 
-static wseg *curseg(was *a)
+static Wseg *curseg(Was *a)
 {
     return a->custom ? &a->m->cust[a->seg] : &a->m->seg[a->seg];
 }
 
-static int data_value(was *a, lx *l, int size)
+static int data_value(Was *a, Lx *l, int size)
 {
-    wmod *m = a->m;
-    wseg *g = curseg(a);
+    Wmod *m = a->m;
+    Wseg *g = curseg(a);
 
     do {
         int64_t v;
@@ -870,9 +869,9 @@ static int data_value(was *a, lx *l, int size)
                 return was_error(m, "a symbol in a custom section");
             if (size != 8 && size != 4)
                 return was_error(m, "a symbol in a %d-byte value", size);
-            sym_use(a, (uint32_t)s, WS_NONE);
+            sym_use(a, (uint32_t)s, WsNone);
             rel_add(&g->rel, &g->nrel, &g->crel,
-                    size == 8 ? R_ADDR_I64 : R_ADDR_I32, (uint32_t)g->data.n,
+                    size == 8 ? RAddrI64 : RAddrI32, (uint32_t)g->data.n,
                     (uint32_t)s, v);
             v = 0;
         }
@@ -881,9 +880,9 @@ static int data_value(was *a, lx *l, int size)
     return 0;
 }
 
-static int data_string(was *a, lx *l, bool nul)
+static int data_string(Was *a, Lx *l, bool nul)
 {
-    wmod *m = a->m;
+    Wmod *m = a->m;
     vbuffer *b = &curseg(a)->data;
 
     do {
@@ -953,9 +952,9 @@ static int data_string(was *a, lx *l, bool nul)
 
 /* ---------------- directives ---------------- */
 
-static int section(was *a, const char *s, size_t n)
+static int section(Was *a, const char *s, size_t n)
 {
-    wmod *m = a->m;
+    Wmod *m = a->m;
 
     a->fn = -1;
     a->custom = false;
@@ -987,7 +986,7 @@ static int section(was *a, const char *s, size_t n)
                 break;
         if (i == m->ncust) {
             GROW(m->cust, m->ncust, m->ccust);
-            memset(&m->cust[i], 0, sizeof(wseg));
+            memset(&m->cust[i], 0, sizeof(Wseg));
             m->cust[i].name = (char *)malloc(n + 1);
             memcpy(m->cust[i].name, s, n);
             m->cust[i].name[n] = 0;
@@ -1007,7 +1006,7 @@ static int section(was *a, const char *s, size_t n)
             return 0;
         }
     GROW(m->seg, m->nseg, m->cseg);
-    memset(&m->seg[m->nseg], 0, sizeof(wseg));
+    memset(&m->seg[m->nseg], 0, sizeof(Wseg));
     m->seg[m->nseg].name = (char *)malloc(n + 1);
     memcpy(m->seg[m->nseg].name, s, n);
     m->seg[m->nseg].name[n] = 0;
@@ -1016,7 +1015,7 @@ static int section(was *a, const char *s, size_t n)
     return 0;
 }
 
-static int sym_list(was *a, lx *l, void (*f)(wsym *))
+static int sym_list(Was *a, Lx *l, void (*f)(Wsym *))
 {
     do {
         const char *s;
@@ -1032,22 +1031,22 @@ static int sym_list(was *a, lx *l, void (*f)(wsym *))
     return 0;
 }
 
-static void set_global(wsym *y)
+static void set_global(Wsym *y)
 {
     y->global = true;
 }
-static void set_weak(wsym *y)
+static void set_weak(Wsym *y)
 {
     y->weak = true;
 }
-static void set_hidden(wsym *y)
+static void set_hidden(Wsym *y)
 {
     y->hidden = true;
 }
 
-static int directive(was *a, const char *d, size_t dn, lx *l)
+static int directive(Was *a, const char *d, size_t dn, Lx *l)
 {
-    wmod *m = a->m;
+    Wmod *m = a->m;
     const char *s;
     size_t n;
     int64_t v;
@@ -1095,14 +1094,13 @@ static int directive(was *a, const char *d, size_t dn, lx *l)
         accept(l, '%');
         n = ident(l, &s);
         if (n == 8 && !memcmp(s, "function", 8))
-            m->sym[sy].kind = WS_FUNCTION;
-        else if (n == 6 && !memcmp(s, "object", 6) &&
-                 m->sym[sy].kind == WS_NONE)
-            m->sym[sy].kind = WS_DATA;
+            m->sym[sy].kind = WsFunction;
+        else if (n == 6 && !memcmp(s, "object", 6) && m->sym[sy].kind == WsNone)
+            m->sym[sy].kind = WsData;
         return 0;
     }
     if (IS(".functype")) {
-        wsig g;
+        Wsig g;
 
         n = ident(l, &s);
         if (!n)
@@ -1111,10 +1109,10 @@ static int directive(was *a, const char *d, size_t dn, lx *l)
         if (sigparse(m, l, &g))
             return -1;
         m->sym[sy].sig = (int32_t)was_sig_intern(m, &g);
-        m->sym[sy].kind = WS_FUNCTION;
+        m->sym[sy].kind = WsFunction;
         if (a->cur == 1 && a->fn < 0 && a->label == sy) {
             /* the start of the function at the label */
-            wfunc *f;
+            Wfunc *f;
 
             if (m->sym[sy].seg >= 0)
                 return was_error(m, "function '%s' defined twice",
@@ -1139,7 +1137,7 @@ static int directive(was *a, const char *d, size_t dn, lx *l)
 
             n = ident(l, &s);
             t = valtype(s, n);
-            if (t < 0 || t == WV_FUNCREF)
+            if (t < 0 || t == WvFuncref)
                 return was_error(m, ".local: unknown type '%.*s'", (int)n, s);
             put8(&m->fn[a->fn].locals, (uint8_t)t);
         } while (accept(l, ','));
@@ -1154,9 +1152,9 @@ static int directive(was *a, const char *d, size_t dn, lx *l)
         sy = (int32_t)was_sym(m, s, n);
         n = ident(l, &s);
         t = valtype(s, n);
-        if (t < 0 || t == WV_FUNCREF)
+        if (t < 0 || t == WvFuncref)
             return was_error(m, ".globaltype: unknown type");
-        m->sym[sy].kind = WS_GLOBAL;
+        m->sym[sy].kind = WsGlobal;
         m->sym[sy].gtype = (uint8_t)t;
         m->sym[sy].gmut = true;
         if (accept(l, ',')) {
@@ -1167,7 +1165,7 @@ static int directive(was *a, const char *d, size_t dn, lx *l)
         return 0;
     }
     if (IS(".tagtype")) {
-        wsig g = {0};
+        Wsig g = {0};
 
         n = ident(l, &s);
         if (!n)
@@ -1178,12 +1176,12 @@ static int directive(was *a, const char *d, size_t dn, lx *l)
 
             n = ident(l, &s);
             t = valtype(s, n);
-            if (t < 0 || t == WV_FUNCREF || g.np >= sizeof g.t)
+            if (t < 0 || t == WvFuncref || g.np >= sizeof g.t)
                 return was_error(m, ".tagtype: unknown type '%.*s'", (int)n, s);
             g.t[g.np++] = (uint8_t)t;
             accept(l, ',');
         }
-        m->sym[sy].kind = WS_TAG;
+        m->sym[sy].kind = WsTag;
         m->sym[sy].sig = (int32_t)was_sig_intern(m, &g);
         return 0;
     }
@@ -1192,7 +1190,7 @@ static int directive(was *a, const char *d, size_t dn, lx *l)
         if (!n)
             return was_error(m, ".tabletype: expected a symbol");
         sy = (int32_t)was_sym(m, s, n);
-        m->sym[sy].kind = WS_TABLE;
+        m->sym[sy].kind = WsTable;
         l->p = l->e;
         return 0;
     }
@@ -1232,7 +1230,7 @@ static int directive(was *a, const char *d, size_t dn, lx *l)
             v = k;
         }
         if (a->cur == 2) {
-            wseg *g = curseg(a);
+            Wseg *g = curseg(a);
 
             if ((uint32_t)v > g->p2align)
                 g->p2align = (uint32_t)v;
@@ -1253,7 +1251,7 @@ static int directive(was *a, const char *d, size_t dn, lx *l)
         was_reg(m, k);
         m->sym[k].nostrip = true;
         if (tn == 25 && !memcmp(t, "__indirect_function_table", 25))
-            m->sym[k].kind = WS_TABLE;
+            m->sym[k].kind = WsTable;
         return 0;
     }
     if (IS(".file") || IS(".ident") || IS(".addrsig") || IS(".addrsig_sym"))
@@ -1266,11 +1264,11 @@ static int directive(was *a, const char *d, size_t dn, lx *l)
         do {
             if (!expr(m, l, &v, &sy) || sy < 0 || v)
                 return was_error(m, ".init_array: expected a function");
-            sym_use(a, (uint32_t)sy, WS_FUNCTION);
+            sym_use(a, (uint32_t)sy, WsFunction);
             m->sym[sy].used_reloc = true;
             GROW(m->init, m->ninit, m->cinit);
             m->init[m->ninit++] =
-                VCC_LITERAL(struct winit, a->prio, (uint32_t)sy);
+                VCC_LITERAL(struct Winit, a->prio, (uint32_t)sy);
         } while (accept(l, ','));
         return 0;
     }
@@ -1307,10 +1305,10 @@ static int directive(was *a, const char *d, size_t dn, lx *l)
 
 /* ---------------- statements ---------------- */
 
-static int label(was *a, uint32_t s)
+static int label(Was *a, uint32_t s)
 {
-    wmod *m = a->m;
-    wsym *y = &m->sym[s];
+    Wmod *m = a->m;
+    Wsym *y = &m->sym[s];
 
     if (y->defined)
         return was_error(m, "symbol '%s' defined twice", y->name);
@@ -1319,12 +1317,12 @@ static int label(was *a, uint32_t s)
     if (a->cur == 1) {
         if (a->fn >= 0)
             return was_error(m, "a label inside a function ('%s')", y->name);
-        y->kind = WS_FUNCTION;
+        y->kind = WsFunction;
         a->label = (int32_t)s;
     } else if (a->cur == 2) {
         if (a->custom)
             return was_error(m, "a label in a custom section ('%s')", y->name);
-        y->kind = WS_DATA;
+        y->kind = WsData;
         y->seg = a->seg;
         y->off = curseg(a)->data.n;
     } else {
@@ -1333,10 +1331,10 @@ static int label(was *a, uint32_t s)
     return 0;
 }
 
-static int statement(was *a, const char *p, const char *e)
+static int statement(Was *a, const char *p, const char *e)
 {
-    wmod *m = a->m;
-    lx l = {p, e};
+    Wmod *m = a->m;
+    Lx l = {p, e};
     const char *s;
     size_t n;
 
@@ -1370,7 +1368,7 @@ static int statement(was *a, const char *p, const char *e)
     if (s[0] == '.')
         return directive(a, s, n, &l);
     {
-        const winsn *w = insn_find(s, n);
+        const Winsn *w = insn_find(s, n);
 
         if (!w)
             return was_error(m, "unknown instruction '%.*s'", (int)n, s);
@@ -1381,7 +1379,7 @@ static int statement(was *a, const char *p, const char *e)
     }
 }
 
-static void mod_free(wmod *m)
+static void mod_free(Wmod *m)
 {
     for (uint32_t i = 0; i < m->nsym; i++)
         free(m->sym[i].name);
@@ -1414,8 +1412,8 @@ static void mod_free(wmod *m)
 int wasm_assemble(const char *text, size_t len, int w32, uint8_t **out,
                   size_t *outlen, char *err, size_t errcap)
 {
-    wmod m = {.err = err, .errcap = errcap, .w32 = w32 != 0};
-    was a = {.m = &m, .seg = -1, .fn = -1, .label = -1};
+    Wmod m = {.err = err, .errcap = errcap, .w32 = w32 != 0};
+    Was a = {.m = &m, .seg = -1, .fn = -1, .label = -1};
     const char *p = text, *e = text + len;
     vbuffer o = {0};
     int r = 0;

@@ -20,75 +20,75 @@
 /* ---------------- the model (as.c -> wasm.c) ---------------- */
 
 enum {
-    WV_I32 = 0x7f,
-    WV_I64 = 0x7e,
-    WV_F32 = 0x7d,
-    WV_F64 = 0x7c,
-    WV_FUNCREF = 0x70
+    WvI32 = 0x7f,
+    WvI64 = 0x7e,
+    WvF32 = 0x7d,
+    WvF64 = 0x7c,
+    WvFuncref = 0x70
 };
 
 /* symbol kinds (Linking.md) */
 enum {
-    WS_FUNCTION = 0,
-    WS_DATA = 1,
-    WS_GLOBAL = 2,
-    WS_SECTION = 3,
-    WS_TAG = 4,
-    WS_TABLE = 5,
-    WS_NONE = 255
+    WsFunction = 0,
+    WsData = 1,
+    WsGlobal = 2,
+    WsSection = 3,
+    WsTag = 4,
+    WsTable = 5,
+    WsNone = 255
 };
 
 /* symbol flags */
 enum {
-    WF_WEAK = 0x1,
-    WF_LOCAL = 0x2,
-    WF_HIDDEN = 0x4,
-    WF_UNDEFINED = 0x10,
-    WF_EXPORTED = 0x20,
-    WF_EXPLICIT_NAME = 0x40,
-    WF_NO_STRIP = 0x80,
-    WF_TLS = 0x100,
-    WF_ABSOLUTE = 0x200,
+    WfWeak = 0x1,
+    WfLocal = 0x2,
+    WfHidden = 0x4,
+    WfUndefined = 0x10,
+    WfExported = 0x20,
+    WfExplicitName = 0x40,
+    WfNoStrip = 0x80,
+    WfTls = 0x100,
+    WfAbsolute = 0x200,
 };
 
 /* relocation types */
 enum {
-    R_FUNCTION_INDEX_LEB = 0,
-    R_TABLE_INDEX_SLEB = 1,
-    R_TABLE_INDEX_I32 = 2,
-    R_MEMORY_ADDR_LEB = 3,
-    R_MEMORY_ADDR_SLEB = 4,
-    R_MEMORY_ADDR_I32 = 5,
-    R_TYPE_INDEX_LEB = 6,
-    R_GLOBAL_INDEX_LEB = 7,
-    R_TAG_INDEX_LEB = 10,
-    R_MEMORY_ADDR_LEB64 = 14,
-    R_MEMORY_ADDR_SLEB64 = 15,
-    R_MEMORY_ADDR_I64 = 16,
-    R_TABLE_INDEX_SLEB64 = 18,
-    R_TABLE_INDEX_I64 = 19,
-    R_TABLE_NUMBER_LEB = 20,
+    RFunctionIndexLeb = 0,
+    RTableIndexSleb = 1,
+    RTableIndexI32 = 2,
+    RMemoryAddrLeb = 3,
+    RMemoryAddrSleb = 4,
+    RMemoryAddrI32 = 5,
+    RTypeIndexLeb = 6,
+    RGlobalIndexLeb = 7,
+    RTagIndexLeb = 10,
+    RMemoryAddrLeb64 = 14,
+    RMemoryAddrSleb64 = 15,
+    RMemoryAddrI64 = 16,
+    RTableIndexSleb64 = 18,
+    RTableIndexI64 = 19,
+    RTableNumberLeb = 20,
     /* resolved when laid out: a symbol's address, or its table slot if it is a function */
-    R_ADDR_SLEB64 = 100,
-    R_ADDR_SLEB,
-    R_ADDR_I64,
-    R_ADDR_I32,
+    RAddrSleb64 = 100,
+    RAddrSleb,
+    RAddrI64,
+    RAddrI32,
 };
 
 /* a signature: params then results, valtype bytes */
-typedef struct wsig {
+typedef struct Wsig {
     uint16_t np, nr;
     uint8_t t[1020];
-} wsig;
+} Wsig;
 
-typedef struct wrel {
+typedef struct Wrel {
     uint8_t type;
     uint32_t off; /* in the function body / segment */
     uint32_t sym; /* symbol, or for R_TYPE_INDEX_LEB a signature */
     int64_t addend;
-} wrel;
+} Wrel;
 
-typedef struct wsym {
+typedef struct Wsym {
     char *name;
     uint32_t nlen;
     uint8_t kind; /* WS_*, WS_NONE until known */
@@ -106,33 +106,33 @@ typedef struct wsym {
     uint32_t symidx; /* in the symbol table */
     uint32_t elem;   /* table slot, 0 none */
     bool in_symtab;
-} wsym;
+} Wsym;
 
-typedef struct wseg {
+typedef struct Wseg {
     char *name;
     uint32_t p2align;
     uint32_t flags;
     vbuffer data;
-    wrel *rel;
+    Wrel *rel;
     uint32_t nrel, crel;
     uint64_t vaddr; /* layout */
-} wseg;
+} Wseg;
 
-typedef struct wfunc {
+typedef struct Wfunc {
     uint32_t sym;
     int32_t sig;
     vbuffer locals; /* valtype per local */
     vbuffer body;   /* instructions, the final end included */
-    wrel *rel;
+    Wrel *rel;
     uint32_t nrel, crel;
     bool done;
-} wfunc;
+} Wfunc;
 
-struct winit {
+struct Winit {
     uint32_t prio, sym;
 };
-typedef struct wmod {
-    wsym *sym;
+typedef struct Wmod {
+    Wsym *sym;
     uint32_t nsym, csym;
     uint32_t *ht; /* name hash -> sym + 1 */
     uint32_t htcap;
@@ -141,30 +141,30 @@ typedef struct wmod {
     uint32_t *ci_at,
         *ci_sig; /* call_indirect signatures: registered after reg[0 .. at) */
     uint32_t nci, cci, cci2;
-    wsig *sig;
+    Wsig *sig;
     uint32_t nsig, csig;
-    wseg *seg;
+    Wseg *seg;
     uint32_t nseg, cseg;
-    wseg *cust; /* custom sections (.custom_section.NAME): bytes only */
+    Wseg *cust; /* custom sections (.custom_section.NAME): bytes only */
     uint32_t ncust, ccust;
-    struct winit *init; /* .init_array entries: the init functions */
+    struct Winit *init; /* .init_array entries: the init functions */
     uint32_t ninit, cinit;
-    wfunc *fn;
+    Wfunc *fn;
     uint32_t nfn, cfn;
     char *err;
     size_t errcap;
     uint32_t line;
     bool w32; /* wasm32: 32-bit memory and addresses */
-} wmod;
+} Wmod;
 
 /* platform/wasm/wasm.cpp */
-int wasm_write(wmod *m, vbuffer *out);
+int wasm_write(Wmod *m, vbuffer *out);
 
 /* as.c, shared with wasm.c */
-int was_error(wmod *m, const char *fmt, ...)
+int was_error(Wmod *m, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
-uint32_t was_sig_intern(wmod *m, const wsig *s);
-uint32_t was_sym(wmod *m, const char *s, size_t n); /* find or create */
-void was_reg(wmod *m, uint32_t s); /* register (the symbol order) */
+uint32_t was_sig_intern(Wmod *m, const Wsig *s);
+uint32_t was_sym(Wmod *m, const char *s, size_t n); /* find or create */
+void was_reg(Wmod *m, uint32_t s); /* register (the symbol order) */
 
 #endif

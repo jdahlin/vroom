@@ -15,7 +15,7 @@ VPRIV bool wudivconst_ok(const em_udivconst_recipe *r)
 VPRIV void wudivconst(ecx *e, const em_udivconst_recipe *r)
 {
     if (r->compare) {
-        int k = r->bits == 64 ? WT_I64 : WT_I32;
+        int k = r->bits == 64 ? WtI64 : WtI32;
         wconst(e, k, (int64_t)r->divisor);
         wop(e, k, "ge_u");
         if (r->bits == 64)
@@ -23,9 +23,9 @@ VPRIV void wudivconst(ecx *e, const em_udivconst_recipe *r)
         return;
     }
     wi(e, "i64.extend_i32_u");
-    wconst(e, WT_I64, (int64_t)r->magic);
+    wconst(e, WtI64, (int64_t)r->magic);
     wi(e, "i64.mul");
-    wconst(e, WT_I64, 32 + r->shift);
+    wconst(e, WtI64, 32 + r->shift);
     wi(e, "i64.shr_u");
     wi(e, "i32.wrap_i64");
 }

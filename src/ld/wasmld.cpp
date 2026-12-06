@@ -60,17 +60,17 @@ __attribute__((format(printf, 1, 2))) static void err(const char *fmt, ...)
     nerr++;
 }
 
-typedef struct span {
+typedef struct Span {
     const uint8_t *p;
     uint32_t n;
-} span;
+} Span;
 
-static bool span_eq(span a, span b)
+static bool span_eq(Span a, Span b)
 {
     return a.n == b.n && !memcmp(a.p, b.p, a.n);
 }
 
-static char *span_str(span s)
+static char *span_str(Span s)
 {
     char *r = (char *)malloc(s.n + 1);
 
@@ -79,12 +79,12 @@ static char *span_str(span s)
     return r;
 }
 
-typedef struct obuf {
+typedef struct Obuf {
     uint8_t *p;
     size_t n, cap;
-} obuf;
+} Obuf;
 
-static void ob_put(obuf *b, const void *s, size_t n)
+static void ob_put(Obuf *b, const void *s, size_t n)
 {
     if (b->n + n > b->cap) {
         size_t c = b->cap ? b->cap * 2 : 65536;
@@ -100,12 +100,12 @@ static void ob_put(obuf *b, const void *s, size_t n)
     b->n += n;
 }
 
-static void ob8(obuf *b, uint8_t v)
+static void ob8(Obuf *b, uint8_t v)
 {
     ob_put(b, &v, 1);
 }
 
-static void ouleb(obuf *b, uint64_t v)
+static void ouleb(Obuf *b, uint64_t v)
 {
     do {
         uint8_t c = v & 0x7f;
@@ -115,7 +115,7 @@ static void ouleb(obuf *b, uint64_t v)
     } while (v);
 }
 
-static void osleb(obuf *b, int64_t v)
+static void osleb(Obuf *b, int64_t v)
 {
     for (;;) {
         uint8_t c = v & 0x7f;
@@ -129,7 +129,7 @@ static void osleb(obuf *b, int64_t v)
     }
 }
 
-static void ostr(obuf *b, const char *s)
+static void ostr(Obuf *b, const char *s)
 {
     size_t n = strlen(s);
 
@@ -138,12 +138,12 @@ static void ostr(obuf *b, const char *s)
 }
 
 /* a reader over a byte range */
-typedef struct rd {
+typedef struct Rd {
     const uint8_t *p, *e;
     bool bad;
-} rd;
+} Rd;
 
-static uint8_t r8(rd *r)
+static uint8_t r8(Rd *r)
 {
     if (r->p >= r->e) {
         r->bad = true;
@@ -152,7 +152,7 @@ static uint8_t r8(rd *r)
     return *r->p++;
 }
 
-static uint64_t ruleb(rd *r)
+static uint64_t ruleb(Rd *r)
 {
     uint64_t v = 0;
     int s = 0;
@@ -167,7 +167,7 @@ static uint64_t ruleb(rd *r)
     return v;
 }
 
-static int64_t rsleb(rd *r)
+static int64_t rsleb(Rd *r)
 {
     int64_t v = 0;
     int s = 0;
@@ -184,9 +184,9 @@ static int64_t rsleb(rd *r)
     return v;
 }
 
-static span rbytes(rd *r, uint64_t n)
+static Span rbytes(Rd *r, uint64_t n)
 {
-    span s = {r->p, 0};
+    Span s = {r->p, 0};
 
     if ((uint64_t)(r->e - r->p) < n) {
         r->bad = true;
@@ -198,14 +198,14 @@ static span rbytes(rd *r, uint64_t n)
     return s;
 }
 
-static span rname(rd *r)
+static Span rname(Rd *r)
 {
     return rbytes(r, ruleb(r));
 }
 
 /* a vector's count: each entry takes a byte at least, so a count past the rest of
    the section is malformed (and count + 1 cannot wrap) */
-static uint32_t rcount(rd *r)
+static uint32_t rcount(Rd *r)
 {
     uint64_t v = ruleb(r);
 
@@ -217,7 +217,7 @@ static uint32_t rcount(rd *r)
 }
 
 /* a constant expression (init expressions): skip to its end */
-static span rexpr(rd *r)
+static Span rexpr(Rd *r)
 {
     const uint8_t *s = r->p;
 
@@ -260,174 +260,174 @@ static span rexpr(rd *r)
             break;
         }
     }
-    return VCC_LITERAL(span, s, (uint32_t)(r->p - s));
+    return VCC_LITERAL(Span, s, (uint32_t)(r->p - s));
 }
 
 /* ---------------- the model of the inputs ---------------- */
 
 enum {
-    K_FUNCTION = 0,
-    K_DATA = 1,
-    K_GLOBAL = 2,
-    K_SECTION = 3,
-    K_TAG = 4,
-    K_TABLE = 5
+    KFunction = 0,
+    KData = 1,
+    KGlobal = 2,
+    KSection = 3,
+    KTag = 4,
+    KTable = 5
 };
 enum {
-    F_WEAK = 0x1,
-    F_LOCAL = 0x2,
-    F_HIDDEN = 0x4,
-    F_UNDEFINED = 0x10,
-    F_EXPORTED = 0x20,
-    F_EXPLICIT = 0x40,
-    F_NO_STRIP = 0x80,
-    F_TLS = 0x100,
-    F_ABSOLUTE = 0x200
+    FWeak = 0x1,
+    FLocal = 0x2,
+    FHidden = 0x4,
+    FUndefined = 0x10,
+    FExported = 0x20,
+    FExplicit = 0x40,
+    FNoStrip = 0x80,
+    FTls = 0x100,
+    FAbsolute = 0x200
 };
 
 enum {
-    R_FUNCTION_INDEX_LEB = 0,
-    R_TABLE_INDEX_SLEB = 1,
-    R_TABLE_INDEX_I32 = 2,
-    R_MEMORY_ADDR_LEB = 3,
-    R_MEMORY_ADDR_SLEB = 4,
-    R_MEMORY_ADDR_I32 = 5,
-    R_TYPE_INDEX_LEB = 6,
-    R_GLOBAL_INDEX_LEB = 7,
-    R_FUNCTION_OFFSET_I32 = 8,
-    R_SECTION_OFFSET_I32 = 9,
-    R_TAG_INDEX_LEB = 10,
-    R_MEMORY_ADDR_REL_SLEB = 11,
-    R_TABLE_INDEX_REL_SLEB = 12,
-    R_GLOBAL_INDEX_I32 = 13,
-    R_MEMORY_ADDR_LEB64 = 14,
-    R_MEMORY_ADDR_SLEB64 = 15,
-    R_MEMORY_ADDR_I64 = 16,
-    R_MEMORY_ADDR_REL_SLEB64 = 17,
-    R_TABLE_INDEX_SLEB64 = 18,
-    R_TABLE_INDEX_I64 = 19,
-    R_TABLE_NUMBER_LEB = 20,
-    R_MEMORY_ADDR_TLS_SLEB = 21,
-    R_FUNCTION_OFFSET_I64 = 22,
-    R_MEMORY_ADDR_LOCREL_I32 = 23,
-    R_TABLE_INDEX_REL_SLEB64 = 24,
-    R_MEMORY_ADDR_TLS_SLEB64 = 25,
-    R_FUNCTION_INDEX_I32 = 26,
+    RFunctionIndexLeb = 0,
+    RTableIndexSleb = 1,
+    RTableIndexI32 = 2,
+    RMemoryAddrLeb = 3,
+    RMemoryAddrSleb = 4,
+    RMemoryAddrI32 = 5,
+    RTypeIndexLeb = 6,
+    RGlobalIndexLeb = 7,
+    RFunctionOffsetI32 = 8,
+    RSectionOffsetI32 = 9,
+    RTagIndexLeb = 10,
+    RMemoryAddrRelSleb = 11,
+    RTableIndexRelSleb = 12,
+    RGlobalIndexI32 = 13,
+    RMemoryAddrLeb64 = 14,
+    RMemoryAddrSleb64 = 15,
+    RMemoryAddrI64 = 16,
+    RMemoryAddrRelSleb64 = 17,
+    RTableIndexSleb64 = 18,
+    RTableIndexI64 = 19,
+    RTableNumberLeb = 20,
+    RMemoryAddrTlsSleb = 21,
+    RFunctionOffsetI64 = 22,
+    RMemoryAddrLocrelI32 = 23,
+    RTableIndexRelSleb64 = 24,
+    RMemoryAddrTlsSleb64 = 25,
+    RFunctionIndexI32 = 26,
 };
 
 static bool rel_addend(uint8_t t)
 {
     switch (t) {
-    case R_MEMORY_ADDR_LEB:
-    case R_MEMORY_ADDR_SLEB:
-    case R_MEMORY_ADDR_I32:
-    case R_FUNCTION_OFFSET_I32:
-    case R_SECTION_OFFSET_I32:
-    case R_MEMORY_ADDR_REL_SLEB:
-    case R_MEMORY_ADDR_LEB64:
-    case R_MEMORY_ADDR_SLEB64:
-    case R_MEMORY_ADDR_I64:
-    case R_MEMORY_ADDR_REL_SLEB64:
-    case R_MEMORY_ADDR_TLS_SLEB:
-    case R_FUNCTION_OFFSET_I64:
-    case R_MEMORY_ADDR_LOCREL_I32:
-    case R_MEMORY_ADDR_TLS_SLEB64:
+    case RMemoryAddrLeb:
+    case RMemoryAddrSleb:
+    case RMemoryAddrI32:
+    case RFunctionOffsetI32:
+    case RSectionOffsetI32:
+    case RMemoryAddrRelSleb:
+    case RMemoryAddrLeb64:
+    case RMemoryAddrSleb64:
+    case RMemoryAddrI64:
+    case RMemoryAddrRelSleb64:
+    case RMemoryAddrTlsSleb:
+    case RFunctionOffsetI64:
+    case RMemoryAddrLocrelI32:
+    case RMemoryAddrTlsSleb64:
         return true;
     }
     return false;
 }
 
-typedef struct irel {
+typedef struct Irel {
     uint8_t type;
     uint32_t off, idx;
     int64_t addend;
-} irel;
+} Irel;
 
-typedef struct iimp {
+typedef struct Iimp {
     uint8_t kind;
-    span module, field;
+    Span module, field;
     uint32_t type; /* function: type; global: valtype */
     uint8_t mut;
-} iimp;
+} Iimp;
 
-typedef struct ifunc {
+typedef struct Ifunc {
     uint32_t type;
-    span body;           /* locals and code */
+    Span body;           /* locals and code */
     uint32_t off;        /* of body in the code section's payload */
     uint32_t rel0, nrel; /* its relocations: crel[rel0 ..] */
     int32_t out;         /* output function index */
     bool live;
-} ifunc;
+} Ifunc;
 
-typedef struct iglob {
+typedef struct Iglob {
     uint8_t type, mut;
-    span init;
+    Span init;
     int32_t out;
     bool live;
-} iglob;
+} Iglob;
 
-typedef struct iseg {
-    span name;
+typedef struct Iseg {
+    Span name;
     uint32_t p2align, flags;
-    span data;
+    Span data;
     uint32_t off; /* of data in the data section's payload */
     uint32_t rel0, nrel;
     uint64_t addr;
-    int32_t oseg;
+    int32_t Oseg;
     bool live;
-} iseg;
+} Iseg;
 
-struct gsym;
+struct Gsym;
 
-typedef struct isym {
+typedef struct Isym {
     uint8_t kind;
     uint32_t flags;
     char *name;     /* NULL: unnamed */
     uint32_t index; /* function/global/table/tag index */
     uint32_t seg;
     uint64_t off, size;
-    struct gsym *g; /* the global symbol (non-local) */
-} isym;
+    struct Gsym *g; /* the global symbol (non-local) */
+} Isym;
 
-typedef struct obj {
+typedef struct Obj {
     char *name;
-    span *types;
+    Span *types;
     uint32_t ntypes;
-    iimp *imp;
+    Iimp *imp;
     uint32_t nimp;
     uint32_t *fimp, nfimp; /* function index < nfimp: the import */
     uint32_t *gimp, ngimp;
     uint32_t ntimp;
     uint32_t *tagimp, ntagimp; /* tag index < ntagimp: the import */
-    struct itag {
+    struct Itag {
         uint32_t type;
         int32_t out;
         bool live;
     } *tag;
     uint32_t ntag;
-    ifunc *fn;
+    Ifunc *fn;
     uint32_t nfn;
-    iglob *gl;
+    Iglob *gl;
     uint32_t ngl;
-    iseg *seg;
+    Iseg *seg;
     uint32_t nseg;
-    isym *sym;
+    Isym *sym;
     uint32_t nsym;
-    irel *crel, *drel;
+    Irel *crel, *drel;
     uint32_t ncrel, ndrel;
     struct {
         uint32_t prio, sym;
     } *init;
     uint32_t ninit;
-    span features;
+    Span features;
     int mem; /* the imported memory: 32, 64, 0 none */
     bool loaded;
-} obj;
+} Obj;
 
 /* global symbols */
-enum { G_UNDEF, G_LAZY, G_DEFINED, G_SYNTH };
+enum { GUndef, GLazy, GDefined, GSynth };
 
-typedef struct gsym {
+typedef struct Gsym {
     char *name;
     uint32_t hash;
     uint8_t kind; /* K_*, 255 unknown */
@@ -438,9 +438,9 @@ typedef struct gsym {
     bool stub; /* provided at run time (a stub library) */
     bool live;
     bool required; /* a root */
-    obj *o;        /* the definition: o->sym[si] */
+    Obj *o;        /* the definition: o->sym[si] */
     uint32_t si;
-    obj *uo; /* an undefined reference (import module/field/type) */
+    Obj *uo; /* an undefined reference (import module/field/type) */
     uint32_t usi;
     int ar; /* lazy: archive, member */
     uint32_t member;
@@ -448,12 +448,12 @@ typedef struct gsym {
     int32_t out;   /* output function / global index */
     uint32_t slot; /* table slot */
     char *deps;    /* stub: symbols it needs (comma-separated) */
-    struct gsym *next;
-} gsym;
+    struct Gsym *next;
+} Gsym;
 
-static gsym **ght;
+static Gsym **ght;
 static uint32_t ghcap, ngsym;
-static gsym **gall;
+static Gsym **gall;
 static uint32_t ngall, cgall;
 
 static uint32_t hname(const char *s, size_t n)
@@ -465,21 +465,21 @@ static uint32_t hname(const char *s, size_t n)
     return h;
 }
 
-static gsym *gfind(const char *s, size_t n, bool create)
+static Gsym *gfind(const char *s, size_t n, bool create)
 {
     uint32_t h = hname(s, n);
-    gsym *g;
+    Gsym *g;
 
     if (!ght) {
         ghcap = 1 << 16;
-        ght = (gsym **)calloc(ghcap, sizeof *ght);
+        ght = (Gsym **)calloc(ghcap, sizeof *ght);
     }
     for (g = ght[h & (ghcap - 1)]; g; g = g->next)
         if (g->hash == h && strlen(g->name) == n && !memcmp(g->name, s, n))
             return g;
     if (!create)
         return NULL;
-    g = (gsym *)calloc(1, sizeof *g);
+    g = (Gsym *)calloc(1, sizeof *g);
     g->name = (char *)malloc(n + 1);
     memcpy(g->name, s, n);
     g->name[n] = 0;
@@ -495,14 +495,14 @@ static gsym *gfind(const char *s, size_t n, bool create)
     return g;
 }
 
-static gsym *gname(const char *s)
+static Gsym *gname(const char *s)
 {
     return gfind(s, strlen(s), true);
 }
 
 /* ---------------- inputs ---------------- */
 
-typedef struct archive {
+typedef struct Archive {
     char *name;
     const uint8_t *p;
     size_t n;
@@ -510,11 +510,11 @@ typedef struct archive {
     size_t nlong;
     uint32_t *loaded; /* members loaded (by offset), a small set */
     uint32_t nloaded, cloaded;
-} archive;
+} Archive;
 
-static obj **objs;
+static Obj **objs;
 static uint32_t nobjs, cobjs;
-static archive *ars;
+static Archive *ars;
 static uint32_t nars, cars;
 
 static const uint8_t *map_file(const char *path, size_t *n)
@@ -535,7 +535,7 @@ static const uint8_t *map_file(const char *path, size_t *n)
     return p == MAP_FAILED ? NULL : (const uint8_t *)p;
 }
 
-static void parse_linking(obj *o, rd *r)
+static void parse_linking(Obj *o, Rd *r)
 {
     if (ruleb(r) != 2) {
         err("%s: linking section version not 2", o->name);
@@ -549,56 +549,55 @@ static void parse_linking(obj *o, rd *r)
             r->bad = true;
             break;
         }
-        rd s = {r->p, r->p + len, false};
+        Rd s = {r->p, r->p + len, false};
 
         r->p += len;
         if (t == 8) {
             uint32_t n = rcount(&s);
 
-            o->sym = (isym *)calloc(n + 1, sizeof(isym));
+            o->sym = (Isym *)calloc(n + 1, sizeof(Isym));
             o->nsym = n;
             for (uint32_t i = 0; i < n && !s.bad; i++) {
-                isym *y = &o->sym[i];
+                Isym *y = &o->sym[i];
 
                 y->kind = r8(&s);
                 y->flags = (uint32_t)ruleb(&s);
                 switch (y->kind) {
-                case K_FUNCTION:
-                case K_GLOBAL:
-                case K_TABLE:
-                case K_TAG:
+                case KFunction:
+                case KGlobal:
+                case KTable:
+                case KTag:
                     y->index = (uint32_t)ruleb(&s);
-                    if (!(y->flags & F_UNDEFINED) || (y->flags & F_EXPLICIT))
+                    if (!(y->flags & FUndefined) || (y->flags & FExplicit))
                         y->name = span_str(rname(&s));
                     else {
                         /* the import's field */
-                        uint32_t k =
-                            y->kind == K_FUNCTION && y->index < o->nfimp
-                                ? o->fimp[y->index]
-                            : y->kind == K_GLOBAL && y->index < o->ngimp
-                                ? o->gimp[y->index]
-                            : y->kind == K_TAG && y->index < o->ntagimp
-                                ? o->tagimp[y->index]
-                                : UINT32_MAX;
+                        uint32_t k = y->kind == KFunction && y->index < o->nfimp
+                                         ? o->fimp[y->index]
+                                     : y->kind == KGlobal && y->index < o->ngimp
+                                         ? o->gimp[y->index]
+                                     : y->kind == KTag && y->index < o->ntagimp
+                                         ? o->tagimp[y->index]
+                                         : UINT32_MAX;
 
                         if (k != UINT32_MAX)
                             y->name = span_str(o->imp[k].field);
-                        else if (y->kind == K_TABLE)
+                        else if (y->kind == KTable)
                             y->name = span_str(VCC_LITERAL(
-                                span,
+                                Span,
                                 (const uint8_t *)"__indirect_function_table",
                                 25));
                     }
                     break;
-                case K_DATA:
+                case KData:
                     y->name = span_str(rname(&s));
-                    if (!(y->flags & F_UNDEFINED)) {
+                    if (!(y->flags & FUndefined)) {
                         y->seg = (uint32_t)ruleb(&s);
                         y->off = ruleb(&s);
                         y->size = ruleb(&s);
                     }
                     break;
-                case K_SECTION:
+                case KSection:
                     y->index = (uint32_t)ruleb(&s);
                     break;
                 default:
@@ -609,7 +608,7 @@ static void parse_linking(obj *o, rd *r)
             uint32_t n = rcount(&s);
 
             for (uint32_t i = 0; i < n && !s.bad; i++) {
-                span nm = rname(&s);
+                Span nm = rname(&s);
                 uint32_t al = (uint32_t)ruleb(&s), fl = (uint32_t)ruleb(&s);
 
                 if (i < o->nseg) {
@@ -638,7 +637,7 @@ static void parse_linking(obj *o, rd *r)
 
 static int cmp_rel(const void *a, const void *b)
 {
-    const irel *x = (const irel *)a, *y = (const irel *)b;
+    const Irel *x = (const Irel *)a, *y = (const Irel *)b;
 
     return x->off < y->off ? -1 : x->off > y->off;
 }
@@ -647,27 +646,27 @@ static int cmp_rel(const void *a, const void *b)
 static uint32_t rel_field(uint8_t t)
 {
     switch (t) {
-    case R_FUNCTION_INDEX_LEB:
-    case R_TYPE_INDEX_LEB:
-    case R_GLOBAL_INDEX_LEB:
-    case R_TABLE_NUMBER_LEB:
-    case R_MEMORY_ADDR_LEB:
-    case R_TAG_INDEX_LEB:
-    case R_TABLE_INDEX_SLEB:
-    case R_MEMORY_ADDR_SLEB:
-    case R_MEMORY_ADDR_TLS_SLEB:
+    case RFunctionIndexLeb:
+    case RTypeIndexLeb:
+    case RGlobalIndexLeb:
+    case RTableNumberLeb:
+    case RMemoryAddrLeb:
+    case RTagIndexLeb:
+    case RTableIndexSleb:
+    case RMemoryAddrSleb:
+    case RMemoryAddrTlsSleb:
         return 5;
-    case R_MEMORY_ADDR_LEB64:
-    case R_TABLE_INDEX_SLEB64:
-    case R_MEMORY_ADDR_SLEB64:
-    case R_MEMORY_ADDR_TLS_SLEB64:
+    case RMemoryAddrLeb64:
+    case RTableIndexSleb64:
+    case RMemoryAddrSleb64:
+    case RMemoryAddrTlsSleb64:
         return 10;
-    case R_TABLE_INDEX_I32:
-    case R_MEMORY_ADDR_I32:
-    case R_FUNCTION_INDEX_I32:
-    case R_GLOBAL_INDEX_I32:
-    case R_FUNCTION_OFFSET_I32:
-    case R_SECTION_OFFSET_I32:
+    case RTableIndexI32:
+    case RMemoryAddrI32:
+    case RFunctionIndexI32:
+    case RGlobalIndexI32:
+    case RFunctionOffsetI32:
+    case RSectionOffsetI32:
         return 4;
     default:
         return 8;
@@ -675,7 +674,7 @@ static uint32_t rel_field(uint8_t t)
 }
 
 /* r's field ends by end (the end of its function or segment); else an error, and nothing applies */
-static bool rel_fits(obj *o, const irel *r, uint32_t end)
+static bool rel_fits(Obj *o, const Irel *r, uint32_t end)
 {
     if ((uint64_t)r->off + rel_field(r->type) <= end)
         return true;
@@ -687,7 +686,7 @@ static bool rel_fits(obj *o, const irel *r, uint32_t end)
 }
 
 /* every index the file gives is in range (types, symbols, init functions, type relocations) */
-static bool obj_indices_ok(obj *o)
+static bool obj_indices_ok(Obj *o)
 {
 #define BAD(...)                                                               \
     do {                                                                       \
@@ -708,25 +707,25 @@ static bool obj_indices_ok(obj *o)
             BAD("%s: import %u: type index %u out of range", o->name, i,
                 o->imp[i].type);
     for (uint32_t i = 0; i < o->nsym; i++) {
-        const isym *y = &o->sym[i];
-        bool undef = (y->flags & F_UNDEFINED) != 0;
-        uint32_t nimp = y->kind == K_FUNCTION ? o->nfimp
-                        : y->kind == K_GLOBAL ? o->ngimp
-                                              : o->ntagimp;
-        uint32_t ndef = y->kind == K_FUNCTION ? o->nfn
-                        : y->kind == K_GLOBAL ? o->ngl
-                                              : o->ntag;
+        const Isym *y = &o->sym[i];
+        bool undef = (y->flags & FUndefined) != 0;
+        uint32_t nimp = y->kind == KFunction ? o->nfimp
+                        : y->kind == KGlobal ? o->ngimp
+                                             : o->ntagimp;
+        uint32_t ndef = y->kind == KFunction ? o->nfn
+                        : y->kind == KGlobal ? o->ngl
+                                             : o->ntag;
 
         switch (y->kind) {
-        case K_FUNCTION:
-        case K_GLOBAL:
-        case K_TAG:
+        case KFunction:
+        case KGlobal:
+        case KTag:
             if (undef ? y->index >= nimp
                       : y->index < nimp || y->index - nimp >= ndef)
                 BAD("%s: symbol %u: index %u out of range", o->name, i,
                     y->index);
             break;
-        case K_DATA:
+        case KData:
             if (!undef &&
                 (y->seg >= o->nseg || y->off > o->seg[y->seg].data.n ||
                  y->size > o->seg[y->seg].data.n - y->off))
@@ -744,12 +743,12 @@ static bool obj_indices_ok(obj *o)
             BAD("%s: init function %u: symbol %u out of range", o->name, i,
                 o->init[i].sym);
     for (int c = 0; c < 2; c++) {
-        const irel *v = c ? o->drel : o->crel;
+        const Irel *v = c ? o->drel : o->crel;
         uint32_t n = c ? o->ndrel : o->ncrel;
 
         for (uint32_t i = 0; i < n; i++)
-            if (v[i].type == R_TYPE_INDEX_LEB ? v[i].idx >= o->ntypes
-                                              : v[i].idx >= o->nsym)
+            if (v[i].type == RTypeIndexLeb ? v[i].idx >= o->ntypes
+                                           : v[i].idx >= o->nsym)
                 BAD("%s: relocation at 0x%x: index %u out of range", o->name,
                     v[i].off, v[i].idx);
     }
@@ -757,10 +756,10 @@ static bool obj_indices_ok(obj *o)
 #undef BAD
 }
 
-static obj *parse_obj(const char *name, const uint8_t *p, size_t n)
+static Obj *parse_obj(const char *name, const uint8_t *p, size_t n)
 {
-    obj *o = (obj *)calloc(1, sizeof *o);
-    rd r = {p + 8, p + n, false};
+    Obj *o = (Obj *)calloc(1, sizeof *o);
+    Rd r = {p + 8, p + n, false};
     uint32_t secidx = 0, code_idx = UINT32_MAX, data_idx = UINT32_MAX;
     const uint8_t *code0 = NULL, *data0 = NULL;
     struct {
@@ -782,12 +781,12 @@ static obj *parse_obj(const char *name, const uint8_t *p, size_t n)
             r.bad = true;
             break;
         }
-        rd s = {r.p, r.p + len, false};
+        Rd s = {r.p, r.p + len, false};
 
         r.p += len;
         switch (id) {
         case 0: {
-            span nm = rname(&s);
+            Span nm = rname(&s);
 
             if (nm.n == 7 && !memcmp(nm.p, "linking", 7))
                 parse_linking(o, &s);
@@ -799,13 +798,13 @@ static obj *parse_obj(const char *name, const uint8_t *p, size_t n)
                     nrels++;
                 }
             } else if (nm.n == 15 && !memcmp(nm.p, "target_features", 15))
-                o->features = VCC_LITERAL(span, s.p, (uint32_t)(s.e - s.p));
+                o->features = VCC_LITERAL(Span, s.p, (uint32_t)(s.e - s.p));
             break;
         }
         case 1: {
             uint32_t k = rcount(&s);
 
-            o->types = (span *)calloc(k + 1, sizeof(span));
+            o->types = (Span *)calloc(k + 1, sizeof(Span));
             o->ntypes = k;
             for (uint32_t i = 0; i < k && !s.bad; i++) {
                 const uint8_t *t0;
@@ -815,20 +814,20 @@ static obj *parse_obj(const char *name, const uint8_t *p, size_t n)
                 t0 = s.p;
                 rbytes(&s, ruleb(&s));
                 rbytes(&s, ruleb(&s));
-                o->types[i] = VCC_LITERAL(span, t0, (uint32_t)(s.p - t0));
+                o->types[i] = VCC_LITERAL(Span, t0, (uint32_t)(s.p - t0));
             }
             break;
         }
         case 2: {
             uint32_t k = rcount(&s);
 
-            o->imp = (iimp *)calloc(k + 1, sizeof(iimp));
+            o->imp = (Iimp *)calloc(k + 1, sizeof(Iimp));
             o->fimp = (uint32_t *)calloc(k + 1, sizeof(uint32_t));
             o->gimp = (uint32_t *)calloc(k + 1, sizeof(uint32_t));
             o->tagimp = (uint32_t *)calloc(k + 1, sizeof(uint32_t));
             o->nimp = k;
             for (uint32_t i = 0; i < k && !s.bad; i++) {
-                iimp *m = &o->imp[i];
+                Iimp *m = &o->imp[i];
 
                 m->module = rname(&s);
                 m->field = rname(&s);
@@ -877,7 +876,7 @@ static obj *parse_obj(const char *name, const uint8_t *p, size_t n)
         case 3: {
             uint32_t k = rcount(&s);
 
-            o->fn = (ifunc *)calloc(k + 1, sizeof(ifunc));
+            o->fn = (Ifunc *)calloc(k + 1, sizeof(Ifunc));
             o->nfn = k;
             for (uint32_t i = 0; i < k && !s.bad; i++) {
                 o->fn[i].type = (uint32_t)ruleb(&s);
@@ -888,7 +887,7 @@ static obj *parse_obj(const char *name, const uint8_t *p, size_t n)
         case 6: {
             uint32_t k = rcount(&s);
 
-            o->gl = (iglob *)calloc(k + 1, sizeof(iglob));
+            o->gl = (Iglob *)calloc(k + 1, sizeof(Iglob));
             o->ngl = k;
             for (uint32_t i = 0; i < k && !s.bad; i++) {
                 o->gl[i].type = r8(&s);
@@ -919,7 +918,7 @@ static obj *parse_obj(const char *name, const uint8_t *p, size_t n)
 
             data_idx = secidx;
             data0 = r.p - len;
-            o->seg = (iseg *)calloc(k + 1, sizeof(iseg));
+            o->seg = (Iseg *)calloc(k + 1, sizeof(Iseg));
             o->nseg = k;
             for (uint32_t i = 0; i < k && !s.bad; i++) {
                 uint64_t fl = ruleb(&s);
@@ -929,7 +928,7 @@ static obj *parse_obj(const char *name, const uint8_t *p, size_t n)
                 if (fl != 1)
                     rexpr(&s);
                 o->seg[i].flags = 0;
-                o->seg[i].oseg = -1;
+                o->seg[i].Oseg = -1;
                 {
                     uint64_t sz = ruleb(&s);
 
@@ -970,9 +969,9 @@ static obj *parse_obj(const char *name, const uint8_t *p, size_t n)
         return o;
     }
     for (uint32_t k = 0; k < nrels; k++) {
-        rd s = {rels[k].p, rels[k].e, false};
+        Rd s = {rels[k].p, rels[k].e, false};
         uint32_t cnt = rcount(&s);
-        irel *v = (irel *)calloc(cnt + 1, sizeof(irel));
+        Irel *v = (Irel *)calloc(cnt + 1, sizeof(Irel));
 
         for (uint32_t i = 0; i < cnt && !s.bad; i++) {
             v[i].type = r8(&s);
@@ -985,7 +984,7 @@ static obj *parse_obj(const char *name, const uint8_t *p, size_t n)
             err("%s: malformed relocation section", name);
             r.bad = true;
         }
-        qsort(v, cnt, sizeof(irel), cmp_rel);
+        qsort(v, cnt, sizeof(Irel), cmp_rel);
         if (rels[k].sec == code_idx) {
             o->crel = v;
             o->ncrel = cnt;
@@ -1035,16 +1034,16 @@ static obj *parse_obj(const char *name, const uint8_t *p, size_t n)
 
 static void load_member(int a, uint32_t off);
 
-static bool sym_defined(const obj *o, const isym *y)
+static bool sym_defined(const Obj *o, const Isym *y)
 {
-    if (y->flags & F_UNDEFINED)
+    if (y->flags & FUndefined)
         return false;
     (void)o;
     return true;
 }
 
 /* an undefined reference: pull a lazy member */
-static void reference(gsym *g, obj *o, uint32_t si, bool weak)
+static void reference(Gsym *g, Obj *o, uint32_t si, bool weak)
 {
     if (!g->uo) {
         g->uo = o;
@@ -1053,8 +1052,8 @@ static void reference(gsym *g, obj *o, uint32_t si, bool weak)
     g->referenced = true;
     if (!weak)
         g->strong_ref = true;
-    if (g->state == G_LAZY && !weak) {
-        g->state = G_UNDEF;
+    if (g->state == GLazy && !weak) {
+        g->state = GUndef;
         load_member(g->ar, g->member);
     }
 }
@@ -1068,7 +1067,7 @@ static inline uint8_t pointer_type(void)
     return W32 ? 0x7f : 0x7e;
 }
 
-static void add_obj(obj *o)
+static void add_obj(Obj *o)
 {
     if (o->mem && memw && o->mem != memw)
         err("%s: a wasm%d object in a wasm%d link", o->name, o->mem, memw);
@@ -1078,21 +1077,21 @@ static void add_obj(obj *o)
     objs[nobjs++] = o;
     o->loaded = true;
     for (uint32_t i = 0; i < o->nsym; i++) {
-        isym *y = &o->sym[i];
-        gsym *g;
+        Isym *y = &o->sym[i];
+        Gsym *g;
 
-        if ((y->flags & F_LOCAL) || !y->name || y->kind == K_SECTION)
+        if ((y->flags & FLocal) || !y->name || y->kind == KSection)
             continue;
         g = gname(y->name);
         y->g = g;
         if (g->kind == 255)
             g->kind = y->kind;
-        else if (g->kind != y->kind && g->state != G_LAZY)
+        else if (g->kind != y->kind && g->state != GLazy)
             err("symbol type mismatch: %s (%s)", g->name, o->name);
         if (sym_defined(o, y)) {
-            bool w = (y->flags & F_WEAK) != 0;
+            bool w = (y->flags & FWeak) != 0;
 
-            if (g->state == G_DEFINED) {
+            if (g->state == GDefined) {
                 if (!w && !g->weak) {
                     err("duplicate symbol: %s\n>>> defined in %s\n>>> defined "
                         "in %s",
@@ -1102,13 +1101,13 @@ static void add_obj(obj *o)
                 if (w || !g->weak)
                     continue;
             }
-            g->state = G_DEFINED;
+            g->state = GDefined;
             g->o = o;
             g->si = i;
             g->weak = w;
             g->kind = y->kind;
         } else {
-            reference(g, o, i, (y->flags & F_WEAK) != 0);
+            reference(g, o, i, (y->flags & FWeak) != 0);
         }
     }
 }
@@ -1129,7 +1128,7 @@ static uint64_t ar_size(const uint8_t *h)
 
 static void load_member(int a, uint32_t off)
 {
-    archive *A = &ars[a];
+    Archive *A = &ars[a];
     const uint8_t *h = A->p + off;
     uint64_t sz;
     char nm[512];
@@ -1169,7 +1168,7 @@ static void load_member(int a, uint32_t off)
 
 static void add_archive(const char *name, const uint8_t *p, size_t n)
 {
-    archive *A;
+    Archive *A;
     size_t off = 8;
     int a;
 
@@ -1227,13 +1226,13 @@ static void add_archive(const char *name, const uint8_t *p, size_t n)
                                            be32(offs + 8 * i + 4))
                               : be32(offs + 4 * i);
             size_t len = strnlen(names, (size_t)(end - names));
-            gsym *g = gfind(names, len, true);
+            Gsym *g = gfind(names, len, true);
 
             names += len + 1;
-            if (g->state == G_UNDEF && g->strong_ref) {
+            if (g->state == GUndef && g->strong_ref) {
                 load_member(a, mo);
-            } else if (g->state == G_UNDEF && !g->referenced) {
-                g->state = G_LAZY;
+            } else if (g->state == GUndef && !g->referenced) {
+                g->state = GLazy;
                 g->ar = a;
                 g->member = mo;
             }
@@ -1289,7 +1288,7 @@ static int load_path(const char *path)
 
             if (*s != '#' &&
                 (c = (const char *)memchr(s, ':', (size_t)(le - s)))) {
-                gsym *g = gfind(s, (size_t)(c - s), true);
+                Gsym *g = gfind(s, (size_t)(c - s), true);
                 const char *d = c + 1;
 
                 g->stub = true;
@@ -1324,68 +1323,68 @@ static int load_lib(const char *l)
 
 /* ---------------- liveness ---------------- */
 
-typedef struct tgt {
+typedef struct Tgt {
     uint8_t kind;
-    obj *o; /* defined in o: function/global index, data symbol */
+    Obj *o; /* defined in o: function/global index, data symbol */
     uint32_t idx;
-    isym *y; /* data: the symbol */
-    gsym *g; /* undefined or synthetic */
-} tgt;
+    Isym *y; /* data: the symbol */
+    Gsym *g; /* undefined or synthetic */
+} Tgt;
 
 /* where o->sym[si] resolves to */
-static tgt resolve(obj *o, uint32_t si)
+static Tgt resolve(Obj *o, uint32_t si)
 {
-    isym *y = &o->sym[si];
-    tgt t = {y->kind, NULL, 0, NULL, NULL};
+    Isym *y = &o->sym[si];
+    Tgt t = {y->kind, NULL, 0, NULL, NULL};
 
     if (y->g) {
-        gsym *g = y->g;
+        Gsym *g = y->g;
 
-        if (g->state == G_DEFINED) {
+        if (g->state == GDefined) {
             o = g->o;
             y = &o->sym[g->si];
         } else {
             t.g = g;
             return t;
         }
-    } else if (y->flags & F_UNDEFINED) {
+    } else if (y->flags & FUndefined) {
         /* a local undefined (an import without a symbol name) */
         t.g = NULL;
         return t;
     }
     t.o = o;
     t.y = y;
-    if (y->kind == K_FUNCTION)
+    if (y->kind == KFunction)
         t.idx = y->index - o->nfimp;
-    else if (y->kind == K_GLOBAL)
+    else if (y->kind == KGlobal)
         t.idx = y->index - o->ngimp;
-    else if (y->kind == K_TAG)
+    else if (y->kind == KTag)
         t.idx = y->index - o->ntagimp;
     else
         t.idx = y->index;
     return t;
 }
 
-typedef struct work {
-    obj *o;
+typedef struct Work {
+    Obj *o;
     uint32_t i;
     uint8_t what; /* 0 function, 1 segment */
-} work;
+} Work;
 
-static work *wl;
+static Work *wl;
 static uint32_t nwl, cwl;
 static bool ctors_live;
 
-static void mark_tgt(tgt t);
+static void mark_tgt(Tgt t);
 
-static void mark_sym(obj *o, uint32_t si)
+static void mark_sym(Obj *o, uint32_t si)
 {
     mark_tgt(resolve(o, si));
 }
 
-static void mark_gsym(gsym *g)
+static void mark_gsym(Gsym *g)
 {
-    if (g->state == G_DEFINED)
+    if (g->state == GDefined)
         mark_sym(g->o, g->si);
     else if (!g->live) {
         g->live = true;
@@ -1398,7 +1397,7 @@ static void mark_gsym(gsym *g)
             while (*d) {
                 char *c = strchr(d, ',');
                 size_t len = c ? (size_t)(c - d) : strlen(d);
-                gsym *x = gfind(d, len, true);
+                Gsym *x = gfind(d, len, true);
 
                 x->required = true;
                 mark_gsym(x);
@@ -1408,7 +1407,7 @@ static void mark_gsym(gsym *g)
     }
 }
 
-static void mark_tgt(tgt t)
+static void mark_tgt(Tgt t)
 {
     if (t.g) {
         mark_gsym(t.g);
@@ -1416,26 +1415,26 @@ static void mark_tgt(tgt t)
     }
     if (!t.o)
         return;
-    if (t.kind == K_FUNCTION && t.idx < t.o->nfn && !t.o->fn[t.idx].live) {
+    if (t.kind == KFunction && t.idx < t.o->nfn && !t.o->fn[t.idx].live) {
         t.o->fn[t.idx].live = true;
         GROW(wl, nwl, cwl);
-        wl[nwl++] = VCC_LITERAL(work, t.o, t.idx, 0);
-    } else if (t.kind == K_DATA && t.y && t.y->seg < t.o->nseg &&
+        wl[nwl++] = VCC_LITERAL(Work, t.o, t.idx, 0);
+    } else if (t.kind == KData && t.y && t.y->seg < t.o->nseg &&
                !t.o->seg[t.y->seg].live) {
         t.o->seg[t.y->seg].live = true;
         GROW(wl, nwl, cwl);
-        wl[nwl++] = VCC_LITERAL(work, t.o, t.y->seg, 1);
-    } else if (t.kind == K_GLOBAL && t.idx < t.o->ngl) {
+        wl[nwl++] = VCC_LITERAL(Work, t.o, t.y->seg, 1);
+    } else if (t.kind == KGlobal && t.idx < t.o->ngl) {
         t.o->gl[t.idx].live = true;
-    } else if (t.kind == K_TAG && t.idx < t.o->ntag) {
+    } else if (t.kind == KTag && t.idx < t.o->ntag) {
         t.o->tag[t.idx].live = true;
     }
 }
 
-static void mark_rels(obj *o, irel *r, uint32_t n)
+static void mark_rels(Obj *o, Irel *r, uint32_t n)
 {
     for (uint32_t i = 0; i < n; i++) {
-        if (r[i].type == R_TYPE_INDEX_LEB)
+        if (r[i].type == RTypeIndexLeb)
             continue;
         if (r[i].idx < o->nsym)
             mark_sym(o, r[i].idx);
@@ -1450,28 +1449,27 @@ static void gc(void)
     for (uint32_t i = 0; i < opt.nexp; i++)
         mark_gsym(gname(opt.exports[i]));
     for (uint32_t i = 0; i < opt.nexpi; i++) {
-        gsym *g =
+        Gsym *g =
             gfind(opt.exports_ifdef[i], strlen(opt.exports_ifdef[i]), false);
 
-        if (g && g->state == G_DEFINED)
+        if (g && g->state == GDefined)
             mark_gsym(g);
     }
     for (uint32_t k = 0; k < nobjs; k++) {
-        obj *o = objs[k];
+        Obj *o = objs[k];
 
         for (uint32_t i = 0; i < o->nsym; i++)
-            if ((o->sym[i].flags & F_NO_STRIP) &&
-                !(o->sym[i].flags & F_UNDEFINED))
+            if ((o->sym[i].flags & FNoStrip) && !(o->sym[i].flags & FUndefined))
                 mark_sym(o, i);
         if (!opt.gc) {
             for (uint32_t i = 0; i < o->nfn; i++)
-                mark_tgt(VCC_LITERAL(tgt, K_FUNCTION, o, i, NULL, NULL));
+                mark_tgt(VCC_LITERAL(Tgt, KFunction, o, i, NULL, NULL));
         }
     }
     while (more) {
         more = false;
         while (nwl) {
-            work w = wl[--nwl];
+            Work w = wl[--nwl];
 
             if (w.what == 0)
                 mark_rels(w.o, w.o->crel + w.o->fn[w.i].rel0,
@@ -1483,9 +1481,9 @@ static void gc(void)
         if (ctors_live)
             for (uint32_t k = 0; k < nobjs; k++)
                 for (uint32_t i = 0; i < objs[k]->ninit; i++) {
-                    tgt t = resolve(objs[k], objs[k]->init[i].sym);
+                    Tgt t = resolve(objs[k], objs[k]->init[i].sym);
 
-                    if (t.o && t.kind == K_FUNCTION && !t.o->fn[t.idx].live) {
+                    if (t.o && t.kind == KFunction && !t.o->fn[t.idx].live) {
                         mark_tgt(t);
                         more = true;
                     }
@@ -1495,18 +1493,18 @@ static void gc(void)
 
 /* ---------------- output ---------------- */
 
-typedef struct oseg {
+typedef struct Oseg {
     char *name;
     uint32_t p2align;
     uint64_t addr, size;
     bool tls, bss;
     int order;
-} oseg;
+} Oseg;
 
-static span *otypes;
+static Span *otypes;
 static uint32_t notypes, cotypes;
 
-static uint32_t otype(span t)
+static uint32_t otype(Span t)
 {
     for (uint32_t i = 0; i < notypes; i++)
         if (span_eq(otypes[i], t))
@@ -1516,7 +1514,7 @@ static uint32_t otype(span t)
     return notypes++;
 }
 
-static const char *oseg_name(span n, char *buf, size_t cap)
+static const char *oseg_name(Span n, char *buf, size_t cap)
 {
     static const char *const pre[] = {
         ".text", ".data", ".bss", ".rodata", ".tdata", ".tbss", ".init_array"};
@@ -1560,7 +1558,7 @@ static void pad_sleb(uint8_t *p, int64_t v, int n)
     }
 }
 
-static size_t sec_begin(obuf *b, uint8_t id, const char *name)
+static size_t sec_begin(Obuf *b, uint8_t id, const char *name)
 {
     size_t at;
 
@@ -1572,7 +1570,7 @@ static size_t sec_begin(obuf *b, uint8_t id, const char *name)
     return at;
 }
 
-static void sec_end(obuf *b, size_t at)
+static void sec_end(Obuf *b, size_t at)
 {
     pad_uleb(b->p + at, b->n - at - 5, 5);
 }
@@ -1582,30 +1580,30 @@ static uint64_t stack_low, stack_high, data_end, heap_base, heap_end, mem_pages,
     max_pages, tls_base, tls_size, tls_align = 1;
 static int32_t sp_global = 0;
 static uint32_t nslots;
-static oseg *osegs;
+static Oseg *osegs;
 static uint32_t nosegs;
 
-static uint32_t slot_of(gsym *g, obj *o, uint32_t fidx);
+static uint32_t slot_of(Gsym *g, Obj *o, uint32_t fidx);
 
 /* the table slot of a function: kept on the definition's global symbol, or a side table for locals */
-typedef struct lslot {
-    obj *o;
+typedef struct Lslot {
+    Obj *o;
     uint32_t f, slot;
-} lslot;
-static lslot *lslots;
+} Lslot;
+static Lslot *lslots;
 static uint32_t nlslots, clslots;
 static uint32_t *slot_func; /* slot - table_base -> output function index */
 static uint32_t cslot_func;
 
-static uint32_t slot_of(gsym *g, obj *o, uint32_t fidx)
+static uint32_t slot_of(Gsym *g, Obj *o, uint32_t fidx)
 {
     int32_t out;
 
-    if (g && g->state != G_DEFINED) {
+    if (g && g->state != GDefined) {
         if (g->slot)
             return g->slot;
         if (g->out < 0 ||
-            (g->state == G_SYNTH && strcmp(g->name, "__wasm_call_ctors")))
+            (g->state == GSynth && strcmp(g->name, "__wasm_call_ctors")))
             return 0; /* an undefined weak function: null (calls go to a stub that traps) */
         out = g->out;
         GROW(slot_func, nslots, cslot_func);
@@ -1619,11 +1617,11 @@ static uint32_t slot_of(gsym *g, obj *o, uint32_t fidx)
     GROW(slot_func, nslots, cslot_func);
     slot_func[nslots++] = (uint32_t)o->fn[fidx].out;
     lslots[nlslots] =
-        VCC_LITERAL(lslot, o, fidx, (uint32_t)(opt.table_base + nslots - 1));
+        VCC_LITERAL(Lslot, o, fidx, (uint32_t)(opt.table_base + nslots - 1));
     return lslots[nlslots++].slot;
 }
 
-static bool synth_data(gsym *g, uint64_t *a)
+static bool synth_data(Gsym *g, uint64_t *a)
 {
     const char *n = g->name;
 
@@ -1656,11 +1654,11 @@ static bool synth_data(gsym *g, uint64_t *a)
 }
 
 /* the value a relocation puts in place */
-static int rel_value(obj *o, irel *r, uint64_t *v, uint32_t *imm_globals)
+static int rel_value(Obj *o, Irel *r, uint64_t *v, uint32_t *imm_globals)
 {
-    tgt t;
+    Tgt t;
 
-    if (r->type == R_TYPE_INDEX_LEB) {
+    if (r->type == RTypeIndexLeb) {
         *v = otype(o->types[r->idx]);
         return 0;
     }
@@ -1670,8 +1668,8 @@ static int rel_value(obj *o, irel *r, uint64_t *v, uint32_t *imm_globals)
     }
     t = resolve(o, r->idx);
     switch (r->type) {
-    case R_FUNCTION_INDEX_LEB:
-    case R_FUNCTION_INDEX_I32:
+    case RFunctionIndexLeb:
+    case RFunctionIndexI32:
         if (t.g) {
             if (t.g->out < 0) {
                 err("%s: undefined symbol: %s", o->name, t.g->name);
@@ -1682,24 +1680,24 @@ static int rel_value(obj *o, irel *r, uint64_t *v, uint32_t *imm_globals)
             *v = (uint64_t)t.o->fn[t.idx].out;
         }
         return 0;
-    case R_TABLE_INDEX_SLEB:
-    case R_TABLE_INDEX_I32:
-    case R_TABLE_INDEX_SLEB64:
-    case R_TABLE_INDEX_I64:
+    case RTableIndexSleb:
+    case RTableIndexI32:
+    case RTableIndexSleb64:
+    case RTableIndexI64:
         *v = t.g ? slot_of(t.g, NULL, 0) : slot_of(NULL, t.o, t.idx);
         return 0;
-    case R_MEMORY_ADDR_LEB:
-    case R_MEMORY_ADDR_SLEB:
-    case R_MEMORY_ADDR_I32:
-    case R_MEMORY_ADDR_LEB64:
-    case R_MEMORY_ADDR_SLEB64:
-    case R_MEMORY_ADDR_I64:
-    case R_MEMORY_ADDR_TLS_SLEB:
-    case R_MEMORY_ADDR_TLS_SLEB64: {
+    case RMemoryAddrLeb:
+    case RMemoryAddrSleb:
+    case RMemoryAddrI32:
+    case RMemoryAddrLeb64:
+    case RMemoryAddrSleb64:
+    case RMemoryAddrI64:
+    case RMemoryAddrTlsSleb:
+    case RMemoryAddrTlsSleb64: {
         uint64_t a = 0;
 
         if (t.g) {
-            if (t.g->state == G_SYNTH)
+            if (t.g->state == GSynth)
                 a = t.g->addr;
             else if (!synth_data(t.g, &a) && !(t.g->weak || !t.g->strong_ref)) {
                 err("%s: undefined symbol: %s", o->name, t.g->name);
@@ -1709,14 +1707,13 @@ static int rel_value(obj *o, irel *r, uint64_t *v, uint32_t *imm_globals)
             a = t.o->seg[t.y->seg].addr + t.y->off;
         }
         a += (uint64_t)r->addend;
-        if (r->type == R_MEMORY_ADDR_TLS_SLEB ||
-            r->type == R_MEMORY_ADDR_TLS_SLEB64)
+        if (r->type == RMemoryAddrTlsSleb || r->type == RMemoryAddrTlsSleb64)
             a -= tls_base;
         *v = a;
         return 0;
     }
-    case R_GLOBAL_INDEX_LEB:
-    case R_GLOBAL_INDEX_I32:
+    case RGlobalIndexLeb:
+    case RGlobalIndexI32:
         if (t.g) {
             if (t.g->out < 0) {
                 err("%s: undefined global: %s", o->name, t.g->name);
@@ -1728,19 +1725,19 @@ static int rel_value(obj *o, irel *r, uint64_t *v, uint32_t *imm_globals)
         }
         (void)imm_globals;
         return 0;
-    case R_TAG_INDEX_LEB:
+    case RTagIndexLeb:
         if (t.g || !t.o || t.idx >= t.o->ntag || t.o->tag[t.idx].out < 0) {
             err("%s: undefined tag: %s", o->name, t.g ? t.g->name : "?");
             return -1;
         }
         *v = (uint64_t)t.o->tag[t.idx].out;
         return 0;
-    case R_TABLE_NUMBER_LEB:
+    case RTableNumberLeb:
         *v = 0;
         return 0;
-    case R_FUNCTION_OFFSET_I32:
-    case R_FUNCTION_OFFSET_I64:
-    case R_SECTION_OFFSET_I32:
+    case RFunctionOffsetI32:
+    case RFunctionOffsetI64:
+    case RSectionOffsetI32:
         *v = 0;
         return 0;
     }
@@ -1748,7 +1745,7 @@ static int rel_value(obj *o, irel *r, uint64_t *v, uint32_t *imm_globals)
     return -1;
 }
 
-static int apply(obj *o, irel *r, uint32_t n, uint8_t *base, uint32_t base_off)
+static int apply(Obj *o, Irel *r, uint32_t n, uint8_t *base, uint32_t base_off)
 {
     for (uint32_t i = 0; i < n; i++) {
         uint64_t v;
@@ -1757,33 +1754,33 @@ static int apply(obj *o, irel *r, uint32_t n, uint8_t *base, uint32_t base_off)
         if (rel_value(o, &r[i], &v, NULL))
             return -1;
         switch (r[i].type) {
-        case R_FUNCTION_INDEX_LEB:
-        case R_TYPE_INDEX_LEB:
-        case R_GLOBAL_INDEX_LEB:
-        case R_TABLE_NUMBER_LEB:
-        case R_MEMORY_ADDR_LEB:
-        case R_TAG_INDEX_LEB:
+        case RFunctionIndexLeb:
+        case RTypeIndexLeb:
+        case RGlobalIndexLeb:
+        case RTableNumberLeb:
+        case RMemoryAddrLeb:
+        case RTagIndexLeb:
             pad_uleb(p, v, 5);
             break;
-        case R_MEMORY_ADDR_LEB64:
+        case RMemoryAddrLeb64:
             pad_uleb(p, v, 10);
             break;
-        case R_TABLE_INDEX_SLEB:
-        case R_MEMORY_ADDR_SLEB:
-        case R_MEMORY_ADDR_TLS_SLEB:
+        case RTableIndexSleb:
+        case RMemoryAddrSleb:
+        case RMemoryAddrTlsSleb:
             pad_sleb(p, (int64_t)(int32_t)v, 5);
             break;
-        case R_TABLE_INDEX_SLEB64:
-        case R_MEMORY_ADDR_SLEB64:
-        case R_MEMORY_ADDR_TLS_SLEB64:
+        case RTableIndexSleb64:
+        case RMemoryAddrSleb64:
+        case RMemoryAddrTlsSleb64:
             pad_sleb(p, (int64_t)v, 10);
             break;
-        case R_TABLE_INDEX_I32:
-        case R_MEMORY_ADDR_I32:
-        case R_FUNCTION_INDEX_I32:
-        case R_GLOBAL_INDEX_I32:
-        case R_FUNCTION_OFFSET_I32:
-        case R_SECTION_OFFSET_I32: {
+        case RTableIndexI32:
+        case RMemoryAddrI32:
+        case RFunctionIndexI32:
+        case RGlobalIndexI32:
+        case RFunctionOffsetI32:
+        case RSectionOffsetI32: {
             uint32_t w = (uint32_t)v;
 
             memcpy(p, &w, 4);
@@ -1797,29 +1794,29 @@ static int apply(obj *o, irel *r, uint32_t n, uint8_t *base, uint32_t base_off)
     return 0;
 }
 
-typedef struct oexp {
+typedef struct Oexp {
     const char *name;
     uint8_t kind;
     uint32_t idx;
-} oexp;
+} Oexp;
 
 static int write_module(void)
 {
-    obuf o = {0};
-    oexp *ex = NULL;
+    Obuf o = {0};
+    Oexp *ex = NULL;
     uint32_t nex = 0, cex = 0;
-    gsym **fimps = NULL, **gimps = NULL;
+    Gsym **fimps = NULL, **gimps = NULL;
     uint32_t nfi = 0, cfi = 0, ngi = 0, cgi = 0;
-    struct ofn {
-        obj *o;
+    struct Ofn {
+        Obj *o;
         uint32_t f;
-        gsym *stub;
+        Gsym *stub;
         uint32_t type;
     } *ofns = NULL;
     uint32_t nof = 0, cof = 0;
-    struct oglob {
+    struct Oglob {
         uint8_t type, mut;
-        span init;
+        Span init;
         uint64_t val;
         bool has_val;
     } *ogl = NULL;
@@ -1831,14 +1828,14 @@ static int write_module(void)
 
     /* undefined live symbols: imports, weak stubs, synthetics */
     for (uint32_t i = 0; i < ngall; i++) {
-        gsym *g = gall[i];
+        Gsym *g = gall[i];
 
-        if (!g->live || g->state == G_DEFINED)
+        if (!g->live || g->state == GDefined)
             continue;
-        if (g->kind == K_FUNCTION || g->kind == 255) {
+        if (g->kind == KFunction || g->kind == 255) {
             if (!strcmp(g->name, "__wasm_call_ctors")) {
-                g->kind = K_FUNCTION;
-                g->state = G_SYNTH;
+                g->kind = KFunction;
+                g->state = GSynth;
                 continue;
             }
             if (!g->uo) {
@@ -1851,19 +1848,19 @@ static int write_module(void)
                 continue;
             }
             {
-                isym *y = &g->uo->sym[g->usi];
-                iimp *m = y->kind == K_FUNCTION && y->index < g->uo->nfimp
+                Isym *y = &g->uo->sym[g->usi];
+                Iimp *m = y->kind == KFunction && y->index < g->uo->nfimp
                               ? &g->uo->imp[g->uo->fimp[y->index]]
                               : NULL;
                 bool allowed = g->stub || opt.allow_undefined;
 
                 if (!allowed && m) {
-                    gsym *fs =
+                    Gsym *fs =
                         gfind((const char *)m->field.p, m->field.n, false);
 
                     allowed = fs && fs->stub;
                 }
-                if (y->kind != K_FUNCTION) {
+                if (y->kind != KFunction) {
                     /* data: resolved as an address (synthetic) or an error later */
                     continue;
                 }
@@ -1872,7 +1869,7 @@ static int write_module(void)
                     fimps[nfi++] = g;
                 } else if (!g->strong_ref) {
                     g->state =
-                        G_SYNTH; /* an undefined weak function: a stub that traps */
+                        GSynth; /* an undefined weak function: a stub that traps */
                 } else {
                     err("%s: undefined symbol: %s", g->uo->name, g->name);
                 }
@@ -1883,12 +1880,12 @@ static int write_module(void)
     for (uint32_t i = 0; i < nfi; i++)
         fimps[i]->out = (int32_t)i;
     {
-        gsym *c = gfind("__wasm_call_ctors", 17, false);
+        Gsym *c = gfind("__wasm_call_ctors", 17, false);
 
-        if (c && c->live && c->state == G_SYNTH) {
+        if (c && c->live && c->state == GSynth) {
             GROW(ofns, nof, cof);
-            ofns[nof] = VCC_LITERAL(struct ofn, NULL, 0, c,
-                                    otype(VCC_LITERAL(span, t_void, 2)));
+            ofns[nof] = VCC_LITERAL(struct Ofn, NULL, 0, c,
+                                    otype(VCC_LITERAL(Span, t_void, 2)));
             ctors = (int32_t)(nfi + nof++);
             c->out = ctors;
         }
@@ -1897,22 +1894,22 @@ static int write_module(void)
         for (uint32_t i = 0; i < objs[k]->nfn; i++)
             if (objs[k]->fn[i].live) {
                 GROW(ofns, nof, cof);
-                ofns[nof] = VCC_LITERAL(struct ofn, objs[k], i, NULL, 0);
+                ofns[nof] = VCC_LITERAL(struct Ofn, objs[k], i, NULL, 0);
                 objs[k]->fn[i].out = (int32_t)(nfi + nof++);
             }
     for (uint32_t i = 0; i < ngall; i++) {
-        gsym *g = gall[i];
+        Gsym *g = gall[i];
 
-        if (g->live && g->state == G_SYNTH && g->kind == K_FUNCTION &&
+        if (g->live && g->state == GSynth && g->kind == KFunction &&
             g->out < 0 && g->uo) {
-            isym *y = &g->uo->sym[g->usi];
+            Isym *y = &g->uo->sym[g->usi];
             uint32_t ty = y->index < g->uo->nfimp
                               ? g->uo->imp[g->uo->fimp[y->index]].type
                               : 0;
 
             GROW(ofns, nof, cof);
             ofns[nof] =
-                VCC_LITERAL(struct ofn, NULL, 0, g, otype(g->uo->types[ty]));
+                VCC_LITERAL(struct Ofn, NULL, 0, g, otype(g->uo->types[ty]));
             g->out = (int32_t)(nfi + nof++);
         }
     }
@@ -1926,21 +1923,21 @@ static int write_module(void)
             }
     /* globals: __stack_pointer, then the objects' */
     GROW(ogl, nog, cog);
-    ogl[nog++] = VCC_LITERAL(struct oglob, pointer_type(), 1, {0}, 0, true);
+    ogl[nog++] = VCC_LITERAL(struct Oglob, pointer_type(), 1, {0}, 0, true);
     sp_global = 0;
     for (uint32_t k = 0; k < nobjs; k++)
         for (uint32_t i = 0; i < objs[k]->ngl; i++)
             if (objs[k]->gl[i].live) {
                 GROW(ogl, nog, cog);
-                ogl[nog] = VCC_LITERAL(struct oglob, objs[k]->gl[i].type,
+                ogl[nog] = VCC_LITERAL(struct Oglob, objs[k]->gl[i].type,
                                        objs[k]->gl[i].mut, objs[k]->gl[i].init,
                                        0, false);
                 objs[k]->gl[i].out = (int32_t)(ngi + nog++);
             }
     for (uint32_t i = 0; i < ngall; i++) {
-        gsym *g = gall[i];
+        Gsym *g = gall[i];
 
-        if (!g->live || g->state == G_DEFINED || g->kind != K_GLOBAL)
+        if (!g->live || g->state == GDefined || g->kind != KGlobal)
             continue;
         if (!strcmp(g->name, "__stack_pointer"))
             g->out = (int32_t)ngi + sp_global;
@@ -1951,7 +1948,7 @@ static int write_module(void)
                  !strcmp(g->name, "__table_base")) {
             GROW(ogl, nog, cog);
             ogl[nog] =
-                VCC_LITERAL(struct oglob, pointer_type(), 0, {0}, 0, true);
+                VCC_LITERAL(struct Oglob, pointer_type(), 0, {0}, 0, true);
             g->out = (int32_t)(ngi + nog++);
         } else {
             err("undefined global: %s", g->name);
@@ -1971,7 +1968,7 @@ static int write_module(void)
         /* output segments */
         for (uint32_t k = 0; k < nobjs; k++)
             for (uint32_t i = 0; i < objs[k]->nseg; i++) {
-                iseg *s = &objs[k]->seg[i];
+                Iseg *s = &objs[k]->seg[i];
                 char buf[256];
                 const char *nm;
                 uint32_t j;
@@ -1983,15 +1980,15 @@ static int write_module(void)
                     if (!strcmp(osegs[j].name, nm))
                         break;
                 if (j == nosegs) {
-                    osegs = (oseg *)realloc(osegs, (nosegs + 1) * sizeof(oseg));
+                    osegs = (Oseg *)realloc(osegs, (nosegs + 1) * sizeof(Oseg));
                     osegs[nosegs] = VCC_LITERAL(
-                        oseg, strdup(nm), 0, 0, 0,
+                        Oseg, strdup(nm), 0, 0, 0,
                         !strcmp(nm, ".tdata") || !strcmp(nm, ".tbss"),
                         !strcmp(nm, ".bss") || !strcmp(nm, ".tbss"),
                         seg_order(nm));
                     nosegs++;
                 }
-                s->oseg = (int32_t)j;
+                s->Oseg = (int32_t)j;
                 if (s->p2align > osegs[j].p2align)
                     osegs[j].p2align = s->p2align;
             }
@@ -2001,7 +1998,7 @@ static int write_module(void)
                          (uint32_t *)malloc((nosegs + 1) * sizeof(uint32_t)),
                      *inv = (uint32_t *)malloc((nosegs + 1) * sizeof(uint32_t)),
                      n = 0;
-            oseg *ns = (oseg *)malloc((nosegs + 1) * sizeof(oseg));
+            Oseg *ns = (Oseg *)malloc((nosegs + 1) * sizeof(Oseg));
 
             for (int ord = 0; ord <= 4; ord++)
                 for (uint32_t j = 0; j < nosegs; j++)
@@ -2015,9 +2012,9 @@ static int write_module(void)
             osegs = ns;
             for (uint32_t k = 0; k < nobjs; k++)
                 for (uint32_t i = 0; i < objs[k]->nseg; i++)
-                    if (objs[k]->seg[i].oseg >= 0)
-                        objs[k]->seg[i].oseg =
-                            (int32_t)inv[objs[k]->seg[i].oseg];
+                    if (objs[k]->seg[i].Oseg >= 0)
+                        objs[k]->seg[i].Oseg =
+                            (int32_t)inv[objs[k]->seg[i].Oseg];
             free(perm);
             free(inv);
         }
@@ -2028,10 +2025,10 @@ static int write_module(void)
             osegs[j].addr = p;
             for (uint32_t k = 0; k < nobjs; k++)
                 for (uint32_t i = 0; i < objs[k]->nseg; i++) {
-                    iseg *s = &objs[k]->seg[i];
+                    Iseg *s = &objs[k]->seg[i];
                     uint64_t b = (uint64_t)1 << s->p2align;
 
-                    if (s->oseg != (int32_t)j)
+                    if (s->Oseg != (int32_t)j)
                         continue;
                     p = (p + b - 1) & ~(b - 1);
                     s->addr = p;
@@ -2067,9 +2064,9 @@ static int write_module(void)
     }
     /* synthetic globals' values */
     for (uint32_t i = 0; i < ngall; i++) {
-        gsym *g = gall[i];
+        Gsym *g = gall[i];
 
-        if (!g->live || g->state == G_DEFINED || g->kind != K_GLOBAL ||
+        if (!g->live || g->state == GDefined || g->kind != KGlobal ||
             g->out < 0 || (uint32_t)g->out == (uint32_t)sp_global)
             continue;
         ogl[g->out].val = !strcmp(g->name, "__tls_base")     ? tls_base
@@ -2080,14 +2077,14 @@ static int write_module(void)
     }
     /* exports */
     GROW(ex, nex, cex);
-    ex[nex++] = VCC_LITERAL(oexp, "memory", 2, 0);
+    ex[nex++] = VCC_LITERAL(Oexp, "memory", 2, 0);
     for (int pass = 0; pass < 2; pass++)
         for (uint32_t i = 0; i < (pass ? opt.nexpi : opt.nexp); i++) {
             const char *nm = pass ? opt.exports_ifdef[i] : opt.exports[i];
-            gsym *g = gfind(nm, strlen(nm), false);
-            tgt t;
+            Gsym *g = gfind(nm, strlen(nm), false);
+            Tgt t;
 
-            if (!g || (g->state != G_DEFINED && g->state != G_SYNTH)) {
+            if (!g || (g->state != GDefined && g->state != GSynth)) {
                 if (!pass)
                     err("symbol not found: %s", nm);
                 continue;
@@ -2095,56 +2092,56 @@ static int write_module(void)
             for (uint32_t j = 0; j < nex; j++)
                 if (!strcmp(ex[j].name, nm))
                     goto next_export;
-            if (g->state == G_SYNTH) {
-                if (g->kind == K_FUNCTION && g->out >= 0) {
+            if (g->state == GSynth) {
+                if (g->kind == KFunction && g->out >= 0) {
                     GROW(ex, nex, cex);
-                    ex[nex++] = VCC_LITERAL(oexp, g->name, 0, (uint32_t)g->out);
+                    ex[nex++] = VCC_LITERAL(Oexp, g->name, 0, (uint32_t)g->out);
                 }
                 continue;
             }
             t = resolve(g->o, g->si);
             GROW(ex, nex, cex);
-            if (t.kind == K_FUNCTION)
+            if (t.kind == KFunction)
                 ex[nex++] =
-                    VCC_LITERAL(oexp, g->name, 0, (uint32_t)t.o->fn[t.idx].out);
-            else if (t.kind == K_GLOBAL)
+                    VCC_LITERAL(Oexp, g->name, 0, (uint32_t)t.o->fn[t.idx].out);
+            else if (t.kind == KGlobal)
                 ex[nex++] =
-                    VCC_LITERAL(oexp, g->name, 3, (uint32_t)t.o->gl[t.idx].out);
-            else if (t.kind == K_TAG)
-                ex[nex++] = VCC_LITERAL(oexp, g->name, 4,
+                    VCC_LITERAL(Oexp, g->name, 3, (uint32_t)t.o->gl[t.idx].out);
+            else if (t.kind == KTag)
+                ex[nex++] = VCC_LITERAL(Oexp, g->name, 4,
                                         (uint32_t)t.o->tag[t.idx].out);
-            else if (t.kind == K_DATA) {
+            else if (t.kind == KData) {
                 /* a data symbol: an immutable global holding its address */
                 GROW(ogl, nog, cog);
                 ogl[nog] =
-                    VCC_LITERAL(struct oglob, pointer_type(), 0, {0},
+                    VCC_LITERAL(struct Oglob, pointer_type(), 0, {0},
                                 t.o->seg[t.y->seg].addr + t.y->off, true);
-                ex[nex++] = VCC_LITERAL(oexp, g->name, 3, ngi + nog++);
+                ex[nex++] = VCC_LITERAL(Oexp, g->name, 3, ngi + nog++);
             }
         next_export:;
         }
     for (uint32_t i = 0; i < ngall; i++) {
-        gsym *g = gall[i];
+        Gsym *g = gall[i];
 
         /* __start_X / __stop_X exported if asked: synthetic data */
         (void)g;
     }
     if (opt.export_table) {
         GROW(ex, nex, cex);
-        ex[nex++] = VCC_LITERAL(oexp, "__indirect_function_table", 1, 0);
+        ex[nex++] = VCC_LITERAL(Oexp, "__indirect_function_table", 1, 0);
     }
     /* synthetic data symbols asked for as exports (__start_em_js ...) */
     for (uint32_t i = 0; i < opt.nexpi; i++) {
-        gsym *g =
+        Gsym *g =
             gfind(opt.exports_ifdef[i], strlen(opt.exports_ifdef[i]), false);
         uint64_t a;
 
-        if (g && g->state == G_UNDEF && synth_data(g, &a)) {
+        if (g && g->state == GUndef && synth_data(g, &a)) {
             GROW(ogl, nog, cog);
             ogl[nog] =
-                VCC_LITERAL(struct oglob, pointer_type(), 0, {0}, a, true);
+                VCC_LITERAL(struct Oglob, pointer_type(), 0, {0}, a, true);
             GROW(ex, nex, cex);
-            ex[nex++] = VCC_LITERAL(oexp, g->name, 3, ngi + nog++);
+            ex[nex++] = VCC_LITERAL(Oexp, g->name, 3, ngi + nog++);
         }
     }
     if (nerr)
@@ -2152,14 +2149,14 @@ static int write_module(void)
 
     /* ---- the module ---- */
     {
-        obuf code = {0}, data = {0}, ty = {0};
+        Obuf code = {0}, data = {0}, ty = {0};
         size_t at;
 
         /* the code first: relocations assign table slots and types */
         ouleb(&code, nof);
         for (uint32_t i = 0; i < nof; i++) {
-            struct ofn *f = &ofns[i];
-            obuf b = {0};
+            struct Ofn *f = &ofns[i];
+            Obuf b = {0};
 
             if (f->stub && f->stub->out == ctors) {
                 /* __wasm_call_ctors: the init functions by priority (stable) */
@@ -2173,9 +2170,9 @@ static int write_module(void)
                             uint32_t pr = objs[k]->init[j].prio;
 
                             if (pr == prio) {
-                                tgt t = resolve(objs[k], objs[k]->init[j].sym);
+                                Tgt t = resolve(objs[k], objs[k]->init[j].sym);
 
-                                if (t.o && t.kind == K_FUNCTION) {
+                                if (t.o && t.kind == KFunction) {
                                     ob8(&b, 0x10);
                                     ouleb(&b, (uint64_t)t.o->fn[t.idx].out);
                                 }
@@ -2193,7 +2190,7 @@ static int write_module(void)
                 ob8(&b, 0x00); /* unreachable */
                 ob8(&b, 0x0b);
             } else {
-                ifunc *fn = &f->o->fn[f->f];
+                Ifunc *fn = &f->o->fn[f->f];
 
                 ob_put(&b, fn->body.p, fn->body.n);
                 if (apply(f->o, f->o->crel + fn->rel0, fn->nrel, b.p, fn->off))
@@ -2218,9 +2215,9 @@ static int write_module(void)
                 buf = (uint8_t *)calloc(osegs[j].size + 1, 1);
                 for (uint32_t k = 0; k < nobjs; k++)
                     for (uint32_t i = 0; i < objs[k]->nseg; i++) {
-                        iseg *s = &objs[k]->seg[i];
+                        Iseg *s = &objs[k]->seg[i];
 
-                        if (s->oseg != (int32_t)j)
+                        if (s->Oseg != (int32_t)j)
                             continue;
                         memcpy(buf + (s->addr - osegs[j].addr), s->data.p,
                                s->data.n);
@@ -2244,7 +2241,7 @@ static int write_module(void)
                 (uint32_t *)malloc((nfi + nof + 1) * sizeof(uint32_t));
 
             for (uint32_t i = 0; i < nfi; i++) {
-                isym *y = &fimps[i]->uo->sym[fimps[i]->usi];
+                Isym *y = &fimps[i]->uo->sym[fimps[i]->usi];
 
                 ftypes[i] = otype(
                     fimps[i]->uo->types
@@ -2269,9 +2266,9 @@ static int write_module(void)
                 at = sec_begin(&o, 2, NULL);
                 ouleb(&o, nfi);
                 for (uint32_t i = 0; i < nfi; i++) {
-                    gsym *g = fimps[i];
-                    isym *y = &g->uo->sym[g->usi];
-                    iimp *m = &g->uo->imp[g->uo->fimp[y->index]];
+                    Gsym *g = fimps[i];
+                    Isym *y = &g->uo->sym[g->usi];
+                    Iimp *m = &g->uo->imp[g->uo->fimp[y->index]];
                     bool stubname =
                         g->stub &&
                         !(m->module.n == 3 && !memcmp(m->module.p, "env", 3));
@@ -2366,17 +2363,17 @@ static int write_module(void)
         sec_end(&o, at);
         /* target_features: what the inputs use */
         {
-            span fe[64];
+            Span fe[64];
             uint32_t nfe = 0;
 
             for (uint32_t k = 0; k < nobjs; k++) {
-                rd r = {objs[k]->features.p,
+                Rd r = {objs[k]->features.p,
                         objs[k]->features.p + objs[k]->features.n, false};
                 uint32_t c = objs[k]->features.n ? (uint32_t)ruleb(&r) : 0;
 
                 for (uint32_t i = 0; i < c && !r.bad; i++) {
                     uint8_t pre = r8(&r);
-                    span nm = rname(&r);
+                    Span nm = rname(&r);
                     uint32_t j;
 
                     if (pre != '+')
@@ -2389,7 +2386,7 @@ static int write_module(void)
                 }
             }
             for (uint32_t i = 0; i < opt.nfeat; i++) {
-                span nm = {(const uint8_t *)opt.features[i],
+                Span nm = {(const uint8_t *)opt.features[i],
                            (uint32_t)strlen(opt.features[i])};
                 uint32_t j;
 
@@ -2538,10 +2535,10 @@ int wasm_ld_main(int argc, char **argv)
 
         again = false;
         for (uint32_t i = 0; i < ngall; i++) {
-            gsym *g = gall[i];
+            Gsym *g = gall[i];
 
-            if (g->state == G_LAZY && g->strong_ref) {
-                g->state = G_UNDEF;
+            if (g->state == GLazy && g->strong_ref) {
+                g->state = GUndef;
                 load_member(g->ar, g->member);
             }
             if (g->stub && g->referenced && g->deps) {
@@ -2550,12 +2547,12 @@ int wasm_ld_main(int argc, char **argv)
                 while (*d) {
                     char *c = strchr(d, ',');
                     size_t len = c ? (size_t)(c - d) : strlen(d);
-                    gsym *x = gfind(d, len, true);
+                    Gsym *x = gfind(d, len, true);
 
                     if (!x->strong_ref) {
                         x->strong_ref = x->referenced = true;
-                        if (x->state == G_LAZY) {
-                            x->state = G_UNDEF;
+                        if (x->state == GLazy) {
+                            x->state = GUndef;
                             load_member(x->ar, x->member);
                         }
                     }
@@ -2566,12 +2563,12 @@ int wasm_ld_main(int argc, char **argv)
         /* a stub's dependencies named by import field (fd_write for __wasi_fd_write) */
         for (uint32_t k = 0; k < nobjs; k++)
             for (uint32_t i = 0; i < objs[k]->nsym; i++) {
-                isym *y = &objs[k]->sym[i];
+                Isym *y = &objs[k]->sym[i];
 
-                if (y->kind == K_FUNCTION && (y->flags & F_UNDEFINED) &&
+                if (y->kind == KFunction && (y->flags & FUndefined) &&
                     y->index < objs[k]->nfimp) {
-                    iimp *m = &objs[k]->imp[objs[k]->fimp[y->index]];
-                    gsym *fs =
+                    Iimp *m = &objs[k]->imp[objs[k]->fimp[y->index]];
+                    Gsym *fs =
                         gfind((const char *)m->field.p, m->field.n, false);
 
                     if (fs && fs->stub && !fs->referenced) {
@@ -2589,12 +2586,12 @@ int wasm_ld_main(int argc, char **argv)
     /* stub symbols used only by import field name: their dependencies are roots too */
     for (uint32_t k = 0; k < nobjs; k++)
         for (uint32_t i = 0; i < objs[k]->nsym; i++) {
-            isym *y = &objs[k]->sym[i];
+            Isym *y = &objs[k]->sym[i];
 
-            if (y->kind == K_FUNCTION && (y->flags & F_UNDEFINED) &&
+            if (y->kind == KFunction && (y->flags & FUndefined) &&
                 y->index < objs[k]->nfimp && y->g && y->g->live) {
-                iimp *m = &objs[k]->imp[objs[k]->fimp[y->index]];
-                gsym *fs = gfind((const char *)m->field.p, m->field.n, false);
+                Iimp *m = &objs[k]->imp[objs[k]->fimp[y->index]];
+                Gsym *fs = gfind((const char *)m->field.p, m->field.n, false);
 
                 if (fs && fs != y->g && fs->stub && !fs->live && fs->deps) {
                     mark_gsym(fs);
