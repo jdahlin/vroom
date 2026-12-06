@@ -9,13 +9,15 @@ in its own deduced initializer): the sizeof names T instead.
 import re, subprocess
 
 # the declaration up to its ';' (clang-format has not joined its lines yet)
-DECL = re.compile(r'auto \*+(?P<v>\w+)\s*=\s*static_cast<(?P<t>[^<>;*]+?) (?P<stars>\*+)>\((?P<init>[^;]*);')
+DECL = re.compile(r'(?:auto |,\s*)\*+(?P<v>\w+)\s*=\s*static_cast<(?P<t>[^<>;*]+?) (?P<stars>\*+)>\((?P<init>[^;]*);')
 
 
 def fix_decl(m):
     # *x has the cast's type less one '*'
     v, t = m['v'], m['t'] + m['stars'][1:]
-    init = re.sub(rf'sizeof\s*\(\s*\*{v}\s*\)|sizeof\s*\*{v}\b', f'sizeof({t})', m['init'])
+    # a later declarator of the same declaration (`auto *a = ..., *b = ...;`)
+    init = DECL.sub(fix_decl, m['init'] + ';')[:-1]
+    init = re.sub(rf'sizeof\s*\(\s*\*{v}\s*\)|sizeof\s*\*{v}\b', f'sizeof({t})', init)
     return m.group(0)[:m.start('init') - m.start()] + init + ';'
 
 
