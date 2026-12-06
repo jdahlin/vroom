@@ -318,6 +318,10 @@ analysis_result semantic_analysis::analyse_function_body_of(
                     "labels shall not be redeclared within a function",
                     "stmt.label");
     entity_index outer_scope = current_scope;
+    /* (a definition instantiated while a constant expression of another
+       declaration is evaluated leaves that declaration's claims placeable) */
+    scoped_value outer_claim_scope(claim_scope);
+    scoped_value outer_claim_place(claim_place);
     entity_index parameters = open_scope(0, true);
     /* the scope the parameters are declared in is the function's
        (entity::enclosing), and its blocks' local names are the function's
@@ -705,8 +709,6 @@ analysis_result semantic_analysis::analyse_function_body_of(
     }
     result = worse(result, check_indirect_gotos());
     current_scope = outer_scope;
-    claim_place = 0;
-    claim_scope = outer_scope;
     function_state.active = false;
     function_state.function = 0;
     function_state.this_entity = 0;

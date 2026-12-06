@@ -150,6 +150,19 @@ BUILTIN_FOLD("__builtin_umul_overflow", overflow, VFOLD_CXX)
 BUILTIN_FOLD("__builtin_umull_overflow", overflow, VFOLD_CXX)
 BUILTIN_FOLD("__builtin_umulll_overflow", overflow, VFOLD_CXX)
 
+/* clang's add and subtract with carry (they write the object the last
+   argument points to) */
+BUILTIN_FOLD("__builtin_addcb", add_carry, VFOLD_CXX)
+BUILTIN_FOLD("__builtin_addcs", add_carry, VFOLD_CXX)
+BUILTIN_FOLD("__builtin_addc", add_carry, VFOLD_CXX)
+BUILTIN_FOLD("__builtin_addcl", add_carry, VFOLD_CXX)
+BUILTIN_FOLD("__builtin_addcll", add_carry, VFOLD_CXX)
+BUILTIN_FOLD("__builtin_subcb", add_carry, VFOLD_CXX)
+BUILTIN_FOLD("__builtin_subcs", add_carry, VFOLD_CXX)
+BUILTIN_FOLD("__builtin_subc", add_carry, VFOLD_CXX)
+BUILTIN_FOLD("__builtin_subcl", add_carry, VFOLD_CXX)
+BUILTIN_FOLD("__builtin_subcll", add_carry, VFOLD_CXX)
+
 /* x86's add with carry writes through its last argument: no front end
    evaluates it (clang says it does) */
 BUILTIN_FOLD("__builtin_ia32_addcarryx_u64", add_carry, VFOLD_NEITHER)

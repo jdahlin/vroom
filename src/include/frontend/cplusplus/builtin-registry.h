@@ -75,6 +75,8 @@ enum class builtin_fold : uint8_t {
     constant_p,
     lock_free,
     overflow,
+    /* __builtin_addc and __builtin_subc (which 1 and 2) of each width */
+    carry,
     bit_count,
     /* the integer builtins (builtin_integer_op) */
     integer,

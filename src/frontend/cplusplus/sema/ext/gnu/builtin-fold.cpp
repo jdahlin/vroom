@@ -593,6 +593,58 @@ constness semantic_analysis::evaluate_overflow_builtin(
     return constness::constant;
 }
 
+/*
+ * [ext:clang_builtins] __builtin_addc (a, b, carry_in, &carry_out) and
+ * __builtin_subc, of unsigned operands of one type: the sum a + b +
+ * carry_in (the difference a - b - carry_in) modulo 2^N, and carry_out 1
+ * when either step carried (borrowed).  A constant expression writes the
+ * object the pointer designates.
+ */
+constness semantic_analysis::evaluate_carry_builtin(constant_evaluation &state,
+                                                    const gnu_builtin &b,
+                                                    const semantic_node &call,
+                                                    constant_value &v)
+{
+    checked_span<const uint32_t> items = semantics.items(call.first);
+    if (call.count != 4)
+        return constness::unknown;
+    std::array<constant_value, 4> x;
+    for (uint32_t i = 0; i < 4; i++) {
+        constness c = evaluate_node(state, items[i], x[i]);
+        if (c != constness::constant)
+            return c;
+    }
+    fundamental_type t = fundamental_of(call.type);
+    if (x[0].kind != constant_value::Kind::integer ||
+        x[1].kind != constant_value::Kind::integer ||
+        x[2].kind != constant_value::Kind::integer ||
+        x[3].kind != constant_value::Kind::pointer || !x[3].count ||
+        x[3].extent > 1 || t == fundamental_type::none ||
+        fundamental_type_width(tokens.files.behavior, t) > 64)
+        return constness::unknown;
+    const implementation_defined_behavior &behavior = tokens.files.behavior;
+    unsigned __int128 l = integer_wrap(behavior, t, x[0].integer);
+    unsigned __int128 r = integer_wrap(behavior, t, x[1].integer);
+    unsigned __int128 in = integer_wrap(behavior, t, x[2].integer);
+    unsigned __int128 first = 0, result = 0;
+    bool carried = false;
+    if (b.which == 1) {
+        first = integer_wrap(behavior, t, l + r);
+        result = integer_wrap(behavior, t, first + in);
+        carried = first < l || result < first;
+    } else {
+        first = integer_wrap(behavior, t, l - r);
+        result = integer_wrap(behavior, t, first - in);
+        carried = l < r || first < in;
+    }
+    uint32_t place = x[3].first;
+    if (place_read_only(state, place))
+        return constness::not_constant;
+    place_value(state, place) = value_of(t, static_cast<uint64_t>(carried));
+    v = value_of(t, static_cast<uint64_t>(result));
+    return constness::constant;
+}
+
 constness semantic_analysis::evaluate_builtin_fold(constant_evaluation &state,
                                                    const gnu_builtin &b,
                                                    const semantic_node &call,
@@ -607,6 +659,8 @@ constness semantic_analysis::evaluate_builtin_fold(constant_evaluation &state,
         return evaluate_string_builtin(state, b, call, v);
     case builtin_fold::overflow:
         return evaluate_overflow_builtin(state, b, call, v);
+    case builtin_fold::carry:
+        return evaluate_carry_builtin(state, b, call, v);
     case builtin_fold::object_size:
         return evaluate_object_size_builtin(state, call, v);
     case builtin_fold::classify_type:
