@@ -2724,7 +2724,12 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
                is the object being initialized */
             if (state.initialized_variable &&
                 x.entity_a() == state.initialized_variable &&
-                tk == type::Kind::array) {
+                (tk == type::Kind::array ||
+                 (tk == type::Kind::class_type &&
+                  is_aggregate(type_table[e.type.unqualified()].entity) &&
+                  state.objects[0].value.kind != constant_value::Kind::none))) {
+                /* (an aggregate its initializer list builds: its members
+                   so far; one a constructor makes is not followed) */
                 object = 0;
                 return constness::constant;
             }
@@ -2779,6 +2784,26 @@ constness semantic_analysis::evaluate_object(constant_evaluation &state,
             state.objects[object].read_only = true;
             for (size_t i = elements; i < state.elements.size(); i++)
                 state.element_read_only[i] = 1;
+            /* [expr.const]/4: a temporary its reference member extends is
+               usable only when of const-qualified type; another is
+               designated only, a read or a modification of it not constant
+               (/5.8, /5.16: "read of temporary ... outside the expression
+               that created the temporary") */
+            if (c == constness::constant)
+                for (size_t i = object + 1; i < state.objects.size(); i++) {
+                    constant_evaluation::object &t = state.objects[i];
+                    if (t.entity || t.literal || t.frame != state.frame ||
+                        !t.temporary)
+                        continue;
+                    if (t.const_temporary) {
+                        t.read_only = true;
+                    } else {
+                        t.opaque = true;
+                        t.outside = true;
+                        t.mutable_temporary = true;
+                        t.value = constant_value();
+                    }
+                }
             /* (an initializer that is not a constant expression made the
                constexpr variable's declaration ill-formed, diagnosed
                there; one the analysis left unsupported is not known) */
@@ -8339,8 +8364,21 @@ constness semantic_analysis::permitted_result(const constant_evaluation &state,
                                    mk == type::Kind::rvalue_reference;
                 extended = member_reference && is_aggregate(v.designator);
             }
-            if (extended)
+            /* (the temporary it extends is part of the result: its value
+               a permitted result too, [expr.const]/13) */
+            if (extended) {
+                const constant_value &bound = state.elements[v.first + i];
+                if (bound.kind == constant_value::Kind::pointer &&
+                    bound.count && !(bound.first & element_place) &&
+                    bound.first < state.objects.size() &&
+                    state.objects[bound.first].temporary) {
+                    constness c = permitted_result(
+                        state, state.objects[bound.first].value, false);
+                    if (c != constness::constant)
+                        return c;
+                }
                 continue;
+            }
             constness c = permitted_result(state, state.elements[v.first + i],
                                            member_reference);
             if (c != constness::constant)
