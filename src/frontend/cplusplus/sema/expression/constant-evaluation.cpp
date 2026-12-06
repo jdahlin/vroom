@@ -6375,8 +6375,11 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
             if (p.kind != constant_value::Kind::member_pointer ||
                 q.kind != constant_value::Kind::member_pointer)
                 return CONST_UNKNOWN;
-            if ((p.designator && entity_table[p.designator].virtual_) ||
-                (q.designator && entity_table[q.designator].virtual_))
+            /* ([expr.eq]/4.2: unspecified only when both are non-null; a
+               null one compares unequal to any other, virtual or not) */
+            if (p.designator && q.designator &&
+                (entity_table[p.designator].virtual_ ||
+                 entity_table[q.designator].virtual_))
                 return CONST_UNKNOWN;
             bool equal = p.designator == q.designator;
             v = value_of(evaluated_type(x.type),
