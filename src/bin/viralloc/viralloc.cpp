@@ -84,6 +84,12 @@ static double viralloc_clock_seconds()
     return t.tv_sec + t.tv_nsec * 1e-9;
 }
 
+/* `; RETURNS_TWICE: yes`: the function calls a returns-twice function and the
+ * allocator is told (private spill slots); `; RETURNS_TWICE: unprotected`: the
+ * checker is told but the allocator is not, as a lowering that lost the option:
+ * the check must then fail with the returns-twice rule */
+static bool viralloc_returns_twice, viralloc_unprotected;
+
 /* allocate and check one function with one configuration; 0 ok */
 static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
                                            const vir::Loops *lp, uint32_t r[4],
@@ -92,7 +98,9 @@ static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
 {
     vir::SyntheticTarget t;
     vir::AllocOut o;
-    vir::AllocOptions opt = {.pool = pool};
+    vir::AllocOptions opt = {.pool = pool,
+                             .private_spills = viralloc_returns_twice &&
+                                               !viralloc_unprotected};
     std::array<char, 200> err;
     uint32_t nbad;
 
@@ -117,7 +125,22 @@ static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
     {
         common::Buffer m = {.p = nullptr};
 
-        nbad = vir::alloc_check(f, &t.registers, &o, &m);
+        nbad =
+            vir::alloc_check(f, &t.registers, &o, &m, viralloc_returns_twice);
+        if (viralloc_unprotected) {
+            bool caught = m.p && strstr(static_cast<char *>(m.p),
+                                        "returns-twice function");
+
+            free(m.p);
+            if (caught) {
+                common::buffer_format_append(
+                    out, "; unprotected: returns-twice rule fails the check\n");
+                return 0;
+            }
+            common::buffer_format_append(
+                out, "; unprotected: returns-twice rule NOT CAUGHT\n");
+            return 1;
+        }
         if (nbad) {
             if (!print) {
                 common::buffer_format_append(
@@ -256,6 +279,10 @@ int main(int argc, char **argv)
             viralloc_registers_parse(src + i + 7, regs.data());
         else if (!strncmp(src + i, "; X86: yes", 10))
             x86 = true;
+        else if (!strncmp(src + i, "; RETURNS_TWICE: yes", 20))
+            viralloc_returns_twice = true;
+        else if (!strncmp(src + i, "; RETURNS_TWICE: unprotected", 28))
+            viralloc_returns_twice = viralloc_unprotected = true;
         else if (!strncmp(src + i, "; SWEEP: yes", 12))
             sweep = true;
         else if (!strncmp(src + i, "; POOL:", 7))
@@ -398,7 +425,7 @@ int main(int argc, char **argv)
                 }
 #undef VIRALLOC_RANDOM
                 tried++;
-                if (vir::alloc_check(&f, &t.registers, &o, &m))
+                if (vir::alloc_check(&f, &t.registers, &o, &m, false))
                     caught++;
                 free(m.p);
             }

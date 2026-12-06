@@ -1,0 +1,59 @@
+; the same without the allocator told: it shares slots and the checker says so
+; REGS: 3,2,0,0
+; RETURNS_TWICE: unprotected
+vir 1
+target x86_64-linux
+extern @g
+sig %g = (int, int) -> int
+sig %s = (int, int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = param 2.0
+  v3:i64 = call @g %g (v0, v1)
+  v4:i64 = add v3, v0
+  v5:i64 = call @g %g (v4, v1)
+  v6:i64 = add v5, v4
+  v7:i64 = call @g %g (v6, v2)
+  v8:i64 = add v7, v6
+  v9:i64 = add v8, v5
+  v10:i64 = add v9, v3
+  ret v10
+}
+; ---
+; alloc @f regs 3,2,0,0
+func @f %s1 {
+b0:
+  v0:i64 = param 0.0                    ; -> r0 [ss0 later]
+  v1:i64 = param 1.0                    ; -> r1 [ss1 later]
+  v2:i64 = param 2.0                    ; -> r2 [ss2 later]
+  ; store ss0 <- r0 (v0)
+  ; store ss1 <- r1 (v1)
+  ; store ss2 <- r2 (v2)
+  v3:i64 = call @g %s0 (v0, v1)         ; -, r0, r1 -> r0 [ss3 later]
+  ; reload r1 <- v0 (ss0)
+  v4:i64 = add v3, v0                   ; r0, r1 -> r2 [ss4 later]
+  ; store ss3 <- r0 (v3)
+  ; move r0 <- r2 (v4)
+  ; reload r1 <- v1 (ss1)
+  ; store ss4 <- r2 (v4)
+  v5:i64 = call @g %s0 (v4, v1)         ; -, r0, r1 -> r0 [ss0 later]
+  ; reload r1 <- v4 (ss4)
+  v6:i64 = add v5, v4                   ; r0, r1 -> r2 [ss1 later]
+  ; store ss0 <- r0 (v5)
+  ; move r0 <- r2 (v6)
+  ; reload r1 <- v2 (ss2)
+  ; store ss1 <- r2 (v6)
+  v7:i64 = call @g %s0 (v6, v2)         ; -, r0, r1 -> r0
+  ; reload r1 <- v6 (ss1)
+  v8:i64 = add v7, v6                   ; r0, r1 -> r0
+  ; reload r1 <- v5 (ss0)
+  v9:i64 = add v8, v5                   ; r0, r1 -> r0
+  ; reload r1 <- v3 (ss3)
+  v10:i64 = add v9, v3                  ; r0, r1 -> r0
+  ret v10                               ; r0
+}
+; spill slots: ss0(8): v0 v5 ss1(8): v1 v6 ss2(8): v2 ss3(8): v3 ss4(8): v4
+; spills 7 reloads 7 remats 0 moves 2 swaps 0 stores 7; edges 0: moves 0 reloads 0 remats 0 stores 0 xchg 0; slots 5 callee 0
+; unprotected: returns-twice rule fails the check

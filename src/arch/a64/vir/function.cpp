@@ -345,6 +345,7 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     virbuild_context *V = e->vir_builder;
     vir::Function *f = &V->f;
     vir::TargetRegisters regs;
+    bool returns_twice = false;
     a64_vir_context L = {.context = nullptr};
     cc::Context *c = e->compile_context;
     const cc::ctype *ft = T(c, c->syms[s].ty);
@@ -385,7 +386,8 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
         for (uint32_t i = f->constant_count; i < f->insn_count; i++)
             if (f->insns[i].op == vir::Op::Call &&
                 virbuild_call_returns_twice(e, &f->insns[f->insns[i].a]))
-                ao.private_spills = true;
+                returns_twice = true;
+        ao.private_spills = returns_twice;
 
         L.context = e, L.function = f;
         a64_vir_thread_state_instance.low32 =
@@ -439,7 +441,8 @@ VPRIV bool a64_vir_function_lower(codegen_context *e, uint32_t s,
     }
     if (e->unit->options->vir_aid.check) {
         common::Buffer msg = {.p = nullptr};
-        uint32_t n = vir::alloc_check(f, &regs, &V->allocation, &msg);
+        uint32_t n =
+            vir::alloc_check(f, &regs, &V->allocation, &msg, returns_twice);
 
         if (n) {
             const char *selected;

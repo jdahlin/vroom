@@ -514,8 +514,36 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
     }
 }
 
+/* after a returns-twice call, a slot belongs to one value (15.11) */
+static void alloc_check_private_slots(vir::AllocChecker *c)
+{
+    const vir::Function *f = c->function;
+    auto *owner = static_cast<uint32_t *>(
+        malloc((c->out->spill_count + 1) * sizeof(uint32_t)));
+
+    if (!owner)
+        abort();
+    for (uint32_t s = 0; s <= c->out->spill_count; s++)
+        owner[s] = VIR_BLOCK_NONE;
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+        uint32_t s = c->out->slot[v];
+
+        if (s == VIR_BLOCK_NONE || s >= c->out->spill_count)
+            continue;
+        if (owner[s] == VIR_BLOCK_NONE)
+            owner[s] = v;
+        else
+            vir::alloc_check_failure_add(
+                c, 0, 0,
+                "returns-twice function: values %u and %u share spill slot %u",
+                owner[s], v, s);
+    }
+    free(owner);
+}
+
 uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
-                     const vir::AllocOut *o, common::Buffer *msg)
+                     const vir::AllocOut *o, common::Buffer *msg,
+                     bool returns_twice)
 {
     vir::AllocChecker c = {.function = f,
                            .registers = rg,
@@ -570,6 +598,11 @@ uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
         memcpy(st, ent[b], static_cast<size_t>(c.location_count) * 4);
         vir::alloc_check_block(&c, b, st, tmp, ent, seen, wl, &nwl, inwl);
     }
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++)
+        if (f->insns[i].op == vir::Op::Setjmp)
+            returns_twice = true;
+    if (returns_twice)
+        alloc_check_private_slots(&c);
     for (int cl = 0; cl < 2; cl++) {
         uint64_t m = c.written_count[static_cast<size_t>(cl)] &
                      rg->callee[static_cast<size_t>(cl)] &

@@ -221,8 +221,12 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
            vir::AllocOut *out);
 /* 15.11: 0 when every operand reads its own value on every path; else the number of
  * failures, the first few described in msg */
+/* returns_twice: the function calls a returns-twice function (or has a setjmp
+ * instruction); then no two values may share a spill slot, since the resumed
+ * call reads any of them after its ordinary live range */
 uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *regs,
-                     const vir::AllocOut *out, common::Buffer *msg);
+                     const vir::AllocOut *out, common::Buffer *msg,
+                     bool returns_twice);
 /* the function with the allocation as comments, and a counter line */
 void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                  const vir::Loops *lp, const vir::AllocOut *out);

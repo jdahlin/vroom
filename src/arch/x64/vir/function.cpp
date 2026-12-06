@@ -509,7 +509,8 @@ VPRIV bool x64_vir_function_lower(codegen_context *e, uint32_t sym,
     }
     if (e->unit->options->vir_aid.check) {
         common::Buffer msg = {.p = nullptr};
-        uint32_t n = vir::alloc_check(f, &regs, &V->allocation, &msg);
+        uint32_t n = vir::alloc_check(f, &regs, &V->allocation, &msg,
+                                      L.has_returns_twice);
         if (n)
             fprintf(stderr, "vir x86-64: allocation check: %.*s",
                     static_cast<int>(msg.n),
