@@ -3624,9 +3624,14 @@ constness semantic_analysis::convert_base_pointer(
 /* the most derived class object the subobject at place is part of: the
    enclosing object while the place is a base class subobject of one */
 uint32_t semantic_analysis::most_derived_place(const constant_evaluation &state,
-                                               uint32_t place) const
+                                               uint32_t place,
+                                               bool constructed) const
 {
     for (size_t guard = 0; guard < 64; guard++) {
+        if (constructed)
+            for (const auto &running : state.constructing)
+                if (running.place == place)
+                    return place;
         if (!(place & element_place))
             return place;
         uint32_t index = place & ~element_place;
@@ -3651,9 +3656,16 @@ uint32_t semantic_analysis::most_derived_place(const constant_evaluation &state,
                     class_members[k.first_member + (index - o.first)];
                 if (!entity_table[member].base_subobject)
                     return place;
-                place = static_cast<uint32_t>(i);
+                auto enclosing = static_cast<uint32_t>(i);
                 if (pass)
-                    place |= element_place;
+                    enclosing |= element_place;
+                /* (a class under construction whose bases are still being
+                   initialized: not its type yet) */
+                if (constructed)
+                    for (const auto &running : state.constructing)
+                        if (running.place == enclosing && !running.typed)
+                            return place;
+                place = enclosing;
                 climbed = true;
                 break;
             }
@@ -3700,7 +3712,7 @@ constness semantic_analysis::virtual_target(const constant_evaluation &state,
     constness c = pointed_place(state, self, place);
     if (c != constness::constant)
         return c;
-    uint32_t top = most_derived_place(state, place);
+    uint32_t top = most_derived_place(state, place, true);
     const constant_value &o = place_value(state, top);
     if (o.kind != constant_value::Kind::class_object || !o.designator)
         return CONST_UNKNOWN;
@@ -5565,6 +5577,8 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
        the object's dynamic type, which the evaluator finds from the class
        of the object itself */
     case semantic_node::Kind::vtable_pointer_store:
+        if (!state.constructing.empty())
+            state.constructing[state.constructing.size() - 1].typed = true;
         v = constant_value();
         return constness::constant;
     /* [class.dtor]/13: the destructor called on the object (a
@@ -6619,6 +6633,22 @@ constness semantic_analysis::evaluate_invocation(
     state.depth++;
     entity_index caller_function = state.function;
     state.function = f;
+    /* [class.cdtor]/4: the object whose constructor or destructor runs */
+    bool constructs = false;
+    if ((entity_table[f].special == entity::SpecialMember::constructor ||
+         entity_table[f].special == entity::SpecialMember::destructor) &&
+        self_value.kind == constant_value::Kind::pointer && self_value.count) {
+        uint32_t running = 0;
+        if (pointed_place(state, self_value, running) == constness::constant) {
+            constant_evaluation::construction made;
+            made.place = running;
+            /* (a destructor's object is of its class from the start) */
+            made.typed =
+                entity_table[f].special == entity::SpecialMember::destructor;
+            state.constructing.append(made);
+            constructs = true;
+        }
+    }
     /* [class.base.init]/13: a constructor's member initializations, then
        its compound-statement */
     constness c = constness::constant;
@@ -6634,6 +6664,8 @@ constness semantic_analysis::evaluate_invocation(
         c = evaluate_statement(state, semantics[body].c, destructions_returned,
                                discarded);
     }
+    if (constructs)
+        state.constructing.resize(state.constructing.size() - 1);
     state.depth--;
     state.function = caller_function;
     state.frame = caller;

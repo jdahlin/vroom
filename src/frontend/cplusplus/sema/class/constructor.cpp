@@ -3144,6 +3144,28 @@ void semantic_analysis::subobject_classes(entity_index c,
     }
 }
 
+/* [class.dtor]/9: "A defaulted destructor is a constexpr destructor if it
+   satisfies the requirements for a constexpr destructor"; [dcl.constexpr]/5
+   (n4861 /3): no virtual base class, and each subobject's destructor
+   constexpr (none: trivial) */
+bool semantic_analysis::implicit_destructor_constexpr(entity_index c,
+                                                      unsigned depth)
+{
+    entity_index destructor = entity_table[c].details().destructor;
+    if (!destructor || entity_table[destructor].constexpr_)
+        return true;
+    if (!entity_table[destructor].implicit || depth > 64 ||
+        entity_table[c].details().virtual_base_count)
+        return false;
+    owned_array<entity_index> subobjects;
+    subobject_classes(c, subobjects);
+    for (entity_index sub : subobjects)
+        if (!implicit_destructor_constexpr(sub, depth + 1))
+            return false;
+    entity_table[destructor].constexpr_ = true;
+    return true;
+}
+
 /* a protected destructor of a base class is accessible from class c's
    members, one of a member's class is not ([class.access.base]/1) */
 bool semantic_analysis::subobject_destructor_inaccessible(entity_index c,
@@ -4748,6 +4770,9 @@ semantic_analysis::special_member_body(FunctionDefinition definition,
                 entity_table[last_declared].constexpr_ = false;
                 break;
             }
+            if (entity_table[dtor].implicit &&
+                implicit_destructor_constexpr(sub))
+                continue;
             if (entity_table[dtor].implicit)
                 return not_supported_because(
                     definition, "dcl.constexpr",

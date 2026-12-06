@@ -5837,6 +5837,16 @@ class semantic_analysis
         /* a conversion of a scalar to a vector is evaluated, its value
            the lanes' (splat_call_value) */
         bool splats = false;
+        /* [class.cdtor]/4: the objects whose constructor or destructor is
+           running, innermost last, and whether its virtual table pointer
+           is stored (after the bases are initialized): a virtual call on
+           one (or a base of it) calls the final overrider in that class,
+           before the store the one in the base's */
+        struct construction {
+            uint32_t place = 0;
+            bool typed = false;
+        };
+        owned_array<construction> constructing;
         /* [ext:clang_vla] clang's folding of a bound that is no constant
            expression: a null pointer converted to an integer is 0
            (fold_constant) */
@@ -6054,8 +6064,10 @@ class semantic_analysis
     bool pointer_offset_count(qualified_type type, const constant_value &i,
                               __int128 &n) const;
     void pin_objects(constant_evaluation &state) const;
+    /* (constructed: or the innermost object under construction or
+       destruction on the way, [class.cdtor]/4) */
     uint32_t most_derived_place(const constant_evaluation &state,
-                                uint32_t place) const;
+                                uint32_t place, bool constructed = false) const;
     bool subobject_of_class(const constant_evaluation &state, uint32_t place,
                             entity_index target, uint32_t &out) const;
     constness virtual_target(const constant_evaluation &state,
@@ -6921,6 +6933,9 @@ class semantic_analysis
     uint32_t array_loop_statement(token_index at, uint64_t count, bool reverse,
                                   uint32_t body);
     /* the classes of the bases and members (arrays' elements) of c */
+    /* [class.dtor]/9: whether class c's implicit destructor is constexpr
+       (it satisfies a constexpr destructor's requirements); marks it so */
+    bool implicit_destructor_constexpr(entity_index c, unsigned depth = 0);
     void subobject_classes(entity_index c,
                            owned_array<entity_index> &out) const;
     /* [class.default.ctor]/4, [class.dtor]/11: what an implicitly
