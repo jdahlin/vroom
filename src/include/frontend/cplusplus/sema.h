@@ -3029,6 +3029,9 @@ class semantic_analysis
         }
     };
     mutable EvaluationTrace evaluation_trace;
+    /* whether the last certain "not a constant expression" was a read of a
+       variable that is not usable in constant expressions ([expr.const]/5.9) */
+    bool not_constant_by_variable_read() const;
     __attribute__((noinline, cold)) void
     evaluation_detail(uint32_t node, bool gave_up, const constant_value &v);
     analysis_result not_supported(SyntaxRef n, const char *subclause,
@@ -4199,6 +4202,9 @@ class semantic_analysis
        variable's, whose array bounds may be run-time values (cleared
        while its function parameters and bound expressions are analysed) */
     bool variable_length_declarator = false;
+    /* a simple-declaration's declarator whose array bounds clang requires
+       to be constant (an error, not an extension, when one is not) */
+    bool constant_bound_declarator = false;
     bool depends_on_run_time_state(uint32_t n) const;
     /* the checks of a declaration whose type has a variable length array
        in it (declarator-meaning.cpp) */
@@ -5798,6 +5804,9 @@ class semantic_analysis
     /* ... of an expression of type void (an immediate invocation for its
        effects): constant, not_constant or unknown */
     constness evaluate_effects(uint32_t node);
+    /* [ext:clang_vla] node's value as clang folds an array bound that is no
+       constant expression and reads nothing ((long)(char *)0 + 1) */
+    constness fold_constant(uint32_t node, constant_value &v);
     /* [expr.const]/4: whether a reference's initializer (a binding) designates
        an object of static storage duration, a core constant expression */
     constness evaluate_reference_binding(uint32_t node, bool automatic = false);
@@ -5828,6 +5837,10 @@ class semantic_analysis
         /* a conversion of a scalar to a vector is evaluated, its value
            the lanes' (splat_call_value) */
         bool splats = false;
+        /* [ext:clang_vla] clang's folding of a bound that is no constant
+           expression: a null pointer converted to an integer is 0
+           (fold_constant) */
+        bool folding = false;
         /* the elements of the arrays in objects (an element's value may be
            an array whose elements are further on), and whether each may
            not be modified: an element of a variable whose lifetime did not

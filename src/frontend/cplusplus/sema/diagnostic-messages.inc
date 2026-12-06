@@ -28,6 +28,9 @@ DIAGNOSTIC(sema_zero_length_array, EXTENSION, IGNORE, "zero-length-array",
 /* [ext:clang_vla] clang's -Wvla-cxx-extension, off unless asked */
 DIAGNOSTIC(sema_variable_length_array, EXTENSION, IGNORE, "vla-cxx-extension",
            "variable length arrays in C++ are a Clang extension")
+/* [ext:clang_vla] clang's folding of a bound that is no constant expression */
+DIAGNOSTIC(sema_folded_array_bound, EXTENSION_WARNING, WARNING, "gnu-folding-constant",
+           "variable length array folded to constant array as an extension")
 DIAGNOSTIC(sema_no_declarator, EXTENSION_WARNING, WARNING, "missing-declarations",
            "the declaration declares nothing: the init-declarator-list can be omitted only when declaring a class or enumeration ([dcl.pre]/5)")
 /* [intro.compliance]/8: Microsoft's extensions (-fms-extensions) */

@@ -1094,6 +1094,19 @@ constness semantic_analysis::evaluate_value(uint32_t node, constant_value &v,
     return c;
 }
 
+constness semantic_analysis::fold_constant(uint32_t node, constant_value &v)
+{
+    constant_evaluation state;
+    state.folding = true;
+    evaluation_trace.forget_refusal();
+    constness c = evaluate_node(state, node, v);
+    if (c == constness::constant &&
+        (state.heap_live || !is_value(v) ||
+         !value_kept_exactly(semantics[node].type, v)))
+        c = constness::unknown;
+    return c;
+}
+
 constness semantic_analysis::evaluate_effects(uint32_t node)
 {
     if (semantics[node].evaluation == constness::not_constant)
@@ -4315,6 +4328,12 @@ constness semantic_analysis::evaluate_pointer_binary(constant_evaluation &state,
     return constness::constant;
 }
 
+bool semantic_analysis::not_constant_by_variable_read() const
+{
+    return evaluation_trace.rule_note == rule_note::read_non_const_variable ||
+           evaluation_trace.rule_note == rule_note::read_non_constexpr_variable;
+}
+
 constness semantic_analysis::static_part_order(const constant_evaluation &state,
                                                uint32_t a, uint32_t b,
                                                bool relational, int &order)
@@ -4944,6 +4963,19 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
                                         k == conversion_kind::derived_to_base,
                                         x.entity_b(), p, v, x.type, x.at);
         }
+        /* [ext:clang_vla] folded: a null pointer converted to an integer
+           ([expr.reinterpret.cast]/4) is 0 */
+        if (state.folding && k == conversion_kind::pointer_to_integral &&
+            evaluated_type(x.type) != fundamental_type::none) {
+            constant_value p;
+            c = evaluate_node(state, x.a, p);
+            if (c != constness::constant)
+                return c;
+            if (p.kind != constant_value::Kind::pointer || p.count)
+                return CONST_UNKNOWN;
+            v = value_of(evaluated_type(x.type), 0);
+            return constness::constant;
+        }
         /* [expr.const]/5.15 (n4861 numbering): "a reinterpret_cast"; an
            integer converted to a pointer is its conversion ([expr.reinterpret.cast]/5),
            whatever the value */
@@ -5236,8 +5268,12 @@ constness semantic_analysis::evaluate_node(constant_evaluation &state,
         c = evaluate_object(state, x.a, object);
         if (c != constness::constant)
             return c;
-        if (place_read_only(state, object))
-            return CONST_NOT_CONSTANT;
+        /* [expr.const]/5.16: as an assignment's */
+        if (place_read_only(state, object)) {
+            if (state.potential)
+                return CONST_NOT_CONSTANT;
+            return CONST_NOT_CONSTANT_NOTE(rule_note::modify_outside_object);
+        }
         if (!(object & element_place) && state.objects[object].opaque)
             return opaque_access(evaluation_trace, state,
                                  state.objects[object]);

@@ -620,7 +620,9 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
     /* [ext:clang_vla] whether the bound may be a run-time value; the
        bound's own declarators (a lambda's, a cast's) may not */
     bool run_time_allowed = variable_length_declarator;
+    bool constant_required = constant_bound_declarator;
     scoped_value<bool> inner(variable_length_declarator, false);
+    scoped_value<bool> inner_constant(constant_bound_declarator, false);
     VTRY(r, expression(bound, m));
     VTRY_SET(r, operand_value(at, m));
     /* [expr.const]/10: an integral promotion of an unscoped
@@ -641,6 +643,20 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
        (C99's, clang's extension), or one clang folds */
     bool constant = false;
     VTRY_SET(r, integral_constant_expression(at, m, constant));
+    /* [ext:clang_vla] one that reads nothing clang folds where no array may
+       be variable, "variable length array folded to constant array as an
+       extension" (an automatic variable's stays variable unless an
+       initializer needs it constant: not modelled) */
+    if (!constant && !run_time_allowed && m.node &&
+        !depends_on_run_time_state(m.node)) {
+        constant_value folded;
+        if (fold_constant(m.node, folded) == constness::constant) {
+            evaluated_meaning(m, folded);
+            constant = true;
+            VTRY_SET(r, extension_used(diagnostic_id::sema_folded_array_bound,
+                                       at.first_token()));
+        }
+    }
     if (!constant) {
         /* [ext:clang_vla] clang's and GCC's variable length array in C++:
            "variable length arrays in C++ are a Clang extension"
@@ -648,6 +664,28 @@ analysis_result semantic_analysis::array(SyntaxRef at, SyntaxElement bound,
            variable's array, of one dimension with run-time bounds (the
            element type has none), whose bound is evaluated where it is
            declared and converted to std::size_t */
+        /* [dcl.array]/1: where no array may be variable, a bound that reads
+           a variable not usable in constant expressions or a block-scope
+           variable's value ([impl.clang] not folded either; in an
+           instantiation reported at the template) */
+        uint32_t read = m.node;
+        while (read && semantics[read].kind == semantic_node::Kind::conversion)
+            read = semantics[read].a;
+        bool automatic_read =
+            read && semantics[read].kind == semantic_node::Kind::entity &&
+            semantics[read].a &&
+            entity_table[semantics[read].entity_a()].kind ==
+                entity::Kind::variable &&
+            entity_table[semantics[read].entity_a()].automatic &&
+            !entity_table[semantics[read].entity_a()].constexpr_;
+        if (constant_required && !instantiation_depth &&
+            ((evaluation_trace.not_constant_certain &&
+              not_constant_by_variable_read()) ||
+             automatic_read))
+            return ill_formed(at,
+                              "the constant-expression shall be a converted "
+                              "constant expression of type std::size_t",
+                              "dcl.array");
         if (!run_time_allowed || !m.node || !depends_on_run_time_state(m.node))
             return not_supported_because(
                 at, "expr.const",
@@ -1911,6 +1949,8 @@ analysis_result semantic_analysis::declarator(SyntaxRef declaration,
         analysis_result r;
         if (x.function) {
             scoped_value<bool> parameters(variable_length_declarator, false);
+            scoped_value<bool> parameter_bounds(constant_bound_declarator,
+                                                false);
             r = function(d[x.child], type);
             m.exceptions = function_exceptions;
         } else if (x.has_bound)

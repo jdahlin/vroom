@@ -1306,6 +1306,12 @@ analysis_result semantic_analysis::declare_with_initializer(
     {
         scoped_value<bool> run_time(variable_length_declarator,
                                     variable_length);
+        /* (clang's error for a run-time bound: at namespace scope, or of a
+           block-scope variable of static storage duration; a block-scope
+           typedef's may be variable) */
+        scoped_value<bool> constant_bound(
+            constant_bound_declarator,
+            !variable_length && !(function_state.active && s.typedef_));
         VTRY_SET(r, declarator(declaration, d, type, m));
     }
     /* [dcl.align]/1: "An alignment-specifier may be applied to a variable
@@ -2440,6 +2446,15 @@ analysis_result semantic_analysis::declare_with_initializer(
             return not_supported_because(declaration, "expr.const",
                                          "a computed constexpr vector");
     }
+    /* [expr.const]/2: a const variable of integral or enumeration type
+       whose initializer a rule of [expr.const]/5 makes no constant
+       expression is not constant-initialized, so not usable (/3) */
+    if (!s.constexpr_ && value.evaluation == constness::not_constant &&
+        type.cv().has(cv_const) && value.node &&
+        (is_integral(type) ||
+         type_table[type.unqualified()].kind == type::Kind::enumeration) &&
+        refuted_by_rule(value.node))
+        entity_table[declared_entity].unusable_initializer = true;
     if (s.constexpr_) {
         if (value.evaluation == constness::not_constant) {
             entity_table[declared_entity].usable = constness::not_constant;
